@@ -10,7 +10,8 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { isCJKEnv } from '@/utils/misc';
-import { getStyles } from '@/utils/style';
+import { applyViewportUnits, getStyles } from '@/utils/style';
+import { getDirection } from '@/libs/document';
 import { getMaxInlineSize } from '@/utils/config';
 import { saveViewSettings } from '@/helpers/settings';
 import { getBookDirFromWritingMode, getBookLangCode } from '@/utils/book';
@@ -48,6 +49,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   const [textIndent, setTextIndent] = useState(viewSettings.textIndent!);
   const [fullJustification, setFullJustification] = useState(viewSettings.fullJustification);
   const [hyphenation, setHyphenation] = useState(viewSettings.hyphenation);
+  const [removeBlankLines, setRemoveBlankLines] = useState(viewSettings.removeBlankLines);
   const [marginTopPx, setMarginTopPx] = useState(viewSettings.marginPx || viewSettings.marginTopPx);
   const [marginBottomPx, setMarginBottomPx] = useState(viewSettings.marginBottomPx);
   const [marginLeftPx, setMarginLeftPx] = useState(viewSettings.marginLeftPx);
@@ -126,6 +128,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
       textIndent: setTextIndent,
       fullJustification: setFullJustification,
       hyphenation: setHyphenation,
+      removeBlankLines: setRemoveBlankLines,
       marginTopPx: setMarginTopPx,
       marginBottomPx: setMarginBottomPx,
       marginLeftPx: setMarginLeftPx,
@@ -200,6 +203,16 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
     saveViewSettings(envConfig, bookKey, 'hyphenation', hyphenation);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hyphenation]);
+
+  // Per book: the global write is skipped. The book reloads because the
+  // option rewrites its sections as they load.
+  useEffect(() => {
+    if (removeBlankLines === viewSettings.removeBlankLines) return;
+    saveViewSettings(envConfig, bookKey, 'removeBlankLines', removeBlankLines, true, false).then(
+      () => recreateViewer(envConfig, bookKey),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [removeBlankLines]);
 
   useEffect(() => {
     if (marginTopPx === viewSettings.marginTopPx) return;
@@ -346,6 +359,12 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
         const newViewSettings = getViewSettings(bookKey)!;
         view.renderer.setStyles?.(getStyles(newViewSettings));
         view.book.dir = getBookDirFromWritingMode(writingMode);
+        // The open sections turn without reloading, so their vh basis
+        // follows the new direction here (#8734).
+        for (const { doc } of view.renderer.getContents()) {
+          const vertical = !!doc.body && getDirection(doc).vertical;
+          applyViewportUnits(doc, view.clientWidth, view.clientHeight, vertical);
+        }
       }
       if (
         prevWritingMode !== writingMode &&
@@ -680,6 +699,14 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
           disabled={useBookLayout}
           onChange={() => setHyphenation(!hyphenation)}
           data-setting-id='settings.layout.hyphenation'
+        />
+        <SettingsSwitchRow
+          label={_('Remove Blank Lines')}
+          description={_('Hide empty lines between paragraphs in this book.')}
+          checked={removeBlankLines}
+          disabled={!bookData?.book || bookData.isFixedLayout}
+          onChange={() => setRemoveBlankLines(!removeBlankLines)}
+          data-setting-id='settings.layout.removeBlankLines'
         />
       </BoxedList>
 

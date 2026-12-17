@@ -41,5 +41,5 @@ it('opens Manage Dictionaries from the Dictionary tab header', () => {
 it.each(['notes', 'ai', 'xray'] as const)('has no gear in the %s tab header', (tab) => {
   renderHeader(tab);
   expect(screen.queryByRole('button', { name: 'Manage Dictionaries' })).toBeNull();
-  expect(screen.getAllByRole('button').map((b) => b.title)).toEqual(['Pin Notebook', 'Close']);
+  expect(screen.getAllByRole('button').map((b) => b.title)).toEqual(['Close', 'Pin Notebook']);
 });

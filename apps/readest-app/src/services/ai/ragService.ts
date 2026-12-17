@@ -1,3 +1,4 @@
+import { checkBookIndexAbort, runBookIndex } from './bookIndexJobs';
 import { aiStore } from './storage/aiStore';
 import { chunkSection, extractTextFromDocument } from './utils/chunker';
 import { withRetryAndTimeout, AI_TIMEOUTS, AI_RETRY_CONFIGS } from './utils/retry';
@@ -62,6 +63,20 @@ export async function indexBook(
   onProgress?: (progress: EmbeddingProgress) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  return runBookIndex(
+    bookHash,
+    (jobSignal) => indexBookInternal(bookDoc, bookHash, settings, jobSignal, onProgress),
+    signal,
+  );
+}
+
+async function indexBookInternal(
+  bookDoc: BookDocType,
+  bookHash: string,
+  settings: AISettings,
+  signal: AbortSignal,
+  onProgress?: (progress: EmbeddingProgress) => void,
+): Promise<void> {
   const startTime = Date.now();
   const title = extractTitle(bookDoc.metadata);
 
@@ -105,6 +120,7 @@ export async function indexBook(
     const allChunks: TextChunk[] = [];
 
     for (let i = 0; i < sections.length; i++) {
+      checkBookIndexAbort(signal);
       const section = sections[i]!;
       try {
         const doc = await section.createDocument();
@@ -126,6 +142,7 @@ export async function indexBook(
       aiLogger.rag.indexProgress('chunking', i + 1, sections.length);
     }
 
+    checkBookIndexAbort(signal);
     aiLogger.chunker.complete(bookHash, allChunks.length);
 
     if (allChunks.length === 0) {
@@ -151,7 +168,7 @@ export async function indexBook(
               { signal },
             ),
           AI_TIMEOUTS.INDEX_EMBEDDING_BATCH,
-          AI_RETRY_CONFIGS.INDEX_EMBEDDING,
+          { ...AI_RETRY_CONFIGS.INDEX_EMBEDDING, signal },
         );
 
         if (embeddings.length !== batchChunks.length) {
@@ -186,12 +203,15 @@ export async function indexBook(
     aiLogger.embedding.complete(embeddedCount, allChunks.length, embeddingDimension || 0);
 
     onProgress?.({ current: 0, total: 2, phase: 'indexing' });
+    checkBookIndexAbort(signal);
     aiLogger.store.saveChunks(bookHash, allChunks.length);
     await aiStore.saveChunks(allChunks);
+    checkBookIndexAbort(signal);
 
     onProgress?.({ current: 1, total: 2, phase: 'indexing' });
     aiLogger.store.saveBM25(bookHash);
     await aiStore.saveBM25Index(bookHash, allChunks);
+    checkBookIndexAbort(signal);
 
     const meta: BookIndexMeta = {
       bookHash,

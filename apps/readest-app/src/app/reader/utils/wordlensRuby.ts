@@ -68,18 +68,13 @@ export const buildSectionTextModel = (doc: Document): SectionTextModel => {
   return { text, locate, canRender };
 };
 
-const occurrenceRange = (
-  doc: Document,
-  model: SectionTextModel,
-  occ: GlossOccurrence,
-): Range | null => {
-  if (!model.canRender(occ.start, occ.end)) return null;
+const selectOccurrence = (range: Range, model: SectionTextModel, occ: GlossOccurrence): boolean => {
+  if (!model.canRender(occ.start, occ.end)) return false;
   const s = model.locate(occ.start);
   const e = model.locate(occ.end - 1);
-  const range = doc.createRange();
   range.setStart(s.node, s.offset);
   range.setEnd(e.node, e.offset + 1);
-  return range;
+  return true;
 };
 
 /** Wrap each occurrence as <ruby class=wl-gloss cfi-skip>word<rt cfi-inert>gloss</rt></ruby>. */
@@ -89,9 +84,12 @@ export const applyGlosses = (
   occurrences: GlossOccurrence[],
 ): void => {
   const sorted = [...occurrences].sort((a, b) => b.start - a.start);
+  // One Range for every hint: the browser updates each live Range on every
+  // change to the document until it is collected, so a Range per hint made
+  // drawing quadratic in the number of hints.
+  const range = doc.createRange();
   for (const occ of sorted) {
-    const range = occurrenceRange(doc, model, occ);
-    if (!range) continue;
+    if (!selectOccurrence(range, model, occ)) continue;
     const ruby = doc.createElement('ruby');
     ruby.className = GLOSS_CLASS;
     ruby.setAttribute('cfi-skip', '');
@@ -108,6 +106,9 @@ export const applyGlosses = (
     }
   }
 };
+
+/** Whether the section shows any hints. */
+export const hasGlosses = (doc: Document) => !!doc.querySelector(`ruby.${GLOSS_CLASS}`);
 
 /**
  * Unwrap every injected gloss and join the text nodes, restoring the original

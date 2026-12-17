@@ -156,7 +156,7 @@ const FontDropdown: React.FC<DropdownProps> = ({
         tabIndex={0}
         className={clsx(
           'dropdown-content bgcolor-base-200 eink-bordered no-triangle menu rounded-box absolute z-[1] mt-4 shadow-sm',
-          'right-[-32px] w-[46vw] px-0! sm:right-0 sm:w-44',
+          'end-[-32px] w-[46vw] px-0! sm:end-0 sm:w-44',
           moreOptions?.length ? '' : 'inline overflow-hidden',
         )}
       >
@@ -212,7 +212,7 @@ const FontDropdown: React.FC<DropdownProps> = ({
               tabIndex={0}
               className={clsx(
                 'dropdown-content bgcolor-base-200 eink-bordered menu rounded-box z-[1] shadow-sm',
-                'mr-4! -bottom-2.5 inline w-[46vw] overflow-hidden px-0! sm:w-[200px]',
+                'me-4! -bottom-2.5 inline w-[46vw] overflow-hidden px-0! sm:w-[200px]',
               )}
             >
               {/* Virtualized more options */}

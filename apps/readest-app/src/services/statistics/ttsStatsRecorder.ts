@@ -35,8 +35,8 @@ export const TTS_STATS_HEARTBEAT_MS = 30_000;
 
 // Close and reopen the current event once its dwell reaches this, so a page
 // whose narration runs long never hits TrackerCore's maxEventSeconds cap.
-// Sixty seconds against a 120s cap leaves a full heartbeat of slack, so even a
-// throttled background timer loses nothing.
+// Sixty seconds against a 300s cap leaves several heartbeats of slack, so even
+// a throttled background timer loses nothing.
 const RENEW_AFTER_SEC = 60;
 
 const PUSH_DEBOUNCE_MS = 10_000;

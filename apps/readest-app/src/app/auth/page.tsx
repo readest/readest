@@ -463,7 +463,7 @@ export default function AuthPage() {
             onClick={handleGoBack}
             className={clsx('btn btn-ghost h-12 min-h-12 w-12 p-0 sm:h-8 sm:min-h-8 sm:w-8')}
           >
-            <IoArrowBack className='text-base-content' />
+            <IoArrowBack className='text-base-content rtl:-scale-x-100' />
           </button>
 
           {appService?.hasWindowBar && (
@@ -510,7 +510,7 @@ export default function AuthPage() {
         onClick={handleGoBack}
         className='btn btn-ghost fixed start-6 top-6 z-20 h-8 min-h-8 w-8 p-0'
       >
-        <IoArrowBack className='text-base-content' />
+        <IoArrowBack className='text-base-content rtl:-scale-x-100' />
       </button>
       {heldSignIn ? (
         <DeviceLimitPanel

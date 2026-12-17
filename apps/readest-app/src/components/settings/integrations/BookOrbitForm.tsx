@@ -293,7 +293,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
               <input
                 type='text'
                 placeholder={osName ? `Readest (${osName})` : 'Readest'}
-                className='input h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-3! ps-2! text-end text-sm hover:bg-transparent! focus:border-0! focus:bg-transparent! focus:shadow-none! focus:outline-hidden! focus:ring-0!'
+                className='input settings-content h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-3! ps-2! text-end hover:bg-transparent! focus:border-0! focus:bg-transparent! focus:shadow-none! focus:outline-hidden! focus:ring-0!'
                 value={deviceName}
                 onChange={handleDeviceNameChange}
               />
@@ -364,7 +364,8 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
                 id='bookorbit-server-url'
                 type='text'
                 placeholder='https://books.example.com'
-                className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
+                dir='ltr'
+                className='input eink-bordered settings-content h-11 w-full focus:outline-hidden rtl:text-right'
                 spellCheck='false'
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}

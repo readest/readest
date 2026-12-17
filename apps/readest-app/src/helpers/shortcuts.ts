@@ -1,5 +1,5 @@
 import { stubTranslation as _ } from '@/utils/misc';
-import { filterPlatformKeys, normalizeShortcut } from '@/utils/shortcutKeys';
+import { filterPlatformKeys, MEDIA_HIGHLIGHT_KEY, normalizeShortcut } from '@/utils/shortcutKeys';
 
 export type ShortcutEntry = {
   keys: string[];
@@ -79,8 +79,13 @@ const DEFAULT_SHORTCUTS = {
     section: 'Text to Speech',
   },
   onTTSHighlightSentence: {
-    keys: ['shift+m'],
+    keys: ['shift+m', MEDIA_HIGHLIGHT_KEY],
     description: _('Highlight Current Sentence'),
+    section: 'Text to Speech',
+  },
+  onTTSHighlightParagraph: {
+    keys: [],
+    description: _('Highlight Current Paragraph'),
     section: 'Text to Speech',
   },
   onToggleParagraphMode: {
@@ -96,6 +101,21 @@ const DEFAULT_SHORTCUTS = {
   onStartRSVP: {
     keys: ['shift+v'],
     description: _('Speed Reading Mode'),
+    section: 'General',
+  },
+  onToggleEmbeddedTranslation: {
+    keys: ['shift+t'],
+    description: _('Show / Hide Embedded Translation'),
+    section: 'General',
+  },
+  onIncreaseTranslationOpacity: {
+    keys: ['opt+shift+ArrowUp', 'alt+shift+ArrowUp'],
+    description: _('Increase Translation Opacity'),
+    section: 'General',
+  },
+  onDecreaseTranslationOpacity: {
+    keys: ['opt+shift+ArrowDown', 'alt+shift+ArrowDown'],
+    description: _('Decrease Translation Opacity'),
     section: 'General',
   },
   onToggleToolbar: {

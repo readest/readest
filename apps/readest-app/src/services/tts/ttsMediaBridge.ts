@@ -11,7 +11,10 @@
 // playing HTMLMediaElement is required (iOS lock screen, desktop Chromium
 // media keys), and must survive hook unmount for a detached session.
 
+import { eventDispatcher } from '@/utils/event';
+import { MEDIA_HIGHLIGHT_KEY } from '@/utils/shortcutKeys';
 import { buildTTSMediaMetadata } from '@/utils/ttsMetadata';
+import { readWebCover } from '@/services/webBookCovers';
 import { fetchImageAsBase64 } from '@/utils/image';
 import { getMediaSession, TauriMediaSession } from '@/libs/mediaSession';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -26,6 +29,10 @@ export interface TTSMediaBridgeMeta {
   author: string;
   coverImageUrl: string | null;
   metadataMode: TTSMediaMetadataMode;
+  // In chapter mode, put "Book · Author" on the artist line: Android's media
+  // controls show only the title and artist, never the album. Read Aloud sets
+  // it; audiobooks keep the author alone there.
+  nameBookWithAuthor?: boolean;
   // False when this session's audio plays through a WebView media element, so
   // the native media session leaves audio focus alone — see
   // MediaSessionState.ownsAudioFocus. Defaults to true: TTS (WebAudio or the
@@ -142,6 +149,22 @@ export class TTSMediaBridge {
 
   get isBound(): boolean {
     return this.#controller !== null;
+  }
+
+  refreshPlaybackState(controller: PlaybackSource): void {
+    if (this.#controller !== controller) return;
+    if (
+      this.#skipping &&
+      this.#mediaSession instanceof TauriMediaSession &&
+      !controller.terminated
+    ) {
+      void this.#mediaSession.updatePlaybackState({
+        playing: true,
+        canHighlightPassage: this.#canHighlightPassage(controller),
+      });
+      return;
+    }
+    void this.#updatePlaybackState();
   }
 
   async bind(controller: PlaybackSource, meta: TTSMediaBridgeMeta): Promise<void> {
@@ -267,6 +290,7 @@ export class TTSMediaBridge {
         }
       }
       if (mediaSession instanceof TauriMediaSession) {
+        mediaSession.setActionHandler('highlightpassage', null);
         void mediaSession.setActive({ active: false, sessionId: this.#meta?.bookKey });
       }
     }
@@ -292,7 +316,9 @@ export class TTSMediaBridge {
   ): Promise<void> {
     let artwork = '';
     try {
-      artwork = await fetchImageAsBase64(meta.coverImageUrl || '/icon.png');
+      const cover =
+        meta.coverImageUrl || (await readWebCover({ hash: meta.bookKey.split('-')[0]! }));
+      artwork = await fetchImageAsBase64(cover || '/icon.png');
     } catch {
       try {
         artwork = await fetchImageAsBase64('/icon.png');
@@ -369,6 +395,14 @@ export class TTSMediaBridge {
       void controller()?.backward();
     });
     if (mediaSession instanceof TauriMediaSession) {
+      // Runs the action the highlight button is bound to (#6060).
+      mediaSession.setActionHandler('highlightpassage', () => {
+        const ctrl = controller();
+        const bookKey = this.#meta?.bookKey;
+        if (bookKey && ctrl && this.#canHighlightPassage(ctrl)) {
+          eventDispatcher.dispatch('shortcut-button', { key: MEDIA_HIGHLIGHT_KEY, bookKey });
+        }
+      });
       mediaSession.setActionHandler('seekto', ((positionMs: number) => {
         void controller()?.seekToTime(positionMs / 1000);
       }) as (position: number) => void);
@@ -400,6 +434,7 @@ export class TTSMediaBridge {
       author: meta.author,
       ttsMediaMetadata: meta.metadataMode,
       previousSectionLabel: this.#previousSectionLabel,
+      nameBookWithAuthor: meta.nameBookWithAuthor,
     });
     if (meta.metadataMode === 'chapter') {
       this.#previousSectionLabel = this.#lastSectionLabel;
@@ -465,6 +500,8 @@ export class TTSMediaBridge {
         playing: ctrl.state === 'playing',
         position: Math.round(position * 1000),
         duration: Math.round(info.duration * 1000),
+        canHighlightPassage: this.#canHighlightPassage(ctrl),
+        nativePlayout: this.#nativePlayout(ctrl),
       });
     } else if ('setPositionState' in mediaSession) {
       try {
@@ -488,7 +525,9 @@ export class TTSMediaBridge {
     const mediaSession = this.#mediaSession;
     this.#skipping = true;
     if (mediaSession instanceof TauriMediaSession) {
-      void mediaSession.updatePlaybackState({ playing: true });
+      // The hold swallows the pushes that say where the skip landed, and the
+      // native player still holds the sentence skipped from (#8141).
+      void mediaSession.updatePlaybackState({ playing: true, nativePlayout: false });
     } else if (mediaSession) {
       mediaSession.playbackState = 'playing';
     }
@@ -506,6 +545,18 @@ export class TTSMediaBridge {
     this.#skipping = false;
   }
 
+  #canHighlightPassage(ctrl: PlaybackSource): boolean {
+    return ctrl.isViewAttached && ctrl.supportsPassageHighlight === true && !ctrl.terminated;
+  }
+
+  // Android's media service pauses and resumes the native player itself, so
+  // a WebView frozen in the background still answers a headset (#8141). Only
+  // while playing, or paused in place: the other paused states restart the
+  // sentence, which only the page can do.
+  #nativePlayout(ctrl: PlaybackSource): boolean | undefined {
+    return ctrl.nativePlayout && (ctrl.state === 'playing' || ctrl.state === 'paused');
+  }
+
   async #updatePlaybackState(): Promise<void> {
     const mediaSession = this.#mediaSession;
     const ctrl = this.#controller;
@@ -518,7 +569,11 @@ export class TTSMediaBridge {
     if (this.#skipping && !ctrl.terminated) return;
     if (ctrl.terminated) this.#endSkip();
     if (mediaSession instanceof TauriMediaSession) {
-      await mediaSession.updatePlaybackState({ playing: ctrl.state === 'playing' });
+      await mediaSession.updatePlaybackState({
+        playing: ctrl.state === 'playing',
+        canHighlightPassage: this.#canHighlightPassage(ctrl),
+        nativePlayout: this.#nativePlayout(ctrl),
+      });
     } else {
       const playing = ctrl.state === 'playing';
       mediaSession.playbackState = playing ? 'playing' : 'paused';

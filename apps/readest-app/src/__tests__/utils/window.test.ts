@@ -38,6 +38,7 @@ import {
   formatAppWindowTitle,
   tauriHandleOnCloseWindow,
   tauriHandleToggleFullScreen,
+  tauriHandleToggleMaximize,
   tauriSetWindowTitle,
   toggleFullScreen,
   windowNeedsClientOutline,
@@ -205,6 +206,28 @@ describe('tauriHandleToggleFullScreen', () => {
     await tauriHandleToggleFullScreen();
 
     expect(win.setFullscreen).toHaveBeenCalledWith(true);
+  });
+});
+
+// KWin drops an undecorated window out of maximized as soon as the client
+// resizes itself, so on Linux the toggles must leave the size alone (#8637).
+describe('window size on Linux toggles', () => {
+  test.each([
+    ['maximize', tauriHandleToggleMaximize, { isFullscreen: false, isMaximized: false }],
+    ['restore', tauriHandleToggleMaximize, { isFullscreen: false, isMaximized: true }],
+    ['enter fullscreen', tauriHandleToggleFullScreen, { isFullscreen: false, isMaximized: false }],
+    ['exit fullscreen', tauriHandleToggleFullScreen, { isFullscreen: true, isMaximized: false }],
+  ])('%s never resizes the window itself', async (_name, toggle, state) => {
+    vi.mocked(osType).mockReturnValue('linux');
+    const win = makeFullscreenWindow(state);
+    vi.mocked(getCurrentWindow).mockReturnValue(
+      win as unknown as ReturnType<typeof getCurrentWindow>,
+    );
+
+    await toggle();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(win.setSize).not.toHaveBeenCalled();
   });
 });
 

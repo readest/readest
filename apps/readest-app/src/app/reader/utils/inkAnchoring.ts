@@ -103,8 +103,10 @@ export const createInkAnchoring = (
   view: FoliateView,
   sectionIndex: number,
   page: PageRect,
+  // A huge section is rendered as chunks, each a document of its own; the one
+  // being read is listed first.
+  doc = view.renderer.getContents().find((c) => c.index === sectionIndex)?.doc,
 ): InkAnchoring | null => {
-  const doc = view.renderer.getContents().find((c) => c.index === sectionIndex)?.doc;
   const frame = doc?.defaultView?.frameElement;
   // A re-attached view's section frame reloads, its document briefly rootless;
   // a section still streaming in has its root but no body yet (#6901).

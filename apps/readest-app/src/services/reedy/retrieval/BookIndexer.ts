@@ -1,10 +1,12 @@
 import type { BookDoc } from '@/libs/document';
+import { checkBookIndexAbort, runBookIndex, withRequestSignal } from '@/services/ai/bookIndexJobs';
 import { ReedyDb } from '../db/ReedyDb';
 import type { ChunkRow, EmbeddingRow } from '../db/types';
 import type { EmbeddingModel } from '../models/EmbeddingModel';
 import { chunkSection, type ChunkOptions } from './CfiChunker';
 
 const DEFAULT_BATCH_SIZE = 16;
+const CHUNK_WRITE_BATCH_SIZE = 64;
 
 export interface IndexBookOptions {
   /** Override CfiChunker tuning. Falls back to chunker defaults. */
@@ -21,8 +23,8 @@ export interface IndexBookOptions {
  * Orchestrates one book's indexing pipeline:
  *   1. mutex per book so concurrent calls serialize
  *   2. chunk every section via CfiChunker
- *   3. lazy-create the embeddings table at the active model's dim
- *   4. embed in model-sized batches and insert
+ *   3. embed in model-sized batches and insert, lazy-creating the
+ *      embeddings table at the model's dim once the first batch is back
  *   5. land a terminal status (indexed | empty_index | failed) on reedy_book_meta
  *
  * The caller decides when to call this (settings panel "Index this book"
@@ -46,8 +48,15 @@ export class BookIndexer {
     // (before any await) so a second concurrent caller sees the chain even
     // if no prior run had been registered when we entered.
     const prior = this.inflight.get(bookHash);
-    const promise = (prior ? prior.catch(() => undefined) : Promise.resolve()).then(() =>
-      this.runIndex(bookDoc, bookHash, model, options),
+    const promise = runBookIndex(
+      bookHash,
+      async (signal) => {
+        await prior?.catch(() => undefined);
+        checkBookIndexAbort(signal);
+        await this.runIndex(bookDoc, bookHash, model, { ...options, signal });
+      },
+      options.signal,
+      'reedy',
     );
     this.inflight.set(bookHash, promise);
     try {
@@ -69,12 +78,15 @@ export class BookIndexer {
     model: EmbeddingModel,
     options: IndexBookOptions,
   ): Promise<void> {
+    // The provider adapters learn the vector width from their first response
+    // and throw if `dim` is read sooner, so nothing below reads it before the
+    // first batch is embedded. Until then the row records 0.
     await this.reedy.upsertBookMeta({
       bookHash,
       indexingStatus: 'indexing',
       chunkCount: 0,
       embeddingModel: model.id,
-      embeddingDim: model.dim,
+      embeddingDim: 0,
       indexedAt: null,
       error: null,
     });
@@ -86,6 +98,7 @@ export class BookIndexer {
 
     try {
       const chunks = await this.collectChunks(bookDoc, bookHash, options);
+      checkBookIndexAbort(options.signal);
 
       if (chunks.length === 0) {
         await this.reedy.setIndexingStatus(bookHash, 'empty_index', {
@@ -96,13 +109,19 @@ export class BookIndexer {
         return;
       }
 
-      await this.reedy.ensureEmbeddingsTable(model.dim);
-      await this.reedy.insertChunks(chunks);
+      for (let offset = 0; offset < chunks.length; offset += CHUNK_WRITE_BATCH_SIZE) {
+        await this.reedy.insertChunks(
+          chunks.slice(offset, offset + CHUNK_WRITE_BATCH_SIZE),
+          options.signal,
+        );
+      }
 
       await this.embedAndStore(chunks, model, options);
+      checkBookIndexAbort(options.signal);
 
       await this.reedy.setIndexingStatus(bookHash, 'indexed', {
         chunkCount: chunks.length,
+        embeddingDim: model.dim,
         indexedAt: Date.now(),
         error: null,
       });
@@ -121,6 +140,7 @@ export class BookIndexer {
     const all: ChunkRow[] = [];
     const sections = bookDoc.sections;
     for (let i = 0; i < sections.length; i++) {
+      checkBookIndexAbort(options.signal);
       options.onProgress?.({ phase: 'chunking', current: i, total: sections.length });
       const section = sections[i]!;
       let doc: Document;
@@ -151,19 +171,21 @@ export class BookIndexer {
     const total = chunks.length;
     let done = 0;
     for (let i = 0; i < total; i += batchSize) {
-      if (options.signal?.aborted) {
-        throw new Error('indexing aborted');
-      }
+      checkBookIndexAbort(options.signal);
       const batch = chunks.slice(i, i + batchSize);
-      const vectors = await model.embed(
-        batch.map((c) => c.text),
-        { signal: options.signal },
+      const vectors = await withRequestSignal(options.signal, (signal) =>
+        model.embed(
+          batch.map((c) => c.text),
+          { signal },
+        ),
       );
+      checkBookIndexAbort(options.signal);
       if (vectors.length !== batch.length) {
         throw new Error(
           `embedding model returned ${vectors.length} vectors for ${batch.length} inputs`,
         );
       }
+      if (i === 0) await this.reedy.ensureEmbeddingsTable(model.dim);
       const rows: EmbeddingRow[] = batch.map((c, j) => {
         const v = vectors[j]!;
         if (v.length !== model.dim) {

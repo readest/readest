@@ -9,7 +9,7 @@ import { Insets } from '@/types/misc';
 import { eventDispatcher } from '@/utils/event';
 import { canShareText } from '@/utils/share';
 import { dataUrlToBytes, imageExtensionFromMime } from '@/utils/image';
-import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
+import { mountDarkMonochromeFilter } from '@/utils/imageBackground';
 import {
   isLightColor,
   probeImageInk,
@@ -29,7 +29,8 @@ interface ImageViewerProps {
   // How the book page drew this image (its `filter` and the plate it filled the
   // transparent area with). The raw bitmap on the viewer's dimmed backdrop is
   // not what the page shows: an ornament whose white background is transparency
-  // renders as dark ink on a dark backdrop and vanishes. Absent for images the
+  // renders as dark ink on a dark backdrop and vanishes. The viewer copies it
+  // without Transparent Image Background's filter (#8109). Absent for images the
   // reader does not lay out itself (a book cover, a dictionary illustration).
   renderStyle?: ImageRenderStyle | null;
   onClose: () => void;
@@ -134,7 +135,6 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
   }, []);
 
   // The page's filter, copied below, names its definition by id.
-  useEffect(() => mountWhiteTransparencyFilter(document), []);
   useEffect(() => mountDarkMonochromeFilter(document, themeCode.fg), [themeCode.fg]);
 
   // A cached image can already be decoded before the load event would fire, and
@@ -615,6 +615,12 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
   // switches theme, and the section reloads without it. The image's own pixels
   // do not have that problem (see `resolveImagePlate`).
   const [ink, setInk] = useState<ImageInk | null>(null);
+  // A cleared white background lets the page show through; on the dimmed
+  // backdrop it breaks a drawing into specks (#8109). Keep the rest of the
+  // page's filter (dark-mode invert).
+  const imageFilter = renderStyle?.filter
+    ?.replace(/url\([^)]*readest-white-transparent[^)]*\)/, '')
+    .trim();
   const pagePlate = renderStyle?.plate ?? null;
   // A page fill is only trustworthy when it is actually paper: the reader
   // rewrites a book's light backgrounds to the theme color in dark mode, so the
@@ -636,7 +642,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
     };
   }, [src, fromPage, pagePlateIsPaper]);
 
-  const plate = resolveImagePlate({ pagePlate, filter: renderStyle?.filter, ink });
+  const plate = resolveImagePlate({ pagePlate, filter: imageFilter, ink });
 
   if (!src) return null;
 
@@ -742,13 +748,12 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
             onDoubleClick={onDoubleClick}
             onContextMenu={handleContextMenu}
             style={{
-              // Reproduce what the page painted: the same filter, and the plate
-              // it filled the image's transparent area with. Without them a
-              // line drawing whose white background is alpha renders as dark ink
-              // on the dimmed backdrop (see `ImageRenderStyle`).
-              ...(renderStyle?.filter && renderStyle.filter !== 'none'
-                ? { filter: renderStyle.filter }
-                : {}),
+              // Reproduce what the page painted: its filter (less the white
+              // transparency), and the plate it filled the image's transparent
+              // area with. Without them a line drawing whose white background is
+              // alpha renders as dark ink on the dimmed backdrop (see
+              // `ImageRenderStyle`).
+              ...(imageFilter && imageFilter !== 'none' ? { filter: imageFilter } : {}),
               ...(plate ? { backgroundColor: plate } : {}),
               // Once measured, the layout size is explicit so committed zoom can
               // grow it past the container (`flexShrink` keeps the centering

@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
+import { throttleSync } from '@/libs/syncThrottle';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 
 const SUPPORTED_ALGS = new Set<string>(['pbkdf2-600k-sha256']);
@@ -35,6 +36,8 @@ export async function GET(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
 
   const { data, error } = await supabase.rpc('replica_keys_list');
@@ -51,6 +54,8 @@ export async function POST(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
 
   let body: unknown;
   try {
@@ -82,6 +87,8 @@ export async function DELETE(req: NextRequest) {
   if (!user || !token) {
     return errorResponse(401, 'AUTH', 'Not authenticated');
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
   const { error } = await supabase.rpc('replica_keys_forget');
   if (error) {

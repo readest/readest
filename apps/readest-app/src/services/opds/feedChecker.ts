@@ -15,9 +15,10 @@ import { fetchWithAuth } from '@/app/opds/utils/opdsReq';
 import { resolveURL, looksLikeXMLContent, parseOPDSXML } from '@/app/opds/utils/opdsUtils';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
+import { pickAudioLinks } from './audiobook';
 import { getOPDSCoverHref } from './cover';
 import { classifyAcquisitionLink, pickPreferredLink } from './formats';
-import { getOPDSBookMetadata } from './metadata';
+import { getOPDSBookMetadata, getOPDSLocalizedText } from './metadata';
 import type { OPDSSubscriptionState, PendingItem } from './types';
 import { MAX_CRAWL_DEPTH, MAX_FEEDS_PER_CRAWL, MAX_PAGES_PER_FEED } from './types';
 
@@ -47,6 +48,12 @@ function isSafeAcquisitionLink(link: AnyAcqLink): link is ValidAcqLink {
   return rels.some((r) => SAFE_ACQ_RELS.includes(r));
 }
 
+export function getAcquisitionLinks(pub: OPDSPublication): ValidAcqLink[] {
+  return pub.links
+    .filter(isSafeAcquisitionLink)
+    .filter((link) => classifyAcquisitionLink(link) !== 'unsupported');
+}
+
 /**
  * Pick the best acquisition link on a publication for unattended download.
  *
@@ -62,9 +69,7 @@ function isSafeAcquisitionLink(link: AnyAcqLink): link is ValidAcqLink {
  * Returns undefined when no usable link exists — the entry is skipped.
  */
 export function getAcquisitionLink(pub: OPDSPublication): ValidAcqLink | undefined {
-  const acqLinks = pub.links
-    .filter(isSafeAcquisitionLink)
-    .filter((link) => classifyAcquisitionLink(link) !== 'unsupported');
+  const acqLinks = getAcquisitionLinks(pub);
   if (acqLinks.length === 0) return undefined;
 
   const openAccess = acqLinks.filter((link) => {
@@ -128,9 +133,10 @@ export function collectNewEntries(
     const metadata = getOPDSBookMetadata(pub);
     items.push({
       entryId,
-      title: pub.metadata.title || acqLink.title || 'Untitled',
+      title: getOPDSLocalizedText(pub.metadata.title) || acqLink.title || 'Untitled',
       acquisitionHref: acqLink.href,
       coverHref: getOPDSCoverHref(pub),
+      audioHrefs: pickAudioLinks(pub.links).map((link) => resolveURL(link.href ?? '', baseURL)),
       metadata: Object.keys(metadata).length ? metadata : undefined,
       mimeType: acqLink.type ?? 'application/octet-stream',
       updated: pub.metadata.updated,

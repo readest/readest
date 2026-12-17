@@ -6,6 +6,14 @@ import type { Book } from '@/types/book';
 export const ABS_FILE_SCHEME = 'abs://';
 
 /**
+ * Scheme prefix for the ebook in an ABS item that also has audio (#8483).
+ * The item's audiobook keeps `abs://`, so its ebook needs a path of its own.
+ * Releases before this one parse only `abs://`, so they skip these rows
+ * instead of treating them as an item gone from the server.
+ */
+const ABS_COMPANION_EBOOK_SCHEME = 'abs-ebook://';
+
+/**
  * True when `book` plays through the audiobook player rather than the reader:
  * an Audiobookshelf stream, or audio streamed from an OPDS catalog (#6224).
  * Neither has a local file.
@@ -65,18 +73,30 @@ export const getAbsOfflineDir = (bookHash: string): string => `${bookHash}/abs-o
 export const makeAbsFilePath = (serverId: string, itemId: string): string =>
   `${ABS_FILE_SCHEME}${serverId}/${itemId}`;
 
-/** Parses a `filePath` produced by {@link makeAbsFilePath}, or returns null if it isn't one. */
+/** Builds the filePath of the ebook in an ABS item that also has audio: `abs-ebook://<serverId>/<itemId>`. */
+export const makeAbsCompanionEbookPath = (serverId: string, itemId: string): string =>
+  `${ABS_COMPANION_EBOOK_SCHEME}${serverId}/${itemId}`;
+
+/**
+ * Parses a `filePath` produced by {@link makeAbsFilePath} or
+ * {@link makeAbsCompanionEbookPath}, or returns null if it isn't one.
+ * `companion` marks the ebook of an item that also has audio.
+ */
 export const parseAbsFilePath = (
   filePath: string | undefined,
-): { serverId: string; itemId: string } | null => {
-  if (!filePath || !filePath.startsWith(ABS_FILE_SCHEME)) return null;
-  const rest = filePath.slice(ABS_FILE_SCHEME.length);
+): { serverId: string; itemId: string; companion?: boolean } | null => {
+  if (!filePath) return null;
+  const companion = filePath.startsWith(ABS_COMPANION_EBOOK_SCHEME);
+  if (!companion && !filePath.startsWith(ABS_FILE_SCHEME)) return null;
+  const rest = filePath.slice(
+    companion ? ABS_COMPANION_EBOOK_SCHEME.length : ABS_FILE_SCHEME.length,
+  );
   const slashIndex = rest.indexOf('/');
   if (slashIndex < 0) return null;
   const serverId = rest.slice(0, slashIndex);
   const itemId = rest.slice(slashIndex + 1);
   if (!serverId || !itemId) return null;
-  return { serverId, itemId };
+  return companion ? { serverId, itemId, companion } : { serverId, itemId };
 };
 
 /**

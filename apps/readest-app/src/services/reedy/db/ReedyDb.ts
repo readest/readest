@@ -1,4 +1,5 @@
 import type { DatabaseService } from '@/types/database';
+import type { AppService } from '@/types/system';
 import type {
   BookMeta,
   ChunkRow,
@@ -112,13 +113,17 @@ export class ReedyDb {
   async setIndexingStatus(
     bookHash: string,
     status: IndexingStatus,
-    partial?: Partial<Pick<BookMeta, 'chunkCount' | 'indexedAt' | 'error'>>,
+    partial?: Partial<Pick<BookMeta, 'chunkCount' | 'embeddingDim' | 'indexedAt' | 'error'>>,
   ): Promise<void> {
     const sets: string[] = ['indexing_status = ?'];
     const params: unknown[] = [status];
     if (partial?.chunkCount !== undefined) {
       sets.push('chunk_count = ?');
       params.push(partial.chunkCount);
+    }
+    if (partial?.embeddingDim !== undefined) {
+      sets.push('embedding_dim = ?');
+      params.push(partial.embeddingDim);
     }
     if (partial?.indexedAt !== undefined) {
       sets.push('indexed_at = ?');
@@ -139,10 +144,12 @@ export class ReedyDb {
   // ---------------------------------------------------------------------------
 
   /**
-   * Idempotently create the embeddings table with `vector32(<dim>)`. If the
-   * table exists with a different dim, throws — the MVP locks one embedding
-   * model per database, so a dim mismatch signals a misuse (e.g. the active
-   * model changed but `wipeAllData` wasn't called).
+   * Idempotently create the embeddings table with `vector32(<dim>)`. The
+   * table holds one width, so an embedding model of another width rebuilds
+   * it: the old vectors are dropped, and so is every book with any of them,
+   * indexed or part-way through, which then reads as not indexed and is
+   * indexed again under the new model. Books with no vectors yet keep their
+   * rows.
    */
   async ensureEmbeddingsTable(dim: number): Promise<void> {
     if (!Number.isInteger(dim) || dim <= 0) {
@@ -154,26 +161,33 @@ export class ReedyDb {
       const existing = await this.db.select<{ sql: string | null }>(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='reedy_book_chunk_embeddings'",
       );
-      if (existing.length === 0) {
-        // Inline `dim` is a validated positive integer above — safe to interpolate.
-        await this.db.batch([
-          `CREATE TABLE reedy_book_chunk_embeddings (
-             chunk_id TEXT PRIMARY KEY REFERENCES reedy_book_chunks(id) ON DELETE CASCADE,
-             book_hash TEXT NOT NULL,
-             embedding vector32(${dim})
-           )`,
-          'CREATE INDEX idx_embeddings_book ON reedy_book_chunk_embeddings(book_hash)',
-        ]);
-        return;
-      }
-      const m = existing[0]!.sql?.match(/vector32\s*\(\s*(\d+)\s*\)/i);
-      const existingDim = m ? parseInt(m[1]!, 10) : NaN;
-      if (existingDim !== dim) {
-        throw new Error(
-          `ensureEmbeddingsTable: dim mismatch — existing table is vector32(${existingDim}), requested vector32(${dim}). ` +
-            `Switching embedding models requires wipeAllData() first.`,
+      const stmts: string[] = [];
+      if (existing.length > 0) {
+        const m = existing[0]!.sql?.match(/vector32\s*\(\s*(\d+)\s*\)/i);
+        if (m && parseInt(m[1]!, 10) === dim) return;
+        const stale = await this.db.select<{ book_hash: string }>(
+          'SELECT DISTINCT book_hash FROM reedy_book_chunk_embeddings',
         );
+        stmts.push('DROP TABLE reedy_book_chunk_embeddings');
+        if (stale.length > 0) {
+          const hashes = stale.map((r) => sqlQuote(r.book_hash)).join(', ');
+          stmts.push(
+            `DELETE FROM reedy_book_chunks WHERE book_hash IN (${hashes})`,
+            `DELETE FROM reedy_book_meta WHERE book_hash IN (${hashes})`,
+          );
+        }
       }
+      // Inline `dim` is a validated positive integer above — safe to interpolate.
+      stmts.push(
+        `CREATE TABLE reedy_book_chunk_embeddings (
+           chunk_id TEXT PRIMARY KEY REFERENCES reedy_book_chunks(id) ON DELETE CASCADE,
+           book_hash TEXT NOT NULL,
+           embedding vector32(${dim})
+         )`,
+        'CREATE INDEX idx_embeddings_book ON reedy_book_chunk_embeddings(book_hash)',
+      );
+      // One batch, so a failed rebuild rolls back and keeps the old index.
+      await this.db.batch(stmts);
     });
   }
 
@@ -181,7 +195,7 @@ export class ReedyDb {
   // bulk writes
   // ---------------------------------------------------------------------------
 
-  async insertChunks(chunks: ChunkRow[]): Promise<void> {
+  async insertChunks(chunks: ChunkRow[], signal?: AbortSignal): Promise<void> {
     if (chunks.length === 0) return;
     const stmts = chunks.map(
       (c) =>
@@ -189,7 +203,10 @@ export class ReedyDb {
            (id, book_hash, section_index, chapter_title, start_cfi, end_cfi, position_index, text, token_count)
          VALUES (${sqlQuote(c.id)}, ${sqlQuote(c.bookHash)}, ${c.sectionIndex}, ${sqlQuoteNullable(c.chapterTitle)}, ${sqlQuote(c.startCfi)}, ${sqlQuote(c.endCfi)}, ${c.positionIndex}, ${sqlQuote(c.text)}, ${c.tokenCount})`,
     );
-    await this.enqueue(() => this.db.batch(stmts));
+    await this.enqueue(() => {
+      if (signal?.aborted) throw new DOMException('Book indexing was cancelled', 'AbortError');
+      return this.db.batch(stmts);
+    });
   }
 
   /**
@@ -251,11 +268,36 @@ export class ReedyDb {
 
   async dropBookData(bookHash: string): Promise<void> {
     await this.enqueue(async () => {
-      await this.db.execute('DELETE FROM reedy_book_chunk_embeddings WHERE book_hash = ?', [
-        bookHash,
-      ]);
+      // Embeddings table is created lazily on first write and may not exist yet.
+      const has = await this.db.select<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='reedy_book_chunk_embeddings'",
+      );
+      if (has.length > 0) {
+        await this.db.execute('DELETE FROM reedy_book_chunk_embeddings WHERE book_hash = ?', [
+          bookHash,
+        ]);
+      }
       await this.db.execute('DELETE FROM reedy_book_chunks WHERE book_hash = ?', [bookHash]);
       await this.db.execute('DELETE FROM reedy_book_meta WHERE book_hash = ?', [bookHash]);
+    });
+  }
+
+  /** Drop the agent's book-scoped memories and their vectors; purge only, not Clear. */
+  async dropBookMemories(bookHash: string): Promise<void> {
+    await this.enqueue(async () => {
+      const has = await this.db.select<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='reedy_memory_embeddings'",
+      );
+      if (has.length > 0) {
+        await this.db.execute(
+          `DELETE FROM reedy_memory_embeddings WHERE memory_id IN
+             (SELECT id FROM reedy_memory WHERE scope = 'book' AND scope_key = ?)`,
+          [bookHash],
+        );
+      }
+      await this.db.execute("DELETE FROM reedy_memory WHERE scope = 'book' AND scope_key = ?", [
+        bookHash,
+      ]);
     });
   }
 
@@ -537,6 +579,19 @@ export class ReedyDb {
 
     return reciprocalRankFusion(vectorRows, ftsRows, k);
   }
+}
+
+/** Drops a book's Reedy index and agent memories without loading an embedding model. */
+export async function deleteReedyBookData(appService: AppService, bookHash: string): Promise<void> {
+  // Opening creates the file; Reedy runs only on Tauri and only once enabled.
+  if (!(await appService.databaseExists('reedy.db', 'Data'))) return;
+  const db = await appService.openDatabase('reedy', 'reedy.db', 'Data', {
+    experimental: ['index_method'],
+  });
+  const reedy = new ReedyDb(db);
+  await reedy.dropBookData(bookHash);
+  await reedy.dropBookMemories(bookHash);
+  await reedy.checkpoint();
 }
 
 // ---------------------------------------------------------------------------

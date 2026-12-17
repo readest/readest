@@ -23,6 +23,7 @@ import { getLibraryFilename, getLibraryBackupFilename } from '@/utils/book';
 import { getDirPath, getFilename } from '@/utils/path';
 
 import { getOSPlatform } from '@/utils/misc';
+import { broadcastGlobalSettings } from '@/utils/settingsSync';
 import { buildAbsEbookUrl, isAbsEbook, parseAbsFilePath } from '@/utils/audiobook';
 import { isStoragePermissionError, requestStoragePermission } from '@/utils/permission';
 import { ProgressHandler } from '@/utils/transfer';
@@ -120,7 +121,7 @@ export abstract class BaseAppService implements AppService {
 
   // Databases live at the resolved fs path on native and node; the web app
   // overrides both because its databases live in OPFS under flattened names,
-  // invisible to the IndexedDB-backed fs layer.
+  // invisible to the fs layer.
   async databaseExists(path: string, base: BaseDir): Promise<boolean> {
     return this.fs.exists(path, base);
   }
@@ -300,6 +301,9 @@ export abstract class BaseAppService implements AppService {
 
   async saveSettings(settings: SystemSettings): Promise<void> {
     await Settings.saveSettings(this.fs, settings);
+    // Other windows re-read settings.json, so one that loaded earlier doesn't
+    // write its stale copy back over this save (#4580, #8532).
+    void broadcastGlobalSettings(settings);
   }
 
   getCoverImageUrl = (book: Book): string => BookSvc.getCoverImageUrl(this.coverCtx, book);
@@ -461,6 +465,36 @@ export abstract class BaseAppService implements AppService {
     } catch (err) {
       console.warn('Failed to clear downloaded TTS audio for deleted book', err);
     }
+    // Only purge drops the X-Ray: it costs tokens to make again, so the other
+    // deletes keep it, as they keep the book's progress and notes.
+    if (deleteAction === 'purge') {
+      try {
+        // A book closed while its X-Ray updates keeps updating, here or in
+        // its own reader window.
+        const { purgeBookXRay } = await import('@/services/xray/xrayService');
+        await purgeBookXRay(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to delete the X-Ray of a purged book', err);
+      }
+      try {
+        const { purgeBookIndexes } = await import('@/services/ai/bookIndexJobs');
+        await purgeBookIndexes(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to delete legacy AI index data for a purged book', err);
+      }
+      try {
+        const { aiStore } = await import('@/services/ai/storage/aiStore');
+        await aiStore.clearBookConversations(book.hash);
+      } catch (err) {
+        console.warn('Failed to delete legacy AI conversations for a purged book', err);
+      }
+      try {
+        const { useAIChatStore } = await import('@/store/aiChatStore');
+        useAIChatStore.getState().clearBook(book.hash);
+      } catch (err) {
+        console.warn('Failed to clear in-memory AI chat state for a purged book', err);
+      }
+    }
   }
 
   async uploadFileToCloud(
@@ -590,6 +624,10 @@ export abstract class BaseAppService implements AppService {
     return BookSvc.refreshBookMetadata(this.fs, book);
   }
 
+  async extractBookCover(book: Book): Promise<Blob | null> {
+    return BookSvc.extractBookCover(this.fs, book);
+  }
+
   async isBookAvailable(book: Book): Promise<boolean> {
     return BookSvc.isBookAvailable(this.fs, book);
   }
@@ -648,12 +686,20 @@ export abstract class BaseAppService implements AppService {
   }
 
   async loadLibraryBooks(): Promise<Book[]> {
-    return LibrarySvc.loadLibraryBooks(this.fs, this.generateCoverImageUrl.bind(this));
+    // Native cover URLs are paths. Web covers require a file read, so views load them on demand.
+    return LibrarySvc.loadLibraryBooks(
+      this.fs,
+      this.appPlatform === 'web' ? undefined : this.getCoverImageUrl,
+    );
   }
 
   requestCoverThumbnail(_book: Book): void {
     // Native apps override this. Web and Node already load appropriately sized
     // cover sources and do not have the Tauri thumbnail worker.
+  }
+
+  getCoverThumbnailUrl(_book: Book): string | null {
+    return null;
   }
 
   // Prompt for storage permission at most once per session (see saveLibraryBooks).

@@ -162,6 +162,26 @@ final class OnDeviceLLMTests: XCTestCase {
     }
   }
 
+  func testXRayReplyIsAskedAgainAsTextWhenGuidedGenerationFails() throws {
+    guard #available(iOS 27.0, *) else { throw XCTSkip("custom models need iOS 27") }
+    // The guided request fails, as on a passage the default guardrails block;
+    // the text request after it answers.
+    struct Blocked: Error {}
+    nonisolated(unsafe) var attempts = 0
+    StubScript.shared.set("xray") {
+      attempts += 1
+      if attempts == 1 { throw Blocked() }
+      return "Anna met Boris."
+    }
+    let result = try run(
+      id: "xray",
+      args: .init(
+        requestId: "r-xray", instructions: "", prompt: "p", temperature: nil, maxTokens: nil,
+        format: "xray"))
+    XCTAssertEqual(attempts, 2, "the failed guided request is asked again as text")
+    XCTAssertEqual(result, .success("Anna met Boris."))
+  }
+
   func testStatusReportsWindowAndLanguagesOnlyWhenAvailable() throws {
     guard #available(iOS 26.0, *) else { throw XCTSkip("Foundation Models need iOS 26") }
     let status = OnDeviceLLM.status()

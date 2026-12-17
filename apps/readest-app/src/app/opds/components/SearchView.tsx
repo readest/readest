@@ -88,7 +88,7 @@ export function SearchView({ search, baseURL, onNavigate, resolveURL }: SearchVi
               <span className='text-sm font-medium'>
                 {getParamLabel(param.name)}
                 {param.required && (
-                  <span className='text-error ml-1' aria-hidden='true'>
+                  <span className='text-error ms-1' aria-hidden='true'>
                     *
                   </span>
                 )}

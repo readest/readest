@@ -1,5 +1,5 @@
-import { render, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
@@ -122,6 +122,11 @@ vi.mock('@/app/reader/components/BrightnessOverlay', () => ({ default: () => nul
 vi.mock('@/app/reader/components/ImageViewer', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/TableViewer', () => ({ default: () => null }));
 
+// vitest globals are off, so Testing Library doesn't unmount on its own. A viewer
+// left mounted re-renders 200 ms after mounting (setLoading), and the next test
+// would take its onLoad from useFoliateEvents' calls.
+afterEach(() => cleanup());
+
 // Continuous scrolling keeps the neighbouring sections mounted, and they load
 // after the one being read. A horizontal front matter landing last rewrote a
 // vertical book's saved writing mode, and everything that reads it (page turns,
@@ -166,4 +171,43 @@ it('lets only the section being read set the book writing mode', async () => {
   h.primaryIndex = 0;
   load(frontMatter, 0);
   expect(h.settings).toMatchObject({ vertical: false, rtl: false });
+});
+
+// The UI language is only the last resort for a book with no direction. An
+// English book read in the Arabic UI was paged right-to-left, so the right
+// arrow turned back a page.
+describe('page direction in an Arabic UI', () => {
+  // Opens the book and loads its first section, as the renderer would.
+  const loadFirstSection = async (bookKey: string, metadata: Record<string, unknown>) => {
+    localStorage.setItem('i18nextLng', 'ar');
+    h.settings = { writingMode: 'auto', vertical: false, rtl: false };
+    const props = {
+      bookKey,
+      bookDoc: { metadata },
+      config: {},
+      gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+      contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    } as unknown as ComponentProps<typeof FoliateViewer>;
+    vi.mocked(useFoliateEvents).mockClear();
+    render(<FoliateViewer {...props} />);
+    await waitFor(() => expect(vi.mocked(useFoliateEvents).mock.calls.some(([v]) => v)).toBe(true));
+    const onLoad = vi.mocked(useFoliateEvents).mock.calls.find(([view]) => view)![1]!.onLoad!;
+    const doc = Object.assign(document.implementation.createHTMLDocument('chapter'), {
+      isEventListenersAdded: true,
+    });
+    h.contents = [];
+    onLoad(new CustomEvent('load', { detail: { doc, index: 0 } }));
+  };
+
+  afterEach(() => localStorage.removeItem('i18nextLng'));
+
+  it('pages a book by its own language, not the UI language', async () => {
+    await loadFirstSection('english-book', { language: 'en' });
+    expect(h.settings.rtl).toBe(false);
+  });
+
+  it('pages a book that names no language by the UI language', async () => {
+    await loadFirstSection('nameless-book', {});
+    expect(h.settings.rtl).toBe(true);
+  });
 });

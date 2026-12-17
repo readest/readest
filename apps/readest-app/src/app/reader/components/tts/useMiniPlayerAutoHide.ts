@@ -34,18 +34,29 @@ const BUFFERING_SHOW_DELAY_MS = 500;
  * play button, and it starts again once audio does. A hidden card comes back
  * only when the stall outlasts BUFFERING_SHOW_DELAY_MS: the next paragraph
  * usually loads in less, and popping the card up for that is just noise.
+ *
+ * `pointerInside` covers the case where the pointer has moved onto the card to
+ * use its transport buttons: entering the card clears `hoveredBookKey`, which
+ * would otherwise arm the very countdown that hides it mid-interaction. A
+ * pointer inside holds the card up and cancels any countdown in flight; the
+ * five seconds start fresh once it leaves.
+ *
+ * In Paragraph Mode the reader toolbar never shows over the overlay; the
+ * paragraph bar is the chrome there, so it summons the card the same way.
  */
 export const useMiniPlayerAutoHide = (
   bookKey: string,
   playerStyle: TTSPlayerStyle,
   mounted: boolean,
   buffering = false,
+  pointerInside = false,
 ) => {
-  const { hoveredBookKey } = useReaderStore();
+  const { hoveredBookKey, paragraphBar } = useReaderStore();
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    if (!mounted || playerStyle === 'minimal' || hoveredBookKey === bookKey) {
+    const chromeShown = hoveredBookKey === bookKey || paragraphBar?.bookKey === bookKey;
+    if (!mounted || playerStyle === 'minimal' || chromeShown || pointerInside) {
       setVisible(true);
       return;
     }
@@ -55,7 +66,7 @@ export const useMiniPlayerAutoHide = (
     }
     const timeout = setTimeout(() => setVisible(false), LINGER_MS);
     return () => clearTimeout(timeout);
-  }, [mounted, playerStyle, hoveredBookKey, bookKey, buffering]);
+  }, [mounted, playerStyle, hoveredBookKey, paragraphBar, bookKey, buffering, pointerInside]);
 
   return visible;
 };

@@ -6,7 +6,7 @@ import { createSupabaseClient } from '@/utils/supabase';
 import { BookConfig, BookDataRecord } from '@/types/book';
 import { transformBookConfigToDB } from '@/utils/transform';
 import { transformBookNoteToDB } from '@/utils/transform';
-import { transformBookToDB } from '@/utils/transform';
+import { sanitizeString, transformBookToDB } from '@/utils/transform';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 import {
   SyncData,
@@ -17,6 +17,7 @@ import {
   StatPageRecord,
 } from '@/libs/sync';
 import { validateUserAndToken } from '@/utils/access';
+import { chargeSyncPull, throttleSync } from '@/libs/syncThrottle';
 import { DBBook, DBBookConfig, DBBookNote } from '@/types/records';
 import {
   getStatsArchiveEnv,
@@ -374,6 +375,8 @@ export async function GET(req: NextRequest) {
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
+  const throttled = await throttleSync(user.id, 'pull');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
 
   const { searchParams } = new URL(req.url);
@@ -730,23 +733,41 @@ export async function GET(req: NextRequest) {
         ((sb.data ?? []) as unknown as StatBookRecord[]).map((b) => [b.book_hash, b]),
       );
       if (pageRows.length > 0) {
+        // Only two kinds of deletion matter here: those of the books on this
+        // page (to flag their events), and those changed after the cursor (to
+        // return). The book list is split so each request line stays well
+        // under the 8 KB a proxy accepts (Kong in the self-hosted stack): a
+        // quoted 32-character hash is about 41 bytes once URL-encoded. Only the
+        // first request also asks for the changed ones.
+        const quote = (h: string) => `"${h.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+        const pageHashes = [...new Set(pageRows.map((r) => r.book_hash))];
+        const HASH_CHUNK = 100;
+        const filters: string[] = [];
+        for (let i = 0; i < pageHashes.length; i += HASH_CHUNK) {
+          const chunk = pageHashes.slice(i, i + HASH_CHUNK).map(quote);
+          filters.push(`book_hash.in.(${chunk.join(',')})`);
+        }
+        filters[0] = `${filters[0]},updated_at.gt.${sinceIso}`;
         const deletions: StatBookRecord[] = [];
-        for (let offset = 0; ; offset += PAGE) {
-          const { data, error: delErr } = await supabase
-            .from('stat_books')
-            .select('*')
-            .eq('user_id', user.id)
-            .not('deleted_at', 'is', null)
-            .order('book_hash', { ascending: true })
-            .range(offset, offset + PAGE - 1);
-          if (delErr)
-            return NextResponse.json(
-              { error: `stat_books: ${delErr.message || 'Unknown error'}` },
-              { status: 500 },
-            );
-          const rows = (data ?? []) as StatBookRecord[];
-          deletions.push(...rows);
-          if (rows.length < PAGE) break;
+        for (const filter of filters) {
+          for (let offset = 0; ; offset += PAGE) {
+            const { data, error: delErr } = await supabase
+              .from('stat_books')
+              .select('*')
+              .eq('user_id', user.id)
+              .not('deleted_at', 'is', null)
+              .or(filter)
+              .order('book_hash', { ascending: true })
+              .range(offset, offset + PAGE - 1);
+            if (delErr)
+              return NextResponse.json(
+                { error: `stat_books: ${delErr.message || 'Unknown error'}` },
+                { status: 500 },
+              );
+            const rows = (data ?? []) as StatBookRecord[];
+            deletions.push(...rows);
+            if (rows.length < PAGE) break;
+          }
         }
         const deletedAt = new Map<string, number>();
         for (const d of deletions) {
@@ -783,7 +804,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: errorMsg }, { status: 500 });
     }
 
-    const response = NextResponse.json(results, { status: 200 });
+    // Encoded once: the budget counts the bytes sent, not UTF-16 code units.
+    const body = new TextEncoder().encode(JSON.stringify(results));
+    await chargeSyncPull(user.id, body.byteLength);
+    const response = new NextResponse(body, {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
     response.headers.set('Cache-Control', 'no-store');
     response.headers.set('Pragma', 'no-cache');
     response.headers.delete('ETag');
@@ -800,6 +827,8 @@ export async function POST(req: NextRequest) {
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
   const body = await req.json();
   const { books = [], configs = [], notes = [], statBooks = [], statPages = [] } = body as SyncData;
@@ -906,7 +935,13 @@ export async function POST(req: NextRequest) {
             (dbRec as DBBookConfig).tts_packs;
           // A pack-only seed must not outrank the reader's saved position.
           // Keep it just above epoch so the initial since=0 pull includes it.
-          dbRec.updated_at = new Date(packOnly ? 1 : Date.now()).toISOString();
+          // A book row keeps the device's stamp (never later than now): the
+          // device merges this reply over its copy by updated_at, and a
+          // server stamp outranked an upload that finished during the push.
+          // Book pulls key on synced_at, so peers still get the row.
+          const now = Date.now();
+          const stamp = table === 'books' ? Math.min(ms(dbRec.updated_at) || now, now) : now;
+          dbRec.updated_at = new Date(packOnly ? 1 : stamp).toISOString();
           toInsert.push(dbRec);
         } else {
           const clientUpdatedAt = dbRec.updated_at ? new Date(dbRec.updated_at).getTime() : 0;
@@ -1032,7 +1067,13 @@ export async function POST(req: NextRequest) {
               dbRec as DBBookConfig,
               serverData as Pick<DBBookConfig, 'tts_packs'>,
             );
-            if (clientIsNewer) {
+            // An open reader sends the rows it knows: the last one it saw and
+            // its own pushes since. Any other row came from another device, so
+            // it stays even when this page turn is newer; the reader follows it
+            // or pushes again (#8129).
+            const known = (original as unknown as { baseUpdatedAts?: number[] }).baseUpdatedAts;
+            const staleBase = Array.isArray(known) && !known.includes(serverUpdatedAt);
+            if (clientIsNewer && !staleBase) {
               if (ttsPacks.value) (dbRec as DBBookConfig).tts_packs = ttsPacks.value;
               toUpdate.push(
                 keepOmittedConfigColumns(
@@ -1180,8 +1221,9 @@ export async function POST(req: NextRequest) {
       const toRow = (b: StatBookRecord) => ({
         user_id: user.id,
         book_hash: b.book_hash,
-        title: b.title,
-        authors: b.authors,
+        // KOReader's statistics database can hold a NUL in a title (#8095).
+        title: sanitizeString(b.title),
+        authors: sanitizeString(b.authors),
         updated_at: now,
       });
       const live = statBooks.filter((b) => !b.deleted_at).map(toRow);

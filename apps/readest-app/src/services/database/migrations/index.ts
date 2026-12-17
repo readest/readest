@@ -144,6 +144,17 @@ const migrations: Record<SchemaType, MigrationEntry[]> = {
         );
       `,
     },
+    {
+      // Increased by Clear, so that synced batches from before it are left
+      // behind on every device (#8139).
+      name: '2026120601_xray_generations',
+      sql: `
+        CREATE TABLE IF NOT EXISTS xray_generations (
+          book_hash TEXT PRIMARY KEY,
+          generation INTEGER NOT NULL
+        );
+      `,
+    },
   ],
   statistics: [
     {
@@ -221,6 +232,10 @@ const migrations: Record<SchemaType, MigrationEntry[]> = {
           PRIMARY KEY (start_time_ms, book_md5, unit)
         );
       `,
+    },
+    {
+      name: '2026112801_statistics_reading_speed_lang',
+      sql: `ALTER TABLE readest_reading_speed ADD COLUMN lang text NOT NULL DEFAULT ''`,
     },
   ],
   // Per-book search index/cache: one search.db in each book's directory
@@ -365,6 +380,18 @@ const migrations: Record<SchemaType, MigrationEntry[]> = {
           builtin INTEGER NOT NULL DEFAULT 1,
           enabled INTEGER NOT NULL DEFAULT 1
         );
+      `,
+    },
+    {
+      // Turso 0.8 stores full-text indexes in a new format and refuses ones
+      // written by 0.6 until they are rebuilt. Recreating the index
+      // re-indexes the existing chunks.
+      name: '2026120301_reedy_fts_rebuild',
+      sql: `
+        DROP INDEX IF EXISTS idx_chunks_fts;
+
+        CREATE INDEX IF NOT EXISTS idx_chunks_fts
+        ON reedy_book_chunks USING fts (text) WITH (tokenizer = 'ngram');
       `,
     },
   ],

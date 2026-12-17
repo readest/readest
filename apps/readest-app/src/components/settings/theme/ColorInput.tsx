@@ -119,11 +119,11 @@ const ColorInput: React.FC<ColorInputProps> = ({
   // it can never overflow the panel and cause horizontal scrolling.
   const getPickerPositionClass = () => {
     if (pickerPosition === 'right') {
-      return 'sm:start-auto sm:end-0 sm:translate-x-0';
+      return 'sm:start-auto sm:end-0 sm:translate-x-0 sm:rtl:translate-x-0';
     } else if (pickerPosition === 'center') {
       return 'sm:start-1/2';
     }
-    return 'sm:start-0 sm:translate-x-0';
+    return 'sm:start-0 sm:translate-x-0 sm:rtl:translate-x-0';
   };
 
   return (
@@ -150,7 +150,7 @@ const ColorInput: React.FC<ColorInputProps> = ({
       {isOpen && (
         <div
           ref={pickerRef}
-          className={`fixed start-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 sm:absolute sm:top-full sm:mt-2 sm:translate-y-0 flex flex-col gap-2 rounded-lg border not-eink:border-base-300/50 bg-base-100 p-3 not-eink:shadow-xl items-center ${getPickerPositionClass()}`}
+          className={`fixed start-1/2 top-1/2 z-50 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 sm:absolute sm:top-full sm:mt-2 sm:translate-y-0 flex flex-col gap-2 rounded-lg border not-eink:border-base-300/50 bg-base-100 p-3 not-eink:shadow-xl items-center ${getPickerPositionClass()}`}
         >
           <HexColorPicker
             color={value}

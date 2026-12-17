@@ -74,3 +74,29 @@ describe('alignEbookChapters', () => {
     expect(alignEbookChapters(['s1', 's2', 's3', 's4'], 3)).toEqual([]);
   });
 });
+
+// EBPAJ, the template most Japanese EPUB3s follow, names its matter files
+// p-cover, p-fmatter-001, p-toc, p-colophon, p-ad-001, and TOC hrefs often
+// carry a #fragment (#8684).
+describe('alignEbookChapters on a Japanese EPUB3 (EBPAJ)', () => {
+  it('trims EBPAJ front and back matter, fragments included', () => {
+    const ids = [
+      'item/xhtml/p-cover.xhtml',
+      'item/xhtml/p-fmatter-001.xhtml',
+      'item/xhtml/p-titlepage.xhtml#tp',
+      'item/xhtml/p-caution.xhtml',
+      'item/xhtml/p-toc-001.xhtml#toc',
+      'item/xhtml/p-001.xhtml#toc-0001',
+      'item/xhtml/p-002.xhtml#toc-0002',
+      'item/xhtml/p-003.xhtml#toc-0003',
+      'item/xhtml/p-colophon.xhtml',
+      'item/xhtml/p-ad-001.xhtml',
+    ];
+
+    expect(alignEbookChapters(ids, 3)).toEqual([
+      'item/xhtml/p-001.xhtml#toc-0001',
+      'item/xhtml/p-002.xhtml#toc-0002',
+      'item/xhtml/p-003.xhtml#toc-0003',
+    ]);
+  });
+});

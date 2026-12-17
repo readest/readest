@@ -185,7 +185,8 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
             <input
               id='ct-base-url'
               type='text'
-              className={inputClass}
+              dir='ltr'
+              className={`${inputClass} rtl:text-right`}
               value={draft.baseUrl ?? ''}
               onChange={(e) => update({ baseUrl: e.target.value })}
               list='custom-translator-base-urls'

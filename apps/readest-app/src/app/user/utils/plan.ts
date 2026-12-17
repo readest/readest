@@ -1,6 +1,6 @@
 import type { StripeAvailablePlan } from '@/libs/payment/stripe/client';
 import type { AvailablePlan, PlanInterval, PlanType, QuotaFeature, UserPlan } from '@/types/quota';
-import { FREE_PLAN_DEVICE_LIMIT } from '@/services/constants';
+import { FREE_PLAN_DEVICE_LIMIT, WEEKLY_AI_CREDITS } from '@/services/constants';
 import { stubTranslation as _ } from '@/utils/misc';
 
 type FeatureType = {
@@ -257,6 +257,7 @@ export function getPlanDetails(
         limits: {
           [_('Cloud Sync Storage')]: '500 MB',
           [_('AI Translations (per day)')]: '10K',
+          [_('AI Credits (per week)')]: WEEKLY_AI_CREDITS.free,
           [_('Number of Devices')]: FREE_PLAN_DEVICE_LIMIT,
         },
       };
@@ -319,6 +320,7 @@ export function getPlanDetails(
         limits: {
           [_('Cloud Sync Storage')]: '5 GB',
           [_('AI Translations (per day)')]: '100K',
+          [_('AI Credits (per week)')]: WEEKLY_AI_CREDITS.plus,
           [_('Number of Devices')]: _('Unlimited'),
         },
       };
@@ -365,6 +367,7 @@ export function getPlanDetails(
         limits: {
           [_('Cloud Sync Storage')]: '20 GB',
           [_('AI Translations (per day)')]: '500K',
+          [_('AI Credits (per week)')]: WEEKLY_AI_CREDITS.pro,
           [_('Number of Devices')]: _('Unlimited'),
         },
       };

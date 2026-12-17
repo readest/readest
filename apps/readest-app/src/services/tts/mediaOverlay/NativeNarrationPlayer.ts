@@ -42,6 +42,7 @@ interface PlayoutEvent {
   type: string;
   session: number;
   index?: number;
+  positionMs?: number;
 }
 
 // Matches NativeAudioPlayer: the JS clock is extrapolated between polls, so
@@ -93,6 +94,8 @@ export class NativeNarrationPlayer {
   // Counts loads, so a position read that overlapped one is dropped: it may
   // describe the playlist the load replaced.
   #loads = 0;
+  #positionRequest = 0;
+  #latestPosition: { request: number; position: PlayoutPosition } | null = null;
   // Staged copies of book audio this player wrote, by href.
   #staged = new Map<string, string>();
   // Writes in flight, by href. Streaming a chapter takes long enough for a
@@ -104,6 +107,9 @@ export class NativeNarrationPlayer {
   #ended = false;
   #pollTimer: ReturnType<typeof setInterval> | null = null;
   #cache = { mediaSec: 0, playing: false, at: 0 };
+  // Android's media service resumed the player itself (#8141): the audio may
+  // have played on while this page was frozen.
+  #nativeResumed = false;
   #endedListeners = new Set<() => void>();
   #errorListeners = new Set<() => void>();
   #loopListeners = new Set<() => void>();
@@ -486,6 +492,10 @@ export class NativeNarrationPlayer {
     await invoke('plugin:native-tts|playout_control', { payload: { action: 'resume' } });
     this.#cache.playing = true;
     this.#cache.at = performance.now();
+    if (this.#nativeResumed) {
+      this.#nativeResumed = false;
+      await this.sync().catch(() => null);
+    }
     this.#startPolling();
   }
 
@@ -626,6 +636,19 @@ export class NativeNarrationPlayer {
       this.#ended = false;
       this.#cache.playing = !this.#userPaused;
       this.#cache.at = performance.now();
+    } else if (event.type === 'paused') {
+      // Android's media service paused the player itself, maybe while this
+      // page was frozen (#8141), and the Pause it relayed comes next: stop
+      // the clock where the audio stopped, not at the frozen time on top of
+      // the last poll. A file the player went on to meanwhile is read back.
+      if (event.index === this.#nativeIndex && event.positionMs !== undefined) {
+        this.#cache = { mediaSec: event.positionMs / 1000, playing: false, at: performance.now() };
+      } else {
+        void this.sync().catch(() => undefined);
+      }
+    } else if (event.type === 'resumed') {
+      // The same for a resume: play() reads where the audio has got to.
+      this.#nativeResumed = true;
     }
   }
 
@@ -662,17 +685,38 @@ export class NativeNarrationPlayer {
   // Read where the native player really is. Events sent while the WebView was
   // suspended can arrive late or not at all, so this is what reconciles a
   // rollover or an end of file it missed.
-  // Returns the position it applied, or null when it was dropped.
+  // Returns the latest applied position, or null if the session or playlist
+  // changed during the read or the reported item is no longer valid.
   async sync(): Promise<PlayoutPosition | null> {
     if (this.#resolvedSession === null) return null;
     const loads = this.#loads;
+    const playlist = this.#playlist;
+    const request = ++this.#positionRequest;
     const pos = await invoke<PlayoutPosition>('plugin:native-tts|playout_position');
-    if (pos.session !== this.#resolvedSession || loads !== this.#loads) return null;
+    if (
+      pos.session !== this.#resolvedSession ||
+      loads !== this.#loads ||
+      playlist !== this.#playlist
+    ) {
+      return null;
+    }
+    // An overlapping poll already applied a newer reading for this playlist.
+    // Keep that reading available to callers without rewriting the clock.
+    if (this.#latestPosition && request < this.#latestPosition.request) {
+      return this.#latestPosition.position;
+    }
+    const reached = pos.index >= 0 ? pos.index : (pos.endedIndex ?? -1);
+    if (
+      reached >= 0 &&
+      (reached < this.#nativeIndex || (playlist.length > 0 && reached >= playlist.length))
+    ) {
+      return null;
+    }
+    this.#latestPosition = { request, position: pos };
     const seenIndex = this.#seenIndex;
     this.#seenIndex = pos.index;
     // Where the player is, or the item it ended on: either may be past the
     // file JS last knew of.
-    const reached = pos.index >= 0 ? pos.index : (pos.endedIndex ?? -1);
     if (reached > this.#nativeIndex && reached < this.#playlist.length) {
       this.#rollTo(reached);
     }

@@ -18,6 +18,7 @@ import type { VocabularyEntry } from '@/services/vocabulary/types';
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader } from '@/utils/nav';
 import { getLocale } from '@/utils/misc';
+import SourceLine from './SourceLine';
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -175,7 +176,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({ entry, onBack, onOp
           onClick={onBack}
           className='btn btn-ghost btn-circle h-11 min-h-11 w-11 shrink-0 p-0 sm:hidden'
         >
-          <MdArrowBack size={20} className='rtl:rotate-180' />
+          <MdArrowBack size={20} className='rtl:-scale-x-100' />
         </button>
         <h2 dir='auto' className='min-w-0 flex-1 text-xl font-bold break-words sm:ps-3'>
           {entry.word}
@@ -242,11 +243,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({ entry, onBack, onOp
                 <Highlighted sentence={o.sentence} word={entry.word} />
               </p>
               <div className='mt-1 flex items-center gap-2 text-xs'>
-                <span className='not-eink:opacity-60 min-w-0 flex-1 truncate'>
-                  {[o.bookTitle, new Date(o.at).toLocaleDateString(getLocale())]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
+                <SourceLine bookTitle={o.bookTitle} at={o.at} className='min-w-0 flex-1' />
                 {o.cfi && o.bookHash && inLibrary(o.bookHash) && (
                   <button
                     type='button'

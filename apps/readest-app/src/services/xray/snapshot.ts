@@ -3,7 +3,7 @@ import type { XRayData, XRayEntity, XRayFact, XRayQuote, XRayRelationship } from
 const keys = new Map<string, string>();
 
 /** A name without the differences that do not tell names apart. */
-const xrayKey = (name: string): string => {
+export const xrayKey = (name: string): string => {
   let key = keys.get(name);
   if (key === undefined) {
     key = name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();

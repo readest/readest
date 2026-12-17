@@ -133,6 +133,25 @@ describe('iframeEventHandlers click gestures', () => {
     expect(types).not.toContain('iframe-single-click');
   });
 
+  test('a double-click whose handling holds the thread posts no single click (#8018)', async () => {
+    const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
+    const doubleClickDisabled = { current: false };
+
+    handleMousedown('book-1', mouseEvent());
+    handleMouseup('book-1', mouseEvent());
+    handleClick('book-1', doubleClickDisabled, false, false, mouseEvent());
+    vi.advanceTimersByTime(100);
+    handleMousedown('book-1', mouseEvent());
+    handleMouseup('book-1', mouseEvent());
+    handleClick('book-1', doubleClickDisabled, false, false, mouseEvent({ target: document.body }));
+    // Selecting the word blocks the thread for half a second (the first jieba
+    // lookup in a Chinese book on Android), so the first click's timer runs late.
+    vi.setSystemTime(Date.now() + 500);
+    vi.advanceTimersByTime(260);
+
+    expect(postedTypes(postSpy)).not.toContain('iframe-single-click');
+  });
+
   test('a double-click reports where it landed in the window, not just in its section (#6583)', async () => {
     const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
     const doubleClickDisabled = { current: false };
@@ -355,6 +374,74 @@ describe('iframeEventHandlers click gestures', () => {
       popup.remove();
     }
     expect(postedTypes(postSpy)).toContain('iframe-keydown');
+  });
+
+  // #8263: Paragraph Mode is an aria-modal dialog, but it is a way of reading.
+  // A key typed in the book (focus slipped into it) goes to that book's
+  // overlay, never to the page behind it; a menu or dialog opened over it
+  // still takes the keys.
+  test('keys typed in the book go to the Paragraph Mode overlay', async () => {
+    const { eventDispatcher } = await import('@/utils/event');
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatchSync');
+    const { handleKeydown } = await importHandlers();
+    const paragraphMode = document.createElement('div');
+    paragraphMode.tabIndex = -1;
+    paragraphMode.setAttribute('role', 'dialog');
+    paragraphMode.setAttribute('aria-modal', 'true');
+    paragraphMode.setAttribute('data-reading-surface', 'paragraph');
+    paragraphMode.setAttribute('data-book-key', 'book-1');
+    const received: string[] = [];
+    paragraphMode.addEventListener('keydown', (e) => {
+      received.push(e.key);
+      e.preventDefault();
+    });
+    document.body.appendChild(paragraphMode);
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('data-state', 'open');
+    const settings = document.createElement('dialog');
+    settings.setAttribute('open', '');
+    const keyEvent = {
+      key: 'ArrowDown',
+      code: 'ArrowDown',
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      repeat: false,
+      target: null,
+      getModifierState: () => false,
+      preventDefault: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    } as unknown as KeyboardEvent;
+    try {
+      handleKeydown('book-1', keyEvent);
+      expect(received).toEqual(['ArrowDown']);
+      expect(document.activeElement).toBe(paragraphMode);
+      expect(keyEvent.preventDefault).toHaveBeenCalled();
+      expect(dispatchSpy).not.toHaveBeenCalled();
+      expect(postedTypes(postSpy)).not.toContain('iframe-keydown');
+
+      // Another book open beside it (parallel read) never steps this one.
+      paragraphMode.blur();
+      handleKeydown('book-2', keyEvent);
+      expect(received).toEqual(['ArrowDown']);
+      expect(document.activeElement).not.toBe(paragraphMode);
+
+      document.body.appendChild(menu);
+      handleKeydown('book-1', keyEvent);
+      expect(received).toEqual(['ArrowDown']);
+      menu.remove();
+
+      document.body.appendChild(settings);
+      handleKeydown('book-1', keyEvent);
+      expect(received).toEqual(['ArrowDown']);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    } finally {
+      menu.remove();
+      settings.remove();
+      paragraphMode.remove();
+    }
   });
 });
 
@@ -666,6 +753,56 @@ describe('single-tap opens image gallery / table zoom in reflowable books (#4584
   });
 });
 
+// #8015: a tap on a name the X-Ray underlines opens what it knows, not a page turn.
+describe('a tap on a name the X-Ray underlines', () => {
+  let postSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    postSpy = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.doUnmock('@/app/reader/utils/xrayNames');
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const tapWith = async (name: Range | null) => {
+    vi.doMock('@/app/reader/utils/xrayNames', () => ({ xrayNameAt: () => name }));
+    const { eventDispatcher } = await import('@/utils/event');
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
+    const paragraph = document.createElement('p');
+    document.body.append(paragraph);
+    handleMousedown('book-1', mouseEvent());
+    handleMouseup('book-1', mouseEvent());
+    handleClick('book-1', { current: false }, false, false, mouseEvent({ target: paragraph }));
+    vi.advanceTimersByTime(260);
+    return dispatch;
+  };
+
+  test('opens its X-Ray instead of turning the page', async () => {
+    const name = document.createRange();
+    const dispatch = await tapWith(name);
+    // With the tap's point, where the Annotator looks for a highlight (#8241).
+    expect(dispatch).toHaveBeenCalledWith('xray-name', {
+      bookKey: 'book-1',
+      range: name,
+      x: 100,
+      y: 100,
+    });
+    expect(postedTypes(postSpy)).not.toContain('iframe-single-click');
+  });
+
+  test('turns the page from anywhere else', async () => {
+    const dispatch = await tapWith(null);
+    expect(dispatch).not.toHaveBeenCalledWith('xray-name', expect.anything());
+    expect(postedTypes(postSpy)).toContain('iframe-single-click');
+  });
+});
+
 describe('long-press does not open the image gallery / table zoom (#5069)', () => {
   // A hold over an image/table used to arm a 500ms timer, cancelled only once the
   // pointer travelled 10px. A slow scroll covers less than that in half a second, so
@@ -785,6 +922,49 @@ describe('iframeEventHandlers touch forwarding', () => {
         'iframe-touchend',
       ]);
     });
+  });
+
+  // The page is drawn at twice its own size, as in the preview of a zoom.
+  test('two fingers and a ctrl+wheel carry their main-window position, to zoom there', async () => {
+    const { handleTouchMove, handleWheel } = await importHandlers();
+    const view = {
+      frameElement: {
+        getBoundingClientRect: () => ({ left: 40, top: -30, width: 400, height: 800 }),
+        getRootNode: () => document,
+      },
+      document: { documentElement: { clientWidth: 200, clientHeight: 400 } },
+    };
+
+    const fingers = [touchPoint(10, 50), touchPoint(100, 80)];
+    handleTouchMove('book-1', { ...touchEvent(fingers), view } as unknown as TouchEvent);
+    expect(postSpy.mock.lastCall?.[0].targetTouches).toMatchObject([
+      { windowX: 60, windowY: 70 },
+      { windowX: 240, windowY: 130 },
+    ]);
+
+    const wheel = { ctrlKey: true, deltaY: -10, clientX: 100, clientY: 80, view };
+    handleWheel('book-1', { ...mouseEvent(), ...wheel } as unknown as WheelEvent);
+    expect(postSpy.mock.lastCall?.[0]).toMatchObject({ windowX: 240, windowY: 130 });
+  });
+
+  test('a pinch keeps the browser from scrolling with the finger left of it', async () => {
+    const { handleTouchMove } = await importHandlers();
+    const host = document.createElement('div');
+    const frameElement = document.createElement('iframe');
+    host.attachShadow({ mode: 'open' }).append(frameElement);
+    const move = () => {
+      const event = {
+        ...touchEvent([touchPoint(10, 50)]),
+        cancelable: true,
+        view: { frameElement },
+      };
+      handleTouchMove('book-1', event as unknown as TouchEvent);
+      return event.preventDefault;
+    };
+
+    expect(move()).not.toHaveBeenCalled();
+    host.toggleAttribute('pinching', true);
+    expect(move()).toHaveBeenCalled();
   });
 
   test('touchcancel forwards the released finger and clears the gesture', async () => {

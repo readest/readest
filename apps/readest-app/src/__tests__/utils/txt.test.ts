@@ -515,6 +515,57 @@ describe('extractChaptersFromSegment — Chinese (zh)', () => {
     expect(titles.some((t) => t.includes('番外 第2章'))).toBe(true);
     expect(titles.some((t) => t.includes('番外 灰猫'))).toBe(true);
   });
+
+  it('should keep a hyphen in a chapter title (issue #8666)', () => {
+    const text = [
+      '第六十九章 护身符',
+      '这是第六十九章的正文内容。',
+      '第七十章 “2-049”抵达',
+      '这是第七十章的正文内容。',
+      '第一百三十九章 研究“3-0782”',
+      '这是第一百三十九章的正文内容。',
+    ].join('\n');
+    const chapters = extractChapters(text, 'zh');
+    expect(chapters.map((c) => c.title)).toEqual([
+      '第六十九章 护身符',
+      '第七十章 “2-049”抵达',
+      '第一百三十九章 研究“3-0782”',
+    ]);
+    expect(chapters[1]!.content).toBe(
+      '<h2>第七十章 “2-049”抵达</h2><p>这是第七十章的正文内容。</p>',
+    );
+  });
+
+  it('should not take prose with a hyphen for a chapter title', () => {
+    const prose = [
+      '第一封信-是写给母亲的。',
+      '第七十章的故事发生在2-3年前，那时候主角还没有离开家乡，他每天都在村口等待着远方的来信。',
+    ];
+    const text = ['第一章 开始', ...prose, '第二章 继续', '正文。'].join('\n');
+    const chapters = extractChapters(text, 'zh');
+    expect(chapters.map((c) => c.title)).toEqual(['第一章 开始', '第二章 继续']);
+    expect(chapters[0]!.content).toBe(`<h2>第一章 开始</h2><p>${prose.join('</p><p>')}</p>`);
+  });
+
+  it('should keep a hyphen in a 一、 heading title (issue #8666)', () => {
+    const text = [
+      '一、1840-1842年的鸦片战争',
+      '这是第一节的正文内容。',
+      '二、甲午战争',
+      '这是第二节的正文内容。',
+      '三、辛亥革命',
+      '这是第三节的正文内容。',
+    ].join('\n');
+    const chapters = extractChapters(text, 'zh');
+    expect(chapters.map((c) => c.title)).toEqual([
+      '一、1840-1842年的鸦片战争',
+      '二、甲午战争',
+      '三、辛亥革命',
+    ]);
+    expect(chapters[0]!.content).toBe(
+      '<h2>一、1840-1842年的鸦片战争</h2><p>这是第一节的正文内容。</p>',
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------

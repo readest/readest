@@ -5,6 +5,8 @@ export interface RetryOptions {
   onRetry?: (attempt: number, error: Error) => void;
   /** Return false to fail fast instead of retrying (e.g. a 4xx the server will never accept). */
   shouldRetry?: (error: Error) => boolean;
+  /** Stops retrying, backoff included, once aborted. */
+  signal?: AbortSignal;
 }
 
 const DEFAULT_RETRY_OPTIONS: RetryOptions = {
@@ -27,7 +29,7 @@ export async function withRetry<T>(
       lastError = error as Error;
 
       // don't retry on abort
-      if (lastError.name === 'AbortError') throw lastError;
+      if (lastError.name === 'AbortError' || opts.signal?.aborted) throw lastError;
       // callers can opt out for errors that will never succeed on a retry
       if (opts.shouldRetry?.(lastError) === false) throw lastError;
 
@@ -37,7 +39,16 @@ export async function withRetry<T>(
         // retry in lockstep and hit it again together.
         const delay = Math.round(base * (0.8 + Math.random() * 0.4));
         opts.onRetry?.(attempt + 1, lastError);
-        await new Promise((r) => setTimeout(r, delay));
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            opts.signal?.removeEventListener('abort', done);
+            resolve();
+          };
+          const timer = setTimeout(done, delay);
+          opts.signal?.addEventListener('abort', done);
+        });
+        if (opts.signal?.aborted) throw lastError;
       }
     }
   }

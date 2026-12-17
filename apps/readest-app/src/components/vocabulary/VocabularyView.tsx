@@ -12,7 +12,6 @@ import {
   PiDownloadSimple,
   PiExport,
   PiFileCsv,
-  PiGlobe,
   PiSpeakerHigh,
 } from 'react-icons/pi';
 import type { IconType } from 'react-icons';
@@ -25,6 +24,7 @@ import { ankiProfileOf } from '@/services/vocabulary/anki';
 import {
   filterEntries,
   lastSeen,
+  listBookGroups,
   listBooks,
   listLanguages,
   type VocabularySort,
@@ -41,6 +41,7 @@ import AnkiAudioPanel from './AnkiAudioPanel';
 import AnkiEntryPanel from './AnkiEntryPanel';
 import AnkiImportPanel from './AnkiImportPanel';
 import AnkiProfilesPanel from './AnkiProfilesPanel';
+import SourceLine from './SourceLine';
 import VocabularyDetail from './VocabularyDetail';
 import { useAnkiLink } from './useAnkiLink';
 
@@ -114,7 +115,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   const { appService } = useEnv();
   const entries = useVocabularyStore((s) => s.entries);
   const [state, setState] = useState<VocabularyState | undefined>();
-  const [bookHash, setBookHash] = useState('');
+  const [bookGroup, setBookGroup] = useState<ReturnType<typeof listBookGroups>[number]>();
   const [lang, setLang] = useState('');
   const [profileId, setProfileId] = useState('');
   const [query, setQuery] = useState('');
@@ -127,12 +128,21 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
 
   const all = useMemo(() => Object.values(entries), [entries]);
   const books = useMemo(() => listBooks(all), [all]);
+  const bookGroups = useMemo(() => listBookGroups(books), [books]);
+  // A lookup can fill in an edition's author and move it into a named group.
+  // Carry the selected edition into that group instead of clearing the filter.
+  const selectedBookGroup = bookGroup
+    ? (bookGroups.find((group) => group.id === bookGroup.id) ??
+      bookGroups.find((group) => [...bookGroup.hashes].some((hash) => group.hashes.has(hash))))
+    : undefined;
+  if (bookGroup !== selectedBookGroup) setBookGroup(selectedBookGroup);
   const languages = useMemo(
     () =>
       listLanguages(all)
         .map((code) => ({
           value: code,
           label: code === 'und' ? _('Unknown') : languageLabel(code),
+          count: all.filter((e) => !e.deletedAt && e.lang === code).length,
         }))
         .sort((a, b) => a.label.localeCompare(b.label)),
     [all, _],
@@ -147,8 +157,12 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   if (profileId && !profileShown) setProfileId('');
   const byBook = useMemo(
     () =>
-      filterEntries(all, { bookHash: bookHash || undefined, lang: lang || undefined, query }, sort),
-    [all, bookHash, lang, query, sort],
+      filterEntries(
+        all,
+        { bookHashes: selectedBookGroup?.hashes, lang: lang || undefined, query },
+        sort,
+      ),
+    [all, selectedBookGroup, lang, query, sort],
   );
   const byProfile = useMemo(
     () =>
@@ -181,7 +195,8 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
 
   const exportAs = async (format: 'csv' | 'anki') => {
     if (format === 'anki' && !anki.guardFileExport()) return;
-    const content = format === 'csv' ? toCsv(shown) : toAnkiText(shown);
+    const content =
+      format === 'csv' ? toCsv(shown) : toAnkiText(shown, await anki.fileExportEntries(shown));
     const filename = format === 'csv' ? 'readest-vocabulary.csv' : 'readest-vocabulary-anki.txt';
     const saved = await appService?.saveFile(filename, content, {
       mimeType: format === 'csv' ? 'text/csv' : 'text/plain',
@@ -206,6 +221,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   ) : anki.entryPicker ? (
     <AnkiEntryPanel
       {...anki.entryPicker}
+      sync={anki.available}
       onSave={anki.saveEntryPicker}
       onCancel={anki.closeEntryPicker}
     />
@@ -347,15 +363,14 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
                 onClick={() => void anki.openProfiles()}
               />
             )}
-            {anki.available && (
-              <MenuItem
-                label={_('Dictionary for Anki Cards...')}
-                description={anki.premiumBadge}
-                Icon={PiBookOpenText}
-                transient
-                onClick={() => void anki.openEntryPicker()}
-              />
-            )}
+            {/* Everywhere: the file export puts the entries on its cards too. */}
+            <MenuItem
+              label={_('Dictionary for Anki Cards...')}
+              description={anki.premiumBadge}
+              Icon={PiBookOpenText}
+              transient
+              onClick={() => void anki.openEntryPicker()}
+            />
             {anki.available && anki.audioDeclined && (
               <MenuItem
                 label={_('Add Audio to Anki Cards')}
@@ -369,6 +384,48 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
           </Menu>
         </Dropdown>
       </div>
+
+      {/* Language comes first (#8022): each language's words are a list of their own. */}
+      {languages.length > 1 && (
+        <div
+          role='group'
+          aria-label={_('Language')}
+          // Arrows pick the next language. Capture phase: Dialog stops every
+          // keydown at its own node, so a bubbling handler never runs.
+          onKeyDownCapture={(e) => {
+            const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+            const step = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[e.key];
+            const tabs = [...e.currentTarget.querySelectorAll('button')];
+            const tab = step && tabs[tabs.indexOf(e.target as HTMLButtonElement) + step];
+            if (!tab) return;
+            e.preventDefault();
+            tab.focus();
+            tab.click();
+          }}
+          className='no-scrollbar -mx-4 flex scroll-px-4 items-center gap-1 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6'
+        >
+          {[
+            { value: '', label: _('All'), count: languages.reduce((n, l) => n + l.count, 0) },
+            ...languages,
+          ].map((l) => (
+            <button
+              key={l.value}
+              type='button'
+              aria-pressed={lang === l.value}
+              onClick={() => setLang(l.value)}
+              className={clsx(
+                'flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 font-medium whitespace-nowrap',
+                lang === l.value
+                  ? 'eink-bordered bg-base-200'
+                  : 'not-eink:text-base-content/60 not-eink:hover:text-base-content',
+              )}
+            >
+              <span>{l.label}</span>
+              <span className='not-eink:opacity-60 text-xs tabular-nums'>{l.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div
         role='group'
@@ -399,22 +456,13 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
         <FilterChip
           icon={PiBooks}
           label={_('Book')}
-          value={bookHash}
-          onChange={setBookHash}
+          value={selectedBookGroup?.id ?? ''}
+          onChange={(id) => setBookGroup(bookGroups.find((group) => group.id === id))}
           options={[
             { value: '', label: _('All Books') },
-            ...books.map((b) => ({ value: b.hash, label: b.title })),
+            ...bookGroups.map((group) => ({ value: group.id, label: group.label })),
           ]}
         />
-        {languages.length > 1 && (
-          <FilterChip
-            icon={PiGlobe}
-            label={_('Language')}
-            value={lang}
-            onChange={setLang}
-            options={[{ value: '', label: _('All Languages') }, ...languages]}
-          />
-        )}
         {profiles.length > 0 && (
           <FilterChip
             icon={PiCards}
@@ -470,14 +518,11 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
                         </span>
                       )}
                     </span>
-                    <span className='not-eink:opacity-60 w-full truncate text-xs'>
-                      {[
-                        e.occurrences[0]?.bookTitle,
-                        new Date(lastSeen(e)).toLocaleDateString(getLocale()),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
+                    <SourceLine
+                      bookTitle={e.occurrences[0]?.bookTitle}
+                      at={lastSeen(e)}
+                      className='w-full text-xs'
+                    />
                   </button>
                 </li>
               ))}

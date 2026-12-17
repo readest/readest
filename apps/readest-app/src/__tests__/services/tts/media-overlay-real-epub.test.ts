@@ -20,7 +20,11 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { DocumentLoader, type BookDoc } from '@/libs/document';
 import { loadMediaOverlaySection } from '@/services/tts/mediaOverlay/MediaOverlaySection';
 import { MediaOverlayTTS } from '@/services/tts/mediaOverlay/MediaOverlayTTS';
-import { findNarratedSection, hasMediaOverlays } from '@/services/tts/mediaOverlay';
+import {
+  findNarratedSection,
+  hasEmbeddedNarration,
+  hasMediaOverlays,
+} from '@/services/tts/mediaOverlay';
 import { SectionTimeline } from '@/services/tts/SectionTimeline';
 import { parseSSMLMarks } from '@/utils/ssml';
 
@@ -53,8 +57,9 @@ describeIf('real Media Overlays EPUB (Moby-Dick MO)', () => {
     book = (await new DocumentLoader(file).open()).book;
   });
 
-  test('foliate surfaces the narration data our types expect', () => {
+  test('foliate surfaces the narration data our types expect', async () => {
     expect(hasMediaOverlays(book)).toBe(true);
+    expect(await hasEmbeddedNarration(book)).toBe(true);
     expect(book.media?.narrator).toBe('Stuart Wills');
     // media:duration for the whole publication, parsed from 0:23:23.500.
     expect(book.media?.duration).toBeCloseTo(1403.5, 3);

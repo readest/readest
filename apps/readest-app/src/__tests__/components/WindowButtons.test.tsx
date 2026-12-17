@@ -9,6 +9,8 @@ const startDragging = vi.fn().mockResolvedValue(undefined);
 const startPointerWindowMove = vi.fn().mockResolvedValue(undefined);
 let hasWindowBar = false;
 let pointerWindowControls = false;
+let windowState = { maximized: false, fullscreen: false };
+let onWindowResized: (() => void) | undefined;
 
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ appService: { hasWindowBar } }),
@@ -31,6 +33,14 @@ vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     startDragging,
     toggleMaximize: vi.fn().mockResolvedValue(undefined),
+    isMaximized: async () => windowState.maximized,
+    isFullscreen: async () => windowState.fullscreen,
+    onResized: async (handler: () => void) => {
+      onWindowResized = handler;
+      return () => {
+        onWindowResized = undefined;
+      };
+    },
   }),
 }));
 
@@ -66,6 +76,7 @@ describe('WindowButtons', () => {
     vi.clearAllMocks();
     hasWindowBar = false;
     pointerWindowControls = false;
+    windowState = { maximized: false, fullscreen: false };
   });
 
   it('does not register desktop title-bar gestures when the platform has no window bar', async () => {
@@ -115,6 +126,32 @@ describe('WindowButtons', () => {
     expect(startDragging).not.toHaveBeenCalled();
   });
 
+  it('shows on the maximize button whether it will maximize or restore (#8637)', async () => {
+    hasWindowBar = true;
+    render(<WindowButtonsHarness />);
+    const icon = () => screen.getByRole('button', { name: 'Maximize or Restore' }).innerHTML;
+    const setWindowState = async (state: typeof windowState) => {
+      windowState = state;
+      await act(async () => {
+        onWindowResized?.();
+        await flush();
+      });
+    };
+    await act(flush);
+    const maximizeIcon = icon();
+
+    await setWindowState({ maximized: true, fullscreen: false });
+    const restoreIcon = icon();
+    expect(restoreIcon).not.toBe(maximizeIcon);
+
+    // The button also leaves fullscreen, so it restores there too.
+    await setWindowState({ maximized: false, fullscreen: true });
+    expect(icon()).toBe(restoreIcon);
+
+    await setWindowState({ maximized: false, fullscreen: false });
+    expect(icon()).toBe(maximizeIcon);
+  });
+
   describe('search field in the title bar', () => {
     it('marks the header as draggable only while its drag listener is installed', () => {
       render(<SearchFieldHarness />);
@@ -155,7 +192,7 @@ describe('WindowButtons', () => {
       expect(startDragging).not.toHaveBeenCalled();
     });
 
-    it('drops a pending search-field press when the window loses focus', async () => {
+    it('does not drag the window from the search field while the window is unfocused', async () => {
       hasWindowBar = true;
       render(<SearchFieldHarness />);
       const input = screen.getByRole('textbox', { name: 'Search' });
@@ -169,6 +206,59 @@ describe('WindowButtons', () => {
       });
 
       expect(startDragging).not.toHaveBeenCalled();
+    });
+
+    // Some Linux window managers blur and refocus the window on every press (#8479).
+    it('focuses the search field when the window blurs and refocuses during the click', async () => {
+      hasWindowBar = true;
+      render(<SearchFieldHarness />);
+      const input = screen.getByRole('textbox', { name: 'Search' });
+
+      await act(async () => {
+        fireEvent.mouseDown(input, { buttons: 1, detail: 1, screenX: 100, screenY: 10 });
+        fireEvent.blur(window);
+        fireEvent.focus(window);
+        fireEvent.mouseUp(window, { screenX: 100, screenY: 10 });
+        await flush();
+      });
+
+      expect(document.activeElement).toBe(input);
+    });
+
+    it('drags the window when the window blurs and refocuses during the press', async () => {
+      hasWindowBar = true;
+      render(<SearchFieldHarness />);
+      const input = screen.getByRole('textbox', { name: 'Search' });
+
+      await act(async () => {
+        fireEvent.mouseDown(input, { buttons: 1, detail: 1, screenX: 100, screenY: 10 });
+        fireEvent.blur(window);
+        fireEvent.focus(window);
+        fireEvent.mouseMove(window, { buttons: 1, screenX: 112, screenY: 10 });
+        await flush();
+      });
+
+      expect(startDragging).toHaveBeenCalledOnce();
+    });
+
+    it('drops a pending search-field press when a new press starts', async () => {
+      hasWindowBar = true;
+      render(<SearchFieldHarness />);
+      const input = screen.getByRole('textbox', { name: 'Search' });
+
+      await act(async () => {
+        fireEvent.mouseDown(input, { buttons: 1, detail: 1, screenX: 100, screenY: 10 });
+        // Alt+Tab away mid-press, then a click back into the window.
+        fireEvent.blur(window);
+        fireEvent.focus(window);
+        fireEvent.mouseDown(document.body, { buttons: 1, detail: 1, screenX: 300, screenY: 200 });
+        fireEvent.mouseMove(window, { buttons: 1, screenX: 340, screenY: 200 });
+        fireEvent.mouseUp(window, { screenX: 340, screenY: 200 });
+        await flush();
+      });
+
+      expect(startDragging).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(input);
     });
 
     it('drags the window from an unfocused search field once the pointer moves', async () => {

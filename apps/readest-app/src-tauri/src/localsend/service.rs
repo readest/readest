@@ -297,7 +297,7 @@ pub async fn register_peer(
         }),
         download: info.download,
     };
-    discovery.add_device(device).await;
+    discovery.observe_inbound(device).await;
 }
 
 /// Peers that told us they are going away, and when they said so.
@@ -505,7 +505,9 @@ fn handle_server_event<R: Runtime>(
             session_id,
             ip,
             info,
-            cert_fingerprint,
+            // On HTTPS, readest's only protocol, this is the verified
+            // client-certificate fingerprint (None = anonymous sender).
+            sender_fingerprint: cert_fingerprint,
             files,
             decision_tx,
         } => {
@@ -822,7 +824,6 @@ pub async fn run_send<R: Runtime>(
     use localsend::http::client::ClientError;
     use localsend::http::dto_v2::PrepareUploadRequestDtoV2;
     use localsend::model::transfer::FileContent;
-    use tokio_stream::wrappers::ReceiverStream;
 
     let end = |payload: SendEndPayload| {
         cancel_slot.lock().unwrap().take();
@@ -949,8 +950,11 @@ pub async fn run_send<R: Runtime>(
             let files_done = sent_files;
             let mut streamed = 0u64;
             let mut last_emit = std::time::Instant::now();
-            let stream = ReceiverStream::new(FileContent::Path(job.path.clone()).into_receiver())
-                .map(move |chunk: bytes::Bytes| {
+            let stream = FileContent::Path(job.path.clone()).into_stream().map(
+                move |chunk: Result<bytes::Bytes, std::io::Error>| {
+                    // A read failure arrives as a final Err item (not a silent
+                    // early end); fail the upload rather than send a short body.
+                    let chunk = chunk?;
                     streamed += chunk.len() as u64;
                     if last_emit.elapsed() >= std::time::Duration::from_millis(250) {
                         last_emit = std::time::Instant::now();
@@ -966,7 +970,8 @@ pub async fn run_send<R: Runtime>(
                         );
                     }
                     Ok::<bytes::Bytes, anyhow::Error>(chunk)
-                });
+                },
+            );
             localsend::reqwest::Body::wrap_stream(stream)
         };
         match client
@@ -1077,6 +1082,10 @@ mod tests {
                 }),
                 download: false,
             },
+            // `confirmed`/`verified` are new: the peers here model
+            // register-answering HTTPS devices, so both hold.
+            confirmed: true,
+            verified: true,
             channels: HashMap::new(),
             logs: Vec::new(),
         };

@@ -282,6 +282,14 @@ msgstr "会话已过期，请重新登录"
 msgid "Not authenticated"
 msgstr "未通过身份验证"
 
+#: api.py:328
+msgid "Readest Cloud is limiting sync requests from this account. Try again after %s."
+msgstr "Readest Cloud 正在限制此账户的同步请求，请在 %s 之后重试。"
+
+#: api.py:334
+msgid "Readest Cloud is limiting sync requests from this account. Try again later."
+msgstr "Readest Cloud 正在限制此账户的同步请求，请稍后重试。"
+
 #: api.py:318
 msgid "Request failed (%s)"
 msgstr "请求失败（%s）"

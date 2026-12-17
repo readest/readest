@@ -78,12 +78,24 @@ describe('Page turn styles (browser)', () => {
 
   const setup = async (book: BookDoc, style: string, index = 3, rootWidth?: number) => {
     paginator = createPaginator(rootWidth);
+    // Vertical pages stack along the scroll axis in one column; a landscape
+    // spread lays them side by side instead (paginator-vertical-spread)
+    if (book === verticalBook) paginator.setAttribute('max-column-count', '1');
     paginator.setAttribute('animated', '');
     paginator.setAttribute('turn-style', style);
     paginator.open(book);
     const stabilized = waitForStabilized(paginator);
     await paginator.goTo({ index });
     await stabilized;
+    // The fill after the jump loads sections on both sides, and one going in
+    // before the page moves the strip under it: start from where it ends
+    let last = '';
+    for (let still = 0; still < 3; ) {
+      await wait(100);
+      const now = `${paginator.containerPosition}:${paginator.getContents().length}`;
+      still = now === last ? still + 1 : 0;
+      last = now;
+    }
   };
 
   afterEach(async () => {

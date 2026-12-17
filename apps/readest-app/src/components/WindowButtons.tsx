@@ -1,5 +1,6 @@
 import clsx from 'clsx';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEnv } from '@/context/EnvContext';
 
 import { tauriHandleMinimize, tauriHandleToggleMaximize, tauriHandleClose } from '@/utils/window';
@@ -53,6 +54,7 @@ const WindowButtons: React.FC<WindowButtonsProps> = ({
   const _ = useTranslation();
   const parentRef = useRef<HTMLDivElement>(null);
   const { appService } = useEnv();
+  const [isRestorable, setIsRestorable] = useState(false);
 
   const touchState = useRef({
     lastPointerTime: 0,
@@ -82,12 +84,23 @@ const WindowButtons: React.FC<WindowButtonsProps> = ({
   // it; a click without movement focuses it, and once focused it selects text.
   const handleDragInputMouseDown = (input: HTMLInputElement, e: MouseEvent) => {
     e.preventDefault();
+    // Some Linux window managers blur and refocus the window on every press, so
+    // a blur doesn't end the press; moves are ignored until focus comes back.
+    let blurred = false;
+    const onBlur = () => {
+      blurred = true;
+    };
+    const onFocus = () => {
+      blurred = false;
+    };
     const onMove = (move: MouseEvent) => {
       // The release was missed (e.g. outside the window): drop the press.
       if ((move.buttons & 1) === 0) {
         stop();
         return;
       }
+      // A press made in another window can reach this one with the button down.
+      if (blurred) return;
       const dx = Math.abs(move.screenX - e.screenX);
       const dy = Math.abs(move.screenY - e.screenY);
       if (dx > DRAG_INPUT_THRESHOLD || dy > DRAG_INPUT_THRESHOLD) {
@@ -102,12 +115,16 @@ const WindowButtons: React.FC<WindowButtonsProps> = ({
     const stop = () => {
       window.removeEventListener('mousemove', onMove, true);
       window.removeEventListener('mouseup', onUp, true);
-      window.removeEventListener('blur', stop);
+      window.removeEventListener('mousedown', stop, true);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
     };
     window.addEventListener('mousemove', onMove, true);
     window.addEventListener('mouseup', onUp, true);
-    // Losing focus mid-press (e.g. Alt+Tab) can swallow the release.
-    window.addEventListener('blur', stop);
+    // A new press means this one's release was missed (e.g. Alt+Tab mid-press).
+    window.addEventListener('mousedown', stop, true);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
   };
 
   const handleMouseDown = async (e: MouseEvent) => {
@@ -224,6 +241,27 @@ const WindowButtons: React.FC<WindowButtonsProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appService?.hasWindowBar, headerRef]);
 
+  // The maximize button also restores a maximized or fullscreen window, which
+  // can get there without it (a double-click on the title bar, a shortcut).
+  useEffect(() => {
+    if (!isTauriAppPlatform() || !appService?.hasWindowBar || !showMaximize) return;
+    const currentWindow = getCurrentWindow();
+    let disposed = false;
+    const update = async () => {
+      const [maximized, fullscreen] = await Promise.all([
+        currentWindow.isMaximized(),
+        currentWindow.isFullscreen(),
+      ]);
+      if (!disposed) setIsRestorable(maximized || fullscreen);
+    };
+    update();
+    const unlisten = currentWindow.onResized(update);
+    return () => {
+      disposed = true;
+      unlisten.then((fn) => fn());
+    };
+  }, [appService?.hasWindowBar, showMaximize]);
+
   const handleMinimize = async () => {
     if (onMinimize) {
       onMinimize();
@@ -272,7 +310,14 @@ const WindowButtons: React.FC<WindowButtonsProps> = ({
           id='titlebar-maximize'
         >
           <svg xmlns='http://www.w3.org/2000/svg' width='1em' height='1em' viewBox='0 0 24 24'>
-            <path fill='currentColor' d='M4 4h16v16H4zm2 4v10h12V8z' />
+            <path
+              fill='currentColor'
+              d={
+                isRestorable
+                  ? 'M4 8h4V4h12v12h-4v4H4zm12 0v6h2V6h-8v2zM6 12v6h8v-6z'
+                  : 'M4 4h16v16H4zm2 4v10h12V8z'
+              }
+            />
           </svg>
         </WindowButton>
       )}

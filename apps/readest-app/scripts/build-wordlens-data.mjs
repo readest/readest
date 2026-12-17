@@ -234,21 +234,23 @@ export function parseCsvLine(line) {
 
 // ECDICT exchange tags: 0 lemma, 1 lemma-type, p past, d done, i ing, 3 3rd,
 // r comparative, t superlative, s plural. Collect inflected forms (not the lemma).
-export function parseExchange(exchange, word) {
+export function parseExchange(exchange, word, tags = ['p', 'd', 'i', '3', 'r', 't', 's']) {
   const forms = new Set();
   for (const part of exchange.split('/')) {
     const [tag, val] = part.split(':');
     if (!val) continue;
-    if (['p', 'd', 'i', '3', 'r', 't', 's'].includes(tag)) forms.add(val);
+    if (tags.includes(tag)) forms.add(val);
   }
   forms.delete(word);
   return [...forms];
 }
 
 // Over-generate base forms for a transparent English derivation (lazily→lazy,
-// thickly→thick, kindness→kind, harmless→harm). Mirrors baseFormCandidates in
-// src/services/wordlens/gloss.ts. The caller validates each candidate against the
-// entry table + the word's definition, so wrong guesses are harmless.
+// thickly→thick, kindness→kind). The caller validates each candidate against the
+// entry table + the word's definition, so wrong guesses are harmless. A match becomes
+// an inflection, which shows the base's gloss, so the negative prefixes (un/in/im/ir/il)
+// and -less that baseFormCandidates in src/services/wordlens/gloss.ts also peels (for
+// difficulty only) are left out here: illegal would read as "legal", harmless as "harm".
 export function enBaseFormCandidates(word) {
   const w = word.toLowerCase();
   const out = new Set();
@@ -256,10 +258,9 @@ export function enBaseFormCandidates(word) {
     if (x.length >= 2) out.add(x);
   };
   if (w.endsWith('ily') && w.length >= 5) add(w.slice(0, -3) + 'y'); // lazily → lazy
-  if (w.endsWith('ly') && w.length >= 4) {
-    add(w.slice(0, -2)); // shyly → shy, thickly → thick
-    add(w.slice(0, -2) + 'e'); // nicely → nice
-  }
+  if (w.endsWith('ly') && w.length >= 4) add(w.slice(0, -2)); // shyly → shy, nicely → nice
+  // truly → true, eerily → eerie (not chilly → chile, only → one)
+  if (w.endsWith('uly') || w.endsWith('ily')) add(w.slice(0, -2) + 'e');
   if (w.endsWith('ful') && w.length >= 5) {
     add(w.slice(0, -3)); // sorrowful → sorrow
     add(w.slice(0, -4) + 'y'); // beautiful → beauty
@@ -270,21 +271,11 @@ export function enBaseFormCandidates(word) {
   } else if (w.endsWith('ward') && w.length >= 5) {
     add(w.slice(0, -4)); // inward → in
   }
-  if (w.endsWith('ness') && w.length >= 5) {
-    add(w.slice(0, -4)); // kindness → kind
-    add(w.slice(0, -5) + 'y'); // happiness → happy
-  }
-  if (w.endsWith('less') && w.length >= 5) add(w.slice(0, -4)); // harmless → harm
+  if (w.endsWith('ness') && w.length >= 5) add(w.slice(0, -4)); // kindness → kind
+  if (w.endsWith('iness')) add(w.slice(0, -5) + 'y'); // happiness → happy (not harness → hay)
   if ((w.endsWith('able') || w.endsWith('ible')) && w.length >= 6) {
     add(w.slice(0, -4)); // comfortable → comfort, sufferable → suffer
     add(w.slice(0, -4) + 'e'); // sensible → sense, lovable → love
-  }
-  // Negative/reversive prefixes (unhappy → happy, insufferable → suffer once -able is
-  // stripped above): peel the prefix off the word and off each suffix candidate.
-  for (const stem of [w, ...out]) {
-    for (const p of ['un', 'in', 'im', 'ir', 'il']) {
-      if (stem.startsWith(p) && stem.length - p.length >= 3) add(stem.slice(p.length));
-    }
   }
   out.delete(w);
   return [...out];
@@ -300,10 +291,11 @@ function defMentionsWord(def, base) {
 
 // Do a derived word and its candidate base share a content (Han) character in their
 // Chinese translations? Confirms a transparent derivation whose English def doesn't
-// name the base — meaning-shifting derivations like the negative -able/prefix family
-// (insufferable/忍受 ⇐ suffer/忍受), while rejecting coincidental stems (capable ⇏ cap,
-// 能力 vs 帽子). Particles carry no meaning and are stripped before the test.
-const HAN_PARTICLES = /[的地得了着之吗呢啊，,；;、。.\s/]/g;
+// name the base (kindness 仁慈 ⇐ kind 仁慈的), while rejecting coincidental stems
+// (capable ⇏ cap, 能力 vs 帽子). Particles carry no meaning and are stripped before
+// the test, and so are the negations, which two opposite words share (unlikely
+// 不太可能 ⇏ unlike 不像).
+const HAN_PARTICLES = /[的地得了着之吗呢啊不非无未没，,；;、。.\s/]/g;
 const HAN_CHAR = /\p{Script=Han}/u;
 function transShareMeaning(a, b) {
   const an = (a || '').replace(HAN_PARTICLES, '');
@@ -312,6 +304,16 @@ function transShareMeaning(a, b) {
   const setB = new Set([...bn].filter((ch) => HAN_CHAR.test(ch)));
   return [...an].some((ch) => HAN_CHAR.test(ch) && setB.has(ch));
 }
+
+// ECDICT ends a translation with specialist-field senses ([计] 端口, 移植). A derivation
+// shares a general sense with its base, so the base's field senses don't count
+// (portable ⇏ port, chilly ⇏ Chile's [化] 番椒). The word's own may: internally's only
+// sense is [计] 内部的.
+const generalSenses = (trans) =>
+  trans
+    .split('\\n')
+    .filter((s) => !s.startsWith('['))
+    .join('\\n');
 
 // Clean up a candidate form→lemma inflection map against the entry table, in place:
 //   1. Prune a wrong link where the FORM is a more-common standalone entry than its
@@ -392,6 +394,10 @@ function buildEnPack(csvText, topN, { target, glossColumn, makeGloss }) {
   const defByWord = new Map(); // lowercased word -> raw English definition (for lemmatization)
   const transByWord = new Map(); // lowercased word -> Chinese translation (for lemmatization)
   const parsed = [];
+  // A past tense, participle or comparative that is also a word of its own is a
+  // homograph (bore: bear's past tense, and "to bore"). Its forms are its own, so they
+  // are never linked through it to the other word (bored ⇏ bear, founded ⇏ find).
+  const fixedForms = new Set();
   for (const r of raw) {
     const g = makeGloss(r.gloss, { word: r.word, frqMap });
     if (!g) continue;
@@ -407,15 +413,19 @@ function buildEnPack(csvText, topN, { target, glossColumn, makeGloss }) {
     // `parsed` is sorted most-common-first, so the FIRST lemma to claim a surface
     // form wins: ambiguous forms resolve to the most frequent lemma (e.g. "does"
     // -> "do", not "doe"; "putting" -> "put", not "putt").
-    for (const form of parseExchange(e.exchange, e.word)) {
-      const f = form.toLowerCase();
-      if (!inflections[f]) inflections[f] = key;
+    if (!fixedForms.has(key)) {
+      for (const form of parseExchange(e.exchange, e.word)) {
+        const f = form.toLowerCase();
+        if (!inflections[f]) inflections[f] = key;
+      }
+    }
+    for (const form of parseExchange(e.exchange, e.word, ['p', 'd', 'r', 't'])) {
+      fixedForms.add(form.toLowerCase());
     }
   }
-  // Candidate transparent DERIVATIONS (thickly⇐thick, kindness⇐kind, insufferable⇐
-  // suffer): a base that is also an entry AND either named by this word's English
-  // definition OR sharing a Han character in its Chinese translation (for meaning-
-  // shifting families like negative -able/prefix, whose def never names the base).
+  // Candidate transparent DERIVATIONS (thickly⇐thick, kindness⇐kind): a base that is
+  // also an entry AND either named by this word's English definition OR sharing a Han
+  // character in its Chinese translation (kindness's def never names kind).
   // Both checks reject drift (hardly⇏hard) and coincidental stems (ally⇏ale, capable⇏
   // cap). Recorded alongside the exchange inflections; finalizeInflections does the drop.
   for (const word of Object.keys(entries)) {
@@ -424,7 +434,7 @@ function buildEnPack(csvText, topN, { target, glossColumn, makeGloss }) {
       if (
         entries[base] &&
         (defMentionsWord(defByWord.get(word), base) ||
-          transShareMeaning(transByWord.get(word), transByWord.get(base)))
+          transShareMeaning(transByWord.get(word), generalSenses(transByWord.get(base))))
       ) {
         inflections[word] = base;
         break;
@@ -681,26 +691,97 @@ export function extractEnToX(jsonlText, targetCode) {
   return dropOffScriptSenses(glossMap);
 }
 
+// An all-caps headword (PACE, LED, OS) is an acronym. Lowercased, it would merge into
+// the common word, ahead of the word's own senses (WikDict sorts capitals first).
+// WikDict keeps Wiktionary's links in trans_list: [[target|shown text]] and [[word]].
+// Keep the shown text, so the ` | ` between translations is the only pipe left. A
+// stray [[ or ]] is a link the source split apart (Ania]] | [[Anya).
+const WIKI_LINK = /\[\[(?:[^[\]|]*\|)?([^[\]|]*)\]\]/g;
+
+const isAcronym = (w) => w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase();
+
+function mergeSenses(map, key, senses) {
+  const existing = map.get(key) ?? [];
+  for (const s of senses) {
+    if (existing.length >= 6) break;
+    if (!existing.includes(s)) existing.push(s);
+  }
+  map.set(key, existing);
+}
+
 // WikDict (DBnary/Wiktionary, CC-BY-SA-3.0): rows from the `simple_translation`
-// table (written_rep, trans_list). trans_list is ` | `-joined, best-first.
+// table (written_rep, trans_list) plus `good`, whether any of the headword's
+// translations is_good. trans_list is ` | `-joined, best-first.
 // Returns Map(headword-lowercased -> string[] senses), merged + deduped, cap 6.
-export function extractWikDict(rows) {
+// An acronym glosses only a key no other headword has (NASA). With `enLemmaMap`
+// (English source only), an inflected form whose own translations are all weak
+// (inferred or rare-sense rows: tears|archetti del vino) is dropped when its lemma
+// has a gloss, so buildPack glosses it by the lemma (tear|lacrima). A derivation the
+// table also links (likely → like, abstractly → abstract) means something else, so
+// it keeps its own weak translation (likely|waarschijnlijk).
+export function extractWikDict(rows, enLemmaMap = null) {
   const glossMap = new Map();
+  const acronyms = new Map();
+  const good = new Set();
   for (const row of rows ?? []) {
     if (!row || !row.written_rep || !row.trans_list) continue;
-    const key = String(row.written_rep).toLowerCase().trim();
+    const rep = String(row.written_rep).trim();
+    const key = rep.toLowerCase();
     if (!key) continue;
     const senses = String(row.trans_list)
+      .replace(WIKI_LINK, '$1')
+      .replace(/\[\[|\]\]/g, '')
       .split('|')
       .map((s) => s.trim())
       .filter(Boolean);
     if (!senses.length) continue;
-    const existing = glossMap.get(key) ?? [];
-    for (const s of senses) {
-      if (existing.length >= 6) break;
-      if (!existing.includes(s)) existing.push(s);
+    if (isAcronym(rep)) {
+      mergeSenses(acronyms, key, senses);
+      continue;
     }
-    glossMap.set(key, existing);
+    mergeSenses(glossMap, key, senses);
+    if (row.good) good.add(key);
+  }
+  for (const [key, senses] of acronyms) if (!glossMap.has(key)) glossMap.set(key, senses);
+  if (enLemmaMap) {
+    for (const key of glossMap.keys()) {
+      const lemma = enLemmaMap.get(key);
+      if (!lemma || good.has(key) || !glossMap.has(lemma)) continue;
+      if (!enBaseFormCandidates(key).includes(lemma)) glossMap.delete(key);
+    }
+  }
+  return glossMap;
+}
+
+// A negated English word whose translations repeat its base's lost the negation in the
+// source (en-ja unbelievable|信じる, believable|信じる). Drop those senses, and the word
+// when none is left: no hint beats the opposite one. An inflected form then falls back
+// to its lemma, which is never the positive base (en-en doesn't peel negative prefixes)
+// but a negated word filtered the same way (disallowed → disallow). en-zh tells which
+// prefixed words negate their base: a negation in the word's Chinese gloss and none in
+// the base's (unimportant 不重要的 ⇐ important 重要的, but immigrant 移民, unto 直到).
+const NEGATION_PREFIXES = ['dis', 'non', 'un', 'in', 'im', 'ir', 'il'];
+const ZH_NEGATION = /不|无|未|没|难以|非(?!常)/;
+export function dropLostNegations(glossMap, zhPack, enLemmaMap) {
+  const zh = (w) => (zhPack.entries[w] ?? zhPack.entries[zhPack.inflections[w]])?.g ?? '';
+  for (const [key, senses] of glossMap) {
+    if (!ZH_NEGATION.test(zh(key))) continue;
+    for (const prefix of NEGATION_PREFIXES) {
+      if (!key.startsWith(prefix)) continue;
+      const base = key.slice(prefix.length);
+      const baseZh = zh(base);
+      if (!baseZh || ZH_NEGATION.test(baseZh)) continue;
+      // The base's lemma too: undesirable|望ましい, 望む repeats desirable and desire.
+      const baseSenses = [
+        ...(glossMap.get(base) ?? []),
+        ...(glossMap.get(enLemmaMap.get(base)) ?? []),
+      ];
+      if (!baseSenses.length) continue;
+      const kept = senses.filter((s) => !baseSenses.includes(s));
+      if (kept.length) glossMap.set(key, kept);
+      else glossMap.delete(key);
+      break;
+    }
   }
   return glossMap;
 }
@@ -859,6 +940,16 @@ function requireEnLemmaMap() {
   return inflectionMapFromPack(readFileSync(enEnPath, 'utf8'));
 }
 
+// en-zh's Chinese glosses tell which prefixed English words negate their base (see
+// dropLostNegations), so English-source builds need it too.
+function requireEnZhPack() {
+  const enZhPath = resolve(OUT_DIR, 'en-zh.json');
+  if (!existsSync(enZhPath)) {
+    throw new Error('English-source builds require data/wordlens/en-zh.json. Build en-zh first.');
+  }
+  return JSON.parse(readFileSync(enZhPath, 'utf8'));
+}
+
 // CLI entry point — skipped when imported by tests.
 async function main() {
   const [pair, ...rest] = process.argv.slice(2);
@@ -874,7 +965,11 @@ async function main() {
     if (tgt === 'en') {
       glossMap = await extractXToEnStream(glossPath, src);
     } else if (src === 'en') {
-      glossMap = await extractEnToXStream(glossPath, tgt);
+      glossMap = dropLostNegations(
+        await extractEnToXStream(glossPath, tgt),
+        requireEnZhPack(),
+        requireEnLemmaMap(),
+      );
     } else {
       throw new Error("build: one side must be 'en'");
     }
@@ -902,7 +997,13 @@ async function main() {
     try {
       const json = execFileSync(
         'sqlite3',
-        ['-json', dbPath, 'SELECT written_rep, trans_list FROM simple_translation'],
+        [
+          '-json',
+          dbPath,
+          'SELECT s.written_rep, s.trans_list, g.good FROM simple_translation s LEFT JOIN ' +
+            '(SELECT written_rep, max(is_good) AS good FROM translation GROUP BY written_rep) g ' +
+            'USING (written_rep) ORDER BY s.rowid',
+        ],
         { encoding: 'utf8', maxBuffer: 1 << 30 },
       );
       rows = json.trim() ? JSON.parse(json) : [];
@@ -912,7 +1013,6 @@ async function main() {
       );
     }
     const freqList = parseFrequencyWords(readFileSync(freqPath, 'utf8'));
-    const glossMap = extractWikDict(rows);
     // Lemmatize the SOURCE language so inflected words are glossed via their lemma.
     // English source MUST reuse the en-en inflection + derivation table ("kept"->
     // "keep", "thickly"->"thick") — enforced via requireEnLemmaMap (throws if en-en
@@ -924,6 +1024,8 @@ async function main() {
     } else if (tgt === 'en' && lemmaFile && existsSync(lemmaFile)) {
       lemmaMap = parseLemmatizationList(readFileSync(lemmaFile, 'utf8'));
     }
+    let glossMap = extractWikDict(rows, src === 'en' ? lemmaMap : null);
+    if (src === 'en') glossMap = dropLostNegations(glossMap, requireEnZhPack(), lemmaMap);
     const meta = {
       source: src,
       target: tgt,

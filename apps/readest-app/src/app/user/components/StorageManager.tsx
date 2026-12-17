@@ -497,7 +497,7 @@ const StorageManager = () => {
                           <div className='flex flex-col'>
                             <div className='flex items-center gap-2'>
                               <span className='text-base-content block max-w-full truncate font-medium'>
-                                {getFileName(mainFile.file_key)}
+                                {mainFile.book_title || getFileName(mainFile.file_key)}
                               </span>
                               {hasMultipleFiles && (
                                 <span className='text-base-content/60 shrink-0 whitespace-nowrap text-xs'>
@@ -524,7 +524,7 @@ const StorageManager = () => {
                         bookFiles.map((file) => (
                           <tr key={file.file_key} className='hover:bg-base-200 bg-base-200/50'>
                             <td>
-                              <div className='pl-4'>
+                              <div className='ps-4'>
                                 <input
                                   type='checkbox'
                                   checked={selectedFiles.has(file.file_key)}

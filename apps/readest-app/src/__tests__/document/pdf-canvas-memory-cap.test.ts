@@ -18,10 +18,11 @@
 //   * to MAX_RENDER_DPR (a 3x phone rasterises at 2x, still retina)
 //   * further, so the bitmap area stays within MAX_CANVAS_PIXELS (large tablet
 //     pages don't blow the budget)
-// Desktop browsers have no per-process ceiling, so they are NOT clamped: doing so
+// Desktop browsers have no per-process ceiling, so that budget is not for them: it
 // only cost sharpness, and a page filling a desktop window exceeds the mobile
 // pixel budget immediately, so its raster was upscaled to the screen and PDF text
-// came out visibly blurry (#5251).
+// came out visibly blurry (#5251). They are held to three screens instead, which
+// only a page zoomed in on exceeds.
 //
 // The CSS box is always the un-scaled display size, so text and annotation
 // layers stay in real display coordinates.
@@ -138,6 +139,15 @@ const renderPageCanvas = async (
   return { canvas, renderDpr, displayW };
 };
 
+// The options the last makePDF() passed to pdf.js' getDocument().
+const getDocumentOptions = () => {
+  const { pdfjsLib } = globalThis as unknown as {
+    pdfjsLib: { getDocument: { mock: { calls: [Record<string, unknown>][] } } };
+  };
+  const { calls } = pdfjsLib.getDocument.mock;
+  return calls[calls.length - 1]![0];
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -214,7 +224,8 @@ describe('PDF raster sharpness on desktop (#5251)', () => {
   const dpr = 2;
   const zoom = 2.37;
 
-  it('rasterises at the full device pixel ratio, however large the page', async () => {
+  it('rasterises a page fitted to the window at the full device pixel ratio', async () => {
+    vi.stubGlobal('screen', { width: 1512, height: 982 });
     const { canvas, renderDpr, displayW } = await renderPageCanvas(dpr, zoom);
     expect(canvas).toBeTruthy();
 
@@ -228,6 +239,15 @@ describe('PDF raster sharpness on desktop (#5251)', () => {
     // Still no document scaling: the CSS box stays the display size.
     expect(displayW).toBeCloseTo(PAGE_W * zoom, 0);
     expect(canvas.ownerDocument.documentElement.style.transform).toBe('');
+  });
+
+  it('holds a page zoomed in on to three screens', async () => {
+    vi.stubGlobal('screen', { width: 1512, height: 982 });
+    const { canvas, displayW } = await renderPageCanvas(dpr, 7);
+    const screens = (canvas.width * canvas.height) / (1512 * dpr * 982 * dpr);
+    expect(screens).toBeLessThanOrEqual(3);
+    expect(screens).toBeGreaterThan(2.9);
+    expect(displayW).toBeCloseTo(PAGE_W * 7, 0);
   });
 
   it('keeps the memory budget on a mobile WebView at the same size', async () => {
@@ -286,17 +306,9 @@ describe('PDF image decode cap (#6521)', () => {
   // which jetsam kills past ~300 MB; after three kills WebKit tears the page down
   // and the reader reloads to the library. pdf.js downscales images above
   // `canvasMaxAreaInBytes`, so mobile WebViews must pass a cap.
-  const getDocumentOptions = async () => {
-    const { pdfjsLib } = globalThis as unknown as {
-      pdfjsLib: { getDocument: { mock: { calls: [Record<string, unknown>][] } } };
-    };
-    const { calls } = pdfjsLib.getDocument.mock;
-    return calls[calls.length - 1]![0];
-  };
-
   it('caps decoded image area on a mobile WebView', async () => {
     await renderPageCanvas(2, 1, { userAgent: IPAD_UA, maxTouchPoints: 5 });
-    const { canvasMaxAreaInBytes, useWorkerFetch } = await getDocumentOptions();
+    const { canvasMaxAreaInBytes, useWorkerFetch } = getDocumentOptions();
     expect(canvasMaxAreaInBytes).toBeGreaterThan(0);
     // Well under one 9000x12000 page decoded to RGBA.
     expect(canvasMaxAreaInBytes).toBeLessThan(9000 * 12000 * 4);
@@ -306,16 +318,45 @@ describe('PDF image decode cap (#6521)', () => {
 
   it('leaves pdf.js defaults alone on desktop', async () => {
     await renderPageCanvas(2, 1);
-    const { canvasMaxAreaInBytes, useWorkerFetch } = await getDocumentOptions();
+    const { canvasMaxAreaInBytes, useWorkerFetch } = getDocumentOptions();
     expect(canvasMaxAreaInBytes).toBeUndefined();
     expect(useWorkerFetch).toBeUndefined();
   });
 
   it('passes absolute decoder URLs, which a blob: worker can still resolve', async () => {
     await renderPageCanvas(2, 1, { userAgent: IPAD_UA, maxTouchPoints: 5 });
-    const { wasmUrl, cMapUrl, standardFontDataUrl } = await getDocumentOptions();
+    const { wasmUrl, cMapUrl, standardFontDataUrl } = getDocumentOptions();
     for (const url of [wasmUrl, cMapUrl, standardFontDataUrl]) {
       expect(String(url)).toMatch(/^[a-z]+:\/\/[^/]+\/vendor\/pdfjs\//);
+    }
+  });
+});
+
+describe('PDF fonts the book does not embed (#8356)', () => {
+  // A PDF that names Times New Roman without embedding it is drawn with pdf.js'
+  // system-font stand-in for Times. Android ships none of the fonts it tries,
+  // so the text fell back to Noto Serif, which is wider: each glyph was squeezed
+  // into a Times-sized slot and the lines looked cramped. pdf.js' own viewer
+  // turns system fonts off on Android for this (pdf.js #18210) and draws the
+  // standard 14 fonts from its bundled metric-compatible files.
+  const ANDROID_UA =
+    'Mozilla/5.0 (Linux; Android 14; SM-P610) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.92 Safari/537.36';
+
+  it('draws them from the bundled fonts on Android', async () => {
+    await renderPageCanvas(2, 1, { userAgent: ANDROID_UA, maxTouchPoints: 5 });
+    const { useSystemFonts } = getDocumentOptions();
+    expect(useSystemFonts).toBe(false);
+  });
+
+  it('keeps system fonts on iOS, iPadOS and desktop, which have Times', async () => {
+    for (const platform of [
+      { userAgent: IPHONE_UA, maxTouchPoints: 5 },
+      { userAgent: IPAD_UA, maxTouchPoints: 5 },
+      { userAgent: DESKTOP_UA, maxTouchPoints: 0 },
+    ]) {
+      await renderPageCanvas(2, 1, platform);
+      const { useSystemFonts } = getDocumentOptions();
+      expect(useSystemFonts).toBeUndefined();
     }
   });
 });

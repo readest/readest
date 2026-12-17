@@ -4,7 +4,7 @@ import { PiScribbleLoop } from 'react-icons/pi';
 
 import { AnnotationToolType } from '@/types/annotator';
 import { useTranslation } from '@/hooks/useTranslation';
-import { annotationToolQuickActions } from './AnnotationTools';
+import { annotationToolQuickActions, getOfferedQuickActions } from './AnnotationTools';
 import { eventDispatcher } from '@/utils/event';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
@@ -58,7 +58,7 @@ const QuickActionMenu: React.FC<QuickActionMenuProps> = ({
       )}
       onCancel={() => setIsDropdownOpen?.(false)}
     >
-      {annotationToolQuickActions.map((button) => (
+      {getOfferedQuickActions().map((button) => (
         <MenuItem
           key={button.type}
           label={_('Instant {{action}}', { action: _(button.label) })}

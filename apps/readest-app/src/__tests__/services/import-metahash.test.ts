@@ -1307,6 +1307,7 @@ describe('importBook PDF filename-aware dedup', () => {
     mockPartialMD5.mockResolvedValue(existingBook.hash);
     setupMockPdfDoc(changedMetadata);
     service.getFs().exists.mockImplementation(async (path: string) => path.endsWith('.pdf'));
+    service.getFs().stats.mockResolvedValue({ size: originalFile.size });
     service.getFs().openFile.mockResolvedValue(originalFile);
 
     const imported = await service.importBook(changedFile, [existingBook]);
@@ -2098,5 +2099,44 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
       'fb2-hash-1',
       'fb2-hash-2',
     ]);
+  });
+});
+
+describe('importBook narration badge', () => {
+  const importNarrated = async (audioBytes: number, books: Book[] = []) => {
+    const service = new TestAppService();
+    service.getFs().exists.mockResolvedValue(false);
+    service.getFs().readFile.mockResolvedValue('{}');
+    mockPartialMD5.mockResolvedValue(`narrated-${audioBytes}`);
+    mockOpen.mockResolvedValue({
+      format: 'EPUB',
+      book: {
+        metadata: { ...TEST_METADATA },
+        getCover: vi.fn().mockResolvedValue(null),
+        sections: [{ id: 'ch1.xhtml', mediaOverlay: { href: 'ch1.smil', id: 'smil1' } }],
+        loadText: async () =>
+          '<smil><body><par><text src="ch1.xhtml#s1"/><audio src="ch1.mp3" clipEnd="3s"/></par></body></smil>',
+        loadBlob: vi.fn(),
+        getSize: () => audioBytes,
+      },
+    });
+    return service.importBook(new File(['book'], 'narrated.epub'), books);
+  };
+
+  it('marks a book that carries its recording, not one whose audio was stripped (#8598)', async () => {
+    expect((await importNarrated(4096))!.hasNarration).toBe(true);
+    expect((await importNarrated(0))!.hasNarration).toBeUndefined();
+  });
+
+  it('updates the badge of a book already in the library (#8598)', async () => {
+    const books: Book[] = [];
+    const row = await importNarrated(0, books);
+    row!.hasNarration = true;
+
+    // The same file again, then another edition of the same book.
+    expect(await importNarrated(0, books)).toBe(row);
+    expect(row!.hasNarration).toBeUndefined();
+    expect(await importNarrated(4096, books)).toBe(row);
+    expect(row!.hasNarration).toBe(true);
   });
 });

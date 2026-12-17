@@ -161,7 +161,10 @@ export const opdsAudioBlocker = (href: string, auth: OpdsAudioAuth): 'web-auth' 
 /** The URL to give the media element: always the catalog's own. */
 export const buildOpdsAudioUrl = (href: string): string => href;
 
-/** Whole-file fetch for the BlobAudioClock fallback (authenticated native). */
+/**
+ * Whole-file fetch for the BlobAudioClock fallback (authenticated native, or a
+ * same-origin catalog on the web, kept out of the service worker cache).
+ */
 export const fetchOpdsAudioBlob = async (
   href: string,
   auth: OpdsAudioAuth,
@@ -169,7 +172,12 @@ export const fetchOpdsAudioBlob = async (
 ): Promise<Blob> => {
   const headers = withOriginSuppressed(trackHeaders(href, auth));
   const doFetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-  const res = await tlsFetch(doFetch, href, { headers }, trackAllowsSelfSignedCert(href, auth));
+  const res = await tlsFetch(
+    doFetch,
+    href,
+    { headers, cache: 'no-store' },
+    trackAllowsSelfSignedCert(href, auth),
+  );
   if (!res.ok) throw new Error(`Failed to fetch audio: ${res.status} ${res.statusText}`);
   return new Blob([await res.arrayBuffer()], { type: mimeType });
 };

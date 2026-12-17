@@ -15,7 +15,9 @@ const h = vi.hoisted(() => ({
     copyToNotebook: false,
     rtl: false,
     vertical: false,
+    ttsPlayerStyle: 'full',
   },
+  viewStates: {} as Record<string, { ttsEnabled?: boolean }>,
   view: {
     addAnnotation: vi.fn(),
     deselect: () => {},
@@ -27,7 +29,13 @@ const h = vi.hoisted(() => ({
   setSelection: null as null | ((selection: TextSelection) => void),
   // The rects the toolbar is positioned against, and where it renders.
   rects: [] as Rect[],
+  dir: 'up' as Position['dir'],
   toolbar: null as null | Position,
+  // The toolbar's size, as placed and as rendered.
+  placedSizes: [] as [number, number][],
+  rendered: null as null | { width: number; height: number; columns?: number },
+  // The tools drawn with a separator before them.
+  groupStarts: [] as string[],
 }));
 
 const settings = {
@@ -86,6 +94,9 @@ vi.mock('@/store/readerStore', () => {
     getView: () => h.view,
     getViewsById: () => [],
     getViewSettings: () => h.viewSettings,
+    get viewStates() {
+      return h.viewStates;
+    },
   };
   return {
     useReaderStore: (selector?: (value: typeof state) => unknown) =>
@@ -120,6 +131,7 @@ vi.mock('@/app/reader/hooks/useGrimmoryNotesSync', () => ({ useGrimmoryNotesSync
 vi.mock('@/app/reader/hooks/useReadwiseSync', () => ({ useReadwiseSync: () => {} }));
 vi.mock('@/app/reader/hooks/useHardcoverSync', () => ({ useHardcoverSync: () => {} }));
 vi.mock('@/app/reader/hooks/usePageboundSync', () => ({ usePageboundSync: () => {} }));
+vi.mock('@/app/reader/hooks/useNeoDBSync', () => ({ useNeoDBSync: () => {} }));
 vi.mock('@/app/reader/hooks/useNotionSync', () => ({ useNotionSync: () => {} }));
 vi.mock('@/app/reader/hooks/useFoliateEvents', () => ({ useFoliateEvents: () => {} }));
 vi.mock('@/app/reader/hooks/useRendererInputListeners', () => ({
@@ -163,9 +175,12 @@ vi.mock('@/utils/sel', async (importOriginal) => {
     ...actual,
     getPosition: (_target: unknown, rect: Rect) => {
       h.rects.push(rect);
-      return { point: { x: 120, y: 200 }, dir: 'up' as const };
+      return { point: { x: 120, y: 200 }, dir: h.dir };
     },
-    getPopupPosition: () => ({ point: { x: 120, y: 140 }, dir: 'up' as const }),
+    getPopupPosition: (_target: unknown, _rect: Rect, width: number, height: number) => {
+      h.placedSizes.push([width, height]);
+      return { point: { x: 120, y: 140 }, dir: 'up' as const };
+    },
   };
 });
 
@@ -175,8 +190,22 @@ vi.mock('@/services/transformService', () => ({
 vi.mock('@/app/reader/components/annotator/AnnotationRangeEditor', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/annotator/SelectionRangeEditor', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/annotator/AnnotationPopup', () => ({
-  default: ({ position }: { position: Position }) => {
+  default: ({
+    position,
+    buttons,
+    popupWidth,
+    popupHeight,
+    toolbarColumns,
+  }: {
+    position: Position;
+    buttons: { tooltipText: string; separatorBefore?: boolean }[];
+    popupWidth: number;
+    popupHeight: number;
+    toolbarColumns?: number;
+  }) => {
     h.toolbar = position;
+    h.rendered = { width: popupWidth, height: popupHeight, columns: toolbarColumns };
+    h.groupStarts = buttons.filter((b) => b.separatorBefore).map((b) => b.tooltipText);
     return null;
   },
 }));
@@ -196,6 +225,12 @@ afterEach(() => {
   document.getElementById('gridcell-book-1')?.remove();
   h.rects = [];
   h.toolbar = null;
+  h.placedSizes = [];
+  h.rendered = null;
+  h.viewSettings.annotationToolbarItems = ['copy'];
+  h.viewSettings.ttsPlayerStyle = 'full';
+  h.viewStates = {};
+  h.dir = 'up';
 });
 
 test('places the selection toolbar inside the safe area off the Duo', () => {
@@ -231,4 +266,276 @@ test('places the selection toolbar inside the safe area off the Duo', () => {
   expect(h.rects.at(-1)).toEqual({ left: 0, top: 59, right: 393, bottom: 818 });
   // Placed relative to the safe region, then shifted back to cell coordinates.
   expect(h.toolbar?.point).toEqual({ x: 120, y: 140 + 59 });
+});
+
+// #8829: the toolbar sits over the Minimal Read Aloud player (z-[43] over its
+// z-40) and took the taps meant for Pause. While Read Aloud runs, it is placed
+// above the band the player keeps clear, as the page text is.
+test.each([
+  ['minimal', true, 852 - (16 + 56 + 34 * 0.33)],
+  ['minimal', false, 818],
+  ['full', true, 818],
+])('keeps the toolbar clear of the %s player (Read Aloud on: %s)', (style, tts, bottom) => {
+  h.viewSettings.ttsPlayerStyle = style;
+  h.viewStates = { 'book-1': { ttsEnabled: tts } };
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 393, bottom: 852, width: 393, height: 852 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(
+    <Annotator
+      bookKey='book-1'
+      contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      gridInsets={{ top: 59, right: 0, bottom: 34, left: 0 }}
+    />,
+  );
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+
+  expect(h.rects.at(-1)).toEqual({ left: 0, top: 59, right: 393, bottom });
+  expect(h.toolbar?.point).toEqual({ x: 120, y: 140 + 59 });
+});
+
+// #8834 review: on a phone in landscape, or in the lower of two stacked books,
+// the band above the Minimal player left less room than a lookup popup, which
+// was then pushed past the cell's top edge. While the band is kept clear, the
+// lookup popups fit above it in the cell; with Read Aloud off they keep their
+// sizes.
+test.each([
+  [true, 360, 360, [236.08, 236.08, 200]],
+  [false, 360, 360, [340, 265, 200]],
+  [true, 800, 400, [276.08, 265, 200]],
+])('fits the lookup popups above the player (Read Aloud on: %s, window %i, cell %i)', (tts, windowHeight, cellHeight, heights) => {
+  const innerHeight = window.innerHeight;
+  Object.defineProperty(window, 'innerHeight', {
+    value: windowHeight,
+    writable: true,
+    configurable: true,
+  });
+  h.viewSettings.ttsPlayerStyle = 'minimal';
+  h.viewStates = { 'book-1': { ttsEnabled: tts } };
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: cellHeight,
+      width: 800,
+      height: cellHeight,
+    }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(
+    <Annotator
+      bookKey='book-1'
+      contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      gridInsets={{ top: 24, right: 0, bottom: 24, left: 0 }}
+    />,
+  );
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+  Object.defineProperty(window, 'innerHeight', {
+    value: innerHeight,
+    writable: true,
+    configurable: true,
+  });
+
+  // Dictionary, translator and proofread, after the toolbar.
+  const placed = h.placedSizes.slice(-3).map(([, height]) => height);
+  placed.forEach((height, i) => expect(height).toBeCloseTo(heights[i]!, 5));
+  const bounds = h.rects.at(-1)!;
+  if (tts) {
+    for (const height of placed) {
+      expect(height + 2 * 10).toBeLessThanOrEqual(bounds.bottom - bounds.top);
+    }
+  }
+});
+
+// The settings writer changes viewSettings in place, so a switch of player
+// style while Read Aloud runs must still move the bounds (#8829).
+test('follows a player style switched in place while Read Aloud is on', () => {
+  h.viewStates = { 'book-1': { ttsEnabled: true } };
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 393, bottom: 852, width: 393, height: 852 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  const insets = { top: 59, right: 0, bottom: 34, left: 0 };
+  const { rerender } = render(
+    <Annotator
+      bookKey='book-1'
+      contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      gridInsets={insets}
+    />,
+  );
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  const select = (cfi: string) =>
+    act(() => h.setSelection!({ key: 'book-1', text: 'a passage', page: 1, range, index: 2, cfi }));
+  select('epubcfi(/6/4!/4/2,/1:0,/1:9)');
+  expect(h.rects.at(-1)?.bottom).toBe(818);
+
+  h.viewSettings.ttsPlayerStyle = 'minimal';
+  rerender(
+    <Annotator
+      bookKey='book-1'
+      contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      gridInsets={insets}
+    />,
+  );
+  select('epubcfi(/6/4!/4/2,/1:0,/1:8)');
+  expect(h.rects.at(-1)?.bottom).toBe(852 - (16 + 56 + 34 * 0.33));
+});
+
+// #8829: a toolbar that opens downward draws the style/color strip below
+// itself, so the two are clamped as one block, or the strip hangs past the
+// bounds onto the Read Aloud player.
+test.each([
+  ['down', ['copy', 'highlight'], 44 + 44],
+  ['up', ['copy', 'highlight'], 44],
+  ['down', ['copy'], 44],
+])('clamps a %s toolbar of %j with its style strip', (dir, items, height) => {
+  h.dir = dir as Position['dir'];
+  h.viewSettings.annotationToolbarItems = items;
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 393, bottom: 852, width: 393, height: 852 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+
+  expect(h.placedSizes[0]?.[1]).toBe(height);
+});
+
+// #8013: on a phone, the tools past the ninth scrolled out of sight with no
+// scrollbar. They take a second row, and the toolbar is placed at that height.
+test.each([
+  [8, { width: 300, height: 44, columns: undefined }],
+  [10, { width: 220, height: 88, columns: 5 }],
+])('sizes a toolbar of %i tools to rows that fit', (count, size) => {
+  h.viewSettings.annotationToolbarItems = [
+    'copy',
+    'copylink',
+    'annotate',
+    'search',
+    'dictionary',
+    'vocabulary',
+    'translate',
+    'tts',
+    'proofread',
+    'quotecard',
+  ].slice(0, count);
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 360, bottom: 780, width: 360, height: 780 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+
+  expect(h.rendered).toEqual(size);
+  expect(h.placedSizes[0]).toEqual([size.width, size.height]);
+});
+
+// A separator takes a 12px slot of its own on a one-row toolbar, so the tools
+// keep their spacing; wrapped rows draw it on the grid line and need no room.
+test.each([
+  [['copy', 'separator', 'search', 'dictionary'], 'Search', { width: 3 * 44 + 12, height: 44 }],
+  [
+    [
+      'copy',
+      'copylink',
+      'annotate',
+      'search',
+      'separator',
+      'dictionary',
+      'vocabulary',
+      'translate',
+      'tts',
+      'proofread',
+      'quotecard',
+    ],
+    'Dictionary',
+    { width: 220, height: 88, columns: 5 },
+  ],
+])('sizes a toolbar with a separator: %j', (items, groupStart, size) => {
+  h.viewSettings.annotationToolbarItems = items;
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, right: 360, bottom: 780, width: 360, height: 780 }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+
+  expect(h.rendered).toEqual({ columns: undefined, ...size });
+  expect(h.groupStarts).toEqual([groupStart]);
 });

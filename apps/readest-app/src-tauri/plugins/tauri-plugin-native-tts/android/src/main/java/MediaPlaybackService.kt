@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.KeyEvent
 import android.graphics.Bitmap
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
@@ -35,8 +36,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.media.MediaBrowserServiceCompat
+import androidx.media.MediaSessionManager
 import androidx.media.session.MediaButtonReceiver
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -64,12 +67,22 @@ internal object MediaSessionActivationState {
     private var desiredActive = false
     @Volatile
     private var desiredSessionId: String? = null
+    @Volatile
+    private var canHighlightPassage = false
+    // The session's audio plays in the native playout player, and Play and
+    // Pause may act on it directly (#8141).
+    @Volatile
+    private var nativePlayout = false
 
     @Synchronized
     fun requestActivation(sessionId: String? = null): Boolean {
         val changed = !desiredActive || desiredSessionId != sessionId
         desiredActive = true
         desiredSessionId = sessionId
+        if (changed) {
+            canHighlightPassage = false
+            nativePlayout = false
+        }
         return changed
     }
 
@@ -81,6 +94,8 @@ internal object MediaSessionActivationState {
             return false
         }
         desiredActive = false
+        canHighlightPassage = false
+        nativePlayout = false
         // Deliberately keep desiredSessionId. The idle-shutdown timer and
         // destroy() deactivate with no sessionId, and clearing the owner here
         // made acceptsUpdate() reject every later update from the session that
@@ -100,16 +115,64 @@ internal object MediaSessionActivationState {
         sessionId == null || desiredSessionId == null || sessionId == desiredSessionId
 
     @Synchronized
+    fun updateHighlightCapability(sessionId: String?, available: Boolean) {
+        if (desiredActive && desiredSessionId == sessionId) canHighlightPassage = available
+    }
+
+    fun canHighlightCurrentPassage(): Boolean = canHighlightPassage
+
+    @Synchronized
+    fun updateNativePlayout(sessionId: String?, active: Boolean) {
+        if (desiredActive && desiredSessionId == sessionId) nativePlayout = active
+    }
+
+    fun controlsNativePlayout(): Boolean = nativePlayout
+
+    @Synchronized
     fun resetForTest() {
         desiredActive = false
         desiredSessionId = null
+        canHighlightPassage = false
+        nativePlayout = false
     }
 }
 
 class MediaPlaybackService : MediaBrowserServiceCompat() {
     private var mediaSession: MediaSessionCompat? = null
     private lateinit var player: ExoPlayer
-    private lateinit var stateBuilder: PlaybackStateCompat.Builder
+    private val highlightAvailable: Boolean
+        get() = sessionActive && !coldTtsActive && MediaSessionActivationState.canHighlightCurrentPassage()
+
+    private val stateBuilder: PlaybackStateCompat.Builder
+        get() = PlaybackStateCompat.Builder().setActions(
+            PlaybackStateCompat.ACTION_PLAY or
+            PlaybackStateCompat.ACTION_PLAY_PAUSE or
+            PlaybackStateCompat.ACTION_PAUSE or
+            PlaybackStateCompat.ACTION_STOP or
+            PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+            PlaybackStateCompat.ACTION_SEEK_TO or
+            PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
+            PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
+        ).apply {
+            if (highlightAvailable) addCustomAction(
+                HIGHLIGHT_PASSAGE,
+                getString(R.string.readest_highlight),
+                R.drawable.ic_highlight,
+            )
+        }
+
+    private val highlightReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == HIGHLIGHT_PASSAGE) highlightCurrentPassage()
+        }
+    }
+
+    private fun highlightCurrentPassage() {
+        if (highlightAvailable) {
+            pluginEventTrigger?.invoke("media-session-highlight-passage", JSObject())
+        }
+    }
     private lateinit var audioManager: AudioManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private val coldTextExecutor = Executors.newSingleThreadExecutor()
@@ -150,9 +213,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
                     if (coldTtsActive) {
                         resumeColdTts()
                     } else {
-                        player.play()
-                        pluginEventTrigger?.invoke("media-session-play", JSObject())
-                        updatePlaybackState()
+                        relayPlay()
                     }
                 }
             }
@@ -166,9 +227,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
                 if (coldTtsActive) {
                     pauseColdTts()
                 } else if (player.isPlaying) {
-                    player.pause()
-                    pluginEventTrigger?.invoke("media-session-pause", JSObject())
-                    updatePlaybackState()
+                    relayPause()
                 }
             }
             // Permanent loss (another media app took over): pause and stay
@@ -178,9 +237,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
                 if (coldTtsActive) {
                     pauseColdTts()
                 } else if (player.isPlaying) {
-                    player.pause()
-                    pluginEventTrigger?.invoke("media-session-pause", JSObject())
-                    updatePlaybackState()
+                    relayPause()
                 }
             }
         }
@@ -196,9 +253,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
             if (coldTtsActive) {
                 pauseColdTts()
             } else if (player.isPlaying) {
-                player.pause()
-                pluginEventTrigger?.invoke("media-session-pause", JSObject())
-                updatePlaybackState()
+                relayPause()
             }
         }
     }
@@ -260,6 +315,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         private const val RESUME_MEDIA_ID = "readest_resume_last_book"
         const val ACTION_ACTIVATE_SESSION = "ACTIVATE_SESSION"
         private const val ACTION_START_COLD_EPUB = "START_COLD_EPUB"
+        private const val HIGHLIGHT_PASSAGE = "com.readest.native_tts.HIGHLIGHT_PASSAGE"
         private const val EXTRA_BOOK_HASH = "book_hash"
         private const val COLD_TTS_INIT_TIMEOUT_MS = 8_000L
 
@@ -283,6 +339,9 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
         @Volatile
         private var pluginEventTrigger: ((String, JSObject) -> Unit)? = null
+        // Plays (true) or pauses (false) NativeTTSPlugin's playout player.
+        @Volatile
+        var playoutControl: ((Boolean) -> Unit)? = null
         @Volatile
         private var pendingBookHash: String? = null
 
@@ -345,6 +404,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
         var currentTitle: String = "Read Aloud"
         var currentArtist: String = "Reading your content"
+        var currentAlbum: String = ""
         var currentArtwork: Bitmap? = null
 
         // Stable content:// URI for the current cover (served via FileProvider).
@@ -508,10 +568,11 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         // instance is not a service *start*, so it is exempt. The statics are
         // refreshed regardless so a not-yet-created service picks them up when
         // it activates.
-        fun pushMetadata(sessionId: String?, title: String, artist: String, artwork: Bitmap?) {
+        fun pushMetadata(sessionId: String?, title: String, artist: String, album: String, artwork: Bitmap?) {
             if (!MediaSessionActivationState.acceptsUpdate(sessionId)) return
             currentTitle = title
             currentArtist = artist
+            currentAlbum = album
             if (artwork != null) currentArtwork = artwork
             val service = instance ?: return
             Handler(Looper.getMainLooper()).post { service.applyMetadata() }
@@ -525,12 +586,19 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
             playing: Boolean,
             position: Long?,
             duration: Long?,
+            canHighlightPassage: Boolean?,
+            nativePlayout: Boolean?,
         ) {
             if (!MediaSessionActivationState.acceptsUpdate(sessionId)) return
             if (position != null) currentPositionMs = position
             if (duration != null) currentDurationMs = duration
+            canHighlightPassage?.let { MediaSessionActivationState.updateHighlightCapability(sessionId, it) }
+            nativePlayout?.let { MediaSessionActivationState.updateNativePlayout(sessionId, it) }
             val service = instance ?: return
-            Handler(Looper.getMainLooper()).post { service.applyPlaybackState(playing) }
+            Handler(Looper.getMainLooper()).post {
+                if (!MediaSessionActivationState.acceptsUpdate(sessionId)) return@post
+                service.applyPlaybackState(playing)
+            }
         }
     }
 
@@ -548,18 +616,13 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         player = ExoPlayer.Builder(this).build()
 
-        mediaSession = MediaSessionCompat(baseContext, "ReadestMediaSession").apply {
-            stateBuilder = PlaybackStateCompat.Builder().setActions(
-                PlaybackStateCompat.ACTION_PLAY or
-                PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                PlaybackStateCompat.ACTION_PAUSE or
-                PlaybackStateCompat.ACTION_STOP or
-                PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
-                PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
-                PlaybackStateCompat.ACTION_SEEK_TO or
-                PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
-                PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.registerReceiver(
+                this, highlightReceiver, IntentFilter(HIGHLIGHT_PASSAGE), ContextCompat.RECEIVER_NOT_EXPORTED,
             )
+        }
+
+        mediaSession = MediaSessionCompat(baseContext, "ReadestMediaSession").apply {
             setPlaybackState(
                 stateBuilder.setState(PlaybackStateCompat.STATE_STOPPED, 0L, 1f).build()
             )
@@ -685,6 +748,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         currentBookHash = hash
         currentTitle = book.title
         currentArtist = book.author
+        currentAlbum = book.title
         ownsAudioFocus = true
         MediaSessionActivationState.requestActivation("android-auto-cold:$hash")
         activateSession()
@@ -942,6 +1006,29 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     }
 
     private inner class SessionCallback : MediaSessionCompat.Callback() {
+        // Bluetooth headphones with one button pick Play or Pause from the audio
+        // stream they receive. While read-aloud is paused the WebView keeps an
+        // inaudible keep-alive tone playing (so the page can still answer Play),
+        // so those headphones send Pause on every press and read-aloud never
+        // resumes (#8141). A Pause key while the session is already paused can
+        // only mean "play": treat it so. Not during a pause for a transient
+        // focus loss (a navigation prompt): there Pause keeps it paused.
+        override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
+            val event = IntentCompat.getParcelableExtra(
+                mediaButtonEvent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java,
+            )
+            val paused = sessionActive && !resumeOnFocusGain &&
+                mediaSession?.controller?.playbackState?.state == PlaybackStateCompat.STATE_PAUSED
+            if (event?.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && paused) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    Log.i("MediaPlaybackService", "Pause key while paused: resuming (#8141)")
+                    onPlay()
+                }
+                return true
+            }
+            return super.onMediaButtonEvent(mediaButtonEvent)
+        }
+
         override fun onPlay() {
             // The session stays command-ready for the whole life of the bound
             // service so the car can browse while nothing plays, which means a
@@ -962,9 +1049,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
                 onPlayFromMediaId(lastBookHash?.let { "$BOOK_MEDIA_ID_PREFIX$it" }, null)
                 return
             }
-            player.play()
-            pluginEventTrigger?.invoke("media-session-play", JSObject())
-            updatePlaybackState()
+            relayPlay()
         }
 
         override fun onPause() {
@@ -985,9 +1070,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
                 }
                 return
             }
-            player.pause()
-            pluginEventTrigger?.invoke("media-session-pause", JSObject())
-            updatePlaybackState()
+            relayPause()
         }
 
         // Next/previous just relay the intent to the WebView, which owns the
@@ -1014,6 +1097,14 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         // Scrubber drag: hand the target back to the JS controller, which owns
         // the real audio timeline (seekToTime), and optimistically move the
         // thumb so the lock screen feels responsive before the seek lands.
+        override fun onCustomAction(action: String?, extras: Bundle?) {
+            if (action != HIGHLIGHT_PASSAGE) return
+            val caller = mediaSession?.currentControllerInfo ?: return
+            if (MediaSessionManager.getSessionManager(this@MediaPlaybackService).isTrustedForMediaControl(caller)) {
+                highlightCurrentPassage()
+            }
+        }
+
         override fun onSeekTo(pos: Long) {
             currentPositionMs = pos
             pluginEventTrigger?.invoke("media-session-seek", JSObject().apply { put("position", pos) })
@@ -1093,6 +1184,26 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         }
     }
 
+    // Play and Pause go to the WebView, which owns playback. When the session's
+    // audio plays in the native playout player (recorded narration, audiobooks),
+    // it is started or stopped here as well: a WebView frozen in the background
+    // gets the event only once it thaws, and a headset could then neither
+    // resume nor stop it (#8141). The WebView repeats the command when it gets
+    // the event, which the player takes as a no-op.
+    private fun relayPlay() {
+        player.play()
+        if (MediaSessionActivationState.controlsNativePlayout()) playoutControl?.invoke(true)
+        pluginEventTrigger?.invoke("media-session-play", JSObject())
+        updatePlaybackState()
+    }
+
+    private fun relayPause() {
+        player.pause()
+        if (MediaSessionActivationState.controlsNativePlayout()) playoutControl?.invoke(false)
+        pluginEventTrigger?.invoke("media-session-pause", JSObject())
+        updatePlaybackState()
+    }
+
     private fun updatePlaybackState() {
         if (!sessionActive) return
         val state = if (player.isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
@@ -1146,9 +1257,6 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
                 )
                 .build()
         )
-        // stateBuilder is reused for every later state write, so the error must
-        // not stick to it.
-        stateBuilder.setErrorMessage(PlaybackStateCompat.ERROR_CODE_UNKNOWN_ERROR, "")
         applyMetadata()
     }
 
@@ -1249,6 +1357,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         val builder = MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, currentAlbum)
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentArtwork)
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, currentDurationMs)
         currentArtworkUri?.let {
@@ -1366,6 +1475,19 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
                     PlaybackStateCompat.ACTION_SKIP_TO_NEXT
                 )
             )
+
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && highlightAvailable) {
+                addAction(
+                    R.drawable.ic_highlight,
+                    getString(R.string.readest_highlight),
+                    PendingIntent.getBroadcast(
+                        this@MediaPlaybackService,
+                        0,
+                        Intent(HIGHLIGHT_PASSAGE).setPackage(packageName),
+                        PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                )
+            }
 
             setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
@@ -1587,6 +1709,9 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         cancelSelectionWatchdog()
         clearColdTtsPlayback()
         coldTextExecutor.shutdownNow()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            unregisterReceiver(highlightReceiver)
+        }
         if (noisyReceiverRegistered) {
             noisyReceiverRegistered = false
             unregisterReceiver(becomingNoisyReceiver)

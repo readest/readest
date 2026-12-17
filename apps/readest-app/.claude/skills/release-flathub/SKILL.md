@@ -66,8 +66,13 @@ files: the manifest, `cargo-sources.json`, and `node-sources.json`.
    ```bash
    SCRATCH=<session scratchpad>; cd "$SCRATCH/src" &&
    rm -f cargo-sources.json node-sources.json &&
+   GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=submodule.support/submodules/flutter.update \
+   GIT_CONFIG_VALUE_0=none \
    ./venv/bin/python flatpak-builder-tools/cargo/flatpak-cargo-generator.py \
        -o cargo-sources.json Cargo.cef.lock &&
+   jq 'map(if .url == "https://github.com/localsend/localsend"
+           then . + {"disable-submodules": true} else . end)' \
+       cargo-sources.json > cargo-sources.tmp && mv cargo-sources.tmp cargo-sources.json &&
    PYTHONPATH=flatpak-builder-tools/node ./venv/bin/python -m flatpak_node_generator \
        -o node-sources.json --pnpm-store-version v11 --no-playwright-browsers \
        pnpm pnpm-lock.yaml &&
@@ -83,9 +88,11 @@ files: the manifest, `cargo-sources.json`, and `node-sources.json`.
      `__main__`). `-m flatpak_node_generator.main` exits silently doing nothing.
    - The node generator writes ~500KB of progress to stderr; pipe through
      `tail` or redirect to a file.
-   - The cargo run clones each git dependency. `readest/localsend` registers a
-     `flutter` submodule with `update = none`; git and flatpak-builder both skip
-     it, so no `disable-submodules` is needed.
+   - The cargo generator clones each git dependency with its submodules.
+     Upstream `localsend/localsend` has one, the whole Flutter SDK, which the
+     crate doesn't use: the `GIT_CONFIG_*` variables make the generator's
+     `git submodule update` skip it, and the `jq` step adds
+     `disable-submodules` so flatpak-builder skips it too.
 
 6. **Update the manifest**
    - Bump only the readest `type: git` source's `commit` to the SHA from step 1.

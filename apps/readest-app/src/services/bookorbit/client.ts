@@ -114,7 +114,7 @@ export class BookOrbitClient {
     return this.#server;
   }
 
-  /** Origin the assets live on, for the media proxy's allowlist. */
+  /** Base URL the API and assets live under, a subpath included. */
   get serverUrl(): string {
     return this.#base;
   }
@@ -127,6 +127,11 @@ export class BookOrbitClient {
 
   get accessToken(): string {
     return this.#server.accessToken ?? '';
+  }
+
+  /** Headers the server's reverse proxy may require (Cloudflare Access and the like). */
+  get customHeaders(): Record<string, string> {
+    return normalizeCustomHeaders(this.#server.customHeaders);
   }
 
   /**
@@ -198,7 +203,11 @@ export class BookOrbitClient {
       `${this.#base}/api/v1/auth/login`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: {
+          ...this.customHeaders,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
         body: JSON.stringify({ username, password }),
       },
       this.#server.allowSelfSignedCert,

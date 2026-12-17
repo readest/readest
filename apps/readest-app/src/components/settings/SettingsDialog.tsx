@@ -11,16 +11,11 @@ import { VscSymbolColor } from 'react-icons/vsc';
 import { PiDotsThreeVerticalBold, PiRobot, PiSpeakerHigh } from 'react-icons/pi';
 import { LiaHandPointerSolid } from 'react-icons/lia';
 import { IoAccessibilityOutline } from 'react-icons/io5';
-import {
-  MdArrowBackIosNew,
-  MdArrowForwardIos,
-  MdChevronLeft,
-  MdChevronRight,
-  MdClose,
-} from 'react-icons/md';
+import { MdArrowBackIosNew, MdChevronRight, MdClose } from 'react-icons/md';
 import { FiSearch } from 'react-icons/fi';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { getCommandPaletteShortcut } from '@/services/environment';
+import { getSettingsItemPanel } from '@/services/commandRegistry';
 import FontPanel from './FontPanel';
 import LayoutPanel from './LayoutPanel';
 import ThemePanel from './ThemePanel';
@@ -344,42 +339,42 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   useEffect(() => {
     if (!activeSettingsItemId) return;
 
-    // parse panel from item id (format: settings.panel.itemName)
-    const parts = activeSettingsItemId.split('.');
-    if (parts.length >= 2) {
-      const panelMap: Record<string, SettingsPanelType> = {
-        font: 'Font',
-        layout: 'Layout',
-        theme: 'Theme',
-        control: 'Control',
-        tts: 'TTS',
-        language: 'Language',
-        ai: 'AI',
-        integrations: 'Integrations',
-        custom: 'Custom',
-      };
-      const panelKey = parts[1]?.toLowerCase();
-      const targetPanel = panelMap[panelKey || ''];
-      if (targetPanel && targetPanel !== activePanel) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- panel switch based on external navigation is intended
-        setActivePanel(targetPanel);
-      }
+    const targetPanel = getSettingsItemPanel(activeSettingsItemId);
+    if (targetPanel && targetPanel !== activePanel) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- panel switch based on external navigation is intended
+      setActivePanel(targetPanel);
     }
 
     // scroll to item after panel renders
+    let observer: MutationObserver | null = null;
     const timeoutId = setTimeout(() => {
       const element = panelRef.current?.querySelector(
         `[data-setting-id="${activeSettingsItemId}"]`,
       );
-      if (element) {
-        element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        element.classList.add('settings-highlight');
-        setTimeout(() => element.classList.remove('settings-highlight'), 2000);
+      const scroller = element?.closest('[data-overlayscrollbars-contents]');
+      const reveal = () => {
+        if (scroller && !scroller.hasAttribute('data-overlayscrollbars-viewport')) return false;
+        observer?.disconnect();
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          element.classList.add('settings-highlight');
+          setTimeout(() => element.classList.remove('settings-highlight'), 2000);
+        }
+        setActiveSettingsItemId(null);
+        return true;
+      };
+      // OverlayScrollbars initializes deferred, so on open the scroller cannot scroll yet: wait
+      // until it becomes the viewport.
+      if (!reveal() && scroller) {
+        observer = new MutationObserver(reveal);
+        observer.observe(scroller, { attributeFilter: ['data-overlayscrollbars-viewport'] });
       }
-      setActiveSettingsItemId(null);
     }, 100);
 
-    return () => clearTimeout(timeoutId);
+    return () => {
+      clearTimeout(timeoutId);
+      observer?.disconnect();
+    };
   }, [activeSettingsItemId, activePanel, setActiveSettingsItemId]);
 
   useEffect(() => {
@@ -517,15 +512,15 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
               aria-label={_('Back')}
               onClick={handleBack}
               className={
-                'btn btn-ghost btn-circle absolute left-3 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
+                'btn btn-ghost btn-circle absolute start-3 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
               }
             >
-              {isRtl ? <MdArrowForwardIos /> : <MdArrowBackIosNew />}
+              <MdArrowBackIosNew className='rtl:-scale-x-100' />
             </button>
             <div className='tab-title flex text-base font-semibold'>
               {currentPanel?.label || ''}
             </div>
-            <div className='absolute right-3'>{windowControls}</div>
+            <div className='absolute end-3'>{windowControls}</div>
           </div>
           <div className='flex w-full flex-row items-center justify-between'>
             <div
@@ -551,7 +546,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
                     )}
                     onClick={() => handleSetActivePanel(tab)}
                   >
-                    <Icon className='mr-0' />
+                    <Icon className='me-0' />
                     <span
                       className={clsx(
                         window.innerWidth < 640 && 'hidden',
@@ -572,7 +567,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
                 tabIndex={-1}
                 className='btn btn-ghost btn-circle flex h-8 min-h-8 w-8 shrink-0 items-center justify-center p-0'
               >
-                {isRtl ? <MdChevronLeft /> : <MdChevronRight />}
+                <MdChevronRight className='rtl:-scale-x-100' />
               </button>
             )}
             <div className='hidden sm:flex'>{windowControls}</div>

@@ -60,6 +60,8 @@ export const SETTINGS_WHITELIST = [
   'dictionarySettings.contextSystemPrompt',
   'dictionarySettings.contextMaxOutputTokens',
   'dictionarySettings.xrayAutoUpdate',
+  'dictionarySettings.xrayMaxOutputTokens',
+  'dictionarySettings.xrayInline',
   // Anki card profiles (#7849): deck and note type names, the same on every
   // device that shares an AnkiWeb collection.
   'ankiProfiles',
@@ -145,6 +147,8 @@ export const SETTINGS_DICTIONARY_FIELDS = [
   'dictionarySettings.contextSystemPrompt',
   'dictionarySettings.contextMaxOutputTokens',
   'dictionarySettings.xrayAutoUpdate',
+  'dictionarySettings.xrayMaxOutputTokens',
+  'dictionarySettings.xrayInline',
 ] as const;
 
 /**

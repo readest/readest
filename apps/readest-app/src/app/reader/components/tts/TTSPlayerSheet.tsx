@@ -19,13 +19,15 @@ import {
   MdTextDecrease,
   MdTextIncrease,
 } from 'react-icons/md';
+import { PiPencilSimpleLine } from 'react-icons/pi';
 import { RiForward30Line, RiReplay15Line, RiVoiceAiFill } from 'react-icons/ri';
 import { TbArrowBarToRight } from 'react-icons/tb';
+import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import type { TTSLoopState } from '@/services/tts/TTSController';
-import { saveViewSettings } from '@/helpers/settings';
+import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useReaderStore } from '@/store/readerStore';
@@ -43,8 +45,16 @@ import { getBookProgress } from '@/store/readerProgressStore';
 import { MULTILINGUAL_LANG } from '@/services/tts/types';
 import { getPagePreviewText, getSampleText } from '@/services/tts/voicePreviewText';
 import Dialog from '@/components/Dialog';
-import { BoxedList, SettingsRow, SettingsSelect } from '@/components/settings/primitives';
-import VoiceList from '@/components/tts/VoiceList';
+import {
+  BoxedList,
+  SettingsInput,
+  SettingsRow,
+  SettingsSelect,
+} from '@/components/settings/primitives';
+import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
+import { TTSUtils } from '@/services/tts/TTSUtils';
+import { getBookLanguages } from '@/utils/book';
+import { isSameLang } from '@/utils/lang';
 import { PageInfo } from '@/types/book';
 import { TTSPlaybackInfo } from './usePlaybackInfo';
 import { useCountdownLabel } from './useCountdownLabel';
@@ -104,13 +114,15 @@ type TTSPlayerSheetProps = {
   onTogglePlay: () => void;
   onBackward: (byMark: boolean) => void;
   onForward: (byMark: boolean) => void;
+  onHighlight?: () => void;
   loopState: TTSLoopState;
   onToggleLoop: () => void;
   onGetLyricLoopRange: () => { start: number; end: number } | null;
   onSetRate: (rate: number) => void;
   // The TTS clients finished initializing: until then there are no voices.
   clientsReady: boolean;
-  onGetVoices: (lang: string) => Promise<TTSVoicesGroup[]>;
+  // `readingEngine`: only the voices of the engine reading now.
+  onGetVoices: (lang: string, readingEngine?: boolean) => Promise<TTSVoicesGroup[]>;
   // `resume`: start reading again with the voice (a preview stopped reading).
   onSetVoice: (voice: string, lang: string, resume?: boolean) => void;
   onGetVoiceId: () => string;
@@ -118,11 +130,16 @@ type TTSPlayerSheetProps = {
   voiceId: string;
   onSelectTimeout: (bookKey: string, value: number) => void;
   onSeek: (seconds: number) => Promise<void>;
+  onSeekRelative: (seconds: number) => Promise<void>;
   onSeekPreview: (seconds: number) => void;
   onGetPlaybackInfo: () => TTSPlaybackInfo | null;
   // Lyric view (#5755). Present only when the engine aligns audio to the text;
   // supportsLyrics false keeps the cover player.
   supportsLyrics: boolean;
+  supportsNarrationTimeSkip: boolean;
+  // Seconds the outer buttons skip in recorded narration, replacing the
+  // paragraph steps; undefined keeps the paragraph steps.
+  skipInterval?: number;
   // Playing, but nothing audible yet — the transport button wears a ring.
   buffering: boolean;
   onGetLyrics: () => Promise<TTSLyrics | null>;
@@ -155,6 +172,7 @@ const TTSPlayerSheet = ({
   onTogglePlay,
   onBackward,
   onForward,
+  onHighlight,
   loopState,
   onToggleLoop,
   onGetLyricLoopRange,
@@ -166,9 +184,12 @@ const TTSPlayerSheet = ({
   voiceId,
   onSelectTimeout,
   onSeek,
+  onSeekRelative,
   onSeekPreview,
   onGetPlaybackInfo,
   supportsLyrics,
+  supportsNarrationTimeSkip,
+  skipInterval,
   buffering,
   onGetLyrics,
   onGetActiveIndex,
@@ -197,24 +218,25 @@ const TTSPlayerSheet = ({
   const premiumBadge =
     !user || (userProfilePlan !== undefined && !isDownloadPremium) ? _('Premium') : undefined;
 
-  // A book can carry a coverImageUrl that no longer resolves (cover never
-  // extracted, file pruned). A broken <img> still occupies its h-32 box, so
-  // drop it from the layout entirely rather than leaving a blank band above
-  // the title.
-  const [coverFailed, setCoverFailed] = useState(false);
   const [view, setView] = useState<SheetView>('main');
   const [voiceGroups, setVoiceGroups] = useState<TTSVoicesGroup[]>([]);
   // The voice view's engine ('' for all of them) and filter text.
   const [voiceSection, setVoiceSection] = useState('');
+  // Another language of a bilingual book, whose default voice is being chosen
+  // ('' for the language being read).
+  const [voiceLanguage, setVoiceLanguage] = useState('');
   const [voiceQuery, setVoiceQuery] = useState('');
   const [rate, setRate] = useState(viewSettings?.ttsRate ?? 1.0);
   const [selectedVoice, setSelectedVoice] = useState('');
   // Previews read the page being read aloud, else a sample in the voice's
   // language; one stops reading first, and picking a voice then resumes it.
   const voicePreview = useVoicePreview((voice) => {
-    const pageText = getPagePreviewText(getBookProgress(bookKey)?.range, ttsLang);
+    // The page is in the language being read.
+    const pageText = voiceLanguage
+      ? null
+      : getPagePreviewText(getBookProgress(bookKey)?.range, ttsLang);
     if (pageText) return { text: pageText, lang: ttsLang };
-    const lang = voice.lang === MULTILINGUAL_LANG ? ttsLang : voice.lang;
+    const lang = voice.lang === MULTILINGUAL_LANG ? voiceLanguage || ttsLang : voice.lang;
     return { text: getSampleText(lang), lang };
   });
   const timerLabel = useCountdownLabel(timeoutTimestamp);
@@ -224,6 +246,10 @@ const TTSPlayerSheet = ({
   const iconSize32 = useResponsiveSize(32);
 
   const book = useBookData(bookKey)?.book;
+  const voiceLanguages = useMemo(() => {
+    const languages = getBookLanguages(book).filter((lang) => !isSameLang(lang, ttsLang));
+    return languages.length ? [ttsLang, ...languages] : [];
+  }, [book, ttsLang]);
   const sectionLabel = useMemo(() => {
     if (activeSectionIndex === null || activeSectionIndex < 0) {
       return progress?.sectionLabel;
@@ -243,7 +269,6 @@ const TTSPlayerSheet = ({
   }, [_, activeSectionIndex, downloads.chapters, progress?.sectionLabel]);
   const isEink = viewSettings?.isEink ?? false;
   const pauseAfterSentence = viewSettings?.ttsPauseAfterSentence ?? false;
-  const coverImage = book?.coverImageUrl && !coverFailed ? book.coverImageUrl : null;
   const resize = usePlayerResize();
   // Storage is best-effort (it throws when the browser blocks it): the size
   // still works for this session, it just isn't remembered.
@@ -287,6 +312,18 @@ const TTSPlayerSheet = ({
     group.voices.some((voice) => voice.id === MEDIA_OVERLAY_VOICE_ID),
   );
   const isNarrating = selectedVoice === MEDIA_OVERLAY_VOICE_ID;
+  const canCustomizeNarrationSkip = supportsNarrationTimeSkip && hasTimeline && !audioTransport;
+
+  const saveSkipInterval = (input: HTMLInputElement) => {
+    const current = useSettingsStore.getState().settings.ttsNarrationSkipSeconds;
+    const value = input.valueAsNumber;
+    if (input.validity.badInput || (input.value && (!Number.isSafeInteger(value) || value < 1))) {
+      input.value = current?.toString() ?? '';
+      return;
+    }
+    const next = input.value ? value : undefined;
+    if (next !== current) void saveSysSettings(envConfig, 'ttsNarrationSkipSeconds', next);
+  };
 
   // Fresh open: land on the main view with current rate/voice.
   useEffect(() => {
@@ -294,6 +331,7 @@ const TTSPlayerSheet = ({
     setView('main');
     setRate(getViewSettings(bookKey)?.ttsRate ?? 1.0);
     setSelectedVoice(onGetVoiceId());
+    setVoiceLanguage('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -311,7 +349,8 @@ const TTSPlayerSheet = ({
     // language changed) must not overwrite its result.
     let current = true;
     const fetchVoices = async () => {
-      const groups = await onGetVoices(ttsLang);
+      // Another language is read by the engine reading now: offer its voices only.
+      const groups = await onGetVoices(voiceLanguage || ttsLang, !!voiceLanguage);
       if (current) setVoiceGroups(groups);
     };
     fetchVoices();
@@ -319,7 +358,7 @@ const TTSPlayerSheet = ({
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, ttsLang, clientsReady]);
+  }, [isOpen, ttsLang, voiceLanguage, clientsReady]);
 
   // The engine picker narrows the list to one section; the text filter (and
   // VoiceList's gender tabs) narrow it further. Same model as the Settings
@@ -337,6 +376,13 @@ const TTSPlayerSheet = ({
       label: group.literalName ? group.name : _(group.name),
     })),
   ];
+
+  const handleLanguageChange = (event: ChangeEvent<HTMLSelectElement>) => {
+    voicePreview.stop();
+    // No voice of the language left behind can be picked for the new one.
+    setVoiceGroups([]);
+    setVoiceLanguage(event.target.value === ttsLang ? '' : event.target.value);
+  };
 
   const handleSectionChange = (event: ChangeEvent<HTMLSelectElement>) => {
     voicePreview.stop();
@@ -370,7 +416,17 @@ const TTSPlayerSheet = ({
     if (isPlaying) clearPausedReading();
   }, [isPlaying, clearPausedReading]);
 
-  const handleSelectVoice = (voice: string, lang: string) => {
+  const handleSelectVoice = (group: TTSVoicesGroup, voice: string, lang: string) => {
+    // That language's default voice: the engine reading now speaks its coming
+    // paragraphs with it, after any it has already prepared, and the sentence
+    // being read keeps its voice.
+    if (voiceLanguage) {
+      TTSUtils.setDefaultVoice(group.engine ?? '', voiceLanguage, voice);
+      voicePreview.stop();
+      if (!isPlaying && voicePreview.pausedReading) onTogglePlay();
+      setView('main');
+      return;
+    }
     onSetVoice(voice, lang, voicePreview.pausedReading);
     setSelectedVoice(voice);
     const vs = getViewSettings(bookKey)!;
@@ -429,10 +485,18 @@ const TTSPlayerSheet = ({
   // view floats the standard dialog close pill over its top-right corner.
   // Transport labels by step size: sentence and paragraph for speech, time
   // skip and audiobook chapter for a paired recording.
-  const prevLargeLabel = audioTransport ? _('Previous Chapter') : _('Previous Paragraph');
+  const prevLargeLabel = skipInterval
+    ? _('Back {{count}} Seconds', { count: skipInterval })
+    : audioTransport
+      ? _('Previous Chapter')
+      : _('Previous Paragraph');
   const prevSmallLabel = audioTransport ? _('Back 15 Seconds') : _('Previous Sentence');
   const nextSmallLabel = audioTransport ? _('Forward 30 Seconds') : _('Next Sentence');
-  const nextLargeLabel = audioTransport ? _('Next Chapter') : _('Next Paragraph');
+  const nextLargeLabel = skipInterval
+    ? _('Forward {{count}} Seconds', { count: skipInterval })
+    : audioTransport
+      ? _('Next Chapter')
+      : _('Next Paragraph');
   const loopLabel =
     loopState === 'off'
       ? _('Set Repeat Start (A)')
@@ -469,7 +533,7 @@ const TTSPlayerSheet = ({
           onClick={() => setView('main')}
           className='btn btn-ghost btn-circle z-10 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
         >
-          <MdArrowBackIosNew size={iconSize24 * 0.8} className='rtl:rotate-180' />
+          <MdArrowBackIosNew size={iconSize24 * 0.8} className='rtl:-scale-x-100' />
         </button>
         <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
           <span className='line-clamp-1 text-center font-bold'>
@@ -529,18 +593,13 @@ const TTSPlayerSheet = ({
               showLyrics ? 'flex-row items-center gap-3' : 'flex-col items-center gap-4',
             )}
           >
-            {coverImage && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={coverImage}
-                alt=''
-                className={clsx(
-                  'not-eink:shadow-lg eink-bordered w-auto shrink-0 rounded-xl object-cover',
-                  showLyrics ? 'h-12' : 'h-32',
-                )}
-                onError={() => setCoverFailed(true)}
-              />
-            )}
+            <BookCoverImage
+              book={book}
+              className={clsx(
+                'not-eink:shadow-lg eink-bordered w-auto shrink-0 rounded-xl object-cover',
+                showLyrics ? 'h-12' : 'h-32',
+              )}
+            />
             <div
               className={clsx(
                 'flex min-w-0 flex-col gap-0.5',
@@ -613,6 +672,7 @@ const TTSPlayerSheet = ({
               leaves it 328 px, so below 360 px the transport closes up instead
               of overhanging. The audiobook transport has room as it is. */}
           <div
+            data-testid='tts-transport-row'
             dir='ltr'
             className={clsx(
               'flex w-full items-center justify-between',
@@ -648,11 +708,17 @@ const TTSPlayerSheet = ({
                 className={arrowButtonClass}
                 title={prevLargeLabel}
                 aria-label={prevLargeLabel}
-                onClick={() => onBackward(false)}
+                onClick={() =>
+                  skipInterval ? void onSeekRelative(-skipInterval) : onBackward(false)
+                }
                 disabled={!clientsReady}
               >
                 {audioTransport ? (
                   <MdSkipPrevious size={iconSize24} />
+                ) : skipInterval ? (
+                  <span className='block max-w-10 truncate font-semibold tabular-nums'>
+                    −{skipInterval}
+                  </span>
                 ) : (
                   <MdKeyboardDoubleArrowLeft size={iconSize24} />
                 )}
@@ -707,11 +773,17 @@ const TTSPlayerSheet = ({
                 className={arrowButtonClass}
                 title={nextLargeLabel}
                 aria-label={nextLargeLabel}
-                onClick={() => onForward(false)}
+                onClick={() =>
+                  skipInterval ? void onSeekRelative(skipInterval) : onForward(false)
+                }
                 disabled={!clientsReady}
               >
                 {audioTransport ? (
                   <MdSkipNext size={iconSize24} />
+                ) : skipInterval ? (
+                  <span className='block max-w-10 truncate font-semibold tabular-nums'>
+                    +{skipInterval}
+                  </span>
                 ) : (
                   <MdKeyboardDoubleArrowRight size={iconSize24} />
                 )}
@@ -770,6 +842,19 @@ const TTSPlayerSheet = ({
                 {timerCaption}
               </span>
             </button>
+            {onHighlight && (
+              <button
+                type='button'
+                aria-label={_('Highlight')}
+                onClick={onHighlight}
+                className='not-eink:bg-base-200 eink-bordered flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl'
+              >
+                <PiPencilSimpleLine size={iconSize18} />
+                <span className='text-base-content/60 max-w-full truncate px-1 text-xs'>
+                  {_('Highlight')}
+                </span>
+              </button>
+            )}
           </div>
           {!isNarrating && downloads.supported && downloads.chapters.length > 0 && (
             <button
@@ -794,7 +879,7 @@ const TTSPlayerSheet = ({
               {premiumBadge && (
                 <span className='badge badge-sm badge-ghost shrink-0'>{premiumBadge}</span>
               )}
-              <MdChevronRight size={iconSize24} className='shrink-0 rtl:rotate-180' />
+              <MdChevronRight size={iconSize24} className='shrink-0 rtl:-scale-x-100' />
             </button>
           )}
         </div>
@@ -807,13 +892,49 @@ const TTSPlayerSheet = ({
         />
       )}
       {view === 'speed' && (
-        <div className='flex w-full flex-col items-center pb-4 pt-2'>
+        <div className='flex w-full flex-col items-center gap-4 pb-4 pt-2'>
           <SpeedRuler rate={rate} onSelect={handleSelectRate} />
+          {canCustomizeNarrationSkip && (
+            // The hint goes under the card: a row description is clamped to
+            // one line and cut it off on a phone.
+            <BoxedList className='w-full' description={_('Leave blank to skip by paragraph.')}>
+              <SettingsRow label={_('Skip Interval (Seconds)')}>
+                <SettingsInput
+                  type='number'
+                  inputMode='numeric'
+                  min={1}
+                  step={1}
+                  aria-label={_('Skip Interval (Seconds)')}
+                  defaultValue={skipInterval ?? ''}
+                  className='w-20'
+                  onBlur={(event) => saveSkipInterval(event.currentTarget)}
+                  // Capture phase: Dialog stops every keydown from bubbling
+                  // past its box, so a bubbling Enter handler never runs.
+                  onKeyDownCapture={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur();
+                  }}
+                />
+              </SettingsRow>
+            </BoxedList>
+          )}
         </div>
       )}
       {view === 'voice' && (
         <div className='settings-content flex w-full flex-col gap-4 pb-4 pt-1'>
           <BoxedList>
+            {voiceLanguages.length > 0 && (
+              <SettingsRow label={_('Language')}>
+                <SettingsSelect
+                  value={voiceLanguage || ttsLang}
+                  onChange={handleLanguageChange}
+                  ariaLabel={_('Language')}
+                  options={voiceLanguages.map((lang) => ({
+                    value: lang,
+                    label: getVoiceLanguageName(lang),
+                  }))}
+                />
+              </SettingsRow>
+            )}
             <SettingsRow label={_('Voice Engine')}>
               <SettingsSelect
                 value={activeSection}
@@ -857,8 +978,12 @@ const TTSPlayerSheet = ({
           <VoiceList
             groups={shownGroups}
             query={voiceQuery}
-            selected={{ voiceId: selectedVoice }}
-            onSelect={(_group, voice) => handleSelectVoice(voice.id, voice.lang)}
+            selected={
+              voiceLanguage
+                ? (TTSUtils.getDefaultVoice(voiceLanguage) ?? { voiceId: '' })
+                : { voiceId: selectedVoice }
+            }
+            onSelect={(group, voice) => handleSelectVoice(group, voice.id, voice.lang)}
             onUpgrade={handleUpgrade}
             preview={voicePreview}
           />

@@ -142,6 +142,19 @@ describe('mergeEntries', () => {
     expect(m.occurrences.map((o) => o.sentence)).toEqual(['B.', 'A.']);
     expect(mergeEntries(b, a)).toEqual(m);
   });
+  // A CrossPoint lookup from a book that isn't in the library has no hash, and
+  // its word stands in for the sentence.
+  it('keeps the same word from two books without a hash apart', () => {
+    const fromBook = (title: string, at: number) =>
+      occ('Curiouser', at, { bookHash: undefined, bookTitle: title, cfi: undefined });
+    const a = entry({ occurrences: [fromBook('Alice', 5)] });
+    const b = entry({ occurrences: [fromBook('Looking-Glass', 7), fromBook('Alice', 6)] });
+    expect(mergeEntries(a, b).occurrences.map((o) => [o.bookTitle, o.at])).toEqual([
+      ['Looking-Glass', 7],
+      ['Alice', 6],
+    ]);
+  });
+
   it('keeps a delete that is newer than every occurrence', () => {
     const deleted = entry({ deletedAt: 20, modifiedAt: 20, occurrences: [] });
     const old = entry({ state: 'learning', modifiedAt: 10, occurrences: [occ('A.', 5)] });

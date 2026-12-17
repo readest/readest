@@ -62,10 +62,16 @@ export const resolveAbsEbookResume = (input: {
    * server row and a book carried over from another device would never resume.
    */
   localLastReadAt?: number;
+  /** The server's `ebookLocation` when this device last pushed or read it. */
+  lastSyncedLocation?: string;
 }): AbsEbookResume => {
-  const { remote, localLocation, localFraction, localLastReadAt } = input;
+  const { remote, localLocation, localFraction, localLastReadAt, lastSyncedLocation } = input;
   if (!remote) return null;
   if (isLocalProgressFresher(localLastReadAt ?? 0, remote.lastUpdate ?? 0)) return null;
+  // The server still holds the page this device last synced, so its newer row
+  // came from something else: in an item with audio, listening to it (#8483).
+  // A page read here since then, with a push that failed, must not be undone.
+  if (remote.ebookLocation && remote.ebookLocation === lastSyncedLocation) return null;
 
   const location = remote.ebookLocation;
   if (location && location.startsWith('epubcfi(')) {
@@ -83,18 +89,112 @@ export const resolveAbsEbookResume = (input: {
  * what the ABS ereader resumes from; `progress` is the generic field its
  * library UI draws the progress bar and "Continue Reading" shelf from, which
  * would otherwise sit at zero for a book only ever read in Readest.
+ *
+ * The ebook of an item that also has audio (`companion`) leaves `progress`
+ * out: there it is the listening position, and ABS's own reader never sends it.
+ * With `audio`, the audiobook position its Media Overlays put the reader at
+ * (#8484), it moves that listening position too.
  */
 export const buildAbsEbookProgressPatch = (input: {
   location?: string;
   fraction: number;
-}): { ebookLocation: string | null; ebookProgress: number; progress: number } => {
+  companion?: boolean;
+  audio?: { currentTime: number; duration: number };
+}): {
+  ebookLocation: string | null;
+  ebookProgress: number;
+  progress?: number;
+  currentTime?: number;
+  duration?: number;
+} => {
   const fraction = Math.min(1, Math.max(0, input.fraction));
+  const { audio } = input;
   return {
     // Sent even when empty: ABS keeps a field the patch omits, so a
     // fraction-only push would leave an older CFI in the record, and the
     // resume rule prefers a CFI over the fraction standing next to it.
     ebookLocation: input.location ?? null,
     ebookProgress: fraction,
-    progress: fraction,
+    ...(audio
+      ? {
+          currentTime: audio.currentTime,
+          duration: audio.duration,
+          progress: Math.min(1, Math.max(0, audio.currentTime / audio.duration)),
+        }
+      : input.companion
+        ? {}
+        : { progress: fraction }),
   };
+};
+
+const syncedLocationKey = (bookHash: string) => `abs-ebook-synced-${bookHash}`;
+
+/** The server's `ebookLocation` when this device last pushed or read it. */
+export const readLastSyncedEbookLocation = (bookHash: string): string | undefined => {
+  try {
+    return localStorage.getItem(syncedLocationKey(bookHash)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const writeLastSyncedEbookLocation = (bookHash: string, location: string): void => {
+  try {
+    localStorage.setItem(syncedLocationKey(bookHash), location);
+  } catch (err) {
+    console.warn(err);
+  }
+};
+
+/**
+ * Seconds apart two listening positions may be and still count as the same:
+ * ABS stores the pushed position as is, so this only absorbs float noise.
+ */
+const AUDIO_EPSILON_SEC = 1;
+
+/**
+ * Where to move a read-aloud EPUB to on open, in seconds into the item's
+ * audiobook (#8484), or null to leave it to the ebook rule. Follows the
+ * server's listening position when the server row is the newer one (the
+ * ebook rule's newest-wins) and that position moved since this device last
+ * pushed or followed it: an Audiobookshelf client played on. A position this
+ * device synced itself is left alone, because a page with no narration
+ * pushes none and the server keeps the older one.
+ */
+export const resolveAbsAudioResume = (input: {
+  remote?: ABSMediaProgress;
+  localLastReadAt?: number;
+  /** From `readLastSyncedAudioTime`; undefined when this device never synced one. */
+  lastSyncedAudioTime?: number;
+}): number | null => {
+  const { remote, lastSyncedAudioTime } = input;
+  if (!remote || !(remote.currentTime > 0)) return null;
+  if (isLocalProgressFresher(input.localLastReadAt ?? 0, remote.lastUpdate ?? 0)) return null;
+  if (
+    lastSyncedAudioTime !== undefined &&
+    Math.abs(remote.currentTime - lastSyncedAudioTime) < AUDIO_EPSILON_SEC
+  ) {
+    return null;
+  }
+  return remote.currentTime;
+};
+
+const lastSyncedAudioKey = (bookHash: string) => `abs-audio-synced-${bookHash}`;
+
+/** The listening position this device last pushed or followed for a read-aloud EPUB. */
+export const readLastSyncedAudioTime = (bookHash: string): number | undefined => {
+  try {
+    const raw = localStorage.getItem(lastSyncedAudioKey(bookHash));
+    return raw === null ? undefined : Number(raw);
+  } catch {
+    return undefined;
+  }
+};
+
+export const writeLastSyncedAudioTime = (bookHash: string, seconds: number): void => {
+  try {
+    localStorage.setItem(lastSyncedAudioKey(bookHash), String(seconds));
+  } catch (err) {
+    console.warn(err);
+  }
 };

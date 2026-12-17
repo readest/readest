@@ -101,7 +101,7 @@ vi.mock('@/services/rsvp', () => ({
       driveEstimatedFromCfi: vi.fn(() => false),
       getStoredPosition: vi.fn(() => null),
       get currentState() {
-        return { active: true };
+        return { active: true, words: [], currentIndex: 0 };
       },
       addEventListener: vi.fn((type: string, listener: EventListener) => {
         if (!controllerEventListeners.has(type)) controllerEventListeners.set(type, []);

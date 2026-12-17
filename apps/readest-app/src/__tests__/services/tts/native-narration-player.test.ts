@@ -261,6 +261,110 @@ describe('NativeNarrationPlayer', () => {
     await player.shutdown();
   });
 
+  // Android's media service pauses the player itself while the WebView is
+  // frozen (#8141). The page wakes with that event queued ahead of the Pause:
+  // the clock must stop where the audio stopped, not at the last poll plus
+  // the frozen time.
+  test('stops the clock where a native pause stopped the audio', async () => {
+    vi.useFakeTimers();
+    try {
+      const player = new NativeNarrationPlayer();
+      await player.loadPath('one.mp3', '/books/one.mp3');
+      await player.play();
+      position = { session: 3, index: 0, positionMs: 10_000, playing: true };
+      await vi.advanceTimersByTimeAsync(250);
+
+      const answer = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation((cmd, args) =>
+        cmd === 'plugin:native-tts|playout_position' ? new Promise(() => {}) : answer(cmd, args),
+      );
+      vi.advanceTimersByTime(60_000);
+      playoutEvents!({ type: 'paused', session: 3, index: 0, positionMs: 12_000 });
+      player.pause();
+
+      expect(player.currentTime).toBe(12);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // And for a native resume: the page wakes with it queued ahead of the Play,
+  // and the audio has played on meanwhile.
+  test('reads where the audio got to after a native resume', async () => {
+    const player = new NativeNarrationPlayer();
+    await player.loadPath('one.mp3', '/books/one.mp3');
+    position = { session: 3, index: 0, positionMs: 72_000, playing: true };
+    playoutEvents!({ type: 'resumed', session: 3, index: 0 });
+    await player.play();
+
+    expect(player.currentTime).toBeCloseTo(72, 1);
+    await player.shutdown();
+  });
+
+  test('reads where a native pause stopped in a file played on into while frozen', async () => {
+    const player = new NativeNarrationPlayer();
+    await player.loadPath('one.mp3', '/books/one.mp3');
+    await player.queuePath('two.mp3', '/books/two.mp3', 'one.mp3');
+    await player.play();
+    position = { session: 3, index: 1, positionMs: 4000, playing: false };
+    playoutEvents!({ type: 'paused', session: 3, index: 1, positionMs: 4000 });
+    player.pause();
+
+    await vi.waitFor(() => expect(player.href).toBe('two.mp3'));
+    expect(player.currentTime).toBe(4);
+    await player.shutdown();
+  });
+
+  test('keeps the new file clock when an older position response arrives after rollover', async () => {
+    const player = new NativeNarrationPlayer();
+    await player.loadPath('one.mp3', '/books/one.mp3');
+    await player.queuePath('two.mp3', '/books/two.mp3', 'one.mp3');
+    let respond!: (sample: typeof position) => void;
+    vi.mocked(invoke).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        }),
+    );
+    try {
+      const pending = player.sync();
+      position = { session: 3, index: 1, positionMs: 4000, playing: true };
+      expect(await player.sync()).toEqual(position);
+      respond({ session: 3, index: 0, positionMs: 90_000, playing: true });
+
+      expect(await pending).toEqual(position);
+      expect(player.href).toBe('two.mp3');
+      expect(player.currentTime).toBeCloseTo(4, 1);
+    } finally {
+      await player.shutdown();
+    }
+  });
+
+  test('drops a position read from before queuing renumbered the playlist', async () => {
+    const player = new NativeNarrationPlayer();
+    await player.loadPath('one.mp3', '/books/one.mp3');
+    await player.queuePath('two.mp3', '/books/two.mp3', 'one.mp3');
+    try {
+      position = { session: 3, index: 1, positionMs: 4000, playing: true };
+      await player.sync();
+      let respond!: (sample: typeof position) => void;
+      vi.mocked(invoke).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            respond = resolve;
+          }),
+      );
+      const pending = player.sync();
+      await player.queuePath('three.mp3', '/books/three.mp3', 'two.mp3');
+      respond(position);
+
+      expect(await pending).toBeNull();
+      expect(player.href).toBe('two.mp3');
+    } finally {
+      await player.shutdown();
+    }
+  });
+
   test('invalidateSession forces a fresh native session on next load', async () => {
     const player = new NativeNarrationPlayer();
     await player.load('ch1.mp3', new Blob([new Uint8Array(4)]), 0);

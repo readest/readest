@@ -1,4 +1,5 @@
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
+import { repairOPDSXML } from '@/services/opds/repairXML';
 import { NextRequest, NextResponse } from 'next/server';
 import { deserializeCustomHeaders } from '@/utils/customHeaders';
 import { isBlockedHost } from '@/utils/network';
@@ -41,36 +42,14 @@ const sanitizeXmlBuffer = (buf: ArrayBuffer): ArrayBuffer => {
   const bytes = new Uint8Array(buf);
   for (const byte of bytes) text += String.fromCharCode(byte);
 
-  let out = '';
-  let inCdata = false;
-  for (let i = 0; i < text.length; i++) {
-    if (!inCdata && text.startsWith('<![CDATA[', i)) {
-      inCdata = true;
-      out += '<![CDATA[';
-      i += '<![CDATA['.length - 1;
-      continue;
-    }
-    if (inCdata && text.startsWith(']]>', i)) {
-      inCdata = false;
-      out += ']]>';
-      i += ']]>'.length - 1;
-      continue;
-    }
-    if (
-      !inCdata &&
-      text[i] === '&' &&
-      !text.slice(i).match(/^&(amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);/)
-    ) {
-      out += '&amp;';
-      continue;
-    }
-    out += text[i];
-  }
-
+  const out = repairOPDSXML(text);
   const outBytes = new Uint8Array(out.length);
   for (let i = 0; i < out.length; i++) outBytes[i] = out.charCodeAt(i) & 0xff;
   return outBytes.buffer;
 };
+
+// A web download that lost its connection asks for the rest of the file (#8128).
+const RANGE_HEADERS = ['Range', 'If-Range'];
 
 async function fetchFollowingRedirects(
   startUrl: string,
@@ -95,10 +74,15 @@ async function fetchFollowingRedirects(
       if (nextUrl.origin !== parsed.origin) {
         // Custom catalog headers can contain secrets too. Never restore them
         // if a later redirect returns to the original origin.
-        headers = new Headers({
+        const kept = new Headers({
           'User-Agent': READEST_OPDS_USER_AGENT,
           Accept: 'application/atom+xml, application/xml, text/xml, application/json, */*',
         });
+        for (const name of RANGE_HEADERS) {
+          const value = headers.get(name);
+          if (value) kept.set(name, value);
+        }
+        headers = kept;
       }
       await response.body?.cancel();
       currentUrl = nextUrl.toString();
@@ -174,6 +158,11 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
       headers.set('Authorization', auth);
     }
 
+    for (const name of RANGE_HEADERS) {
+      const value = request.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+
     const response = await fetchFollowingRedirects(url, {
       method,
       headers,
@@ -192,12 +181,19 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
     //    We set the right value below where we know it.
     //  - transfer-encoding / connection / keep-alive: hop-by-hop headers,
     //    must not cross the proxy boundary.
+    //  - etag / last-modified / accept-ranges / content-range, when the body
+    //    was content-encoded: they describe the encoded bytes, so a client
+    //    resuming the decoded body from them would corrupt the file.
+    const contentEncoding = response.headers.get('Content-Encoding');
     const excludedHeaders = new Set([
       'content-encoding',
       'content-length',
       'transfer-encoding',
       'connection',
       'keep-alive',
+      ...(contentEncoding && contentEncoding !== 'identity'
+        ? ['etag', 'last-modified', 'accept-ranges', 'content-range']
+        : []),
     ]);
 
     // Upstream headers for the error path, minus the ones the decoded body
@@ -251,7 +247,6 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
 
     const contentType = response.headers.get('Content-Type') || 'text/xml';
     const contentLength = response.headers.get('Content-Length');
-    const contentEncoding = response.headers.get('Content-Encoding');
     const transferEncoding = response.headers.get('Transfer-Encoding');
     const upstreamContentDisposition = response.headers.get('Content-Disposition');
     console.log(
@@ -308,6 +303,8 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
       });
     }
 
+    // Only a partial body keeps its status; other 2xx answers stay 200.
+    const bodyStatus = response.status === 206 ? 206 : 200;
     if (stream === 'true' && contentLength && parseInt(contentLength) > 1024 * 1024) {
       console.log(`[OPDS Proxy] Streaming: ${url} (${contentLength} bytes)`);
       const headers = buildResponseHeaders({
@@ -318,7 +315,7 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
         'X-Content-Length': contentLength,
         'Access-Control-Expose-Headers': 'X-Content-Length',
       });
-      return new NextResponse(response.body, { status: 200, headers });
+      return new NextResponse(response.body, { status: bodyStatus, headers });
     } else {
       let buf = await response.arrayBuffer();
       if (contentType.toLowerCase().includes('xml')) {
@@ -327,7 +324,7 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
       const length = buf.byteLength;
       console.log(`[OPDS Proxy] Buffered Success: ${url} (${length} bytes)`);
       return new NextResponse(buf, {
-        status: 200,
+        status: bodyStatus,
         headers: buildResponseHeaders({
           'Content-Type': contentType,
           'Content-Length': length.toString(),

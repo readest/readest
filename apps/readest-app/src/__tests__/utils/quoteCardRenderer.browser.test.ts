@@ -1,3 +1,4 @@
+import { encode } from 'uqr';
 import { describe, expect, test } from 'vitest';
 import {
   QUOTE_CARD_COLORS,
@@ -5,6 +6,7 @@ import {
   QUOTE_CARD_SIZES,
   type QuoteCardLayoutId,
 } from '@/utils/quoteCard';
+import { QUOTE_CARD_LAYOUTS } from '@/utils/quoteCardLayouts';
 import { quoteCardToPng, renderQuoteCard } from '@/utils/quoteCardRenderer';
 
 const ACTS_8_30_31 =
@@ -109,10 +111,55 @@ describe('renderQuoteCard (browser)', () => {
     await renderQuoteCard(off, { ...content, qrUrl }, { ...style, showQr: false });
     const on = document.createElement('canvas');
     await renderQuoteCard(on, { ...content, qrUrl }, { ...style, showQr: true });
+    const ctx = on.getContext('2d')!;
+    const layout = QUOTE_CARD_LAYOUTS.classic(
+      { ...content, qrUrl, shape: style.shape, fontFamily: style.fontFamily, showBookInfo: true },
+      (text, font) => {
+        ctx.font = font;
+        return ctx.measureText(text).width;
+      },
+    );
+    const qr = layout.elements.find((element) => element.type === 'qr');
+    if (!qr) throw new Error('Expected a QR element in the quote card layout');
+
+    const left = Math.round(qr.x);
+    const top = Math.round(qr.y);
+    const width = Math.round(qr.w);
+    const height = Math.round(qr.h);
+    // Fit changes the card height, so compare the same footer area relative to the bottom edge.
+    const offTop = top + off.height - on.height;
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left + width).toBeLessThanOrEqual(off.width);
+    expect(offTop).toBeGreaterThanOrEqual(0);
+    expect(offTop + height).toBeLessThanOrEqual(off.height);
+
+    const qrPixels = ctx.getImageData(left, top, width, height).data;
+    const offPixels = off.getContext('2d')!.getImageData(left, offTop, width, height).data;
     const fg = [0xe9, 0xdf, 0xc8];
-    expect(count(pixels(on), fg) - count(pixels(off), fg)).toBeGreaterThan(3000);
+    expect(count(qrPixels, fg)).toBeGreaterThan(3000);
+    expect(count(offPixels, fg)).toBe(0);
     expect(count(pixels(on), [0, 0, 0])).toBe(0);
     expect(count(pixels(on), [255, 255, 255])).toBe(0);
+
+    const border = 4;
+    const { size } = encode(qrUrl, { ecc: 'L', border });
+    const finder = ['1111111', '1000001', '1011101', '1011101', '1011101', '1000001', '1111111'];
+    const farEdge = size - border - finder.length;
+    for (const [column, row] of [
+      [border, border],
+      [farEdge, border],
+      [border, farEdge],
+    ] as const) {
+      const painted = finder.map((line, dy) =>
+        Array.from(line, (_, dx) => {
+          const x = Math.floor(((column + dx + 0.5) * width) / size);
+          const y = Math.floor(((row + dy + 0.5) * height) / size);
+          const pixel = (y * width + x) * 4;
+          return fg.every((channel, i) => qrPixels[pixel + i] === channel) ? '1' : '0';
+        }).join(''),
+      );
+      expect(painted).toEqual(finder);
+    }
   });
 
   test('exports a PNG blob', async () => {

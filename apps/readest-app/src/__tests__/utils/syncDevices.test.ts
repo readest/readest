@@ -27,6 +27,11 @@ const UA = {
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
   firefoxLinux: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0',
   koreader: 'KOReader/v2025.08 (Kindle Paperwhite 5; Linux; arm) LuaSocket/3.0.0',
+  // The Readest plugin signs in and refreshes through KOReader's Spore client.
+  koreaderPlugin: 'lua-Spore',
+  // Readest Lite, its own engine: the Kindle launcher names the device.
+  liteKindle: 'Mozilla/5.0 (Linux; Readest Lite; Kindle) Blitz QuickJS',
+  liteLinux: 'Mozilla/5.0 (Linux; Readest Lite) Blitz QuickJS',
 };
 
 describe('describeUserAgent', () => {
@@ -41,11 +46,31 @@ describe('describeUserAgent', () => {
     ['edgeWindows', 'Edge', 'Windows'],
     ['firefoxLinux', 'Firefox', 'Linux'],
     ['koreader', 'KOReader', 'Kindle Paperwhite 5'],
+    ['liteKindle', 'Readest', 'Kindle'],
+    ['liteLinux', 'Readest', 'Linux'],
   ] as const)('names %s as %s on %s', (key, client, os) => {
     expect(describeUserAgent(UA[key])).toEqual({ client, os });
   });
 
+  it("names the KOReader plugin's Spore agent KOReader, on no device it can name", () => {
+    expect(describeUserAgent(UA.koreaderPlugin)).toEqual({ client: 'KOReader', os: null });
+  });
+
+  it('names Readest Lite through the auth proxy as it names it directly', () => {
+    expect(describeUserAgent(`ReadestAuthProxy/1 ${btoa(UA.liteKindle)}`)).toEqual({
+      client: 'Readest',
+      os: 'Kindle',
+    });
+  });
+
   it.each([null, '', 'node', 'Go-http-client/1.1'])('knows nothing of %j', (ua) => {
+    expect(describeUserAgent(ua)).toBeNull();
+  });
+
+  it.each([
+    'ReadestAuthProxy/1 not-base64!',
+    `ReadestAuthProxy/1 ${btoa('node')}`,
+  ])('knows nothing of a proxied agent that names nothing: %j', (ua) => {
     expect(describeUserAgent(ua)).toBeNull();
   });
 });
@@ -80,6 +105,30 @@ describe('groupSessionsByDevice', () => {
       lastActiveAt: '2026-03-05T00:00:00Z',
       current: false,
     });
+  });
+
+  it('lists the KOReader plugin once, however many sessions it holds', () => {
+    const devices = groupSessionsByDevice(
+      [
+        session('a', UA.koreaderPlugin, '2026-01-01T00:00:00Z'),
+        session('b', UA.koreaderPlugin, '2026-01-02T00:00:00Z'),
+      ],
+      null,
+    );
+    expect(devices).toHaveLength(1);
+    expect(devices[0]).toMatchObject({ client: 'KOReader', os: null, sessionIds: ['a', 'b'] });
+  });
+
+  it("lists a Kindle's Readest Lite sign-ins once", () => {
+    const devices = groupSessionsByDevice(
+      [
+        session('a', `ReadestAuthProxy/1 ${btoa(UA.liteKindle)}`, '2026-01-01T00:00:00Z'),
+        session('b', `ReadestAuthProxy/1 ${btoa(UA.liteKindle)}`, '2026-01-02T00:00:00Z'),
+      ],
+      null,
+    );
+    expect(devices).toHaveLength(1);
+    expect(devices[0]).toMatchObject({ client: 'Readest', os: 'Kindle', sessionIds: ['a', 'b'] });
   });
 
   it('keeps every session with an unknown agent as its own device', () => {

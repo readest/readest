@@ -151,20 +151,20 @@ describe('TtsStatsRecorder', () => {
     expect(events.some((e) => e.page === 11)).toBe(true);
   });
 
-  it('renews the event on a long page so narration time is not lost to the 120s cap', async () => {
+  it('renews the event on a long page so narration time is not lost to the 300s cap', async () => {
     setViewPage(9, 200);
     const recorder = new TtsStatsRecorder(makeSession({ isViewAttached: true }));
 
     recorder.onPlaybackState('playing');
-    await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
     await recorder.stop();
 
     const events = insertedEvents();
     expect(events.length).toBeGreaterThan(1);
     expect(events.every((e) => e.page === 10)).toBe(true);
-    expect(events.every((e) => e.duration <= 120)).toBe(true);
-    expect(totalDuration()).toBeGreaterThanOrEqual(290);
-    expect(totalDuration()).toBeLessThanOrEqual(300);
+    expect(events.every((e) => e.duration <= 300)).toBe(true);
+    expect(totalDuration()).toBeGreaterThanOrEqual(590);
+    expect(totalDuration()).toBeLessThanOrEqual(600);
   });
 
   it('stops accruing time while playback is paused', async () => {

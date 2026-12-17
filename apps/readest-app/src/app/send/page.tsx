@@ -174,7 +174,8 @@ export default function SendPage() {
         <div className='flex gap-2'>
           <input
             type='url'
-            className='input eink-bordered flex-1'
+            dir='ltr'
+            className='input eink-bordered flex-1 rtl:text-right'
             placeholder={_('Paste an article URL')}
             value={url}
             onChange={(e) => setUrl(e.target.value)}

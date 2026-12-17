@@ -60,7 +60,9 @@ export class NodeDatabaseService implements DatabaseService {
       }
       await this.db.exec('COMMIT');
     } catch (error: unknown) {
-      await this.db.exec('ROLLBACK');
+      // A failed statement may have ended the transaction already; keep its
+      // error rather than the ROLLBACK's, as the native plugin does.
+      await this.db.exec('ROLLBACK').catch(() => {});
       throw error;
     }
   }

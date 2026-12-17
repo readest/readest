@@ -6,6 +6,8 @@
 // sync progress with Readest, without setting up a sync server. This page is
 // the only place to sign in: the firmware won't let a plugin set KOReader Sync
 // from the reader's own screen, so a sign-in there left progress sync off.
+// It also sends the words the reader looked up (its /Vocabulary.txt) to
+// Readest's Vocabulary, since the reader sends no event for them.
 CrossPoint.registerPlugin(async (container, api) => {
   const API = 'https://web.readest.com/api/crosspoint';
   // Device sign-in, shared with KOReader and Readest's own QR code sign-in.
@@ -15,6 +17,17 @@ CrossPoint.registerPlugin(async (container, api) => {
   const TOKEN_PATH = '/.crosspoint/.readest-token.json';
   const ACCOUNT_PATH = '/.crosspoint/readest-account.json';
   const NO_SYNC = { koServerUrl: '', koUsername: '', koPassword: '' };
+  const VOCABULARY_PATH = '/Vocabulary.txt';
+  // The key this browser sends lookups with: this page can't read the reader's
+  // key file, and the device's relay won't add the key. It is the key this
+  // browser signed in with, or one approved for it, kept in the account's
+  // revoke list so the next sign-in or sign-out revokes it.
+  const BROWSER_KEY = 'readest-key';
+  // The device's relay holds a whole request in its small memory (its
+  // /api/fetch refuses bodies over 4 KB), and Readest takes at most 100
+  // lookups at once.
+  const BATCH_BYTES = 4 * 1024;
+  const BATCH_LOOKUPS = 100;
 
   container.innerHTML =
     '<h2>Readest</h2>' +
@@ -27,9 +40,15 @@ CrossPoint.registerPlugin(async (container, api) => {
     '<button type="button" class="btn-small btn-add" name="signin">Sign in</button> ' +
     '<button type="button" class="btn-small" name="signout">Sign out</button>' +
     '</div>' +
+    '<div class="setting-row" data-vocabulary-row><span class="setting-name">Vocabulary</span>' +
+    '<span class="setting-control">' +
+    '<button type="button" class="btn-small" name="vocabulary">Send vocabulary</button>' +
+    '</span></div>' +
+    '<p data-vocabulary hidden></p>' +
     '<p style="color:#666">After you sign in, your Readest library appears on the reader under ' +
     'Plugins → Readest. With Sync reading progress on, KOReader Sync on the reader syncs your ' +
-    'position with Readest.</p>' +
+    'position with Readest. With Save Vocabulary Lookups on, the words you look up on the ' +
+    'reader go to Readest’s Vocabulary each time this page opens.</p>' +
     '<div class="setting-row"><span class="setting-name">Version <span data-version></span></span>' +
     '<span class="setting-control">' +
     '<button type="button" class="btn-small" name="check">Check for update</button> ' +
@@ -41,12 +60,18 @@ CrossPoint.registerPlugin(async (container, api) => {
   const status = (text) => {
     $('[data-status]').textContent = text;
   };
+  const vocabularyStatus = (text) => {
+    $('[data-vocabulary]').textContent = text;
+    $('[data-vocabulary]').hidden = !text;
+  };
   // Offer what applies now: Sign in, with the progress sync choice it applies,
-  // while signed out; Sign out while signed in.
+  // while signed out; Sign out and Send vocabulary while signed in.
   const showSignedIn = (signedIn) => {
     $('[name="signin"]').style.display = signedIn ? 'none' : '';
     $('[data-kosync-row]').style.display = signedIn ? 'none' : '';
     $('[name="signout"]').style.display = signedIn ? '' : 'none';
+    $('[data-vocabulary-row]').style.display = signedIn ? '' : 'none';
+    if (!signedIn) vocabularyStatus('');
   };
   // btoa() alone throws on characters outside Latin-1.
   const writeJson = (path, value) =>
@@ -99,6 +124,29 @@ CrossPoint.registerPlugin(async (container, api) => {
   };
   // Keys this page handed out that the next sign-in or sign-out revokes.
   const replacedKeys = () => [...(account.revoke ?? []), account.keyId].filter(Boolean);
+  // A key approved after the user signed out or in again: revoked, or left
+  // for the next sign-in or sign-out to revoke.
+  const dropKey = async (key) => {
+    const failed = await revokeKeys([key.id]);
+    if (failed.length)
+      await saveAccount({ ...account, revoke: [...(account.revoke ?? []), ...failed] });
+  };
+  const keepKey = (key) =>
+    localStorage.setItem(
+      BROWSER_KEY,
+      JSON.stringify({ id: key.id, access_token: key.access_token }),
+    );
+  const forgetKey = () => localStorage.removeItem(BROWSER_KEY);
+  // Only a key this reader's account handed out: another reader may have had
+  // this address, or a sign-in elsewhere revoked it.
+  const browserKey = () => {
+    try {
+      const key = JSON.parse(localStorage.getItem(BROWSER_KEY));
+      return key && replacedKeys().includes(key.id) ? key : null;
+    } catch {
+      return null;
+    }
+  };
   // Sign-in and sign-out change the reader's files one at a time.
   let queue = Promise.resolve();
   const exclusive = (fn) => (queue = queue.then(fn, fn));
@@ -123,18 +171,31 @@ CrossPoint.registerPlugin(async (container, api) => {
     throw new Error('the code expired');
   };
 
-  const useKey = async (key, current) => {
-    if (current !== attempt) {
-      // Signed out while the code was being approved.
-      const failed = await revokeKeys([key.id]);
-      if (failed.length)
-        await saveAccount({ ...account, revoke: [...(account.revoke ?? []), ...failed] });
-      return;
+  // Shows a code to approve on Readest and waits for it. Null when superseded.
+  const approveCode = async (current, onCode) => {
+    const { status: httpStatus, data: code } = await relayJson(`${SIGN_IN}/code`, {});
+    if (!code.device_code) throw new Error(`Readest is unreachable (HTTP ${httpStatus})`);
+    $('[data-link]').href = code.verification_uri_complete;
+    $('[data-link]').textContent = code.verification_uri;
+    $('[data-user-code]').textContent = code.user_code;
+    $('[data-code]').hidden = false;
+    onCode();
+    try {
+      return await waitForKey(code, current);
+    } finally {
+      $('[data-code]').hidden = true;
     }
+  };
+
+  const useKey = async (key, current) => {
+    // Signed out while the code was being approved.
+    if (current !== attempt) return dropKey(key);
     const replaced = replacedKeys();
+    // Kept for the account it names, so signing in again sends only new lookups.
+    const { vocabularySent } = account;
     // Recorded before the key is handed out, so a failure below can't leave a
     // key that nothing revokes.
-    await saveAccount({ revoke: [...replaced, key.id] });
+    await saveAccount({ revoke: [...replaced, key.id], vocabularySent });
     await writeJson(TOKEN_PATH, { access_token: key.access_token });
     const settings = await readSettings();
     if ($('[name="kosync"]').checked) {
@@ -155,9 +216,12 @@ CrossPoint.registerPlugin(async (container, api) => {
       username: key.username,
       keyId: key.id,
       revoke: await revokeKeys(replaced),
+      vocabularySent,
     });
+    keepKey(key);
     status(`Signed in as ${key.username}.`);
     showSignedIn(true);
+    sendVocabulary(false);
   };
 
   const signinButton = $('[name="signin"]');
@@ -165,19 +229,11 @@ CrossPoint.registerPlugin(async (container, api) => {
     const current = ++attempt;
     signinButton.disabled = true;
     try {
-      const { status: httpStatus, data: code } = await relayJson(`${SIGN_IN}/code`, {});
-      if (!code.device_code) throw new Error(`Readest is unreachable (HTTP ${httpStatus})`);
-      $('[data-link]').href = code.verification_uri_complete;
-      $('[data-link]').textContent = code.verification_uri;
-      $('[data-user-code]').textContent = code.user_code;
-      $('[data-code]').hidden = false;
-      status('Waiting for approval…');
-      const key = await waitForKey(code, current);
+      const key = await approveCode(current, () => status('Waiting for approval…'));
       if (key) await exclusive(() => useKey(key, current));
     } catch (e) {
       if (current === attempt) status(`Sign-in failed: ${e.message}`);
     } finally {
-      $('[data-code]').hidden = true;
       signinButton.disabled = false;
     }
   };
@@ -189,7 +245,9 @@ CrossPoint.registerPlugin(async (container, api) => {
       try {
         // Revoked first: a key left anywhere on the card is then useless.
         const failed = await revokeKeys(replacedKeys());
-        await saveAccount(failed.length ? { revoke: failed } : {});
+        const { vocabularySent } = account;
+        await saveAccount(failed.length ? { revoke: failed, vocabularySent } : { vocabularySent });
+        forgetKey();
         // Signed out from here on: a reload shows Sign in even if the cleanup
         // below fails, so the buttons say so too.
         showSignedIn(false);
@@ -205,6 +263,115 @@ CrossPoint.registerPlugin(async (container, api) => {
       }
     });
   };
+
+  // The lookups the reader saved after the last one sent to this account, all
+  // of them when the file no longer holds that one. Null when it saved none.
+  const newLookups = async () => {
+    const res = await fetch(`/download?path=${encodeURIComponent(VOCABULARY_PATH)}`);
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`could not read ${VOCABULARY_PATH} (HTTP ${res.status})`);
+    const lookups = [];
+    for (const line of (await res.text()).split('\n')) {
+      try {
+        const lookup = JSON.parse(line);
+        if (lookup?.id) lookups.push(lookup);
+      } catch {}
+    }
+    const { username, id } = account.vocabularySent ?? {};
+    const last = username === account.username ? id : undefined;
+    return lookups.slice(lookups.findIndex((lookup) => lookup.id === last) + 1);
+  };
+  // What Readest uses: the definition and the reader's layout stay on the card.
+  const lookupFields = ({ word, title, author, timestamp }) => ({ word, title, author, timestamp });
+  const byteLength = (text) => new TextEncoder().encode(text).length;
+
+  // Sends in batches and records each one sent, so a failure resumes after it.
+  const sendLookups = async (key, lookups, current) => {
+    const send = async (batch) => {
+      if (current !== attempt) throw new Error('signed out');
+      const res = await api.relay(
+        'POST',
+        `${API}/vocabulary`,
+        { Authorization: `Bearer ${key.access_token}`, 'Content-Type': 'application/json' },
+        JSON.stringify({ lookups: batch.map(lookupFields) }),
+      );
+      if (res.status === 401) {
+        forgetKey();
+        throw new Error('Readest refused this browser’s key. Send again to approve a new one.');
+      }
+      if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+      const vocabularySent = { username: account.username, id: batch[batch.length - 1].id };
+      // Not after a sign-out: the account file is the next account's then.
+      await exclusive(() => current === attempt && saveAccount({ ...account, vocabularySent }));
+    };
+    let batch = [];
+    for (const lookup of lookups) {
+      const next = [...batch, lookup];
+      const bytes = byteLength(JSON.stringify({ lookups: next.map(lookupFields) }));
+      if (batch.length && (bytes > BATCH_BYTES || next.length > BATCH_LOOKUPS)) {
+        await send(batch);
+        batch = [lookup];
+      } else {
+        batch = next;
+      }
+    }
+    if (batch.length) await send(batch);
+  };
+
+  // An approved key goes in the account's revoke list, then this browser,
+  // unless the user signed out or in again while it was being approved.
+  const keepApprovedKey = async (key, current) => {
+    if (current !== attempt) {
+      await dropKey(key);
+      return false;
+    }
+    // Approved in a browser signed in to Readest as someone else.
+    if (key.username !== account.username) {
+      await dropKey(key);
+      throw new Error(
+        `the code was approved as ${key.username}, but this reader is signed in as ${account.username}.`,
+      );
+    }
+    await saveAccount({ ...account, revoke: [...(account.revoke ?? []), key.id] });
+    keepKey(key);
+    return true;
+  };
+
+  const count = (n, kind = '') => `${n} ${kind}lookup${n === 1 ? '' : 's'}`;
+  const vocabularyButton = $('[name="vocabulary"]');
+  // Sends the lookups saved since the last send. Unless asked, only with a key
+  // this browser already has. The disabled button marks a send in progress.
+  const sendVocabulary = async (asked) => {
+    if (vocabularyButton.disabled) return;
+    vocabularyButton.disabled = true;
+    const current = attempt;
+    try {
+      const lookups = await newLookups();
+      if (!lookups?.length) {
+        if (asked)
+          vocabularyStatus(
+            lookups
+              ? 'No new lookups to send.'
+              : 'The reader has saved no lookups. Turn on Save Vocabulary Lookups in its Reader settings.',
+          );
+        return;
+      }
+      let key = browserKey();
+      if (!key && !asked) return vocabularyStatus(`${count(lookups.length, 'new ')} to send.`);
+      if (!key) {
+        key = await approveCode(current, () => vocabularyStatus('Waiting for approval…'));
+        if (!key || !(await exclusive(() => keepApprovedKey(key, current)))) return;
+      }
+      vocabularyStatus(`Sending ${count(lookups.length)}…`);
+      await sendLookups(key, lookups, current);
+      vocabularyStatus(`Sent ${count(lookups.length)} to Readest.`);
+    } catch (e) {
+      if (current === attempt) vocabularyStatus(`Failed to send lookups: ${e.message}`);
+    } finally {
+      vocabularyButton.disabled = false;
+    }
+  };
+  vocabularyButton.onclick = () => sendVocabulary(true);
 
   // Updates come from Readest releases, like the KOReader plugin's: latest.json
   // names the version, and each release carries the plugin zip.
@@ -303,6 +470,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   }
   status(account.username ? `Signed in as ${account.username}.` : 'Not signed in.');
   showSignedIn(!!account.username);
+  if (account.username) sendVocabulary(false);
   try {
     // Don't take over a KOReader Sync server the user set up without asking
     // (an empty URL with a username means CrossPoint's own sync server).

@@ -4,6 +4,7 @@ import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { migrate } from '@/services/database/migrate';
 import { getMigrations } from '@/services/database/migrations';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
+import type { DatabaseService } from '@/types/database';
 import { deleteBookStats, pullStats } from '@/services/statistics/statsSync';
 
 // Deleting a book's reading statistics (#7494): locally, on the sync server,
@@ -22,6 +23,24 @@ async function seed(stats: StatisticsDb, md5: string, startTimes: number[]) {
   }
   await stats.recomputeBookTotals(id);
 }
+
+const book = (md5: string) => ({ bookMd5: md5, title: md5.toUpperCase(), authors: 'A' });
+// A page event carrying `count` words read in its 10 s.
+const event = (page: number, startTime: number, count: number) => ({
+  page,
+  startTime,
+  duration: 10,
+  totalPages: 50,
+  speed: [
+    {
+      lang: 'en',
+      unit: 'words' as const,
+      count,
+      durationMs: 10_000,
+      startTimeMs: startTime * 1000,
+    },
+  ],
+});
 
 const wirePage = (book_hash: string, start_time: number, extra: object = {}) => ({
   book_hash,
@@ -59,14 +78,15 @@ describe('deleteBook', () => {
 
   it('removes the book’s reading speed samples too', async () => {
     const stats = await db();
-    await seed(stats, 'a', [100]);
-    await seed(stats, 'b', [300]);
-    const sample = { unit: 'words' as const, count: 30, durationMs: 10_000 };
-    await stats.insertReadingSpeed('a', { ...sample, startTimeMs: 100_000 });
-    await stats.insertReadingSpeed('b', { ...sample, startTimeMs: 300_000, count: 50 });
+    await stats.recordEvents(book('a'), [event(1, 100, 30)]);
+    await stats.recordEvents(book('b'), [event(1, 300, 50)]);
     await stats.deleteBook('a');
     expect(await stats.getReadingSpeedTotals()).toEqual([
       { unit: 'words', count: 50, durationMs: 10_000 },
+    ]);
+    const raw = (stats as unknown as { db: DatabaseService }).db;
+    expect(await raw.select(`SELECT book_hash FROM readest_page_ext`)).toEqual([
+      { book_hash: 'b' },
     ]);
   });
 });
@@ -75,10 +95,8 @@ describe('pullStats with a deleted book', () => {
   it('deletes the events read before the deletion and keeps later ones', async () => {
     const stats = await db();
     // a local event at 2000 s, inside the deletion's fractional second
-    await seed(stats, 'a', [100, 2000, 2500]);
-    const sample = { unit: 'words' as const, count: 30, durationMs: 10_000 };
-    await stats.insertReadingSpeed('a', { ...sample, startTimeMs: 2_000_400 });
-    await stats.insertReadingSpeed('a', { ...sample, startTimeMs: 2_500_000, count: 40 });
+    await seed(stats, 'a', [100]);
+    await stats.recordEvents(book('a'), [event(2, 2000, 30), event(3, 2500, 40)]);
     const client = {
       pullChanges: vi
         .fn()
