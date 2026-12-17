@@ -48,7 +48,8 @@ export interface FileSyncBackendsSettings {
  * so a config edit rebuilds that backend only; stale cached ids self-heal through
  * the provider's 404 eviction. Drive / OneDrive / Dropbox connect and disconnect must call
  * {@link resetFileSyncProviderCache} — their token source changes identity
- * without any key input changing.
+ * without any key input changing. Other windows call it when they adopt the
+ * provider switch (`useSettingsSync`).
  */
 const providerCache = new Map<
   FileSyncBackendKind,
