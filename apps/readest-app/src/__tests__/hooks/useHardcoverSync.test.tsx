@@ -53,6 +53,8 @@ const h = vi.hoisted(() => {
         section: { current: number; total: number };
       },
       isFixedLayout: false,
+      // 100 locations of 1500 bytes, the grid foliate pages a reflowable book by.
+      linearSize: 150000,
     },
     resolvedLink: { bookId: 202, title: 'Resolved Title' },
     setSettingsMock: vi.fn(),
@@ -71,6 +73,7 @@ const h = vi.hoisted(() => {
       }),
     ),
     goToFractionMock: vi.fn(),
+    goToMock: vi.fn(),
     syncBookNotesMock: vi.fn(async () => ({
       inserted: 1,
       updated: 0,
@@ -103,7 +106,11 @@ vi.mock('@/store/bookDataStore', () => ({
   ...bookDataStoreHooks(
     h.makeStore({
       getConfig: () => h.config,
-      getBookData: () => ({ book: h.book, isFixedLayout: h.state.isFixedLayout }),
+      getBookData: () => ({
+        book: h.book,
+        isFixedLayout: h.state.isFixedLayout,
+        bookDoc: { sections: [{ size: h.state.linearSize, linear: 'yes' }] },
+      }),
       setConfig: h.setConfigMock,
       saveConfig: h.saveConfigMock,
     }),
@@ -116,7 +123,7 @@ vi.mock('@/store/readerProgressStore', () => ({
 
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: h.makeStore({
-    getView: () => ({ goToFraction: h.goToFractionMock }),
+    getView: () => ({ goToFraction: h.goToFractionMock, goTo: h.goToMock }),
     getProgress: () => h.state.local,
   }),
 }));
@@ -194,10 +201,12 @@ beforeEach(() => {
     section: { current: 2, total: 10 },
   };
   h.state.isFixedLayout = false;
+  h.state.linearSize = 150000;
   h.clientCtorMock.mockClear();
   h.pushProgressMock.mockClear();
   h.pullProgressMock.mockClear();
   h.goToFractionMock.mockClear();
+  h.goToMock.mockClear();
   h.syncBookNotesMock.mockClear();
   h.setSettingsMock.mockClear();
   h.saveSettingsMock.mockClear();
@@ -570,7 +579,8 @@ describe('useHardcoverSync manual pull (#8725)', () => {
     await pull();
     // 144 of 300 is page 48 of 100 here: its middle.
     expect(result.current.pullPrompt).toEqual({
-      fraction: 0.475,
+      target: { fraction: 0.475 },
+      page: 47,
       local: { preview: 'Chapter 5 (32.00%)' },
       remote: { device: 'Hardcover', preview: 'Page {{page}} of {{total}} ({{percentage}}%)' },
     });
@@ -603,7 +613,7 @@ describe('useHardcoverSync manual pull (#8725)', () => {
 
     await pull();
     expect(result.current.pullPrompt).toMatchObject({
-      fraction: 0.245,
+      target: { fraction: 0.245 },
       remote: { preview: 'Approximately {{percentage}}%' },
     });
   });
@@ -621,7 +631,91 @@ describe('useHardcoverSync manual pull (#8725)', () => {
 
     await pull();
     act(() => result.current.resolvePull(true));
-    expect(h.goToFractionMock).toHaveBeenCalledWith(49.5 / 200);
+    expect(h.goToMock).toHaveBeenCalledWith(49);
+    expect(h.goToFractionMock).not.toHaveBeenCalled();
+  });
+
+  test('goes to the middle of the page on the byte grid when the book is no whole number of pages', async () => {
+    // 148,501 bytes still make 100 pages, the last one short: page 57's middle
+    // is byte 84,750, not 56.5% of the book.
+    h.state.linearSize = 148501;
+    h.pullProgressMock.mockResolvedValueOnce({
+      link: h.resolvedLink,
+      progress: { current: 171, total: 300, unit: 'pages' },
+    });
+    const { result } = renderHook(() => useHardcoverSync('h1-view1'));
+
+    await pull();
+    act(() => result.current.resolvePull(true));
+    expect(h.goToFractionMock).toHaveBeenCalledWith(84750 / 148501);
+  });
+
+  test('compares with where the reader is once Hardcover answers', async () => {
+    // Page 32 is Hardcover's 96 of 300, but the reader turned to page 60 while
+    // the request was out.
+    h.pullProgressMock.mockImplementationOnce(async () => {
+      h.state.local = { ...h.state.local, sectionLabel: '', pageinfo: { current: 59, total: 100 } };
+      return { link: h.resolvedLink, progress: { current: 96, total: 300, unit: 'pages' } };
+    });
+    const { result } = renderHook(() => useHardcoverSync('h1-view1'));
+
+    await pull();
+    expect(result.current.pullPrompt).toMatchObject({
+      local: { preview: 'Page {{page}} of {{total}} ({{percentage}}%)' },
+    });
+    expect(h.hints).toEqual([]);
+  });
+
+  test('only hints when the page Hardcover maps to is on screen, though it pushes another number', async () => {
+    // No page of 69 pushes Hardcover's 2 of 92: page 2 is where it lands, and
+    // page 2 pushes 3. Going there again would not move.
+    h.state.isFixedLayout = true;
+    h.state.local = { ...h.state.local, section: { current: 1, total: 69 } };
+    h.pullProgressMock.mockResolvedValueOnce({
+      link: h.resolvedLink,
+      progress: { current: 2, total: 92, unit: 'pages' },
+    });
+    const { result } = renderHook(() => useHardcoverSync('h1-view1'));
+
+    await pull();
+    expect(result.current.pullPrompt).toBeNull();
+    expect(h.hints).toEqual(['Reading Progress Synced']);
+  });
+
+  test('counts the first page as Hardcover page 1, as a push does', async () => {
+    h.state.local = { ...h.state.local, pageinfo: { current: 0, total: 200 } };
+    h.pullProgressMock.mockResolvedValueOnce({
+      link: h.resolvedLink,
+      progress: { current: 1, total: 50, unit: 'pages' },
+    });
+    const { result } = renderHook(() => useHardcoverSync('h1-view1'));
+
+    await pull();
+    expect(result.current.pullPrompt).toBeNull();
+    expect(h.hints).toEqual(['Reading Progress Synced']);
+  });
+
+  test('Auto Sync writes nothing back while the reader stays on the pulled page', async () => {
+    h.settings.hardcover.autoSync = true;
+    const { result, rerender } = renderHook(() => useHardcoverSync('h1-view1'));
+    await advance(HARDCOVER_SYNC_DEBOUNCE_MS + 100);
+    h.pushProgressMock.mockClear();
+
+    await pull();
+    act(() => result.current.resolvePull(true));
+    // Lands on page 48 of 100, which holds Hardcover's 144 of 300.
+    h.state.progress = { location: 'landed' };
+    h.state.local = { ...h.state.local, pageinfo: { current: 47, total: 100 } };
+    rerender();
+    await advance(HARDCOVER_SYNC_DEBOUNCE_MS + 100);
+    expect(h.pushProgressMock).not.toHaveBeenCalled();
+
+    // Reading on pushes again.
+    h.state.progress = { location: 'read-on' };
+    h.state.local = { ...h.state.local, pageinfo: { current: 49, total: 100 } };
+    rerender();
+    await advance(HARDCOVER_SYNC_DEBOUNCE_MS + 100);
+    expect(h.pushProgressMock).toHaveBeenCalledTimes(1);
   });
 
   test('does not ask when a push from the pages shown would write the same page', async () => {

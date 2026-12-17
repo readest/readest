@@ -18,7 +18,8 @@ import {
 } from '@/services/hardcover';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import type { FlowKind } from '@/services/sync/dataFlow/types';
-import { BookNote, HardcoverBookLink } from '@/types/book';
+import { BookNote, BookProgress, HardcoverBookLink } from '@/types/book';
+import { getLocationFraction } from '@/utils/book';
 import { formatProgressPercentage, getLocalProgressPreview } from './kosyncPreview';
 
 // The "currently reading" status + reading-session progress Hardcover tracks
@@ -35,11 +36,17 @@ const notesQueues = new Map<string, Promise<void>>();
 
 /** A Hardcover position a manual pull found, shown in the sync conflict prompt. */
 export interface HardcoverPullPrompt {
-  /** Where to go in this book. */
-  fraction: number;
+  /** Where to go in this book: a fixed-layout page, or a book fraction. */
+  target: { index: number } | { fraction: number };
+  /** The page (0-based) that target is. */
+  page?: number;
   local: { preview: string };
   remote: { device: string; preview: string };
 }
+
+// The page range on screen, counted the way pushProgress counts pages.
+const getShownPages = (progress: BookProgress, isFixedLayout: boolean) =>
+  isFixedLayout ? progress.section : progress.pageinfo;
 
 interface PushOptions {
   // Auto-sync runs silently (errors → console only) so we don't toast on every
@@ -57,6 +64,9 @@ export const useHardcoverSync = (bookKey: string) => {
   const getView = useReaderStore((s) => s.getView);
   const getProgress = useReaderStore((s) => s.getProgress);
   const [pullPrompt, setPullPrompt] = useState<HardcoverPullPrompt | null>(null);
+  // The page a pull went to. Auto Sync leaves Hardcover alone while it is on
+  // screen: a push from it would round Hardcover's number to this book's pages.
+  const pulledPageRef = useRef<number | null>(null);
   // Reactive page-turn signal — drives the auto-push effect below. The host
   // (Annotator) already subscribes to this, so it adds no extra renders.
   const progress = useBookProgress(bookKey);
@@ -264,8 +274,7 @@ export const useHardcoverSync = (bookKey: string) => {
     const config = getConfig(bookKey);
     const bookData = getBookData(bookKey);
     const book = bookData?.book;
-    const local = getProgress(bookKey);
-    if (!config || !book || !local) return;
+    if (!config || !book) return;
 
     const client = await getClient();
     if (!client) {
@@ -287,28 +296,42 @@ export const useHardcoverSync = (bookKey: string) => {
         return;
       }
 
+      // Where the reader is now, not when the pull started.
+      const local = getProgress(bookKey);
+      if (!local) return;
       const fraction = progress.current / progress.total;
       const isFixedLayout = !!bookData.isFixedLayout;
-      const pageInfo = isFixedLayout ? local.section : local.pageinfo;
-      let target = fraction;
+      const pageInfo = getShownPages(local, isFixedLayout);
+      let target: HardcoverPullPrompt['target'] = { fraction };
+      let page: number | undefined;
       if (pageInfo?.total) {
         // Read back the way pushProgress writes: page k (1-based) of this book
-        // is Hardcover's round(k / total * its total). A pushed page then comes
-        // back to the same page, and the shown pages that would push Hardcover's
-        // number are where the reader already is.
-        const pushed = (page: number) => Math.round((page / pageInfo.total) * progress.total);
-        const first = pageInfo.current + 1;
-        const last = (pageInfo.next ?? pageInfo.current) + 1;
-        if (pushed(first) <= progress.current && progress.current <= pushed(last)) {
+        // is Hardcover's round(k / total * its total), at least 1. A pushed page
+        // then comes back to the same page. The reader is already there when a
+        // shown page would push Hardcover's number, or is the page it maps to.
+        const pushed = (k: number) =>
+          Math.max(Math.round((k / pageInfo.total) * progress.total), 1);
+        const first = pageInfo.current;
+        const last = pageInfo.next ?? pageInfo.current;
+        page = Math.min(Math.max(Math.round(fraction * pageInfo.total), 1), pageInfo.total) - 1;
+        if (
+          (pushed(first + 1) <= progress.current && progress.current <= pushed(last + 1)) ||
+          (first <= page && page <= last)
+        ) {
           eventDispatcher.dispatch('hint', { bookKey, message: _('Reading Progress Synced') });
           return;
         }
-        const page = Math.min(Math.max(Math.round(fraction * pageInfo.total), 1), pageInfo.total);
-        target = (page - 0.5) / pageInfo.total;
+        // Fixed layout goes to the page itself. A reflowable page is a
+        // location of foliate's byte grid: go to its middle on that grid.
+        const middle = bookData.bookDoc && getLocationFraction(bookData.bookDoc, page + 0.5);
+        target = isFixedLayout
+          ? { index: page }
+          : { fraction: middle ?? (page + 0.5) / pageInfo.total };
       }
       const percentage = formatProgressPercentage(fraction);
       setPullPrompt({
-        fraction: target,
+        target,
+        page,
         local: { preview: getLocalProgressPreview(local, isFixedLayout, _) },
         remote: {
           device: _('Hardcover'),
@@ -347,7 +370,11 @@ export const useHardcoverSync = (bookKey: string) => {
 
   const resolvePull = (goThere: boolean) => {
     if (goThere && pullPrompt) {
-      getView(bookKey)?.goToFraction(pullPrompt.fraction);
+      const view = getView(bookKey);
+      const { target } = pullPrompt;
+      if ('index' in target) view?.goTo(target.index);
+      else view?.goToFraction(target.fraction);
+      pulledPageRef.current = pullPrompt.page ?? null;
       recordFlow({
         connector: 'hardcover',
         direction: 'pull',
@@ -366,9 +393,17 @@ export const useHardcoverSync = (bookKey: string) => {
       debounce(() => {
         const { settings } = useSettingsStore.getState();
         if (!settings.hardcover?.enabled || settings.hardcover?.autoSync !== true) return;
+        const pulledPage = pulledPageRef.current;
+        if (pulledPage !== null) {
+          const local = getProgress(bookKey);
+          const shown = local && getShownPages(local, !!getBookData(bookKey)?.isFixedLayout);
+          if (shown && shown.current <= pulledPage && pulledPage <= (shown.next ?? shown.current))
+            return;
+          pulledPageRef.current = null;
+        }
         pushProgress({ silent: true });
       }, HARDCOVER_SYNC_DEBOUNCE_MS),
-    [pushProgress],
+    [bookKey, getBookData, getProgress, pushProgress],
   );
 
   const debouncedAutoPushNotes = useMemo(

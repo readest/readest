@@ -15,16 +15,29 @@ import { getDirFromLanguage } from './rtl';
 import { code6392to6391, isValidLang, normalizedLangCode } from './lang';
 import { md5 } from './md5';
 
+// foliate's SectionProgress location: 1500 bytes of linear section text a page.
+const LOCATION_SIZE = 1500;
+
+const getLinearSize = (bookDoc: BookDoc) =>
+  (bookDoc.sections ?? []).reduce(
+    (sum, s) => sum + (s.linear !== 'no' && s.size > 0 ? s.size : 0),
+    0,
+  );
+
 // Mirrors the totals the reader stores in book.progress[1]: one page per
-// section for fixed layout, otherwise foliate's SectionProgress location count
-// (1500 bytes of linear section text a page).
+// section for fixed layout, otherwise foliate's SectionProgress location count.
 export const getBookDocPageCount = (bookDoc: BookDoc, format: BookFormat): number | undefined => {
   const sections = bookDoc.sections ?? [];
   if (bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(format)) {
     return sections.length || undefined;
   }
-  const size = sections.reduce((sum, s) => sum + (s.linear !== 'no' && s.size > 0 ? s.size : 0), 0);
-  return Math.ceil(size / 1500) || undefined;
+  return Math.ceil(getLinearSize(bookDoc) / LOCATION_SIZE) || undefined;
+};
+
+/** The book fraction at `location` (0-based, may be fractional) of a reflowable book. */
+export const getLocationFraction = (bookDoc: BookDoc, location: number): number | undefined => {
+  const size = getLinearSize(bookDoc);
+  return size > 0 ? Math.min((location * LOCATION_SIZE) / size, 1) : undefined;
 };
 
 export { getBookPageCount } from '@/services/bookshelves/fields';
