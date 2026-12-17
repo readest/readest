@@ -9,7 +9,7 @@ import { throttle } from '@/utils/throttle';
 import { getXPointerFromCFI, getCFIFromXPointer, getCFIFromXPointerRange } from '@/utils/xcfi';
 import { getCFIFromCrossPointAnchor, getCrossPointAnchorFromCFI } from '@/utils/crosspointClipping';
 import { getIndexFromCfi } from '@/utils/cfi';
-import { incomingNoteWins, nextBooknoteStamp } from '@/utils/booknoteStamp';
+import { incomingNoteWins, latestChangeAt, nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { removeBookNoteOverlays } from '../utils/annotatorUtil';
 
 export const useNotesSync = (bookKey: string) => {
@@ -234,7 +234,7 @@ export const useNotesSync = (bookKey: string) => {
             }));
             enriched.forEach((note) => {
               if (!pushedAtRef.current.has(note.id)) {
-                pushedAtRef.current.set(note.id, note.updatedAt);
+                pushedAtRef.current.set(note.id, latestChangeAt(note));
               }
             });
             syncNotes(enriched, book?.hash, book?.metaHash, 'both').then((pushed) => {
@@ -291,15 +291,16 @@ export const useNotesSync = (bookKey: string) => {
         if (
           pushedAt !== undefined &&
           !note.deletedAt &&
-          existingNote.updatedAt > pushedAt &&
+          latestChangeAt(existingNote) > pushedAt &&
           incomingNoteWins(existingNote, note)
         ) {
           // Changed here after it was pushed: the reply is the pushed version,
           // which the server stamps with its own clock on insert. Taking it
-          // would undo what was done since, such as strokes drawn while the
-          // first push of a drawing was in flight. Keep ours, stamped after
-          // the reply so the next sync pushes it. A deletion may come from
-          // another device, so it goes through the usual newest-wins rule.
+          // would undo what was done since, such as strokes drawn or a
+          // highlight deleted while the first push was in flight. Keep ours,
+          // stamped after the reply so the next sync pushes it. A pulled
+          // deletion may come from another device, so it goes through the
+          // usual newest-wins rule.
           return withReplyAnchors(
             {
               ...note,

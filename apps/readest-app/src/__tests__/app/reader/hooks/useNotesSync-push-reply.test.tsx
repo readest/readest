@@ -218,4 +218,40 @@ describe('useNotesSync push reply', () => {
     expect(mergedHighlight().deletedAt).toBe(3500);
     expect(view.addAnnotation).not.toHaveBeenCalled();
   });
+  // The server stamps a new row with its own clock, so a deletion made before
+  // the push reached it is older than the reply. It is still this device's
+  // latest change and must not be undone by the version it pushed.
+  test('keeps a highlight deleted before the server stamped its create push', async () => {
+    const view = {
+      renderer: { getContents: () => [], primaryIndex: 1 },
+      addAnnotation: vi.fn().mockName('view.addAnnotation'),
+    };
+    h.state.view = view;
+    h.state.config = { ...h.state.config, booknotes: [highlight(3000)] };
+    const { rerender } = renderHook(() => useNotesSync('h1-key'));
+    await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalled());
+
+    h.state.config.booknotes[0] = highlight(3000, 3500);
+    h.state.syncedNotes = [highlight(4000)];
+    rerender();
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
+    const merged = mergedHighlight();
+    expect(merged.deletedAt).toBe(3500);
+    // Stamped after the reply, so the next sync pushes the deletion.
+    expect(merged.updatedAt).toBeGreaterThan(4000);
+    expect(view.addAnnotation).not.toHaveBeenCalled();
+  });
+
+  test('a pushed deletion still yields to a newer copy in the reply', async () => {
+    h.state.config = { ...h.state.config, booknotes: [highlight(3000, 3500)] };
+    const { rerender } = renderHook(() => useNotesSync('h1-key'));
+    await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalled());
+
+    h.state.syncedNotes = [highlight(5000)];
+    rerender();
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
+    expect(mergedHighlight().deletedAt).toBeUndefined();
+  });
 });
