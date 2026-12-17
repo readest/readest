@@ -60,7 +60,8 @@ export async function resolveBookContentSource(
   }
 
   if (isAbsEbook(book)) {
-    // Older readers and library sync can change sourceTitle after download (#8765).
+    // The download was named after sourceTitle, which opening the book and the
+    // library sync each rewrite (#8765), so find it by its extension instead.
     if (book.absDownloadedAt) {
       const downloaded = await resolveLegacyManagedSource(fs, book);
       if (downloaded) return downloaded;
@@ -81,9 +82,20 @@ export async function resolveBookContentSource(
     }
   }
 
-  // Android's content:// URIs can be opened but Tauri's exists() cannot stat them.
-  if (book.filePath && (isContentURI(book.filePath) || (await fs.exists(book.filePath, 'None')))) {
-    return { kind: 'external', path: book.filePath, base: 'None' };
+  if (book.filePath) {
+    // Android "Open with Readest" hands us a content:// URI as the
+    // book.filePath (e.g. content://media/external/file/1322). Tauri's
+    // fs.exists() doesn't understand content URIs and returns false,
+    // which would route us to `missing` here even though the URI is
+    // perfectly readable through appService.openFile (which copies the
+    // content to Cache on demand). Skip the existence probe for URIs
+    // we know openFile knows how to resolve.
+    if (isContentURI(book.filePath)) {
+      return { kind: 'external', path: book.filePath, base: 'None' };
+    }
+    if (await fs.exists(book.filePath, 'None')) {
+      return { kind: 'external', path: book.filePath, base: 'None' };
+    }
   }
 
   if (book.url) {
@@ -98,5 +110,6 @@ export async function resolveBookContentSource(
     }
   }
 
-  return (await resolveLegacyManagedSource(fs, book)) ?? { kind: 'missing' };
+  const legacyManagedSource = await resolveLegacyManagedSource(fs, book);
+  return legacyManagedSource ?? { kind: 'missing' };
 }

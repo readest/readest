@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { zipSync } from 'fflate';
 import { cdp } from 'vitest/browser';
 import { WebAppService } from '@/services/webAppService';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -104,14 +105,24 @@ describe('WebAppService', () => {
   describe('book files in OPFS (#8367)', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('reopens a legacy filename without scanning the folder', async ({ onTestFinished }) => {
-      const book = (await service.importBook(await getBookFile('sample-alice.epub'), []))!;
-      const { file } = await service.loadBookContent(book);
+    it('reopens a comic saved under its filename without scanning the folder', async ({
+      onTestFinished,
+    }) => {
+      // One 1×1 PNG page and no ComicInfo.xml: the loader titles it "Weird Tales.cbz".
+      const png = Uint8Array.from(
+        atob(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        ),
+        (c) => c.charCodeAt(0),
+      );
+      const cbz = new File([zipSync({ '001.png': png })], 'Weird Tales.cbz');
+      const book = (await service.importBook(cbz, []))!;
       const key = `${book.hash}-1`;
       const library = useLibraryStore.getState();
       const reader = useReaderStore.getState();
       const { getBookData, clearBookData } = useBookDataStore.getState();
-      library.setLibrary([{ ...book, sourceTitle: file.name }]);
+      // Older readers saved the comic's filename as its source title.
+      library.setLibrary([{ ...book, sourceTitle: 'Weird Tales.cbz' }]);
       onTestFinished(async () => {
         reader.clearViewState(key);
         await getBookData(key)?.bookDoc?.destroy?.();
@@ -122,8 +133,11 @@ describe('WebAppService', () => {
 
       await reader.initViewState({ getAppService: async () => service }, book.hash, key);
 
-      expect(getBookData(key)?.book?.sourceTitle).toBe(file.name);
+      const opened = getBookData(key)!;
       expect(scan).not.toHaveBeenCalled();
+      expect(opened.bookDoc?.metadata.title).toBe('Weird Tales');
+      expect(opened.book?.sourceTitle).toBe('Weird Tales');
+      expect(opened.book?.metaHash).toBe(book.metaHash);
     });
 
     it('writes a local book directly to OPFS in Chromium', async () => {
