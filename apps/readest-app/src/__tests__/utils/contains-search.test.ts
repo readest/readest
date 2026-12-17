@@ -39,4 +39,30 @@ describe('findContainsMatches', () => {
       ),
     ]).toEqual([{ start: 1, end: 2 }]);
   });
+
+  it('ignores soft hyphens when both matchCase and matchDiacritics are enabled', () => {
+    expect([
+      ...findContainsMatches(
+        'pro\u00ADgram',
+        'program',
+        { matchCase: true, matchDiacritics: true },
+        'en',
+      ),
+    ]).toEqual([{ start: 0, end: 8 }]);
+    expect([
+      ...findContainsMatches(
+        'program',
+        'pro\u00ADgram',
+        { matchCase: true, matchDiacritics: true },
+        'en',
+      ),
+    ]).toEqual([{ start: 0, end: 7 }]);
+  });
+
+  it('keeps source offsets when NFD expansion cancels a stripped combining mark', () => {
+    // 가 expands to 2 Jamo under NFD while e\u0301 loses its combining mark: same total length.
+    expect([
+      ...findContainsMatches('가e\u0301x', 'e', { matchCase: false, matchDiacritics: false }, 'en'),
+    ]).toEqual([{ start: 1, end: 3 }]);
+  });
 });
