@@ -138,6 +138,17 @@ describe('flow marks', () => {
     expect(fromFlow(toFlow(underline, lines), lines)).toEqual([underline]);
   });
 
+  // A hyphenated word spans two lines, however short the mark on it is.
+  it('keeps a wobbly mark on the line it is nearest to', () => {
+    const lines = [line(100, 500, 200), line(100, 524, 200)];
+    const wobbly: [number, number][] = [
+      [120, 519],
+      [140, 524],
+      [160, 519],
+    ];
+    expect(fromFlow(toFlow(wobbly, lines), lines)).toHaveLength(1);
+  });
+
   it('follows the words onto two lines when they re-wrap, one piece per line', () => {
     const stored = toFlow(densify(underline, 10), [line(100, 500, 200)]);
     // A larger font: the same words now fill the end of one line and the
