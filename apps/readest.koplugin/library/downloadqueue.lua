@@ -8,7 +8,7 @@ local _ = require("readest_i18n")
 local T = require("ffi/util").template
 
 local M = {}
-local active, dialog
+local active, dialog, choosing
 
 local function hide()
     if dialog then
@@ -140,6 +140,15 @@ function M.start(books, opts, download_dir)
     if saved_dir == "" then saved_dir = nil end
     -- A running queue keeps its folder, so a batch is asked about once.
     if settings.library_ask_download_folder and not download_dir and not active then
+        -- A download requested while the picker is open (Download All
+        -- queues the book once its cover arrives) goes with that choice.
+        if choosing then
+            for _, book in ipairs(books) do choosing[#choosing + 1] = book end
+            return
+        end
+        local chosen = {}
+        for _, book in ipairs(books) do chosen[#chosen + 1] = book end
+        choosing = chosen
         local PathChooser = require("ui/widget/pathchooser")
         UIManager:show(PathChooser:new{
             title = _("Pick a folder for downloaded books"),
@@ -148,14 +157,18 @@ function M.start(books, opts, download_dir)
             select_directory = true,
             select_file = false,
             onConfirm = function(path)
+                choosing = nil
                 settings.library_last_download_dir = path
                 G_reader_settings:saveSetting("readest_sync", settings)
-                M.start(books, opts, path)
+                M.start(chosen, opts, path)
+            end,
+            close_callback = function()
+                if choosing == chosen then choosing = nil end
             end,
         })
         return
     end
-    download_dir = download_dir or saved_dir
+    download_dir = download_dir or (active and active.download_dir) or saved_dir
     if not download_dir then
         UIManager:show(InfoMessage:new{
             text = _("Set Home folder in File Manager first to enable downloads."), timeout = 3,
