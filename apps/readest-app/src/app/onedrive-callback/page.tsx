@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -31,9 +31,13 @@ export default function OneDriveCallback() {
   const _ = useTranslation();
   const { envConfig } = useEnv();
   const setSettings = useSettingsStore((s) => s.setSettings);
+  // The stash can be read only once: run the sign-in once per page load, even
+  // when dev Strict Mode or a dependency change runs the effect again.
+  const started = useRef(false);
 
   useEffect(() => {
-    let cancelled = false;
+    if (started.current) return;
+    started.current = true;
     (async () => {
       const returnPath = consumeReturnPath();
       const expectedState = consumeWebOAuthState();
@@ -84,12 +88,9 @@ export default function OneDriveCallback() {
         console.warn('[onedrive] web callback failed', e);
         eventDispatcher.dispatch('toast', { type: 'error', message: _('Failed to connect') });
       } finally {
-        if (!cancelled) router.replace(returnPath);
+        router.replace(returnPath);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
   }, [envConfig, router, setSettings, _]);
 
   return (
