@@ -89,6 +89,21 @@ describe('tlsFetch', () => {
     ]);
   });
 
+  it.each([
+    [301, 'PUT', 'PUT'],
+    [302, 'PUT', 'PUT'],
+    [301, 'PATCH', 'PATCH'],
+    [303, 'PUT', 'GET'],
+    [301, 'POST', 'GET'],
+    [302, 'POST', 'GET'],
+  ])('re-sends a %i-redirected %s as %s, as the HTTP client does', async (status, method, next) => {
+    const fetch = respond(redirect(status, '/kosync/syncs/progress'), new Response('ok'));
+    await tlsFetch(fetch, 'https://books.lan/syncs/progress', { method, body: '{}' }, true);
+    const [url, init] = fetch.mock.calls[1]!;
+    expect(url).toBe('https://books.lan/kosync/syncs/progress');
+    expect([init.method, init.body]).toEqual([next, next === 'GET' ? undefined : '{}']);
+  });
+
   it('gives up on a redirect loop', async () => {
     const fetch = vi.fn(async () => redirect(302, '/loop'));
     await expect(tlsFetch(fetch, 'https://books.lan/loop', {}, true)).rejects.toThrow(
