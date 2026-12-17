@@ -296,12 +296,13 @@ export { WorkerMessageHandler };`,
 // so the read can be started BEFORE the (slower) Rust prefetch RPC and the
 // two overlap instead of serializing in front of EPUB.init().
 type Entry = import('@zip.js/zip.js').Entry;
+type FileEntry = import('@zip.js/zip.js').FileEntry;
 
-async function openZipEntries(file: File): Promise<Entry[]> {
+async function openZipEntries(file: File) {
   await configureZip();
-  const { ZipReader, BlobReader } = await import('@zip.js/zip.js');
+  const { ZipReader, BlobReader, BlobWriter, TextWriter } = await import('@zip.js/zip.js');
   const reader = new ZipReader(new BlobReader(file));
-  return reader.getEntries();
+  return { entries: await reader.getEntries(), comment: reader.comment, BlobWriter, TextWriter };
 }
 
 const COMIC_IMAGE_EXTS = [
@@ -443,43 +444,17 @@ export class DocumentLoader {
     );
   }
 
-  private async makeZipLoader(
-    entriesPromise: Promise<Entry[]> | null,
-    prefetch?: {
-      textCache?: Map<string, string>;
-      sizes?: Map<string, number>;
-    },
-  ) {
-    const getComment = async (): Promise<string | null> => {
-      const EOCD_SIGNATURE = [0x50, 0x4b, 0x05, 0x06];
-      const maxEOCDSearch = 1024 * 64;
-
-      const sliceSize = Math.min(maxEOCDSearch, this.file.size);
-      const tail = await this.file.slice(this.file.size - sliceSize, this.file.size).arrayBuffer();
-      const bytes = new Uint8Array(tail);
-
-      for (let i = bytes.length - 22; i >= 0; i--) {
-        if (
-          bytes[i] === EOCD_SIGNATURE[0] &&
-          bytes[i + 1] === EOCD_SIGNATURE[1] &&
-          bytes[i + 2] === EOCD_SIGNATURE[2] &&
-          bytes[i + 3] === EOCD_SIGNATURE[3]
-        ) {
-          const commentLength = bytes[i + 20]! + (bytes[i + 21]! << 8);
-          const commentStart = i + 22;
-          const commentBytes = bytes.slice(commentStart, commentStart + commentLength);
-          return new TextDecoder().decode(commentBytes);
-        }
-      }
-
-      return null;
-    };
-
-    const { TextWriter, BlobWriter } = await import('@zip.js/zip.js');
-    // The central-directory read may already be in flight (started by the
-    // caller before the Rust prefetch, see open()); fall back to starting
-    // it here for formats that never prefetch (CBZ/FBZ).
-    const entries = await (entriesPromise ?? openZipEntries(this.file));
+  private async makeZipLoader() {
+    const path = this.nativeFilePath;
+    // Read the central directory alongside the native EPUB metadata.
+    const [{ entries, comment, BlobWriter, TextWriter }, prefetch] = await Promise.all([
+      openZipEntries(this.file),
+      path && !this.isCBZ() && !this.isFBZ()
+        ? import('@/utils/tauriEpubBridge').then(({ tryNativePrefetchEpub }) =>
+            tryNativePrefetchEpub(path),
+          )
+        : null,
+    ]);
     const map = new Map(entries.map((entry) => [entry.filename, entry]));
     const lowercaseMap = new Map<string, Entry | null>();
     for (const entry of entries) {
@@ -493,18 +468,13 @@ export class DocumentLoader {
     const getEntry = (name: string) =>
       map.get(name) ?? lowercaseMap.get(name.toLowerCase()) ?? null;
     const load =
-      (f: (entry: Entry, type?: string) => Promise<string | Blob> | null) =>
-      (name: string, ...args: [string?]) => {
+      <T>(read: (entry: FileEntry, type?: string) => Promise<T>) =>
+      (name: string, type?: string) => {
         const entry = getEntry(name);
-        return entry ? f(entry, ...args) : null;
+        return entry && !entry.directory ? read(entry, type) : null;
       };
 
-    const zipLoadText = load((entry: Entry) =>
-      !entry.directory ? entry.getData(new TextWriter()) : null,
-    );
-    const loadBlob = load((entry: Entry, type?: string) =>
-      !entry.directory ? entry.getData(new BlobWriter(type!)) : null,
-    );
+    const zipLoadText = load((entry) => entry.getData(new TextWriter()));
 
     // A stored entry's data follows its local header, whose name and extra
     // field lengths can differ from the central directory's copy.
@@ -524,82 +494,61 @@ export class DocumentLoader {
         }
         return null;
       }
+      if (entry.compressedSize !== entry.uncompressedSize) return null;
       const header = new DataView(
         await this.file.slice(entry.offset, entry.offset + 30).arrayBuffer(),
       );
       if (header.byteLength < 30 || header.getUint32(0, true) !== 0x04034b50) return null;
       const start = entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
       const end = start + entry.uncompressedSize;
+      if (end > this.file.size || header.getUint16(6, true) & 1 || header.getUint16(8, true) !== 0)
+        return null;
       // A plain File slices lazily; NativeFile and RemoteFile read the slice
       // into memory, so for them the app plays the entry from disk.
       if (!('open' in this.file)) return { blob: this.file.slice(start, end, type) };
       return this.nativeFilePath ? { path: this.nativeFilePath, start, end } : null;
     };
 
-    // Prefetch fast-path: foliate-js's EPUB.init() reads container.xml,
-    // the OPF, the EPUB3 nav and (if present) the NCX via this very
-    // `loadText`. On Tauri we already have those bytes in memory from
-    // the Rust `parse_epub_full` command, so we hand them back without
-    // touching zip.js. Anything not in the cache falls through to the
-    // original zip.js path (CSS/HTML/font assets the reader pulls
-    // lazily as the user actually reads stay on the slow path, which
-    // is fine -- they're also tiny per-call and async).
-    const textCache = prefetch?.textCache;
-    const sizesOverride = prefetch?.sizes;
+    const comic = this.isCBZ() || (!this.isFBZ() && isImageArchive(entries));
+    const loadBlob = load(async (entry, type = '') => {
+      // Native slices allocate the whole range. Keep large or remote pages on the chunked reader.
+      const direct =
+        !('open' in this.file) ||
+        (this.nativeFilePath && entry.uncompressedSize <= 8 * 1024 * 1024);
+      if (comic && direct && entry.compressionMethod === 0) {
+        const source = await getMediaSource(entry.filename, type);
+        // Snapshot the page before a replacement can invalidate its backing file.
+        if (source && 'blob' in source) return new Response(source.blob.stream()).blob();
+        if (source && 'start' in source) {
+          const bytes = await this.file.slice(source.start, source.end).arrayBuffer();
+          if (bytes.byteLength === entry.uncompressedSize) return new Blob([bytes], { type });
+        }
+      }
+      return entry.getData(new BlobWriter(type));
+    });
 
-    // In-flight dedupe for spine-text loads.
-    //
-    // foliate-js's `Section` exposes both `loadText()` and `createDocument()`
-    // (which internally re-runs `loadText` + parseFromString). Our nav
-    // pipeline (`computeBookNav` and `enrichTocFromNavElements`) needs both
-    // the raw HTML (for byte-size math + regex-based fragment locator) and
-    // the parsed Document (for CFI computation), so it ends up calling them
-    // back-to-back on the same href — without dedupe, every chapter pays for
-    // two zip.js inflate calls per `computeBookNav`. On iOS WebView a 100KB
-    // chapter inflate is ~3-5ms, so for a 100-section book this costs
-    // ~300-500ms per first open. The dedupe is a single Map lookup on the
-    // hot path, so the overhead when nothing is in flight is negligible.
-    //
-    // We intentionally only dedupe *concurrent* requests: as soon as the
-    // promise settles, we drop it from the map so we don't retain inflated
-    // chapter strings in memory (a long book is megabytes of text). This is
-    // safe because the only consumer that cares about reuse — nav
-    // computation — issues both calls in the same microtask span.
-    const inflight = new Map<string, Promise<string | null>>();
-    const dedupedZipLoadText = (name: string, ...args: [string?]): Promise<string | null> => {
+    // EPUB navigation asks for a section's text and DOM together. Share that read,
+    // then release it so visiting every chapter doesn't retain the whole book.
+    const inflight = new Map<string, Promise<string>>();
+    const loadText = (name: string) => {
+      const cached = prefetch?.textCache.get(name);
+      if (cached !== undefined) return Promise.resolve(cached);
       const existing = inflight.get(name);
       if (existing) return existing;
-      const p =
-        (zipLoadText(name, ...args) as Promise<string | null> | null) ?? Promise.resolve(null);
-      const wrapped = Promise.resolve(p).finally(() => {
-        // Release as soon as the promise settles; subsequent independent
-        // reads will re-inflate (intentional — we don't want a nav-time
-        // cache to hold the whole book in RAM).
-        if (inflight.get(name) === wrapped) inflight.delete(name);
-      });
-      inflight.set(name, wrapped);
-      return wrapped;
+      const reading = zipLoadText(name)?.finally(() => inflight.delete(name));
+      if (!reading) return Promise.resolve(null);
+      inflight.set(name, reading);
+      return reading;
     };
-
-    const loadText = textCache
-      ? (name: string, ...args: [string?]) => {
-          const cached = textCache.get(name);
-          if (cached !== undefined) return Promise.resolve(cached);
-          return dedupedZipLoadText(name, ...args);
-        }
-      : dedupedZipLoadText;
-
-    const getSize = sizesOverride
-      ? (name: string) => sizesOverride.get(name) ?? getEntry(name)?.uncompressedSize ?? 0
-      : (name: string) => getEntry(name)?.uncompressedSize ?? 0;
 
     return {
       entries,
       loadText,
       loadBlob,
       getMediaSource,
-      getSize,
-      getComment,
+      getSize: (name: string) => prefetch?.sizes.get(name) ?? getEntry(name)?.uncompressedSize ?? 0,
+      comic,
+      getComment: () => new TextDecoder().decode(comment),
       sha1: undefined,
     };
   }
@@ -697,34 +646,11 @@ export class DocumentLoader {
         return await new DocumentLoader(epubFile).open();
       }
       if (await this.isZip()) {
-        // EPUB-only fast path: ask Rust to pre-read OPF/nav/ncx + sizes.
-        // CBZ/FBZ skip this -- they have no OPF and Rust has no parser
-        // for them. We probe `isEPUBLike()` (= isZip but not CBZ/FBZ)
-        // so the prefetch RPC only fires when it can actually be used.
-        const isEPUBLike = !this.isCBZ() && !this.isFBZ();
-        // The central-directory read has no data dependency on the Rust
-        // prefetch (which only feeds loadText's textCache/sizes), so start
-        // it first and let the two overlap. On Android a multi-MB central
-        // directory means N chunked scheme round trips, all of which used
-        // to sit in front of EPUB.init().
-        const entriesPromise = isEPUBLike ? openZipEntries(this.file) : null;
-        // Avoid an unhandled rejection while the Rust prefetch below is still
-        // awaited; the rejection still surfaces via the await in makeZipLoader
-        // and the catch in open().
-        entriesPromise?.catch(() => undefined);
-        let prefetch: { textCache: Map<string, string>; sizes: Map<string, number> } | undefined;
-        if (isEPUBLike && this.nativeFilePath) {
-          const { tryNativePrefetchEpub } = await import('@/utils/tauriEpubBridge');
-          const native = await tryNativePrefetchEpub(this.nativeFilePath);
-          if (native) {
-            prefetch = { textCache: native.textCache, sizes: native.sizes };
-          }
-        }
-        const loader = await this.makeZipLoader(entriesPromise, prefetch);
+        const loader = await this.makeZipLoader();
         const { entries } = loader;
         const bundleText = findBundleText(entries);
 
-        if (this.isCBZ() || (!this.isFBZ() && isImageArchive(entries))) {
+        if (loader.comic) {
           const { makeComicBook } = await import('foliate-js/comic-book.js');
           if (this.widePages) {
             const { measureWidePages, trackWidePages } = await import('@/utils/spread');
