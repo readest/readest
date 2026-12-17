@@ -33,22 +33,25 @@ vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig: { getAppService: async () => appSvc }, appService: appSvc }),
 }));
 
+const auth = vi.hoisted(() => ({ user: { id: 'u1' } as { id: string } | null }));
+const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'u1' } }),
+  useAuth: () => auth,
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({ safeAreaInsets: { top: 0, bottom: 0, left: 0, right: 0 } }),
 }));
 
+const baseSettings = {
+  metadataSeriesCollapsed: true,
+  metadataOthersCollapsed: true,
+  metadataDescriptionCollapsed: true,
+};
+const settingsState = vi.hoisted(() => ({ settings: {} as Record<string, unknown> }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({
-    settings: {
-      metadataSeriesCollapsed: true,
-      metadataOthersCollapsed: true,
-      metadataDescriptionCollapsed: true,
-    },
-  }),
+  useSettingsStore: () => settingsState,
 }));
 
 vi.mock('@/hooks/useFileSelector', () => ({
@@ -112,7 +115,14 @@ vi.mock('@/components/DeleteConfirmAlert', () => ({
 vi.mock('@/components/metadata/SourceSelector', () => ({ __esModule: true, default: () => null }));
 vi.mock('@/components/Spinner', () => ({ __esModule: true, default: () => null }));
 
-afterEach(() => cleanup());
+settingsState.settings = baseSettings;
+afterEach(() => {
+  cleanup();
+  auth.user = { id: 'u1' };
+  router.push.mockClear();
+  settingsState.settings = baseSettings;
+  vi.unstubAllEnvs();
+});
 
 const makeBook = (): Book =>
   ({
@@ -373,5 +383,59 @@ describe('BookDetailModal purge-on-delete routing', () => {
     fireEvent.click(screen.getByText('confirm-keep-data'));
     expect(handleBookDelete).toHaveBeenCalledTimes(1);
     expect(handleBookPurge).not.toHaveBeenCalled();
+  });
+});
+
+// On a phone the card has no Upload button (#8822), so Book Details is the way
+// to upload, and it keeps the card's sign-in route for a signed-out user.
+describe('Upload to Cloud', () => {
+  const renderUpload = (onUpload: (book: Book) => void) => {
+    render(
+      <DropdownProvider>
+        <BookDetailModal
+          book={{ ...makeBook(), downloadedAt: Date.now() }}
+          isOpen
+          onClose={vi.fn()}
+          handleBookUpload={onUpload}
+        />
+      </DropdownProvider>,
+    );
+    fireEvent.click(screen.getByTitle('Upload to Cloud'));
+  };
+
+  it('sends a signed-out user to sign in instead of queuing an upload', () => {
+    auth.user = null;
+    const onUpload = vi.fn();
+    renderUpload(onUpload);
+
+    expect(onUpload).not.toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/^\/auth\?redirect=/),
+    );
+  });
+
+  // Sign-in is only for an upload that has to go to Readest Cloud. A
+  // self-hosted build syncs WebDAV without an account, and with no provider on
+  // the upload's own hint says to turn one on.
+  it.each([
+    ['to WebDAV on a self-hosted build', { webdav: { enabled: true } }, true],
+    ['with Readest Cloud off and no provider on', { readestCloud: { enabled: false } }, false],
+  ])('leaves a signed-out upload %s to the upload', (_label, sync, selfHosted) => {
+    auth.user = null;
+    settingsState.settings = { ...baseSettings, ...sync };
+    if (selfHosted) vi.stubEnv('SELF_HOSTED', 'true');
+    const onUpload = vi.fn();
+    renderUpload(onUpload);
+
+    expect(router.push).not.toHaveBeenCalled();
+    expect(onUpload).toHaveBeenCalledOnce();
+  });
+
+  it('uploads for a signed-in user', () => {
+    const onUpload = vi.fn();
+    renderUpload(onUpload);
+
+    expect(onUpload).toHaveBeenCalledOnce();
+    expect(router.push).not.toHaveBeenCalled();
   });
 });

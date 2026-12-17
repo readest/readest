@@ -23,7 +23,7 @@ import { code6392to6391, normalizedLangCode } from '@/utils/lang';
 import { md5Fingerprint } from '@/utils/md5';
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import { getUserLang, stubTranslation as _ } from '@/utils/misc';
-import { SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
+import { SHOW_UNREAD_STATUS_BADGE, SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
 
@@ -466,6 +466,19 @@ export const getProgressPercentage = (book: Book): number | null => {
   if (book.progress[1] === 1) return 100;
   const percentage = Math.round((book.progress[0] / book.progress[1]) * 100);
   return Math.max(0, Math.min(100, percentage));
+};
+
+/**
+ * Whether ReadingProgress shows anything for a book: a page count, the
+ * Finished or On hold badge, the Unread badge when it is on, or a progress
+ * percentage. Follows the same branches as ReadingProgress.
+ */
+export const showsReadingProgress = (book: Book, pageCount?: number): boolean => {
+  if (pageCount) return true;
+  if (book.readingStatus === 'finished' || book.readingStatus === 'abandoned') return true;
+  if (book.readingStatus === 'unread') return SHOW_UNREAD_STATUS_BADGE;
+  const percentage = getProgressPercentage(book);
+  return percentage !== null && !Number.isNaN(percentage);
 };
 
 export const getTimeRemainingMinutes = (

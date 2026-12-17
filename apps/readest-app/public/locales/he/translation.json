@@ -3274,5 +3274,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "סנכרן את הספרייה, התקדמות הקריאה וההדגשות שלך עם Dropbox שלך.",
   "Sync with Dropbox": "סנכרון עם Dropbox",
-  "Failed to disconnect": "הניתוק נכשל"
+  "Failed to disconnect": "הניתוק נכשל",
+  "Only on this device": "רק במכשיר זה",
+  "Only in the cloud": "רק בענן"
 }

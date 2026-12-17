@@ -61,7 +61,9 @@ const renderBook = (mode: 'grid' | 'list' = 'grid') =>
   );
 
 describe("the actions under a book's title", () => {
-  it('drops the iconless upload button when Readest Cloud is off', () => {
+  // A phone grid has no buttons under the title (#8822), so these run wider.
+  it('drops the iconless upload button when Readest Cloud is off', async () => {
+    await page.viewport(1024, 768);
     useSettingsStore.setState({
       settings: { readestCloud: { enabled: false } } as SystemSettings,
     });
@@ -70,7 +72,8 @@ describe("the actions under a book's title", () => {
     expect(screen.getByRole('button', { name: 'Show Book Details' })).toBeTruthy();
   });
 
-  it('give each action a 44px hit area that does not reach into the next one', () => {
+  it('give each action a 44px hit area that does not reach into the next one', async () => {
+    await page.viewport(1024, 768);
     renderBook();
     const details = hitArea(screen.getByRole('button', { name: 'Show Book Details' }));
     const upload = hitArea(screen.getByRole('button', { name: 'Upload Book' }));

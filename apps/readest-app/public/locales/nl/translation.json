@@ -3195,5 +3195,7 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "Synchroniseer je bibliotheek, leesvoortgang en markeringen met je Dropbox.",
   "Sync with Dropbox": "Synchroniseren met Dropbox",
-  "Failed to disconnect": "Verbinding verbreken mislukt"
+  "Failed to disconnect": "Verbinding verbreken mislukt",
+  "Only on this device": "Alleen op dit apparaat",
+  "Only in the cloud": "Alleen in de cloud"
 }
