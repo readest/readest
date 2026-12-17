@@ -35,7 +35,12 @@ const AUDIO_FORMATS = new Set(['m4b', 'mp3', 'm4a', 'opus', 'ogg', 'flac']);
 const hasBookOrbitAudiobook = (files: BookOrbitBookFileRef[] | undefined): boolean =>
   !!files?.some(
     (file) =>
-      typeof file.format === 'string' && AUDIO_FORMATS.has(file.format.trim().toLowerCase()),
+      file != null &&
+      Number.isSafeInteger(file.id) &&
+      file.id > 0 &&
+      (file.role === 'content' || file.role === 'primary') &&
+      typeof file.format === 'string' &&
+      AUDIO_FORMATS.has(file.format.trim().toLowerCase()),
   );
 
 export const makeBookOrbitEbookSource = (bookId: number, fileId: number): string =>
@@ -474,18 +479,22 @@ export const downloadBookOrbitEbook = async (
   book.updatedAt = now;
   recordFlow({ ...LIBRARY_PULL, bookTitle: book.title });
 
-  if (book.metadata?.bookOrbitHasAudiobook) {
-    const { autoPairBookOrbitAudiobook, loadEbookChapterIds } = await import(
-      '@/services/bookorbit/autoPair'
-    );
-    await autoPairBookOrbitAudiobook({
-      book,
-      bookId: parsed.bookId,
-      loadManifest: (id) => client.getManifest(id),
-      loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
-      appService,
-      settings: useSettingsStore.getState().settings,
-    });
+  if (book.metadata?.bookOrbitHasAudiobook && book.format === 'EPUB') {
+    try {
+      const { autoPairBookOrbitAudiobook, loadEbookChapterIds } = await import(
+        '@/services/bookorbit/autoPair'
+      );
+      await autoPairBookOrbitAudiobook({
+        book,
+        bookId: parsed.bookId,
+        loadManifest: (id) => client.getManifest(id),
+        loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
+        appService,
+        settings: useSettingsStore.getState().settings,
+      });
+    } catch (error) {
+      console.warn('[BookOrbit] auto-pairing after bookshelf download failed:', error);
+    }
   }
 
   return true;

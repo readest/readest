@@ -67,6 +67,9 @@ describe('autoPairBookOrbitAudiobook', () => {
     expect(config.audiobook?.mappings).toEqual([{ ebookChapterId: 'c1', audioChapterId: 'ch_a' }]);
     // Without this the pairing exists but the reader never narrates from it.
     expect(config.viewSettings?.ttsUseNarration).toBe(true);
+    // Preserves the existing LWW timestamp so local-only pairing never overwrites
+    // newer remote reading progress on WebDAV/S3 sync.
+    expect(config.updatedAt).toBe(1);
   });
 
   // Re-importing must not silently discard a pairing the user adjusted by hand.
@@ -114,5 +117,18 @@ describe('loadEbookChapterIds', () => {
 
     expect(await loadEbookChapterIds(appService, book)).toEqual(['one.xhtml']);
     expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a native ClosableFile handle even when opening fails', async () => {
+    const close = vi.fn().mockResolvedValue(undefined);
+    const file = Object.assign(new File([''], 'b.epub'), { close });
+    mockOpen.mockRejectedValueOnce(new Error('corrupt epub'));
+    const appService = {
+      loadBookContent: vi.fn().mockResolvedValue({ file }),
+      resolveNativeBookFilePath: vi.fn().mockResolvedValue('/tmp/b.epub'),
+    };
+
+    await expect(loadEbookChapterIds(appService, book)).rejects.toThrow('corrupt epub');
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

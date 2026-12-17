@@ -48,13 +48,15 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
     const audiobook = buildBookOrbitPairing(manifest, ebookChapterIds);
     if (audiobook.chapters.length === 0) return false;
 
+    // Preserve config.updatedAt: audiobook pairing is local-only, so bumping
+    // the LWW timestamp would let stale local progress overwrite newer remote
+    // progress on WebDAV/S3 sync.
     await appService.saveBookConfig(
       book,
       {
         ...config,
         audiobook,
         viewSettings: { ...config.viewSettings, ttsUseNarration: true },
-        updatedAt: Date.now(),
       } as BookConfig,
       settings,
     );
@@ -84,18 +86,23 @@ export const loadEbookChapterIds = async (
     appService.loadBookContent(book),
     appService.resolveNativeBookFilePath(book),
   ]);
-  const { DocumentLoader } = await import('@/libs/document');
-  const { collectTopLevelChapterIds } = await import('./pairing');
-  const { book: bookDoc } = await new DocumentLoader(content.file, {
-    nativeFilePath: nativeFilePath ?? undefined,
-  }).open();
+  const closeFile = () => (content.file as { close?: () => Promise<void> }).close?.();
   try {
-    // Top level only: the wizard's flattening pulls a story's sub-sections in as
-    // chapters of their own, which never correspond to audio chapters.
-    return collectTopLevelChapterIds(bookDoc.toc ?? []);
+    const { DocumentLoader } = await import('@/libs/document');
+    const { collectTopLevelChapterIds } = await import('./pairing');
+    const { book: bookDoc } = await new DocumentLoader(content.file, {
+      nativeFilePath: nativeFilePath ?? undefined,
+    }).open();
+    try {
+      // Top level only: the wizard's flattening pulls a story's sub-sections in as
+      // chapters of their own, which never correspond to audio chapters.
+      return collectTopLevelChapterIds(bookDoc?.toc ?? []);
+    } finally {
+      // A PDF's pdf.js worker outlives GC (#5387).
+      await bookDoc?.destroy?.();
+    }
   } finally {
-    // A PDF's pdf.js worker outlives GC (#5387).
-    await bookDoc.destroy?.();
+    await closeFile();
   }
 };
 

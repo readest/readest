@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Book, BookConfig } from '@/types/book';
 import type { BookMetadata } from '@/libs/document';
 import type { BookOrbitBookCard } from '@/services/bookorbit/client';
@@ -575,6 +575,12 @@ describe('BookOrbit bookshelf sync against the store', () => {
 });
 
 describe('BookOrbit bookshelf download auto-pairing', () => {
+  beforeEach(() => {
+    server.fetchBookFile.mockReset();
+    server.getManifest.mockReset();
+    server.mockOpen.mockReset();
+  });
+
   const makeManifest = (bookId = 42): BookOrbitManifest => ({
     schema: MANIFEST_SCHEMA,
     schemaVersion: SUPPORTED_SCHEMA_VERSION,
@@ -656,6 +662,59 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
     expect(detached[0]!.metadata?.bookOrbitHasAudiobook).toBeUndefined();
   });
 
+  it('updates bookOrbitHasAudiobook on false -> true transitions even when metadata is locally edited, and ignores supplement audio', () => {
+    // Supplement audio files are not audiobook content assets.
+    const { upserts: supplementOnly } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          files: [
+            { id: 101, format: 'epub', role: 'primary', fileHash: 'abc123hash' },
+            { id: 103, format: 'mp3', role: 'supplement' },
+          ],
+        }),
+      ],
+      library: [],
+      now: 1000,
+    });
+    expect(supplementOnly[0]!.metadata?.bookOrbitHasAudiobook).toBeUndefined();
+
+    // Existing ebook-only book with local metadata edits gains a content audio file later.
+    const edited = { ...supplementOnly[0]!, metadataUpdatedAt: 1500 };
+    const { upserts: gainedAudio } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          files: [
+            { id: 101, format: 'epub', role: 'primary', fileHash: 'abc123hash' },
+            { id: 104, format: ' MP3 ', role: 'content' },
+          ],
+        }),
+      ],
+      library: [edited],
+      now: 2000,
+    });
+    expect(gainedAudio[0]!.metadata?.bookOrbitHasAudiobook).toBe(true);
+  });
+
+  it('strips bookOrbitHasAudiobook when removing BookOrbit library books from a downloaded copy', async () => {
+    const ownedCopy = makeBook({
+      hash: 'owned-paired',
+      downloadedAt: 1000,
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+        bookOrbitHasAudiobook: true,
+      }),
+    });
+    useLibraryStore.setState({ library: [ownedCopy], libraryLoaded: true });
+    const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+
+    await removeBookOrbitLibraryBooks({ saveLibraryBooks } as unknown as AppService);
+
+    const remaining = useLibraryStore.getState().library.find((b) => b.hash === 'owned-paired');
+    expect(remaining?.deletedAt).toBeNull();
+    expect(remaining?.metadata?.bookOrbitSource).toBeUndefined();
+    expect(remaining?.metadata?.bookOrbitHasAudiobook).toBeUndefined();
+  });
+
   it('auto-pairs the BookOrbit audiobook and enables narration on ebook download', async () => {
     server.fetchBookFile.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
     server.getManifest.mockResolvedValueOnce(makeManifest(42));
@@ -675,6 +734,8 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
     const ok = await downloadBookOrbitEbook(appService, book);
 
     expect(ok).toBe(true);
+    expect(server.fetchBookFile).toHaveBeenCalledWith(101);
+    expect(server.getManifest).toHaveBeenCalledWith(42);
     expect(book.downloadedAt).toBeDefined();
     expect(destroy).toHaveBeenCalledTimes(1);
     expect(saveBookConfig).toHaveBeenCalledTimes(1);
@@ -754,5 +815,26 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+
+  it('skips auto-pairing for non-EPUB formats even when bookOrbitHasAudiobook is set', async () => {
+    server.fetchBookFile.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
+
+    const { appService, saveBookConfig, loadBookContent } = makeDownloadAppService();
+    const pdfBook = makeBook({
+      format: 'PDF',
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+        bookOrbitHasAudiobook: true,
+      }),
+    });
+
+    const ok = await downloadBookOrbitEbook(appService, pdfBook);
+
+    expect(ok).toBe(true);
+    expect(pdfBook.downloadedAt).toBeDefined();
+    expect(loadBookContent).not.toHaveBeenCalled();
+    expect(server.getManifest).not.toHaveBeenCalled();
+    expect(saveBookConfig).not.toHaveBeenCalled();
   });
 });
