@@ -381,14 +381,15 @@ export class ABSClient {
     });
   }
 
+  /** Without a payload, Audiobookshelf closes the session and leaves the progress alone. */
   async closeSession(
     sessionId: string,
-    payload: { currentTime: number; timeListened: number; duration: number },
+    payload?: { currentTime: number; timeListened: number; duration: number },
   ): Promise<void> {
     await this.#send(`/api/session/${sessionId}/close`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(payload ?? {}),
     });
   }
 

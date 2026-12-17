@@ -269,6 +269,47 @@ describe('AudiobookController', () => {
     expect(controller.state).toBe('playing');
   });
 
+  // #8872: a session that never loaded a track has no position of its own.
+  // Its clock reads 0, and the old code saved that (or the whole duration on a
+  // failed load) over the listener's progress.
+  it('a session ended before its first track loads reports no position', async () => {
+    const onEnd = vi.fn();
+    controller = new AudiobookController({ ...source(), startAt: 150 }, clock, { onEnd });
+    await controller.shutdown();
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('a session ended while its first track is still loading reports no position', async () => {
+    const onEnd = vi.fn();
+    controller = new AudiobookController({ ...source(), startAt: 150 }, clock, { onEnd });
+    clock.load = () => new Promise<void>(() => {});
+    void controller.start();
+    await controller.shutdown();
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('a first track that fails to load ends the session without a position', async () => {
+    const onEnd = vi.fn();
+    const ended = vi.fn();
+    controller = new AudiobookController({ ...source(), startAt: 150 }, clock, { onEnd });
+    controller.addEventListener('tts-session-ended', ended);
+    clock.load = async () => {
+      throw new Error('404');
+    };
+    await controller.start();
+    await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('a session ended after its track loaded reports where it is', async () => {
+    const onEnd = vi.fn();
+    controller = new AudiobookController({ ...source(), startAt: 150 }, clock, { onEnd });
+    await controller.start();
+    clock.currentTime = 60;
+    await controller.shutdown();
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(160);
+  });
+
   it('getTitle returns the source title (the episode title when playing a podcast episode)', () => {
     controller = new AudiobookController(
       { ...source(), episodeId: 'ep1', title: 'Episode One' },

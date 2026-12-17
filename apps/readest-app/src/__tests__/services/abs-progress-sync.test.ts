@@ -383,6 +383,21 @@ describe('AbsProgressSyncer', () => {
       expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(2);
     });
 
+    // #8872: a session that never loaded a track has no position to save.
+    it('onEnd with no position closes the session without one and keeps the saved progress', async () => {
+      localStorage.clear();
+      const book: Book = { ...seedBook(), progress: [1800, 3600] };
+      useLibraryStore.getState().setLibrary([book]);
+      const { localSyncer, appService } = makeSyncer();
+      await localSyncer.begin(1800, 0);
+      localSyncer.hooks().onEnd!(null);
+
+      await vi.waitFor(() => expect(client.closeSession).toHaveBeenCalledExactlyOnceWith('sess1'));
+      expect(useLibraryStore.getState().library[0]).toBe(book);
+      expect(appService.saveLibraryBooks).not.toHaveBeenCalled();
+      expect(readLocalLastPlayedAt('h1')).toBe(0);
+    });
+
     it('onPause forces the disk write even inside the throttle window', async () => {
       seedBook();
       const { localSyncer, appService } = makeSyncer();
