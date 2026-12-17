@@ -604,7 +604,9 @@ describe('a toolbar with more tools than fit', () => {
     const tools = [...container.querySelectorAll('.selection-buttons button')].map((button) =>
       button.getBoundingClientRect(),
     );
-    expect(rows).toBe(2);
+    // The point is that the tools wrap past one row; how many rows depends on
+    // how many tools the app offers (the fork's 'askai' adds a third).
+    expect(rows).toBeGreaterThan(1);
     expect(tools).toHaveLength(allTools.length);
     for (const tool of tools) {
       expect(tool.left).toBeGreaterThanOrEqual(popup.left);
