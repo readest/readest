@@ -106,6 +106,24 @@ describe('paginator loads the section before the page (browser)', () => {
     expect(reasons).not.toContain('navigation');
   });
 
+  // readest#8887: a turn into another section starts the preload of the
+  // sections after the page, and the turn then didn't load the one before.
+  // With sections a page long, every turn back changes the section, so the
+  // one before never loaded and each turn past those loaded was a jump.
+  it('loads the section before when every turn back changes the section', async () => {
+    const { el, reasons } = open(
+      Array.from({ length: 16 }, (_, i) => makeSection(pages(`s${i}`, 1))),
+    );
+    el.setAttribute('max-column-count', '1');
+    await el.goTo({ index: 12 });
+    await vi.waitFor(() => expect(loaded(el)).toContain(8));
+    await sleep(300);
+    reasons.length = 0;
+    for (let i = 0; i < 20 && el.primaryIndex > 0; i++) await el.prev();
+    expect(el.primaryIndex).toBe(0);
+    expect(reasons).not.toContain('navigation');
+  });
+
   it('lays out the section before the page again only once a finger lifts', async () => {
     const { el } = open([makeSection(text('a', 40)), makeSection(text('b', 200))]);
     await el.goTo({ index: 1 });
