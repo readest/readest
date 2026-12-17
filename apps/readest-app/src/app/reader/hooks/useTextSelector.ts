@@ -7,8 +7,10 @@ import { useBookData } from '@/store/bookDataStore';
 import { getOSPlatform } from '@/utils/misc';
 import { eventDispatcher } from '@/utils/event';
 import { LONG_HOLD_THRESHOLD } from '@/services/constants';
-import { setSelectionSuppressed } from '@/utils/bridge';
-import { suppressSystemSelectionMenu } from '@/hooks/useSystemSelectionMenu';
+import {
+  holdSystemSelectionMenuOff,
+  suppressSystemSelectionMenu,
+} from '@/hooks/useSystemSelectionMenu';
 import { initJieba } from '@/utils/jieba';
 import { LINK_TOUCH_HOLD_CLASS, TEXT_SELECTED_CLASS } from '@/utils/style';
 import {
@@ -229,22 +231,14 @@ export const useTextSelector = (
     frozen: boolean;
   } | null>(null);
 
-  // #5427: whether the native layer is currently refusing the system
-  // selection toolbar (MainActivity hands out a no-op ActionMode while set).
-  const selectionMenuSuppressedRef = useRef(false);
-
-  // Chromium can (re)show the floating selection ActionMode through paths
-  // that never fire a cancelable contextmenu event (handle-drag release,
+  // #5427: Chromium can (re)show the floating selection ActionMode through
+  // paths that never fire a cancelable contextmenu event (handle-drag release,
   // window focus regain, TextClassifier callbacks), so handleContextmenu's
-  // preventDefault alone cannot keep it off Readest's own toolbar. Keep the
-  // native gate set exactly while reader text is selected — with no reader
-  // selection the flag is off, so system Cut/Copy/Paste menus in editable
-  // fields keep working.
-  const syncSelectionMenuSuppression = (suppressed: boolean) => {
-    if (selectionMenuSuppressedRef.current === suppressed) return;
-    selectionMenuSuppressedRef.current = suppressed;
-    setSelectionSuppressed({ target: 'menu', suppressed }).catch(() => {});
-  };
+  // preventDefault alone cannot keep it off Readest's own toolbar. The page
+  // holds the native gate exactly while its text is selected — with no
+  // selection anywhere the flag is off, so system Cut/Copy/Paste menus in
+  // editable fields keep working.
+  const selectionMenuHolder = useRef({}).current;
 
   const guardProgrammaticSelection = () => {
     if (programmaticClearTimer.current) clearTimeout(programmaticClearTimer.current);
@@ -1450,7 +1444,7 @@ export const useTextSelector = (
     // page edge would flip pages.
     if (isValidSelection(sel) && pointerDragActive.current) selectionDragging.current = true;
 
-    if (isAndroid) syncSelectionMenuSuppression(isValidSelection(sel));
+    if (isAndroid) holdSystemSelectionMenuOff(selectionMenuHolder, isValidSelection(sel));
     // iOS (#8045): app text selected before may have let the system menu
     // through; book text shows Readest's toolbar instead. Echoes of our own
     // writes returned above: they never bring the menu up, so leave it be.
@@ -1597,6 +1591,8 @@ export const useTextSelector = (
         getView(bookKey)?.renderer?.containerPosition ?? selectionPosition.current;
     });
     return () => {
+      // Closing the reader over a selection fires no selectionchange.
+      holdSystemSelectionMenuOff(selectionMenuHolder, false);
       clearLookupPreview();
       eventDispatcher.offSync('iframe-single-click', handleSingleClick);
       window.removeEventListener('pointerdown', clearTapDismiss, true);
