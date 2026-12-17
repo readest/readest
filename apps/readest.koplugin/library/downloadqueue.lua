@@ -128,17 +128,38 @@ local function next_book(job)
     end)
 end
 
-function M.start(books, opts)
-    local download_dir = opts.settings.library_download_dir
+-- `download_dir` is passed back in once the folder picker has answered.
+function M.start(books, opts, download_dir)
+    if #books == 0 then
+        UIManager:show(InfoMessage:new{ text = _("No books to download."), timeout = 3 })
+        return
+    end
+    local settings = opts.settings
+    local saved_dir = settings.library_download_dir
         or G_reader_settings:readSetting("home_dir")
-    if not download_dir or download_dir == "" then
-        UIManager:show(InfoMessage:new{
-            text = _("Set Home folder in File Manager first to enable downloads."), timeout = 3,
+    if saved_dir == "" then saved_dir = nil end
+    -- A running queue keeps its folder, so a batch is asked about once.
+    if settings.library_ask_download_folder and not download_dir and not active then
+        local PathChooser = require("ui/widget/pathchooser")
+        UIManager:show(PathChooser:new{
+            title = _("Pick a folder for downloaded books"),
+            path = settings.library_last_download_dir or saved_dir
+                or require("datastorage"):getDataDir(),
+            select_directory = true,
+            select_file = false,
+            onConfirm = function(path)
+                settings.library_last_download_dir = path
+                G_reader_settings:saveSetting("readest_sync", settings)
+                M.start(books, opts, path)
+            end,
         })
         return
     end
-    if #books == 0 then
-        UIManager:show(InfoMessage:new{ text = _("No books to download."), timeout = 3 })
+    download_dir = download_dir or saved_dir
+    if not download_dir then
+        UIManager:show(InfoMessage:new{
+            text = _("Set Home folder in File Manager first to enable downloads."), timeout = 3,
+        })
         return
     end
     if active and (active.user_id ~= opts.settings.user_id or active.cancelled) then

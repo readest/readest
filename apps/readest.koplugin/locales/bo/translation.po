@@ -41,11 +41,14 @@ msgstr "%2 ནང་གི་ %1 ཕབ་ལེན་ཟིན། (%3 མཆོ
 msgid "Downloaded %1 of %2."
 msgstr "%2 ནང་གི་ %1 ཕབ་ལེན་ཟིན།"
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "ཕབ་ལེན་སྤྱོད་རུང་བཟོ་བར་ཡིག་ཆ་དོ་དམ་པའི་ནང་གཙོ་བོའི་ཡིག་སྣོད་སྔོན་ལ་གཏན་འབེབས་གནང་རོགས།"
-
 msgid "No books to download."
 msgstr "ཕབ་ལེན་བྱ་རྒྱུའི་དེབ་མེད།"
+
+msgid "Pick a folder for downloaded books"
+msgstr "ཕབ་ལེན་བྱས་ཟིན་པའི་དེབ་ཀྱི་ཡིག་སྣོད་འདེམས་པ་"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "ཕབ་ལེན་སྤྱོད་རུང་བཟོ་བར་ཡིག་ཆ་དོ་དམ་པའི་ནང་གཙོ་བོའི་ཡིག་སྣོད་སྔོན་ལ་གཏན་འབེབས་གནང་རོགས།"
 
 msgid "Library view"
 msgstr "དཔེ་མཛོད་མཐོང་སྣང་"
@@ -95,6 +98,15 @@ msgstr "མར་འབབ་"
 msgid "Ascending"
 msgstr "ཡར་འཛེག་"
 
+msgid "Download to"
+msgstr "ཕབ་ལེན་ས་ཆ་"
+
+msgid "Download folder"
+msgstr "ཕབ་ལེན་ཡིག་སྣོད་"
+
+msgid "Ask each time"
+msgstr "ཐེངས་རེར་འདྲི་"
+
 msgid "Actions"
 msgstr "བྱ་བ་"
 
@@ -112,9 +124,6 @@ msgstr "དཔེ་མཛོད་ཡང་བསྐྱར་ཞིབ་ཤི
 
 msgid "Download folder…"
 msgstr "ཕབ་ལེན་ཡིག་སྣོད་…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "ཕབ་ལེན་བྱས་ཟིན་པའི་དེབ་ཀྱི་ཡིག་སྣོད་འདེམས་པ་"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "དཔེ་མཛོད་འབྱེད་པར་Readestལ་ཐོ་འཇུག་གནང་རོགས་"

@@ -3,6 +3,7 @@ local stubs = require("spec.koreader_stubs")
 
 describe("library download queue", function()
     local queue, syncbooks, original_download, pending, calls, store, opts, saved_dialog
+    local pickers, saved_chooser
     local temp_db
     before_each(function()
         temp_db = nil
@@ -12,6 +13,14 @@ describe("library download queue", function()
         package.loaded["ui/widget/buttondialog"] = {
             new = function(_, o)
                 o.setTitle = function(self, title) self.title = title end
+                return o
+            end,
+        }
+        pickers = {}
+        saved_chooser = package.loaded["ui/widget/pathchooser"]
+        package.loaded["ui/widget/pathchooser"] = {
+            new = function(_, o)
+                pickers[#pickers + 1] = o
                 return o
             end,
         }
@@ -31,6 +40,7 @@ describe("library download queue", function()
         if queue then queue.cancel() end
         syncbooks.downloadBook = original_download
         package.loaded["ui/widget/buttondialog"] = saved_dialog
+        package.loaded["ui/widget/pathchooser"] = saved_chooser
         package.loaded["library.downloadqueue"] = nil
         store:close()
         if temp_db then
@@ -133,6 +143,67 @@ describe("library download queue", function()
         stubs.UIManager:drain()
         assert.are.equal(0, #calls)
         assert.is_false(queue.isRunning())
+    end)
+    it("downloads to the saved folder without asking by default", function()
+        queue.start(books(), opts)
+        stubs.UIManager:drain()
+        assert.are.equal(0, #pickers)
+        assert.are.equal("/books", pending[1].opts.download_dir)
+    end)
+    it("asks for a folder before a new download and keeps it for the batch", function()
+        opts.settings.library_ask_download_folder = true
+        queue.start(books(), opts)
+        stubs.UIManager:drain()
+        assert.are.equal(1, #pickers)
+        assert.are.equal("/books", pickers[1].path)
+        assert.are.equal(0, #calls)
+        assert.is_false(queue.isRunning())
+        pickers[1].onConfirm("/series/one")
+        stubs.UIManager:drain()
+        assert.same({"h1"}, calls)
+        assert.are.equal("/series/one", pending[1].opts.download_dir)
+        queue.start({{hash = "h3", title = "Three"}}, opts)
+        pending[1].cb(true, "/series/one/one.epub")
+        stubs.UIManager:drain()
+        pending[2].cb(true, "/series/one/two.epub")
+        stubs.UIManager:drain()
+        assert.same({"h1", "h2", "h3"}, calls)
+        assert.are.equal("/series/one", pending[3].opts.download_dir)
+        assert.are.equal(1, #pickers)
+    end)
+    it("opens the next picker at the folder chosen last and keeps the saved folder", function()
+        opts.settings.library_ask_download_folder = true
+        queue.start({books()[1]}, opts)
+        pickers[1].onConfirm("/series/one")
+        stubs.UIManager:drain()
+        pending[1].cb(true, "/series/one/one.epub")
+        stubs.UIManager:drain()
+        assert.is_false(queue.isRunning())
+        queue.start({books()[2]}, opts)
+        assert.are.equal(2, #pickers)
+        assert.are.equal("/series/one", pickers[2].path)
+        assert.are.equal("/books", opts.settings.library_download_dir)
+        local saved = G_reader_settings:readSetting("readest_sync")
+        assert.are.equal("/series/one", saved.library_last_download_dir)
+        assert.are.equal("/books", saved.library_download_dir)
+    end)
+    it("downloads nothing when the folder picker is dismissed", function()
+        opts.settings.library_ask_download_folder = true
+        queue.start(books(), opts)
+        stubs.UIManager:drain()
+        assert.are.equal(1, #pickers)
+        assert.are.equal(0, #calls)
+        assert.is_false(queue.isRunning())
+    end)
+    it("asks for a folder even with no saved or Home folder", function()
+        opts.settings.library_ask_download_folder = true
+        opts.settings.library_download_dir = nil
+        queue.start(books(), opts)
+        assert.are.equal(1, #pickers)
+        assert.are.equal(require("datastorage"):getDataDir(), pickers[1].path)
+        pickers[1].onConfirm("/series/one")
+        stubs.UIManager:drain()
+        assert.same({"h1"}, calls)
     end)
     it("does not auto-open a completed book after choosing background", function()
         local opened = false

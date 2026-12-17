@@ -41,11 +41,14 @@ msgstr "%1 از %2 دانلود شد (%3 رد شد)."
 msgid "Downloaded %1 of %2."
 msgstr "%1 از %2 دانلود شد."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "برای فعال‌سازی دانلود ابتدا پوشه خانه را در مدیر فایل تنظیم کنید."
-
 msgid "No books to download."
 msgstr "کتابی برای دانلود وجود ندارد."
+
+msgid "Pick a folder for downloaded books"
+msgstr "پوشه‌ای برای کتاب‌های دانلودشده انتخاب کنید"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "برای فعال‌سازی دانلود ابتدا پوشه خانه را در مدیر فایل تنظیم کنید."
 
 msgid "Library view"
 msgstr "نمای کتابخانه"
@@ -95,6 +98,15 @@ msgstr "نزولی"
 msgid "Ascending"
 msgstr "صعودی"
 
+msgid "Download to"
+msgstr "دانلود در"
+
+msgid "Download folder"
+msgstr "پوشه دانلود"
+
+msgid "Ask each time"
+msgstr "هر بار بپرس"
+
 msgid "Actions"
 msgstr "اقدامات"
 
@@ -112,9 +124,6 @@ msgstr "اسکن مجدد کتابخانه"
 
 msgid "Download folder…"
 msgstr "پوشه دانلود…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "پوشه‌ای برای کتاب‌های دانلودشده انتخاب کنید"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "برای باز کردن کتابخانه وارد Readest شوید"

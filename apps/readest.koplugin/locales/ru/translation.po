@@ -41,11 +41,14 @@ msgstr "Загружено %1 из %2 (пропущено %3)."
 msgid "Downloaded %1 of %2."
 msgstr "Загружено %1 из %2."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Сначала задайте папку «Домой» в файловом менеджере, чтобы включить загрузки."
-
 msgid "No books to download."
 msgstr "Нет книг для загрузки."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Выберите папку для загруженных книг"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Сначала задайте папку «Домой» в файловом менеджере, чтобы включить загрузки."
 
 msgid "Library view"
 msgstr "Вид библиотеки"
@@ -95,6 +98,15 @@ msgstr "По убыванию"
 msgid "Ascending"
 msgstr "По возрастанию"
 
+msgid "Download to"
+msgstr "Загружать в"
+
+msgid "Download folder"
+msgstr "Папка загрузки"
+
+msgid "Ask each time"
+msgstr "Спрашивать каждый раз"
+
 msgid "Actions"
 msgstr "Действия"
 
@@ -112,9 +124,6 @@ msgstr "Пересканировать библиотеку"
 
 msgid "Download folder…"
 msgstr "Папка загрузки…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Выберите папку для загруженных книг"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Войдите в Readest, чтобы открыть библиотеку"
