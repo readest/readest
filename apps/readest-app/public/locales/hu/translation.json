@@ -3189,5 +3189,11 @@
   "Sign-in did not complete in time": "A bejelentkezés nem fejeződött be időben",
   "Updating X-Ray…": "X-Ray frissítése folyamatban…",
   "Hide Text Ahead of Highlight": "A kiemelés utáni szöveg elrejtése",
-  "Gradually reveal text as Read Aloud reaches it": "Fokozatosan felfedi a szöveget, ahogy a felolvasás odaér"
+  "Gradually reveal text as Read Aloud reaches it": "Fokozatosan felfedi a szöveget, ahogy a felolvasás odaér",
+  "Use Dropbox": "Dropbox használata",
+  "Readest only accesses the files it creates in your Dropbox.": "A Readest csak azokhoz a fájlokhoz fér hozzá, amelyeket ő hozott létre a Dropboxában.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Szinkronizálja könyvtárát, olvasási haladását és kiemeléseit a Dropboxával.",
+  "Sync with Dropbox": "Dropbox szinkronizálása",
+  "Failed to disconnect": "A leválasztás nem sikerült"
 }

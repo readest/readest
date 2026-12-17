@@ -137,7 +137,7 @@ const BookItem: React.FC<BookItemProps> = ({
       className={clsx(
         'book-item flex',
         mode === 'grid' && 'h-full flex-col justify-end',
-        mode === 'list' && 'min-h-28 flex-row gap-4 overflow-hidden',
+        mode === 'list' && 'min-h-28 flex-row gap-4',
         mode === 'list' ? 'library-list-item' : 'library-grid-item',
         appService?.hasContextMenu ? 'cursor-pointer' : '',
       )}
@@ -215,7 +215,9 @@ const BookItem: React.FC<BookItemProps> = ({
           className={clsx(
             'flex w-full flex-col p-0',
             mode === 'grid' && 'pt-2',
-            mode === 'list' && 'gap-1 py-0',
+            // min-w-0 keeps long text from widening the row, so the row needs no
+            // clip that would cut the 44px targets of its last icons.
+            mode === 'list' && 'min-w-0 gap-1 py-0',
           )}
         >
           <div className={clsx('min-w-0 flex-1', mode === 'list' && 'flex flex-col gap-1')}>
@@ -304,11 +306,16 @@ const BookItem: React.FC<BookItemProps> = ({
                 ))}
               </div>
             )}
-            <div className='flex shrink-0 items-center justify-center gap-x-2'>
+            {/* Badges keep an 8px gap. Two buttons side by side sit 44px
+                center to center, so their 44px hit areas meet and don't overlap. */}
+            <div
+              className='flex shrink-0 items-center justify-center gap-x-2'
+              style={{ '--action-gap': `${36 - iconSize15}px` } as React.CSSProperties}
+            >
               {!appService?.isMobile && (
                 <button
                   aria-label={_('Show Book Details')}
-                  className='show-detail-button -m-2 p-2 sm:opacity-0 sm:group-hover:opacity-100'
+                  className='show-detail-button touch-target sm:opacity-0 sm:group-hover:opacity-100'
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => {
                     showBookDetailsModal(book);
@@ -351,14 +358,15 @@ const BookItem: React.FC<BookItemProps> = ({
                   !isAudiobook(book) &&
                   (isBookOrbitSyncedBook(book)
                     ? !book.downloadedAt
-                    : !book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
+                    : (!book.uploadedAt && isReadestCloudStorageActive(settings)) ||
+                      (book.uploadedAt && !book.downloadedAt)) && (
                     <button
                       aria-label={
                         isBookOrbitSyncedBook(book) || book.uploadedAt
                           ? _('Download Book')
                           : _('Upload Book')
                       }
-                      className='show-cloud-button -m-2 p-2'
+                      className='show-cloud-button touch-target [.show-detail-button+&]:ms-(--action-gap)'
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => {
                         if (isBookOrbitSyncedBook(book)) {

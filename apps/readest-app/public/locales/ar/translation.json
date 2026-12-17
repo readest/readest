@@ -3505,5 +3505,11 @@
   "Sign-in did not complete in time": "لم يكتمل تسجيل الدخول في الوقت المحدد",
   "Updating X-Ray…": "جارٍ تحديث X-Ray…",
   "Hide Text Ahead of Highlight": "إخفاء النص الذي يلي التمييز",
-  "Gradually reveal text as Read Aloud reaches it": "إظهار النص تدريجيًا كلما وصلت إليه القراءة بصوت عالٍ"
+  "Gradually reveal text as Read Aloud reaches it": "إظهار النص تدريجيًا كلما وصلت إليه القراءة بصوت عالٍ",
+  "Use Dropbox": "استخدام Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "لا يصل Readest إلا إلى الملفات التي ينشئها في Dropbox الخاص بك.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "زامن مكتبتك وتقدم القراءة والتمييزات مع Dropbox الخاص بك.",
+  "Sync with Dropbox": "المزامنة مع Dropbox",
+  "Failed to disconnect": "فشل قطع الاتصال"
 }

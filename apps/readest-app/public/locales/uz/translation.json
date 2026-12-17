@@ -3189,5 +3189,11 @@
   "Sign-in did not complete in time": "Kirish oʻz vaqtida yakunlanmadi",
   "Updating X-Ray…": "X-Ray yangilanmoqda…",
   "Hide Text Ahead of Highlight": "Belgilashdan keyingi matnni yashirish",
-  "Gradually reveal text as Read Aloud reaches it": "Ovoz chiqarib oʻqish yetib borgani sari matnni asta-sekin ochadi"
+  "Gradually reveal text as Read Aloud reaches it": "Ovoz chiqarib oʻqish yetib borgani sari matnni asta-sekin ochadi",
+  "Use Dropbox": "Dropbox-dan foydalanish",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest Dropbox-ingizda faqat oʻzi yaratgan fayllarga kiradi.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Kutubxonangiz, oʻqish jarayoni va belgilashlaringizni Dropbox bilan sinxronlang.",
+  "Sync with Dropbox": "Dropbox bilan sinxronlash",
+  "Failed to disconnect": "Uzib boʻlmadi"
 }

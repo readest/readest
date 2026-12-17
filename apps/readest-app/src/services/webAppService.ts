@@ -77,14 +77,19 @@ function openIndexedDB() {
   return opening;
 }
 
-async function deleteStoredFiles(...keys: (string | IDBKeyRange)[]) {
+async function updateStoredFiles(write: (store: IDBObjectStore) => void) {
   const db = await openIndexedDB();
   return new Promise<void>((resolve, reject) => {
     const transaction = db.transaction('files', 'readwrite');
-    const store = transaction.objectStore('files');
-    for (const key of keys) store.delete(key);
+    write(transaction.objectStore('files'));
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+function deleteStoredFiles(...keys: (string | IDBKeyRange)[]) {
+  return updateStoredFiles((store) => {
+    for (const key of keys) store.delete(key);
   });
 }
 
@@ -170,19 +175,8 @@ const indexedDBFileSystem: Omit<FileSystem, 'copyFile'> = {
   },
   async writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File) {
     const { fp } = this.resolvePath(path, base);
-    if (content instanceof File) {
-      content = await content.arrayBuffer();
-    }
-    const db = await openIndexedDB();
-    return new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction('files', 'readwrite');
-      const store = transaction.objectStore('files');
-
-      store.put({ path: fp, content });
-
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
+    const data = content instanceof File ? await content.arrayBuffer() : content;
+    return updateStoredFiles((store) => store.put({ path: fp, content: data }));
   },
   removeFile(path: string, base: BaseDir) {
     return deleteStoredFiles(this.resolvePath(path, base).fp);
@@ -236,13 +230,9 @@ const indexedDBFileSystem: Omit<FileSystem, 'copyFile'> = {
   async exists(path: string, base: BaseDir) {
     const { fp } = this.resolvePath(path, base);
     const db = await openIndexedDB();
-
     return new Promise<boolean>((resolve, reject) => {
-      const transaction = db.transaction('files', 'readonly');
-      const store = transaction.objectStore('files');
-      const request = store.get(fp);
-
-      request.onsuccess = () => resolve(!!request.result);
+      const request = db.transaction('files').objectStore('files').getKey(fp);
+      request.onsuccess = () => resolve(request.result !== undefined);
       request.onerror = () => reject(request.error);
     });
   },
@@ -366,11 +356,10 @@ const writeWebFile = async (path: string, base: BaseDir, content: string | Array
   // would otherwise delete the file another write just saved there.
   await navigator.locks.request(`opfs:${fp}`, async () => {
     const dir = await getOpfsDir(root, segments, true);
-    const existed = await dir.getFileHandle(name).then(
-      () => true,
-      () => false,
-    );
-    const handle = await dir.getFileHandle(name, { create: true });
+    const existing = await dir.getFileHandle(name).catch((error) => {
+      if (error.name !== 'NotFoundError') throw error;
+    });
+    const handle = existing ?? (await dir.getFileHandle(name, { create: true }));
     try {
       // Chromium copies a local File faster in one write. Firefox streams faster,
       // and a RemoteFile has its bytes only in stream(). The writable replaces the
@@ -386,7 +375,7 @@ const writeWebFile = async (path: string, base: BaseDir, content: string | Array
       }
     } catch (error) {
       // An empty new file would pass exists() and hide a copy in IndexedDB.
-      if (!existed) await removeEntryWhenUnlocked(dir, name);
+      if (!existing) await removeEntryWhenUnlocked(dir, name);
       throw error;
     }
   });

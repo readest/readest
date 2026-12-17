@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import * as webdav from '@/services/sync/providers/webdav/client';
 import { buildGoogleDriveProvider } from '@/services/sync/providers/gdrive/buildGoogleDriveProvider';
 import { buildOneDriveProvider } from '@/services/sync/providers/onedrive/buildOneDriveProvider';
+import { buildDropboxProvider } from '@/services/sync/providers/dropbox/buildDropboxProvider';
 import { createS3Provider } from '@/services/sync/providers/s3/S3Provider';
 
 /**
@@ -24,6 +25,10 @@ vi.mock('@/services/sync/providers/onedrive/onedriveTokenStore', () => ({
 }));
 vi.mock('@/services/sync/providers/onedrive/onedriveAuth', () => ({
   createOneDriveAuth: () => ({ getAccessToken: async () => 'token' }),
+}));
+vi.mock('@/services/sync/providers/dropbox/dropboxAuth', () => ({
+  createDropboxTokenPersistence: async () => ({}),
+  createDropboxAuth: () => ({ getAccessToken: async () => 'token' }),
 }));
 
 interface Reply {
@@ -140,6 +145,25 @@ test('OneDrive releases a PUT reply and a 404', async () => {
   const onedrive = await buildOneDriveProvider();
   await onedrive!.writeText('/Readest/a.json', '{}');
   await expect(onedrive!.readText('/Readest/b.json')).resolves.toBeNull();
+  expect(open.size).toBe(0);
+});
+
+test('Dropbox releases an upload reply, a retried 429 and a 409', async () => {
+  let busy = true;
+  route = (_method, url) => {
+    if (url.endsWith('/files/download')) {
+      return { status: 409, body: '{"error_summary":"path/not_found/.."}' };
+    }
+    if (busy) {
+      busy = false;
+      return { status: 429, body: '{"error_summary":"too_many_requests/"}' };
+    }
+    return { status: 200, body: '{"name":"a.json","rev":"r1"}' };
+  };
+  const dropbox = await buildDropboxProvider();
+  await dropbox!.writeText('/Readest/a.json', '{}');
+  await expect(dropbox!.readText('/Readest/b.json')).resolves.toBeNull();
+  expect(busy).toBe(false);
   expect(open.size).toBe(0);
 });
 

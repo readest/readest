@@ -3189,5 +3189,11 @@
   "Sign-in did not complete in time": "உள்நுழைவு நேரத்திற்குள் முடிவடையவில்லை",
   "Updating X-Ray…": "X-Ray புதுப்பிக்கப்படுகிறது…",
   "Hide Text Ahead of Highlight": "சிறப்பித்தலுக்கு அடுத்துள்ள உரையை மறை",
-  "Gradually reveal text as Read Aloud reaches it": "உரக்க வாசித்தல் அடையும்போது உரையைப் படிப்படியாகக் காட்டு"
+  "Gradually reveal text as Read Aloud reaches it": "உரக்க வாசித்தல் அடையும்போது உரையைப் படிப்படியாகக் காட்டு",
+  "Use Dropbox": "Dropbox ஐப் பயன்படுத்தவும்",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest உங்கள் Dropbox இல் தானே உருவாக்கும் கோப்புகளை மட்டுமே அணுகும்.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "உங்கள் நூலகம், வாசிப்பு முன்னேற்றம் மற்றும் சிறப்பம்சங்களை உங்கள் Dropbox உடன் ஒத்திசைக்கவும்.",
+  "Sync with Dropbox": "Dropbox உடன் ஒத்திசைக்கவும்",
+  "Failed to disconnect": "துண்டிக்க முடியவில்லை"
 }

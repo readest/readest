@@ -3189,5 +3189,11 @@
   "Sign-in did not complete in time": "Η σύνδεση δεν ολοκληρώθηκε εγκαίρως",
   "Updating X-Ray…": "Ενημέρωση X-Ray σε εξέλιξη…",
   "Hide Text Ahead of Highlight": "Απόκρυψη κειμένου μετά την επισήμανση",
-  "Gradually reveal text as Read Aloud reaches it": "Εμφανίζει σταδιακά το κείμενο καθώς φτάνει σε αυτό η εκφώνηση"
+  "Gradually reveal text as Read Aloud reaches it": "Εμφανίζει σταδιακά το κείμενο καθώς φτάνει σε αυτό η εκφώνηση",
+  "Use Dropbox": "Χρήση Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Το Readest έχει πρόσβαση μόνο στα αρχεία που δημιουργεί στο Dropbox σας.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Συγχρονίστε τη βιβλιοθήκη, την πρόοδο ανάγνωσης και τις επισημάνσεις σας με το Dropbox σας.",
+  "Sync with Dropbox": "Συγχρονισμός με Dropbox",
+  "Failed to disconnect": "Αποτυχία αποσύνδεσης"
 }

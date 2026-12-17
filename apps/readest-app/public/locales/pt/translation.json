@@ -3268,5 +3268,11 @@
   "Sign-in did not complete in time": "O início de sessão não foi concluído a tempo",
   "Updating X-Ray…": "A atualizar o X-Ray…",
   "Hide Text Ahead of Highlight": "Ocultar o texto depois do destaque",
-  "Gradually reveal text as Read Aloud reaches it": "Revela o texto gradualmente à medida que a leitura em voz alta o alcança"
+  "Gradually reveal text as Read Aloud reaches it": "Revela o texto gradualmente à medida que a leitura em voz alta o alcança",
+  "Use Dropbox": "Usar o Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "O Readest só acede aos ficheiros que cria no seu Dropbox.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Sincronize a sua biblioteca, o progresso de leitura e os destaques com o seu Dropbox.",
+  "Sync with Dropbox": "Sincronizar com Dropbox",
+  "Failed to disconnect": "Falha ao desconectar"
 }

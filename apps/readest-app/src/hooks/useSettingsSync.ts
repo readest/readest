@@ -8,6 +8,7 @@ import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useCustomTTSStore } from '@/store/customTTSStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { resetFileSyncProviderCache } from '@/services/sync/file/providerRegistry';
 import type { SystemSettings } from '@/types/settings';
 import { mergeSyncedGlobalSettings, subscribeSettingsSync } from '@/utils/settingsSync';
 
@@ -36,6 +37,10 @@ export const useSettingsSync = () => {
           const fromDisk = await appService.loadSettings();
           const { settings, setSettings } = useSettingsStore.getState();
           const merged = mergeSyncedGlobalSettings(settings, fromDisk, payload);
+          // Connect and Disconnect clear the cached providers only in their own
+          // window. A provider built here before still holds the old account's
+          // tokens, so build them again from the keychain.
+          if (payload.cloudSyncProviders) resetFileSyncProviderCache();
           setSettings(merged);
           // These stores save their own copy of a list back whole: reload the
           // ones whose list changed (#8548). The merge keeps unchanged lists.

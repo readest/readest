@@ -2,6 +2,7 @@
 // #6210: a comic's double-page spread is usually stored as one wide image.
 // Paired with the next page it shows at half size and shifts every later page
 // to the wrong side, so a wide page is laid out as a spread of its own.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -46,15 +47,12 @@ const noise = (length: number) => {
   return Array.from({ length }, () => (x = (x * 1103515245 + 12345) >>> 0) >>> 24);
 };
 
-// A JPEG whose size marker sits behind `appLength` bytes of metadata.
-const jpeg = (width: number, height: number, appLength: number) =>
+// A JPEG whose size marker sits behind metadata segments of these lengths.
+const jpeg = (width: number, height: number, ...appLengths: number[]) =>
   new Uint8Array([
     0xff,
     0xd8,
-    0xff,
-    0xe1,
-    ...u16be(appLength),
-    ...noise(appLength - 2),
+    ...appLengths.flatMap((length) => [0xff, 0xe1, ...u16be(length), ...noise(length - 2)]),
     0xff,
     0xc0,
     ...u16be(17),
@@ -105,6 +103,25 @@ describe('CBZ double-page spreads (#6210)', () => {
     });
   });
 
+  it('finds the size behind more than 64 KB of JPEG metadata', async () => {
+    // #8810: scans with long EXIF, XMP and ICC segments before the frame.
+    const file = await makeCbz([
+      ['01.jpg', jpeg(2200, 1673, 60000, 60000), 0],
+      ['02.jpg', jpeg(2200, 1673, 60000, 60000)],
+    ]);
+    const { book } = await new DocumentLoader(file, { widePages: {} }).open();
+    expect(pageSpreads(book)).toEqual({ '01.jpg': 'center', '02.jpg': 'center' });
+  });
+
+  it('reads the sizes of all seven scans from small prefixes', async () => {
+    const data = readFileSync(new URL('../fixtures/data/sample-metadata.cbz', import.meta.url));
+    const sizes = vi.mocked(getImageSize).mockClear().mock;
+    await new DocumentLoader(new File([data], 'sample.cbz'), { widePages: {} }).open();
+    expect(sizes.results.filter(({ value }) => value)).toHaveLength(7);
+    // One PNG needs a full 16 KB deflate block. The other six scans need only their headers.
+    expect(sizes.calls.reduce((sum, [bytes]) => sum + bytes.length, 0)).toBeLessThan(32 * 1024);
+  });
+
   it('stops inflating a page at the header limit', async () => {
     // 8 MB of zeros deflates to a few kilobytes: a small read that expands
     // a thousandfold must not be kept whole.
@@ -117,7 +134,7 @@ describe('CBZ double-page spreads (#6210)', () => {
     const { book } = await new DocumentLoader(file, { widePages: {} }).open();
     expect(pageSpreads(book)).toEqual({ '01.jpg': undefined, '02.png': 'center' });
     const longest = Math.max(...vi.mocked(getImageSize).mock.calls.map(([data]) => data.length));
-    expect(longest).toBeLessThanOrEqual(64 * 1024);
+    expect(longest).toBeLessThanOrEqual(256 * 1024);
   });
 
   it('takes the wide pages an earlier open found instead of measuring again', async () => {

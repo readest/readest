@@ -405,6 +405,28 @@ export interface OneDriveSettings {
 }
 
 /**
+ * Dropbox file-sync settings: an OAuth backend like {@link OneDriveSettings},
+ * storing data in the app's App Folder. The token lives in the OS keychain
+ * (native) or sessionStorage (web), never here.
+ * `deviceId`/`lastSyncedAt`/`providerSelectedAt` are device-local.
+ */
+export interface DropboxSettings {
+  enabled: boolean;
+  /** Connected account's email, shown in the settings UI. */
+  accountLabel?: string;
+  syncProgress?: boolean;
+  syncNotes?: boolean;
+  syncBooks?: boolean;
+  syncFonts?: boolean;
+  fullSync?: boolean;
+  strategy?: KOSyncStrategy;
+  deviceId?: string;
+  lastSyncedAt?: number;
+  /** See {@link WebDAVSettings.providerSelectedAt}. */
+  providerSelectedAt?: number;
+}
+
+/**
  * iCloud Drive file-sync settings. Available only in the iOS/macOS Tauri
  * apps: the backend is the app's ubiquity container, synced by the OS. No
  * credentials and no OAuth — the device's iCloud session is the account.
@@ -720,6 +742,7 @@ export interface SystemSettings {
   s3: S3Settings;
   onedrive: OneDriveSettings;
   icloud: ICloudSettings;
+  dropbox: DropboxSettings;
 
   aiSettings: AISettings;
   /**

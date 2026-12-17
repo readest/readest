@@ -3268,5 +3268,11 @@
   "Sign-in did not complete in time": "Conectarea nu s-a încheiat la timp",
   "Updating X-Ray…": "Se actualizează X-Ray…",
   "Hide Text Ahead of Highlight": "Ascunde textul de după evidențiere",
-  "Gradually reveal text as Read Aloud reaches it": "Dezvăluie treptat textul pe măsură ce citirea cu voce tare ajunge la el"
+  "Gradually reveal text as Read Aloud reaches it": "Dezvăluie treptat textul pe măsură ce citirea cu voce tare ajunge la el",
+  "Use Dropbox": "Folosește Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest accesează doar fișierele pe care le creează în Dropbox-ul tău.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Sincronizează-ți biblioteca, progresul citirii și evidențierile cu Dropbox-ul tău.",
+  "Sync with Dropbox": "Sincronizare cu Dropbox",
+  "Failed to disconnect": "Nu s-a putut deconecta"
 }

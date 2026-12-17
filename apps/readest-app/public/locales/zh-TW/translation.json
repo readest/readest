@@ -3110,5 +3110,11 @@
   "Sign-in did not complete in time": "登入未在時限內完成",
   "Updating X-Ray…": "正在更新 X-Ray…",
   "Hide Text Ahead of Highlight": "隱藏高亮之後的文字",
-  "Gradually reveal text as Read Aloud reaches it": "朗讀到哪裡，文字就逐步顯示到哪裡"
+  "Gradually reveal text as Read Aloud reaches it": "朗讀到哪裡，文字就逐步顯示到哪裡",
+  "Use Dropbox": "使用 Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest 只會存取它在您的 Dropbox 中建立的檔案。",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "將您的書庫、閱讀進度和高亮與您的 Dropbox 同步。",
+  "Sync with Dropbox": "與 Dropbox 同步",
+  "Failed to disconnect": "斷開連線失敗"
 }

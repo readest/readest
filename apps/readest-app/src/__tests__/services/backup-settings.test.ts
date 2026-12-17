@@ -186,7 +186,7 @@ describe('sanitizeSettingsForBackup - blacklist', () => {
     expect(rec(out['kosync'])['deviceId']).toBeUndefined();
     expect(rec(out['googleDrive'])['deviceId']).toBeUndefined();
     // Non-identity Drive settings still travel with the backup.
-    expect(rec(out['googleDrive'])['enabled']).toBe(true);
+    expect(rec(out['googleDrive'])['strategy']).toBe('silent');
     // WebDAV device identity and cursor stay on the device; restoring
     // them onto a second device would duplicate WebDAV sync identity.
     expect(rec(out['webdav'])['deviceId']).toBeUndefined();
@@ -260,6 +260,28 @@ describe('sanitizeSettingsForBackup - blacklist', () => {
     expect(BACKUP_SETTINGS_BLACKLIST).toContain('icloud.deviceId');
     expect(BACKUP_SETTINGS_BLACKLIST).toContain('icloud.lastSyncedAt');
     expect(BACKUP_SETTINGS_BLACKLIST).toContain('icloud.providerSelectedAt');
+  });
+
+  it('leaves out whether Google Drive, OneDrive and Dropbox are signed in, credentials or not', () => {
+    // Their sign-in stays in this device's keychain (or the web tab), never in a backup.
+    const signedIn = { enabled: true, accountLabel: 'reader@example.com', syncBooks: false };
+    const settings = makeSettings({
+      googleDrive: signedIn,
+      onedrive: signedIn,
+      dropbox: signedIn,
+    } as unknown as Partial<SystemSettings>);
+    for (const includeCredentials of [false, true]) {
+      const out = sanitizeSettingsForBackup(settings, { includeCredentials });
+      for (const key of ['googleDrive', 'onedrive', 'dropbox'] as const) {
+        expect(out[key]).toEqual({ syncBooks: false });
+      }
+    }
+  });
+
+  it('blacklists dropbox device-local fields', () => {
+    expect(BACKUP_SETTINGS_BLACKLIST).toContain('dropbox.deviceId');
+    expect(BACKUP_SETTINGS_BLACKLIST).toContain('dropbox.lastSyncedAt');
+    expect(BACKUP_SETTINGS_BLACKLIST).toContain('dropbox.providerSelectedAt');
   });
 });
 
@@ -617,6 +639,29 @@ describe('mergeRestoredSettings', () => {
     // And the backup's token never goes to this device's Readwise server.
     expect(merged.readwise.accessToken).toBe('other-token');
     expect(merged.readwise.baseUrl).toBeUndefined();
+  });
+
+  it('never signs this device in or out of Google Drive, OneDrive or Dropbox, even from an older backup', () => {
+    // Backups made before these were left out still carry them.
+    const other = { enabled: true, accountLabel: 'other@example.com', syncBooks: false };
+    const backup = structuredClone(
+      makeSettings({
+        googleDrive: other,
+        onedrive: other,
+        dropbox: other,
+      } as unknown as Partial<SystemSettings>),
+    );
+    const mine = { enabled: true, accountLabel: 'me@example.com', syncBooks: true };
+    const device = makeSettings({
+      googleDrive: { enabled: false },
+      onedrive: mine,
+    } as unknown as Partial<SystemSettings>);
+
+    const merged = mergeRestoredSettings(device, backup);
+
+    expect(merged.googleDrive).toEqual({ enabled: false, syncBooks: false });
+    expect(merged.onedrive).toEqual({ ...mine, syncBooks: false });
+    expect(merged.dropbox).toEqual({ syncBooks: false });
   });
 
   it('keeps every connection of this device when restoring a backup made before addresses were stripped', () => {

@@ -3268,5 +3268,11 @@
   "Sign-in did not complete in time": "La connexion ne s'est pas terminée à temps",
   "Updating X-Ray…": "Mise à jour de X-Ray…",
   "Hide Text Ahead of Highlight": "Masquer le texte après la surbrillance",
-  "Gradually reveal text as Read Aloud reaches it": "Révèle le texte au fur et à mesure de la lecture à voix haute"
+  "Gradually reveal text as Read Aloud reaches it": "Révèle le texte au fur et à mesure de la lecture à voix haute",
+  "Use Dropbox": "Utiliser Dropbox",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest accède uniquement aux fichiers qu'il crée dans votre Dropbox.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Synchronisez votre bibliothèque, votre progression de lecture et vos surlignages avec votre Dropbox.",
+  "Sync with Dropbox": "Synchroniser avec Dropbox",
+  "Failed to disconnect": "Échec de la déconnexion"
 }

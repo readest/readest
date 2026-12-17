@@ -3189,5 +3189,11 @@
   "Sign-in did not complete in time": "Het aanmelden is niet op tijd voltooid",
   "Updating X-Ray…": "X-Ray wordt bijgewerkt…",
   "Hide Text Ahead of Highlight": "Tekst na de markering verbergen",
-  "Gradually reveal text as Read Aloud reaches it": "Toont de tekst geleidelijk naarmate het voorlezen eraan toe komt"
+  "Gradually reveal text as Read Aloud reaches it": "Toont de tekst geleidelijk naarmate het voorlezen eraan toe komt",
+  "Use Dropbox": "Dropbox gebruiken",
+  "Readest only accesses the files it creates in your Dropbox.": "Readest heeft alleen toegang tot de bestanden die het zelf in je Dropbox aanmaakt.",
+  "Dropbox": "Dropbox",
+  "Sync your library, reading progress, and highlights with your Dropbox.": "Synchroniseer je bibliotheek, leesvoortgang en markeringen met je Dropbox.",
+  "Sync with Dropbox": "Synchroniseren met Dropbox",
+  "Failed to disconnect": "Verbinding verbreken mislukt"
 }
