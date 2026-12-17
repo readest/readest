@@ -3196,5 +3196,7 @@
   "Sync your library, reading progress, and highlights with your Dropbox.": "Kutubxonangiz, oʻqish jarayoni va belgilashlaringizni Dropbox bilan sinxronlang.",
   "Sync with Dropbox": "Dropbox bilan sinxronlash",
   "Failed to disconnect": "Uzib boʻlmadi",
+  "Only on this device": "Faqat shu qurilmada",
+  "Only in the cloud": "Faqat bulutda",
   "Hardcover has no reading progress for this book.": "Hardcover’da bu kitob uchun o‘qish jarayoni yo‘q."
 }

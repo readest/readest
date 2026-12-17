@@ -3117,5 +3117,7 @@
   "Sync your library, reading progress, and highlights with your Dropbox.": "Đồng bộ thư viện, tiến trình đọc và điểm nổi bật của bạn với Dropbox của bạn.",
   "Sync with Dropbox": "Đồng bộ với Dropbox",
   "Failed to disconnect": "Không thể ngắt kết nối",
+  "Only on this device": "Chỉ có trên thiết bị này",
+  "Only in the cloud": "Chỉ có trên đám mây",
   "Hardcover has no reading progress for this book.": "Hardcover không có tiến độ đọc cho cuốn sách này."
 }

@@ -3196,5 +3196,7 @@
   "Sync your library, reading progress, and highlights with your Dropbox.": "আপনার লাইব্রেরি, পড়ার অগ্রগতি এবং হাইলাইটগুলি আপনার Dropbox-এর সাথে সিঙ্ক করুন।",
   "Sync with Dropbox": "Dropbox-এর সাথে সিঙ্ক করুন",
   "Failed to disconnect": "সংযোগ বিচ্ছিন্ন করা যায়নি",
+  "Only on this device": "শুধু এই ডিভাইসে",
+  "Only in the cloud": "শুধু ক্লাউডে",
   "Hardcover has no reading progress for this book.": "Hardcover-এ এই বইয়ের কোনো পড়ার অগ্রগতি নেই।"
 }

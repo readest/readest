@@ -3119,5 +3119,7 @@
   "Sync your library, reading progress, and highlights with your Dropbox.": "ライブラリ、読書進捗、ハイライトをDropboxと同期します。",
   "Sync with Dropbox": "Dropboxと同期",
   "Failed to disconnect": "切断できませんでした",
+  "Only on this device": "このデバイスのみ",
+  "Only in the cloud": "クラウドのみ",
   "Hardcover has no reading progress for this book.": "Hardcoverにこの本の読書進捗がありません。"
 }

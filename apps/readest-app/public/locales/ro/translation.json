@@ -3275,5 +3275,7 @@
   "Sync your library, reading progress, and highlights with your Dropbox.": "Sincronizează-ți biblioteca, progresul citirii și evidențierile cu Dropbox-ul tău.",
   "Sync with Dropbox": "Sincronizare cu Dropbox",
   "Failed to disconnect": "Nu s-a putut deconecta",
+  "Only on this device": "Doar pe acest dispozitiv",
+  "Only in the cloud": "Doar în cloud",
   "Hardcover has no reading progress for this book.": "Hardcover nu are progres de citire pentru această carte."
 }

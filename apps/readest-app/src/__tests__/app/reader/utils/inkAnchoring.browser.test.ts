@@ -155,3 +155,95 @@ describe('ink after a paragraph that ends in a space (#8027)', () => {
     expect(placed!.every(finite), 'placed points are finite').toBe(true);
   });
 });
+
+describe('a stroke stays where it was drawn until the text moves', () => {
+  const LINES = {
+    body: '<p style="margin:0">A White Rabbit with pink eyes<br>ran close by her and away</p>',
+    style: 'line-height:24px',
+  };
+
+  // An H: the first upright is drawn over a word, the crossbar clear of the
+  // text. Strokes drawn together share an anchor, here a whole word.
+  it('keeps a crossbar next to the upright it is drawn with', async () => {
+    const { text, anchoring } = await setup(LINES);
+    const word = text.ownerDocument.createRange();
+    word.setStart(text, 2);
+    word.setEnd(text, 7);
+    const box = word.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const upright = toPage([0, 10, 20, 30, 40].map((d) => [x, box.top + d]));
+    const pinned = anchoring.pin(upright)!;
+    expect(pinned.shape, 'the upright is fitted to the word').toBe('box');
+    const bar = toPage([0, 5, 10, 15].map((d) => [560 + d, 300]));
+
+    const joined = anchoring.pin(bar, pinned.anchor)!;
+
+    expect(joined.anchor, 'the bar joins the upright').toBe(pinned.anchor);
+    expect(asDrawn(anchoring.place(joined)!, bar), 'the bar is where it was drawn').toBe(true);
+  });
+
+  // Halfway between the lines a hand's wobble is nearer now to one, now to the other.
+  it('does not stretch a wobbly line between two lines of text along them', async () => {
+    const { doc, anchoring } = await setup(LINES);
+    const range = doc.createRange();
+    range.selectNodeContents(doc.querySelector('p')!);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+    const top = rects[0]!;
+    const bottom = rects[rects.length - 1]!;
+    const middle = (top.top + top.height / 2 + bottom.top + bottom.height / 2) / 2;
+    const drawn = toPage(
+      [0, 10, 20, 30, 40, 50, 60].map((d, i) => [80 + d, middle + (i % 2 ? 4 : -4)]),
+    );
+
+    const placed = anchoring.place(anchoring.pin(drawn)!)!;
+
+    expect(placed, 'in one piece').toHaveLength(1);
+    const xs = placed[0]!.map(([x]) => x * PAGE.width);
+    expect(Math.min(...xs)).toBeCloseTo(80, 0);
+    expect(Math.max(...xs)).toBeCloseTo(140, 0);
+  });
+
+  // The mark's word goes on on the next line, and the pen runs past the first one's end.
+  it('keeps an underline past the end of a line whose word breaks', async () => {
+    const { text, anchoring } = await setup({
+      body: '<p style="margin:0;width:100px;word-break:break-all">Extraordinarily</p>',
+      style: 'line-height:24px',
+    });
+    const range = text.ownerDocument.createRange();
+    range.selectNodeContents(text);
+    const [first, second] = [...range.getClientRects()];
+    expect(second, 'the word breaks across two lines').toBeDefined();
+    const y = first!.bottom - 2;
+    const drawn = toPage([20, 40, 60, 80, first!.right + 6].map((x) => [x, y]));
+
+    const placed = anchoring.place(anchoring.pin(drawn)!)!;
+
+    expect(placed, 'in one piece').toHaveLength(1);
+    const last = placed[0]!.at(-1)!;
+    expect(last[0] * PAGE.width).toBeCloseTo(first!.right + 6, 0);
+    expect(last[1] * PAGE.height).toBeCloseTo(y, 0);
+  });
+
+  // An inline image twice the text's height sits on the same line; its middle
+  // is further from the text's than the text is tall.
+  it('keeps a strike-through across a tall inline image on the words beside it', async () => {
+    const { text, view, anchoring } = await setup({
+      body: '<p style="margin:0">see ab <svg width="200" height="40"></svg> cd here</p>',
+      style: '',
+    });
+    const ab = text.ownerDocument.createRange();
+    ab.setStart(text, 4);
+    ab.setEnd(text, 6);
+    const box = ab.getBoundingClientRect();
+    const svg = text.ownerDocument.querySelector('svg')!.getBoundingClientRect();
+    const y = box.top + box.height / 2;
+    const drawn = toPage(
+      Array.from({ length: 30 }, (_, i) => [box.left + ((svg.right + 20 - box.left) * i) / 29, y]),
+    );
+
+    const pinned = anchoring.pin(drawn)!;
+
+    const marked = (view.resolveCFI(pinned.anchor!).anchor as () => Range)();
+    expect(marked.toString().replace(/\s+/g, ' ').trim(), 'the words on both sides').toBe('ab cd');
+  });
+});

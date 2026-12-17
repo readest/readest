@@ -3354,5 +3354,7 @@
   "Sync your library, reading progress, and highlights with your Dropbox.": "Synchronizuj bibliotekę, postęp czytania i zaznaczenia ze swoim Dropboxem.",
   "Sync with Dropbox": "Synchronizuj z Dropboxem",
   "Failed to disconnect": "Nie udało się rozłączyć",
+  "Only on this device": "Tylko na tym urządzeniu",
+  "Only in the cloud": "Tylko w chmurze",
   "Hardcover has no reading progress for this book.": "Hardcover nie ma postępu czytania dla tej książki."
 }

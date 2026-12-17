@@ -670,6 +670,19 @@ pub struct StartRawDrawingRequest {
     pub height: f64,
     pub stroke_width: f64,
     pub stroke_color: String,
+    pub marker: bool,
+    /// The pen erases: it reports its path but paints nothing.
+    pub erasing: bool,
+    /// Areas over the region, in CSS px, that the pen taps instead.
+    pub excludes: Vec<PenRect>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct PenRect {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

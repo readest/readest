@@ -3117,5 +3117,7 @@
   "Sync your library, reading progress, and highlights with your Dropbox.": "將您的書庫、閱讀進度和高亮與您的 Dropbox 同步。",
   "Sync with Dropbox": "與 Dropbox 同步",
   "Failed to disconnect": "斷開連線失敗",
+  "Only on this device": "僅在此裝置上",
+  "Only in the cloud": "僅在雲端",
   "Hardcover has no reading progress for this book.": "Hardcover 上沒有這本書的閱讀進度。"
 }

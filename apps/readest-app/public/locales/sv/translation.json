@@ -3196,5 +3196,7 @@
   "Sync your library, reading progress, and highlights with your Dropbox.": "Synka ditt bibliotek, dina läsframsteg och markeringar med din Dropbox.",
   "Sync with Dropbox": "Synka med Dropbox",
   "Failed to disconnect": "Kunde inte koppla från",
+  "Only on this device": "Endast på den här enheten",
+  "Only in the cloud": "Endast i molnet",
   "Hardcover has no reading progress for this book.": "Hardcover har inga läsframsteg för den här boken."
 }

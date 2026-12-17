@@ -3117,5 +3117,7 @@
   "Sync your library, reading progress, and highlights with your Dropbox.": "ཁྱེད་ཀྱི་དཔེ་མཛོད་དང་། ཀློག་པའི་ཡར་འཕེལ། གཙོ་གནད་བཅས་ཁྱེད་ཀྱི་ Dropbox དང་མཉམ་སྒྲིག་བྱེད།",
   "Sync with Dropbox": "Dropbox དང་མཉམ་བསྒྲིགས་བྱེད།",
   "Failed to disconnect": "མཐུད་ལམ་གཅོད་མ་ཐུབ།",
+  "Only on this device": "སྒྲིག་ཆས་འདི་ཁོ་ནར།",
+  "Only in the cloud": "སྤྲིན་ཁོ་ནར།",
   "Hardcover has no reading progress for this book.": "Hardcover ནང་དེབ་འདིའི་ཀློག་འདོན་གྱི་ཡར་འཕེལ་མེད།"
 }
