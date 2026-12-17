@@ -87,6 +87,11 @@ struct PlayoutControlArgs: Decodable {
   let start: UInt64?
   let end: UInt64?
   let contentType: String?
+  // 'set-stream-auth': the headers to send with every request for a streamed
+  // track whose URL starts with `path`, and whether that server may present a
+  // self-signed certificate.
+  let headers: [String: String]?
+  let allowSelfSignedCert: Bool?
 }
 
 // Serves bytes [start, end) of a local file to AVPlayer as if they were the
@@ -160,6 +165,161 @@ final class FileWindowLoader: NSObject, AVAssetResourceLoaderDelegate {
       return
     }
     queue.async { [weak self] in self?.serve(request) }
+  }
+}
+
+// Streams an http(s) track from a server that authenticates by request header
+// (BookOrbit's bearer, a reverse proxy's own auth), which AVPlayer cannot send.
+// The asset gets a private URL scheme and this delegate answers its reads with
+// ranged URLSession requests carrying the headers registered for the URL. They
+// are looked up on every request, so a token refreshed mid-track reaches the
+// reads that follow without rebuilding the item. Desktop and Android do this
+// in the loopback media proxy (src-tauri/src/media_proxy.rs), and like it this
+// never follows a redirect, which would take the credentials along (#8870).
+final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDelegate {
+  static let scheme = "readest-remote-stream"
+
+  struct Auth {
+    let headers: [String: String]
+    let allowSelfSignedCert: Bool
+  }
+
+  // Keyed by URL prefix: the server URL, its subpath included.
+  private static var grants: [String: Auth] = [:]
+  private static let lock = NSLock()
+
+  static func grant(prefix: String, auth: Auth) {
+    lock.lock()
+    defer { lock.unlock() }
+    grants[prefix] = auth
+  }
+
+  static func auth(for url: String) -> Auth? {
+    lock.lock()
+    defer { lock.unlock() }
+    return grants.first { url.hasPrefix($0.key) }?.value
+  }
+
+  let queue = DispatchQueue(label: "com.bilingify.readest.tts.remote-stream")
+  private let upstream: URL
+  private var session: URLSession!
+  // Touched only on `queue`: the resource loader and the session both call
+  // back there.
+  private var loads: [Int: (task: URLSessionDataTask, request: AVAssetResourceLoadingRequest)] =
+    [:]
+  private var closed = false
+
+  init(upstream: URL) {
+    self.upstream = upstream
+    super.init()
+    let callbacks = OperationQueue()
+    callbacks.underlyingQueue = queue
+    callbacks.maxConcurrentOperationCount = 1
+    session = URLSession(configuration: .default, delegate: self, delegateQueue: callbacks)
+  }
+
+  // The session keeps its delegate alive until it is invalidated. The item
+  // being replaced can still ask for bytes, and an invalidated session throws
+  // on a new task, so reads after this are refused instead.
+  func close() {
+    queue.async {
+      self.closed = true
+      self.session.invalidateAndCancel()
+    }
+  }
+
+  func resourceLoader(
+    _ resourceLoader: AVAssetResourceLoader,
+    shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest
+  ) -> Bool {
+    guard !closed, let auth = Self.auth(for: upstream.absoluteString) else { return false }
+    var request = URLRequest(url: upstream)
+    for (name, value) in auth.headers {
+      request.setValue(value, forHTTPHeaderField: name)
+    }
+    // A request for the content information alone reads it off two bytes.
+    var range = "bytes=0-1"
+    if let data = loadingRequest.dataRequest {
+      let from = data.requestedOffset
+      let to = from + Int64(data.requestedLength) - 1
+      range = data.requestsAllDataToEndOfResource ? "bytes=\(from)-" : "bytes=\(from)-\(to)"
+    }
+    request.setValue(range, forHTTPHeaderField: "Range")
+    let task = session.dataTask(with: request)
+    loads[task.taskIdentifier] = (task, loadingRequest)
+    task.resume()
+    return true
+  }
+
+  func resourceLoader(
+    _ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest
+  ) {
+    guard let id = loads.first(where: { $0.value.request === loadingRequest })?.key else { return }
+    loads.removeValue(forKey: id)?.task.cancel()
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+  ) {
+    guard let request = loads[dataTask.taskIdentifier]?.request else {
+      completionHandler(.cancel)
+      return
+    }
+    // Every read asks for a range, so anything but a 206 (a 401 from an
+    // expired token, a redirect, a whole-file 200) cannot be played from.
+    let http = response as? HTTPURLResponse
+    let range = http?.value(forHTTPHeaderField: "Content-Range")
+    guard http?.statusCode == 206,
+      let total = range?.split(separator: "/").last.flatMap({ Int64($0) })
+    else {
+      loads[dataTask.taskIdentifier] = nil
+      request.finishLoading(with: URLError(.badServerResponse))
+      completionHandler(.cancel)
+      return
+    }
+    if let info = request.contentInformationRequest {
+      info.contentType =
+        UTType(mimeType: response.mimeType ?? "")?.identifier ?? UTType.audio.identifier
+      info.contentLength = total
+      info.isByteRangeAccessSupported = true
+    }
+    completionHandler(.allow)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    loads[dataTask.taskIdentifier]?.request.dataRequest?.respond(with: data)
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    guard let request = loads.removeValue(forKey: task.taskIdentifier)?.request else { return }
+    if let error = error {
+      request.finishLoading(with: error)
+    } else {
+      request.finishLoading()
+    }
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+
+  func urlSession(
+    _ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+  ) {
+    if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+      let trust = challenge.protectionSpace.serverTrust,
+      Self.auth(for: upstream.absoluteString)?.allowSelfSignedCert == true
+    {
+      completionHandler(.useCredential, URLCredential(trust: trust))
+    } else {
+      completionHandler(.performDefaultHandling, nil)
+    }
   }
 }
 
@@ -1283,6 +1443,12 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // The resource loader holds its delegate weakly; this keeps the window's
   // delegate (and its open file) alive while the item plays.
   private var playoutFileWindow: FileWindowLoader?
+  // The same for a track streamed with headers; closed once replaced.
+  private var playoutRemoteStream: RemoteStreamLoader? {
+    didSet {
+      if oldValue !== playoutRemoteStream { oldValue?.close() }
+    }
+  }
   private var playoutItemFailedObserver: NSObjectProtocol?
   private var playoutItemStatusObserver: NSKeyValueObservation?
 
@@ -1355,6 +1521,16 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           let positionMs = args.positionMs ?? 0
           self.seekPlayout(toMs: positionMs)
           invoke.resolve(PlayoutControlResponse(session: nil))
+        case "set-stream-auth":
+          guard let prefix = args.path, !prefix.isEmpty else {
+            invoke.reject("set-stream-auth requires path")
+            return
+          }
+          RemoteStreamLoader.grant(
+            prefix: prefix,
+            auth: RemoteStreamLoader.Auth(
+              headers: args.headers ?? [:], allowSelfSignedCert: args.allowSelfSignedCert ?? false))
+          invoke.resolve(PlayoutControlResponse(session: nil))
         default:
           invoke.reject("Unknown playout action: \(args.action)")
         }
@@ -1425,9 +1601,11 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // owns it). `path` is either a local file path (Media Overlay chapter
   // blobs, paired local audiobooks) or a remote http(s) URL (Audiobookshelf
   // streaming) — AVPlayer streams HTTP URLs natively, and the `?token=`
-  // query needs no header injection. With `window`, AVPlayer reads that byte
-  // window of the local file instead. Returns false if `path` is a malformed
-  // remote URL; callers must invoke.reject in that case.
+  // query needs no header injection. A URL under a 'set-stream-auth' prefix
+  // (BookOrbit) does, and streams through RemoteStreamLoader. With `window`,
+  // AVPlayer reads that byte window of the local file instead. Returns false
+  // if `path` is a malformed remote URL; callers must invoke.reject in that
+  // case.
   private func loadContinuousFile(
     path: String, key: String, window: FileWindowLoader?, startMs: Double
   ) -> Bool {
@@ -1460,6 +1638,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     }
     bindNowPlayingSession(to: playoutPlayer!)
     let playerItem: AVPlayerItem
+    var stream: RemoteStreamLoader?
     if let window = window {
       // The URL only routes reads to the delegate; the window is in `window`.
       guard let url = URL(string: "\(FileWindowLoader.scheme)://window/\(UUID().uuidString)")
@@ -1469,11 +1648,23 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       playerItem = AVPlayerItem(asset: asset)
     } else if path.hasPrefix("http://") || path.hasPrefix("https://") {
       guard let remote = URL(string: path) else { return false }
-      playerItem = AVPlayerItem(url: remote)
+      if RemoteStreamLoader.auth(for: path) != nil,
+        let routed = URL(string: "\(RemoteStreamLoader.scheme)://stream/\(UUID().uuidString)")
+      {
+        // The URL only routes reads to the loader, which fetches `remote`.
+        let loader = RemoteStreamLoader(upstream: remote)
+        let asset = AVURLAsset(url: routed)
+        asset.resourceLoader.setDelegate(loader, queue: loader.queue)
+        playerItem = AVPlayerItem(asset: asset)
+        stream = loader
+      } else {
+        playerItem = AVPlayerItem(url: remote)
+      }
     } else {
       playerItem = AVPlayerItem(url: URL(fileURLWithPath: path))
     }
     playoutFileWindow = window
+    playoutRemoteStream = stream
     playerItem.audioTimePitchAlgorithm = .timeDomain
     if let observer = playoutItemEndObserver {
       NotificationCenter.default.removeObserver(observer)
@@ -1712,6 +1903,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     playoutStarted = false
     playoutLoadedPath = nil
     playoutFileWindow = nil
+    playoutRemoteStream = nil
   }
 
   private func emitPlayoutEvent(_ type: String, index: Int? = nil) {

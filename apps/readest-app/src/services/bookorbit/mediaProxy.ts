@@ -12,8 +12,14 @@
 //
 // The bearer lives proxy-side, keyed by origin: it never enters the URL a
 // media element is given, and refreshing it leaves that URL valid.
+//
+// iOS has no proxy: its AVPlayer streams the server's own URL, and the
+// native-tts plugin's RemoteStreamLoader sends the headers registered here
+// with each request it makes (#8870).
+import { invoke } from '@tauri-apps/api/core';
 import { getMediaProxyBase } from '@/services/audiobook/mediaProxy';
 import { proxiedMediaUrl } from '@/services/audiobook/mediaProxy';
+import { getInitializedAppService } from '@/services/environment';
 import { BookOrbitClient } from './client';
 import { createBookOrbitClient } from './createClient';
 
@@ -36,6 +42,35 @@ const originOf = (serverUrl: string): string | null => {
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
+/**
+ * Hand the server's current credentials to whatever fetches the audio, and
+ * return how a server URL becomes one a player can stream, or null where
+ * nothing can (the web build, a proxy that failed to start).
+ */
+const grantStream = async (
+  client: BookOrbitClient,
+  origin: string,
+): Promise<((upstreamUrl: string) => string) | null> => {
+  if (getInitializedAppService()?.isIOSApp) {
+    await invoke('plugin:native-tts|playout_control', {
+      payload: {
+        action: 'set-stream-auth',
+        path: `${client.serverUrl}/`,
+        headers: { ...client.customHeaders, Authorization: `Bearer ${client.accessToken}` },
+        allowSelfSignedCert: client.allowSelfSignedCert,
+      },
+    });
+    return (upstreamUrl) => upstreamUrl;
+  }
+  const base = await getMediaProxyBase({
+    origin,
+    authorization: `Bearer ${client.accessToken}`,
+    headers: client.customHeaders,
+    allowSelfSignedCert: client.allowSelfSignedCert,
+  });
+  return base ? (upstreamUrl) => proxiedMediaUrl(base, upstreamUrl) : null;
+};
+
 /** Re-register the origin with a freshly minted token. */
 const refresh = async (): Promise<void> => {
   const client = createBookOrbitClient();
@@ -43,12 +78,7 @@ const refresh = async (): Promise<void> => {
   if (!client || !origin) return;
   try {
     await client.refreshAccessToken();
-    await getMediaProxyBase({
-      origin,
-      authorization: `Bearer ${client.accessToken}`,
-      headers: client.customHeaders,
-      allowSelfSignedCert: client.allowSelfSignedCert,
-    });
+    await grantStream(client, origin);
   } catch {
     // A server that is briefly unreachable keeps the token it has; the next
     // tick tries again.
@@ -57,8 +87,9 @@ const refresh = async (): Promise<void> => {
 
 /**
  * A function turning an asset's server-relative path into a streamable URL, or
- * null where the proxy is unavailable (the web build, iOS, a proxy that failed
- * to start) and the caller must fall back to fetching whole tracks.
+ * null where nothing can stream it (see grantStream) and the caller must fall
+ * back to fetching whole tracks. On iOS the URL is the server's own, which only
+ * the native player can open.
  */
 export const openBookOrbitMediaProxy = async (
   client: BookOrbitClient,
@@ -74,18 +105,13 @@ export const openBookOrbitMediaProxy = async (
       return null;
     }
   }
-  const base = await getMediaProxyBase({
-    origin,
-    authorization: `Bearer ${client.accessToken}`,
-    headers: client.customHeaders,
-    allowSelfSignedCert: client.allowSelfSignedCert,
-  });
-  if (!base) return null;
+  const streamUrl = await grantStream(client, origin).catch(() => null);
+  if (!streamUrl) return null;
 
   // Kept for the life of the process rather than per session: a media element
   // can request bytes long after the track was loaded, and the timer is one
   // login every ten minutes against the user's own server.
   if (!refreshTimer) refreshTimer = setInterval(() => void refresh(), PROXY_REFRESH_MS);
   // The server URL, not its origin: a server under a subpath serves its assets there too.
-  return (contentPath: string) => proxiedMediaUrl(base, `${client.serverUrl}${contentPath}`);
+  return (contentPath: string) => streamUrl(`${client.serverUrl}${contentPath}`);
 };

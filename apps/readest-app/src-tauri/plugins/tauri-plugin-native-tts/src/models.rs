@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -169,6 +170,11 @@ pub struct PlayoutControlRequest {
     // Android "set-loop": the A-B span to repeat, in ms of `path`.
     pub loop_start_ms: Option<f64>,
     pub loop_end_ms: Option<f64>,
+    // iOS "set-stream-auth": headers to send with every request for a
+    // streamed track whose URL starts with `path`, and whether that server may
+    // present a self-signed certificate.
+    pub headers: Option<HashMap<String, String>>,
+    pub allow_self_signed_cert: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -214,5 +220,19 @@ mod tests {
         let response: PlayoutControlResponse =
             serde_json::from_value(serde_json::json!({ "session": 3, "armed": true })).unwrap();
         assert_eq!(serde_json::to_value(&response).unwrap()["armed"], true);
+    }
+
+    #[test]
+    fn playout_control_keeps_the_stream_auth_fields() {
+        let request: PlayoutControlRequest = serde_json::from_value(serde_json::json!({
+            "action": "set-stream-auth",
+            "path": "https://home.example/bookorbit/",
+            "headers": { "Authorization": "Bearer t1" },
+            "allowSelfSignedCert": true,
+        }))
+        .unwrap();
+        let forwarded = serde_json::to_value(&request).unwrap();
+        assert_eq!(forwarded["headers"]["Authorization"], "Bearer t1");
+        assert_eq!(forwarded["allowSelfSignedCert"], true);
     }
 }

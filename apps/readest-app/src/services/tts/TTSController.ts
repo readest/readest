@@ -826,10 +826,10 @@ export class TTSController extends EventTarget {
     };
   }
 
-  // Streamed like ABS, but the tracks cannot be handed to a media element as
-  // URLs at all: BookOrbit marks its audio
-  // `Cross-Origin-Resource-Policy: same-origin`, so `loadTrack` fetches each
-  // one natively and the composite plays it from a blob.
+  // Streamed like ABS through the media proxy, or on iOS by the native
+  // player. A media element cannot be handed BookOrbit's own URLs at all
+  // (`Cross-Origin-Resource-Policy: same-origin`), so on the web `loadTrack`
+  // fetches each track natively and the composite plays it from a blob.
   #bookOrbitStream(source: PairedAudiobookBookOrbitSource) {
     return {
       resolveTracks: async () =>
