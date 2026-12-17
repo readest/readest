@@ -310,6 +310,31 @@ describe('BookOrbit bookshelf sync', () => {
     });
   });
 
+  describe('with two listed books holding the same file', () => {
+    const cards = [
+      makeCard({ id: 42, files: [{ id: 101, format: 'epub', role: 'primary', fileHash: 'same' }] }),
+      makeCard({ id: 43, files: [{ id: 102, format: 'epub', role: 'primary', fileHash: 'same' }] }),
+    ];
+
+    it('keeps the entry with the book that holds it on later passes', () => {
+      const entry = reconcileBookOrbitBooks({ cards, library: [], now: 500 }).upserts[0]!;
+      const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+        cards,
+        library: [entry],
+        now: 600,
+      });
+      expect(upserts.map((b) => b.metadata?.bookOrbitSource)).toEqual([]);
+      expect(tombstoneHashes).toEqual([]);
+    });
+
+    it('lists the file once', () => {
+      const { upserts } = reconcileBookOrbitBooks({ cards, library: [], now: 500 });
+      expect(upserts.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
+        ['same', 'bookorbit:ebook:42:101'],
+      ]);
+    });
+  });
+
   it('detaches a Readest Cloud book the server no longer has instead of deleting it', () => {
     const cloudBook = makeBook({
       uploadedAt: 300,

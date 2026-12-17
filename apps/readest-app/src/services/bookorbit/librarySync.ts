@@ -148,6 +148,7 @@ export const reconcileBookOrbitBooks = (input: {
   const seenBookIds = new Set<number>();
   const matchedHashes = new Set<string>();
   const replacedBooks: Book[] = [];
+  const claimedHashes = new Set<string>();
 
   for (const card of cards) {
     const selected = selectPrimaryEbookFile(card.files);
@@ -192,6 +193,9 @@ export const reconcileBookOrbitBooks = (input: {
     const replaced =
       byId && byId.hash !== hash && (isBookOrbitOnly(byId) || byIdFileId !== file.id);
     if (replaced && !byId.deletedAt) replacedBooks.push(byId);
+    // Two listed books can hold the same file: the first one listed keeps its entry.
+    if (claimedHashes.has(hash)) continue;
+    claimedHashes.add(hash);
     // A row already holding this hash is that book: a local or cloud copy of
     // the file, or one detached when sync was last turned off.
     const existing = (replaced ? undefined : byId) ?? existingByHash.get(hash);
