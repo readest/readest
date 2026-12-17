@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -21,9 +21,13 @@ export default function NeoDBCallback() {
   const router = useRouter();
   const { envConfig } = useEnv();
   const settingsLoaded = useEnsureSettingsLoaded();
+  // The stash can be read only once: finish the sign-in once per page load,
+  // even when dev Strict Mode runs the effect again.
+  const started = useRef(false);
 
   useEffect(() => {
-    if (!settingsLoaded) return;
+    if (!settingsLoaded || started.current) return;
+    started.current = true;
     let returnPath = '/library';
     void (async () => {
       try {

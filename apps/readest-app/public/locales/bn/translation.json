@@ -3194,5 +3194,6 @@
   "Readest only accesses the files it creates in your Dropbox.": "Readest শুধুমাত্র আপনার Dropbox-এ নিজে তৈরি করা ফাইলগুলিতেই প্রবেশ করে।",
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "আপনার লাইব্রেরি, পড়ার অগ্রগতি এবং হাইলাইটগুলি আপনার Dropbox-এর সাথে সিঙ্ক করুন।",
-  "Sync with Dropbox": "Dropbox-এর সাথে সিঙ্ক করুন"
+  "Sync with Dropbox": "Dropbox-এর সাথে সিঙ্ক করুন",
+  "Failed to disconnect": "সংযোগ বিচ্ছিন্ন করা যায়নি"
 }

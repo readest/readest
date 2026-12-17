@@ -240,6 +240,51 @@ describe('BookmarkPullDown', () => {
     dispatchSpy.mockRestore();
   });
 
+  it.each([
+    'touchstart',
+    'touchmove',
+  ])('springs back without toggling when a second finger joins, seen by %s', (type) => {
+    const { container } = renderComponent();
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    dispatchTouch('touchstart', 300);
+    dispatchTouch('touchmove', 300 + BOOKMARK_PULL_TRIGGER_PX + 20);
+    flushRaf(0);
+    expect(slide.style.transform).not.toBe('');
+
+    const joined = touchEvent(type, 300 + BOOKMARK_PULL_TRIGGER_PX + 20) as TouchEvent;
+    Object.assign(joined, { touches: [joined.touches[0], joined.touches[0]] });
+    act(() => {
+      doc.dispatchEvent(joined);
+    });
+    act(() => flushRaf(0));
+    act(() => flushRaf(300));
+    expect(slide.style.transform).toBe('');
+    expect(container.querySelector('.bookmark-pull-band')).toBeNull();
+
+    dispatchTouch('touchend', 300 + BOOKMARK_PULL_TRIGGER_PX + 20);
+    expect(dispatchSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not toggle on a tap while the page springs back from a second finger', () => {
+    renderComponent();
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const y = 300 + BOOKMARK_PULL_TRIGGER_PX + 20;
+    dispatchTouch('touchstart', 300);
+    dispatchTouch('touchmove', y);
+    act(() => flushRaf(0));
+    const joined = touchEvent('touchstart', y) as TouchEvent;
+    Object.assign(joined, { touches: [joined.touches[0], joined.touches[0]] });
+    act(() => {
+      doc.dispatchEvent(joined);
+    });
+    dispatchTouch('touchend', y);
+    act(() => flushRaf(1000));
+    act(() => flushRaf(1125)); // halfway back
+    dispatchTouch('touchstart', 300);
+    dispatchTouch('touchend', 300);
+    expect(dispatchSpy).not.toHaveBeenCalled();
+  });
+
   it('dismisses the visible toolbars instead of engaging the pull', () => {
     currentHoveredBookKey = BOOK_KEY;
     const { container } = renderComponent();
