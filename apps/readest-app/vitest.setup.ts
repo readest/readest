@@ -1,3 +1,71 @@
+// Node 26 defines global `localStorage`/`sessionStorage` getters that return
+// undefined unless the process runs with --localstorage-file. They shadow the
+// DOM storage the test environment provides, so tests that call localStorage.*
+// crash. Publish jsdom's real Storage through an iframe (its Storage class too,
+// so tests that spy on Storage.prototype keep working), falling back to an
+// in-memory Storage where the DOM has none. Node-environment tests keep the
+// absence of storage they had before, so their save/restore paths still fail
+// the way the app expects.
+function memoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (key: string) => store.get(key) ?? null,
+    key: (index: number) => [...store.keys()][index] ?? null,
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value));
+    },
+  } as Storage;
+}
+
+function installDomStorage(): boolean {
+  if (typeof document === 'undefined') return false;
+  const iframe = document.createElement('iframe');
+  iframe.style.display = 'none';
+  document.documentElement.appendChild(iframe);
+  const win = iframe.contentWindow as (Window & typeof globalThis) | null;
+  if (!win?.localStorage || !win.Storage) return false;
+  Object.defineProperty(globalThis, 'Storage', {
+    value: win.Storage,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: win.localStorage,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    value: win.sessionStorage,
+    configurable: true,
+    writable: true,
+  });
+  return true;
+}
+
+if (
+  typeof globalThis.localStorage === 'undefined' &&
+  typeof document !== 'undefined' &&
+  !installDomStorage()
+) {
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: memoryStorage(),
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    value: memoryStorage(),
+    configurable: true,
+    writable: true,
+  });
+}
+
 // jsdom does not implement the CSS namespace; foliate-js TTS uses CSS.escape
 // (mark[name="…"] lookups). Provide the standard polyfill so those paths work.
 const globalWithCSS = globalThis as { CSS?: { escape?: (value: string) => string } };

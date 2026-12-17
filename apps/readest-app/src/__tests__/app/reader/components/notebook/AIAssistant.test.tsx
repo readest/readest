@@ -46,8 +46,8 @@ vi.mock('@/store/readerStore', () => ({
     select({ getView: () => null }),
 }));
 vi.mock('@/store/readerProgressStore', () => ({ useBookProgress: () => null }));
-vi.mock('@/store/aiChatStore', () => ({
-  useAIChatStore: () => ({
+vi.mock('@/store/aiChatStore', () => {
+  const state = () => ({
     activeConversationId: chat.activeConversationId,
     activeConversationBookHash: chat.activeConversationBookHash,
     currentBookHash: chat.currentBookHash,
@@ -56,8 +56,16 @@ vi.mock('@/store/aiChatStore', () => ({
     addMessage: chat.addMessage,
     setActiveConversation: async () => {},
     clearActiveConversation: chat.clearActiveConversation,
-  }),
-}));
+    // The fork's Thread hands a digest question to the composer through a
+    // selector; the mock must honour selectors and expose that field.
+    pendingComposerText: null,
+    setPendingComposerText: () => {},
+  });
+  return {
+    useAIChatStore: (select?: (s: ReturnType<typeof state>) => unknown) =>
+      select ? select(state()) : state(),
+  };
+});
 vi.mock('@/services/ai', () => ({
   aiLogger: { rag: { indexError: () => {} } },
   createTauriAdapter: () => ({
