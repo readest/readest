@@ -496,6 +496,9 @@ export class TTSController extends EventTarget {
   //     See #5561. Only for PAUSED_KEEP_ALIVE_MS, though: the tone keeps the
   //     audio output open, so a session left paused stopped the device from
   //     sleeping (#7546). Play from the app still resumes after that.
+  //
+  // The tone itself sounds only while the page is hidden and the media service
+  // can't resume the native player on its own (startAudioKeepAlive, #8708).
   #syncAudioKeepAlive() {
     clearTimeout(this.#pausedKeepAliveTimer);
     const directSpeak = this.ttsClient.getCapabilities().mediaClock === false;

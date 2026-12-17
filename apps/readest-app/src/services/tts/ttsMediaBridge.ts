@@ -16,10 +16,11 @@ import { MEDIA_HIGHLIGHT_KEY } from '@/utils/shortcutKeys';
 import { buildTTSMediaMetadata } from '@/utils/ttsMetadata';
 import { readWebCover } from '@/services/webBookCovers';
 import { fetchImageAsBase64 } from '@/utils/image';
-import { getMediaSession, TauriMediaSession } from '@/libs/mediaSession';
+import { getMediaSession, TauriMediaSession, type PlaybackState } from '@/libs/mediaSession';
 import { isTauriAppPlatform } from '@/services/environment';
 import { notifyCarPlayState } from './carPlaySession';
 import { SILENCE_DATA } from './TTSData';
+import { setKeepAliveNativePlayout } from './WebAudioPlayer';
 import { resumePlayback, type PlaybackSource } from '@/services/playback/playbackSource';
 import type { TTSMark, TTSMediaMetadataMode } from './types';
 
@@ -292,6 +293,8 @@ export class TTSMediaBridge {
       if (mediaSession instanceof TauriMediaSession) {
         mediaSession.setActionHandler('highlightpassage', null);
         void mediaSession.setActive({ active: false, sessionId: this.#meta?.bookKey });
+        // Deactivation clears the media service's nativePlayout.
+        setKeepAliveNativePlayout(false);
       }
     }
     this.#endSkip();
@@ -496,7 +499,7 @@ export class TTSMediaBridge {
     if (!info || !Number.isFinite(info.duration) || info.duration <= 0) return;
     const position = Math.min(Math.max(info.position, 0), info.duration);
     if (mediaSession instanceof TauriMediaSession) {
-      await mediaSession.updatePlaybackState({
+      await this.#sendPlaybackState(mediaSession, {
         playing: ctrl.state === 'playing',
         position: Math.round(position * 1000),
         duration: Math.round(info.duration * 1000),
@@ -527,7 +530,7 @@ export class TTSMediaBridge {
     if (mediaSession instanceof TauriMediaSession) {
       // The hold swallows the pushes that say where the skip landed, and the
       // native player still holds the sentence skipped from (#8141).
-      void mediaSession.updatePlaybackState({ playing: true, nativePlayout: false });
+      void this.#sendPlaybackState(mediaSession, { playing: true, nativePlayout: false });
     } else if (mediaSession) {
       mediaSession.playbackState = 'playing';
     }
@@ -557,6 +560,14 @@ export class TTSMediaBridge {
     return ctrl.nativePlayout && (ctrl.state === 'playing' || ctrl.state === 'paused');
   }
 
+  // The keep-alive tone mirrors what the media service was told: a page it
+  // resumes natively can freeze, and a quiet pause keeps headphones from
+  // whining (#8708).
+  #sendPlaybackState(mediaSession: TauriMediaSession, state: PlaybackState): Promise<void> {
+    if (state.nativePlayout !== undefined) setKeepAliveNativePlayout(state.nativePlayout);
+    return mediaSession.updatePlaybackState(state);
+  }
+
   async #updatePlaybackState(): Promise<void> {
     const mediaSession = this.#mediaSession;
     const ctrl = this.#controller;
@@ -569,7 +580,7 @@ export class TTSMediaBridge {
     if (this.#skipping && !ctrl.terminated) return;
     if (ctrl.terminated) this.#endSkip();
     if (mediaSession instanceof TauriMediaSession) {
-      await mediaSession.updatePlaybackState({
+      await this.#sendPlaybackState(mediaSession, {
         playing: ctrl.state === 'playing',
         canHighlightPassage: this.#canHighlightPassage(ctrl),
         nativePlayout: this.#nativePlayout(ctrl),
