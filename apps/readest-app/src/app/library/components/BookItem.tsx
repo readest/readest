@@ -19,6 +19,7 @@ import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { navigateToLogin } from '@/utils/nav';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatDescription, formatSeries } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
@@ -355,13 +356,23 @@ const BookItem: React.FC<BookItemProps> = ({
                   // would render forever and Upload would always fail.
                   !isFeedBook(book) &&
                   !isAudiobook(book) &&
-                  ((!book.uploadedAt && isReadestCloudStorageActive(settings)) ||
-                    (book.uploadedAt && !book.downloadedAt)) && (
+                  (isBookOrbitSyncedBook(book)
+                    ? !book.downloadedAt
+                    : (!book.uploadedAt && isReadestCloudStorageActive(settings)) ||
+                      (book.uploadedAt && !book.downloadedAt)) && (
                     <button
-                      aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}
+                      aria-label={
+                        isBookOrbitSyncedBook(book) || book.uploadedAt
+                          ? _('Download Book')
+                          : _('Upload Book')
+                      }
                       className='show-cloud-button touch-target [.show-detail-button+&]:ms-(--action-gap)'
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => {
+                        if (isBookOrbitSyncedBook(book)) {
+                          if (!book.downloadedAt) handleBookDownload(book, { queued: false });
+                          return;
+                        }
                         if (!user) {
                           navigateToLogin(router);
                           return;
@@ -373,10 +384,12 @@ const BookItem: React.FC<BookItemProps> = ({
                         }
                       }}
                     >
-                      {!book.uploadedAt && isReadestCloudStorageActive(settings) && (
-                        <LiaCloudUploadAltSolid size={iconSize15} />
-                      )}
-                      {book.uploadedAt && !book.downloadedAt && (
+                      {!isBookOrbitSyncedBook(book) &&
+                        !book.uploadedAt &&
+                        isReadestCloudStorageActive(settings) && (
+                          <LiaCloudUploadAltSolid size={iconSize15} />
+                        )}
+                      {(book.uploadedAt || isBookOrbitSyncedBook(book)) && !book.downloadedAt && (
                         <LiaCloudDownloadAltSolid size={iconSize15} />
                       )}
                     </button>

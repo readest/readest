@@ -158,6 +158,9 @@ export interface BookOrbitSettings {
   syncNotes: boolean;
   syncStats: boolean;
   syncBookStates: boolean;
+  syncLibrary?: boolean;
+  libraryIds?: number[];
+  lastLibrarySyncAt?: number;
   customHeaders?: Record<string, string>;
   /**
    * Manual-sync opt-out (#6029). BookOrbit records a reading log entry per

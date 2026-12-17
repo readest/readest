@@ -14,6 +14,7 @@ import {
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { runFileBookDownload, runFileBookUpload } from '@/services/sync/file/runLibrarySync';
 import { recordFlow } from '@/services/sync/dataFlow/log';
+import { downloadBookOrbitEbook, isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 
 /**
  * One throttle runs per in-flight transfer, and every emit re-renders the
@@ -93,6 +94,7 @@ export const useBookTransferActions = (
 
   const handleBookUpload = useCallback(
     async (book: Book, _syncBooks = true) => {
+      if (isBookOrbitSyncedBook(book)) return false;
       const settingsNow = useSettingsStore.getState().settings;
       const backends = getActiveFileSyncBackends(settingsNow);
       const readest = isReadestCloudEnabled(settingsNow);
@@ -151,6 +153,39 @@ export const useBookTransferActions = (
   const handleBookDownload = useCallback(
     async (book: Book, downloadOptions: BookDownloadOptions = {}) => {
       const { redownload = false, queued = false, silent = false } = downloadOptions;
+      // Without a BookOrbit account on this device (a book matched on another
+      // device and synced here), or when its server fails, fall through to the
+      // cloud and file mirrors.
+      if (isBookOrbitSyncedBook(book) && appService) {
+        const tracker = trackProgress(book.hash);
+        try {
+          const ok = await downloadBookOrbitEbook(appService, book);
+          tracker.done();
+          if (ok) {
+            await updateBook(envConfig, book);
+            if (!silent) {
+              eventDispatcher.dispatch('toast', {
+                type: 'info',
+                timeout: 2000,
+                message: _('Book downloaded: {{title}}', { title: book.title }),
+              });
+            }
+            return true;
+          }
+        } catch {
+          tracker.done();
+          // A copy in Readest Cloud or a file mirror can still be fetched.
+          if (!book.uploadedAt) {
+            if (!silent) {
+              eventDispatcher.dispatch('toast', {
+                type: 'error',
+                message: _('Failed to download book: {{title}}', { title: book.title }),
+              });
+            }
+            return false;
+          }
+        }
+      }
       const settingsNow = useSettingsStore.getState().settings;
       const backends = getActiveFileSyncBackends(settingsNow);
       const readest = isReadestCloudEnabled(settingsNow);

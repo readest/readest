@@ -1,3 +1,4 @@
+import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { Book, BooksGroup, ReadingStatus } from '@/types/book';
 import {
   LibraryGroupByType,
@@ -280,7 +281,8 @@ export const selectAbsOfflineBooks = (
  * copy to download again.
  */
 export const canRemoveFromDeviceOnly = (book: Book): boolean =>
-  (!!book.downloadedAt && !!book.uploadedAt) || !!book.absDownloadedAt;
+  (!!book.downloadedAt && (!!book.uploadedAt || isBookOrbitSyncedBook(book))) ||
+  !!book.absDownloadedAt;
 
 // Calibre custom column names and values, flattened for searching (#4811).
 const getCalibreColumnsText = (item: Book) =>
@@ -1403,7 +1405,8 @@ export const getBookContextMenuItemIds = (
   // share dialog uploads before it can hand out a link (issue #5307).
   if (!isFeedBook(book)) {
     if (book.uploadedAt && !book.downloadedAt) ids.push('download');
-    if (!book.uploadedAt && book.downloadedAt) ids.push('upload');
+    // A BookOrbit book stays out of cloud storage: the server holds the file.
+    if (!book.uploadedAt && book.downloadedAt && !isBookOrbitSyncedBook(book)) ids.push('upload');
     // Share is offered for any local-or-uploaded book; the dialog uploads first
     // if the book hasn't been pushed yet.
     if (book.downloadedAt || book.uploadedAt) ids.push('share');

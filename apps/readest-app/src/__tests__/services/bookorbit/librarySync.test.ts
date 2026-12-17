@@ -1,0 +1,553 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Book } from '@/types/book';
+import type { BookMetadata } from '@/libs/document';
+import type { BookOrbitBookCard } from '@/services/bookorbit/client';
+import type { AppService } from '@/types/system';
+import type { SystemSettings } from '@/types/settings';
+import { md5 } from '@/utils/md5';
+import { useLibraryStore } from '@/store/libraryStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import {
+  isBookOrbitSyncedBook,
+  makeBookOrbitEbookSource,
+  parseBookOrbitEbookSource,
+  reconcileBookOrbitBooks,
+  removeBookOrbitLibraryBooks,
+  syncBookOrbitLibrary,
+} from '@/services/bookorbit/librarySync';
+
+const server = vi.hoisted(() => ({
+  // Real list cards carry no fileHash; the KOReader catalog manifest has it.
+  cards: [] as BookOrbitBookCard[],
+  hashes: new Map<number, string>(),
+  manifestReads: 0,
+}));
+
+vi.mock('@/services/bookorbit/createClient', () => ({
+  createBookOrbitClient: () => ({
+    getLibraries: async () => [{ id: 1, name: 'Main' }],
+    getLibraryBooks: async () => server.cards,
+    fetchCover: async () => new Response(null, { status: 404 }),
+  }),
+}));
+
+vi.mock('@/services/bookorbit/BookOrbitClient', () => ({
+  BookOrbitClient: class {
+    getFileHashes = async () => {
+      server.manifestReads++;
+      return server.hashes;
+    };
+  },
+}));
+
+const makeMeta = (overrides: Partial<BookMetadata> = {}): BookMetadata => ({
+  title: 'Untitled',
+  author: '',
+  language: '',
+  ...overrides,
+});
+
+const makeBook = (overrides: Partial<Book> = {}): Book => ({
+  hash: 'abc123hash',
+  format: 'EPUB',
+  title: 'Sample Novel',
+  author: 'Alice Author',
+  createdAt: 100,
+  updatedAt: 100,
+  deletedAt: null,
+  ...overrides,
+});
+
+const makeCard = (overrides: Partial<BookOrbitBookCard> = {}): BookOrbitBookCard => ({
+  id: 42,
+  libraryId: 1,
+  title: 'Sample Novel',
+  authors: ['Alice Author'],
+  seriesName: 'Sample Series',
+  seriesIndex: 2,
+  genres: ['Fiction'],
+  tags: ['favorite'],
+  language: 'en',
+  readingProgress: 35,
+  readStatus: { status: 'reading' },
+  files: [{ id: 101, format: 'epub', role: 'primary', fileHash: 'abc123hash' }],
+  ...overrides,
+});
+
+describe('BookOrbit bookshelf sync', () => {
+  it('round-trips ebook source identifiers and ignores invalid strings', () => {
+    const src = makeBookOrbitEbookSource(12, 34);
+    expect(parseBookOrbitEbookSource(src)).toEqual({ bookId: 12, fileId: 34 });
+    expect(parseBookOrbitEbookSource('bookorbit://12')).toBeNull();
+    expect(parseBookOrbitEbookSource('bookorbit:ebook:0:1')).toBeNull();
+    expect(isBookOrbitSyncedBook({ metadata: makeMeta({ bookOrbitSource: src }) })).toBe(true);
+    expect(isBookOrbitSyncedBook({ metadata: makeMeta() })).toBe(false);
+  });
+
+  it('creates virtual ebook stubs with series, tags, progress, and skips audio-only cards', () => {
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard(),
+        makeCard({
+          id: 99,
+          title: 'Audio Only',
+          files: [{ id: 202, format: 'm4b', role: 'primary' }],
+        }),
+      ],
+      library: [],
+      now: 1_700_000_000_000,
+    });
+    expect(tombstoneHashes).toEqual([]);
+    expect(upserts).toHaveLength(1);
+    const stub = upserts[0]!;
+    expect(stub.hash).toBe('abc123hash');
+    expect(stub.format).toBe('EPUB');
+    expect(stub.tags).toEqual(['favorite']);
+    expect(stub.progress).toEqual([35, 100]);
+    expect(stub.readingStatus).toBe('reading');
+    expect(stub.downloadedAt).toBeUndefined();
+    expect(stub.metadata?.series).toBe('Sample Series');
+    expect(stub.metadata?.seriesIndex).toBe(2);
+    expect(stub.metadata?.subject).toEqual(['Fiction', 'favorite']);
+    expect(stub.metadata?.bookOrbitSource).toBe('bookorbit:ebook:42:101');
+  });
+
+  it('deduplicates against an existing local book by fileHash and preserves local state', () => {
+    const localBook = makeBook({
+      title: 'Custom Local Title',
+      author: 'Local Author',
+      groupId: 'grp-1',
+      groupName: 'Favorites',
+      downloadedAt: 1_600_000_000_000,
+      metadataUpdatedAt: 1_650_000_000_000,
+      progress: [80, 100],
+    });
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [makeCard()],
+      library: [localBook],
+      now: 1_700_000_000_000,
+    });
+    expect(tombstoneHashes).toEqual([]);
+    expect(upserts[0]!.title).toBe('Custom Local Title');
+    expect(upserts[0]!.groupId).toBe('grp-1');
+    expect(upserts[0]!.progress).toEqual([80, 100]);
+    expect(upserts[0]!.metadata?.bookOrbitSource).toBe('bookorbit:ebook:42:101');
+  });
+
+  it('tombstones removed virtual stubs while detaching downloaded local books', () => {
+    const undownloaded = makeBook({
+      hash: 'virtual-1',
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:10:11' }),
+    });
+    const downloaded = makeBook({
+      hash: 'local-2',
+      downloadedAt: 200,
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:20:21', series: 'Keep Series' }),
+    });
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [],
+      library: [undownloaded, downloaded],
+      now: 500,
+    });
+    expect(tombstoneHashes).toEqual(['virtual-1']);
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]!.metadata?.bookOrbitSource).toBeUndefined();
+    expect(upserts[0]!.metadata?.series).toBe('Keep Series');
+  });
+
+  it('keeps hash-matched books across bookId changes and updates abandoned, progress, and format', () => {
+    const existing = makeBook({
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:10:11',
+        bookOrbitFileHash: 'abc123hash',
+      }),
+    });
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          id: 20,
+          readingProgress: 50,
+          readStatus: { status: 'abandoned' },
+          files: [{ id: 21, format: 'pdf', role: 'primary', fileHash: 'abc123hash' }],
+        }),
+      ],
+      library: [existing],
+      now: 500,
+    });
+    expect(tombstoneHashes).toEqual([]);
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]!.metadata?.bookOrbitSource).toBe('bookorbit:ebook:20:21');
+    expect(upserts[0]!.readingStatus).toBe('abandoned');
+    expect(upserts[0]!.format).toBe('PDF');
+    expect(upserts[0]!.progress).toEqual([50, 100]);
+  });
+
+  it('keeps a detached downloaded copy when sync is turned back on', () => {
+    // Turning sync off leaves a downloaded book with its hash and no BookOrbit identity.
+    const detached = makeBook({
+      hash: md5('bookorbit:ebook:42:101'),
+      downloadedAt: 200,
+      groupId: 'grp-1',
+      readingStatus: 'finished',
+      progress: [99, 100],
+    });
+    const { upserts } = reconcileBookOrbitBooks({
+      cards: [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })],
+      library: [detached],
+      now: 500,
+    });
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]).toMatchObject({
+      hash: detached.hash,
+      downloadedAt: 200,
+      groupId: 'grp-1',
+      readingStatus: 'finished',
+      progress: [99, 100],
+      createdAt: 100,
+    });
+  });
+
+  it('keeps the file name of a book it links, so its local and cloud copies stay found', () => {
+    const uploaded = makeBook({ title: 'Custom', sourceTitle: 'Original', uploadedAt: 300 });
+    const legacy = makeBook({ hash: 'legacy-1', title: 'Legacy Title', downloadedAt: 300 });
+    const { upserts } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({ title: 'Server Title' }),
+        makeCard({
+          id: 43,
+          title: 'Server Title',
+          files: [{ id: 102, format: 'epub', role: 'primary', fileHash: 'legacy-1' }],
+        }),
+      ],
+      library: [uploaded, legacy],
+      now: 500,
+    });
+    expect(upserts.map((b) => b.sourceTitle)).toEqual(['Original', 'Legacy Title']);
+  });
+
+  it('detaches the user copy of a book whose server file was replaced', () => {
+    const uploaded = makeBook({
+      hash: 'file-hash',
+      uploadedAt: 300,
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+        bookOrbitFileHash: 'file-hash',
+      }),
+    });
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          files: [{ id: 102, format: 'pdf', role: 'primary', fileHash: 'new-file-hash' }],
+        }),
+      ],
+      library: [uploaded],
+      now: 500,
+    });
+    expect(upserts.map((b) => [b.hash, b.format, b.metadata?.bookOrbitSource ?? null])).toEqual([
+      ['new-file-hash', 'PDF', 'bookorbit:ebook:42:102'],
+      ['file-hash', 'EPUB', null],
+    ]);
+    expect(tombstoneHashes).toEqual([]);
+  });
+
+  it('brings a removed entry back under the hash of its replaced file', () => {
+    const removed = makeBook({
+      hash: 'old-file-hash',
+      deletedAt: 300,
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' }),
+    });
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [
+        makeCard({
+          files: [{ id: 102, format: 'epub', role: 'primary', fileHash: 'new-file-hash' }],
+        }),
+      ],
+      library: [removed],
+      now: 500,
+    });
+    expect(upserts.map((b) => [b.hash, b.deletedAt])).toEqual([['new-file-hash', null]]);
+    expect(tombstoneHashes).toEqual([]);
+  });
+
+  describe('when the server moves a file to another book and gives the first one a new file', () => {
+    const cards = [
+      makeCard({
+        id: 42,
+        files: [{ id: 102, format: 'epub', role: 'primary', fileHash: 'new-file-hash' }],
+      }),
+      makeCard({
+        id: 43,
+        title: 'Other Book',
+        files: [{ id: 101, format: 'epub', role: 'primary', fileHash: 'moved-hash' }],
+      }),
+    ];
+    const linked = { bookOrbitSource: 'bookorbit:ebook:42:101', bookOrbitFileHash: 'moved-hash' };
+
+    it('keeps the entry, now listed under the book that has its file', () => {
+      const stub = makeBook({ hash: 'moved-hash', metadata: makeMeta(linked) });
+      const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+        cards,
+        library: [stub],
+        now: 500,
+      });
+      expect(tombstoneHashes).toEqual([]);
+      expect(upserts.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
+        ['new-file-hash', 'bookorbit:ebook:42:102'],
+        ['moved-hash', 'bookorbit:ebook:43:101'],
+      ]);
+    });
+
+    it("keeps the user's copy linked to the book that has its file", () => {
+      const copy = makeBook({ hash: 'moved-hash', downloadedAt: 300, metadata: makeMeta(linked) });
+      const { upserts } = reconcileBookOrbitBooks({
+        cards: [...cards].reverse(),
+        library: [copy],
+        now: 500,
+      });
+      expect(
+        upserts.filter((b) => b.hash === 'moved-hash').map((b) => b.metadata?.bookOrbitSource),
+      ).toEqual(['bookorbit:ebook:43:101']);
+    });
+  });
+
+  describe('with two listed books holding the same file', () => {
+    const cards = [
+      makeCard({ id: 42, files: [{ id: 101, format: 'epub', role: 'primary', fileHash: 'same' }] }),
+      makeCard({ id: 43, files: [{ id: 102, format: 'epub', role: 'primary', fileHash: 'same' }] }),
+    ];
+
+    it('keeps the entry with the book that holds it on later passes', () => {
+      const entry = reconcileBookOrbitBooks({ cards, library: [], now: 500 }).upserts[0]!;
+      const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+        cards,
+        library: [entry],
+        now: 600,
+      });
+      expect(upserts.map((b) => b.metadata?.bookOrbitSource)).toEqual([]);
+      expect(tombstoneHashes).toEqual([]);
+    });
+
+    it('lists the file once', () => {
+      const { upserts } = reconcileBookOrbitBooks({ cards, library: [], now: 500 });
+      expect(upserts.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
+        ['same', 'bookorbit:ebook:42:101'],
+      ]);
+    });
+  });
+
+  it('detaches a Readest Cloud book the server no longer has instead of deleting it', () => {
+    const cloudBook = makeBook({
+      uploadedAt: 300,
+      syncedAt: 300,
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:10:11' }),
+    });
+    const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+      cards: [],
+      library: [cloudBook],
+      now: 500,
+    });
+    expect(tombstoneHashes).toEqual([]);
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]!.metadata?.bookOrbitSource).toBeUndefined();
+    expect(upserts[0]!.deletedAt).toBeNull();
+  });
+});
+
+describe('BookOrbit bookshelf sync against the store', () => {
+  const makeAppService = () =>
+    ({
+      exists: vi.fn(async () => true),
+      saveLibraryBooks: vi.fn(async () => {}),
+      saveSettings: vi.fn(async () => {}),
+    }) as unknown as AppService;
+
+  const enableSync = () => {
+    const settings = useSettingsStore.getState().settings ?? ({} as SystemSettings);
+    useSettingsStore.setState({
+      settings: {
+        ...settings,
+        bookorbit: { ...settings.bookorbit, enabled: true, syncLibrary: true },
+      } as SystemSettings,
+    });
+  };
+
+  it('keys a new entry by the file hash from the catalog, so a local copy is not listed twice', async () => {
+    enableSync();
+    const localBook = makeBook({ downloadedAt: 50 });
+    useLibraryStore.setState({ library: [localBook], libraryLoaded: true });
+    server.cards = [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })];
+    server.hashes = new Map([[101, localBook.hash]]);
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    const library = useLibraryStore.getState().library;
+    expect(library.map((b) => b.hash)).toEqual([localBook.hash]);
+    expect(library[0]!.metadata?.bookOrbitSource).toBe('bookorbit:ebook:42:101');
+    expect(library[0]!.downloadedAt).toBe(50);
+  });
+
+  it('lists a replaced file under its own hash while the entry has no copy yet', async () => {
+    enableSync();
+    const stub = makeBook({
+      hash: 'old-file-hash',
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' }),
+    });
+    useLibraryStore.setState({ library: [stub], libraryLoaded: true });
+    server.cards = [makeCard({ files: [{ id: 102, format: 'epub', role: 'primary' }] })];
+    server.hashes = new Map([[102, 'new-file-hash']]);
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    const live = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+    expect(live.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
+      ['new-file-hash', 'bookorbit:ebook:42:102'],
+    ]);
+  });
+
+  it('reads the catalog only while a listed file is new to the shelf', async () => {
+    enableSync();
+    useLibraryStore.setState({ library: [], libraryLoaded: true });
+    server.cards = [
+      makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] }),
+      makeCard({ id: 43, files: [{ id: 103, format: 'mp3', role: 'primary' }] }),
+    ];
+    server.hashes = new Map([[101, 'file-hash']]);
+    server.manifestReads = 0;
+
+    await syncBookOrbitLibrary(makeAppService());
+    await syncBookOrbitLibrary(makeAppService());
+
+    expect(server.manifestReads).toBe(1);
+  });
+
+  it('keeps each entry under its file hash on a pass that does not read the catalog', async () => {
+    enableSync();
+    const stub = makeBook({
+      hash: 'file-hash',
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:42:101',
+        bookOrbitFileHash: 'file-hash',
+      }),
+    });
+    const linked = makeBook({
+      hash: 'local-hash',
+      downloadedAt: 200,
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:43:102',
+        bookOrbitFileHash: 'local-hash',
+      }),
+    });
+    useLibraryStore.setState({ library: [stub, linked], libraryLoaded: true });
+    server.cards = [
+      makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] }),
+      makeCard({ id: 43, files: [{ id: 102, format: 'epub', role: 'primary' }] }),
+    ];
+    server.hashes = new Map();
+    server.manifestReads = 0;
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    const live = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+    expect(live.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
+      ['file-hash', 'bookorbit:ebook:42:101'],
+      ['local-hash', 'bookorbit:ebook:43:102'],
+    ]);
+    expect(server.manifestReads).toBe(0);
+  });
+
+  it('moves an entry listed before the server had its hash to the file hash', async () => {
+    enableSync();
+    const stub = makeBook({
+      hash: 'source-hash',
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' }),
+    });
+    useLibraryStore.setState({ library: [stub], libraryLoaded: true });
+    server.cards = [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })];
+    server.hashes = new Map([[101, 'file-hash']]);
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    const live = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+    expect(live.map((b) => b.hash)).toEqual(['file-hash']);
+  });
+
+  describe('with an older removed entry for the same book', () => {
+    const live = () =>
+      makeBook({
+        hash: 'file-hash',
+        metadata: makeMeta({
+          bookOrbitSource: 'bookorbit:ebook:42:101',
+          bookOrbitFileHash: 'file-hash',
+        }),
+      });
+    const removed = () =>
+      makeBook({
+        hash: 'source-hash',
+        deletedAt: 300,
+        metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' }),
+      });
+
+    it('reuses the live entry hash instead of reading the catalog', async () => {
+      enableSync();
+      useLibraryStore.setState({ library: [live(), removed()], libraryLoaded: true });
+      server.cards = [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })];
+      server.hashes = new Map([[101, 'file-hash']]);
+      server.manifestReads = 0;
+
+      await syncBookOrbitLibrary(makeAppService());
+
+      expect(server.manifestReads).toBe(0);
+    });
+
+    it('removes the live entry when the server no longer lists the book', async () => {
+      enableSync();
+      useLibraryStore.setState({ library: [live(), removed()], libraryLoaded: true });
+      server.cards = [];
+
+      await syncBookOrbitLibrary(makeAppService());
+
+      const kept = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+      expect(kept.map((b) => b.hash)).toEqual([]);
+    });
+  });
+
+  it('keeps a downloaded entry linked when the server first reports its file hash', async () => {
+    enableSync();
+    const downloaded = makeBook({
+      hash: 'source-hash',
+      downloadedAt: 200,
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' }),
+    });
+    useLibraryStore.setState({ library: [downloaded], libraryLoaded: true });
+    server.cards = [makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] })];
+    server.hashes = new Map([[101, 'file-hash']]);
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    const live = useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+    expect(live.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
+      ['source-hash', 'bookorbit:ebook:42:101'],
+    ]);
+  });
+
+  it('keeps Readest Cloud books when sync is turned off', async () => {
+    const cloudBook = makeBook({
+      hash: 'cloud-1',
+      uploadedAt: 300,
+      syncedAt: 300,
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:10:11' }),
+    });
+    const stub = makeBook({
+      hash: 'stub-1',
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:20:21' }),
+    });
+    useLibraryStore.setState({ library: [cloudBook, stub], libraryLoaded: true });
+
+    await removeBookOrbitLibraryBooks(makeAppService());
+
+    const byHash = new Map(useLibraryStore.getState().library.map((b) => [b.hash, b]));
+    expect(byHash.get('cloud-1')!.deletedAt).toBeNull();
+    expect(byHash.get('cloud-1')!.metadata?.bookOrbitSource).toBeUndefined();
+    expect(byHash.get('stub-1')!.deletedAt).not.toBeNull();
+  });
+});
