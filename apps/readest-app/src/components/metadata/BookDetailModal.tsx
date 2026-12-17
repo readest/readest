@@ -9,6 +9,7 @@ import { BookMetadata } from '@/libs/document';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useThemeStore } from '@/store/themeStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useMetadataEdit } from './useMetadataEdit';
 import { DeleteAction } from '@/types/system';
@@ -16,6 +17,10 @@ import { eventDispatcher } from '@/utils/event';
 import { navigateToLogin } from '@/utils/nav';
 import { isAbsOfflineCapable } from '@/utils/audiobook';
 import { isWebAppPlatform } from '@/services/environment';
+import {
+  getActiveFileSyncBackends,
+  isReadestCloudStorageActive,
+} from '@/services/sync/cloudSyncProvider';
 import DeleteConfirmAlert from '@/components/DeleteConfirmAlert';
 import Dialog from '@/components/Dialog';
 import BookDetailView, { type MetadataValueType } from './BookDetailView';
@@ -89,6 +94,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const { envConfig, appService } = useEnv();
   const { user } = useAuth();
   const router = useRouter();
+  const { settings } = useSettingsStore();
   const { safeAreaInsets } = useThemeStore();
   const [activeDeleteAction, setActiveDeleteAction] = useState<DeleteMenuAction | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -343,8 +349,13 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const handleReupload = async () => {
     dismiss();
     // As the Upload button under a book's title did: on a phone this is now
-    // the only Upload, and a signed-out upload would only fail.
-    if (!user) {
+    // the only Upload, and a signed-out upload to Readest Cloud would only
+    // fail. A file backend (WebDAV on a self-hosted build) needs no account.
+    if (
+      !user &&
+      isReadestCloudStorageActive(settings) &&
+      getActiveFileSyncBackends(settings).length === 0
+    ) {
       navigateToLogin(router);
       return;
     }

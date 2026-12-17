@@ -44,14 +44,14 @@ vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({ safeAreaInsets: { top: 0, bottom: 0, left: 0, right: 0 } }),
 }));
 
+const baseSettings = {
+  metadataSeriesCollapsed: true,
+  metadataOthersCollapsed: true,
+  metadataDescriptionCollapsed: true,
+};
+const settingsState = vi.hoisted(() => ({ settings: {} as Record<string, unknown> }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({
-    settings: {
-      metadataSeriesCollapsed: true,
-      metadataOthersCollapsed: true,
-      metadataDescriptionCollapsed: true,
-    },
-  }),
+  useSettingsStore: () => settingsState,
 }));
 
 vi.mock('@/hooks/useFileSelector', () => ({
@@ -115,10 +115,13 @@ vi.mock('@/components/DeleteConfirmAlert', () => ({
 vi.mock('@/components/metadata/SourceSelector', () => ({ __esModule: true, default: () => null }));
 vi.mock('@/components/Spinner', () => ({ __esModule: true, default: () => null }));
 
+settingsState.settings = baseSettings;
 afterEach(() => {
   cleanup();
   auth.user = { id: 'u1' };
   router.push.mockClear();
+  settingsState.settings = baseSettings;
+  vi.unstubAllEnvs();
 });
 
 const makeBook = (): Book =>
@@ -409,6 +412,23 @@ describe('Upload to Cloud', () => {
     expect(router.push).toHaveBeenCalledExactlyOnceWith(
       expect.stringMatching(/^\/auth\?redirect=/),
     );
+  });
+
+  // Sign-in is only for an upload that has to go to Readest Cloud. A
+  // self-hosted build syncs WebDAV without an account, and with no provider on
+  // the upload's own hint says to turn one on.
+  it.each([
+    ['to WebDAV on a self-hosted build', { webdav: { enabled: true } }, true],
+    ['with Readest Cloud off and no provider on', { readestCloud: { enabled: false } }, false],
+  ])('leaves a signed-out upload %s to the upload', (_label, sync, selfHosted) => {
+    auth.user = null;
+    settingsState.settings = { ...baseSettings, ...sync };
+    if (selfHosted) vi.stubEnv('SELF_HOSTED', 'true');
+    const onUpload = vi.fn();
+    renderUpload(onUpload);
+
+    expect(router.push).not.toHaveBeenCalled();
+    expect(onUpload).toHaveBeenCalledOnce();
   });
 
   it('uploads for a signed-in user', () => {
