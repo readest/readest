@@ -212,6 +212,7 @@ export const openBookOrbitAudiobookSession = async (input: {
       void pushPosition(position);
     },
     onEnd: (position) => {
+      if (position === null) return;
       saveProgress(position, true);
       void pushPosition(position);
     },
