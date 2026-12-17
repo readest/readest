@@ -320,8 +320,9 @@ describe("readest_syncannotations", function()
                 partial_md5_checksum = "book-hash-1",
                 readest_sync = { meta_hash_v1 = "meta-1" },
             })
-            -- No drawer and a non-string page → neither highlight nor bookmark.
-            SyncAnnotations:recordDeletion(doc_settings, { page = 12 })
+            -- No drawer and no page → neither highlight nor bookmark. (A
+            -- numeric page is a PDF bookmark, see "PDF annotations" below.)
+            SyncAnnotations:recordDeletion(doc_settings, { text = "orphan" })
 
             local readest_sync = doc_settings:readSetting("readest_sync")
             assert.is_nil(readest_sync.deleted_notes)
@@ -450,6 +451,281 @@ describe("readest_syncannotations", function()
             local deleted = doc_settings:readSetting("readest_sync").deleted_notes
             assert.are.equal(1, #deleted)
             assert.are.equal("gone1", deleted[1].id)
+        end)
+    end)
+
+    -- PDF annotations. KOReader anchors a PDF highlight by page coordinates
+    -- (pos0/pos1 tables) and Readest by a cfi into its pdf.js text layer;
+    -- neither side can compute the other's anchor. The plugin sends the page
+    -- and the highlighted text, and places pulled notes by finding their text
+    -- on the page.
+    describe("PDF annotations", function()
+        local BOOK = "pdf-book"
+        local SPIEGEL_TEXT = "Beginn des Wahl\194\173abends waren die Demokraten"
+
+        -- Which ffi/sha2 stub wins depends on the spec files run together
+        -- (koreader_stubs' marker md5 truncates every id to "md5:ko:"), so
+        -- these specs compare the untruncated hash input instead.
+        local generateNoteId
+        before_each(function()
+            generateNoteId = SyncAnnotations.generateNoteId
+            SyncAnnotations.generateNoteId = function(_, book_hash, note_type, pos0, pos1)
+                return table.concat({ book_hash, note_type, pos0 or "", pos1 or "" }, "|")
+            end
+        end)
+        after_each(function()
+            SyncAnnotations.generateNoteId = generateNoteId
+        end)
+
+        local function pdfHighlight(overrides)
+            local item = {
+                drawer = "lighten",
+                color = "gray",
+                page = 3,
+                pageno = 3,
+                pos0 = { page = 3, x = 43.6738, y = 211.7988, zoom = 2.58, rotation = 0 },
+                pos1 = { page = 3, x = 90.4396, y = 332.3850, zoom = 2.58, rotation = 0 },
+                text = SPIEGEL_TEXT,
+                datetime = "2026-12-09 13:12:17",
+            }
+            for k, v in pairs(overrides or {}) do item[k] = v end
+            return item
+        end
+
+        -- Page 3 as MuPDF splits it: words in lines, native coordinates.
+        -- "Wahl-" / "abends" is hyphenated across the line break.
+        local function pageWords()
+            return {
+                {
+                    { word = "Am", x0 = 10, y0 = 200, x1 = 20, y1 = 210 },
+                    { word = "Beginn", x0 = 22, y0 = 200, x1 = 50, y1 = 210 },
+                    { word = "des", x0 = 52, y0 = 200, x1 = 64, y1 = 210 },
+                    { word = "Wahl-", x0 = 66, y0 = 200, x1 = 90, y1 = 210 },
+                },
+                {
+                    { word = "abends", x0 = 10, y0 = 212, x1 = 40, y1 = 222 },
+                    { word = "waren", x0 = 42, y0 = 212, x1 = 62, y1 = 222 },
+                    { word = "die", x0 = 64, y0 = 212, x1 = 74, y1 = 222 },
+                    { word = "Demokraten", x0 = 76, y0 = 212, x1 = 120, y1 = 222 },
+                    { word = "zurückhaltend", x0 = 122, y0 = 212, x1 = 170, y1 = 222 },
+                },
+            }
+        end
+
+        local function pdfDocument()
+            return {
+                info = { has_pages = true },
+                getPageCount = function() return 116 end,
+                getTextBoxes = function(_, page)
+                    if page == 3 then return pageWords() end
+                    return {}
+                end,
+                -- Stands in for reflow mode, where this returns reflowed
+                -- (not native) boxes; pulled highlights must not store them.
+                getPageBoxesFromPositions = function()
+                    return { { x = 999, y = 999, w = 1, h = 1 } }
+                end,
+            }
+        end
+
+        describe("push", function()
+            it("sends a PDF highlight with its page and text instead of dropping it", function()
+                local note = SyncAnnotations:buildNoteDescriptor(pdfHighlight(), BOOK, "meta")
+                assert.is_truthy(note)
+                assert.are.equal("annotation", note.type)
+                assert.are.equal(3, note.page)
+                assert.are.equal(SPIEGEL_TEXT, note.text)
+                assert.are.equal("highlight", note.style)
+                assert.are.equal("#9e9e9e", note.color)
+                assert.is_nil(note.xpointer0)
+                assert.is_nil(note.cfi)
+            end)
+
+            it("derives the same id for a PDF highlight on every push", function()
+                local a = SyncAnnotations:buildNoteDescriptor(pdfHighlight(), BOOK, "meta")
+                local b = SyncAnnotations:buildNoteDescriptor(pdfHighlight({ note = "edited" }), BOOK, "meta")
+                local other = SyncAnnotations:buildNoteDescriptor(
+                    pdfHighlight({ pos0 = { page = 4, x = 1, y = 2 }, pos1 = { page = 4, x = 3, y = 4 } }),
+                    BOOK, "meta")
+                assert.are.equal(a.id, b.id)
+                assert.are_not.equal(a.id, other.id)
+            end)
+
+            it("keeps a pulled PDF note's stored id", function()
+                local note = SyncAnnotations:buildNoteDescriptor(pdfHighlight({ id = "readest-1" }), BOOK, "meta")
+                assert.are.equal("readest-1", note.id)
+            end)
+
+            it("sends a PDF bookmark with its page", function()
+                local note = SyncAnnotations:buildNoteDescriptor(
+                    { page = 7, text = "Page 7", datetime = "2026-12-09 13:00:00" }, BOOK, "meta")
+                assert.are.equal("bookmark", note.type)
+                assert.are.equal(7, note.page)
+                assert.is_nil(note.xpointer0)
+            end)
+
+            it("includes PDF highlights in the push payload", function()
+                local doc_settings = makeDocSettings({
+                    partial_md5_checksum = BOOK,
+                    readest_sync = { meta_hash_v1 = "meta" },
+                })
+                local captured
+                SyncAnnotations:push({
+                    doc_settings = doc_settings,
+                    annotation = { annotations = { pdfHighlight() } },
+                }, {}, { pushChanges = function(_, payload) captured = payload end }, false, true)
+                assert.is_truthy(captured)
+                assert.are.equal(1, #captured.notes)
+                assert.are.equal(3, captured.notes[1].page)
+            end)
+
+            it("records a PDF deletion under the id the highlight was pushed with", function()
+                local doc_settings = makeDocSettings({
+                    partial_md5_checksum = BOOK,
+                    readest_sync = { meta_hash_v1 = "meta" },
+                })
+                local pushed = SyncAnnotations:buildNoteDescriptor(pdfHighlight(), BOOK, "meta")
+                SyncAnnotations:recordDeletion(doc_settings, pdfHighlight())
+                local deleted = doc_settings:readSetting("readest_sync").deleted_notes
+                assert.are.equal(1, #deleted)
+                assert.are.equal(pushed.id, deleted[1].id)
+                assert.is_truthy(deleted[1].deletedAt)
+            end)
+        end)
+
+        it("removes a native PDF highlight tombstoned on the server", function()
+            local pushed = SyncAnnotations:buildNoteDescriptor(pdfHighlight(), BOOK, "meta")
+            local annotation_mgr = { annotations = { pdfHighlight(), { page = 9 } } }
+            local removed = SyncAnnotations:removeDeletedAnnotations(annotation_mgr, {
+                { id = pushed.id, type = "annotation", page = 3, deleted_at = "2026-12-09T00:00:00" },
+            }, BOOK)
+            assert.are.equal(1, removed)
+            assert.are.equal(1, #annotation_mgr.annotations)
+            assert.are.equal(9, annotation_mgr.annotations[1].page)
+        end)
+
+        describe("getNotePage", function()
+            it("reads the page from a Readest fixed-layout cfi", function()
+                assert.are.equal(3, SyncAnnotations:getNotePage({ cfi = "epubcfi(/6/6!/4/2,/1:0,/3:5)", page = 99 }))
+            end)
+
+            it("falls back to the note's page", function()
+                assert.are.equal(5, SyncAnnotations:getNotePage({ cfi = "", page = 5 }))
+                assert.is_nil(SyncAnnotations:getNotePage({}))
+            end)
+        end)
+
+        describe("locatePageText", function()
+            it("finds text across spacing, soft hyphens and line-end hyphenation", function()
+                local pos0, pos1 = SyncAnnotations:locatePageText(pdfDocument(), 3, SPIEGEL_TEXT)
+                assert.is_truthy(pos0)
+                -- Starts in "Beginn", ends in "Demokraten".
+                assert.are.same({ page = 3, x = 36, y = 205, zoom = 1, rotation = 0 }, pos0)
+                assert.are.same({ page = 3, x = 98, y = 217, zoom = 1, rotation = 0 }, pos1)
+            end)
+
+            it("matches pdf.js-spaced text case-insensitively", function()
+                local pos0 = SyncAnnotations:locatePageText(pdfDocument(), 3, "BEGINN DES WAHL-ABENDS")
+                assert.is_truthy(pos0)
+            end)
+
+            it("ignores Unicode whitespace the app side ignores too", function()
+                -- thin space (U+2009), narrow no-break space (U+202F), ideographic space (U+3000)
+                for _, space in ipairs({ "\226\128\137", "\226\128\175", "\227\128\128" }) do
+                    local pos0 = SyncAnnotations:locatePageText(pdfDocument(), 3, "Beginn" .. space .. "des")
+                    assert.is_truthy(pos0)
+                end
+            end)
+
+            it("returns nil when the page doesn't contain the text", function()
+                assert.is_nil(SyncAnnotations:locatePageText(pdfDocument(), 3, "nicht auf der Seite"))
+                assert.is_nil(SyncAnnotations:locatePageText(pdfDocument(), 4, "Beginn"))
+                assert.is_nil(SyncAnnotations:locatePageText(pdfDocument(), 3, ""))
+            end)
+        end)
+
+        describe("pull", function()
+            local function startPull(annotations)
+                local ui = {
+                    doc_settings = makeDocSettings({
+                        partial_md5_checksum = BOOK,
+                        readest_sync = { meta_hash_v1 = "meta" },
+                    }),
+                    document = pdfDocument(),
+                    toc = { getTocTitleByPage = function() return "" end },
+                    annotation = { annotations = annotations or {}, addItem = function(self, item)
+                        self.annotations[#self.annotations + 1] = item
+                        return #self.annotations
+                    end },
+                    handleEvent = function() end,
+                }
+                local respond
+                SyncAnnotations:pull(ui, {}, {
+                    pullChanges = function(_, _, cb) respond = cb end,
+                }, BOOK, "meta", nil, false, true)
+                return ui, respond
+            end
+
+            it("adds a Readest PDF highlight at its text on the cfi's page", function()
+                local ui, respond = startPull()
+                assert.is_truthy(respond) -- PDFs are no longer refused before the request
+                respond(true, { notes = {
+                    { id = "r1", type = "annotation", cfi = "epubcfi(/6/6!/4/2,/1:0,/9:4)", page = 1,
+                      text = "Beginn des Wahl-abends", style = "underline", color = "blue",
+                      created_at = "2026-12-09T10:00:00", updated_at = "2026-12-09T10:00:00" },
+                } })
+                assert.are.equal(1, #ui.annotation.annotations)
+                local item = ui.annotation.annotations[1]
+                assert.are.equal("r1", item.id)
+                assert.are.equal(3, item.page)
+                assert.are.equal(3, item.pos0.page)
+                assert.are.equal(36, item.pos0.x)
+                assert.are.equal(25, item.pos1.x) -- center of "abends"
+                assert.are.equal("underscore", item.drawer)
+                assert.are.equal("blue", item.color)
+                -- Native word boxes merged per line, whatever the reflow mode.
+                assert.are.same({
+                    { x = 22, y = 200, w = 68, h = 10 }, -- "Beginn des Wahl-"
+                    { x = 10, y = 212, w = 30, h = 10 }, -- "abends"
+                }, item.pboxes)
+            end)
+
+            it("skips a highlight whose text isn't on its page", function()
+                local ui, respond = startPull()
+                respond(true, { notes = {
+                    { id = "r2", type = "annotation", cfi = "epubcfi(/6/6!/4/2,/1:0,/1:4)", text = "woanders" },
+                } })
+                assert.are.equal(0, #ui.annotation.annotations)
+            end)
+
+            it("doesn't duplicate a local PDF highlight that comes back from the server", function()
+                local pushed = SyncAnnotations:buildNoteDescriptor(pdfHighlight(), BOOK, "meta")
+                local ui, respond = startPull({ pdfHighlight() })
+                respond(true, { notes = {
+                    { id = pushed.id, type = "annotation", cfi = "epubcfi(/6/6!/4/2,/1:0,/9:4)",
+                      page = 3, text = SPIEGEL_TEXT },
+                } })
+                assert.are.equal(1, #ui.annotation.annotations)
+            end)
+
+            it("adds a Readest PDF bookmark once per page", function()
+                local ui, respond = startPull()
+                respond(true, { notes = {
+                    { id = "b1", type = "bookmark", cfi = "epubcfi(/6/10!)", text = "" },
+                    { id = "b2", type = "bookmark", cfi = "epubcfi(/6/10!)", text = "" },
+                } })
+                assert.are.equal(1, #ui.annotation.annotations)
+                assert.are.equal(5, ui.annotation.annotations[1].page)
+                assert.is_nil(ui.annotation.annotations[1].drawer)
+            end)
+
+            it("ignores pages past the end of the document", function()
+                local ui, respond = startPull()
+                respond(true, { notes = {
+                    { id = "b3", type = "bookmark", page = 500, text = "" },
+                } })
+                assert.are.equal(0, #ui.annotation.annotations)
+            end)
         end)
     end)
 end)
