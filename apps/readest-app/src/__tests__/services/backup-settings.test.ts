@@ -370,6 +370,20 @@ describe('sanitizeSettingsForBackup - credentials', () => {
     expect(out.opdsCatalogs[0]!.customHeaders).toBeUndefined();
   });
 
+  // #8711: the token from a catalog's OPDS sign-in is a credential like its password.
+  it('strips an OPDS sign-in token unless credentials are included', () => {
+    const settings = makeSettings({
+      opdsCatalogs: [
+        { id: 'cat-1', name: 'Shelf', url: 'https://example.com/opds', accessToken: 'AT' },
+      ],
+    });
+    expect(sanitizeSettingsForBackup(settings).opdsCatalogs[0]!.accessToken).toBeUndefined();
+    expect(
+      sanitizeSettingsForBackup(settings, { includeCredentials: true }).opdsCatalogs[0]!
+        .accessToken,
+    ).toBe('AT');
+  });
+
   it('keeps non-credential OPDS catalog fields when stripping credentials', () => {
     const out = sanitizeSettingsForBackup(makeSettings());
     expect(out.opdsCatalogs[0]!.id).toBe('cat-1');
@@ -912,6 +926,13 @@ describe('mergeRestoredSettings', () => {
       });
       expect(merged.customTranslators![0]!.apiKey).toBe('tr-secret');
       expect(merged.customTTSServices![0]!.apiKey).toBe('tts-secret');
+    });
+
+    it('keeps the OPDS sign-in token of a catalog this device signed in to', () => {
+      const catalog = { id: 'cat-1', name: 'Shelf', url: 'https://example.com/opds' };
+      const device = makeSettings({ opdsCatalogs: [{ ...catalog, accessToken: 'AT' }] });
+      const backup = sanitizeSettingsForBackup(makeSettings({ opdsCatalogs: [catalog] }));
+      expect(mergeRestoredSettings(device, backup).opdsCatalogs[0]!.accessToken).toBe('AT');
     });
 
     // Headers alone can be the sign-in. Backups of earlier versions hold them
