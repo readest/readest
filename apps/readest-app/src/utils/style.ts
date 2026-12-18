@@ -2493,16 +2493,15 @@ export const applyImageStyle = (document: Document, isDarkMode = false, isFixedL
   // calibre's cover page (a 100%-wide svg whose height the page caps) or a
   // Duokan full-bleed page (an svg as large as the page tile). "none" stretches
   // the picture to that box (#8689), so an svg that only wraps a picture draws
-  // it at the picture's own shape.
-  if (isFixedLayout) return;
-  document.querySelectorAll('svg[preserveAspectRatio^="none"]').forEach((svg) => {
-    const drawn = Array.from(svg.children).filter(
-      (el) => !['title', 'desc', 'metadata'].includes(el.localName),
-    );
-    if (drawn.length === 1 && drawn[0]!.localName === 'image') {
-      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-    }
-  });
+  // it at the picture's own shape. An svg beside text keeps the book's value.
+  const svg = document.body?.querySelector('svg.lone-image[preserveAspectRatio^="none"]');
+  if (!svg || isFixedLayout) return;
+  const drawn = Array.from(svg.children).filter(
+    (el) => !['title', 'desc', 'metadata'].includes(el.localName),
+  );
+  if (drawn.length === 1 && drawn[0]!.localName === 'image') {
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  }
 };
 
 // The enlarged link hit area positions every link and its ::before box, and

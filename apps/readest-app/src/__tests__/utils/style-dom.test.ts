@@ -838,8 +838,9 @@ describe('applyImageStyle', () => {
 
   // calibre's cover page wraps the cover in a 100%-wide svg with
   // preserveAspectRatio="none". Once the page caps its height, "none" squashes
-  // the picture into whatever box is left, so an svg that only wraps a picture
-  // keeps the picture's shape (#8689). Other svgs keep the book's value.
+  // the picture into whatever box is left, so on a picture page an svg that
+  // only wraps a picture keeps the picture's shape (#8689). Other svgs, and an
+  // svg beside text (a rule stretched across the column), keep the book's value.
   const NONE = 'viewBox="0 0 200 300" preserveAspectRatio="none"';
   it.each([
     [
@@ -853,9 +854,14 @@ describe('applyImageStyle', () => {
       'xMidYMid meet',
     ],
     [
-      'a cover beside text',
+      'a picture beside text',
       `<p>Title</p><svg ${SVG} ${NONE}><image href="c.png" /></svg>`,
-      'xMidYMid meet',
+      'none',
+    ],
+    [
+      'a rule between paragraphs',
+      `<p>One</p><svg ${SVG} width="100%" height="8px" viewBox="0 0 100 10" preserveAspectRatio="none"><image href="rule.png" /></svg><p>Two</p>`,
+      'none',
     ],
     ['a drawing', `<svg ${SVG} ${NONE}><rect width="200" height="300" /></svg>`, 'none'],
     [
