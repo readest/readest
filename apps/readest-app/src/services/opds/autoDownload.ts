@@ -241,12 +241,15 @@ async function syncCatalog(
   // A known entry is only pending again when it was updated (#8864): from
   // discovery, or as a retry of a failed update.
   const knownIds = new Set(state.knownEntryIds);
-  // With the option off, a failed update is no longer wanted. A failure
-  // saved before `update` was recorded is an update when its id is known.
+  // With the option off, a failed update is no longer wanted: drop it and
+  // keep it known, as Skip does, or discovery would list an id pruned from
+  // knownEntryIds as a new entry. A failure saved before `update` was
+  // recorded is an update when its id is known.
   if (!catalog.redownloadUpdated) {
-    state.failedEntries = state.failedEntries.filter(
-      (fe) => !fe.update && !knownIds.has(fe.entryId),
-    );
+    const dropped = state.failedEntries.filter((fe) => fe.update || knownIds.has(fe.entryId));
+    for (const fe of dropped) knownIds.add(fe.entryId);
+    state.knownEntryIds = [...knownIds];
+    state.failedEntries = state.failedEntries.filter((fe) => !dropped.includes(fe));
   }
   // A failed update stays an update after its id drops out of the bounded
   // knownEntryIds, where the feed would list it as a new entry.

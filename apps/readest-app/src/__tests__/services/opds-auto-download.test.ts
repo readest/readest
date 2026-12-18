@@ -1235,6 +1235,42 @@ describe('OPDS auto-download orchestrator', () => {
       expect(lastSaved().failedEntries).toEqual([]);
     });
 
+    // Dropping the failure must not make the entry new: with its id pruned
+    // from knownEntryIds, discovery would list it as a new entry and skip
+    // the deleted-book check.
+    it('keeps a dropped failed update known when the option is off', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: [],
+        failedEntries: [
+          {
+            entryId: novel.entryId,
+            href: novel.acquisitionHref,
+            title: novel.title,
+            update: true,
+            attempts: 1,
+            lastAttemptAt: 0,
+          },
+        ],
+      });
+      let knownAtDiscovery: string[] = [];
+      vi.mocked(checkFeedForNewItems).mockImplementationOnce(async (_catalog, state) => {
+        knownAtDiscovery = [...state.knownEntryIds];
+        return [];
+      });
+
+      await syncSubscribedCatalogs(
+        [{ ...catalogs[0]!, redownloadUpdated: undefined }],
+        appService,
+        [],
+      );
+
+      expect(knownAtDiscovery).toEqual([novel.entryId]);
+      expect(lastSaved().knownEntryIds).toEqual([novel.entryId]);
+      expect(lastSaved().failedEntries).toEqual([]);
+    });
+
     it('forgets the date of an entry pruned from knownEntryIds', async () => {
       vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
         catalogId: 'cat-1',
