@@ -117,9 +117,41 @@ describe('sanitizerTransformer on chapters with namespace-prefixed elements', ()
     expect(parse(prefixedOut).getElementsByTagNameNS(MATHML_NS, 'mi')[0]?.textContent).toBe('y');
   });
 
-  it('falls back to the plain sanitizer when a prefixed chapter is not well-formed XML', async () => {
+  it('keeps MathML written with a non-ASCII prefix', async () => {
+    // XML names allow non-ASCII letters; a detection regex limited to ASCII would miss
+    // `mé:math`, leave the element alone and let DOMPurify drop the formula.
     const body =
-      '<p xmlns:m="http://www.w3.org/1998/Math/MathML"><m:math><m:mi>a</m:mi></m:math>' +
+      '<p xmlns:mé="http://www.w3.org/1998/Math/MathML"><mé:math><mé:mi>x</mé:mi>' +
+      '</mé:math></p>';
+    const result = await sanitize(chapter(body));
+    const doc = parse(result);
+
+    expect(doc.getElementsByTagNameNS(MATHML_NS, 'math')).toHaveLength(1);
+    expect(doc.getElementsByTagNameNS(MATHML_NS, 'mi')[0]?.textContent).toBe('x');
+  });
+
+  it('removes a declaration only inside the scope where nothing uses it', async () => {
+    // `epub` is MathML on the paragraph and EPUB on the aside. A document-wide "prefix
+    // is used somewhere" check keeps the MathML declaration, and XMLSerializer then
+    // renames the rebuilt `<math>` back to `<epub:math>`, which DOMPurify drops.
+    const body =
+      '<p xmlns:epub="http://www.w3.org/1998/Math/MathML"><epub:math><epub:mi>x</epub:mi>' +
+      '</epub:math></p>' +
+      '<aside xmlns:epub="http://www.idpf.org/2007/ops"><p epub:type="footnote">y</p></aside>';
+    const result = await sanitize(chapter(body));
+    const doc = parse(result);
+
+    expect(doc.getElementsByTagNameNS(MATHML_NS, 'mi')[0]?.textContent).toBe('x');
+    expect(doc.querySelector('aside p')?.getAttribute('epub:type')).toBe('footnote');
+    const paragraph = doc.getElementsByTagName('p')[0];
+    expect([...(paragraph?.attributes ?? [])].some((a) => a.name === 'xmlns:epub')).toBe(false);
+  });
+
+  it('falls back to the plain sanitizer when a prefixed chapter is not well-formed XML', async () => {
+    // Genuinely malformed: `<m:math>` is never closed, so the XML parse must fail and
+    // the text/html path has to run — and still strip the script while keeping the text.
+    const body =
+      '<p xmlns:m="http://www.w3.org/1998/Math/MathML"><m:math><m:mi>a</m:mi>' +
       '<script>alert(1)</script></p>';
     const result = await sanitize(chapter(body));
 

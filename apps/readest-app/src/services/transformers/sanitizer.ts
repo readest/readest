@@ -217,24 +217,34 @@ function dropElementPrefixes(root: Element): Element {
 // kept as they are: `epub:type`, `xlink:href` and `xml:lang` are names the app reads by
 // prefix. Chapters without a prefixed element — and chapters that are not well-formed
 // XML, which the text/html parse tolerates — keep the path they always took.
-const PREFIXED_ELEMENT_TAG = /<\/?[A-Za-z_][\w.-]*:[A-Za-z_]/;
+// XML names allow non-ASCII letters (`mé:math`), so the detection has to too:
+// a prefix that fails this check would leave the element alone and DOMPurify would drop it.
+const PREFIXED_ELEMENT_TAG = /<\/?[\p{L}_][\p{L}\p{N}\p{M}_.\-\u200C'-]*:[\p{L}_]/u;
 
-// An `xmlns:m` declaration still in scope would let XMLSerializer name the rebuilt MathML
-// element `<m:math>` again, so a declaration whose prefix nothing uses any more goes with
-// the elements that used it.
+// A declaration is only dead inside its own scope: a sibling may rebind the same prefix to
+// another namespace, and that use must not keep an ancestor's declaration alive — leaving it
+// lets XMLSerializer rename the rebuilt element back to its prefix and DOMPurify drops it.
 function dropUnusedPrefixDeclarations(root: Element): void {
-  const elements = [root, ...root.getElementsByTagName('*')];
-  const used = new Set<string>();
-  for (const el of elements) {
-    if (el.prefix) used.add(el.prefix);
-    for (const attr of el.attributes)
-      if (attr.prefix && attr.prefix !== 'xmlns') used.add(attr.prefix);
-  }
-  for (const el of elements) {
-    for (const attr of [...el.attributes]) {
-      if (attr.prefix === 'xmlns' && !used.has(attr.localName)) el.removeAttributeNode(attr);
+  const used = new Set<Attr>();
+  const walk = (el: Element, scope: Map<string, Attr>) => {
+    const own = new Map(scope);
+    for (const attr of el.attributes) if (attr.prefix === 'xmlns') own.set(attr.localName, attr);
+    // The element's own declarations apply to it as well as to its subtree.
+    if (el.prefix) {
+      const decl = own.get(el.prefix);
+      if (decl) used.add(decl);
     }
-  }
+    for (const attr of el.attributes)
+      if (attr.prefix && attr.prefix !== 'xmlns') {
+        const decl = own.get(attr.prefix);
+        if (decl) used.add(decl);
+      }
+    for (const child of [...el.children]) walk(child, own);
+  };
+  walk(root, new Map());
+  for (const el of [root, ...root.getElementsByTagName('*')])
+    for (const attr of [...el.attributes])
+      if (attr.prefix === 'xmlns' && !used.has(attr)) el.removeAttributeNode(attr);
 }
 
 function unprefixChapterElements(content: string): string {
