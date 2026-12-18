@@ -3213,5 +3213,7 @@
   "Could not update the system tray settings": "පද්ධති තැටි සැකසීම් යාවත්කාලීන කළ නොහැකි විය",
   "Show Readest": "Readest පෙන්වන්න",
   "Quit Readest": "Readest වෙතින් ඉවත් වන්න",
-  "Could not load the system tray settings": "පද්ධති තැටි සැකසීම් පූරණය කළ නොහැකි විය"
+  "Could not load the system tray settings": "පද්ධති තැටි සැකසීම් පූරණය කළ නොහැකි විය",
+  "Show Instant Draw Button": "ක්ෂණික ඇඳීමේ බොත්තම පෙන්වන්න",
+  "These audio files are already in the audiobook.": "මෙම ශ්‍රව්‍ය ගොනු දැනටමත් ශ්‍රව්‍ය පොතේ ඇත."
 }

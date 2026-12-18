@@ -3292,5 +3292,7 @@
   "Could not update the system tray settings": "Impossibile aggiornare le impostazioni dell'area di notifica",
   "Show Readest": "Mostra Readest",
   "Quit Readest": "Esci da Readest",
-  "Could not load the system tray settings": "Impossibile caricare le impostazioni dell'area di notifica"
+  "Could not load the system tray settings": "Impossibile caricare le impostazioni dell'area di notifica",
+  "Show Instant Draw Button": "Mostra pulsante Disegno istantaneo",
+  "These audio files are already in the audiobook.": "Questi file audio sono già nell'audiolibro."
 }

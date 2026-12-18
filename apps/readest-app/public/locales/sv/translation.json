@@ -3213,5 +3213,7 @@
   "Could not update the system tray settings": "Det gick inte att uppdatera inställningarna för systemfältet",
   "Show Readest": "Visa Readest",
   "Quit Readest": "Avsluta Readest",
-  "Could not load the system tray settings": "Det gick inte att läsa in inställningarna för systemfältet"
+  "Could not load the system tray settings": "Det gick inte att läsa in inställningarna för systemfältet",
+  "Show Instant Draw Button": "Visa knappen Omedelbar ritning",
+  "These audio files are already in the audiobook.": "De här ljudfilerna finns redan i ljudboken."
 }

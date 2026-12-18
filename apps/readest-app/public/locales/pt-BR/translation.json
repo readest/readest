@@ -3292,5 +3292,7 @@
   "Could not update the system tray settings": "Não foi possível atualizar as configurações da bandeja do sistema",
   "Show Readest": "Mostrar Readest",
   "Quit Readest": "Sair do Readest",
-  "Could not load the system tray settings": "Não foi possível carregar as configurações da bandeja do sistema"
+  "Could not load the system tray settings": "Não foi possível carregar as configurações da bandeja do sistema",
+  "Show Instant Draw Button": "Mostrar botão de desenho instantâneo",
+  "These audio files are already in the audiobook.": "Estes arquivos de áudio já estão no audiolivro."
 }

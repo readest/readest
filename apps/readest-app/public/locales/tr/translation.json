@@ -3213,5 +3213,7 @@
   "Could not update the system tray settings": "Sistem tepsisi ayarları güncellenemedi",
   "Show Readest": "Readest'i göster",
   "Quit Readest": "Readest'ten çık",
-  "Could not load the system tray settings": "Sistem tepsisi ayarları yüklenemedi"
+  "Could not load the system tray settings": "Sistem tepsisi ayarları yüklenemedi",
+  "Show Instant Draw Button": "Anında Çiz düğmesini göster",
+  "These audio files are already in the audiobook.": "Bu ses dosyaları zaten sesli kitapta."
 }

@@ -3213,5 +3213,7 @@
   "Could not update the system tray settings": "Nem sikerült frissíteni az értesítési terület beállításait",
   "Show Readest": "Readest megjelenítése",
   "Quit Readest": "Kilépés a Readestből",
-  "Could not load the system tray settings": "Nem sikerült betölteni az értesítési terület beállításait"
+  "Could not load the system tray settings": "Nem sikerült betölteni az értesítési terület beállításait",
+  "Show Instant Draw Button": "Azonnali rajzolás gomb megjelenítése",
+  "These audio files are already in the audiobook.": "Ezek a hangfájlok már szerepelnek a hangoskönyvben."
 }
