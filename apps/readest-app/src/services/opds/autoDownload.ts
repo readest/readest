@@ -38,14 +38,17 @@ interface FlowFailure {
 }
 
 /**
- * Download a single item and import it into the library.
+ * Download a single item and import it into the library. `isUpdate` marks an
+ * entry downloaded before whose `<updated>` date moved (#8864); it resolves
+ * with no book when that book is no longer in the library.
  */
 async function downloadAndImport(
   item: PendingItem,
   catalog: OPDSCatalog,
   appService: AppService,
   books: Book[],
-): Promise<{ book: Book; downloaded: boolean }> {
+  isUpdate: boolean,
+): Promise<{ book?: Book; downloaded: boolean }> {
   const url = resolveURL(item.acquisitionHref, item.baseURL);
   // Identity gate (#5859): if this OPDS source already maps to a book still in
   // the library, it is already imported. Re-importing it would mint a NEW
@@ -59,8 +62,14 @@ async function downloadAndImport(
   // so a source imported before the backfill is mapped under `id` while later
   // syncs key on `contentId` — matching only one would miss the mapping and
   // re-import anyway.
+  //
+  // An update keeps its entry id and URL (calibre-based servers do), so the
+  // gate would always match it: download it anyway, and import it over the
+  // existing book by metaHash (#6703). With no live book for the source, the
+  // reader deleted it: leave it deleted. A failed lookup downloads anyway.
   const catalogIds = [...new Set([catalog.contentId, catalog.id].filter(Boolean) as string[])];
   let existing: Book | null = null;
+  let lookupFailed = false;
   try {
     for (const catalogId of catalogIds) {
       existing = await findBookByOPDSSources(appService, {
@@ -71,11 +80,16 @@ async function downloadAndImport(
       if (existing) break;
     }
   } catch (e) {
+    lookupFailed = true;
     console.warn(`[OPDS] identity gate failed, proceeding without it:`, e);
   }
-  if (existing) {
+  if (existing && !isUpdate) {
     console.log(`[OPDS] "${item.title}" already imported for this source — skipping re-download`);
     return { book: existing, downloaded: false };
+  }
+  if (!existing && isUpdate && !lookupFailed) {
+    console.log(`[OPDS] "${item.title}" was updated but is no longer in the library — skipping`);
+    return { downloaded: false };
   }
   const { username, password, customHeaders } = getOPDSCatalogAuth(catalog, url);
   const allowSelfSignedCert = allowsSelfSignedCertAt(catalog, url);
@@ -207,6 +221,10 @@ async function syncCatalog(
   error?: unknown;
 }> {
   const state = await loadSubscriptionState(appService, catalog.id);
+  // A known entry is only pending again when it was updated (#8864): from
+  // discovery, or as a retry of a failed update.
+  const knownIds = new Set(state.knownEntryIds);
+  const entryUpdated = { ...state.entryUpdated };
 
   // Discovery: find new items from feeds
   const pendingItems = await checkFeedForNewItems(catalog, state);
@@ -227,6 +245,7 @@ async function syncCatalog(
     entryId: fe.entryId,
     title: fe.title,
     acquisitionHref: fe.href,
+    updated: fe.updated,
     mimeType: 'application/octet-stream',
     // Failures saved before baseURL was recorded fall back to the catalog root.
     baseURL: fe.baseURL ?? catalog.url,
@@ -273,7 +292,7 @@ async function syncCatalog(
     for (let offset = 0; offset < allItems.length; offset += PERSIST_BATCH_SIZE) {
       const batch = allItems.slice(offset, offset + PERSIST_BATCH_SIZE);
       const downloadResults = await runWithConcurrency(batch, DOWNLOAD_CONCURRENCY, (item) =>
-        downloadAndImport(item, catalog, appService, books),
+        downloadAndImport(item, catalog, appService, books, knownIds.has(item.entryId)),
       );
 
       const batchBooks: Book[] = [];
@@ -282,8 +301,9 @@ async function syncCatalog(
       for (const outcome of downloadResults) {
         const item = outcome.item;
         if ('result' in outcome) {
-          batchBooks.push(outcome.result.book);
+          if (outcome.result.book) batchBooks.push(outcome.result.book);
           newKnownIds.push(item.entryId);
+          if (item.updated) entryUpdated[item.entryId] = item.updated;
         } else {
           const attempts = (priorAttempts.get(item.entryId) ?? 0) + 1;
 
@@ -298,6 +318,7 @@ async function syncCatalog(
               href: item.acquisitionHref,
               baseURL: item.baseURL,
               title: item.title,
+              updated: item.updated,
               attempts,
               lastAttemptAt: Date.now(),
             });
@@ -331,7 +352,14 @@ async function syncCatalog(
         }
       }
 
-      state.knownEntryIds = pruneKnownEntryIds([...state.knownEntryIds, ...newKnownIds]);
+      // An updated entry is known already: keep one copy of its id.
+      state.knownEntryIds = pruneKnownEntryIds([
+        ...new Set([...state.knownEntryIds, ...newKnownIds]),
+      ]);
+      const stillKnown = new Set(state.knownEntryIds);
+      state.entryUpdated = Object.fromEntries(
+        Object.entries(entryUpdated).filter(([id]) => stillKnown.has(id)),
+      );
       state.failedEntries = updatedFailedEntries;
       state.lastCheckedAt = Date.now();
       await saveSubscriptionState(appService, state);

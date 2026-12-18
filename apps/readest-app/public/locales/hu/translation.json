@@ -3198,5 +3198,7 @@
   "Failed to disconnect": "A leválasztás nem sikerült",
   "Only on this device": "Csak ezen az eszközön",
   "Only in the cloud": "Csak a felhőben",
-  "Hardcover has no reading progress for this book.": "A Hardcoveren nincs olvasási előrehaladás ehhez a könyvhöz."
+  "Hardcover has no reading progress for this book.": "A Hardcoveren nincs olvasási előrehaladás ehhez a könyvhöz.",
+  "Download updated items again": "Frissített elemek újbóli letöltése",
+  "Download a publication again when the catalog marks it as updated": "Kiadvány újbóli letöltése, amikor a katalógus frissítettként jelöli"
 }

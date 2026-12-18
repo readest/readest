@@ -38,6 +38,11 @@ export interface OPDSCatalog {
   customHeaders?: Record<string, string>;
   autoDownload?: boolean;
   /**
+   * With autoDownload: download an entry again when its `<updated>` date
+   * moves past the copy already downloaded (#8864).
+   */
+  redownloadUpdated?: boolean;
+  /**
    * Accept a self-signed or mismatched TLS certificate from this catalog on
    * native requests. Unset on catalogs saved before the option existed, which
    * keep accepting them; see `allowsSelfSignedCert`.
@@ -98,6 +103,8 @@ export interface OPDSPublication {
   metadata: {
     id?: string;
     updated?: string;
+    /** OPDS 2.0's name for `updated`. */
+    modified?: string;
     title?: string | LanguageMap;
     subtitle?: string | LanguageMap;
     description?: string;

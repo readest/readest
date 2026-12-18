@@ -47,12 +47,14 @@ vi.mock('@/services/bookorbit/autoPair', () => ({
 }));
 
 vi.mock('@/services/opds/subscriptionState', () => ({
-  loadSubscriptionState: vi.fn().mockResolvedValue({
-    catalogId: 'cat-1',
+  // A fresh state per load: the orchestrator mutates the one it loads, and an
+  // entry left known by an earlier test would be taken for an update.
+  loadSubscriptionState: vi.fn(async (_appService: unknown, catalogId: string) => ({
+    catalogId,
     lastCheckedAt: 0,
     knownEntryIds: [],
     failedEntries: [],
-  }),
+  })),
   saveSubscriptionState: vi.fn().mockResolvedValue(undefined),
   pruneKnownEntryIds: vi.fn((ids: string[]) => ids),
   emptyState: vi.fn((id: string) => ({
@@ -67,7 +69,11 @@ import { syncSubscribedCatalogs } from '@/services/opds/autoDownload';
 import { findBookByOPDSSources } from '@/services/opds/sourceMap';
 import { getConnectorSyncStatus } from '@/services/sync/dataFlow/log';
 import { checkFeedForNewItems } from '@/services/opds/feedChecker';
-import { saveSubscriptionState, loadSubscriptionState } from '@/services/opds/subscriptionState';
+import {
+  saveSubscriptionState,
+  loadSubscriptionState,
+  pruneKnownEntryIds,
+} from '@/services/opds/subscriptionState';
 import { upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
 import { applyOPDSCover } from '@/services/opds/cover';
 import { autoPairBookOrbitFromOPDS } from '@/services/bookorbit/autoPair';
@@ -851,5 +857,138 @@ describe('OPDS auto-download orchestrator', () => {
       appService,
       expect.anything(),
     );
+  });
+
+  describe('updated entries (#8864)', () => {
+    const catalogs: OPDSCatalog[] = [
+      {
+        id: 'cat-1',
+        name: 'Shelf',
+        url: 'https://shelf.example.com/opds',
+        autoDownload: true,
+        redownloadUpdated: true,
+      },
+    ];
+    const novel: PendingItem = {
+      entryId: 'urn:uuid:novel',
+      title: 'Web Novel',
+      acquisitionHref: '/opds/download/7/epub/',
+      mimeType: 'application/epub+zip',
+      updated: '2026-12-17T10:00:00+00:00',
+      baseURL: 'https://shelf.example.com/opds',
+    };
+    const lastSaved = () =>
+      vi.mocked(saveSubscriptionState).mock.calls.at(-1)![1] as OPDSSubscriptionState;
+
+    beforeEach(() => {
+      vi.mocked(downloadFile).mockResolvedValue({ 'content-disposition': '' });
+    });
+
+    it('records the <updated> date of each downloaded entry', async () => {
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(lastSaved().entryUpdated).toEqual({ 'urn:uuid:novel': novel.updated });
+    });
+
+    // The server keeps the entry id and the download URL when the book
+    // changes, so the identity gate would map the update to the old copy.
+    it('downloads a known entry again past the identity gate', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel'],
+        entryUpdated: { 'urn:uuid:novel': '2026-12-10T10:00:00+00:00' },
+        failedEntries: [],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce({ hash: 'old' } as never);
+
+      const result = await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(downloadFile).toHaveBeenCalledTimes(1);
+      expect(result.totalNewBooks).toBe(1);
+      expect(lastSaved().knownEntryIds).toEqual(['urn:uuid:novel']);
+      expect(lastSaved().entryUpdated).toEqual({ 'urn:uuid:novel': novel.updated });
+    });
+
+    it('leaves a book deleted from the library deleted when its entry is updated', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel'],
+        entryUpdated: { 'urn:uuid:novel': '2026-12-10T10:00:00+00:00' },
+        failedEntries: [],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce(null);
+
+      const result = await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(downloadFile).not.toHaveBeenCalled();
+      expect(result.totalNewBooks).toBe(0);
+      // Recorded, so the next sync doesn't look it up again.
+      expect(lastSaved().entryUpdated).toEqual({ 'urn:uuid:novel': novel.updated });
+    });
+
+    it('retries a failed update past the identity gate and records its date', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel'],
+        entryUpdated: { 'urn:uuid:novel': '2026-12-10T10:00:00+00:00' },
+        failedEntries: [
+          {
+            entryId: 'urn:uuid:novel',
+            href: novel.acquisitionHref,
+            baseURL: novel.baseURL,
+            title: novel.title,
+            updated: novel.updated,
+            attempts: 1,
+            lastAttemptAt: 0,
+          },
+        ],
+      });
+      // Gone from the crawled pages: only the failure brings it back.
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([]);
+      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce({ hash: 'old' } as never);
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(downloadFile).toHaveBeenCalledTimes(1);
+      expect(lastSaved().failedEntries).toEqual([]);
+      expect(lastSaved().entryUpdated).toEqual({ 'urn:uuid:novel': novel.updated });
+    });
+
+    it('keeps the <updated> date of a failed download for its retry', async () => {
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+      vi.mocked(downloadFile).mockRejectedValueOnce(new Error('502 Bad Gateway'));
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(lastSaved().failedEntries[0]).toMatchObject({
+        entryId: 'urn:uuid:novel',
+        updated: novel.updated,
+      });
+      expect(lastSaved().entryUpdated ?? {}).toEqual({});
+    });
+
+    it('forgets the date of an entry pruned from knownEntryIds', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:oldest'],
+        entryUpdated: { 'urn:uuid:oldest': '2026-01-01T00:00:00Z' },
+        failedEntries: [],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+      vi.mocked(pruneKnownEntryIds).mockImplementationOnce((ids: string[]) => ids.slice(1));
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(lastSaved().knownEntryIds).toEqual(['urn:uuid:novel']);
+      expect(lastSaved().entryUpdated).toEqual({ 'urn:uuid:novel': novel.updated });
+    });
   });
 });

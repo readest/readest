@@ -50,6 +50,8 @@ export interface FailedEntry {
   /** Feed page the href was found on; a relative href resolves against it. */
   baseURL?: string;
   title: string;
+  /** The entry's `<updated>` date, recorded once the retry succeeds. */
+  updated?: string;
   attempts: number;
   lastAttemptAt: number;
 }
@@ -58,6 +60,8 @@ export interface OPDSSubscriptionState {
   catalogId: string;
   lastCheckedAt: number;
   knownEntryIds: string[];
+  /** `<updated>` date of each known entry as last downloaded (#8864). */
+  entryUpdated?: Record<string, string>;
   failedEntries: FailedEntry[];
 }
 

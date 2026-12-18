@@ -105,13 +105,15 @@ export function getNextPageUrl(feed: OPDSFeed): string | undefined {
 
 /**
  * Collect new PendingItems from a feed, skipping entries already in knownIds
- * and de-duplicating entries that appear multiple times within the same feed
- * (e.g. listed under both feed.publications and a group).
+ * unless `isUpdated` accepts them, and de-duplicating entries that appear
+ * multiple times within the same feed (e.g. listed under both
+ * feed.publications and a group).
  */
 export function collectNewEntries(
   feed: OPDSFeed,
   knownIds: Set<string>,
   baseURL: string,
+  isUpdated?: (entryId: string, updated?: string) => boolean,
 ): PendingItem[] {
   const allPubs: OPDSPublication[] = [
     ...(feed.publications ?? []),
@@ -123,7 +125,8 @@ export function collectNewEntries(
   for (const pub of allPubs) {
     const entryId = getEntryId(pub, baseURL);
     if (!entryId) continue;
-    if (knownIds.has(entryId)) continue;
+    const updated = pub.metadata.updated ?? pub.metadata.modified;
+    if (knownIds.has(entryId) && !isUpdated?.(entryId, updated)) continue;
     if (seenInBatch.has(entryId)) continue;
 
     const acqLink = getAcquisitionLink(pub);
@@ -139,7 +142,7 @@ export function collectNewEntries(
       audioHrefs: pickAudioLinks(pub.links).map((link) => resolveURL(link.href ?? '', baseURL)),
       metadata: Object.keys(metadata).length ? metadata : undefined,
       mimeType: acqLink.type ?? 'application/octet-stream',
-      updated: pub.metadata.updated,
+      updated,
       baseURL,
     });
   }
@@ -286,6 +289,10 @@ export function getSubsectionURLs(feed: OPDSFeed, baseURL: string): string[] {
 interface CrawlContext {
   catalog: OPDSCatalog;
   knownIds: Set<string>;
+  /** Known entries to collect again; see updatedSinceDownload. */
+  isUpdated?: (entryId: string, updated?: string) => boolean;
+  /** Entries already collected, so a book listed by several feeds is collected once. */
+  collected: Set<string>;
   visited: Set<string>;
   /** Follow subsection navigation entries (directory-style catalogs). */
   crawlNav: boolean;
@@ -306,10 +313,10 @@ async function crawlFeeds(
   const queue: Array<{ url: string; depth: number; page: number }> = [];
 
   const processFeed = (feed: OPDSFeed, baseURL: string, depth: number, page: number) => {
-    const newItems = collectNewEntries(feed, ctx.knownIds, baseURL);
-    // Mark as known so a book listed by several crawled feeds is only
-    // collected once.
-    for (const item of newItems) ctx.knownIds.add(item.entryId);
+    const newItems = collectNewEntries(feed, ctx.knownIds, baseURL, ctx.isUpdated).filter(
+      (item) => !ctx.collected.has(item.entryId),
+    );
+    for (const item of newItems) ctx.collected.add(item.entryId);
     items.push(...newItems);
 
     const nextHref = getNextPageUrl(feed);
@@ -359,7 +366,23 @@ export async function checkCatalogFeed(catalog: OPDSCatalog): Promise<boolean> {
 }
 
 /**
- * Check a catalog for new items. Pure discovery — no downloads, no state
+ * Whether a known entry changed since it was downloaded (#8864): its
+ * `<updated>` date moved past the one recorded at download. Entries
+ * downloaded before the date was recorded compare against the last check
+ * instead, so only a change made since then counts. A missing or unparsable
+ * date never counts.
+ */
+function updatedSinceDownload(state: OPDSSubscriptionState) {
+  return (entryId: string, updated?: string) => {
+    const downloaded = state.entryUpdated?.[entryId];
+    const since = downloaded ? Date.parse(downloaded) : state.lastCheckedAt;
+    return Date.parse(updated ?? '') > since;
+  };
+}
+
+/**
+ * Check a catalog for new items, and for updated ones when the catalog
+ * downloads those again. Pure discovery — no downloads, no state
  * mutations.
  *
  * Library catalogs (those exposing a "by newest" feed, see
@@ -382,6 +405,8 @@ export async function checkFeedForNewItems(
   const ctx: CrawlContext = {
     catalog,
     knownIds,
+    isUpdated: catalog.redownloadUpdated ? updatedSinceDownload(state) : undefined,
+    collected: new Set(),
     visited,
     crawlNav: false,
   };

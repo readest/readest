@@ -3198,5 +3198,7 @@
   "Failed to disconnect": "துண்டிக்க முடியவில்லை",
   "Only on this device": "இந்தச் சாதனத்தில் மட்டும்",
   "Only in the cloud": "மேகக்கணியில் மட்டும்",
-  "Hardcover has no reading progress for this book.": "Hardcover-இல் இந்தப் புத்தகத்திற்கு வாசிப்பு முன்னேற்றம் இல்லை."
+  "Hardcover has no reading progress for this book.": "Hardcover-இல் இந்தப் புத்தகத்திற்கு வாசிப்பு முன்னேற்றம் இல்லை.",
+  "Download updated items again": "புதுப்பிக்கப்பட்ட உருப்படிகளை மீண்டும் பதிவிறக்கு",
+  "Download a publication again when the catalog marks it as updated": "பட்டியல் ஒரு வெளியீட்டைப் புதுப்பிக்கப்பட்டதாகக் குறிக்கும்போது அதை மீண்டும் பதிவிறக்கு"
 }

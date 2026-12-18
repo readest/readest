@@ -133,6 +133,7 @@ const EMPTY_NEW_CATALOG = {
   customHeadersInput: '',
   proxyConsent: false,
   autoDownload: false,
+  redownloadUpdated: false,
   allowSelfSignedCert: true,
 };
 
@@ -562,6 +563,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         password: newCatalog.password || undefined,
         customHeaders,
         autoDownload: newCatalog.autoDownload || undefined,
+        redownloadUpdated: newCatalog.redownloadUpdated || undefined,
         allowSelfSignedCert: newCatalog.allowSelfSignedCert,
       });
     } else {
@@ -574,6 +576,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         password: newCatalog.password || undefined,
         customHeaders,
         autoDownload: newCatalog.autoDownload || undefined,
+        redownloadUpdated: newCatalog.redownloadUpdated || undefined,
         allowSelfSignedCert: newCatalog.allowSelfSignedCert,
       });
     }
@@ -598,6 +601,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
       customHeadersInput: formatCustomHeadersInput(catalog.customHeaders),
       proxyConsent: false,
       autoDownload: catalog.autoDownload || false,
+      redownloadUpdated: catalog.redownloadUpdated || false,
       allowSelfSignedCert: allowsSelfSignedCert(catalog),
     });
     setEditingCatalogId(catalog.id);
@@ -1034,6 +1038,28 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                     </div>
                   </label>
                 </div>
+
+                {newCatalog.autoDownload && (
+                  <div className='flex flex-col'>
+                    <label className='flex cursor-pointer select-none items-center justify-start gap-3 p-0'>
+                      <input
+                        type='checkbox'
+                        className='toggle toggle-sm toggle-primary'
+                        checked={newCatalog.redownloadUpdated}
+                        onChange={(e) =>
+                          setNewCatalog({ ...newCatalog, redownloadUpdated: e.target.checked })
+                        }
+                        disabled={isValidating}
+                      />
+                      <div>
+                        <span className='text-sm'>{_('Download updated items again')}</span>
+                        <p className='text-base-content/60 text-xs'>
+                          {_('Download a publication again when the catalog marks it as updated')}
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+                )}
 
                 <div className='modal-action gap-3'>
                   <button
