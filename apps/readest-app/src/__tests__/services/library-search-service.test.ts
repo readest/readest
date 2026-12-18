@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { getHeapStatistics, setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -250,6 +252,66 @@ describe('searchLibraryBooks', () => {
     expect(result).toBeDefined();
     expect(result?.result.subitems[0]?.excerpt.pre).toContain('lead🙂 ');
     expect(result?.result.subitems[0]?.excerpt.post).toContain(' 🙂trail');
+  });
+
+  it.each(['Wonde derland', 'Wonderland der'])('shows %s once', async (query) => {
+    expect.hasAssertions();
+    const book = makeBook('alice', "Alice's Adventures in Wonderland");
+    const service = makeService(new Map([[book.hash, makeFile(book.title)]]));
+    const options = { config: { ...config, mode: 'nearby-words' as const } };
+    for await (const event of searchLibraryBooks(service, [book], query, options)) {
+      if (event.type !== 'result') continue;
+      const { excerpt, locator } = event.result.subitems[0]!;
+      expect(excerpt.segments?.map((part) => part.text).join('')).toBe('Wonderland');
+      expect(excerpt.post).toBe('');
+      expect(book.title.slice(locator.start, locator.end)).toBe('Wonderland');
+      expect(locator.runs?.map(({ start, end }) => book.title.slice(start, end))).toEqual(
+        query.split(' '),
+      );
+    }
+  });
+
+  it('keeps only the displayed text in excerpts (#8942)', async () => {
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    // One pass leaves some of the search's own garbage; two settle it.
+    const heapUsed = () => {
+      gc();
+      gc();
+      return getHeapStatistics().used_heap_size;
+    };
+    const book = makeBook('retain', 'Retain');
+    // Long prose around each match: a context sliced from what it scanned
+    // would keep kilobytes alive.
+    const prose = 'The prince walked along the avenue and thought of nothing. '.repeat(40);
+    const chapter = Array.from({ length: 100 }, () => `${prose}needle ${prose}`).join('\n\n');
+    const service = makeService(new Map([[book.hash, makeFile(`# Chapter\n${chapter}`)]]));
+    const results: unknown[] = [];
+    let matches = 0;
+    for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
+      if (event.type !== 'result') continue;
+      results.push(event.result);
+      matches += event.result.subitems.length;
+    }
+    expect(matches).toBe(100);
+    const held = heapUsed();
+    results.length = 0;
+    // The results themselves take about 400 bytes a match; slices of the
+    // scanned text kept about 4 KB a match alive.
+    expect((held - heapUsed()) / matches).toBeLessThan(1024);
+  });
+
+  it('stops the excerpt before a character that straddles the limit', async () => {
+    const book = makeBook('shuowen', '說文解字');
+    const context =
+      '。凡丄之屬皆从丄。 篆文上。 諦也，王天下之號也。从丄，朿聲。 古文帝。古文諸丄字皆从一，篆文皆从';
+    const file = makeFile(`高也。此古文上，指事也${context}𠄞。𠄞，古文上字。`);
+    const service = makeService(new Map([[book.hash, file]]));
+    let post: string | undefined;
+    for await (const event of searchLibraryBooks(service, [book], '指事也', { config })) {
+      if (event.type === 'result') post = event.result.subitems[0]?.excerpt.post;
+    }
+    expect(post).toBe(`${context}…`);
   });
 
   it('matches across soft hyphens in every mode, live and from the index', async () => {
