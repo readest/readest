@@ -3293,5 +3293,6 @@
   "Show Readest": "Mostrar Readest",
   "Quit Readest": "Salir de Readest",
   "Could not load the system tray settings": "No se pudo cargar la configuración de la bandeja del sistema",
-  "Show Instant Draw Button": "Mostrar botón de dibujo instantáneo"
+  "Show Instant Draw Button": "Mostrar botón de dibujo instantáneo",
+  "These audio files are already in the audiobook.": "Estos archivos de audio ya están en el audiolibro."
 }

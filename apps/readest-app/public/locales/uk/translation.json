@@ -3372,5 +3372,6 @@
   "Show Readest": "Показати Readest",
   "Quit Readest": "Вийти з Readest",
   "Could not load the system tray settings": "Не вдалося завантажити налаштування системного трею",
-  "Show Instant Draw Button": "Показувати кнопку швидкого малювання"
+  "Show Instant Draw Button": "Показувати кнопку швидкого малювання",
+  "These audio files are already in the audiobook.": "Ці аудіофайли вже є в аудіокнизі."
 }

@@ -3135,5 +3135,6 @@
   "Show Readest": "显示 Readest",
   "Quit Readest": "退出 Readest",
   "Could not load the system tray settings": "无法加载系统托盘设置",
-  "Show Instant Draw Button": "显示即时绘图按钮"
+  "Show Instant Draw Button": "显示即时绘图按钮",
+  "These audio files are already in the audiobook.": "这些音频文件已在有声书中。"
 }

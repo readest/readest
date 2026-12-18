@@ -3214,5 +3214,6 @@
   "Show Readest": "Readest-ის ჩვენება",
   "Quit Readest": "Readest-იდან გასვლა",
   "Could not load the system tray settings": "სისტემური უჯრის პარამეტრების ჩატვირთვა ვერ მოხერხდა",
-  "Show Instant Draw Button": "მყისიერი ხატვის ღილაკის ჩვენება"
+  "Show Instant Draw Button": "მყისიერი ხატვის ღილაკის ჩვენება",
+  "These audio files are already in the audiobook.": "ეს აუდიოფაილები უკვე არის აუდიოწიგნში."
 }

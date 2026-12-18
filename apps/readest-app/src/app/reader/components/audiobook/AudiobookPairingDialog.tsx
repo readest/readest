@@ -31,6 +31,8 @@ import {
 import { parseAudiobookFile, type ParsedAudiobookFile } from '@/services/audiobook/metadata';
 import { AudiobookPreviewPlayer, type AudiobookPreviewClip } from '@/services/audiobook/preview';
 import {
+  addPairedAudiobookFiles,
+  orderAudiobookFiles,
   persistStreamedPairedAudiobook,
   replacePairedAudiobook,
   removePairedAudiobook,
@@ -48,6 +50,7 @@ import type {
   PairedAudiobook,
 } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
+import { getFilename } from '@/utils/path';
 import AudiobookChapterPicker, { formatAudiobookTimecode } from './AudiobookChapterPicker';
 import StepProgress from './AudiobookStepProgress';
 
@@ -66,6 +69,11 @@ interface PreparedImportFile extends AudiobookImportFile {
 
 const selectedFileName = (selected: SelectedFile): string =>
   selected.file?.name || selected.name || selected.path || '';
+
+// The name a pairing keeps for a picked file: only a bare path is cut to its
+// file name, since a file's own name can hold a backslash.
+const pickedFileName = (selected: SelectedFile): string =>
+  selected.file?.name || selected.name || getFilename(selected.path ?? '');
 
 const mappingRecord = (mappings: AudiobookChapterMapping[]): Record<string, string> =>
   Object.fromEntries(
@@ -114,6 +122,8 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
   const [step, setStep] = useState<WizardStep>(association ? 'summary' : 'select');
   const [preparedFiles, setPreparedFiles] = useState<PreparedImportFile[]>([]);
   const [preparedAbs, setPreparedAbs] = useState<AbsPairingSource | null>(null);
+  // The prepared files are added to the saved pairing rather than replacing it.
+  const [addingAudio, setAddingAudio] = useState(false);
   const [absBooks, setAbsBooks] = useState<Book[]>([]);
   const [absQuery, setAbsQuery] = useState('');
   const [selectedEbookChapterId, setSelectedEbookChapterId] = useState('');
@@ -134,8 +144,21 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
     [preparedAbs, preparedFiles],
   );
   const hasPreparedSource = preparedFiles.length > 0 || preparedAbs !== null;
+  const addedAudioChapters = useMemo(
+    () =>
+      addingAudio && association
+        ? orderAudiobookFiles(
+            [...association.files, ...preparedFiles.map(({ metadata }) => metadata)],
+            [...association.chapters, ...importedAudioChapters],
+          ).chapters
+        : null,
+    [addingAudio, association, preparedFiles, importedAudioChapters],
+  );
   const audioChapters =
-    step === 'review' && !hasPreparedSource ? (association?.chapters ?? []) : importedAudioChapters;
+    addedAudioChapters ??
+    (step === 'review' && !hasPreparedSource
+      ? (association?.chapters ?? [])
+      : importedAudioChapters);
   // Where the audio for a preview comes from: the source being prepared, else
   // the saved pairing whose mapping is being edited.
   const sourceForPreview = preparedAbs?.source ?? (hasPreparedSource ? null : association?.source);
@@ -216,7 +239,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
     }
   };
 
-  const prepareSelectedFiles = async () => {
+  const prepareSelectedFiles = async (adding = false) => {
     if (!appService) return;
     setError('');
     const result = await selectFiles({ type: 'audio', multiple: true });
@@ -230,10 +253,18 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       return;
     }
 
+    // Adding skips the files the pairing already has, so picking a whole
+    // folder again brings in only the new recordings.
+    const pairedNames = new Set(adding ? association?.files.map(({ name }) => name) : []);
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-    const selected = [...result.files].sort((a, b) =>
-      collator.compare(selectedFileName(a), selectedFileName(b)),
-    );
+    const selected = result.files
+      .filter((source) => !pairedNames.has(pickedFileName(source)))
+      .sort((a, b) => collator.compare(selectedFileName(a), selectedFileName(b)));
+    if (!selected.length) {
+      setError(_('These audio files are already in the audiobook.'));
+      return;
+    }
+    const firstIndex = adding ? (association?.files.length ?? 0) : 0;
     const nextFiles: PreparedImportFile[] = [];
     const openedFiles: File[] = [];
     try {
@@ -247,7 +278,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
         const source = selected[index]!;
         const file = source.file ?? (await appService.openFile(source.path!, 'None'));
         openedFiles.push(file);
-        const metadata = await parseAudiobookFile(file, `audio-${index}`);
+        const metadata = await parseAudiobookFile(file, `audio-${firstIndex + index}`);
         nextFiles.push({
           file,
           metadata,
@@ -264,6 +295,13 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       if (!chapters.length) throw new Error(_('No playable audio chapters were found.'));
       setPreparedAbs(null);
       setPreparedFiles(nextFiles);
+      setAddingAudio(adding);
+      if (adding) {
+        // The new tracks start unmapped; every saved row is kept as it was.
+        setMappings(mappingRecord(association?.mappings ?? []));
+        setStep('review');
+        return;
+      }
       setSelectedEbookChapterId(ebookChapters[0]!.id);
       setSelectedAudioChapterId(chapters[0]!.id);
       setMappings({});
@@ -318,6 +356,17 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
     setPreparedAbs(null);
     setMappings(mappingRecord(association?.mappings ?? []));
     setStep('review');
+  };
+
+  const leaveReview = () => {
+    if (!addingAudio) {
+      setStep(hasPreparedSource ? 'anchor' : 'summary');
+      return;
+    }
+    void previewPlayerRef.current?.stop();
+    setAddingAudio(false);
+    setPreparedFiles([]);
+    setStep('summary');
   };
 
   const updateMapping = (ebookChapterId: string, audioChapterId: string) => {
@@ -398,6 +447,15 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
             source: preparedAbs.source,
           },
           association ?? undefined,
+          persistAssociation,
+        );
+      } else if (addingAudio && association) {
+        nextAssociation = await addPairedAudiobookFiles(
+          appService,
+          book.hash,
+          association,
+          orderedMappings(),
+          preparedFiles,
           persistAssociation,
         );
       } else if (preparedFiles.length) {
@@ -532,6 +590,15 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
             <button className='btn btn-ghost' disabled={busy} onClick={() => setStep('select')}>
               {_('Replace Audio')}
             </button>
+            {!association.source && (
+              <button
+                className='btn btn-ghost'
+                disabled={busy}
+                onClick={() => prepareSelectedFiles(true)}
+              >
+                {_('Add Audio')}
+              </button>
+            )}
             <button className='btn btn-contrast' disabled={busy} onClick={editExistingMapping}>
               {_('Edit Mapping')}
             </button>
@@ -553,7 +620,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       />
       <button
         type='button'
-        onClick={prepareSelectedFiles}
+        onClick={() => prepareSelectedFiles()}
         disabled={busy}
         className={clsx(
           'eink-bordered group flex min-h-28 w-full flex-col items-center justify-center gap-3',
@@ -867,11 +934,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
         })}
       </div>
       <WizardActions>
-        <button
-          className='btn btn-ghost'
-          disabled={busy}
-          onClick={() => setStep(hasPreparedSource ? 'anchor' : 'summary')}
-        >
+        <button className='btn btn-ghost' disabled={busy} onClick={leaveReview}>
           {_('Back')}
         </button>
         <button

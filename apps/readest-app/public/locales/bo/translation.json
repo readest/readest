@@ -3135,5 +3135,6 @@
   "Show Readest": "Readest སྟོན།",
   "Quit Readest": "Readest ནས་ཕྱིར་ཐོན།",
   "Could not load the system tray settings": "མ་ལག་སྡེར་མའི་སྒྲིག་འགོད་འཇུག་མ་ཐུབ།",
-  "Show Instant Draw Button": "འཕྲལ་མར་རི་མོ་འབྲི་བའི་མཐེབ་གནོན་སྟོན།"
+  "Show Instant Draw Button": "འཕྲལ་མར་རི་མོ་འབྲི་བའི་མཐེབ་གནོན་སྟོན།",
+  "These audio files are already in the audiobook.": "སྒྲའི་ཡིག་ཆ་འདི་དག་སྔོན་ནས་སྒྲ་དེབ་ནང་ཡོད།"
 }

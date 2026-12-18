@@ -3214,5 +3214,6 @@
   "Show Readest": "Readestni koʻrsatish",
   "Quit Readest": "Readestdan chiqish",
   "Could not load the system tray settings": "Tizim laganchasi sozlamalarini yuklab boʻlmadi",
-  "Show Instant Draw Button": "Tezkor chizish tugmasini koʻrsatish"
+  "Show Instant Draw Button": "Tezkor chizish tugmasini koʻrsatish",
+  "These audio files are already in the audiobook.": "Bu audio fayllar allaqachon audiokitobda bor."
 }

@@ -3293,5 +3293,6 @@
   "Show Readest": "Mostra Readest",
   "Quit Readest": "Esci da Readest",
   "Could not load the system tray settings": "Impossibile caricare le impostazioni dell'area di notifica",
-  "Show Instant Draw Button": "Mostra pulsante Disegno istantaneo"
+  "Show Instant Draw Button": "Mostra pulsante Disegno istantaneo",
+  "These audio files are already in the audiobook.": "Questi file audio sono già nell'audiolibro."
 }
