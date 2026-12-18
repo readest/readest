@@ -3294,5 +3294,7 @@
   "Quit Readest": "יציאה מ-Readest",
   "Could not load the system tray settings": "לא ניתן לטעון את הגדרות מגש המערכת",
   "Show Instant Draw Button": "הצגת כפתור ציור מיידי",
-  "These audio files are already in the audiobook.": "קובצי השמע האלה כבר נמצאים בספר הקולי."
+  "These audio files are already in the audiobook.": "קובצי השמע האלה כבר נמצאים בספר הקולי.",
+  "Realign Later Chapters": "יישור מחדש של הפרקים הבאים",
+  "Each later chapter takes the next track.": "כל פרק בהמשך מקבל את הרצועה הבאה."
 }

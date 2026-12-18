@@ -3294,5 +3294,7 @@
   "Quit Readest": "Quitter Readest",
   "Could not load the system tray settings": "Impossible de charger les paramètres de la zone de notification",
   "Show Instant Draw Button": "Afficher le bouton Dessin instantané",
-  "These audio files are already in the audiobook.": "Ces fichiers audio sont déjà dans le livre audio."
+  "These audio files are already in the audiobook.": "Ces fichiers audio sont déjà dans le livre audio.",
+  "Realign Later Chapters": "Réaligner les chapitres suivants",
+  "Each later chapter takes the next track.": "Chaque chapitre suivant prend la piste suivante."
 }

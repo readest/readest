@@ -3136,5 +3136,7 @@
   "Quit Readest": "退出 Readest",
   "Could not load the system tray settings": "无法加载系统托盘设置",
   "Show Instant Draw Button": "显示即时绘图按钮",
-  "These audio files are already in the audiobook.": "这些音频文件已在有声书中。"
+  "These audio files are already in the audiobook.": "这些音频文件已在有声书中。",
+  "Realign Later Chapters": "重新对齐后续章节",
+  "Each later chapter takes the next track.": "后续每一章依次对应下一条音轨。"
 }
