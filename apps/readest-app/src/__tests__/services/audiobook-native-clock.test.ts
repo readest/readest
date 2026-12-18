@@ -18,6 +18,7 @@ describe('NativeAudiobookClock', () => {
     positionMs: number;
     playing: boolean;
     endedIndex?: number;
+    failedIndex?: number;
   };
   let unregister: ReturnType<typeof vi.fn>;
 
@@ -420,6 +421,93 @@ describe('NativeAudiobookClock', () => {
         vi.useRealTimers();
       }
     });
+
+    // A track it played on into failed, e.g. its token expired: the retry
+    // must start there, not back on the track JS last knew of.
+    test('goes to the track that failed before reporting the error', async () => {
+      armNext();
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const advance = vi.fn();
+      let seen: { advances: number; time: number } | null = null;
+      clock.addEventListener('advance', advance);
+      clock.addEventListener('error', () => {
+        seen = { advances: advance.mock.calls.length, time: clock.currentTime };
+      });
+      await clock.load('https://abs.example/f/1', 0);
+      await clock.setNext(['https://abs.example/f/2', 'https://abs.example/f/3']);
+
+      position = { session: 5, index: -1, positionMs: 4_000, playing: false, failedIndex: 2 };
+      playoutEvents!({ type: 'error', session: 5, index: 0 });
+      await vi.waitFor(() => expect(seen).toEqual({ advances: 2, time: 4 }));
+    });
+
+    test('a failure on the track it knows of keeps the clock where it was', async () => {
+      armNext();
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const error = vi.fn();
+      clock.addEventListener('error', error);
+      await clock.load('https://abs.example/f/1', 1_800);
+
+      position = { session: 5, index: -1, positionMs: 0, playing: false, failedIndex: 0 };
+      playoutEvents!({ type: 'error', session: 5, index: 0 });
+      await vi.waitFor(() => expect(error).toHaveBeenCalledOnce());
+      expect(clock.currentTime).toBe(1_800);
+    });
+
+    // The player moved into the next track while a set-next was on its way:
+    // it now plays the refreshed URL, which later set-nexts must name.
+    test('keeps the tracks it set when the player moves into one meanwhile', async () => {
+      armNext();
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      await clock.load('https://abs.example/f/1', 0);
+      await clock.setNext(['https://abs.example/f/2', 'https://abs.example/f/3']);
+      await clock.play();
+
+      const answer = vi.mocked(invoke).getMockImplementation()!;
+      let reply: (value: unknown) => void = () => {};
+      vi.mocked(invoke).mockImplementationOnce(
+        (_cmd, args) =>
+          new Promise((resolve) => {
+            controlCalls.push((args as { payload: Record<string, unknown> }).payload);
+            reply = resolve;
+          }),
+      );
+      const refreshed = clock.setNext([
+        'https://abs.example/f/2?token=new',
+        'https://abs.example/f/3?token=new',
+      ]);
+      vi.mocked(invoke).mockImplementation(answer);
+      position = { session: 5, index: 1, positionMs: 1_000, playing: true };
+      playoutEvents!({ type: 'item-ended', session: 5, index: 0 });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      reply({ session: null, armed: true });
+      await refreshed;
+
+      await clock.setNext(['https://abs.example/f/3?token=newer']);
+      expect(controlCalls.at(-1)).toEqual({
+        action: 'set-next',
+        path: 'https://abs.example/f/2?token=new',
+        paths: ['https://abs.example/f/3?token=newer'],
+      });
+      clock.destroy();
+    });
+  });
+
+  // On Android the ended listener loads the next track: a time update after it
+  // would put the old track's end time on the new one.
+  test('sends no time update once an ended listener loaded the next track', async () => {
+    const clock = new NativeAudiobookClock();
+    const timeupdate = vi.fn();
+    clock.addEventListener('timeupdate', timeupdate);
+    clock.addEventListener('ended', () => void clock.load('https://abs.example/f/2', 0));
+    await clock.load('https://abs.example/f/1', 0);
+
+    position = { session: 5, index: -1, positionMs: 100_000, playing: false, endedIndex: 0 };
+    playoutEvents!({ type: 'ended', session: 5, index: 0 });
+    await vi.waitFor(() =>
+      expect(controlCalls.filter((c) => c['action'] === 'load')).toHaveLength(2),
+    );
+    expect(timeupdate).not.toHaveBeenCalled();
   });
 
   // The `ended` event can be lost while the WebView is suspended; the poll

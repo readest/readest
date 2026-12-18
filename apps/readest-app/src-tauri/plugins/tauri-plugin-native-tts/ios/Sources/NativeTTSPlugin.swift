@@ -439,6 +439,8 @@ struct PlayoutPositionResponse: Encodable {
   let playing: Bool
   // The item the playlist ended on, once nothing is current.
   let endedIndex: Int?
+  // The item that failed, once nothing is current.
+  let failedIndex: Int?
 }
 
 // MARK: - Command responses (camelCase, re-decoded by the Rust models)
@@ -1558,6 +1560,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   private var playoutNextPaths: [String] = []
   // The item the playlist ended on.
   private var playoutEndedIndex = -1
+  // The item that failed: JS may wake to it some tracks on.
+  private var playoutFailedIndex = -1
 
   @objc public func playout_control(_ invoke: Invoke) {
     do {
@@ -1748,6 +1752,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     playoutSessionEnded = false
     playoutNextPaths.removeAll()
     playoutEndedIndex = -1
+    playoutFailedIndex = -1
 
     // Same path already loaded: seek in place so paragraph handovers and
     // discontinuity seeks don't rebuild the item (audible glitch). Playback
@@ -1850,11 +1855,11 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       // unlocked, and reads where the player got to then.
       let path = playoutNextPaths.removeFirst()
       playoutLoadedPath = path
+      playoutCurrentIndex = ended + 1
       guard replaceContinuousItem(path: path, window: nil) else {
         playoutContinuousFailed()
         return
       }
-      playoutCurrentIndex = ended + 1
       if playoutStarted {
         playoutPlayer?.rate = playoutRate
       }
@@ -1869,6 +1874,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
 
   private func playoutContinuousFailed() {
     guard playoutLoadedPath != nil else { return }
+    if playoutCurrentIndex >= 0 { playoutFailedIndex = playoutCurrentIndex }
     playoutCurrentIndex = -1
     playoutPlayer?.pause()
     emitPlayoutEvent("error", index: 0)
@@ -1899,7 +1905,9 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           // opening, and a clock run from there gets ahead of the audio.
           playing: self.playoutPlayer?.timeControlStatus == .playing,
           endedIndex: self.playoutCurrentIndex < 0 && self.playoutEndedIndex >= 0
-            ? self.playoutEndedIndex : nil
+            ? self.playoutEndedIndex : nil,
+          failedIndex: self.playoutCurrentIndex < 0 && self.playoutFailedIndex >= 0
+            ? self.playoutFailedIndex : nil
         ))
     }
   }
@@ -2053,6 +2061,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     playoutQueue.removeAll()
     playoutNextPaths.removeAll()
     playoutEndedIndex = -1
+    playoutFailedIndex = -1
     playoutCurrentIndex = -1
     playoutSessionEnded = false
     playoutPendingAdvance = false

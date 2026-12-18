@@ -200,9 +200,12 @@ pub struct PlayoutPositionResponse {
     pub index: i32,
     pub position_ms: f64,
     pub playing: bool,
-    // Android: the item the playlist ended on, once nothing is current.
+    // Android and iOS: the item the playlist ended on, once nothing is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_index: Option<i32>,
+    // iOS: the item that failed, once nothing is current.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_index: Option<i32>,
 }
 
 #[cfg(test)]
@@ -248,6 +251,19 @@ mod tests {
                 "https://abs.example/api/items/1/file/3?token=t",
             ])
         );
+    }
+
+    #[test]
+    fn playout_position_keeps_the_failed_index() {
+        let position: PlayoutPositionResponse = serde_json::from_value(serde_json::json!({
+            "session": 5,
+            "index": -1,
+            "positionMs": 4000.0,
+            "playing": false,
+            "failedIndex": 2,
+        }))
+        .unwrap();
+        assert_eq!(serde_json::to_value(&position).unwrap()["failedIndex"], 2);
     }
 
     #[test]

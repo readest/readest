@@ -18,6 +18,8 @@ interface PlayoutPosition {
   playing: boolean;
   // The item the playlist ended on, once nothing is current.
   endedIndex?: number;
+  // The item that failed, once nothing is current (iOS).
+  failedIndex?: number;
 }
 
 interface PlayoutEvent {
@@ -159,7 +161,11 @@ export class NativeAudiobookClock implements AudiobookClock {
     const res = await invoke<{ armed?: boolean }>('plugin:native-tts|playout_control', {
       payload: { action: 'set-next', path: this.#url, paths: urls },
     });
-    if (res?.armed && loads === this.#loads && index === this.#index) this.#next = urls;
+    if (!res?.armed || loads !== this.#loads) return;
+    // The player may have moved into some of them while this was on its way.
+    const moved = this.#index - index;
+    if (moved > 0) this.#url = urls[moved - 1] ?? this.#url;
+    this.#next = urls.slice(moved);
   }
 
   async seek(seconds: number): Promise<void> {
@@ -261,7 +267,13 @@ export class NativeAudiobookClock implements AudiobookClock {
       // The item failed to load or play after load() already resolved -
       // this is the only channel that can surface it (see load()'s doc).
       this.#cache.playing = false;
-      for (const fn of [...this.#errorListeners]) fn();
+      const notify = () => {
+        for (const fn of [...this.#errorListeners]) fn();
+      };
+      // It may have failed on a track it played on into: go there first, so a
+      // retry starts there.
+      if (!this.queuesNext) notify();
+      else void this.#sync().then(notify, notify);
     } else if (event.type === 'paused' && event.positionMs !== undefined) {
       // Android's media service paused the player itself, maybe while this
       // page was frozen (#8141), and the Pause it relayed comes next: stop
@@ -306,7 +318,9 @@ export class NativeAudiobookClock implements AudiobookClock {
     const pos = await invoke<PlayoutPosition>('plugin:native-tts|playout_position');
     if (pos.session !== this.#resolvedSession || loads !== this.#loads) return;
     const ended = pos.index < 0 && pos.endedIndex !== undefined;
-    if (pos.index >= 0 || ended) {
+    // A track it played on into failed: take the position there.
+    const failedAhead = pos.index < 0 && (pos.failedIndex ?? -1) > this.#index;
+    if (pos.index >= 0 || ended || failedAhead) {
       this.#cache = {
         mediaSec: pos.positionMs / 1000,
         playing: pos.playing && !this.#userPaused,
@@ -317,7 +331,7 @@ export class NativeAudiobookClock implements AudiobookClock {
       // last known position rather than letting it run away.
       this.#cache.playing = false;
     }
-    const reached = pos.index >= 0 ? pos.index : (pos.endedIndex ?? -1);
+    const reached = pos.index >= 0 ? pos.index : (pos.endedIndex ?? pos.failedIndex ?? -1);
     while (this.#index < reached) {
       const [url, ...next] = this.#next;
       if (!url) break;
@@ -329,6 +343,8 @@ export class NativeAudiobookClock implements AudiobookClock {
     if (ended && !this.#ended) {
       this.#ended = true;
       for (const fn of [...this.#endedListeners]) fn();
+      // A listener loaded the next track: this time is the old one's.
+      if (loads !== this.#loads) return;
     }
     for (const fn of [...this.#timeupdateListeners]) fn();
   }
