@@ -186,9 +186,15 @@ export class AbsProgressSyncer {
     this.#syncSession(pos, 0);
   }
 
-  #end(pos: number): void {
+  #end(pos: number | null): void {
     if (this.#closed) return;
     this.#closed = true;
+    if (pos === null) {
+      // Nothing played: close the session without a position, which leaves
+      // the listener's progress on the server as it was.
+      if (this.#sessionId) this.#client.closeSession(this.#sessionId).catch(console.warn);
+      return;
+    }
     const timeListened = Math.min(MAX_LISTENED_SEC, Math.max(0, pos - this.#lastSyncedPosition));
     this.#lastSyncedPosition = pos;
     // Unconditional flush: onEnd is the last chance to persist before the

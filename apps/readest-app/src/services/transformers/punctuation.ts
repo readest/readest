@@ -1,14 +1,13 @@
 import type { Transformer } from './types';
 
+// Only curly quotes need a vertical form. Corner quotes already take their
+// vertical shape in vertical text, and replacing them too would lose which
+// quote the book had when a selection is turned back (#8873).
 const verticalQuotationsMapHans: Record<string, string> = {
   '“': '﹃',
   '”': '﹄',
   '‘': '﹁',
   '’': '﹂',
-  '「': '﹁',
-  '」': '﹂',
-  '『': '﹃',
-  '』': '﹄',
 };
 
 const verticalQuotationsMapHant: Record<string, string> = {
@@ -16,10 +15,6 @@ const verticalQuotationsMapHant: Record<string, string> = {
   '”': '﹂',
   '‘': '﹃',
   '’': '﹄',
-  '「': '﹁',
-  '」': '﹂',
-  '『': '﹃',
-  '』': '﹄',
 };
 
 const quotationsMapHans2Hant = {

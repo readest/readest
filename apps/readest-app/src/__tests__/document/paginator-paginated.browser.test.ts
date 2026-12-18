@@ -816,7 +816,21 @@ describe('Paginator multi-view architecture (browser)', () => {
         const now = at();
         expectOneTurn(last, now, -1);
         // Nothing is before the book's first page (sample-alice's cover).
-        if (!paginator.atStart) expectDragFollows();
+        if (!paginator.atStart) {
+          // A turn can outrun the load of the section before those loaded,
+          // onto their first page, where a swipe has nothing to drag in yet
+          // and its release waits for that load (readest#8798). Once it is
+          // in, the page is past its pages.
+          await vi.waitFor(
+            () =>
+              expect(
+                Math.abs(paginator.containerPosition),
+                'the section before is loaded',
+              ).toBeGreaterThan(0),
+            { timeout: 5000 },
+          );
+          expectDragFollows();
+        }
         last = now;
       }
       expect(paginator.primaryIndex).toBe(first);
