@@ -451,6 +451,21 @@ describe('Settings > Behavior > Annotation Tools > Quick Action', () => {
 // View settings stay on the device they were set on, so a pen tablet can keep
 // the button while a phone on the same account turns it off (#8675).
 describe('Settings > Behavior > Annotation Tools > Show Instant Draw Button', () => {
+  // A save applies to every open book, so one on opening the panel would
+  // overwrite another open book's own value.
+  it('saves nothing when the panel opens', () => {
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+
+    expect(saveViewSettings).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'showInstantDrawButton',
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
   it('saves the choice when turned off', () => {
     render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
     const toggle = screen

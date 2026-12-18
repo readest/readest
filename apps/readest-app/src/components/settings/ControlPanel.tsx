@@ -553,6 +553,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   }, [copyWithCitation]);
 
   useEffect(() => {
+    if (showInstantDrawButton === viewSettings.showInstantDrawButton) return;
     saveViewSettings(
       envConfig,
       bookKey,
