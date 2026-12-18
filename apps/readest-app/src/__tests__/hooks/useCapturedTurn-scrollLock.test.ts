@@ -1179,6 +1179,42 @@ describe('useCapturedTurn scroll-lock gate', () => {
     expect(h.controllerHost?.isCaptureAllowed?.()).toBe(false);
   });
 
+  // Native paper keeps captured pages as textures, which would show the
+  // toolbar again after it closes.
+  test.each([
+    'Android',
+    'iOS',
+  ] as const)('keeps a programmatic turn under the selection toolbar on the paginator on %s', async (platform) => {
+    vi.resetModules();
+    const { useCapturedTurn: useFreshCapturedTurn } = await import(
+      '@/app/reader/hooks/useCapturedTurn'
+    );
+    h.android = platform === 'Android';
+    h.ios = platform === 'iOS';
+    h.renderer.getPageTurnKey = () => '1';
+    h.renderer.previewPage = async () => null;
+    const cell = document.createElement('div');
+    cell.id = 'gridcell-book-1';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'popup-container';
+    toolbar.setAttribute('data-capture-blocking-overlay', 'true');
+    cell.appendChild(toolbar);
+    document.body.appendChild(cell);
+    h.selection = { rangeCount: 1, isCollapsed: false };
+    const view = makeView();
+    const originalNext = vi.mocked(view.next);
+    const { unmount } = renderHook(() => useFreshCapturedTurn('book-1', { current: view }));
+    try {
+      await act(async () => {
+        await view.next();
+      });
+      expect(h.controller.turn).not.toHaveBeenCalled();
+      expect(originalNext).toHaveBeenCalledOnce();
+    } finally {
+      unmount();
+    }
+  });
+
   test('turns without an animation while a zoom is previewed', async () => {
     const view = makeView();
     const originalNext = view.next as ReturnType<typeof vi.fn>;

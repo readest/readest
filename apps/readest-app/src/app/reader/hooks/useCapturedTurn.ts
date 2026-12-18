@@ -191,10 +191,10 @@ let pixelCaptureFilterDepth = 0;
 const isCapturedSurfaceBlockedByOverlay = () =>
   useSettingsStore.getState().isSettingsDialogOpen || hasReaderOverlay();
 
-// A programmatic turn (keys, wheel) captures the page as shown, selection
-// toolbar included, so the reader cell's popups don't drop it to the
-// paginator's slide (#8921). Gestures and warm-ups still wait for them.
-const isProgrammaticTurnBlockedByOverlay = () =>
+// A desktop key or wheel turn captures the page as shown, selection toolbar
+// included, so the reader cell's popups don't drop it to the paginator's
+// slide (#8921). Gestures and warm-ups still wait for them.
+const isDesktopTurnBlockedByOverlay = () =>
   useSettingsStore.getState().isSettingsDialogOpen || hasTurnBlockingOverlay();
 
 // Transient, non-interactive chrome (for example Toast) must invalidate idle
@@ -407,6 +407,11 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     let navigationPending = Promise.resolve();
     const nativePaper =
       getInitializedAppService()?.isAndroidApp || getInitializedAppService()?.isIOSApp;
+    // Native paper keeps captured pages as textures, which would show the
+    // toolbar again after it closes, so it keeps the full gate.
+    const isProgrammaticTurnBlockedByOverlay = nativePaper
+      ? isCapturedSurfaceBlockedByOverlay
+      : isDesktopTurnBlockedByOverlay;
     const bufferedPagesEnabled = () =>
       nativePaper &&
       ['curl', 'flip'].includes(getViewSettings(bookKey)?.pageTurnStyle ?? '') &&
