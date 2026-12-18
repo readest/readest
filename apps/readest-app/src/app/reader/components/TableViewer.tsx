@@ -160,9 +160,8 @@ const TableViewer: React.FC<TableViewerProps> = ({ gridInsets, html, isDarkMode,
     y: (a.clientY + b.clientY) / 2,
   });
 
-  // At least 1, since a pinch divides by it.
   const distanceBetween = (a: React.Touch, b: React.Touch) =>
-    Math.max(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), 1);
+    Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
   const onTouchStart = (e: React.TouchEvent) => {
     const [touch1, touch2] = Array.from(e.touches);
@@ -216,10 +215,9 @@ const TableViewer: React.FC<TableViewerProps> = ({ gridInsets, html, isDarkMode,
     wasDragging.current = true;
     if (touch2) {
       const distance = distanceBetween(touch1, touch2);
-      const newScale = Math.min(
-        Math.max((scaleRef.current * distance) / lastTouchDistance.current, MIN_SCALE),
-        MAX_SCALE,
-      );
+      // Fingers on one spot have no distance to zoom by yet.
+      const change = lastTouchDistance.current ? distance / lastTouchDistance.current : 1;
+      const newScale = Math.min(Math.max(scaleRef.current * change, MIN_SCALE), MAX_SCALE);
       const mid = midpoint(touch1, touch2);
       zoomAt(newScale, mid, lastTouchMidpoint.current);
       lastTouchDistance.current = distance;

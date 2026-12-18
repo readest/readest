@@ -136,12 +136,14 @@ describe('TableViewer', () => {
     }
   });
 
-  it('zooms by a pinch that starts with both fingers on one spot', () => {
+  it('zooms by a pinch that starts with both fingers on one spot once they are apart', () => {
     const { container, content } = open();
     fireEvent.touchStart(container, { touches: touches([200, 400], [200, 400]) });
     fireEvent.touchMove(container, { touches: touches([200, 400], [200, 400]) });
-    fireEvent.touchMove(container, { touches: touches([199, 400], [201, 400]) });
+    fireEvent.touchMove(container, { touches: touches([175, 400], [225, 400]) });
+    expect(placeOf(content).scale).toBe(1);
 
+    fireEvent.touchMove(container, { touches: touches([150, 400], [250, 400]) });
     expect(placeOf(content).scale).toBeCloseTo(2);
   });
 
