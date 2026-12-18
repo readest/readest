@@ -26,6 +26,7 @@
 // drives MPNowPlayingInfoCenter/MPRemoteCommandCenter natively via the
 // native-tts plugin (getMediaSession -> TauriMediaSession).
 
+import { getOSPlatform } from '@/utils/misc';
 import type { TTSAudioPlayer } from './TTSAudioPlayer';
 
 export interface TTSAudioBuffer {
@@ -132,11 +133,21 @@ const MAX_PENDING_HIDDEN = 5;
 // Bounds decoded PCM at slow rates (0.2x stretches a 30s sentence to 150s).
 const MAX_AHEAD_SEC = 60;
 
+// A default AudioContext asks Android for a low-latency stream, which a device
+// with an MMAP output path plays past the mixer. A BOOX Palma 3 (Android 16)
+// never applied the system volume there, so Read Aloud played at full volume
+// with media muted. A 'playback' context asks for a power-saving stream, which
+// Android never puts on MMAP, so the mixer applies the volume.
+export const createAudioContext = (): AudioContext =>
+  getOSPlatform() === 'android'
+    ? new AudioContext({ latencyHint: 'playback' })
+    : new AudioContext();
+
 let sharedContext: TTSAudioContext | null = null;
 
 const getSharedContext = (): TTSAudioContext => {
   if (!sharedContext) {
-    sharedContext = new AudioContext() as unknown as TTSAudioContext;
+    sharedContext = createAudioContext() as unknown as TTSAudioContext;
   }
   return sharedContext;
 };
@@ -194,7 +205,7 @@ const startKeepAliveTone = (): void => {
     // shared context to pause (WebAudioPlayer.pauseContext), which would
     // silence the tone exactly when a paused session needs it — and resuming
     // that context to feed the tone would un-pause the speech.
-    if (!keepAliveCtx) keepAliveCtx = new AudioContext();
+    if (!keepAliveCtx) keepAliveCtx = createAudioContext();
     const ctx = keepAliveCtx;
     // TTS only ever starts from a user gesture, so the page has sticky
     // activation and the context comes up running; nudge it best-effort in

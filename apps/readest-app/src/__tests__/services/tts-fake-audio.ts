@@ -97,8 +97,10 @@ export class FakeAudioContext implements TTSAudioContext {
   decodeImpl: (data: ArrayBuffer) => Promise<TTSAudioBuffer> = async (data) =>
     new FakeAudioBuffer(new Float32Array(data.byteLength), this.sampleRate);
 
-  constructor(sampleRate = 24000) {
-    this.sampleRate = sampleRate;
+  // Tests pass a bare sample rate; code under test, standing in for the real
+  // constructor, passes AudioContextOptions.
+  constructor(options: number | AudioContextOptions = 24000) {
+    this.sampleRate = typeof options === 'number' ? options : (options.sampleRate ?? 24000);
     FakeAudioContext.instances.push(this);
   }
 

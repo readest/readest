@@ -68,9 +68,12 @@ vi.mock('@/libs/edgeTTS', () => {
   return { EdgeSpeechTTS };
 });
 
-vi.mock('@/services/tts/WebAudioPlayer', () => ({
+let createPlayerContext: (() => unknown) | null = null;
+vi.mock('@/services/tts/WebAudioPlayer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/tts/WebAudioPlayer')>()),
   WebAudioPlayer: class {
-    constructor() {
+    constructor(createContext: () => unknown) {
+      createPlayerContext = createContext;
       Object.assign(this, h.player);
     }
   },
@@ -138,6 +141,25 @@ describe('pronounceWord — Edge path', () => {
 
     h.player.fireSessionEnd();
     expect(onStatus).toHaveBeenLastCalledWith('ended');
+  });
+
+  // A default context on Android can land on an MMAP stream that ignores the
+  // system volume (BOOX Palma 3, Android 16), so a word played at full volume.
+  it('asks Android for a playback stream, which follows the system volume', async () => {
+    h.createAudioData.mockResolvedValue({ data: new ArrayBuffer(8), boundaries: [] });
+    await pronounceWord('hello', 'en', {}, vi.fn());
+    const AudioContextSpy = vi.fn();
+    (globalThis as unknown as { AudioContext: unknown }).AudioContext = AudioContextSpy;
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      get: () => 'Mozilla/5.0 (Linux; Android 16; Palma3; wv) AppleWebKit/537.36 Chrome/146.0',
+    });
+    try {
+      createPlayerContext?.();
+    } finally {
+      delete (navigator as { userAgent?: string }).userAgent;
+    }
+    expect(AudioContextSpy).toHaveBeenCalledWith({ latencyHint: 'playback' });
   });
 
   it('reports an error when the audio context surfaces one mid-playback', async () => {
