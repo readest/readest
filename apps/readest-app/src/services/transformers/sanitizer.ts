@@ -99,7 +99,7 @@ export const sanitizerTransformer: Transformer = {
     // character references, breaking Persian/Arabic text shaping. Both the
     // literal character and its numeric-entity form (produced by XMLSerializer)
     // must be restored to the literal after serialization, just like U+00A0.
-    const result = ctx.content.replaceAll('&nbsp;', '&#160;');
+    const result = unprefixForeignElements(ctx.content.replaceAll('&nbsp;', '&#160;'));
 
     const sanitized = DOMPurify.sanitize(result, {
       WHOLE_DOCUMENT: true,
@@ -202,6 +202,30 @@ function dropElementPrefixes(root: Element): Element {
   const clean = rebuild(root);
   doc.replaceChild(clean, root);
   return clean;
+}
+
+// An EPUB 3 XHTML chapter can write its MathML or inline SVG with a namespace prefix:
+// `<m:math>` is the MathML `<math>` and `<svg:svg>` is the SVG `<svg>`. The chapter
+// sanitizer hands the markup to DOMPurify as a string, which parses it as text/html, and
+// the HTML parser does not resolve namespace prefixes: the prefixed element becomes an
+// unknown HTML element named "m:math" and is dropped with its children, leaving only the
+// text of the formula (issue #8861).
+//
+// Only the tags change: for each prefix the chapter binds to MathML or SVG, `<m:` and
+// `</m:` lose the prefix, so the parser reads the formula as the same `<math>` written
+// unprefixed. Everything else in the chapter, including elements of other namespaces
+// (Word's `<o:p>`), stays byte for byte as it was. Plain string replacement: a pattern
+// built from the prefix could throw, and a throw here skips the sanitizer.
+const FOREIGN_PREFIX_DECLARATION =
+  /\sxmlns:([^\s=]+)\s*=\s*["']http:\/\/www\.w3\.org\/(?:1998\/Math\/MathML|2000\/svg)["']/g;
+
+function unprefixForeignElements(content: string): string {
+  const prefixes = new Set([...content.matchAll(FOREIGN_PREFIX_DECLARATION)].map((m) => m[1]!));
+  let result = content;
+  for (const prefix of prefixes) {
+    result = result.replaceAll(`<${prefix}:`, '<').replaceAll(`</${prefix}:`, '</');
+  }
+  return result;
 }
 
 // SVG spine sections are active documents too. Keep the SVG root/namespace;
