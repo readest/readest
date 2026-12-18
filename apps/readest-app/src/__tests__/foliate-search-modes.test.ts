@@ -6,7 +6,7 @@
 // These exercise `search(strs, query, opts)` directly (the same unit seam the
 // existing excerpt regression test uses), where `strs` is the per-text-node
 // string array `textWalker` produces.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { search } from 'foliate-js/search.js';
 
@@ -105,6 +105,33 @@ describe('nearby-words mode', () => {
       run(['alpha'], 'alpha', opts(10));
     } catch (e) {
       expect((e as { code?: string }).code).toBe('NEARBY_NEEDS_TWO_WORDS');
+    }
+  });
+});
+
+describe('contains mode', () => {
+  it('compares only the places a match can start', () => {
+    const Collator = Intl.Collator;
+    let compares = 0;
+    const spy = vi.spyOn(Intl, 'Collator').mockImplementation(function (
+      ...args: ConstructorParameters<typeof Intl.Collator>
+    ) {
+      const collator = new Collator(...args);
+      const compare = (a: string, b: string) => {
+        compares++;
+        return collator.compare(a, b);
+      };
+      return { compare };
+    } as never);
+    try {
+      const r = run([`Natásha ${'b'.repeat(2000)} NATA`, 'SHA'], 'natasha', {
+        granularity: 'grapheme',
+        sensitivity: 'base',
+      });
+      expect(r.map((x) => x.excerpt.match)).toEqual(['Natásha', 'NATASHA']);
+      expect(compares).toBeLessThan(50);
+    } finally {
+      spy.mockRestore();
     }
   });
 });
