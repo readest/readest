@@ -178,12 +178,6 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   // The info sits on a reserved bottom band (paginated, sticky bar, or Solid
   // Footer in scrolled mode, #6793) rather than over the text.
   const bandReserved = footerReservesBand(viewSettings) && !isVertical;
-  // In scrolled mode the pages stop above that band, and above the one the
-  // minimal Read Aloud player keeps clear. Paginated fixed-layout pages fill
-  // the screen either way.
-  const belowPages =
-    viewSettings.scrolled &&
-    (bandReserved || (ttsEnabled && getTTSMiniPlayerClearance(viewSettings, 0) > 0));
   const tickFractions = useMemo(
     () => (stickyBarActive ? getChapterTickFractions(view, bookData?.bookDoc?.toc) : []),
     [stickyBarActive, view, bookData?.bookDoc?.toc],
@@ -345,6 +339,14 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   const pillStyle = chip?.kind === 'custom' ? { backgroundColor: chip.color } : undefined;
   const textColor = getChromeTextColor(viewSettings, isEink);
   const fontSize = getChromeFontSize(viewSettings, isEink);
+  // In scrolled mode the pages stop above that band, and above the one the
+  // minimal Read Aloud player keeps clear, so the info is below them if its
+  // strip has room for the text. Paginated fixed-layout pages fill the screen
+  // either way.
+  const belowPages =
+    viewSettings.scrolled &&
+    (bandReserved || (ttsEnabled && getTTSMiniPlayerClearance(viewSettings, 0) > 0)) &&
+    viewSettings.marginBottomPx >= fontSize;
   const showStatusInfo = hasTimeInfo || hasBatteryInfo;
 
   const sideBand = getVerticalChromeBand(gridInsets.left, contentInsets.left - gridInsets.left);

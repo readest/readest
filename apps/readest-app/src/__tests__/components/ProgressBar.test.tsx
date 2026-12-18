@@ -691,7 +691,10 @@ describe('ProgressBar — a fixed-layout page that runs past the viewport (#6596
     ['the sticky progress bar', { showStickyProgressBar: true }, false],
     ['the minimal Read Aloud player', { ttsPlayerStyle: 'minimal' }, true],
   ] as const)('shows in the band %s keeps in scrolled mode', (_name, overrides, ttsEnabled) => {
-    expect(footer({ scrolled: true, ...overrides }, ttsEnabled).contains('invisible')).toBe(false);
+    const band = { scrolled: true, ...overrides };
+    expect(footer(band, ttsEnabled).contains('invisible')).toBe(false);
+    // The Page Margin slider goes down to 0, which leaves no room for the text.
+    expect(footer({ ...band, marginBottomPx: 0 }, ttsEnabled).contains('invisible')).toBe(true);
   });
 });
 
