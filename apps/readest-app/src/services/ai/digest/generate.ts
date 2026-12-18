@@ -97,7 +97,7 @@ export async function callDigestModel(call: DigestModelCall): Promise<string> {
       async () => {
         // Reasoning models spend the budget on hidden tokens and can answer
         // with prose; ask for a bare JSON object with thinking off.
-        const model = provider.getStructuredModel?.() ?? provider.getModel();
+        const model = provider.getStructuredModel?.('digest') ?? provider.getModel('digest');
         const { text } = await generateText({
           model,
           system: DIGEST_SYSTEM_PROMPT,
