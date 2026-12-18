@@ -441,6 +441,61 @@ describe('NativeAudiobookClock', () => {
       await vi.waitFor(() => expect(seen).toEqual({ advances: 2, time: 4 }));
     });
 
+    test('drops the error once a load replaced the track while it read the position', async () => {
+      armNext();
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const error = vi.fn();
+      clock.addEventListener('error', error);
+      await clock.load('https://abs.example/f/1', 0);
+
+      const answer = vi.mocked(invoke).getMockImplementation()!;
+      let reply: (value: unknown) => void = () => {};
+      vi.mocked(invoke).mockImplementationOnce(() => new Promise((resolve) => (reply = resolve)));
+      playoutEvents!({ type: 'error', session: 5, index: 0 });
+      vi.mocked(invoke).mockImplementation(answer);
+      await clock.load('https://abs.example/f/3', 0);
+      reply({ session: 5, index: -1, positionMs: 0, playing: false, failedIndex: 0 });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    // The track being loaded can fail before load() resolves: that error is
+    // the new track's, and must still be reported.
+    test('reports an error that arrives while a load is on its way', async () => {
+      armNext();
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const error = vi.fn();
+      clock.addEventListener('error', error);
+      await clock.load('https://abs.example/f/1', 0);
+
+      const answer = vi.mocked(invoke).getMockImplementation()!;
+      let finishLoad = () => {};
+      let replyPosition: (value: unknown) => void = () => {};
+      vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+        const payload = (args as { payload?: Record<string, unknown> })?.payload ?? {};
+        if (cmd === 'plugin:native-tts|playout_control' && payload['action'] === 'load') {
+          controlCalls.push(payload);
+          await new Promise<void>((resolve) => (finishLoad = resolve));
+          return { session: null } as unknown;
+        }
+        if (cmd === 'plugin:native-tts|playout_position') {
+          return new Promise((resolve) => (replyPosition = resolve));
+        }
+        return answer(cmd, args);
+      });
+      const loading = clock.load('https://abs.example/f/2', 0);
+      await vi.waitFor(() =>
+        expect(controlCalls.filter((c) => c['action'] === 'load')).toHaveLength(2),
+      );
+      playoutEvents!({ type: 'error', session: 5, index: 0 });
+      finishLoad();
+      await loading;
+      replyPosition({ session: 5, index: -1, positionMs: 0, playing: false, failedIndex: 0 });
+
+      await vi.waitFor(() => expect(error).toHaveBeenCalledOnce());
+    });
+
     test('a failure on the track it knows of keeps the clock where it was', async () => {
       armNext();
       const clock = new NativeAudiobookClock({ queuesNext: true });

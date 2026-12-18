@@ -56,6 +56,8 @@ export class NativeAudiobookClock implements AudiobookClock {
   // Counts loads, so a position read that overlapped one is dropped: it may
   // describe the track the load replaced.
   #loads = 0;
+  // Counts load() calls: an error reported after one started is the old track's.
+  #loadStarts = 0;
   #ended = false;
   #endedListeners = new Set<() => void>();
   #errorListeners = new Set<() => void>();
@@ -120,6 +122,7 @@ export class NativeAudiobookClock implements AudiobookClock {
   // #onNativeEvent, once load() has already resolved.
   async load(url: string, startAt: number): Promise<void> {
     const loads = ++this.#loads;
+    this.#loadStarts++;
     this.#ended = false;
     await this.#ensureReady();
     const positionMs = Math.max(0, startAt) * 1000;
@@ -267,7 +270,10 @@ export class NativeAudiobookClock implements AudiobookClock {
       // The item failed to load or play after load() already resolved -
       // this is the only channel that can surface it (see load()'s doc).
       this.#cache.playing = false;
+      const loadStarts = this.#loadStarts;
       const notify = () => {
+        // A load replaced the failed track meanwhile.
+        if (loadStarts !== this.#loadStarts) return;
         for (const fn of [...this.#errorListeners]) fn();
       };
       // It may have failed on a track it played on into: go there first, so a
