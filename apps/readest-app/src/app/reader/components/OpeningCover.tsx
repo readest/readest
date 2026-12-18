@@ -14,7 +14,7 @@ const MARGIN_PX = 32;
  * e-ink mode, where a full-screen image leaves ghosting; the spinner beneath it
  * shows instead.
  */
-const OpeningCover: React.FC<{ book: Book }> = ({ book }) => {
+const OpeningCover: React.FC<{ book: Book; onClick: () => void }> = ({ book, onClick }) => {
   const { hideCovers } = useDefaultBookshelfCovers();
   const isEink = useSettingsStore((state) => !!state.settings.globalViewSettings?.isEink);
   const safeAreaInsets = useThemeStore((state) => state.safeAreaInsets);
@@ -24,6 +24,7 @@ const OpeningCover: React.FC<{ book: Book }> = ({ book }) => {
   return (
     <BookCoverImage
       book={book}
+      onClick={onClick}
       className='bg-base-100 fixed inset-0 z-[100] h-full w-full object-contain p-8'
       style={{
         paddingTop: `${(safeAreaInsets?.top ?? 0) + MARGIN_PX}px`,

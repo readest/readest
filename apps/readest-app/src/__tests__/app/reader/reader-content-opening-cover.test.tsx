@@ -139,6 +139,43 @@ describe('ReaderContent opening cover (#8902)', () => {
     expect(cover()).toBeNull();
   });
 
+  // The spinner waits 200 ms; a book parsed before then is too quick for a cover.
+  test('never shows the cover for a book that opens within the spinner delay', async () => {
+    useBookDataStore.setState({ booksData: {} });
+    render(<ReaderContent ids='h1' settings={{} as SystemSettings} />);
+    // In the app the reader's first key is the one this open made; here the
+    // mocked reader keys differ from it, so both get their settings.
+    const key = useReaderStore.getState().bookKeys[0]!;
+    const loaded = viewState({ viewSettings: {} as ViewSettings });
+    act(() => {
+      useBookDataStore.setState({ booksData: { h1: bookData() } });
+      useReaderStore.setState({ viewStates: { 'h1-k1': loaded, [key]: { ...loaded, key } } });
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(cover()).toBeNull();
+  });
+
+  // Open With can switch books before the first one's page shows.
+  test('hides the cover when another book replaces the one opening', async () => {
+    useBookDataStore.setState({ booksData: {} });
+    render(<ReaderContent ids='h1' settings={{} as SystemSettings} />);
+    await waitFor(() => expect(cover()).not.toBeNull());
+
+    act(() => useReaderStore.setState({ bookKeys: ['h2-k2'] }));
+    expect(cover()).toBeNull();
+  });
+
+  // A first page that never shows must not trap the reader under the cover.
+  test('hides the cover when it is tapped', async () => {
+    useBookDataStore.setState({ booksData: {} });
+    render(<ReaderContent ids='h1' settings={{} as SystemSettings} />);
+    await waitFor(() => expect(cover()).not.toBeNull());
+
+    act(() => (cover() as HTMLElement).click());
+    expect(cover()).toBeNull();
+    expect(spinner()).not.toBeNull();
+  });
+
   test('keeps the spinner when the book is still in memory', async () => {
     useBookDataStore.setState({ booksData: { h1: bookData() } });
     render(<ReaderContent ids='h1' settings={{} as SystemSettings} />);

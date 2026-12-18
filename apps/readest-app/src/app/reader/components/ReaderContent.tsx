@@ -496,12 +496,24 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     return () => openingView.removeEventListener('relocate', shown);
   }, [openingView]);
 
+  // A book parsed before the spinner's delay ends is as quick as a reopen, and
+  // a book another replaces before its first page (Open With) is gone.
+  const openedQuickly =
+    !!opening && !loading && !!getBookData(opening.key)?.bookDoc && !!getViewSettings(opening.key);
+  const openingReplaced = useReaderStore(
+    (state) => !!opening && !state.bookKeys.includes(opening.key),
+  );
+  useEffect(() => {
+    if (openedQuickly || openingReplaced) setOpening(null);
+  }, [openedQuickly, openingReplaced]);
+
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
   if (!bookKeys || bookKeys.length === 0) return null;
   // Rendered at the same place in both branches below, so the cover stays up
-  // as the reader mounts beneath it.
+  // as the reader mounts beneath it. A tap hides it, so a first page that
+  // never shows can't keep the reader's header out of reach.
   const openingCover = opening && loading && !errorLoading && (
-    <OpeningCover key='opening-cover' book={opening.book} />
+    <OpeningCover key='opening-cover' book={opening.book} onClick={() => setOpening(null)} />
   );
   const bookData = getBookData(bookKeys[0]!);
   const viewSettings = getViewSettings(bookKeys[0]!);
