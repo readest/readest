@@ -3134,5 +3134,6 @@
   "Could not update the system tray settings": "Tidak dapat memperbarui pengaturan baki sistem",
   "Show Readest": "Tampilkan Readest",
   "Quit Readest": "Keluar dari Readest",
-  "Could not load the system tray settings": "Tidak dapat memuat pengaturan baki sistem"
+  "Could not load the system tray settings": "Tidak dapat memuat pengaturan baki sistem",
+  "These audio files are already in the audiobook.": "File audio ini sudah ada di buku audio."
 }

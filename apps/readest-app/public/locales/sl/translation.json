@@ -3371,5 +3371,6 @@
   "Could not update the system tray settings": "Nastavitev sistemske vrstice ni bilo mogoče posodobiti",
   "Show Readest": "Pokaži Readest",
   "Quit Readest": "Zapri Readest",
-  "Could not load the system tray settings": "Nastavitev sistemske vrstice ni bilo mogoče naložiti"
+  "Could not load the system tray settings": "Nastavitev sistemske vrstice ni bilo mogoče naložiti",
+  "These audio files are already in the audiobook.": "Te zvočne datoteke so že v zvočni knjigi."
 }

@@ -3213,5 +3213,6 @@
   "Could not update the system tray settings": "სისტემური უჯრის პარამეტრების განახლება ვერ მოხერხდა",
   "Show Readest": "Readest-ის ჩვენება",
   "Quit Readest": "Readest-იდან გასვლა",
-  "Could not load the system tray settings": "სისტემური უჯრის პარამეტრების ჩატვირთვა ვერ მოხერხდა"
+  "Could not load the system tray settings": "სისტემური უჯრის პარამეტრების ჩატვირთვა ვერ მოხერხდა",
+  "These audio files are already in the audiobook.": "ეს აუდიოფაილები უკვე არის აუდიოწიგნში."
 }

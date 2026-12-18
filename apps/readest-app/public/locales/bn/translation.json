@@ -3213,5 +3213,6 @@
   "Could not update the system tray settings": "সিস্টেম ট্রে সেটিংস আপডেট করা যায়নি",
   "Show Readest": "Readest দেখান",
   "Quit Readest": "Readest থেকে প্রস্থান করুন",
-  "Could not load the system tray settings": "সিস্টেম ট্রে সেটিংস লোড করা যায়নি"
+  "Could not load the system tray settings": "সিস্টেম ট্রে সেটিংস লোড করা যায়নি",
+  "These audio files are already in the audiobook.": "এই অডিও ফাইলগুলো ইতিমধ্যে অডিওবুকে আছে।"
 }

@@ -3134,5 +3134,6 @@
   "Could not update the system tray settings": "시스템 트레이 설정을 업데이트할 수 없습니다",
   "Show Readest": "Readest 표시",
   "Quit Readest": "Readest 종료",
-  "Could not load the system tray settings": "시스템 트레이 설정을 불러올 수 없습니다"
+  "Could not load the system tray settings": "시스템 트레이 설정을 불러올 수 없습니다",
+  "These audio files are already in the audiobook.": "이 오디오 파일은 이미 오디오북에 있습니다."
 }

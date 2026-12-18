@@ -3213,5 +3213,6 @@
   "Could not update the system tray settings": "Infobereich-Einstellungen konnten nicht aktualisiert werden",
   "Show Readest": "Readest anzeigen",
   "Quit Readest": "Readest beenden",
-  "Could not load the system tray settings": "Infobereich-Einstellungen konnten nicht geladen werden"
+  "Could not load the system tray settings": "Infobereich-Einstellungen konnten nicht geladen werden",
+  "These audio files are already in the audiobook.": "Diese Audiodateien sind bereits im Hörbuch."
 }

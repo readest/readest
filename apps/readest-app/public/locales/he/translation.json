@@ -3292,5 +3292,6 @@
   "Could not update the system tray settings": "לא ניתן לעדכן את הגדרות מגש המערכת",
   "Show Readest": "הצגת Readest",
   "Quit Readest": "יציאה מ-Readest",
-  "Could not load the system tray settings": "לא ניתן לטעון את הגדרות מגש המערכת"
+  "Could not load the system tray settings": "לא ניתן לטעון את הגדרות מגש המערכת",
+  "These audio files are already in the audiobook.": "קובצי השמע האלה כבר נמצאים בספר הקולי."
 }
