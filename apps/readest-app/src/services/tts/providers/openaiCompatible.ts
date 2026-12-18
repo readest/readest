@@ -488,11 +488,12 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
       // Fish and ElevenLabs take text in square brackets as a direction for the
       // voice (`[whispers]`) and a word or two in angle brackets as markup
       // (`<break/>`), but in a book it is text to read. Anything else between
-      // `<` and `>` is read as it is, as in `x<y, then z>w` and `x<y-z>w`.
+      // `<` and `>` is read as it is, as in `x<y, then z>w`. So is `x<y-z>w`,
+      // where more text follows the `>`, unlike in `the <x-ray> room`.
       const text = req.text
         .replace(/[[\]]/g, ' ')
         .replace(
-          /<\/?(?!\p{L}[-/][\p{L}\p{N}]>)(\p{L}(?:[\p{L}\p{M}\p{N}_.'’/-]|:(?!\/)|&(?!&))*?[!?]*(?:\s+[\p{L}\p{N}][^\s<>]*?)?)\s*\/?>/gu,
+          /<(?!\p{L}[^\s<>/&-]*[/&-][^\s<>]+>[\p{L}\p{N}(])(\/?\p{L}(?:[\p{L}\p{M}\p{N}_.'’/‐‑-]|:(?!\/)|&(?!&))*[!?]*(?:\s+[\p{L}\p{N}][^\s<>()]*)?\s*\/?)>/gu,
           ' $1 ',
         );
       const res = await getAIFetch()(speechEndpoint(service, encodeURIComponent(voice)), {
