@@ -124,12 +124,11 @@ describe('contains mode', () => {
       return { compare };
     } as never);
     try {
-      const r = run([`Natásha ${'b'.repeat(2000)} NATA`, 'SHA'], 'natasha', {
-        granularity: 'grapheme',
-        sensitivity: 'base',
-      });
+      const opts = { granularity: 'grapheme', sensitivity: 'base' } as const;
+      const r = run([`Natásha ${'b'.repeat(2000)} NATA`, 'SHA'], 'natasha', opts);
       expect(r.map((x) => x.excerpt.match)).toEqual(['Natásha', 'NATASHA']);
       expect(compares).toBeLessThan(50);
+      expect(run(['ßs'], 'sß', opts)).toHaveLength(1);
     } finally {
       spy.mockRestore();
     }
