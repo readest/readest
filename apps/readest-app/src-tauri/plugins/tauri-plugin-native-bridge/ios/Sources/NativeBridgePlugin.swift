@@ -453,6 +453,10 @@ class WebViewLifecycleManager: NSObject {
   // termination this soon falls back to the saved URL instead.
   private var lastRouteRecovery: Date?
   private let routeRecoveryWindow: TimeInterval = 60
+  // The route a termination reopened. Its load isn't a page the app opened
+  // itself, so didFinish doesn't save it: a later cold launch would reopen
+  // it, and the player would start playing.
+  private var reopenedRoute: String?
 
   func startMonitoring(webView: WKWebView) {
     self.webView = webView
@@ -593,6 +597,7 @@ extension WebViewLifecycleManager: WKNavigationDelegate {
     }
     if recentlyReopened != true, let route = currentRoute, let url = URL(string: route) {
       lastRouteRecovery = Date()
+      reopenedRoute = route
       logger.log("WebViewLifecycleManager: Reloading the current route: \(route)")
       webView.load(URLRequest(url: url))
     } else {
@@ -611,7 +616,9 @@ extension WebViewLifecycleManager: WKNavigationDelegate {
     if let url = webView.url {
       let urlString = url.absoluteString
 
-      if urlString.hasPrefix("http") || urlString.hasPrefix("tauri") {
+      if urlString == reopenedRoute {
+        reopenedRoute = nil
+      } else if urlString.hasPrefix("http") || urlString.hasPrefix("tauri") {
         UserDefaults.standard.set(urlString, forKey: "tauri_last_valid_url")
         logger.log("WebViewLifecycleManager: Saved valid URL")
       }
