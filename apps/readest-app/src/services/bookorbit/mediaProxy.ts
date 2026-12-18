@@ -43,6 +43,16 @@ const originOf = (serverUrl: string): string | null => {
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
 /**
+ * iOS App Transport Security refuses plain http to a named host, for AVPlayer
+ * and URLSession alike; IP addresses are exempt. The whole-track path fetches
+ * through the HTTP plugin, which it doesn't cover.
+ */
+const blockedByATS = (serverUrl: string): boolean => {
+  const { protocol, hostname } = new URL(serverUrl);
+  return protocol === 'http:' && !/^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/.test(hostname);
+};
+
+/**
  * Hand the server's current credentials to whatever fetches the audio, and
  * return how a server URL becomes one a player can stream, or null where
  * nothing can (the web build, a proxy that failed to start).
@@ -52,12 +62,26 @@ const grantStream = async (
   origin: string,
 ): Promise<((upstreamUrl: string) => string) | null> => {
   if (getInitializedAppService()?.isIOSApp) {
+    if (blockedByATS(client.serverUrl)) return null;
+    const { username, password, apiKey } = client.server;
     await invoke('plugin:native-tts|playout_control', {
       payload: {
         action: 'set-stream-auth',
-        path: `${client.serverUrl}/`,
+        // BookOrbit's audiobook route only: another service on the same host
+        // never gets these headers.
+        path: `${client.serverUrl}/api/v1/audiobooks/`,
         headers: { ...client.customHeaders, Authorization: `Bearer ${client.accessToken}` },
         allowSelfSignedCert: client.allowSelfSignedCert,
+        // A password login's token lasts 15 minutes, and this WebView, which
+        // renews it, is suspended while the phone is locked: the native loader
+        // signs in again itself when a read is refused. An API key doesn't
+        // expire.
+        ...(apiKey
+          ? {}
+          : {
+              loginUrl: `${client.serverUrl}/api/v1/auth/login`,
+              loginBody: JSON.stringify({ username, password }),
+            }),
       },
     });
     return (upstreamUrl) => upstreamUrl;

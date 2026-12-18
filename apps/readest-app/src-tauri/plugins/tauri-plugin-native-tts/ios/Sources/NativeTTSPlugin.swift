@@ -88,10 +88,12 @@ struct PlayoutControlArgs: Decodable {
   let end: UInt64?
   let contentType: String?
   // 'set-stream-auth': the headers to send with every request for a streamed
-  // track whose URL starts with `path`, and whether that server may present a
-  // self-signed certificate.
+  // track whose URL starts with `path`, whether that server may present a
+  // self-signed certificate, and the sign-in that renews an expired bearer.
   let headers: [String: String]?
   let allowSelfSignedCert: Bool?
+  let loginUrl: String?
+  let loginBody: String?
 }
 
 // Serves bytes [start, end) of a local file to AVPlayer as if they were the
@@ -171,33 +173,49 @@ final class FileWindowLoader: NSObject, AVAssetResourceLoaderDelegate {
 // Streams an http(s) track from a server that authenticates by request header
 // (BookOrbit's bearer, a reverse proxy's own auth), which AVPlayer cannot send.
 // The asset gets a private URL scheme and this delegate answers its reads with
-// ranged URLSession requests carrying the headers registered for the URL. They
-// are looked up on every request, so a token refreshed mid-track reaches the
-// reads that follow without rebuilding the item. Desktop and Android do this
-// in the loopback media proxy (src-tauri/src/media_proxy.rs), and like it this
-// never follows a redirect, which would take the credentials along (#8870).
+// ranged URLSession requests carrying the granted headers. They are read on
+// every request, so a token refreshed mid-track reaches the reads that follow
+// without rebuilding the item. A password login's token lasts 15 minutes, and
+// the WebView that renews it is suspended while the phone is locked, so a read
+// refused with 401 signs in again here and is retried once. Desktop and
+// Android do this in the loopback media proxy (src-tauri/src/media_proxy.rs),
+// and like it this never follows a redirect, which would take the credentials
+// along (#8870).
 final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDelegate {
   static let scheme = "readest-remote-stream"
 
-  struct Auth {
-    let headers: [String: String]
+  struct Grant {
+    // Streams whose URL starts with this get the grant.
+    let prefix: String
+    var headers: [String: String]
     let allowSelfSignedCert: Bool
+    // A POST of `body` to `url` answering {"accessToken": …}, the bearer from
+    // then on. Nil for a credential that doesn't expire (an API key).
+    let login: (url: URL, body: Data)?
   }
 
-  // Keyed by URL prefix: the server URL, its subpath included.
-  private static var grants: [String: Auth] = [:]
+  // One server at a time: each grant replaces the last, so a changed server
+  // leaves no credentials behind.
+  private static var current: Grant?
   private static let lock = NSLock()
 
-  static func grant(prefix: String, auth: Auth) {
+  static func grant(_ grant: Grant) {
     lock.lock()
     defer { lock.unlock() }
-    grants[prefix] = auth
+    current = grant
   }
 
-  static func auth(for url: String) -> Auth? {
+  static func grant(for url: String) -> Grant? {
     lock.lock()
     defer { lock.unlock() }
-    return grants.first { url.hasPrefix($0.key) }?.value
+    guard let grant = current, url.hasPrefix(grant.prefix) else { return nil }
+    return grant
+  }
+
+  private static func renew(prefix: String, token: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    if current?.prefix == prefix { current?.headers["Authorization"] = "Bearer \(token)" }
   }
 
   let queue = DispatchQueue(label: "com.bilingify.readest.tts.remote-stream")
@@ -205,8 +223,10 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
   private var session: URLSession!
   // Touched only on `queue`: the resource loader and the session both call
   // back there.
-  private var loads: [Int: (task: URLSessionDataTask, request: AVAssetResourceLoadingRequest)] =
-    [:]
+  private var loads:
+    [Int: (task: URLSessionDataTask, request: AVAssetResourceLoadingRequest, retried: Bool)] = [:]
+  // Reads refused while a sign-in is in flight, retried once it lands.
+  private var awaitingLogin: [AVAssetResourceLoadingRequest]?
   private var closed = false
 
   init(upstream: URL) {
@@ -232,9 +252,20 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
     _ resourceLoader: AVAssetResourceLoader,
     shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest
   ) -> Bool {
-    guard !closed, let auth = Self.auth(for: upstream.absoluteString) else { return false }
+    guard !closed, RemoteStreamLoader.grant(for: upstream.absoluteString) != nil else {
+      return false
+    }
+    start(loadingRequest, retried: false)
+    return true
+  }
+
+  private func start(_ loadingRequest: AVAssetResourceLoadingRequest, retried: Bool) {
+    guard let grant = RemoteStreamLoader.grant(for: upstream.absoluteString) else {
+      loadingRequest.finishLoading(with: URLError(.userAuthenticationRequired))
+      return
+    }
     var request = URLRequest(url: upstream)
-    for (name, value) in auth.headers {
+    for (name, value) in grant.headers {
       request.setValue(value, forHTTPHeaderField: name)
     }
     // A request for the content information alone reads it off two bytes.
@@ -246,14 +277,58 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
     }
     request.setValue(range, forHTTPHeaderField: "Range")
     let task = session.dataTask(with: request)
-    loads[task.taskIdentifier] = (task, loadingRequest)
+    loads[task.taskIdentifier] = (task, loadingRequest, retried)
     task.resume()
-    return true
+  }
+
+  // Signs in again and retries `request` with the new bearer. Reads refused
+  // meanwhile wait for the same sign-in.
+  private func signInAgain(then request: AVAssetResourceLoadingRequest) {
+    if awaitingLogin != nil {
+      awaitingLogin?.append(request)
+      return
+    }
+    guard !closed, let grant = RemoteStreamLoader.grant(for: upstream.absoluteString),
+      let login = grant.login
+    else {
+      request.finishLoading(with: URLError(.userAuthenticationRequired))
+      return
+    }
+    awaitingLogin = [request]
+    var post = URLRequest(url: login.url)
+    post.httpMethod = "POST"
+    post.httpBody = login.body
+    for (name, value) in grant.headers where name.lowercased() != "authorization" {
+      post.setValue(value, forHTTPHeaderField: name)
+    }
+    post.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    post.setValue("application/json", forHTTPHeaderField: "Accept")
+    // Read whole through a completion handler, which runs on `queue` too.
+    session.dataTask(with: post) { [weak self] data, response, _ in
+      guard let self = self else { return }
+      let waiting = self.awaitingLogin ?? []
+      self.awaitingLogin = nil
+      let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+      let reply = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+      guard (200..<300).contains(status), let token = reply?["accessToken"] as? String,
+        !self.closed
+      else {
+        for request in waiting {
+          request.finishLoading(with: URLError(.userAuthenticationRequired))
+        }
+        return
+      }
+      RemoteStreamLoader.renew(prefix: grant.prefix, token: token)
+      for request in waiting {
+        self.start(request, retried: true)
+      }
+    }.resume()
   }
 
   func resourceLoader(
     _ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest
   ) {
+    awaitingLogin?.removeAll { $0 === loadingRequest }
     guard let id = loads.first(where: { $0.value.request === loadingRequest })?.key else { return }
     loads.removeValue(forKey: id)?.task.cancel()
   }
@@ -262,23 +337,29 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
     _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
   ) {
-    guard let request = loads[dataTask.taskIdentifier]?.request else {
+    guard let load = loads[dataTask.taskIdentifier] else {
       completionHandler(.cancel)
       return
     }
-    // Every read asks for a range, so anything but a 206 (a 401 from an
-    // expired token, a redirect, a whole-file 200) cannot be played from.
     let http = response as? HTTPURLResponse
+    if http?.statusCode == 401, !load.retried {
+      loads[dataTask.taskIdentifier] = nil
+      completionHandler(.cancel)
+      signInAgain(then: load.request)
+      return
+    }
+    // Every read asks for a range, so anything but a 206 (a 401 after
+    // signing in again, a redirect, a whole-file 200) cannot be played from.
     let range = http?.value(forHTTPHeaderField: "Content-Range")
     guard http?.statusCode == 206,
       let total = range?.split(separator: "/").last.flatMap({ Int64($0) })
     else {
       loads[dataTask.taskIdentifier] = nil
-      request.finishLoading(with: URLError(.badServerResponse))
+      load.request.finishLoading(with: URLError(.badServerResponse))
       completionHandler(.cancel)
       return
     }
-    if let info = request.contentInformationRequest {
+    if let info = load.request.contentInformationRequest {
       info.contentType =
         UTType(mimeType: response.mimeType ?? "")?.identifier ?? UTType.audio.identifier
       info.contentLength = total
@@ -314,7 +395,7 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
   ) {
     if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
       let trust = challenge.protectionSpace.serverTrust,
-      Self.auth(for: upstream.absoluteString)?.allowSelfSignedCert == true
+      RemoteStreamLoader.grant(for: upstream.absoluteString)?.allowSelfSignedCert == true
     {
       completionHandler(.useCredential, URLCredential(trust: trust))
     } else {
@@ -1526,10 +1607,16 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
             invoke.reject("set-stream-auth requires path")
             return
           }
+          var login: (url: URL, body: Data)?
+          if let url = args.loginUrl.flatMap({ URL(string: $0) }),
+            let body = args.loginBody?.data(using: .utf8)
+          {
+            login = (url, body)
+          }
           RemoteStreamLoader.grant(
-            prefix: prefix,
-            auth: RemoteStreamLoader.Auth(
-              headers: args.headers ?? [:], allowSelfSignedCert: args.allowSelfSignedCert ?? false))
+            RemoteStreamLoader.Grant(
+              prefix: prefix, headers: args.headers ?? [:],
+              allowSelfSignedCert: args.allowSelfSignedCert ?? false, login: login))
           invoke.resolve(PlayoutControlResponse(session: nil))
         default:
           invoke.reject("Unknown playout action: \(args.action)")
@@ -1648,7 +1735,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       playerItem = AVPlayerItem(asset: asset)
     } else if path.hasPrefix("http://") || path.hasPrefix("https://") {
       guard let remote = URL(string: path) else { return false }
-      if RemoteStreamLoader.auth(for: path) != nil,
+      if RemoteStreamLoader.grant(for: path) != nil,
         let routed = URL(string: "\(RemoteStreamLoader.scheme)://stream/\(UUID().uuidString)")
       {
         // The URL only routes reads to the loader, which fetches `remote`.

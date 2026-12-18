@@ -86,7 +86,9 @@ describe('openBookOrbitMediaProxy', () => {
 describe('openBookOrbitMediaProxy on iOS', () => {
   const streamAuth = {
     action: 'set-stream-auth',
-    path: 'https://home.example/bookorbit/',
+    // BookOrbit's audiobook route only: another service on the same host
+    // never gets these headers.
+    path: 'https://home.example/bookorbit/api/v1/audiobooks/',
     headers: { 'CF-Access-Client-Id': 'id-1', Authorization: 'Bearer key-1' },
     allowSelfSignedCert: false,
   };
@@ -122,6 +124,51 @@ describe('openBookOrbitMediaProxy on iOS', () => {
       ['plugin:native-tts|playout_control', { payload: streamAuth }],
       ['plugin:native-tts|playout_control', { payload: streamAuth }],
     ]);
+  });
+
+  // A password login's token lasts 15 minutes, and the WebView renewing it is
+  // suspended while the phone is locked: the native loader signs in itself.
+  it('hands the native player a sign-in for a password login', async () => {
+    h.isIOSApp = true;
+    const { openBookOrbitMediaProxy } = await import('@/services/bookorbit/mediaProxy');
+    const client = new BookOrbitClient(
+      {
+        serverUrl: 'https://home.example/bookorbit',
+        username: 'reader',
+        password: 'pw-1',
+        apiKey: '',
+        customHeaders: {},
+        allowSelfSignedCert: true,
+      },
+      { onTokensUpdated: vi.fn() },
+    );
+    vi.spyOn(client, 'refreshAccessToken').mockResolvedValue();
+
+    await openBookOrbitMediaProxy(client);
+
+    expect(h.invoke.mock.calls[0]![1].payload).toMatchObject({
+      allowSelfSignedCert: true,
+      loginUrl: 'https://home.example/bookorbit/api/v1/auth/login',
+      loginBody: JSON.stringify({ username: 'reader', password: 'pw-1' }),
+    });
+  });
+
+  // App Transport Security refuses plain http to a named host for AVPlayer
+  // and URLSession alike; the whole-track path goes through the HTTP plugin.
+  it('leaves a plain-http named host to the whole-track path', async () => {
+    h.isIOSApp = true;
+    const { openBookOrbitMediaProxy } = await import('@/services/bookorbit/mediaProxy');
+    const at = (serverUrl: string) =>
+      openBookOrbitMediaProxy(
+        new BookOrbitClient(
+          { serverUrl, username: '', password: '', apiKey: 'k', allowSelfSignedCert: false },
+          { onTokensUpdated: vi.fn() },
+        ),
+      );
+
+    expect(await at('http://bookorbit.lan:6060')).toBeNull();
+    expect((await at('http://192.168.1.5:6060'))!('/a')).toBe('http://192.168.1.5:6060/a');
+    expect(h.invoke).toHaveBeenCalledTimes(1);
   });
 
   it('gives no stream URL when the native player refuses the headers', async () => {

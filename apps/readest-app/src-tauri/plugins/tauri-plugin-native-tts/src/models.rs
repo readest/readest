@@ -171,10 +171,13 @@ pub struct PlayoutControlRequest {
     pub loop_start_ms: Option<f64>,
     pub loop_end_ms: Option<f64>,
     // iOS "set-stream-auth": headers to send with every request for a
-    // streamed track whose URL starts with `path`, and whether that server may
-    // present a self-signed certificate.
+    // streamed track whose URL starts with `path`, whether that server may
+    // present a self-signed certificate, and the sign-in (a JSON POST
+    // answering `accessToken`) that renews an expired bearer.
     pub headers: Option<HashMap<String, String>>,
     pub allow_self_signed_cert: Option<bool>,
+    pub login_url: Option<String>,
+    pub login_body: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -229,10 +232,17 @@ mod tests {
             "path": "https://home.example/bookorbit/",
             "headers": { "Authorization": "Bearer t1" },
             "allowSelfSignedCert": true,
+            "loginUrl": "https://home.example/bookorbit/api/v1/auth/login",
+            "loginBody": "{}",
         }))
         .unwrap();
         let forwarded = serde_json::to_value(&request).unwrap();
         assert_eq!(forwarded["headers"]["Authorization"], "Bearer t1");
         assert_eq!(forwarded["allowSelfSignedCert"], true);
+        assert_eq!(
+            forwarded["loginUrl"],
+            "https://home.example/bookorbit/api/v1/auth/login"
+        );
+        assert_eq!(forwarded["loginBody"], "{}");
     }
 }
