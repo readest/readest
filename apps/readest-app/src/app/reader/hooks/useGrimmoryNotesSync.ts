@@ -31,9 +31,9 @@ export const isPassEnabled = (grimmory: GrimmorySettings) =>
 
 /**
  * Per-book Grimmory pass, mounted beside useNotesSync: finds the book on the
- * server, syncs highlights, notes and bookmarks both ways, and sends the
- * reading status. Highlights are exchanged as EPUB CFIs, so fixed-layout
- * books send their status only.
+ * server, syncs highlights, notes, bookmarks, excerpts and the Notebook both
+ * ways, and sends the reading status. Highlights are exchanged as EPUB CFIs,
+ * so fixed-layout books send only their Notebook and status.
  */
 export const useGrimmoryNotesSync = (bookKey: string) => {
   const _ = useTranslation();
@@ -120,7 +120,9 @@ export const useGrimmoryNotesSync = (bookKey: string) => {
             readingStatusUpdatedAt: book.readingStatusUpdatedAt,
           },
           syncNotes: grimmory.syncNotes && !FIXED_LAYOUT_FORMATS.has(book.format),
+          syncNotebook: grimmory.syncNotes,
           syncBookStates: grimmory.syncBookStates,
+          notebookCfi: getConfig(bookKey)?.location ?? null,
           getNotes: () => getConfig(bookKey)?.booknotes ?? [],
           mergeNotes,
           chapterForNote: (note) => findTocItemBS(bookData.bookDoc?.toc ?? [], note.cfi)?.label,
