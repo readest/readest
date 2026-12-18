@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { MdCheck, MdClose, MdPlayArrow, MdStop } from 'react-icons/md';
 
 import { Toggle } from '@/components/primitives/toggle';
+import { SettingLabel } from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { AudiobookChapter } from '@/types/book';
 
@@ -69,8 +70,8 @@ const AudiobookChapterPicker = ({
       </div>
       <label className='border-base-200 flex cursor-pointer items-center justify-between gap-3 border-b px-3 py-2'>
         <span className='min-w-0'>
-          <span className='block text-sm'>{_('Realign Later Chapters')}</span>
-          <span className='text-neutral-content block text-xs'>
+          <SettingLabel className='block'>{_('Realign Later Chapters')}</SettingLabel>
+          <span className='text-neutral-content block text-[0.85em]'>
             {_('Each later chapter takes the next track.')}
           </span>
         </span>
