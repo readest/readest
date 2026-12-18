@@ -92,10 +92,9 @@ describe('sanitizerTransformer on chapters with namespace-prefixed elements', ()
     expect(doc.getElementsByTagNameNS(MATHML_NS, 'mi')[0]?.textContent).toBe('x');
   });
 
-  it('leaves a chapter without prefixed elements on the text/html path', async () => {
-    // An `xmlns:m` declaration with no prefixed element under it is an ordinary attribute
-    // of the old path: only a chapter that really carries a prefixed element is re-written,
-    // so this one keeps its declaration and its unprefixed MathML untouched.
+  it('leaves a chapter without prefixed elements as it was', async () => {
+    // An `xmlns:m` declaration with no prefixed element under it changes nothing: the
+    // chapter keeps its declaration and its unprefixed MathML.
     const plain = chapter(
       '<p xmlns:m="http://www.w3.org/1998/Math/MathML">Hello <em>world</em></p>' +
         '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>y</mi></math>',
@@ -106,20 +105,10 @@ describe('sanitizerTransformer on chapters with namespace-prefixed elements', ()
     expect(plainOut).toContain('xmlns:m="http://www.w3.org/1998/Math/MathML"');
     expect(doc.getElementsByTagNameNS(MATHML_NS, 'mi')[0]?.textContent).toBe('y');
     expect(doc.getElementsByTagName('em')[0]?.textContent).toBe('world');
-
-    // A chapter that does carry one loses the declaration along with the prefix.
-    const prefixedOut = await sanitize(
-      chapter(
-        '<p xmlns:m="http://www.w3.org/1998/Math/MathML"><m:math><m:mi>y</m:mi></m:math></p>',
-      ),
-    );
-    expect(prefixedOut).not.toContain('xmlns:m');
-    expect(parse(prefixedOut).getElementsByTagNameNS(MATHML_NS, 'mi')[0]?.textContent).toBe('y');
   });
 
   it('keeps MathML written with a non-ASCII prefix', async () => {
-    // XML names allow non-ASCII letters; a detection regex limited to ASCII would miss
-    // `mé:math`, leave the element alone and let DOMPurify drop the formula.
+    // XML names allow non-ASCII letters; the prefix is read from its declaration.
     const body =
       '<p xmlns:mé="http://www.w3.org/1998/Math/MathML"><mé:math><mé:mi>x</mé:mi>' +
       '</mé:math></p>';
@@ -130,26 +119,38 @@ describe('sanitizerTransformer on chapters with namespace-prefixed elements', ()
     expect(doc.getElementsByTagNameNS(MATHML_NS, 'mi')[0]?.textContent).toBe('x');
   });
 
-  it('removes a declaration only inside the scope where nothing uses it', async () => {
-    // `epub` is MathML on the paragraph and EPUB on the aside. A document-wide "prefix
-    // is used somewhere" check keeps the MathML declaration, and XMLSerializer then
-    // renames the rebuilt `<math>` back to `<epub:math>`, which DOMPurify drops.
-    const body =
-      '<p xmlns:epub="http://www.w3.org/1998/Math/MathML"><epub:math><epub:mi>x</epub:mi>' +
-      '</epub:math></p>' +
-      '<aside xmlns:epub="http://www.idpf.org/2007/ops"><p epub:type="footnote">y</p></aside>';
-    const result = await sanitize(chapter(body));
-    const doc = parse(result);
+  it('sanitizes a prefixed chapter exactly as the same chapter written unprefixed', async () => {
+    // Only the prefixed tags change, so the rest of the chapter parses as before: an inline
+    // stylesheet keeps `p > span`, and a self-closing `<a/>` and a table in a paragraph
+    // keep the shape saved reading positions and highlights point into.
+    const head =
+      '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n' +
+      '<html xmlns="http://www.w3.org/1999/xhtml">' +
+      '<head><title>t</title><style>p > span { color: red }</style></head><body>' +
+      '<a id="p1"/><p>before<table><tr><td>c</td></tr></table>after</p>';
+    const formula = (m: string) =>
+      `<p xmlns:m="${MATHML_NS}"><${m}math><${m}msub><${m}mi>t</${m}mi>` +
+      `<${m}mn>1</${m}mn></${m}msub></${m}math></p>`;
 
-    expect(doc.getElementsByTagNameNS(MATHML_NS, 'mi')[0]?.textContent).toBe('x');
-    expect(doc.querySelector('aside p')?.getAttribute('epub:type')).toBe('footnote');
-    const paragraph = doc.getElementsByTagName('p')[0];
-    expect([...(paragraph?.attributes ?? [])].some((a) => a.name === 'xmlns:epub')).toBe(false);
+    const prefixed = await sanitize(`${head}${formula('m:')}</body></html>`);
+
+    expect(prefixed).toBe(await sanitize(`${head}${formula('')}</body></html>`));
+    expect(parse(prefixed).getElementsByTagNameNS(MATHML_NS, 'msub')).toHaveLength(1);
   });
 
-  it('falls back to the plain sanitizer when a prefixed chapter is not well-formed XML', async () => {
-    // Genuinely malformed: `<m:math>` is never closed, so the XML parse must fail and
-    // the text/html path has to run — and still strip the script while keeping the text.
+  it('leaves prefixed elements of other namespaces as they were', async () => {
+    // Word's `<o:p>` is not an HTML `<p>`: renamed, it would close the paragraph around it.
+    const body =
+      '<p class="MsoNormal" xmlns:o="urn:schemas-microsoft-com:office:office">a<o:p></o:p> b</p>' +
+      '<p xmlns:m="http://www.w3.org/1998/Math/MathML"><m:math><m:mi>x</m:mi></m:math></p>';
+    const doc = parse(await sanitize(chapter(body)));
+
+    expect(doc.querySelector('p.MsoNormal')?.textContent).toBe('a b');
+    expect(doc.getElementsByTagNameNS(MATHML_NS, 'mi')[0]?.textContent).toBe('x');
+  });
+
+  it('sanitizes a prefixed chapter that is not well-formed XML', async () => {
+    // `<m:math>` is never closed; the text/html parse tolerates it and still strips the script.
     const body =
       '<p xmlns:m="http://www.w3.org/1998/Math/MathML"><m:math><m:mi>a</m:mi>' +
       '<script>alert(1)</script></p>';

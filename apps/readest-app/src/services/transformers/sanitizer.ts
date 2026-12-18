@@ -99,7 +99,7 @@ export const sanitizerTransformer: Transformer = {
     // character references, breaking Persian/Arabic text shaping. Both the
     // literal character and its numeric-entity form (produced by XMLSerializer)
     // must be restored to the literal after serialization, just like U+00A0.
-    const result = unprefixChapterElements(ctx.content.replaceAll('&nbsp;', '&#160;'));
+    const result = unprefixForeignElements(ctx.content.replaceAll('&nbsp;', '&#160;'));
 
     const sanitized = DOMPurify.sanitize(result, {
       WHOLE_DOCUMENT: true,
@@ -211,50 +211,21 @@ function dropElementPrefixes(root: Element): Element {
 // unknown HTML element named "m:math" and is dropped with its children, leaving only the
 // text of the formula (issue #8861).
 //
-// A chapter that holds a prefixed element is parsed as XML and every element rewritten to
-// its local name in the same namespace before DOMPurify sees it, so the HTML parser then
-// meets the `<math xmlns="...">` and `<svg xmlns="...">` it knows. Attribute prefixes are
-// kept as they are: `epub:type`, `xlink:href` and `xml:lang` are names the app reads by
-// prefix. Chapters without a prefixed element — and chapters that are not well-formed
-// XML, which the text/html parse tolerates — keep the path they always took.
-// XML names allow non-ASCII letters (`mé:math`), so the detection has to too:
-// a prefix that fails this check would leave the element alone and DOMPurify would drop it.
-const PREFIXED_ELEMENT_TAG = /<\/?[\p{L}_][\p{L}\p{N}\p{M}_.\-\u200C'-]*:[\p{L}_]/u;
+// Only the tags change: for each prefix the chapter binds to MathML or SVG, `<m:` and
+// `</m:` lose the prefix, so the parser reads the formula as the same `<math>` written
+// unprefixed. Everything else in the chapter, including elements of other namespaces
+// (Word's `<o:p>`), stays byte for byte as it was. Plain string replacement: a pattern
+// built from the prefix could throw, and a throw here skips the sanitizer.
+const FOREIGN_PREFIX_DECLARATION =
+  /\sxmlns:([^\s=]+)\s*=\s*["']http:\/\/www\.w3\.org\/(?:1998\/Math\/MathML|2000\/svg)["']/g;
 
-// A declaration is only dead inside its own scope: a sibling may rebind the same prefix to
-// another namespace, and that use must not keep an ancestor's declaration alive — leaving it
-// lets XMLSerializer rename the rebuilt element back to its prefix and DOMPurify drops it.
-function dropUnusedPrefixDeclarations(root: Element): void {
-  const used = new Set<Attr>();
-  const walk = (el: Element, scope: Map<string, Attr>) => {
-    const own = new Map(scope);
-    for (const attr of el.attributes) if (attr.prefix === 'xmlns') own.set(attr.localName, attr);
-    // The element's own declarations apply to it as well as to its subtree.
-    if (el.prefix) {
-      const decl = own.get(el.prefix);
-      if (decl) used.add(decl);
-    }
-    for (const attr of el.attributes)
-      if (attr.prefix && attr.prefix !== 'xmlns') {
-        const decl = own.get(attr.prefix);
-        if (decl) used.add(decl);
-      }
-    for (const child of [...el.children]) walk(child, own);
-  };
-  walk(root, new Map());
-  for (const el of [root, ...root.getElementsByTagName('*')])
-    for (const attr of [...el.attributes])
-      if (attr.prefix === 'xmlns' && !used.has(attr)) el.removeAttributeNode(attr);
-}
-
-function unprefixChapterElements(content: string): string {
-  if (!PREFIXED_ELEMENT_TAG.test(content)) return content;
-  const doc = new DOMParser().parseFromString(content, 'application/xhtml+xml');
-  if (doc.querySelector('parsererror') || !doc.documentElement) return content;
-  if (!hasPrefixedElement(doc.documentElement)) return content;
-  const root = dropElementPrefixes(doc.documentElement);
-  dropUnusedPrefixDeclarations(root);
-  return new XMLSerializer().serializeToString(root);
+function unprefixForeignElements(content: string): string {
+  const prefixes = new Set([...content.matchAll(FOREIGN_PREFIX_DECLARATION)].map((m) => m[1]!));
+  let result = content;
+  for (const prefix of prefixes) {
+    result = result.replaceAll(`<${prefix}:`, '<').replaceAll(`</${prefix}:`, '</');
+  }
+  return result;
 }
 
 // SVG spine sections are active documents too. Keep the SVG root/namespace;
