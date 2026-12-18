@@ -3201,5 +3201,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover hat keinen Lesefortschritt für dieses Buch.",
   "Download updated items again": "Aktualisierte Einträge erneut herunterladen",
   "Download a publication again when the catalog marks it as updated": "Eine Veröffentlichung erneut herunterladen, wenn der Katalog sie als aktualisiert markiert",
-  "Resume Delay": "Fortsetzungsverzögerung"
+  "Resume Delay": "Fortsetzungsverzögerung",
+  "System Tray": "Infobereich",
+  "Show Tray Icon": "Symbol im Infobereich anzeigen",
+  "Close to Tray": "In den Infobereich schließen",
+  "Keep running when the main window is closed": "Weiterlaufen, wenn das Hauptfenster geschlossen wird",
+  "Startup": "Autostart",
+  "Launch at Sign-In": "Bei Anmeldung starten",
+  "Start in Tray": "Im Infobereich starten",
+  "Only when launched at sign-in": "Nur beim Start bei der Anmeldung",
+  "Could not update the system tray settings": "Infobereich-Einstellungen konnten nicht aktualisiert werden",
+  "Show Readest": "Readest anzeigen",
+  "Quit Readest": "Readest beenden"
 }

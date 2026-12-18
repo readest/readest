@@ -3201,5 +3201,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover har inga läsframsteg för den här boken.",
   "Download updated items again": "Hämta uppdaterade objekt igen",
   "Download a publication again when the catalog marks it as updated": "Hämta en publikation igen när katalogen markerar den som uppdaterad",
-  "Resume Delay": "Återupptagningsfördröjning"
+  "Resume Delay": "Återupptagningsfördröjning",
+  "System Tray": "Systemfältet",
+  "Show Tray Icon": "Visa ikon i systemfältet",
+  "Close to Tray": "Stäng till systemfältet",
+  "Keep running when the main window is closed": "Fortsätt köra när huvudfönstret stängs",
+  "Startup": "Autostart",
+  "Launch at Sign-In": "Starta vid inloggning",
+  "Start in Tray": "Starta i systemfältet",
+  "Only when launched at sign-in": "Endast vid start vid inloggning",
+  "Could not update the system tray settings": "Det gick inte att uppdatera inställningarna för systemfältet",
+  "Show Readest": "Visa Readest",
+  "Quit Readest": "Avsluta Readest"
 }

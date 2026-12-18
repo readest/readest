@@ -3280,5 +3280,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover non ha progressi di lettura per questo libro.",
   "Download updated items again": "Scarica di nuovo gli elementi aggiornati",
   "Download a publication again when the catalog marks it as updated": "Scarica di nuovo una pubblicazione quando il catalogo la segna come aggiornata",
-  "Resume Delay": "Ritardo di ripresa"
+  "Resume Delay": "Ritardo di ripresa",
+  "System Tray": "Area di notifica",
+  "Show Tray Icon": "Mostra icona nell'area di notifica",
+  "Close to Tray": "Chiudi nell'area di notifica",
+  "Keep running when the main window is closed": "Continua l'esecuzione quando la finestra principale viene chiusa",
+  "Startup": "Avvio",
+  "Launch at Sign-In": "Avvia all'accesso",
+  "Start in Tray": "Avvia nell'area di notifica",
+  "Only when launched at sign-in": "Solo se avviato all'accesso",
+  "Could not update the system tray settings": "Impossibile aggiornare le impostazioni dell'area di notifica",
+  "Show Readest": "Mostra Readest",
+  "Quit Readest": "Esci da Readest"
 }

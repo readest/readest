@@ -3201,5 +3201,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover-এ এই বইয়ের কোনো পড়ার অগ্রগতি নেই।",
   "Download updated items again": "হালনাগাদ আইটেম আবার ডাউনলোড করুন",
   "Download a publication again when the catalog marks it as updated": "ক্যাটালগ কোনো প্রকাশনাকে হালনাগাদ হিসেবে চিহ্নিত করলে সেটি আবার ডাউনলোড করুন",
-  "Resume Delay": "পুনরায় শুরুর বিলম্ব"
+  "Resume Delay": "পুনরায় শুরুর বিলম্ব",
+  "System Tray": "সিস্টেম ট্রে",
+  "Show Tray Icon": "ট্রে আইকন দেখান",
+  "Close to Tray": "ট্রেতে বন্ধ করুন",
+  "Keep running when the main window is closed": "মূল উইন্ডো বন্ধ হলেও চালু থাকুক",
+  "Startup": "স্টার্টআপ",
+  "Launch at Sign-In": "সাইন-ইনে চালু করুন",
+  "Start in Tray": "ট্রেতে শুরু করুন",
+  "Only when launched at sign-in": "শুধু সাইন-ইনে চালু হলে",
+  "Could not update the system tray settings": "সিস্টেম ট্রে সেটিংস আপডেট করা যায়নি",
+  "Show Readest": "Readest দেখান",
+  "Quit Readest": "Readest থেকে প্রস্থান করুন"
 }

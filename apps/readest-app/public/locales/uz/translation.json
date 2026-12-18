@@ -3201,5 +3201,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover’da bu kitob uchun o‘qish jarayoni yo‘q.",
   "Download updated items again": "Yangilangan elementlarni qayta yuklab olish",
   "Download a publication again when the catalog marks it as updated": "Katalog nashrni yangilangan deb belgilaganda uni qayta yuklab olish",
-  "Resume Delay": "Davom ettirish kechikishi"
+  "Resume Delay": "Davom ettirish kechikishi",
+  "System Tray": "Tizim laganchasi",
+  "Show Tray Icon": "Laganchada belgini koʻrsatish",
+  "Close to Tray": "Laganchaga yopish",
+  "Keep running when the main window is closed": "Asosiy oyna yopilganda ishlashda davom etish",
+  "Startup": "Ishga tushirish",
+  "Launch at Sign-In": "Tizimga kirganda ishga tushirish",
+  "Start in Tray": "Laganchada boshlash",
+  "Only when launched at sign-in": "Faqat tizimga kirganda ishga tushirilganda",
+  "Could not update the system tray settings": "Tizim laganchasi sozlamalarini yangilab boʻlmadi",
+  "Show Readest": "Readestni koʻrsatish",
+  "Quit Readest": "Readestdan chiqish"
 }

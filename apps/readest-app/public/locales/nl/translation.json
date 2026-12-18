@@ -3201,5 +3201,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover heeft geen leesvoortgang voor dit boek.",
   "Download updated items again": "Bijgewerkte items opnieuw downloaden",
   "Download a publication again when the catalog marks it as updated": "Download een publicatie opnieuw wanneer de catalogus deze als bijgewerkt markeert",
-  "Resume Delay": "Hervattingsvertraging"
+  "Resume Delay": "Hervattingsvertraging",
+  "System Tray": "Systeemvak",
+  "Show Tray Icon": "Pictogram in systeemvak tonen",
+  "Close to Tray": "Sluiten naar systeemvak",
+  "Keep running when the main window is closed": "Blijven draaien als het hoofdvenster wordt gesloten",
+  "Startup": "Opstarten",
+  "Launch at Sign-In": "Starten bij aanmelden",
+  "Start in Tray": "Starten in systeemvak",
+  "Only when launched at sign-in": "Alleen bij starten na aanmelden",
+  "Could not update the system tray settings": "Kan de instellingen voor het systeemvak niet bijwerken",
+  "Show Readest": "Readest tonen",
+  "Quit Readest": "Readest afsluiten"
 }

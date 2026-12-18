@@ -3122,5 +3122,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover ནང་དེབ་འདིའི་ཀློག་འདོན་གྱི་ཡར་འཕེལ་མེད།",
   "Download updated items again": "གསར་བཅོས་བྱས་པའི་དངོས་པོ་བསྐྱར་དུ་ཕབ་ལེན།",
   "Download a publication again when the catalog marks it as updated": "དཀར་ཆག་གིས་གསར་བཅོས་བྱས་པར་རྟགས་བཀོད་སྐབས་དཔེ་དེབ་བསྐྱར་དུ་ཕབ་ལེན་བྱེད།",
-  "Resume Delay": "མུ་མཐུད་ཕྱིར་འགྱངས།"
+  "Resume Delay": "མུ་མཐུད་ཕྱིར་འགྱངས།",
+  "System Tray": "མ་ལག་གི་སྡེར་མ།",
+  "Show Tray Icon": "སྡེར་མའི་རྟགས་རིས་སྟོན།",
+  "Close to Tray": "སྡེར་མར་ཁ་རྒྱག",
+  "Keep running when the main window is closed": "སྒེའུ་ཁུང་གཙོ་བོ་ཁ་བརྒྱབ་ཀྱང་མུ་མཐུད་དུ་འཁོར།",
+  "Startup": "འགོ་འཛུགས།",
+  "Launch at Sign-In": "ནང་འཛུལ་སྐབས་འགོ་འཛུགས།",
+  "Start in Tray": "སྡེར་མའི་ནང་འགོ་འཛུགས།",
+  "Only when launched at sign-in": "ནང་འཛུལ་སྐབས་འགོ་བཙུགས་པ་ཁོ་ནར།",
+  "Could not update the system tray settings": "མ་ལག་སྡེར་མའི་སྒྲིག་འགོད་གསར་བསྒྱུར་བྱེད་མ་ཐུབ།",
+  "Show Readest": "Readest སྟོན།",
+  "Quit Readest": "Readest ནས་ཕྱིར་ཐོན།"
 }

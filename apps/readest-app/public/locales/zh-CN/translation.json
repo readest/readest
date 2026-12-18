@@ -3122,5 +3122,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover 上没有这本书的阅读进度。",
   "Download updated items again": "重新下载已更新的内容",
   "Download a publication again when the catalog marks it as updated": "目录将出版物标记为已更新时重新下载",
-  "Resume Delay": "继续延迟"
+  "Resume Delay": "继续延迟",
+  "System Tray": "系统托盘",
+  "Show Tray Icon": "显示托盘图标",
+  "Close to Tray": "关闭时最小化到托盘",
+  "Keep running when the main window is closed": "关闭主窗口后继续运行",
+  "Startup": "启动",
+  "Launch at Sign-In": "登录时启动",
+  "Start in Tray": "启动时最小化到托盘",
+  "Only when launched at sign-in": "仅限登录时自动启动",
+  "Could not update the system tray settings": "无法更新系统托盘设置",
+  "Show Readest": "显示 Readest",
+  "Quit Readest": "退出 Readest"
 }

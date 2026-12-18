@@ -3280,5 +3280,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover nu are progres de citire pentru această carte.",
   "Download updated items again": "Descarcă din nou elementele actualizate",
   "Download a publication again when the catalog marks it as updated": "Descarcă din nou o publicație atunci când catalogul o marchează ca actualizată",
-  "Resume Delay": "Întârziere la reluare"
+  "Resume Delay": "Întârziere la reluare",
+  "System Tray": "Zona de notificare",
+  "Show Tray Icon": "Afișează pictograma în zona de notificare",
+  "Close to Tray": "Închide în zona de notificare",
+  "Keep running when the main window is closed": "Continuă să ruleze după închiderea ferestrei principale",
+  "Startup": "Pornire",
+  "Launch at Sign-In": "Lansează la conectare",
+  "Start in Tray": "Pornește în zona de notificare",
+  "Only when launched at sign-in": "Doar la lansarea la conectare",
+  "Could not update the system tray settings": "Setările zonei de notificare nu au putut fi actualizate",
+  "Show Readest": "Afișează Readest",
+  "Quit Readest": "Ieși din Readest"
 }

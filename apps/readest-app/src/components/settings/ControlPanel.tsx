@@ -36,6 +36,14 @@ import { useEinkRefreshSupported } from '@/hooks/useEinkRefreshSupported';
 import { optInTelemetry, optOutTelemetry } from '@/utils/telemetry';
 import KeyboardShortcutsSettings from './KeyboardShortcutsSettings';
 
+// Mirrors `TraySettings` in src-tauri/src/windows/tray.rs.
+type TraySettings = {
+  trayIcon: boolean;
+  closeToTray: boolean;
+  launchAtSignIn: boolean;
+  startInTray: boolean;
+};
+
 const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
@@ -124,6 +132,49 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
       cancelled = true;
     };
   }, [appService?.isWindowsApp]);
+
+  // Kept in the registry, not settings.json: the shell reads them at launch,
+  // before any page loads (#8727).
+  const [tray, setTray] = useState<TraySettings>({
+    trayIcon: false,
+    closeToTray: false,
+    launchAtSignIn: false,
+    startInTray: false,
+  });
+  const [trayBusy, setTrayBusy] = useState(true);
+  const [trayError, setTrayError] = useState(false);
+
+  useEffect(() => {
+    if (!appService?.isWindowsApp) return;
+    let cancelled = false;
+    invoke<TraySettings>('get_tray_settings')
+      .then((settings) => {
+        if (!cancelled) setTray(settings);
+      })
+      .catch(() => {
+        if (!cancelled) setTrayError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setTrayBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appService?.isWindowsApp]);
+
+  const updateTray = async (changes: Partial<TraySettings>) => {
+    const settings = { ...tray, ...changes };
+    setTrayBusy(true);
+    setTrayError(false);
+    try {
+      await invoke('set_tray_settings', { settings });
+      setTray(settings);
+    } catch {
+      setTrayError(true);
+    } finally {
+      setTrayBusy(false);
+    }
+  };
 
   const toggleExplorerThumbnails = async () => {
     setExplorerThumbnailsBusy(true);
@@ -884,6 +935,53 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           {explorerThumbnailsError && (
             <p role='alert' className='text-error mt-2 ps-4 text-sm'>
               {_('Could not update File Explorer thumbnails')}
+            </p>
+          )}
+        </div>
+      )}
+
+      {appService?.isWindowsApp && (
+        <BoxedList title={_('System Tray')}>
+          <SettingsSwitchRow
+            label={_('Show Tray Icon')}
+            checked={tray.trayIcon}
+            disabled={trayBusy}
+            onChange={() => updateTray({ trayIcon: !tray.trayIcon })}
+            data-setting-id='settings.control.trayIcon'
+          />
+          <SettingsSwitchRow
+            label={_('Close to Tray')}
+            description={_('Keep running when the main window is closed')}
+            checked={tray.closeToTray}
+            disabled={trayBusy || !tray.trayIcon}
+            onChange={() => updateTray({ closeToTray: !tray.closeToTray })}
+            data-setting-id='settings.control.closeToTray'
+          />
+        </BoxedList>
+      )}
+
+      {appService?.isWindowsApp && (
+        <div>
+          <BoxedList title={_('Startup')}>
+            <SettingsSwitchRow
+              label={_('Launch at Sign-In')}
+              checked={tray.launchAtSignIn}
+              disabled={trayBusy}
+              onChange={() => updateTray({ launchAtSignIn: !tray.launchAtSignIn })}
+              data-setting-id='settings.control.launchAtSignIn'
+            />
+            <SettingsSwitchRow
+              label={_('Start in Tray')}
+              description={_('Only when launched at sign-in')}
+              checked={tray.startInTray}
+              disabled={trayBusy || !tray.trayIcon || !tray.launchAtSignIn}
+              onChange={() => updateTray({ startInTray: !tray.startInTray })}
+              data-setting-id='settings.control.startInTray'
+            />
+          </BoxedList>
+          {trayError && (
+            <p role='alert' className='text-error mt-2 ps-4 text-sm'>
+              {_('Could not update the system tray settings')}
             </p>
           )}
         </div>

@@ -3359,5 +3359,16 @@
   "Hardcover has no reading progress for this book.": "У Hardcover немає прогресу читання для цієї книги.",
   "Download updated items again": "Повторно завантажувати оновлені елементи",
   "Download a publication again when the catalog marks it as updated": "Повторно завантажувати публікацію, коли каталог позначає її як оновлену",
-  "Resume Delay": "Затримка відновлення"
+  "Resume Delay": "Затримка відновлення",
+  "System Tray": "Системний трей",
+  "Show Tray Icon": "Показувати значок у треї",
+  "Close to Tray": "Закривати в трей",
+  "Keep running when the main window is closed": "Продовжувати роботу після закриття головного вікна",
+  "Startup": "Автозапуск",
+  "Launch at Sign-In": "Запускати під час входу",
+  "Start in Tray": "Запускати в треї",
+  "Only when launched at sign-in": "Лише під час запуску при вході",
+  "Could not update the system tray settings": "Не вдалося оновити налаштування системного трею",
+  "Show Readest": "Показати Readest",
+  "Quit Readest": "Вийти з Readest"
 }

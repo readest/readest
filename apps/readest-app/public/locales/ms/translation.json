@@ -3122,5 +3122,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover tiada kemajuan membaca untuk buku ini.",
   "Download updated items again": "Muat turun semula item yang dikemas kini",
   "Download a publication again when the catalog marks it as updated": "Muat turun semula penerbitan apabila katalog menandakannya sebagai dikemas kini",
-  "Resume Delay": "Lengah sambung"
+  "Resume Delay": "Lengah sambung",
+  "System Tray": "Dulang sistem",
+  "Show Tray Icon": "Tunjukkan ikon dulang",
+  "Close to Tray": "Tutup ke dulang",
+  "Keep running when the main window is closed": "Terus berjalan apabila tetingkap utama ditutup",
+  "Startup": "Permulaan",
+  "Launch at Sign-In": "Lancarkan semasa log masuk",
+  "Start in Tray": "Mula dalam dulang",
+  "Only when launched at sign-in": "Hanya apabila dilancarkan semasa log masuk",
+  "Could not update the system tray settings": "Tidak dapat mengemas kini tetapan dulang sistem",
+  "Show Readest": "Tunjukkan Readest",
+  "Quit Readest": "Keluar dari Readest"
 }

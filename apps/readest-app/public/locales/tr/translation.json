@@ -3201,5 +3201,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover'da bu kitap için okuma ilerlemesi yok.",
   "Download updated items again": "Güncellenen öğeleri yeniden indir",
   "Download a publication again when the catalog marks it as updated": "Katalog bir yayını güncellenmiş olarak işaretlediğinde yeniden indir",
-  "Resume Delay": "Devam gecikmesi"
+  "Resume Delay": "Devam gecikmesi",
+  "System Tray": "Sistem tepsisi",
+  "Show Tray Icon": "Tepsi simgesini göster",
+  "Close to Tray": "Tepsiye kapat",
+  "Keep running when the main window is closed": "Ana pencere kapatıldığında çalışmaya devam et",
+  "Startup": "Başlangıç",
+  "Launch at Sign-In": "Oturum açıldığında başlat",
+  "Start in Tray": "Tepside başlat",
+  "Only when launched at sign-in": "Yalnızca oturum açılışında başlatıldığında",
+  "Could not update the system tray settings": "Sistem tepsisi ayarları güncellenemedi",
+  "Show Readest": "Readest'i göster",
+  "Quit Readest": "Readest'ten çık"
 }

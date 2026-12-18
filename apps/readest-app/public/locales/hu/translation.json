@@ -3201,5 +3201,16 @@
   "Hardcover has no reading progress for this book.": "A Hardcoveren nincs olvasási előrehaladás ehhez a könyvhöz.",
   "Download updated items again": "Frissített elemek újbóli letöltése",
   "Download a publication again when the catalog marks it as updated": "Kiadvány újbóli letöltése, amikor a katalógus frissítettként jelöli",
-  "Resume Delay": "Folytatási késleltetés"
+  "Resume Delay": "Folytatási késleltetés",
+  "System Tray": "Értesítési terület",
+  "Show Tray Icon": "Ikon megjelenítése az értesítési területen",
+  "Close to Tray": "Bezárás az értesítési területre",
+  "Keep running when the main window is closed": "Tovább fut a főablak bezárása után",
+  "Startup": "Indítás",
+  "Launch at Sign-In": "Indítás bejelentkezéskor",
+  "Start in Tray": "Indítás az értesítési területen",
+  "Only when launched at sign-in": "Csak bejelentkezéskori indításkor",
+  "Could not update the system tray settings": "Nem sikerült frissíteni az értesítési terület beállításait",
+  "Show Readest": "Readest megjelenítése",
+  "Quit Readest": "Kilépés a Readestből"
 }

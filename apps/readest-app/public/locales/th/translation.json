@@ -3122,5 +3122,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover ไม่มีความคืบหน้าการอ่านของหนังสือเล่มนี้",
   "Download updated items again": "ดาวน์โหลดรายการที่อัปเดตอีกครั้ง",
   "Download a publication again when the catalog marks it as updated": "ดาวน์โหลดสิ่งพิมพ์อีกครั้งเมื่อแค็ตตาล็อกระบุว่ามีการอัปเดต",
-  "Resume Delay": "หน่วงเวลาอ่านต่อ"
+  "Resume Delay": "หน่วงเวลาอ่านต่อ",
+  "System Tray": "ถาดระบบ",
+  "Show Tray Icon": "แสดงไอคอนในถาด",
+  "Close to Tray": "ปิดไปที่ถาด",
+  "Keep running when the main window is closed": "ทำงานต่อเมื่อปิดหน้าต่างหลัก",
+  "Startup": "การเริ่มต้นระบบ",
+  "Launch at Sign-In": "เปิดเมื่อลงชื่อเข้าใช้",
+  "Start in Tray": "เริ่มในถาด",
+  "Only when launched at sign-in": "เฉพาะเมื่อเปิดตอนลงชื่อเข้าใช้",
+  "Could not update the system tray settings": "ไม่สามารถอัปเดตการตั้งค่าถาดระบบ",
+  "Show Readest": "แสดง Readest",
+  "Quit Readest": "ออกจาก Readest"
 }

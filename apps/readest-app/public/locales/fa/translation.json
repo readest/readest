@@ -3201,5 +3201,16 @@
   "Hardcover has no reading progress for this book.": "Hardcover هیچ پیشرفت مطالعه‌ای برای این کتاب ندارد.",
   "Download updated items again": "دانلود دوباره موارد به‌روزشده",
   "Download a publication again when the catalog marks it as updated": "دانلود دوباره یک انتشار وقتی کاتالوگ آن را به‌روزشده علامت می‌زند",
-  "Resume Delay": "تأخیر ادامه"
+  "Resume Delay": "تأخیر ادامه",
+  "System Tray": "سینی سیستم",
+  "Show Tray Icon": "نمایش نماد در سینی",
+  "Close to Tray": "بستن به سینی",
+  "Keep running when the main window is closed": "با بستن پنجره اصلی به کار ادامه دهد",
+  "Startup": "راه‌اندازی",
+  "Launch at Sign-In": "اجرا هنگام ورود به سیستم",
+  "Start in Tray": "شروع در سینی",
+  "Only when launched at sign-in": "فقط هنگام اجرا در زمان ورود",
+  "Could not update the system tray settings": "به‌روزرسانی تنظیمات سینی سیستم ممکن نشد",
+  "Show Readest": "نمایش Readest",
+  "Quit Readest": "خروج از Readest"
 }
