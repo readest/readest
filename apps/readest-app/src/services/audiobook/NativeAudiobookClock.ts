@@ -56,9 +56,8 @@ export class NativeAudiobookClock implements AudiobookClock {
   // Counts loads, so a position read that overlapped one is dropped: it may
   // describe the track the load replaced.
   #loads = 0;
-  // Counts load() calls: an error reported after one started is the old track's.
-  #loadStarts = 0;
   #ended = false;
+  #failed = false;
   #endedListeners = new Set<() => void>();
   #errorListeners = new Set<() => void>();
   #timeupdateListeners = new Set<() => void>();
@@ -119,11 +118,12 @@ export class NativeAudiobookClock implements AudiobookClock {
   // firing the 'error' listeners for the same event. A load the plugin does
   // accept can still fail later (bad host, 404, decode failure) - that
   // surfaces exclusively through the async 'error' native event in
-  // #onNativeEvent, once load() has already resolved.
+  // #onNativeEvent (on iOS, the position read it starts), once load() has
+  // already resolved.
   async load(url: string, startAt: number): Promise<void> {
     const loads = ++this.#loads;
-    this.#loadStarts++;
     this.#ended = false;
+    this.#failed = false;
     await this.#ensureReady();
     const positionMs = Math.max(0, startAt) * 1000;
     await invoke('plugin:native-tts|playout_control', {
@@ -267,19 +267,13 @@ export class NativeAudiobookClock implements AudiobookClock {
       // where the player is.
       void this.#sync().catch(() => {});
     } else if (event.type === 'error') {
-      // The item failed to load or play after load() already resolved -
-      // this is the only channel that can surface it (see load()'s doc).
+      // The item failed to load or play after load() already resolved
+      // (see load()'s doc).
       this.#cache.playing = false;
-      const loadStarts = this.#loadStarts;
-      const notify = () => {
-        // A load replaced the failed track meanwhile.
-        if (loadStarts !== this.#loadStarts) return;
-        for (const fn of [...this.#errorListeners]) fn();
-      };
-      // It may have failed on a track it played on into: go there first, so a
-      // retry starts there.
-      if (!this.queuesNext) notify();
-      else void this.#sync().then(notify, notify);
+      // iOS goes by where the player is, as for 'ended': it may have failed on
+      // a track it played on into, and a load may have replaced it since.
+      if (this.queuesNext) void this.#sync().catch(() => {});
+      else for (const fn of [...this.#errorListeners]) fn();
     } else if (event.type === 'paused' && event.positionMs !== undefined) {
       // Android's media service paused the player itself, maybe while this
       // page was frozen (#8141), and the Pause it relayed comes next: stop
@@ -324,8 +318,9 @@ export class NativeAudiobookClock implements AudiobookClock {
     const pos = await invoke<PlayoutPosition>('plugin:native-tts|playout_position');
     if (pos.session !== this.#resolvedSession || loads !== this.#loads) return;
     const ended = pos.index < 0 && pos.endedIndex !== undefined;
+    const failed = pos.index < 0 && pos.failedIndex !== undefined;
     // A track it played on into failed: take the position there.
-    const failedAhead = pos.index < 0 && (pos.failedIndex ?? -1) > this.#index;
+    const failedAhead = failed && (pos.failedIndex ?? -1) > this.#index;
     if (pos.index >= 0 || ended || failedAhead) {
       this.#cache = {
         mediaSec: pos.positionMs / 1000,
@@ -345,6 +340,12 @@ export class NativeAudiobookClock implements AudiobookClock {
       this.#url = url;
       this.#next = next;
       for (const fn of [...this.#advanceListeners]) fn();
+    }
+    if (failed && !this.#failed) {
+      // Once, whether the event or a poll saw it first (iOS).
+      this.#failed = true;
+      for (const fn of [...this.#errorListeners]) fn();
+      return;
     }
     if (ended && !this.#ended) {
       this.#ended = true;

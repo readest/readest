@@ -441,6 +441,50 @@ describe('NativeAudiobookClock', () => {
       await vi.waitFor(() => expect(seen).toEqual({ advances: 2, time: 4 }));
     });
 
+    // The error event can be lost while the WebView is suspended, as 'ended'
+    // can: the poll must report the failure, once.
+    test('reports a failure it slept through from a position read', async () => {
+      armNext();
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const advance = vi.fn();
+      const error = vi.fn();
+      clock.addEventListener('advance', advance);
+      clock.addEventListener('error', error);
+      await clock.load('https://abs.example/f/1', 0);
+      await clock.setNext(['https://abs.example/f/2']);
+      await clock.play();
+
+      position = { session: 5, index: -1, positionMs: 2_000, playing: false, failedIndex: 1 };
+      await vi.waitFor(() => expect(error).toHaveBeenCalledOnce());
+      expect(advance).toHaveBeenCalledOnce();
+      playoutEvents!({ type: 'error', session: 5, index: 0 });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(error).toHaveBeenCalledOnce();
+      clock.destroy();
+    });
+
+    // Reporting it without knowing where the player is would put the retry
+    // back on the track JS last knew of.
+    test('leaves the error to the next read when a position read fails', async () => {
+      armNext();
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const advance = vi.fn();
+      let seen: { advances: number; time: number } | null = null;
+      clock.addEventListener('advance', advance);
+      clock.addEventListener('error', () => {
+        seen = { advances: advance.mock.calls.length, time: clock.currentTime };
+      });
+      await clock.load('https://abs.example/f/1', 0);
+      await clock.setNext(['https://abs.example/f/2']);
+      await clock.play();
+
+      position = { session: 5, index: -1, positionMs: 4_000, playing: false, failedIndex: 1 };
+      vi.mocked(invoke).mockRejectedValueOnce(new Error('bridge busy'));
+      playoutEvents!({ type: 'error', session: 5, index: 0 });
+      await vi.waitFor(() => expect(seen).toEqual({ advances: 1, time: 4 }));
+      clock.destroy();
+    });
+
     test('drops the error once a load replaced the track while it read the position', async () => {
       armNext();
       const clock = new NativeAudiobookClock({ queuesNext: true });
@@ -461,7 +505,8 @@ describe('NativeAudiobookClock', () => {
     });
 
     // The track being loaded can fail before load() resolves: that error is
-    // the new track's, and must still be reported.
+    // the new track's, and must still be reported. The read it started goes
+    // with the load it overlapped, so the next poll reports it.
     test('reports an error that arrives while a load is on its way', async () => {
       armNext();
       const clock = new NativeAudiobookClock({ queuesNext: true });
@@ -472,6 +517,8 @@ describe('NativeAudiobookClock', () => {
       const answer = vi.mocked(invoke).getMockImplementation()!;
       let finishLoad = () => {};
       let replyPosition: (value: unknown) => void = () => {};
+      let reads = 0;
+      const failed = { session: 5, index: -1, positionMs: 0, playing: false, failedIndex: 0 };
       vi.mocked(invoke).mockImplementation(async (cmd, args) => {
         const payload = (args as { payload?: Record<string, unknown> })?.payload ?? {};
         if (cmd === 'plugin:native-tts|playout_control' && payload['action'] === 'load') {
@@ -480,6 +527,7 @@ describe('NativeAudiobookClock', () => {
           return { session: null } as unknown;
         }
         if (cmd === 'plugin:native-tts|playout_position') {
+          if (reads++ > 0) return failed as unknown;
           return new Promise((resolve) => (replyPosition = resolve));
         }
         return answer(cmd, args);
@@ -491,9 +539,11 @@ describe('NativeAudiobookClock', () => {
       playoutEvents!({ type: 'error', session: 5, index: 0 });
       finishLoad();
       await loading;
-      replyPosition({ session: 5, index: -1, positionMs: 0, playing: false, failedIndex: 0 });
+      replyPosition(failed);
+      await clock.play();
 
       await vi.waitFor(() => expect(error).toHaveBeenCalledOnce());
+      clock.destroy();
     });
 
     test('a failure on the track it knows of keeps the clock where it was', async () => {
