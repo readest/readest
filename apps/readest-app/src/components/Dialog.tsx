@@ -457,8 +457,10 @@ const Dialog: React.FC<DialogProps> = ({
         onTouchStart={handleSheetTouchStart}
         onTouchMove={handleSheetTouchMove}
         onTouchCancel={handleSheetTouchCancel}
+        // A custom header reads this to show its back chevron only on a full-height sheet.
+        data-full-height={isFullHeightSheet}
         className={clsx(
-          'modal-box settings-content absolute z-20 flex flex-col rounded-none rounded-tl-2xl rounded-tr-2xl p-0 sm:rounded-2xl',
+          'modal-box settings-content group/sheet absolute z-20 flex flex-col rounded-none rounded-tl-2xl rounded-tr-2xl p-0 sm:rounded-2xl',
           'h-full max-h-full w-full max-w-full',
           fullScreen
             ? 'rounded-none!'

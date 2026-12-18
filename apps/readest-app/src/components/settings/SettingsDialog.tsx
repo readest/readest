@@ -512,7 +512,9 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
               aria-label={_('Back')}
               onClick={handleBack}
               className={
-                'btn btn-ghost btn-circle absolute start-3 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
+                // Like every sheet, only full height shows the back chevron (#8643);
+                // resting short, the handle and backdrop close it.
+                'btn btn-ghost btn-circle absolute start-3 hidden h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden group-data-[full-height=true]/sheet:flex'
               }
             >
               <MdArrowBackIosNew className='rtl:-scale-x-100' />

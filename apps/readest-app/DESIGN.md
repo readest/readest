@@ -768,6 +768,14 @@ the closest analog.
 - Top corners rounded; bottom corners flat (it's anchored to the bottom).
 - Drag handle at top (the small horizontal pill) is mandatory if the sheet supports
   swipe-to-dismiss.
+- **Closing (#8643).** A full-height sheet shows the back chevron at the start
+  of its header. A sheet resting short of the screen (snapped, or sized by its
+  content) shows no close button: the handle, the backdrop and Android Back close
+  it. Settings follows this too. Its chevron appears only once the sheet is
+  dragged to full height, through the `data-full-height` attribute `Dialog` sets
+  on the box (`group-data-[full-height=true]/sheet:flex`). The chevron always
+  goes up one level: inside a sub-view it returns to that view's parent, and at
+  the top it closes the sheet. Desktop dialogs close with the X at the end.
 
 #### Stacking order (z-index scale)
 
