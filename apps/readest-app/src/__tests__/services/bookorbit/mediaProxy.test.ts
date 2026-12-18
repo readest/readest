@@ -5,11 +5,13 @@ import { BookOrbitClient } from '@/services/bookorbit/client';
 const h = vi.hoisted(() => ({
   getMediaProxyBase: vi.fn(),
   invoke: vi.fn(),
+  tauriFetch: vi.fn(),
   isIOSApp: false,
   client: null as unknown,
 }));
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: h.invoke }));
+vi.mock('@tauri-apps/plugin-http', () => ({ fetch: h.tauriFetch }));
 vi.mock('@/services/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/environment')>()),
   getInitializedAppService: () => ({ isIOSApp: h.isIOSApp }),
@@ -41,6 +43,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   h.getMediaProxyBase.mockReset().mockResolvedValue('http://127.0.0.1:41234/s3cret');
   h.invoke.mockReset().mockResolvedValue({ session: null });
+  h.tauriFetch.mockReset().mockResolvedValue(new Response(null));
   h.isIOSApp = false;
 });
 
@@ -169,6 +172,54 @@ describe('openBookOrbitMediaProxy on iOS', () => {
     expect(await at('http://bookorbit.lan:6060')).toBeNull();
     expect((await at('http://192.168.1.5:6060'))!('/a')).toBe('http://192.168.1.5:6060/a');
     expect(h.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  // A form can save "Https://Home.Example", which the native player would
+  // read as a file path; the grant and the tracks share one lowercased base.
+  it('lowercases the scheme and host for the grant and the tracks alike', async () => {
+    h.isIOSApp = true;
+    const { openBookOrbitMediaProxy } = await import('@/services/bookorbit/mediaProxy');
+    const client = new BookOrbitClient(
+      {
+        serverUrl: 'Https://Home.Example/bookorbit/',
+        username: '',
+        password: '',
+        apiKey: 'key-1',
+        allowSelfSignedCert: false,
+      },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    const streamUrl = await openBookOrbitMediaProxy(client);
+
+    expect(streamUrl!('/api/v1/audiobooks/8/assets/a/content')).toBe(
+      'https://home.example/bookorbit/api/v1/audiobooks/8/assets/a/content',
+    );
+    expect(h.invoke.mock.calls[0]![1].payload.path).toBe(
+      'https://home.example/bookorbit/api/v1/audiobooks/',
+    );
+  });
+
+  // ATS lets trust be relaxed only for hosts it has an exception for, so the
+  // native loader can't accept a self-signed certificate on a named host: a
+  // server allowed one is reached with verification on first.
+  it('leaves a named host whose certificate the system rejects to the whole-track path', async () => {
+    h.isIOSApp = true;
+    h.tauriFetch.mockRejectedValue(new Error('invalid peer certificate: UnknownIssuer'));
+    const { openBookOrbitMediaProxy } = await import('@/services/bookorbit/mediaProxy');
+    const at = (serverUrl: string) =>
+      openBookOrbitMediaProxy(
+        new BookOrbitClient(
+          { serverUrl, username: '', password: '', apiKey: 'k', allowSelfSignedCert: true },
+          { onTokensUpdated: vi.fn() },
+        ),
+      );
+
+    expect(await at('https://nas.home')).toBeNull();
+    expect(h.tauriFetch).toHaveBeenCalledExactlyOnceWith('https://nas.home/', { method: 'HEAD' });
+    // An IP address is outside ATS, so the loader's own trust answer applies.
+    expect(await at('https://192.168.1.5')).not.toBeNull();
+    expect(h.tauriFetch).toHaveBeenCalledTimes(1);
   });
 
   it('gives no stream URL when the native player refuses the headers', async () => {

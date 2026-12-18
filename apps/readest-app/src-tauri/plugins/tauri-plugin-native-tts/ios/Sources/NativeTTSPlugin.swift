@@ -185,6 +185,9 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
   static let scheme = "readest-remote-stream"
 
   struct Grant {
+    // Tells a grant from the one replacing it: a sign-in started under this
+    // grant never writes its token into the next.
+    let id = UUID()
     // Streams whose URL starts with this get the grant.
     let prefix: String
     var headers: [String: String]
@@ -212,10 +215,10 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
     return grant
   }
 
-  private static func renew(prefix: String, token: String) {
+  private static func renew(_ id: UUID, token: String) {
     lock.lock()
     defer { lock.unlock() }
-    if current?.prefix == prefix { current?.headers["Authorization"] = "Bearer \(token)" }
+    if current?.id == id { current?.headers["Authorization"] = "Bearer \(token)" }
   }
 
   let queue = DispatchQueue(label: "com.bilingify.readest.tts.remote-stream")
@@ -318,7 +321,9 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
         }
         return
       }
-      RemoteStreamLoader.renew(prefix: grant.prefix, token: token)
+      // A read retried under a grant that replaced this one carries that
+      // grant's own bearer.
+      RemoteStreamLoader.renew(grant.id, token: token)
       for request in waiting {
         self.start(request, retried: true)
       }

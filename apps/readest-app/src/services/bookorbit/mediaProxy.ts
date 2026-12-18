@@ -17,6 +17,7 @@
 // native-tts plugin's RemoteStreamLoader sends the headers registered here
 // with each request it makes (#8870).
 import { invoke } from '@tauri-apps/api/core';
+import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { getMediaProxyBase } from '@/services/audiobook/mediaProxy';
 import { proxiedMediaUrl } from '@/services/audiobook/mediaProxy';
 import { getInitializedAppService } from '@/services/environment';
@@ -42,57 +43,83 @@ const originOf = (serverUrl: string): string | null => {
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
+const IP_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/;
+
 /**
- * iOS App Transport Security refuses plain http to a named host, for AVPlayer
- * and URLSession alike; IP addresses are exempt. The whole-track path fetches
- * through the HTTP plugin, which it doesn't cover.
+ * Whether the native player can reach the server at all. App Transport
+ * Security refuses plain http to a named host, and a certificate the system
+ * doesn't trust there however the loader answers the challenge (only an ATS
+ * exception lets trust be relaxed); IP addresses are outside ATS. A server
+ * allowed a self-signed certificate is reached once with verification on.
+ * The whole-track path goes through the HTTP plugin, which ATS doesn't cover.
  */
-const blockedByATS = (serverUrl: string): boolean => {
-  const { protocol, hostname } = new URL(serverUrl);
-  return protocol === 'http:' && !/^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/.test(hostname);
+const nativeCanReach = async (url: URL, allowSelfSignedCert: boolean): Promise<boolean> => {
+  if (IP_HOST.test(url.hostname)) return true;
+  if (url.protocol === 'http:') return false;
+  if (!allowSelfSignedCert) return true;
+  try {
+    await (await tauriFetch(url.href, { method: 'HEAD' })).arrayBuffer();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * iOS: grant the native player the server's credentials, and stream from the
+ * server itself. The grant, the sign-in and the tracks share one base, with
+ * the scheme and host lowercased: a form may save "Https://", which the
+ * native player would read as a file path.
+ */
+const grantNativeStream = async (
+  client: BookOrbitClient,
+): Promise<((contentPath: string) => string) | null> => {
+  const url = new URL(client.serverUrl);
+  if (!(await nativeCanReach(url, client.allowSelfSignedCert))) return null;
+  const base = `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+  const { username, password, apiKey } = client.server;
+  await invoke('plugin:native-tts|playout_control', {
+    payload: {
+      action: 'set-stream-auth',
+      // BookOrbit's audiobook route only: another service on the same host
+      // never gets these headers.
+      path: `${base}/api/v1/audiobooks/`,
+      headers: { ...client.customHeaders, Authorization: `Bearer ${client.accessToken}` },
+      allowSelfSignedCert: client.allowSelfSignedCert,
+      // A password login's token lasts 15 minutes, and this WebView, which
+      // renews it, is suspended while the phone is locked: the native loader
+      // signs in again itself when a read is refused. An API key doesn't
+      // expire.
+      ...(apiKey
+        ? {}
+        : {
+            loginUrl: `${base}/api/v1/auth/login`,
+            loginBody: JSON.stringify({ username, password }),
+          }),
+    },
+  });
+  return (contentPath) => `${base}${contentPath}`;
 };
 
 /**
  * Hand the server's current credentials to whatever fetches the audio, and
- * return how a server URL becomes one a player can stream, or null where
- * nothing can (the web build, a proxy that failed to start).
+ * return how an asset's server-relative path becomes a URL a player can
+ * stream, or null where nothing can (the web build, a proxy that failed to
+ * start, a server iOS can't reach natively).
  */
 const grantStream = async (
   client: BookOrbitClient,
   origin: string,
-): Promise<((upstreamUrl: string) => string) | null> => {
-  if (getInitializedAppService()?.isIOSApp) {
-    if (blockedByATS(client.serverUrl)) return null;
-    const { username, password, apiKey } = client.server;
-    await invoke('plugin:native-tts|playout_control', {
-      payload: {
-        action: 'set-stream-auth',
-        // BookOrbit's audiobook route only: another service on the same host
-        // never gets these headers.
-        path: `${client.serverUrl}/api/v1/audiobooks/`,
-        headers: { ...client.customHeaders, Authorization: `Bearer ${client.accessToken}` },
-        allowSelfSignedCert: client.allowSelfSignedCert,
-        // A password login's token lasts 15 minutes, and this WebView, which
-        // renews it, is suspended while the phone is locked: the native loader
-        // signs in again itself when a read is refused. An API key doesn't
-        // expire.
-        ...(apiKey
-          ? {}
-          : {
-              loginUrl: `${client.serverUrl}/api/v1/auth/login`,
-              loginBody: JSON.stringify({ username, password }),
-            }),
-      },
-    });
-    return (upstreamUrl) => upstreamUrl;
-  }
+): Promise<((contentPath: string) => string) | null> => {
+  if (getInitializedAppService()?.isIOSApp) return grantNativeStream(client);
   const base = await getMediaProxyBase({
     origin,
     authorization: `Bearer ${client.accessToken}`,
     headers: client.customHeaders,
     allowSelfSignedCert: client.allowSelfSignedCert,
   });
-  return base ? (upstreamUrl) => proxiedMediaUrl(base, upstreamUrl) : null;
+  // The server URL, not its origin: a server under a subpath serves its assets there too.
+  return base ? (contentPath) => proxiedMediaUrl(base, `${client.serverUrl}${contentPath}`) : null;
 };
 
 /** Re-register the origin with a freshly minted token. */
@@ -136,6 +163,5 @@ export const openBookOrbitMediaProxy = async (
   // can request bytes long after the track was loaded, and the timer is one
   // login every ten minutes against the user's own server.
   if (!refreshTimer) refreshTimer = setInterval(() => void refresh(), PROXY_REFRESH_MS);
-  // The server URL, not its origin: a server under a subpath serves its assets there too.
-  return (contentPath: string) => streamUrl(`${client.serverUrl}${contentPath}`);
+  return streamUrl;
 };
