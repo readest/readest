@@ -486,17 +486,12 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
             ...(service.instructions ? { instructions: service.instructions } : {}),
           };
       // Fish and ElevenLabs take text in square brackets as a direction for the
-      // voice (`[whispers]`) and a word in angle brackets as markup (`<break/>`),
-      // but in a book it is text to read. A comparison stays, for Fish to say
-      // "less than": a sign before a number or a space (`3 < 5`), or a pair of
-      // them between single letters (`x <y, then z> w`) or with the next word
-      // right after the `>` (`cost<price and gain>loss`), unlike a bracket.
+      // voice (`[whispers]`) and a word or two in angle brackets as markup
+      // (`<break/>`), but in a book it is text to read. Longer text between `<`
+      // and `>` is read as it is, as in `x<y, then z>w`.
       const text = req.text
         .replace(/[[\]]/g, ' ')
-        .replace(
-          /\b\w\d*\s*<\s*\w\d*\b[^<>/=]*\b\w\d*\s*>|<[^\s<>/=]*\s[^<>/=]*>[\p{L}\p{N}]|<\/?(\p{L}[^<>]*?)\/?>/gu,
-          (match, words?: string) => (words ? ` ${words} ` : match),
-        );
+        .replace(/<\/?(\p{L}[^\s<>,+*]*?(?:\s+[\p{L}\p{N}][^\s<>]*?)?)\s*\/?>/gu, ' $1 ');
       const res = await getAIFetch()(speechEndpoint(service, encodeURIComponent(voice)), {
         method: 'POST',
         headers: {

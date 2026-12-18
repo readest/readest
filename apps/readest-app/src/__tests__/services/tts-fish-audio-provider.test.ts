@@ -150,19 +150,22 @@ describe('Fish Audio in Custom TTS', () => {
   it('reads the text in square or angle brackets instead of taking it as a voice direction', async () => {
     fetchMock.mockResolvedValue(sse([{ audio_base64: b64([1]), chunk_seq: 0 }]));
     await provider.synthesize(
-      req('voice-1', 'He saluted [the captain], read<out>his name<br />and left </quietly>.'),
+      req(
+        'voice-1',
+        'He saluted [the captain], read<out>his name</b><br />and left <very quietly>.',
+      ),
       new AbortController().signal,
     );
     expect(JSON.parse(fetchMock.mock.calls[0]![1].body).text).toBe(
-      'He saluted  the captain , read out his name br  and left  quietly .',
+      'He saluted  the captain , read out his name b  br and left  very quietly .',
     );
   });
 
   it.each([
     'He wrote 3 < 5 and 7 > 2.',
-    'If x<y, then z>w.',
-    'If x <y, then z> w.',
-    'If cost<price and gain>loss, sell.',
+    'If x<y, z>w.',
+    'If a<b+c>d, stop.',
+    'If α <β, then γ> δ.',
     'If cost <price and gain>loss, sell.',
   ])('leaves the signs of a comparison for the voice to say: %s', async (text) => {
     fetchMock.mockResolvedValue(sse([{ audio_base64: b64([1]), chunk_seq: 0 }]));

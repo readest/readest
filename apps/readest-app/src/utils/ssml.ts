@@ -158,7 +158,7 @@ export const parseSSMLMarks = (
         marks.push({ offset, name: activeMark, text, language: currentLang });
         markScopes.push(key);
       } else {
-        plainText += text;
+        plainText += cleanTextContent(rawText);
       }
     } else {
       const isEnd = match[1] === '/';
