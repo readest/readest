@@ -127,6 +127,8 @@ describe('BookOrbit session clock', () => {
     await open(true);
 
     expect(h.clock).toBeInstanceOf(NativeAudiobookClock);
+    // And plays on into the next track with the phone locked (#8686).
+    expect((h.clock as InstanceType<typeof NativeAudiobookClock>).queuesNext).toBe(true);
     expect(h.source!.resolveUrl('/a/1')).toBe('https://home.example/a/1');
   });
 

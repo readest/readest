@@ -12,7 +12,13 @@ import { NativeAudiobookClock } from '@/services/audiobook/NativeAudiobookClock'
 describe('NativeAudiobookClock', () => {
   let playoutEvents: ((payload: unknown) => void) | null;
   let controlCalls: Array<Record<string, unknown>>;
-  let position: { session: number; index: number; positionMs: number; playing: boolean };
+  let position: {
+    session: number;
+    index: number;
+    positionMs: number;
+    playing: boolean;
+    endedIndex?: number;
+  };
   let unregister: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -144,8 +150,10 @@ describe('NativeAudiobookClock', () => {
     clock.addEventListener('ended', ended);
     clock.addEventListener('error', error);
 
+    // Confirmed by a position read: the event may be a late one.
+    position = { session: 5, index: -1, positionMs: 100_000, playing: false, endedIndex: 0 };
     playoutEvents!({ type: 'ended', session: 5, index: 0 });
-    expect(ended).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
     expect(error).not.toHaveBeenCalled();
 
     playoutEvents!({ type: 'error', session: 5, index: 0 });
@@ -184,7 +192,9 @@ describe('NativeAudiobookClock', () => {
     clock.addEventListener('ended', ended);
     clock.removeEventListener('ended', ended);
 
+    position = { session: 5, index: -1, positionMs: 100_000, playing: false, endedIndex: 0 };
     playoutEvents!({ type: 'ended', session: 5, index: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(ended).not.toHaveBeenCalled();
   });
 
@@ -307,5 +317,138 @@ describe('NativeAudiobookClock', () => {
 
     position = { session: 5, index: -1, positionMs: 0, playing: false };
     await vi.waitFor(() => expect(clock.paused).toBe(true));
+  });
+
+  // #8686: the WebView sleeps under the iOS screen lock while the native
+  // player plays, so it must hold the tracks that follow and play on itself.
+  describe('tracks played on natively (iOS)', () => {
+    const armNext = () => {
+      const answer = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+        const payload = (args as { payload?: Record<string, unknown> })?.payload ?? {};
+        if (cmd === 'plugin:native-tts|playout_control' && payload['action'] === 'set-next') {
+          controlCalls.push(payload);
+          return { session: null, armed: true } as unknown;
+        }
+        return answer(cmd, args);
+      });
+    };
+
+    test('hands the native player the tracks after the loaded one', async () => {
+      armNext();
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      await clock.load('https://abs.example/f/1', 0);
+      await clock.setNext(['https://abs.example/f/2', 'https://abs.example/f/3']);
+
+      expect(controlCalls).toContainEqual({
+        action: 'set-next',
+        path: 'https://abs.example/f/1',
+        paths: ['https://abs.example/f/2', 'https://abs.example/f/3'],
+      });
+    });
+
+    test('sends nothing when the tracks it holds are unchanged', async () => {
+      armNext();
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      await clock.load('https://abs.example/f/1', 0);
+      await clock.setNext(['https://abs.example/f/2']);
+      await clock.setNext(['https://abs.example/f/2']);
+      await clock.setNext(['https://abs.example/f/2?token=new']);
+
+      expect(controlCalls.filter((c) => c['action'] === 'set-next')).toHaveLength(2);
+    });
+
+    test('Android keeps advancing from JS: no tracks are handed over', async () => {
+      const clock = new NativeAudiobookClock();
+      await clock.load('https://abs.example/f/1', 0);
+      await clock.setNext(['https://abs.example/f/2']);
+
+      expect(controlCalls.some((c) => c['action'] === 'set-next')).toBe(false);
+    });
+
+    test('follows the player into the next track, never reloading it', async () => {
+      armNext();
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const advance = vi.fn();
+      const ended = vi.fn();
+      clock.addEventListener('advance', advance);
+      clock.addEventListener('ended', ended);
+      await clock.load('https://abs.example/f/1', 0);
+      await clock.setNext(['https://abs.example/f/2', 'https://abs.example/f/3']);
+      await clock.play();
+
+      position = { session: 5, index: 1, positionMs: 5_000, playing: true };
+      playoutEvents!({ type: 'item-ended', session: 5, index: 0 });
+      await vi.waitFor(() => expect(advance).toHaveBeenCalledOnce());
+      expect(clock.currentTime).toBeCloseTo(5, 0);
+      expect(ended).not.toHaveBeenCalled();
+      expect(controlCalls.filter((c) => c['action'] === 'load')).toHaveLength(1);
+
+      // What follows is now set after the track it rolled into.
+      await clock.setNext(['https://abs.example/f/3?token=new']);
+      expect(controlCalls.at(-1)).toEqual({
+        action: 'set-next',
+        path: 'https://abs.example/f/2',
+        paths: ['https://abs.example/f/3?token=new'],
+      });
+      clock.destroy();
+    });
+
+    // Woken after the lock screen: no events arrived, only what a position
+    // read shows. Both tracks played and the playlist ended on the last one.
+    test('catches up on every track and the end it slept through', async () => {
+      vi.useFakeTimers();
+      try {
+        armNext();
+        const clock = new NativeAudiobookClock({ queuesNext: true });
+        const advance = vi.fn();
+        const ended = vi.fn();
+        clock.addEventListener('advance', advance);
+        clock.addEventListener('ended', ended);
+        await clock.load('https://abs.example/f/1', 0);
+        await clock.setNext(['https://abs.example/f/2', 'https://abs.example/f/3']);
+        await clock.play();
+
+        position = { session: 5, index: -1, positionMs: 75_000, playing: false, endedIndex: 2 };
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        expect(advance).toHaveBeenCalledTimes(2);
+        expect(ended).toHaveBeenCalledOnce();
+        expect(clock.currentTime).toBe(75);
+        clock.destroy();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  // The `ended` event can be lost while the WebView is suspended; the poll
+  // must not leave the clock frozen at the end of the track for good.
+  test('ends the track when a position read shows it ended without the event', async () => {
+    const clock = new NativeAudiobookClock();
+    const ended = vi.fn();
+    clock.addEventListener('ended', ended);
+    await clock.load('https://abs.example/f/1', 0);
+    await clock.play();
+
+    position = { session: 5, index: -1, positionMs: 100_000, playing: false, endedIndex: 0 };
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
+    playoutEvents!({ type: 'ended', session: 5, index: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(ended).toHaveBeenCalledOnce();
+    clock.destroy();
+  });
+
+  // An `ended` for the track a load has just replaced must not end the new one.
+  test('ignores a late ended event once the player is on a new track', async () => {
+    const clock = new NativeAudiobookClock();
+    const ended = vi.fn();
+    clock.addEventListener('ended', ended);
+    await clock.load('https://abs.example/f/1', 0);
+    await clock.load('https://abs.example/f/2', 0);
+
+    playoutEvents!({ type: 'ended', session: 5, index: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ended).not.toHaveBeenCalled();
   });
 });

@@ -72,11 +72,13 @@ struct PlayoutEnqueueArgs: Decodable {
 
 struct PlayoutControlArgs: Decodable {
   // 'start-session' | 'end-session' | 'abort' | 'pause' | 'resume' | 'set-rate'
-  // | 'load' | 'seek' | 'set-stream-auth' | 'clear-stream-auth'
+  // | 'load' | 'set-next' | 'seek' | 'set-stream-auth' | 'clear-stream-auth'
   //
   // 'load' plays a long continuous file (Media Overlay narration) from `path`,
   // optionally seeking to `positionMs`. Unlike enqueue, it does not trim Edge
   // silence and does not delete the file — JS owns the staged temp path.
+  // 'set-next' sets `paths` to play in turn once `path`, the file playing,
+  // ends (audiobook tracks), replacing those set before.
   // 'seek' moves the playhead of the current item to `positionMs`.
   let action: String
   let rate: Double?
@@ -94,6 +96,7 @@ struct PlayoutControlArgs: Decodable {
   let allowSelfSignedCert: Bool?
   let loginUrl: String?
   let loginBody: String?
+  let paths: [String]?
 }
 
 // Serves bytes [start, end) of a local file to AVPlayer as if they were the
@@ -425,6 +428,8 @@ struct PlayoutEnqueueResponse: Encodable {
 
 struct PlayoutControlResponse: Encodable {
   let session: Int?
+  // 'set-next': whether `path` was still playing, so the files were set.
+  var armed: Bool? = nil
 }
 
 struct PlayoutPositionResponse: Encodable {
@@ -432,6 +437,8 @@ struct PlayoutPositionResponse: Encodable {
   let index: Int
   let positionMs: Double
   let playing: Bool
+  // The item the playlist ended on, once nothing is current.
+  let endedIndex: Int?
 }
 
 // MARK: - Command responses (camelCase, re-decoded by the Rust models)
@@ -1545,6 +1552,12 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   }
   private var playoutItemFailedObserver: NSObjectProtocol?
   private var playoutItemStatusObserver: NSKeyValueObservation?
+  // Files to play in turn after the continuous one, without JS: the WebView
+  // is suspended under the screen lock while this player plays (#8686).
+  // Item indices count files since the last load, which is 0.
+  private var playoutNextPaths: [String] = []
+  // The item the playlist ended on.
+  private var playoutEndedIndex = -1
 
   @objc public func playout_control(_ invoke: Invoke) {
     do {
@@ -1615,6 +1628,13 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
             return
           }
           invoke.resolve(PlayoutControlResponse(session: self.playoutSession))
+        case "set-next":
+          // Only after the file JS knows of: the player may have moved on.
+          let current = self.playoutCurrentIndex >= 0 && self.playoutLoadedPath == args.path
+          if current {
+            self.playoutNextPaths = args.paths ?? []
+          }
+          invoke.resolve(PlayoutControlResponse(session: nil, armed: current))
         case "seek":
           let positionMs = args.positionMs ?? 0
           self.seekPlayout(toMs: positionMs)
@@ -1726,6 +1746,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     }
     playoutQueue.removeAll()
     playoutSessionEnded = false
+    playoutNextPaths.removeAll()
+    playoutEndedIndex = -1
 
     // Same path already loaded: seek in place so paragraph handovers and
     // discontinuity seeks don't rebuild the item (audible glitch). Playback
@@ -1737,7 +1759,22 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       seekPlayout(toMs: startMs)
       return true
     }
+    guard replaceContinuousItem(path: path, window: window) else { return false }
+    playoutCurrentIndex = 0
+    let startSec = max(0, startMs / 1000.0)
+    if startSec > 0 {
+      let time = CMTime(seconds: startSec, preferredTimescale: 600)
+      playoutPlayer?.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+    // Intentionally not auto-playing: Media Overlay JS calls resume after seek,
+    // matching HTMLAudioElement where load and play are separate steps.
+    emitPlayoutEvent("chunk-start", index: 0)
+    return true
+  }
 
+  // Makes `path` the current item, with its end and failure observers.
+  // Returns false if `path` is a malformed remote URL.
+  private func replaceContinuousItem(path: String, window: FileWindowLoader?) -> Bool {
     if playoutPlayer == nil {
       let player = AVPlayer()
       player.allowsExternalPlayback = false
@@ -1795,16 +1832,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       guard item.status == .failed else { return }
       DispatchQueue.main.async { self?.playoutContinuousFailed() }
     }
-    playoutCurrentIndex = 0
     playoutPlayer?.replaceCurrentItem(with: playerItem)
-    let startSec = max(0, startMs / 1000.0)
-    if startSec > 0 {
-      let time = CMTime(seconds: startSec, preferredTimescale: 600)
-      playoutPlayer?.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
-    }
-    // Intentionally not auto-playing: Media Overlay JS calls resume after seek,
-    // matching HTMLAudioElement where load and play are separate steps.
-    emitPlayoutEvent("chunk-start", index: 0)
     return true
   }
 
@@ -1816,6 +1844,24 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   }
 
   private func playoutContinuousEnded() {
+    let ended = playoutCurrentIndex
+    if !playoutNextPaths.isEmpty {
+      // Play on into the next file here: JS may not run until the phone is
+      // unlocked, and reads where the player got to then.
+      let path = playoutNextPaths.removeFirst()
+      playoutLoadedPath = path
+      guard replaceContinuousItem(path: path, window: nil) else {
+        playoutContinuousFailed()
+        return
+      }
+      playoutCurrentIndex = ended + 1
+      if playoutStarted {
+        playoutPlayer?.rate = playoutRate
+      }
+      emitPlayoutEvent("item-ended", index: ended)
+      return
+    }
+    playoutEndedIndex = ended
     playoutCurrentIndex = -1
     // File exhausted; JS's waitUntil maps this to the 'ended' outcome.
     emitPlayoutEvent("ended", index: 0)
@@ -1851,7 +1897,9 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           positionMs: seconds.isFinite ? seconds * 1000.0 : 0,
           // Not `rate != 0`: the rate is set while a new item is still
           // opening, and a clock run from there gets ahead of the audio.
-          playing: self.playoutPlayer?.timeControlStatus == .playing
+          playing: self.playoutPlayer?.timeControlStatus == .playing,
+          endedIndex: self.playoutCurrentIndex < 0 && self.playoutEndedIndex >= 0
+            ? self.playoutEndedIndex : nil
         ))
     }
   }
@@ -2003,6 +2051,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       try? FileManager.default.removeItem(at: item.url)
     }
     playoutQueue.removeAll()
+    playoutNextPaths.removeAll()
+    playoutEndedIndex = -1
     playoutCurrentIndex = -1
     playoutSessionEnded = false
     playoutPendingAdvance = false

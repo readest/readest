@@ -205,7 +205,7 @@ export const openBookOrbitAudiobookSession = async (input: {
         });
       })
     : appService.isIOSApp
-      ? new NativeAudiobookClock()
+      ? new NativeAudiobookClock({ queuesNext: true })
       : new HtmlAudioClock();
 
   const controller = new AudiobookController(source, clock, {

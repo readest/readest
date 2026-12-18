@@ -118,6 +118,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     void this.#clock
       .load(this.#source.resolveUrl(track.contentUrl), 0)
       .then(() => {
+        this.#setNext();
         // A pause() (or another 'error') landing between load() and its
         // resolution must not resume playback out from under it: the bridge's
         // directional pause handler only acts when state is 'playing', so
@@ -127,6 +128,12 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
         void this.#clock.play();
       })
       .catch(() => this.#onError());
+  };
+
+  // The clock played on into the next track itself (#8686).
+  #onAdvance = (): void => {
+    if (this.#terminated || this.#trackIndex >= this.#tracks.length - 1) return;
+    this.#trackIndex += 1;
   };
 
   #onError = (): void => {
@@ -174,6 +181,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     this.#clock.addEventListener('ended', this.#onEnded);
     this.#clock.addEventListener('error', this.#onError);
     this.#clock.addEventListener('timeupdate', this.#onTimeUpdate);
+    this.#clock.addEventListener('advance', this.#onAdvance);
   }
 
   get state(): PlaybackState {
@@ -345,6 +353,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     this.#clock.removeEventListener('ended', this.#onEnded);
     this.#clock.removeEventListener('error', this.#onError);
     this.#clock.removeEventListener('timeupdate', this.#onTimeUpdate);
+    this.#clock.removeEventListener('advance', this.#onAdvance);
     this.#clock.destroy();
   }
 
@@ -369,6 +378,15 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     this.#started = true;
     await this.#clock.load(this.#source.resolveUrl(track.contentUrl), offset);
     this.#loaded = true;
+    this.#setNext();
+  }
+
+  #setNext(): void {
+    if (!this.#clock.setNext) return;
+    const next = this.#tracks
+      .slice(this.#trackIndex + 1)
+      .map((track) => this.#source.resolveUrl(track.contentUrl));
+    void this.#clock.setNext(next).catch(() => {});
   }
 
   #setState(next: PlaybackState): void {
@@ -398,6 +416,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       const pos = this.#position();
       this.#hooks?.onTick?.(pos);
       this.#emitMark();
+      // An Audiobookshelf URL carries a token that expires within the hour,
+      // and the player starts the next track with the URL it holds.
+      this.#setNext();
     }, TICK_INTERVAL_MS);
   }
 
