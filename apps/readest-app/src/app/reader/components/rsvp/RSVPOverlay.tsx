@@ -2,6 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from 'react';
 import clsx from 'clsx';
+import tinycolor from 'tinycolor2';
 import { Insets } from '@/types/misc';
 import { RsvpState, RSVPController } from '@/services/rsvp';
 import { containsCJK, isRTLText, splitAtFocus } from '@/services/rsvp/utils';
@@ -845,7 +846,14 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   const fgColor = themeCode.fg;
   const themeColor = themeCode.primary;
   // Every accent follows the Focus color the reader picked (#8709).
-  const accentColor = ORP_COLOR_OPTIONS[orpColorIndex] || themeColor;
+  const focusColor = ORP_COLOR_OPTIONS[orpColorIndex];
+  const accentColor = focusColor || themeColor;
+  // Text on an accent fill: the theme background on the theme accent; on a
+  // Focus color, whichever of the theme's colors reads better (white on green
+  // is 2.3:1).
+  const onAccentColor = focusColor
+    ? tinycolor.mostReadable(focusColor, [bgColor, fgColor]).toHexString()
+    : bgColor;
   const currentFontSize =
     FONT_SIZE_OPTIONS[fontSizeIndex] ?? FONT_SIZE_OPTIONS[DEFAULT_FONT_SIZE_INDEX]!;
 
@@ -1591,7 +1599,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             left: `${lookup.left}px`,
             top: `${lookup.top}px`,
             backgroundColor: accentColor,
-            color: bgColor,
+            color: onAccentColor,
           }}
           // Pressing the pill would collapse the selection and take the pill
           // away before the click.

@@ -591,6 +591,26 @@ describe('RSVPOverlay — dictionary lookup (#4475)', () => {
     expect(container.querySelector('[aria-label="Look up"]')).not.toBeNull();
   });
 
+  // The theme mock is bg #fff, fg #111, accent #000. White on a green Focus
+  // color reads at 2.3:1, so the pill takes the theme's text color there.
+  test.each([
+    ['Theme color', null, '#000', '#fff'],
+    ['green Focus color', '3', '#22c55e', '#111111'],
+  ])('the Look up pill text stays readable on the %s (#8709)', (_, focus, fill, text) => {
+    if (focus) localStorage.setItem('readest_rsvp_orp_color', focus);
+    const { container } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent.mouseUp(panel);
+    const pill = container.querySelector('[aria-label="Look up"]') as HTMLElement;
+    localStorage.removeItem('readest_rsvp_orp_color');
+
+    expect([pill.style.backgroundColor.toLowerCase(), pill.style.color.toLowerCase()]).toEqual([
+      fill,
+      text,
+    ]);
+  });
+
   test('tapping Look up pauses playback and opens the dictionary with the selected text', () => {
     const { container, controller } = renderOverlay(wordsState());
     const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
