@@ -40,6 +40,7 @@ const h = vi.hoisted(() => {
     selectFiles: vi.fn(),
     parseAudiobookFile: vi.fn(),
     saveConfig: vi.fn(),
+    previewStop: vi.fn(),
   };
 });
 
@@ -96,7 +97,7 @@ vi.mock('@/services/audiobook/metadata', () => ({
 
 vi.mock('@/services/audiobook/preview', () => ({
   AudiobookPreviewPlayer: class {
-    stop = vi.fn();
+    stop = h.previewStop;
     toggle = vi.fn();
     dispose = vi.fn();
   },
@@ -118,6 +119,7 @@ describe('AudiobookPairingDialog', () => {
     h.selectFiles.mockReset();
     h.parseAudiobookFile.mockReset();
     h.saveConfig.mockReset();
+    h.previewStop.mockReset();
   });
 
   afterEach(cleanup);
@@ -251,5 +253,53 @@ describe('AudiobookPairingDialog', () => {
 
     expect(screen.getByRole('button', { name: 'Edit Mapping' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add Audio' })).toBeNull();
+  });
+
+  describe('adding audio', () => {
+    const pairLocal = (name: string) => {
+      h.config.audiobook = {
+        version: 1,
+        files: [{ id: 'audio-0', name, path: 'book-hash/audiobook/1-audio-0-a.mp3', duration: 60 }],
+        chapters: [{ id: 'audio-0:0', fileId: 'audio-0', label: 'One', start: 0, end: 60 }],
+        mappings: [{ ebookChapterId: 'chapter-1.xhtml', audioChapterId: 'audio-0:0' }],
+        createdAt: 1,
+      };
+      h.appService = { isIOSApp: false, loadLibraryBooks: vi.fn().mockResolvedValue([]) };
+      h.parseAudiobookFile.mockImplementation(async (file: File, id: string) => ({
+        id,
+        name: file.name,
+        duration: 60,
+        chapters: [{ id: `${id}:0`, fileId: id, label: 'Two', start: 0, end: 60 }],
+      }));
+    };
+
+    it('stops a playing preview when Back discards the added files', async () => {
+      pairLocal('ep1.mp3');
+      h.selectFiles.mockResolvedValue({ files: [{ file: new File(['b'], 'ep2.mp3') }] });
+      render(
+        <AudiobookPairingDialog bookKey='book-hash-view' bookDoc={bookDoc} onClose={vi.fn()} />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Add Audio' }));
+      await screen.findByText('Review Chapter Mapping');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+      expect(screen.getByText('Paired Audiobook')).toBeTruthy();
+      expect(h.previewStop).toHaveBeenCalled();
+    });
+
+    it('compares a picked file by its own name, backslashes and all', async () => {
+      pairLocal('Disc 1\\ep1.mp3');
+      h.selectFiles.mockResolvedValue({ files: [{ file: new File(['a'], 'Disc 1\\ep1.mp3') }] });
+      render(
+        <AudiobookPairingDialog bookKey='book-hash-view' bookDoc={bookDoc} onClose={vi.fn()} />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Add Audio' }));
+
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        'These audio files are already in the audiobook.',
+      );
+      expect(h.parseAudiobookFile).not.toHaveBeenCalled();
+    });
   });
 });

@@ -70,6 +70,11 @@ interface PreparedImportFile extends AudiobookImportFile {
 const selectedFileName = (selected: SelectedFile): string =>
   selected.file?.name || selected.name || selected.path || '';
 
+// The name a pairing keeps for a picked file: only a bare path is cut to its
+// file name, since a file's own name can hold a backslash.
+const pickedFileName = (selected: SelectedFile): string =>
+  selected.file?.name || selected.name || getFilename(selected.path ?? '');
+
 const mappingRecord = (mappings: AudiobookChapterMapping[]): Record<string, string> =>
   Object.fromEntries(
     mappings.map(({ ebookChapterId, audioChapterId }) => [ebookChapterId, audioChapterId]),
@@ -253,7 +258,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
     const pairedNames = new Set(adding ? association?.files.map(({ name }) => name) : []);
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     const selected = result.files
-      .filter((source) => !pairedNames.has(getFilename(selectedFileName(source))))
+      .filter((source) => !pairedNames.has(pickedFileName(source)))
       .sort((a, b) => collator.compare(selectedFileName(a), selectedFileName(b)));
     if (!selected.length) {
       setError(_('These audio files are already in the audiobook.'));
@@ -358,6 +363,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       setStep(hasPreparedSource ? 'anchor' : 'summary');
       return;
     }
+    void previewPlayerRef.current?.stop();
     setAddingAudio(false);
     setPreparedFiles([]);
     setStep('summary');
