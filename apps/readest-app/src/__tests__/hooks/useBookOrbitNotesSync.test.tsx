@@ -5,6 +5,7 @@ import { applyAnnotationResult } from '@/services/bookorbit/annotationExchange';
 import { applyBookmarkResult } from '@/services/bookorbit/bookmarkExchange';
 import type { NotesPassDeps } from '@/services/bookorbit/notesPass';
 import { bookOrbitKey, bookOrbitNoteId } from '@/services/bookorbit/noteMapping';
+import { eventDispatcher } from '@/utils/event';
 import type { BookNote, ReadingStatus } from '@/types/book';
 
 const HASH = 'a'.repeat(32);
@@ -19,6 +20,8 @@ const h = vi.hoisted(() => ({
     | undefined,
   saveConfig: vi.fn(async (..._args: unknown[]) => {}),
   runPass: vi.fn(async (..._args: unknown[]) => {}),
+  viewClosed: false,
+  onWindowActive: null as ((isActive: boolean) => void) | null,
 }));
 
 const settings = {
@@ -36,14 +39,29 @@ const settings = {
 const envConfig = { name: 'env' };
 const bookData = {
   book: { hash: HASH, title: 'Book', author: 'Author', format: 'EPUB' },
-  bookDoc: { toc: [] },
+  bookDoc: {
+    toc: [],
+    sections: [
+      {
+        createDocument: async () =>
+          new DOMParser().parseFromString(
+            '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>First words</p></body></html>',
+            'application/xhtml+xml',
+          ),
+      },
+    ],
+  },
 };
 
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig, appService: {} }),
 }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
-vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveChanged: vi.fn() }));
+vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({
+  useWindowActiveChanged: (onChange: (isActive: boolean) => void) => {
+    h.onWindowActive = onChange;
+  },
+}));
 vi.mock('@/services/sync/dataFlow/log', () => ({ recordExchange: vi.fn() }));
 vi.mock('@/services/bookorbit/BookOrbitClient', () => ({ BookOrbitClient: class {} }));
 vi.mock('@/services/bookorbit/BookOrbitSyncStore', () => ({ BookOrbitSyncStore: class {} }));
@@ -80,10 +98,11 @@ vi.mock('@/store/bookDataStore', () => {
 });
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
-    getView: () => ({
-      renderer: { primaryIndex: 1, getContents: () => [] },
-      addAnnotation: vi.fn(),
-    }),
+    // Closing the book drops the view before its last pass runs.
+    getView: () =>
+      h.viewClosed
+        ? undefined
+        : { renderer: { primaryIndex: 1, getContents: () => [] }, addAnnotation: vi.fn() },
   }),
 }));
 
@@ -151,12 +170,16 @@ const live = (id: string) => h.config?.booknotes.find((note) => note.id === id &
 beforeEach(() => {
   h.config = { location: 'epubcfi(/6/4!/4/2/1:0)', booknotes: [] };
   h.libraryStatus = undefined;
+  h.viewClosed = false;
   h.saveConfig.mockReset();
   h.saveConfig.mockResolvedValue(undefined);
   h.runPass.mockClear();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('useBookOrbitNotesSync mergeNotes', () => {
   test('saves pulled notes to disk before it returns, and fails when it cannot', async () => {
@@ -236,5 +259,83 @@ describe('useBookOrbitNotesSync reading status', () => {
     const deps = await passDeps();
     expect(deps.book.readingStatus).toBe('finished');
     expect(deps.book.readingStatusUpdatedAt).toBe(1234);
+  });
+});
+
+// #8871: a change made inside the 5 s interval, during a pass, or just before
+// closing the book has to reach BookOrbit without waiting for another trigger.
+describe('useBookOrbitNotesSync triggers', () => {
+  const highlight = (id: string): BookNote => ({
+    id,
+    type: 'annotation',
+    cfi: 'epubcfi(/6/2!/4/2/1:0)',
+    text: 'First',
+    note: '',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  });
+
+  test('runs a pass when the interval ends for a highlight made inside it', async () => {
+    vi.useFakeTimers();
+    const { rerender } = renderHook(() => useBookOrbitNotesSync(BOOK_KEY));
+    expect(h.runPass).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    h.config = { ...h.config!, booknotes: [highlight('new')] };
+    rerender();
+    expect(h.runPass).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.runPass).toHaveBeenCalledTimes(2);
+  });
+
+  test('runs again once the pass that was out when a change came in finishes', async () => {
+    let finish = () => {};
+    h.runPass.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    renderHook(() => useBookOrbitNotesSync(BOOK_KEY));
+    expect(h.runPass).toHaveBeenCalledTimes(1);
+
+    h.onWindowActive!(false);
+    expect(h.runPass).toHaveBeenCalledTimes(1);
+
+    finish();
+    await vi.waitFor(() => expect(h.runPass).toHaveBeenCalledTimes(2));
+  });
+
+  test('runs a pass when the book closes or the Sync row is tapped, for this book only', async () => {
+    renderHook(() => useBookOrbitNotesSync(BOOK_KEY));
+    await vi.waitFor(() => expect(h.runPass).toHaveBeenCalledTimes(1));
+
+    await eventDispatcher.dispatch('sync-book-progress', { bookKey: `${'b'.repeat(32)}-0` });
+    expect(h.runPass).toHaveBeenCalledTimes(1);
+
+    await eventDispatcher.dispatch('sync-book-progress', { bookKey: BOOK_KEY });
+    await vi.waitFor(() => expect(h.runPass).toHaveBeenCalledTimes(2));
+  });
+
+  test('keeps the notes it saw last once a closed book drops its data', async () => {
+    h.config = { ...h.config!, booknotes: [highlight('first')] };
+    const { rerender } = renderHook(() => useBookOrbitNotesSync(BOOK_KEY));
+    await vi.waitFor(() => expect(h.runPass).toHaveBeenCalled());
+    const deps = h.runPass.mock.calls[0]![0] as NotesPassDeps;
+    h.config = { ...h.config!, booknotes: [highlight('first'), highlight('second')] };
+    rerender();
+
+    // Closing a streamed Audiobookshelf ebook drops its data while the pass is
+    // out; an empty list would go to BookOrbit as a complete key list.
+    h.config = null;
+
+    expect(deps.getNotes().map((note) => note.id)).toEqual(['first', 'second']);
+  });
+
+  test('fills xpointers from the book once the view is closed', async () => {
+    const deps = await passDeps();
+    h.viewClosed = true;
+
+    const [note] = await deps.populateXPointers([highlight('closing')]);
+
+    expect(note).toMatchObject({
+      xpointer0: expect.stringMatching(/^\/body\/DocFragment\[1\]\/body\/p/),
+    });
   });
 });
