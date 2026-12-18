@@ -107,9 +107,18 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   // KOReader position; fill the cache before building keys. The enriched
   // notes are overlaid locally so this pass doesn't depend on the merge
   // having landed in the store yet.
+  // A drawing or a form answer never gets one: the KOReader plugin would
+  // import it as a highlight (see useNotesSync).
   const needsPointers = deps
     .getNotes()
-    .filter((note) => !note.deletedAt && note.cfi && !note.xpointer0);
+    .filter(
+      (note) =>
+        note.type !== 'ink' &&
+        note.type !== 'form' &&
+        !note.deletedAt &&
+        note.cfi &&
+        !note.xpointer0,
+    );
   const gainedById = new Map<string, BookNote>();
   if (needsPointers.length > 0) {
     const enriched = await deps.populateXPointers(needsPointers);

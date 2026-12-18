@@ -190,6 +190,18 @@ describe('runBookOrbitNotesPass', () => {
     expect(deps.client.ackAnnotations).not.toHaveBeenCalled();
   });
 
+  // The KOReader plugin imports any note with an xpointer as a highlight, so
+  // a form answer or a drawing must never get one (#8863).
+  it('fills no xpointer for a form answer or a drawing', async () => {
+    const answer = makeNote({ id: 'form-1', type: 'form', note: 'Saturn V', xpointer0: undefined });
+    const drawing = makeNote({ id: 'ink-1', type: 'ink', xpointer0: undefined });
+    const deps = makeDeps({ getNotes: () => [answer, drawing] });
+
+    await runBookOrbitNotesPass(deps);
+
+    expect(deps.populateXPointers).not.toHaveBeenCalled();
+  });
+
   it('chunks more than 50 changes and drops keys from follow-up requests', async () => {
     const notes = Array.from({ length: 51 }, (_, i) =>
       makeNote({

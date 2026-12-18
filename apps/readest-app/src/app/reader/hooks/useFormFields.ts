@@ -33,6 +33,7 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
     const { getConfig, setConfig, saveConfig } = useBookDataStore.getState();
     const listeners = new AbortController();
     const cfis = new WeakMap<FormField, string>();
+    const id = bookKey.split('-')[0]!;
     // Fields edited since the last save.
     const pending = new Set<FormField>();
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -52,7 +53,8 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
           cfis.set(field, CFI.joinIndir(view.getCFI(index), CFI.fromElements([field])[0]!));
         }
         // Nor in the field the reader is in: that waits until they leave it.
-        if (field !== doc.activeElement) show(field, values);
+        // The field stays the active element once the book itself loses focus.
+        if (!(doc.hasFocus() && field === doc.activeElement)) show(field, values);
       }
     };
 
@@ -114,9 +116,16 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
         }),
       );
     };
-    // Closing the reader saves the book right after this.
+    // Closing the reader saves the book right after this, from its primary
+    // pane. A second pane of the same book hands its answers over too, as a
+    // closing window doesn't unmount it first.
     const onFlush = (event: CustomEvent) => {
-      if ((event.detail as { bookKey: string }).bookKey === bookKey) collect();
+      if ((event.detail as { bookKey: string }).bookKey.split('-')[0] === id) collect();
+    };
+    // A phone can freeze the app in the background, and kill it, before the
+    // pause is over.
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') save();
     };
 
     const attach = (doc: Document, index: number) => {
@@ -137,10 +146,11 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
 
     view.addEventListener('load', onLoad);
     eventDispatcher.on('flush-form-fields', onFlush);
+    document.addEventListener('visibilitychange', onVisibilityChange, { signal: listeners.signal });
+    window.addEventListener('pagehide', save, { signal: listeners.signal });
     // The section shown at open may have loaded already.
     for (const { doc, index } of loaded()) attach(doc, index);
     // Answers pulled from another device show in the open section.
-    const id = bookKey.split('-')[0]!;
     const unsubscribe = useBookDataStore.subscribe((state, prev) => {
       if (state.booksData[id]?.config?.booknotes === prev.booksData[id]?.config?.booknotes) return;
       for (const { doc, index } of loaded()) fill(doc, index);

@@ -78,6 +78,7 @@ describe('useFormFields', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   test('fills a loaded section with the answers saved for its fields', () => {
@@ -135,6 +136,32 @@ describe('useFormFields', () => {
     expect(saveConfig).not.toHaveBeenCalled();
   });
 
+  // Closing a window saves the book from its primary pane, and a second pane of
+  // the same book doesn't unmount before the window goes.
+  test('hands its waiting answers to the close of another pane of the same book', async () => {
+    renderHook(() => useFormFields('h1-second', view));
+    const t1 = $<HTMLTextAreaElement>('#t1');
+    t1.value = 'Kennedy';
+    input(t1);
+
+    await eventDispatcher.dispatch('flush-form-fields', { bookKey: 'h1-key' });
+    expect(answers()).toEqual([[cfiOf(t1), 'Kennedy']]);
+  });
+
+  // A phone can freeze the app in the background, and kill it, before the
+  // pause is over.
+  test('saves an answer still waiting when the app goes to the background', () => {
+    renderHook(() => useFormFields('h1-key', view));
+    const t1 = $<HTMLTextAreaElement>('#t1');
+    t1.value = 'Kennedy';
+    input(t1);
+
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(answers()).toEqual([[cfiOf(t1), 'Kennedy']]);
+    expect(saveConfig).toHaveBeenCalledTimes(1);
+  });
+
   // Choosing a radio clears the rest of its group without an event of theirs.
   test('saves every radio of a group when one is chosen', () => {
     renderHook(() => useFormFields('h1-key', view));
@@ -186,6 +213,26 @@ describe('useFormFields', () => {
 
     // Left as it was, a later edit would save the stale answer over the synced one.
     t1.blur();
+    expect(t1.value).toBe('remote 1');
+  });
+
+  // Leaving the book for the app's own controls, or the app itself, keeps the
+  // field the book's active element, and no focusout comes later.
+  test('shows a synced answer in the last field typed in once the book has lost focus', () => {
+    renderHook(() => useFormFields('h1-key', view));
+    const t1 = $<HTMLTextAreaElement>('#t1');
+    t1.focus();
+    t1.value = 'mine';
+    input(t1);
+    act(() => vi.advanceTimersByTime(1000));
+
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    act(() =>
+      useBookDataStore.getState().setConfig('h1-key', {
+        booknotes: withFormValue([], cfiOf(t1), 'remote 1', 5),
+      }),
+    );
+    expect(document.activeElement).toBe(t1);
     expect(t1.value).toBe('remote 1');
   });
 
