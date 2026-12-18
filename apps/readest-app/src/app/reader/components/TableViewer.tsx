@@ -160,15 +160,16 @@ const TableViewer: React.FC<TableViewerProps> = ({ gridInsets, html, isDarkMode,
     y: (a.clientY + b.clientY) / 2,
   });
 
+  // At least 1, since a pinch divides by it.
+  const distanceBetween = (a: React.Touch, b: React.Touch) =>
+    Math.max(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), 1);
+
   const onTouchStart = (e: React.TouchEvent) => {
     const [touch1, touch2] = Array.from(e.touches);
     wasDragging.current = false;
     if (touch1 && touch2) {
       setIsDragging(true);
-      lastTouchDistance.current = Math.hypot(
-        touch1.clientX - touch2.clientX,
-        touch1.clientY - touch2.clientY,
-      );
+      lastTouchDistance.current = distanceBetween(touch1, touch2);
       lastTouchMidpoint.current = midpoint(touch1, touch2);
       hideZoomLabelAfterDelay();
     } else if (touch1 && scaleRef.current > 1) {
@@ -214,7 +215,7 @@ const TableViewer: React.FC<TableViewerProps> = ({ gridInsets, html, isDarkMode,
     if (!isDragging || !touch1) return;
     wasDragging.current = true;
     if (touch2) {
-      const distance = Math.hypot(touch1.clientX - touch2.clientX, touch1.clientY - touch2.clientY);
+      const distance = distanceBetween(touch1, touch2);
       const newScale = Math.min(
         Math.max((scaleRef.current * distance) / lastTouchDistance.current, MIN_SCALE),
         MAX_SCALE,
@@ -234,10 +235,7 @@ const TableViewer: React.FC<TableViewerProps> = ({ gridInsets, html, isDarkMode,
   const onTouchEnd = (e: React.TouchEvent) => {
     const [touch, touch2] = Array.from(e.touches);
     if (touch && touch2) {
-      lastTouchDistance.current = Math.hypot(
-        touch.clientX - touch2.clientX,
-        touch.clientY - touch2.clientY,
-      );
+      lastTouchDistance.current = distanceBetween(touch, touch2);
       lastTouchMidpoint.current = midpoint(touch, touch2);
     } else if (touch) {
       startPan(touch);

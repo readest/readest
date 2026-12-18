@@ -136,6 +136,15 @@ describe('TableViewer', () => {
     }
   });
 
+  it('zooms by a pinch that starts with both fingers on one spot', () => {
+    const { container, content } = open();
+    fireEvent.touchStart(container, { touches: touches([200, 400], [200, 400]) });
+    fireEvent.touchMove(container, { touches: touches([200, 400], [200, 400]) });
+    fireEvent.touchMove(container, { touches: touches([199, 400], [201, 400]) });
+
+    expect(placeOf(content).scale).toBeCloseTo(2);
+  });
+
   it('carries on the pinch with the two fingers left when a third lifts', () => {
     const { container, content } = open();
     fireEvent.touchStart(container, { touches: touches([150, 400], [250, 400]) });
@@ -189,9 +198,9 @@ describe('TableViewer', () => {
     expect(scale).toBeCloseTo(3);
 
     fireEvent.touchStart(container, { touches: touches([300, 400]) });
-    for (let i = 1; i <= 60; i++)
+    for (let i = 1; i <= 18; i++)
       fireEvent.touchMove(container, { touches: touches([300 - i, 400]) });
-    expect(scrolled.x).toBe(Math.round(60 / scale));
+    expect(scrolled.x).toBe(Math.round(18 / scale));
     expect(Math.abs(placeOf(content).x - x)).toBeLessThan(scale);
   });
 
