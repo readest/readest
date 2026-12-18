@@ -3136,6 +3136,7 @@
   "Quit Readest": "結束 Readest",
   "Could not load the system tray settings": "無法載入系統匣設定",
   "Show Instant Draw Button": "顯示即時繪圖按鈕",
+  "These audio files are already in the audiobook.": "這些音訊檔案已在有聲書中。",
   "Realign Later Chapters": "重新對齊後續章節",
   "Each later chapter takes the next track.": "後續每一章依序對應下一條音軌。"
 }

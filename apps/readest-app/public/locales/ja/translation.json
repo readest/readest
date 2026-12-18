@@ -3138,6 +3138,7 @@
   "Quit Readest": "Readest を終了",
   "Could not load the system tray settings": "システムトレイの設定を読み込めませんでした",
   "Show Instant Draw Button": "即時描画ボタンを表示",
+  "These audio files are already in the audiobook.": "これらの音声ファイルはすでにオーディオブックに含まれています。",
   "Realign Later Chapters": "以降の章を再調整",
   "Each later chapter takes the next track.": "以降の各章に次のトラックを割り当てます。"
 }
