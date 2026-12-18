@@ -3363,9 +3363,6 @@ describe('useTTSControl hide text ahead (#8715)', () => {
       await p;
     });
     const controller = ttsControllerInstances[0] as { setHideTextAhead: ReturnType<typeof vi.fn> };
-    expect(controller.setHideTextAhead).toHaveBeenCalledWith(
-      true,
-      expect.objectContaining({ unstyledPdf: expect.any(Boolean) }),
-    );
+    expect(controller.setHideTextAhead).toHaveBeenCalledWith(true, expect.any(Object));
   });
 });

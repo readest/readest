@@ -122,6 +122,7 @@ import { getViewInsets } from '@/utils/insets';
 import { collectDocumentImages, DocumentImage } from '../utils/documentImages';
 import { footerReservesBand } from '../utils/footerBand';
 import { showTransientHighlight } from '../utils/transientHighlight';
+import { keepPageBg } from '@/utils/aheadMask';
 import { handleA11yNavigation } from '@/utils/a11y';
 import { isCJKLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
@@ -748,6 +749,7 @@ const FoliateViewer: React.FC<{
       applyEinkModeAttribute(detail.doc, viewSettings.isEink || false);
       if (viewRef.current) applyOrientationMedia(detail.doc, isLandscapeBox(viewRef.current));
       if (!bookData?.isFixedLayout) ignoreTableCellPercentInsets(detail.doc);
+      if (!bookData?.isFixedLayout) keepPageBg(detail.doc);
       applyScrollbarStyle(document, viewSettings.hideScrollbar || false);
       keepTextAlignment(detail.doc);
       handleA11yNavigation(viewRef.current, detail.doc, {

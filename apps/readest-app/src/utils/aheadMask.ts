@@ -1,3 +1,6 @@
+import tinycolor from 'tinycolor2';
+import { type Box, type PageColors, readPDFPageColors } from './pdfPageColor';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export const AHEAD_MASK_KEY = 'ahead-mask';
 // The unread rest of the sentence being spoken, redrawn per word while the
@@ -21,6 +24,7 @@ export type AheadMaskRect = AheadMaskPageBounds & {
 type Side = 'top' | 'right' | 'bottom' | 'left';
 export type AheadMaskDrawOptions = {
   color?: string;
+  getPatches?: PageColors['getPatches'];
   // The sides where the next line (block) and the next glyph (inline) follow.
   grow?: { block: Side; inline: Side };
   opacity?: number;
@@ -38,22 +42,32 @@ export type AheadMaskView = {
 export type ApplyAheadMaskOptions = {
   // The sentence being spoken, when the active range is a word inside it.
   sentenceRange?: Range | null;
-  unstyledPdf?: boolean;
-  invertedPdf?: boolean;
-  overlayDarkPdf?: boolean;
+};
+const makeRect = ({ left, top, right, bottom }: Box, fill?: string): SVGElement => {
+  const el = document.createElementNS(SVG_NS, 'rect');
+  el.setAttribute('x', `${left}`);
+  el.setAttribute('y', `${top}`);
+  el.setAttribute('width', `${right - left}`);
+  el.setAttribute('height', `${bottom - top}`);
+  if (fill) el.setAttribute('fill', fill);
+  return el;
 };
 export const drawAheadMask = (
   rects: AheadMaskRect[],
   opts: AheadMaskDrawOptions = {},
 ): SVGElement => {
-  const { color = '#ffffff', opacity = 1, extraRects, getExtraRects, skipRangeRects, grow } = opts;
+  const { color = '#ffffff', getPatches, opacity = 1 } = opts;
+  const { extraRects, getExtraRects, skipRangeRects, grow } = opts;
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('fill', color);
   g.setAttribute('fill-opacity', String(opacity));
+  // Soft edges would let a color show around the one painted over it.
+  g.setAttribute('shape-rendering', 'crispEdges');
   g.style.pointerEvents = 'none';
   const extra = getExtraRects ? getExtraRects() : extraRects;
   const all = skipRangeRects ? (extra ?? []) : extra?.length ? [...rects, ...extra] : rects;
   const vertical = grow?.block === 'left' || grow?.block === 'right';
+  const patchesOf = all.length ? getPatches?.() : null;
   for (const r of all) {
     // Glyph ink reaches past a text rect: descenders below it, an automatic
     // hyphen after it, antialiased edges around it. Grow the rect toward the
@@ -70,12 +84,13 @@ export const drawAheadMask = (
     const w = Math.ceil(p ? Math.min(r.right + pad.right, p.right) : r.right + pad.right) - x;
     const h = Math.ceil(p ? Math.min(r.bottom + pad.bottom, p.bottom) : r.bottom + pad.bottom) - y;
     if (w <= 0 || h <= 0) continue;
-    const el = document.createElementNS(SVG_NS, 'rect');
-    el.setAttribute('x', `${x}`);
-    el.setAttribute('y', `${y}`);
-    el.setAttribute('width', `${w}`);
-    el.setAttribute('height', `${h}`);
-    g.append(el);
+    const cover = { left: x, top: y, right: x + w, bottom: y + h };
+    const patches = patchesOf?.(cover) ?? [];
+    // A patch over all of the cover needs nothing under it.
+    const isWhole = (b: Box) =>
+      b.left <= x && b.top <= y && b.right >= cover.right && b.bottom >= cover.bottom;
+    if (!patches.some(isWhole)) g.append(makeRect(cover));
+    for (const patch of patches) g.append(makeRect(patch, patch.color));
   }
   // Prevent foliate Overlayer from hit-testing the ahead mask as an annotation.
   rects.length = 0;
@@ -92,58 +107,33 @@ const isOpaqueColor = (color: string | null | undefined): boolean => {
   const n = Number(a.replace('%', ''));
   return Number.isFinite(n) && (a.endsWith('%') ? n / 100 : n) >= 1;
 };
-const blendWhiteOverlay = (color: string): string => {
-  const c = color.trim();
-  const h = c.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
-  const m = h
-    ? [0, 1, 2].map((i) =>
-        Number.parseInt(h.length === 3 ? h[i]! + h[i]! : h.slice(i * 2, i * 2 + 2), 16),
-      )
-    : c
-        .match(/^rgba?\(([^)]+)\)$/i)?.[1]
-        ?.split('/')[0]
-        ?.trim()
-        .split(/[\s,]+/)
-        .slice(0, 3)
-        .map((t) =>
-          Math.max(
-            0,
-            Math.min(255, Math.round(Number(t.replace('%', '')) * (t.endsWith('%') ? 2.55 : 1))),
-          ),
-        );
-  if (!m || m.length < 3 || m.some(Number.isNaN)) return color;
-  const hx = (v: number) => (v <= 127 ? Math.min(255, v * 2) : 255).toString(16).padStart(2, '0');
-  return `#${m.map(hx).join('')}`;
+// The paginator paints a section's page color behind its iframe and clears it
+// on the body, so it is kept here as the section loads, before that.
+const loadedBgs = new WeakMap<Document, string>();
+export const keepPageBg = (doc: Document) => {
+  const bg = doc.body && doc.defaultView?.getComputedStyle(doc.body).backgroundColor;
+  if (bg) loadedBgs.set(doc, bg);
 };
-const readDocBg = (doc?: Document | null, fallbackBg?: string): string => {
+export const readDocBg = (doc?: Document | null, fallbackBg?: string): string => {
   const view = doc?.defaultView;
   if (doc && view) {
     try {
-      for (const el of [doc.body, doc.documentElement]) {
-        const bg = el ? view.getComputedStyle(el).backgroundColor : '';
-        if (isOpaqueColor(bg)) return bg;
-      }
-      const cssVar = view
-        .getComputedStyle(doc.documentElement)
-        .getPropertyValue('--theme-bg-color');
-      if (isOpaqueColor(cssVar)) return cssVar.trim();
+      const root = view.getComputedStyle(doc.documentElement);
+      const bodyBg = doc.body ? view.getComputedStyle(doc.body).backgroundColor : '';
+      for (const bg of [bodyBg, root.backgroundColor]) if (isOpaqueColor(bg)) return bg;
+      // A fixed-layout page the book leaves without a background shows white.
+      if (doc.getElementById('fixed-layout-styles')) return '#ffffff';
+      // As the paginator does: a dark theme or Override Book Color replaces the
+      // book's page color, unless there is a background texture.
+      const read = (name: string) => root.getPropertyValue(name).trim();
+      const textured = !['', 'none'].includes(read('--bg-texture-id'));
+      const themed = root.colorScheme === 'dark' || read('--override-color') === 'true';
+      const loadedBg = loadedBgs.get(doc);
+      if (loadedBg && isOpaqueColor(loadedBg) && (textured || !themed)) return loadedBg;
+      if (isOpaqueColor(read('--theme-bg-color'))) return read('--theme-bg-color');
     } catch {}
   }
   return fallbackBg && isOpaqueColor(fallbackBg) ? fallbackBg : '#ffffff';
-};
-export const resolvePageMaskColor = (
-  doc?: Document | null,
-  fallbackBg?: string,
-  unstyledPdf?: boolean,
-  invertedPdf?: boolean,
-  overlayDarkPdf?: boolean,
-): string => {
-  const isPdf =
-    (unstyledPdf || invertedPdf || overlayDarkPdf) &&
-    Boolean(doc?.querySelector?.('.textLayer[data-main-rotation]'));
-  if (!isPdf) return readDocBg(doc, fallbackBg);
-  if (unstyledPdf) return '#ffffff';
-  return invertedPdf ? '#000000' : blendWhiteOverlay(readDocBg(doc, fallbackBg));
 };
 const hasMaskableContent = (range: Range): boolean => {
   if (range.collapsed) return false;
@@ -180,6 +170,78 @@ const getWebKitZoom = (doc: Document): number => {
   } catch {
     return 1;
   }
+};
+// The elements the book gives a color of their own, such as a code block, a
+// table cell or a colored panel, in document order. Kept per document until the
+// colors change, since finding them reads every element's style.
+type ColoredBox = { el: Element; color: string };
+const coloredBoxes = new WeakMap<Document, { key: string; boxes: ColoredBox[] }>();
+const getColoredBoxes = (doc: Document, key: string, pageBg: string): ColoredBox[] => {
+  const kept = coloredBoxes.get(doc);
+  if (kept?.key === key) return kept.boxes;
+  const boxes: ColoredBox[] = [];
+  // Computed styles give rgb(), a theme color is a hex.
+  const page = pageBg.startsWith('#') ? tinycolor(pageBg).toRgbString() : pageBg;
+  const shown = new Map<Element | null, string>();
+  for (const el of doc.body?.querySelectorAll('*') ?? []) {
+    const behind = shown.get(el.parentElement) ?? page;
+    const bg = doc.defaultView!.getComputedStyle(el).backgroundColor;
+    const color = isOpaqueColor(bg) ? bg : behind;
+    shown.set(el, color);
+    if (color !== behind) boxes.push({ el, color });
+  }
+  coloredBoxes.set(doc, { key, boxes });
+  return boxes;
+};
+const bandOf = (y: number) => Math.floor(y / 200);
+export const readBoxColors = (doc: Document, pageBg: string): PageColors => {
+  const root = doc.defaultView?.getComputedStyle(doc.documentElement);
+  const override = root?.getPropertyValue('--override-color').trim();
+  const key = [pageBg, root?.colorScheme, override].join('|');
+  return {
+    key,
+    getPatches: () => {
+      const zoom = getWebKitZoom(doc);
+      const areas = getColoredBoxes(doc, key, pageBg).flatMap(({ el, color }) =>
+        Array.from(el.getClientRects(), (r) => ({
+          left: r.left * zoom,
+          top: r.top * zoom,
+          right: r.right * zoom,
+          bottom: r.bottom * zoom,
+          color,
+        })),
+      );
+      // Each box by the bands of the page it spans, so a cover is checked only
+      // against the boxes near it.
+      const bands = new Map<number, number[]>();
+      areas.forEach(({ top, bottom }, i) => {
+        for (let band = bandOf(top); band <= bandOf(bottom); band++) {
+          if (!bands.has(band)) bands.set(band, []);
+          bands.get(band)!.push(i);
+        }
+      });
+      // Only the part of a box under the cover, so its read lines stay visible.
+      return (cover) => {
+        const near = new Set<number>();
+        for (let band = bandOf(cover.top); band <= bandOf(cover.bottom); band++) {
+          for (const i of bands.get(band) ?? []) near.add(i);
+        }
+        // In document order, so an inner box is painted over the outer one.
+        return [...near]
+          .sort((x, y) => x - y)
+          .flatMap((i) => {
+            const area = areas[i]!;
+            const left = Math.max(area.left, cover.left);
+            const top = Math.max(area.top, cover.top);
+            const right = Math.min(area.right, cover.right);
+            const bottom = Math.min(area.bottom, cover.bottom);
+            return left < right && top < bottom
+              ? [{ left, top, right, bottom, color: area.color }]
+              : [];
+          });
+      };
+    },
+  };
 };
 const pushRects = (
   out: AheadMaskRect[],
@@ -313,7 +375,8 @@ export const collectRubyAnnotationRects = (
 };
 // Where each overlayer's section mask starts, so a word that leaves it
 // unchanged doesn't redraw the rest of the section.
-const drawnFrom = new WeakMap<AheadMaskOverlayer, { node: Node; offset: number; color: string }>();
+const drawnFrom = new WeakMap<AheadMaskOverlayer, { node: Node; offset: number; key: string }>();
+type MaskColor = { color: string; page: PageColors };
 const removeMasks = (ol: AheadMaskOverlayer) => {
   drawnFrom.delete(ol);
   ol.remove(AHEAD_MASK_KEY);
@@ -331,7 +394,7 @@ const applyMask = (
   ol: AheadMaskOverlayer,
   doc: Document,
   range: Range,
-  color: string,
+  { color, page }: MaskColor,
   key: string,
   activeRange?: Range | null,
 ): boolean => {
@@ -347,7 +410,8 @@ const applyMask = (
     return next ?? collectRubyAnnotationRects(doc, range, activeRange);
   };
   const grow = growthOf(doc);
-  ol.add(key, range, drawAheadMask, { color, opacity: 1, getExtraRects, skipRangeRects, grow });
+  const { getPatches } = page;
+  ol.add(key, range, drawAheadMask, { color, getPatches, getExtraRects, skipRangeRects, grow });
   return true;
 };
 // Mask from the end of `from` to the end of the section.
@@ -355,19 +419,20 @@ const maskFrom = (
   ol: AheadMaskOverlayer,
   doc: Document,
   from: Range,
-  color: string,
+  color: MaskColor,
   activeRange?: Range | null,
 ) => {
   const last = drawnFrom.get(ol);
   const { endContainer: node, endOffset: offset } = from;
-  if (last?.node === node && last.offset === offset && last.color === color) return;
+  const key = `${color.color}|${color.page.key}`;
+  if (last?.node === node && last.offset === offset && last.key === key) return;
   drawnFrom.delete(ol);
   const ahead = buildAheadRange(doc, from);
   if (!ahead) return ol.remove(AHEAD_MASK_KEY);
   if (applyMask(ol, doc, ahead, color, AHEAD_MASK_KEY, activeRange))
-    drawnFrom.set(ol, { node, offset, color });
+    drawnFrom.set(ol, { node, offset, key });
 };
-const maskFullDoc = (doc: Document, ol: AheadMaskOverlayer, color: string) => {
+const maskFullDoc = (doc: Document, ol: AheadMaskOverlayer, color: MaskColor) => {
   const root = doc.body ?? doc.documentElement;
   if (!root) return removeMasks(ol);
   ol.remove(AHEAD_MASK_HEAD_KEY);
@@ -389,14 +454,15 @@ export const applyAheadMask = (
   fallbackBg?: string,
   opts: ApplyAheadMaskOptions = {},
 ): void => {
-  const { sentenceRange, unstyledPdf, invertedPdf, overlayDarkPdf } = opts;
+  const { sentenceRange } = opts;
   const activeDoc = activeRange.endContainer.ownerDocument;
   const activeFrame = activeDoc?.defaultView?.frameElement ?? null;
   let seenActiveDoc = false;
   for (const { doc, index, overlayer } of view.renderer.getContents()) {
     if (!doc || !overlayer) continue;
     const ol = overlayer as AheadMaskOverlayer;
-    const color = resolvePageMaskColor(doc, fallbackBg, unstyledPdf, invertedPdf, overlayDarkPdf);
+    const bg = readDocBg(doc, fallbackBg);
+    const color = { color: bg, page: readPDFPageColors(doc) ?? readBoxColors(doc, bg) };
     if (doc === activeDoc) {
       seenActiveDoc = true;
       // A word inside the sentence: the mask after the sentence stays, and

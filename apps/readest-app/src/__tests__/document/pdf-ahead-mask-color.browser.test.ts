@@ -1,0 +1,156 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
+import { makePDF } from 'foliate-js/pdf.js';
+import { Overlayer } from 'foliate-js/overlayer.js';
+import { applyAheadMask } from '@/utils/aheadMask';
+import { applyFixedlayoutStyles, getPDFPageColors, type ThemeCode } from '@/utils/style';
+import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
+import type { ViewSettings } from '@/types/book';
+
+type PDFBook = {
+  sections: {
+    load: () => Promise<{
+      src: string;
+      onZoom: (options: { doc: Document; scale: number; pageColors?: object }) => Promise<void>;
+    }>;
+  }[];
+  destroy: () => void;
+};
+
+const SIZE = 240;
+const BAND = 80;
+// Paper and ink of the bands a page is printed in, from its top.
+const BANDS = [
+  ['1 1 1', '0 0 0'],
+  ['.1 .11 .14', '.9 .9 .9'],
+  ['.7 .1 .15', '1 1 1'],
+];
+const DARK_PAGE = [BANDS[1]!, BANDS[1]!, BANDS[1]!];
+const makePage = async (bands: string[][]) => {
+  const content = bands
+    .map(([paper, ink], i) => {
+      const y = SIZE - BAND * (i + 1);
+      return `${paper} rg 0 ${y} ${SIZE} ${BAND} re f BT /F1 20 Tf ${ink} rg 30 ${y + 35} Td (Unread words) Tj ET`;
+    })
+    .join(' ');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${SIZE} ${SIZE}] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents 4 0 R >>`,
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, i) => {
+    const offset = pdf.length;
+    pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return `${String(offset).padStart(10, '0')} 00000 n \n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 5\n0000000000 65535 f \n${offsets.join('')}trailer << /Size 5 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return (await makePDF(new File([pdf], 'page.pdf'))) as unknown as PDFBook;
+};
+
+const light = { bg: '#f1e8d0', fg: '#5b4636', primary: '#0066cc', isDarkMode: false } as ThemeCode;
+const dark = { bg: '#222222', fg: '#e0e0e0', primary: '#77bbee', isDarkMode: true } as ThemeCode;
+const black = { ...dark, bg: '#000000' };
+
+let host: HTMLElement | null = null;
+afterEach(() => host?.remove());
+
+// Draws a page as the reader does, with an overlayer, and hands both to `check`.
+const withPage = async <T>(
+  bands: string[][],
+  scale: number,
+  theme: ThemeCode,
+  settings: Partial<ViewSettings>,
+  check: (doc: Document, overlayer: Overlayer) => T,
+) => {
+  const vs = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG, ...settings } as ViewSettings;
+  const book = await makePage(bands);
+  try {
+    const { src, onZoom } = await book.sections[0]!.load();
+    host = document.createElement('div');
+    host.style.cssText = `position:relative;width:${SIZE * scale}px;height:${SIZE * scale}px`;
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'border:0;width:100%;height:100%';
+    host.append(frame);
+    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve));
+    frame.src = src;
+    document.body.append(host);
+    await loaded;
+    const doc = frame.contentDocument!;
+    applyFixedlayoutStyles(doc, vs, theme, 'PDF');
+    await onZoom({ doc, scale, pageColors: getPDFPageColors(vs, theme) });
+    const overlayer = new Overlayer(doc);
+    host.append(overlayer.element as SVGSVGElement);
+    return await check(doc, overlayer);
+  } finally {
+    host?.remove();
+    book.destroy();
+  }
+};
+
+// Covers what follows the start of `node`.
+const maskFrom = (node: Node, doc: Document, overlayer: Overlayer, theme: ThemeCode) => {
+  const start = doc.createRange();
+  start.setStart(node, 0);
+  const view = { renderer: { getContents: () => [{ doc, index: 0, overlayer }] } };
+  applyAheadMask(view, start, 0, theme.bg);
+};
+
+// How far each band's line is from the bare paper above it, at its worst pixel.
+const measureBands = async () => {
+  const shot = new Image();
+  shot.src = `data:image/png;base64,${await page.screenshot({ element: host!, save: false, base64: true })}`;
+  await shot.decode();
+  const read = document.createElement('canvas');
+  read.width = shot.width;
+  read.height = shot.height;
+  const ctx = read.getContext('2d')!;
+  ctx.drawImage(shot, 0, 0);
+  const k = shot.width / SIZE;
+  return BANDS.map((_, i) => {
+    const line = ctx.getImageData(20 * k, (BAND * i + 20) * k, 180 * k, 50 * k).data;
+    const bare = ctx.getImageData(100 * k, (BAND * i + 5) * k, 1, 1).data;
+    return line.reduce((worst, v, at) => Math.max(worst, Math.abs(v - bare[at % 4]!)), 0);
+  });
+};
+
+const MODES: [string, ThemeCode, Partial<ViewSettings>][] = [
+  ['light', light, {}],
+  ['dark', dark, {}],
+  ['override light', light, { overrideColor: true }],
+  ['override dark', dark, { overrideColor: true }],
+  ['override black', black, { overrideColor: true }],
+  ['invert', dark, { invertImgColorInDark: true }],
+  ['invert override', dark, { invertImgColorInDark: true, overrideColor: true }],
+  ['themed light', light, { applyThemeToPDF: true }],
+  ['themed dark', dark, { applyThemeToPDF: true }],
+  ['themed invert', dark, { applyThemeToPDF: true, invertImgColorInDark: true }],
+  ['contrast 70', light, { contrast: 70 }],
+  ['contrast 150 invert', dark, { contrast: 150, invertImgColorInDark: true }],
+  ['contrast 130 override', dark, { contrast: 130, overrideColor: true }],
+];
+
+// The mask was white on every page left in its own colors, and took the theme's
+// for white paper on the rest, so a dark page or panel showed light boxes.
+describe('Hide Text Ahead of Highlight on a PDF page', () => {
+  it.each(MODES)('covers a line in the color behind it: %s', async (_, theme, settings) => {
+    await withPage(BANDS, 1, theme, settings, async (doc, overlayer) => {
+      for (const worst of await measureBands()) expect(worst).toBeGreaterThan(30);
+      maskFrom(doc.querySelector('.textLayer')!, doc, overlayer, theme);
+      for (const worst of await measureBands()) expect(worst).toBeLessThanOrEqual(2);
+    });
+  });
+
+  it('covers a whole unread page in its own color where the page ends inside a pixel', async () => {
+    await withPage(DARK_PAGE, 1.253, light, {}, (doc, overlayer) => {
+      maskFrom(doc.body, doc, overlayer, light);
+      const rects = [...(overlayer.element as SVGSVGElement).querySelectorAll('g rect')];
+      expect(rects.some((rect) => Number(rect.getAttribute('height')) > SIZE)).toBe(true);
+      expect(new Set(rects.map((rect) => rect.getAttribute('fill')))).toEqual(
+        new Set(['rgb(26, 28, 36)']),
+      );
+    });
+  });
+});
