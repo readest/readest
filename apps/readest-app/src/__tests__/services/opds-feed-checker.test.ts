@@ -796,6 +796,29 @@ describe('OPDS feed checker', () => {
       ]);
     });
 
+    // OPDS 2.0 names Atom's <updated> `modified` (#8864).
+    it("reads an OPDS 2 publication's modified date as its update date", () => {
+      const feed: OPDSFeed = {
+        metadata: { title: 'Test' },
+        links: [],
+        publications: [
+          {
+            metadata: { id: 'urn:a', title: 'Novel', modified: '2026-12-17T10:00:00Z' },
+            images: [],
+            links: [
+              {
+                rel: 'http://opds-spec.org/acquisition',
+                href: '/dl/a.epub',
+                type: 'application/epub+zip',
+              },
+            ],
+          },
+        ],
+      };
+      const items = collectNewEntries(feed, new Set(), 'https://example.com');
+      expect(items[0]!.updated).toBe('2026-12-17T10:00:00Z');
+    });
+
     it('leaves coverHref unset when the entry advertises no artwork', () => {
       const xml = makeAcquisitionFeed([{ id: 'urn:a', title: 'Issue 1', href: '/dl/a' }]);
       const doc = parseXML(xml);

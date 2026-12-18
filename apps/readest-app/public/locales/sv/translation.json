@@ -3198,5 +3198,7 @@
   "Failed to disconnect": "Kunde inte koppla från",
   "Only on this device": "Endast på den här enheten",
   "Only in the cloud": "Endast i molnet",
-  "Hardcover has no reading progress for this book.": "Hardcover har inga läsframsteg för den här boken."
+  "Hardcover has no reading progress for this book.": "Hardcover har inga läsframsteg för den här boken.",
+  "Download updated items again": "Hämta uppdaterade objekt igen",
+  "Download a publication again when the catalog marks it as updated": "Hämta en publikation igen när katalogen markerar den som uppdaterad"
 }

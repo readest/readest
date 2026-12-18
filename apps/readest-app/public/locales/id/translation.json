@@ -3119,5 +3119,7 @@
   "Failed to disconnect": "Gagal memutuskan sambungan",
   "Only on this device": "Hanya di perangkat ini",
   "Only in the cloud": "Hanya di cloud",
-  "Hardcover has no reading progress for this book.": "Hardcover tidak memiliki progres membaca untuk buku ini."
+  "Hardcover has no reading progress for this book.": "Hardcover tidak memiliki progres membaca untuk buku ini.",
+  "Download updated items again": "Unduh ulang item yang diperbarui",
+  "Download a publication again when the catalog marks it as updated": "Unduh ulang publikasi saat katalog menandainya sebagai diperbarui"
 }

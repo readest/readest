@@ -3119,5 +3119,7 @@
   "Failed to disconnect": "断开连接失败",
   "Only on this device": "仅在此设备上",
   "Only in the cloud": "仅在云端",
-  "Hardcover has no reading progress for this book.": "Hardcover 上没有这本书的阅读进度。"
+  "Hardcover has no reading progress for this book.": "Hardcover 上没有这本书的阅读进度。",
+  "Download updated items again": "重新下载已更新的内容",
+  "Download a publication again when the catalog marks it as updated": "目录将出版物标记为已更新时重新下载"
 }
