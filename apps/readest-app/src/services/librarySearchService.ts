@@ -17,7 +17,7 @@ import { findNearbyMatches } from '@/utils/nearbySearch';
 import { createRejectFilter } from '@/utils/node';
 import {
   compileSearchRegex,
-  filterWholeWordMatches,
+  wholeWordMatches,
   findRegexMatches,
   stripSoftHyphens,
 } from '@/utils/textSearch';
@@ -587,24 +587,17 @@ export async function* searchLibraryBooks(
       return { matches, truncated: Boolean(state.truncated) };
     }
 
-    let spans: Array<{ start: number; end: number }>;
-    if (config.mode === 'regex') {
-      spans = findRegexMatches(text, searchRegex!, limit);
-    } else {
-      spans = [];
-      for (const match of findContainsMatches(text, query, config, locale)) {
-        spans.push(match);
-        // Whole-words filters after collection, so don't stop at the raw cap.
-        if (config.mode !== 'whole-words' && spans.length >= limit) break;
-      }
-      if (config.mode === 'whole-words') {
-        spans = filterWholeWordMatches(text, spans, locale).slice(0, limit);
-      }
+    let spans = searchRegex
+      ? findRegexMatches(text, searchRegex, limit).values()
+      : findContainsMatches(text, query, config, locale);
+    if (config.mode === 'whole-words') spans = wholeWordMatches(text, spans, locale);
+
+    const matches: LibrarySearchWorkerMatch[] = [];
+    for (const { start, end } of spans) {
+      matches.push({ start, end, runs: [] });
+      if (matches.length >= limit) break;
     }
-    return {
-      matches: spans.map(({ start, end }) => ({ start, end, runs: [] })),
-      truncated: spans.length >= limit,
-    };
+    return { matches, truncated: matches.length >= limit };
   };
 
   const loadSections = (db: DatabaseService) =>
