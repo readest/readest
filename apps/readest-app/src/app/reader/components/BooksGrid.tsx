@@ -184,7 +184,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
   const { viewInsets, contentInsets } = useContentInsets(viewSettings, gridInsets);
   // A fixed-layout page fills the screen in fit-page mode; zoomed in or
   // scrolled, its header and footer would cover its content, so they hide
-  // (#6596).
+  // (#6596), the footer only where it has no band of its own.
   const pageOverflowing = usePageOverflow(
     getView(bookKey)?.renderer,
     !!bookData?.isFixedLayout && !viewSettings?.vertical,

@@ -9,6 +9,7 @@ import type { ViewSettings } from '@/types/book';
 const mocks = vi.hoisted(() => ({
   viewSettings: null as unknown,
   ttsEnabled: false,
+  isFixedLayout: false,
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({
@@ -26,6 +27,10 @@ vi.mock('@/store/readerStore', () => ({
   }),
 }));
 
+vi.mock('@/store/bookDataStore', () => ({
+  useBookData: () => ({ isFixedLayout: mocks.isFixedLayout }),
+}));
+
 const settings = (overrides: Partial<ViewSettings> = {}): ViewSettings =>
   ({ ...DEFAULT_VIEW_CONFIG, ...DEFAULT_BOOK_LAYOUT, ...overrides }) as ViewSettings;
 
@@ -33,10 +38,11 @@ const settings = (overrides: Partial<ViewSettings> = {}): ViewSettings =>
 // With the footer line there it must clear it, as the TTS mini player does.
 const navBarBottom = (
   viewSettings: ViewSettings,
-  { ttsEnabled = false, insetBottom = 0 } = {},
+  { ttsEnabled = false, insetBottom = 0, isFixedLayout = false } = {},
 ): string => {
   mocks.viewSettings = viewSettings;
   mocks.ttsEnabled = ttsEnabled;
+  mocks.isFixedLayout = isFixedLayout;
   const { container } = render(
     <ContentNavBar
       bookKey='book1'
@@ -88,6 +94,15 @@ describe('ContentNavBar placement over the footer (#7841)', () => {
         }),
       ),
     ).toBe('0px');
+  });
+
+  it('stays on the bottom edge in a scrolled PDF, which hides the footer line', () => {
+    const scrolled = settings({ showFooter: true, marginBottomPx: 44, scrolled: true });
+    expect(navBarBottom(scrolled, { isFixedLayout: true })).toBe('0px');
+    expect(navBarBottom({ ...scrolled, solidScrolledFooter: true }, { isFixedLayout: true })).toBe(
+      '44px',
+    );
+    expect(navBarBottom(scrolled)).toBe('44px');
   });
 
   it('stacks above the minimal Read Aloud card, which already sits on the footer', () => {
