@@ -80,7 +80,9 @@ export const useGrimmoryNotesSync = (bookKey: string) => {
         if (existing && !existing.deletedAt) {
           const removed = { ...existing, deletedAt: now, updatedAt: now };
           byId.set(noteId, removed);
-          if (removed.cfi) view?.addAnnotation(removed, true);
+          // Overlays are keyed by CFI and an excerpt is never drawn: removing
+          // one would erase a highlight made on the same selection.
+          if (removed.cfi && removed.type !== 'excerpt') view?.addAnnotation(removed, true);
         }
       }
       setConfig(bookKey, { booknotes: Array.from(byId.values()) });

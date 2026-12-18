@@ -576,6 +576,37 @@ describe('runGrimmoryPass', () => {
     expect(server.bookNotes).toEqual([expect.objectContaining({ content: 'keep me' })]);
   });
 
+  test('a Notebook saved while the pass reads Grimmory is sent, not overwritten', async () => {
+    const { server, state, deps } = setup([notebook('A')]);
+    await runGrimmoryPass(deps);
+    server.bookNotes[0]!.content = 'B from Grimmory';
+
+    server.getBookNotes.mockImplementationOnce(async (bookId: number) => {
+      const notes = server.bookNotes.filter((n) => n.bookId === bookId);
+      state.notes = [notebook('C saved meanwhile', 4000)];
+      return notes;
+    });
+    await runGrimmoryPass(deps);
+
+    expect(state.notes[0]!.note).toBe('C saved meanwhile');
+    expect(server.bookNotes[0]!.content).toBe('C saved meanwhile');
+  });
+
+  test('devices whose Notebook note was deleted in Grimmory agree on one new note', async () => {
+    const a = setup([notebook('shared')]);
+    await runGrimmoryPass(a.deps);
+    // Device B linked to the same note, from its own first pass.
+    const b = setup([notebook('shared')]);
+    const deviceB = { ...b.deps, client: a.server };
+    await runGrimmoryPass(deviceB);
+    expect(a.server.bookNotes).toHaveLength(1);
+
+    a.server.bookNotes = [];
+    await runGrimmoryPass(a.deps);
+    await runGrimmoryPass(deviceB);
+    expect(a.server.bookNotes).toEqual([expect.objectContaining({ content: 'shared' })]);
+  });
+
   test('syncs the Notebook of a fixed-layout book, without its highlights', async () => {
     const { server, deps } = setup([highlight, notebook('page notes')]);
     await runGrimmoryPass({ ...deps, syncNotes: false });

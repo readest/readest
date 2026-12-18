@@ -220,9 +220,11 @@ const syncNotebook = async (
   const { client, store, account } = deps;
   const { hash } = deps.book;
   const link = (await store.getLinks(account, hash)).find((l) => l.kind === 'notebook');
+  const remote = await client.getBookNotes(match.bookId);
+  // Read the Notebook after the request, so an edit saved meanwhile counts.
   const plan = planNotebookSync({
     notes: deps.getNotes(),
-    remote: await client.getBookNotes(match.bookId),
+    remote,
     link,
     cfi: deps.notebookCfi,
     now: deps.now(),

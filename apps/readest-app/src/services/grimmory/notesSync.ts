@@ -376,7 +376,7 @@ export interface NotebookPlan {
 
 /**
  * Two-way sync of the Notebook document with one Grimmory book note, found by
- * its link or, on a device that never linked it, by its title. As with the
+ * its link or, failing that, by its title. As with the
  * other kinds, an edit here since the last pass wins, and otherwise the
  * server's copy does. A book note deleted in Grimmory is sent again rather
  * than clearing the Notebook here.
@@ -395,9 +395,10 @@ export const planNotebookSync = (params: {
   if (getNotebookByteLength(content) > MAX_NOTEBOOK_BYTES) return { link };
   const hasContent = content.trim() !== '';
   const changedAt = local ? latestChangeAt(local) : 0;
-  const remote = link
-    ? params.remote.find((note) => note.id === link.serverId)
-    : params.remote.find((note) => note.title === GRIMMORY_NOTEBOOK_TITLE);
+  // A linked note deleted in Grimmory may have been sent again by another device.
+  const remote =
+    (link && params.remote.find((note) => note.id === link.serverId)) ??
+    params.remote.find((note) => note.title === GRIMMORY_NOTEBOOK_TITLE);
   if (!remote) return hasContent ? { save: { content, localUpdatedAt: changedAt } } : {};
 
   const linkAt = (localUpdatedAt: number): GrimmoryNoteLink => ({
