@@ -72,7 +72,7 @@ struct PlayoutEnqueueArgs: Decodable {
 
 struct PlayoutControlArgs: Decodable {
   // 'start-session' | 'end-session' | 'abort' | 'pause' | 'resume' | 'set-rate'
-  // | 'load' | 'seek'
+  // | 'load' | 'seek' | 'set-stream-auth' | 'clear-stream-auth'
   //
   // 'load' plays a long continuous file (Media Overlay narration) from `path`,
   // optionally seeking to `positionMs`. Unlike enqueue, it does not trim Edge
@@ -206,6 +206,14 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
     lock.lock()
     defer { lock.unlock() }
     current = grant
+  }
+
+  // A server the native player can't reach takes no grant, and the last
+  // server's must not stay behind.
+  static func revoke() {
+    lock.lock()
+    defer { lock.unlock() }
+    current = nil
   }
 
   static func grant(for url: String) -> Grant? {
@@ -1626,6 +1634,9 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
             RemoteStreamLoader.Grant(
               prefix: prefix, headers: args.headers ?? [:],
               allowSelfSignedCert: args.allowSelfSignedCert ?? false, login: login))
+          invoke.resolve(PlayoutControlResponse(session: nil))
+        case "clear-stream-auth":
+          RemoteStreamLoader.revoke()
           invoke.resolve(PlayoutControlResponse(session: nil))
         default:
           invoke.reject("Unknown playout action: \(args.action)")

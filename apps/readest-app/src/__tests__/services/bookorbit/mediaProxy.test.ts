@@ -171,7 +171,11 @@ describe('openBookOrbitMediaProxy on iOS', () => {
 
     expect(await at('http://bookorbit.lan:6060')).toBeNull();
     expect((await at('http://192.168.1.5:6060'))!('/a')).toBe('http://192.168.1.5:6060/a');
-    expect(h.invoke).toHaveBeenCalledTimes(1);
+    // The server it can't reach revokes the grant a previous server left.
+    expect(h.invoke.mock.calls.map((call) => call[1].payload.action)).toEqual([
+      'clear-stream-auth',
+      'set-stream-auth',
+    ]);
   });
 
   // A form can save "Https://Home.Example", which the native player would
@@ -217,6 +221,9 @@ describe('openBookOrbitMediaProxy on iOS', () => {
 
     expect(await at('https://nas.home')).toBeNull();
     expect(h.tauriFetch).toHaveBeenCalledExactlyOnceWith('https://nas.home/', { method: 'HEAD' });
+    expect(h.invoke).toHaveBeenCalledExactlyOnceWith('plugin:native-tts|playout_control', {
+      payload: { action: 'clear-stream-auth' },
+    });
     // An IP address is outside ATS, so the loader's own trust answer applies.
     expect(await at('https://192.168.1.5')).not.toBeNull();
     expect(h.tauriFetch).toHaveBeenCalledTimes(1);
@@ -243,7 +250,35 @@ describe('openBookOrbitMediaProxy on iOS', () => {
     await vi.advanceTimersByTimeAsync(15_000);
 
     expect(await Promise.race([opened, Promise.resolve('still waiting')])).toBeNull();
-    expect(h.invoke).not.toHaveBeenCalled();
+    expect(h.invoke).toHaveBeenCalledExactlyOnceWith('plugin:native-tts|playout_control', {
+      payload: { action: 'clear-stream-auth' },
+    });
+  });
+
+  // The bearer has to win: a custom "authorization" beside "Authorization"
+  // reached the server in whichever order the native dictionary iterated.
+  it('drops a custom Authorization header in any case for the bearer', async () => {
+    h.isIOSApp = true;
+    const { openBookOrbitMediaProxy } = await import('@/services/bookorbit/mediaProxy');
+
+    await openBookOrbitMediaProxy(
+      new BookOrbitClient(
+        {
+          serverUrl: 'https://home.example',
+          username: '',
+          password: '',
+          apiKey: 'key-1',
+          customHeaders: { authorization: 'Basic cHJveHk=', 'X-Proxy': 'p1' },
+          allowSelfSignedCert: false,
+        },
+        { onTokensUpdated: vi.fn() },
+      ),
+    );
+
+    expect(h.invoke.mock.calls[0]![1].payload.headers).toEqual({
+      'X-Proxy': 'p1',
+      Authorization: 'Bearer key-1',
+    });
   });
 
   it('gives no stream URL when the native player refuses the headers', async () => {

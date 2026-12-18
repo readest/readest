@@ -86,16 +86,28 @@ const grantNativeStream = async (
   client: BookOrbitClient,
 ): Promise<((contentPath: string) => string) | null> => {
   const url = new URL(client.serverUrl);
-  if (!(await nativeCanReach(url, client.allowSelfSignedCert))) return null;
+  if (!(await nativeCanReach(url, client.allowSelfSignedCert))) {
+    // A grant a previous server left must not outlive the switch: its bearer
+    // and sign-in stay native until replaced.
+    await invoke('plugin:native-tts|playout_control', {
+      payload: { action: 'clear-stream-auth' },
+    });
+    return null;
+  }
   const base = `${url.origin}${url.pathname}`.replace(/\/+$/, '');
   const { username, password, apiKey } = client.server;
+  // The bearer wins: a custom "authorization" in another case would ride
+  // beside it in whatever order the native dictionary iterates.
+  const headers = Object.fromEntries(
+    Object.entries(client.customHeaders).filter(([name]) => name.toLowerCase() !== 'authorization'),
+  );
   await invoke('plugin:native-tts|playout_control', {
     payload: {
       action: 'set-stream-auth',
       // BookOrbit's audiobook route only: another service on the same host
       // never gets these headers.
       path: `${base}/api/v1/audiobooks/`,
-      headers: { ...client.customHeaders, Authorization: `Bearer ${client.accessToken}` },
+      headers: { ...headers, Authorization: `Bearer ${client.accessToken}` },
       allowSelfSignedCert: client.allowSelfSignedCert,
       // A password login's token lasts 15 minutes, and this WebView, which
       // renews it, is suspended while the phone is locked: the native loader
