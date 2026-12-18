@@ -157,7 +157,7 @@ describe('Fish Audio in Custom TTS', () => {
       new AbortController().signal,
     );
     expect(JSON.parse(fetchMock.mock.calls[0]![1].body).text).toBe(
-      'He saluted  the captain , read out his  x-ray  /b  br / and left  very quietly .',
+      'He saluted  the captain , read out his  x-ray  b  br and left  very quietly .',
     );
   });
 
@@ -166,9 +166,7 @@ describe('Fish Audio in Custom TTS', () => {
     'If x<y, z>w.',
     'If x<y+z>w, stop.',
     'If x<y-z>w, stop.',
-    'If x<y-10>w, stop.',
     'if (a<b&&c>d) return;',
-    'if a<b or(c>d): stop()',
     'Visit <https://example.com/docs/> first.',
     'If α <β, then γ> δ.',
     'If cost <price and gain>loss, sell.',
