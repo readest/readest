@@ -133,7 +133,7 @@ describe('usePagination e-ink auto full refresh', () => {
     h.refreshEinkScreen.mockImplementationOnce(() => Promise.resolve({ success: false }));
     const view = makeView();
     const viewSettings = { isEink: true, einkAutoRefreshInterval: 1 } as ViewSettings;
-    await turnPages(view, viewSettings, 3);
+    for (let i = 0; i < 3; i++) await turnPages(view, viewSettings, 1);
     expect(h.refreshEinkScreen).toHaveBeenCalledTimes(3);
   });
 
@@ -171,5 +171,26 @@ describe('usePagination e-ink auto full refresh', () => {
     expect(h.refreshEinkScreen).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(h.refreshEinkScreen).toHaveBeenCalledTimes(1);
+  });
+
+  test('a turn made before the refresh fires puts it off until that turn has shown', async () => {
+    // Another turn can now start within those 100 ms; refreshing on the old
+    // schedule would catch its page before the panel shows it.
+    const view = makeView();
+    const viewSettings = { isEink: true, einkAutoRefreshInterval: 2 } as ViewSettings;
+    const turn = () => viewPagination(view as unknown as FoliateView, viewSettings, 'down', 'page');
+
+    await turn();
+    await turn();
+    await vi.advanceTimersByTimeAsync(40);
+    await turn();
+    await vi.advanceTimersByTimeAsync(99);
+    expect(h.refreshEinkScreen).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.refreshEinkScreen).toHaveBeenCalledTimes(1);
+
+    // That turn counts toward the next cycle.
+    await turnPages(view, viewSettings, 1);
+    expect(h.refreshEinkScreen).toHaveBeenCalledTimes(2);
   });
 });

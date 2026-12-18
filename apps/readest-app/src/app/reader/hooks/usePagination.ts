@@ -161,6 +161,8 @@ const snapScrolledDistanceToLines = (
 // Drives the automatic e-ink refresh that fires every `einkAutoRefreshInterval`
 // pages — the only ghosting-cleanup path usable on readers without spare buttons.
 const einkPageTurnsSinceRefresh = new WeakMap<FoliateView, number>();
+// The auto refresh waiting to fire, per view.
+const einkRefreshTimers = new WeakMap<FoliateView, ReturnType<typeof setTimeout>>();
 
 const resetEinkRefreshCounter = (view: FoliateView | null) => {
   if (view) einkPageTurnsSinceRefresh.set(view, 0);
@@ -195,17 +197,20 @@ const noteEinkPageTurn = (
   // no-op turn that cannot move just refreshes on schedule with nothing
   // changed — the lesser cost versus never refreshing.
   const turns = (einkPageTurnsSinceRefresh.get(view) ?? 0) + 1;
-  if (turns >= interval) {
-    resetEinkRefreshCounter(view);
+  const due = turns >= interval;
+  if (due) resetEinkRefreshCounter(view);
+  else einkPageTurnsSinceRefresh.set(view, turns);
+  if (due || einkRefreshTimers.has(view)) {
     // Fire only after the turn settles: the native hook deep-refreshes whatever
     // is on the panel right now, so refreshing before view.next/prev commits
     // would flash the outgoing page while the incoming one lands as an ordinary
     // update and keeps its ghosting. The turn resolves as soon as the page has
     // moved, so wait 100 ms more for the panel to show it: the paginator used
     // to hold the turn that long (#8934), the timing this was checked with on a
-    // device. Both fulfill and reject re-surface the current frame — a turn
-    // that cannot move (atStart/atEnd) should still clear on schedule rather
-    // than silently skip a cycle.
+    // device. A turn made while the refresh waits puts it off the same way.
+    // Both fulfill and reject re-surface the current frame — a turn that
+    // cannot move (atStart/atEnd) should still clear on schedule rather than
+    // silently skip a cycle.
     // No platform gate here (unlike the manual binding): the interval is set
     // only on Android but a synced per-book config can carry it elsewhere, and
     // off-Android the bridge rejects — swallowed here as an intentional no-op.
@@ -218,10 +223,17 @@ const noteEinkPageTurn = (
           if (!result.success) console.debug('auto e-ink full refresh no-op:', result.error);
         })
         .catch(() => {});
-    const refreshShown = () => setTimeout(refresh, 100);
+    const refreshShown = () => {
+      clearTimeout(einkRefreshTimers.get(view));
+      einkRefreshTimers.set(
+        view,
+        setTimeout(() => {
+          einkRefreshTimers.delete(view);
+          refresh();
+        }, 100),
+      );
+    };
     navigation.then(refreshShown, refreshShown);
-  } else {
-    einkPageTurnsSinceRefresh.set(view, turns);
   }
 };
 
