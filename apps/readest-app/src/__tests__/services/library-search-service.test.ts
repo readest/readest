@@ -1034,48 +1034,37 @@ describe('searchLibraryBooks', () => {
     await session.close();
   });
 
-  it('scopes matching to a single section while indexing the whole book', async () => {
-    const book = makeBook('scoped', 'Scoped Book');
-    const files = new Map<string, File | null>([
-      ['scoped', makeFile('# One\nneedle first\n\n# Two\nneedle second')],
-    ]);
+  it('indexes the whole book but reads only the requested chapter on a repeat search', async () => {
+    const book = makeBook('scoped', 'Alice');
+    const file = makeFile(
+      '# Down the Rabbit Hole\nAlice was beginning to get very tired of sitting by her sister\n\n' +
+        '# The Pool of Tears\n“Curiouser and curiouser!” cried Alice',
+    );
+    const files = new Map<string, File | null>([[book.hash, file]]);
     const service = makeService(files);
+    const search = async (sectionIndex?: number) => {
+      const events = [];
+      for await (const event of searchLibraryBooks(service, [book], 'Alice', {
+        config,
+        sectionIndex,
+      })) {
+        events.push(event);
+      }
+      const results = events.filter((event) => event.type === 'result');
+      expect(events.at(-1)).toMatchObject({ type: 'completed', matchCount: results.length });
+      return results.map((event) => event.result.index);
+    };
 
-    // Live path: only the requested section is matched, but every section is
-    // still written to the index.
-    const scoped = [];
-    for await (const event of searchLibraryBooks(service, [book], 'needle', {
-      config,
-      sectionIndex: 1,
-    })) {
-      scoped.push(event);
-    }
-    const scopedResults = scoped.filter((event) => event.type === 'result');
-    expect(scopedResults.map((event) => event.result.index)).toEqual([1]);
-    expect(scoped.at(-1)).toMatchObject({ type: 'completed', matchCount: 1 });
+    expect(await search(1)).toEqual([1]);
+    files.set(book.hash, null);
+    expect(await search()).toEqual([0, 1]);
 
-    // The file disappears; the index built during the scoped scan still
-    // serves matches from both sections.
-    files.set('scoped', null);
-    const all = [];
-    for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
-      all.push(event);
-    }
-    expect(
-      all.filter((event) => event.type === 'result').map((event) => event.result.index),
-    ).toEqual([0, 1]);
-
-    // Indexed path honors the filter too.
-    const indexedScoped = [];
-    for await (const event of searchLibraryBooks(service, [book], 'needle', {
-      config,
-      sectionIndex: 0,
-    })) {
-      indexedScoped.push(event);
-    }
-    expect(
-      indexedScoped.filter((event) => event.type === 'result').map((event) => event.result.index),
-    ).toEqual([0]);
+    const db = await service.openDatabase('library-search', book.hash + '/search.db', 'Books');
+    const reads = vi.spyOn(db, 'select');
+    vi.mocked(service.openDatabase).mockResolvedValue(db);
+    expect(await search(0)).toEqual([0]);
+    const rows = reads.mock.settledResults.flatMap((r) => (r.type === 'fulfilled' ? r.value : []));
+    expect(rows.filter((row) => 'text' in row).map((row) => row['idx'])).toEqual([0]);
   });
 
   it('resolves locator batches to CFIs matching the single resolver', async () => {

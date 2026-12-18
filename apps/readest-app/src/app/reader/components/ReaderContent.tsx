@@ -59,6 +59,7 @@ import PageboundLinkDialog from './pagebound/PageboundLinkDialog';
 import NeoDBLinkDialog from './neodb/NeoDBLinkDialog';
 import ModalPortal from '@/components/ModalPortal';
 import NotebookTransitionAlert from './notebook/NotebookTransitionAlert';
+import OpeningCover from './OpeningCover';
 
 /**
  * How long the close path waits for the Notion flush before giving up on it.
@@ -105,6 +106,13 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   const isInitiating = useRef(false);
   const [loading, setLoading] = useState(false);
   const [errorLoading, setErrorLoading] = useState(false);
+  // A book whose document isn't in memory yet opens from its file, the long
+  // wait, so its cover shows instead of the spinner until its first page is up
+  // (#8902). A book reopened from memory is quick and keeps the spinner.
+  const [opening, setOpening] = useState<{ key: string; book: Book } | null>(null);
+  const openingView = useReaderStore((state) =>
+    opening ? state.viewStates[opening.key]?.view : null,
+  );
   const [blockedNotebookBookKey, setBlockedNotebookBookKey] = useState<string | null>(null);
   const pendingNotebookTransitionRef = useRef<(() => Promise<void>) | null>(null);
 
@@ -148,6 +156,9 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     // the books are still open, so show them again instead of loading anew.
     if (useReaderStore.getState().areBooksOpen(initialIds)) return;
     const initialBookKeys = initialIds.map((id) => `${id}-${uniqueId()}`);
+    const [firstId] = initialIds;
+    const firstBook = firstId && !getBookData(firstId)?.bookDoc && getBookByHash(firstId);
+    if (firstBook) setOpening({ key: initialBookKeys[0]!, book: firstBook });
     setBookKeys(initialBookKeys);
     const uniqueIds = new Set<string>();
     console.log('Initialize books', initialBookKeys);
@@ -475,104 +486,140 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     });
   };
 
+  // The view relocates as its first page shows. Only that first page: a
+  // viewer rebuilt later loads under the spinner.
+  useEffect(() => {
+    if (!openingView) return;
+    const shown = () => setOpening(null);
+    if (openingView.lastLocation) return shown();
+    openingView.addEventListener('relocate', shown);
+    return () => openingView.removeEventListener('relocate', shown);
+  }, [openingView]);
+
+  // A book parsed before the spinner's delay ends is as quick as a reopen, and
+  // a book another replaces before its first page (Open With) is gone.
+  const openedQuickly =
+    !!opening && !loading && !!getBookData(opening.key)?.bookDoc && !!getViewSettings(opening.key);
+  const openingReplaced = useReaderStore(
+    (state) => !!opening && !state.bookKeys.includes(opening.key),
+  );
+  useEffect(() => {
+    if (openedQuickly || openingReplaced) setOpening(null);
+  }, [openedQuickly, openingReplaced]);
+
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
   if (!bookKeys || bookKeys.length === 0) return null;
+  // Rendered at the same place in both branches below, so the cover stays up
+  // as the reader mounts beneath it. A tap hides it, so a first page that
+  // never shows can't keep the reader's header out of reach.
+  const openingCover = opening && loading && !errorLoading && (
+    <OpeningCover key='opening-cover' book={opening.book} onClick={() => setOpening(null)} />
+  );
   const bookData = getBookData(bookKeys[0]!);
   const viewSettings = getViewSettings(bookKeys[0]!);
   if (!bookData || !bookData.book || !bookData.bookDoc || !viewSettings) {
     setTimeout(() => setLoading(true), 200);
     return (
-      loading &&
-      !errorLoading && (
-        <div
-          className={clsx('hero hero-content full-height', isWebPwa && 'bg-base-100 fixed inset-0')}
-        >
-          <Spinner loading={true} />
-        </div>
-      )
+      <>
+        {loading && !errorLoading && (
+          <div
+            className={clsx(
+              'hero hero-content full-height',
+              isWebPwa && 'bg-base-100 fixed inset-0',
+            )}
+          >
+            <Spinner loading={true} />
+          </div>
+        )}
+        {openingCover}
+      </>
     );
   }
 
   return (
-    <div className='reader-content full-height flex'>
-      <SideBar />
-      <BooksGrid
-        bookKeys={bookKeys}
-        onCloseBook={handleCloseBook}
-        onGoToLibrary={handleCloseBooksToLibrary}
-      />
-      {isSettingsDialogOpen && <SettingsDialog bookKey={settingsDialogBookKey} />}
-      {audiobookBookKey && getBookData(audiobookBookKey)?.bookDoc && (
-        <AudiobookPairingDialog
-          bookKey={audiobookBookKey}
-          bookDoc={getBookData(audiobookBookKey)!.bookDoc!}
-          onClose={() => setAudiobookBookKey(null)}
+    <>
+      <div className='reader-content full-height flex'>
+        <SideBar />
+        <BooksGrid
+          bookKeys={bookKeys}
+          onCloseBook={handleCloseBook}
+          onGoToLibrary={handleCloseBooksToLibrary}
         />
-      )}
-      {hardcoverLinkBookKey && (
-        <HardcoverLinkDialog
-          bookKey={hardcoverLinkBookKey}
-          onClose={() => setHardcoverLinkBookKey(null)}
-        />
-      )}
-      {pageboundLinkBookKey && (
-        <PageboundLinkDialog
-          bookKey={pageboundLinkBookKey}
-          onClose={() => setPageboundLinkBookKey(null)}
-        />
-      )}
-      {neodbLinkBookKey && (
-        <NeoDBLinkDialog bookKey={neodbLinkBookKey} onClose={() => setNeoDBLinkBookKey(null)} />
-      )}
-      <Notebook />
-      <LocalSendManager />
-      {showDetailsBook && (
-        <BookDetailModal
-          isOpen={!!showDetailsBook}
-          book={showDetailsBook}
-          onClose={() => setShowDetailsBook(null)}
-          handleBookMetadataUpdate={(book, metadata, tags) =>
-            saveBookMetadataEdit(envConfig, book, metadata, tags, !!user)
-          }
-        />
-      )}
-      <ShareBookDialog
-        isOpen={!!shareDialogState}
-        book={shareDialogState?.book ?? null}
-        cfi={shareDialogState?.cfi ?? null}
-        onClose={() => setShareDialogState(null)}
-      />
-      {blockedNotebookBookKey && (
-        <ModalPortal>
-          <NotebookTransitionAlert
-            onKeepOpen={() => {
-              pendingNotebookTransitionRef.current = null;
-              setBlockedNotebookBookKey(null);
-            }}
-            onCopy={() => {
-              const bookHash = blockedNotebookBookKey.split('-')[0]!;
-              const content = useNotebookDocumentStore.getState().sessions[bookHash]?.content ?? '';
-              void writeTextToClipboard(content);
-              eventDispatcher.dispatch('toast', {
-                type: 'info',
-                message: _('Notebook draft copied to clipboard'),
-                timeout: 2000,
-              });
-            }}
-            onDiscard={() => {
-              const pending = pendingNotebookTransitionRef.current;
-              discardNotebookDocument(blockedNotebookBookKey);
-              setBlockedNotebookBookKey(null);
-              if (pending) void pending();
-            }}
-            onRetry={() => {
-              const pending = pendingNotebookTransitionRef.current;
-              if (pending) void pending();
-            }}
+        {isSettingsDialogOpen && <SettingsDialog bookKey={settingsDialogBookKey} />}
+        {audiobookBookKey && getBookData(audiobookBookKey)?.bookDoc && (
+          <AudiobookPairingDialog
+            bookKey={audiobookBookKey}
+            bookDoc={getBookData(audiobookBookKey)!.bookDoc!}
+            onClose={() => setAudiobookBookKey(null)}
           />
-        </ModalPortal>
-      )}
-    </div>
+        )}
+        {hardcoverLinkBookKey && (
+          <HardcoverLinkDialog
+            bookKey={hardcoverLinkBookKey}
+            onClose={() => setHardcoverLinkBookKey(null)}
+          />
+        )}
+        {pageboundLinkBookKey && (
+          <PageboundLinkDialog
+            bookKey={pageboundLinkBookKey}
+            onClose={() => setPageboundLinkBookKey(null)}
+          />
+        )}
+        {neodbLinkBookKey && (
+          <NeoDBLinkDialog bookKey={neodbLinkBookKey} onClose={() => setNeoDBLinkBookKey(null)} />
+        )}
+        <Notebook />
+        <LocalSendManager />
+        {showDetailsBook && (
+          <BookDetailModal
+            isOpen={!!showDetailsBook}
+            book={showDetailsBook}
+            onClose={() => setShowDetailsBook(null)}
+            handleBookMetadataUpdate={(book, metadata, tags) =>
+              saveBookMetadataEdit(envConfig, book, metadata, tags, !!user)
+            }
+          />
+        )}
+        <ShareBookDialog
+          isOpen={!!shareDialogState}
+          book={shareDialogState?.book ?? null}
+          cfi={shareDialogState?.cfi ?? null}
+          onClose={() => setShareDialogState(null)}
+        />
+        {blockedNotebookBookKey && (
+          <ModalPortal>
+            <NotebookTransitionAlert
+              onKeepOpen={() => {
+                pendingNotebookTransitionRef.current = null;
+                setBlockedNotebookBookKey(null);
+              }}
+              onCopy={() => {
+                const bookHash = blockedNotebookBookKey.split('-')[0]!;
+                const content =
+                  useNotebookDocumentStore.getState().sessions[bookHash]?.content ?? '';
+                void writeTextToClipboard(content);
+                eventDispatcher.dispatch('toast', {
+                  type: 'info',
+                  message: _('Notebook draft copied to clipboard'),
+                  timeout: 2000,
+                });
+              }}
+              onDiscard={() => {
+                const pending = pendingNotebookTransitionRef.current;
+                discardNotebookDocument(blockedNotebookBookKey);
+                setBlockedNotebookBookKey(null);
+                if (pending) void pending();
+              }}
+              onRetry={() => {
+                const pending = pendingNotebookTransitionRef.current;
+                if (pending) void pending();
+              }}
+            />
+          </ModalPortal>
+        )}
+      </div>
+      {openingCover}
+    </>
   );
 };
 
