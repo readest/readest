@@ -1,0 +1,186 @@
+import { act, cleanup, renderHook } from '@testing-library/react';
+import * as CFI from 'foliate-js/epubcfi.js';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import { useFormFields } from '@/app/reader/hooks/useFormFields';
+import { withFormValue } from '@/app/reader/utils/formFields';
+import { useBookDataStore } from '@/store/bookDataStore';
+import type { BookNote } from '@/types/book';
+import type { FoliateView } from '@/types/view';
+
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
+vi.mock('@/store/settingsStore', () => ({
+  useSettingsStore: { getState: () => ({ settings: {} }) },
+}));
+
+const QUIZ = `
+  <p>Why the Moon?</p>
+  <textarea id="t1"></textarea>
+  <textarea id="t2"></textarea>
+  <label><input type="radio" name="mc1" value="a"> Saturn I</label>
+  <label><input type="radio" name="mc1" value="b"> Saturn V</label>
+  <input type="checkbox" id="film1">
+`;
+
+const INDEX = 7;
+const saveConfig = vi.fn(async () => {});
+
+// A field is saved at its element's CFI.
+const cfiOf = (el: Element) => CFI.joinIndir(CFI.fake.fromIndex(INDEX), CFI.fromElements([el])[0]!);
+
+const makeView = (doc: Document) =>
+  Object.assign(new EventTarget(), {
+    getCFI: (index: number) => CFI.fake.fromIndex(index),
+    renderer: { getContents: () => [{ doc, index: INDEX }] },
+  }) as unknown as FoliateView;
+
+const seed = (booknotes: BookNote[]) =>
+  useBookDataStore.setState({
+    booksData: {
+      h1: {
+        id: 'h1',
+        book: null,
+        file: null,
+        bookDoc: null,
+        isFixedLayout: false,
+        config: { booknotes, updatedAt: 0 },
+      },
+    },
+    saveConfig,
+  });
+
+const notes = () => useBookDataStore.getState().getConfig('h1-key')?.booknotes ?? [];
+const answers = () =>
+  notes()
+    .filter((n) => n.type === 'form')
+    .map((n) => [n.cfi, n.note]);
+
+const load = (view: FoliateView, doc: Document) =>
+  view.dispatchEvent(new CustomEvent('load', { detail: { doc, index: INDEX } }));
+
+const input = (el: Element) => el.dispatchEvent(new Event('input', { bubbles: true }));
+
+describe('useFormFields', () => {
+  let doc: Document;
+  let view: FoliateView;
+  const $ = <T extends Element>(selector: string) => doc.querySelector(selector) as unknown as T;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    saveConfig.mockClear();
+    doc = document;
+    doc.body.innerHTML = QUIZ;
+    view = makeView(doc);
+    seed([]);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  test('fills a loaded section with the answers saved for its fields', () => {
+    const radioB = $<HTMLInputElement>('input[value="b"]');
+    seed(
+      withFormValue(
+        withFormValue(
+          withFormValue([], cfiOf($('#t1')), 'Cold War', 1),
+          cfiOf(radioB),
+          'checked',
+          1,
+        ),
+        cfiOf($('#film1')),
+        'checked',
+        1,
+      ),
+    );
+    // The section shown at open may load before the hook binds.
+    doc.body.innerHTML = QUIZ;
+    renderHook(() => useFormFields('h1-key', view));
+    expect($<HTMLTextAreaElement>('#t1').value).toBe('Cold War');
+    expect($<HTMLInputElement>('input[value="b"]').checked).toBe(true);
+    expect($<HTMLInputElement>('#film1').checked).toBe(true);
+
+    // Leaving the chapter and coming back loads a fresh document.
+    doc.body.innerHTML = QUIZ;
+    load(view, doc);
+    expect($<HTMLTextAreaElement>('#t1').value).toBe('Cold War');
+    expect($<HTMLTextAreaElement>('#t2').value).toBe('');
+  });
+
+  test('saves what the reader types once they pause, to the store and to disk', () => {
+    renderHook(() => useFormFields('h1-key', view));
+    const t1 = $<HTMLTextAreaElement>('#t1');
+    t1.value = 'Kennedy';
+    input(t1);
+    expect(answers()).toEqual([]);
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(answers()).toEqual([[cfiOf(t1), 'Kennedy']]);
+    expect(notes()[0]).toMatchObject({ type: 'form', note: 'Kennedy' });
+    expect(saveConfig).toHaveBeenCalledTimes(1);
+  });
+
+  // Choosing a radio clears the rest of its group without an event of theirs.
+  test('saves every radio of a group when one is chosen', () => {
+    renderHook(() => useFormFields('h1-key', view));
+    const a = $<HTMLInputElement>('input[value="a"]');
+    const b = $<HTMLInputElement>('input[value="b"]');
+    a.checked = true;
+    input(a);
+    act(() => vi.advanceTimersByTime(1000));
+    b.checked = true;
+    input(b);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(answers()).toEqual([
+      [cfiOf(a), ''],
+      [cfiOf(b), 'checked'],
+    ]);
+  });
+
+  test('saves an answer still waiting when the book closes', () => {
+    const { unmount } = renderHook(() => useFormFields('h1-key', view));
+    const box = $<HTMLInputElement>('#film1');
+    box.checked = true;
+    input(box);
+    unmount();
+    expect(answers()).toEqual([[cfiOf(box), 'checked']]);
+    expect(saveConfig).toHaveBeenCalledTimes(1);
+  });
+
+  test('shows answers synced from another device, but not over the field being typed in', () => {
+    renderHook(() => useFormFields('h1-key', view));
+    const t1 = $<HTMLTextAreaElement>('#t1');
+    const t2 = $<HTMLTextAreaElement>('#t2');
+    t1.focus();
+    t1.value = 'typing';
+
+    act(() =>
+      useBookDataStore.getState().setConfig('h1-key', {
+        booknotes: withFormValue(
+          withFormValue([], cfiOf(t1), 'remote 1', 5),
+          cfiOf(t2),
+          'remote 2',
+          5,
+        ),
+      }),
+    );
+    expect(t2.value).toBe('remote 2');
+    expect(t1.value).toBe('typing');
+  });
+
+  test('does not put a saved answer back over typing not yet saved', () => {
+    renderHook(() => useFormFields('h1-key', view));
+    const t1 = $<HTMLTextAreaElement>('#t1');
+    t1.value = 'new';
+    input(t1);
+    act(() =>
+      useBookDataStore.getState().setConfig('h1-key', {
+        booknotes: withFormValue([], cfiOf(t1), 'old', 5),
+      }),
+    );
+    expect(t1.value).toBe('new');
+    act(() => vi.advanceTimersByTime(1000));
+    expect(answers()).toEqual([[cfiOf(t1), 'new']]);
+  });
+});
