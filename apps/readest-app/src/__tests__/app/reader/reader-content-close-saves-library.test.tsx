@@ -157,6 +157,29 @@ describe('ReaderContent window close', () => {
       eventDispatcher.off('flush-form-fields', flush);
     }
   });
+
+  // Only the primary pane of a book saves its config here. A second pane of
+  // the same book saves its own waiting answers as it unmounts, which a flush
+  // here would leave with nothing to save.
+  test("leaves a second pane's form answers to that pane", async () => {
+    useReaderStore.setState({
+      viewStates: {
+        'h1-k1': { key: 'h1-k1', isPrimary: false } as NonNullable<
+          ReturnType<ReturnType<typeof useReaderStore.getState>['getViewState']>
+        >,
+      },
+    });
+    const flush = vi.fn();
+    eventDispatcher.on('flush-form-fields', flush);
+    try {
+      render(<ReaderContent settings={{} as SystemSettings} />);
+      await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+      await h.onCloseWindow.mock.calls.at(-1)![0]();
+      expect(flush).not.toHaveBeenCalled();
+    } finally {
+      eventDispatcher.off('flush-form-fields', flush);
+    }
+  });
 });
 
 describe('ReaderContent subscriptions', () => {

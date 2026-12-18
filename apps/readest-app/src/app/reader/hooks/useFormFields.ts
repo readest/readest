@@ -103,19 +103,16 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
       const field = event.target as FormField;
       if (cfis.has(field)) show(field, stored());
     };
-    // A reset button clears its form once the event is over, with no event for
-    // the fields.
+    // A reset button clears its form with no event for the fields. The save
+    // reads them once the reset is done.
     const onReset = (event: Event) => {
-      const form = event.target as HTMLFormElement;
-      setTimeout(() => {
-        const values = stored();
-        queue(
-          (Array.from(form.elements) as FormField[]).filter((field) => {
-            const cfi = cfis.get(field);
-            return cfi !== undefined && values.has(cfi);
-          }),
-        );
-      });
+      const values = stored();
+      queue(
+        (Array.from((event.target as HTMLFormElement).elements) as FormField[]).filter((field) => {
+          const cfi = cfis.get(field);
+          return cfi !== undefined && values.has(cfi);
+        }),
+      );
     };
     // Closing the reader saves the book right after this.
     const onFlush = (event: CustomEvent) => {

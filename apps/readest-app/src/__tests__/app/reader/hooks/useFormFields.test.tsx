@@ -200,8 +200,17 @@ describe('useFormFields', () => {
     expect(answers()).toEqual([[cfiOf(t1), 'answer']]);
 
     $<HTMLFormElement>('form').reset();
-    act(() => vi.advanceTimersByTime(1000));
+    // Nor does an answer synced meanwhile put the old one back.
+    act(() =>
+      useBookDataStore.getState().setConfig('h1-key', {
+        booknotes: withFormValue(notes(), 'epubcfi(/6/4!/4/2)', 'elsewhere', 5),
+      }),
+    );
     expect(t1.value).toBe('');
-    expect(answers()).toEqual([[cfiOf(t1), '']]);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(answers()).toEqual([
+      ['epubcfi(/6/4!/4/2)', 'elsewhere'],
+      [cfiOf(t1), ''],
+    ]);
   });
 });
