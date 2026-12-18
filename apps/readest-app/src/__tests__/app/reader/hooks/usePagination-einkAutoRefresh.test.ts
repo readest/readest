@@ -193,4 +193,23 @@ describe('usePagination e-ink auto full refresh', () => {
     await turnPages(view, viewSettings, 1);
     expect(h.refreshEinkScreen).toHaveBeenCalledTimes(2);
   });
+
+  test('a slow turn made before the refresh fires puts it off until that turn has shown', async () => {
+    // A turn that loads the next chapter can outlast the 100 ms; the refresh
+    // waits for it, and fires once.
+    let resolveSlow: () => void = () => {};
+    const view = makeView();
+    const viewSettings = { isEink: true, einkAutoRefreshInterval: 1 } as ViewSettings;
+    const turn = () => viewPagination(view as unknown as FoliateView, viewSettings, 'down', 'page');
+
+    await turn();
+    await vi.advanceTimersByTimeAsync(40);
+    view.next.mockImplementationOnce(() => new Promise<void>((r) => (resolveSlow = r)));
+    turn();
+    await vi.advanceTimersByTimeAsync(160);
+    expect(h.refreshEinkScreen).not.toHaveBeenCalled();
+    resolveSlow();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.refreshEinkScreen).toHaveBeenCalledTimes(1);
+  });
 });

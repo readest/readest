@@ -161,8 +161,9 @@ const snapScrolledDistanceToLines = (
 // Drives the automatic e-ink refresh that fires every `einkAutoRefreshInterval`
 // pages — the only ghosting-cleanup path usable on readers without spare buttons.
 const einkPageTurnsSinceRefresh = new WeakMap<FoliateView, number>();
-// The auto refresh waiting to fire, per view.
-const einkRefreshTimers = new WeakMap<FoliateView, ReturnType<typeof setTimeout>>();
+// The auto refresh waiting to fire, per view: the turns it waits for, then its timer.
+type PendingEinkRefresh = { settled: Promise<unknown>; timer?: ReturnType<typeof setTimeout> };
+const pendingEinkRefreshes = new WeakMap<FoliateView, PendingEinkRefresh>();
 
 const resetEinkRefreshCounter = (view: FoliateView | null) => {
   if (view) einkPageTurnsSinceRefresh.set(view, 0);
@@ -200,14 +201,16 @@ const noteEinkPageTurn = (
   const due = turns >= interval;
   if (due) resetEinkRefreshCounter(view);
   else einkPageTurnsSinceRefresh.set(view, turns);
-  if (due || einkRefreshTimers.has(view)) {
+  const pending = pendingEinkRefreshes.get(view);
+  if (due || pending) {
     // Fire only after the turn settles: the native hook deep-refreshes whatever
     // is on the panel right now, so refreshing before view.next/prev commits
     // would flash the outgoing page while the incoming one lands as an ordinary
     // update and keeps its ghosting. The turn resolves as soon as the page has
     // moved, so wait 100 ms more for the panel to show it: the paginator used
     // to hold the turn that long (#8934), the timing this was checked with on a
-    // device. A turn made while the refresh waits puts it off the same way.
+    // device. A turn made while the refresh waits puts it off until that turn
+    // has settled too, then 100 ms.
     // Both fulfill and reject re-surface the current frame — a turn that
     // cannot move (atStart/atEnd) should still clear on schedule rather than
     // silently skip a cycle.
@@ -223,17 +226,18 @@ const noteEinkPageTurn = (
           if (!result.success) console.debug('auto e-ink full refresh no-op:', result.error);
         })
         .catch(() => {});
-    const refreshShown = () => {
-      clearTimeout(einkRefreshTimers.get(view));
-      einkRefreshTimers.set(
-        view,
-        setTimeout(() => {
-          einkRefreshTimers.delete(view);
-          refresh();
-        }, 100),
-      );
+    clearTimeout(pending?.timer);
+    const next: PendingEinkRefresh = {
+      settled: Promise.allSettled([pending?.settled, navigation]),
     };
-    navigation.then(refreshShown, refreshShown);
+    pendingEinkRefreshes.set(view, next);
+    next.settled.then(() => {
+      if (pendingEinkRefreshes.get(view) !== next) return;
+      next.timer = setTimeout(() => {
+        pendingEinkRefreshes.delete(view);
+        refresh();
+      }, 100);
+    });
   }
 };
 
