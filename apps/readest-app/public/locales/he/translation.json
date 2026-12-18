@@ -3277,5 +3277,7 @@
   "Failed to disconnect": "הניתוק נכשל",
   "Only on this device": "רק במכשיר זה",
   "Only in the cloud": "רק בענן",
-  "Hardcover has no reading progress for this book.": "ב-Hardcover אין התקדמות קריאה עבור ספר זה."
+  "Hardcover has no reading progress for this book.": "ב-Hardcover אין התקדמות קריאה עבור ספר זה.",
+  "Download updated items again": "הורד מחדש פריטים שעודכנו",
+  "Download a publication again when the catalog marks it as updated": "הורדה מחדש של פרסום כאשר הקטלוג מסמן אותו כמעודכן"
 }

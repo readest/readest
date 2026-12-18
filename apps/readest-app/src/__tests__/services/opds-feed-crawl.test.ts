@@ -323,6 +323,68 @@ describe('checkFeedForNewItems directory crawl (#4272)', () => {
   });
 });
 
+// bookEntry's <updated> is 2025-11-02T17:50:21Z.
+describe('checkFeedForNewItems updated entries (#8864)', () => {
+  const catalog = (): OPDSCatalog => ({ ...makeCatalog(), redownloadUpdated: true });
+  const knownRosie = (entryUpdated?: string, lastCheckedAt = 0): OPDSSubscriptionState => ({
+    ...emptyState(),
+    lastCheckedAt,
+    knownEntryIds: ['urn:uuid:rosie'],
+    entryUpdated: entryUpdated ? { 'urn:uuid:rosie': entryUpdated } : undefined,
+  });
+
+  beforeEach(() => {
+    feeds[BASE] = feedXML('Kids', bookEntry('urn:uuid:rosie', 'Rosie.epub', '/dl/rosie.epub'));
+  });
+
+  it('collects a known entry whose <updated> moved past the downloaded copy', async () => {
+    const items = await checkFeedForNewItems(catalog(), knownRosie('2025-10-01T00:00:00Z'));
+    expect(items.map((i) => i.entryId)).toEqual(['urn:uuid:rosie']);
+    expect(items[0]!.updated).toBe('2025-11-02T17:50:21Z');
+  });
+
+  it('skips a known entry whose <updated> has not moved', async () => {
+    const items = await checkFeedForNewItems(catalog(), knownRosie('2025-11-02T17:50:21Z'));
+    expect(items).toEqual([]);
+  });
+
+  it('skips updated entries when the catalog does not download them again', async () => {
+    const items = await checkFeedForNewItems(makeCatalog(), knownRosie('2025-10-01T00:00:00Z'));
+    expect(items).toEqual([]);
+  });
+
+  // Entries downloaded before dates were recorded have none: their current
+  // date becomes the baseline, and only a later change counts. A baseline
+  // from the last check instead lost every change made while the app was
+  // offline, since a failed check moves lastCheckedAt too.
+  it('records the date of an entry with no recorded date as its baseline', async () => {
+    const state = knownRosie(undefined, Date.parse('2025-11-01T00:00:00Z'));
+    expect(await checkFeedForNewItems(catalog(), state)).toEqual([]);
+    expect(state.entryUpdated).toEqual({ 'urn:uuid:rosie': '2025-11-02T17:50:21Z' });
+  });
+
+  it('replaces a recorded date that does not parse with the feed date', async () => {
+    const state = knownRosie('unknown');
+    expect(await checkFeedForNewItems(catalog(), state)).toEqual([]);
+    expect(state.entryUpdated).toEqual({ 'urn:uuid:rosie': '2025-11-02T17:50:21Z' });
+  });
+
+  it('collects an updated entry only once when listed in two feeds', async () => {
+    feeds[BASE] = feedXML(
+      'Kids',
+      dirEntry('Ramona', '/books/Kids/Ramona/?opds') +
+        bookEntry('urn:uuid:rosie', 'Rosie.epub', '/dl/rosie.epub'),
+    );
+    feeds[RAMONA_URL] = feedXML(
+      'Ramona',
+      bookEntry('urn:uuid:rosie', 'Rosie.epub', '/dl/rosie.epub'),
+    );
+
+    const items = await checkFeedForNewItems(catalog(), knownRosie('2025-10-01T00:00:00Z'));
+    expect(items.map((i) => i.entryId)).toEqual(['urn:uuid:rosie']);
+  });
+});
+
 describe('getSubsectionURLs', () => {
   const baseURL = 'https://files.example.com/books/Kids/?opds';
 
