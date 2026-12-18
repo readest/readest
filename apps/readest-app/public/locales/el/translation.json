@@ -3213,5 +3213,6 @@
   "Could not update the system tray settings": "Δεν ήταν δυνατή η ενημέρωση των ρυθμίσεων της περιοχής ειδοποιήσεων",
   "Show Readest": "Εμφάνιση του Readest",
   "Quit Readest": "Έξοδος από το Readest",
-  "Could not load the system tray settings": "Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων της περιοχής ειδοποιήσεων"
+  "Could not load the system tray settings": "Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων της περιοχής ειδοποιήσεων",
+  "Show Instant Draw Button": "Εμφάνιση κουμπιού άμεσης σχεδίασης"
 }

@@ -3529,5 +3529,6 @@
   "Could not update the system tray settings": "تعذّر تحديث إعدادات علبة النظام",
   "Show Readest": "إظهار Readest",
   "Quit Readest": "إنهاء Readest",
-  "Could not load the system tray settings": "تعذّر تحميل إعدادات علبة النظام"
+  "Could not load the system tray settings": "تعذّر تحميل إعدادات علبة النظام",
+  "Show Instant Draw Button": "إظهار زر الرسم الفوري"
 }
