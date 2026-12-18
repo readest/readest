@@ -267,18 +267,41 @@ describe('Paginator multi-view architecture (browser)', () => {
       }
     });
 
-    it('does not add the legacy 100ms lock delay to a native paper commit', async () => {
-      await setupAt(book.sections!.findIndex((s) => s.linear !== 'no'));
-      await paginator.next();
+    it('takes a turn asked for as soon as the last one has painted', async () => {
+      await setupAt(book.sections!.findIndex((s) => s.linear !== 'no' && s.size > 5000));
       await waitForFillComplete(paginator);
-      const timer = vi.spyOn(globalThis, 'setTimeout');
-      try {
-        paginator.setAttribute('data-native-paper-commit', '');
-        await paginator.prev();
-        expect(timer.mock.calls.filter(([, delay]) => delay === 100)).toHaveLength(0);
-      } finally {
-        timer.mockRestore();
+      const fractions: number[] = [];
+      paginator.addEventListener('relocate', ((e: CustomEvent) => {
+        fractions.push(e.detail.fraction);
+      }) as EventListener);
+      const first = paginator.next();
+      await vi.waitUntil(() => fractions.length === 1);
+      await new Promise(requestAnimationFrame);
+      await Promise.all([first, paginator.next()]);
+      expect(new Set(fractions).size).toBe(2);
+    });
+
+    // Scrolled mode had the same 100 ms lock after each turn (#8934).
+    it('turns once for each press 33 ms apart in scrolled mode', async () => {
+      paginator = createPaginator(400);
+      paginator.open(book);
+      paginator.setAttribute('flow', 'scrolled');
+      const index = book.sections!.findIndex((s) => s.linear !== 'no' && s.size > 15000);
+      const stabilized = waitForStabilized(paginator);
+      await paginator.goTo({ index });
+      await stabilized;
+      await waitForFillComplete(paginator);
+      const { start, size } = paginator;
+      expect(paginator.viewSize / size, 'pages in the section').toBeGreaterThan(6);
+
+      const turns: Promise<void>[] = [];
+      for (let i = 0; i < 5; i++) {
+        turns.push(paginator.next());
+        await new Promise((r) => setTimeout(r, 33));
       }
+      await Promise.all(turns);
+      expect(paginator.primaryIndex).toBe(index);
+      expect(Math.round((paginator.start - start) / size), 'pages turned').toBe(5);
     });
 
     it.each([
