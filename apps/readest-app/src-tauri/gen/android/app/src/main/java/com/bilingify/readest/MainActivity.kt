@@ -64,6 +64,9 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
     private var wv: WebView? = null
     private val consumedVolumeKeys = ConsumedKeyTracker()
     private val barrelEraser = StylusBarrelEraser()
+    private val pinchRestart by lazy {
+        PinchRestart(resources.displayMetrics.density) { super.dispatchTouchEvent(it) }
+    }
     private var interceptVolumeKeysEnabled = false
     private var interceptBackKeyEnabled = false
     private var interceptPageTurnerKeysEnabled = false
@@ -224,11 +227,17 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
             )
         }
 
-        val converted = barrelEraser.convert(event) ?: return super.dispatchTouchEvent(event)
+        val startsPinch = pinchRestart.startsPinch(event)
+        val converted = barrelEraser.convert(event)
         return try {
-            super.dispatchTouchEvent(converted)
+            super.dispatchTouchEvent(converted ?: event)
         } finally {
-            converted.recycle()
+            converted?.recycle()
+            if (startsPinch) {
+                wv?.evaluateJavascript("window.onNativePinch?.()") {
+                    pinchRestart.restart(it == "true")
+                }
+            }
         }
     }
 

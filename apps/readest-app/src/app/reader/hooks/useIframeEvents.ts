@@ -301,6 +301,13 @@ export const useTouchEvent = (bookKey: string) => {
   const pinchPointRef = useRef({ x: 0, y: 0 });
   // How far off a finger that came back down put that middle, at a ratio of 1.
   const pinchOffsetRef = useRef({ x: 0, y: 0 });
+  // Where the book was scrolled to when one finger was left on it, and whether
+  // that finger scrolled it before a second one joined.
+  const touchScrollRef = useRef<{ left: number; top: number; scrolled?: boolean } | null>(null);
+  // The Android app is about to start the touch over, see onNativePinch. The
+  // timer runs from the end of the old touch to the start of the new one.
+  const restartingRef = useRef(false);
+  const restartTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // When a finger last landed outside the pages, see handleTouch.
   const directTouchTimeRef = useRef(0);
 
@@ -396,12 +403,21 @@ export const useTouchEvent = (bookKey: string) => {
     pinchOffsetRef.current = { x: 0, y: 0 };
   };
 
+  const hasFingerScrolled = () => {
+    const from = touchScrollRef.current;
+    const renderer = getView(bookKey)?.renderer;
+    if (!from || !renderer) return false;
+    from.scrolled ??= renderer.scrollLeft !== from.left || renderer.scrollTop !== from.top;
+    return from.scrolled;
+  };
+
   const startFixedLayoutPinch = (
     e: IframeTouchEvent | React.TouchEvent<HTMLDivElement>,
     t0: IframeTouch,
     t1: IframeTouch,
   ) => {
     if (!getBookData(bookKey)?.isFixedLayout) return false;
+    hasFingerScrolled();
     cancelLayeredTurnTouch(bookKey);
     // The pinch branch owns the gesture from here. A captured curl the
     // first finger already claimed would otherwise sit frozen over the
@@ -431,6 +447,21 @@ export const useTouchEvent = (bookKey: string) => {
     return true;
   };
 
+  const finishRestart = (
+    e: IframeTouchEvent | React.TouchEvent<HTMLDivElement>,
+    t0: IframeTouch,
+    t1: IframeTouch,
+  ) => {
+    restartingRef.current = false;
+    clearTimeout(restartTimerRef.current);
+    cancelLayeredTurnTouch(bookKey);
+    // The same fingers again, so a pinch under way just carries on.
+    if (isPinchingRef.current && initialTouch0Ref.current !== initialTouch1Ref.current) return;
+    startFixedLayoutPinch(e, t0, t1);
+    isPinchingRef.current = true;
+    pinchPendingRef.current = false;
+  };
+
   const onTouchStart = (e: IframeTouchEvent | React.TouchEvent<HTMLDivElement>) => {
     const touches = getTouches(e);
     layeredTurnOwnedRef.current = false;
@@ -441,6 +472,13 @@ export const useTouchEvent = (bookKey: string) => {
     if (!t1) knownTouchesRef.current.clear();
     for (const { identifier } of Array.from(e.changedTouches ?? []))
       knownTouchesRef.current.add(identifier);
+    if (restartingRef.current) {
+      if (t0 && t1) finishRestart(e, t0, t1);
+      // The new touch began, with the second finger on another page: it shows
+      // only once it moves, however long that takes (see onTouchMove).
+      else clearTimeout(restartTimerRef.current);
+      return;
+    }
     if (reflowableMultiTouchRef.current) {
       cancelLayeredTurnTouch(bookKey);
       return;
@@ -462,6 +500,10 @@ export const useTouchEvent = (bookKey: string) => {
     if (isPinchingRef.current) commitPinch();
     pinchPendingRef.current = false;
     layeredTurnCandidateRef.current = isLayeredTurnCandidate();
+    const renderer = getView(bookKey)?.renderer;
+    touchScrollRef.current = renderer
+      ? { left: renderer.scrollLeft, top: renderer.scrollTop }
+      : null;
     touchStartRef.current = t0;
     touchStartTimeRef.current = 'timeStamp' in e ? e.timeStamp : Date.now();
     touchConsumedRef.current = false;
@@ -480,6 +522,8 @@ export const useTouchEvent = (bookKey: string) => {
     const t0 = touches[0];
     const t1 = touches[1];
     if (reflowableMultiTouchRef.current || latchReflowableMultiTouch(e, t0, t1)) return;
+    // With the second finger on another page (see below)
+    if (restartingRef.current && restartTimerRef.current && t0 && t1) finishRestart(e, t0, t1);
     if (t0 && (isPinchingRef.current || pinchPendingRef.current)) {
       const init0 = initialTouch0Ref.current;
       const init1 = initialTouch1Ref.current;
@@ -613,6 +657,14 @@ export const useTouchEvent = (bookKey: string) => {
     const touches = getTouches(e);
     for (const { identifier } of Array.from(e.changedTouches ?? []))
       knownTouchesRef.current.delete(identifier);
+    const renderer = getView(bookKey)?.renderer;
+    touchScrollRef.current =
+      touches.length === 1 && renderer
+        ? { left: renderer.scrollLeft, top: renderer.scrollTop }
+        : null;
+    // A finger lifted first, so the app left the touch alone.
+    restartingRef.current = false;
+    clearTimeout(restartTimerRef.current);
     layeredTurnCandidateRef.current = false;
     if (reflowableMultiTouchRef.current) {
       if (touches.length === 0) {
@@ -751,7 +803,19 @@ export const useTouchEvent = (bookKey: string) => {
   };
 
   const onTouchCancel = (e: IframeTouchEvent | React.TouchEvent<HTMLDivElement>) => {
+    // Every element that had a finger on it reports the end of the old touch.
+    if (restartingRef.current) {
+      // Unless the system took the touch, and no new one follows.
+      clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = setTimeout(() => {
+        if (!restartingRef.current) return;
+        restartingRef.current = false;
+        onTouchCancel({ timeStamp: performance.now(), targetTouches: [] });
+      }, 300);
+      return;
+    }
     const touches = getTouches(e);
+    touchScrollRef.current = null;
     layeredTurnCandidateRef.current = false;
     const preventCompatibilityClick = touchConsumedRef.current || layeredTurnOwnedRef.current;
     cancelLayeredTurnTouch(bookKey);
@@ -791,6 +855,17 @@ export const useTouchEvent = (bookKey: string) => {
     layeredTurnOwnedRef.current = false;
   };
 
+  // Once a finger scrolls the book, the browser passes on the moves of all
+  // fingers only every 200 ms. The Android app can start the touch over when they
+  // begin to pinch, see PinchRestart.kt.
+  const onNativePinch = () => {
+    restartingRef.current = !!getBookData(bookKey)?.isFixedLayout && hasFingerScrolled();
+    clearTimeout(restartTimerRef.current);
+    restartTimerRef.current = undefined;
+    touchScrollRef.current = null;
+    return restartingRef.current;
+  };
+
   const handleTouch = (msg: MessageEvent) => {
     if (msg.data && msg.data.bookKey === bookKey) {
       // On a busy device, the end of a touch in a page can arrive once the next
@@ -810,8 +885,10 @@ export const useTouchEvent = (bookKey: string) => {
 
   useEffect(() => {
     window.addEventListener('message', handleTouch);
+    eventDispatcher.onSync('native-pinch', onNativePinch);
     return () => {
       window.removeEventListener('message', handleTouch);
+      eventDispatcher.offSync('native-pinch', onNativePinch);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hoveredBookKey]);
