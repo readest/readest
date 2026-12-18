@@ -76,6 +76,19 @@ const nativeCanReach = async (url: URL, allowSelfSignedCert: boolean): Promise<b
   return Promise.race([reached, timedOut]).finally(() => clearTimeout(timer));
 };
 
+// iOS: the server base the native player holds a grant for, and a count of
+// grant attempts, so one a later attempt overtook changes nothing.
+let nativeBase: string | null = null;
+let nativeAttempts = 0;
+
+/** Drop the native grant: its bearer and sign-in must not outlive the server. */
+const revokeNativeStream = async (): Promise<void> => {
+  nativeBase = null;
+  await invoke('plugin:native-tts|playout_control', {
+    payload: { action: 'clear-stream-auth' },
+  });
+};
+
 /**
  * iOS: grant the native player the server's credentials, and stream from the
  * server itself. The grant, the sign-in and the tracks share one base, with
@@ -85,16 +98,17 @@ const nativeCanReach = async (url: URL, allowSelfSignedCert: boolean): Promise<b
 const grantNativeStream = async (
   client: BookOrbitClient,
 ): Promise<((contentPath: string) => string) | null> => {
+  const attempt = ++nativeAttempts;
   const url = new URL(client.serverUrl);
-  if (!(await nativeCanReach(url, client.allowSelfSignedCert))) {
-    // A grant a previous server left must not outlive the switch: its bearer
-    // and sign-in stay native until replaced.
-    await invoke('plugin:native-tts|playout_control', {
-      payload: { action: 'clear-stream-auth' },
-    });
+  const base = `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+  const reachable = await nativeCanReach(url, client.allowSelfSignedCert);
+  if (attempt !== nativeAttempts) return null;
+  if (!reachable) {
+    // A failed check for the server already granted (a blip on a refresh)
+    // keeps its grant; another server's must not outlive the switch.
+    if (nativeBase !== base) await revokeNativeStream();
     return null;
   }
-  const base = `${url.origin}${url.pathname}`.replace(/\/+$/, '');
   const { username, password, apiKey } = client.server;
   // The bearer wins: a custom "authorization" in another case would ride
   // beside it in whatever order the native dictionary iterates.
@@ -121,6 +135,7 @@ const grantNativeStream = async (
           }),
     },
   });
+  nativeBase = base;
   return (contentPath) => `${base}${contentPath}`;
 };
 
@@ -149,7 +164,11 @@ const grantStream = async (
 const refresh = async (): Promise<void> => {
   const client = createBookOrbitClient();
   const origin = client && originOf(client.serverUrl);
-  if (!client || !origin) return;
+  if (!client || !origin) {
+    // Disconnected: the native player keeps no credentials for it.
+    if (nativeBase !== null) await revokeNativeStream().catch(() => {});
+    return;
+  }
   try {
     await client.refreshAccessToken();
     await grantStream(client, origin);

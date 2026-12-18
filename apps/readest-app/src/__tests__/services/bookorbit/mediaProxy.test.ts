@@ -281,6 +281,76 @@ describe('openBookOrbitMediaProxy on iOS', () => {
     });
   });
 
+  const selfSignedAt = (serverUrl: string) =>
+    new BookOrbitClient(
+      { serverUrl, username: '', password: '', apiKey: 'k', allowSelfSignedCert: true },
+      { onTokensUpdated: vi.fn() },
+    );
+  const actions = () => h.invoke.mock.calls.map((call) => call[1].payload.action);
+
+  // A blip on a refresh's trust check must not cut off the stream it serves.
+  it('keeps the grant when a refresh check fails for the same server', async () => {
+    h.isIOSApp = true;
+    h.client = selfSignedAt('https://nas.home');
+    const { openBookOrbitMediaProxy, PROXY_REFRESH_MS } = await import(
+      '@/services/bookorbit/mediaProxy'
+    );
+    await openBookOrbitMediaProxy(selfSignedAt('https://nas.home'));
+
+    h.tauriFetch.mockRejectedValue(new Error('connection reset'));
+    await vi.advanceTimersByTimeAsync(PROXY_REFRESH_MS);
+
+    expect(actions()).toEqual(['set-stream-auth']);
+  });
+
+  it('revokes the grant when the server switches to one it cannot reach', async () => {
+    h.isIOSApp = true;
+    h.client = selfSignedAt('https://nas.home');
+    const { openBookOrbitMediaProxy, PROXY_REFRESH_MS } = await import(
+      '@/services/bookorbit/mediaProxy'
+    );
+    await openBookOrbitMediaProxy(selfSignedAt('https://nas.home'));
+
+    h.client = selfSignedAt('http://bookorbit.lan');
+    await vi.advanceTimersByTimeAsync(PROXY_REFRESH_MS);
+
+    expect(actions()).toEqual(['set-stream-auth', 'clear-stream-auth']);
+  });
+
+  it('revokes the grant once BookOrbit is disconnected', async () => {
+    h.isIOSApp = true;
+    h.client = selfSignedAt('https://nas.home');
+    const { openBookOrbitMediaProxy, PROXY_REFRESH_MS } = await import(
+      '@/services/bookorbit/mediaProxy'
+    );
+    await openBookOrbitMediaProxy(selfSignedAt('https://nas.home'));
+
+    h.client = null;
+    await vi.advanceTimersByTimeAsync(PROXY_REFRESH_MS);
+
+    expect(actions()).toEqual(['set-stream-auth', 'clear-stream-auth']);
+  });
+
+  // A check for the old server that lands after the switch owns nothing.
+  it('ignores a trust check overtaken by a later grant', async () => {
+    h.isIOSApp = true;
+    let answer: (ok: boolean) => void = () => {};
+    h.tauriFetch.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        answer = (ok) => (ok ? resolve(new Response(null)) : reject(new Error('reset')));
+      }),
+    );
+    const { openBookOrbitMediaProxy } = await import('@/services/bookorbit/mediaProxy');
+
+    const stale = openBookOrbitMediaProxy(selfSignedAt('https://old.home'));
+    await openBookOrbitMediaProxy(selfSignedAt('https://192.168.1.5'));
+    answer(false);
+
+    expect(await stale).toBeNull();
+    expect(actions()).toEqual(['set-stream-auth']);
+    expect(h.invoke.mock.calls[0]![1].payload.path).toBe('https://192.168.1.5/api/v1/audiobooks/');
+  });
+
   it('gives no stream URL when the native player refuses the headers', async () => {
     h.isIOSApp = true;
     h.invoke.mockRejectedValue(new Error('Unknown playout action: set-stream-auth'));
