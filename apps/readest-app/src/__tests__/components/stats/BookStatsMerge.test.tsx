@@ -1,9 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { Book } from '@/types/book';
 import type { BookStats, StatBook } from '@/types/statistics';
 import { eventDispatcher } from '@/utils/event';
+import ReadingStatsDialog, {
+  setReadingStatsDialogVisible,
+} from '@/components/stats/ReadingStatsDialog';
+import BookStatsSection from '@/components/stats/BookStatsSection';
 
 // Merging two statistics entries of the same book (#7494), on a book's page in
 // Reading Statistics (#7908), reached from Statistics by Book or Book Details.
@@ -31,6 +44,12 @@ vi.mock('@/services/statistics/statsSync', () => ({
 }));
 vi.mock('@/libs/sync', () => ({ SyncClient: class SyncClient {} }));
 vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn() }));
+
+// Each test drives the whole Reading Statistics dialog: its charts, the list
+// and a book's page. That takes about a second alone and several times that
+// on a busy machine, so give the tests and their waits room.
+vi.setConfig({ testTimeout: 15_000 });
+configure({ asyncUtilTimeout: 5_000 });
 
 const entry = (md5: string, title: string, seconds: number, lastRead: number): BookStats => ({
   md5,
@@ -98,9 +117,6 @@ const mergeButton = () =>
 
 describe('Statistics by Book: Merge', () => {
   const openBooksPage = async () => {
-    const { default: ReadingStatsDialog, setReadingStatsDialogVisible } = await import(
-      '@/components/stats/ReadingStatsDialog'
-    );
     render(<ReadingStatsDialog />);
     await act(async () => setReadingStatsDialogVisible(true));
     fireEvent.click(await screen.findByRole('button', { name: 'Statistics by Book' }));
@@ -250,8 +266,6 @@ describe('Book Details: Merge', () => {
   // Book Details opens the book's page in Reading Statistics, where it merges.
   const renderSection = async (books: BookStats[], hash = 'new') => {
     fakeDb(books);
-    const { default: ReadingStatsDialog } = await import('@/components/stats/ReadingStatsDialog');
-    const { default: BookStatsSection } = await import('@/components/stats/BookStatsSection');
     render(
       <>
         <ReadingStatsDialog />

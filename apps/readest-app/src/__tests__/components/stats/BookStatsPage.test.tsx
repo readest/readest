@@ -1,7 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { BookStats, PageStatEvent } from '@/types/statistics';
 import { eventDispatcher } from '@/utils/event';
+import ReadingStatsDialog, {
+  setReadingStatsDialogVisible,
+} from '@/components/stats/ReadingStatsDialog';
+import BookStatsSection from '@/components/stats/BookStatsSection';
 
 // A book's own page in Reading Statistics (#7908): its figures, the days it
 // was read, and merging or deleting its statistics. Statistics by Book and
@@ -37,6 +50,12 @@ vi.mock('@/services/statistics/statsSync', () => ({
 }));
 vi.mock('@/libs/sync', () => ({ SyncClient: class SyncClient {} }));
 vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn() }));
+
+// Each test drives the whole Reading Statistics dialog: its charts, the list
+// and a book's page. That takes about a second alone and several times that
+// on a busy machine, so give the tests and their waits room.
+vi.setConfig({ testTimeout: 15_000 });
+configure({ asyncUtilTimeout: 5_000 });
 
 const year = new Date().getFullYear();
 const at = (day: number, hour: number) => Math.floor(new Date(year, 0, day, hour).getTime() / 1000);
@@ -105,9 +124,6 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 const renderDialog = async () => {
-  const { default: ReadingStatsDialog, setReadingStatsDialogVisible } = await import(
-    '@/components/stats/ReadingStatsDialog'
-  );
   render(<ReadingStatsDialog />);
   return setReadingStatsDialogVisible;
 };
@@ -264,7 +280,6 @@ describe('A book’s statistics page', () => {
 describe('Book Details: Reading Statistics', () => {
   const renderSection = async (hash: string) => {
     const show = await renderDialog();
-    const { default: BookStatsSection } = await import('@/components/stats/BookStatsSection');
     render(<BookStatsSection book={{ hash, title: 'Dune', author: 'Frank Herbert' }} />);
     return show;
   };
