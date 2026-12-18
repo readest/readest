@@ -27,6 +27,7 @@ import { captureImageRenderStyle, type ImageRenderStyle } from '../utils/imageRe
 import BrightnessOverlay from './BrightnessOverlay';
 import { usePagination, viewPagination } from '../hooks/usePagination';
 import { useFoliateEvents } from '../hooks/useFoliateEvents';
+import { useFormFields } from '../hooks/useFormFields';
 import { useProgressSync } from '../hooks/useProgressSync';
 import { useABSProgressSync } from '../hooks/useABSProgressSync';
 import { useProgressAutoSave } from '../hooks/useProgressAutoSave';
@@ -1106,6 +1107,8 @@ const FoliateViewer: React.FC<{
   useOpenMediaEvent(bookKey, handleImagePress, handleTablePress);
 
   useCapturedTurn(bookKey, viewRef);
+
+  useFormFields(bookKey, viewRef.current);
 
   useFoliateEvents(viewRef.current, {
     onLoad: docLoadHandler,

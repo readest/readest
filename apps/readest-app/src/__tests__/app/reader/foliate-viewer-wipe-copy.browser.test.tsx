@@ -115,6 +115,7 @@ vi.mock('@/app/reader/hooks/useIframeEvents', async (importOriginal) => ({
   useTouchEvent: () => ({}),
   useOpenMediaEvent: () => {},
 }));
+vi.mock('@/app/reader/hooks/useFormFields', () => ({ useFormFields: () => {} }));
 vi.mock('@/app/reader/hooks/useCapturedTurn', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useCapturedTurn: () => {},
