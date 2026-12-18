@@ -161,6 +161,9 @@ describe('Fish Audio in Custom TTS', () => {
   it.each([
     'He wrote 3 < 5 and 7 > 2.',
     'If x<y, then z>w.',
+    'If x <y, then z> w.',
+    'If cost<price and gain>loss, sell.',
+    'If cost <price and gain>loss, sell.',
   ])('leaves the signs of a comparison for the voice to say: %s', async (text) => {
     fetchMock.mockResolvedValue(sse([{ audio_base64: b64([1]), chunk_seq: 0 }]));
     await provider.synthesize(req('voice-1', text), new AbortController().signal);
