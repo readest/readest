@@ -3371,5 +3371,6 @@
   "Could not update the system tray settings": "Не удалось обновить настройки системного трея",
   "Show Readest": "Показать Readest",
   "Quit Readest": "Выйти из Readest",
-  "Could not load the system tray settings": "Не удалось загрузить настройки системного трея"
+  "Could not load the system tray settings": "Не удалось загрузить настройки системного трея",
+  "Show Instant Draw Button": "Показывать кнопку мгновенного рисования"
 }

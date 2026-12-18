@@ -3213,5 +3213,6 @@
   "Could not update the system tray settings": "Tizim laganchasi sozlamalarini yangilab boʻlmadi",
   "Show Readest": "Readestni koʻrsatish",
   "Quit Readest": "Readestdan chiqish",
-  "Could not load the system tray settings": "Tizim laganchasi sozlamalarini yuklab boʻlmadi"
+  "Could not load the system tray settings": "Tizim laganchasi sozlamalarini yuklab boʻlmadi",
+  "Show Instant Draw Button": "Tezkor chizish tugmasini koʻrsatish"
 }

@@ -3134,5 +3134,6 @@
   "Could not update the system tray settings": "无法更新系统托盘设置",
   "Show Readest": "显示 Readest",
   "Quit Readest": "退出 Readest",
-  "Could not load the system tray settings": "无法加载系统托盘设置"
+  "Could not load the system tray settings": "无法加载系统托盘设置",
+  "Show Instant Draw Button": "显示即时绘图按钮"
 }

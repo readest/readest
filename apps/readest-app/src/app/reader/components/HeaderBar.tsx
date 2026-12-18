@@ -315,11 +315,15 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             <DuoBookModeToggler bookKey={bookKey} />
             {/* Last in the scroller, so it sits beside the Quick Action
                 button: the two instant tools stay together (#8044). */}
-            <Button
-              icon={<PiScribbleLoop size={iconSize18} />}
-              label={_('Instant {{action}}', { action: _('Draw') })}
-              onClick={() => eventDispatcher.dispatch('handwriting', { action: 'toggle', bookKey })}
-            />
+            {viewSettings?.showInstantDrawButton && (
+              <Button
+                icon={<PiScribbleLoop size={iconSize18} />}
+                label={_('Instant {{action}}', { action: _('Draw') })}
+                onClick={() =>
+                  eventDispatcher.dispatch('handwriting', { action: 'toggle', bookKey })
+                }
+              />
+            )}
           </div>
           {enableAnnotationQuickActions && (
             <Dropdown

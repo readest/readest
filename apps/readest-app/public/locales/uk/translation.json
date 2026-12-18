@@ -3371,5 +3371,6 @@
   "Could not update the system tray settings": "Не вдалося оновити налаштування системного трею",
   "Show Readest": "Показати Readest",
   "Quit Readest": "Вийти з Readest",
-  "Could not load the system tray settings": "Не вдалося завантажити налаштування системного трею"
+  "Could not load the system tray settings": "Не вдалося завантажити налаштування системного трею",
+  "Show Instant Draw Button": "Показувати кнопку швидкого малювання"
 }
