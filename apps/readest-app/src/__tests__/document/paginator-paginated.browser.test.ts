@@ -267,20 +267,6 @@ describe('Paginator multi-view architecture (browser)', () => {
       }
     });
 
-    it('does not add the legacy 100ms lock delay to a native paper commit', async () => {
-      await setupAt(book.sections!.findIndex((s) => s.linear !== 'no'));
-      await paginator.next();
-      await waitForFillComplete(paginator);
-      const timer = vi.spyOn(globalThis, 'setTimeout');
-      try {
-        paginator.setAttribute('data-native-paper-commit', '');
-        await paginator.prev();
-        expect(timer.mock.calls.filter(([, delay]) => delay === 100)).toHaveLength(0);
-      } finally {
-        timer.mockRestore();
-      }
-    });
-
     it.each([
       'before paint',
       'during paint',
@@ -596,6 +582,33 @@ describe('Paginator multi-view architecture (browser)', () => {
       await paginator.goTo({ index: first });
       await stabilized;
       expect(paginator.primaryIndex).toBe(first);
+    });
+  });
+
+  // readest#8934: with Paging Animation off, each turn kept the paginator
+  // locked for 100 ms after the page had changed, so most presses of a held
+  // arrow key (one about every 33 ms) were dropped.
+  describe('Quick page turns with Paging Animation off', () => {
+    it.each(['paginated', 'scrolled'])('turns once for each press in %s mode', async (flow) => {
+      paginator = createPaginator(400);
+      paginator.open(book);
+      paginator.setAttribute('flow', flow);
+      const index = book.sections!.findIndex((s) => s.linear !== 'no' && s.size > 15000);
+      const stabilized = waitForStabilized(paginator);
+      await paginator.goTo({ index });
+      await stabilized;
+      await waitForFillComplete(paginator);
+      const { start, size } = paginator;
+      expect(paginator.viewSize / size, 'pages in the section').toBeGreaterThan(6);
+
+      const turns: Promise<void>[] = [];
+      for (let i = 0; i < 5; i++) {
+        turns.push(paginator.next());
+        await new Promise((r) => setTimeout(r, 33));
+      }
+      await Promise.all(turns);
+      expect(paginator.primaryIndex).toBe(index);
+      expect(Math.round((paginator.start - start) / size), 'pages turned').toBe(5);
     });
   });
 

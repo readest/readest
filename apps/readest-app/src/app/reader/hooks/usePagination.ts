@@ -200,9 +200,12 @@ const noteEinkPageTurn = (
     // Fire only after the turn settles: the native hook deep-refreshes whatever
     // is on the panel right now, so refreshing before view.next/prev commits
     // would flash the outgoing page while the incoming one lands as an ordinary
-    // update and keeps its ghosting. Both fulfill and reject re-surface the
-    // current frame — a turn that cannot move (atStart/atEnd) should still clear
-    // on schedule rather than silently skip a cycle.
+    // update and keeps its ghosting. The turn resolves as soon as the page has
+    // moved, so wait 100 ms more for the panel to show it: the paginator used
+    // to hold the turn that long (#8934), the timing this was checked with on a
+    // device. Both fulfill and reject re-surface the current frame — a turn
+    // that cannot move (atStart/atEnd) should still clear on schedule rather
+    // than silently skip a cycle.
     // No platform gate here (unlike the manual binding): the interval is set
     // only on Android but a synced per-book config can carry it elsewhere, and
     // off-Android the bridge rejects — swallowed here as an intentional no-op.
@@ -215,7 +218,8 @@ const noteEinkPageTurn = (
           if (!result.success) console.debug('auto e-ink full refresh no-op:', result.error);
         })
         .catch(() => {});
-    navigation.then(refresh, refresh);
+    const refreshShown = () => setTimeout(refresh, 100);
+    navigation.then(refreshShown, refreshShown);
   } else {
     einkPageTurnsSinceRefresh.set(view, turns);
   }
