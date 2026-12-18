@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { getHeapStatistics, setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -267,6 +269,36 @@ describe('searchLibraryBooks', () => {
         query.split(' '),
       );
     }
+  });
+
+  it('keeps only the displayed text in excerpts (#8942)', async () => {
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    // One pass leaves some of the search's own garbage; two settle it.
+    const heapUsed = () => {
+      gc();
+      gc();
+      return getHeapStatistics().used_heap_size;
+    };
+    const book = makeBook('retain', 'Retain');
+    // Long prose around each match: a context sliced from what it scanned
+    // would keep kilobytes alive.
+    const prose = 'The prince walked along the avenue and thought of nothing. '.repeat(40);
+    const chapter = Array.from({ length: 100 }, () => `${prose}needle ${prose}`).join('\n\n');
+    const service = makeService(new Map([[book.hash, makeFile(`# Chapter\n${chapter}`)]]));
+    const results: unknown[] = [];
+    let matches = 0;
+    for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
+      if (event.type !== 'result') continue;
+      results.push(event.result);
+      matches += event.result.subitems.length;
+    }
+    expect(matches).toBe(100);
+    const held = heapUsed();
+    results.length = 0;
+    // The results themselves take about 400 bytes a match; slices of the
+    // scanned text kept about 4 KB a match alive.
+    expect((held - heapUsed()) / matches).toBeLessThan(1024);
   });
 
   it('stops the excerpt before a character that straddles the limit', async () => {
