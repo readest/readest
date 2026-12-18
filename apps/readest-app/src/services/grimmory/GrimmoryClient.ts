@@ -14,6 +14,10 @@ import type {
   GrimmoryBookmark,
   GrimmoryBookmarkCreate,
   GrimmoryBookmarkUpdate,
+  GrimmoryBookNote,
+  GrimmoryBookNoteSave,
+  GrimmoryBookNoteV2,
+  GrimmoryBookNoteV2Create,
   GrimmoryBookType,
   GrimmoryProgressUpdate,
   GrimmoryProxyPayload,
@@ -277,6 +281,30 @@ export class GrimmoryClient {
 
   deleteBookmark(id: number): Promise<void> {
     return this.call(`/api/v1/bookmarks/${id}`, { method: 'DELETE' }, true);
+  }
+
+  getBookNotes(bookId: number): Promise<GrimmoryBookNote[]> {
+    return this.json<GrimmoryBookNote[]>(`/api/v1/book-notes/book/${bookId}`);
+  }
+
+  saveBookNote(body: GrimmoryBookNoteSave): Promise<GrimmoryBookNote> {
+    return this.json<GrimmoryBookNote>('/api/v1/book-notes', { method: 'POST', body });
+  }
+
+  deleteBookNote(id: number): Promise<void> {
+    return this.call(`/api/v1/book-notes/${id}`, { method: 'DELETE' }, true);
+  }
+
+  getBookNotesV2(bookId: number): Promise<GrimmoryBookNoteV2[]> {
+    return this.json<GrimmoryBookNoteV2[]>(`/api/v2/book-notes/book/${bookId}`);
+  }
+
+  createBookNoteV2(body: GrimmoryBookNoteV2Create): Promise<GrimmoryBookNoteV2> {
+    return this.json<GrimmoryBookNoteV2>('/api/v2/book-notes', { method: 'POST', body });
+  }
+
+  deleteBookNoteV2(id: number): Promise<void> {
+    return this.call(`/api/v2/book-notes/${id}`, { method: 'DELETE' }, true);
   }
 
   updateProgress(body: GrimmoryProgressUpdate): Promise<void> {

@@ -41,6 +41,9 @@ export interface Renderer extends HTMLElement {
   // Sub-pixel remainder of the scroll position, rendered as a transform on the
   // scrollport because scroll offsets themselves quantize to whole CSS pixels.
   subpixelOffset: number;
+  // A layer that moves with the pages and shows only beside them, for what
+  // belongs there; the paginator has one, fixed layout doesn't.
+  outerLayer?: HTMLElement;
   scrollProp: 'scrollLeft' | 'scrollTop';
   sideProp: 'width' | 'height';
   pageColors?: {

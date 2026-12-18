@@ -442,4 +442,31 @@ describe('Annotator popup shortcuts', () => {
     expect(excerpt!.id).toBe('ex-1');
     expect(excerpt!.updatedAt).toBeGreaterThan(ahead);
   });
+
+  // An excerpt can carry a note written in Grimmory; copying the same passage
+  // again must not wipe it (#8647).
+  test('keeps the note of an excerpt copied again', async () => {
+    h.viewSettings.copyToNotebook = true;
+    h.config.booknotes = [
+      {
+        id: 'ex-1',
+        type: 'excerpt',
+        cfi: 'epubcfi(/6/2!/4/2)',
+        note: 'written in Grimmory',
+        text: 'selected text',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ];
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await selectPopupText('epubcfi(/6/2!/4/2)');
+
+    act(() => {
+      h.actions?.['onCopySelection']?.();
+    });
+
+    expect(h.config.booknotes).toEqual([
+      expect.objectContaining({ id: 'ex-1', note: 'written in Grimmory' }),
+    ]);
+  });
 });

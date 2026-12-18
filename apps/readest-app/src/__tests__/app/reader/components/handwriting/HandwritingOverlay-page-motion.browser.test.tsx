@@ -64,12 +64,17 @@ vi.mock('@/app/reader/components/handwriting/HandwritingBars', () => ({
 }));
 
 const CELL = { left: 0, top: 0, width: 400, height: 600 };
+/** Pages 100 px wide plus their 48 px margins, beside an outer margin this wide. */
+const MARGIN = (CELL.width - 196) / 2;
+const NARROW = { 'max-inline-size': '100px', 'max-column-count': '1', gap: '0%' };
+const NARROW_VERTICAL = { 'max-block-size': '100px', 'max-column-count': '1', gap: '0%' };
+type Beside = 'right edge' | 'right margin' | 'left margin';
 /** Where the drawn circle starts, right of the start of its paragraph: on screen through a drag. */
 const DRAWN_AT = 200;
 const INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
-const paragraphs = (chapter: number, count = 40) =>
-  `<html><head><style>p{margin:0 0 1em}</style></head><body>` +
+const paragraphs = (chapter: number, count = 40, vertical = false) =>
+  `<html><head><style>p{margin:0 0 1em}${vertical ? 'html{writing-mode:vertical-rl}' : ''}</style></head><body>` +
   Array.from(
     { length: count },
     (_, i) =>
@@ -77,10 +82,10 @@ const paragraphs = (chapter: number, count = 40) =>
   ).join('') +
   '</body></html>';
 
-const makeBook = ({ count = 40, chunked = false } = {}) => ({
-  dir: 'ltr',
+const makeBook = ({ count = 40, chunked = false, vertical = false } = {}) => ({
+  dir: vertical ? 'rtl' : 'ltr',
   sections: [0, 1, 2].map((chapter) => {
-    const html = paragraphs(chapter, count);
+    const html = paragraphs(chapter, count, vertical);
     return {
       id: `ch${chapter}`,
       linear: 'yes',
@@ -102,18 +107,34 @@ const frames = (n: number) =>
   });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Every canvas in the reader, the ones in the paginator's shadow root included. */
+/**
+ * Every canvas in the reader, the ones in the paginator's shadow root included,
+ * but the one in its outer layer: that shows only beside the pages, so its
+ * bitmap holds ink that isn't on screen (see `inkBeside`).
+ */
 const canvases = (root: ParentNode = document): HTMLCanvasElement[] =>
   [...root.querySelectorAll('*')].flatMap((el) => [
     ...(el instanceof HTMLCanvasElement ? [el] : []),
-    ...(el.shadowRoot ? canvases(el.shadowRoot) : []),
+    ...(el.shadowRoot
+      ? canvases(el.shadowRoot).filter((c) => !(el as Partial<Renderer>).outerLayer?.contains(c))
+      : []),
   ]);
 
-/** The left and top of the red ink on screen, in window coordinates. */
-const inkOnScreen = (inPages = true) => {
+/** The canvases that paint ink outside the pages: over the reader, and beside the pages. */
+const marginCanvases = (renderer: Renderer) => [
+  ...document.querySelectorAll('canvas'),
+  ...(renderer.outerLayer?.querySelectorAll('canvas') ?? []),
+];
+
+/**
+ * The left, right and top of the red ink on screen, in window coordinates;
+ * with `beside`, only what is left or right of that box.
+ */
+const inkOnScreen = (from = canvases(), beside?: DOMRect) => {
   let left = Infinity;
+  let right = -Infinity;
   let top = Infinity;
-  for (const canvas of inPages ? canvases() : [...document.querySelectorAll('canvas')]) {
+  for (const canvas of from) {
     const { width, height } = canvas;
     const box = canvas.getBoundingClientRect();
     if (!width || !height || !box.width) continue;
@@ -123,19 +144,24 @@ const inkOnScreen = (inPages = true) => {
       const x = box.left + (((i / 4) % width) * box.width) / width;
       const y = box.top + (Math.floor(i / 4 / width) * box.height) / height;
       if (x < CELL.left || x > CELL.width || y < CELL.top || y > CELL.height) continue;
+      if (beside && x >= beside.left && x < beside.right) continue;
       left = Math.min(left, x);
+      right = Math.max(right, x);
       top = Math.min(top, y);
     }
   }
-  return { left, top };
+  return { left, right, top };
 };
-
-const contentOf = (renderer: Renderer, index: number) =>
-  renderer.getContents().find((c) => c.index === index)!;
 
 /** The document holding a paragraph: in a huge section, its chunk. */
 const docOf = (renderer: Renderer, index: number, id: string) =>
   renderer.getContents().find((c) => c.index === index && c.doc.getElementById(id))!.doc;
+
+/** The pages' box: outside it, on a screen wider than the pages, is the outer margin. */
+const pagesOf = (renderer: Renderer) =>
+  renderer
+    .getContents()[0]!
+    .doc.defaultView!.frameElement!.parentElement!.parentElement!.getBoundingClientRect();
 
 /** Where a paragraph is on screen now. */
 const wordsOf = (renderer: Renderer, index: number, id: string) => {
@@ -168,13 +194,17 @@ describe('ink while the page moves (#8635)', () => {
     document.body.innerHTML = '';
   });
 
+  /** Ink painted outside the pages, where it is on screen. */
+  const inkBeside = () => inkOnScreen(marginCanvases(renderer), pagesOf(renderer));
+
   /** What the paginator does for each touchmove of a swipe. */
   const dragBy = (dx: number) =>
     (renderer as unknown as { scrollBy: (dx: number, dy: number) => void }).scrollBy(dx, 0);
 
   /**
    * Opens the book and draws a circle over the first line of each `drawnOn`
-   * paragraph, `at` px right of its start (DRAWN_AT by default).
+   * paragraph, `at` px right of its start (DRAWN_AT by default), or centred
+   * on the edge of the pages' box or in the outer margin beside it.
    */
   const open = async ({
     scrolled = false,
@@ -185,7 +215,7 @@ describe('ink while the page moves (#8635)', () => {
     unanchored = false,
   }: {
     scrolled?: boolean;
-    drawnOn: [section: number, id: string, at?: number][];
+    drawnOn: [section: number, id: string, at?: number | Beside][];
     book?: ReturnType<typeof makeBook>;
     attributes?: Record<string, string>;
     at?: { index: number; anchor: number };
@@ -230,8 +260,15 @@ describe('ink while the page moves (#8635)', () => {
         return { index, anchor: () => range };
       },
     });
-    const ink = drawnOn.map(([index, id, x = DRAWN_AT], i) => {
+    const ink = drawnOn.map(([index, id, at = DRAWN_AT], i) => {
       const { left, top } = wordsOf(renderer, index, id);
+      const pages = pagesOf(renderer);
+      const centre = {
+        'right edge': pages.right,
+        'right margin': pages.right + MARGIN / 2,
+        'left margin': pages.left - MARGIN / 2,
+      };
+      const x = typeof at === 'number' ? at : centre[at] - left - 36;
       const circle = Array.from({ length: 25 }, (_, k): InkPoint => {
         const angle = (k / 24) * 2 * Math.PI;
         return [
@@ -340,7 +377,7 @@ describe('ink while the page moves (#8635)', () => {
     });
     const chunks = renderer.getContents().filter(({ index }) => index === 0);
     expect(chunks.length, 'chunks of the section rendered').toBeGreaterThan(1);
-    expect(inkOnScreen(false).left, 'ink painted again over the reader').toBe(Infinity);
+    expect(inkBeside().left, 'ink painted again over the reader').toBe(Infinity);
     // To the last page before the next chunk.
     await renderer.next();
     await sleep(300);
@@ -363,14 +400,97 @@ describe('ink while the page moves (#8635)', () => {
       at: { index: 0, anchor: 1 },
       drawnOn: [[1, 'p0', 0]],
     });
-    const page = contentOf(
-      renderer,
-      0,
-    ).doc.defaultView!.frameElement!.parentElement!.parentElement!.getBoundingClientRect();
+    const page = pagesOf(renderer);
     const next = wordsOf(renderer, 1, 'p0');
     expect(next.left, 'the next section starts past the page').toBeGreaterThanOrEqual(page.right);
     expect(next.left, 'in the margin').toBeLessThan(CELL.width);
-    expect(inkOnScreen(false).left, 'its ink painted in the margin').toBe(Infinity);
+    expect(inkBeside().left, 'its ink painted in the margin').toBe(Infinity);
+  });
+
+  // readest/readest#8644: on a screen wider than the pages, ink drawn beside
+  // them in the outer margin stayed on the overlay, outside the pages that
+  // move: it trailed a drag, stood still through a turn, and a stroke across
+  // the page's edge came apart.
+  it('moves ink in the outer margin in the same frame as the finger', async () => {
+    await open({ attributes: NARROW, drawnOn: [[0, 'p0', 'right edge']] });
+    const pages = pagesOf(renderer);
+    expect(pages.right, 'the margin beside the pages').toBeCloseTo(CELL.width - MARGIN, 0);
+    const words = wordsOf(renderer, 0, 'p0');
+    const inPage = inkOnScreen();
+    const beside = inkBeside();
+    expect(beside.left, 'the stroke reaches the margin').toBeLessThan(pages.right + 2);
+
+    dragBy(20);
+
+    expect(wordsOf(renderer, 0, 'p0').left - words.left).toBeCloseTo(-20, 0);
+    expect(inkOnScreen().left - inPage.left, 'the part on the page').toBeCloseTo(-20, 0);
+    expect(inkBeside().right - beside.right, 'the part in the margin').toBeCloseTo(-20, 0);
+  });
+
+  /** Starts the page's animation and holds it `at` ms in; returns how far the words moved. */
+  const hold = (start: () => Promise<unknown>, at: number, id: string) => {
+    const words = wordsOf(renderer, 0, id);
+    const turned = start();
+    // Held without a frame running, so the ink isn't painted again meanwhile.
+    const animations = renderer.shadowRoot!.getAnimations();
+    expect(animations.length, 'the turn is animated').toBeGreaterThan(0);
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = at;
+    }
+    const moved = wordsOf(renderer, 0, id).left - words.left;
+    const release = async () => {
+      for (const animation of animations) animation.play();
+      await turned;
+    };
+    return { moved, release };
+  };
+
+  it('slides ink in the outer margin with the page as it turns', async () => {
+    await open({ attributes: NARROW, drawnOn: [[0, 'p0', 'right margin']] });
+    const ink = inkBeside();
+    expect(ink.left, 'the ink is in the margin').toBeGreaterThan(pagesOf(renderer).right);
+
+    const { moved, release } = hold(() => renderer.next(), 60, 'p0');
+    expect(moved, 'the turn is under way').toBeLessThan(-20);
+    const trailing = Math.abs(inkBeside().right - ink.right - moved);
+    expect(trailing, 'how far the ink trails the page').toBeLessThan(2);
+    await release();
+  });
+
+  it('brings ink back into the outer margin as a drag settles', async () => {
+    await open({ attributes: NARROW, drawnOn: [[0, 'p0', 'right edge']] });
+    const ink = inkBeside();
+    // Dragged until the drawing is all on the page, and painted again there.
+    dragBy(70);
+    await frames(3);
+    await sleep(100);
+    expect(inkBeside().right, 'nothing in the margin').toBe(-Infinity);
+
+    const snap = (renderer as unknown as { snap: (...args: number[]) => Promise<void> }).snap;
+    const { moved, release } = hold(() => snap.call(renderer, 0, 0, 0, 0, 300), 100, 'p0');
+    expect(moved, 'the page is settling back').toBeGreaterThan(20);
+    const trailing = Math.abs(inkBeside().right - (ink.right - 70 + moved));
+    expect(trailing, 'how far the ink trails the page').toBeLessThan(2);
+    await release();
+  });
+
+  it('slides ink in the outer margin with a vertical page as it turns', async () => {
+    await open({
+      // Short: past 20000 px of pages the paginator swaps them unanimated.
+      book: makeBook({ vertical: true, count: 8 }),
+      attributes: NARROW_VERTICAL,
+      drawnOn: [[0, 'p0', 'left margin']],
+    });
+    const ink = inkBeside();
+    expect(ink.left, 'the ink is in the margin').toBeLessThan(pagesOf(renderer).left);
+
+    // A vertical-rl page turns forward by sliding off to the right.
+    const { moved, release } = hold(() => renderer.next(), 100, 'p0');
+    expect(moved, 'the turn is under way').toBeGreaterThan(20);
+    const trailing = Math.abs(inkBeside().left - ink.left - moved);
+    expect(trailing, 'how far the ink trails the page').toBeLessThan(2);
+    await release();
   });
 
   it('leaves the ink where it is while a stroke is drawn', async () => {
@@ -405,7 +525,7 @@ describe('ink while the page moves (#8635)', () => {
       pen('pointermove', x);
       await frames(1);
     }
-    expect(inkOnScreen(false).left, 'the stroke being drawn').toBeLessThan(60);
+    expect(inkOnScreen(marginCanvases(renderer)).left, 'the stroke being drawn').toBeLessThan(60);
     expect(resolved - before, 'ink placed again while drawing').toBe(0);
     pen('pointerup', 200);
     await frames(2);
