@@ -3124,5 +3124,17 @@
   "Hardcover has no reading progress for this book.": "Hardcoverにこの本の読書進捗がありません。",
   "Download updated items again": "更新された項目を再ダウンロード",
   "Download a publication again when the catalog marks it as updated": "カタログで更新とされた出版物を再ダウンロードします。",
-  "Resume Delay": "再開遅延"
+  "Resume Delay": "再開遅延",
+  "System Tray": "システムトレイ",
+  "Show Tray Icon": "トレイアイコンを表示",
+  "Close to Tray": "閉じるとトレイに格納",
+  "Keep running when the main window is closed": "メインウィンドウを閉じても実行を続ける",
+  "Startup": "スタートアップ",
+  "Launch at Sign-In": "サインイン時に起動",
+  "Start in Tray": "トレイで起動",
+  "Only when launched at sign-in": "サインイン時に起動した場合のみ",
+  "Could not update the system tray settings": "システムトレイの設定を更新できませんでした",
+  "Show Readest": "Readest を表示",
+  "Quit Readest": "Readest を終了",
+  "Could not load the system tray settings": "システムトレイの設定を読み込めませんでした"
 }

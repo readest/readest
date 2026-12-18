@@ -692,6 +692,14 @@ pub fn run() {
             windows::get_explorer_thumbnails_enabled,
             #[cfg(target_os = "windows")]
             windows::set_explorer_thumbnails_enabled,
+            #[cfg(target_os = "windows")]
+            windows::tray::get_tray_settings,
+            #[cfg(target_os = "windows")]
+            windows::tray::set_tray_settings,
+            #[cfg(target_os = "windows")]
+            windows::tray::set_tray_labels,
+            #[cfg(target_os = "windows")]
+            windows::tray::closes_to_tray,
             dir_scanner::read_dir,
             atomic_write::write_file_atomic,
             backup_zip::write_backup_zip,
@@ -766,6 +774,10 @@ pub fn run() {
     let builder = builder.plugin(
         tauri_plugin_single_instance::Builder::new()
             .callback(move |app, argv, cwd| {
+                // Closed to the tray or started in it (#8727): a relaunch
+                // brings it back.
+                #[cfg(windows)]
+                windows::tray::show_hidden_main(app);
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_focus();
                 }
@@ -834,6 +846,9 @@ pub fn run() {
         None => builder,
     };
 
+    #[cfg(windows)]
+    let builder = builder.on_window_event(windows::tray::on_window_event);
+
     builder
         .setup(|#[allow(unused_variables)] app| {
             // When running with the webdriver feature (E2E/integration tests),
@@ -851,6 +866,9 @@ pub fn run() {
                 app.manage(discord_client);
             }
             app.manage(localsend::LocalSendState::default());
+
+            #[cfg(windows)]
+            let start_in_tray = windows::tray::init(app.handle());
 
             #[cfg(desktop)]
             {
@@ -1071,7 +1089,9 @@ pub fn run() {
                 {
                     use std::sync::atomic::{AtomicBool, Ordering};
                     use std::sync::Arc;
-                    let theme_shown = Arc::new(AtomicBool::new(false));
+                    // Starting in the tray counts as shown, so neither the
+                    // event nor the timeout maps the window (#8727).
+                    let theme_shown = Arc::new(AtomicBool::new(start_in_tray));
                     if let Some(theme_window) = app.get_webview_window("main") {
                         {
                             let theme_shown = Arc::clone(&theme_shown);

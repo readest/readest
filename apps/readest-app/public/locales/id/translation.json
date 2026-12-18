@@ -3122,5 +3122,17 @@
   "Hardcover has no reading progress for this book.": "Hardcover tidak memiliki progres membaca untuk buku ini.",
   "Download updated items again": "Unduh ulang item yang diperbarui",
   "Download a publication again when the catalog marks it as updated": "Unduh ulang publikasi saat katalog menandainya sebagai diperbarui",
-  "Resume Delay": "Tunda lanjut"
+  "Resume Delay": "Tunda lanjut",
+  "System Tray": "Baki sistem",
+  "Show Tray Icon": "Tampilkan ikon baki",
+  "Close to Tray": "Tutup ke baki",
+  "Keep running when the main window is closed": "Tetap berjalan saat jendela utama ditutup",
+  "Startup": "Startup",
+  "Launch at Sign-In": "Jalankan saat masuk",
+  "Start in Tray": "Mulai di baki",
+  "Only when launched at sign-in": "Hanya saat dijalankan ketika masuk",
+  "Could not update the system tray settings": "Tidak dapat memperbarui pengaturan baki sistem",
+  "Show Readest": "Tampilkan Readest",
+  "Quit Readest": "Keluar dari Readest",
+  "Could not load the system tray settings": "Tidak dapat memuat pengaturan baki sistem"
 }

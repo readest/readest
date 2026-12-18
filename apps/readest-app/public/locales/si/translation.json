@@ -3201,5 +3201,17 @@
   "Hardcover has no reading progress for this book.": "Hardcover හි මෙම පොත සඳහා කියවීමේ ප්‍රගතියක් නැත.",
   "Download updated items again": "යාවත්කාලීන කළ අයිතම නැවත බාගත කරන්න",
   "Download a publication again when the catalog marks it as updated": "නාමාවලිය ප්‍රකාශනයක් යාවත්කාලීන ලෙස සලකුණු කළ විට එය නැවත බාගත කරන්න",
-  "Resume Delay": "නැවත ආරම්භ ප්‍රමාදය"
+  "Resume Delay": "නැවත ආරම්භ ප්‍රමාදය",
+  "System Tray": "පද්ධති තැටිය",
+  "Show Tray Icon": "තැටි නිරූපකය පෙන්වන්න",
+  "Close to Tray": "තැටියට වසන්න",
+  "Keep running when the main window is closed": "ප්‍රධාන කවුළුව වැසූ විට ද ධාවනය වේ",
+  "Startup": "ආරම්භය",
+  "Launch at Sign-In": "පුරනය වන විට දියත් කරන්න",
+  "Start in Tray": "තැටියේ අරඹන්න",
+  "Only when launched at sign-in": "පුරනය වන විට දියත් කළ විට පමණි",
+  "Could not update the system tray settings": "පද්ධති තැටි සැකසීම් යාවත්කාලීන කළ නොහැකි විය",
+  "Show Readest": "Readest පෙන්වන්න",
+  "Quit Readest": "Readest වෙතින් ඉවත් වන්න",
+  "Could not load the system tray settings": "පද්ධති තැටි සැකසීම් පූරණය කළ නොහැකි විය"
 }

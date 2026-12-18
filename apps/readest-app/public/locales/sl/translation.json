@@ -3359,5 +3359,17 @@
   "Hardcover has no reading progress for this book.": "Hardcover nima napredka branja za to knjigo.",
   "Download updated items again": "Znova prenesi posodobljene vsebine",
   "Download a publication again when the catalog marks it as updated": "Znova prenesi publikacijo, ko jo katalog označi kot posodobljeno",
-  "Resume Delay": "Zakasnitev nadaljevanja"
+  "Resume Delay": "Zakasnitev nadaljevanja",
+  "System Tray": "Sistemska vrstica",
+  "Show Tray Icon": "Pokaži ikono v sistemski vrstici",
+  "Close to Tray": "Zapri v sistemsko vrstico",
+  "Keep running when the main window is closed": "Nadaljuj z delovanjem, ko je glavno okno zaprto",
+  "Startup": "Zagon",
+  "Launch at Sign-In": "Zaženi ob prijavi",
+  "Start in Tray": "Zaženi v sistemski vrstici",
+  "Only when launched at sign-in": "Samo ob zagonu ob prijavi",
+  "Could not update the system tray settings": "Nastavitev sistemske vrstice ni bilo mogoče posodobiti",
+  "Show Readest": "Pokaži Readest",
+  "Quit Readest": "Zapri Readest",
+  "Could not load the system tray settings": "Nastavitev sistemske vrstice ni bilo mogoče naložiti"
 }

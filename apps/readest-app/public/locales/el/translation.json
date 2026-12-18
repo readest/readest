@@ -3201,5 +3201,17 @@
   "Hardcover has no reading progress for this book.": "Το Hardcover δεν έχει πρόοδο ανάγνωσης για αυτό το βιβλίο.",
   "Download updated items again": "Επανάληψη λήψης ενημερωμένων στοιχείων",
   "Download a publication again when the catalog marks it as updated": "Νέα λήψη μιας δημοσίευσης όταν ο κατάλογος τη σημειώνει ως ενημερωμένη",
-  "Resume Delay": "Καθυστέρηση συνέχισης"
+  "Resume Delay": "Καθυστέρηση συνέχισης",
+  "System Tray": "Περιοχή ειδοποιήσεων",
+  "Show Tray Icon": "Εμφάνιση εικονιδίου στην περιοχή ειδοποιήσεων",
+  "Close to Tray": "Κλείσιμο στην περιοχή ειδοποιήσεων",
+  "Keep running when the main window is closed": "Συνέχιση λειτουργίας όταν κλείνει το κύριο παράθυρο",
+  "Startup": "Εκκίνηση",
+  "Launch at Sign-In": "Εκκίνηση κατά τη σύνδεση",
+  "Start in Tray": "Έναρξη στην περιοχή ειδοποιήσεων",
+  "Only when launched at sign-in": "Μόνο κατά την εκκίνηση με τη σύνδεση",
+  "Could not update the system tray settings": "Δεν ήταν δυνατή η ενημέρωση των ρυθμίσεων της περιοχής ειδοποιήσεων",
+  "Show Readest": "Εμφάνιση του Readest",
+  "Quit Readest": "Έξοδος από το Readest",
+  "Could not load the system tray settings": "Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων της περιοχής ειδοποιήσεων"
 }
