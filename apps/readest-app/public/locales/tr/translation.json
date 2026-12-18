@@ -3200,5 +3200,6 @@
   "Only in the cloud": "Yalnızca bulutta",
   "Hardcover has no reading progress for this book.": "Hardcover'da bu kitap için okuma ilerlemesi yok.",
   "Download updated items again": "Güncellenen öğeleri yeniden indir",
-  "Download a publication again when the catalog marks it as updated": "Katalog bir yayını güncellenmiş olarak işaretlediğinde yeniden indir"
+  "Download a publication again when the catalog marks it as updated": "Katalog bir yayını güncellenmiş olarak işaretlediğinde yeniden indir",
+  "Resume Delay": "Devam gecikmesi"
 }

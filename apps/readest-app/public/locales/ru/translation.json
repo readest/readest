@@ -3358,5 +3358,6 @@
   "Only in the cloud": "Только в облаке",
   "Hardcover has no reading progress for this book.": "В Hardcover нет прогресса чтения для этой книги.",
   "Download updated items again": "Повторно загружать обновлённые элементы",
-  "Download a publication again when the catalog marks it as updated": "Повторно загружать публикацию, когда каталог отмечает её как обновлённую"
+  "Download a publication again when the catalog marks it as updated": "Повторно загружать публикацию, когда каталог отмечает её как обновлённую",
+  "Resume Delay": "Задержка возобновления"
 }

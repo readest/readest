@@ -3121,5 +3121,6 @@
   "Only in the cloud": "อยู่บนคลาวด์เท่านั้น",
   "Hardcover has no reading progress for this book.": "Hardcover ไม่มีความคืบหน้าการอ่านของหนังสือเล่มนี้",
   "Download updated items again": "ดาวน์โหลดรายการที่อัปเดตอีกครั้ง",
-  "Download a publication again when the catalog marks it as updated": "ดาวน์โหลดสิ่งพิมพ์อีกครั้งเมื่อแค็ตตาล็อกระบุว่ามีการอัปเดต"
+  "Download a publication again when the catalog marks it as updated": "ดาวน์โหลดสิ่งพิมพ์อีกครั้งเมื่อแค็ตตาล็อกระบุว่ามีการอัปเดต",
+  "Resume Delay": "หน่วงเวลาอ่านต่อ"
 }

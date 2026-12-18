@@ -3121,5 +3121,6 @@
   "Only in the cloud": "སྤྲིན་ཁོ་ནར།",
   "Hardcover has no reading progress for this book.": "Hardcover ནང་དེབ་འདིའི་ཀློག་འདོན་གྱི་ཡར་འཕེལ་མེད།",
   "Download updated items again": "གསར་བཅོས་བྱས་པའི་དངོས་པོ་བསྐྱར་དུ་ཕབ་ལེན།",
-  "Download a publication again when the catalog marks it as updated": "དཀར་ཆག་གིས་གསར་བཅོས་བྱས་པར་རྟགས་བཀོད་སྐབས་དཔེ་དེབ་བསྐྱར་དུ་ཕབ་ལེན་བྱེད།"
+  "Download a publication again when the catalog marks it as updated": "དཀར་ཆག་གིས་གསར་བཅོས་བྱས་པར་རྟགས་བཀོད་སྐབས་དཔེ་དེབ་བསྐྱར་དུ་ཕབ་ལེན་བྱེད།",
+  "Resume Delay": "མུ་མཐུད་ཕྱིར་འགྱངས།"
 }

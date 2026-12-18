@@ -3200,5 +3200,6 @@
   "Only in the cloud": "Csak a felhőben",
   "Hardcover has no reading progress for this book.": "A Hardcoveren nincs olvasási előrehaladás ehhez a könyvhöz.",
   "Download updated items again": "Frissített elemek újbóli letöltése",
-  "Download a publication again when the catalog marks it as updated": "Kiadvány újbóli letöltése, amikor a katalógus frissítettként jelöli"
+  "Download a publication again when the catalog marks it as updated": "Kiadvány újbóli letöltése, amikor a katalógus frissítettként jelöli",
+  "Resume Delay": "Folytatási késleltetés"
 }
