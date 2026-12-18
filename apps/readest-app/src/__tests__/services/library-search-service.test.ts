@@ -930,6 +930,49 @@ describe('searchLibraryBooks', () => {
     await session.close();
   });
 
+  it('stops reading words at the whole-word result limit', async () => {
+    const book = makeBook('whole-limit', 'Whole Limit');
+    const service = makeService(new Map([['whole-limit', makeFile('# Chapter\ntext')]]));
+    const session = createLibrarySearchSession(service);
+    const cached = await session.open(book);
+    Object.assign(cached.bookDoc, {
+      sections: [{ id: '0', createDocument: async () => makeDocument('cat '.repeat(1000)) }],
+    });
+    const segment = Intl.Segmenter.prototype.segment;
+    let segmentsRead = 0;
+    const spy = vi.spyOn(Intl.Segmenter.prototype, 'segment').mockImplementation(function (
+      this: Intl.Segmenter,
+      text: string,
+    ) {
+      const segments = segment.call(this, text);
+      return {
+        containing: segments.containing.bind(segments),
+        *[Symbol.iterator]() {
+          for (const item of segments) {
+            segmentsRead++;
+            yield item;
+          }
+        },
+      } as Intl.Segments;
+    });
+    const events = [];
+
+    for await (const event of searchLibraryBooks(service, [book], 'cat', {
+      config: { ...config, mode: 'whole-words' },
+      session,
+      maxResultsPerBook: 10,
+    })) {
+      events.push(event);
+    }
+    spy.mockRestore();
+
+    const result = events.find((event) => event.type === 'result');
+    expect(result?.result.subitems).toHaveLength(10);
+    // Ten words and the spaces between them, not all 2,000 segments.
+    expect(segmentsRead).toBeLessThanOrEqual(20);
+    await session.close();
+  });
+
   it('searches without a cap when maxResultsPerBook is unlimited', async () => {
     const book = makeBook('uncapped', 'Uncapped');
     const file = makeFile('# Chapter\ntext');
