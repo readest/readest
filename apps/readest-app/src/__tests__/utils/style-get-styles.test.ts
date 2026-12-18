@@ -139,9 +139,9 @@ describe('getFontStyles branches (via getStyles)', () => {
     const vs = makeViewSettings({ overrideFont: false, defaultFont: 'Serif' });
     try {
       vi.mocked(getOSPlatform).mockReturnValue('linux');
-      expect(getStyles(vs, theme)).toMatch(
-        /:where\(html\)\s*\{[^}]*font-variant-emoji: unicode;[^}]*\}/,
-      );
+      const css = getStyles(vs, theme);
+      expect(css.split('* { font-variant-emoji: unicode !important; }')).toHaveLength(2);
+      expect(css.match(/font-variant-emoji/g)).toHaveLength(1);
       for (const platform of ['macos', 'windows', 'ios', 'android'] as const) {
         vi.mocked(getOSPlatform).mockReturnValue(platform);
         expect(getStyles(vs, theme)).not.toContain('font-variant-emoji');
