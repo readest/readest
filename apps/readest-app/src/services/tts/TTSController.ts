@@ -3117,7 +3117,20 @@ export class TTSController extends EventTarget {
     const overlayer = content?.overlayer;
     overlayer?.remove(SENTENCE_KEY);
     if (!(this.sentenceTint || this.#hideTextAhead)) return;
-    if (!content?.doc || content.index !== this.#ttsSectionIndex) return;
+    // Once a word is lit the word highlight moves the mask; until then a
+    // sentence marked in word mode is still all unread.
+    const maskUnread = (sentence: Range, index: number) => {
+      if (!this.#hideTextAhead || (this.#wordHighlightActive && this.#lastSpeakWordRange)) return;
+      const anchor = sentence.cloneRange();
+      if (this.#markInWordMode) anchor.collapse(true);
+      this.#applyAheadMask(anchor, index, sentence);
+    };
+    if (!content?.doc || content.index !== this.#ttsSectionIndex) {
+      // As in the highlighter: the view is away from the spoken section, and
+      // what it shows is still masked by where reading is.
+      if (content && this.#ttsSectionIndex >= 0) maskUnread(range, this.#ttsSectionIndex);
+      return;
+    }
     try {
       const cfi = this.view.getCFI(content.index, expandRangeOverRuby(range));
       const visibleRange = this.view.resolveCFI(cfi).anchor(content.doc);
@@ -3126,14 +3139,8 @@ export class TTSController extends EventTarget {
       if (this.sentenceTint) {
         overlayer?.add(SENTENCE_KEY, visibleRange, drawSentenceTint, { color: this.options.color });
       }
-      // Once its words are known the word highlight moves the mask; until
-      // then a sentence marked in word mode is still all unread. Drawn over
-      // the tint, as each word's mask is.
-      if (this.#hideTextAhead && !this.#wordHighlightActive) {
-        const anchor = visibleRange.cloneRange();
-        if (this.#markInWordMode) anchor.collapse(true);
-        this.#applyAheadMask(anchor, content.index, visibleRange);
-      }
+      // Drawn over the tint, as each word's mask is.
+      maskUnread(visibleRange, content.index);
     } catch (e) {
       console.error('Failed to tint sentence', e);
     }
@@ -3150,20 +3157,26 @@ export class TTSController extends EventTarget {
       this.#getHighlighter()(this.#lastSpeakWordRange.cloneRange());
       return;
     }
-    // Word mode during playback: between a sentence's mark and its first word
-    // boundary only the sentence tint shows; re-drawing the full sentence here
-    // is exactly the flash word mode suppresses at setMark. Paused/stopped
-    // states keep the sentence re-draw (navigation UX), and so does a sentence
-    // the voice reported no words for: prepareSpeakWords drew it in full.
+    // Word mode: between a sentence's mark and its first word boundary only the
+    // sentence tint shows; re-drawing the full sentence here is exactly the
+    // flash word mode suppresses at setMark. Paused, it is still all that
+    // marks the sentence (after Next, or a pause before the first word), so a
+    // page turn or a scroll must not swap it for the full highlight, nor keep
+    // one drawn before a switch from sentence mode. Without the tint (e-ink), a
+    // paused sentence is drawn in full, and so is a sentence the voice
+    // reported no words for: prepareSpeakWords drew it so.
     if (
-      this.state === 'playing' &&
+      (this.state === 'playing' || this.sentenceTint) &&
       this.ttsClient.getCapabilities().wordBoundaries &&
       this.#highlightGranularity === 'word'
     ) {
       const range = this.#getTts()?.getLastRange();
       if (range) this.#drawSentenceTint(range);
       const wordless = this.#speakWordBaseRange && !this.#wordHighlightActive;
-      if (!wordless) return;
+      if (!wordless) {
+        this.#getSpeakingContent()?.overlayer?.remove(HIGHLIGHT_KEY);
+        return;
+      }
     }
     const range = this.#getTts()?.getLastRange();
     if (range) this.#getHighlighter()(range.cloneRange());

@@ -1035,6 +1035,51 @@ describe('TTSController', () => {
       expect(addedKeys()).toEqual(['tts-sentence', 'tts-highlight']);
     });
 
+    test('a page move while paused keeps the tint of a sentence with no word sounded', async () => {
+      // Paused after Next (mark only) and paused before the first word (words
+      // known): the tint marks the sentence, and a scroll must not turn it
+      // into a full-strength highlight.
+      for (const words of [null, ['Hello', 'brave', 'world']]) {
+        await armWithSentence(makeSentenceRange());
+        if (words) controller.prepareSpeakWords(words);
+        controller.state = 'paused';
+        getOverlayer().add.mockClear();
+
+        controller.reapplyCurrentHighlight();
+
+        expect(addedKeys()).toEqual(['tts-sentence']);
+      }
+    });
+
+    test('a page move after a switch to word mode leaves only the tint', async () => {
+      // The sentence was drawn in full in sentence mode; word mode marks a
+      // sentence with no word lit by the tint alone, paused or playing.
+      for (const state of ['paused', 'playing'] as const) {
+        controller.setHighlightGranularity('sentence');
+        await armWithSentence(makeSentenceRange());
+        controller.setHighlightGranularity('word');
+        controller.state = state;
+        getOverlayer().add.mockClear();
+        getOverlayer().remove.mockClear();
+
+        controller.reapplyCurrentHighlight();
+
+        expect(addedKeys()).toEqual(['tts-sentence']);
+        expect(getOverlayer().remove).toHaveBeenCalledWith('tts-highlight');
+      }
+    });
+
+    test('a page move while paused on e-ink draws the sentence that has no tint', async () => {
+      controller.sentenceTint = false;
+      await armWithSentence(makeSentenceRange());
+      controller.state = 'paused';
+      getOverlayer().add.mockClear();
+
+      controller.reapplyCurrentHighlight();
+
+      expect(addedKeys()).toEqual(['tts-highlight']);
+    });
+
     test('dispatchSpeakWord emits tts-highlight-word for word-level page following', async () => {
       await armWithSentence(makeSentenceRange());
       controller.prepareSpeakWords(['Hello', 'brave', 'world']);
@@ -3411,10 +3456,13 @@ describe('TTSController', () => {
         'tts-highlight',
       );
 
-      // Paused keeps the sentence re-draw (deliberate navigation UX).
+      // Paused, the tint still marks the sentence.
       controller.state = 'paused';
       controller.reapplyCurrentHighlight();
-      expect(content.overlayer.add).toHaveBeenCalled();
+      expect(content.overlayer.add.mock.calls.map((call) => call[0])).toEqual([
+        'tts-sentence',
+        'tts-sentence',
+      ]);
     });
 
     test('setHideTextAhead applies ahead-mask on highlight and clears on disable and shutdown', async () => {
@@ -3546,6 +3594,76 @@ describe('TTSController', () => {
         } finally {
           Object.assign(mockView.renderer, { primaryIndex: 0 });
         }
+      });
+
+      test('a section the view opens while paused in word mode is masked as unread', () => {
+        controller.setHighlightGranularity('word');
+        controller.dispatchSpeakMark(mark);
+        controller.state = 'paused';
+        const ahead = document.implementation.createHTMLDocument('');
+        ahead.body.innerHTML = '<p>Later chapter.</p>';
+        const aheadOverlayer = keepingOverlayer();
+        vi.mocked(mockView.renderer.getContents).mockReturnValue([
+          { doc: ahead, index: 2, overlayer: aheadOverlayer },
+        ] as never);
+        Object.assign(mockView.renderer, { primaryIndex: 2 });
+        try {
+          controller.reapplyCurrentHighlight();
+          expect(aheadOverlayer.keys.get('ahead-mask')).toBe('Later chapter.');
+        } finally {
+          Object.assign(mockView.renderer, { primaryIndex: 0 });
+        }
+      });
+
+      test('a page redrawn while paused before the first word keeps the sentence masked', () => {
+        controller.setHighlightGranularity('word');
+        controller.dispatchSpeakMark(mark);
+        controller.prepareSpeakWords(['Hello', 'brave', 'world']);
+        controller.state = 'paused';
+        // A PDF page drawn again gets a new overlayer with nothing on it.
+        const redrawn = keepingOverlayer();
+        vi.mocked(mockView.renderer.getContents).mockReturnValue([
+          { doc: document, index: 0, overlayer: redrawn },
+        ] as never);
+
+        controller.reapplyCurrentHighlight();
+
+        expect(redrawn.keys.get('ahead-mask')).toBe(' Next one.');
+        expect(redrawn.keys.get('ahead-mask-head')).toBe('Hello brave world.');
+      });
+
+      test('the view away from the spoken section leaves its unread sentence masked', () => {
+        // The spoken section stays rendered beside the one the view shows.
+        const ahead = document.implementation.createHTMLDocument('');
+        ahead.body.innerHTML = '<p>Later chapter.</p>';
+        const aheadOverlayer = keepingOverlayer();
+        vi.mocked(mockView.renderer.getContents).mockReturnValue([
+          { doc: ahead, index: 2, overlayer: aheadOverlayer },
+          { doc: document, index: 0, overlayer },
+        ] as never);
+        Object.assign(mockView.renderer, { primaryIndex: 2 });
+        try {
+          controller.setHighlightGranularity('word');
+          controller.dispatchSpeakMark(mark);
+          expect(aheadOverlayer.keys.get('ahead-mask')).toBe('Later chapter.');
+          expect(overlayer.keys.get('ahead-mask-head')).toBe('Hello brave world.');
+        } finally {
+          Object.assign(mockView.renderer, { primaryIndex: 0 });
+        }
+      });
+
+      test('with the book closed, a word-mode mark leaves the closed view alone', () => {
+        controller.setHighlightGranularity('word');
+        controller.detachView();
+        vi.mocked(mockView.renderer.getContents).mockImplementation(() => {
+          throw new Error('renderer destroyed');
+        });
+        const positions = vi.fn();
+        controller.addEventListener('tts-highlight-mark', positions);
+
+        controller.dispatchSpeakMark(mark);
+
+        expect(positions).toHaveBeenCalledTimes(1);
       });
 
       test('a sentence marked in sentence mode stays readable after switching to word mode', () => {
