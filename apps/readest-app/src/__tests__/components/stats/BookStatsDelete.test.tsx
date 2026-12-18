@@ -1,7 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { BookStats } from '@/types/statistics';
 import { eventDispatcher } from '@/utils/event';
+import ReadingStatsDialog, {
+  setReadingStatsDialogVisible,
+} from '@/components/stats/ReadingStatsDialog';
+import BookStatsSection from '@/components/stats/BookStatsSection';
 
 // Deleting a book's reading statistics (#7494) from Reading Statistics →
 // Statistics by Book, and from the Reading Statistics section of Book Details.
@@ -27,6 +40,12 @@ vi.mock('@/services/statistics/statsSync', () => ({
 }));
 vi.mock('@/libs/sync', () => ({ SyncClient: class SyncClient {} }));
 vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn() }));
+
+// Each test drives the whole Reading Statistics dialog: its charts, the list
+// and a book's page. That takes about a second alone and several times that
+// on a busy machine, so give the tests and their waits room.
+vi.setConfig({ testTimeout: 15_000 });
+configure({ asyncUtilTimeout: 5_000 });
 
 const entry = (md5: string, title: string, seconds: number): BookStats => ({
   md5,
@@ -70,9 +89,6 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 const openBooksPage = async () => {
-  const { default: ReadingStatsDialog, setReadingStatsDialogVisible } = await import(
-    '@/components/stats/ReadingStatsDialog'
-  );
   render(<ReadingStatsDialog />);
   await act(async () => setReadingStatsDialogVisible(true));
   fireEvent.click(await screen.findByRole('button', { name: 'Statistics by Book' }));
@@ -223,7 +239,6 @@ describe('Statistics by Book', () => {
 describe('Book Details: Reading Statistics', () => {
   it('shows the book’s reading time and pages', async () => {
     fakeDb([entry('a', 'Dune', 12_000), entry('b', 'Other', 60)]);
-    const { default: BookStatsSection } = await import('@/components/stats/BookStatsSection');
     render(<BookStatsSection book={{ hash: 'a', title: 'Dune', author: 'Author' }} />);
     expect(await screen.findByText('3h 20m')).toBeTruthy();
     expect(screen.getByText('12')).toBeTruthy();

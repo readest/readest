@@ -44,6 +44,7 @@ export const useNotesSync = (bookKey: string) => {
     const format = getBookData(bookKey)?.book?.format;
     return (
       note.type !== 'ink' &&
+      note.type !== 'form' &&
       !!note.cfi &&
       !note.xpointer0 &&
       xpointerTriedRef.current.get(note.id) !== note.cfi &&
@@ -81,7 +82,8 @@ export const useNotesSync = (bookKey: string) => {
     const enriched: BookNote[] = [];
     for (let note of notes) {
       // KOReader turns any pulled note with an xpointer into a highlight, so a
-      // drawing never gets one; without it every plugin version skips it.
+      // drawing or a form answer never gets one; without it every plugin
+      // version skips it.
       if (view && needsXPointer(note)) {
         try {
           const contents = view.renderer.getContents();
@@ -202,8 +204,9 @@ export const useNotesSync = (bookKey: string) => {
 
     const bookNotes = config.booknotes ?? [];
     // A note without an xpointer goes until it has had its try, and a highlight
-    // without a CrossPoint anchor likewise; a drawing never gets an xpointer (see
-    // populateXPointersForPush), so it goes only when it changed.
+    // without a CrossPoint anchor likewise; a drawing or a form answer never
+    // gets an xpointer (see populateXPointersForPush), so it goes only when it
+    // changed.
     const newNotes = bookNotes.filter(
       (note) =>
         needsXPointer(note) ||

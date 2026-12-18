@@ -1577,7 +1577,11 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           invoke.resolve(PlayoutControlResponse(session: nil))
         case "set-rate":
           self.playoutRate = Float(args.rate ?? 1.0)
-          if self.playoutPlaying, self.playoutPlayer?.currentItem != nil {
+          // Live only while audio is actually playing: setting AVPlayer.rate
+          // starts playback, and start-session sets playoutPlaying before any
+          // Play, so an audiobook track loaded by a seek before Play would
+          // start on its own. Resume and the Edge advance apply playoutRate.
+          if self.playoutStarted, self.playoutPlayer?.currentItem != nil {
             self.playoutPlayer?.rate = self.playoutRate
           }
           invoke.resolve(PlayoutControlResponse(session: nil))

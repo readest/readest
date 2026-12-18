@@ -124,4 +124,31 @@ describe('useNotesSync with handwriting', () => {
     await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalled());
     expect(pushed().map((n) => n.id)).toEqual(['n1']);
   });
+
+  // An answer typed into a book's form field is a note too (#8863).
+  test('pushes a form answer with its value, but no xpointer', async () => {
+    h.syncNotesMock.mockClear();
+    h.state.config = { location: undefined, booknotes: [] };
+    const { rerender } = renderHook(() => useNotesSync('h1-key'));
+    const answer = {
+      id: 'form-1',
+      type: 'form',
+      cfi: 'epubcfi(/6/4!/4/2,/3,/4)',
+      note: 'Saturn V',
+      createdAt: 3000,
+      updatedAt: 3000,
+    };
+    h.state.config = {
+      location: 'epubcfi(/6/4!/4/2/1:0)',
+      booknotes: [h.note, answer] as typeof h.booknotes,
+    };
+    rerender();
+
+    await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalled());
+    const form = (pushed() as unknown as { id: string; note: string; xpointer0?: string }[]).find(
+      (n) => n.id === 'form-1',
+    )!;
+    expect(form.note).toBe('Saturn V');
+    expect(form.xpointer0).toBeUndefined();
+  });
 });

@@ -71,6 +71,7 @@ vi.mock('@/app/reader/hooks/useIframeEvents', () => ({
   useOpenMediaEvent: () => {},
 }));
 vi.mock('@/app/reader/hooks/useCapturedTurn', () => ({ useCapturedTurn: () => {} }));
+vi.mock('@/app/reader/hooks/useFormFields', () => ({ useFormFields: () => {} }));
 vi.mock('@/app/reader/hooks/usePagination', () => ({ usePagination: () => ({}) }));
 vi.mock('@/app/reader/hooks/useProgressSync', () => ({
   useProgressSync: (key: string) => {
