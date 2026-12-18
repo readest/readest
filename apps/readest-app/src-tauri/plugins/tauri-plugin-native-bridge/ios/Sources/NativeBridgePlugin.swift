@@ -441,16 +441,28 @@ class WebViewLifecycleManager: NSObject {
   private var backgroundTimeThreshold: TimeInterval = 180.0
   /// Called when the page is lost or replaced by a new document.
   var onDocumentChange: (() -> Void)?
+  // Keeps the saved route current across client-side navigation (pushState
+  // changes the WebView's URL without a didFinish), so a recovery after the
+  // content process dies reopens the page that was showing, not one the user
+  // has since left (#8924).
+  private var urlObservation: NSKeyValueObservation?
 
   func startMonitoring(webView: WKWebView) {
     self.webView = webView
     originalNavigationDelegate = webView.navigationDelegate
     webView.navigationDelegate = self
+    urlObservation = webView.observe(\.url, options: [.new]) { _, change in
+      guard let urlString = (change.newValue ?? nil)?.absoluteString,
+        urlString.hasPrefix("http") || urlString.hasPrefix("tauri")
+      else { return }
+      UserDefaults.standard.set(urlString, forKey: "tauri_last_valid_url")
+    }
     isMonitoring = true
     logger.log("WebViewLifecycleManager: Started monitoring WebView")
   }
 
   func stopMonitoring() {
+    urlObservation = nil
     isMonitoring = false
     if let original = originalNavigationDelegate {
       webView?.navigationDelegate = original
