@@ -329,4 +329,49 @@ describe('AudiobookController', () => {
     expect(clock.currentTime).toBe(50);
     expect(controller.state).toBe('playing');
   });
+
+  // #8957: the blob and native clocks read 0 until a load lands, and the load
+  // then puts the clock where it was told to start, over any seek made meanwhile.
+  describe('controls used while the first track loads', () => {
+    let land: () => void;
+    let onSeek: ReturnType<typeof vi.fn<(positionSec: number) => void>>;
+
+    beforeEach(() => {
+      onSeek = vi.fn<(positionSec: number) => void>();
+      clock.load = (url: string, startAt: number) =>
+        new Promise<void>((resolve) => {
+          land = () => {
+            clock.url = url;
+            clock.currentTime = startAt;
+            resolve();
+          };
+        });
+      controller = new AudiobookController({ ...source(), startAt: 50 }, clock, { onSeek });
+      void controller.start();
+    });
+
+    it('skips from the resume position, not from 0:00', async () => {
+      const skip = controller.forward(true);
+      land();
+      await skip;
+      expect(controller.getPlaybackInfo()!.position).toBe(50 + SKIP_FORWARD_SEC);
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(50 + SKIP_FORWARD_SEC);
+    });
+
+    it('jumps to the next chapter after the resume position', async () => {
+      const next = controller.forward();
+      land();
+      await next;
+      expect(controller.getPlaybackInfo()!.position).toBe(90);
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(90);
+    });
+
+    it('keeps a chapter picked in the same track once the load lands', async () => {
+      const jump = controller.seekToChapter(1);
+      land();
+      await jump;
+      expect(controller.getPlaybackInfo()!.position).toBe(90);
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(90);
+    });
+  });
 });

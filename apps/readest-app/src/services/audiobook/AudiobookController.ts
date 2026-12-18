@@ -91,6 +91,8 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #started = false;
   // A track load has landed. Until then the clock reads 0, not the position.
   #loaded = false;
+  // The clock load in flight, if any. See #settled().
+  #loading: Promise<void> | null = null;
   // Counts pause() calls, so start() can tell one landed while it awaited play().
   #pauses = 0;
   // Position to resume from after a transient clock error; also doubles as
@@ -115,8 +117,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       return;
     }
     this.#trackIndex += 1;
-    void this.#clock
-      .load(this.#source.resolveUrl(track.contentUrl), 0)
+    void this.#loadClock(this.#source.resolveUrl(track.contentUrl), 0)
       .then(() => {
         // A pause() (or another 'error') landing between load() and its
         // resolution must not resume playback out from under it: the bridge's
@@ -247,21 +248,23 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async forward(byMark?: boolean): Promise<void> {
+    await this.#settled();
     if (byMark) {
-      await this.seekToTime(this.#position() + SKIP_FORWARD_SEC);
+      await this.#seek(this.#position() + SKIP_FORWARD_SEC);
       return;
     }
     const next = this.#timeline.nextChapterStart(this.#position());
     if (next === null) return;
-    await this.seekToTime(next);
+    await this.#seek(next);
   }
 
   async backward(byMark?: boolean): Promise<void> {
+    await this.#settled();
     if (byMark) {
-      await this.seekToTime(this.#position() - SKIP_BACKWARD_SEC);
+      await this.#seek(this.#position() - SKIP_BACKWARD_SEC);
       return;
     }
-    await this.seekToTime(this.#timeline.prevChapterStart(this.#position()));
+    await this.#seek(this.#timeline.prevChapterStart(this.#position()));
   }
 
   async setRate(rate: number): Promise<void> {
@@ -269,6 +272,11 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async seekToTime(seconds: number): Promise<void> {
+    await this.#settled();
+    await this.#seek(seconds);
+  }
+
+  async #seek(seconds: number): Promise<void> {
     const clamped = Math.max(0, Math.min(seconds, this.#timeline.duration));
     const { trackIndex, offset } = this.#timeline.locate(clamped);
     if (trackIndex === this.#trackIndex) {
@@ -367,8 +375,26 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     // it, the next start() would see #started still false and reload
     // source.startAt over the seek.
     this.#started = true;
-    await this.#clock.load(this.#source.resolveUrl(track.contentUrl), offset);
+    await this.#loadClock(this.#source.resolveUrl(track.contentUrl), offset);
     this.#loaded = true;
+  }
+
+  #loadClock(url: string, offset: number): Promise<void> {
+    const loading = this.#clock.load(url, offset);
+    this.#loading = loading;
+    const done = () => {
+      if (this.#loading === loading) this.#loading = null;
+    };
+    loading.then(done, done);
+    return loading;
+  }
+
+  // A seek waits for the clock load in flight (#8957). Until it lands the
+  // clock reads 0, or the last track's time, so a skip or chapter jump counted
+  // from there, and the landing load puts the clock back where it was told to
+  // start, over a seek made meanwhile.
+  async #settled(): Promise<void> {
+    while (this.#loading) await this.#loading.catch(() => {});
   }
 
   #setState(next: PlaybackState): void {

@@ -122,12 +122,14 @@ export class NativeAudiobookClock implements AudiobookClock {
 
   async seek(seconds: number): Promise<void> {
     if (!this.#nativeSession) return;
-    await this.#nativeSession;
+    // Before any await: the controller reads the time back right after
+    // setting it, and a paused clock has no poll to catch up later (#8958).
     this.#cache = {
       mediaSec: Math.max(0, seconds),
       playing: this.#cache.playing,
       at: performance.now(),
     };
+    await this.#nativeSession;
     await invoke('plugin:native-tts|playout_control', {
       payload: { action: 'seek', positionMs: Math.max(0, seconds) * 1000 },
     });
