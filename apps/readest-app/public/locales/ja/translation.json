@@ -3135,5 +3135,6 @@
   "Only when launched at sign-in": "サインイン時に起動した場合のみ",
   "Could not update the system tray settings": "システムトレイの設定を更新できませんでした",
   "Show Readest": "Readest を表示",
-  "Quit Readest": "Readest を終了"
+  "Quit Readest": "Readest を終了",
+  "Could not load the system tray settings": "システムトレイの設定を読み込めませんでした"
 }

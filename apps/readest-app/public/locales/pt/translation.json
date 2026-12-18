@@ -3291,5 +3291,6 @@
   "Only when launched at sign-in": "Apenas quando iniciado ao iniciar sessão",
   "Could not update the system tray settings": "Não foi possível atualizar as definições da área de notificação",
   "Show Readest": "Mostrar Readest",
-  "Quit Readest": "Sair do Readest"
+  "Quit Readest": "Sair do Readest",
+  "Could not load the system tray settings": "Não foi possível carregar as definições da área de notificação"
 }

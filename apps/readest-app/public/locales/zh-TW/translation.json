@@ -3133,5 +3133,6 @@
   "Only when launched at sign-in": "僅限登入時自動啟動",
   "Could not update the system tray settings": "無法更新系統匣設定",
   "Show Readest": "顯示 Readest",
-  "Quit Readest": "結束 Readest"
+  "Quit Readest": "結束 Readest",
+  "Could not load the system tray settings": "無法載入系統匣設定"
 }

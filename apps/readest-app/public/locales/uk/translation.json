@@ -3370,5 +3370,6 @@
   "Only when launched at sign-in": "Лише під час запуску при вході",
   "Could not update the system tray settings": "Не вдалося оновити налаштування системного трею",
   "Show Readest": "Показати Readest",
-  "Quit Readest": "Вийти з Readest"
+  "Quit Readest": "Вийти з Readest",
+  "Could not load the system tray settings": "Не вдалося завантажити налаштування системного трею"
 }

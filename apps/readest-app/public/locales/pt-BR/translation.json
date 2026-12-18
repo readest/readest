@@ -3291,5 +3291,6 @@
   "Only when launched at sign-in": "Somente quando iniciado ao entrar",
   "Could not update the system tray settings": "Não foi possível atualizar as configurações da bandeja do sistema",
   "Show Readest": "Mostrar Readest",
-  "Quit Readest": "Sair do Readest"
+  "Quit Readest": "Sair do Readest",
+  "Could not load the system tray settings": "Não foi possível carregar as configurações da bandeja do sistema"
 }

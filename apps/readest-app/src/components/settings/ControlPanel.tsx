@@ -141,21 +141,21 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     launchAtSignIn: false,
     startInTray: false,
   });
+  // Disabled until the saved values are read: a write sends all four.
   const [trayBusy, setTrayBusy] = useState(true);
-  const [trayError, setTrayError] = useState(false);
+  const [trayError, setTrayError] = useState<'load' | 'save' | null>(null);
 
   useEffect(() => {
     if (!appService?.isWindowsApp) return;
     let cancelled = false;
     invoke<TraySettings>('get_tray_settings')
       .then((settings) => {
-        if (!cancelled) setTray(settings);
+        if (cancelled) return;
+        setTray(settings);
+        setTrayBusy(false);
       })
       .catch(() => {
-        if (!cancelled) setTrayError(true);
-      })
-      .finally(() => {
-        if (!cancelled) setTrayBusy(false);
+        if (!cancelled) setTrayError('load');
       });
     return () => {
       cancelled = true;
@@ -165,12 +165,12 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const updateTray = async (changes: Partial<TraySettings>) => {
     const settings = { ...tray, ...changes };
     setTrayBusy(true);
-    setTrayError(false);
+    setTrayError(null);
     try {
       await invoke('set_tray_settings', { settings });
       setTray(settings);
     } catch {
-      setTrayError(true);
+      setTrayError('save');
     } finally {
       setTrayBusy(false);
     }
@@ -981,7 +981,9 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           </BoxedList>
           {trayError && (
             <p role='alert' className='text-error mt-2 ps-4 text-sm'>
-              {_('Could not update the system tray settings')}
+              {trayError === 'load'
+                ? _('Could not load the system tray settings')
+                : _('Could not update the system tray settings')}
             </p>
           )}
         </div>

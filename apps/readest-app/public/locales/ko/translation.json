@@ -3133,5 +3133,6 @@
   "Only when launched at sign-in": "로그인 시 실행된 경우에만",
   "Could not update the system tray settings": "시스템 트레이 설정을 업데이트할 수 없습니다",
   "Show Readest": "Readest 표시",
-  "Quit Readest": "Readest 종료"
+  "Quit Readest": "Readest 종료",
+  "Could not load the system tray settings": "시스템 트레이 설정을 불러올 수 없습니다"
 }

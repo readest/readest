@@ -322,6 +322,27 @@ describe('Windows system tray and startup (#8727)', () => {
     expect(traySwitch('trayIcon').disabled).toBe(false);
     expect(traySwitch('closeToTray').disabled).toBe(true);
   });
+
+  it('writes nothing and says so when the saved values cannot be read', async () => {
+    platform.isWindowsApp = true;
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'get_tray_settings') throw new Error('Invalid registry value type');
+      if (command === 'get_explorer_thumbnails_enabled') return false;
+      throw new Error(`Unexpected command: ${command}`);
+    });
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Could not load the system tray settings',
+      ),
+    );
+    // A write sends all four values, so it would replace the unread ones.
+    for (const id of ['trayIcon', 'closeToTray', 'launchAtSignIn', 'startInTray']) {
+      expect(traySwitch(id).disabled).toBe(true);
+    }
+    fireEvent.click(traySwitch('launchAtSignIn'));
+    expect(invoke).not.toHaveBeenCalledWith('set_tray_settings', expect.anything());
+  });
 });
 
 describe('Settings > Behavior > Device > Gamepad Support', () => {

@@ -3370,5 +3370,6 @@
   "Only when launched at sign-in": "Samo ob zagonu ob prijavi",
   "Could not update the system tray settings": "Nastavitev sistemske vrstice ni bilo mogoče posodobiti",
   "Show Readest": "Pokaži Readest",
-  "Quit Readest": "Zapri Readest"
+  "Quit Readest": "Zapri Readest",
+  "Could not load the system tray settings": "Nastavitev sistemske vrstice ni bilo mogoče naložiti"
 }

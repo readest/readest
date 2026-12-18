@@ -53,6 +53,9 @@ pub struct TrayState {
     labels: Mutex<[String; 2]>,
     /// Set by Quit, so the main window closes instead of hiding.
     quitting: AtomicBool,
+    /// The main window was closed to the tray or started there. A main window
+    /// still waiting for its theme at launch is hidden too, and stays so.
+    hidden: AtomicBool,
 }
 
 /// Sets up the tray at launch. Returns whether the main window stays hidden:
@@ -68,15 +71,18 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) -> bool {
         settings: Mutex::new(settings),
         labels: Mutex::new(["Show Readest".into(), "Quit Readest".into()]),
         quitting: AtomicBool::new(false),
+        hidden: AtomicBool::new(false),
+    });
+    // Once for the app: Tauri keeps a tray's menu handler after the tray is
+    // removed, so one set on each new icon would run again per re-creation.
+    app.on_menu_event(|app, event| match event.id().as_ref() {
+        SHOW_ID => show_app(app),
+        QUIT_ID => quit(app),
+        _ => {}
     });
     if settings.launch_at_sign_in {
-        // Written again on every launch: uninstalling before an interactive
-        // reinstall deletes it, and a portable copy may have moved.
-        let exe = std::env::current_exe();
-        if let Err(e) = exe.and_then(|exe| {
-            let (run, _) = user.create_subkey(RUN_KEY)?;
-            run.set_value(RUN_VALUE, &run_command(&exe))
-        }) {
+        // Uninstalling before an interactive reinstall deletes it.
+        if let Err(e) = std::env::current_exe().and_then(|exe| ensure_run_value(&user, &exe)) {
             log::error!("Failed to update the sign-in launch: {e}");
         }
     }
@@ -84,7 +90,12 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) -> bool {
         && create_tray(app)
             .inspect_err(|e| log::error!("Failed to create the tray icon: {e}"))
             .is_ok();
-    tray_shown && settings.start_in_tray && std::env::args().any(|arg| arg == AUTOSTART_ARG)
+    let start_hidden =
+        tray_shown && settings.start_in_tray && std::env::args().any(|arg| arg == AUTOSTART_ARG);
+    app.state::<TrayState>()
+        .hidden
+        .store(start_hidden, Ordering::SeqCst);
+    start_hidden
 }
 
 /// Hides the main window instead of closing it while it closes to the tray.
@@ -95,6 +106,10 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         if window.label() == "main" && main_closes_to_tray(window.app_handle()) {
             api.prevent_close();
             let _ = window.hide();
+            window
+                .state::<TrayState>()
+                .hidden
+                .store(true, Ordering::SeqCst);
         }
     }
 }
@@ -113,6 +128,17 @@ fn main_closes_to_tray<R: Runtime>(app: &AppHandle<R>) -> bool {
 #[tauri::command]
 pub fn closes_to_tray<R: Runtime>(app: AppHandle<R>) -> bool {
     main_closes_to_tray(&app)
+}
+
+/// Shows the main window if it was closed to the tray or started there, and
+/// leaves one still waiting for its theme at launch to show itself.
+pub fn show_hidden_main<R: Runtime>(app: &AppHandle<R>) {
+    let hidden = app
+        .try_state::<TrayState>()
+        .is_some_and(|state| state.hidden.swap(false, Ordering::SeqCst));
+    if let Some(window) = app.get_webview_window("main").filter(|_| hidden) {
+        let _ = window.show();
+    }
 }
 
 #[tauri::command]
@@ -134,9 +160,7 @@ pub fn set_tray_settings<R: Runtime>(
     *app.state::<TrayState>().settings.lock().unwrap() = settings;
     if !settings.tray_icon && app.remove_tray_by_id(TRAY_ID).is_some() {
         // Without the icon, a main window closed to the tray has no way back.
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.show();
-        }
+        show_hidden_main(&app);
     }
     Ok(())
 }
@@ -173,11 +197,6 @@ fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .tooltip("Readest")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            SHOW_ID => show_app(app),
-            QUIT_ID => quit(app),
-            _ => {}
-        })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -218,11 +237,15 @@ fn show_app<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+    app.state::<TrayState>()
+        .hidden
+        .store(false, Ordering::SeqCst);
 }
 
 /// Closes every window as its own close button would, so open books are saved
 /// first; the app exits when the last one is gone.
 fn quit<R: Runtime>(app: &AppHandle<R>) {
+    log::info!("Quit from the tray menu");
     app.state::<TrayState>()
         .quitting
         .store(true, Ordering::SeqCst);
@@ -271,6 +294,19 @@ fn startup_disabled(user: &RegKey) -> io::Result<bool> {
 }
 
 fn write_settings(user: &RegKey, settings: &TraySettings, exe: &Path) -> io::Result<()> {
+    // The sign-in launch first: if security software blocks the Run key, the
+    // switches stay as they were saved.
+    if settings.launch_at_sign_in {
+        ensure_run_value(user, exe)?;
+    } else {
+        delete_value(&user.create_subkey(RUN_KEY)?.0, RUN_VALUE)?;
+    }
+    // Turning it on here also undoes turning it off in Task Manager.
+    match user.open_subkey_with_flags(STARTUP_APPROVED_KEY, KEY_WRITE) {
+        Ok(approved) => delete_value(&approved, RUN_VALUE)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
     let (key, _) = user.create_subkey(PREFERENCE_KEY)?;
     for (name, value) in [
         ("TrayIcon", settings.tray_icon),
@@ -280,17 +316,18 @@ fn write_settings(user: &RegKey, settings: &TraySettings, exe: &Path) -> io::Res
     ] {
         key.set_value(name, &u32::from(value))?;
     }
+    Ok(())
+}
+
+/// Writes the sign-in launch only when there is none, so a dev or portable
+/// copy run once doesn't take it over from the installed app.
+fn ensure_run_value(user: &RegKey, exe: &Path) -> io::Result<()> {
     let (run, _) = user.create_subkey(RUN_KEY)?;
-    if settings.launch_at_sign_in {
-        run.set_value(RUN_VALUE, &run_command(exe))?;
-    } else {
-        delete_value(&run, RUN_VALUE)?;
-    }
-    // Turning it on here also undoes turning it off in Task Manager.
-    match user.open_subkey_with_flags(STARTUP_APPROVED_KEY, KEY_WRITE) {
-        Ok(approved) => delete_value(&approved, RUN_VALUE),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e),
+    match run.get_raw_value(RUN_VALUE) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            run.set_value(RUN_VALUE, &run_command(exe))
+        }
+        result => result.map(|_| ()),
     }
 }
 
@@ -430,5 +467,39 @@ mod tests {
         write_settings(&user.key, &ALL_ON, Path::new(EXE)).unwrap();
         assert!(read_settings(&user.key).unwrap().launch_at_sign_in);
         assert!(user.run_value().is_some());
+    }
+
+    #[test]
+    fn another_copy_leaves_the_sign_in_launch_it_finds() {
+        let user = User::new();
+        let dev = Path::new(r"C:\dev\readest\target\debug\readest.exe");
+        write_settings(&user.key, &ALL_ON, Path::new(EXE)).unwrap();
+        // A dev or portable copy launched once, saving any switch.
+        ensure_run_value(&user.key, dev).unwrap();
+        write_settings(
+            &user.key,
+            &TraySettings {
+                close_to_tray: false,
+                ..ALL_ON
+            },
+            dev,
+        )
+        .unwrap();
+        assert_eq!(
+            user.run_value().as_deref(),
+            Some(r#""C:\Program Files\Readest\readest.exe" --autostart"#)
+        );
+
+        // Deleted by uninstalling before a reinstall, then put back at launch.
+        delete_value(
+            &user.key.open_subkey_with_flags(RUN_KEY, KEY_WRITE).unwrap(),
+            RUN_VALUE,
+        )
+        .unwrap();
+        ensure_run_value(&user.key, Path::new(EXE)).unwrap();
+        assert_eq!(
+            user.run_value().as_deref(),
+            Some(r#""C:\Program Files\Readest\readest.exe" --autostart"#)
+        );
     }
 }

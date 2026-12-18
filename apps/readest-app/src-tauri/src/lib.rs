@@ -774,13 +774,11 @@ pub fn run() {
     let builder = builder.plugin(
         tauri_plugin_single_instance::Builder::new()
             .callback(move |app, argv, cwd| {
+                // Closed to the tray or started in it (#8727): a relaunch
+                // brings it back.
+                #[cfg(windows)]
+                windows::tray::show_hidden_main(app);
                 if let Some(window) = app.get_webview_window("main") {
-                    // Closed to the tray or started in it (#8727): a relaunch
-                    // brings it back.
-                    #[cfg(windows)]
-                    if !window.is_visible().unwrap_or(true) {
-                        let _ = window.show();
-                    }
                     let _ = window.set_focus();
                 }
                 let files = get_files_from_argv(argv.clone());

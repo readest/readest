@@ -3212,5 +3212,6 @@
   "Only when launched at sign-in": "केवल साइन-इन पर लॉन्च होने पर",
   "Could not update the system tray settings": "सिस्टम ट्रे सेटिंग्स अपडेट नहीं की जा सकीं",
   "Show Readest": "Readest दिखाएँ",
-  "Quit Readest": "Readest बंद करें"
+  "Quit Readest": "Readest बंद करें",
+  "Could not load the system tray settings": "सिस्टम ट्रे सेटिंग्स लोड नहीं की जा सकीं"
 }

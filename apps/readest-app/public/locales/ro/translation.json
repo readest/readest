@@ -3291,5 +3291,6 @@
   "Only when launched at sign-in": "Doar la lansarea la conectare",
   "Could not update the system tray settings": "Setările zonei de notificare nu au putut fi actualizate",
   "Show Readest": "Afișează Readest",
-  "Quit Readest": "Ieși din Readest"
+  "Quit Readest": "Ieși din Readest",
+  "Could not load the system tray settings": "Setările zonei de notificare nu au putut fi încărcate"
 }

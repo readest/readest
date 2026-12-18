@@ -3212,5 +3212,6 @@
   "Only when launched at sign-in": "শুধু সাইন-ইনে চালু হলে",
   "Could not update the system tray settings": "সিস্টেম ট্রে সেটিংস আপডেট করা যায়নি",
   "Show Readest": "Readest দেখান",
-  "Quit Readest": "Readest থেকে প্রস্থান করুন"
+  "Quit Readest": "Readest থেকে প্রস্থান করুন",
+  "Could not load the system tray settings": "সিস্টেম ট্রে সেটিংস লোড করা যায়নি"
 }

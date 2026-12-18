@@ -3133,5 +3133,6 @@
   "Only when launched at sign-in": "仅限登录时自动启动",
   "Could not update the system tray settings": "无法更新系统托盘设置",
   "Show Readest": "显示 Readest",
-  "Quit Readest": "退出 Readest"
+  "Quit Readest": "退出 Readest",
+  "Could not load the system tray settings": "无法加载系统托盘设置"
 }

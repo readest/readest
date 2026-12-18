@@ -3212,5 +3212,6 @@
   "Only when launched at sign-in": "පුරනය වන විට දියත් කළ විට පමණි",
   "Could not update the system tray settings": "පද්ධති තැටි සැකසීම් යාවත්කාලීන කළ නොහැකි විය",
   "Show Readest": "Readest පෙන්වන්න",
-  "Quit Readest": "Readest වෙතින් ඉවත් වන්න"
+  "Quit Readest": "Readest වෙතින් ඉවත් වන්න",
+  "Could not load the system tray settings": "පද්ධති තැටි සැකසීම් පූරණය කළ නොහැකි විය"
 }

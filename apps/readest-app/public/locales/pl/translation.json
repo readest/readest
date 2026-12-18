@@ -3370,5 +3370,6 @@
   "Only when launched at sign-in": "Tylko przy uruchomieniu po zalogowaniu",
   "Could not update the system tray settings": "Nie udało się zaktualizować ustawień zasobnika systemowego",
   "Show Readest": "Pokaż Readest",
-  "Quit Readest": "Zakończ Readest"
+  "Quit Readest": "Zakończ Readest",
+  "Could not load the system tray settings": "Nie udało się wczytać ustawień zasobnika systemowego"
 }

@@ -3212,5 +3212,6 @@
   "Only when launched at sign-in": "Csak bejelentkezéskori indításkor",
   "Could not update the system tray settings": "Nem sikerült frissíteni az értesítési terület beállításait",
   "Show Readest": "Readest megjelenítése",
-  "Quit Readest": "Kilépés a Readestből"
+  "Quit Readest": "Kilépés a Readestből",
+  "Could not load the system tray settings": "Nem sikerült betölteni az értesítési terület beállításait"
 }

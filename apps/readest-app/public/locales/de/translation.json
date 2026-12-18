@@ -3212,5 +3212,6 @@
   "Only when launched at sign-in": "Nur beim Start bei der Anmeldung",
   "Could not update the system tray settings": "Infobereich-Einstellungen konnten nicht aktualisiert werden",
   "Show Readest": "Readest anzeigen",
-  "Quit Readest": "Readest beenden"
+  "Quit Readest": "Readest beenden",
+  "Could not load the system tray settings": "Infobereich-Einstellungen konnten nicht geladen werden"
 }

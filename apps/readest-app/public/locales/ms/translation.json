@@ -3133,5 +3133,6 @@
   "Only when launched at sign-in": "Hanya apabila dilancarkan semasa log masuk",
   "Could not update the system tray settings": "Tidak dapat mengemas kini tetapan dulang sistem",
   "Show Readest": "Tunjukkan Readest",
-  "Quit Readest": "Keluar dari Readest"
+  "Quit Readest": "Keluar dari Readest",
+  "Could not load the system tray settings": "Tidak dapat memuatkan tetapan dulang sistem"
 }

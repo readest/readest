@@ -3133,5 +3133,6 @@
   "Only when launched at sign-in": "เฉพาะเมื่อเปิดตอนลงชื่อเข้าใช้",
   "Could not update the system tray settings": "ไม่สามารถอัปเดตการตั้งค่าถาดระบบ",
   "Show Readest": "แสดง Readest",
-  "Quit Readest": "ออกจาก Readest"
+  "Quit Readest": "ออกจาก Readest",
+  "Could not load the system tray settings": "ไม่สามารถโหลดการตั้งค่าถาดระบบ"
 }

@@ -3291,5 +3291,6 @@
   "Only when launched at sign-in": "Uniquement au lancement à l'ouverture de session",
   "Could not update the system tray settings": "Impossible de mettre à jour les paramètres de la zone de notification",
   "Show Readest": "Afficher Readest",
-  "Quit Readest": "Quitter Readest"
+  "Quit Readest": "Quitter Readest",
+  "Could not load the system tray settings": "Impossible de charger les paramètres de la zone de notification"
 }

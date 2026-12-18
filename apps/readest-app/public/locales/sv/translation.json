@@ -3212,5 +3212,6 @@
   "Only when launched at sign-in": "Endast vid start vid inloggning",
   "Could not update the system tray settings": "Det gick inte att uppdatera inställningarna för systemfältet",
   "Show Readest": "Visa Readest",
-  "Quit Readest": "Avsluta Readest"
+  "Quit Readest": "Avsluta Readest",
+  "Could not load the system tray settings": "Det gick inte att läsa in inställningarna för systemfältet"
 }

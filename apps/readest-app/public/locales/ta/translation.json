@@ -3212,5 +3212,6 @@
   "Only when launched at sign-in": "உள்நுழையும்போது தொடங்கினால் மட்டும்",
   "Could not update the system tray settings": "சிஸ்டம் ட்ரே அமைப்புகளைப் புதுப்பிக்க முடியவில்லை",
   "Show Readest": "Readest-ஐக் காட்டு",
-  "Quit Readest": "Readest-இலிருந்து வெளியேறு"
+  "Quit Readest": "Readest-இலிருந்து வெளியேறு",
+  "Could not load the system tray settings": "சிஸ்டம் ட்ரே அமைப்புகளை ஏற்ற முடியவில்லை"
 }

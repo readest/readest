@@ -3291,5 +3291,6 @@
   "Only when launched at sign-in": "רק כשהופעל בעת הכניסה",
   "Could not update the system tray settings": "לא ניתן לעדכן את הגדרות מגש המערכת",
   "Show Readest": "הצגת Readest",
-  "Quit Readest": "יציאה מ-Readest"
+  "Quit Readest": "יציאה מ-Readest",
+  "Could not load the system tray settings": "לא ניתן לטעון את הגדרות מגש המערכת"
 }

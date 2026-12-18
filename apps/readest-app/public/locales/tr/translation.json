@@ -3212,5 +3212,6 @@
   "Only when launched at sign-in": "Yalnızca oturum açılışında başlatıldığında",
   "Could not update the system tray settings": "Sistem tepsisi ayarları güncellenemedi",
   "Show Readest": "Readest'i göster",
-  "Quit Readest": "Readest'ten çık"
+  "Quit Readest": "Readest'ten çık",
+  "Could not load the system tray settings": "Sistem tepsisi ayarları yüklenemedi"
 }

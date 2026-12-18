@@ -3212,5 +3212,6 @@
   "Only when launched at sign-in": "Alleen bij starten na aanmelden",
   "Could not update the system tray settings": "Kan de instellingen voor het systeemvak niet bijwerken",
   "Show Readest": "Readest tonen",
-  "Quit Readest": "Readest afsluiten"
+  "Quit Readest": "Readest afsluiten",
+  "Could not load the system tray settings": "Kan de instellingen voor het systeemvak niet laden"
 }

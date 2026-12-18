@@ -3291,5 +3291,6 @@
   "Only when launched at sign-in": "Solo se avviato all'accesso",
   "Could not update the system tray settings": "Impossibile aggiornare le impostazioni dell'area di notifica",
   "Show Readest": "Mostra Readest",
-  "Quit Readest": "Esci da Readest"
+  "Quit Readest": "Esci da Readest",
+  "Could not load the system tray settings": "Impossibile caricare le impostazioni dell'area di notifica"
 }
