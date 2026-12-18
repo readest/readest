@@ -3357,5 +3357,7 @@
   "Only on this device": "Samo v tej napravi",
   "Only in the cloud": "Samo v oblaku",
   "Hardcover has no reading progress for this book.": "Hardcover nima napredka branja za to knjigo.",
+  "Download updated items again": "Znova prenesi posodobljene vsebine",
+  "Download a publication again when the catalog marks it as updated": "Znova prenesi publikacijo, ko jo katalog označi kot posodobljeno",
   "Resume Delay": "Zakasnitev nadaljevanja"
 }

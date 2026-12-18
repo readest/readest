@@ -3122,5 +3122,7 @@
   "Only on this device": "このデバイスのみ",
   "Only in the cloud": "クラウドのみ",
   "Hardcover has no reading progress for this book.": "Hardcoverにこの本の読書進捗がありません。",
+  "Download updated items again": "更新された項目を再ダウンロード",
+  "Download a publication again when the catalog marks it as updated": "カタログで更新とされた出版物を再ダウンロードします。",
   "Resume Delay": "再開遅延"
 }

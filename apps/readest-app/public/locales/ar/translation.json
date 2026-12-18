@@ -3515,5 +3515,7 @@
   "Only on this device": "على هذا الجهاز فقط",
   "Only in the cloud": "في السحابة فقط",
   "Hardcover has no reading progress for this book.": "لا يوجد تقدم قراءة لهذا الكتاب في Hardcover.",
+  "Download updated items again": "إعادة تنزيل العناصر المحدّثة",
+  "Download a publication again when the catalog marks it as updated": "إعادة تنزيل المنشور عندما يضع الفهرس عليه علامة التحديث",
   "Resume Delay": "تأخير الاستئناف"
 }

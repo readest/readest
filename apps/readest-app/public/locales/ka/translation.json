@@ -3199,5 +3199,7 @@
   "Only on this device": "მხოლოდ ამ მოწყობილობაზე",
   "Only in the cloud": "მხოლოდ ღრუბელში",
   "Hardcover has no reading progress for this book.": "Hardcover-ში ამ წიგნის კითხვის პროგრესი არ არის.",
+  "Download updated items again": "განახლებული ერთეულების ხელახლა ჩამოტვირთვა",
+  "Download a publication again when the catalog marks it as updated": "პუბლიკაციის ხელახლა ჩამოტვირთვა, როცა კატალოგი მას განახლებულად მონიშნავს",
   "Resume Delay": "გაგრძელების დაყოვნება"
 }
