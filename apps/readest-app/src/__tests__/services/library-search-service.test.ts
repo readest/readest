@@ -252,6 +252,23 @@ describe('searchLibraryBooks', () => {
     expect(result?.result.subitems[0]?.excerpt.post).toContain(' 🙂trail');
   });
 
+  it.each(['Wonde derland', 'Wonderland der'])('shows %s once', async (query) => {
+    expect.hasAssertions();
+    const book = makeBook('alice', "Alice's Adventures in Wonderland");
+    const service = makeService(new Map([[book.hash, makeFile(book.title)]]));
+    const options = { config: { ...config, mode: 'nearby-words' as const } };
+    for await (const event of searchLibraryBooks(service, [book], query, options)) {
+      if (event.type !== 'result') continue;
+      const { excerpt, locator } = event.result.subitems[0]!;
+      expect(excerpt.segments?.map((part) => part.text).join('')).toBe('Wonderland');
+      expect(excerpt.post).toBe('');
+      expect(book.title.slice(locator.start, locator.end)).toBe('Wonderland');
+      expect(locator.runs?.map(({ start, end }) => book.title.slice(start, end))).toEqual(
+        query.split(' '),
+      );
+    }
+  });
+
   it('stops the excerpt before a character that straddles the limit', async () => {
     const book = makeBook('shuowen', '說文解字');
     const context =

@@ -124,8 +124,10 @@ const normalizeWhitespace = (value: string) => value.replace(/\s+/g, ' ');
 
 // V8 already copies slices shorter than 13 code units. For longer ones,
 // join two nonempty parts so the excerpt doesn't keep the chapter alive.
-const copyText = (value: string) =>
-  value.length < 13 ? value : [value[0], value.slice(1)].join('');
+const copyText = (source: string, nearby = false) => {
+  const value = nearby ? normalizeWhitespace(source) : source;
+  return value.length < 13 ? value : [value[0], value.slice(1)].join('');
+};
 
 const makeContext = (text: string, offset: number, direction: 'before' | 'after') => {
   const before = direction === 'before';
@@ -166,29 +168,6 @@ const findNodeOffset = (cumulative: number[], offset: number, bias: 'left' | 'ri
     while (low > 0 && cumulative[low] === offset) low--;
   }
   return { index: low, offset: offset - cumulative[low]! };
-};
-
-const makeExcerpt = (
-  text: string,
-  { start, end, runs }: LibrarySearchWorkerMatch,
-): SearchExcerpt => {
-  const excerpt: SearchExcerpt = {
-    pre: makeContext(text, start, 'before'),
-    match: copyText(text.slice(start, end)),
-    post: makeContext(text, end, 'after'),
-  };
-  if (!runs.length) return excerpt;
-
-  excerpt.segments = [];
-  let cursor = start;
-  for (const run of runs) {
-    if (run.start > cursor) {
-      excerpt.segments.push({ text: copyText(text.slice(cursor, run.start)), emphasized: false });
-    }
-    excerpt.segments.push({ text: copyText(text.slice(run.start, run.end)), emphasized: true });
-    cursor = run.end;
-  }
-  return excerpt;
 };
 
 // foliate's text-walker reads NodeFilter at module scope, which only exists
@@ -422,20 +401,33 @@ const toSubitems = (
   text: string,
   matches: LibrarySearchWorkerMatch[],
 ): LibrarySearchMatch[] =>
-  matches.map((match) => {
-    const locator: SearchResultLocator = {
-      section: sectionIndex,
-      start: match.start,
-      end: match.end,
-      ...(match.runs.length ? { runs: match.runs } : {}),
-    };
-    const excerpt = makeExcerpt(text, match);
-    if (mode === 'nearby-words' && excerpt.segments) {
-      excerpt.match = normalizeWhitespace(excerpt.match);
-      excerpt.segments = excerpt.segments
-        .map((segment) => ({ ...segment, text: normalizeWhitespace(segment.text) }))
-        .filter(({ text: segmentText }) => segmentText.length > 0);
+  matches.map(({ start, end, runs }) => {
+    const nearby = mode === 'nearby-words';
+    const locator: SearchResultLocator = { section: sectionIndex, start, end };
+    let segments: SearchExcerpt['segments'];
+    if (runs.length) {
+      locator.runs = runs;
+      const parts: NonNullable<SearchExcerpt['segments']> = [];
+      let cursor = start;
+      // Nearby terms can overlap. Keep both highlight ranges but emit each character once.
+      const append = (until: number, emphasized: boolean) => {
+        if (until <= cursor) return;
+        parts.push({ text: copyText(text.slice(cursor, until), nearby), emphasized });
+        cursor = until;
+      };
+      for (const run of runs) {
+        append(run.start, false);
+        append(run.end, true);
+      }
+      segments = parts;
+      locator.end = Math.max(end, cursor);
     }
+    const excerpt: SearchExcerpt = {
+      pre: makeContext(text, start, 'before'),
+      match: copyText(text.slice(start, locator.end), nearby),
+      post: makeContext(text, locator.end, 'after'),
+    };
+    if (segments) excerpt.segments = segments;
     return { locator, excerpt };
   });
 
