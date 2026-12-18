@@ -129,6 +129,13 @@ const getFontStyles = (
 ) => {
   const families = buildFontFamilyLists(serif, sansSerif, monospace, defaultCJKFont);
   const defaultFontFamily = defaultFont.toLowerCase() === 'serif' ? '--serif' : '--sans-serif';
+  // Linux fonts such as DejaVu Sans carry black-and-white glyphs for emoji like
+  // 😭, and Chromium draws them in place of the color emoji font when the font
+  // stack reaches them first (#8690). `unicode` makes it skip fonts without
+  // color glyphs for characters that default to emoji presentation. Other
+  // platforms don't get it: it also draws a few text-default emoji (✌ ☝ ✍) as
+  // text, which Chromium draws in color otherwise. Providers sets it on the UI.
+  const emojiPresentation = getOSPlatform() === 'linux' ? 'font-variant-emoji: unicode;' : '';
   // Normalize publisher body-copy sizes (the Readium CSS element set) so the
   // configured font size applies even when the book sets explicit sizes on its
   // paragraphs (#5420). Opt-in via "Override Book Font" since it also flattens
@@ -164,6 +171,7 @@ const getFontStyles = (
        (mobile especially, whose default font is sans-serif). */
     :where(html) {
       font-family: var(${defaultFontFamily}) ${overrideFont ? '!important' : ''};
+      ${emojiPresentation}
     }
     /* higher specificity than ebook built-in font styles */
     html body {

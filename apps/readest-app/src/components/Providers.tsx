@@ -19,7 +19,7 @@ import { useSystemSelectionMenu } from '@/hooks/useSystemSelectionMenu';
 import { useDefaultIconSize } from '@/hooks/useResponsiveSize';
 import { useBackgroundTexture } from '@/hooks/useBackgroundTexture';
 import { useEinkMode } from '@/hooks/useEinkMode';
-import { getLocale } from '@/utils/misc';
+import { getLocale, getOSPlatform } from '@/utils/misc';
 import { getDirFromLanguage } from '@/utils/rtl';
 import { getAndroidPatchedViewportContent } from '@/utils/viewport';
 import {
@@ -245,6 +245,15 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
     if (!meta) return;
     const updated = getAndroidPatchedViewportContent(navigator.userAgent, meta.content);
     if (updated) meta.content = updated;
+  }, []);
+
+  // Draw 😭 and other default-emoji characters with the color emoji font on
+  // Linux, not with DejaVu Sans' black-and-white glyphs (#8690); see
+  // getFontStyles in utils/style for why it's Linux only.
+  useEffect(() => {
+    if (getOSPlatform() === 'linux') {
+      document.documentElement.style.setProperty('font-variant-emoji', 'unicode');
+    }
   }, []);
 
   // Make sure appService is available in all children components
