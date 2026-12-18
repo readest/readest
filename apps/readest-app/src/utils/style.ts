@@ -137,9 +137,12 @@ const getFontStyles = (
   // text, which Chromium draws in color otherwise. Providers sets it on the UI.
   // It goes on every element with !important because a book's font or
   // font-variant shorthand resets it (InDesign writes font-variant: normal into
-  // every paragraph style).
+  // every paragraph style). The layer makes it win over the book's own
+  // !important shorthands too, whatever their specificity.
   const emojiPresentation =
-    getOSPlatform() === 'linux' ? '* { font-variant-emoji: unicode !important; }' : '';
+    getOSPlatform() === 'linux'
+      ? '@layer emoji-presentation { * { font-variant-emoji: unicode !important; } }'
+      : '';
   // Normalize publisher body-copy sizes (the Readium CSS element set) so the
   // configured font size applies even when the book sets explicit sizes on its
   // paragraphs (#5420). Opt-in via "Override Book Font" since it also flattens

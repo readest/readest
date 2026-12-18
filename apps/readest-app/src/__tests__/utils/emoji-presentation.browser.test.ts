@@ -2,7 +2,7 @@
 // color emoji font, not DejaVu Sans' black-and-white glyph (#8690). A book's
 // own font or font-variant shorthand resets the property (InDesign writes
 // font-variant: normal into every paragraph style), so it must survive the
-// book's CSS.
+// book's CSS, !important rules included.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getOSPlatform } from '@/utils/misc';
 import { getStyles, transformStylesheet } from '@/utils/style';
@@ -30,13 +30,15 @@ const BOOK_CSS = `
   .indesign { font-family: "Myriad Pro", sans-serif; font-size: 1em; font-style: normal; font-variant: normal; font-weight: normal; }
   h1 { font-variant: small-caps; }
   #shorthand { font: 1em/1.5 sans-serif; }
+  body p.important { font: 1em/1.5 sans-serif !important; }
 `;
 
 const BODY =
   '<p id="plain">😭</p><p id="indesign" class="indesign">😭</p><h1 id="heading">😭</h1>' +
-  '<p id="shorthand">😭</p><p id="inline" style="font: italic 1em sans-serif">😭</p>';
+  '<p id="shorthand">😭</p><p id="inline" style="font: italic 1em sans-serif">😭</p>' +
+  '<p id="important" class="important">😭</p>';
 
-const IDS = ['plain', 'indesign', 'heading', 'shorthand', 'inline'];
+const IDS = ['plain', 'indesign', 'heading', 'shorthand', 'inline', 'important'];
 
 const render = () => {
   const frame = document.createElement('iframe');

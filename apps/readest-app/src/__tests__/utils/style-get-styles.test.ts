@@ -140,7 +140,9 @@ describe('getFontStyles branches (via getStyles)', () => {
     try {
       vi.mocked(getOSPlatform).mockReturnValue('linux');
       const css = getStyles(vs, theme);
-      expect(css.split('* { font-variant-emoji: unicode !important; }')).toHaveLength(2);
+      expect(
+        css.split('@layer emoji-presentation { * { font-variant-emoji: unicode !important; } }'),
+      ).toHaveLength(2);
       expect(css.match(/font-variant-emoji/g)).toHaveLength(1);
       for (const platform of ['macos', 'windows', 'ios', 'android'] as const) {
         vi.mocked(getOSPlatform).mockReturnValue(platform);
