@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { DocumentLoader } from '@/libs/document';
-import type { BookDoc } from '@/libs/document';
+import type { BookDoc, SectionItem } from '@/libs/document';
 import type { FoliateView, Renderer } from '@/types/view';
 import { NativePageTurn } from '@/app/reader/utils/nativePageTurn';
 
@@ -302,6 +302,40 @@ describe('Paginator multi-view architecture (browser)', () => {
       await Promise.all(turns);
       expect(paginator.primaryIndex).toBe(index);
       expect(Math.round((paginator.start - start) / size), 'pages turned').toBe(5);
+    });
+
+    // A turn asked for while the last one waits for the next section was
+    // dropped, so a held key lost presses at every chapter break (#8950).
+    it('takes a turn asked for while the last one waits for the next section', async () => {
+      const sections = book.sections!;
+      const index = sections.findIndex(
+        (s, i) => s.linear !== 'no' && s.size > 5000 && (sections[i + 1]?.size ?? 0) > 5000,
+      );
+      const next = sections[index + 1] as SectionItem & { load: () => Promise<unknown> };
+      const load = next.load;
+      next.load = async () => {
+        await new Promise((r) => setTimeout(r, 400));
+        return load.call(next);
+      };
+      try {
+        paginator = createPaginator();
+        paginator.open(book);
+        await paginator.goTo({ index, anchor: 1 });
+        const pages: string[] = [];
+        paginator.addEventListener('relocate', ((e: CustomEvent) => {
+          pages.push(`${paginator.primaryIndex}:${e.detail.fraction}`);
+        }) as EventListener);
+        const first = paginator.next();
+        await new Promise((r) => setTimeout(r, 50));
+        const second = paginator.next();
+        await Promise.all([first, second]);
+        await new Promise((r) => setTimeout(r, 300));
+        expect(paginator.primaryIndex).toBe(index + 1);
+        const turnedTo = new Set(pages.filter((page) => page.startsWith(`${index + 1}:`)));
+        expect(turnedTo.size, `pages: ${pages.join(' ')}`).toBe(2);
+      } finally {
+        next.load = load;
+      }
     });
 
     it.each([
