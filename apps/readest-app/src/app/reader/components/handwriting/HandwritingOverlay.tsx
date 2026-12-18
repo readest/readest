@@ -76,6 +76,7 @@ const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({ bookKey, gridIn
     <>
       <HandwritingCanvas
         layers={hw.layers}
+        outer={hw.outer}
         cellRect={hw.cellRect}
         interactive={hw.enabled}
         overlayRef={hw.containerRef}
