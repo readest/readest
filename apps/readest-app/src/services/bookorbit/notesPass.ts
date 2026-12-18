@@ -113,7 +113,17 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   const gainedById = new Map<string, BookNote>();
   if (needsPointers.length > 0) {
     const enriched = await deps.populateXPointers(needsPointers);
-    const gained = enriched.filter((note) => note.xpointer0);
+    // The pointers go on the note as it is now, so an edit or delete made
+    // while they were filled is kept.
+    const stored = new Map(deps.getNotes().map((note) => [note.id, note]));
+    const gained = enriched.flatMap((note) => {
+      const latest = stored.get(note.id);
+      if (!note.xpointer0 || !latest || latest.deletedAt || latest.cfi !== note.cfi) return [];
+      const { xpointer0, xpointer1 } = note;
+      return [
+        { ...latest, xpointer0, xpointer1, updatedAt: Math.max(latest.updatedAt, note.updatedAt) },
+      ];
+    });
     if (gained.length > 0) await deps.mergeNotes(gained, []);
     for (const note of gained) gainedById.set(note.id, note);
   }

@@ -313,6 +313,21 @@ describe('useBookOrbitNotesSync triggers', () => {
     await vi.waitFor(() => expect(h.runPass).toHaveBeenCalledTimes(2));
   });
 
+  test('keeps the notes it saw last once a closed book drops its data', async () => {
+    h.config = { ...h.config!, booknotes: [highlight('first')] };
+    const { rerender } = renderHook(() => useBookOrbitNotesSync(BOOK_KEY));
+    await vi.waitFor(() => expect(h.runPass).toHaveBeenCalled());
+    const deps = h.runPass.mock.calls[0]![0] as NotesPassDeps;
+    h.config = { ...h.config!, booknotes: [highlight('first'), highlight('second')] };
+    rerender();
+
+    // Closing a streamed Audiobookshelf ebook drops its data while the pass is
+    // out; an empty list would go to BookOrbit as a complete key list.
+    h.config = null;
+
+    expect(deps.getNotes().map((note) => note.id)).toEqual(['first', 'second']);
+  });
+
   test('fills xpointers from the book once the view is closed', async () => {
     const deps = await passDeps();
     h.viewClosed = true;

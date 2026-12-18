@@ -599,6 +599,39 @@ describe('runBookOrbitNotesPass', () => {
         'edited mid-pass',
       );
     });
+
+    it('a highlight edited while its xpointer was being filled', async () => {
+      let clock = NOW;
+      const notes = [makeNote({ id: 'hl', note: 'before', xpointer0: undefined })];
+      const deps = makeDeps({
+        getNotes: () => [...notes],
+        now: () => clock,
+        populateXPointers: async (needs) => {
+          clock += 1000;
+          notes[0] = { ...notes[0]!, note: 'edited mid-pass', updatedAt: clock };
+          clock += 1000;
+          return needs.map((note) => ({
+            ...note,
+            xpointer0: '/body/DocFragment[4]/body/p[2]/text().0',
+            updatedAt: clock,
+          }));
+        },
+        // Lands in the store when newer, as the reader's merge does.
+        mergeNotes: vi.fn(async (upserts: BookNote[]) => {
+          for (const upsert of upserts) {
+            const i = notes.findIndex((note) => note.id === upsert.id);
+            if (notes[i]!.updatedAt <= upsert.updatedAt) notes[i] = { ...notes[i]!, ...upsert };
+          }
+        }),
+      });
+
+      await runBookOrbitNotesPass(deps);
+
+      expect(notes[0]!.note).toBe('edited mid-pass');
+      expect(changesSent(deps.client.exchangeAnnotations).map((c) => c.note)).toContain(
+        'edited mid-pass',
+      );
+    });
   });
 
   it('merges only the notes that gained an xpointer, so a failed conversion writes nothing', async () => {

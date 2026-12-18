@@ -38,6 +38,13 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
   const config = useBookConfig(bookKey);
   // Each page turn moves it; the sync passes below follow it.
   const location = useBookDataStore((s) => s.getConfig(bookKey)?.location);
+  // A streamed Audiobookshelf ebook drops its config when it closes, while its
+  // last pass can still be out. That pass goes on with the notes seen last: an
+  // empty list would go as a complete key list and delete them on BookOrbit.
+  const lastNotes = useRef<BookNote[]>([]);
+  useEffect(() => {
+    if (config) lastNotes.current = config.booknotes ?? [];
+  }, [config]);
   const passRunning = useRef(false);
   const passQueued = useRef(false);
   const unmatchedHinted = useRef(false);
@@ -223,7 +230,10 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
             readingStatus: status.readingStatus,
             readingStatusUpdatedAt: status.readingStatusUpdatedAt,
           },
-          getNotes: () => getConfig(bookKey)?.booknotes ?? [],
+          getNotes: () => {
+            const current = getConfig(bookKey);
+            return current ? (current.booknotes ?? []) : lastNotes.current;
+          },
           mergeNotes,
           resolvePosition,
           populateXPointers,
