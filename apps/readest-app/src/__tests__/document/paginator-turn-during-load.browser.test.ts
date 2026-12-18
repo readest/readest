@@ -99,7 +99,8 @@ describe('paginator turns and jumps asked for while a section loads (browser)', 
     expect(landed).not.toContainEqual([1, 1]);
   });
 
-  it('turns from where a jump lands, asked for while it loads', async () => {
+  // Starts on section a with a jump to c, whose load waits for `release`
+  const jumpingToLastSection = async () => {
     const sections = [pages('a', 3), pages('b', 6), pages('c', 6)].map(makeSection);
     const src = sections[2]!.load();
     let release!: () => void;
@@ -114,11 +115,30 @@ describe('paginator turns and jumps asked for while a section loads (browser)', 
     await el.goTo({ index: 0 });
     const jump = el.goTo({ index: 2 });
     await sleep(100);
+    return { el, release, jump };
+  };
+
+  it('turns from where a jump lands, asked for while it loads', async () => {
+    const { el, release, jump } = await jumpingToLastSection();
     const turn = el.next();
     await sleep(100);
     release();
     await jump;
     await turn;
+    await sleep(300);
+    expect(at(el)).toEqual([2, 1]);
+  });
+
+  it('takes the last turn asked for while a jump loads', async () => {
+    const { el, release, jump } = await jumpingToLastSection();
+    const back = el.prev();
+    await sleep(50);
+    const forward = el.next();
+    await sleep(50);
+    release();
+    await jump;
+    await back;
+    await forward;
     await sleep(300);
     expect(at(el)).toEqual([2, 1]);
   });
