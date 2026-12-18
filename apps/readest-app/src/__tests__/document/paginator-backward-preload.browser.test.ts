@@ -106,6 +106,71 @@ describe('paginator loads the section before the page (browser)', () => {
     expect(reasons).not.toContain('navigation');
   });
 
+  // readest#8887: a turn into another section starts the preload of the
+  // sections after the page, and the turn then didn't load the one before.
+  // With sections a page long, every turn back changes the section, so the
+  // one before never loaded and each turn past those loaded was a jump.
+  it('loads the section before when every turn back changes the section', async () => {
+    const { el, reasons } = open(
+      Array.from({ length: 16 }, (_, i) => makeSection(pages(`s${i}`, 1))),
+    );
+    el.setAttribute('max-column-count', '1');
+    await el.goTo({ index: 12 });
+    await vi.waitFor(() => expect(loaded(el)).toContain(8));
+    await sleep(300);
+    reasons.length = 0;
+    for (let i = 0; i < 20 && el.primaryIndex > 0; i++) await el.prev();
+    expect(el.primaryIndex).toBe(0);
+    expect(reasons).not.toContain('navigation');
+  });
+
+  // One-page sections, opened at the 13th with the five before it loaded.
+  // `delay` slows each load from then on.
+  const openOnePageSections = async () => {
+    const sections = Array.from({ length: 16 }, (_, i) => makeSection(pages(`s${i}`, 1)));
+    const loads: number[] = [];
+    const slow = { delay: 0, gate: Promise.resolve() };
+    sections.forEach((section, i) => {
+      const load = section.load;
+      section.load = async () => {
+        loads.push(i);
+        await sleep(slow.delay);
+        await slow.gate;
+        return load();
+      };
+    });
+    const { el } = open(sections);
+    el.setAttribute('max-column-count', '1');
+    await el.goTo({ index: 12 });
+    await vi.waitFor(() => expect(loaded(el)).toContain(7));
+    await sleep(300);
+    loads.length = 0;
+    return { el, loads, slow };
+  };
+
+  it('loads each section before the page once when the turns outrun its load', async () => {
+    const { el, loads, slow } = await openOnePageSections();
+    slow.delay = 400;
+    for (let i = 0; i < 4; i++) await el.prev();
+    await vi.waitFor(() => expect(loaded(el)).toContain(3), { timeout: 5000 });
+    expect(loads.filter((index, i) => loads.indexOf(index) !== i)).toEqual([]);
+  });
+
+  // Readest lays out the sections a preload adds on 'stabilized'
+  it('sends stabilized for a turn into another section while the one before loads', async () => {
+    const { el, slow } = await openOnePageSections();
+    let release!: () => void;
+    slow.gate = new Promise<void>((r) => (release = r));
+    let stabilized = 0;
+    el.addEventListener('stabilized', () => stabilized++);
+    try {
+      await el.prev();
+      await vi.waitFor(() => expect(stabilized).toBeGreaterThan(0), { timeout: 2000 });
+    } finally {
+      release();
+    }
+  });
+
   it('lays out the section before the page again only once a finger lifts', async () => {
     const { el } = open([makeSection(text('a', 40)), makeSection(text('b', 200))]);
     await el.goTo({ index: 1 });
@@ -360,6 +425,30 @@ describe('paginator loads the section before the page (browser)', () => {
       await sleep(500);
       expect({ index: el.primaryIndex, page: el.page }).toEqual({ index: 0, page: el.pages - 1 });
       expect(c.loads()).toBe(1);
+    });
+
+    // Each turn into another section runs a preload of its own: one that ends
+    // while the section before still loads doesn't end the wait for it
+    it('waits for the section before after turns into other sections meanwhile', async () => {
+      const sections = Array.from({ length: 16 }, (_, i) => makeSection(pages(`s${i}`, 1)));
+      const s6 = hold(sections[6]!);
+      const { el, reasons } = open(sections);
+      el.setAttribute('max-column-count', '1');
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 12 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(7));
+      await sleep(300);
+      reasons.length = 0;
+      // Back to the first loaded page while 6, the section before it, loads
+      for (let i = 0; i < 10 && el.primaryIndex > 7; i++) await el.prev();
+      expect(el.primaryIndex).toBe(7);
+      expect(s6.loads()).toBe(1);
+      await sleep(300);
+      await swipe(el, -1);
+      await sleep(300);
+      s6.release();
+      await vi.waitFor(() => expect(el.primaryIndex).toBe(6), { timeout: 3000 });
+      expect(reasons).not.toContain('navigation');
     });
 
     it('lands a turn it catches before it waits', async () => {
