@@ -64,6 +64,33 @@ const darkMonochromeSvg = (fgColor: string) => {
   );
 };
 
+// Inverting a PDF page in dark mode gives its white text the anti-aliasing the
+// renderer drew for black text. The browser draws light text with brighter
+// glyph edges than dark text, so the inverted text looked thinner and softer
+// (#8705). A gamma of 0.83 after the inversion lifts those edges to within a
+// few levels of natively drawn white text; black paper and white ink stay as
+// they are. Below a tenth of full brightness the inverted value is kept, so the
+// off-white paper of a scanned page (240 inverts to 15) doesn't turn gray, and
+// a straight ramp joins the two by a quarter.
+const INVERTED_TEXT_LIFT_ID = 'readest-inverted-text-lift';
+export const INVERTED_TEXT_LIFT_FILTER = `url(#${INVERTED_TEXT_LIFT_ID})`;
+const liftTable = Array.from({ length: 21 }, (_, i) => {
+  const x = i / 20;
+  if (x <= 0.1) return x;
+  if (x >= 0.25) return x ** 0.83;
+  return 0.1 + ((x - 0.1) * (0.25 ** 0.83 - 0.1)) / 0.15;
+})
+  .map((y) => y.toFixed(4))
+  .join(' ');
+const liftFunc = (channel: string) => `<feFunc${channel} type="table" tableValues="${liftTable}"/>`;
+const invertedTextLiftSvg = `<svg xmlns="http://www.w3.org/2000/svg"><filter id="${INVERTED_TEXT_LIFT_ID}" color-interpolation-filters="sRGB"><feComponentTransfer>${['R', 'G', 'B'].map(liftFunc).join('')}</feComponentTransfer></filter></svg>`;
+
+export const mountInvertedTextLiftFilter = (doc: Document) => {
+  if (!doc.head || doc.getElementById(INVERTED_TEXT_LIFT_ID)) return;
+  const svg = new DOMParser().parseFromString(invertedTextLiftSvg, 'image/svg+xml');
+  doc.head.appendChild(doc.importNode(svg.documentElement, true));
+};
+
 export const mountWhiteTransparencyFilter = (doc: Document) => {
   if (!doc.head || doc.getElementById(FILTER_ID)) return;
   const svg = new DOMParser().parseFromString(whiteTransparencySvg, 'image/svg+xml');
