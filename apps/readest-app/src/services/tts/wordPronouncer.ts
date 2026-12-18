@@ -7,7 +7,7 @@ import { TTSClient } from './TTSClient';
 import { TTSUtils } from './TTSUtils';
 import { NativeTTSClient } from './NativeTTSClient';
 import { WebSpeechClient } from './WebSpeechClient';
-import { WebAudioPlayer } from './WebAudioPlayer';
+import { WebAudioPlayer, createAudioContext } from './WebAudioPlayer';
 import type { TTSAudioContext } from './WebAudioPlayer';
 
 // Speaks a single dictionary word as fast as possible. Unlike the reader's
@@ -45,7 +45,7 @@ let dedicatedPlayer: WebAudioPlayer | null = null;
 const getPlayer = (): WebAudioPlayer | null => {
   if (typeof AudioContext === 'undefined') return null;
   if (!dedicatedPlayer) {
-    dedicatedPlayer = new WebAudioPlayer(() => new AudioContext() as unknown as TTSAudioContext);
+    dedicatedPlayer = new WebAudioPlayer(() => createAudioContext() as unknown as TTSAudioContext);
   }
   return dedicatedPlayer;
 };
