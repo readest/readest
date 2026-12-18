@@ -426,6 +426,21 @@ describe('useTouchEvent pinch vs two-finger scroll', () => {
       expect(pinchEnd).not.toHaveBeenCalled();
     });
 
+    test('a second finger on another page can rest before it moves', () => {
+      vi.useFakeTimers();
+      const h = renderTouchHook();
+      scrollThenJoin(h);
+      expect(mocks.onNativePinch!()).toBe(true);
+      h.current.onTouchCancel(touchEvent([]));
+      h.current.onTouchStart(touchEvent([touch(100, 280)]));
+      vi.advanceTimersByTime(500);
+      h.current.onTouchMove(touchEvent([touch(100, 280), touch(300, 280, 1)]));
+      h.current.onTouchMove(touchEvent([touch(90, 280), touch(310, 280, 1)]));
+      vi.useRealTimers();
+      expect(pinchEnd).not.toHaveBeenCalled();
+      expect(pinchZoom).toHaveBeenLastCalledWith(1.1, { x: 200, y: 280 });
+    });
+
     test('a finger that lifts before it happens leaves the pinch alone', () => {
       const h = renderTouchHook();
       scrollThenJoin(h);

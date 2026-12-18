@@ -474,6 +474,9 @@ export const useTouchEvent = (bookKey: string) => {
       knownTouchesRef.current.add(identifier);
     if (restartingRef.current) {
       if (t0 && t1) finishRestart(e, t0, t1);
+      // The new touch began, with the second finger on another page: it shows
+      // only once it moves, however long that takes (see onTouchMove).
+      else clearTimeout(restartTimerRef.current);
       return;
     }
     if (reflowableMultiTouchRef.current) {
