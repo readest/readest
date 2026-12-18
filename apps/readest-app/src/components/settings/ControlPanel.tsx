@@ -86,6 +86,9 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   );
   const [copyToNotebook, setCopyToNotebook] = useState(viewSettings.copyToNotebook);
   const [copyWithCitation, setCopyWithCitation] = useState(viewSettings.copyWithCitation);
+  const [showInstantDrawButton, setShowInstantDrawButton] = useState(
+    viewSettings.showInstantDrawButton,
+  );
   const [showToolbarCustomizer, setShowToolbarCustomizer] = useState(false);
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
   const [animated, setAnimated] = useState(viewSettings.animated);
@@ -259,6 +262,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
       keepSelectionAfterLookup: setKeepSelectionAfterLookup,
       copyToNotebook: setCopyToNotebook,
       copyWithCitation: setCopyWithCitation,
+      showInstantDrawButton: setShowInstantDrawButton,
     });
     saveViewSettings(
       envConfig,
@@ -548,6 +552,19 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [copyWithCitation]);
 
+  useEffect(() => {
+    if (showInstantDrawButton === viewSettings.showInstantDrawButton) return;
+    saveViewSettings(
+      envConfig,
+      bookKey,
+      'showInstantDrawButton',
+      showInstantDrawButton,
+      false,
+      false,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showInstantDrawButton]);
+
   const toggleAutoCheckUpdates = () => {
     const newValue = !isAutoCheckUpdates;
     saveSysSettings(envConfig, 'autoCheckUpdates', newValue);
@@ -759,6 +776,12 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
             data-setting-id='settings.control.keepSelectionAfterLookup'
           />
         )}
+        <SettingsSwitchRow
+          label={_('Show Instant Draw Button')}
+          checked={showInstantDrawButton}
+          onChange={() => setShowInstantDrawButton(!showInstantDrawButton)}
+          data-setting-id='settings.control.showInstantDrawButton'
+        />
         <SettingsSwitchRow
           label={_('Copy to Notebook')}
           checked={copyToNotebook}

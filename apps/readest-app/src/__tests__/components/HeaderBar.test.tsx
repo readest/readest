@@ -44,13 +44,14 @@ vi.mock('@/store/sidebarStore', () => ({
 }));
 const setHoveredBookKey = vi.hoisted(() => vi.fn());
 let enableAnnotationQuickActions = false;
+let showInstantDrawButton = true;
 let view: ReturnType<typeof createHoverView> | null = null;
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     bookKeys: ['book-1'],
     hoveredBookKey: 'book-1',
     getView: () => view,
-    getViewSettings: () => ({ enableAnnotationQuickActions }),
+    getViewSettings: () => ({ enableAnnotationQuickActions, showInstantDrawButton }),
     setHoveredBookKey,
   }),
 }));
@@ -131,6 +132,7 @@ afterEach(() => {
   currentBookData = null;
   isIPhoneDuo = false;
   enableAnnotationQuickActions = false;
+  showInstantDrawButton = true;
   view = null;
 });
 
@@ -144,6 +146,13 @@ it('starts Instant Draw directly from the toolbar when Quick Actions are disable
   } finally {
     dispatch.mockRestore();
   }
+});
+
+it('leaves Instant Draw out of the toolbar when it is turned off on this device (#8675)', () => {
+  showInstantDrawButton = false;
+  setViewport(834, 1194);
+  renderHeader();
+  expect(screen.queryByRole('button', { name: 'Instant Draw' })).toBeNull();
 });
 
 describe('HeaderBar button order (#8044)', () => {
