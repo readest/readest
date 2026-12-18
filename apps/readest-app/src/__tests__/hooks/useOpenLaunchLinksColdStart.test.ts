@@ -335,6 +335,12 @@ describe('useOpenLaunchLinks — widget links', () => {
     expect(routerPushMock).toHaveBeenCalledWith('/library?groupBy=series&group=a1b2%20c3');
   });
 
+  it('opens a group of a Calibre column grouping (#8706)', async () => {
+    coldStartUrls = ['readest://widget-group/calibre:shelf/a1b2'];
+    await mountWidget();
+    expect(routerPushMock).toHaveBeenCalledWith('/library?groupBy=calibre%3Ashelf&group=a1b2');
+  });
+
   it('opens a tapped group by its id, without waiting for the library', async () => {
     libraryState.libraryLoaded = false;
     coldStartUrls = [groupUrl];
@@ -355,7 +361,11 @@ describe('useOpenLaunchLinks — widget links', () => {
   it.each([
     [
       'a group link with an unknown axis',
-      ['readest://widget-group/none/x', 'readest://widget-group/bogus/x'],
+      [
+        'readest://widget-group/none/x',
+        'readest://widget-group/bogus/x',
+        'readest://widget-group/calibre:/x',
+      ],
     ],
     ['a malformed edit-shelf link', ['readest://widget-edit-shelf/']],
     [

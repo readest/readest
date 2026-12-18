@@ -530,6 +530,37 @@ describe('bookshelf editor', () => {
       }),
     );
   });
+  it('shows an inherited Calibre column grouping by name, but offers only built-ins to save (#8706)', () => {
+    // Older versions reject a shelf whose groupBy they don't know, and hide it.
+    useLibraryStore.setState({
+      library: [
+        {
+          hash: 'c',
+          title: 'Calibre book',
+          author: 'Writer',
+          format: 'EPUB',
+          createdAt: 0,
+          updatedAt: 0,
+          metadata: {
+            calibreColumns: [{ label: 'shelf', name: 'Shelves', datatype: 'text', value: 'A' }],
+          },
+        } as Book,
+      ],
+    });
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, libraryGroupBy: 'calibre:shelf' },
+    });
+    render(<BookshelvesEditor />);
+    const grouping = screen.getByRole('group', { name: 'Grouping' });
+    const inherit = within(grouping).getByLabelText('Use global grouping') as HTMLInputElement;
+    const groupBy = within(grouping).getByLabelText('Group by') as HTMLSelectElement;
+    fireEvent.click(inherit);
+    expect(groupBy.disabled).toBe(true);
+    expect(groupBy.selectedOptions[0]?.text).toBe('Shelves');
+    fireEvent.click(inherit);
+    expect(groupBy.disabled).toBe(false);
+    expect(Array.from(groupBy.options, (option) => option.text)).not.toContain('Shelves');
+  });
   it('saves cover sizing independently for the selected shelf', async () => {
     render(<BookshelvesEditor />);
     fireEvent.change(screen.getByLabelText('Book covers'), { target: { value: 'fit' } });

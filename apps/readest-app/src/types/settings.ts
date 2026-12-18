@@ -67,7 +67,12 @@ export const LibraryGroupByType = {
   Status: 'status',
 } as const;
 
-export type LibraryGroupByType = (typeof LibraryGroupByType)[keyof typeof LibraryGroupByType];
+/** Groups by a Calibre custom column, named by its lookup name without the `#` (#8706). */
+export type CalibreGroupByType = `calibre:${string}`;
+
+export type LibraryGroupByType =
+  | (typeof LibraryGroupByType)[keyof typeof LibraryGroupByType]
+  | CalibreGroupByType;
 
 export type KOSyncChecksumMethod = 'binary' | 'filename';
 export type KOSyncFilenameFormat = 'original' | 'author-title' | 'title-author';
