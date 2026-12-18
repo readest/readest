@@ -428,6 +428,19 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const transPopupHeight = Math.min(265, maxHeight);
   const proofreadPopupWidth = Math.min(440, maxWidth);
   const proofreadPopupHeight = Math.min(200, maxHeight);
+  // The translator and proofread popups grow with their content from where
+  // they are placed, down to the room Popup measures from the triangle to the
+  // window's bottom, so they kept growing over the player (#8844). End that
+  // room at the band; the points are in cell coordinates, so the inset also
+  // takes away the window outside the cell.
+  const growingPopupInsets = bandCell
+    ? {
+        top: 0,
+        right: 0,
+        bottom: window.innerHeight - bandCell.height + miniPlayerClearance,
+        left: 0,
+      }
+    : undefined;
   const canShare = canShareText(appService);
   // For the ✓ (global) toggle in HighlightOptions: figure out whether
   // the booknote anchored at the current selection is currently global,
@@ -3232,6 +3245,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           trianglePosition={trianglePosition}
           popupWidth={transPopupWidth}
           popupHeight={transPopupHeight}
+          safeAreaInsets={growingPopupInsets}
           onDismiss={handleDismissPopupShowToolbar}
         />
       )}
@@ -3287,6 +3301,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           trianglePosition={trianglePosition}
           popupWidth={proofreadPopupWidth}
           popupHeight={proofreadPopupHeight}
+          safeAreaInsets={growingPopupInsets}
           onDismiss={handleDismissPopupShowToolbar}
           onManage={() => {
             handleDismissPopupAndSelection();

@@ -3198,5 +3198,8 @@
   "Failed to disconnect": "Trennen fehlgeschlagen",
   "Only on this device": "Nur auf diesem Gerät",
   "Only in the cloud": "Nur in der Cloud",
-  "Hardcover has no reading progress for this book.": "Hardcover hat keinen Lesefortschritt für dieses Buch."
+  "Hardcover has no reading progress for this book.": "Hardcover hat keinen Lesefortschritt für dieses Buch.",
+  "Download updated items again": "Aktualisierte Einträge erneut herunterladen",
+  "Download a publication again when the catalog marks it as updated": "Eine Veröffentlichung erneut herunterladen, wenn der Katalog sie als aktualisiert markiert",
+  "Resume Delay": "Fortsetzungsverzögerung"
 }

@@ -83,6 +83,27 @@ describe('OPDS source map', () => {
     ).toBeNull();
   });
 
+  // An updated entry tells a book the reader deleted (#8864) from a source
+  // with no mapping at all.
+  it('returns a mapped deleted book when asked to include deleted books', async () => {
+    const db = new MockDatabase();
+    const service = appService(db);
+    await upsertOPDSSourceMapping(service, {
+      catalogId: 'calibre',
+      sourceUrl: 'https://example.com/book.epub',
+      bookHash: 'book',
+    });
+
+    expect(
+      await findBookByOPDSSources(service, {
+        catalogId: 'calibre',
+        sourceUrls: ['https://example.com/book.epub'],
+        library: [book('book', 1)],
+        includeDeleted: true,
+      }),
+    ).toMatchObject({ hash: 'book', deletedAt: 1 });
+  });
+
   it('opens one connection at a time when lookups and writes overlap', async () => {
     // On web opds.db is one OPFS file with a single exclusive access handle,
     // so a second open while one is live fails ("database is locked"). The

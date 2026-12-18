@@ -1,6 +1,7 @@
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { Book, BooksGroup, ReadingStatus } from '@/types/book';
 import {
+  CalibreGroupByType,
   LibraryGroupByType,
   LibrarySecondarySortByType,
   LibrarySortByType,
@@ -18,7 +19,7 @@ import {
   isLastNameFirst,
 } from '@/utils/book';
 import { matchesFieldedQuery, parseFieldedQuery, regexMatcher } from './fieldedQuery';
-import { getBookshelfField, textList } from '@/services/bookshelves/fields';
+import { calibreFieldKind, getBookshelfField, textList } from '@/services/bookshelves/fields';
 import { code6392to6391, normalizedLangCode } from '@/utils/lang';
 import { md5Fingerprint } from '@/utils/md5';
 import type { TranslationFunc } from '@/hooks/useTranslation';
@@ -26,6 +27,7 @@ import { getUserLang, stubTranslation as _ } from '@/utils/misc';
 import { SHOW_UNREAD_STATUS_BADGE, SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
+import type { CalibreCustomColumn } from '@/libs/document';
 
 // Only these pick which view is shown; sort, view and search update it in place.
 const NAVIGATION_PARAMS = ['group', 'shelf', 'groupBy'];
@@ -143,6 +145,9 @@ export const resolveEffectiveSecondarySort = (
   return 'none';
 };
 
+export const isCalibreGroupBy = (groupBy: string): groupBy is CalibreGroupByType =>
+  groupBy.startsWith('calibre:') && groupBy.length > 'calibre:'.length;
+
 /**
  * Safely cast a query parameter to LibraryGroupByType with fallback.
  * Returns the value if valid, otherwise returns the fallback.
@@ -151,7 +156,10 @@ export const ensureLibraryGroupByType = (
   value: string | null | undefined,
   fallback: LibraryGroupByType,
 ): LibraryGroupByType => {
-  if (value && VALID_GROUP_BY_TYPES.includes(value as LibraryGroupByType)) {
+  if (
+    value &&
+    (VALID_GROUP_BY_TYPES.includes(value as LibraryGroupByType) || isCalibreGroupBy(value))
+  ) {
     return value as LibraryGroupByType;
   }
   return fallback;
@@ -299,6 +307,31 @@ export const getBookSubjects = (book: Book): string[] => {
 };
 
 export const getBookTags = (book: Book): string[] => normalizeValues(book.tags ?? []);
+
+// Short text values name groups; long comments, numbers, dates and yes/no don't.
+const isGroupableCalibreColumn = ({ datatype, value }: CalibreCustomColumn) =>
+  datatype !== 'comments' && ['text', 'collection'].includes(calibreFieldKind(datatype, value));
+
+const getCalibreGroupValues = (book: Book, groupBy: CalibreGroupByType): string[] => {
+  const label = groupBy.slice('calibre:'.length);
+  const column = book.metadata?.calibreColumns?.find((c) => c.label === label);
+  return column && isGroupableCalibreColumn(column) ? normalizeValues(textList(column.value)) : [];
+};
+
+/** The library's Calibre columns that books can be grouped by, sorted by name (#8706). */
+export const getCalibreGroupColumns = (
+  books: Book[],
+): { value: CalibreGroupByType; label: string }[] => {
+  const columns = new Map<CalibreGroupByType, string>();
+  for (const book of books) {
+    if (book.deletedAt) continue;
+    for (const column of book.metadata?.calibreColumns ?? [])
+      if (isGroupableCalibreColumn(column)) columns.set(`calibre:${column.label}`, column.name);
+  }
+  return [...columns]
+    .map(([value, label]) => ({ value, label }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+};
 
 export const getLibraryTags = (books: Book[]): string[] =>
   normalizeValues(books.filter((book) => !book.deletedAt).flatMap(getBookTags)).sort((a, b) =>
@@ -895,6 +928,10 @@ export const createBookGroups = (
     );
   }
 
+  if (isCalibreGroupBy(groupBy)) {
+    return createValueGroups(activeBooks, groupBy, (book) => getCalibreGroupValues(book, groupBy));
+  }
+
   // 'group' mode is handled separately by generateBookshelfItems
   return activeBooks;
 };
@@ -981,7 +1018,7 @@ const createAuthorGroups = (books: Book[]): (Book | BooksGroup)[] => {
 
 const createValueGroups = (
   books: Book[],
-  namespace: 'tag' | 'subject' | 'status',
+  namespace: 'tag' | 'subject' | 'status' | CalibreGroupByType,
   getValues: (book: Book) => string[],
   /**
    * Maps an internal value to a translation *key*. Supply this only for

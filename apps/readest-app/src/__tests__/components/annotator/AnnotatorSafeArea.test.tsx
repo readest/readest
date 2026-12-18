@@ -36,6 +36,9 @@ const h = vi.hoisted(() => ({
   rendered: null as null | { width: number; height: number; columns?: number },
   // The tools drawn with a separator before them.
   groupStarts: [] as string[],
+  buttons: [] as { tooltipText: string; onClick: () => void }[],
+  // The insets the translator and proofread popups are given.
+  lookupInsets: {} as Record<string, unknown>,
 }));
 
 const settings = {
@@ -198,7 +201,7 @@ vi.mock('@/app/reader/components/annotator/AnnotationPopup', () => ({
     toolbarColumns,
   }: {
     position: Position;
-    buttons: { tooltipText: string; separatorBefore?: boolean }[];
+    buttons: { tooltipText: string; separatorBefore?: boolean; onClick: () => void }[];
     popupWidth: number;
     popupHeight: number;
     toolbarColumns?: number;
@@ -206,13 +209,24 @@ vi.mock('@/app/reader/components/annotator/AnnotationPopup', () => ({
     h.toolbar = position;
     h.rendered = { width: popupWidth, height: popupHeight, columns: toolbarColumns };
     h.groupStarts = buttons.filter((b) => b.separatorBefore).map((b) => b.tooltipText);
+    h.buttons = buttons;
     return null;
   },
 }));
 vi.mock('@/app/reader/components/annotator/DictionaryPopup', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/annotator/DictionarySheet', () => ({ default: () => null }));
-vi.mock('@/app/reader/components/annotator/TranslatorPopup', () => ({ default: () => null }));
-vi.mock('@/app/reader/components/annotator/ProofreadPopup', () => ({ default: () => null }));
+vi.mock('@/app/reader/components/annotator/TranslatorPopup', () => ({
+  default: ({ safeAreaInsets }: { safeAreaInsets?: unknown }) => {
+    h.lookupInsets['translator'] = safeAreaInsets;
+    return null;
+  },
+}));
+vi.mock('@/app/reader/components/annotator/ProofreadPopup', () => ({
+  default: ({ safeAreaInsets }: { safeAreaInsets?: unknown }) => {
+    h.lookupInsets['proofread'] = safeAreaInsets;
+    return null;
+  },
+}));
 vi.mock('@/app/reader/components/annotator/ExportMarkdownDialog', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/annotator/ImportAnnotationsDialog', () => ({
   default: () => null,
@@ -227,6 +241,8 @@ afterEach(() => {
   h.toolbar = null;
   h.placedSizes = [];
   h.rendered = null;
+  h.buttons = [];
+  h.lookupInsets = {};
   h.viewSettings.annotationToolbarItems = ['copy'];
   h.viewSettings.ttsPlayerStyle = 'full';
   h.viewStates = {};
@@ -374,6 +390,79 @@ test.each([
     for (const height of placed) {
       expect(height + 2 * 10).toBeLessThanOrEqual(bounds.bottom - bounds.top);
     }
+  }
+});
+
+// #8844: the translator and proofread popups grow with their content from where
+// they are placed, down to the room Popup measures from the triangle to the
+// window's bottom. While the band above the Minimal player is kept clear, that
+// room ends at the band: the inset takes away the band and, since Popup
+// measures in cell coordinates, the part of the window outside the cell.
+test.each([
+  ['minimal', true, 852, 852, 16 + 56 + 34 * 0.33],
+  ['minimal', false, 852, 852, undefined],
+  ['full', true, 852, 852, undefined],
+  // One of two stacked books.
+  ['minimal', true, 852, 426, 426 + 16 + 56 + 34 * 0.33],
+])('keeps the translator and proofread popups above the %s player (Read Aloud on: %s, window %i, cell %i)', (style, tts, windowHeight, cellHeight, bottom) => {
+  const innerHeight = window.innerHeight;
+  Object.defineProperty(window, 'innerHeight', {
+    value: windowHeight,
+    writable: true,
+    configurable: true,
+  });
+  h.viewSettings.ttsPlayerStyle = style;
+  h.viewSettings.annotationToolbarItems = ['translate', 'proofread'];
+  h.viewStates = { 'book-1': { ttsEnabled: tts } };
+  const gridCell = document.createElement('div');
+  gridCell.id = 'gridcell-book-1';
+  gridCell.getBoundingClientRect = () =>
+    ({
+      left: 0,
+      top: 0,
+      right: 393,
+      bottom: cellHeight,
+      width: 393,
+      height: cellHeight,
+    }) as DOMRect;
+  document.body.appendChild(gridCell);
+  render(
+    <Annotator
+      bookKey='book-1'
+      contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      gridInsets={{ top: 59, right: 0, bottom: 34, left: 0 }}
+    />,
+  );
+  const doc = document.implementation.createHTMLDocument('page');
+  doc.body.innerHTML = '<p>a passage</p>';
+  const range = doc.createRange();
+  range.selectNodeContents(doc.body.firstChild!);
+  act(() =>
+    h.setSelection!({
+      key: 'book-1',
+      text: 'a passage',
+      page: 1,
+      range,
+      index: 2,
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+    }),
+  );
+  const tools = h.buttons;
+  act(() => tools.find((b) => b.tooltipText === 'Translate')!.onClick());
+  act(() => tools.find((b) => b.tooltipText === 'Proofread')!.onClick());
+  Object.defineProperty(window, 'innerHeight', {
+    value: innerHeight,
+    writable: true,
+    configurable: true,
+  });
+
+  for (const popup of ['translator', 'proofread']) {
+    expect(h.lookupInsets).toHaveProperty(popup);
+    expect(h.lookupInsets[popup]).toEqual(
+      bottom === undefined
+        ? undefined
+        : { top: 0, right: 0, bottom: expect.closeTo(bottom, 5), left: 0 },
+    );
   }
 });
 

@@ -681,3 +681,59 @@ describe('audio keep-alive tone', () => {
     expect(FakeToneContext.sounding).toBe(true);
   });
 });
+
+// A default AudioContext asks Android for a low-latency stream. A device with
+// an MMAP output path plays that stream past the mixer, and a BOOX Palma 3
+// (Android 16) never applied the system volume to it: Read Aloud played at
+// full volume with every volume muted.
+describe('AudioContext output stream', () => {
+  const ANDROID_UA =
+    'Mozilla/5.0 (Linux; Android 16; Palma3 Build/BP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/146.0.7680.178 Mobile Safari/537.36';
+  const OTHER_UAS = [
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0',
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36',
+  ];
+  const created: Array<AudioContextOptions | undefined> = [];
+  class SpyContext extends FakeToneContext {
+    constructor(options?: AudioContextOptions) {
+      super();
+      created.push(options);
+    }
+  }
+  const setUserAgent = (ua: string) =>
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => ua });
+
+  // The shared context is a module singleton: each run loads a fresh module.
+  const openReadAloudContexts = async (ua: string) => {
+    setUserAgent(ua);
+    vi.resetModules();
+    const audio = await import('@/services/tts/WebAudioPlayer');
+    await audio.ensureSharedAudioContext();
+    setVisibility('hidden');
+    audio.startAudioKeepAlive();
+    audio.stopAudioKeepAlive();
+    setVisibility('visible');
+  };
+
+  beforeEach(() => {
+    created.length = 0;
+    vi.stubGlobal('AudioContext', SpyContext);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as { userAgent?: string }).userAgent;
+  });
+
+  test('speech and the keep-alive tone ask Android for a playback stream', async () => {
+    await openReadAloudContexts(ANDROID_UA);
+    expect(created).toEqual([{ latencyHint: 'playback' }, { latencyHint: 'playback' }]);
+  });
+
+  test('other platforms keep the default context', async () => {
+    for (const ua of OTHER_UAS) await openReadAloudContexts(ua);
+    expect(created).toEqual(OTHER_UAS.flatMap(() => [undefined, undefined]));
+  });
+});

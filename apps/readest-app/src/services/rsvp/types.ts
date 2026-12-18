@@ -19,6 +19,7 @@ export interface RsvpState {
   splitHyphens: boolean;
   cjkCharMode: boolean;
   startDelaySeconds: number;
+  resumeDelaySeconds?: number; // Unset: resuming uses startDelaySeconds
   hasCJK: boolean;
   progress: number;
   chunkSize: number;

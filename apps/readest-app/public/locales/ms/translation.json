@@ -3119,5 +3119,8 @@
   "Failed to disconnect": "Gagal memutuskan sambungan",
   "Only on this device": "Hanya pada peranti ini",
   "Only in the cloud": "Hanya dalam awan",
-  "Hardcover has no reading progress for this book.": "Hardcover tiada kemajuan membaca untuk buku ini."
+  "Hardcover has no reading progress for this book.": "Hardcover tiada kemajuan membaca untuk buku ini.",
+  "Download updated items again": "Muat turun semula item yang dikemas kini",
+  "Download a publication again when the catalog marks it as updated": "Muat turun semula penerbitan apabila katalog menandakannya sebagai dikemas kini",
+  "Resume Delay": "Lengah sambung"
 }

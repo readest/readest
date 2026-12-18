@@ -23,10 +23,11 @@ import {
   buildGroupNameUpdatedAt,
   resolveCurrentShelfBooks,
   withTimeRemainingLast,
+  getCalibreGroupColumns,
 } from '../../app/library/utils/libraryUtils';
 import { Book, BooksGroup, ReadingStatus } from '../../types/book';
 import { LibraryGroupByType, LibrarySortByType } from '../../types/settings';
-import { BookMetadata } from '@/libs/document';
+import { BookMetadata, CalibreCustomColumn } from '@/libs/document';
 
 // Helper to create mock books with minimal required fields
 const createMockBook = (
@@ -640,6 +641,104 @@ describe('createBookGroups', () => {
         ['Unread', undefined],
       ]);
     });
+  });
+
+  describe('groupBy: a Calibre custom column (#8706)', () => {
+    const column = (label: string, value: CalibreCustomColumn['value'], datatype = 'text') => ({
+      label,
+      name: label.toUpperCase(),
+      datatype,
+      value,
+    });
+
+    it('groups by each value of the column and leaves books without one ungrouped', () => {
+      const books = [
+        createMockBook({
+          hash: 'single',
+          tags: ['Fantasy'],
+          metadata: { calibreColumns: [column('shelf', ' Fantasy ', 'enumeration')] },
+        }),
+        createMockBook({
+          hash: 'multi',
+          metadata: { calibreColumns: [column('shelf', ['Fantasy', 'Classics', 'Fantasy'])] },
+        }),
+        createMockBook({
+          hash: 'other-column',
+          metadata: { calibreColumns: [column('genre', 'Fantasy')] },
+        }),
+        createMockBook({ hash: 'none' }),
+      ];
+
+      const result = createBookGroups(books, 'calibre:shelf');
+      const groups = result.filter((item): item is BooksGroup => 'books' in item);
+      const standalone = result.filter((item): item is Book => 'format' in item);
+
+      expect(groups.map(({ name, books }) => [name, books.map(({ hash }) => hash)])).toEqual([
+        ['Fantasy', ['single', 'multi']],
+        ['Classics', ['multi']],
+      ]);
+      expect(standalone.map(({ hash }) => hash)).toEqual(['other-column', 'none']);
+      // A tag of the same name is a different group.
+      const tagGroup = createBookGroups(books, LibraryGroupByType.Tag).find(
+        (item): item is BooksGroup => 'books' in item,
+      )!;
+      expect(groups[0]!.id).not.toBe(tagGroup.id);
+      expect(
+        resolveCurrentShelfBooks(books, 'calibre:shelf', groups[1]!.id).map(({ hash }) => hash),
+      ).toEqual(['multi']);
+    });
+
+    it('never makes groups from long-text, numeric, date or yes/no columns', () => {
+      for (const [datatype, value] of [
+        ['comments', '<p>Notes</p>'],
+        ['rating', 8],
+        ['int', 3],
+        ['datetime', '2024-01-01T00:00:00+00:00'],
+        ['bool', true],
+      ] as const) {
+        const book = createMockBook({
+          metadata: { calibreColumns: [column('x', value, datatype)] },
+        });
+        expect(createBookGroups([book], 'calibre:x')).toEqual([book]);
+      }
+    });
+  });
+});
+
+describe('getCalibreGroupColumns', () => {
+  it('lists each column whose values can name groups once, by name', () => {
+    const books = [
+      createMockBook({
+        metadata: {
+          calibreColumns: [
+            { label: 'shelf', name: 'Shelves', datatype: 'text', value: ['A'] },
+            { label: 'notes', name: 'Notes', datatype: 'comments', value: '<p>x</p>' },
+            { label: 'mood', name: 'Mood', datatype: 'enumeration', value: 'Calm' },
+          ],
+        },
+      }),
+      createMockBook({
+        metadata: {
+          calibreColumns: [
+            { label: 'shelf', name: 'Shelves', datatype: 'text', value: ['B'] },
+            { label: 'rating', name: 'My rating', datatype: 'rating', value: 6 },
+            { label: 'arc', name: 'Arc', datatype: 'series', value: 'Saga', extra: 2 },
+          ],
+        },
+      }),
+      createMockBook({
+        deletedAt: 1,
+        metadata: {
+          calibreColumns: [{ label: 'gone', name: 'Gone', datatype: 'text', value: 'x' }],
+        },
+      }),
+    ];
+
+    expect(getCalibreGroupColumns(books)).toEqual([
+      { value: 'calibre:arc', label: 'Arc' },
+      { value: 'calibre:mood', label: 'Mood' },
+      { value: 'calibre:shelf', label: 'Shelves' },
+    ]);
   });
 });
 
@@ -1687,6 +1786,15 @@ describe('ensureLibraryGroupByType', () => {
 
   it('should return fallback when value is empty string', () => {
     expect(ensureLibraryGroupByType('', LibraryGroupByType.Group)).toBe(LibraryGroupByType.Group);
+  });
+
+  it('accepts a Calibre column, but not the bare prefix', () => {
+    expect(ensureLibraryGroupByType('calibre:shelf', LibraryGroupByType.Group)).toBe(
+      'calibre:shelf',
+    );
+    expect(ensureLibraryGroupByType('calibre:', LibraryGroupByType.Group)).toBe(
+      LibraryGroupByType.Group,
+    );
   });
 });
 

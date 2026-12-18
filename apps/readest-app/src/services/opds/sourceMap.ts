@@ -45,7 +45,13 @@ export const upsertOPDSSourceMapping = async (
 
 export const findBookByOPDSSources = async (
   appService: AppService,
-  input: { catalogId: string; sourceUrls: string[]; library: Book[] },
+  input: {
+    catalogId: string;
+    sourceUrls: string[];
+    library: Book[];
+    /** Return a mapped book the reader deleted when no live one is mapped. */
+    includeDeleted?: boolean;
+  },
 ): Promise<Book | null> => {
   const sourceUrls = Array.from(new Set(input.sourceUrls.filter(Boolean)));
   if (!input.catalogId || sourceUrls.length === 0 || input.library.length === 0) return null;
@@ -61,9 +67,10 @@ export const findBookByOPDSSources = async (
       [input.catalogId, ...sourceUrls],
     ),
   );
+  const mapped = rows
+    .map((row) => input.library.find((book) => book.hash === row.book_hash))
+    .filter((book): book is Book => !!book);
   return (
-    rows
-      .map((row) => input.library.find((book) => book.hash === row.book_hash && !book.deletedAt))
-      .find(Boolean) ?? null
+    mapped.find((book) => !book.deletedAt) ?? (input.includeDeleted ? mapped[0] : undefined) ?? null
   );
 };
