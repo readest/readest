@@ -1,5 +1,6 @@
 import { embed, embedMany } from 'ai';
 import { getAIProvider } from '@/services/ai/providers';
+import { modelIdFor } from '@/services/ai/providers/routing';
 import type { AISettings } from '@/services/ai/types';
 import type { ChatModel } from './ChatModel';
 import type { EmbeddingModel } from './EmbeddingModel';
@@ -18,7 +19,7 @@ export interface ReedyModels {
 export function createReedyModels(settings: AISettings): ReedyModels {
   const provider = getAIProvider(settings);
   return {
-    chat: adaptChatModel(provider.getModel(), chatModelIdFor(settings)),
+    chat: adaptChatModel(provider.getModel('agent'), modelIdFor(settings, 'agent')),
     embedding: adaptEmbeddingModel(
       provider.getEmbeddingModel(),
       embeddingModelIdFor(settings),
@@ -108,19 +109,6 @@ function adaptChatModel(languageModel: import('ai').LanguageModel, id: string): 
     supportsTools: meta.supportsTools,
     getLanguageModel: () => languageModel,
   };
-}
-
-function chatModelIdFor(settings: AISettings): string {
-  switch (settings.provider) {
-    case 'ollama':
-      return settings.ollamaModel || 'llama3.2';
-    case 'ai-gateway':
-      return (
-        settings.aiGatewayCustomModel || settings.aiGatewayModel || 'google/gemini-2.5-flash-lite'
-      );
-    case 'openrouter':
-      return settings.openrouterModel || 'openai/gpt-4o-mini';
-  }
 }
 
 // ---------------------------------------------------------------------------

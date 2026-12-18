@@ -3202,5 +3202,12 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "将您的书库、阅读进度和高亮与您的 Dropbox 同步。",
   "Sync with Dropbox": "与 Dropbox 同步",
-  "Failed to disconnect": "断开连接失败"
+  "Failed to disconnect": "断开连接失败",
+  "Task Models": "任务模型",
+  "Optionally use a different model for each task. Tasks without one use the model selected above.": "可为每个任务单独指定模型；未设置的任务沿用上方选择的模型。",
+  "Chapter and book digests": "章节与整书摘要",
+  "Reading analysis": "阅读分析",
+  "Reedy agent": "Reedy 智能体",
+  "Use the provider model": "跟随提供商模型",
+  "Leave empty to use the provider model": "留空则使用提供商模型"
 }

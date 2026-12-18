@@ -3,6 +3,7 @@ import { generateText } from 'ai';
 import type { BookDoc } from '@/libs/document';
 import type { RetrievalBackend, SearchBookResult } from './adapters/retrievalBackend';
 import { getAIProvider } from './providers';
+import { modelIdFor } from './providers/routing';
 import { getTopKForChunkCount } from './rag/topK';
 import type { AIAnalysisKind, AIAnalysisSource, AISettings } from './types';
 import { extractTextFromDocument } from './utils/chunker';
@@ -45,16 +46,7 @@ export function getAnalysisReportId(
 }
 
 export function getAnalysisChatModelName(settings: AISettings): string {
-  switch (settings.provider) {
-    case 'ollama':
-      return settings.ollamaModel || 'llama3.2';
-    case 'ai-gateway':
-      return (
-        settings.aiGatewayCustomModel || settings.aiGatewayModel || 'google/gemini-2.5-flash-lite'
-      );
-    case 'openrouter':
-      return settings.openrouterModel || 'openai/gpt-4o-mini';
-  }
+  return modelIdFor(settings, 'analysis');
 }
 
 /** Keep both the opening and ending of long chapters inside the model budget. */
@@ -211,7 +203,7 @@ async function generateChapterAnalysis(
 
   const { text } = await withTimeout(
     generateText({
-      model: getAIProvider(context.settings).getModel(),
+      model: getAIProvider(context.settings).getModel('analysis'),
       system: buildSystemPrompt(language),
       prompt: buildChapterPrompt(bookTitle, authorName, chapterTitle, 'S1', chapterText, truncated),
       temperature: 0.2,
@@ -304,7 +296,7 @@ async function generateBookAnalysis(
 
   const { text } = await withTimeout(
     generateText({
-      model: getAIProvider(context.settings).getModel(),
+      model: getAIProvider(context.settings).getModel('analysis'),
       system: buildSystemPrompt(language),
       prompt: buildBookPrompt(context.bookTitle, context.authorName, sources, coverage),
       temperature: 0.2,

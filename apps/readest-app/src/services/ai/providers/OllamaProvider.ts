@@ -1,9 +1,10 @@
 import { createOllama } from 'ai-sdk-ollama';
 import type { LanguageModel, EmbeddingModel } from 'ai';
-import type { AIProvider, AISettings, AIProviderName } from '../types';
+import type { AIProvider, AISettings, AITask, AIProviderName } from '../types';
 import { aiLogger } from '../logger';
 import { AI_TIMEOUTS } from '../utils/retry';
 import { getAIFetch } from '../utils/httpFetch';
+import { modelIdFor } from './routing';
 
 /**
  * Provider for a local (or LAN) Ollama instance.
@@ -34,8 +35,8 @@ export class OllamaProvider implements AIProvider {
     aiLogger.provider.init('ollama', settings.ollamaModel || 'llama3.2');
   }
 
-  getModel(): LanguageModel {
-    return this.ollama(this.settings.ollamaModel || 'llama3.2');
+  getModel(task: AITask = 'chat'): LanguageModel {
+    return this.ollama(modelIdFor(this.settings, task));
   }
 
   getEmbeddingModel(): EmbeddingModel {
