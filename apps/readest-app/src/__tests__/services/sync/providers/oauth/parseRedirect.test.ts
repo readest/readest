@@ -26,6 +26,11 @@ describe('parseRedirect', () => {
     expect(parseRedirect(url, 'STATE', ONEDRIVE_REDIRECT_URI)).toEqual({ code: 'AUTH_CODE' });
   });
 
+  test('rejects a hostless redirect whose path names the authority', () => {
+    const url = 'readest-onedrive:////auth?code=AUTH_CODE&state=STATE';
+    expect(() => parseRedirect(url, 'STATE', ONEDRIVE_REDIRECT_URI)).toThrow(/target mismatch/i);
+  });
+
   test('rejects a right-scheme but wrong-host redirect', () => {
     const url = 'readest-onedrive://attacker/?code=SECRET_CODE&state=SECRET_STATE';
     let thrown: unknown;

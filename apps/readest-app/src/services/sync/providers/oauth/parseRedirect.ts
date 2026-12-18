@@ -53,13 +53,13 @@ const normalizeRootPath = (pathname: string) => (pathname === '/' ? '' : pathnam
  * Host and root-normalized path of `url`. URL parsers before Chromium 130 (still
  * shipped by older Android System WebViews) treat a non-special scheme like
  * `readest-onedrive://auth/` as an opaque path: `host` is empty and the
- * authority stays in `pathname` (`//auth/`). Split it back out so both parser
- * generations compare the same authority and path.
+ * authority stays in `pathname` (`//auth/`). Under that parser (`opaque`), split
+ * it back out so both parser generations compare the same authority and path.
  */
-const routingTarget = (url: URL) => {
+const routingTarget = (url: URL, opaque: boolean) => {
   let host = url.host;
   let pathname = url.pathname;
-  if (!host && pathname.startsWith('//')) {
+  if (opaque && !host && pathname.startsWith('//')) {
     const rest = pathname.slice(2);
     const slash = rest.indexOf('/');
     host = slash === -1 ? rest : rest.slice(0, slash);
@@ -81,8 +81,11 @@ export const isRedirectTarget = (redirectUrl: string, expectedRedirectUri: strin
     return false;
   }
   const expected = new URL(expectedRedirectUri);
-  const target = routingTarget(url);
-  const expectedTarget = routingTarget(expected);
+  // Only the older parser leaves an authority-style redirect URI hostless. A
+  // current parser reads `scheme:////auth` as hostless too; that must not match.
+  const opaque = !expected.host && expected.pathname.startsWith('//');
+  const target = routingTarget(url, opaque);
+  const expectedTarget = routingTarget(expected, opaque);
   return (
     url.protocol === expected.protocol &&
     url.username === expected.username &&
