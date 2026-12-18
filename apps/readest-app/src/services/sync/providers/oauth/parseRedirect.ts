@@ -50,6 +50,25 @@ export interface RedirectResult {
 const normalizeRootPath = (pathname: string) => (pathname === '/' ? '' : pathname);
 
 /**
+ * Host and root-normalized path of `url`. URL parsers before Chromium 130 (still
+ * shipped by older Android System WebViews) treat a non-special scheme like
+ * `readest-onedrive://auth/` as an opaque path: `host` is empty and the
+ * authority stays in `pathname` (`//auth/`). Split it back out so both parser
+ * generations compare the same authority and path.
+ */
+const routingTarget = (url: URL) => {
+  let host = url.host;
+  let pathname = url.pathname;
+  if (!host && pathname.startsWith('//')) {
+    const rest = pathname.slice(2);
+    const slash = rest.indexOf('/');
+    host = slash === -1 ? rest : rest.slice(0, slash);
+    pathname = slash === -1 ? '' : rest.slice(slash);
+  }
+  return { host, pathname: normalizeRootPath(pathname) };
+};
+
+/**
  * Whether `redirectUrl` goes to `expectedRedirectUri`: same scheme, authority
  * and path. Microsoft may return `scheme://host/` for a registered
  * `scheme://host`, so only that empty-path/root-path distinction is normalized.
@@ -62,12 +81,14 @@ export const isRedirectTarget = (redirectUrl: string, expectedRedirectUri: strin
     return false;
   }
   const expected = new URL(expectedRedirectUri);
+  const target = routingTarget(url);
+  const expectedTarget = routingTarget(expected);
   return (
     url.protocol === expected.protocol &&
     url.username === expected.username &&
     url.password === expected.password &&
-    url.host === expected.host &&
-    normalizeRootPath(url.pathname) === normalizeRootPath(expected.pathname)
+    target.host === expectedTarget.host &&
+    target.pathname === expectedTarget.pathname
   );
 };
 
