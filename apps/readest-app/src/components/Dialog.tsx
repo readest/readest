@@ -350,6 +350,8 @@ const Dialog: React.FC<DialogProps> = ({
       // Preserve the visible top while restoring the snapped height. Keeping
       // the drag's percentage transform during that resize would jump the sheet
       // down before the return animation even starts.
+      // A drag cancelled near the top had marked the sheet full height; it rests short again.
+      setIsFullHeightInMobile(false);
       const currentTop = modal.getBoundingClientRect().top;
       modal.style.transition = 'none';
       modal.style.height = `${snapHeight * 100}%`;

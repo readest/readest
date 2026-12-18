@@ -80,4 +80,27 @@ describe('Settings on a phone', () => {
     await expect.poll(() => box().style.height).toBe('100%');
     await expect.poll(() => getComputedStyle(backChevron()).display).not.toBe('none');
   });
+
+  it('hides the chevron again when the system cancels a drag that reached the top', async () => {
+    // An edge-swipe or the notification shade can take the touch away after the
+    // sheet was pulled near the top; the sheet goes back to 70% and must drop
+    // the chevron it showed on the way up.
+    render(<SettingsDialog bookKey='' />);
+    await expect.poll(() => box().getBoundingClientRect().top).toBeGreaterThan(200);
+    const handle = document.querySelector('.drag-handle') as HTMLElement;
+    const y = handle.getBoundingClientRect().top + 4;
+    const touchEvent = (type: string, clientY: number) => {
+      const event = new Event(type, { bubbles: true });
+      const touch = { clientX: 100, clientY };
+      Object.assign(event, { touches: [touch], changedTouches: [touch] });
+      return event;
+    };
+    handle.dispatchEvent(touchEvent('touchstart', y));
+    window.dispatchEvent(touchEvent('touchmove', 10));
+    await expect.poll(() => getComputedStyle(backChevron()).display).not.toBe('none');
+    window.dispatchEvent(touchEvent('touchcancel', 10));
+
+    await expect.poll(() => box().style.height).toBe('70%');
+    await expect.poll(() => getComputedStyle(backChevron()).display).toBe('none');
+  });
 });
