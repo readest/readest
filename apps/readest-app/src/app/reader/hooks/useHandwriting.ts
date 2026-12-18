@@ -474,13 +474,21 @@ export function useHandwriting(bookKey: string) {
     [saveReadSettings],
   );
 
+  const committed = committedLayers();
   const layers: InkLayer[] = [
-    ...committedLayers(),
+    ...committed,
     { strokes: serviceRef.current?.liveStrokes() ?? [], rect: pageRect },
   ];
+  // Where the layer that moves with the pages is, measured with the ink so the
+  // two agree on where the pages are.
+  const outerLayer = committed.length ? getView(bookKey)?.renderer.outerLayer : undefined;
+  const outer = outerLayer
+    ? { element: outerLayer, rect: toRect(outerLayer.getBoundingClientRect()) }
+    : null;
 
   return {
     layers,
+    outer,
     cellRect,
     pageRect,
     containerRef: setCellEl,
