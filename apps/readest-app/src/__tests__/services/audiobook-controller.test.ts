@@ -334,12 +334,15 @@ describe('AudiobookController', () => {
   // then puts the clock where it was told to start, over any seek made meanwhile.
   describe('controls used while the first track loads', () => {
     let land: () => void;
+    let loads: number;
     let onSeek: ReturnType<typeof vi.fn<(positionSec: number) => void>>;
 
     beforeEach(() => {
       onSeek = vi.fn<(positionSec: number) => void>();
+      loads = 0;
       clock.load = (url: string, startAt: number) =>
         new Promise<void>((resolve) => {
+          loads++;
           land = () => {
             clock.url = url;
             clock.currentTime = startAt;
@@ -372,6 +375,26 @@ describe('AudiobookController', () => {
       await jump;
       expect(controller.getPlaybackInfo()!.position).toBe(90);
       expect(onSeek).toHaveBeenCalledExactlyOnceWith(90);
+    });
+
+    it('counts a control queued behind another from where that one went', async () => {
+      const jump = controller.seekToTime(120); // into track 2: a second load
+      const skip = controller.forward(true);
+      land();
+      await vi.waitFor(() => expect(loads).toBe(2));
+      land();
+      await Promise.all([jump, skip]);
+      expect(controller.getPlaybackInfo()!.position).toBe(120 + SKIP_FORWARD_SEC);
+      expect(onSeek).toHaveBeenLastCalledWith(120 + SKIP_FORWARD_SEC);
+    });
+
+    it('drops a seek still waiting when the session shuts down', async () => {
+      void controller.seekToTime(150); // into track 2
+      await controller.shutdown();
+      land();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(loads).toBe(1);
+      expect(onSeek).not.toHaveBeenCalled();
     });
   });
 });
