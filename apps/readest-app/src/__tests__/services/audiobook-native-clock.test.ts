@@ -70,13 +70,16 @@ describe('NativeAudiobookClock', () => {
     expect(controlCalls.some((c) => c['action'] === 'resume')).toBe(true);
     expect(clock.paused).toBe(false);
 
+    // Extrapolated against wall-clock while playing (mirrors
+    // NativeNarrationPlayer): frozen here, since a busy CI runner let 6 ms
+    // pass between the seek and the read.
+    const now = vi.spyOn(performance, 'now').mockReturnValue(performance.now());
     await clock.seek(30);
     expect(controlCalls.some((c) => c['action'] === 'seek' && c['positionMs'] === 30000)).toBe(
       true,
     );
-    // Extrapolated against wall-clock while playing (mirrors
-    // NativeNarrationPlayer), so a few microseconds may have ticked by.
-    expect(clock.currentTime).toBeCloseTo(30, 2);
+    expect(clock.currentTime).toBe(30);
+    now.mockRestore();
 
     clock.playbackRate = 1.5;
     await vi.waitFor(() =>
