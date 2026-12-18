@@ -3280,5 +3280,17 @@
   "Hardcover has no reading progress for this book.": "O Hardcover não tem progresso de leitura para este livro.",
   "Download updated items again": "Baixar novamente itens atualizados",
   "Download a publication again when the catalog marks it as updated": "Baixe novamente uma publicação quando o catálogo a marcar como atualizada",
-  "Resume Delay": "Atraso ao retomar"
+  "Resume Delay": "Atraso ao retomar",
+  "System Tray": "Bandeja do sistema",
+  "Show Tray Icon": "Mostrar ícone na bandeja",
+  "Close to Tray": "Fechar para a bandeja",
+  "Keep running when the main window is closed": "Continuar em execução ao fechar a janela principal",
+  "Startup": "Inicialização",
+  "Launch at Sign-In": "Iniciar ao entrar",
+  "Start in Tray": "Iniciar na bandeja",
+  "Only when launched at sign-in": "Somente quando iniciado ao entrar",
+  "Could not update the system tray settings": "Não foi possível atualizar as configurações da bandeja do sistema",
+  "Show Readest": "Mostrar Readest",
+  "Quit Readest": "Sair do Readest",
+  "Could not load the system tray settings": "Não foi possível carregar as configurações da bandeja do sistema"
 }

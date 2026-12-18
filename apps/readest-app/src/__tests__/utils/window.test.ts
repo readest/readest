@@ -101,6 +101,24 @@ describe('tauriHandleOnCloseWindow', () => {
     expect(win.destroy).toHaveBeenCalled();
   });
 
+  test('on Windows, leaves a main window that closes to the tray alone (#8727)', async () => {
+    // The shell hides it instead of closing it; the open book stays loaded.
+    vi.mocked(osType).mockReturnValue('windows');
+    vi.mocked(invoke).mockResolvedValueOnce(true);
+    const { win, trigger } = makeWindow('main');
+    vi.mocked(getCurrentWindow).mockReturnValue(
+      win as unknown as ReturnType<typeof getCurrentWindow>,
+    );
+
+    const callback = vi.fn();
+    await tauriHandleOnCloseWindow(callback);
+    await trigger();
+
+    expect(invoke).toHaveBeenCalledWith('closes_to_tray');
+    expect(callback).not.toHaveBeenCalled();
+    expect(win.destroy).not.toHaveBeenCalled();
+  });
+
   test('on Linux, destroys the main window', async () => {
     vi.mocked(osType).mockReturnValue('linux');
     const { win, trigger } = makeWindow('main');

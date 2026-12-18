@@ -176,8 +176,17 @@ describe('Windows Explorer thumbnail preference (#7206)', () => {
 
   it('allows an explicit opt-in after the initial preference read fails', async () => {
     platform.isWindowsApp = true;
-    vi.mocked(invoke).mockRejectedValueOnce(new Error('Invalid registry value'));
-    vi.mocked(invoke).mockResolvedValue(undefined);
+    let readFailed = false;
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'get_explorer_thumbnails_enabled' && !readFailed) {
+        readFailed = true;
+        throw new Error('Invalid registry value');
+      }
+      if (command === 'get_tray_settings') {
+        return { trayIcon: false, closeToTray: false, launchAtSignIn: false, startInTray: false };
+      }
+      return undefined;
+    });
     render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
     expect(thumbnailSwitch().disabled).toBe(false);
@@ -207,6 +216,132 @@ describe('Windows Explorer thumbnail preference (#7206)', () => {
     expect(screen.getByRole('alert').textContent).toContain(
       'Could not update File Explorer thumbnails',
     );
+  });
+});
+
+describe('Windows system tray and startup (#8727)', () => {
+  type TraySettings = {
+    trayIcon: boolean;
+    closeToTray: boolean;
+    launchAtSignIn: boolean;
+    startInTray: boolean;
+  };
+  const traySwitch = (id: string) =>
+    document.querySelector<HTMLInputElement>(`[data-setting-id="settings.control.${id}"] input`)!;
+  const mockRegistry = (saved: TraySettings) =>
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'get_tray_settings') return { ...saved };
+      if (command === 'set_tray_settings') {
+        Object.assign(saved, (args as { settings: TraySettings }).settings);
+        return;
+      }
+      if (command === 'get_explorer_thumbnails_enabled') return false;
+      throw new Error(`Unexpected command: ${command}`);
+    });
+
+  it('is hidden outside the Windows app and does not query the registry', () => {
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    expect(screen.queryByText('Show Tray Icon')).toBeNull();
+    expect(screen.queryByText('Launch at Sign-In')).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('starts off and saves each switch with the others unchanged', async () => {
+    platform.isWindowsApp = true;
+    const saved = {
+      trayIcon: false,
+      closeToTray: false,
+      launchAtSignIn: false,
+      startInTray: false,
+    };
+    mockRegistry(saved);
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    expect(await screen.findByText('Show Tray Icon')).toBeTruthy();
+    await waitFor(() => expect(traySwitch('trayIcon').disabled).toBe(false));
+    expect(traySwitch('trayIcon').checked).toBe(false);
+    // Both need the icon: without it a hidden window has no way back.
+    expect(traySwitch('closeToTray').disabled).toBe(true);
+    expect(traySwitch('startInTray').disabled).toBe(true);
+    expect(traySwitch('launchAtSignIn').disabled).toBe(false);
+
+    fireEvent.click(traySwitch('trayIcon'));
+    await waitFor(() => expect(traySwitch('closeToTray').disabled).toBe(false));
+    expect(invoke).toHaveBeenCalledWith('set_tray_settings', {
+      settings: { trayIcon: true, closeToTray: false, launchAtSignIn: false, startInTray: false },
+    });
+    // Starting in the tray also needs a launch at sign-in.
+    expect(traySwitch('startInTray').disabled).toBe(true);
+
+    fireEvent.click(traySwitch('closeToTray'));
+    await waitFor(() => expect(traySwitch('closeToTray').checked).toBe(true));
+    fireEvent.click(traySwitch('launchAtSignIn'));
+    await waitFor(() => expect(traySwitch('startInTray').disabled).toBe(false));
+    fireEvent.click(traySwitch('startInTray'));
+    await waitFor(() => expect(traySwitch('startInTray').checked).toBe(true));
+    expect(saved).toEqual({
+      trayIcon: true,
+      closeToTray: true,
+      launchAtSignIn: true,
+      startInTray: true,
+    });
+    expect(saveSysSettings).not.toHaveBeenCalled();
+  });
+
+  it('shows the saved registry values', async () => {
+    platform.isWindowsApp = true;
+    mockRegistry({ trayIcon: true, closeToTray: true, launchAtSignIn: true, startInTray: false });
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    expect(await screen.findByText('Show Tray Icon')).toBeTruthy();
+    await waitFor(() => expect(traySwitch('trayIcon').checked).toBe(true));
+    expect(traySwitch('closeToTray').checked).toBe(true);
+    expect(traySwitch('launchAtSignIn').checked).toBe(true);
+    expect(traySwitch('startInTray').checked).toBe(false);
+    expect(traySwitch('startInTray').disabled).toBe(false);
+  });
+
+  it('keeps the saved values and says so when a write fails', async () => {
+    platform.isWindowsApp = true;
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'get_tray_settings') {
+        return { trayIcon: false, closeToTray: false, launchAtSignIn: false, startInTray: false };
+      }
+      if (command === 'set_tray_settings') throw new Error('Could not create the tray icon');
+      if (command === 'get_explorer_thumbnails_enabled') return false;
+      throw new Error(`Unexpected command: ${command}`);
+    });
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    expect(await screen.findByText('Show Tray Icon')).toBeTruthy();
+    await waitFor(() => expect(traySwitch('trayIcon').disabled).toBe(false));
+    fireEvent.click(traySwitch('trayIcon'));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Could not update the system tray settings',
+      ),
+    );
+    expect(traySwitch('trayIcon').checked).toBe(false);
+    expect(traySwitch('trayIcon').disabled).toBe(false);
+    expect(traySwitch('closeToTray').disabled).toBe(true);
+  });
+
+  it('writes nothing and says so when the saved values cannot be read', async () => {
+    platform.isWindowsApp = true;
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'get_tray_settings') throw new Error('Invalid registry value type');
+      if (command === 'get_explorer_thumbnails_enabled') return false;
+      throw new Error(`Unexpected command: ${command}`);
+    });
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Could not load the system tray settings',
+      ),
+    );
+    // A write sends all four values, so it would replace the unread ones.
+    for (const id of ['trayIcon', 'closeToTray', 'launchAtSignIn', 'startInTray']) {
+      expect(traySwitch(id).disabled).toBe(true);
+    }
+    fireEvent.click(traySwitch('launchAtSignIn'));
+    expect(invoke).not.toHaveBeenCalledWith('set_tray_settings', expect.anything());
   });
 });
 

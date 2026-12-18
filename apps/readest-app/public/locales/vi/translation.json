@@ -3122,5 +3122,17 @@
   "Hardcover has no reading progress for this book.": "Hardcover không có tiến độ đọc cho cuốn sách này.",
   "Download updated items again": "Tải lại các mục đã cập nhật",
   "Download a publication again when the catalog marks it as updated": "Tải lại một ấn phẩm khi danh mục đánh dấu nó đã được cập nhật",
-  "Resume Delay": "Độ trễ tiếp tục"
+  "Resume Delay": "Độ trễ tiếp tục",
+  "System Tray": "Khay hệ thống",
+  "Show Tray Icon": "Hiện biểu tượng trên khay",
+  "Close to Tray": "Đóng xuống khay",
+  "Keep running when the main window is closed": "Tiếp tục chạy khi đóng cửa sổ chính",
+  "Startup": "Khởi động",
+  "Launch at Sign-In": "Khởi chạy khi đăng nhập",
+  "Start in Tray": "Khởi động trong khay",
+  "Only when launched at sign-in": "Chỉ khi khởi chạy lúc đăng nhập",
+  "Could not update the system tray settings": "Không thể cập nhật cài đặt khay hệ thống",
+  "Show Readest": "Hiện Readest",
+  "Quit Readest": "Thoát Readest",
+  "Could not load the system tray settings": "Không thể tải cài đặt khay hệ thống"
 }

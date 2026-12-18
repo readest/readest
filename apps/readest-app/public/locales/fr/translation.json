@@ -3280,5 +3280,17 @@
   "Hardcover has no reading progress for this book.": "Hardcover n’a aucune progression de lecture pour ce livre.",
   "Download updated items again": "Retélécharger les éléments mis à jour",
   "Download a publication again when the catalog marks it as updated": "Retélécharger une publication lorsque le catalogue l'indique comme mise à jour",
-  "Resume Delay": "Délai de reprise"
+  "Resume Delay": "Délai de reprise",
+  "System Tray": "Zone de notification",
+  "Show Tray Icon": "Afficher l'icône dans la zone de notification",
+  "Close to Tray": "Fermer dans la zone de notification",
+  "Keep running when the main window is closed": "Continuer à s'exécuter après la fermeture de la fenêtre principale",
+  "Startup": "Démarrage",
+  "Launch at Sign-In": "Lancer à l'ouverture de session",
+  "Start in Tray": "Démarrer dans la zone de notification",
+  "Only when launched at sign-in": "Uniquement au lancement à l'ouverture de session",
+  "Could not update the system tray settings": "Impossible de mettre à jour les paramètres de la zone de notification",
+  "Show Readest": "Afficher Readest",
+  "Quit Readest": "Quitter Readest",
+  "Could not load the system tray settings": "Impossible de charger les paramètres de la zone de notification"
 }

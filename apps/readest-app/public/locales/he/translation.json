@@ -3280,5 +3280,17 @@
   "Hardcover has no reading progress for this book.": "ב-Hardcover אין התקדמות קריאה עבור ספר זה.",
   "Download updated items again": "הורד מחדש פריטים שעודכנו",
   "Download a publication again when the catalog marks it as updated": "הורדה מחדש של פרסום כאשר הקטלוג מסמן אותו כמעודכן",
-  "Resume Delay": "השהיית המשך"
+  "Resume Delay": "השהיית המשך",
+  "System Tray": "מגש המערכת",
+  "Show Tray Icon": "הצגת סמל במגש",
+  "Close to Tray": "סגירה למגש",
+  "Keep running when the main window is closed": "המשך לפעול כשהחלון הראשי נסגר",
+  "Startup": "הפעלה",
+  "Launch at Sign-In": "הפעלה בעת הכניסה",
+  "Start in Tray": "הפעלה במגש",
+  "Only when launched at sign-in": "רק כשהופעל בעת הכניסה",
+  "Could not update the system tray settings": "לא ניתן לעדכן את הגדרות מגש המערכת",
+  "Show Readest": "הצגת Readest",
+  "Quit Readest": "יציאה מ-Readest",
+  "Could not load the system tray settings": "לא ניתן לטעון את הגדרות מגש המערכת"
 }

@@ -3201,5 +3201,17 @@
   "Hardcover has no reading progress for this book.": "Hardcover-இல் இந்தப் புத்தகத்திற்கு வாசிப்பு முன்னேற்றம் இல்லை.",
   "Download updated items again": "புதுப்பிக்கப்பட்ட உருப்படிகளை மீண்டும் பதிவிறக்கு",
   "Download a publication again when the catalog marks it as updated": "பட்டியல் ஒரு வெளியீட்டைப் புதுப்பிக்கப்பட்டதாகக் குறிக்கும்போது அதை மீண்டும் பதிவிறக்கு",
-  "Resume Delay": "தொடர்வு தாமதம்"
+  "Resume Delay": "தொடர்வு தாமதம்",
+  "System Tray": "சிஸ்டம் ட்ரே",
+  "Show Tray Icon": "ட்ரே ஐகானைக் காட்டு",
+  "Close to Tray": "ட்ரேக்கு மூடு",
+  "Keep running when the main window is closed": "முதன்மைச் சாளரம் மூடப்பட்டாலும் இயங்கட்டும்",
+  "Startup": "தொடக்கம்",
+  "Launch at Sign-In": "உள்நுழையும்போது தொடங்கு",
+  "Start in Tray": "ட்ரேயில் தொடங்கு",
+  "Only when launched at sign-in": "உள்நுழையும்போது தொடங்கினால் மட்டும்",
+  "Could not update the system tray settings": "சிஸ்டம் ட்ரே அமைப்புகளைப் புதுப்பிக்க முடியவில்லை",
+  "Show Readest": "Readest-ஐக் காட்டு",
+  "Quit Readest": "Readest-இலிருந்து வெளியேறு",
+  "Could not load the system tray settings": "சிஸ்டம் ட்ரே அமைப்புகளை ஏற்ற முடியவில்லை"
 }

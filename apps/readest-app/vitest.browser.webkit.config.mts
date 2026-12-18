@@ -15,6 +15,8 @@ export default defineConfig({
       'src/__tests__/app/user/gift-card-layout.browser.test.tsx',
       // WebKit kept drawing a replaced filter after a theme change (#7981)
       'src/__tests__/utils/dark-monochrome-filter.browser.test.ts',
+      // WebKit draws a filter url() only from the document holding it (#7391, #8705)
+      'src/__tests__/utils/pdf-invert-text-lift.browser.test.ts',
       // WebKit gives the space ending a vertical line no box (#8027)
       'src/__tests__/app/reader/utils/inkAnchoring.browser.test.ts',
       // WebKit lays a vertical spread out with its own column axis (#8265)

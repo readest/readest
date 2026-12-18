@@ -220,6 +220,10 @@
           "name": "file4",
           "index": 4,
           "takesValue": true
+        },
+        {
+          "name": "autostart",
+          "description": "Launched at Windows sign-in"
         }
       ]
     },

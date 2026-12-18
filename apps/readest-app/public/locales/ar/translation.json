@@ -3517,5 +3517,17 @@
   "Hardcover has no reading progress for this book.": "لا يوجد تقدم قراءة لهذا الكتاب في Hardcover.",
   "Download updated items again": "إعادة تنزيل العناصر المحدّثة",
   "Download a publication again when the catalog marks it as updated": "إعادة تنزيل المنشور عندما يضع الفهرس عليه علامة التحديث",
-  "Resume Delay": "تأخير الاستئناف"
+  "Resume Delay": "تأخير الاستئناف",
+  "System Tray": "علبة النظام",
+  "Show Tray Icon": "إظهار أيقونة العلبة",
+  "Close to Tray": "الإغلاق إلى العلبة",
+  "Keep running when the main window is closed": "متابعة التشغيل عند إغلاق النافذة الرئيسية",
+  "Startup": "بدء التشغيل",
+  "Launch at Sign-In": "التشغيل عند تسجيل الدخول",
+  "Start in Tray": "البدء في العلبة",
+  "Only when launched at sign-in": "فقط عند التشغيل عند تسجيل الدخول",
+  "Could not update the system tray settings": "تعذّر تحديث إعدادات علبة النظام",
+  "Show Readest": "إظهار Readest",
+  "Quit Readest": "إنهاء Readest",
+  "Could not load the system tray settings": "تعذّر تحميل إعدادات علبة النظام"
 }

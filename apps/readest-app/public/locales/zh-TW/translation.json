@@ -3122,5 +3122,17 @@
   "Hardcover has no reading progress for this book.": "Hardcover 上沒有這本書的閱讀進度。",
   "Download updated items again": "重新下載已更新的項目",
   "Download a publication again when the catalog marks it as updated": "目錄將出版物標記為已更新時重新下載",
-  "Resume Delay": "繼續延遲"
+  "Resume Delay": "繼續延遲",
+  "System Tray": "系統匣",
+  "Show Tray Icon": "顯示系統匣圖示",
+  "Close to Tray": "關閉時縮到系統匣",
+  "Keep running when the main window is closed": "關閉主視窗後繼續執行",
+  "Startup": "啟動",
+  "Launch at Sign-In": "登入時啟動",
+  "Start in Tray": "啟動時縮到系統匣",
+  "Only when launched at sign-in": "僅限登入時自動啟動",
+  "Could not update the system tray settings": "無法更新系統匣設定",
+  "Show Readest": "顯示 Readest",
+  "Quit Readest": "結束 Readest",
+  "Could not load the system tray settings": "無法載入系統匣設定"
 }
