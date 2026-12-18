@@ -7,6 +7,7 @@ import { withFormValue } from '@/app/reader/utils/formFields';
 import { useBookDataStore } from '@/store/bookDataStore';
 import type { BookNote } from '@/types/book';
 import type { FoliateView } from '@/types/view';
+import { eventDispatcher } from '@/utils/event';
 
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
 vi.mock('@/store/settingsStore', () => ({
@@ -121,6 +122,19 @@ describe('useFormFields', () => {
     expect(saveConfig).toHaveBeenCalledTimes(1);
   });
 
+  // Closing the reader saves the book's config before this hook unmounts.
+  test('hands an answer still waiting to the reader closing the book', async () => {
+    const { unmount } = renderHook(() => useFormFields('h1-key', view));
+    const t1 = $<HTMLTextAreaElement>('#t1');
+    t1.value = 'Kennedy';
+    input(t1);
+
+    await eventDispatcher.dispatch('flush-form-fields', { bookKey: 'h1-key' });
+    expect(answers()).toEqual([[cfiOf(t1), 'Kennedy']]);
+    unmount();
+    expect(saveConfig).not.toHaveBeenCalled();
+  });
+
   // Choosing a radio clears the rest of its group without an event of theirs.
   test('saves every radio of a group when one is chosen', () => {
     renderHook(() => useFormFields('h1-key', view));
@@ -138,7 +152,7 @@ describe('useFormFields', () => {
     ]);
   });
 
-  test('saves an answer still waiting when the book closes', () => {
+  test('writes an answer to disk when the book closes before the pause', () => {
     const { unmount } = renderHook(() => useFormFields('h1-key', view));
     const box = $<HTMLInputElement>('#film1');
     box.checked = true;
@@ -148,12 +162,14 @@ describe('useFormFields', () => {
     expect(saveConfig).toHaveBeenCalledTimes(1);
   });
 
-  test('shows answers synced from another device, but not over the field being typed in', () => {
+  test('shows answers synced from another device, in the field being typed in once it is left', () => {
     renderHook(() => useFormFields('h1-key', view));
     const t1 = $<HTMLTextAreaElement>('#t1');
     const t2 = $<HTMLTextAreaElement>('#t2');
     t1.focus();
     t1.value = 'typing';
+    input(t1);
+    act(() => vi.advanceTimersByTime(1000));
 
     act(() =>
       useBookDataStore.getState().setConfig('h1-key', {
@@ -167,20 +183,25 @@ describe('useFormFields', () => {
     );
     expect(t2.value).toBe('remote 2');
     expect(t1.value).toBe('typing');
+
+    // Left as it was, a later edit would save the stale answer over the synced one.
+    t1.blur();
+    expect(t1.value).toBe('remote 1');
   });
 
-  test('does not put a saved answer back over typing not yet saved', () => {
+  // A reset button clears its form without an event for any of the fields.
+  test('saves the cleared fields when a form is reset', () => {
+    doc.body.innerHTML = '<form><textarea id="t1"></textarea><input type="reset"></form>';
     renderHook(() => useFormFields('h1-key', view));
     const t1 = $<HTMLTextAreaElement>('#t1');
-    t1.value = 'new';
+    t1.value = 'answer';
     input(t1);
-    act(() =>
-      useBookDataStore.getState().setConfig('h1-key', {
-        booknotes: withFormValue([], cfiOf(t1), 'old', 5),
-      }),
-    );
-    expect(t1.value).toBe('new');
     act(() => vi.advanceTimersByTime(1000));
-    expect(answers()).toEqual([[cfiOf(t1), 'new']]);
+    expect(answers()).toEqual([[cfiOf(t1), 'answer']]);
+
+    $<HTMLFormElement>('form').reset();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(t1.value).toBe('');
+    expect(answers()).toEqual([[cfiOf(t1), '']]);
   });
 });

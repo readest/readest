@@ -271,6 +271,8 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   }, [bookKeys, appService?.hasWindow]);
 
   const saveBookConfig = async (bookKey: string) => {
+    // Answers typed in the book's form fields wait for the reader to pause.
+    await eventDispatcher.dispatch('flush-form-fields', { bookKey });
     const config = getConfig(bookKey);
     const { book } = getBookData(bookKey) || {};
     const { isPrimary } = getViewState(bookKey) || {};

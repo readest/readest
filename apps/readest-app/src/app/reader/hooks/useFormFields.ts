@@ -5,6 +5,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { FoliateView } from '@/types/view';
+import { eventDispatcher } from '@/utils/event';
 import {
   type FormField,
   fieldValue,
@@ -22,7 +23,7 @@ const isRadio = (field: FormField): field is HTMLInputElement =>
 /**
  * Keeps what the reader enters in a book's own form fields (#8863): fills a
  * section's fields as it loads and when sync brings answers in, and saves an
- * answer once the reader pauses.
+ * answer once the reader pauses, or as the book closes.
  */
 export function useFormFields(bookKey: string, view: FoliateView | null) {
   const { envConfig } = useEnv();
@@ -36,33 +37,42 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
     const pending = new Set<FormField>();
     let timer: ReturnType<typeof setTimeout> | null = null;
 
+    const stored = () => formValues(getConfig(bookKey)?.booknotes ?? []);
+    // Never over an answer not yet saved.
+    const show = (field: FormField, values: Map<string, string>) => {
+      const value = values.get(cfis.get(field)!);
+      if (value === undefined || pending.has(field)) return;
+      if (fieldValue(field) !== value) setFieldValue(field, value);
+    };
+
     const fill = (doc: Document, index: number) => {
-      const values = formValues(getConfig(bookKey)?.booknotes ?? []);
+      const values = stored();
       for (const field of formFieldsOf(doc)) {
-        let cfi = cfis.get(field);
-        if (!cfi) {
-          cfi = CFI.joinIndir(view.getCFI(index), CFI.fromElements([field])[0]!);
-          cfis.set(field, cfi);
+        if (!cfis.has(field)) {
+          cfis.set(field, CFI.joinIndir(view.getCFI(index), CFI.fromElements([field])[0]!));
         }
-        const value = values.get(cfi);
-        // Never over what the reader is typing or hasn't saved yet.
-        if (value === undefined || pending.has(field) || field === doc.activeElement) continue;
-        if (fieldValue(field) !== value) setFieldValue(field, value);
+        // Nor in the field the reader is in: that waits until they leave it.
+        if (field !== doc.activeElement) show(field, values);
       }
     };
 
-    const save = () => {
+    // Puts the waiting answers in the store; false when none changed.
+    const collect = () => {
       if (timer) clearTimeout(timer);
       timer = null;
       const config = getConfig(bookKey);
-      if (!config || !pending.size) return;
+      if (!config || !pending.size) return false;
       let booknotes = config.booknotes ?? [];
       for (const field of pending) {
         booknotes = withFormValue(booknotes, cfis.get(field)!, fieldValue(field));
       }
       pending.clear();
-      if (booknotes === config.booknotes) return;
+      if (booknotes === config.booknotes) return false;
       setConfig(bookKey, { booknotes });
+      return true;
+    };
+    const save = () => {
+      if (!collect()) return;
       void saveConfig(
         envConfig,
         bookKey,
@@ -71,23 +81,53 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
       );
     };
 
+    const queue = (fields: FormField[]) => {
+      for (const field of fields) if (cfis.has(field)) pending.add(field);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(save, SAVE_DELAY_MS);
+    };
     const onInput = (event: Event) => {
       const field = event.target as FormField;
       if (!cfis.has(field)) return;
       // Choosing a radio clears the rest of its group, which get no event.
-      const group = isRadio(field)
-        ? formFieldsOf(field.ownerDocument).filter(
-            (f) => isRadio(f) && f.name === field.name && f.form === field.form,
-          )
-        : [field];
-      for (const f of group) if (cfis.has(f)) pending.add(f);
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(save, SAVE_DELAY_MS);
+      queue(
+        isRadio(field)
+          ? formFieldsOf(field.ownerDocument).filter(
+              (f) => isRadio(f) && f.name === field.name && f.form === field.form,
+            )
+          : [field],
+      );
+    };
+    // An answer synced while the reader was in the field.
+    const onFocusOut = (event: Event) => {
+      const field = event.target as FormField;
+      if (cfis.has(field)) show(field, stored());
+    };
+    // A reset button clears its form once the event is over, with no event for
+    // the fields.
+    const onReset = (event: Event) => {
+      const form = event.target as HTMLFormElement;
+      setTimeout(() => {
+        const values = stored();
+        queue(
+          (Array.from(form.elements) as FormField[]).filter((field) => {
+            const cfi = cfis.get(field);
+            return cfi !== undefined && values.has(cfi);
+          }),
+        );
+      });
+    };
+    // Closing the reader saves the book right after this.
+    const onFlush = (event: CustomEvent) => {
+      if ((event.detail as { bookKey: string }).bookKey === bookKey) collect();
     };
 
     const attach = (doc: Document, index: number) => {
       fill(doc, index);
-      doc.addEventListener('input', onInput, { signal: listeners.signal });
+      const { signal } = listeners;
+      doc.addEventListener('input', onInput, { signal });
+      doc.addEventListener('focusout', onFocusOut, { signal });
+      doc.addEventListener('reset', onReset, { signal });
     };
     const onLoad = (event: Event) => {
       const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail;
@@ -99,6 +139,7 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
       });
 
     view.addEventListener('load', onLoad);
+    eventDispatcher.on('flush-form-fields', onFlush);
     // The section shown at open may have loaded already.
     for (const { doc, index } of loaded()) attach(doc, index);
     // Answers pulled from another device show in the open section.
@@ -111,6 +152,7 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
     return () => {
       save();
       view.removeEventListener('load', onLoad);
+      eventDispatcher.off('flush-form-fields', onFlush);
       listeners.abort();
       unsubscribe();
     };

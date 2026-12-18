@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Profiler } from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 
-import type { Book, BookConfig } from '@/types/book';
+import type { Book, BookConfig, BookNote } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 
 const h = vi.hoisted(() => {
@@ -11,7 +11,7 @@ const h = vi.hoisted(() => {
     hasWindow: true,
     isDesktopApp: false,
     saveSettings: vi.fn(async () => {}),
-    saveBookConfig: vi.fn(async () => {}),
+    saveBookConfig: vi.fn(async (_book: unknown, _config: unknown) => {}),
     saveLibraryBooks: vi.fn(async (_books: unknown[]) => {}),
   };
   return {
@@ -73,6 +73,7 @@ import ReaderContent from '@/app/reader/components/ReaderContent';
 import { flushPendingLibrarySave, useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
+import { eventDispatcher } from '@/utils/event';
 
 const book = {
   hash: 'h1',
@@ -127,6 +128,34 @@ describe('ReaderContent window close', () => {
     expect(h.appService.saveLibraryBooks).toHaveBeenCalled();
     const saved = h.appService.saveLibraryBooks.mock.calls.at(-1)![0] as Book[];
     expect(saved.find((b) => b.hash === 'h1')?.progress).toEqual([29, 39]);
+  });
+
+  // An answer typed in the book's own form fields reaches the store a second
+  // after the last keystroke; one typed just before closing must make this save.
+  test('saves form answers still waiting for the pause', async () => {
+    const answer: BookNote = {
+      id: 'form-1',
+      type: 'form',
+      cfi: 'epubcfi(/6/4!/4/2)',
+      note: 'Saturn V',
+      createdAt: 2,
+      updatedAt: 2,
+    };
+    const flush = (event: CustomEvent) => {
+      const { bookKey } = event.detail as { bookKey: string };
+      useBookDataStore.getState().setConfig(bookKey, { booknotes: [answer] });
+    };
+    eventDispatcher.on('flush-form-fields', flush);
+    try {
+      render(<ReaderContent settings={{} as SystemSettings} />);
+      await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+      await h.onCloseWindow.mock.calls.at(-1)![0]();
+
+      const config = h.appService.saveBookConfig.mock.calls.at(-1)![1] as BookConfig;
+      expect(config.booknotes).toEqual([answer]);
+    } finally {
+      eventDispatcher.off('flush-form-fields', flush);
+    }
   });
 });
 
