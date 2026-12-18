@@ -45,6 +45,9 @@ let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
 const IP_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/;
 
+/** A server that completes TLS but never answers would hold the book from opening. */
+const TRUST_CHECK_TIMEOUT_MS = 15_000;
+
 /**
  * Whether the native player can reach the server at all. App Transport
  * Security refuses plain http to a named host, and a certificate the system
@@ -57,12 +60,20 @@ const nativeCanReach = async (url: URL, allowSelfSignedCert: boolean): Promise<b
   if (IP_HOST.test(url.hostname)) return true;
   if (url.protocol === 'http:') return false;
   if (!allowSelfSignedCert) return true;
-  try {
-    await (await tauriFetch(url.href, { method: 'HEAD' })).arrayBuffer();
-    return true;
-  } catch {
-    return false;
-  }
+  // A timer, not an abort signal: one firing after tauriFetch has finished
+  // raises an unhandled "resource id is invalid".
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), TRUST_CHECK_TIMEOUT_MS);
+  });
+  const reached = tauriFetch(url.href, { method: 'HEAD' }).then(
+    async (res) => {
+      await res.arrayBuffer();
+      return true;
+    },
+    () => false,
+  );
+  return Promise.race([reached, timedOut]).finally(() => clearTimeout(timer));
 };
 
 /**

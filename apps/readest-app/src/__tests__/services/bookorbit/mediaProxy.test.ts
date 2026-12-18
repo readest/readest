@@ -222,6 +222,30 @@ describe('openBookOrbitMediaProxy on iOS', () => {
     expect(h.tauriFetch).toHaveBeenCalledTimes(1);
   });
 
+  // The audiobook and paired narration wait on this check before playing.
+  it('gives up on a trust check that never answers', async () => {
+    h.isIOSApp = true;
+    h.tauriFetch.mockReturnValue(new Promise(() => {}));
+    const { openBookOrbitMediaProxy } = await import('@/services/bookorbit/mediaProxy');
+
+    const opened = openBookOrbitMediaProxy(
+      new BookOrbitClient(
+        {
+          serverUrl: 'https://nas.home',
+          username: '',
+          password: '',
+          apiKey: 'k',
+          allowSelfSignedCert: true,
+        },
+        { onTokensUpdated: vi.fn() },
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(await Promise.race([opened, Promise.resolve('still waiting')])).toBeNull();
+    expect(h.invoke).not.toHaveBeenCalled();
+  });
+
   it('gives no stream URL when the native player refuses the headers', async () => {
     h.isIOSApp = true;
     h.invoke.mockRejectedValue(new Error('Unknown playout action: set-stream-auth'));
