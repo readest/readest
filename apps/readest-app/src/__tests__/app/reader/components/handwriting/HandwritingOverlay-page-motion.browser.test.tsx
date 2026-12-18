@@ -107,11 +107,17 @@ const frames = (n: number) =>
   });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Every canvas in the reader, the ones in the paginator's shadow root included. */
+/**
+ * Every canvas in the reader, the ones in the paginator's shadow root included,
+ * but the one in its outer layer: that shows only beside the pages, so its
+ * bitmap holds ink that isn't on screen (see `inkBeside`).
+ */
 const canvases = (root: ParentNode = document): HTMLCanvasElement[] =>
   [...root.querySelectorAll('*')].flatMap((el) => [
     ...(el instanceof HTMLCanvasElement ? [el] : []),
-    ...(el.shadowRoot ? canvases(el.shadowRoot) : []),
+    ...(el.shadowRoot
+      ? canvases(el.shadowRoot).filter((c) => !(el as Partial<Renderer>).outerLayer?.contains(c))
+      : []),
   ]);
 
 /** The canvases that paint ink outside the pages: over the reader, and beside the pages. */
