@@ -138,4 +138,13 @@ describe('GroupHeader group name', () => {
     expect(screen.getByText('On hold')).toBeTruthy();
     expect(screen.queryByText('En pause')).toBeNull();
   });
+
+  it("names a Calibre column group by the column's own name, untranslated (#8706)", () => {
+    // A column the user named "Status" is not the built-in Status grouping.
+    render(<GroupHeader groupBy='calibre:mystatus' columnName='Status' groupName='On hold' />);
+
+    expect(screen.getByText('Status:')).toBeTruthy();
+    expect(screen.queryByText('Statut:')).toBeNull();
+    expect(screen.getByText('On hold')).toBeTruthy();
+  });
 });
