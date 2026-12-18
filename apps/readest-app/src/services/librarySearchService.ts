@@ -122,6 +122,11 @@ const CONTEXT_SCAN_CHUNK = 64;
 const MAX_BOOK_SEARCH_RESULTS = 500;
 const normalizeWhitespace = (value: string) => value.replace(/\s+/g, ' ');
 
+// V8 already copies slices shorter than 13 code units. For longer ones,
+// join two nonempty parts so the excerpt doesn't keep the chapter alive.
+const copyText = (value: string) =>
+  value.length < 13 ? value : [value[0], value.slice(1)].join('');
+
 const makeContext = (text: string, offset: number, direction: 'before' | 'after') => {
   const before = direction === 'before';
   let cursor = offset;
@@ -141,13 +146,11 @@ const makeContext = (text: string, offset: number, direction: 'before' | 'after'
     if (normalized.length > CONTEXT_LENGTH + 1) break;
   }
   const value = before ? normalized.trimStart() : normalized.trimEnd();
-  if (value.length < CONTEXT_LENGTH) return value;
+  if (value.length < CONTEXT_LENGTH) return copyText(value);
 
   const cut = before ? value.length - CONTEXT_LENGTH : CONTEXT_LENGTH;
   const splitsPair = (value.codePointAt(cut - 1) ?? 0) > 0xffff;
   const length = splitsPair ? CONTEXT_LENGTH - 1 : CONTEXT_LENGTH;
-  // Joining copies the short excerpt in V8. Without whitespace to replace,
-  // a slice can otherwise keep the entire chapter alive.
   return (before ? ['…', value.slice(-length)] : [value.slice(0, length), '…']).join('');
 };
 
@@ -165,35 +168,27 @@ const findNodeOffset = (cumulative: number[], offset: number, bias: 'left' | 'ri
   return { index: low, offset: offset - cumulative[low]! };
 };
 
-const makeExcerpt = (text: string, start: number, end: number): SearchExcerpt => {
-  return {
+const makeExcerpt = (
+  text: string,
+  { start, end, runs }: LibrarySearchWorkerMatch,
+): SearchExcerpt => {
+  const excerpt: SearchExcerpt = {
     pre: makeContext(text, start, 'before'),
-    match: text.slice(start, end),
+    match: copyText(text.slice(start, end)),
     post: makeContext(text, end, 'after'),
   };
-};
+  if (!runs.length) return excerpt;
 
-const makeFuzzyExcerpt = (
-  text: string,
-  start: number,
-  end: number,
-  runs: Array<{ start: number; end: number }>,
-): SearchExcerpt => {
-  const segments: NonNullable<SearchExcerpt['segments']> = [];
+  excerpt.segments = [];
   let cursor = start;
   for (const run of runs) {
     if (run.start > cursor) {
-      segments.push({ text: text.slice(cursor, run.start), emphasized: false });
+      excerpt.segments.push({ text: copyText(text.slice(cursor, run.start)), emphasized: false });
     }
-    segments.push({ text: text.slice(run.start, run.end), emphasized: true });
+    excerpt.segments.push({ text: copyText(text.slice(run.start, run.end)), emphasized: true });
     cursor = run.end;
   }
-  return {
-    pre: makeContext(text, start, 'before'),
-    match: text.slice(start, end),
-    post: makeContext(text, end, 'after'),
-    segments,
-  };
+  return excerpt;
 };
 
 // foliate's text-walker reads NodeFilter at module scope, which only exists
@@ -434,10 +429,7 @@ const toSubitems = (
       end: match.end,
       ...(match.runs.length ? { runs: match.runs } : {}),
     };
-    if (!match.runs.length) {
-      return { locator, excerpt: makeExcerpt(text, match.start, match.end) };
-    }
-    const excerpt = makeFuzzyExcerpt(text, match.start, match.end, match.runs);
+    const excerpt = makeExcerpt(text, match);
     if (mode === 'nearby-words' && excerpt.segments) {
       excerpt.match = normalizeWhitespace(excerpt.match);
       excerpt.segments = excerpt.segments
