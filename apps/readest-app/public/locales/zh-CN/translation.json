@@ -3119,5 +3119,6 @@
   "Failed to disconnect": "断开连接失败",
   "Only on this device": "仅在此设备上",
   "Only in the cloud": "仅在云端",
-  "Hardcover has no reading progress for this book.": "Hardcover 上没有这本书的阅读进度。"
+  "Hardcover has no reading progress for this book.": "Hardcover 上没有这本书的阅读进度。",
+  "Resume Delay": "继续延迟"
 }

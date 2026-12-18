@@ -3514,5 +3514,6 @@
   "Failed to disconnect": "فشل قطع الاتصال",
   "Only on this device": "على هذا الجهاز فقط",
   "Only in the cloud": "في السحابة فقط",
-  "Hardcover has no reading progress for this book.": "لا يوجد تقدم قراءة لهذا الكتاب في Hardcover."
+  "Hardcover has no reading progress for this book.": "لا يوجد تقدم قراءة لهذا الكتاب في Hardcover.",
+  "Resume Delay": "تأخير الاستئناف"
 }

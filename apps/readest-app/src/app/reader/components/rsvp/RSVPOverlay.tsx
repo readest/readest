@@ -1452,6 +1452,24 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
               </select>
             </label>
 
+            {/* Countdown when unpausing; follows Start Delay until set */}
+            <label className='flex cursor-pointer items-center gap-1.5 font-medium opacity-80'>
+              <span className='me-0.5 font-medium opacity-50'>{_('Resume Delay')}</span>
+              <select
+                data-testid='rsvp-resume-delay-select'
+                className='eink-bordered cursor-pointer rounded-sm border border-gray-500/30 bg-gray-500/20 px-1.5 py-1 text-xs font-medium transition-colors hover:border-gray-500/40 hover:bg-gray-500/30'
+                style={{ color: 'inherit' }}
+                value={state.resumeDelaySeconds ?? state.startDelaySeconds}
+                onChange={(e) => controller.setResumeDelay(parseInt(e.target.value, 10))}
+              >
+                {controller.getStartDelayOptions().map((option) => (
+                  <option key={option} value={option}>
+                    {option === 0 ? _('Off') : `${option}s`}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             {/* Words per flash — CJK text is always shown one word at a time */}
             {!state.hasCJK && (
               <label className='flex cursor-pointer items-center gap-1.5 font-medium opacity-80'>

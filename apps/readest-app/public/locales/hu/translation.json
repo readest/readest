@@ -3198,5 +3198,6 @@
   "Failed to disconnect": "A leválasztás nem sikerült",
   "Only on this device": "Csak ezen az eszközön",
   "Only in the cloud": "Csak a felhőben",
-  "Hardcover has no reading progress for this book.": "A Hardcoveren nincs olvasási előrehaladás ehhez a könyvhöz."
+  "Hardcover has no reading progress for this book.": "A Hardcoveren nincs olvasási előrehaladás ehhez a könyvhöz.",
+  "Resume Delay": "Folytatási késleltetés"
 }

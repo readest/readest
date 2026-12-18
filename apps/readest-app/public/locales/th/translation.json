@@ -3119,5 +3119,6 @@
   "Failed to disconnect": "ไม่สามารถยกเลิกการเชื่อมต่อได้",
   "Only on this device": "อยู่ในอุปกรณ์นี้เท่านั้น",
   "Only in the cloud": "อยู่บนคลาวด์เท่านั้น",
-  "Hardcover has no reading progress for this book.": "Hardcover ไม่มีความคืบหน้าการอ่านของหนังสือเล่มนี้"
+  "Hardcover has no reading progress for this book.": "Hardcover ไม่มีความคืบหน้าการอ่านของหนังสือเล่มนี้",
+  "Resume Delay": "หน่วงเวลาอ่านต่อ"
 }

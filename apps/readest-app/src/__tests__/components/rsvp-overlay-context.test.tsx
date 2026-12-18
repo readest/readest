@@ -118,6 +118,7 @@ const buildController = (state: RsvpState) => {
     setSplitHyphens: vi.fn(),
     setCjkCharMode: vi.fn(),
     setStartDelay: vi.fn(),
+    setResumeDelay: vi.fn(),
     getWpmOptions: vi.fn(() => [100, 200, 300]),
     getPunctuationPauseOptions: vi.fn(() => [25, 50, 100]),
     getStartDelayOptions: vi.fn(() => [0, 1, 2, 3]),
@@ -876,6 +877,24 @@ describe('RSVPOverlay — start delay setting (#4478)', () => {
     expect(select).not.toBeNull();
     fireEvent.change(select, { target: { value: '0' } });
     expect(controller.setStartDelay).toHaveBeenCalledWith(0);
+  });
+
+  test('the Resume Delay select shows Start Delay until set, and calls setResumeDelay (#8709)', () => {
+    const state = buildState({
+      words: [{ text: 'a', orpIndex: 0, pauseMultiplier: 1 }],
+      currentIndex: 0,
+      startDelaySeconds: 2,
+    });
+    const { container, controller } = renderOverlay(state);
+    openSettings(container);
+
+    const select = container.querySelector(
+      '[data-testid="rsvp-resume-delay-select"]',
+    ) as HTMLSelectElement;
+    expect(select).not.toBeNull();
+    expect(select.value).toBe('2');
+    fireEvent.change(select, { target: { value: '0' } });
+    expect(controller.setResumeDelay).toHaveBeenCalledWith(0);
   });
 });
 

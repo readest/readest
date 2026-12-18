@@ -3198,5 +3198,6 @@
   "Failed to disconnect": "გათიშვა ვერ მოხერხდა",
   "Only on this device": "მხოლოდ ამ მოწყობილობაზე",
   "Only in the cloud": "მხოლოდ ღრუბელში",
-  "Hardcover has no reading progress for this book.": "Hardcover-ში ამ წიგნის კითხვის პროგრესი არ არის."
+  "Hardcover has no reading progress for this book.": "Hardcover-ში ამ წიგნის კითხვის პროგრესი არ არის.",
+  "Resume Delay": "გაგრძელების დაყოვნება"
 }

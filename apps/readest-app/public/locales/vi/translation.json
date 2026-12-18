@@ -3119,5 +3119,6 @@
   "Failed to disconnect": "Không thể ngắt kết nối",
   "Only on this device": "Chỉ có trên thiết bị này",
   "Only in the cloud": "Chỉ có trên đám mây",
-  "Hardcover has no reading progress for this book.": "Hardcover không có tiến độ đọc cho cuốn sách này."
+  "Hardcover has no reading progress for this book.": "Hardcover không có tiến độ đọc cho cuốn sách này.",
+  "Resume Delay": "Độ trễ tiếp tục"
 }
