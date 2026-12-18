@@ -160,11 +160,13 @@ async function downloadAndImport(
   });
 
   // A named file goes in a folder of its own: downloads run in parallel, and
-  // two can share a name.
+  // two can share a name. Not `basename`: a download with no extension is
+  // saved under that name.
   const name = keptFilename || (await probeFilename(responseHeaders));
   if (name) {
-    await appService.createDir(basename, 'Cache', true);
-    const newFilePath = await appService.resolveFilePath(`${basename}/${name}`, 'Cache');
+    const dir = `${basename}-named`;
+    await appService.createDir(dir, 'Cache', true);
+    const newFilePath = await appService.resolveFilePath(`${dir}/${name}`, 'Cache');
     await appService.copyFile(dstFilePath, 'None', newFilePath, 'None');
     await appService.deleteFile(dstFilePath, 'None');
     dstFilePath = newFilePath;

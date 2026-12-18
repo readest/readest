@@ -78,7 +78,7 @@ import { upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
 import { applyOPDSCover } from '@/services/opds/cover';
 import { autoPairBookOrbitFromOPDS } from '@/services/bookorbit/autoPair';
 import { downloadFile } from '@/libs/storage';
-import { probeAuth } from '@/app/opds/utils/opdsReq';
+import { probeAuth, probeFilename } from '@/app/opds/utils/opdsReq';
 import { MAX_RETRY_ATTEMPTS, PERSIST_BATCH_SIZE } from '@/services/opds/types';
 
 const createMockAppService = () =>
@@ -1126,6 +1126,35 @@ describe('OPDS auto-download orchestrator', () => {
         updated: novel.updated,
       });
       expect(lastSaved().entryUpdated ?? {}).toEqual({});
+    });
+
+    // A retry carries no MIME type, and a URL like /download/123 no
+    // extension: the download is saved under the bare id, where a staging
+    // folder of the same name can't be made.
+    it('stages a named download apart from a download saved without an extension', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: [],
+        failedEntries: [
+          {
+            entryId: novel.entryId,
+            href: '/download/123',
+            title: novel.title,
+            attempts: 1,
+            lastAttemptAt: 0,
+          },
+        ],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([]);
+      vi.mocked(probeFilename).mockResolvedValueOnce('book.epub');
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      const { dst } = vi.mocked(downloadFile).mock.calls[0]![0];
+      const [dir] = vi.mocked(appService.createDir).mock.calls[0]!;
+      expect(`/cache/${dir}`).not.toBe(dst);
+      expect(appService.importBook).toHaveBeenCalledWith(`/cache/${dir}/book.epub`, []);
     });
 
     it('marks a failed update as an update', async () => {
