@@ -118,63 +118,37 @@ const DEFAULT_CONFIG: LibrarySearchConfig = {
 };
 
 const CONTEXT_LENGTH = 50;
-const CONTEXT_SCAN_CHUNK = 2048;
+const CONTEXT_SCAN_CHUNK = 64;
 const MAX_BOOK_SEARCH_RESULTS = 500;
 const normalizeWhitespace = (value: string) => value.replace(/\s+/g, ' ');
 
-const contextStart = (value: string) => {
-  let end = Math.min(CONTEXT_LENGTH, value.length);
-  const last = value.charCodeAt(end - 1);
-  const next = value.charCodeAt(end);
-  if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end--;
-  return value.slice(0, end);
-};
-
-const contextEnd = (value: string) => {
-  let start = Math.max(0, value.length - CONTEXT_LENGTH);
-  const first = value.charCodeAt(start);
-  const previous = value.charCodeAt(start - 1);
-  if (first >= 0xdc00 && first <= 0xdfff && previous >= 0xd800 && previous <= 0xdbff) start++;
-  return value.slice(start);
-};
-
 const makeContext = (text: string, offset: number, direction: 'before' | 'after') => {
-  if (direction === 'before') {
-    let cursor = offset;
-    let normalized = '';
-    while (cursor > 0 && normalized.trimStart().length < CONTEXT_LENGTH) {
-      let start = Math.max(0, cursor - CONTEXT_SCAN_CHUNK);
-      const first = text.charCodeAt(start);
-      const previous = text.charCodeAt(start - 1);
-      if (
-        start > 0 &&
-        first >= 0xdc00 &&
-        first <= 0xdfff &&
-        previous >= 0xd800 &&
-        previous <= 0xdbff
-      ) {
-        start--;
-      }
-      normalized = normalizeWhitespace(text.slice(start, cursor) + normalized);
-      cursor = start;
-    }
-    const value = normalized.trimStart();
-    return `${cursor > 0 || value.length >= CONTEXT_LENGTH ? '…' : ''}${contextEnd(value)}`;
-  }
+  const before = direction === 'before';
   let cursor = offset;
   let normalized = '';
-  while (cursor < text.length && normalized.trimEnd().length < CONTEXT_LENGTH) {
-    let end = Math.min(text.length, cursor + CONTEXT_SCAN_CHUNK);
-    const last = text.charCodeAt(end - 1);
-    const next = text.charCodeAt(end);
-    if (end < text.length && last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
-      end++;
+  // Keep a spare code unit so the final cut can spot a surrogate pair
+  // even if it spans two chunks. Leave space at the join until then.
+  while (before ? cursor > 0 : cursor < text.length) {
+    if (before) {
+      const start = Math.max(0, cursor - CONTEXT_SCAN_CHUNK);
+      normalized = normalizeWhitespace(text.slice(start, cursor) + normalized);
+      cursor = start;
+    } else {
+      const end = cursor + CONTEXT_SCAN_CHUNK;
+      normalized = normalizeWhitespace(normalized + text.slice(cursor, end));
+      cursor = end;
     }
-    normalized = normalizeWhitespace(normalized + text.slice(cursor, end));
-    cursor = end;
+    if (normalized.length > CONTEXT_LENGTH + 1) break;
   }
-  const value = normalized.trimEnd();
-  return `${contextStart(value)}${cursor < text.length || value.length >= CONTEXT_LENGTH ? '…' : ''}`;
+  const value = before ? normalized.trimStart() : normalized.trimEnd();
+  if (value.length < CONTEXT_LENGTH) return value;
+
+  const cut = before ? value.length - CONTEXT_LENGTH : CONTEXT_LENGTH;
+  const splitsPair = (value.codePointAt(cut - 1) ?? 0) > 0xffff;
+  const length = splitsPair ? CONTEXT_LENGTH - 1 : CONTEXT_LENGTH;
+  // Joining copies the short excerpt in V8. Without whitespace to replace,
+  // a slice can otherwise keep the entire chapter alive.
+  return (before ? ['…', value.slice(-length)] : [value.slice(0, length), '…']).join('');
 };
 
 const findNodeOffset = (cumulative: number[], offset: number, bias: 'left' | 'right') => {

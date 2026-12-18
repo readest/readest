@@ -252,6 +252,19 @@ describe('searchLibraryBooks', () => {
     expect(result?.result.subitems[0]?.excerpt.post).toContain(' 🙂trail');
   });
 
+  it('stops the excerpt before a character that straddles the limit', async () => {
+    const book = makeBook('shuowen', '說文解字');
+    const context =
+      '。凡丄之屬皆从丄。 篆文上。 諦也，王天下之號也。从丄，朿聲。 古文帝。古文諸丄字皆从一，篆文皆从';
+    const file = makeFile(`高也。此古文上，指事也${context}𠄞。𠄞，古文上字。`);
+    const service = makeService(new Map([[book.hash, file]]));
+    let post: string | undefined;
+    for await (const event of searchLibraryBooks(service, [book], '指事也', { config })) {
+      if (event.type === 'result') post = event.result.subitems[0]?.excerpt.post;
+    }
+    expect(post).toBe(`${context}…`);
+  });
+
   it('matches across soft hyphens in every mode, live and from the index', async () => {
     const book = makeBook('shy', 'Soft Hyphens');
     const text = 'the hy\u00ADphen\u00ADation of won\u00ADder\u00ADful words';
