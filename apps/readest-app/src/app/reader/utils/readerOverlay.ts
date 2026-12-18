@@ -26,6 +26,16 @@ const READER_OVERLAY_SELECTOR = READER_OVERLAYS.join(',');
 export const hasReaderOverlay = () =>
   typeof document !== 'undefined' && document.querySelector(READER_OVERLAY_SELECTOR) !== null;
 
+// The reader cell's own popups (the selection toolbar and the lookups opened
+// from it) sit under a captured page turn's overlay, which covers them with
+// the page it turns (#8921).
+const TURN_BLOCKING_SELECTOR = READER_OVERLAYS.map(
+  (selector) => `${selector}:not(.popup-container)`,
+).join(',');
+
+export const hasTurnBlockingOverlay = () =>
+  typeof document !== 'undefined' && document.querySelector(TURN_BLOCKING_SELECTOR) !== null;
+
 // Paragraph Mode is modal over the page, but it is a way of reading, not
 // reader controls: the volume keys step through its paragraphs (#7227). A menu
 // or dialog opened over it still counts.

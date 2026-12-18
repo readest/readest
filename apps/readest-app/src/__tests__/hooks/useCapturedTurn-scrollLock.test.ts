@@ -36,6 +36,7 @@ const h = vi.hoisted(() => ({
     onBeforeCapture?: (style: 'curl' | 'slide') => Promise<void> | void;
     onCovered?: (style: 'curl' | 'slide', surfaceAlreadyPainted?: boolean) => Promise<void> | void;
     onCancelled?: (style: 'curl' | 'slide') => Promise<void> | void;
+    isCaptureAllowed?: () => boolean;
     preparePixelCapture?: () =>
       | void
       | (() => void | Promise<void>)
@@ -1147,6 +1148,35 @@ describe('useCapturedTurn scroll-lock gate', () => {
 
     expect(originalNext).toHaveBeenCalledOnce();
     expect(h.controller.turn).not.toHaveBeenCalled();
+  });
+
+  // The selection toolbar sits inside the reader cell, under the turn's
+  // overlay. A key or wheel turn with text selected keeps the chosen Page
+  // Flip instead of dropping to the paginator's slide (#8921).
+  test('runs the captured turn for a programmatic turn under the selection toolbar', async () => {
+    const cell = document.createElement('div');
+    cell.id = 'gridcell-book-1';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'popup-container';
+    toolbar.setAttribute('data-capture-blocking-overlay', 'true');
+    cell.appendChild(toolbar);
+    document.body.appendChild(cell);
+    h.selection = { rangeCount: 1, isCollapsed: false };
+    const view = makeView();
+    const originalNext = view.next as ReturnType<typeof vi.fn>;
+    renderHook(() => useCapturedTurn('book-1', { current: view }));
+    let allowedDuringTurn: boolean | undefined;
+    h.controller.turn.mockImplementationOnce(async () => {
+      allowedDuringTurn = h.controllerHost?.isCaptureAllowed?.();
+    });
+
+    await view.next();
+
+    expect(originalNext).not.toHaveBeenCalled();
+    expect(h.controller.turn).toHaveBeenCalledWith(true, false, 'curl');
+    expect(allowedDuringTurn).toBe(true);
+    // Outside a programmatic turn the toolbar still blocks capture work.
+    expect(h.controllerHost?.isCaptureAllowed?.()).toBe(false);
   });
 
   test('turns without an animation while a zoom is previewed', async () => {
