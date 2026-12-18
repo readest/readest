@@ -1026,7 +1026,34 @@ describe('OPDS auto-download orchestrator', () => {
 
       await syncSubscribedCatalogs(catalogs, appService, []);
 
-      expect(appService.importBook).toHaveBeenCalledWith('/cache/k3j9x2.pdf', []);
+      expect(appService.importBook).toHaveBeenCalledWith(
+        expect.stringMatching(/^\/cache\/[^/]+\/k3j9x2\.pdf$/),
+        [],
+      );
+    });
+
+    // Downloads run in parallel: two updates under one name would write the
+    // same cache file, and one could import the other's bytes.
+    it('stages downloads that share a name in folders of their own', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel', 'urn:uuid:sequel'],
+        failedEntries: [],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([
+        novel,
+        { ...novel, entryId: 'urn:uuid:sequel', acquisitionHref: '/opds/download/9/epub/' },
+      ]);
+      const book = { hash: 'old', originalFilename: 'book.pdf' } as never;
+      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce(book).mockResolvedValueOnce(book);
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      const paths = vi.mocked(appService.importBook).mock.calls.map(([path]) => path as string);
+      expect(paths).toHaveLength(2);
+      expect(paths.every((path) => path.endsWith('/book.pdf'))).toBe(true);
+      expect(new Set(paths).size).toBe(2);
     });
 
     it('gives up on an update revision after the last retry', async () => {
@@ -1099,6 +1126,84 @@ describe('OPDS auto-download orchestrator', () => {
         updated: novel.updated,
       });
       expect(lastSaved().entryUpdated ?? {}).toEqual({});
+    });
+
+    it('marks a failed update as an update', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel'],
+        failedEntries: [],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce({ hash: 'old' } as never);
+      vi.mocked(downloadFile).mockRejectedValueOnce(new Error('502 Bad Gateway'));
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(lastSaved().failedEntries).toMatchObject([{ entryId: novel.entryId, update: true }]);
+    });
+
+    // knownEntryIds is bounded: a failed update can drop out of it, and then
+    // the feed lists it as a new entry. It is still an update to a book the
+    // reader may have deleted.
+    it('keeps a failed update an update after its id is pruned from knownEntryIds', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: [],
+        failedEntries: [
+          {
+            entryId: novel.entryId,
+            href: novel.acquisitionHref,
+            title: novel.title,
+            updated: novel.updated,
+            update: true,
+            attempts: 1,
+            lastAttemptAt: 0,
+          },
+        ],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+      // As the source map does: a deleted book only when asked for one.
+      vi.mocked(findBookByOPDSSources).mockImplementationOnce(async (_service, input) =>
+        input.includeDeleted ? ({ hash: 'old', deletedAt: 1 } as never) : null,
+      );
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(downloadFile).not.toHaveBeenCalled();
+    });
+
+    it('drops failed updates when the option is off, and still retries new entries', async () => {
+      const failure = (entryId: string, href: string) => ({
+        entryId,
+        href,
+        title: entryId,
+        attempts: 1,
+        lastAttemptAt: 0,
+      });
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel', 'urn:uuid:other'],
+        failedEntries: [
+          failure('urn:uuid:novel', '/opds/download/7/epub/'),
+          { ...failure('urn:uuid:other', '/opds/download/8/epub/'), update: true },
+          failure('urn:uuid:fresh', '/opds/download/9/epub/'),
+        ],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([]);
+
+      await syncSubscribedCatalogs(
+        [{ ...catalogs[0]!, redownloadUpdated: undefined }],
+        appService,
+        [],
+      );
+
+      expect(downloadFile).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(downloadFile).mock.calls[0]![0].url).toContain('/opds/download/9/epub/');
+      expect(lastSaved().failedEntries).toEqual([]);
     });
 
     it('forgets the date of an entry pruned from knownEntryIds', async () => {

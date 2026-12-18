@@ -52,6 +52,11 @@ export interface FailedEntry {
   title: string;
   /** The entry's `<updated>` date, recorded once the retry succeeds. */
   updated?: string;
+  /**
+   * A failed update to a downloaded entry (#8864). Kept here because the id
+   * can drop out of the bounded `knownEntryIds` before the retry.
+   */
+  update?: boolean;
   attempts: number;
   lastAttemptAt: number;
 }

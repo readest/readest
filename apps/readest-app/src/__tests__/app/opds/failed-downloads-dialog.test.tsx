@@ -14,9 +14,12 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
 }));
 
-vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: {} }),
-}));
+// One appService for every render: the dialog loads its state again
+// whenever the reference changes.
+vi.mock('@/context/EnvContext', () => {
+  const env = { envConfig: {}, appService: {} };
+  return { useEnv: () => env };
+});
 
 vi.mock('@/services/opds', () => ({
   loadSubscriptionState: vi.fn(),
@@ -61,6 +64,8 @@ describe('FailedDownloadsDialog skipping a failed update (#8864)', () => {
     fireEvent.click(await screen.findByRole('button', { name: button, hidden: true }));
 
     await waitFor(() => expect(saveSubscriptionState).toHaveBeenCalled());
+    expect(loadSubscriptionState).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: button, hidden: true })).toBeNull();
     expect(saved().failedEntries).toEqual([]);
     expect(saved().knownEntryIds).toEqual(['urn:uuid:novel']);
     expect(saved().entryUpdated).toEqual({ 'urn:uuid:novel': '2026-12-17T10:00:00Z' });

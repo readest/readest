@@ -141,7 +141,7 @@ async function downloadAndImport(
   // salted with it, so under a new name the update would be a second book.
   const keptFilename = isUpdate ? existing?.originalFilename : undefined;
   const basename = uniqueId();
-  const filename = keptFilename ?? (ext ? `${basename}.${ext}` : basename);
+  const filename = ext ? `${basename}.${ext}` : basename;
   let dstFilePath = await appService.resolveFilePath(filename, 'Cache');
 
   console.log(`[OPDS] downloading "${item.title}" from ${url}`);
@@ -159,9 +159,12 @@ async function downloadAndImport(
     skipSslVerification: allowSelfSignedCert,
   });
 
-  const probedFilename = !keptFilename && (await probeFilename(responseHeaders));
-  if (probedFilename) {
-    const newFilePath = await appService.resolveFilePath(probedFilename, 'Cache');
+  // A named file goes in a folder of its own: downloads run in parallel, and
+  // two can share a name.
+  const name = keptFilename || (await probeFilename(responseHeaders));
+  if (name) {
+    await appService.createDir(basename, 'Cache', true);
+    const newFilePath = await appService.resolveFilePath(`${basename}/${name}`, 'Cache');
     await appService.copyFile(dstFilePath, 'None', newFilePath, 'None');
     await appService.deleteFile(dstFilePath, 'None');
     dstFilePath = newFilePath;
@@ -236,6 +239,19 @@ async function syncCatalog(
   // A known entry is only pending again when it was updated (#8864): from
   // discovery, or as a retry of a failed update.
   const knownIds = new Set(state.knownEntryIds);
+  // With the option off, a failed update is no longer wanted. A failure
+  // saved before `update` was recorded is an update when its id is known.
+  if (!catalog.redownloadUpdated) {
+    state.failedEntries = state.failedEntries.filter(
+      (fe) => !fe.update && !knownIds.has(fe.entryId),
+    );
+  }
+  // A failed update stays an update after its id drops out of the bounded
+  // knownEntryIds, where the feed would list it as a new entry.
+  const failedUpdates = new Set(
+    state.failedEntries.filter((fe) => fe.update).map((fe) => fe.entryId),
+  );
+  const isUpdate = (entryId: string) => knownIds.has(entryId) || failedUpdates.has(entryId);
 
   // Discovery: find new items from feeds
   const pendingItems = await checkFeedForNewItems(catalog, state);
@@ -305,7 +321,7 @@ async function syncCatalog(
     for (let offset = 0; offset < allItems.length; offset += PERSIST_BATCH_SIZE) {
       const batch = allItems.slice(offset, offset + PERSIST_BATCH_SIZE);
       const downloadResults = await runWithConcurrency(batch, DOWNLOAD_CONCURRENCY, (item) =>
-        downloadAndImport(item, catalog, appService, books, knownIds.has(item.entryId)),
+        downloadAndImport(item, catalog, appService, books, isUpdate(item.entryId)),
       );
 
       const batchBooks: Book[] = [];
@@ -335,6 +351,7 @@ async function syncCatalog(
               baseURL: item.baseURL,
               title: item.title,
               updated: item.updated,
+              update: isUpdate(item.entryId) || undefined,
               attempts,
               lastAttemptAt: Date.now(),
             });
