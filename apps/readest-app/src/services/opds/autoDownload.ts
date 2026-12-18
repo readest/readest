@@ -65,29 +65,38 @@ async function downloadAndImport(
   //
   // An update keeps its entry id and URL (calibre-based servers do), so the
   // gate would always match it: download it anyway, and import it over the
-  // existing book by metaHash (#6703). With no live book for the source, the
-  // reader deleted it: leave it deleted. A failed lookup downloads anyway.
+  // existing book by metaHash (#6703). A source mapped to a deleted book was
+  // deleted by the reader: leave it deleted. A source mapped to no book (its
+  // URL changed, or the mapping was never saved) downloads, as a new entry
+  // does. A failed lookup can't tell a deleted book from a live one, so an
+  // update retries later rather than risk bringing a deleted book back.
   const catalogIds = [...new Set([catalog.contentId, catalog.id].filter(Boolean) as string[])];
   let existing: Book | null = null;
-  let lookupFailed = false;
   try {
     for (const catalogId of catalogIds) {
       existing = await findBookByOPDSSources(appService, {
         catalogId,
         sourceUrls: [url],
         library: books,
+        includeDeleted: isUpdate,
       });
       if (existing) break;
     }
   } catch (e) {
-    lookupFailed = true;
+    if (isUpdate) throw e;
     console.warn(`[OPDS] identity gate failed, proceeding without it:`, e);
+  }
+  if (existing?.deletedAt) {
+    // An import over a book retires its old hash under the same metaHash
+    // (#6703): the book lives on under the new one.
+    const { metaHash } = existing;
+    existing = books.find((b) => !b.deletedAt && metaHash && b.metaHash === metaHash) ?? existing;
   }
   if (existing && !isUpdate) {
     console.log(`[OPDS] "${item.title}" already imported for this source — skipping re-download`);
     return { book: existing, downloaded: false };
   }
-  if (!existing && isUpdate && !lookupFailed) {
+  if (existing?.deletedAt) {
     console.log(`[OPDS] "${item.title}" was updated but is no longer in the library — skipping`);
     return { downloaded: false };
   }
@@ -128,8 +137,11 @@ async function downloadAndImport(
   // Use the last non-empty path segment as the base; falling back to the
   // entry id avoids producing 200+ char filenames from deep URLs and keeps
   // us comfortably under the ~255-byte filesystem limit.
+  // An update keeps the name its book was imported with: a PDF's metaHash is
+  // salted with it, so under a new name the update would be a second book.
+  const keptFilename = isUpdate ? existing?.originalFilename : undefined;
   const basename = uniqueId();
-  const filename = ext ? `${basename}.${ext}` : basename;
+  const filename = keptFilename ?? (ext ? `${basename}.${ext}` : basename);
   let dstFilePath = await appService.resolveFilePath(filename, 'Cache');
 
   console.log(`[OPDS] downloading "${item.title}" from ${url}`);
@@ -147,7 +159,7 @@ async function downloadAndImport(
     skipSslVerification: allowSelfSignedCert,
   });
 
-  const probedFilename = await probeFilename(responseHeaders);
+  const probedFilename = !keptFilename && (await probeFilename(responseHeaders));
   if (probedFilename) {
     const newFilePath = await appService.resolveFilePath(probedFilename, 'Cache');
     await appService.copyFile(dstFilePath, 'None', newFilePath, 'None');
@@ -224,10 +236,11 @@ async function syncCatalog(
   // A known entry is only pending again when it was updated (#8864): from
   // discovery, or as a retry of a failed update.
   const knownIds = new Set(state.knownEntryIds);
-  const entryUpdated = { ...state.entryUpdated };
 
   // Discovery: find new items from feeds
   const pendingItems = await checkFeedForNewItems(catalog, state);
+  // After discovery, which records baseline dates.
+  const entryUpdated = { ...state.entryUpdated };
 
   // Failed entries still in their backoff window must not be re-attempted
   // until they become retry-eligible. They naturally reappear in
@@ -309,6 +322,9 @@ async function syncCatalog(
 
           if (attempts >= MAX_RETRY_ATTEMPTS) {
             newKnownIds.push(item.entryId);
+            // This revision is given up on too: only a later date offers the
+            // entry again, or discovery would restart its retries next check.
+            if (item.updated) entryUpdated[item.entryId] = item.updated;
             console.error(
               `OPDS sync: permanently skipping "${item.title}" after ${attempts} failed attempts`,
             );

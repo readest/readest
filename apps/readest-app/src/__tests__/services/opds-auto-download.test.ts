@@ -922,13 +922,140 @@ describe('OPDS auto-download orchestrator', () => {
         failedEntries: [],
       });
       vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
-      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce(null);
+      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce({
+        hash: 'old',
+        deletedAt: 1,
+      } as never);
 
       const result = await syncSubscribedCatalogs(catalogs, appService, []);
 
+      expect(findBookByOPDSSources).toHaveBeenCalledWith(
+        appService,
+        expect.objectContaining({ includeDeleted: true }),
+      );
       expect(downloadFile).not.toHaveBeenCalled();
       expect(result.totalNewBooks).toBe(0);
       // Recorded, so the next sync doesn't look it up again.
+      expect(lastSaved().entryUpdated).toEqual({ 'urn:uuid:novel': novel.updated });
+    });
+
+    // The URL changed, or its mapping was never saved: nothing says the
+    // reader deleted it, so download it and let the import match the book.
+    it('downloads an update whose source maps to no book', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel'],
+        entryUpdated: { 'urn:uuid:novel': '2026-12-10T10:00:00+00:00' },
+        failedEntries: [],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce(null);
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(downloadFile).toHaveBeenCalledTimes(1);
+      expect(lastSaved().entryUpdated).toEqual({ 'urn:uuid:novel': novel.updated });
+    });
+
+    // An import over a book retires its old hash (#6703). If saving the new
+    // mapping failed, the source still names the retired hash.
+    it('downloads an update whose source maps to a hash an earlier update retired', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel'],
+        entryUpdated: { 'urn:uuid:novel': '2026-12-10T10:00:00+00:00' },
+        failedEntries: [],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce({
+        hash: 'old',
+        metaHash: 'novel-meta',
+        deletedAt: 1,
+      } as never);
+      const library = [{ hash: 'new', metaHash: 'novel-meta' } as Book];
+
+      await syncSubscribedCatalogs(catalogs, appService, library);
+
+      expect(downloadFile).toHaveBeenCalledTimes(1);
+    });
+
+    // Without the lookup a deleted book can't be told from a live one, and
+    // importing over a deleted book brings it back.
+    it('retries an update later when the source lookup fails', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel'],
+        entryUpdated: { 'urn:uuid:novel': '2026-12-10T10:00:00+00:00' },
+        failedEntries: [],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+      vi.mocked(findBookByOPDSSources).mockRejectedValueOnce(new Error('database is locked'));
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(downloadFile).not.toHaveBeenCalled();
+      expect(lastSaved().failedEntries).toMatchObject([
+        { entryId: 'urn:uuid:novel', attempts: 1, updated: novel.updated },
+      ]);
+      expect(lastSaved().entryUpdated).toEqual({
+        'urn:uuid:novel': '2026-12-10T10:00:00+00:00',
+      });
+    });
+
+    // A PDF's metaHash is salted with its import filename: under a fresh
+    // random name the update would import as a second book.
+    it('imports an updated PDF under the name the book was imported with', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel'],
+        entryUpdated: { 'urn:uuid:novel': '2026-12-10T10:00:00+00:00' },
+        failedEntries: [],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([
+        { ...novel, acquisitionHref: '/opds/download/7/pdf/', mimeType: 'application/pdf' },
+      ]);
+      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce({
+        hash: 'old',
+        format: 'PDF',
+        originalFilename: 'k3j9x2.pdf',
+      } as never);
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(appService.importBook).toHaveBeenCalledWith('/cache/k3j9x2.pdf', []);
+    });
+
+    it('gives up on an update revision after the last retry', async () => {
+      vi.mocked(loadSubscriptionState).mockResolvedValueOnce({
+        catalogId: 'cat-1',
+        lastCheckedAt: 0,
+        knownEntryIds: ['urn:uuid:novel'],
+        entryUpdated: { 'urn:uuid:novel': '2026-12-10T10:00:00+00:00' },
+        failedEntries: [
+          {
+            entryId: 'urn:uuid:novel',
+            href: novel.acquisitionHref,
+            baseURL: novel.baseURL,
+            title: novel.title,
+            updated: novel.updated,
+            attempts: MAX_RETRY_ATTEMPTS - 1,
+            lastAttemptAt: 0,
+          },
+        ],
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([novel]);
+      vi.mocked(findBookByOPDSSources).mockResolvedValueOnce({ hash: 'old' } as never);
+      vi.mocked(downloadFile).mockRejectedValueOnce(new Error('404 Not Found'));
+
+      await syncSubscribedCatalogs(catalogs, appService, []);
+
+      expect(lastSaved().failedEntries).toEqual([]);
+      // Discovery would otherwise offer this revision again, and the retry
+      // count would start over.
       expect(lastSaved().entryUpdated).toEqual({ 'urn:uuid:novel': novel.updated });
     });
 

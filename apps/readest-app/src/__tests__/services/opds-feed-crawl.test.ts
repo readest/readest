@@ -353,13 +353,20 @@ describe('checkFeedForNewItems updated entries (#8864)', () => {
     expect(items).toEqual([]);
   });
 
-  // Entries downloaded before their date was recorded: an <updated> past the
-  // last check is a change since then, an older one isn't.
-  it('compares an entry with no recorded date against the last check', async () => {
-    const before = Date.parse('2025-11-01T00:00:00Z');
-    const after = Date.parse('2025-11-03T00:00:00Z');
-    expect(await checkFeedForNewItems(catalog(), knownRosie(undefined, before))).toHaveLength(1);
-    expect(await checkFeedForNewItems(catalog(), knownRosie(undefined, after))).toEqual([]);
+  // Entries downloaded before dates were recorded have none: their current
+  // date becomes the baseline, and only a later change counts. A baseline
+  // from the last check instead lost every change made while the app was
+  // offline, since a failed check moves lastCheckedAt too.
+  it('records the date of an entry with no recorded date as its baseline', async () => {
+    const state = knownRosie(undefined, Date.parse('2025-11-01T00:00:00Z'));
+    expect(await checkFeedForNewItems(catalog(), state)).toEqual([]);
+    expect(state.entryUpdated).toEqual({ 'urn:uuid:rosie': '2025-11-02T17:50:21Z' });
+  });
+
+  it('replaces a recorded date that does not parse with the feed date', async () => {
+    const state = knownRosie('unknown');
+    expect(await checkFeedForNewItems(catalog(), state)).toEqual([]);
+    expect(state.entryUpdated).toEqual({ 'urn:uuid:rosie': '2025-11-02T17:50:21Z' });
   });
 
   it('collects an updated entry only once when listed in two feeds', async () => {

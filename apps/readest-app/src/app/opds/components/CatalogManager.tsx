@@ -562,8 +562,10 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         username: newCatalog.username || undefined,
         password: newCatalog.password || undefined,
         customHeaders,
-        autoDownload: newCatalog.autoDownload || undefined,
-        redownloadUpdated: newCatalog.redownloadUpdated || undefined,
+        // Explicit false: a field left out of the synced row keeps its old
+        // value on the server, which the next pull would bring back.
+        autoDownload: newCatalog.autoDownload,
+        redownloadUpdated: newCatalog.redownloadUpdated,
         allowSelfSignedCert: newCatalog.allowSelfSignedCert,
       });
     } else {

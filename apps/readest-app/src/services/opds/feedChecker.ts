@@ -367,23 +367,26 @@ export async function checkCatalogFeed(catalog: OPDSCatalog): Promise<boolean> {
 
 /**
  * Whether a known entry changed since it was downloaded (#8864): its
- * `<updated>` date moved past the one recorded at download. Entries
- * downloaded before the date was recorded compare against the last check
- * instead, so only a change made since then counts. A missing or unparsable
- * date never counts.
+ * `<updated>` date moved past the one recorded at download. An entry with no
+ * usable date recorded (downloaded before dates were) takes the feed's date
+ * as its baseline, so only a later change counts. A missing or unparsable
+ * feed date never counts.
  */
 function updatedSinceDownload(state: OPDSSubscriptionState) {
   return (entryId: string, updated?: string) => {
-    const downloaded = state.entryUpdated?.[entryId];
-    const since = downloaded ? Date.parse(downloaded) : state.lastCheckedAt;
-    return Date.parse(updated ?? '') > since;
+    const date = Date.parse(updated ?? '');
+    if (!updated || !Number.isFinite(date)) return false;
+    const downloaded = Date.parse(state.entryUpdated?.[entryId] ?? '');
+    if (Number.isFinite(downloaded)) return date > downloaded;
+    state.entryUpdated = { ...state.entryUpdated, [entryId]: updated };
+    return false;
   };
 }
 
 /**
  * Check a catalog for new items, and for updated ones when the catalog
- * downloads those again. Pure discovery — no downloads, no state
- * mutations.
+ * downloads those again. Discovery only: no downloads, and the one state
+ * change is the `<updated>` baseline of a known entry that has none.
  *
  * Library catalogs (those exposing a "by newest" feed, see
  * findNewestFeedURL) are checked through that feed and its rel=next pages
