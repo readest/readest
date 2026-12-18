@@ -555,6 +555,10 @@ export interface NoteExportConfig {
 export interface AnnotatorConfig {
   enableAnnotationQuickActions: boolean;
   annotationQuickAction: AnnotationToolType | null;
+  // The Instant Draw button in the reader's header. Like the rest of
+  // viewSettings it stays on this device, so a pen tablet can keep it while a
+  // phone turns it off (#8675).
+  showInstantDrawButton: boolean;
   // Hand the word back selected, with the toolbar, when an instant dictionary
   // lookup closes (#6213). Off: closing it returns straight to reading (#6454).
   keepSelectionAfterLookup: boolean;
