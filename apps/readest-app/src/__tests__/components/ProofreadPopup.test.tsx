@@ -4,6 +4,7 @@ import { EnvProvider } from '@/context/EnvContext';
 import ProofreadPopup from '@/app/reader/components/annotator/ProofreadPopup';
 import { useReaderStore } from '@/store/readerStore';
 import { eventDispatcher } from '@/utils/event';
+import type { Insets } from '@/types/misc';
 
 vi.mock('@/services/environment', async () => {
   const actual = await vi.importActual('@/services/environment');
@@ -306,6 +307,30 @@ describe('ProofreadPopup Component', () => {
 
       const popup = container.querySelector('.popup-container') as HTMLElement;
       expect(popup.className).toContain('overflow-hidden');
+    });
+
+    // #8844: opened downward, the popup grows to the room below the triangle.
+    // The bottom inset it is given (the band above the Read Aloud player)
+    // comes off that room.
+    it('stops a downward popup above the bottom inset it is given', () => {
+      const props = {
+        ...defaultProps,
+        position: { point: { x: 100, y: 106 }, dir: 'down' as const },
+        trianglePosition: { point: { x: 100, y: 100 }, dir: 'down' as const },
+      };
+      const maxHeight = (safeAreaInsets?: Insets) => {
+        const { container } = renderWithProviders(
+          <ProofreadPopup {...props} safeAreaInsets={safeAreaInsets} />,
+        );
+        const popup = container.querySelector('.popup-container') as HTMLElement;
+        const value = parseFloat(popup.style.maxHeight);
+        cleanup();
+        return value;
+      };
+
+      const full = maxHeight();
+      expect(full).toBeGreaterThan(80);
+      expect(maxHeight({ top: 0, right: 0, bottom: 80, left: 0 })).toBe(full - 80);
     });
   });
 
