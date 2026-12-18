@@ -936,6 +936,12 @@ class NativeBridgePlugin: Plugin {
     if appDesiredBrightness != nil, let original = systemBrightnessBeforeOverride {
       UIScreen.main.brightness = original
     }
+    // Saves the page's current route for the recovery after a WebContent
+    // termination. The app is scene-based (#5085), so UIKit never calls the
+    // app delegate's applicationWillResignActive, and only this notification
+    // reaches us: without it the recovery reloaded the last full page load,
+    // e.g. the library instead of the player or reader (#8924).
+    webViewLifecycleManager?.handleAppWillResignActive()
   }
 
   @objc func appDidEnterBackground() {
