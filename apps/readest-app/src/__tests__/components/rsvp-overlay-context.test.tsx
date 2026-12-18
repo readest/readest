@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 'use client';
 
-import { render, cleanup, fireEvent } from '@testing-library/react';
+import { render, cleanup, fireEvent, act } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import RSVPOverlay from '@/app/reader/components/rsvp/RSVPOverlay';
@@ -968,5 +968,80 @@ describe('RSVPOverlay — fine-grained WPM entry (#5820)', () => {
     expect(controller.increaseSpeed).not.toHaveBeenCalled();
     expect(controller.togglePlayPause).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('RSVPOverlay — accents follow the Focus color (#8709)', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
+  // The theme mock's primary is #000; Focus color 1 is red.
+  const RED = '#ef4444';
+  const THEME = '#000';
+  const hex = (color: string) => color.toLowerCase();
+
+  const renderWithFocusColor = (index: string | null) => {
+    if (index !== null) localStorage.setItem('readest_rsvp_orp_color', index);
+    const view = renderOverlay(
+      buildState({
+        words: [{ text: 'hello', orpIndex: 1, pauseMultiplier: 1 }],
+        currentIndex: 0,
+        progress: 50,
+      }),
+    );
+    const onCountdown = view.controller.addEventListener.mock.calls.find(
+      ([type]) => type === 'rsvp-countdown-change',
+    )![1] as EventListener;
+    act(() => onCountdown(new CustomEvent('rsvp-countdown-change', { detail: 3 })));
+    openSettings(view.container);
+    return view;
+  };
+  const openSettings = (container: HTMLElement) => {
+    fireEvent.click(container.querySelector('[aria-label="Settings"]') as HTMLElement);
+  };
+
+  const accents = (container: HTMLElement) => {
+    const slider = container.querySelector('[role="slider"]') as HTMLElement;
+    const [fill, thumb] = Array.from(slider.children) as HTMLElement[];
+    const countdown = container.querySelector('.animate-pulse') as HTMLElement;
+    const overlay = container.ownerDocument.querySelector(
+      '[data-testid="rsvp-overlay"]',
+    ) as HTMLElement;
+    return {
+      fill: hex(fill!.style.backgroundColor),
+      thumb: hex(thumb!.style.backgroundColor),
+      countdown: hex(countdown.style.color),
+      menuHighlight: hex(overlay.style.getPropertyValue('--rsvp-accent')),
+      themeSwatch: hex(
+        (container.ownerDocument.querySelector('[aria-label="Theme color"]') as HTMLElement).style
+          .backgroundColor,
+      ),
+    };
+  };
+
+  test('a picked Focus color colors the progress bar, countdown and menu highlights', () => {
+    const { container } = renderWithFocusColor('1');
+
+    expect(accents(container)).toEqual({
+      fill: RED,
+      thumb: RED,
+      countdown: RED,
+      menuHighlight: RED,
+      themeSwatch: THEME,
+    });
+  });
+
+  test('the Theme color Focus option keeps the theme accent', () => {
+    const { container } = renderWithFocusColor(null);
+
+    expect(accents(container)).toEqual({
+      fill: THEME,
+      thumb: THEME,
+      countdown: THEME,
+      menuHighlight: THEME,
+      themeSwatch: THEME,
+    });
   });
 });

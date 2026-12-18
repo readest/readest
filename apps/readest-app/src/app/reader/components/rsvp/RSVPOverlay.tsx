@@ -843,8 +843,9 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   // Use theme colors directly from themeCode (bg, fg, primary are already resolved from palette)
   const bgColor = themeCode.bg;
   const fgColor = themeCode.fg;
-  const accentColor = themeCode.primary;
-  const effectiveOrpColor = ORP_COLOR_OPTIONS[orpColorIndex] || accentColor;
+  const themeColor = themeCode.primary;
+  // Every accent follows the Focus color the reader picked (#8709).
+  const accentColor = ORP_COLOR_OPTIONS[orpColorIndex] || themeColor;
   const currentFontSize =
     FONT_SIZE_OPTIONS[fontSizeIndex] ?? FONT_SIZE_OPTIONS[DEFAULT_FONT_SIZE_INDEX]!;
 
@@ -1113,7 +1114,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                     wordIndex={wordIndex}
                     isCurrent={isCurrent}
                     currentRef={wordIndex === state.currentIndex ? contextWordRef : undefined}
-                    orpColor={isCurrent ? effectiveOrpColor : undefined}
+                    orpColor={isCurrent ? accentColor : undefined}
                   />
                 );
               })}
@@ -1171,7 +1172,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                           <span
                             key={i}
                             className='rsvp-chunk-word font-bold'
-                            style={{ color: effectiveOrpColor }}
+                            style={{ color: accentColor }}
                           >
                             {word.text}
                           </span>
@@ -1181,7 +1182,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                       return (
                         <span key={i} className='rsvp-chunk-word'>
                           <span className='opacity-60'>{parts.before}</span>
-                          <span className='font-bold' style={{ color: effectiveOrpColor }}>
+                          <span className='font-bold' style={{ color: accentColor }}>
                             {parts.focus}
                           </span>
                           <span className='opacity-60'>{parts.after}</span>
@@ -1198,7 +1199,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                     // restores correct letter order and connection for RTL.
                     <span
                       className='rsvp-word-whole relative z-10 font-bold'
-                      style={{ color: effectiveOrpColor }}
+                      style={{ color: accentColor }}
                       dir={isRTLWord ? 'rtl' : undefined}
                     >
                       {currentWord.text}
@@ -1214,7 +1215,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                       <span
                         ref={orpRef}
                         className='rsvp-word-orp relative z-10 font-bold'
-                        style={{ color: effectiveOrpColor }}
+                        style={{ color: accentColor }}
                       >
                         {orpChar}
                       </span>
@@ -1571,7 +1572,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                       ? 'scale-110 border-current'
                       : 'border-transparent hover:scale-105',
                   )}
-                  style={{ backgroundColor: color || accentColor }}
+                  style={{ backgroundColor: color || themeColor }}
                   aria-label={idx === 0 ? _('Theme color') : `Color ${idx}`}
                   title={idx === 0 ? _('Theme color') : undefined}
                 />
