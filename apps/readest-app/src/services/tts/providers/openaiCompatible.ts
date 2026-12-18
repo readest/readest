@@ -492,7 +492,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
       const text = req.text
         .replace(/[[\]]/g, ' ')
         .replace(
-          /[\p{L}\p{N}]<[^<>]*>[\p{L}\p{N}]|<\/?(\p{L}[^<>]*?)\/?>/gu,
+          /[\p{L}\p{N}]<[^<>/=]*\s[^<>/=]*>[\p{L}\p{N}]|<\/?(\p{L}[^<>]*?)\/?>/gu,
           (match, words?: string) => (words ? ` ${words} ` : match),
         );
       const res = await getAIFetch()(speechEndpoint(service, encodeURIComponent(voice)), {
