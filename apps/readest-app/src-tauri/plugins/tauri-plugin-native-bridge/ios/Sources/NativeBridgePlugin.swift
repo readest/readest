@@ -448,6 +448,11 @@ class WebViewLifecycleManager: NSObject {
   // audiobook player doesn't relaunch into it and start playing.
   private var currentRoute: String?
   private var urlObservation: NSKeyValueObservation?
+  // When a termination last reopened currentRoute. A page whose load kills
+  // the content process would otherwise be reopened forever; a second
+  // termination this soon falls back to the saved URL instead.
+  private var lastRouteRecovery: Date?
+  private let routeRecoveryWindow: TimeInterval = 60
 
   func startMonitoring(webView: WKWebView) {
     self.webView = webView
@@ -583,7 +588,11 @@ extension WebViewLifecycleManager: WKNavigationDelegate {
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     logger.error("WebViewLifecycleManager: WebContent process TERMINATED!️")
     onDocumentChange?()
-    if let route = currentRoute, let url = URL(string: route) {
+    let recentlyReopened = lastRouteRecovery.map {
+      Date().timeIntervalSince($0) < routeRecoveryWindow
+    }
+    if recentlyReopened != true, let route = currentRoute, let url = URL(string: route) {
+      lastRouteRecovery = Date()
       logger.log("WebViewLifecycleManager: Reloading the current route: \(route)")
       webView.load(URLRequest(url: url))
     } else {
