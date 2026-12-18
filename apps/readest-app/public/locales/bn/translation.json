@@ -3198,5 +3198,8 @@
   "Failed to disconnect": "সংযোগ বিচ্ছিন্ন করা যায়নি",
   "Only on this device": "শুধু এই ডিভাইসে",
   "Only in the cloud": "শুধু ক্লাউডে",
-  "Hardcover has no reading progress for this book.": "Hardcover-এ এই বইয়ের কোনো পড়ার অগ্রগতি নেই।"
+  "Hardcover has no reading progress for this book.": "Hardcover-এ এই বইয়ের কোনো পড়ার অগ্রগতি নেই।",
+  "Download updated items again": "হালনাগাদ আইটেম আবার ডাউনলোড করুন",
+  "Download a publication again when the catalog marks it as updated": "ক্যাটালগ কোনো প্রকাশনাকে হালনাগাদ হিসেবে চিহ্নিত করলে সেটি আবার ডাউনলোড করুন",
+  "Resume Delay": "পুনরায় শুরুর বিলম্ব"
 }

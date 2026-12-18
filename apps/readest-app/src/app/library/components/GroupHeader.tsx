@@ -13,13 +13,15 @@ interface GroupHeaderProps {
   groupName: string;
   /** True when `groupName` is an i18n key (status groups) rather than user text. */
   localized?: boolean;
+  /** The Calibre column's own name when grouping by one; user text, never translated. */
+  columnName?: string;
 }
 
 /**
  * Header component displayed when viewing books inside a virtual group.
  * Shows the group type, group name, and a back button to return to the main bookshelf.
  */
-const GroupHeader: React.FC<GroupHeaderProps> = ({ groupBy, groupName, localized }) => {
+const GroupHeader: React.FC<GroupHeaderProps> = ({ groupBy, groupName, localized, columnName }) => {
   const _ = useTranslation();
   const router = useRouter();
   const { appService } = useEnv();
@@ -47,6 +49,7 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({ groupBy, groupName, localized
 
   // Get localized label for the group type
   const getGroupTypeLabel = (): string => {
+    if (columnName) return columnName;
     switch (groupBy) {
       case LibraryGroupByType.Series:
         return _('Series');

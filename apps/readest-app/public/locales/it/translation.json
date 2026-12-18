@@ -3277,5 +3277,8 @@
   "Failed to disconnect": "Impossibile disconnettersi",
   "Only on this device": "Solo su questo dispositivo",
   "Only in the cloud": "Solo nel cloud",
-  "Hardcover has no reading progress for this book.": "Hardcover non ha progressi di lettura per questo libro."
+  "Hardcover has no reading progress for this book.": "Hardcover non ha progressi di lettura per questo libro.",
+  "Download updated items again": "Scarica di nuovo gli elementi aggiornati",
+  "Download a publication again when the catalog marks it as updated": "Scarica di nuovo una pubblicazione quando il catalogo la segna come aggiornata",
+  "Resume Delay": "Ritardo di ripresa"
 }

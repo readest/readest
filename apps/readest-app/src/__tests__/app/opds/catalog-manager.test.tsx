@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as sortable from '@dnd-kit/sortable';
 
 import { CatalogManager } from '@/app/opds/components/CatalogManager';
+import { DropdownProvider } from '@/context/DropdownContext';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
@@ -186,6 +187,60 @@ describe('CatalogManager auto-download confirmation (#5746)', () => {
     await waitFor(() =>
       expect(useCustomOPDSStore.getState().getCatalog('c1')!.autoDownload).toBe(false),
     );
+  });
+});
+
+describe('CatalogManager edit dialog switches (#8864)', () => {
+  // A field left out of the synced row keeps its old value on the server,
+  // so the next pull would turn the switch back on.
+  test.each([
+    ['Auto-download', 'autoDownload'],
+    ['Download updated items again', 'redownloadUpdated'],
+  ] as const)('clearing %s saves an explicit false', async (label, field) => {
+    vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+    seed([makeCatalog({ autoDownload: true, redownloadUpdated: true })]);
+    render(
+      <DropdownProvider>
+        <CatalogManager />
+      </DropdownProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Catalog actions' }));
+    // The menu and the edit dialog are inside elements the role query reads
+    // as hidden (`<details>`, a `<dialog>` with no `open` attribute).
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit', hidden: true }));
+    const form = screen.getByPlaceholderText('https://example.com/opds').closest('form')!;
+    const option = within(form).getByRole('checkbox', {
+      name: new RegExp(`^${label}`),
+      hidden: true,
+    });
+    expect(option).toHaveProperty('checked', true);
+    fireEvent.click(option);
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(useCustomOPDSStore.getState().getCatalog('c1')![field]).toBe(false));
+  });
+});
+
+// A removed catalog added again under the same URL reuses its server row,
+// which still holds the old switches unless the new row overwrites them.
+test('adding a catalog saves both switches as explicit false', async () => {
+  vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+  seed([]);
+  render(<CatalogManager />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add Catalog' }));
+  fireEvent.change(screen.getByPlaceholderText('My Calibre Library'), {
+    target: { value: 'Web Novels' },
+  });
+  fireEvent.change(screen.getByPlaceholderText('https://example.com/opds'), {
+    target: { value: 'https://shelf.example.com/opds' },
+  });
+  fireEvent.submit(screen.getByPlaceholderText('https://example.com/opds').closest('form')!);
+
+  await waitFor(() => expect(useCustomOPDSStore.getState().catalogs).toHaveLength(1));
+  expect(useCustomOPDSStore.getState().catalogs[0]).toMatchObject({
+    autoDownload: false,
+    redownloadUpdated: false,
   });
 });
 

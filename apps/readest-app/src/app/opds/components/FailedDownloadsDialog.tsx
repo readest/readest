@@ -57,13 +57,17 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
     eventDispatcher.dispatch('check-opds-subscriptions');
   };
 
-  const skipEntry = async (entry: FailedEntry) => {
+  // A skipped entry counts as known, and a skipped update (#8864) as
+  // downloaded at its revision: only a later date offers it again.
+  const skip = async (entries: FailedEntry[]) => {
+    const ids = new Set(entries.map((fe) => fe.entryId));
+    const entryUpdated = { ...state.entryUpdated };
+    for (const fe of entries) if (fe.updated) entryUpdated[fe.entryId] = fe.updated;
     await persist({
       ...state,
-      failedEntries: state.failedEntries.filter((fe) => fe.entryId !== entry.entryId),
-      knownEntryIds: state.knownEntryIds.includes(entry.entryId)
-        ? state.knownEntryIds
-        : [...state.knownEntryIds, entry.entryId],
+      failedEntries: state.failedEntries.filter((fe) => !ids.has(fe.entryId)),
+      knownEntryIds: [...new Set([...state.knownEntryIds, ...ids])],
+      entryUpdated,
     });
   };
 
@@ -73,17 +77,6 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
       failedEntries: state.failedEntries.map((fe) => ({ ...fe, lastAttemptAt: 0 })),
     });
     eventDispatcher.dispatch('check-opds-subscriptions');
-  };
-
-  const skipAll = async () => {
-    const skipped = state.failedEntries.map((fe) => fe.entryId);
-    const knownSet = new Set(state.knownEntryIds);
-    for (const id of skipped) knownSet.add(id);
-    await persist({
-      ...state,
-      failedEntries: [],
-      knownEntryIds: Array.from(knownSet),
-    });
   };
 
   const failed = state.failedEntries;
@@ -148,7 +141,7 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
                       <IoRefresh className='h-3 w-3' />
                       {_('Retry')}
                     </button>
-                    <button type='button' onClick={() => skipEntry(entry)} className='btn btn-xs'>
+                    <button type='button' onClick={() => skip([entry])} className='btn btn-xs'>
                       {_('Skip')}
                     </button>
                   </div>
@@ -159,7 +152,7 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
 
           {failed.length > 0 && (
             <div className='modal-action'>
-              <button type='button' onClick={skipAll} className='btn btn-sm'>
+              <button type='button' onClick={() => skip(failed)} className='btn btn-sm'>
                 {_('Skip all')}
               </button>
               <button type='button' onClick={retryAll} className='btn btn-sm btn-primary'>
