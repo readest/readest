@@ -222,6 +222,28 @@ describe('CatalogManager edit dialog switches (#8864)', () => {
   });
 });
 
+// A removed catalog added again under the same URL reuses its server row,
+// which still holds the old switches unless the new row overwrites them.
+test('adding a catalog saves both switches as explicit false', async () => {
+  vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+  seed([]);
+  render(<CatalogManager />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add Catalog' }));
+  fireEvent.change(screen.getByPlaceholderText('My Calibre Library'), {
+    target: { value: 'Web Novels' },
+  });
+  fireEvent.change(screen.getByPlaceholderText('https://example.com/opds'), {
+    target: { value: 'https://shelf.example.com/opds' },
+  });
+  fireEvent.submit(screen.getByPlaceholderText('https://example.com/opds').closest('form')!);
+
+  await waitFor(() => expect(useCustomOPDSStore.getState().catalogs).toHaveLength(1));
+  expect(useCustomOPDSStore.getState().catalogs[0]).toMatchObject({
+    autoDownload: false,
+    redownloadUpdated: false,
+  });
+});
+
 describe('CatalogManager drag-to-reorder (#5746)', () => {
   test('preserves catalog dimensions when dragging over a differently sized card', () => {
     seed([

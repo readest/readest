@@ -131,6 +131,21 @@ describe('customOPDSStore', () => {
     });
   });
 
+  // Re-adding a removed catalog revives its server row, where a field the
+  // upsert leaves out keeps its old value: an add that says nothing about
+  // auto-download (a popular catalog, Add to My Catalogs) would bring back a
+  // switch the reader had on before (#8864).
+  test('addCatalog publishes the auto-download switches as false when left out', () => {
+    useCustomOPDSStore.getState().addCatalog({
+      id: 'p1',
+      name: 'Popular',
+      url: 'https://popular.example.com/opds',
+    });
+
+    const call = vi.mocked(publishReplicaUpsert).mock.calls.at(-1)!;
+    expect(call[1]).toMatchObject({ autoDownload: false, redownloadUpdated: false });
+  });
+
   // #8711: adding a catalog that is already there replaces it; the token from
   // its sign-in, kept only on this device, stays.
   describe('addCatalog over an existing catalog', () => {
