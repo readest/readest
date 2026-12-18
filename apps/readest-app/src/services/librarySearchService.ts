@@ -29,7 +29,6 @@ import {
   completeSearchIndex,
   hashSearchToc,
   isSearchIndexFresh,
-  loadSearchIndexCandidates,
   loadSearchIndexSections,
   openLibrarySearchDb,
   readSearchIndexMeta,
@@ -607,10 +606,9 @@ export async function* searchLibraryBooks(
     };
   };
 
+  const prefilter = config.mode === 'contains' || config.mode === 'whole-words' ? query : undefined;
   const loadSections = (db: DatabaseService) =>
-    config.mode === 'contains' || config.mode === 'whole-words'
-      ? loadSearchIndexCandidates(db, query)
-      : loadSearchIndexSections(db);
+    loadSearchIndexSections(db, options.sectionIndex, prefilter);
 
   const yieldSlice = async () => {
     if (performance.now() - sliceStarted >= 8) {
