@@ -3292,5 +3292,7 @@
   "Could not update the system tray settings": "No se pudo actualizar la configuración de la bandeja del sistema",
   "Show Readest": "Mostrar Readest",
   "Quit Readest": "Salir de Readest",
-  "Could not load the system tray settings": "No se pudo cargar la configuración de la bandeja del sistema"
+  "Could not load the system tray settings": "No se pudo cargar la configuración de la bandeja del sistema",
+  "Realign Later Chapters": "Realinear los capítulos siguientes",
+  "Each later chapter takes the next track.": "Cada capítulo siguiente toma la pista siguiente."
 }

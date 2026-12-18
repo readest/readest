@@ -3134,5 +3134,7 @@
   "Could not update the system tray settings": "無法更新系統匣設定",
   "Show Readest": "顯示 Readest",
   "Quit Readest": "結束 Readest",
-  "Could not load the system tray settings": "無法載入系統匣設定"
+  "Could not load the system tray settings": "無法載入系統匣設定",
+  "Realign Later Chapters": "重新對齊後續章節",
+  "Each later chapter takes the next track.": "後續每一章依序對應下一條音軌。"
 }

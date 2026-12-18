@@ -27,6 +27,7 @@ import { getMediaProxyBase } from '@/services/audiobook/mediaProxy';
 import {
   buildSequentialAudiobookMappings,
   collectAudiobookTextChapters,
+  realignAudiobookMappings,
 } from '@/services/audiobook/mapping';
 import { parseAudiobookFile, type ParsedAudiobookFile } from '@/services/audiobook/metadata';
 import { AudiobookPreviewPlayer, type AudiobookPreviewClip } from '@/services/audiobook/preview';
@@ -125,6 +126,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
   const [error, setError] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [activeMappingChapterId, setActiveMappingChapterId] = useState<string | null>(null);
+  const [realignLater, setRealignLater] = useState(false);
   const [previewingAudioChapterId, setPreviewingAudioChapterId] = useState<string | null>(null);
   const previewPlayerRef = useRef<AudiobookPreviewPlayer | null>(null);
 
@@ -322,6 +324,15 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
 
   const updateMapping = (ebookChapterId: string, audioChapterId: string) => {
     setMappings((current) => {
+      if (realignLater) {
+        return realignAudiobookMappings(
+          current,
+          ebookChapters.map(({ id }) => id),
+          audioChapters.map(({ id }) => id),
+          ebookChapterId,
+          audioChapterId,
+        );
+      }
       const next = { ...current };
       if (audioChapterId) next[ebookChapterId] = audioChapterId;
       else delete next[ebookChapterId];
@@ -853,6 +864,8 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
                     chapters={audioChapters}
                     value={mappedId}
                     previewingId={previewingAudioChapterId}
+                    realign={realignLater}
+                    onRealignChange={setRealignLater}
                     onSelect={(audioChapterId) => {
                       updateMapping(chapter.id, audioChapterId);
                       setActiveMappingChapterId(null);

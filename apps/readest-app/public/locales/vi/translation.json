@@ -3134,5 +3134,7 @@
   "Could not update the system tray settings": "Không thể cập nhật cài đặt khay hệ thống",
   "Show Readest": "Hiện Readest",
   "Quit Readest": "Thoát Readest",
-  "Could not load the system tray settings": "Không thể tải cài đặt khay hệ thống"
+  "Could not load the system tray settings": "Không thể tải cài đặt khay hệ thống",
+  "Realign Later Chapters": "Căn lại các chương sau",
+  "Each later chapter takes the next track.": "Mỗi chương sau nhận track kế tiếp."
 }

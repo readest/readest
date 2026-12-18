@@ -3134,5 +3134,7 @@
   "Could not update the system tray settings": "无法更新系统托盘设置",
   "Show Readest": "显示 Readest",
   "Quit Readest": "退出 Readest",
-  "Could not load the system tray settings": "无法加载系统托盘设置"
+  "Could not load the system tray settings": "无法加载系统托盘设置",
+  "Realign Later Chapters": "重新对齐后续章节",
+  "Each later chapter takes the next track.": "后续每一章依次对应下一条音轨。"
 }

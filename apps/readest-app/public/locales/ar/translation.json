@@ -3529,5 +3529,7 @@
   "Could not update the system tray settings": "تعذّر تحديث إعدادات علبة النظام",
   "Show Readest": "إظهار Readest",
   "Quit Readest": "إنهاء Readest",
-  "Could not load the system tray settings": "تعذّر تحميل إعدادات علبة النظام"
+  "Could not load the system tray settings": "تعذّر تحميل إعدادات علبة النظام",
+  "Realign Later Chapters": "إعادة محاذاة الفصول التالية",
+  "Each later chapter takes the next track.": "يأخذ كل فصل تالٍ المقطع التالي."
 }

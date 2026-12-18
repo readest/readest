@@ -32,6 +32,8 @@ describe('AudiobookChapterPicker', () => {
         onSelect={onSelect}
         onPreview={onPreview}
         previewingId={null}
+        realign={false}
+        onRealignChange={vi.fn()}
         onClose={vi.fn()}
       />,
     );

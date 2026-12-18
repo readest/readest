@@ -3134,5 +3134,7 @@
   "Could not update the system tray settings": "ไม่สามารถอัปเดตการตั้งค่าถาดระบบ",
   "Show Readest": "แสดง Readest",
   "Quit Readest": "ออกจาก Readest",
-  "Could not load the system tray settings": "ไม่สามารถโหลดการตั้งค่าถาดระบบ"
+  "Could not load the system tray settings": "ไม่สามารถโหลดการตั้งค่าถาดระบบ",
+  "Realign Later Chapters": "จัดบทถัดไปใหม่",
+  "Each later chapter takes the next track.": "แต่ละบทถัดไปจะได้แทร็กถัดไป"
 }

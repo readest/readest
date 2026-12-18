@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { MdCheck, MdClose, MdPlayArrow, MdStop } from 'react-icons/md';
 
+import { Toggle } from '@/components/primitives/toggle';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { AudiobookChapter } from '@/types/book';
 
@@ -20,6 +21,8 @@ interface AudiobookChapterPickerProps {
   chapters: AudiobookChapter[];
   value: string;
   previewingId: string | null;
+  realign: boolean;
+  onRealignChange: (realign: boolean) => void;
   onSelect: (chapterId: string) => void;
   onPreview: (chapter: AudiobookChapter) => void;
   onClose: () => void;
@@ -29,6 +32,8 @@ const AudiobookChapterPicker = ({
   chapters,
   value,
   previewingId,
+  realign,
+  onRealignChange,
   onSelect,
   onPreview,
   onClose,
@@ -62,6 +67,19 @@ const AudiobookChapterPicker = ({
           <MdClose className='h-5 w-5' />
         </button>
       </div>
+      <label className='border-base-200 flex cursor-pointer items-center justify-between gap-3 border-b px-3 py-2'>
+        <span className='min-w-0'>
+          <span className='block text-sm'>{_('Realign Later Chapters')}</span>
+          <span className='text-neutral-content block text-xs'>
+            {_('Each later chapter takes the next track.')}
+          </span>
+        </span>
+        <Toggle
+          className='toggle-sm shrink-0'
+          checked={realign}
+          onChange={(event) => onRealignChange(event.target.checked)}
+        />
+      </label>
       <div
         className='divide-base-200 max-h-64 overflow-y-auto divide-y'
         role='listbox'

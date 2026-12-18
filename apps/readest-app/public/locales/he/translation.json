@@ -3292,5 +3292,7 @@
   "Could not update the system tray settings": "לא ניתן לעדכן את הגדרות מגש המערכת",
   "Show Readest": "הצגת Readest",
   "Quit Readest": "יציאה מ-Readest",
-  "Could not load the system tray settings": "לא ניתן לטעון את הגדרות מגש המערכת"
+  "Could not load the system tray settings": "לא ניתן לטעון את הגדרות מגש המערכת",
+  "Realign Later Chapters": "יישור מחדש של הפרקים הבאים",
+  "Each later chapter takes the next track.": "כל פרק בהמשך מקבל את הרצועה הבאה."
 }

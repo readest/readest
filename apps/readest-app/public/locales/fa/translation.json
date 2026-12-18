@@ -3213,5 +3213,7 @@
   "Could not update the system tray settings": "به‌روزرسانی تنظیمات سینی سیستم ممکن نشد",
   "Show Readest": "نمایش Readest",
   "Quit Readest": "خروج از Readest",
-  "Could not load the system tray settings": "بارگیری تنظیمات سینی سیستم ممکن نشد"
+  "Could not load the system tray settings": "بارگیری تنظیمات سینی سیستم ممکن نشد",
+  "Realign Later Chapters": "هم‌ترازی دوباره فصل‌های بعدی",
+  "Each later chapter takes the next track.": "هر فصل بعدی قطعه بعدی را می‌گیرد."
 }

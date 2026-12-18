@@ -3136,5 +3136,7 @@
   "Could not update the system tray settings": "システムトレイの設定を更新できませんでした",
   "Show Readest": "Readest を表示",
   "Quit Readest": "Readest を終了",
-  "Could not load the system tray settings": "システムトレイの設定を読み込めませんでした"
+  "Could not load the system tray settings": "システムトレイの設定を読み込めませんでした",
+  "Realign Later Chapters": "以降の章を再調整",
+  "Each later chapter takes the next track.": "以降の各章に次のトラックを割り当てます。"
 }

@@ -3134,5 +3134,7 @@
   "Could not update the system tray settings": "མ་ལག་སྡེར་མའི་སྒྲིག་འགོད་གསར་བསྒྱུར་བྱེད་མ་ཐུབ།",
   "Show Readest": "Readest སྟོན།",
   "Quit Readest": "Readest ནས་ཕྱིར་ཐོན།",
-  "Could not load the system tray settings": "མ་ལག་སྡེར་མའི་སྒྲིག་འགོད་འཇུག་མ་ཐུབ།"
+  "Could not load the system tray settings": "མ་ལག་སྡེར་མའི་སྒྲིག་འགོད་འཇུག་མ་ཐུབ།",
+  "Realign Later Chapters": "རྗེས་མའི་ལེའུ་ཚོ་བསྐྱར་དུ་སྒྲིག",
+  "Each later chapter takes the next track.": "རྗེས་མའི་ལེའུ་རེ་རེར་ཡིག་ཆ་རྗེས་མ་སྤྲོད།"
 }
