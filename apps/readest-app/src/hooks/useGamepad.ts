@@ -86,11 +86,53 @@ const heldInputs = (gamepad: Gamepad, axisThreshold: number) => {
   return pressed;
 };
 
+// Without the standard layout, an analog trigger can be an axis that rests at
+// -1, which is no stick direction (#9013). Chromium reports 0 for it until it
+// first moves, so an axis is told apart by how it moves: it may be a trigger
+// once it is pushed to +, is at - on the first read, or first moves to just
+// above -1 (a D-pad goes to -1 at once). Resting at its centre shows a stick,
+// unless it then goes from + to rest at -: a trigger that had paused halfway.
+const CENTRE = 0.3;
+const REST_MS = 300;
+
+interface AxisState {
+  kind?: 'trigger' | 'stick';
+  /** 1 at +, -1 at -, 0 at the centre, undefined in between. */
+  zone?: number;
+  since: number;
+  /** Was at + since it last rested at the centre. */
+  pushed?: boolean;
+}
+
+const trackAxis = (
+  axis: AxisState | undefined,
+  value: number,
+  axisThreshold: number,
+  firstRead: boolean,
+): AxisState | undefined => {
+  if (!axis && value === 0) return undefined;
+  const now = performance.now();
+  const size = Math.abs(value);
+  const zone = size <= CENTRE ? 0 : size > axisThreshold ? Math.sign(value) : undefined;
+  const since = axis?.zone === zone ? (axis?.since ?? now) : now;
+  const rested = now - since >= REST_MS;
+  if (zone === 0 && rested) return { kind: 'stick', zone, since };
+
+  const pushed = axis?.pushed || zone === 1;
+  const isTrigger =
+    axis?.kind === 'stick'
+      ? zone === -1 && rested && pushed
+      : zone === 1 || (!axis && zone === -1 && (firstRead || value > -1));
+  return { kind: isTrigger ? 'trigger' : axis?.kind, zone, since, pushed };
+};
+
 export function useGamepad(config: GamepadConfig = {}) {
   const { axisThreshold = 0.5, enabled = true } = config;
 
   // Inputs held down, each with whether a listener claimed its press.
   const heldRef = useRef<Map<string, boolean>>(new Map());
+  // The axes of the controller being read, when it has no standard layout.
+  const axesRef = useRef<{ index: number; axes: (AxisState | undefined)[] } | null>(null);
   const animationRef = useRef<number | null>(null);
   const connectedRef = useRef(false);
 
@@ -115,6 +157,16 @@ export function useGamepad(config: GamepadConfig = {}) {
     if (!gamepad) return;
 
     const pressed = heldInputs(gamepad, axisThreshold);
+    if (gamepad.mapping !== 'standard') {
+      const known = axesRef.current?.index === gamepad.index ? axesRef.current.axes : null;
+      const axes = gamepad.axes.map((value, index) =>
+        trackAxis(known?.[index], value, axisThreshold, !known),
+      );
+      axesRef.current = { index: gamepad.index, axes };
+      axes.forEach((axis, index) => {
+        if (axis?.kind === 'trigger') pressed.delete(`Axis${index}-`);
+      });
+    }
     const held = heldRef.current;
     for (const [id, claimed] of held) {
       if (pressed.has(id)) continue;
@@ -161,6 +213,7 @@ export function useGamepad(config: GamepadConfig = {}) {
         animationRef.current = null;
       }
       heldRef.current.clear();
+      axesRef.current = null;
     };
 
     const onConnect = (e: GamepadEvent) => {
