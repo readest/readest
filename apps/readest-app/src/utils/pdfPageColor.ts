@@ -41,16 +41,22 @@ const getPaperColor = ({ data, width, height }: Pixels, box: Box): number[] => {
   // The page can cover its outermost pixels only in part, so stay inside them.
   const clamp = (v: number, size: number) => Math.max(1, Math.min(size - 2, Math.round(v)));
   const x0 = clamp(box.left * width, width);
-  const x1 = clamp(box.right * width - 1, width);
   const y0 = clamp(box.top * height, height);
-  const y1 = clamp(box.bottom * height - 1, height);
+  // A box narrower than a pixel here still reads one.
+  const x1 = Math.max(x0, clamp(box.right * width - 1, width));
+  const y1 = Math.max(y0, clamp(box.bottom * height - 1, height));
   // A few thousand pixels are enough, even for a whole page.
   const step = Math.max(1, Math.round(Math.sqrt(((x1 - x0 + 1) * (y1 - y0 + 1)) / 4000)));
   const bins = new Map<number, number[]>();
   let top = [0, 255, 255, 255];
   for (let y = y0; y <= y1; y += step)
     for (let x = x0; x <= x1; x += step) {
-      const at = (y * width + x) * 4;
+      // One pixel from each cell, at a spot of its own, so rules that repeat
+      // with the cells can't take every sample.
+      const spot = Math.imul(x * 65537 + y, 0x9e3779b1) >>> 0;
+      const sx = Math.min(x1, x + ((spot >>> 24) % step));
+      const sy = Math.min(y1, y + (((spot >>> 16) & 255) % step));
+      const at = (sy * width + sx) * 4;
       const rgb = [data[at]!, data[at + 1]!, data[at + 2]!];
       const key = rgb.reduce((k, v) => (k << 4) | (v >> 4), 0);
       const bin = bins.get(key) ?? [0, 0, 0, 0];

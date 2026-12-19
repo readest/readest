@@ -3,6 +3,7 @@ import { page } from 'vitest/browser';
 import { makePDF } from 'foliate-js/pdf.js';
 import { Overlayer } from 'foliate-js/overlayer.js';
 import { applyAheadMask } from '@/utils/aheadMask';
+import { readPDFPageColors } from '@/utils/pdfPageColor';
 import { applyFixedlayoutStyles, getPDFPageColors, type ThemeCode } from '@/utils/style';
 import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 import type { ViewSettings } from '@/types/book';
@@ -180,5 +181,57 @@ describe('Hide Text Ahead of Highlight on a PDF page', () => {
         new Set(['rgb(26, 28, 36)']),
       );
     });
+  });
+
+  // A page bitmap laid out as pdf.js lays it out, drawn here pixel by pixel.
+  const colorOnCanvas = (
+    width: number,
+    height: number,
+    draw: (ctx: CanvasRenderingContext2D) => void,
+    box: { left: number; top: number; right: number; bottom: number },
+  ) => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const doc = frame.contentDocument!;
+    doc.body.style.margin = '0';
+    doc.body.innerHTML =
+      '<div id="canvas"><canvas></canvas></div><div class="textLayer" data-main-rotation="0"></div>';
+    const canvas = doc.querySelector('canvas')!;
+    canvas.width = width;
+    canvas.height = height;
+    canvas.style.cssText = `display: block; width: ${width}px; height: ${height}px`;
+    draw(canvas.getContext('2d')!);
+    const color = readPDFPageColors(doc)?.colorAt(box);
+    frame.remove();
+    return color;
+  };
+
+  it('covers a box narrower than a pixel of the page sample in its paper color', () => {
+    const color = colorOnCanvas(
+      4000,
+      400,
+      (ctx) => {
+        ctx.fillStyle = 'rgb(26, 28, 36)';
+        ctx.fillRect(0, 0, 4000, 400);
+      },
+      { left: 103, top: 100, right: 106, bottom: 120 },
+    );
+    expect(color).toBe('rgb(26, 28, 36)');
+  });
+
+  it('covers a whole unread ruled page in its paper color', () => {
+    // Rules one pixel high, as often as the samples of a whole page would be.
+    const color = colorOnCanvas(
+      800,
+      800,
+      (ctx) => {
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, 800, 800);
+        ctx.fillStyle = 'black';
+        for (let y = 1; y < 800; y += 13) ctx.fillRect(0, y, 800, 1);
+      },
+      { left: 0, top: 0, right: 800, bottom: 800 },
+    );
+    expect(color).toBe('rgb(255, 255, 255)');
   });
 });
