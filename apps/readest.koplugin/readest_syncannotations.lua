@@ -159,7 +159,9 @@ function SyncAnnotations:locatePageText(document, page, text)
     if #needle == 0 then return nil end
     needle = table.concat(needle)
 
-    local lines = document:getTextBoxes(page)
+    -- Not getTextBoxes: for a page with one line of text, or with Force OCR on,
+    -- it returns boxes cut from the page image, without their words.
+    local lines = document:getPageTextBoxes(page)
     if type(lines) ~= "table" then return nil end
     local haystack = {}
     local words = {} -- every text word in reading order, with its line index
@@ -327,7 +329,9 @@ end
 -- highlight deleted on Readest also disappears in KOReader. Without this,
 -- pull only skips deleted notes — the local copy lingers and any later
 -- push resurrects it on the server, making it reappear (issue #4119).
-function SyncAnnotations:removeDeletedAnnotations(annotation_mgr, notes, book_hash)
+-- `highlight` is KOReader's highlight module, which also takes a highlight out
+-- of the PDF file when "Write highlights into PDF" put it there.
+function SyncAnnotations:removeDeletedAnnotations(annotation_mgr, notes, book_hash, highlight)
     local annotations = annotation_mgr and annotation_mgr.annotations
     if not annotations or #annotations == 0 then return 0 end
 
@@ -392,7 +396,8 @@ function SyncAnnotations:removeDeletedAnnotations(annotation_mgr, notes, book_ha
     end
     table.sort(indexes, function(a, b) return a > b end)
     for _, idx in ipairs(indexes) do
-        table.remove(annotations, idx)
+        local item = table.remove(annotations, idx)
+        if highlight then highlight:writePdfAnnotation("delete", item) end
     end
     return #indexes
 end
@@ -424,7 +429,21 @@ function SyncAnnotations:recordDeletion(doc_settings, item)
     doc_settings:saveSetting("readest_sync", doc_readest_sync)
 end
 
+-- An EPUB or other reflowable file opened with MuPDF has positions like a PDF's,
+-- on pages that depend on the font size, so they mean nothing to Readest.
+local function refuseReflowable(document, interactive)
+    if not (document.info.has_pages and document.is_reflowable) then return false end
+    if interactive then
+        UIManager:show(InfoMessage:new{
+            text = _("Annotation sync is not supported for PDF documents"),
+            timeout = 3,
+        })
+    end
+    return true
+end
+
 function SyncAnnotations:push(ui, settings, client, interactive, full_sync)
+    if refuseReflowable(ui.document, interactive) then return end
     local doc_settings = ui.doc_settings
     local book_hash = doc_settings:readSetting("partial_md5_checksum")
     local doc_readest_sync = doc_settings:readSetting("readest_sync") or {}
@@ -583,6 +602,7 @@ end
 
 function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog, interactive, full_sync)
     local document = ui.document
+    if refuseReflowable(document, interactive) then return end
     local paged = document.info.has_pages
 
     if interactive then
@@ -641,7 +661,12 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
 
             -- Honor remote deletions before adding: drop local annotations
             -- the server has tombstoned so they don't reappear (issue #4119).
-            local removed = self:removeDeletedAnnotations(annotation_mgr, data, book_hash)
+            local removed = self:removeDeletedAnnotations(annotation_mgr, data, book_hash, ui.highlight)
+            -- KOReader (since v2025.04) caches each page's highlight boxes with
+            -- their indexes, so a removed highlight would stay drawn.
+            if removed > 0 and ui.view.resetHighlightBoxesCache then
+                ui.view:resetHighlightBoxesCache()
+            end
 
             -- Build dedup sets: by ID, by pos0|pos1 for annotations, by page xpointer for bookmarks
             local existing_ids = {}

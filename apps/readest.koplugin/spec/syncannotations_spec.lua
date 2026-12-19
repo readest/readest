@@ -338,6 +338,7 @@ describe("readest_syncannotations", function()
         local function makeUi(doc_settings, annotations)
             return {
                 doc_settings = doc_settings,
+                document = { info = { has_pages = false } },
                 annotation = { annotations = annotations or {} },
             }
         end
@@ -556,9 +557,14 @@ describe("readest_syncannotations", function()
             return {
                 info = { has_pages = true },
                 getPageCount = function() return 116 end,
-                getTextBoxes = function(_, page)
+                getPageTextBoxes = function(_, page)
                     if page == 3 then return pageWords() end
                     return {}
+                end,
+                -- What KOReader returns for a page with one line of text, or
+                -- with Force OCR on: boxes cut from the page image, no words.
+                getTextBoxes = function()
+                    return { { { x0 = 10, y0 = 200, x1 = 90, y1 = 210 } } }
                 end,
                 -- Stands in for reflow mode, where this returns reflowed
                 -- (not native) boxes; pulled highlights must not store them.
@@ -610,13 +616,22 @@ describe("readest_syncannotations", function()
                     readest_sync = { meta_hash_v1 = "meta" },
                 })
                 local captured
-                SyncAnnotations:push({
+                local ui = {
                     doc_settings = doc_settings,
+                    document = pdfDocument(),
                     annotation = { annotations = { pdfHighlight() } },
-                }, {}, { pushChanges = function(_, payload) captured = payload end }, false, true)
+                }
+                local client = { pushChanges = function(_, payload) captured = payload end }
+                SyncAnnotations:push(ui, {}, client, false, true)
                 assert.is_truthy(captured)
                 assert.are.equal(1, #captured.notes)
                 assert.are.equal(3, captured.notes[1].page)
+
+                -- An EPUB opened with MuPDF has pages too, but not the book's.
+                captured = nil
+                ui.document.is_reflowable = true
+                SyncAnnotations:push(ui, {}, client, false, true)
+                assert.is_nil(captured)
             end)
 
             it("records a PDF deletion under the id the highlight was pushed with", function()
@@ -707,6 +722,12 @@ describe("readest_syncannotations", function()
                         return #self.annotations
                     end },
                     handleEvent = function() end,
+                    view = { cache_resets = 0, resetHighlightBoxesCache = function(self)
+                        self.cache_resets = self.cache_resets + 1
+                    end },
+                    highlight = { written = {}, writePdfAnnotation = function(self, action, item)
+                        self.written[#self.written + 1] = { action, item }
+                    end },
                 }
                 local respond
                 SyncAnnotations:pull(ui, {}, {
@@ -737,6 +758,26 @@ describe("readest_syncannotations", function()
                     { x = 22, y = 200, w = 68, h = 10 }, -- "Beginn des Wahl-"
                     { x = 10, y = 212, w = 30, h = 10 }, -- "abends"
                 }, item.pboxes)
+            end)
+
+            it("leaves an EPUB opened with MuPDF alone", function()
+                local requested
+                SyncAnnotations:pull({ document = { info = { has_pages = true }, is_reflowable = true } }, {}, {
+                    pullChanges = function() requested = true end,
+                }, BOOK, "meta", nil, false, true)
+                assert.is_nil(requested)
+            end)
+
+            it("takes a highlight deleted in Readest off the page and out of the PDF file", function()
+                local kept = pdfHighlight({ id = "r8" })
+                local gone = pdfHighlight({ id = "r9" })
+                local ui, respond = startPull({ kept, gone })
+                respond(true, { notes = {
+                    { id = "r9", type = "annotation", deleted_at = "2026-12-09T10:00:00" },
+                } })
+                assert.are.same({ kept }, ui.annotation.annotations)
+                assert.are.equal(1, ui.view.cache_resets)
+                assert.are.same({ { "delete", gone } }, ui.highlight.written)
             end)
 
             it("skips a highlight whose text isn't on its page", function()
