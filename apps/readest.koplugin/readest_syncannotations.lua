@@ -397,7 +397,7 @@ function SyncAnnotations:removeDeletedAnnotations(annotation_mgr, notes, book_ha
     table.sort(indexes, function(a, b) return a > b end)
     for _, idx in ipairs(indexes) do
         local item = table.remove(annotations, idx)
-        if highlight then highlight:writePdfAnnotation("delete", item) end
+        if highlight and item.drawer then highlight:writePdfAnnotation("delete", item) end
     end
     return #indexes
 end

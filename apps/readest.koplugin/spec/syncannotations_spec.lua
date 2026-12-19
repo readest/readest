@@ -771,9 +771,12 @@ describe("readest_syncannotations", function()
             it("takes a highlight deleted in Readest off the page and out of the PDF file", function()
                 local kept = pdfHighlight({ id = "r8" })
                 local gone = pdfHighlight({ id = "r9" })
-                local ui, respond = startPull({ kept, gone })
+                -- KOReader before v2026.03 reads pos0 without asking if it is a highlight.
+                local bookmark = { id = "b9", page = 5, text = "Page 5" }
+                local ui, respond = startPull({ kept, gone, bookmark })
                 respond(true, { notes = {
                     { id = "r9", type = "annotation", deleted_at = "2026-12-09T10:00:00" },
+                    { id = "b9", type = "bookmark", deleted_at = "2026-12-09T10:00:00" },
                 } })
                 assert.are.same({ kept }, ui.annotation.annotations)
                 assert.are.equal(1, ui.view.cache_resets)
