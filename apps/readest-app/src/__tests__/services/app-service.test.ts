@@ -725,22 +725,6 @@ describe('BaseAppService', () => {
     });
   });
 
-  test('deleteBook tells the other windows of a purge, once the folder is gone', async () => {
-    const book = { hash: 'book-hash', title: 'Book' } as Parameters<
-      TestAppService['deleteBook']
-    >[0];
-    service.hasWindow = true;
-    await service.deleteBook(book, 'local');
-    expect(broadcastBookPurge).not.toHaveBeenCalled();
-
-    vi.mocked(CloudSvc.deleteBook).mockRejectedValueOnce(new Error('file in use'));
-    await expect(service.deleteBook(book, 'purge')).rejects.toThrow('file in use');
-    expect(broadcastBookPurge).not.toHaveBeenCalled();
-
-    await service.deleteBook(book, 'purge');
-    expect(broadcastBookPurge).toHaveBeenCalledWith('book-hash');
-  });
-
   describe('deleteBook X-Ray', () => {
     const book = { hash: 'book-hash', title: 'Book' } as Parameters<
       TestAppService['deleteBook']
@@ -760,6 +744,22 @@ describe('BaseAppService', () => {
       vi.mocked(purgeBookXRay).mockRejectedValueOnce(new Error('database is locked'));
       await expect(service.deleteBook(book, 'purge')).resolves.toBeUndefined();
     });
+  });
+
+  test('deleteBook tells the other windows of a purge, once the folder is gone', async () => {
+    const book = { hash: 'book-hash', title: 'Book' } as Parameters<
+      TestAppService['deleteBook']
+    >[0];
+    service.hasWindow = true;
+    await service.deleteBook(book, 'local');
+    expect(broadcastBookPurge).not.toHaveBeenCalled();
+
+    vi.mocked(CloudSvc.deleteBook).mockRejectedValueOnce(new Error('file in use'));
+    await expect(service.deleteBook(book, 'purge')).rejects.toThrow('file in use');
+    expect(broadcastBookPurge).not.toHaveBeenCalled();
+
+    await service.deleteBook(book, 'purge');
+    expect(broadcastBookPurge).toHaveBeenCalledWith('book-hash');
   });
 
   describe('deleteBook AI data', () => {
