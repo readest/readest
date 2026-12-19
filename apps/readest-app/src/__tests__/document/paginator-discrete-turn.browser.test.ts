@@ -2,10 +2,10 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import type { Renderer } from '@/types/view';
 
-// A page turn holds the paginator until its relocate handlers and the work
-// they queue have run: over a second on a Kindle, where a tap that came in
-// meanwhile was dropped. A tap or key (`discrete`) may turn again once the
-// page the last turn showed is on screen; a wheel still waits.
+// A page turn holds the paginator until it sends its relocate, a frame after
+// it shows the turned page: a few hundred ms on a Kindle, where a tap that
+// came in meanwhile was dropped. A tap or key (`discrete`) may turn again once
+// the page the last turn showed is on screen; a wheel still waits.
 
 // A section of `columns` columns, one block each.
 const makeColumns = (name: string, columns: number) => {
@@ -62,7 +62,7 @@ describe('Paginator discrete turns', () => {
   };
 
   // The first turn's relocate handler runs for 150 ms, then a second turn
-  // comes while the first still holds the paginator.
+  // comes.
   const turnDuringRelocate = async (opts?: { discrete?: boolean }) => {
     let second: Promise<void> | undefined;
     const relocated: number[] = [];
@@ -85,28 +85,33 @@ describe('Paginator discrete turns', () => {
     expect(relocated).toEqual([1, 2]);
   });
 
+  // A frame that takes 150 ms: the second turn comes after the first turn's
+  // page is painted and before its relocate is sent.
+  const turnAfterPaint = async (opts?: { discrete?: boolean }) => {
+    const relocated: number[] = [];
+    paginator.addEventListener('relocate', () => relocated.push(page()));
+    const first = next(undefined, opts);
+    let second: Promise<void> | undefined;
+    requestAnimationFrame(() => {
+      busy(150);
+      second = next(undefined, opts);
+    });
+    await first;
+    await second;
+    await wait(300);
+    return relocated;
+  };
+
   it('still drops a wheel turn while the last turn holds the paginator', async () => {
     await open();
-    const relocated = await turnDuringRelocate();
+    const relocated = await turnAfterPaint();
     expect(page()).toBe(1);
     expect(relocated).toEqual([1]);
   });
 
   it('drops the relocate of a turn a tap overtakes before it is sent', async () => {
     await open();
-    const relocated: number[] = [];
-    paginator.addEventListener('relocate', () => relocated.push(page()));
-    const first = next(undefined, { discrete: true });
-    // A frame that takes 150 ms: the second turn comes after the first
-    // turn's page is painted and before its relocate is sent.
-    let second: Promise<void> | undefined;
-    requestAnimationFrame(() => {
-      busy(150);
-      second = next(undefined, { discrete: true });
-    });
-    await first;
-    await second;
-    await wait(300);
+    const relocated = await turnAfterPaint({ discrete: true });
     expect(page()).toBe(2);
     expect(relocated).toEqual([2]);
   });
