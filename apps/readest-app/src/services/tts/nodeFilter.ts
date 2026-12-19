@@ -36,5 +36,17 @@ export const createTTSNodeFilter = ({ skipEmbeddedTranslation = false } = {}) =>
   // Ruby is decided per base-run/reading pair rather than by tag name: a kana
   // <rt> is spoken in place of the kanji it annotates, anything else keeps the
   // pre-#5539 behaviour of speaking the base and dropping the annotation.
-  return (node: Node): number => (isMutedRubyNode(node) ? NodeFilter.FILTER_REJECT : reject(node));
+  return (node: Node): number => {
+    // A chunk can start with thousands of empty paragraphs from earlier chunks.
+    // Skip a placeholder before another block of the same kind. Keep the last
+    // one before inline text: its range is where that text is read from.
+    if (
+      node.nodeType === Node.ELEMENT_NODE &&
+      node.nextSibling?.nodeName === node.nodeName &&
+      !node.hasChildNodes() &&
+      (node as Element).hasAttribute('data-foliate-chunk')
+    )
+      return NodeFilter.FILTER_REJECT;
+    return isMutedRubyNode(node) ? NodeFilter.FILTER_REJECT : reject(node);
+  };
 };
