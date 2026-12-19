@@ -542,7 +542,9 @@ describe('ink while the page moves (#8635)', () => {
     const words = wordsOf(renderer, 0, 'p2');
     expect(words.left, 'the drawing is on this page').toBeGreaterThan(pages.left);
     expect(words.left).toBeLessThan(pages.right);
-    expect(inkBeside().right, 'in the margin').toBeLessThan(pages.left);
+    const beside = inkBeside();
+    expect(beside.right, 'ink shown').toBeGreaterThan(0);
+    expect(beside.right, 'in the margin').toBeLessThan(pages.left);
 
     await renderer.prev();
     await sleep(300);
