@@ -415,7 +415,11 @@ export const createInkAnchoring = (
           };
         }
       }
-      const reused = reuse ? resolve(reuse) : null;
+      // A burst's anchor on a screen not shown was left by a turn: the note
+      // goes with what is beside it now.
+      const prior = reuse ? resolve(reuse) : null;
+      const priorBox = screens && prior && boxOf(prior);
+      const reused = priorBox && screenAt(priorBox) !== 0 ? null : prior;
       const at = reused ?? nearest;
       const box = boxOf(at);
       if (!box) return null;

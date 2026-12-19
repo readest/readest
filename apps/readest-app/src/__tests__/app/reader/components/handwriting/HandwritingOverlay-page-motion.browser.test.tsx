@@ -176,6 +176,16 @@ const wordsOf = (renderer: Renderer, index: number, id: string) => {
   return { left: frame.left + box.left, top: frame.top + box.top };
 };
 
+/** A page-normalized circle over a first line of words at `left`, `top`, `x` px right of its start. */
+const circleAt = (left: number, top: number, x: number) =>
+  Array.from({ length: 25 }, (_, k): InkPoint => {
+    const angle = (k / 24) * 2 * Math.PI;
+    return [
+      (left + x + 36 + 36 * Math.cos(angle)) / CELL.width,
+      (top + 12 + 18 * Math.sin(angle)) / CELL.height,
+    ];
+  });
+
 describe('ink while the page moves (#8635)', () => {
   let renderer: Renderer;
   /** How many times ink was resolved against its text. */
@@ -278,14 +288,7 @@ describe('ink while the page moves (#8635)', () => {
         'right margin': pages.right + MARGIN / 2,
         'left margin': pages.left - MARGIN / 2,
       };
-      const x = typeof at === 'number' ? at : centre[at] - left - 36;
-      const circle = Array.from({ length: 25 }, (_, k): InkPoint => {
-        const angle = (k / 24) * 2 * Math.PI;
-        return [
-          (left + x + 36 + 36 * Math.cos(angle)) / CELL.width,
-          (top + 12 + 18 * Math.sin(angle)) / CELL.height,
-        ];
-      });
+      const circle = circleAt(left, top, typeof at === 'number' ? at : centre[at] - left - 36);
       const stroke = { id: `s${i}`, color: '#ff0000', width: 0.01 };
       if (unanchored) return { ...stroke, points: circle, cfi: `epubcfi(/6/${2 * index + 2}!)` };
       // Paginated, ink binds only to words on the pages shown. Ink for a page
@@ -545,6 +548,24 @@ describe('ink while the page moves (#8635)', () => {
     await sleep(300);
     expect(inkOnPages().left, 'ink on the page before').toBe(Infinity);
     expect(inkBeside().left, 'ink beside it').toBe(Infinity);
+  });
+
+  it("doesn't join a stroke to a burst's anchor on the page before", async () => {
+    await open({ attributes: NARROW, drawnOn: [[0, 'p0', 0]] });
+    const burst = (h.book.config.booknotes[0] as BookNote).cfi;
+    // A note in the margin, written within the burst after a turn.
+    await renderer.next();
+    await sleep(300);
+    const { left, top } = wordsOf(renderer, 0, 'p2');
+    const beside = pagesOf(renderer).right + MARGIN / 2 - left - 36;
+    const anchoring = createInkAnchoring(
+      h.readerState.getView() as FoliateView,
+      0,
+      CELL,
+      docOf(renderer, 0, 'p2'),
+    )!;
+    const pinned = anchoring.pin(circleAt(left, top, beside), burst)!;
+    expect(anchoring.screenOf(pinned)?.shown, 'bound to the page it is on').toBe(true);
   });
 
   it('keeps a stroke across the gutter of two pages whole', async () => {
