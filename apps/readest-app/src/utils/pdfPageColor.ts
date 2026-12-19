@@ -35,23 +35,31 @@ const getPixels = (canvas: HTMLCanvasElement): Pixels | null => {
   return pixels;
 };
 
-// The median color along a box's edge. Glyphs cross the edge of their line only
-// here and there, so it is what they are printed on.
-const getEdgeColor = ({ data, width, height }: Pixels, box: Box): number[] => {
+// The most common color in a box. Paper fills most of a line's box, while ink,
+// and a table rule along its edge, are thin and smoothed into many shades.
+const getPaperColor = ({ data, width, height }: Pixels, box: Box): number[] => {
   // The page can cover its outermost pixels only in part, so stay inside them.
   const clamp = (v: number, size: number) => Math.max(1, Math.min(size - 2, Math.round(v)));
   const x0 = clamp(box.left * width, width);
   const x1 = clamp(box.right * width - 1, width);
   const y0 = clamp(box.top * height, height);
   const y1 = clamp(box.bottom * height - 1, height);
-  const channels: number[][] = [[], [], []];
-  const read = (x: number, y: number) => {
-    const at = (y * width + x) * 4;
-    channels.forEach((values, i) => values.push(data[at + i]!));
-  };
-  for (let x = x0; x <= x1; x++) [y0, y1].forEach((y) => read(x, y));
-  for (let y = y0; y <= y1; y++) [x0, x1].forEach((x) => read(x, y));
-  return channels.map((values) => values.sort((a, b) => a - b)[values.length >> 1]!);
+  // A few thousand pixels are enough, even for a whole page.
+  const step = Math.max(1, Math.round(Math.sqrt(((x1 - x0 + 1) * (y1 - y0 + 1)) / 4000)));
+  const bins = new Map<number, number[]>();
+  let top = [0, 255, 255, 255];
+  for (let y = y0; y <= y1; y += step)
+    for (let x = x0; x <= x1; x += step) {
+      const at = (y * width + x) * 4;
+      const rgb = [data[at]!, data[at + 1]!, data[at + 2]!];
+      const key = rgb.reduce((k, v) => (k << 4) | (v >> 4), 0);
+      const bin = bins.get(key) ?? [0, 0, 0, 0];
+      bin[0]!++;
+      rgb.forEach((v, i) => (bin[i + 1]! += v));
+      bins.set(key, bin);
+      if (bin[0]! > top[0]!) top = bin;
+    }
+  return top[0] ? top.slice(1).map((v) => v / top[0]!) : top.slice(1);
 };
 
 // The reader styles the page canvas with CSS filters and a blend mode (see
@@ -114,7 +122,7 @@ export const readPDFPageColors = (doc: Document): PDFPageColors | null => {
       if (!pixels || !page?.width || !page.height) return null;
       const color = toCSS(
         applyFilter(
-          getEdgeColor(pixels, {
+          getPaperColor(pixels, {
             left: (box.left - page.left) / page.width,
             top: (box.top - page.top) / page.height,
             right: (box.right - page.left) / page.width,

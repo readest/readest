@@ -26,11 +26,14 @@ const BANDS = [
   ['.7 .1 .15', '1 1 1'],
 ];
 const DARK_PAGE = [BANDS[1]!, BANDS[1]!, BANDS[1]!];
+const RULED_PAGE = [[...BANDS[0]!, 'ruled'], BANDS[0]!, BANDS[0]!];
 const makePage = async (bands: string[][]) => {
   const content = bands
-    .map(([paper, ink], i) => {
+    .map(([paper, ink, ruled], i) => {
       const y = SIZE - BAND * (i + 1);
-      return `${paper} rg 0 ${y} ${SIZE} ${BAND} re f BT /F1 20 Tf ${ink} rg 30 ${y + 35} Td (Unread words) Tj ET`;
+      // Table rules along the top and bottom of the line's box.
+      const rules = ruled ? `0 g 0 ${y + 24} ${SIZE} 2.5 re 0 ${y + 51.5} ${SIZE} 2.5 re f ` : '';
+      return `${paper} rg 0 ${y} ${SIZE} ${BAND} re f ${rules}BT /F1 20 Tf ${ink} rg 30 ${y + 35} Td (Unread words) Tj ET`;
     })
     .join(' ');
   const objects = [
@@ -152,6 +155,16 @@ describe('Hide Text Ahead of Highlight on a PDF page', () => {
       expect(rects.some((rect) => Number(rect.getAttribute('height')) > SIZE)).toBe(true);
       expect(new Set(rects.map((rect) => rect.getAttribute('fill')))).toEqual(
         new Set(['rgb(26, 28, 36)']),
+      );
+    });
+  });
+
+  it('covers a line between table rules in its paper color', async () => {
+    await withPage(RULED_PAGE, 1, light, {}, (doc, overlayer) => {
+      maskFrom(doc.querySelector('.textLayer')!, doc, overlayer, light);
+      const rects = [...(overlayer.element as SVGSVGElement).querySelectorAll('g rect')];
+      expect(new Set(rects.map((rect) => rect.getAttribute('fill')))).toEqual(
+        new Set(['rgb(255, 255, 255)']),
       );
     });
   });
