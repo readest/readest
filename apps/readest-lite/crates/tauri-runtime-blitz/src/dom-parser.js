@@ -523,9 +523,11 @@
   }
 
   // Groups: 1 comment, 2 CDATA, 3 processing instruction, 4 doctype, 5 end tag, 6-8 start tag
-  // (name, attributes, `/`), 9 text.
+  // (name, attributes, `/`), 9 text. Each text has one way to match, so a tag that never closes
+  // fails in linear time: an unquoted value can't start with a quote, an internal subset ends at
+  // its first `]`. A comment also ends at HTML's `--!>`, which XML never has.
   const TOKEN =
-    /<!--([\s\S]*?)-->|<!\[CDATA\[([\s\S]*?)\]\]>|<\?([\s\S]*?)\?>|(<!DOCTYPE(?:[^>[]|\[[\s\S]*?\])*>)|<\/\s*([^\s>]+)\s*>|<([^\s/>!?]+)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+)/gi;
+    /<!--([\s\S]*?)--!?>|<!\[CDATA\[([\s\S]*?)\]\]>|<\?([\s\S]*?)\?>|(<!DOCTYPE(?:[^>[]|\[[^\]]*\])*>)|<\/\s*([^\s>]+)\s*>|<([^\s/>!?]+)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>][^\s>]*))?)*)\s*(\/?)>|([^<]+)/gi;
   const ATTR = /([^\s=/>]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
   const ROOT_SCOPE = Object.create(null);
   const HTML_SCOPE = Object.assign(Object.create(null), { '': XHTML_NS });
