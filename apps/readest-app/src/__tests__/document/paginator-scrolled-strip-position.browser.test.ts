@@ -305,6 +305,10 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
       'measured with the front matter in the strip',
     ).toBe(true);
     expect(
+      samples.some((s) => !s.frontMatter),
+      'sampled the text after the front matter was dropped',
+    ).toBe(true);
+    expect(
       moves(samples, before),
       'text at the strip end moved when the front matter was dropped',
     ).toEqual([]);
