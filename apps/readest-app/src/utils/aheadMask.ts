@@ -1,3 +1,5 @@
+import { type PDFPageColors, readPDFPageColors } from './pdfPageColor';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export const AHEAD_MASK_KEY = 'ahead-mask';
 // The unread rest of the sentence being spoken, redrawn per word while the
@@ -21,6 +23,8 @@ export type AheadMaskRect = AheadMaskPageBounds & {
 type Side = 'top' | 'right' | 'bottom' | 'left';
 export type AheadMaskDrawOptions = {
   color?: string;
+  // The color behind a rect, where the page is not one color.
+  colorAt?: PDFPageColors['colorAt'];
   // The sides where the next line (block) and the next glyph (inline) follow.
   grow?: { block: Side; inline: Side };
   opacity?: number;
@@ -38,15 +42,13 @@ export type AheadMaskView = {
 export type ApplyAheadMaskOptions = {
   // The sentence being spoken, when the active range is a word inside it.
   sentenceRange?: Range | null;
-  unstyledPdf?: boolean;
-  invertedPdf?: boolean;
-  overlayDarkPdf?: boolean;
 };
 export const drawAheadMask = (
   rects: AheadMaskRect[],
   opts: AheadMaskDrawOptions = {},
 ): SVGElement => {
-  const { color = '#ffffff', opacity = 1, extraRects, getExtraRects, skipRangeRects, grow } = opts;
+  const { color = '#ffffff', colorAt, opacity = 1 } = opts;
+  const { extraRects, getExtraRects, skipRangeRects, grow } = opts;
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('fill', color);
   g.setAttribute('fill-opacity', String(opacity));
@@ -75,6 +77,8 @@ export const drawAheadMask = (
     el.setAttribute('y', `${y}`);
     el.setAttribute('width', `${w}`);
     el.setAttribute('height', `${h}`);
+    const fill = colorAt?.({ left: x, top: y, right: x + w, bottom: y + h });
+    if (fill) el.setAttribute('fill', fill);
     g.append(el);
   }
   // Prevent foliate Overlayer from hit-testing the ahead mask as an annotation.
@@ -92,30 +96,7 @@ const isOpaqueColor = (color: string | null | undefined): boolean => {
   const n = Number(a.replace('%', ''));
   return Number.isFinite(n) && (a.endsWith('%') ? n / 100 : n) >= 1;
 };
-const blendWhiteOverlay = (color: string): string => {
-  const c = color.trim();
-  const h = c.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
-  const m = h
-    ? [0, 1, 2].map((i) =>
-        Number.parseInt(h.length === 3 ? h[i]! + h[i]! : h.slice(i * 2, i * 2 + 2), 16),
-      )
-    : c
-        .match(/^rgba?\(([^)]+)\)$/i)?.[1]
-        ?.split('/')[0]
-        ?.trim()
-        .split(/[\s,]+/)
-        .slice(0, 3)
-        .map((t) =>
-          Math.max(
-            0,
-            Math.min(255, Math.round(Number(t.replace('%', '')) * (t.endsWith('%') ? 2.55 : 1))),
-          ),
-        );
-  if (!m || m.length < 3 || m.some(Number.isNaN)) return color;
-  const hx = (v: number) => (v <= 127 ? Math.min(255, v * 2) : 255).toString(16).padStart(2, '0');
-  return `#${m.map(hx).join('')}`;
-};
-const readDocBg = (doc?: Document | null, fallbackBg?: string): string => {
+export const readDocBg = (doc?: Document | null, fallbackBg?: string): string => {
   const view = doc?.defaultView;
   if (doc && view) {
     try {
@@ -130,20 +111,6 @@ const readDocBg = (doc?: Document | null, fallbackBg?: string): string => {
     } catch {}
   }
   return fallbackBg && isOpaqueColor(fallbackBg) ? fallbackBg : '#ffffff';
-};
-export const resolvePageMaskColor = (
-  doc?: Document | null,
-  fallbackBg?: string,
-  unstyledPdf?: boolean,
-  invertedPdf?: boolean,
-  overlayDarkPdf?: boolean,
-): string => {
-  const isPdf =
-    (unstyledPdf || invertedPdf || overlayDarkPdf) &&
-    Boolean(doc?.querySelector?.('.textLayer[data-main-rotation]'));
-  if (!isPdf) return readDocBg(doc, fallbackBg);
-  if (unstyledPdf) return '#ffffff';
-  return invertedPdf ? '#000000' : blendWhiteOverlay(readDocBg(doc, fallbackBg));
 };
 const hasMaskableContent = (range: Range): boolean => {
   if (range.collapsed) return false;
@@ -313,7 +280,8 @@ export const collectRubyAnnotationRects = (
 };
 // Where each overlayer's section mask starts, so a word that leaves it
 // unchanged doesn't redraw the rest of the section.
-const drawnFrom = new WeakMap<AheadMaskOverlayer, { node: Node; offset: number; color: string }>();
+const drawnFrom = new WeakMap<AheadMaskOverlayer, { node: Node; offset: number; key: string }>();
+type MaskColor = { color: string; pdf: PDFPageColors | null };
 const removeMasks = (ol: AheadMaskOverlayer) => {
   drawnFrom.delete(ol);
   ol.remove(AHEAD_MASK_KEY);
@@ -331,7 +299,7 @@ const applyMask = (
   ol: AheadMaskOverlayer,
   doc: Document,
   range: Range,
-  color: string,
+  { color, pdf }: MaskColor,
   key: string,
   activeRange?: Range | null,
 ): boolean => {
@@ -347,7 +315,13 @@ const applyMask = (
     return next ?? collectRubyAnnotationRects(doc, range, activeRange);
   };
   const grow = growthOf(doc);
-  ol.add(key, range, drawAheadMask, { color, opacity: 1, getExtraRects, skipRangeRects, grow });
+  ol.add(key, range, drawAheadMask, {
+    color,
+    colorAt: pdf?.colorAt,
+    getExtraRects,
+    skipRangeRects,
+    grow,
+  });
   return true;
 };
 // Mask from the end of `from` to the end of the section.
@@ -355,19 +329,20 @@ const maskFrom = (
   ol: AheadMaskOverlayer,
   doc: Document,
   from: Range,
-  color: string,
+  color: MaskColor,
   activeRange?: Range | null,
 ) => {
   const last = drawnFrom.get(ol);
   const { endContainer: node, endOffset: offset } = from;
-  if (last?.node === node && last.offset === offset && last.color === color) return;
+  const key = `${color.color}|${color.pdf?.key}`;
+  if (last?.node === node && last.offset === offset && last.key === key) return;
   drawnFrom.delete(ol);
   const ahead = buildAheadRange(doc, from);
   if (!ahead) return ol.remove(AHEAD_MASK_KEY);
   if (applyMask(ol, doc, ahead, color, AHEAD_MASK_KEY, activeRange))
-    drawnFrom.set(ol, { node, offset, color });
+    drawnFrom.set(ol, { node, offset, key });
 };
-const maskFullDoc = (doc: Document, ol: AheadMaskOverlayer, color: string) => {
+const maskFullDoc = (doc: Document, ol: AheadMaskOverlayer, color: MaskColor) => {
   const root = doc.body ?? doc.documentElement;
   if (!root) return removeMasks(ol);
   ol.remove(AHEAD_MASK_HEAD_KEY);
@@ -389,14 +364,14 @@ export const applyAheadMask = (
   fallbackBg?: string,
   opts: ApplyAheadMaskOptions = {},
 ): void => {
-  const { sentenceRange, unstyledPdf, invertedPdf, overlayDarkPdf } = opts;
+  const { sentenceRange } = opts;
   const activeDoc = activeRange.endContainer.ownerDocument;
   const activeFrame = activeDoc?.defaultView?.frameElement ?? null;
   let seenActiveDoc = false;
   for (const { doc, index, overlayer } of view.renderer.getContents()) {
     if (!doc || !overlayer) continue;
     const ol = overlayer as AheadMaskOverlayer;
-    const color = resolvePageMaskColor(doc, fallbackBg, unstyledPdf, invertedPdf, overlayDarkPdf);
+    const color = { color: readDocBg(doc, fallbackBg), pdf: readPDFPageColors(doc) };
     if (doc === activeDoc) {
       seenActiveDoc = true;
       // A word inside the sentence: the mask after the sentence stays, and

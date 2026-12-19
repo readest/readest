@@ -223,7 +223,6 @@ export class TTSController extends EventTarget {
   // Hide Text Ahead of Highlight: an opaque mask over the unread text.
   #hideTextAhead = false;
   #aheadMaskColor = '#ffffff';
-  #aheadMaskPdf = { unstyledPdf: false, invertedPdf: false, overlayDarkPdf: false };
   // The spoken sentence as drawn on the page, which word masks stay within.
   #aheadSentence: Range | null = null;
   #loopA: TTSLoopPoint | null = null;
@@ -1029,10 +1028,7 @@ export class TTSController extends EventTarget {
   }
 
   #applyAheadMask(anchor: Range, sectionIndex: number, sentenceRange: Range | null = null) {
-    applyAheadMask(this.view, anchor, sectionIndex, this.#aheadMaskColor, {
-      sentenceRange,
-      ...this.#aheadMaskPdf,
-    });
+    applyAheadMask(this.view, anchor, sectionIndex, this.#aheadMaskColor, { sentenceRange });
   }
 
   // Clear the TTS highlight from EVERY live view, not just the primary one.
@@ -1058,19 +1054,9 @@ export class TTSController extends EventTarget {
     this.#highlightGranularity = granularity;
   }
 
-  setHideTextAhead(
-    enabled: boolean,
-    options: {
-      maskColor?: string;
-      unstyledPdf?: boolean;
-      invertedPdf?: boolean;
-      overlayDarkPdf?: boolean;
-    } = {},
-  ) {
-    const { maskColor, ...pdf } = options;
+  setHideTextAhead(enabled: boolean, { maskColor }: { maskColor?: string } = {}) {
     this.#hideTextAhead = enabled;
     if (maskColor) this.#aheadMaskColor = maskColor;
-    this.#aheadMaskPdf = { ...this.#aheadMaskPdf, ...pdf };
     if (!this.#attached) return;
     if (enabled) this.reapplyCurrentHighlight();
     else clearAheadMask(this.view);

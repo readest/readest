@@ -16,10 +16,9 @@ vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ user: null }),
 }));
 
+const theme = vi.hoisted(() => ({ isDarkMode: false }));
 vi.mock('@/store/themeStore', () => ({
-  useThemeStore: Object.assign(() => ({ isDarkMode: false }), {
-    getState: () => ({ isDarkMode: false }),
-  }),
+  useThemeStore: Object.assign(() => ({ ...theme }), { getState: () => theme }),
 }));
 
 // The renderer's own events: the view scrolling.
@@ -3363,9 +3362,26 @@ describe('useTTSControl hide text ahead (#8715)', () => {
       await p;
     });
     const controller = ttsControllerInstances[0] as { setHideTextAhead: ReturnType<typeof vi.fn> };
-    expect(controller.setHideTextAhead).toHaveBeenCalledWith(
-      true,
-      expect.objectContaining({ unstyledPdf: expect.any(Boolean) }),
-    );
+    expect(controller.setHideTextAhead).toHaveBeenCalledWith(true, expect.any(Object));
+  });
+
+  // A PDF page's filters follow the mode, even where both modes share a background.
+  it('redraws the mask when the theme switches between light and dark', async () => {
+    const { rerender } = render(<Harness />);
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    const controller = ttsControllerInstances[0] as { setHideTextAhead: ReturnType<typeof vi.fn> };
+    controller.setHideTextAhead.mockClear();
+    theme.isDarkMode = true;
+    try {
+      rerender(<Harness />);
+      expect(controller.setHideTextAhead).toHaveBeenCalledWith(true, expect.any(Object));
+    } finally {
+      theme.isDarkMode = false;
+    }
   });
 });

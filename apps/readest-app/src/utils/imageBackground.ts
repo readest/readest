@@ -74,14 +74,14 @@ const darkMonochromeSvg = (fgColor: string) => {
 // a straight ramp joins the two by a quarter.
 const INVERTED_TEXT_LIFT_ID = 'readest-inverted-text-lift';
 export const INVERTED_TEXT_LIFT_FILTER = `url(#${INVERTED_TEXT_LIFT_ID})`;
-const liftTable = Array.from({ length: 21 }, (_, i) => {
-  const x = i / 20;
+export const liftInvertedText = (x: number) => {
   if (x <= 0.1) return x;
   if (x >= 0.25) return x ** 0.83;
   return 0.1 + ((x - 0.1) * (0.25 ** 0.83 - 0.1)) / 0.15;
-})
-  .map((y) => y.toFixed(4))
-  .join(' ');
+};
+const liftTable = Array.from({ length: 21 }, (_, i) => liftInvertedText(i / 20).toFixed(4)).join(
+  ' ',
+);
 const liftFunc = (channel: string) => `<feFunc${channel} type="table" tableValues="${liftTable}"/>`;
 const invertedTextLiftSvg = `<svg xmlns="http://www.w3.org/2000/svg"><filter id="${INVERTED_TEXT_LIFT_ID}" color-interpolation-filters="sRGB"><feComponentTransfer>${['R', 'G', 'B'].map(liftFunc).join('')}</feComponentTransfer></filter></svg>`;
 
