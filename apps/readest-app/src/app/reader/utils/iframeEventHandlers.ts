@@ -262,7 +262,8 @@ export const handleClickCapture = (bookKey: string, event: MouseEvent, isFixedLa
 
 // The event's position in main-window viewport coordinates: iframe client
 // coordinates offset by the frame's on-screen rect. The rect already includes
-// any zoom transform on the frame's ancestors, so client sizes are rescaled.
+// any zoom transform on the frame's ancestors, so the window's size is
+// rescaled. (The root measures only one page in quirks mode, #8982.)
 const getWindowPoint = (
   event: { clientX: number; clientY: number },
   win: Window | null | undefined,
@@ -270,9 +271,9 @@ const getWindowPoint = (
   const frame = win?.frameElement;
   if (!win || !frame) return { windowX: event.clientX, windowY: event.clientY };
   const rect = frame.getBoundingClientRect();
-  const { clientWidth, clientHeight } = win.document.documentElement;
-  const scaleX = clientWidth ? rect.width / clientWidth : 1;
-  const scaleY = clientHeight ? rect.height / clientHeight : 1;
+  const { innerWidth, innerHeight } = win;
+  const scaleX = innerWidth ? rect.width / innerWidth : 1;
+  const scaleY = innerHeight ? rect.height / innerHeight : 1;
   return {
     windowX: rect.left + event.clientX * scaleX,
     windowY: rect.top + event.clientY * scaleY,
