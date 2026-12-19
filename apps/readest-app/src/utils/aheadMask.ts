@@ -172,13 +172,17 @@ const getWebKitZoom = (doc: Document): number => {
   }
 };
 // The elements the book gives a color of their own, such as a code block, a
-// table cell or a colored panel, in document order. Kept per document until the
-// colors change, since finding them reads every element's style.
+// table cell or a colored panel, in document order. Finding them reads every
+// element's style, so they are kept until the colors or the document change:
+// settings such as syntax highlighting restyle a section in place.
 type ColoredBox = { el: Element; color: string };
-const coloredBoxes = new WeakMap<Document, { key: string; boxes: ColoredBox[] }>();
+type KeptBoxes = { key: string; boxes: ColoredBox[]; changes: MutationObserver };
+const coloredBoxes = new WeakMap<Document, KeptBoxes>();
 const getColoredBoxes = (doc: Document, key: string, pageBg: string): ColoredBox[] => {
   const kept = coloredBoxes.get(doc);
-  if (kept?.key === key) return kept.boxes;
+  // Changes not yet reported to the observer are taken here.
+  if (kept?.key === key && !kept.changes.takeRecords().length) return kept.boxes;
+  kept?.changes.disconnect();
   const boxes: ColoredBox[] = [];
   // Computed styles give rgb(), a theme color is a hex.
   const page = pageBg.startsWith('#') ? tinycolor(pageBg).toRgbString() : pageBg;
@@ -190,7 +194,13 @@ const getColoredBoxes = (doc: Document, key: string, pageBg: string): ColoredBox
     shown.set(el, color);
     if (color !== behind) boxes.push({ el, color });
   }
-  coloredBoxes.set(doc, { key, boxes });
+  const changes = new MutationObserver(() => {
+    changes.disconnect();
+    coloredBoxes.delete(doc);
+  });
+  const all = { subtree: true, childList: true, attributes: true, characterData: true };
+  changes.observe(doc.documentElement, all);
+  coloredBoxes.set(doc, { key, boxes, changes });
   return boxes;
 };
 const bandOf = (y: number) => Math.floor(y / 200);

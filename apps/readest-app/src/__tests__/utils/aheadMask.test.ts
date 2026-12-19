@@ -105,6 +105,21 @@ describe('aheadMask', () => {
     ]);
   });
 
+  test('readBoxColors finds a box restyled after it was read', () => {
+    document.body.innerHTML = '<pre style="background: rgb(9, 9, 9)">Code</pre>';
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([r(0, 0, 100, 20)] as never);
+    const colors = () =>
+      readBoxColors(document, '#222222')
+        .getPatches()(r(0, 0, 100, 20))
+        .map((patch) => patch.color);
+    expect(colors()).toEqual(['rgb(9, 9, 9)']);
+    // As syntax highlighting does when it is turned off or on.
+    document.querySelector('pre')!.style.background = 'rgb(40, 50, 60)';
+    expect(colors()).toEqual(['rgb(40, 50, 60)']);
+    document.querySelector('pre')!.removeAttribute('style');
+    expect(colors()).toEqual([]);
+  });
+
   test('buildAheadRange handles mid-text, an end range, media tail, and end', () => {
     document.body.innerHTML = '<p>Alpha Beta Gamma</p>';
     const t = document.querySelector('p')!.firstChild!;
