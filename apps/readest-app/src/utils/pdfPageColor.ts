@@ -96,7 +96,8 @@ const blend = (color: string, mode: string, backdrop: string): string => {
  * the bitmap tells what is behind a line.
  */
 export const readPDFPageColors = (doc: Document): PageColors | null => {
-  const canvas = doc.querySelector<HTMLCanvasElement>('#canvas > canvas');
+  const findCanvas = () => doc.querySelector<HTMLCanvasElement>('#canvas > canvas');
+  const canvas = findCanvas();
   const view = doc.defaultView;
   if (!canvas?.parentElement || !view) return null;
   const { filter, mixBlendMode } = view.getComputedStyle(canvas);
@@ -104,10 +105,12 @@ export const readPDFPageColors = (doc: Document): PageColors | null => {
   const blended = new Map<string, string>();
   return {
     key: [filter, mixBlendMode, backdrop].join('|'),
+    // A zoom draws the page on a new canvas, and the cover is drawn again.
     getPatches: () => (box) => {
-      const pixels = getPixels(canvas);
-      const page = canvas.getBoundingClientRect();
-      if (!pixels || !page.width || !page.height) return [];
+      const canvas = findCanvas();
+      const pixels = canvas && getPixels(canvas);
+      const page = canvas?.getBoundingClientRect();
+      if (!pixels || !page?.width || !page.height) return [];
       const color = toCSS(
         applyFilter(
           getEdgeColor(pixels, {

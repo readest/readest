@@ -171,18 +171,30 @@ const getWebKitZoom = (doc: Document): number => {
     return 1;
   }
 };
+// Settings such as syntax highlighting restyle a section in place, which
+// changes the colors of its boxes, so the colors are keyed by its changes too.
+const revisions = new WeakMap<Document, { count: number; changes: MutationObserver }>();
+const getRevision = (doc: Document): number => {
+  let revision = revisions.get(doc);
+  if (!revision) {
+    const counted = { count: 0, changes: new MutationObserver(() => counted.count++) };
+    const all = { subtree: true, childList: true, attributes: true, characterData: true };
+    counted.changes.observe(doc.documentElement, all);
+    revisions.set(doc, counted);
+    revision = counted;
+  }
+  // Changes not yet reported to the observer, as in the same task.
+  if (revision.changes.takeRecords().length) revision.count++;
+  return revision.count;
+};
 // The elements the book gives a color of their own, such as a code block, a
-// table cell or a colored panel, in document order. Finding them reads every
-// element's style, so they are kept until the colors or the document change:
-// settings such as syntax highlighting restyle a section in place.
+// table cell or a colored panel, in document order. Kept per document, since
+// finding them reads every element's style.
 type ColoredBox = { el: Element; color: string };
-type KeptBoxes = { key: string; boxes: ColoredBox[]; changes: MutationObserver };
-const coloredBoxes = new WeakMap<Document, KeptBoxes>();
+const coloredBoxes = new WeakMap<Document, { key: string; boxes: ColoredBox[] }>();
 const getColoredBoxes = (doc: Document, key: string, pageBg: string): ColoredBox[] => {
   const kept = coloredBoxes.get(doc);
-  // Changes not yet reported to the observer are taken here.
-  if (kept?.key === key && !kept.changes.takeRecords().length) return kept.boxes;
-  kept?.changes.disconnect();
+  if (kept?.key === key) return kept.boxes;
   const boxes: ColoredBox[] = [];
   // Computed styles give rgb(), a theme color is a hex.
   const page = pageBg.startsWith('#') ? tinycolor(pageBg).toRgbString() : pageBg;
@@ -194,20 +206,14 @@ const getColoredBoxes = (doc: Document, key: string, pageBg: string): ColoredBox
     shown.set(el, color);
     if (color !== behind) boxes.push({ el, color });
   }
-  const changes = new MutationObserver(() => {
-    changes.disconnect();
-    coloredBoxes.delete(doc);
-  });
-  const all = { subtree: true, childList: true, attributes: true, characterData: true };
-  changes.observe(doc.documentElement, all);
-  coloredBoxes.set(doc, { key, boxes, changes });
+  coloredBoxes.set(doc, { key, boxes });
   return boxes;
 };
 const bandOf = (y: number) => Math.floor(y / 200);
 export const readBoxColors = (doc: Document, pageBg: string): PageColors => {
   const root = doc.defaultView?.getComputedStyle(doc.documentElement);
   const override = root?.getPropertyValue('--override-color').trim();
-  const key = [pageBg, root?.colorScheme, override].join('|');
+  const key = [pageBg, root?.colorScheme, override, getRevision(doc)].join('|');
   return {
     key,
     getPatches: () => {

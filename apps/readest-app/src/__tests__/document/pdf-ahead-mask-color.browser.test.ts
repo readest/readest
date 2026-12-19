@@ -63,7 +63,7 @@ const withPage = async <T>(
   scale: number,
   theme: ThemeCode,
   settings: Partial<ViewSettings>,
-  check: (doc: Document, overlayer: Overlayer) => T,
+  check: (doc: Document, overlayer: Overlayer, zoom: (scale: number) => Promise<void>) => T,
 ) => {
   const vs = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG, ...settings } as ViewSettings;
   const book = await makePage(bands);
@@ -80,10 +80,12 @@ const withPage = async <T>(
     await loaded;
     const doc = frame.contentDocument!;
     applyFixedlayoutStyles(doc, vs, theme, 'PDF');
-    await onZoom({ doc, scale, pageColors: getPDFPageColors(vs, theme) });
+    const pageColors = getPDFPageColors(vs, theme);
+    const zoom = (scale: number) => onZoom({ doc, scale, pageColors });
+    await zoom(scale);
     const overlayer = new Overlayer(doc);
     host.append(overlayer.element as SVGSVGElement);
-    return await check(doc, overlayer);
+    return await check(doc, overlayer, zoom);
   } finally {
     host?.remove();
     book.destroy();
@@ -148,6 +150,19 @@ describe('Hide Text Ahead of Highlight on a PDF page', () => {
       maskFrom(doc.body, doc, overlayer, light);
       const rects = [...(overlayer.element as SVGSVGElement).querySelectorAll('g rect')];
       expect(rects.some((rect) => Number(rect.getAttribute('height')) > SIZE)).toBe(true);
+      expect(new Set(rects.map((rect) => rect.getAttribute('fill')))).toEqual(
+        new Set(['rgb(26, 28, 36)']),
+      );
+    });
+  });
+
+  it('keeps the color of a page zoomed after it was covered', async () => {
+    await withPage(DARK_PAGE, 1, light, {}, async (doc, overlayer, zoom) => {
+      maskFrom(doc.querySelector('.textLayer')!, doc, overlayer, light);
+      await zoom(1.5);
+      overlayer.redraw();
+      const rects = [...(overlayer.element as SVGSVGElement).querySelectorAll('g rect')];
+      expect(rects.length).toBeGreaterThan(0);
       expect(new Set(rects.map((rect) => rect.getAttribute('fill')))).toEqual(
         new Set(['rgb(26, 28, 36)']),
       );

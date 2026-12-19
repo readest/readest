@@ -120,6 +120,14 @@ describe('aheadMask', () => {
     expect(colors()).toEqual([]);
   });
 
+  test('readBoxColors gives a new key when a section is restyled', () => {
+    document.body.innerHTML = '<pre>Code</pre>';
+    const key = readBoxColors(document, '#222222').key;
+    expect(readBoxColors(document, '#222222').key).toBe(key);
+    document.querySelector('pre')!.className = 'hljs';
+    expect(readBoxColors(document, '#222222').key).not.toBe(key);
+  });
+
   test('buildAheadRange handles mid-text, an end range, media tail, and end', () => {
     document.body.innerHTML = '<p>Alpha Beta Gamma</p>';
     const t = document.querySelector('p')!.firstChild!;
