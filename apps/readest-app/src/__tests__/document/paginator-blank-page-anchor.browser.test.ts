@@ -60,10 +60,13 @@ describe('A page with nothing to anchor on', () => {
     paginator?.remove();
   });
 
+  // A pixel leaves the layout as it was; a page more makes the section expand and re-anchor.
   it.each([
-    ['horizontal-tb', 'height'],
-    ['vertical-rl', 'width'],
-  ])('stays on it when its section reflows (%s)', async (writingMode, side) => {
+    ['a pixel', 'horizontal-tb', 'height'],
+    ['a pixel', 'vertical-rl', 'width'],
+    ['a page', 'horizontal-tb', 'height'],
+    ['a page', 'vertical-rl', 'width'],
+  ])('stays on it when its section grows by %s (%s)', async (growth, writingMode, side) => {
     // Three pages of an empty block between two lines of text
     const blank = `<p>start</p><div style="${side}: calc(var(--available-${side}) * 3px)"></div><p>end</p>`;
     const book = {
@@ -84,9 +87,15 @@ describe('A page with nothing to anchor on', () => {
     expect(paginator.primaryIndex).toBe(0);
     expect(paginator.page).toBe(1);
 
-    // The section grows a pixel, as when an image or a font loads late
+    // The section grows, as when an image or a font loads late
     const { doc } = paginator.getContents().find((c) => c.index === 0)!;
-    doc.body.style.paddingBlockEnd = '1px';
+    if (growth === 'a pixel') {
+      doc.body.style.paddingBlockEnd = '1px';
+    } else {
+      const block = doc.createElement('div');
+      block.style.setProperty(side, `calc(var(--available-${side}) * 1px)`);
+      doc.body.append(block);
+    }
     await new Promise((r) => setTimeout(r, 500));
 
     expect(paginator.primaryIndex).toBe(0);
