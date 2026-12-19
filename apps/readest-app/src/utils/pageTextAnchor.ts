@@ -88,13 +88,14 @@ export const getPageStartCFI = (index: number): string =>
 /**
  * The cfi for a note that carries only a 1-based page (and, for a highlight,
  * its text). A highlight whose text the page does not contain falls back to
- * the start of its page, so it is still listed and reachable there. Returns
- * null when the page is not part of the book.
+ * `fallback`, or the start of its page, so it is still listed and reachable
+ * there. Returns null when the page is not part of the book.
  */
 export const getCFIFromPageText = async (
   bookDoc: BookDoc,
   page: number,
   text: string | undefined,
+  fallback?: string,
 ): Promise<string | null> => {
   const sections = bookDoc.sections ?? [];
   const index = Math.floor(page) - 1;
@@ -110,7 +111,7 @@ export const getCFIFromPageText = async (
       console.warn('Failed to anchor note by page text:', error);
     }
   }
-  return getPageStartCFI(index);
+  return fallback || getPageStartCFI(index);
 };
 
 /** Whether a fixed-layout note needs a cfi from its page and text. */

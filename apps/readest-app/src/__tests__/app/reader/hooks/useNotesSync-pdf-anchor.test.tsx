@@ -153,6 +153,24 @@ describe('useNotesSync pulled KOReader PDF notes', () => {
     expect(saved?.updatedAt).toBe(5000);
   });
 
+  // Not the first match of any of these texts, so a fresh search would move it.
+  const LOCAL_CFI = 'epubcfi(/6/4!/4/4/2,/1:25,/1:30)';
+
+  test.each([
+    ['recolored', { color: 'green' as const }, LOCAL_CFI],
+    ['its text corrected to words the page lacks', { text: 'Wahlabents' }, LOCAL_CFI],
+    ['moved to other text', { text: 'Demokraten' }, 'epubcfi(/6/4!/4/4/2,/1:35,/1:45)'],
+  ])('a highlight placed here and %s in KOReader', async (_name, edit, cfi) => {
+    const local = koreaderNote({ cfi: LOCAL_CFI, updatedAt: 2500 });
+    h.state.config = { location: h.location, booknotes: [local] };
+    h.state.syncedNotes = [koreaderNote(edit)];
+
+    renderHook(() => useNotesSync('r-1'));
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
+    expect(savedNote('ko1')).toMatchObject({ ...edit, cfi, updatedAt: 3000 });
+  });
+
   test('a cfi-less KOReader PDF bookmark is anchored at the start of its page', async () => {
     h.state.syncedNotes = [koreaderNote({ id: 'ko2', type: 'bookmark', text: '' })];
 

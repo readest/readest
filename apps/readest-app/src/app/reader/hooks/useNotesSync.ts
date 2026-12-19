@@ -142,7 +142,14 @@ export const useNotesSync = (bookKey: string) => {
         if (note.cfi || note.deletedAt) {
           anchored.push(note);
         } else if (bookData?.bookDoc && needsPageTextAnchor(note)) {
-          const cfi = await getCFIFromPageText(bookData.bookDoc, note.page!, note.text);
+          // An edit in KOReader comes back without the cfi this device has. The
+          // same text is in the same place, and so is corrected text that the
+          // page doesn't have.
+          const local = getConfig(bookKey)?.booknotes?.find((n) => n.id === note.id);
+          const cfi =
+            local?.cfi && local.text === note.text
+              ? local.cfi
+              : await getCFIFromPageText(bookData.bookDoc, note.page!, note.text, local?.cfi);
           // Keep the incoming updatedAt: the cfi is derived, not an edit, and
           // a new stamp would let this older content beat a local edit. Each
           // device derives the cfi itself, so it needn't be pushed back.
