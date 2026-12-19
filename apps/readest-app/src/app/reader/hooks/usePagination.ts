@@ -8,7 +8,7 @@ import { useDeviceControlStore } from '@/store/deviceStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { eventDispatcher } from '@/utils/event';
-import { GAMEPAD_INPUT_EVENT } from '@/hooks/useGamepad';
+import { GAMEPAD_INPUT_EVENT, gamepadDefaultKey } from '@/hooks/useGamepad';
 import {
   resolvePageTurn,
   normalizeDomKeyEvent,
@@ -624,11 +624,13 @@ export const usePagination = (
   const handleHardwareGamepadInput = (event: CustomEvent): boolean => {
     const id = event.detail?.id;
     if (typeof id !== 'string') return false;
-    // A viewer, menu or dialog over the book owns the controller: claim a bound
-    // press without turning the page beneath it. Its default arrow key would
-    // turn the page through the reader's shortcuts.
-    const execute = !hasReaderControlsOverlay();
-    return handleHardwarePageTurn({ source: 'gamepad', id }, execute);
+    // A viewer, menu or dialog over the book owns the controller: a bound press
+    // sends its default key there (B's Escape closes it), except an arrow, which
+    // would turn the page beneath it through the reader's shortcuts. That one is
+    // claimed without turning.
+    const overlay = hasReaderControlsOverlay();
+    if (overlay && !gamepadDefaultKey(id)?.startsWith('Arrow')) return false;
+    return handleHardwarePageTurn({ source: 'gamepad', id }, !overlay);
   };
 
   const handleHardwareIframeKey = (msg: CustomEvent): boolean => {
