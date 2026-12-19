@@ -99,6 +99,7 @@ import {
   setTTSCacheConfig,
 } from '@/services/tts/providers/bookCacheStore';
 import { SqliteTTSCacheStore } from '@/services/tts/providers/sqliteCacheStore';
+import type { BookDataKind } from '@/services/sync/bookData/engine';
 import type { AppService } from '@/types/system';
 
 const BOUNDARIES = [{ offset: 0, duration: 1_000_000, text: 'word' }];
@@ -136,7 +137,10 @@ describe('BookTTSCacheStore', () => {
     } as unknown as AppService;
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
 
   test('does nothing until the book hash resolves', async () => {
     const store = new BookTTSCacheStore(appService, () => null, 1024 * 1024);
@@ -203,6 +207,31 @@ describe('BookTTSCacheStore', () => {
       expect.any(Map),
     );
     expect(bookData.pullBookData).toHaveBeenCalledBefore(bookData.pushBookData);
+  });
+
+  test('on the app, the push uploads a pack from its file under Cache (#8979)', async () => {
+    const sqliteStore = new SqliteTTSCacheStore(db, {
+      budgetBytes: 1024 * 1024,
+      packFs: packState.fs,
+    });
+    await sqliteStore.beginDownloadSections([7]);
+    await sqliteStore.registerSectionMarks(7, ['0:a']);
+    await sqliteStore.put('k1', entry());
+    await sqliteStore.recordMarkKey(7, 0, 'k1');
+    await sqliteStore.compact();
+    const [pack] = await sqliteStore.listPacks();
+
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
+    appService.resolveFilePath = vi.fn(async (path: string, base: string) => `/${base}/${path}`);
+    bookData.getBookDataDestinations.mockResolvedValue(bookData.destinations);
+    bookData.pushBookData.mockClear();
+    const store = new BookTTSCacheStore(appService, () => 'hash123', 1024 * 1024);
+    await store.open();
+    await vi.waitFor(() => expect(bookData.pushBookData).toHaveBeenCalled());
+    const kind = (bookData.pushBookData.mock.calls[0] as unknown as [BookDataKind])[0];
+    expect(await kind.readLocal(pack!.name, pack!.name)).toEqual({
+      localPath: `/Cache/tts-cache/hash123/packs/${pack!.name}`,
+    });
   });
 
   test('opening with no book-data destination moves nothing', async () => {

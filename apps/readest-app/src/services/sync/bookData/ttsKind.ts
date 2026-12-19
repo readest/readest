@@ -10,13 +10,21 @@ import type { BookDataKind } from './engine';
 // downloaded sections are listed (SqliteTTSCacheStore.listPacks).
 const sidecarNameOf = (packName: string) => packName.replace(/\.mp3$/, '.json');
 
-export const createTTSBookDataKind = (store: SqliteTTSCacheStore): BookDataKind => ({
+export const createTTSBookDataKind = (
+  store: SqliteTTSCacheStore,
+  // The packs folder's absolute path on the app, where a pack uploads from
+  // its file. The web reads it into memory.
+  packsDir?: string,
+): BookDataKind => ({
   id: SYNC_BOOK_TTS_DIR,
   listLocal: async () => (await store.listPacks()).map((pack) => pack.name),
   filesOf: (unit) => [unit, sidecarNameOf(unit)],
   contentTypeOf: (file) => (file.endsWith('.json') ? 'application/json' : 'audio/mpeg'),
   async readLocal(unit, file) {
-    if (file === unit) return store.readPackBytes(unit);
+    if (file === unit) {
+      if (!packsDir) return store.readPackBytes(unit);
+      return (await store.hasPack(unit)) ? { localPath: `${packsDir}/${unit}` } : null;
+    }
     const sidecar = await store.buildPackSidecar(unit);
     return sidecar
       ? (new TextEncoder().encode(JSON.stringify(sidecar)).buffer as ArrayBuffer)
