@@ -1,0 +1,116 @@
+import { afterEach, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
+import { Overlayer } from 'foliate-js/overlayer.js';
+import { applyAheadMask } from '@/utils/aheadMask';
+
+const SIZE = 300;
+let host: HTMLElement | null = null;
+afterEach(() => host?.remove());
+
+const takePixels = async () => {
+  const shot = new Image();
+  shot.src = `data:image/png;base64,${await page.screenshot({ element: host!, save: false, base64: true })}`;
+  await shot.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = shot.width;
+  canvas.height = shot.height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(shot, 0, 0);
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+};
+// Pixels that differ along with all those around them, so not a box edge that
+// is a pixel off.
+const countWrong = (a: ImageData, b: ImageData) => {
+  const { width, height } = a;
+  const differs = new Uint8Array(width * height);
+  for (let i = 0; i < a.data.length; i++)
+    if (Math.abs(a.data[i]! - b.data[i]!) > 12) differs[i >> 2] = 1;
+  let wrong = 0;
+  for (let i = width + 1; i < differs.length - width - 1; i++) {
+    let all = 1;
+    for (const row of [i - width, i, i + width])
+      all &= differs[row - 1]! & differs[row]! & differs[row + 1]!;
+    wrong += all;
+  }
+  return wrong;
+};
+
+// Shows a page as the reader does, with an overlayer over its iframe, while the
+// first word of #now is read.
+const readPage = async (html: string) => {
+  host = document.createElement('div');
+  host.style.cssText = `position:relative;width:${SIZE}px;height:${SIZE}px;background:#fff4e7`;
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'border:0;width:100%;height:100%';
+  const loaded = new Promise((resolve) => frame.addEventListener('load', resolve));
+  frame.srcdoc = `<!doctype html><body style="margin:0;font:16px/1.5 Arial">${html}</body>`;
+  host.append(frame);
+  document.body.append(host);
+  await loaded;
+  const doc = frame.contentDocument!;
+  const overlayer = new Overlayer(doc);
+  host.append(overlayer.element as SVGSVGElement);
+  const text = doc.getElementById('now')!.firstChild as Text;
+  const sentence = doc.createRange();
+  sentence.selectNodeContents(text);
+  const word = sentence.cloneRange();
+  word.setEnd(text, text.data.indexOf(' '));
+  const view = { renderer: { getContents: () => [{ doc, index: 0, overlayer }] } };
+  return {
+    doc,
+    overlayer,
+    cover: () => {
+      applyAheadMask(view, sentence, 0, '#fff4e7');
+      applyAheadMask(view, word, 0, '#fff4e7', { sentenceRange: sentence });
+    },
+    // The same page with the unread text not drawn at all.
+    takeExpected: async () => {
+      const unread = doc.createRange();
+      unread.setStart(text, word.endOffset);
+      unread.setEnd(doc.body, doc.body.childNodes.length);
+      const view = doc.defaultView as Window & typeof globalThis;
+      view.CSS.highlights.set('unread', new view.Highlight(unread));
+      const style = doc.createElement('style');
+      style.textContent = '::highlight(unread){color:transparent} img{visibility:hidden}';
+      doc.head.append(style);
+      overlayer.element.style.display = 'none';
+      const expected = await takePixels();
+      overlayer.element.style.display = '';
+      style.remove();
+      return expected;
+    },
+  };
+};
+
+const GRAY = 'background:#ccc';
+const BLUE = 'background:#1e2a3a;color:#fff';
+const IMAGE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><circle cx="30" cy="20" r="15"/></svg>')}`;
+const PAGES = {
+  'a code block that is being read': `<pre style="${BLUE};padding:9px">const bridge = open();\n<span id="now">const map = fold();</span>\nclose(map);</pre><p>Plain text</p>`,
+  'the next cell, beside the cell that is being read': `<table style="border-spacing:0"><tr><td id="now" style="padding:0">North road</td><td style="${BLUE};padding:0">South road</td></tr></table>`,
+  'see-through boxes, one in the other': `<p id="now">The road bends.</p><div style="${BLUE}"><p style="background:rgba(90,200,150,.4)">East <b style="background:rgba(90,200,150,.4)">road</b> and bridge</p></div>`,
+  'rows, but not the gaps between their cells': `<p id="now">The road bends.</p><table style="border-spacing:8px;${BLUE}"><tr style="${GRAY}"><td style="padding:0">North road</td><td style="padding:0">South road</td></tr></table>`,
+  'a float that lies over another box': `<p id="now">The road bends.</p><div style="float:right;width:50%;${BLUE}">East road and bridge</div><div style="${GRAY}">North road and garden</div>`,
+  'an image with a color of its own': `<p id="now">The road bends.</p><div style="${GRAY}"><img src="${IMAGE}" style="background:#fff"> North road</div>`,
+};
+
+// The covers were in the color of the page, whatever box the text was in.
+it.each(Object.entries(PAGES))('gives covers the color of %s', async (_, html) => {
+  const { cover, takeExpected } = await readPage(html);
+  const expected = await takeExpected();
+  expect(countWrong(await takePixels(), expected)).toBeGreaterThan(0);
+  cover();
+  expect(countWrong(await takePixels(), expected)).toBe(0);
+});
+
+// A theme or Override Book Color changes the boxes of a loaded section, and the
+// overlayer then draws the covers again by itself.
+it('follows a box that is restyled', async () => {
+  const { doc, overlayer, cover, takeExpected } = await readPage(
+    `<p id="now">The road bends.</p><pre style="${BLUE};padding:9px">const map = fold();</pre>`,
+  );
+  cover();
+  doc.querySelector('pre')!.style.background = '#8fbc8f';
+  overlayer.redraw();
+  expect(countWrong(await takePixels(), await takeExpected())).toBe(0);
+});

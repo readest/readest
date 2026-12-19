@@ -9,6 +9,7 @@ import {
   clearAheadMask,
   collectRubyAnnotationRects,
   drawAheadMask,
+  keepPageBg,
   readDocBg,
 } from '@/utils/aheadMask';
 import { readPDFPageColors } from '@/utils/pdfPageColor';
@@ -56,6 +57,29 @@ describe('aheadMask', () => {
   ])('readDocBg %s', (bg, fallback, expected) => {
     document.body.style.backgroundColor = bg;
     expect(readDocBg(document, fallback)).toBe(expected);
+  });
+
+  test.each([
+    ['the book page color in a light theme', 'color-scheme: light', 'rgb(26, 28, 36)'],
+    ['the theme in a dark theme', 'color-scheme: dark', '#222222'],
+    ['the theme with Override Book Color', '--override-color: true', '#222222'],
+    [
+      'the book page color over a texture',
+      'color-scheme: dark; --bg-texture-id: paper',
+      'rgb(26, 28, 36)',
+    ],
+  ])('readDocBg gives %s once the paginator clears the body', (_, css, expected) => {
+    document.documentElement.style.cssText = `--theme-bg-color: #222222; ${css}`;
+    document.body.style.background = 'rgb(26, 28, 36)';
+    keepPageBg(document);
+    document.body.style.background = 'none';
+    expect(readDocBg(document)).toBe(expected);
+  });
+
+  test('readDocBg gives white for a fixed-layout page without a background', () => {
+    document.documentElement.style.cssText = '--theme-bg-color: #222222; color-scheme: light';
+    document.body.innerHTML = '<style id="fixed-layout-styles"></style>';
+    expect(readDocBg(document, '#222222')).toBe('#ffffff');
   });
 
   test('readPDFPageColors leaves a book with a canvas of its own to its page color', () => {
