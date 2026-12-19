@@ -135,11 +135,13 @@ const Dropdown: React.FC<DropdownProps> = ({
 
   // Escape closes an open menu wherever focus is. On the window's capture
   // phase it runs before an enclosing Dialog's listener, which would close
-  // the Dialog and stop the key before the menu saw it.
+  // the Dialog and stop the key before the menu saw it. A keyboard drag in
+  // the menu (the library's sort list) keeps its Escape to cancel the drag.
   useEffect(() => {
     if (!isOpen) return undefined;
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (containerRef.current?.querySelector('[data-dnd-dragging="true"]')) return;
       e.stopPropagation();
       setIsDropdownOpen(false);
     };
