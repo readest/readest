@@ -293,14 +293,27 @@ async function copyContentURI(uri: string, prefix: string, path: string) {
   }
 }
 
+// A resolver's base directories don't move, and each lookup is a round trip to
+// the native side.
+const prefixes = new WeakMap<FileSystem['resolvePath'], Map<BaseDir, Promise<string>>>();
+
 export const nativeFileSystem: FileSystem = {
   resolvePath: getPathResolver(),
 
-  async getPrefix(base: BaseDir) {
-    const { basePrefix, fp, baseDir } = this.resolvePath('', base);
-    let basePath = await basePrefix();
-    basePath = basePath.replace(/\/+$/, '');
-    return fp ? (baseDir === 0 ? fp : await join(basePath, fp)) : basePath;
+  getPrefix(base: BaseDir) {
+    const cache = prefixes.get(this.resolvePath) ?? new Map<BaseDir, Promise<string>>();
+    prefixes.set(this.resolvePath, cache);
+    let prefix = cache.get(base);
+    if (!prefix) {
+      const { basePrefix, fp, baseDir } = this.resolvePath('', base);
+      prefix = basePrefix().then((dir) => {
+        const basePath = dir.replace(/\/+$/, '');
+        return fp ? (baseDir === 0 ? fp : join(basePath, fp)) : basePath;
+      });
+      cache.set(base, prefix);
+      prefix.catch(() => cache.delete(base));
+    }
+    return prefix;
   },
   getURL(path: string) {
     return isValidURL(path) ? path : convertFileSrc(path);
