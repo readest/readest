@@ -64,11 +64,7 @@ const absServerOrigins = (): { origins: Set<string>; strict: Set<string>; bases:
   }
   for (const server of persisted) {
     const url = liveUrl(server);
-    if (!url) continue;
-    if (!storedUrls.has(url.href)) add(url, server);
-    // The store copy decides the policy, but a server spelled apart from it
-    // (`:443`) is another server, and a book may still resolve to it.
-    else bases.add(server.url.replace(/\/+$/, ''));
+    if (url && !storedUrls.has(url.href)) add(url, server);
   }
   return { origins, strict, bases };
 };
