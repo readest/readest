@@ -145,3 +145,47 @@ fn selectors_match_through_combinators() {
         ]
     );
 }
+
+#[test]
+fn a_tag_without_its_closing_bracket_parses_in_linear_time() {
+    // A chapter's markup comes from the book. The tokenizer could read an attribute value `""` as
+    // quoted or as unquoted, and a doctype's `][` as one internal subset or two, so a start tag or
+    // doctype with no `>` after it was tried every way it splits before the parser gave up: twice
+    // the time for each attribute more. These are CodeQL's strings.
+    let logs = run(r#"
+        const ms = (str) => {
+          const t = Date.now();
+          new DOMParser().parseFromString(str, 'application/xhtml+xml');
+          return Date.now() - t;
+        };
+        console.log('attributes ' + ms('<r><"\t!=' + '""\t!='.repeat(22)));
+        console.log('doctype ' + ms('<r><!doctype[' + ']['.repeat(26) + '</r>'));
+    "#);
+    // Milliseconds for each: about 2 s and 12 s in Lite's QuickJS before.
+    let slow: Vec<_> = logs
+        .iter()
+        .filter(|log| log.rsplit_once(' ').unwrap().1.parse::<u64>().unwrap() >= 250)
+        .collect();
+    assert_eq!(logs.len(), 2);
+    assert!(
+        slow.is_empty(),
+        "an unclosed tag took this long to parse (ms): {slow:?}"
+    );
+}
+
+#[test]
+fn markup_parses_as_before_and_a_comment_ends_at_htmls_end_too() {
+    // The linear tokenizer reads well-formed markup as it did: quoted, unquoted and empty values,
+    // a doctype with an internal subset. A comment also ends at `--!>`, as in HTML; XML has no
+    // `--` inside a comment, so no well-formed chapter changes.
+    let logs = run(r#"
+        const doc = new DOMParser().parseFromString(
+          '<!DOCTYPE html [ <!ENTITY e "x"> ]><r><a b="" c=\'q\' d=u/e f>t</a><!-- x --!>y</r>',
+          'application/xhtml+xml');
+        const a = doc.querySelector('a');
+        console.log([...a.attributes].map((x) => `${x.name}=${x.value}`).join('|') + ' ' + a.textContent);
+        const r = doc.documentElement;
+        console.log([...r.childNodes].map((n) => n.nodeType + ':' + (n.nodeType === 1 ? n.nodeName : n.data)).join('|'));
+    "#);
+    assert_eq!(logs, ["b=|c=q|d=u/e|f= t", "1:a|8: x |3:y"]);
+}
