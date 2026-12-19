@@ -223,7 +223,6 @@ export class TTSController extends EventTarget {
   // Hide Text Ahead of Highlight: an opaque mask over the unread text.
   #hideTextAhead = false;
   #aheadMaskColor = '#ffffff';
-  #aheadMaskPdf = { unstyledPdf: false, invertedPdf: false, overlayDarkPdf: false };
   // The spoken sentence as drawn on the page, which word masks stay within.
   #aheadSentence: Range | null = null;
   #loopA: TTSLoopPoint | null = null;
@@ -496,6 +495,9 @@ export class TTSController extends EventTarget {
   //     See #5561. Only for PAUSED_KEEP_ALIVE_MS, though: the tone keeps the
   //     audio output open, so a session left paused stopped the device from
   //     sleeping (#7546). Play from the app still resumes after that.
+  //
+  // The tone itself sounds only while the page is hidden and the media service
+  // can't resume the native player on its own (startAudioKeepAlive, #8708).
   #syncAudioKeepAlive() {
     clearTimeout(this.#pausedKeepAliveTimer);
     const directSpeak = this.ttsClient.getCapabilities().mediaClock === false;
@@ -823,10 +825,10 @@ export class TTSController extends EventTarget {
     };
   }
 
-  // Streamed like ABS, but the tracks cannot be handed to a media element as
-  // URLs at all: BookOrbit marks its audio
-  // `Cross-Origin-Resource-Policy: same-origin`, so `loadTrack` fetches each
-  // one natively and the composite plays it from a blob.
+  // Streamed like ABS through the media proxy, or on iOS by the native
+  // player. A media element cannot be handed BookOrbit's own URLs at all
+  // (`Cross-Origin-Resource-Policy: same-origin`), so on the web `loadTrack`
+  // fetches each track natively and the composite plays it from a blob.
   #bookOrbitStream(source: PairedAudiobookBookOrbitSource) {
     return {
       resolveTracks: async () =>
@@ -1026,10 +1028,7 @@ export class TTSController extends EventTarget {
   }
 
   #applyAheadMask(anchor: Range, sectionIndex: number, sentenceRange: Range | null = null) {
-    applyAheadMask(this.view, anchor, sectionIndex, this.#aheadMaskColor, {
-      sentenceRange,
-      ...this.#aheadMaskPdf,
-    });
+    applyAheadMask(this.view, anchor, sectionIndex, this.#aheadMaskColor, { sentenceRange });
   }
 
   // Clear the TTS highlight from EVERY live view, not just the primary one.
@@ -1055,19 +1054,9 @@ export class TTSController extends EventTarget {
     this.#highlightGranularity = granularity;
   }
 
-  setHideTextAhead(
-    enabled: boolean,
-    options: {
-      maskColor?: string;
-      unstyledPdf?: boolean;
-      invertedPdf?: boolean;
-      overlayDarkPdf?: boolean;
-    } = {},
-  ) {
-    const { maskColor, ...pdf } = options;
+  setHideTextAhead(enabled: boolean, { maskColor }: { maskColor?: string } = {}) {
     this.#hideTextAhead = enabled;
     if (maskColor) this.#aheadMaskColor = maskColor;
-    this.#aheadMaskPdf = { ...this.#aheadMaskPdf, ...pdf };
     if (!this.#attached) return;
     if (enabled) this.reapplyCurrentHighlight();
     else clearAheadMask(this.view);
@@ -3114,7 +3103,20 @@ export class TTSController extends EventTarget {
     const overlayer = content?.overlayer;
     overlayer?.remove(SENTENCE_KEY);
     if (!(this.sentenceTint || this.#hideTextAhead)) return;
-    if (!content?.doc || content.index !== this.#ttsSectionIndex) return;
+    // Once a word is lit the word highlight moves the mask; until then a
+    // sentence marked in word mode is still all unread.
+    const maskUnread = (sentence: Range, index: number) => {
+      if (!this.#hideTextAhead || (this.#wordHighlightActive && this.#lastSpeakWordRange)) return;
+      const anchor = sentence.cloneRange();
+      if (this.#markInWordMode) anchor.collapse(true);
+      this.#applyAheadMask(anchor, index, sentence);
+    };
+    if (!content?.doc || content.index !== this.#ttsSectionIndex) {
+      // As in the highlighter: the view is away from the spoken section, and
+      // what it shows is still masked by where reading is.
+      if (content && this.#ttsSectionIndex >= 0) maskUnread(range, this.#ttsSectionIndex);
+      return;
+    }
     try {
       const cfi = this.view.getCFI(content.index, expandRangeOverRuby(range));
       const visibleRange = this.view.resolveCFI(cfi).anchor(content.doc);
@@ -3123,14 +3125,8 @@ export class TTSController extends EventTarget {
       if (this.sentenceTint) {
         overlayer?.add(SENTENCE_KEY, visibleRange, drawSentenceTint, { color: this.options.color });
       }
-      // Once its words are known the word highlight moves the mask; until
-      // then a sentence marked in word mode is still all unread. Drawn over
-      // the tint, as each word's mask is.
-      if (this.#hideTextAhead && !this.#wordHighlightActive) {
-        const anchor = visibleRange.cloneRange();
-        if (this.#markInWordMode) anchor.collapse(true);
-        this.#applyAheadMask(anchor, content.index, visibleRange);
-      }
+      // Drawn over the tint, as each word's mask is.
+      maskUnread(visibleRange, content.index);
     } catch (e) {
       console.error('Failed to tint sentence', e);
     }
@@ -3147,20 +3143,26 @@ export class TTSController extends EventTarget {
       this.#getHighlighter()(this.#lastSpeakWordRange.cloneRange());
       return;
     }
-    // Word mode during playback: between a sentence's mark and its first word
-    // boundary only the sentence tint shows; re-drawing the full sentence here
-    // is exactly the flash word mode suppresses at setMark. Paused/stopped
-    // states keep the sentence re-draw (navigation UX), and so does a sentence
-    // the voice reported no words for: prepareSpeakWords drew it in full.
+    // Word mode: between a sentence's mark and its first word boundary only the
+    // sentence tint shows; re-drawing the full sentence here is exactly the
+    // flash word mode suppresses at setMark. Paused, it is still all that
+    // marks the sentence (after Next, or a pause before the first word), so a
+    // page turn or a scroll must not swap it for the full highlight, nor keep
+    // one drawn before a switch from sentence mode. Without the tint (e-ink), a
+    // paused sentence is drawn in full, and so is a sentence the voice
+    // reported no words for: prepareSpeakWords drew it so.
     if (
-      this.state === 'playing' &&
+      (this.state === 'playing' || this.sentenceTint) &&
       this.ttsClient.getCapabilities().wordBoundaries &&
       this.#highlightGranularity === 'word'
     ) {
       const range = this.#getTts()?.getLastRange();
       if (range) this.#drawSentenceTint(range);
       const wordless = this.#speakWordBaseRange && !this.#wordHighlightActive;
-      if (!wordless) return;
+      if (!wordless) {
+        this.#getSpeakingContent()?.overlayer?.remove(HIGHLIGHT_KEY);
+        return;
+      }
     }
     const range = this.#getTts()?.getLastRange();
     if (range) this.#getHighlighter()(range.cloneRange());

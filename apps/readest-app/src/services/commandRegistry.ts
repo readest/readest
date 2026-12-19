@@ -568,6 +568,12 @@ const controlPanelItems = [
     section: 'Annotation Tools',
   },
   {
+    id: 'settings.control.showInstantDrawButton',
+    labelKey: _('Show Instant Draw Button'),
+    keywords: ['instant', 'draw', 'handwriting', 'pen', 'stylus', 'ink', 'button', 'toolbar'],
+    section: 'Annotation Tools',
+  },
+  {
     id: 'settings.control.copyToNotebook',
     labelKey: _('Copy to Notebook'),
     keywords: ['copy', 'notebook', 'annotation', 'excerpt'],

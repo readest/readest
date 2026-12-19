@@ -441,16 +441,39 @@ class WebViewLifecycleManager: NSObject {
   private var backgroundTimeThreshold: TimeInterval = 180.0
   /// Called when the page is lost or replaced by a new document.
   var onDocumentChange: (() -> Void)?
+  // The page showing now, across client-side navigation too (pushState
+  // changes the WebView's URL without a didFinish), for reopening it when the
+  // content process dies (#8924). Kept in memory only: a cold launch has none
+  // and opens the saved full-load URL as before, so an app killed on the
+  // audiobook player doesn't relaunch into it and start playing.
+  private var currentRoute: String?
+  private var urlObservation: NSKeyValueObservation?
+  // When a termination last reopened currentRoute. A page whose load kills
+  // the content process would otherwise be reopened forever; a second
+  // termination this soon falls back to the saved URL instead.
+  private var lastRouteRecovery: Date?
+  private let routeRecoveryWindow: TimeInterval = 60
+  // The route a termination reopened. Its load isn't a page the app opened
+  // itself, so didFinish doesn't save it: a later cold launch would reopen
+  // it, and the player would start playing.
+  private var reopenedRoute: String?
 
   func startMonitoring(webView: WKWebView) {
     self.webView = webView
     originalNavigationDelegate = webView.navigationDelegate
     webView.navigationDelegate = self
+    urlObservation = webView.observe(\.url, options: [.new]) { [weak self] _, change in
+      guard let urlString = (change.newValue ?? nil)?.absoluteString,
+        urlString.hasPrefix("http") || urlString.hasPrefix("tauri")
+      else { return }
+      self?.currentRoute = urlString
+    }
     isMonitoring = true
     logger.log("WebViewLifecycleManager: Started monitoring WebView")
   }
 
   func stopMonitoring() {
+    urlObservation = nil
     isMonitoring = false
     if let original = originalNavigationDelegate {
       webView?.navigationDelegate = original
@@ -569,7 +592,17 @@ extension WebViewLifecycleManager: WKNavigationDelegate {
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     logger.error("WebViewLifecycleManager: WebContent process TERMINATED!️")
     onDocumentChange?()
-    recoverWebView(webView, reason: "process_terminated")
+    let recentlyReopened = lastRouteRecovery.map {
+      Date().timeIntervalSince($0) < routeRecoveryWindow
+    }
+    if recentlyReopened != true, let route = currentRoute, let url = URL(string: route) {
+      lastRouteRecovery = Date()
+      reopenedRoute = route
+      logger.log("WebViewLifecycleManager: Reloading the current route: \(route)")
+      webView.load(URLRequest(url: url))
+    } else {
+      recoverWebView(webView, reason: "process_terminated")
+    }
 
     if let original = originalNavigationDelegate,
       original.responds(to: #selector(webViewWebContentProcessDidTerminate(_:)))
@@ -583,7 +616,9 @@ extension WebViewLifecycleManager: WKNavigationDelegate {
     if let url = webView.url {
       let urlString = url.absoluteString
 
-      if urlString.hasPrefix("http") || urlString.hasPrefix("tauri") {
+      if urlString == reopenedRoute {
+        reopenedRoute = nil
+      } else if urlString.hasPrefix("http") || urlString.hasPrefix("tauri") {
         UserDefaults.standard.set(urlString, forKey: "tauri_last_valid_url")
         logger.log("WebViewLifecycleManager: Saved valid URL")
       }

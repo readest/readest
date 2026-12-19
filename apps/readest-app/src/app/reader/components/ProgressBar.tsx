@@ -29,6 +29,7 @@ import {
   getChromeTextColor,
   isChromeStyled,
 } from '../utils/headerFooterStyle';
+import { getTTSMiniPlayerClearance } from '../utils/ttsMiniPlayerPosition';
 import StatusInfo from './StatusInfo.tsx';
 import StickyProgressBar from './StickyProgressBar.tsx';
 import { convertPagesToTimeRemainingMinutes } from '@/app/library/utils/libraryUtils.ts';
@@ -75,7 +76,8 @@ interface ProgressBarProps {
   columnGap?: number;
   // Rounded screen corners this footer's ends run into.
   cornerRadii?: BottomCornerRadii;
-  // A fixed-layout page that runs past the viewport (usePageOverflow).
+  // A fixed-layout page that runs past the viewport (usePageOverflow): the
+  // footer hides unless it has a band of its own below the page.
   hidden?: boolean;
 }
 
@@ -102,6 +104,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   const getBookData = useBookDataStore((s) => s.getBookData);
   const getViewSettings = useReaderStore((s) => s.getViewSettings);
   const getView = useReaderStore((s) => s.getView);
+  const ttsEnabled = useReaderStore((s) => !!s.viewStates?.[bookKey]?.ttsEnabled);
   const view = getView(bookKey);
   const bookData = getBookData(bookKey);
   const viewSettings = getViewSettings(bookKey)!;
@@ -336,6 +339,14 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   const pillStyle = chip?.kind === 'custom' ? { backgroundColor: chip.color } : undefined;
   const textColor = getChromeTextColor(viewSettings, isEink);
   const fontSize = getChromeFontSize(viewSettings, isEink);
+  // In scrolled mode the pages stop above that band, and above the one the
+  // minimal Read Aloud player keeps clear, so the info is below them if its
+  // strip has room for the text. Paginated fixed-layout pages fill the screen
+  // either way.
+  const belowPages =
+    viewSettings.scrolled &&
+    (bandReserved || (ttsEnabled && getTTSMiniPlayerClearance(viewSettings, 0) > 0)) &&
+    viewSettings.marginBottomPx >= fontSize;
   const showStatusInfo = hasTimeInfo || hasBatteryInfo;
 
   const sideBand = getVerticalChromeBand(gridInsets.left, contentInsets.left - gridInsets.left);
@@ -372,7 +383,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
           ? 'text-white/75 mix-blend-difference'
           : 'text-base-content',
         isVertical ? 'writing-vertical-rl leading-tight' : 'w-full',
-        hidden && 'invisible',
+        hidden && !belowPages && 'invisible',
       )}
       aria-label={[
         progress

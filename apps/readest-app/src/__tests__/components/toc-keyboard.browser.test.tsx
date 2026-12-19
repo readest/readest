@@ -39,7 +39,13 @@ vi.mock('@/services/nav', async () => ({
 }));
 vi.mock('@/utils/event', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/event')>()),
-  eventDispatcher: { dispatch: vi.fn(), on: vi.fn(), off: vi.fn() },
+  eventDispatcher: {
+    dispatch: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+    onSync: vi.fn(),
+    offSync: vi.fn(),
+  },
 }));
 vi.mock('@/app/reader/hooks/useTextTranslation', () => ({ useTextTranslation: () => {} }));
 vi.mock('@/hooks/useTranslation', () => ({

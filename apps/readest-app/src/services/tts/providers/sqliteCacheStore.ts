@@ -1105,6 +1105,25 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     return rows.length > 0;
   }
 
+  // Whether the pack's file is on disk at its recorded size, read by its last
+  // byte: an upload straight from the file must not meet a missing or short one.
+  async hasPackFile(name: string): Promise<boolean> {
+    if (!this.#packFs) return false;
+    await this.#ensureSchema();
+    const rows = await this.#db.select<DatabaseRow & { size: number }>(
+      'SELECT size FROM packs WHERE path = ?',
+      [name],
+    );
+    const size = rows[0]?.size;
+    if (!size) return false;
+    try {
+      await this.#packFs.readRange(name, size - 1, 1);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async readPackBytes(name: string): Promise<ArrayBuffer | null> {
     if (!this.#packFs) return null;
     await this.#ensureSchema();

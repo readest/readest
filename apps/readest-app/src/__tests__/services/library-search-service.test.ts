@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { getHeapStatistics, setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -250,6 +252,66 @@ describe('searchLibraryBooks', () => {
     expect(result).toBeDefined();
     expect(result?.result.subitems[0]?.excerpt.pre).toContain('lead🙂 ');
     expect(result?.result.subitems[0]?.excerpt.post).toContain(' 🙂trail');
+  });
+
+  it.each(['Wonde derland', 'Wonderland der'])('shows %s once', async (query) => {
+    expect.hasAssertions();
+    const book = makeBook('alice', "Alice's Adventures in Wonderland");
+    const service = makeService(new Map([[book.hash, makeFile(book.title)]]));
+    const options = { config: { ...config, mode: 'nearby-words' as const } };
+    for await (const event of searchLibraryBooks(service, [book], query, options)) {
+      if (event.type !== 'result') continue;
+      const { excerpt, locator } = event.result.subitems[0]!;
+      expect(excerpt.segments?.map((part) => part.text).join('')).toBe('Wonderland');
+      expect(excerpt.post).toBe('');
+      expect(book.title.slice(locator.start, locator.end)).toBe('Wonderland');
+      expect(locator.runs?.map(({ start, end }) => book.title.slice(start, end))).toEqual(
+        query.split(' '),
+      );
+    }
+  });
+
+  it('keeps only the displayed text in excerpts (#8942)', async () => {
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    // One pass leaves some of the search's own garbage; two settle it.
+    const heapUsed = () => {
+      gc();
+      gc();
+      return getHeapStatistics().used_heap_size;
+    };
+    const book = makeBook('retain', 'Retain');
+    // Long prose around each match: a context sliced from what it scanned
+    // would keep kilobytes alive.
+    const prose = 'The prince walked along the avenue and thought of nothing. '.repeat(40);
+    const chapter = Array.from({ length: 100 }, () => `${prose}needle ${prose}`).join('\n\n');
+    const service = makeService(new Map([[book.hash, makeFile(`# Chapter\n${chapter}`)]]));
+    const results: unknown[] = [];
+    let matches = 0;
+    for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
+      if (event.type !== 'result') continue;
+      results.push(event.result);
+      matches += event.result.subitems.length;
+    }
+    expect(matches).toBe(100);
+    const held = heapUsed();
+    results.length = 0;
+    // The results themselves take about 400 bytes a match; slices of the
+    // scanned text kept about 4 KB a match alive.
+    expect((held - heapUsed()) / matches).toBeLessThan(1024);
+  });
+
+  it('stops the excerpt before a character that straddles the limit', async () => {
+    const book = makeBook('shuowen', '說文解字');
+    const context =
+      '。凡丄之屬皆从丄。 篆文上。 諦也，王天下之號也。从丄，朿聲。 古文帝。古文諸丄字皆从一，篆文皆从';
+    const file = makeFile(`高也。此古文上，指事也${context}𠄞。𠄞，古文上字。`);
+    const service = makeService(new Map([[book.hash, file]]));
+    let post: string | undefined;
+    for await (const event of searchLibraryBooks(service, [book], '指事也', { config })) {
+      if (event.type === 'result') post = event.result.subitems[0]?.excerpt.post;
+    }
+    expect(post).toBe(`${context}…`);
   });
 
   it('matches across soft hyphens in every mode, live and from the index', async () => {
@@ -930,6 +992,49 @@ describe('searchLibraryBooks', () => {
     await session.close();
   });
 
+  it('stops reading words at the whole-word result limit', async () => {
+    const book = makeBook('whole-limit', 'Whole Limit');
+    const service = makeService(new Map([['whole-limit', makeFile('# Chapter\ntext')]]));
+    const session = createLibrarySearchSession(service);
+    const cached = await session.open(book);
+    Object.assign(cached.bookDoc, {
+      sections: [{ id: '0', createDocument: async () => makeDocument('cat '.repeat(1000)) }],
+    });
+    const segment = Intl.Segmenter.prototype.segment;
+    let segmentsRead = 0;
+    const spy = vi.spyOn(Intl.Segmenter.prototype, 'segment').mockImplementation(function (
+      this: Intl.Segmenter,
+      text: string,
+    ) {
+      const segments = segment.call(this, text);
+      return {
+        containing: segments.containing.bind(segments),
+        *[Symbol.iterator]() {
+          for (const item of segments) {
+            segmentsRead++;
+            yield item;
+          }
+        },
+      } as Intl.Segments;
+    });
+    const events = [];
+
+    for await (const event of searchLibraryBooks(service, [book], 'cat', {
+      config: { ...config, mode: 'whole-words' },
+      session,
+      maxResultsPerBook: 10,
+    })) {
+      events.push(event);
+    }
+    spy.mockRestore();
+
+    const result = events.find((event) => event.type === 'result');
+    expect(result?.result.subitems).toHaveLength(10);
+    // Ten words and the spaces between them, not all 2,000 segments.
+    expect(segmentsRead).toBeLessThanOrEqual(20);
+    await session.close();
+  });
+
   it('searches without a cap when maxResultsPerBook is unlimited', async () => {
     const book = makeBook('uncapped', 'Uncapped');
     const file = makeFile('# Chapter\ntext');
@@ -1004,48 +1109,37 @@ describe('searchLibraryBooks', () => {
     await session.close();
   });
 
-  it('scopes matching to a single section while indexing the whole book', async () => {
-    const book = makeBook('scoped', 'Scoped Book');
-    const files = new Map<string, File | null>([
-      ['scoped', makeFile('# One\nneedle first\n\n# Two\nneedle second')],
-    ]);
+  it('indexes the whole book but reads only the requested chapter on a repeat search', async () => {
+    const book = makeBook('scoped', 'Alice');
+    const file = makeFile(
+      '# Down the Rabbit Hole\nAlice was beginning to get very tired of sitting by her sister\n\n' +
+        '# The Pool of Tears\n“Curiouser and curiouser!” cried Alice',
+    );
+    const files = new Map<string, File | null>([[book.hash, file]]);
     const service = makeService(files);
+    const search = async (sectionIndex?: number) => {
+      const events = [];
+      for await (const event of searchLibraryBooks(service, [book], 'Alice', {
+        config,
+        sectionIndex,
+      })) {
+        events.push(event);
+      }
+      const results = events.filter((event) => event.type === 'result');
+      expect(events.at(-1)).toMatchObject({ type: 'completed', matchCount: results.length });
+      return results.map((event) => event.result.index);
+    };
 
-    // Live path: only the requested section is matched, but every section is
-    // still written to the index.
-    const scoped = [];
-    for await (const event of searchLibraryBooks(service, [book], 'needle', {
-      config,
-      sectionIndex: 1,
-    })) {
-      scoped.push(event);
-    }
-    const scopedResults = scoped.filter((event) => event.type === 'result');
-    expect(scopedResults.map((event) => event.result.index)).toEqual([1]);
-    expect(scoped.at(-1)).toMatchObject({ type: 'completed', matchCount: 1 });
+    expect(await search(1)).toEqual([1]);
+    files.set(book.hash, null);
+    expect(await search()).toEqual([0, 1]);
 
-    // The file disappears; the index built during the scoped scan still
-    // serves matches from both sections.
-    files.set('scoped', null);
-    const all = [];
-    for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
-      all.push(event);
-    }
-    expect(
-      all.filter((event) => event.type === 'result').map((event) => event.result.index),
-    ).toEqual([0, 1]);
-
-    // Indexed path honors the filter too.
-    const indexedScoped = [];
-    for await (const event of searchLibraryBooks(service, [book], 'needle', {
-      config,
-      sectionIndex: 0,
-    })) {
-      indexedScoped.push(event);
-    }
-    expect(
-      indexedScoped.filter((event) => event.type === 'result').map((event) => event.result.index),
-    ).toEqual([0]);
+    const db = await service.openDatabase('library-search', book.hash + '/search.db', 'Books');
+    const reads = vi.spyOn(db, 'select');
+    vi.mocked(service.openDatabase).mockResolvedValue(db);
+    expect(await search(0)).toEqual([0]);
+    const rows = reads.mock.settledResults.flatMap((r) => (r.type === 'fulfilled' ? r.value : []));
+    expect(rows.filter((row) => 'text' in row).map((row) => row['idx'])).toEqual([0]);
   });
 
   it('resolves locator batches to CFIs matching the single resolver', async () => {

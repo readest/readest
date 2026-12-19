@@ -28,7 +28,9 @@ export type BookFormat =
   | 'OPDSAUDIO'
   // Streaming audiobook from BookOrbit's audiobook API; filePath is bookorbit://<bookId> (#6224)
   | 'BOOKORBIT';
-export type BookNoteType = 'bookmark' | 'annotation' | 'excerpt' | 'notebook' | 'ink';
+// A `form` note is the answer in one of the book's own form fields (see
+// app/reader/utils/formFields); it is listed nowhere.
+export type BookNoteType = 'bookmark' | 'annotation' | 'excerpt' | 'notebook' | 'ink' | 'form';
 export type ReadingStatus = 'unread' | 'reading' | 'finished' | 'abandoned';
 export type HighlightStyle = 'highlight' | 'underline' | 'squiggly';
 // Predefined highlight colors, can be extended with custom hex colors
@@ -553,6 +555,10 @@ export interface NoteExportConfig {
 export interface AnnotatorConfig {
   enableAnnotationQuickActions: boolean;
   annotationQuickAction: AnnotationToolType | null;
+  // The Instant Draw button in the reader's header. Like the rest of
+  // viewSettings it stays on this device, so a pen tablet can keep it while a
+  // phone turns it off (#8675).
+  showInstantDrawButton: boolean;
   // Hand the word back selected, with the toolbar, when an instant dictionary
   // lookup closes (#6213). Off: closing it returns straight to reading (#6454).
   keepSelectionAfterLookup: boolean;

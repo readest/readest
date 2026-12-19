@@ -1,5 +1,6 @@
 import { FileSystem, BaseDir, AppPlatform, ResolvedPath, FileItem } from '@/types/system';
 import { DatabaseOpts, DatabaseService } from '@/types/database';
+import type { Book } from '@/types/book';
 import { SchemaType } from '@/services/database/migrate';
 import { getOSPlatform, isValidURL } from '@/utils/misc';
 import { isSafariBrowser } from '@/utils/ua';
@@ -8,7 +9,8 @@ import { RemoteFile } from '@/utils/file';
 import { removeEntryWhenUnlocked } from '@/utils/opfs';
 import { detectViewTransitionGroup, detectViewTransitionsAPI } from '@/utils/viewTransition';
 import { isPWA } from './environment';
-import { BaseAppService } from './appService';
+import { openBookExport } from './bookService';
+import { BaseAppService, type SaveFileOptions } from './appService';
 import {
   DATA_SUBDIR,
   LOCAL_BOOKS_SUBDIR,
@@ -77,6 +79,34 @@ function openIndexedDB() {
   return opening;
 }
 
+async function readFiles<T>(read: (store: IDBObjectStore) => IDBRequest<T>) {
+  const db = await openIndexedDB();
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction('files');
+    const request = read(tx.objectStore('files'));
+    tx.oncomplete = () => resolve(request.result);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+async function readStoredContent(fp: string): Promise<unknown> {
+  const file = await readFiles((store) => store.get(fp));
+  if (!file) throw new Error(`File not found: ${fp}`);
+  return file.content;
+}
+
+function storedFolder(fp: string) {
+  const dir = fp.replace(/\/$/, '');
+  const prefix = `${dir}/`;
+  return { prefix, range: IDBKeyRange.bound(prefix, `${dir}0`, false, true) };
+}
+
+function storedSize(content: unknown) {
+  if (content instanceof Blob) return content.size;
+  if (content instanceof ArrayBuffer) return content.byteLength;
+  return typeof content === 'string' ? content.length : 0;
+}
+
 async function updateStoredFiles(write: (store: IDBObjectStore) => void) {
   const db = await openIndexedDB();
   return new Promise<void>((resolve, reject) => {
@@ -135,43 +165,15 @@ const indexedDBFileSystem: Omit<FileSystem, 'copyFile'> = {
   },
   async readFile(path: string, base: BaseDir, mode: 'text' | 'binary') {
     const { fp } = this.resolvePath(path, base);
-    const db = await openIndexedDB();
-
-    return new Promise<string | ArrayBuffer>((resolve, reject) => {
-      const transaction = db.transaction('files', 'readonly');
-      const store = transaction.objectStore('files');
-      const request = store.get(fp);
-
-      request.onsuccess = async () => {
-        if (request.result) {
-          const content = request.result.content;
-          if (mode === 'text') {
-            if (content instanceof Blob) {
-              resolve(await content.text());
-            } else if (content instanceof ArrayBuffer) {
-              resolve(new TextDecoder().decode(content));
-            } else {
-              resolve(content);
-            }
-          } else {
-            if (content instanceof Blob) {
-              const arrayBuffer = await content.arrayBuffer();
-              resolve(arrayBuffer);
-            } else if (content instanceof ArrayBuffer) {
-              resolve(content);
-            } else if (typeof content === 'string') {
-              resolve(new TextEncoder().encode(content).buffer as ArrayBuffer);
-            } else {
-              reject(new Error('Unsupported content type in IndexedDB'));
-            }
-          }
-        } else {
-          reject(new Error(`File not found: ${fp}`));
-        }
-      };
-
-      request.onerror = () => reject(request.error);
-    });
+    const content = await readStoredContent(fp);
+    if (content instanceof Blob) return mode === 'text' ? content.text() : content.arrayBuffer();
+    if (content instanceof ArrayBuffer) {
+      return mode === 'text' ? new TextDecoder().decode(content) : content;
+    }
+    if (typeof content === 'string') {
+      return mode === 'text' ? content : new TextEncoder().encode(content).buffer;
+    }
+    throw new Error('Unsupported content type in IndexedDB');
   },
   async writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File) {
     const { fp } = this.resolvePath(path, base);
@@ -193,85 +195,21 @@ const indexedDBFileSystem: Omit<FileSystem, 'copyFile'> = {
     return deleteStoredFiles(fp, IDBKeyRange.bound(`${dir}/`, `${dir}0`, false, true));
   },
   async readDir(path: string, base: BaseDir) {
-    const { fp } = this.resolvePath(path, base);
-    const prefix = fp.endsWith('/') ? fp : `${fp}/`;
-    const db = await openIndexedDB();
-
-    return new Promise<FileItem[]>((resolve, reject) => {
-      const transaction = db.transaction('files', 'readonly');
-      const store = transaction.objectStore('files');
-      // Keys are file paths: constrain to the directory prefix instead of
-      // materializing the whole store (every book blob) per listing — an
-      // unbounded getAll() here cost seconds per call on large libraries.
-      const request = store.getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`, false, true));
-
-      request.onsuccess = () => {
-        const files = request.result as { path: string; content: string | ArrayBuffer | Blob }[];
-        resolve(
-          files
-            .filter((file) => file.path.startsWith(prefix))
-            .map((file) => ({
-              path: file.path.slice(prefix.length),
-              size:
-                file.content instanceof Blob
-                  ? file.content.size
-                  : typeof file.content === 'string'
-                    ? file.content.length
-                    : file.content instanceof ArrayBuffer
-                      ? file.content.byteLength
-                      : 0,
-            })),
-        );
-      };
-
-      request.onerror = () => reject(request.error);
-    });
+    const { prefix, range } = storedFolder(this.resolvePath(path, base).fp);
+    const files = await readFiles((store) => store.getAll(range));
+    return files.map((file) => ({
+      path: file.path.slice(prefix.length),
+      size: storedSize(file.content),
+    }));
   },
   async exists(path: string, base: BaseDir) {
     const { fp } = this.resolvePath(path, base);
-    const db = await openIndexedDB();
-    return new Promise<boolean>((resolve, reject) => {
-      const request = db.transaction('files').objectStore('files').getKey(fp);
-      request.onsuccess = () => resolve(request.result !== undefined);
-      request.onerror = () => reject(request.error);
-    });
+    return (await readFiles((store) => store.getKey(fp))) !== undefined;
   },
   async stats(path: string, base: BaseDir) {
     const { fp } = this.resolvePath(path, base);
-    const db = await openIndexedDB();
-
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction('files', 'readonly');
-      const store = transaction.objectStore('files');
-      const request = store.get(fp);
-
-      request.onsuccess = () => {
-        const result = request.result;
-        if (result) {
-          const content = result.content;
-          const size =
-            content instanceof Blob
-              ? content.size
-              : typeof content === 'string'
-                ? content.length
-                : content instanceof ArrayBuffer
-                  ? content.byteLength
-                  : 0;
-          resolve({
-            isFile: true,
-            isDirectory: false,
-            size,
-            mtime: null,
-            atime: null,
-            birthtime: null,
-          });
-        } else {
-          reject(new Error(`File not found: ${fp}`));
-        }
-      };
-
-      request.onerror = () => reject(request.error);
-    });
+    const size = storedSize(await readStoredContent(fp));
+    return { isFile: true, isDirectory: false, size, mtime: null, atime: null, birthtime: null };
   },
 };
 
@@ -444,6 +382,21 @@ const webFileSystem: FileSystem = {
     await removeOpfsEntry(this.resolvePath(path, base).fp);
     await indexedDBFileSystem.removeDir(path, base, recursive);
   },
+  async findFileByExtension(path, base, extension) {
+    const { fp } = this.resolvePath(path, base);
+    const entry = await getOpfsEntry(fp);
+    if (entry?.kind === 'directory') {
+      const match = (await listOpfsFiles(entry)).find((file) => file.path.endsWith(extension));
+      if (match) return match.path;
+    }
+    // A legacy book can be stored under a different title. Only read its name.
+    const { prefix, range } = storedFolder(fp);
+    const keys = await readFiles((store) => store.getAllKeys(range));
+    const key = keys.find(
+      (path): path is string => typeof path === 'string' && path.endsWith(extension),
+    );
+    return key?.slice(prefix.length);
+  },
   async readDir(path: string, base: BaseDir, extensions?: string[]) {
     const entry = await getOpfsEntry(this.resolvePath(path, base).fp);
     const saved = await indexedDBFileSystem.readDir(path, base, extensions);
@@ -510,17 +463,17 @@ export class WebAppService extends BaseAppService {
     throw new Error('selectFiles is not supported in browser');
   }
 
+  override async exportBook(book: Book) {
+    const { source, file, filename, mimeType } = await openBookExport(this.fs, book);
+    // RemoteFile fetches its contents on demand. A local File is already a Blob.
+    const content = source.kind === 'url' ? await file.arrayBuffer() : file;
+    return this.saveFile(filename, content, { mimeType });
+  }
+
   async saveFile(
     filename: string,
-    content: string | ArrayBuffer | null,
-    options?: {
-      filePath?: string;
-      mimeType?: string;
-      share?: boolean;
-      // Web ignores `sharePosition` — `navigator.share()` anchors itself
-      // natively to the calling element on Safari / iOS.
-      sharePosition?: { x: number; y: number; preferredEdge?: 'top' | 'bottom' | 'left' | 'right' };
-    },
+    content: string | ArrayBuffer | File | null,
+    options?: SaveFileOptions,
   ): Promise<boolean> {
     const mimeType = options?.mimeType || 'application/octet-stream';
     // Web has no filesystem path to read from, so `null` content (only the

@@ -15,6 +15,8 @@ export default defineConfig({
       'src/__tests__/app/user/gift-card-layout.browser.test.tsx',
       // WebKit kept drawing a replaced filter after a theme change (#7981)
       'src/__tests__/utils/dark-monochrome-filter.browser.test.ts',
+      // WebKit draws a filter url() only from the document holding it (#7391, #8705)
+      'src/__tests__/utils/pdf-invert-text-lift.browser.test.ts',
       // WebKit gives the space ending a vertical line no box (#8027)
       'src/__tests__/app/reader/utils/inkAnchoring.browser.test.ts',
       // WebKit lays a vertical spread out with its own column axis (#8265)
@@ -28,6 +30,10 @@ export default defineConfig({
       'src/__tests__/app/reader/utils/xrayNames.browser.test.ts',
       // WebKit doesn't keep a vertical page in place when a section behind is released (#8732)
       'src/__tests__/document/paginator-paginated.browser.test.ts',
+      // WebKit starts a word selection before a line's wrapped <br>
+      'src/__tests__/document/pdf-line-start-word.browser.test.ts',
+      // WebKit can scroll for focus after the next frame (#8972)
+      'src/__tests__/document/paginator-focus.browser.test.ts',
     ],
     browser: { ...base.test?.browser, instances: [{ browser: 'webkit' }] },
   },

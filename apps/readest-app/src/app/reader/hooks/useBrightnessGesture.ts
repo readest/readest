@@ -255,7 +255,15 @@ export const useBrightnessGesture = (
         }
         // Reserve the strip in scrolled mode: stop native scroll from the first
         // move, so there is no scroll-then-freeze jump once brightness activates.
-        if (latestRef.current.scrolled) e.preventDefault();
+        if (latestRef.current.scrolled) {
+          // The browser already scrolls with this finger and can't be stopped:
+          // it landed on a strip still coasting from a fling (#9042).
+          if (!e.cancelable) {
+            abortGesture();
+            return;
+          }
+          e.preventDefault();
+        }
         if (!activeRef.current && shouldActivate(dx, dy)) {
           activeRef.current = true;
         }

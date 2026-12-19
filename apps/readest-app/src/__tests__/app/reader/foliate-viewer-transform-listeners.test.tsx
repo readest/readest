@@ -98,6 +98,7 @@ vi.mock('@/app/reader/hooks/useIframeEvents', () => ({
   useTouchEvent: () => ({}),
   useOpenMediaEvent: () => {},
 }));
+vi.mock('@/app/reader/hooks/useFormFields', () => ({ useFormFields: () => {} }));
 vi.mock('@/app/reader/hooks/useCapturedTurn', () => ({
   useCapturedTurn: () => {},
   applyPageTurnAttributes: () => {},

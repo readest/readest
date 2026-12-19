@@ -15,6 +15,9 @@ const validPaths: { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^\/api\/v1\/(annotations|bookmarks)$/ },
   { method: 'PUT', path: /^\/api\/v1\/(annotations|bookmarks)\/\d+$/ },
   { method: 'DELETE', path: /^\/api\/v1\/(annotations|bookmarks)\/\d+$/ },
+  { method: 'GET', path: /^\/api\/v[12]\/book-notes\/book\/\d+$/ },
+  { method: 'POST', path: /^\/api\/v[12]\/book-notes$/ },
+  { method: 'DELETE', path: /^\/api\/v[12]\/book-notes\/\d+$/ },
   { method: 'GET', path: /^\/api\/v1\/reading-sessions\/book\/\d+\?page=\d+&size=\d+$/ },
   { method: 'POST', path: /^\/api\/v1\/reading-sessions$/ },
 ];

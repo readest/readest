@@ -41,6 +41,9 @@ export interface Renderer extends HTMLElement {
   // Sub-pixel remainder of the scroll position, rendered as a transform on the
   // scrollport because scroll offsets themselves quantize to whole CSS pixels.
   subpixelOffset: number;
+  // A layer that moves with the pages and shows only beside them, for what
+  // belongs there; the paginator has one, fixed layout doesn't.
+  outerLayer?: HTMLElement;
   scrollProp: 'scrollLeft' | 'scrollTop';
   sideProp: 'width' | 'height';
   pageColors?: {
@@ -212,6 +215,22 @@ export const wrappedFoliateView = (originalView: FoliateView): FoliateView => {
   let runFrom: string | undefined;
   let runKind: StepKind | undefined;
   let loadingStep: Promise<unknown> | undefined;
+  // The CFI can change with the reader still where the step landed: a page laid
+  // out again (a font that arrives, a resize) has other edges, and the second
+  // look at a spread names the section in its first column.
+  let watched: Renderer | undefined;
+  const followLayout = () => {
+    if (watched === originalView.renderer) return;
+    watched = originalView.renderer;
+    let lastCfi = originalView.lastLocation?.cfi;
+    watched.addEventListener('relocate', (event) => {
+      const cfi = originalView.lastLocation?.cfi;
+      const { reason } = (event as CustomEvent<{ reason?: string }>).detail;
+      const settled = reason === 'anchor' || reason === 'container-scroll';
+      if (settled && lastCfi && lastCfi === runCfi) runCfi = cfi;
+      lastCfi = cfi;
+    });
+  };
   const stepTo = async (target: GoToTarget, focus?: boolean, previous?: Promise<unknown>) => {
     try {
       const resolved = await originalView.resolveNavigation(target);
@@ -247,6 +266,7 @@ export const wrappedFoliateView = (originalView: FoliateView): FoliateView => {
     // Cross-section jumps can take seconds (the target section's images block
     // its iframe load); surface start/end so the viewer can show a spinner.
     const navigationId = startNavigation();
+    if (options?.step) followLayout();
     const from = originalView.lastLocation;
     const sameRun = !!options?.step && options.step === runKind;
     const previous = sameRun ? loadingStep : undefined;

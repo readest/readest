@@ -67,9 +67,13 @@ export const createReadestCloudDestination = (appService: AppService): BookDataD
     async write(bookHash, kind, name, body) {
       const lfp = `${OUTBOX_DIR}/${outboxPrefixOf(bookHash, kind)}${name}`;
       const cfp = cloudPathOf(bookHash, kind, name);
-      await appService.writeFile(lfp, 'Cache', body);
+      // A file already on disk uploads from where it is. Its outbox file stays
+      // empty: it only marks the upload unfinished.
+      const onDisk = 'localPath' in body;
+      await appService.writeFile(lfp, 'Cache', onDisk ? '' : body);
       try {
-        await appService.uploadFileToCloud(lfp, cfp, 'Cache', () => {}, bookHash);
+        const [src, base] = onDisk ? [body.localPath, 'None' as const] : [lfp, 'Cache' as const];
+        await appService.uploadFileToCloud(src, cfp, base, () => {}, bookHash);
       } catch (err) {
         // The upload route records the file before its bytes land; drop that
         // row so a listing never shows a file with nothing behind it. The

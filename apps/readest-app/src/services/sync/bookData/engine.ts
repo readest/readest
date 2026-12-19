@@ -10,7 +10,7 @@
 //
 // Fire-and-forget housekeeping: failures are logged, never thrown.
 
-import type { BookDataDestination } from './types';
+import type { BookDataBody, BookDataDestination } from './types';
 
 export interface BookDataKind {
   /** Remote folder name under the book, e.g. 'tts'. */
@@ -20,7 +20,7 @@ export interface BookDataKind {
   /** A unit's remote files in upload order; the last one marks it complete. */
   filesOf(unit: string): string[];
   contentTypeOf(file: string): string;
-  readLocal(unit: string, file: string): Promise<ArrayBuffer | null>;
+  readLocal(unit: string, file: string): Promise<BookDataBody | null>;
   /** The unit a remote file completes, or null for any other file. */
   unitOf(file: string): string | null;
   hasLocal(unit: string): Promise<boolean>;
@@ -52,7 +52,7 @@ const pushTo = async (
   for (const unit of units) {
     const files = kind.filesOf(unit);
     if (files.every((file) => remote.has(file))) continue;
-    const bodies: ArrayBuffer[] = [];
+    const bodies: BookDataBody[] = [];
     for (const file of files) {
       const body = await kind.readLocal(unit, file).catch(() => null);
       if (!body) break;

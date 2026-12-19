@@ -38,7 +38,15 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
   const config = useBookConfig(bookKey);
   // Each page turn moves it; the sync passes below follow it.
   const location = useBookDataStore((s) => s.getConfig(bookKey)?.location);
+  // A streamed Audiobookshelf ebook drops its config when it closes, while its
+  // last pass can still be out. That pass goes on with the notes seen last: an
+  // empty list would go as a complete key list and delete them on BookOrbit.
+  const lastNotes = useRef<BookNote[]>([]);
+  useEffect(() => {
+    if (config) lastNotes.current = config.booknotes ?? [];
+  }, [config]);
   const passRunning = useRef(false);
+  const passQueued = useRef(false);
   const unmatchedHinted = useRef(false);
   const storeRef = useRef<BookOrbitSyncStore | null>(null);
   if (!storeRef.current && appService) {
@@ -53,32 +61,32 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
   const populateXPointers = useCallback(
     async (notes: BookNote[]): Promise<BookNote[]> => {
       const bookData = getBookData(bookKey);
+      if (!bookData?.bookDoc) return notes;
+      // Closing the book drops the view before its last pass gets here; the
+      // section is then loaded from the book.
       const view = getView(bookKey);
-      if (!bookData?.bookDoc || !view) return notes;
 
       const enriched: BookNote[] = [];
       for (const note of notes) {
         if (note.cfi && !note.xpointer0) {
           try {
-            const contents = view.renderer.getContents();
-            const primaryIndex = view.renderer.primaryIndex;
+            const contents = view?.renderer.getContents() ?? [];
+            const primaryIndex = view?.renderer.primaryIndex;
             const content = contents.find((x) => x.index === primaryIndex) ?? contents[0];
-            if (content) {
-              const xpResult = await getXPointerFromCFI(
-                note.cfi,
-                content.doc,
-                content.index || 0,
-                bookData.bookDoc ?? undefined,
-                bookData.book?.format,
-              );
-              enriched.push({
-                ...note,
-                xpointer0: xpResult.pos0 || xpResult.xpointer,
-                xpointer1: xpResult.pos1,
-                updatedAt: Date.now(),
-              });
-              continue;
-            }
+            const xpResult = await getXPointerFromCFI(
+              note.cfi,
+              content?.doc,
+              content?.index || 0,
+              bookData.bookDoc,
+              bookData.book?.format,
+            );
+            enriched.push({
+              ...note,
+              xpointer0: xpResult.pos0 || xpResult.xpointer,
+              xpointer1: xpResult.pos1,
+              updatedAt: Date.now(),
+            });
+            continue;
           } catch {
             // Conversion failed — sync without xpointers (note is skipped).
           }
@@ -199,7 +207,11 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     const config = getConfig(bookKey);
     if (!book || !bookData?.bookDoc || !config?.location) return;
     if (FIXED_LAYOUT_FORMATS.has(book.format)) return;
-    if (passRunning.current) return;
+    if (passRunning.current) {
+      // What changes while a pass is out goes in one more when it ends.
+      passQueued.current = true;
+      return;
+    }
 
     passRunning.current = true;
     const notes = { connector: 'bookorbit', kind: 'notes', bookTitle: book.title } as const;
@@ -218,7 +230,10 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
             readingStatus: status.readingStatus,
             readingStatusUpdatedAt: status.readingStatusUpdatedAt,
           },
-          getNotes: () => getConfig(bookKey)?.booknotes ?? [],
+          getNotes: () => {
+            const current = getConfig(bookKey);
+            return current ? (current.booknotes ?? []) : lastNotes.current;
+          },
           mergeNotes,
           resolvePosition,
           populateXPointers,
@@ -249,6 +264,10 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
       recordExchange(notes, counts, error instanceof Error ? error.message : String(error));
     } finally {
       passRunning.current = false;
+      if (passQueued.current) {
+        passQueued.current = false;
+        runPassRef.current();
+      }
     }
   }, [
     bookKey,
@@ -269,7 +288,9 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const throttledPass = useCallback(
-    throttle(() => runPassRef.current(), SYNC_NOTES_INTERVAL_SEC * 1000, { emitLast: false }),
+    // A change made inside the interval still goes once it ends: without the
+    // trailing call it waited for the next page turn (#8871).
+    throttle(() => runPassRef.current(), SYNC_NOTES_INTERVAL_SEC * 1000, { emitLast: true }),
     [],
   );
 
@@ -278,6 +299,15 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     throttledPass();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, location, config?.booknotes, throttledPass]);
+
+  // Closing the book and the reader's Sync row.
+  useEffect(() => {
+    const handleSync = (event: CustomEvent) => {
+      if (event.detail.bookKey === bookKey) runPassRef.current();
+    };
+    eventDispatcher.on('sync-book-progress', handleSync);
+    return () => eventDispatcher.off('sync-book-progress', handleSync);
+  }, [bookKey]);
 
   useWindowActiveChanged((isActive) => {
     if (!isActive) runPassRef.current();

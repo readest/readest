@@ -28,6 +28,14 @@ const h = vi.hoisted(() => ({
         createdAt: 1,
         updatedAt: 1,
       },
+      {
+        id: 'form-1',
+        type: 'form',
+        cfi: 'epubcfi(/6/2!/4/4,/3,/4)',
+        note: 'my answer',
+        createdAt: 1,
+        updatedAt: 1,
+      },
     ],
     viewSettings: {},
   },
@@ -39,6 +47,7 @@ const h = vi.hoisted(() => ({
     vertical: false,
   },
   onExport: null as null | OnExport,
+  exported: {} as Record<string, { booknotes: { id: string }[] }>,
 }));
 
 const settings = {
@@ -146,7 +155,7 @@ vi.mock('@/app/reader/hooks/useNotesSync', () => ({ useNotesSync: () => {} }));
 vi.mock('@/app/reader/hooks/useBookOrbitNotesSync', () => ({ useBookOrbitNotesSync: () => {} }));
 vi.mock('@/app/reader/hooks/useGrimmoryNotesSync', () => ({ useGrimmoryNotesSync: () => {} }));
 vi.mock('@/app/reader/hooks/useReadwiseSync', () => ({ useReadwiseSync: () => {} }));
-vi.mock('@/app/reader/hooks/useHardcoverSync', () => ({ useHardcoverSync: () => {} }));
+vi.mock('@/app/reader/hooks/useHardcoverSync', () => ({ useHardcoverSync: () => ({}) }));
 vi.mock('@/app/reader/hooks/usePageboundSync', () => ({ usePageboundSync: () => {} }));
 vi.mock('@/app/reader/hooks/useNeoDBSync', () => ({ useNeoDBSync: () => {} }));
 vi.mock('@/app/reader/hooks/useNotionSync', () => ({ useNotionSync: () => {} }));
@@ -200,8 +209,15 @@ vi.mock('@/app/reader/components/annotator/ProofreadPopup', () => ({ default: ()
 vi.mock('@/app/reader/components/annotator/ExportMarkdownDialog', () => ({
   // Stand-in for the dialog: hand its onExport back to the test so it can
   // confirm an export the way the real Save / Share buttons would.
-  default: ({ onExport }: { onExport: OnExport }) => {
+  default: ({
+    onExport,
+    booknoteGroups,
+  }: {
+    onExport: OnExport;
+    booknoteGroups: typeof h.exported;
+  }) => {
     h.onExport = onExport;
+    h.exported = booknoteGroups;
     return null;
   },
 }));
@@ -266,5 +282,13 @@ describe('Annotator export confirmation on macOS', () => {
       expect.objectContaining({ share: true }),
     );
     expect(toasts).toEqual([]);
+  });
+
+  // What the reader typed into the book's own fields is not an annotation.
+  test('leaves form answers out of the export', async () => {
+    await openExportDialog();
+
+    const ids = Object.values(h.exported).flatMap((g) => g.booknotes.map((note) => note.id));
+    expect(ids).toEqual(['note-1']);
   });
 });

@@ -130,6 +130,7 @@ vi.mock('@/app/reader/hooks/useCapturedTurn', () => ({
   applyPageTurnAttributes: vi.fn(),
   useCapturedTurn: () => {},
 }));
+vi.mock('@/app/reader/hooks/useFormFields', () => ({ useFormFields: () => {} }));
 vi.mock('@/app/reader/hooks/usePagination', () => ({ usePagination: () => ({}) }));
 vi.mock('@/app/reader/hooks/useProgressSync', () => ({ useProgressSync: () => {} }));
 vi.mock('@/app/reader/hooks/useABSProgressSync', () => ({ useABSProgressSync: () => {} }));

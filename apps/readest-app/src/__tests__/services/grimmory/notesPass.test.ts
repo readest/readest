@@ -5,9 +5,15 @@ import { md5, partialMD5Ranges } from '@/utils/md5';
 import { findGrimmoryBook } from '@/services/grimmory/bookMatch';
 import { GrimmoryRequestError } from '@/services/grimmory/GrimmoryClient';
 import type { GrimmoryBookMatch } from '@/services/grimmory/GrimmorySyncStore';
-import type { GrimmoryNoteKind, GrimmoryNoteLink } from '@/services/grimmory/notesSync';
+import type { GrimmoryLinkKind, GrimmoryNoteLink } from '@/services/grimmory/notesSync';
 import { runGrimmoryPass, type GrimmoryPassDeps } from '@/services/grimmory/notesPass';
-import type { GrimmoryAnnotation, GrimmoryBook, GrimmoryBookmark } from '@/services/grimmory/types';
+import type {
+  GrimmoryAnnotation,
+  GrimmoryBook,
+  GrimmoryBookmark,
+  GrimmoryBookNote,
+  GrimmoryBookNoteV2,
+} from '@/services/grimmory/types';
 
 const makeFile = (size: number, seed: number) => {
   const bytes = new Uint8Array(size);
@@ -89,6 +95,35 @@ class FakeServer {
   deleteBookmark = vi.fn(async (id: number) => {
     this.bookmarks = this.bookmarks.filter((b) => b.id !== id);
   });
+  bookNotes: GrimmoryBookNote[] = [];
+  getBookNotes = vi.fn(async (bookId: number) => this.bookNotes.filter((n) => n.bookId === bookId));
+  saveBookNote = vi.fn(
+    async (body: { id?: number; bookId: number; title?: string; content: string }) => {
+      const existing = this.bookNotes.find((n) => n.id === body.id);
+      if (existing) return Object.assign(existing, body);
+      const created = { ...body, id: this.nextId++ };
+      this.bookNotes.push(created);
+      return created;
+    },
+  );
+  deleteBookNote = vi.fn(async (id: number) => {
+    this.bookNotes = this.bookNotes.filter((n) => n.id !== id);
+  });
+  notesV2: GrimmoryBookNoteV2[] = [];
+  getBookNotesV2 = vi.fn(async (bookId: number) => this.notesV2.filter((n) => n.bookId === bookId));
+  createBookNoteV2 = vi.fn(async (body: Omit<GrimmoryBookNoteV2, 'id'>) => {
+    // Grimmory refuses a note without content, and a second note at a CFI.
+    if (!body.noteContent) throw new GrimmoryRequestError(400, 'Note content is required');
+    if (this.notesV2.some((n) => n.cfi === body.cfi)) {
+      throw new GrimmoryRequestError(409, 'duplicate');
+    }
+    const created = { ...body, id: this.nextId++ };
+    this.notesV2.push(created);
+    return created;
+  });
+  deleteBookNoteV2 = vi.fn(async (id: number) => {
+    this.notesV2 = this.notesV2.filter((n) => n.id !== id);
+  });
   updateReadStatus = vi.fn(async (_bookId: number, status: string) => {
     this.statuses.push(status);
   });
@@ -107,7 +142,7 @@ class MemoryStore {
   });
   getLinks = vi.fn(async () => [...this.links]);
   setLinks = vi.fn(
-    async (_account: string, _hash: string, kind: GrimmoryNoteKind, links: GrimmoryNoteLink[]) => {
+    async (_account: string, _hash: string, kind: GrimmoryLinkKind, links: GrimmoryNoteLink[]) => {
       this.links = [...this.links.filter((l) => l.kind !== kind), ...links];
     },
   );
@@ -124,7 +159,9 @@ const setup = (notes: BookNote[] = []) => {
     account: 'http://grimmory|admin',
     book: { hash: HASH, fileSize: LOCAL.length },
     syncNotes: true,
+    syncNotebook: true,
     syncBookStates: true,
+    notebookCfi: LOCATION,
     getNotes: () => state.notes,
     mergeNotes: (upserts, deleteIds) => {
       const byId = new Map(state.notes.map((n) => [n.id, n]));
@@ -142,6 +179,27 @@ const setup = (notes: BookNote[] = []) => {
     onUnmatched: vi.fn(),
   };
   return { server, store, state, deps };
+};
+
+const LOCATION = 'epubcfi(/6/4!/4/2/1:0)';
+
+const notebook = (content: string, updatedAt = 1000): BookNote => ({
+  id: 'notebook',
+  type: 'notebook',
+  cfi: LOCATION,
+  note: content,
+  createdAt: 1000,
+  updatedAt,
+});
+
+const excerpt: BookNote = {
+  id: 'e1',
+  type: 'excerpt',
+  cfi: 'epubcfi(/6/8!/4/2/12,/1:0,/1:9)',
+  text: 'Curiouser',
+  note: '',
+  createdAt: 1000,
+  updatedAt: 1000,
 };
 
 const highlight: BookNote = {
@@ -396,5 +454,169 @@ describe('runGrimmoryPass', () => {
     server.getAnnotations.mockRejectedValueOnce(new GrimmoryRequestError(404, 'Book not found'));
     await expect(runGrimmoryPass(deps)).rejects.toThrow('Book not found');
     expect(store.books.size).toBe(0);
+  });
+
+  test('sends an excerpt as a Grimmory note quoting it, then removes it', async () => {
+    const { server, state, deps } = setup([excerpt]);
+
+    expect(await runGrimmoryPass(deps)).toEqual({ pushed: 1, pulled: 0 });
+    // Grimmory requires note content, so the quote is its note too.
+    expect(server.notesV2).toEqual([
+      expect.objectContaining({
+        bookId: 2,
+        cfi: excerpt.cfi,
+        selectedText: 'Curiouser',
+        noteContent: 'Curiouser',
+        chapterTitle: 'Chapter 1',
+      }),
+    ]);
+    expect(await runGrimmoryPass(deps)).toEqual({ pushed: 0, pulled: 0 });
+
+    state.notes = [{ ...excerpt, deletedAt: 2000, updatedAt: 2000 }];
+    await runGrimmoryPass(deps);
+    expect(server.notesV2).toEqual([]);
+  });
+
+  test('brings in notes written in Grimmory as excerpts that keep their note', async () => {
+    const { server, state, deps } = setup();
+    server.notesV2 = [
+      { id: 8, bookId: 2, cfi: excerpt.cfi, selectedText: 'Curiouser', noteContent: 'She grows' },
+      // Sent by Readest on another device: the quote is its note.
+      {
+        id: 9,
+        bookId: 2,
+        cfi: 'epubcfi(/6/8!/4/2/14,/1:0,/1:5)',
+        selectedText: 'Drink',
+        noteContent: 'Drink',
+      },
+    ];
+
+    await runGrimmoryPass(deps);
+    expect(state.notes).toEqual([
+      expect.objectContaining({
+        type: 'excerpt',
+        cfi: excerpt.cfi,
+        text: 'Curiouser',
+        note: 'She grows',
+      }),
+      expect.objectContaining({ type: 'excerpt', text: 'Drink', note: '' }),
+    ]);
+    expect(server.createBookNoteV2).not.toHaveBeenCalled();
+
+    server.notesV2[0]!.noteContent = 'She shrinks';
+    await runGrimmoryPass(deps);
+    expect(state.notes[0]!.note).toBe('She shrinks');
+  });
+
+  test("an excerpt meeting its Grimmory note for the first time takes Grimmory's note", async () => {
+    // Synced from another device before that device brought the note in.
+    const { server, state, deps } = setup([{ ...excerpt, updatedAt: 4000 }]);
+    server.notesV2 = [
+      { id: 8, bookId: 2, cfi: excerpt.cfi, selectedText: 'Curiouser', noteContent: 'She grows' },
+    ];
+
+    await runGrimmoryPass(deps);
+    expect(state.notes[0]!.note).toBe('She grows');
+    expect(server.notesV2[0]!.noteContent).toBe('She grows');
+  });
+
+  test('sends the Notebook as one Grimmory book note and keeps the two in step', async () => {
+    const { server, state, deps } = setup([notebook('# Thoughts')]);
+
+    await runGrimmoryPass(deps);
+    expect(server.bookNotes).toEqual([
+      expect.objectContaining({ bookId: 2, title: 'Readest Notebook', content: '# Thoughts' }),
+    ]);
+
+    state.notes = [notebook('# Thoughts\n\nMore', 2000)];
+    await runGrimmoryPass(deps);
+    expect(server.bookNotes).toEqual([expect.objectContaining({ content: '# Thoughts\n\nMore' })]);
+
+    server.bookNotes[0]!.content = 'Edited in Grimmory';
+    await runGrimmoryPass(deps);
+    expect(state.notes).toEqual([
+      expect.objectContaining({ id: 'notebook', type: 'notebook', note: 'Edited in Grimmory' }),
+    ]);
+    expect(server.saveBookNote).toHaveBeenCalledTimes(2);
+    expect(await runGrimmoryPass(deps)).toEqual({ pushed: 0, pulled: 0 });
+
+    // Grimmory takes no empty note: clearing the Notebook deletes it there.
+    state.notes = [{ ...state.notes[0]!, note: '', updatedAt: 9000 }];
+    await runGrimmoryPass(deps);
+    expect(server.bookNotes).toEqual([]);
+  });
+
+  test('another device takes up the Notebook note by its title instead of adding one', async () => {
+    const { server, state, deps } = setup();
+    server.bookNotes = [
+      { id: 3, bookId: 2, title: 'Shelf list', content: 'not ours' },
+      { id: 4, bookId: 2, title: 'Readest Notebook', content: 'from the other device' },
+    ];
+
+    await runGrimmoryPass(deps);
+    expect(state.notes).toEqual([
+      expect.objectContaining({
+        id: 'notebook',
+        type: 'notebook',
+        cfi: LOCATION,
+        note: 'from the other device',
+      }),
+    ]);
+    expect(server.saveBookNote).not.toHaveBeenCalled();
+    expect(server.bookNotes.map((n) => n.content)).toEqual(['not ours', 'from the other device']);
+  });
+
+  test('a Notebook note deleted in Grimmory is sent again; the Notebook here is kept', async () => {
+    const { server, state, deps } = setup([notebook('keep me')]);
+    await runGrimmoryPass(deps);
+
+    server.bookNotes = [];
+    await runGrimmoryPass(deps);
+    expect(state.notes[0]!.note).toBe('keep me');
+    expect(server.bookNotes).toEqual([expect.objectContaining({ content: 'keep me' })]);
+  });
+
+  test('a Notebook saved while the pass reads Grimmory is sent, not overwritten', async () => {
+    const { server, state, deps } = setup([notebook('A')]);
+    await runGrimmoryPass(deps);
+    server.bookNotes[0]!.content = 'B from Grimmory';
+
+    server.getBookNotes.mockImplementationOnce(async (bookId: number) => {
+      const notes = server.bookNotes.filter((n) => n.bookId === bookId);
+      state.notes = [notebook('C saved meanwhile', 4000)];
+      return notes;
+    });
+    await runGrimmoryPass(deps);
+
+    expect(state.notes[0]!.note).toBe('C saved meanwhile');
+    expect(server.bookNotes[0]!.content).toBe('C saved meanwhile');
+  });
+
+  test('devices whose Notebook note was deleted in Grimmory agree on one new note', async () => {
+    const a = setup([notebook('shared')]);
+    await runGrimmoryPass(a.deps);
+    // Device B linked to the same note, from its own first pass.
+    const b = setup([notebook('shared')]);
+    const deviceB = { ...b.deps, client: a.server };
+    await runGrimmoryPass(deviceB);
+    expect(a.server.bookNotes).toHaveLength(1);
+
+    a.server.bookNotes = [];
+    await runGrimmoryPass(a.deps);
+    await runGrimmoryPass(deviceB);
+    expect(a.server.bookNotes).toEqual([expect.objectContaining({ content: 'shared' })]);
+  });
+
+  test('syncs the Notebook of a fixed-layout book, without its highlights', async () => {
+    const { server, deps } = setup([highlight, notebook('page notes')]);
+    await runGrimmoryPass({ ...deps, syncNotes: false });
+    expect(server.bookNotes).toEqual([expect.objectContaining({ content: 'page notes' })]);
+    expect(server.createAnnotation).not.toHaveBeenCalled();
+  });
+
+  test("leaves a Notebook over Grimmory's 64 KB limit on the device", async () => {
+    const { server, deps } = setup([notebook('é'.repeat(40_000))]);
+    await runGrimmoryPass(deps);
+    expect(server.saveBookNote).not.toHaveBeenCalled();
   });
 });

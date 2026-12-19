@@ -103,6 +103,7 @@ vi.mock('@/app/reader/hooks/useIframeEvents', () => ({
     gallery.pressImage = onImage;
   },
 }));
+vi.mock('@/app/reader/hooks/useFormFields', () => ({ useFormFields: () => {} }));
 vi.mock('@/app/reader/hooks/useCapturedTurn', () => ({
   useCapturedTurn: () => {},
   applyPageTurnAttributes: () => {},

@@ -13,7 +13,7 @@ import { REL } from '@/types/opds';
 import { isWebAppPlatform } from '@/services/environment';
 import { fetchWithAuth } from '@/app/opds/utils/opdsReq';
 import { resolveURL, looksLikeXMLContent, parseOPDSXML } from '@/app/opds/utils/opdsUtils';
-import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { getOPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
 import { pickAudioLinks } from './audiobook';
 import { getOPDSCoverHref } from './cover';
@@ -105,13 +105,15 @@ export function getNextPageUrl(feed: OPDSFeed): string | undefined {
 
 /**
  * Collect new PendingItems from a feed, skipping entries already in knownIds
- * and de-duplicating entries that appear multiple times within the same feed
- * (e.g. listed under both feed.publications and a group).
+ * unless `isUpdated` accepts them, and de-duplicating entries that appear
+ * multiple times within the same feed (e.g. listed under both
+ * feed.publications and a group).
  */
 export function collectNewEntries(
   feed: OPDSFeed,
   knownIds: Set<string>,
   baseURL: string,
+  isUpdated?: (entryId: string, updated?: string) => boolean,
 ): PendingItem[] {
   const allPubs: OPDSPublication[] = [
     ...(feed.publications ?? []),
@@ -123,7 +125,8 @@ export function collectNewEntries(
   for (const pub of allPubs) {
     const entryId = getEntryId(pub, baseURL);
     if (!entryId) continue;
-    if (knownIds.has(entryId)) continue;
+    const updated = pub.metadata.updated ?? pub.metadata.modified;
+    if (knownIds.has(entryId) && !isUpdated?.(entryId, updated)) continue;
     if (seenInBatch.has(entryId)) continue;
 
     const acqLink = getAcquisitionLink(pub);
@@ -139,7 +142,7 @@ export function collectNewEntries(
       audioHrefs: pickAudioLinks(pub.links).map((link) => resolveURL(link.href ?? '', baseURL)),
       metadata: Object.keys(metadata).length ? metadata : undefined,
       mimeType: acqLink.type ?? 'application/octet-stream',
-      updated: pub.metadata.updated,
+      updated,
       baseURL,
     });
   }
@@ -151,12 +154,10 @@ export function collectNewEntries(
  */
 async function fetchFeed(
   url: string,
-  username: string,
-  password: string,
-  customHeaders: Record<string, string>,
   catalog: OPDSCatalog,
 ): Promise<{ feed: OPDSFeed; baseURL: string } | null> {
   const useProxy = isWebAppPlatform();
+  const { username, password, customHeaders } = getOPDSCatalogAuth(catalog, url);
   const res = await fetchWithAuth(
     url,
     username,
@@ -191,7 +192,7 @@ async function fetchFeed(
       : null;
     if (link?.getAttribute('href')) {
       const resolvedURL = resolveURL(link.getAttribute('href')!, responseURL);
-      return fetchFeed(resolvedURL, username, password, customHeaders, catalog);
+      return fetchFeed(resolvedURL, catalog);
     }
   } else {
     try {
@@ -288,9 +289,10 @@ export function getSubsectionURLs(feed: OPDSFeed, baseURL: string): string[] {
 interface CrawlContext {
   catalog: OPDSCatalog;
   knownIds: Set<string>;
-  username: string;
-  password: string;
-  customHeaders: Record<string, string>;
+  /** Known entries to collect again; see updatedSinceDownload. */
+  isUpdated?: (entryId: string, updated?: string) => boolean;
+  /** Entries already collected, so a book listed by several feeds is collected once. */
+  collected: Set<string>;
   visited: Set<string>;
   /** Follow subsection navigation entries (directory-style catalogs). */
   crawlNav: boolean;
@@ -311,10 +313,10 @@ async function crawlFeeds(
   const queue: Array<{ url: string; depth: number; page: number }> = [];
 
   const processFeed = (feed: OPDSFeed, baseURL: string, depth: number, page: number) => {
-    const newItems = collectNewEntries(feed, ctx.knownIds, baseURL);
-    // Mark as known so a book listed by several crawled feeds is only
-    // collected once.
-    for (const item of newItems) ctx.knownIds.add(item.entryId);
+    const newItems = collectNewEntries(feed, ctx.knownIds, baseURL, ctx.isUpdated).filter(
+      (item) => !ctx.collected.has(item.entryId),
+    );
+    for (const item of newItems) ctx.collected.add(item.entryId);
     items.push(...newItems);
 
     const nextHref = getNextPageUrl(feed);
@@ -340,13 +342,7 @@ async function crawlFeeds(
   let fetches = 1; // the start feed was already fetched by the caller
   while (queue.length > 0 && fetches < MAX_FEEDS_PER_CRAWL) {
     const node = queue.shift()!;
-    const next = await fetchFeed(
-      node.url,
-      ctx.username,
-      ctx.password,
-      ctx.customHeaders,
-      ctx.catalog,
-    );
+    const next = await fetchFeed(node.url, ctx.catalog);
     fetches++;
     if (!next) continue;
     processFeed(next.feed, next.baseURL, node.depth, node.page);
@@ -362,14 +358,7 @@ async function crawlFeeds(
 
 /** Throws, or resolves false, when the catalog's root feed can't be read. */
 export async function checkCatalogFeed(catalog: OPDSCatalog): Promise<boolean> {
-  const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
-  const root = await fetchFeed(
-    catalog.url,
-    catalog.username ?? '',
-    catalog.password ?? '',
-    customHeaders,
-    catalog,
-  );
+  const root = await fetchFeed(catalog.url, catalog);
   if (!root) return false;
   // JSON is cast to a feed unchecked, so any JSON page would otherwise pass.
   const { navigation, publications, groups, links } = root.feed;
@@ -377,8 +366,27 @@ export async function checkCatalogFeed(catalog: OPDSCatalog): Promise<boolean> {
 }
 
 /**
- * Check a catalog for new items. Pure discovery — no downloads, no state
- * mutations.
+ * Whether a known entry changed since it was downloaded (#8864): its
+ * `<updated>` date moved past the one recorded at download. An entry with no
+ * usable date recorded (downloaded before dates were) takes the feed's date
+ * as its baseline, so only a later change counts. A missing or unparsable
+ * feed date never counts.
+ */
+function updatedSinceDownload(state: OPDSSubscriptionState) {
+  return (entryId: string, updated?: string) => {
+    const date = Date.parse(updated ?? '');
+    if (!updated || !Number.isFinite(date)) return false;
+    const downloaded = Date.parse(state.entryUpdated?.[entryId] ?? '');
+    if (Number.isFinite(downloaded)) return date > downloaded;
+    state.entryUpdated = { ...state.entryUpdated, [entryId]: updated };
+    return false;
+  };
+}
+
+/**
+ * Check a catalog for new items, and for updated ones when the catalog
+ * downloads those again. Discovery only: no downloads, and the one state
+ * change is the `<updated>` baseline of a known entry that has none.
  *
  * Library catalogs (those exposing a "by newest" feed, see
  * findNewestFeedURL) are checked through that feed and its rel=next pages
@@ -392,20 +400,16 @@ export async function checkFeedForNewItems(
   state: OPDSSubscriptionState,
 ): Promise<PendingItem[]> {
   const knownIds = new Set(state.knownEntryIds);
-  const customHeaders = normalizeCustomHeaders(catalog.customHeaders);
-  const username = catalog.username ?? '';
-  const password = catalog.password ?? '';
   const visited = new Set<string>([catalog.url]);
 
-  const root = await fetchFeed(catalog.url, username, password, customHeaders, catalog);
+  const root = await fetchFeed(catalog.url, catalog);
   if (!root) return [];
 
   const ctx: CrawlContext = {
     catalog,
     knownIds,
-    username,
-    password,
-    customHeaders,
+    isUpdated: catalog.redownloadUpdated ? updatedSinceDownload(state) : undefined,
+    collected: new Set(),
     visited,
     crawlNav: false,
   };
@@ -414,7 +418,7 @@ export async function checkFeedForNewItems(
   if (newestURL) {
     if (!visited.has(newestURL)) {
       visited.add(newestURL);
-      const newest = await fetchFeed(newestURL, username, password, customHeaders, catalog);
+      const newest = await fetchFeed(newestURL, catalog);
       if (newest && feedHasContent(newest.feed)) return crawlFeeds(newest, ctx);
     }
     // Broken or empty "by newest" feed: fall back to the root feed's own

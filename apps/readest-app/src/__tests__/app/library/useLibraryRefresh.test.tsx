@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   login: vi.fn(),
   opds: vi.fn(async (_verbose?: boolean) => {}),
   abs: vi.fn(async () => {}),
+  bookorbit: vi.fn(async () => {}),
   pull: vi.fn(async (_full?: boolean, _verbose?: boolean) => {}),
   stages: [] as (() => Promise<void>)[],
 }));
@@ -20,6 +21,9 @@ vi.mock('@/hooks/useOPDSSubscriptions', () => ({
   useOPDSSubscriptions: () => ({ checkOPDSSubscriptions: h.opds }),
 }));
 vi.mock('@/hooks/useABSSync', () => ({ useABSSync: () => ({ checkABSServers: h.abs }) }));
+vi.mock('@/hooks/useBookOrbitLibrarySync', () => ({
+  useBookOrbitLibrarySync: () => ({ checkBookOrbitLibrary: h.bookorbit }),
+}));
 vi.mock('@/hooks/usePullToRefresh', () => ({
   usePullToRefresh: (_ref: unknown, ...stages: (() => Promise<void>)[]) => {
     h.stages = stages;
@@ -66,6 +70,7 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
       await refresh();
       expect(h.login).not.toHaveBeenCalled();
       expect(h.opds).toHaveBeenCalledWith(true);
+      expect(h.bookorbit).toHaveBeenCalledTimes(1);
       expect(h.pull).toHaveBeenCalledWith(fullRefresh, true);
     });
 

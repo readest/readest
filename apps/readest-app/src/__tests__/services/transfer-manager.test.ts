@@ -293,6 +293,28 @@ describe('TransferManager', () => {
       expect(id1).toBe(id2);
     });
 
+    test('never uploads a BookOrbit book to Readest Cloud', async () => {
+      const appService = makeAppService();
+      await transferManager.initialize(
+        appService as never,
+        () => [makeBook()],
+        vi.fn(),
+        translationFn,
+      );
+
+      const book = makeBook({
+        downloadedAt: 1,
+        metadata: {
+          title: 'T',
+          author: 'A',
+          language: 'en',
+          bookOrbitSource: 'bookorbit:ebook:1:2',
+        },
+      });
+      expect(transferManager.queueUpload(book)).toBeNull();
+      expect(Object.keys(useTransferStore.getState().transfers)).toEqual([]);
+    });
+
     test('respects custom priority', async () => {
       const appService = makeAppService();
       await transferManager.initialize(

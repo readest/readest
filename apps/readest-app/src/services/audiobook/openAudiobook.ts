@@ -239,7 +239,7 @@ export const openAudiobookSession = async (input: {
     };
 
     const clock = nativeClock
-      ? new NativeAudiobookClock()
+      ? new NativeAudiobookClock({ queuesNext: appService.isIOSApp })
       : blobClock
         ? new BlobAudioClock(async (path) => {
             const bytes = await appService.readFile(path, 'None', 'binary');

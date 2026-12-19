@@ -39,7 +39,11 @@ vi.mock('@/store/readerStore', () => ({
     bookKeys: ['book-1'],
     hoveredBookKey,
     getView: () => null,
-    getViewSettings: () => ({ enableAnnotationQuickActions: false, marginTopPx: 44 }),
+    getViewSettings: () => ({
+      enableAnnotationQuickActions: false,
+      showInstantDrawButton: true,
+      marginTopPx: 44,
+    }),
     setHoveredBookKey: vi.fn(),
   }),
 }));

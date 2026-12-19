@@ -323,4 +323,23 @@ describe('NotebookEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(onDeleteExcerpt).toHaveBeenCalledWith(excerpt);
   });
+
+  it('shows the note an excerpt carries under its text', async () => {
+    const excerpt: BookNote = {
+      id: 'excerpt-2',
+      type: 'excerpt',
+      cfi: 'epubcfi(/6/2!/4/2,/1:0,/1:5)',
+      text: 'Curiouser and curiouser',
+      note: 'Written in Grimmory',
+      createdAt: 1000,
+      updatedAt: 1000,
+    };
+    render(<NotebookEditor {...defaultProps} excerpts={[excerpt]} />);
+    await screen.findByRole('textbox', { name: 'Notebook' });
+
+    const note = screen.getByText('Written in Grimmory');
+    expect(note.closest('details')).toBe(
+      screen.getByText('Curiouser and curiouser', { selector: 'summary span' }).closest('details'),
+    );
+  });
 });

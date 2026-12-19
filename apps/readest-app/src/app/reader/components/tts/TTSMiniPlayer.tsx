@@ -8,6 +8,7 @@ import {
   MdKeyboardArrowUp,
   MdKeyboardDoubleArrowLeft,
   MdKeyboardDoubleArrowRight,
+  MdMenuBook,
   MdOutlinePause,
   MdPauseCircleFilled,
   MdPlayArrow,
@@ -163,7 +164,8 @@ const TTSMiniPlayer = ({
   const iconSize28 = useResponsiveSize(28);
   const iconSize40 = useResponsiveSize(40);
 
-  const book = useBookData(bookKey)?.book;
+  const bookData = useBookData(bookKey);
+  const book = bookData?.book;
   const sectionLabel = progress?.sectionLabel;
 
   // Stack above whatever occupies the bottom edge: the bottom bar (or its
@@ -217,6 +219,7 @@ const TTSMiniPlayer = ({
         usesMobileBar,
         panelTopOffset,
         paragraphBarOffset,
+        isFixedLayout: bookData?.isFixedLayout,
       })
     : 16;
   const playerStyle = viewSettings?.ttsPlayerStyle ?? 'full';
@@ -331,7 +334,11 @@ const TTSMiniPlayer = ({
               aria-label={_('Open Read Aloud player')}
               className='flex min-w-0 flex-1 cursor-pointer items-center gap-2'
             >
-              <BookCoverImage book={book} className='h-10 w-10 shrink-0 rounded-lg object-cover' />
+              <BookCoverImage book={book} className='h-10 w-10 shrink-0 rounded-lg object-cover'>
+                <div className='eink-bordered bg-base-200 text-base-content/40 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg'>
+                  <MdMenuBook size={iconSize20} />
+                </div>
+              </BookCoverImage>
               <div className='flex min-w-0 flex-col'>
                 <span className='truncate text-sm'>{book?.title ?? ''}</span>
                 {(sectionLabel || timeLabel) && (

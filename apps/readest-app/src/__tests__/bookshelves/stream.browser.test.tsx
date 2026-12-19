@@ -452,7 +452,35 @@ describe('mixed bookshelf stream in Chromium', () => {
       });
     });
   }
-  for (const width of [390, 768, 1440]) {
+  // A phone grid shows the cloud state on the cover and no buttons (#8822).
+  it('shows no book action buttons in an auto grid at 390px, only cover badges', async () => {
+    await page.viewport(390, 900);
+    const grid: ShelfSection = {
+      definition: { ...createBookshelf('books', 'books'), layout: 'grid' },
+      items: books(12),
+    };
+    const { container } = render(
+      <div style={{ width: 390, height: 900 }}>
+        <BookshelfStream
+          sections={[grid]}
+          autoColumns
+          fixedColumns={3}
+          renderItem={renderBookshelfItem}
+        />
+      </div>,
+    );
+    await waitFor(() => expect(container.querySelectorAll('.book-item').length).toBeGreaterThan(3));
+    const items = [...container.querySelectorAll<HTMLElement>('.book-item')];
+    const visibleButtons = items.flatMap((item) =>
+      [...item.querySelectorAll<HTMLElement>('button')].filter((b) => b.checkVisibility()),
+    );
+    expect(visibleButtons).toEqual([]);
+    for (const item of items) {
+      const badge = item.querySelector<HTMLElement>('.book-cloud-badge');
+      expect(badge?.checkVisibility(), item.textContent!).toBe(true);
+    }
+  });
+  for (const width of [640, 768, 1440]) {
     for (const narrated of [false, true]) {
       it(`keeps 44px book action targets apart in an auto grid at ${width}px${narrated ? ', narrated' : ''}`, async () => {
         await page.viewport(width, 900);
@@ -477,7 +505,9 @@ describe('mixed bookshelf stream in Chromium', () => {
         const firstRowTop = container.querySelector('.book-item')!.getBoundingClientRect().top;
         const targets = [...container.querySelectorAll<HTMLElement>('.book-item button')]
           .filter(
-            (button) => button.closest('.book-item')!.getBoundingClientRect().top === firstRowTop,
+            (button) =>
+              button.checkVisibility() &&
+              button.closest('.book-item')!.getBoundingClientRect().top === firstRowTop,
           )
           .map((button) => ({ name: button.getAttribute('aria-label'), ...hitArea(button) }))
           .sort((a, b) => a.left - b.left);
@@ -491,10 +521,12 @@ describe('mixed bookshelf stream in Chromium', () => {
       });
     }
   }
-  it("keeps a carousel book's 44px action hit areas inside the scroller on a phone", async () => {
-    await page.viewport(375, 900);
+  // Phones show no buttons under a grid or carousel title (#8822), so this runs
+  // at the narrowest width that still has them.
+  it("keeps a carousel book's 44px action hit areas inside the scroller at 640px", async () => {
+    await page.viewport(640, 900);
     const { container } = render(
-      <div style={{ width: 375, height: 900 }}>
+      <div style={{ width: 640, height: 900 }}>
         <BookshelfStream
           sections={[section('Recent', 'carousel', 3)]}
           autoColumns={false}
@@ -505,7 +537,11 @@ describe('mixed bookshelf stream in Chromium', () => {
     );
     await waitFor(() =>
       expect(
-        container.querySelectorAll('[data-shelf-layout="carousel"] .book-item button').length,
+        [
+          ...container.querySelectorAll<HTMLElement>(
+            '[data-shelf-layout="carousel"] .book-item button',
+          ),
+        ].filter((button) => button.checkVisibility()).length,
       ).toBeGreaterThan(0),
     );
     const scroller = container.querySelector('[data-shelf-viewport]')!.getBoundingClientRect();

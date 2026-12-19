@@ -55,6 +55,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { useLibraryGamepad } from './hooks/useLibraryGamepad';
 import { useLibraryRefresh } from './hooks/useLibraryRefresh';
 import { useTheme } from '@/hooks/useTheme';
 import { useUICSS } from '@/hooks/useUICSS';
@@ -124,7 +125,12 @@ import { useDragDropImport } from './hooks/useDragDropImport';
 import { useTransferManager } from '@/hooks/useTransferQueue';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { Toast } from '@/components/Toast';
-import { createBookGroups, findGroupById, getBreadcrumbs } from './utils/libraryUtils';
+import {
+  createBookGroups,
+  findGroupById,
+  getBreadcrumbs,
+  getCalibreGroupColumns,
+} from './utils/libraryUtils';
 import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
@@ -282,6 +288,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // during a bulk cloud upload (issue #5047).
   const isTransferQueueOpen = useTransferStore((state) => state.isTransferQueueOpen);
 
+  useLibraryGamepad();
+
   // Library page pulls user replicas (dictionaries, custom fonts,
   // background textures, OPDS catalogs, Audiobookshelf servers, custom
   // translators + prompts, custom TTS services, bundled settings). Deferred 10s; module-scoped
@@ -351,14 +359,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   } | null>(null);
   const [currentGroupPath, setCurrentGroupPath] = useState<string | undefined>(undefined);
   const [currentVirtualGroup, setCurrentVirtualGroup] = useState<{
-    groupBy:
-      | typeof LibraryGroupByType.Series
-      | typeof LibraryGroupByType.Author
-      | typeof LibraryGroupByType.Tag
-      | typeof LibraryGroupByType.Subject
-      | typeof LibraryGroupByType.Status;
+    groupBy: Exclude<
+      LibraryGroupByType,
+      typeof LibraryGroupByType.None | typeof LibraryGroupByType.Group
+    >;
     groupName: string;
     localized?: boolean;
+    columnName?: string;
   } | null>(null);
   // Direct (non-queued) download progress, keyed by book hash. Entries are
   // added and removed by useBookTransferActions, its only writer.
@@ -934,14 +941,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     const groupId = searchParams?.get('group') || '';
     const groupBy = getActiveBookshelfGroupBy(settings, searchParams);
 
-    if (
-      groupId &&
-      (groupBy === LibraryGroupByType.Series ||
-        groupBy === LibraryGroupByType.Author ||
-        groupBy === LibraryGroupByType.Tag ||
-        groupBy === LibraryGroupByType.Subject ||
-        groupBy === LibraryGroupByType.Status)
-    ) {
+    if (groupId && groupBy !== LibraryGroupByType.None && groupBy !== LibraryGroupByType.Group) {
       // Find the group to get its name
       const allGroups = createBookGroups(
         libraryBooks.filter((b) => !b.deletedAt),
@@ -954,6 +954,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           groupBy,
           groupName: targetGroup.displayName || targetGroup.name,
           localized: targetGroup.localized,
+          columnName: getCalibreGroupColumns(targetGroup.books).find((c) => c.value === groupBy)
+            ?.label,
         });
       } else {
         setCurrentVirtualGroup(null);
@@ -2191,6 +2193,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               groupBy={currentVirtualGroup.groupBy}
               groupName={currentVirtualGroup.groupName}
               localized={currentVirtualGroup.localized}
+              columnName={currentVirtualGroup.columnName}
             />
           )}
           <BookshelvesDialog />

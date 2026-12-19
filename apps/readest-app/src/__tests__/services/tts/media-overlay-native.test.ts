@@ -555,6 +555,25 @@ describe('MediaOverlayClient on iOS Tauri', () => {
     );
   });
 
+  // A BookOrbit pairing resolves its server URLs on iOS, which AVPlayer
+  // streams with the headers it was handed: the blob loader would read a
+  // several-hundred-MB track into memory first (#8870).
+  test('streams a BookOrbit pairing through the native player, not from blobs', async () => {
+    await setup();
+    const loadTrack = vi.fn(async () => new Blob([new Uint8Array(8)]));
+    const url = 'https://home.example/api/v1/audiobooks/8/assets/a1/content';
+    client.attachSource({
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      loadTrack,
+      resolveTracks: vi.fn(async () => [{ url, startOffset: 0, duration: 10 }]),
+    });
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+
+    expect(loadTrack).not.toHaveBeenCalled();
+    expect(controlCalls.find((call) => call['action'] === 'load')?.['path']).toBe(url);
+  });
+
   test('invalidatePlayback makes the next block open a fresh native session', async () => {
     await setup();
     const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);

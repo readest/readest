@@ -16,6 +16,7 @@ import { useLibraryStore } from '@/store/libraryStore';
  * carry one book's edit or delete over to the next.
  */
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
 }));

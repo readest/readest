@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FoliateView } from '@/types/view';
 import type { ViewSettings } from '@/types/book';
 
@@ -40,8 +40,8 @@ import { viewPagination } from '@/app/reader/hooks/usePagination';
 
 // A minimal paginated (non-scrolled) view: `viewPagination` only reaches
 // `view.next/prev` on a page turn, which is exactly what the counter tracks.
-// next/prev resolve immediately so the deferred refresh (scheduled on the
-// navigation promise) fires once the test flushes the microtask queue.
+// next/prev resolve immediately; the deferred refresh fires 100 ms after the
+// navigation promise settles.
 // `atEnd`/`atStart` stay on the fake renderer to prove the counter no longer
 // uses them to skip turns (fixed-layout books report them on most turns).
 const makeView = (opts: { atEnd?: boolean; atStart?: boolean } = {}) => ({
@@ -50,22 +50,26 @@ const makeView = (opts: { atEnd?: boolean; atStart?: boolean } = {}) => ({
   prev: vi.fn(() => Promise.resolve()),
 });
 
-// Awaiting the last navigation promise (then one more tick) runs the
-// `navigation.then(refresh)` continuation, so refreshEinkScreen has fired by
-// the time turnPages resolves.
+// Awaiting the last navigation promise, then running the 100 ms timer it
+// starts, fires refreshEinkScreen by the time turnPages resolves.
 const turnPages = async (view: unknown, viewSettings: ViewSettings, times: number) => {
   let navigation: unknown;
   for (let i = 0; i < times; i++) {
     navigation = viewPagination(view as FoliateView, viewSettings, 'down', 'page');
   }
   await navigation;
-  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(100);
 };
 
 beforeEach(() => {
+  vi.useFakeTimers();
   h.refreshEinkScreen.mockClear();
   h.getCachedEinkRefreshSupported.mockClear();
   h.getCachedEinkRefreshSupported.mockImplementation(() => null);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('usePagination e-ink auto full refresh', () => {
@@ -129,7 +133,7 @@ describe('usePagination e-ink auto full refresh', () => {
     h.refreshEinkScreen.mockImplementationOnce(() => Promise.resolve({ success: false }));
     const view = makeView();
     const viewSettings = { isEink: true, einkAutoRefreshInterval: 1 } as ViewSettings;
-    await turnPages(view, viewSettings, 3);
+    for (let i = 0; i < 3; i++) await turnPages(view, viewSettings, 1);
     expect(h.refreshEinkScreen).toHaveBeenCalledTimes(3);
   });
 
@@ -151,8 +155,61 @@ describe('usePagination e-ink auto full refresh', () => {
     expect(h.refreshEinkScreen).not.toHaveBeenCalled();
 
     resolveNext();
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.refreshEinkScreen).toHaveBeenCalledTimes(1);
+  });
+
+  test('refreshes 100 ms after the turn resolves, with the new page on the panel', async () => {
+    // #8934: the paginator resolves a turn as soon as the page has moved. It
+    // used to hold it 100 ms longer, the timing the refresh was checked with
+    // on a device (#6525); refreshing any sooner can flash the outgoing page.
+    const view = makeView();
+    const viewSettings = { isEink: true, einkAutoRefreshInterval: 1 } as ViewSettings;
+
+    await viewPagination(view as unknown as FoliateView, viewSettings, 'down', 'page');
+    await vi.advanceTimersByTimeAsync(99);
+    expect(h.refreshEinkScreen).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.refreshEinkScreen).toHaveBeenCalledTimes(1);
+  });
+
+  test('a turn made before the refresh fires puts it off until that turn has shown', async () => {
+    // Another turn can now start within those 100 ms; refreshing on the old
+    // schedule would catch its page before the panel shows it.
+    const view = makeView();
+    const viewSettings = { isEink: true, einkAutoRefreshInterval: 2 } as ViewSettings;
+    const turn = () => viewPagination(view as unknown as FoliateView, viewSettings, 'down', 'page');
+
+    await turn();
+    await turn();
+    await vi.advanceTimersByTimeAsync(40);
+    await turn();
+    await vi.advanceTimersByTimeAsync(99);
+    expect(h.refreshEinkScreen).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.refreshEinkScreen).toHaveBeenCalledTimes(1);
+
+    // That turn counts toward the next cycle.
+    await turnPages(view, viewSettings, 1);
+    expect(h.refreshEinkScreen).toHaveBeenCalledTimes(2);
+  });
+
+  test('a slow turn made before the refresh fires puts it off until that turn has shown', async () => {
+    // A turn that loads the next chapter can outlast the 100 ms; the refresh
+    // waits for it, and fires once.
+    let resolveSlow: () => void = () => {};
+    const view = makeView();
+    const viewSettings = { isEink: true, einkAutoRefreshInterval: 1 } as ViewSettings;
+    const turn = () => viewPagination(view as unknown as FoliateView, viewSettings, 'down', 'page');
+
+    await turn();
+    await vi.advanceTimersByTimeAsync(40);
+    view.next.mockImplementationOnce(() => new Promise<void>((r) => (resolveSlow = r)));
+    turn();
+    await vi.advanceTimersByTimeAsync(160);
+    expect(h.refreshEinkScreen).not.toHaveBeenCalled();
+    resolveSlow();
+    await vi.advanceTimersByTimeAsync(100);
     expect(h.refreshEinkScreen).toHaveBeenCalledTimes(1);
   });
 });

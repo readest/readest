@@ -97,8 +97,10 @@ export class FakeAudioContext implements TTSAudioContext {
   decodeImpl: (data: ArrayBuffer) => Promise<TTSAudioBuffer> = async (data) =>
     new FakeAudioBuffer(new Float32Array(data.byteLength), this.sampleRate);
 
-  constructor(sampleRate = 24000) {
-    this.sampleRate = sampleRate;
+  // Tests pass a bare sample rate; code under test, standing in for the real
+  // constructor, passes AudioContextOptions.
+  constructor(options: number | AudioContextOptions = 24000) {
+    this.sampleRate = typeof options === 'number' ? options : (options.sampleRate ?? 24000);
     FakeAudioContext.instances.push(this);
   }
 
@@ -162,3 +164,39 @@ export class FakeAudioContext implements TTSAudioContext {
 
 export const makeBuffer = (seconds: number, sampleRate = 24000): FakeAudioBuffer =>
   new FakeAudioBuffer(new Float32Array(Math.round(seconds * sampleRate)), sampleRate);
+
+// Stands in for the global AudioContext that startAudioKeepAlive() builds its
+// tone on. `sounding` is true while a started oscillator has not been stopped.
+export class FakeToneContext {
+  static oscillators: Array<{ started: boolean; stopped: boolean }> = [];
+  static get sounding(): boolean {
+    return FakeToneContext.oscillators.some((o) => o.started && !o.stopped);
+  }
+
+  state = 'running';
+  destination = {};
+  async resume(): Promise<void> {}
+  async close(): Promise<void> {
+    this.state = 'closed';
+  }
+  createOscillator() {
+    const osc = {
+      frequency: { value: 0 },
+      started: false,
+      stopped: false,
+      connect() {},
+      disconnect() {},
+      start: () => {
+        osc.started = true;
+      },
+      stop: () => {
+        osc.stopped = true;
+      },
+    };
+    FakeToneContext.oscillators.push(osc);
+    return osc;
+  }
+  createGain() {
+    return { gain: { value: 1 }, connect() {}, disconnect() {} };
+  }
+}

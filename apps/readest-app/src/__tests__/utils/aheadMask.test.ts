@@ -9,8 +9,9 @@ import {
   clearAheadMask,
   collectRubyAnnotationRects,
   drawAheadMask,
-  resolvePageMaskColor,
+  readDocBg,
 } from '@/utils/aheadMask';
+import { readPDFPageColors } from '@/utils/pdfPageColor';
 
 const r = (left: number, top: number, width: number, height: number): DOMRect =>
   ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
@@ -49,16 +50,18 @@ describe('aheadMask', () => {
   });
 
   test.each([
-    ['rgb(18, 34, 51)', false, '#abcdef', 0, 'rgb(18, 34, 51)'],
-    ['rgba(0, 0, 0, 0)', false, '#abcdef', 0, '#abcdef'],
-    ['rgb(10 20 30 / 50%)', false, '#123456', 0, '#123456'],
-    ['', true, 'rgb(30, 30, 30)', 1, '#ffffff'],
-    ['', true, 'rgb(30, 30, 30)', 2, '#000000'],
-    ['', true, 'rgb(30, 30, 30)', 3, '#3c3c3c'],
-  ])('resolvePageMaskColor %s pdf=%s mode=%i', (bg, pdf, fb, mode, exp) => {
-    if (pdf) document.body.innerHTML = '<div class="textLayer" data-main-rotation="0"></div>';
-    if (bg) document.body.style.backgroundColor = bg;
-    expect(resolvePageMaskColor(document, fb, mode === 1, mode === 2, mode === 3)).toBe(exp);
+    ['rgb(18, 34, 51)', '#abcdef', 'rgb(18, 34, 51)'],
+    ['rgba(0, 0, 0, 0)', '#abcdef', '#abcdef'],
+    ['rgb(10 20 30 / 50%)', '#123456', '#123456'],
+  ])('readDocBg %s', (bg, fallback, expected) => {
+    document.body.style.backgroundColor = bg;
+    expect(readDocBg(document, fallback)).toBe(expected);
+  });
+
+  test('readPDFPageColors leaves a book with a canvas of its own to its page color', () => {
+    document.body.innerHTML =
+      '<div id="canvas"><canvas width="20" height="20"></canvas></div><p>Words</p>';
+    expect(readPDFPageColors(document)).toBeNull();
   });
 
   test('buildAheadRange handles mid-text, an end range, media tail, and end', () => {

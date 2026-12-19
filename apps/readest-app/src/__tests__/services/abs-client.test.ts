@@ -247,6 +247,17 @@ describe('ABSClient', () => {
     ).resolves.toBeUndefined();
   });
 
+  // Audiobookshelf closes a session sent an empty body without touching the
+  // listener's progress (#8872).
+  it('closeSession without a payload sends an empty body', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('OK', { status: 200 }));
+    await client.closeSession('sess-1');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://abs.local:13378/api/session/sess-1/close',
+      expect.objectContaining({ method: 'POST', body: '{}' }),
+    );
+  });
+
   it('openPlaybackSession posts to the book play path when no episodeId is given', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse(200, { id: 'sess1', currentTime: 12, audioTracks: [] }),

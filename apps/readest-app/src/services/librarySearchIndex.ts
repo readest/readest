@@ -41,11 +41,11 @@ export interface SearchIndexMeta {
   navHash: string;
 }
 
-export interface SearchIndexSection {
+export type SearchIndexSection = {
   idx: number;
   label: string;
   text: string;
-}
+};
 
 interface MetaRow extends DatabaseRow {
   updated_at: number;
@@ -53,12 +53,6 @@ interface MetaRow extends DatabaseRow {
   total_sections: number;
   complete: number;
   nav_hash: string;
-}
-
-interface SectionRow extends DatabaseRow {
-  idx: number;
-  label: string;
-  text: string;
 }
 
 export const openLibrarySearchDb = (
@@ -283,22 +277,25 @@ export const writeSearchIndexNodes = async (
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
 
-export const loadSearchIndexSections = (db: DatabaseService): Promise<SearchIndexSection[]> =>
-  db.select<SectionRow>('SELECT idx, label, text FROM search_sections ORDER BY idx');
-
-/**
- * Superset prefilter for contains/whole-words: sections whose folded text
- * contains the folded needle. Sections skipped here cannot match under any
- * config; sections returned still go through the exact matcher.
- */
-export const loadSearchIndexCandidates = (
+export const loadSearchIndexSections = (
   db: DatabaseService,
-  query: string,
+  sectionIndex?: number,
+  query?: string,
 ): Promise<SearchIndexSection[]> => {
-  const folded = foldForPrefilter(query);
-  if (!folded) return loadSearchIndexSections(db);
-  return db.select<SectionRow>(
-    "SELECT idx, label, text FROM search_sections WHERE COALESCE(folded, text) LIKE ? ESCAPE '\\' ORDER BY idx",
-    [`%${escapeLike(folded)}%`],
+  const filters = [];
+  const params = [];
+  if (sectionIndex != null) {
+    filters.push('idx = ?');
+    params.push(sectionIndex);
+  }
+  const folded = query && foldForPrefilter(query);
+  if (folded) {
+    filters.push("COALESCE(folded, text) LIKE ? ESCAPE '\\'");
+    params.push(`%${escapeLike(folded)}%`);
+  }
+  const where = filters.length ? ` WHERE ${filters.join(' AND ')}` : '';
+  return db.select<SearchIndexSection>(
+    `SELECT idx, label, text FROM search_sections${where} ORDER BY idx`,
+    params,
   );
 };

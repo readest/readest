@@ -40,7 +40,9 @@ async function resolveLegacyManagedSource(
     const file =
       name.endsWith(ext) && (await fs.exists(`${bookDir}/${name}`, 'Books').catch(() => false))
         ? name
-        : (await fs.readDir(bookDir, 'Books')).find((f) => f.path.endsWith(ext))?.path;
+        : fs.findFileByExtension
+          ? await fs.findFileByExtension(bookDir, 'Books', ext)
+          : (await fs.readDir(bookDir, 'Books')).find((f) => f.path.endsWith(ext))?.path;
     if (!file) return null;
     return { kind: 'managed', path: `${bookDir}/${file}`, base: 'Books', legacy: true };
   } catch {

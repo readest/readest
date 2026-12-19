@@ -7,6 +7,7 @@ import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { useBookData } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { footerAtBottom } from '../../utils/footerBand';
 import { getTTSMiniPlayerClearance } from '../../utils/ttsMiniPlayerPosition';
@@ -55,6 +56,7 @@ const ContentNavBar: React.FC<ContentNavBarProps> = ({
   const { getViewSettings, getViewState } = useReaderStore();
   const viewSettings = getViewSettings(bookKey);
   const ttsEnabled = getViewState(bookKey)?.ttsEnabled;
+  const isFixedLayout = useBookData(bookKey)?.isFixedLayout;
   const iconSize16 = useResponsiveSize(16);
   const iconSize20 = useResponsiveSize(20);
 
@@ -63,7 +65,7 @@ const ContentNavBar: React.FC<ContentNavBarProps> = ({
   // minimal Read Aloud card, which already rides above it.
   const bottomClearance = viewSettings
     ? Math.max(
-        footerAtBottom(viewSettings) ? viewSettings.marginBottomPx : 0,
+        footerAtBottom(viewSettings, isFixedLayout) ? viewSettings.marginBottomPx : 0,
         ttsEnabled ? getTTSMiniPlayerClearance(viewSettings, 0) : 0,
       )
     : 0;

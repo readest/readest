@@ -1,4 +1,4 @@
-import { segmentNearbyWords } from '@/utils/nearbySearch';
+import { createSegmenter } from '../../public/workers/library-search-algorithms.js';
 
 export interface TextMatch {
   start: number;
@@ -45,20 +45,22 @@ export const stripSoftHyphens = (text: string) => {
   };
 };
 
-// Keep only matches whose span starts at a word start and ends at a word end,
-// per Intl.Segmenter word segmentation (dictionary-based for CJK locales).
-export const filterWholeWordMatches = (
-  text: string,
-  matches: TextMatch[],
-  locale?: string,
-): TextMatch[] => {
-  if (!matches.length) return matches;
-  const words = segmentNearbyWords(text, locale ?? 'en');
-  const starts = new Set<number>();
-  const ends = new Set<number>();
-  for (const word of words) {
-    starts.add(word.start);
-    ends.add(word.end);
+// Matches arrive in end order. Track word starts with one bit per UTF-16 offset
+// so overlapping phrases can share words without keeping the whole word list.
+export function* wholeWordMatches(text: string, spans: Iterator<TextMatch, void>, locale = 'en') {
+  let match = spans.next().value;
+  if (!match) return;
+
+  const starts = new Uint8Array(Math.ceil(text.length / 8));
+  const bit = (index: number) => 1 << (index & 7);
+  for (const word of createSegmenter(locale).segment(text)) {
+    const end = word.index + word.segment.length;
+    if (word.isWordLike) starts[word.index >>> 3]! |= bit(word.index);
+    while (match.end <= end) {
+      const { start } = match;
+      if (word.isWordLike && match.end === end && starts[start >>> 3]! & bit(start)) yield match;
+      match = spans.next().value;
+      if (!match) return;
+    }
   }
-  return matches.filter((match) => starts.has(match.start) && ends.has(match.end));
-};
+}

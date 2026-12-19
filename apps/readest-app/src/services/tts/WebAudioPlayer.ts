@@ -26,6 +26,7 @@
 // drives MPNowPlayingInfoCenter/MPRemoteCommandCenter natively via the
 // native-tts plugin (getMediaSession -> TauriMediaSession).
 
+import { getOSPlatform } from '@/utils/misc';
 import type { TTSAudioPlayer } from './TTSAudioPlayer';
 
 export interface TTSAudioBuffer {
@@ -132,11 +133,21 @@ const MAX_PENDING_HIDDEN = 5;
 // Bounds decoded PCM at slow rates (0.2x stretches a 30s sentence to 150s).
 const MAX_AHEAD_SEC = 60;
 
+// A default AudioContext asks Android for a low-latency stream, which a device
+// with an MMAP output path plays past the mixer. A BOOX Palma 3 (Android 16)
+// never applied the system volume there, so Read Aloud played at full volume
+// with media muted. A 'playback' context asks for a power-saving stream, which
+// Android never puts on MMAP, so the mixer applies the volume.
+export const createAudioContext = (): AudioContext =>
+  getOSPlatform() === 'android'
+    ? new AudioContext({ latencyHint: 'playback' })
+    : new AudioContext();
+
 let sharedContext: TTSAudioContext | null = null;
 
 const getSharedContext = (): TTSAudioContext => {
   if (!sharedContext) {
-    sharedContext = new AudioContext() as unknown as TTSAudioContext;
+    sharedContext = createAudioContext() as unknown as TTSAudioContext;
   }
   return sharedContext;
 };
@@ -173,13 +184,20 @@ export const ensureSharedAudioContext = async (): Promise<void> => {
 // the media-session transport handlers of a *paused* session, which live in the
 // page even though the notification itself is served by the native foreground
 // service (#5561).
+//
+// The tone plays only while it is needed, because some Bluetooth headphones
+// whine at any non-zero signal, however quiet (#8708): while the page is
+// hidden (Chromium never freezes a visible one), and not while the media
+// service resumes the session's native player itself on Play (#8478).
 const KEEP_ALIVE_FREQ_HZ = 40;
 const KEEP_ALIVE_GAIN = 0.0008;
 let keepAliveCtx: AudioContext | null = null;
 let keepAliveOsc: OscillatorNode | null = null;
 let keepAliveGain: GainNode | null = null;
+let keepAliveWanted = false;
+let keepAliveNativePlayout = false;
 
-export const startAudioKeepAlive = (): void => {
+const startKeepAliveTone = (): void => {
   if (typeof AudioContext === 'undefined') return;
   if (keepAliveOsc) return;
   try {
@@ -187,7 +205,7 @@ export const startAudioKeepAlive = (): void => {
     // shared context to pause (WebAudioPlayer.pauseContext), which would
     // silence the tone exactly when a paused session needs it — and resuming
     // that context to feed the tone would un-pause the speech.
-    if (!keepAliveCtx) keepAliveCtx = new AudioContext();
+    if (!keepAliveCtx) keepAliveCtx = createAudioContext();
     const ctx = keepAliveCtx;
     // TTS only ever starts from a user gesture, so the page has sticky
     // activation and the context comes up running; nudge it best-effort in
@@ -207,7 +225,7 @@ export const startAudioKeepAlive = (): void => {
   }
 };
 
-export const stopAudioKeepAlive = (): void => {
+const stopKeepAliveTone = (): void => {
   if (!keepAliveOsc && !keepAliveGain) return;
   try {
     keepAliveOsc?.stop();
@@ -224,6 +242,35 @@ export const stopAudioKeepAlive = (): void => {
   keepAliveCtx = null;
   keepAliveOsc = null;
   keepAliveGain = null;
+};
+
+const syncKeepAliveTone = (): void => {
+  if (keepAliveWanted && !keepAliveNativePlayout && document.visibilityState === 'hidden') {
+    startKeepAliveTone();
+  } else {
+    stopKeepAliveTone();
+  }
+};
+
+export const startAudioKeepAlive = (): void => {
+  if (keepAliveWanted || typeof document === 'undefined') return;
+  keepAliveWanted = true;
+  document.addEventListener('visibilitychange', syncKeepAliveTone);
+  syncKeepAliveTone();
+};
+
+export const stopAudioKeepAlive = (): void => {
+  if (!keepAliveWanted) return;
+  keepAliveWanted = false;
+  document.removeEventListener('visibilitychange', syncKeepAliveTone);
+  stopKeepAliveTone();
+};
+
+// Mirrors the nativePlayout flag last sent to Android's media service: while
+// it holds, Play and Pause act on the native player even with the page frozen.
+export const setKeepAliveNativePlayout = (nativePlayout: boolean): void => {
+  keepAliveNativePlayout = nativePlayout;
+  if (keepAliveWanted) syncKeepAliveTone();
 };
 
 export class WebAudioPlayer implements TTSAudioPlayer {

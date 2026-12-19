@@ -132,7 +132,7 @@ export class NativePageTurn extends CapturedPageTurn {
   #allowed() {
     return !this.#dead && this.host.isCaptureAllowed?.() !== false;
   }
-  /** Commit the reading position while bypassing the native path's redundant unlock delay. */
+  /** Commit the reading position; the attribute makes the host wait for the whole navigation. */
   async #navigate(forward: boolean) {
     this.native.renderer.setAttribute('data-native-paper-commit', '');
     try {

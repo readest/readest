@@ -67,7 +67,12 @@ export const LibraryGroupByType = {
   Status: 'status',
 } as const;
 
-export type LibraryGroupByType = (typeof LibraryGroupByType)[keyof typeof LibraryGroupByType];
+/** Groups by a Calibre custom column, named by its lookup name without the `#` (#8706). */
+export type CalibreGroupByType = `calibre:${string}`;
+
+export type LibraryGroupByType =
+  | (typeof LibraryGroupByType)[keyof typeof LibraryGroupByType]
+  | CalibreGroupByType;
 
 export type KOSyncChecksumMethod = 'binary' | 'filename';
 export type KOSyncFilenameFormat = 'original' | 'author-title' | 'title-author';
@@ -158,6 +163,9 @@ export interface BookOrbitSettings {
   syncNotes: boolean;
   syncStats: boolean;
   syncBookStates: boolean;
+  syncLibrary?: boolean;
+  libraryIds?: number[];
+  lastLibrarySyncAt?: number;
   customHeaders?: Record<string, string>;
   /**
    * Manual-sync opt-out (#6029). BookOrbit records a reading log entry per
@@ -515,9 +523,12 @@ export const SYNC_CATEGORIES: readonly SyncCategory[] = [
 ] as const;
 
 export interface KeyBinding {
-  /** `native` = media keys forwarded by the OS bridge; `dom` = keyboard/D-pad keys. */
-  source: 'native' | 'dom';
-  /** Native key name (e.g. `MediaNext`) or DOM `event.code` (e.g. `ArrowLeft`). */
+  /**
+   * `native` = media keys forwarded by the OS bridge; `dom` = keyboard/D-pad keys;
+   * `gamepad` = a Web Gamepad API button or stick direction.
+   */
+  source: 'native' | 'dom' | 'gamepad';
+  /** Native key name (e.g. `MediaNext`), DOM `event.code` (e.g. `ArrowLeft`) or gamepad input (`Button12`, `Axis1-`). */
   id: string;
   /** Human-readable label shown in settings. */
   label: string;

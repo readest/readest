@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Profiler } from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 
-import type { Book, BookConfig } from '@/types/book';
+import type { Book, BookConfig, BookNote } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 
 const h = vi.hoisted(() => {
@@ -11,18 +11,20 @@ const h = vi.hoisted(() => {
     hasWindow: true,
     isDesktopApp: false,
     saveSettings: vi.fn(async () => {}),
-    saveBookConfig: vi.fn(async () => {}),
+    saveBookConfig: vi.fn(async (_book: unknown, _config: unknown) => {}),
     saveLibraryBooks: vi.fn(async (_books: unknown[]) => {}),
   };
   return {
     appService,
     envConfig: { getAppService: async () => appService },
     onCloseWindow: vi.fn(async (_callback: () => unknown) => () => {}),
+    navigate: vi.fn(),
+    notebookSaved: vi.fn(() => true),
   };
 });
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ replace: h.navigate, push: vi.fn(), back: vi.fn() }),
   useSearchParams: () => null,
 }));
 vi.mock('@/context/EnvContext', () => ({
@@ -43,7 +45,7 @@ vi.mock('@/app/reader/hooks/useNotebookDocumentCoordinator', () => ({
   discardNotebookDocument: vi.fn(),
 }));
 vi.mock('@/app/reader/services/notebookDocumentCoordinator', () => ({
-  canTransitionWithNotebookRecovery: () => true,
+  canTransitionWithNotebookRecovery: h.notebookSaved,
 }));
 vi.mock('@/utils/window', () => ({
   tauriHandleClose: vi.fn(),
@@ -73,6 +75,7 @@ import ReaderContent from '@/app/reader/components/ReaderContent';
 import { flushPendingLibrarySave, useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
+import { eventDispatcher } from '@/utils/event';
 
 const book = {
   hash: 'h1',
@@ -127,6 +130,101 @@ describe('ReaderContent window close', () => {
     expect(h.appService.saveLibraryBooks).toHaveBeenCalled();
     const saved = h.appService.saveLibraryBooks.mock.calls.at(-1)![0] as Book[];
     expect(saved.find((b) => b.hash === 'h1')?.progress).toEqual([29, 39]);
+  });
+
+  // A controller's B with nothing left to close leaves the book the way the
+  // toolbar's Go to Library does (#7201), closing a reader window of its own.
+  test('goes to the library on a go-to-library event', async () => {
+    render(<ReaderContent settings={{} as SystemSettings} />);
+    await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+    expect(h.appService.saveLibraryBooks).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await eventDispatcher.dispatch('go-to-library');
+    });
+
+    await waitFor(() => expect(h.appService.saveLibraryBooks).toHaveBeenCalled());
+  });
+
+  // B is easy to press twice: while the books close, and after that, while the
+  // library loads and the reader is still mounted.
+  test('leaves once for go-to-library events in a row', async () => {
+    render(<ReaderContent settings={{} as SystemSettings} />);
+    await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+
+    await act(async () => {
+      await Promise.all([
+        eventDispatcher.dispatch('go-to-library'),
+        eventDispatcher.dispatch('go-to-library'),
+      ]);
+      await eventDispatcher.dispatch('go-to-library');
+    });
+
+    expect(h.appService.saveBookConfig).toHaveBeenCalledOnce();
+    expect(h.navigate).toHaveBeenCalledOnce();
+  });
+
+  test('can leave after an unsaved notebook held it back', async () => {
+    render(<ReaderContent settings={{} as SystemSettings} />);
+    await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+
+    h.notebookSaved.mockReturnValueOnce(false);
+    await act(() => eventDispatcher.dispatch('go-to-library'));
+    expect(h.navigate).not.toHaveBeenCalled();
+
+    await act(() => eventDispatcher.dispatch('go-to-library'));
+    expect(h.navigate).toHaveBeenCalledOnce();
+  });
+
+  // An answer typed in the book's own form fields reaches the store a second
+  // after the last keystroke; one typed just before closing must make this save.
+  test('saves form answers still waiting for the pause', async () => {
+    const answer: BookNote = {
+      id: 'form-1',
+      type: 'form',
+      cfi: 'epubcfi(/6/4!/4/2)',
+      note: 'Saturn V',
+      createdAt: 2,
+      updatedAt: 2,
+    };
+    const flush = (event: CustomEvent) => {
+      const { bookKey } = event.detail as { bookKey: string };
+      useBookDataStore.getState().setConfig(bookKey, { booknotes: [answer] });
+    };
+    eventDispatcher.on('flush-form-fields', flush);
+    try {
+      render(<ReaderContent settings={{} as SystemSettings} />);
+      await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+      await h.onCloseWindow.mock.calls.at(-1)![0]();
+
+      const config = h.appService.saveBookConfig.mock.calls.at(-1)![1] as BookConfig;
+      expect(config.booknotes).toEqual([answer]);
+    } finally {
+      eventDispatcher.off('flush-form-fields', flush);
+    }
+  });
+
+  // Only the primary pane of a book saves its config here. A second pane of
+  // the same book saves its own waiting answers as it unmounts, which a flush
+  // here would leave with nothing to save.
+  test("leaves a second pane's form answers to that pane", async () => {
+    useReaderStore.setState({
+      viewStates: {
+        'h1-k1': { key: 'h1-k1', isPrimary: false } as NonNullable<
+          ReturnType<ReturnType<typeof useReaderStore.getState>['getViewState']>
+        >,
+      },
+    });
+    const flush = vi.fn();
+    eventDispatcher.on('flush-form-fields', flush);
+    try {
+      render(<ReaderContent settings={{} as SystemSettings} />);
+      await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+      await h.onCloseWindow.mock.calls.at(-1)![0]();
+      expect(flush).not.toHaveBeenCalled();
+    } finally {
+      eventDispatcher.off('flush-form-fields', flush);
+    }
   });
 });
 

@@ -138,6 +138,28 @@ describe('TranslatorPopup layout', () => {
     expect(Math.round(footerRect.bottom)).toBeLessThanOrEqual(window.innerHeight);
   });
 
+  // #8844: opened downward from a selection near the top, the popup grows with
+  // its text. With a bottom inset (the band above the Read Aloud player) it
+  // stops above the inset instead of growing over it.
+  it('stops a downward popup above the bottom inset it is given', async () => {
+    const inset = 300;
+    const { container } = render(
+      <TranslatorPopup
+        bookKey='book-1'
+        text={LONG_SOURCE}
+        position={{ dir: 'down', point: { x: 20, y: 106 } }}
+        trianglePosition={{ dir: 'down', point: { x: 100, y: 100 } }}
+        popupWidth={360}
+        popupHeight={200}
+        safeAreaInsets={{ top: 0, right: 0, bottom: inset, left: 0 }}
+      />,
+    );
+    const popup = getPopup(container);
+    await waitFor(() => expect(popup.textContent).toContain(LONG_TRANSLATION));
+
+    expect(popup.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight - inset);
+  });
+
   it('lets both panes scroll rather than overflowing the popup', async () => {
     const { container } = renderPopup();
     const popup = getPopup(container);

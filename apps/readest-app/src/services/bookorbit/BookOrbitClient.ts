@@ -10,6 +10,7 @@ import { formatKoDatetime } from './noteMapping';
 import type {
   BookOrbitVersionInfo,
   BookStateEntry,
+  CatalogManifestPage,
   BookmarkAckBook,
   BookmarkExchangeBookRequest,
   BookmarkExchangeResponse,
@@ -63,9 +64,9 @@ export class BookOrbitClient {
 
   private async request(
     endpoint: string,
-    options: { method?: 'GET' | 'POST'; body?: string } = {},
+    options: { method?: 'GET' | 'POST'; body?: string; direct?: boolean } = {},
   ): Promise<Response> {
-    const { method = 'GET', body } = options;
+    const { method = 'GET', body, direct = false } = options;
     const headers: Record<string, string> = {
       ...normalizeCustomHeaders(this.config.customHeaders),
       Accept: 'application/json',
@@ -76,7 +77,7 @@ export class BookOrbitClient {
       headers['Content-Type'] = 'application/json';
     }
 
-    if (this.isLanServer || isTauriAppPlatform()) {
+    if (direct || this.isLanServer || isTauriAppPlatform()) {
       const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
       return await tlsFetch(
         fetch,
@@ -102,7 +103,7 @@ export class BookOrbitClient {
 
   private async requestJson<T>(
     endpoint: string,
-    options: { method?: 'GET' | 'POST'; body?: string } = {},
+    options: { method?: 'GET' | 'POST'; body?: string; direct?: boolean } = {},
   ): Promise<T> {
     const response = await this.request(endpoint, options);
     if (!response.ok) {
@@ -161,6 +162,31 @@ export class BookOrbitClient {
       this.versionInfo = await this.requestJson<BookOrbitVersionInfo>('/plugin/version');
     }
     return this.versionInfo;
+  }
+
+  /**
+   * File id -> the file's partial MD5 (KOReader's book id, and Readest's book
+   * hash), for every file the user can see. The REST library listing leaves
+   * the hash out. Fetched from the server directly, like that listing: the
+   * catalog is not on the web proxy's endpoint list.
+   */
+  async getFileHashes(): Promise<Map<number, string>> {
+    const hashes = new Map<number, string>();
+    let cursor: string | null = null;
+    do {
+      const query: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
+      const page: CatalogManifestPage = await this.requestJson<CatalogManifestPage>(
+        `/plugin/catalog/manifest?size=200${query}`,
+        { direct: true },
+      );
+      for (const item of page.items ?? []) {
+        for (const file of item.files ?? []) {
+          if (file.fileHash) hashes.set(file.id, file.fileHash);
+        }
+      }
+      cursor = page.hasNext ? page.nextCursor : null;
+    } while (cursor);
+    return hashes;
   }
 
   async matchCheck(books: MatchCheckBook[]): Promise<MatchCheckResponse> {

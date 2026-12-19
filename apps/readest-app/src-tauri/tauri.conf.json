@@ -220,6 +220,10 @@
           "name": "file4",
           "index": 4,
           "takesValue": true
+        },
+        {
+          "name": "autostart",
+          "description": "Launched at Windows sign-in"
         }
       ]
     },
@@ -252,6 +256,7 @@
           "readest",
           "readest-onedrive",
           "readest-dropbox",
+          "opds",
           "com.googleusercontent.apps.209390247301-ctpmep68ppfa56r1b8tr35e4qi4p60kq"
         ]
       }

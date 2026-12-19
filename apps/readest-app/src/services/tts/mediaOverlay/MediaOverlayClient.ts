@@ -344,9 +344,9 @@ export class MediaOverlayClient implements TTSClient {
       let player: NarrationTrackPlayer;
       let native = false;
       // A source with a blob loader may still resolve real URLs (BookOrbit
-      // does when the media proxy is up), and those stream and seek, so the
-      // blob clock is only for the tracks that are not URLs: the native player
-      // can't open BookOrbit's server paths either (iOS has no proxy).
+      // does through the media proxy, and on iOS), and those stream and seek,
+      // so the blob clock is only for the tracks that are not URLs: the native
+      // player can't open BookOrbit's server paths either.
       const loadTrack = this.#source.loadTrack;
       const streamable = tracks.every((track) => /^https?:\/\//.test(track.url));
       if (this.#native && this.#player?.supportsStreaming && (!loadTrack || streamable)) {

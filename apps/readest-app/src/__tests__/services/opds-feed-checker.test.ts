@@ -72,6 +72,23 @@ describe('checkCatalogFeed', () => {
   it('fails on JSON that is not a feed', async () => {
     expect(await answering('{}')).toBe(false);
   });
+
+  // #8711: a catalog signed in through its OPDS Authentication Document.
+  // Its saved username and password would replace the token with Basic.
+  it("sends the catalog's sign-in token, not its saved password", async () => {
+    const { fetch } = await import('@tauri-apps/plugin-http');
+    vi.mocked(fetch).mockResolvedValue(new Response(makeAcquisitionFeed([]), { status: 200 }));
+    await checkCatalogFeed({
+      id: 'c',
+      name: 'C',
+      url: 'https://example.com/opds',
+      username: 'reader',
+      password: 'secret',
+      accessToken: 'AT',
+    });
+    const init = vi.mocked(fetch).mock.calls.at(-1)![1]!;
+    expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer AT');
+  });
 });
 
 describe('OPDS feed checker', () => {
@@ -777,6 +794,29 @@ describe('OPDS feed checker', () => {
       expect(items[0]!.audioHrefs).toEqual([
         'https://bookorbit.example.com/api/v1/opds/9/download?fileId=23',
       ]);
+    });
+
+    // OPDS 2.0 names Atom's <updated> `modified` (#8864).
+    it("reads an OPDS 2 publication's modified date as its update date", () => {
+      const feed: OPDSFeed = {
+        metadata: { title: 'Test' },
+        links: [],
+        publications: [
+          {
+            metadata: { id: 'urn:a', title: 'Novel', modified: '2026-12-17T10:00:00Z' },
+            images: [],
+            links: [
+              {
+                rel: 'http://opds-spec.org/acquisition',
+                href: '/dl/a.epub',
+                type: 'application/epub+zip',
+              },
+            ],
+          },
+        ],
+      };
+      const items = collectNewEntries(feed, new Set(), 'https://example.com');
+      expect(items[0]!.updated).toBe('2026-12-17T10:00:00Z');
     });
 
     it('leaves coverHref unset when the entry advertises no artwork', () => {

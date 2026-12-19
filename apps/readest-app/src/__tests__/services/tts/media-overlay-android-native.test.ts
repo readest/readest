@@ -200,7 +200,7 @@ describe('MediaOverlayClient on Android Tauri', () => {
     );
   });
 
-  // BookOrbit without the media proxy (iOS) resolves its tracks to server
+  // BookOrbit with nothing to stream through resolves its tracks to server
   // paths, which only its blob loader can open.
   test('plays tracks that are not URLs from blobs, not through the native player', async () => {
     const loadTrack = vi.fn(async () => new Blob([new Uint8Array(8)], { type: 'audio/mp4' }));

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 'use client';
 
-import { render, cleanup, fireEvent } from '@testing-library/react';
+import { render, cleanup, fireEvent, act } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import RSVPOverlay from '@/app/reader/components/rsvp/RSVPOverlay';
@@ -16,6 +16,18 @@ beforeAll(() => {
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
+}));
+
+const { mockEnv, setSelectionSuppressed } = vi.hoisted(() => ({
+  mockEnv: { appService: { isAndroidApp: false } },
+  setSelectionSuppressed: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => mockEnv }));
+
+vi.mock('@/utils/bridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/bridge')>()),
+  setSelectionSuppressed,
 }));
 
 vi.mock('@/store/themeStore', () => ({
@@ -106,6 +118,7 @@ const buildController = (state: RsvpState) => {
     setSplitHyphens: vi.fn(),
     setCjkCharMode: vi.fn(),
     setStartDelay: vi.fn(),
+    setResumeDelay: vi.fn(),
     getWpmOptions: vi.fn(() => [100, 200, 300]),
     getPunctuationPauseOptions: vi.fn(() => [25, 50, 100]),
     getStartDelayOptions: vi.fn(() => [0, 1, 2, 3]),
@@ -323,6 +336,19 @@ describe('RSVPOverlay — progress bar drag on mobile', () => {
 
     expect(controller.increaseSpeed).not.toHaveBeenCalled();
     expect(controller.decreaseSpeed).not.toHaveBeenCalled();
+  });
+
+  // The Context toggle sits between the header and the footer (#8879).
+  test('tapping the Context toggle does not toggle playback', () => {
+    const state = buildState({
+      words: [{ text: 'a', orpIndex: 0, pauseMultiplier: 1 }],
+      currentIndex: 0,
+    });
+    const { container, controller } = renderOverlay(state);
+    const toggle = container.querySelector('[aria-label="Hide context"]') as HTMLElement;
+    fireEvent.touchStart(toggle, { touches: [{ clientX: 512, clientY: 100 }] });
+    fireEvent.touchEnd(toggle, { changedTouches: [{ clientX: 512, clientY: 100 }] });
+    expect(controller.togglePlayPause).not.toHaveBeenCalled();
   });
 
   test('progress bar uses touch-action: none so pointer capture survives on mobile', () => {
@@ -566,6 +592,26 @@ describe('RSVPOverlay — dictionary lookup (#4475)', () => {
     expect(container.querySelector('[aria-label="Look up"]')).not.toBeNull();
   });
 
+  // The theme mock is bg #fff, fg #111, accent #000. White on a green Focus
+  // color reads at 2.3:1, so the pill takes the theme's text color there.
+  test.each([
+    ['Theme color', null, '#000', '#fff'],
+    ['green Focus color', '3', '#22c55e', '#111111'],
+  ])('the Look up pill text stays readable on the %s (#8709)', (_, focus, fill, text) => {
+    if (focus) localStorage.setItem('readest_rsvp_orp_color', focus);
+    const { container } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent.mouseUp(panel);
+    const pill = container.querySelector('[aria-label="Look up"]') as HTMLElement;
+    localStorage.removeItem('readest_rsvp_orp_color');
+
+    expect([pill.style.backgroundColor.toLowerCase(), pill.style.color.toLowerCase()]).toEqual([
+      fill,
+      text,
+    ]);
+  });
+
   test('tapping Look up pauses playback and opens the dictionary with the selected text', () => {
     const { container, controller } = renderOverlay(wordsState());
     const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
@@ -623,12 +669,137 @@ describe('RSVPOverlay — dictionary lookup (#4475)', () => {
     expect(container.querySelector('[data-testid="rsvp-dict-popup"]')).toBeNull();
   });
 
+  // Android sends no touchend once a long press has selected a word: the page
+  // gets touchcancel. The selection alone must bring up Look up.
+  test('a selection made without a touchend reveals Look up', () => {
+    const { container } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent(document, new Event('selectionchange'));
+    expect(container.querySelector('[aria-label="Look up"]')).not.toBeNull();
+  });
+
+  // A tap outside the panel (Play, the transport, Hide context) collapses the
+  // selection without a touchend in the panel: the pill goes with it, and the
+  // panel follows playback again.
+  test('Look up goes when the selection leaves the panel', () => {
+    const { container } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent(document, new Event('selectionchange'));
+    expect(container.querySelector('[aria-label="Look up"]')).not.toBeNull();
+    mockSelection('', null);
+    fireEvent(document, new Event('selectionchange'));
+    expect(container.querySelector('[aria-label="Look up"]')).toBeNull();
+  });
+
+  // Hiding the context removes the selected text without a selectionchange.
+  test('Hide context takes the pill and the Android menu suppression with it', () => {
+    mockEnv.appService.isAndroidApp = true;
+    try {
+      const { container } = renderOverlay(wordsState());
+      const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+      mockSelection('serendipity', panel);
+      fireEvent(document, new Event('selectionchange'));
+      expect(container.querySelector('[aria-label="Look up"]')).not.toBeNull();
+      fireEvent.click(container.querySelector('[aria-label="Hide context"]') as HTMLElement);
+      expect(container.querySelector('[aria-label="Look up"]')).toBeNull();
+      expect(setSelectionSuppressed).toHaveBeenLastCalledWith({
+        target: 'menu',
+        suppressed: false,
+      });
+    } finally {
+      mockEnv.appService.isAndroidApp = false;
+      setSelectionSuppressed.mockClear();
+      localStorage.clear();
+    }
+  });
+
+  test('pressing Look up keeps the selection, so the tap reaches it', () => {
+    const { container } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent(document, new Event('selectionchange'));
+    const pill = container.querySelector('[aria-label="Look up"]') as HTMLElement;
+    // fireEvent returns false when the default (collapsing the selection) is prevented.
+    expect(fireEvent.mouseDown(pill)).toBe(false);
+    fireEvent.click(pill);
+    const popup = container.querySelector('[data-testid="rsvp-dict-popup"]');
+    expect(popup?.getAttribute('data-word')).toBe('serendipity');
+  });
+
+  test("keeps Android's selection menu off a context selection, and only then", () => {
+    mockEnv.appService.isAndroidApp = true;
+    try {
+      const { container, unmount } = renderOverlay(wordsState());
+      const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+      mockSelection('serendipity', panel);
+      fireEvent(document, new Event('selectionchange'));
+      expect(setSelectionSuppressed).toHaveBeenLastCalledWith({ target: 'menu', suppressed: true });
+      mockSelection('', null);
+      fireEvent(document, new Event('selectionchange'));
+      expect(setSelectionSuppressed).toHaveBeenLastCalledWith({
+        target: 'menu',
+        suppressed: false,
+      });
+      mockSelection('serendipity', panel);
+      fireEvent(document, new Event('selectionchange'));
+      unmount();
+      expect(setSelectionSuppressed).toHaveBeenLastCalledWith({
+        target: 'menu',
+        suppressed: false,
+      });
+    } finally {
+      mockEnv.appService.isAndroidApp = false;
+      setSelectionSuppressed.mockClear();
+    }
+  });
+
   test('an active selection suppresses word-click seeking', () => {
     const { container, controller } = renderOverlay(wordsState());
     const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
     mockSelection('w3 w4', panel);
     fireEvent.click(container.querySelector('[data-rsvp-word-index="3"]') as HTMLElement);
     expect(controller.seekToIndex).not.toHaveBeenCalled();
+  });
+
+  // The lookup UI renders inside the overlay, so React hands its touches to the
+  // overlay's tap zones too (#8879).
+  const tap = (el: Element, clientX: number) => {
+    fireEvent.touchStart(el, { touches: [{ clientX, clientY: 300 }] });
+    fireEvent.touchEnd(el, { changedTouches: [{ clientX, clientY: 300 }] });
+  };
+
+  test('a tap that closes the dictionary sheet leaves playback alone (#8879)', () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(420);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(720);
+    const { container, controller } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent.mouseUp(panel);
+    fireEvent.click(container.querySelector('[aria-label="Look up"]') as HTMLElement);
+    tap(container.querySelector('[data-testid="rsvp-dict-sheet"]')!, 210);
+    expect(controller.togglePlayPause).not.toHaveBeenCalled();
+  });
+
+  test('a tap that closes the dictionary popup leaves playback alone (#8879)', () => {
+    const { container, controller } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent.mouseUp(panel);
+    fireEvent.click(container.querySelector('[aria-label="Look up"]') as HTMLElement);
+    tap(container.querySelector('.overlay')!, 512);
+    tap(container.querySelector('[data-testid="rsvp-dict-popup"]')!, 512);
+    expect(controller.togglePlayPause).not.toHaveBeenCalled();
+  });
+
+  test('tapping Look up near the edge does not skip words (#8879)', () => {
+    const { container, controller } = renderOverlay(wordsState());
+    const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
+    mockSelection('serendipity', panel);
+    fireEvent(document, new Event('selectionchange'));
+    tap(container.querySelector('[aria-label="Look up"]')!, 40);
+    expect(controller.skipBackward).not.toHaveBeenCalled();
   });
 });
 
@@ -727,6 +898,24 @@ describe('RSVPOverlay — start delay setting (#4478)', () => {
     fireEvent.change(select, { target: { value: '0' } });
     expect(controller.setStartDelay).toHaveBeenCalledWith(0);
   });
+
+  test('the Resume Delay select shows Start Delay until set, and calls setResumeDelay (#8709)', () => {
+    const state = buildState({
+      words: [{ text: 'a', orpIndex: 0, pauseMultiplier: 1 }],
+      currentIndex: 0,
+      startDelaySeconds: 2,
+    });
+    const { container, controller } = renderOverlay(state);
+    openSettings(container);
+
+    const select = container.querySelector(
+      '[data-testid="rsvp-resume-delay-select"]',
+    ) as HTMLSelectElement;
+    expect(select).not.toBeNull();
+    expect(select.value).toBe('2');
+    fireEvent.change(select, { target: { value: '0' } });
+    expect(controller.setResumeDelay).toHaveBeenCalledWith(0);
+  });
 });
 
 describe('RSVPOverlay — fine-grained WPM entry (#5820)', () => {
@@ -818,5 +1007,80 @@ describe('RSVPOverlay — fine-grained WPM entry (#5820)', () => {
     expect(controller.increaseSpeed).not.toHaveBeenCalled();
     expect(controller.togglePlayPause).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('RSVPOverlay — accents follow the Focus color (#8709)', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
+  // The theme mock's primary is #000; Focus color 1 is red.
+  const RED = '#ef4444';
+  const THEME = '#000';
+  const hex = (color: string) => color.toLowerCase();
+
+  const renderWithFocusColor = (index: string | null) => {
+    if (index !== null) localStorage.setItem('readest_rsvp_orp_color', index);
+    const view = renderOverlay(
+      buildState({
+        words: [{ text: 'hello', orpIndex: 1, pauseMultiplier: 1 }],
+        currentIndex: 0,
+        progress: 50,
+      }),
+    );
+    const onCountdown = view.controller.addEventListener.mock.calls.find(
+      ([type]) => type === 'rsvp-countdown-change',
+    )![1] as EventListener;
+    act(() => onCountdown(new CustomEvent('rsvp-countdown-change', { detail: 3 })));
+    openSettings(view.container);
+    return view;
+  };
+  const openSettings = (container: HTMLElement) => {
+    fireEvent.click(container.querySelector('[aria-label="Settings"]') as HTMLElement);
+  };
+
+  const accents = (container: HTMLElement) => {
+    const slider = container.querySelector('[role="slider"]') as HTMLElement;
+    const [fill, thumb] = Array.from(slider.children) as HTMLElement[];
+    const countdown = container.querySelector('.animate-pulse') as HTMLElement;
+    const overlay = container.ownerDocument.querySelector(
+      '[data-testid="rsvp-overlay"]',
+    ) as HTMLElement;
+    return {
+      fill: hex(fill!.style.backgroundColor),
+      thumb: hex(thumb!.style.backgroundColor),
+      countdown: hex(countdown.style.color),
+      menuHighlight: hex(overlay.style.getPropertyValue('--rsvp-accent')),
+      themeSwatch: hex(
+        (container.ownerDocument.querySelector('[aria-label="Theme color"]') as HTMLElement).style
+          .backgroundColor,
+      ),
+    };
+  };
+
+  test('a picked Focus color colors the progress bar, countdown and menu highlights', () => {
+    const { container } = renderWithFocusColor('1');
+
+    expect(accents(container)).toEqual({
+      fill: RED,
+      thumb: RED,
+      countdown: RED,
+      menuHighlight: RED,
+      themeSwatch: THEME,
+    });
+  });
+
+  test('the Theme color Focus option keeps the theme accent', () => {
+    const { container } = renderWithFocusColor(null);
+
+    expect(accents(container)).toEqual({
+      fill: THEME,
+      thumb: THEME,
+      countdown: THEME,
+      menuHighlight: THEME,
+      themeSwatch: THEME,
+    });
   });
 });

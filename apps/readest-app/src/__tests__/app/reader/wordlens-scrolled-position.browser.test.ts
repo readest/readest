@@ -43,6 +43,15 @@ const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 let layout = layouts[0]!;
 // Text a book hides, such as a page number, between the image and the target.
 let hidden = '';
+// A section whose load waits until the test lets it go.
+let held: { index: number; requested: boolean; release: () => void; loaded: Promise<void> } | null =
+  null;
+const hold = (index: number) => {
+  let release = () => {};
+  const loaded = new Promise<void>((resolve) => (release = resolve));
+  held = { index, requested: false, release, loaded };
+  return held;
+};
 
 const open = async () => {
   paginator = document.createElement('foliate-paginator') as Renderer;
@@ -69,7 +78,14 @@ const open = async () => {
     const html = `<!doctype html><html><head><style>${layout.css}html,body{margin:0}p{margin:0;font-size:16px}ruby.wl-gloss{white-space:nowrap}rt{font-size:0.65em}</style></head><body><h1 id="head">Chapter ${i}</h1><p>A ${words[i]} of a chapter.</p>${lines}<img id="fig" alt="" src="${PIXEL}" style="display:block;inline-size:100%;block-size:200px">${hidden}<p id="mid">The line the reader jumped to.</p>${lines}</body></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     urls.push(url);
-    return { id: `chapter-${i}`, linear: 'yes', size: html.length, load: async () => url };
+    const load = async () => {
+      if (held?.index === i) {
+        held.requested = true;
+        await held.loaded;
+      }
+      return url;
+    };
+    return { id: `chapter-${i}`, linear: 'yes', size: html.length, load };
   });
   paginator.open({ dir: layout.dir, sections } as unknown as Parameters<Renderer['open']>[0]);
   await paginator.goTo({ index: 0, anchor: 0 });
@@ -172,6 +188,8 @@ beforeAll(async () => {
   await import('foliate-js/paginator.js');
 });
 afterEach(() => {
+  held?.release();
+  held = null;
   paginator?.destroy();
   paginator?.remove();
   urls.splice(0).forEach(URL.revokeObjectURL);
@@ -299,19 +317,41 @@ describe.each(layouts)('Word Lens hints in a scrolled $name strip', (l) => {
   });
 
   // Back returns to the position the last relocate recorded. Each trip there
-  // draws the hints again; the position they leave must be the one returned to.
+  // draws the hints again; the text they leave in view, and the reading
+  // position, must stay on the line returned to. Lines, not offsets: WebKit
+  // names the start of a line by the end of the paragraph before after a jump
+  // and by its second character after a scroll, and while a section next to
+  // the view still loads, the paginator reports no scroll (readest#8784).
+  // Setup and three round trips wait for the strip to settle 15 times (at least 9s).
   it('drawn on every return, leave Back on the same text', async () => {
     await open();
     await jump(3, (doc) => rangeAt(doc, 3000));
     await refreshAll(true);
     const first = readingOffset();
+    // Where the character at `offset` starts along the strip, in the view.
+    const lineOf = (offset: number) => {
+      const range = rangeAt(reading!.startContainer.ownerDocument!, offset);
+      range.setEnd(range.startContainer, range.startOffset + 1);
+      return distanceIntoView(range);
+    };
+    const line = lineOf(first);
     for (let trip = 0; trip < 3; trip++) {
       const back = readingOffset();
       await jump(0, (doc) => doc.getElementById('head')!);
       await refreshAll(true);
+      // On the last trip the section after is still loading as the hints are drawn.
+      const next = trip === 2 ? hold(4) : null;
       await jump(3, (doc) => rangeAt(doc, back));
       await refreshAll(true);
-      expect(readingOffset(), `reading position after trip ${trip + 1}`).toBe(first);
+      expect(Math.abs(lineOf(first) - line), `text in view after trip ${trip + 1}`).toBeLessThan(2);
+      expect(
+        Math.abs(lineOf(readingOffset()) - line),
+        `reading position after trip ${trip + 1}`,
+      ).toBeLessThan(2);
+      if (next) {
+        expect(next.requested, 'the section after was loading').toBe(true);
+        next.release();
+      }
     }
-  });
+  }, 30000);
 });

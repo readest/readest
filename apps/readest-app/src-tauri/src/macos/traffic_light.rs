@@ -1,17 +1,65 @@
 use dispatch2::DispatchQueue;
 use objc::{msg_send, sel, sel_impl};
 use rand::{distributions::Alphanumeric, Rng};
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard};
 use tauri::{
     command,
     plugin::{Builder, TauriPlugin},
     Emitter, Runtime, Window,
 };
 
-// Tracks visibility + last-known header height for this app so resize /
-// fullscreen-exit callbacks can re-apply the same layout without an
-// extra IPC round-trip from the frontend.
-static mut TRAFFIC_LIGHTS_VISIBLE: bool = true;
-static mut TRAFFIC_LIGHT_HEADER_HEIGHT: f64 = DEFAULT_HEADER_HEIGHT;
+/// Visibility + last-known header height of one window's buttons, kept so
+/// the resize / full-screen-exit / title callbacks can re-apply the same
+/// layout without an extra IPC round-trip from the frontend.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TrafficLightLayout {
+    visible: bool,
+    header_height: f64,
+}
+
+impl Default for TrafficLightLayout {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            header_height: DEFAULT_HEADER_HEIGHT,
+        }
+    }
+}
+
+/// Layouts keyed by window label. Kept per window: a reader window that
+/// hides its buttons must not hide the library window's, and its header
+/// height must not move them (#8935).
+static TRAFFIC_LIGHT_LAYOUTS: Mutex<BTreeMap<String, TrafficLightLayout>> =
+    Mutex::new(BTreeMap::new());
+
+fn layouts() -> MutexGuard<'static, BTreeMap<String, TrafficLightLayout>> {
+    TRAFFIC_LIGHT_LAYOUTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+fn layout_for(label: &str) -> TrafficLightLayout {
+    layouts().get(label).copied().unwrap_or_default()
+}
+
+/// Stores `visible` for the window, and `header_height` when the frontend
+/// measured one (> 0); returns the layout to apply.
+fn update_layout(label: &str, visible: bool, header_height: f64) -> TrafficLightLayout {
+    let mut layouts = layouts();
+    let layout = layouts.entry(label.to_string()).or_default();
+    layout.visible = visible;
+    if header_height > 0.0 {
+        layout.header_height = header_height;
+    }
+    *layout
+}
+
+/// Reader labels are reused (`reader-1` again after it closes), so a new
+/// window must not inherit a closed one's hidden buttons.
+fn forget_layout(label: &str) {
+    layouts().remove(label);
+}
 
 /// AppKit's natural rest position for `NSWindowButton.origin.y` inside
 /// the title-bar container. This is the per-OS offset Apple shifted in
@@ -39,11 +87,12 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             #[cfg(target_os = "macos")]
             setup_traffic_light_positioner(window.clone());
             let window_clone = window.clone();
-            window.on_window_event(move |event| {
-                let window = window_clone.clone();
-                if let tauri::WindowEvent::ThemeChanged(_theme) = event {
-                    setup_traffic_light_positioner(window);
+            window.on_window_event(move |event| match event {
+                tauri::WindowEvent::ThemeChanged(_theme) => {
+                    setup_traffic_light_positioner(window_clone.clone());
                 }
+                tauri::WindowEvent::Destroyed => forget_layout(window_clone.label()),
+                _ => {}
             });
         })
         .build()
@@ -51,18 +100,12 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 
 #[command]
 pub fn set_traffic_lights(window: Window, visible: bool, header_height: f64) {
-    unsafe {
-        TRAFFIC_LIGHTS_VISIBLE = visible;
-        if header_height > 0.0 {
-            TRAFFIC_LIGHT_HEADER_HEIGHT = header_height;
-        }
-
-        let ns_window = match window.ns_window() {
-            Ok(handle) => handle,
-            Err(_) => return,
-        };
-        position_traffic_lights(UnsafeWindowHandle(ns_window), visible);
-    }
+    let layout = update_layout(window.label(), visible, header_height);
+    let ns_window = match window.ns_window() {
+        Ok(handle) => handle,
+        Err(_) => return,
+    };
+    position_traffic_lights(UnsafeWindowHandle(ns_window), layout);
 }
 
 /// Sets the window title and re-applies the traffic-light layout in the
@@ -81,6 +124,7 @@ pub fn set_traffic_lights(window: Window, visible: bool, header_height: f64) {
 #[command]
 pub fn set_window_title(window: Window, title: String) -> Result<(), String> {
     let handle = UnsafeWindowHandle(window.ns_window().map_err(|e| e.to_string())?);
+    let label = window.label().to_string();
     window
         .run_on_main_thread(move || unsafe {
             use cocoa::appkit::NSWindow;
@@ -88,7 +132,7 @@ pub fn set_window_title(window: Window, title: String) -> Result<(), String> {
             let ns_window = handle.0 as cocoa::base::id;
             let ns_title = NSString::alloc(cocoa::base::nil).init_str(&title);
             ns_window.setTitle_(ns_title);
-            position_traffic_lights(handle, TRAFFIC_LIGHTS_VISIBLE);
+            position_traffic_lights(handle, layout_for(&label));
         })
         .map_err(|e| e.to_string())
 }
@@ -142,7 +186,7 @@ unsafe fn measure_close_button(ns_window: *mut std::ffi::c_void) -> (f64, f64) {
 /// drawRect), so this is the sole authority for traffic-light layout.
 /// The plugin's resize / theme-change / full-screen-exit callbacks
 /// re-invoke this so AppKit can't leave the buttons stale.
-fn position_traffic_lights(ns_window_handle: UnsafeWindowHandle, visible: bool) {
+fn position_traffic_lights(ns_window_handle: UnsafeWindowHandle, layout: TrafficLightLayout) {
     use cocoa::appkit::{NSView, NSWindow, NSWindowButton};
     use cocoa::foundation::NSRect;
     let ns_window = ns_window_handle.0 as cocoa::base::id;
@@ -156,13 +200,10 @@ fn position_traffic_lights(ns_window_handle: UnsafeWindowHandle, visible: bool) 
         let zoom = ns_window.standardWindowButton_(NSWindowButton::NSWindowZoomButton);
         let title_bar_container_view = close.superview().superview();
 
+        let visible = layout.visible;
         let title_bar_frame_height = if visible {
             let (button_height, button_origin_y) = measure_close_button(ns_window_handle.0);
-            let y = compute_traffic_light_y(
-                TRAFFIC_LIGHT_HEADER_HEIGHT,
-                button_height,
-                button_origin_y,
-            );
+            let y = compute_traffic_light_y(layout.header_height, button_height, button_origin_y);
             button_height + y
         } else {
             0.0
@@ -221,16 +262,14 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: Window<R>) {
 
     // Initial positioning. `position_traffic_lights` owns both the
     // container size and the per-button frame origins, so the moment
-    // `on_window_ready` fires the buttons are centered against the
-    // current `TRAFFIC_LIGHT_HEADER_HEIGHT` — which defaults to the
-    // app's standard h-11 (44px) until React reports the active
-    // page's real height through the `set_traffic_lights` IPC.
-    unsafe {
-        position_traffic_lights(
-            UnsafeWindowHandle(window.ns_window().expect("Failed to create window handle")),
-            TRAFFIC_LIGHTS_VISIBLE,
-        );
-    }
+    // `on_window_ready` fires the buttons are centered against this
+    // window's header height — which defaults to the app's standard
+    // h-11 (44px) until React reports the active page's real height
+    // through the `set_traffic_lights` IPC.
+    position_traffic_lights(
+        UnsafeWindowHandle(window.ns_window().expect("Failed to create window handle")),
+        layout_for(&label),
+    );
 
     // Ensure they stay in place while resizing the window.
     fn with_window_state<R: Runtime, F: FnOnce(&mut WindowState<R>) -> T, T>(
@@ -277,7 +316,7 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: Window<R>) {
                     {
                         position_traffic_lights(
                             UnsafeWindowHandle(id as *mut std::ffi::c_void),
-                            TRAFFIC_LIGHTS_VISIBLE,
+                            layout_for(state.window.label()),
                         );
                     }
                 });
@@ -410,7 +449,7 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: Window<R>) {
                     {
                         position_traffic_lights(
                             UnsafeWindowHandle(id as *mut std::ffi::c_void),
-                            TRAFFIC_LIGHTS_VISIBLE,
+                            layout_for(state.window.label()),
                         );
                     }
                 });
@@ -539,5 +578,48 @@ pub fn setup_traffic_light_positioner<R: Runtime>(window: Window<R>) {
             (effectiveAppearanceDidChange:) => on_effective_appearance_did_change as extern "C" fn(&Object, Sel, id),
             (effectiveAppearanceDidChangedOnMainThread:) => on_effective_appearance_did_changed_on_main_thread as extern "C" fn(&Object, Sel, id)
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hiding_one_windows_buttons_leaves_the_others_visible() {
+        update_layout("t1-main", true, 52.0);
+        update_layout("t1-reader-1", false, 44.0);
+
+        let main = layout_for("t1-main");
+        assert!(
+            main.visible,
+            "the library window's buttons were hidden by a reader window"
+        );
+        assert_eq!(main.header_height, 52.0);
+        assert!(!layout_for("t1-reader-1").visible);
+    }
+
+    #[test]
+    fn header_height_is_kept_per_window() {
+        update_layout("t2-main", true, 52.0);
+        update_layout("t2-reader-1", true, 30.0);
+
+        assert_eq!(layout_for("t2-main").header_height, 52.0);
+        assert_eq!(layout_for("t2-reader-1").header_height, 30.0);
+    }
+
+    #[test]
+    fn unmeasured_height_keeps_the_windows_last_one() {
+        update_layout("t3-reader-1", true, 30.0);
+
+        assert_eq!(update_layout("t3-reader-1", false, 0.0).header_height, 30.0);
+    }
+
+    #[test]
+    fn a_reused_label_starts_from_the_default() {
+        update_layout("t4-reader-1", false, 30.0);
+        forget_layout("t4-reader-1");
+
+        assert_eq!(layout_for("t4-reader-1"), TrafficLightLayout::default());
     }
 }

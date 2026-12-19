@@ -261,10 +261,9 @@ const Dialog: React.FC<DialogProps> = ({
     if (dialogRef.current) {
       dialogRef.current.addEventListener('keydown', handleKeyDown);
     }
-    if (appService?.isAndroidApp) {
-      acquireBackKeyInterception();
-      eventDispatcher.onSync('native-key-down', handleKeyDown);
-    }
+    // Back comes from Android's Back key and, everywhere, a controller's B.
+    if (appService?.isAndroidApp) acquireBackKeyInterception();
+    eventDispatcher.onSync('native-key-down', handleKeyDown);
 
     const timer = setTimeout(() => {
       if (
@@ -279,10 +278,8 @@ const Dialog: React.FC<DialogProps> = ({
       clearTimeout(timer);
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('focusin', handleFocusIn);
-      if (appService?.isAndroidApp) {
-        releaseBackKeyInterception();
-        eventDispatcher.offSync('native-key-down', handleKeyDown);
-      }
+      if (appService?.isAndroidApp) releaseBackKeyInterception();
+      eventDispatcher.offSync('native-key-down', handleKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
@@ -350,6 +347,8 @@ const Dialog: React.FC<DialogProps> = ({
       // Preserve the visible top while restoring the snapped height. Keeping
       // the drag's percentage transform during that resize would jump the sheet
       // down before the return animation even starts.
+      // A drag cancelled near the top had marked the sheet full height; it rests short again.
+      setIsFullHeightInMobile(false);
       const currentTop = modal.getBoundingClientRect().top;
       modal.style.transition = 'none';
       modal.style.height = `${snapHeight * 100}%`;
@@ -457,8 +456,10 @@ const Dialog: React.FC<DialogProps> = ({
         onTouchStart={handleSheetTouchStart}
         onTouchMove={handleSheetTouchMove}
         onTouchCancel={handleSheetTouchCancel}
+        // A custom header reads this to show its back chevron only on a full-height sheet.
+        data-full-height={isFullHeightSheet}
         className={clsx(
-          'modal-box settings-content absolute z-20 flex flex-col rounded-none rounded-tl-2xl rounded-tr-2xl p-0 sm:rounded-2xl',
+          'modal-box settings-content group/sheet absolute z-20 flex flex-col rounded-none rounded-tl-2xl rounded-tr-2xl p-0 sm:rounded-2xl',
           'h-full max-h-full w-full max-w-full',
           fullScreen
             ? 'rounded-none!'

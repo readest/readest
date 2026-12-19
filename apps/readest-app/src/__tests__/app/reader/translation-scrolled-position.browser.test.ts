@@ -30,7 +30,6 @@ import { useTextTranslation } from '@/app/reader/hooks/useTextTranslation';
 let paginator: Renderer;
 let view: HTMLElement;
 const urls: string[] = [];
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const container = () => paginator.shadowRoot!.getElementById('container')!;
 
 const layouts = [
@@ -43,7 +42,7 @@ let layout = layouts[0]!;
 const TRANSLATION_CSS =
   '.translation-source-hidden,.translation-target.hidden{display:none!important}.translation-target-block{display:block!important;margin:0.5em 0!important}';
 
-const open = async () => {
+const open = async (lastChapter?: Promise<void>) => {
   paginator = document.createElement('foliate-paginator') as Renderer;
   Object.assign(paginator.style, {
     width: '800px',
@@ -68,33 +67,34 @@ const open = async () => {
     const html = `<!doctype html><html><head><style>${layout.css}html,body{margin:0}p{margin:0;font-size:16px}${TRANSLATION_CSS}</style></head><body>\n<h1>Chapter ${i}</h1>\n${lines}\n<p id="mid">The line the reader jumped to.</p>\n${lines}\n<p id="end">The last line of the chapter.</p>\n</body></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     urls.push(url);
-    return { id: `chapter-${i}`, linear: 'yes', size: html.length, load: async () => url };
+    const load = async () => {
+      if (i === 5) await lastChapter;
+      return url;
+    };
+    return { id: `chapter-${i}`, linear: 'yes', size: html.length, load };
   });
   paginator.open({ dir: layout.dir, sections } as unknown as Parameters<Renderer['open']>[0]);
   await paginator.goTo({ index: 0, anchor: 0 });
-  await settle();
 };
 
-// Wait until the mounted set and its translations stop changing and the
-// container is shown.
-const settle = async () => {
-  let last = '';
-  for (let stable = 0, start = Date.now(); stable < 5; ) {
-    await pause(100);
-    if (Date.now() - start > 10000) throw new Error(`sections never settled: ${last}`);
-    const now = paginator
-      .getContents()
-      .map((c) => `${c.index}:${c.doc.querySelectorAll('.translation-target').length}`)
-      .join();
-    stable = now === last && container().style.opacity !== '0' ? stable + 1 : 0;
-    last = now;
-  }
+// A translation changes the size of the section. Give the paginator and
+// keepScrolledPosition a paint to take that size and restore the position.
+const afterPaint = () =>
+  new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );
+
+const waitForTranslation = async (paragraph: Element) => {
+  await vi.waitFor(() => expect(paragraph.querySelector('.translation-target')).not.toBeNull(), {
+    timeout: 10000,
+  });
+  await afterPaint();
 };
 
 const jumpTo = async (index: number, id: string) => {
   const anchor = (doc: Document) => doc.getElementById(id)!;
   await paginator.goTo({ index, anchor } as unknown as Parameters<Renderer['goTo']>[0]);
-  await settle();
+  expect(container().style.opacity).not.toBe('0');
   return paginator
     .getContents()
     .find((c) => c.index === index)!
@@ -172,10 +172,12 @@ describe.each(layouts)('Inline translation in a scrolled $name strip', (l) => {
     const before = distanceIntoView(mid);
     expect(before, 'target distance into the view after the jump').toBeLessThan(32);
 
+    const request = vi.fn(() => released);
+    gate = request;
     translate(show);
-    await pause(300);
+    await vi.waitFor(() => expect(request).toHaveBeenCalled(), { timeout: 10000 });
     release();
-    await settle();
+    await waitForTranslation(mid.previousElementSibling!);
 
     const translated = mid.ownerDocument.querySelectorAll('.translation-target');
     expect(translated.length, 'paragraphs translated').toBeGreaterThan(5);
@@ -195,9 +197,18 @@ describe.each(layouts)('Inline translation in a scrolled $name strip', (l) => {
     id,
   }) => {
     layout = l;
-    await open();
-    // Again once the next chapter is mounted: the strip ends with the chapter.
-    await jumpTo(3, id);
+    // Jump again as the next chapter loads. At the last paragraph the
+    // paginator needs one more chapter to fill the strip ahead of it.
+    let finishLoad = () => {};
+    const lastChapter = new Promise<void>((resolve) => (finishLoad = resolve));
+    await open(id === 'end' ? lastChapter : undefined);
+    const nextChapter = new Promise<void>((resolve) => {
+      paginator.addEventListener('load', (event) => {
+        if ((event as CustomEvent).detail.index === 4) resolve();
+      });
+    });
+    await jumpToMid(3);
+    await nextChapter;
     const mid = await jumpTo(3, id);
     const previous = mid.previousElementSibling!;
     const before = distanceIntoView(mid);
@@ -207,14 +218,26 @@ describe.each(layouts)('Inline translation in a scrolled $name strip', (l) => {
     gate = (text) => (text.startsWith('60.') ? last : Promise.resolve());
 
     translate(false);
-    await settle();
-    expect(mid.querySelector('.translation-target'), 'target translated').not.toBeNull();
+    await waitForTranslation(mid);
     expect(previous.querySelector('.translation-target'), 'one before translated').toBeNull();
     const intoSection = distanceIntoSection(mid);
     releaseLast();
-    await settle();
+    await waitForTranslation(previous);
+    // Check now too: at the last paragraph, the paginator goes back to the
+    // jump's anchor once the strip is filled, which would hide a move.
+    expect(Math.abs(distanceIntoView(mid) - before), 'target moved as drawn').toBeLessThan(2);
 
-    expect(previous.querySelector('.translation-target'), 'one before translated').not.toBeNull();
+    if (id === 'end') {
+      // Let the 250 ms scroll handler run before the load finishes. It
+      // must not replace the jump's anchor with the translated text.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const filled = new Promise((resolve) =>
+        paginator.addEventListener('stabilized', resolve, { once: true }),
+      );
+      finishLoad();
+      await filled;
+      await afterPaint();
+    }
     expect(distanceIntoSection(mid) - intoSection).toBeGreaterThan(10);
     expect(Math.abs(distanceIntoView(mid) - before), 'target moved in the view').toBeLessThan(2);
   });
@@ -225,17 +248,17 @@ describe.each(layouts)('Inline translation in a scrolled $name strip', (l) => {
     const mid = await jumpToMid(3);
     const set = translate(true);
     release();
-    await settle();
+    await waitForTranslation(mid.previousElementSibling!);
     const before = distanceIntoView(mid);
     const previous = mid.previousElementSibling!.querySelector('.translation-target')!;
 
     set({ translationEnabled: false });
-    await settle();
+    await afterPaint();
     expect(previous.classList.contains('hidden'), 'translation before hidden').toBe(true);
     expect(Math.abs(distanceIntoView(mid) - before), 'target moved when off').toBeLessThan(2);
 
     set({ translationEnabled: true });
-    await settle();
+    await afterPaint();
     expect(previous.classList.contains('hidden'), 'translation before hidden').toBe(false);
     expect(Math.abs(distanceIntoView(mid) - before), 'target moved when on').toBeLessThan(2);
   });
@@ -246,19 +269,19 @@ describe.each(layouts)('Inline translation in a scrolled $name strip', (l) => {
     const mid = await jumpToMid(3);
     const set = translate(false);
     release();
-    await settle();
+    await waitForTranslation(mid.previousElementSibling!);
     const previous = mid.previousElementSibling!;
     const target = previous.querySelector('.translation-target')!;
     expect(previous.querySelector('.translation-source-hidden'), 'original hidden').not.toBeNull();
 
     set({ translationEnabled: false });
-    await settle();
+    await afterPaint();
     expect(target.classList.contains('hidden'), 'translation hidden').toBe(true);
     expect(previous.querySelector('.translation-source-hidden'), 'original shown').toBeNull();
     expect(previous.getBoundingClientRect().height, 'paragraph has height').toBeGreaterThan(0);
 
     set({ translationEnabled: true });
-    await settle();
+    await afterPaint();
     expect(target.classList.contains('hidden'), 'translation shown').toBe(false);
     expect(
       previous.querySelector('.translation-source-hidden'),
@@ -273,18 +296,18 @@ describe.each(layouts)('Inline translation in a scrolled $name strip', (l) => {
     const mid = await jumpToMid(3);
     const set = translate(true);
     release();
-    await settle();
+    await waitForTranslation(mid.previousElementSibling!);
     const before = distanceIntoView(mid);
     released = new Promise<void>((resolve) => (release = resolve));
 
     set({ translateTargetLang: 'de' });
-    await settle();
+    await afterPaint();
     const translations = () => mid.ownerDocument.querySelectorAll('.translation-target').length;
     expect(translations(), 'translations left').toBe(0);
     expect(Math.abs(distanceIntoView(mid) - before), 'target moved when removed').toBeLessThan(2);
 
     release();
-    await settle();
+    await waitForTranslation(mid.previousElementSibling!);
     expect(translations(), 'paragraphs translated').toBeGreaterThan(5);
     expect(Math.abs(distanceIntoView(mid) - before), 'target moved when drawn').toBeLessThan(2);
   });

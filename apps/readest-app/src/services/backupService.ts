@@ -208,7 +208,7 @@ export const BACKUP_SETTINGS_CREDENTIAL_FIELDS = [
  * address, or for the same entry when it has no address (DeepL).
  */
 const BACKUP_SETTINGS_LIST_CREDENTIALS = [
-  { list: 'opdsCatalogs', address: 'url', credentials: ['username', 'password'] },
+  { list: 'opdsCatalogs', address: 'url', credentials: ['username', 'password', 'accessToken'] },
   {
     list: 'absServers',
     address: 'url',
@@ -264,6 +264,7 @@ export function sanitizeSettingsForBackup(
         const {
           username: _username,
           password: _password,
+          accessToken: _accessToken,
           customHeaders: _customHeaders,
           ...rest
         } = catalog;

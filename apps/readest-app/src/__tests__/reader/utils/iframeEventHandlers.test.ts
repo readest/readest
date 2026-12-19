@@ -97,7 +97,8 @@ describe('iframeEventHandlers click gestures', () => {
       frameElement: {
         getBoundingClientRect: () => ({ left: 40, top: 30, width: 200, height: 400 }),
       },
-      document: { documentElement: { clientWidth: 200, clientHeight: 400 } },
+      innerWidth: 200,
+      innerHeight: 400,
     } as unknown as Window;
 
     handleMousedown('book-1', mouseEvent({ view }));
@@ -932,7 +933,8 @@ describe('iframeEventHandlers touch forwarding', () => {
         getBoundingClientRect: () => ({ left: 40, top: -30, width: 400, height: 800 }),
         getRootNode: () => document,
       },
-      document: { documentElement: { clientWidth: 200, clientHeight: 400 } },
+      innerWidth: 200,
+      innerHeight: 400,
     };
 
     const fingers = [touchPoint(10, 50), touchPoint(100, 80)];
