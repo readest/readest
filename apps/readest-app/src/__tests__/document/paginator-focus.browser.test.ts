@@ -3,7 +3,7 @@
 // and turns to the page of an element the browser scrolled to for focus.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { DocumentLoader } from '@/libs/document';
-import type { BookDoc } from '@/libs/document';
+import type { BookDoc, SectionItem } from '@/libs/document';
 import type { Renderer } from '@/types/view';
 
 const EPUB_URL = new URL('../fixtures/data/sample-alice.epub', import.meta.url).href;
@@ -46,7 +46,7 @@ describe('Paginator focus (browser)', () => {
       { timeout: 10000 },
     );
 
-  const setup = async () => {
+  const setup = async ({ previousLoaded = true } = {}) => {
     outside = document.createElement('button');
     outside.textContent = 'Outside';
     document.body.appendChild(outside);
@@ -63,7 +63,7 @@ describe('Paginator focus (browser)', () => {
     await paginator.goTo({ index: CHAPTER });
     // The preceding chapter is inserted after goTo returns. Its width changes
     // every container position, even when the page in view stays the same.
-    await waitForChapter(CHAPTER - 1);
+    if (previousLoaded) await waitForChapter(CHAPTER - 1);
   };
 
   const primaryDoc = () => {
@@ -300,5 +300,42 @@ describe('Paginator focus (browser)', () => {
     first.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     await twoFrames();
     expect(paginator.containerPosition).toBe(before);
+  });
+
+  // readest/readest#9016: a chapter that loads before the page moves the
+  // container to keep the page in view. That is no scroll for the focus.
+  it('keeps the page when the chapter before it loads before the focus is checked', async () => {
+    const previous = book.sections[CHAPTER - 1] as SectionItem & { load: () => Promise<string> };
+    const load = previous.load;
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    previous.load = () => released.then(() => load.call(previous));
+    const raf = window.requestAnimationFrame;
+    const held: FrameRequestCallback[] = [];
+    try {
+      await setup({ previousLoaded: false });
+      await paginator.next();
+      expect(paginator.page).toBe(1);
+      const first = primaryDoc().querySelector('p')!;
+      first.tabIndex = -1;
+      window.requestAnimationFrame = (cb) => held.push(cb);
+      first.focus({ preventScroll: true });
+      window.requestAnimationFrame = raf;
+      expect(held).toHaveLength(1);
+
+      const position = paginator.containerPosition;
+      release();
+      await vi.waitFor(() => expect(paginator.containerPosition).toBeGreaterThan(position), {
+        timeout: 10000,
+      });
+      held.forEach((cb) => raf(cb));
+      await twoFrames();
+      expect(paginator.primaryIndex).toBe(CHAPTER);
+      expect(paginator.page).toBe(1);
+    } finally {
+      window.requestAnimationFrame = raf;
+      previous.load = load;
+      release();
+    }
   });
 });
