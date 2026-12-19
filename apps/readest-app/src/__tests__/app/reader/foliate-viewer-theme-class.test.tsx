@@ -4,10 +4,12 @@ import type { ComponentProps } from 'react';
 import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
 
-const { readerState, bookDataState, themeState } = vi.hoisted(() => {
+const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() => {
   return {
     bookDataState: { bookData: { book: {} } as unknown },
     themeState: { isDarkMode: false },
+    // The sections `renderer.getContents()` lists, when a test sets them.
+    rendererState: { contents: null as { doc: Document; index: number }[] | null },
     readerState: {
       setProgress: vi.fn(),
       getViewState: () => ({}),
@@ -53,7 +55,11 @@ vi.mock('@/types/view', () => ({
       },
       init: async () => {},
       goToFraction: async () => {},
-      renderer: anyCall,
+      renderer: new Proxy(() => anyCall, {
+        get: (_, key) =>
+          key === 'getContents' && rendererState.contents ? () => rendererState.contents : anyCall,
+        apply: () => anyCall,
+      }),
     });
   },
 }));
@@ -132,4 +138,43 @@ it('stamps a section loaded after a theme switch with the live theme', async () 
   });
   boundOnLoad(new CustomEvent('load', { detail: { doc, index: 1 } }));
   expect(doc.body.classList.contains('theme-dark')).toBe(true);
+});
+
+// A section that is still loading is listed with its iframe's new document, which has no body
+// until it is parsed. A theme or mode switch then (Scrolled Mode, chosen while the next section
+// loads) must still stamp the loaded sections, and leave the loading one to its load handler.
+it('re-stamps the loaded sections on a theme switch while another section loads', async () => {
+  themeState.isDarkMode = false;
+  const props = {
+    bookKey: 'test-book',
+    bookDoc: { metadata: {} },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  const { rerender } = render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(vi.mocked(useFoliateEvents).mock.calls.some(([v]) => v)).toBe(true));
+
+  const loaded = document.implementation.createHTMLDocument('section');
+  const loading = document.implementation.createDocument('http://www.w3.org/1999/xhtml', 'html');
+  expect(loading.body).toBeNull();
+  rendererState.contents = [
+    { doc: loaded, index: 1 },
+    { doc: loading, index: 2 },
+  ];
+  const errors: unknown[] = [];
+  const onError = (e: ErrorEvent) => {
+    errors.push(e.error);
+    e.preventDefault();
+  };
+  window.addEventListener('error', onError);
+  try {
+    themeState.isDarkMode = true;
+    rerender(<FoliateViewer {...props} />);
+    await waitFor(() => expect(loaded.body.classList.contains('theme-dark')).toBe(true));
+  } finally {
+    window.removeEventListener('error', onError);
+    rendererState.contents = null;
+  }
+  expect(errors).toEqual([]);
 });

@@ -1538,7 +1538,9 @@ const FoliateViewer: React.FC<{
       const docs = isFixedLayout
         ? getFixedLayoutDocs(renderer)
         : renderer.getContents().map(({ doc }) => doc);
+      // A section still loading has no body yet; its load handler stamps it.
       docs.forEach((doc) => {
+        if (!doc.body) return;
         if (isFixedLayout) {
           applyFixedlayoutStyles(doc, pageSettings, undefined, bookData?.book?.format);
         }
