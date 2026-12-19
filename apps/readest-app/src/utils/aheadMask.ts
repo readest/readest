@@ -56,6 +56,12 @@ const makeRect = ({ left, top, right, bottom }: AheadMaskPageBounds, fill?: stri
   if (fill) el.setAttribute('fill', fill);
   return el;
 };
+const intersect = (a: AheadMaskPageBounds, b: AheadMaskPageBounds): AheadMaskPageBounds => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
 export const drawAheadMask = (
   rects: AheadMaskRect[],
   opts: AheadMaskDrawOptions = {},
@@ -92,12 +98,10 @@ export const drawAheadMask = (
     g.append(makeRect(cover, colorAt?.(cover)));
     // Only the part of a box under the cover, so its read lines stay visible.
     for (const box of boxes) {
+      // First what rules most boxes out, as a long table has thousands.
       if (box.top >= cover.bottom || box.bottom <= y) continue;
-      const left = Math.max(x, box.left);
-      const top = Math.max(y, box.top);
-      const right = Math.min(cover.right, box.right);
-      const bottom = Math.min(cover.bottom, box.bottom);
-      if (left < right) g.append(makeRect({ left, top, right, bottom }, box.color));
+      const part = intersect(cover, box);
+      if (part.left < part.right && part.top < part.bottom) g.append(makeRect(part, box.color));
     }
   }
   // Prevent foliate Overlayer from hit-testing the ahead mask as an annotation.
@@ -192,9 +196,12 @@ const readColoredBoxes = (doc: Document, range: Range, pageBg: string): ColoredB
   // Computed styles give rgb(), a theme color is a hex.
   const page = pageBg.startsWith('#') ? tinycolor(pageBg).toRgbString() : pageBg;
   // What each element shows ('' for a mix of colors), the colors its table cells
-  // take from their row, and the layer it is painted in.
-  type Shown = { color: string; rows: string[]; layer: string };
-  const shown = new Map<Element, Shown>([[doc.body, { color: page, rows: [], layer: '' }]]);
+  // take from their row, the layer it is painted in, and the part of the page its
+  // content is cut off at, as in a frame a wide table scrolls in.
+  type Shown = { color: string; rows: string[]; layer: string; clip: AheadMaskPageBounds };
+  const everywhere = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+  const body: Shown = { color: page, rows: [], layer: '', clip: everywhere };
+  const shown = new Map<Element, Shown>([[doc.body, body]]);
   // An image's own color would show where the image is hidden.
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT, (node) =>
     range.intersectsNode(node) && !(node as Element).matches(MEDIA_SEL)
@@ -203,7 +210,8 @@ const readColoredBoxes = (doc: Document, range: Range, pageBg: string): ColoredB
   );
   for (let el = walker.nextNode() as Element | null; el; el = walker.nextNode() as Element | null) {
     const behind = shown.get(el.parentElement!)!;
-    const { backgroundColor: bg, cssFloat, position, display } = view.getComputedStyle(el);
+    const style = view.getComputedStyle(el);
+    const { backgroundColor: bg, cssFloat, position, display, overflow } = style;
     // Floats are painted over the text flow, and positioned elements over both.
     const raised = position !== 'static' ? '2' : cssFloat !== 'none' ? '1' : '';
     const layer = behind.layer + (raised && raised + String(shown.size).padStart(6, '0'));
@@ -215,14 +223,25 @@ const readColoredBoxes = (doc: Document, range: Range, pageBg: string): ColoredB
     const colors = [...behind.rows, ...own];
     // A row is painted in its cells, not in the gaps between them.
     const isRow = /^table-(row|header|footer)/.test(display);
-    shown.set(el, { color, rows: isRow ? colors : [], layer });
+    const { clip } = behind;
+    shown.set(el, {
+      color,
+      rows: isRow ? colors : [],
+      layer,
+      clip: overflow === 'visible' ? clip : intersect(clip, el.getBoundingClientRect()),
+    });
     if (isRow || !colors.length) continue;
     for (const r of el.getClientRects()) {
-      const left = r.left * zoom;
-      const top = r.top * zoom;
-      const right = r.right * zoom;
-      const bottom = r.bottom * zoom;
-      for (const color of colors) boxes.push({ left, top, right, bottom, color, layer });
+      const { left, top, right, bottom } = intersect(clip, r);
+      for (const color of colors)
+        boxes.push({
+          left: left * zoom,
+          top: top * zoom,
+          right: right * zoom,
+          bottom: bottom * zoom,
+          color,
+          layer,
+        });
     }
   }
   return boxes.sort((a, b) => (a.layer < b.layer ? -1 : a.layer > b.layer ? 1 : 0));
