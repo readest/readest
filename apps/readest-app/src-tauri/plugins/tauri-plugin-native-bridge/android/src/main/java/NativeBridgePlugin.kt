@@ -63,6 +63,8 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.Plugin
+import app.tauri.plugin.PluginHandle
+import app.tauri.plugin.PluginManager
 import app.tauri.plugin.Invoke
 import app.tauri.PermissionState
 import org.json.JSONArray
@@ -320,6 +322,8 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     private var nativePaper: NativePaperTurn? = null
     private val implementation = NativeBridge()
     private var webViewRef: WebView? = null
+    // A recreated activity still has the intent that launched the app.
+    private var launchIntentHandled = false
     private val billingManager by lazy {
         BillingManager(activity)
     }
@@ -408,6 +412,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         pluginScope.cancel()
         activity.application.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
         instance = null
+        destroyedHandle = handle
     }
 
     companion object {
@@ -425,6 +430,21 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         private var pendingFilePickerData: Intent? = null
         private var instance: NativeBridgePlugin? = null
         fun getInstance(): NativeBridgePlugin? = instance
+        private var destroyedHandle: PluginHandle? = null
+
+        /**
+         * Tauri creates its plugins once per process, but Android can recreate
+         * the activity in it (a system font size change, #9019), and this plugin
+         * would go on working on the destroyed one. Put a new plugin in its
+         * place; Tauri loads it with the new activity's WebView.
+         */
+        fun replaceDestroyed(activity: Activity) {
+            val handle = destroyedHandle ?: return
+            destroyedHandle = null
+            val plugin = NativeBridgePlugin(activity)
+            plugin.launchIntentHandled = true
+            PluginManager.load(null, handle.name, plugin, handle.config)
+        }
 
         /** Asks a running app to publish a just-configured widget's snapshot. */
         fun notifyWidgetConfigured() {
@@ -455,7 +475,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         gamepadConnected = hasConnectedGamepad()
         inputManager?.registerInputDeviceListener(gamepadInputListener, null)
         activity.application.registerActivityLifecycleCallbacks(lifecycleCallbacks)
-        handleIntent(activity.intent)
+        if (!launchIntentHandled) handleIntent(activity.intent)
         pendingFilePickerData?.let { data ->
             pendingFilePickerData = null
             emitFilePickerResult(data)
