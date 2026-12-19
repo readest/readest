@@ -311,6 +311,7 @@ export const nativeFileSystem: FileSystem = {
         return fp ? (baseDir === 0 ? fp : join(basePath, fp)) : basePath;
       });
       cache.set(base, prefix);
+      prefix.catch(() => cache.delete(base));
     }
     return prefix;
   },
