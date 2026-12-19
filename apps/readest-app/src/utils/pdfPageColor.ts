@@ -98,6 +98,8 @@ export const readPDFPageColors = (doc: Document): PDFPageColors | null => {
   const findCanvas = () => doc.querySelector<HTMLCanvasElement>('#canvas > canvas');
   const canvas = findCanvas();
   const view = doc.defaultView;
+  // pdf.js marks its text layer; a book can have a #canvas of its own.
+  if (!doc.querySelector('.textLayer[data-main-rotation]')) return null;
   if (!canvas?.parentElement || !view) return null;
   const { filter, mixBlendMode } = view.getComputedStyle(canvas);
   const backdrop = view.getComputedStyle(canvas.parentElement).backgroundColor;

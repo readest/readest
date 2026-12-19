@@ -11,6 +11,7 @@ import {
   drawAheadMask,
   readDocBg,
 } from '@/utils/aheadMask';
+import { readPDFPageColors } from '@/utils/pdfPageColor';
 
 const r = (left: number, top: number, width: number, height: number): DOMRect =>
   ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
@@ -55,6 +56,12 @@ describe('aheadMask', () => {
   ])('readDocBg %s', (bg, fallback, expected) => {
     document.body.style.backgroundColor = bg;
     expect(readDocBg(document, fallback)).toBe(expected);
+  });
+
+  test('readPDFPageColors leaves a book with a canvas of its own to its page color', () => {
+    document.body.innerHTML =
+      '<div id="canvas"><canvas width="20" height="20"></canvas></div><p>Words</p>';
+    expect(readPDFPageColors(document)).toBeNull();
   });
 
   test('buildAheadRange handles mid-text, an end range, media tail, and end', () => {
