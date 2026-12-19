@@ -11,6 +11,8 @@ export class FakeFileSyncProvider implements FileSyncProvider {
   files = new Map<string, ArrayBuffer | string>();
   ops: string[] = [];
   listError: Error | null = null;
+  // Set by a test that needs the app's streaming upload.
+  uploadStream?: (remotePath: string, localPath: string) => Promise<boolean>;
 
   async readText(path: string): Promise<string | null> {
     const value = this.files.get(path);
