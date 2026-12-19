@@ -308,6 +308,42 @@ describe('useGamepad', () => {
     });
   });
 
+  describe('default layout (#7201)', () => {
+    const sent = (button: number) => {
+      const keys: string[] = [];
+      const onKey = (event: KeyboardEvent) => {
+        keys.push(
+          [event.altKey && 'alt', event.shiftKey && 'shift', event.code].filter(Boolean).join('+'),
+        );
+      };
+      document.addEventListener('keydown', onKey);
+      getGamepads.mockReturnValue([padWith()]);
+      renderHook(() => useGamepad());
+      getGamepads.mockReturnValue([padWith([button])]);
+      nextFrame();
+      document.removeEventListener('keydown', onKey);
+      return keys;
+    };
+
+    it.each([
+      ['X toggles the sidebar', 2, 'KeyS'],
+      ['Y toggles the notebook', 3, 'KeyN'],
+      ['LT goes a chapter left', 6, 'alt+ArrowLeft'],
+      ['RT goes a chapter right', 7, 'alt+ArrowRight'],
+      ['Start opens Settings', 9, 'shift+KeyF'],
+    ])('%s', (_name, button, key) => {
+      expect(sent(button)).toEqual([key]);
+    });
+
+    it('Select toggles the toolbar and sends no key', () => {
+      const onToggle = vi.fn(() => true);
+      eventDispatcher.onSync('toggle-toolbar', onToggle);
+      expect(sent(8)).toEqual([]);
+      expect(onToggle).toHaveBeenCalledOnce();
+      eventDispatcher.offSync('toggle-toolbar', onToggle);
+    });
+  });
+
   describe('B is Back (#7201)', () => {
     const keydown = vi.fn();
     let takeBack = true;
