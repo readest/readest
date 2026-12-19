@@ -74,8 +74,9 @@ type Beside = 'right edge' | 'right margin' | 'left margin';
 const DRAWN_AT = 200;
 const INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
-const paragraphs = (chapter: number, count = 40, vertical = false) =>
-  `<!DOCTYPE html><html><head><style>p{margin:0 0 1em}${vertical ? 'html{writing-mode:vertical-rl}' : ''}</style></head><body>` +
+// Without a doctype, as a MOBI without KF8 loads, a section is in quirks mode.
+const paragraphs = (chapter: number, count = 40, vertical = false, quirks = false) =>
+  `${quirks ? '' : '<!DOCTYPE html>'}<html><head><style>p{margin:0 0 1em}${vertical ? 'html{writing-mode:vertical-rl}' : ''}</style></head><body>` +
   Array.from(
     { length: count },
     (_, i) =>
@@ -83,10 +84,10 @@ const paragraphs = (chapter: number, count = 40, vertical = false) =>
   ).join('') +
   '</body></html>';
 
-const makeBook = ({ count = 40, chunked = false, vertical = false } = {}) => ({
+const makeBook = ({ count = 40, chunked = false, vertical = false, quirks = false } = {}) => ({
   dir: vertical ? 'rtl' : 'ltr',
   sections: [0, 1, 2].map((chapter) => {
-    const html = paragraphs(chapter, count, vertical);
+    const html = paragraphs(chapter, count, vertical, quirks);
     return {
       id: `ch${chapter}`,
       linear: 'yes',
@@ -515,8 +516,19 @@ describe('ink while the page moves (#8635)', () => {
   // beside a page is where the next page (or the one before) lies, so after a
   // turn ink drawn there showed over that page's first words, and the part of
   // it on its own page showed in the margin beside the new page.
-  it('leaves ink drawn beside a page off the next page', async () => {
-    await open({ attributes: NARROW, drawnOn: [[0, 'p0', 'right edge']] });
+  // A section in quirks mode measures one page as its root, not the frame
+  // holding them all (#8982).
+  it.each([
+    ['', false],
+    [' in a section in quirks mode (#8982)', true],
+  ])('leaves ink drawn beside a page off the next page%s', async (_, quirks) => {
+    await open({
+      attributes: NARROW,
+      book: makeBook({ quirks }),
+      drawnOn: [[0, 'p0', 'right edge']],
+    });
+    const doc = docOf(renderer, 0, 'p0');
+    expect(doc.compatMode, 'the section mode').toBe(quirks ? 'BackCompat' : 'CSS1Compat');
     const pages = pagesOf(renderer);
     const onPage = inkOnPages();
     const beside = inkBeside();

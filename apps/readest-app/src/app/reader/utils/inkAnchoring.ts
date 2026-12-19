@@ -138,19 +138,20 @@ export const createInkAnchoring = (
   // a section still streaming in has its root but no body yet (#6901).
   if (!doc?.documentElement || !doc.body || !frame) return null;
 
-  // Section document coordinates <-> main-window coordinates.
+  // Section document coordinates <-> main-window coordinates. The section's
+  // window is the frame's size; its root measures only one page in quirks mode
+  // (a MOBI without KF8, #8982).
   const frameRect = frame.getBoundingClientRect();
-  const { clientWidth, clientHeight } = doc.documentElement;
-  const scaleX = clientWidth ? frameRect.width / clientWidth : 1;
-  const scaleY = clientHeight ? frameRect.height / clientHeight : 1;
+  const { innerWidth, innerHeight } = doc.defaultView!;
+  const scaleX = innerWidth ? frameRect.width / innerWidth : 1;
+  const scaleY = innerHeight ? frameRect.height / innerHeight : 1;
   // Vertical text runs its lines across the page, so its column breaks look
   // different; treat the whole range as one box there.
   const vertical = doc.defaultView?.getComputedStyle(doc.body).writingMode.startsWith('vertical');
   // Which screen ink is on is told by where its content is, so only where
-  // these are the window's coordinates: not mid-pinch, nor in a section in
-  // quirks mode (MOBI without KF8), whose root measures a page, not the frame.
+  // these are the window's coordinates: not mid-pinch.
   const screens =
-    Math.abs(frameRect.width - clientWidth) < 1 && Math.abs(frameRect.height - clientHeight) < 1
+    Math.abs(frameRect.width - innerWidth) < 1 && Math.abs(frameRect.height - innerHeight) < 1
       ? screensOf(view, frame)
       : null;
 

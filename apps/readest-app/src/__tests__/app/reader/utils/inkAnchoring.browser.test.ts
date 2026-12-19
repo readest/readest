@@ -20,7 +20,9 @@ afterEach(() => {
 
 const PAGE = { left: 0, top: 0, width: 600, height: 400 };
 
-const setup = async ({ body, style }: { body: string; style: string }) => {
+type Setup = { body: string; style: string; root?: string; quirks?: boolean };
+
+const setup = async ({ body, style, root = '', quirks = false }: Setup) => {
   frame = document.createElement('iframe');
   Object.assign(frame.style, {
     position: 'absolute',
@@ -30,7 +32,11 @@ const setup = async ({ body, style }: { body: string; style: string }) => {
     height: `${PAGE.height}px`,
     border: '0',
   });
-  frame.srcdoc = `<html><body style="margin:0;font:20px/30px sans-serif;${style}">${body}</body></html>`;
+  const html = `<html style="${root}"><body style="margin:0;font:20px/30px sans-serif;${style}">${body}</body></html>`;
+  // A srcdoc document is never in quirks mode; a section loaded from a blob,
+  // as the reader loads them, is when it has no doctype.
+  if (quirks) frame.src = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  else frame.srcdoc = html;
   const loaded = new Promise((resolve) => frame!.addEventListener('load', resolve, { once: true }));
   document.body.append(frame);
   await loaded;
@@ -246,5 +252,59 @@ describe('a stroke stays where it was drawn until the text moves', () => {
 
     const marked = (view.resolveCFI(pinned.anchor!).anchor as () => Range)();
     expect(marked.toString().replace(/\s+/g, ' ').trim(), 'the words on both sides').toBe('ab cd');
+  });
+});
+
+// readest/readest#8982: a MOBI without KF8 is loaded as HTML with no doctype,
+// so its sections are in quirks mode. There the root's clientWidth is the
+// root's own box: the paginator sizes it to one page and lets the columns run
+// past it, across a frame as wide as all the pages.
+describe('a section in quirks mode, its frame wider than its root (#8982)', () => {
+  const WORDS = Array.from({ length: 160 }, (_, i) => `w${i}`);
+  const PAGES = {
+    body: `<p style="margin:0">${WORDS.join(' ')}</p>`,
+    style: '',
+    root: `width:${PAGE.width / 2}px;height:${PAGE.height}px;column-width:${PAGE.width / 2}px;column-gap:0;column-fill:auto;overflow:hidden`,
+    quirks: true,
+  };
+
+  /** The box of a word on the second page. */
+  const wordOnSecondPage = (text: Text) => {
+    const range = text.ownerDocument.createRange();
+    let start = 0;
+    for (const word of WORDS) {
+      start = text.data.indexOf(word, start);
+      range.setStart(text, start);
+      range.setEnd(text, start + word.length);
+      const box = range.getBoundingClientRect();
+      if (box.left > PAGE.width / 2 + 40) return { word, box };
+      start += word.length;
+    }
+    throw new Error('no word on the second page');
+  };
+
+  it('binds a circle around a word on the second page to that word', async () => {
+    const { doc, view, text, anchoring } = await setup(PAGES);
+    // The trigger: the root measures one page, the frame two.
+    expect(doc.compatMode, 'the section is in quirks mode').toBe('BackCompat');
+    expect(doc.documentElement.clientWidth, 'the root measures one page').toBe(PAGE.width / 2);
+    const { word, box } = wordOnSecondPage(text);
+    const [cx, cy] = [box.left + box.width / 2, box.top + box.height / 2];
+    const [rx, ry] = [box.width / 2 + 6, box.height / 2 + 4];
+    const drawn = toPage(
+      Array.from({ length: 25 }, (_, i) => {
+        const a = (i / 24) * 2 * Math.PI;
+        return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+      }),
+    );
+
+    const pinned = anchoring.pin(drawn);
+
+    expect(pinned, 'the circle is pinned').not.toBeNull();
+    const marked = (view.resolveCFI(pinned!.anchor!).anchor as () => Range)();
+    expect(marked.toString(), 'the circle marks the word it surrounds').toBe(word);
+    expect(asDrawn(anchoring.place(pinned!)!, drawn), 'the circle is where it was drawn').toBe(
+      true,
+    );
   });
 });
