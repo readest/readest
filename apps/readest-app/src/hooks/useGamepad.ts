@@ -86,11 +86,42 @@ const heldInputs = (gamepad: Gamepad, axisThreshold: number) => {
   return pressed;
 };
 
+// Without the standard layout, an analog trigger can be an axis that rests at
+// -1, which is no stick direction (#9013). Chromium reports 0 for it until it
+// first moves, so an axis is told apart by how it moves: it may be a trigger
+// once it is pushed to +, is at - on the first read, or first moves to just
+// above -1 (a D-pad goes to -1 at once). Coming to rest at its centre shows a stick.
+const CENTRE = 0.3;
+const CENTRE_REST_MS = 300;
+
+interface AxisState {
+  kind?: 'trigger' | 'stick';
+  centredAt?: number;
+}
+
+const trackAxis = (
+  axis: AxisState | undefined,
+  value: number,
+  axisThreshold: number,
+  firstRead: boolean,
+): AxisState | undefined => {
+  if (!axis && value === 0) return undefined;
+  if (axis?.kind === 'stick') return axis;
+  const mayBeTrigger =
+    value > axisThreshold || (!axis && value < -axisThreshold && (firstRead || value > -1));
+  if (Math.abs(value) > CENTRE) return { kind: mayBeTrigger ? 'trigger' : axis?.kind };
+  const centredAt = axis?.centredAt ?? performance.now();
+  if (performance.now() - centredAt >= CENTRE_REST_MS) return { kind: 'stick' };
+  return { kind: axis?.kind, centredAt };
+};
+
 export function useGamepad(config: GamepadConfig = {}) {
   const { axisThreshold = 0.5, enabled = true } = config;
 
   // Inputs held down, each with whether a listener claimed its press.
   const heldRef = useRef<Map<string, boolean>>(new Map());
+  // The axes of a controller without the standard layout; null until it is read.
+  const axesRef = useRef<(AxisState | undefined)[] | null>(null);
   const animationRef = useRef<number | null>(null);
   const connectedRef = useRef(false);
 
@@ -115,6 +146,15 @@ export function useGamepad(config: GamepadConfig = {}) {
     if (!gamepad) return;
 
     const pressed = heldInputs(gamepad, axisThreshold);
+    if (gamepad.mapping !== 'standard') {
+      const axes = axesRef.current;
+      axesRef.current = gamepad.axes.map((value, index) =>
+        trackAxis(axes?.[index], value, axisThreshold, !axes),
+      );
+      axesRef.current.forEach((axis, index) => {
+        if (axis?.kind === 'trigger') pressed.delete(`Axis${index}-`);
+      });
+    }
     const held = heldRef.current;
     for (const [id, claimed] of held) {
       if (pressed.has(id)) continue;
@@ -161,6 +201,7 @@ export function useGamepad(config: GamepadConfig = {}) {
         animationRef.current = null;
       }
       heldRef.current.clear();
+      axesRef.current = null;
     };
 
     const onConnect = (e: GamepadEvent) => {

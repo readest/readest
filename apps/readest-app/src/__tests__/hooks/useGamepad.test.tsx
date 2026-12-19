@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useGamepad } from '@/hooks/useGamepad';
+import { GAMEPAD_INPUT_EVENT, useGamepad } from '@/hooks/useGamepad';
 import { eventDispatcher } from '@/utils/event';
 
 const gamepad = {
@@ -305,6 +305,61 @@ describe('useGamepad', () => {
       expect(keydown).toHaveBeenCalledOnce();
       expect(keydown.mock.calls[0]![0].key).toBe('Enter');
       expect(click).not.toHaveBeenCalled();
+    });
+  });
+
+  // Some controllers without the standard layout report a trigger as an axis
+  // that rests at -1, and Chromium reports 0 for it until it first moves.
+  describe('an axis that may be a trigger (#9013)', () => {
+    // Feeds one axis its values, each after `wait` ms, and returns the presses.
+    const inputsFor = (values: [value: number, wait?: number][], mapping = '') => {
+      let now = 0;
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+      const read = (value: number) => {
+        getGamepads.mockReturnValue([{ ...padWith([], [0, 0, value, 0]), mapping } as Gamepad]);
+      };
+      const inputs: string[] = [];
+      const listener = (event: CustomEvent) => {
+        inputs.push(event.detail.id);
+        return false;
+      };
+      eventDispatcher.onSync(GAMEPAD_INPUT_EVENT, listener);
+      read(values[0]![0]);
+      renderHook(() => useGamepad());
+      for (const [value, wait = 16] of values.slice(1)) {
+        now += wait;
+        read(value);
+        nextFrame();
+      }
+      eventDispatcher.offSync(GAMEPAD_INPUT_EVENT, listener);
+      clock.mockRestore();
+      return inputs;
+    };
+
+    it.each<[string, [number, number?][]]>([
+      ['released after a jump to the end', [[0], [1], [-1], [-1, 5000], [1], [-1]]],
+      ['pulled for the first time from its real rest', [[0], [-0.97], [-0.3], [1], [0.2], [-1]]],
+      ['at rest when reading starts', [[-1], [1], [-1]]],
+    ])('a trigger %s is only ever pulled', (_name, values) => {
+      const inputs = inputsFor(values);
+      expect(inputs).not.toContain('Axis2-');
+      expect(inputs).toContain('Axis2+');
+    });
+
+    it('a light touch on a trigger is no input', () => {
+      expect(inputsFor([[0], [-0.97], [-0.4], [-1]])).toEqual([]);
+      expect(inputsFor([[-1], [-0.4], [-1]])).toEqual([]);
+    });
+
+    it.each<[string, [number, number?][]]>([
+      ['a D-pad, which jumps to -1', [[0], [-1], [0], [0, 300], [1], [0], [0, 300], [-1]]],
+      ['a stick', [[0], [-0.3], [-0.8], [0], [0, 300], [1], [0.1], [0.1, 300], [-0.2], [-1]]],
+    ])('%s keeps both directions', (_name, values) => {
+      expect(inputsFor(values)).toEqual(['Axis2-', 'Axis2+', 'Axis2-']);
+    });
+
+    it('a standard controller is read as before', () => {
+      expect(inputsFor([[0], [1], [-1]], 'standard')).toEqual(['Axis2+', 'Axis2-']);
     });
   });
 
