@@ -249,11 +249,18 @@ export class HandwritingService {
     this.anchoring = anchoring;
   }
 
-  /** Where a stored stroke is drawn now, page-normalized; null when hidden. */
+  /**
+   * Where a stored stroke is drawn now, page-normalized; null when hidden, as
+   * on a screen of pages not shown, whose margin ink lies over this one (#8971).
+   */
   private placeWith =
     (anchoring: InkAnchoring | null) =>
     (stroke: InkStroke): InkPoint[][] | null =>
-      stroke.anchor ? (anchoring?.place(stroke) ?? null) : [stroke.points];
+      !stroke.anchor
+        ? [stroke.points]
+        : anchoring?.screenOf(stroke)?.shown === false
+          ? null
+          : (anchoring?.place(stroke) ?? null);
 
   private place = (stroke: InkStroke) => this.placeWith(this.anchoring)(stroke);
 

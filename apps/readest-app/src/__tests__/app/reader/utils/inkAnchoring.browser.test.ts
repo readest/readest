@@ -38,7 +38,8 @@ const setup = async ({ body, style }: { body: string; style: string }) => {
   // A stand-in for the CFI round trip: the anchor names a range it keeps.
   const ranges: Range[] = [];
   const view = {
-    renderer: { getContents: () => [{ index: 0, doc }] },
+    // The frame is the page: no screens of pages beside it, as when scrolled.
+    renderer: { getContents: () => [{ index: 0, doc }], scrolled: true },
     getCFI: (_index: number, range: Range) => `range:${ranges.push(range.cloneRange()) - 1}`,
     resolveCFI: (cfi: string) => ({
       index: 0,

@@ -102,7 +102,8 @@ const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
       }
       renderStrokes(
         ctx,
-        strokes,
+        // Ink of a screen of pages not shown isn't beside the pages shown (#8971).
+        strokes.filter(({ screen }) => screen?.shown !== false),
         {
           left: rect.left - cellRect.left,
           top: rect.top - cellRect.top,
