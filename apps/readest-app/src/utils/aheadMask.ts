@@ -281,12 +281,21 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
   type Paint = { color: string; layer: string; fade?: Fade };
   const boxes: (ColoredBox & Paint)[] = [];
   const zoom = getWebKitZoom(doc);
-  // The colors the cells of a row take from it, the layer an element is painted
-  // in, what fades it, and the part of the page its content is cut off at, as in a
-  // frame a wide table scrolls in.
-  type Shown = { rows: Paint[]; layer: string; fade?: Fade; clip: AheadMaskPageBounds };
+  // The colors the cells of a row take from it, the layers that its text flow and
+  // its positioned elements start from, what fades it, and the part of the page
+  // its content is cut off at, as in a frame a wide table scrolls in.
+  type Shown = {
+    rows: Paint[];
+    flow: string;
+    context: string;
+    fade?: Fade;
+    clip: AheadMaskPageBounds;
+  };
   const everywhere = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
-  const shown = new Map<Element, Shown>([[doc.body, { rows: [], layer: '', clip: everywhere }]]);
+  const shown = new Map<Element, Shown>([
+    [doc.body, { rows: [], flow: '1', context: '', clip: everywhere }],
+  ]);
+  const rank = (n: number) => String(n).padStart(10, '0');
   // An image's own color would show where the image is hidden.
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT, (node) =>
     (node as Element).matches(MEDIA_SEL) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
@@ -297,13 +306,17 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
     const { backgroundColor: bg, cssFloat, position, display, overflowX, overflowY } = style;
     const { opacity, zIndex, backgroundClip } = style;
     const fade = Number(opacity) < 1 ? { opacity, parent: behind.fade } : behind.fade;
-    // Floats are painted over the text flow, and positioned or faded elements
-    // over both, a higher z-index last.
-    const isOnTop = position !== 'static' || fade !== behind.fade;
-    const raised = isOnTop ? '2' : cssFloat !== 'none' ? '1' : '';
-    const z = position === 'static' ? 0 : Math.max(0, Number(zIndex) || 0);
-    const rank = [z, shown.size].map((n) => String(n).padStart(10, '0')).join('');
-    const layer = behind.layer + (raised && raised + rank);
+    // As CSS stacks them, by layers that sort as text: a negative z-index (0),
+    // the text flow (1), floats (2), then positioned and faded elements (3). One
+    // with a z-index or a fade keeps all that is in it together.
+    const isPlaced = position !== 'static';
+    const hasZ = isPlaced && zIndex !== 'auto';
+    const isContext = hasZ || fade !== behind.fade;
+    const z = hasZ ? Number(zIndex) : 0;
+    let layer = behind.flow;
+    if (isPlaced || isContext)
+      layer = behind.context + (z < 0 ? `0${rank(z + 2 ** 31)}` : `3${rank(z)}`) + rank(shown.size);
+    else if (cssFloat !== 'none') layer += `2${rank(shown.size)}`;
     const isInText = backgroundClip?.endsWith('text');
     const isClear = !bg || isInText || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
     const own = isClear ? null : { color: bg, layer, fade };
@@ -317,7 +330,13 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
       if (overflowX !== 'visible') Object.assign(inner, { left, right });
       if (overflowY !== 'visible') Object.assign(inner, { top, bottom });
     }
-    shown.set(el, { rows: isRow ? paints : [], layer, fade, clip: intersect(clip, inner) });
+    shown.set(el, {
+      rows: isRow ? paints : [],
+      flow: isContext ? `${layer}1` : layer,
+      context: isContext ? layer : behind.context,
+      fade,
+      clip: intersect(clip, inner),
+    });
     if (isRow || !paints.length) continue;
     if (el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
     const isCut = /(padding|content)-box$/.test(backgroundClip);
