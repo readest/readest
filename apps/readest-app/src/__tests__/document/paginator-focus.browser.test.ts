@@ -251,6 +251,29 @@ describe('Paginator focus (browser)', () => {
     await vi.waitFor(() => expect(paginator.containerPosition).toBe(expected), { timeout: 3000 });
   });
 
+  // readest/readest#8992: a jump into another section shows its page before
+  // it relocates. Focusing the destination, a paragraph that can start on the
+  // page before, scrolls nothing and must not turn back to it.
+  it.each([
+    0.25, 0.5, 0.75,
+  ])('stays on the page a jump into another section asks for when it takes focus (%s)', async (fraction) => {
+    await setup();
+    const land = async (focus: boolean) => {
+      await paginator.goTo({ index: 1 });
+      await settle();
+      outside.focus();
+      let last: { index?: number; fraction?: number } = {};
+      const onRelocate = (e: Event) => (last = (e as CustomEvent).detail);
+      paginator.addEventListener('relocate', onRelocate);
+      await paginator.goTo({ index: CHAPTER + 2, anchor: fraction, focus });
+      await settle();
+      paginator.removeEventListener('relocate', onRelocate);
+      return { index: last.index, fraction: last.fraction };
+    };
+    const expected = await land(false);
+    expect(await land(true)).toEqual(expected);
+  });
+
   it('does not move when focus returns to an element without scrolling', async () => {
     await setup();
     const doc = primaryDoc();
