@@ -4417,6 +4417,7 @@ dependencies = [
  "tokio",
  "ureq",
  "url",
+ "uuid",
  "walkdir",
  "zip",
 ]
