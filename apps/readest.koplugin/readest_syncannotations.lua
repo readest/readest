@@ -5,6 +5,7 @@ local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local sha2 = require("ffi/sha2")
 local SyncError = require("readest_syncerror")
+local iso_to_ms = require("readest_synctime")
 local T = require("ffi/util").template
 local _ = require("readest_i18n")
 
@@ -48,16 +49,10 @@ function SyncAnnotations:parseDatetimeToMs(dt)
     return os.time() * 1000
 end
 
+-- Server times are UTC; KOReader's own datetimes (parseDatetimeToMs) are local.
 function SyncAnnotations:parseISODatetime(dt)
-    if not dt then return os.time() end
-    local y, m, d, h, min, s = dt:match("(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-    if y then
-        return os.time({
-            year = tonumber(y), month = tonumber(m), day = tonumber(d),
-            hour = tonumber(h), min = tonumber(min), sec = tonumber(s),
-        })
-    end
-    return os.time()
+    local ms = iso_to_ms(dt)
+    return ms and math.floor(ms / 1000) or os.time()
 end
 
 function SyncAnnotations:generateNoteId(book_hash, note_type, pos0, pos1)

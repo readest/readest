@@ -459,6 +459,46 @@ describe("readest_syncannotations", function()
     -- neither side can compute the other's anchor. The plugin sends the page
     -- and the highlighted text, and places pulled notes by finding their text
     -- on the page.
+    describe("parseISODatetime", function()
+        local ffi = require("ffi")
+        ffi.cdef[[
+            int setenv(const char *name, const char *value, int overwrite);
+            int unsetenv(const char *name);
+            void tzset(void);
+        ]]
+        local tz
+        local function setTZ(value)
+            if value then ffi.C.setenv("TZ", value, 1) else ffi.C.unsetenv("TZ") end
+            ffi.C.tzset()
+        end
+        before_each(function() tz = os.getenv("TZ") end)
+        after_each(function() setTZ(tz) end)
+
+        it("reads the server's UTC time as UTC on a device in any timezone", function()
+            -- POSIX rules, so the result doesn't depend on installed zone files.
+            for _, zone in ipairs({ "UTC0", "EST5EDT,M3.2.0,M11.1.0", "CST-8" }) do
+                setTZ(zone)
+                for _, time in ipairs({ "2026-12-09T10:00:00.5+00:00", "2026-12-09T10:00:00Z" }) do
+                    assert.are.equal(1796810400, SyncAnnotations:parseISODatetime(time), zone)
+                end
+                assert.are.equal(1783591200, SyncAnnotations:parseISODatetime("2026-07-09T10:00:00Z"), zone)
+            end
+        end)
+
+        it("stamps a pulled note with the time the server has for it", function()
+            setTZ("EST5EDT,M3.2.0,M11.1.0")
+            local item = SyncAnnotations:buildPagedItem({
+                document = { getPageCount = function() return 9 end },
+            }, {
+                id = "b1", type = "bookmark", page = 3,
+                created_at = "2026-12-09T10:00:00+00:00", updated_at = "2026-12-09T11:00:00+00:00",
+            }, {})
+            local note = SyncAnnotations:buildNoteDescriptor(item, "pdf-book", "meta")
+            assert.are.equal(1796810400000, note.createdAt)
+            assert.are.equal(1796814000000, note.updatedAt)
+        end)
+    end)
+
     describe("PDF annotations", function()
         local BOOK = "pdf-book"
         local SPIEGEL_TEXT = "Beginn des Wahl\194\173abends waren die Demokraten"
