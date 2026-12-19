@@ -307,4 +307,43 @@ describe('useGamepad', () => {
       expect(click).not.toHaveBeenCalled();
     });
   });
+
+  describe('B is Back (#7201)', () => {
+    const keydown = vi.fn();
+    let takeBack = true;
+    const onBack = (event: CustomEvent) => event.detail?.keyName === 'Back' && takeBack;
+
+    beforeEach(() => {
+      keydown.mockClear();
+      takeBack = true;
+      eventDispatcher.onSync('native-key-down', onBack);
+      document.addEventListener('keydown', keydown);
+      getGamepads.mockReturnValue([padWith()]);
+    });
+
+    afterEach(() => {
+      eventDispatcher.offSync('native-key-down', onBack);
+      document.removeEventListener('keydown', keydown);
+    });
+
+    it('sends Back for B and no Escape once something takes it', () => {
+      renderHook(() => useGamepad());
+
+      getGamepads.mockReturnValue([padWith([1])]);
+      nextFrame();
+
+      expect(keydown).not.toHaveBeenCalled();
+    });
+
+    it('keeps Escape for B when nothing takes Back', () => {
+      takeBack = false;
+      renderHook(() => useGamepad());
+
+      getGamepads.mockReturnValue([padWith([1])]);
+      nextFrame();
+
+      expect(keydown).toHaveBeenCalledOnce();
+      expect(keydown.mock.calls[0]![0].key).toBe('Escape');
+    });
+  });
 });

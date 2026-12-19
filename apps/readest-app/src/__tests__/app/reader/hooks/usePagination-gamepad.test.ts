@@ -140,6 +140,30 @@ describe('usePagination controller bindings (#7201, #8599)', () => {
     expect(press('Button1')).toBe(true);
   });
 
+  // "Set key" used to record B as the Escape it sent. Back must not take B
+  // from that binding and leave the book.
+  test('turns the page for a B recorded as Escape', () => {
+    h.settingsState = {
+      settings: {
+        hardwarePageTurner: {
+          enabled: true,
+          bindings: {
+            ...hardwarePageTurner.bindings,
+            pagePrev: { source: 'dom', id: 'Escape', label: 'Escape' },
+            sectionPrev: null,
+          },
+        },
+      },
+    };
+    const view = makeView();
+    renderHook(() =>
+      usePagination('book-1', { current: view as unknown as FoliateView }, { current: null }),
+    );
+
+    expect(press('Button1')).toBe(true);
+    expect(view.prev).toHaveBeenCalledTimes(1);
+  });
+
   test('leaves an unbound controller input to its default key', () => {
     const view = makeView();
     renderHook(() =>
