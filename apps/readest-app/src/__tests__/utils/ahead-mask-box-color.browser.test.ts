@@ -93,6 +93,8 @@ const PAGES = {
   'a float that lies over another box': `<p id="now">The road bends.</p><div style="float:right;width:50%;${BLUE}">East road and bridge</div><div style="${GRAY}">North road and garden</div>`,
   'a wide table, but only in the frame it scrolls in': `<p id="now">The road bends.</p><div style="width:120px;overflow:hidden"><table style="width:280px;border-spacing:0;${GRAY}"><tr><td>North road</td><td style="${BLUE}">South road</td></tr></table></div>`,
   'a box that sticks out of one of the same color': `<p id="now">The road bends.</p><p style="margin:20px 0;line-height:10px;${BLUE}"><span style="padding:12px 0;${BLUE}">North road</span></p>`,
+  'a float before the text that is being read': `<div style="float:right;width:50%;height:90px;${BLUE}"></div><p id="now" style="margin:0;text-align:right">North road and South road and garden</p>`,
+  'nothing, where a box is hidden': `<p id="now">The road bends.</p><p style="visibility:hidden;${BLUE}">North road</p><div style="opacity:0"><p style="${BLUE}">South road</p></div><p>Plain text</p>`,
   'an image with a color of its own': `<p id="now">The road bends.</p><div style="${GRAY}"><img src="${IMAGE}" style="background:#fff"> North road</div>`,
 };
 

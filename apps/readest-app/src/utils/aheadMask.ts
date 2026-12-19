@@ -232,10 +232,10 @@ const indexBoxes = (boxes: ColoredBox[]): BoxesNear => {
     return [...near];
   };
 };
-// The elements from `from` on that the book gives a color of their own, such as
-// a code block, a table cell or a panel. Read on each drawing, since the overlayer
+// The elements that the book gives a color of their own, such as a code block, a
+// table cell or a panel. Read on each drawing, since the overlayer
 // redraws a cover by itself when the section is restyled.
-const readColoredBoxes = (doc: Document, from: Node): BoxesNear => {
+const readColoredBoxes = (doc: Document): BoxesNear => {
   const view = doc.defaultView;
   if (!view || !doc.body) return () => [];
   const boxes: (ColoredBox & { layer: string })[] = [];
@@ -250,13 +250,7 @@ const readColoredBoxes = (doc: Document, from: Node): BoxesNear => {
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT, (node) =>
     (node as Element).matches(MEDIA_SEL) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   );
-  // The elements around the start, then all that follow it: asking a range
-  // about each element costs as much as its place among its siblings.
-  const around: Element[] = [];
-  for (let el = toEl(from); el && el !== doc.body; el = el.parentElement) around.unshift(el);
-  walker.currentNode = around[around.length - 1] ?? doc.body;
-  const next = () => around.shift() ?? (walker.nextNode() as Element | null);
-  for (let el = next(); el; el = next()) {
+  for (let el = walker.nextNode() as Element | null; el; el = walker.nextNode() as Element | null) {
     const behind = shown.get(el.parentElement!)!;
     const style = view.getComputedStyle(el);
     const { backgroundColor: bg, cssFloat, position, display, overflowX, overflowY } = style;
@@ -276,6 +270,7 @@ const readColoredBoxes = (doc: Document, from: Node): BoxesNear => {
     }
     shown.set(el, { rows: isRow ? colors : [], layer, clip: intersect(clip, inner) });
     if (isRow || !colors.length) continue;
+    if (el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
     for (const r of el.getClientRects()) {
       const { left, top, right, bottom } = intersect(clip, r);
       if (left >= right || top >= bottom) continue;
@@ -426,8 +421,8 @@ export const collectRubyAnnotationRects = (
   }
 };
 // Where each overlayer's section mask starts, so a word that leaves it
-// unchanged doesn't redraw the rest of the section, and the colored boxes from
-// the sentence on, which the covers inside the sentence can reach into too.
+// unchanged doesn't redraw the rest of the section, and the colored boxes read
+// for it, which the covers inside the sentence use too.
 type Drawn = { from: (Node | number | string)[]; boxes?: BoxesNear };
 const drawnFrom = new WeakMap<AheadMaskOverlayer, Drawn>();
 type MaskColor = { color: string; pdf: PDFPageColors | null };
@@ -490,9 +485,7 @@ const maskFrom = (
   drawnFrom.delete(ol);
   const ahead = buildAheadRange(doc, from);
   if (!ahead) return ol.remove(AHEAD_MASK_KEY);
-  // A range, as it stays in the page when the text it starts in is replaced.
-  const start = from.cloneRange();
-  const getBoxes = () => (drawn.boxes = readColoredBoxes(doc, start.startContainer));
+  const getBoxes = () => (drawn.boxes = readColoredBoxes(doc));
   if (applyMask(ol, doc, ahead, color, AHEAD_MASK_KEY, getBoxes, activeRange))
     drawnFrom.set(ol, drawn);
 };
@@ -536,8 +529,7 @@ export const applyAheadMask = (
       const endsInSentence = !!sentence && !endsBefore(sentence, activeRange);
       maskFrom(ol, doc, endsInSentence ? sentence : activeRange, color, activeRange);
       const head = inSentence ? buildAheadRange(doc, activeRange, sentence) : null;
-      const getBoxes = () =>
-        drawnFrom.get(ol)?.boxes ?? readColoredBoxes(doc, head!.startContainer);
+      const getBoxes = () => drawnFrom.get(ol)?.boxes ?? readColoredBoxes(doc);
       if (!head || !applyMask(ol, doc, head, color, AHEAD_MASK_HEAD_KEY, getBoxes, activeRange))
         ol.remove(AHEAD_MASK_HEAD_KEY);
     } else if (typeof index === 'number' && index > activeSectionIndex) {
