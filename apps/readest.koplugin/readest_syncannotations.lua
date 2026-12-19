@@ -106,9 +106,10 @@ function SyncAnnotations:getNotePage(note)
     return nil
 end
 
--- Characters MuPDF and pdf.js space or hyphenate differently: whitespace, soft
--- hyphen (U+00AD), hyphen-minus, hyphen (U+2010) and non-breaking hyphen
--- (U+2011). Text is compared without them, as the Readest side does.
+-- Characters MuPDF and pdf.js space or hyphenate differently: whitespace,
+-- control characters, soft hyphen (U+00AD), hyphen-minus, hyphen (U+2010) and
+-- non-breaking hyphen (U+2011). Text is compared without them, as the Readest
+-- side does (IGNORED_CHARS in its pageTextAnchor.ts).
 local IGNORED_CHARS = {
     ["\194\173"] = true,
     ["-"] = true,
@@ -128,10 +129,19 @@ IGNORED_CHARS["\226\128\175"] = true
 IGNORED_CHARS["\226\129\159"] = true
 IGNORED_CHARS["\227\128\128"] = true
 IGNORED_CHARS["\239\187\191"] = true
+-- Control characters beyond ASCII.
+for cp = 0x80, 0x9F do IGNORED_CHARS["\194" .. string.char(cp)] = true end
+-- Bullets KOReader drops from the start of a line (is_unicode_bullet in its
+-- ffi/mupdf.lua) and pdf.js keeps: * U+2022 U+2023 U+2043 U+2219 U+25A0 U+25CB
+-- U+25CF U+25E6.
+for _, bullet in ipairs({ "*", "\226\128\162", "\226\128\163", "\226\129\131", "\226\136\153",
+        "\226\150\160", "\226\151\139", "\226\151\143", "\226\151\166" }) do
+    IGNORED_CHARS[bullet] = true
+end
 
 local function forEachNormalizedChar(text, fn)
     for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-        if not char:match("^%s$") and not IGNORED_CHARS[char] then
+        if not char:match("^[%s%c]$") and not IGNORED_CHARS[char] then
             fn(char:lower())
         end
     end

@@ -677,6 +677,15 @@ describe("readest_syncannotations", function()
                 end
             end)
 
+            it("finds a list selection whose bullets KOReader drops from the page's words", function()
+                local text = "\226\128\162 Beginn des Wahl-\n\226\150\160 abends\7"
+                local pos0, pos1 = SyncAnnotations:locatePageText(pdfDocument(), 3, text)
+                assert.is_truthy(pos0)
+                assert.are.equal(36, pos0.x) -- center of "Beginn"
+                assert.are.equal(25, pos1.x) -- center of "abends"
+                assert.is_nil(SyncAnnotations:locatePageText(pdfDocument(), 3, "\226\128\162"))
+            end)
+
             it("returns nil when the page doesn't contain the text", function()
                 assert.is_nil(SyncAnnotations:locatePageText(pdfDocument(), 3, "nicht auf der Seite"))
                 assert.is_nil(SyncAnnotations:locatePageText(pdfDocument(), 4, "Beginn"))

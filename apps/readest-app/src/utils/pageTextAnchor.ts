@@ -20,9 +20,13 @@ interface TextPosition {
   length: number;
 }
 
-// Whitespace, soft hyphens and hyphens: MuPDF and pdf.js space and hyphenate
-// the same text differently, so neither side's spacing is compared.
-const IGNORED_CHARS = /[\s­‐‑-]/;
+// Whitespace, control characters, soft hyphens and hyphens: MuPDF and pdf.js
+// space and hyphenate the same text differently, so neither side's spacing is
+// compared. The rest are the bullets KOReader drops from the start of a line
+// (is_unicode_bullet in its ffi/mupdf.lua) and pdf.js keeps. The plugin's
+// IGNORED_CHARS holds the same set.
+const IGNORED_CHARS =
+  /[\s\p{Cc}\u00AD\u2010\u2011\-*\u2022\u2023\u2043\u2219\u25A0\u25CB\u25CF\u25E6]/u;
 
 // Lowercase one code point at a time, on both the needle and the page text:
 // whole-string lowercasing is context-sensitive (a word-final 'Σ' becomes 'ς',

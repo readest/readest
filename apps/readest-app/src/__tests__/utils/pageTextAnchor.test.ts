@@ -98,10 +98,23 @@ describe('findPageTextRange', () => {
     expect(findPageTextRange(doc, '\u{10428}x')?.toString()).toBe('\u{10400}x');
   });
 
+  test('finds a list selection KOReader saved without its bullets', () => {
+    const doc = makePageDoc(['\u2022 First point', null, '\u25A0 Second point', null, 'After']);
+    expect(findPageTextRange(doc, 'First point\nSecond point')?.toString()).toBe(
+      'First point\u25A0 Second point',
+    );
+  });
+
+  test('ignores control characters KOReader leaves in the text', () => {
+    const doc = makePageDoc(['one', null, 'two three']);
+    expect(findPageTextRange(doc, 'one\u0007 two')?.toString()).toBe('onetwo');
+  });
+
   test('returns null for text the page does not contain', () => {
     const doc = makePageDoc(SPIEGEL_RUNS);
     expect(findPageTextRange(doc, 'nicht auf dieser Seite')).toBeNull();
     expect(findPageTextRange(doc, ' ­ ')).toBeNull();
+    expect(findPageTextRange(doc, '\u2022')).toBeNull();
   });
 });
 
