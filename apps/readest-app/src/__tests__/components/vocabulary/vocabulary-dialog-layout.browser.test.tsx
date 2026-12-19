@@ -15,6 +15,8 @@ vi.mock('@/hooks/useQuotaStats', () => ({
   useQuotaStats: () => ({ userProfilePlan: undefined, customizationPurchased: false }),
 }));
 await import('@/styles/globals.css');
+// The window loads its view when it opens: loaded here, the first test doesn't wait on the import.
+await import('@/components/vocabulary/VocabularyView');
 
 afterEach(() => {
   cleanup();

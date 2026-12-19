@@ -27,19 +27,28 @@ vi.mock('@/hooks/useScreenWakeLock', () => ({ useScreenWakeLock: vi.fn() }));
 vi.mock('@/app/reader/hooks/useScreenBrightness', () => ({ useScreenBrightness: vi.fn() }));
 vi.mock('@/hooks/useTransferQueue', () => ({ useTransferManager: vi.fn() }));
 vi.mock('@/hooks/useReplicaPull', () => ({ useReplicaPull: vi.fn() }));
+// Store hooks called with a selector, or without one for the whole state.
+const { storeHook } = vi.hoisted(() => ({
+  storeHook:
+    <T extends object>(state: T) =>
+    (select?: (s: T) => unknown) =>
+      select ? select(state) : state,
+}));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({ settings: { alwaysShowStatusBar: false, globalReadSettings: {} } }),
+  useSettingsStore: storeHook({
+    settings: { alwaysShowStatusBar: false, globalReadSettings: {} },
+  }),
 }));
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({ hoveredBookKey: '' }),
+  useReaderStore: storeHook({ hoveredBookKey: '' }),
 }));
 vi.mock('@/store/sidebarStore', () => ({
-  useSidebarStore: () => ({ getIsSideBarVisible: () => false }),
+  useSidebarStore: storeHook({ getIsSideBarVisible: () => false }),
 }));
 vi.mock('@/store/notebookStore', () => ({
-  useNotebookStore: () => ({ getIsNotebookVisible: () => false }),
+  useNotebookStore: storeHook({ getIsNotebookVisible: () => false }),
 }));
-vi.mock('@/store/deviceStore', () => ({ useDeviceControlStore: () => ({}) }));
+vi.mock('@/store/deviceStore', () => ({ useDeviceControlStore: storeHook({}) }));
 vi.mock('@/styles/fonts', () => ({ mountAdditionalFonts: vi.fn() }));
 vi.mock('@/utils/open', () => ({ interceptWindowOpen: vi.fn() }));
 vi.mock('@/utils/time', () => ({ initDayjs: vi.fn() }));

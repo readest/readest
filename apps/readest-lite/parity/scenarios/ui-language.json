@@ -1,0 +1,22 @@
+{
+  "name": "ui-language",
+  "book": "/run/media/chrox/Backup/dev/kindle-cef/share/books/novel.epub",
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "settings": { "globalViewSettings": { "uiLanguage": "de" } },
+  "steps": [
+    "wait:15000",
+    "520,400",
+    "268,362",
+    "text:Inhaltsverzeichnis",
+    "key:Escape",
+    "268,362",
+    "text:Ansichtsoptionen",
+    "text:Einstellungen",
+    "key:Escape"
+  ],
+  "capture_ms": 3000,
+  "step_ms": 4000
+}

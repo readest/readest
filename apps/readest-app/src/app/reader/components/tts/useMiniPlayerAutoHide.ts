@@ -51,7 +51,8 @@ export const useMiniPlayerAutoHide = (
   buffering = false,
   pointerInside = false,
 ) => {
-  const { hoveredBookKey, paragraphBar } = useReaderStore();
+  const hoveredBookKey = useReaderStore((s) => s.hoveredBookKey);
+  const paragraphBar = useReaderStore((s) => s.paragraphBar);
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {

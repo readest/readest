@@ -141,12 +141,16 @@ export interface AppService {
   canCustomizeRootDir: boolean;
   canReadExternalDir: boolean;
   supportsCoverThumbnailOptimization: boolean;
+  /** A cover shows as its thumbnail only, never at full size (Readest Lite). */
+  coverThumbnailsOnly: boolean;
   supportsCanvasContext2DFilter: boolean;
   supportsViewTransitionsAPI: boolean;
   supportsViewTransitionGroup: boolean;
   distChannel: DistChannel;
   storefrontRegionCode: string | null;
   isOnlineCatalogsAccessible: boolean;
+  /** False when the runtime has no browser to open a link or a provider's sign-in page in. */
+  isBrowserSupported: boolean;
 
   /**
    * The configured library root when it turned out to be unreachable this
@@ -268,6 +272,8 @@ export interface AppService {
   saveBookConfig(book: Book, config: BookConfig, settings?: SystemSettings): Promise<void>;
   loadBookNav(book: Book): Promise<BookNav | null>;
   saveBookNav(book: Book, nav: BookNav): Promise<void>;
+  loadBookCache(book: Book, name: string): Promise<string | null>;
+  saveBookCache(book: Book, name: string, data: string): Promise<void>;
   loadBookContent(book: Book): Promise<BookContent>;
   resolveNativeBookFilePath(book: Book): Promise<string | null>;
   loadFeeds(): Promise<RssFeed[]>;

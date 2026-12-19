@@ -1,0 +1,20 @@
+{
+  "name": "library-backup",
+  "books": [
+    "/run/media/chrox/Backup/dev/kindle-cef/share/books/novel.epub",
+    "/run/media/chrox/Backup/dev/kindle-cef/share/books/parity/features.epub"
+  ],
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "steps": [
+    "wait:25000",
+    "[aria-label=\"Settings Menu\"]",
+    "text:Advanced Settings",
+    "text:Backup & Restore",
+    "text:Create Backup",
+    "wait:15000"
+  ],
+  "save": ["backup.zip"]
+}

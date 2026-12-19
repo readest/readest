@@ -108,6 +108,8 @@ import { getDirFromUILanguage } from '@/utils/rtl';
 import { isTauriAppPlatform } from '@/services/environment';
 import { TransformContext } from '@/services/transformers/types';
 import { transformContent } from '@/services/transformService';
+import { createPageCache } from '@/services/pageCache';
+import { createResourceCache } from '@/services/resourceCache';
 import {
   getSectionDocumentType,
   normalizeMediaType,
@@ -117,7 +119,6 @@ import { lockScreenOrientation, setSelectionSuppressed } from '@/utils/bridge';
 import { useTextTranslation } from '../hooks/useTextTranslation';
 import { useBookCoverAutoSave } from '../hooks/useAutoSaveBookCover';
 import { useDiscordPresence } from '@/hooks/useDiscordPresence';
-import { manageSyntaxHighlighting } from '@/utils/highlightjs';
 import { isDialogueHighlightActive, manageDialogueHighlight } from '@/utils/dialogueHighlight';
 import { getViewInsets } from '@/utils/insets';
 import { collectDocumentImages, DocumentImage } from '../utils/documentImages';
@@ -772,7 +773,10 @@ const FoliateViewer: React.FC<{
 
       // only call on load if we have highlighting turned on.
       if (viewSettings.codeHighlighting) {
-        manageSyntaxHighlighting(detail.doc, viewSettings);
+        // highlight.js loads with the first section that highlights code
+        void import('@/utils/highlightjs').then(({ manageSyntaxHighlighting }) =>
+          manageSyntaxHighlighting(detail.doc, viewSettings),
+        );
       }
 
       if (isDialogueHighlightActive(viewSettings)) {
@@ -1195,9 +1199,30 @@ const FoliateViewer: React.FC<{
       const handleTransformData = getDocTransformHandler({ width, height });
       book.transformTarget?.addEventListener('load', handleTransformLoad);
       book.transformTarget?.addEventListener('data', handleTransformData);
+      // Keep what handleTransformData prepares for the next open of the book (not for an
+      // Audiobookshelf ebook, format ABS: the server can replace its file).
+      const bookRecord = getBookData(bookKey)?.book;
+      if (appService && bookRecord?.format === 'EPUB') {
+        // everything handleTransformData's transforms read
+        const getTransformInputs = () => {
+          const bookData = getBookData(bookKey);
+          return [
+            getViewSettings(bookKey),
+            useSettingsStore.getState().settings?.globalViewSettings?.proofreadRules,
+            width,
+            height,
+            bookData?.isFixedLayout,
+            bookData?.book?.primaryLanguage,
+            getLocale(),
+          ];
+        };
+        book.setResourceCache?.(createResourceCache(appService, bookRecord, getTransformInputs));
+        view.renderer.setPageCache?.(createPageCache(appService, bookRecord));
+      }
       removeTransformListenersRef.current = () => {
         book.transformTarget?.removeEventListener('load', handleTransformLoad);
         book.transformTarget?.removeEventListener('data', handleTransformData);
+        book.setResourceCache?.(null);
       };
       // The reader can close while view.open() is pending; its cleanup has run.
       if (unmountedRef.current) removeTransformListenersRef.current();
@@ -1513,7 +1538,9 @@ const FoliateViewer: React.FC<{
       const docs = isFixedLayout
         ? getFixedLayoutDocs(renderer)
         : renderer.getContents().map(({ doc }) => doc);
+      // A section still loading has no body yet; its load handler stamps it.
       docs.forEach((doc) => {
+        if (!doc.body) return;
         if (isFixedLayout) {
           applyFixedlayoutStyles(doc, pageSettings, undefined, bookData?.book?.format);
         }

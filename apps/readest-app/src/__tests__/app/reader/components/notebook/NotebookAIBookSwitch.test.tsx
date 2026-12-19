@@ -106,9 +106,21 @@ vi.mock('@/app/reader/components/notebook/AIAssistant', () => ({
 vi.mock('@/app/reader/components/notebook/NotebookTabNavigation', () => ({
   default: () => null,
 }));
-vi.mock('next/dynamic', () => ({
-  default: () => () => null,
-}));
+// Notebook loads the AI tab when it is shown (next/dynamic): load it as React.lazy would.
+vi.mock('next/dynamic', async () => {
+  const { createElement, lazy, Suspense } = await import('react');
+  type Loaded = { default: React.ComponentType<object> } | React.ComponentType<object>;
+  return {
+    default: (load: () => Promise<Loaded>) => {
+      const Lazy = lazy(async () => {
+        const m = await load();
+        return { default: 'default' in m ? m.default : m };
+      });
+      return (props: object) =>
+        createElement(Suspense, { fallback: null }, createElement(Lazy, props));
+    },
+  };
+});
 
 import Notebook from '@/app/reader/components/notebook/Notebook';
 import { useNotebookStore } from '@/store/notebookStore';
@@ -123,7 +135,7 @@ afterEach(() => {
 test.each([
   ['no saved chat is open', null],
   ["book1's saved chat is open (re-indexing it)", 'book1-chat'],
-])('keeps an indexing run on screen when the AI tab switches books and back: %s', (_, id) => {
+])('keeps an indexing run on screen when the AI tab switches books and back: %s', async (_, id) => {
   chat.activeConversationId = id;
   chat.activeConversationBookHash = id && 'book1';
   chat.currentBookHash = id && 'book1';
@@ -132,7 +144,7 @@ test.each([
     useNotebookStore.getState().setNotebookActiveTab('ai');
     useNotebookStore.getState().setNotebookVisible(true);
   });
-  fireEvent.click(screen.getByText('Start Indexing'));
+  fireEvent.click(await screen.findByText('Start Indexing'));
 
   h.sideBarBookKey = 'book2-1';
   rerender(<Notebook />);

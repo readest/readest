@@ -79,12 +79,14 @@ export abstract class BaseAppService implements AppService {
   canCustomizeRootDir = false;
   canReadExternalDir = false;
   supportsCoverThumbnailOptimization = false;
+  coverThumbnailsOnly = false;
   supportsCanvasContext2DFilter = true;
   supportsViewTransitionsAPI = false;
   supportsViewTransitionGroup = false;
   distChannel = 'readest' as DistChannel;
   storefrontRegionCode: string | null = null;
   isOnlineCatalogsAccessible = true;
+  isBrowserSupported = true;
 
   protected CURRENT_MIGRATION_VERSION = 20260706;
 
@@ -666,6 +668,14 @@ export abstract class BaseAppService implements AppService {
 
   async saveBookNav(book: Book, nav: BookNav) {
     return BookSvc.saveBookNav(this.fs, book, nav);
+  }
+
+  async loadBookCache(book: Book, name: string) {
+    return BookSvc.loadBookCache(this.fs, book, name);
+  }
+
+  async saveBookCache(book: Book, name: string, data: string) {
+    return BookSvc.saveBookCache(this.fs, book, name, data);
   }
 
   async loadFeeds(): Promise<RssFeed[]> {

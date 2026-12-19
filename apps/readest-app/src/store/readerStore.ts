@@ -39,7 +39,7 @@ import { clearBookProgress, getBookProgress, setBookProgress } from './readerPro
 import { uniqueId } from '@/utils/misc';
 import { getWidePages, type WidePagesOptions } from '@/utils/spread';
 
-interface ViewState {
+export interface ViewState {
   /* Unique key for each book view */
   key: string;
   view: FoliateView | null;
@@ -316,22 +316,33 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           bookDoc = await openFeedBookDoc(fs, book.hash, feedUrl, book.title);
           file = null;
         } else {
+          // An EPUB keeps what its first open parsed from its package and
+          // navigation, restored on later opens instead of parsed again (not an
+          // Audiobookshelf ebook, format ABS: the server can replace its file).
+          const keepsSnapshot = book.format === 'EPUB';
           // resolveNativeBookFilePath only reads `book` (it feeds the Rust
           // EPUB prefetch), so it can race the content load instead of
           // queueing behind it.
-          const [content, nativeFilePath] = await Promise.all([
+          const [content, nativeFilePath, epubSnapshot] = await Promise.all([
             appService.loadBookContent(book) as Promise<BookContent>,
             appService.resolveNativeBookFilePath(book).catch((err: unknown) => {
               console.warn('resolveNativeBookFilePath failed', err);
               return null;
             }),
+            keepsSnapshot ? appService.loadBookCache(book, 'epub.json') : undefined,
           ]);
           file = content.file;
           const config = await configPromise;
           const doc = await new DocumentLoader(file, {
             nativeFilePath: nativeFilePath ?? undefined,
             widePages: makeWidePages(config),
+            epubSnapshot,
           }).open();
+          if (keepsSnapshot && doc.epubSnapshot) {
+            appService
+              .saveBookCache(book, 'epub.json', doc.epubSnapshot)
+              .catch((e: unknown) => console.warn('Failed to keep the parsed EPUB', e));
+          }
           bookDoc = doc.book;
           docFormat = doc.format;
           if (doc.format === 'CBZ') config.widePages = getWidePages(bookDoc.sections);
@@ -555,7 +566,13 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       if (progressPercentage >= 100 && existingBook.readingStatus !== 'finished') {
         newReadingStatus = 'finished';
       }
-      updateBookProgress(id, progress, newReadingStatus);
+      // foliate repeats a page turn's relocate once its scroll settles: an unchanged entry
+      // stays, so library subscribers don't re-render
+      const unchanged =
+        existingBook.progress?.[0] === progress[0] &&
+        existingBook.progress?.[1] === progress[1] &&
+        existingBook.readingStatus === newReadingStatus;
+      if (!unchanged) updateBookProgress(id, progress, newReadingStatus);
     }
 
     // Only the primary view persists progress into the shared bookData
@@ -566,6 +583,13 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       useBookDataStore.setState((state) => {
         const existing = state.booksData[id];
         if (!existing) return state;
+        const { config } = existing;
+        if (
+          config?.location === location &&
+          config.progress?.[0] === progress[0] &&
+          config.progress?.[1] === progress[1]
+        )
+          return state;
         return {
           booksData: {
             ...state.booksData,

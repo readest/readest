@@ -234,6 +234,13 @@ describe('cloudService', () => {
         );
       });
 
+      test('removes what an open kept for the next one (the parsed EPUB, prepared sections)', async () => {
+        const book = createMockBook();
+        await deleteBook(mockFs, book, 'purge');
+
+        expect(mockFs.removeDir).toHaveBeenCalledWith(`book-cache/${book.hash}`, 'Cache', true);
+      });
+
       test('does not remove the managed book file individually (the dir wipe covers it)', async () => {
         const book = createMockBook();
         await deleteBook(mockFs, book, 'purge');

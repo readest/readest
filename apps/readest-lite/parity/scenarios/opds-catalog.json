@@ -1,0 +1,24 @@
+{
+  "name": "opds-catalog",
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "serve": ["/run/media/chrox/Backup/dev/kindle-cef/share/books/parity", 8137],
+  "step_ms": 4000,
+  "steps": [
+    "wait:15000",
+    "[aria-label=\"Import Books\"]",
+    "text:Online Library",
+    "text:Add Your First Catalog",
+    "input[placeholder=\"My Calibre Library\"]",
+    "type:Parity",
+    "input[placeholder=\"https://example.com/opds\"]",
+    "type:http://127.0.0.1:8137/opds.xml",
+    "drag:268,600>268,150",
+    "button[type=\"submit\"]",
+    "text:Parity",
+    "text:Parity Features",
+    "text:Download EPUB"
+  ]
+}

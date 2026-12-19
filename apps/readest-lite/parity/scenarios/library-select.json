@@ -1,0 +1,29 @@
+{
+  "name": "library-select",
+  "books": [
+    "/run/media/chrox/Backup/dev/kindle-cef/share/books/novel.epub",
+    "/run/media/chrox/Backup/dev/kindle-cef/share/books/verwandlung-de.epub",
+    "/run/media/chrox/Backup/dev/kindle-cef/share/books/parity/features.epub",
+    "/run/media/chrox/Backup/dev/kindle-cef/share/books/parity/tables.epub",
+    "/run/media/chrox/Backup/dev/kindle-cef/share/books/parity/book.fb2"
+  ],
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "settings": {
+    "librarySortBy": "title",
+    "librarySortAscending": true,
+    "librarySortByAuto": false
+  },
+  "steps": [
+    "wait:25000",
+    "[aria-label=\"Select Books\"]",
+    "95,175",
+    "268,175",
+    "text:Status",
+    "key:Escape",
+    "text:Delete",
+    "text:Cancel"
+  ]
+}

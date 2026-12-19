@@ -20,8 +20,10 @@ const viewSettings = vi.hoisted(() => ({
 const bookData = vi.hoisted(() => ({
   isFixedLayout: false,
 }));
-vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({
+// The reader reads the store through selectors.
+vi.mock('@/store/readerStore', () => {
+  const state = {
+    viewStates: {},
     hoveredBookKey: 'book-1',
     setHoveredBookKey: vi.fn(),
     bottomBarTab: '',
@@ -30,8 +32,11 @@ vi.mock('@/store/readerStore', () => ({
     getViewState: () => null,
     getProgress: () => null,
     getViewSettings: () => viewSettings,
-  }),
-}));
+  };
+  return {
+    useReaderStore: (select?: (s: typeof state) => unknown) => (select ? select(state) : state),
+  };
+});
 vi.mock('@/store/bookDataStore', () => ({
   ...bookDataStoreHooks(() => ({
     getConfig: () => null,
