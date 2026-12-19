@@ -36,10 +36,11 @@ const countWrong = (a: ImageData, b: ImageData) => {
 };
 
 // Shows a page as the reader does, with an overlayer over its iframe, while the
-// first word of #now is read.
-const readPage = async (html: string) => {
+// first word of #now is read. The reader has its look before the page loads, as
+// older Chromium doesn't update a loaded page when the reader turns dark.
+const readPage = async (html: string, reader = 'background:#fff4e7') => {
   host = document.createElement('div');
-  host.style.cssText = `position:relative;width:${SIZE}px;height:${SIZE}px;background:#fff4e7`;
+  host.style.cssText = `position:relative;width:${SIZE}px;height:${SIZE}px;${reader}`;
   const frame = document.createElement('iframe');
   frame.style.cssText = 'border:0;width:100%;height:100%';
   const loaded = new Promise((resolve) => frame.addEventListener('load', resolve));
@@ -137,8 +138,8 @@ it.each([
 ])('gives covers the color of a fixed-layout page over %s', async (_, reader) => {
   const { cover, takeExpected } = await readPage(
     '<style id="fixed-layout-styles">html{--theme-bg-color:#f1e8d0;color-scheme:light}</style><p id="now">The road bends past a garden.</p>',
+    reader,
   );
-  host!.style.cssText += reader;
   const expected = await takeExpected();
   cover();
   expect(countWrong(await takePixels(), expected)).toBe(0);
