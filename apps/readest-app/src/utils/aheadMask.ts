@@ -283,7 +283,7 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
     const behind = shown.get(el.parentElement!)!;
     const style = view.getComputedStyle(el);
     const { backgroundColor: bg, cssFloat, position, display, overflowX, overflowY } = style;
-    const { opacity, zIndex } = style;
+    const { opacity, zIndex, backgroundClip } = style;
     const fade = Number(opacity) < 1 ? { opacity, parent: behind.fade } : behind.fade;
     // Floats are painted over the text flow, and positioned or faded elements
     // over both, a higher z-index last.
@@ -292,7 +292,8 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
     const z = position === 'static' ? 0 : Math.max(0, Number(zIndex) || 0);
     const rank = [z, shown.size].map((n) => String(n).padStart(10, '0')).join('');
     const layer = behind.layer + (raised && raised + rank);
-    const isClear = !bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
+    const isInText = backgroundClip?.endsWith('text');
+    const isClear = !bg || isInText || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
     const paints = isClear ? behind.rows : [...behind.rows, { color: bg, layer, fade }];
     // A row is painted in its cells, not in the gaps between them.
     const isRow = /^table-(row|header|footer)/.test(display);

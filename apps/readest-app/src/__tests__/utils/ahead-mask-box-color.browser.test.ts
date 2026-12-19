@@ -113,6 +113,16 @@ it.each(Object.entries(PAGES))('gives covers the color of %s', async (_, html) =
   expect(countWrong(await takePixels(), expected)).toBe(0);
 });
 
+it('leaves out a color that is only in the letters', async () => {
+  const { doc, cover, takeExpected } = await readPage(
+    `<p id="now">The road bends.</p><p id="next" style="background:#c03030;background-clip:text;color:transparent">North road</p>`,
+  );
+  cover();
+  const covered = await takePixels();
+  doc.getElementById('next')!.style.visibility = 'hidden';
+  expect(countWrong(covered, await takeExpected())).toBe(0);
+});
+
 // A fixed-layout page keeps the look the book gives it. Without a background it
 // shows the reader, or white in a dark one, as the browser then fills the page.
 it.each([
