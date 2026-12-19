@@ -1,7 +1,7 @@
 // readest/readest#7732: the paginator takes focus only when a navigation asks
 // for it, gives it back after a section load only when nothing else took it,
 // and turns to the page of an element the browser scrolled to for focus.
-import { describe, it, expect, beforeAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { DocumentLoader } from '@/libs/document';
 import type { BookDoc } from '@/libs/document';
 import type { Renderer } from '@/types/view';
@@ -212,19 +212,43 @@ describe('Paginator focus (browser)', () => {
     expect(document.activeElement).toBe(outside);
   });
 
-  it('turns to the page of an element the browser scrolled to for focus', async () => {
+  // readest/readest#8972: on a slow device the frame after the focus can come
+  // after the paginator has already reported the browser's scroll. In WebKit
+  // the browser's scroll itself can come after that frame.
+  it.each([
+    false,
+    true,
+  ])('turns to the page of an element the browser scrolled to for focus (late frame: %s)', async (lateFrame) => {
     await setup();
     const doc = primaryDoc();
     const ps = [...doc.querySelectorAll('p')];
     const target = ps[Math.floor(ps.length * 0.7)]!;
     target.tabIndex = 0;
-    target.focus(); // like Tab or a screen reader moving focus: scrolls into view
-    await settle();
-    const afterFocus = paginator.containerPosition;
     // Where the paginator itself puts that element: the start of its page.
     await paginator.scrollToAnchor!(target);
     await settle();
-    expect(afterFocus).toBe(paginator.containerPosition);
+    const expected = paginator.containerPosition;
+    await paginator.goTo({ index: CHAPTER });
+    await settle();
+    expect(paginator.containerPosition).not.toBe(expected);
+
+    const raf = window.requestAnimationFrame;
+    if (lateFrame) {
+      // Hold the frame the focus asks for until the paginator relocates.
+      const relocated = new Promise((r) =>
+        paginator.addEventListener('relocate', r, { once: true }),
+      );
+      window.requestAnimationFrame = (cb) => {
+        relocated.then(() => raf(cb));
+        return 0;
+      };
+    }
+    try {
+      target.focus(); // like Tab or a screen reader moving focus: scrolls into view
+    } finally {
+      window.requestAnimationFrame = raf;
+    }
+    await vi.waitFor(() => expect(paginator.containerPosition).toBe(expected), { timeout: 3000 });
   });
 
   it('does not move when focus returns to an element without scrolling', async () => {

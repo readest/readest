@@ -32,6 +32,8 @@ export default defineConfig({
       'src/__tests__/document/paginator-paginated.browser.test.ts',
       // WebKit starts a word selection before a line's wrapped <br>
       'src/__tests__/document/pdf-line-start-word.browser.test.ts',
+      // WebKit can scroll for focus after the next frame (#8972)
+      'src/__tests__/document/paginator-focus.browser.test.ts',
     ],
     browser: { ...base.test?.browser, instances: [{ browser: 'webkit' }] },
   },
