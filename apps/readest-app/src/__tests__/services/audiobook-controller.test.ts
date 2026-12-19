@@ -329,4 +329,72 @@ describe('AudiobookController', () => {
     expect(clock.currentTime).toBe(50);
     expect(controller.state).toBe('playing');
   });
+
+  // #8957: the blob and native clocks read 0 until a load lands, and the load
+  // then puts the clock where it was told to start, over any seek made meanwhile.
+  describe('controls used while the first track loads', () => {
+    let land: () => void;
+    let loads: number;
+    let onSeek: ReturnType<typeof vi.fn<(positionSec: number) => void>>;
+
+    beforeEach(() => {
+      onSeek = vi.fn<(positionSec: number) => void>();
+      loads = 0;
+      clock.load = (url: string, startAt: number) =>
+        new Promise<void>((resolve) => {
+          loads++;
+          land = () => {
+            clock.url = url;
+            clock.currentTime = startAt;
+            resolve();
+          };
+        });
+      controller = new AudiobookController({ ...source(), startAt: 50 }, clock, { onSeek });
+      void controller.start();
+    });
+
+    it('skips from the resume position, not from 0:00', async () => {
+      const skip = controller.forward(true);
+      land();
+      await skip;
+      expect(controller.getPlaybackInfo()!.position).toBe(50 + SKIP_FORWARD_SEC);
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(50 + SKIP_FORWARD_SEC);
+    });
+
+    it('jumps to the next chapter after the resume position', async () => {
+      const next = controller.forward();
+      land();
+      await next;
+      expect(controller.getPlaybackInfo()!.position).toBe(90);
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(90);
+    });
+
+    it('keeps a chapter picked in the same track once the load lands', async () => {
+      const jump = controller.seekToChapter(1);
+      land();
+      await jump;
+      expect(controller.getPlaybackInfo()!.position).toBe(90);
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(90);
+    });
+
+    it('counts a control queued behind another from where that one went', async () => {
+      const jump = controller.seekToTime(120); // into track 2: a second load
+      const skip = controller.forward(true);
+      land();
+      await vi.waitFor(() => expect(loads).toBe(2));
+      land();
+      await Promise.all([jump, skip]);
+      expect(controller.getPlaybackInfo()!.position).toBe(120 + SKIP_FORWARD_SEC);
+      expect(onSeek).toHaveBeenLastCalledWith(120 + SKIP_FORWARD_SEC);
+    });
+
+    it('drops a seek still waiting when the session shuts down', async () => {
+      void controller.seekToTime(150); // into track 2
+      await controller.shutdown();
+      land();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(loads).toBe(1);
+      expect(onSeek).not.toHaveBeenCalled();
+    });
+  });
 });
