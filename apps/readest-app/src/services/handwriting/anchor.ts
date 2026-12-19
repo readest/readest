@@ -245,6 +245,13 @@ export const fromSpan = (
   );
 };
 
+/** Paginated: the screen of pages a stroke's content is on, in window coordinates. */
+export interface InkScreen {
+  rect: AnchorBox;
+  /** Whether it is the screen shown, or one before or after it. */
+  shown: boolean;
+}
+
 /** Binds strokes to the content they mark and places them in the current layout. */
 export interface InkAnchoring {
   /** Pin page-normalized points to the content they mark (a note may join `reuse`). */
@@ -254,4 +261,10 @@ export interface InkAnchoring {
   ): { anchor: string; shape?: InkShape; points: InkPoint[] } | null;
   /** Page-normalized polylines of a pinned stroke now; null when its content isn't laid out. */
   place(stroke: { anchor?: string; shape?: InkShape; points: InkPoint[] }): InkPoint[][] | null;
+  /**
+   * Paginated, the screen of pages a pinned stroke's content is on now. Its
+   * ink past that screen was drawn in the margin beside it, and shows only
+   * there (#8971). Null when scrolled or the content isn't laid out.
+   */
+  screenOf(stroke: { anchor?: string }): InkScreen | null;
 }

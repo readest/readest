@@ -11,7 +11,7 @@ import { HandwritingService, nextInkSession } from '@/services/handwriting/handw
 import { inkSignature, loadInkEditor, withInkNotes } from '@/services/handwriting/persistence';
 import { fixedPageKey, sectionPageKey } from '@/services/handwriting/pageKey';
 import { createInkAnchoring } from '../utils/inkAnchoring';
-import { inkHostOf, toRect, type InkLayer } from '../utils/inkSheets';
+import { inkHostOf, toRect, type InkLayer, type PlacedStroke } from '../utils/inkSheets';
 import { boundsOf } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
 import type { InkStroke, InkTool } from '@/services/handwriting/model';
@@ -246,7 +246,7 @@ export function useHandwriting(bookKey: string) {
    * Every loaded page or section shows its ink, placed from its own frame or
    * text, with the element it is painted in so the two move as one.
    */
-  const placedRef = useRef(new Map<Element, { key: unknown[]; strokes: InkStroke[] }>());
+  const placedRef = useRef(new Map<Element, { key: unknown[]; strokes: PlacedStroke[] }>());
   const committedLayers = (): InkLayer[] => {
     const view = getView(bookKey);
     const editor = editorRef.current;
@@ -295,7 +295,7 @@ export function useHandwriting(bookKey: string) {
     frame: Element,
     strokes: readonly InkStroke[],
     unanchored: boolean,
-  ): InkStroke[] => {
+  ): PlacedStroke[] => {
     const { left, top, width, height } = frame.getBoundingClientRect();
     const key = [strokes, cellRect, location, layoutTick, scrolled, left, top, width, height];
     const kept = placedRef.current.get(frame);
@@ -307,7 +307,8 @@ export function useHandwriting(bookKey: string) {
     const fallback = unanchored && !scrolled;
     const placed = strokes.flatMap((stroke) => {
       const at = stroke.anchor ? anchoring.place(stroke) : fallback ? [stroke.points] : null;
-      return (at ?? []).map((points) => ({ ...stroke, points }));
+      const screen = at && anchoring.screenOf(stroke);
+      return (at ?? []).map((points) => ({ ...stroke, points, ...(screen && { screen }) }));
     });
     placedRef.current.set(frame, { key, strokes: placed });
     return placed;

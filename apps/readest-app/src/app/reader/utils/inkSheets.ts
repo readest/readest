@@ -1,4 +1,5 @@
 import { renderStrokes } from '@/services/handwriting/renderer';
+import type { InkScreen } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
 import type { InkStroke } from '@/services/handwriting/model';
 
@@ -12,9 +13,12 @@ export interface InkHost {
   clips: boolean;
 }
 
+/** A stroke where it shows now; paginated, with the screen of pages its content is on. */
+export type PlacedStroke = InkStroke & { screen?: InkScreen };
+
 /** Strokes normalized to one rect, in viewport coordinates. */
 export interface InkLayer {
-  strokes: InkStroke[];
+  strokes: PlacedStroke[];
   rect: PageRect;
   /** The page elements under committed ink; the stroke being drawn has none. */
   hosts?: InkHost[];
@@ -133,7 +137,7 @@ export class InkSheets {
 
   private paintHost(
     { element, rect: host, clips }: InkHost,
-    strokes: InkStroke[],
+    strokes: PlacedStroke[],
     rect: PageRect,
     cell: PageRect,
     dpr: number,
@@ -153,6 +157,8 @@ export class InkSheets {
     const screen = toLocal(cell);
     const page = toLocal(rect);
 
+    // Whole device pixels, as the pages clip on.
+    const snap = (n: number) => Math.round(n * dpr) / dpr;
     const placed = strokes.map((stroke) => {
       const xs = stroke.points.map((p) => page.left + p[0] * page.width);
       const ys = stroke.points.map((p) => page.top + p[1] * page.height);
@@ -163,17 +169,30 @@ export class InkSheets {
         0,
       );
       const pen = stroke.width * page.width;
-      const bounds = {
+      // Ink past its own screen of pages was drawn in the margin beside them,
+      // and shows there only (#8971). Cut where the pages clip.
+      const own = stroke.screen?.rect;
+      const clip =
+        own &&
+        toLocal({
+          left: snap(own.left),
+          top: snap(own.top),
+          width: snap(own.left + own.width) - snap(own.left),
+          height: snap(own.top + own.height) - snap(own.top),
+        });
+      const inked = {
         left: Math.min(...xs) - pen,
         top: Math.min(...ys) - pen,
         width: Math.max(...xs) - Math.min(...xs) + 2 * pen,
         height: Math.max(...ys) - Math.min(...ys) + 2 * pen,
       };
+      const bounds = clip ? intersect(inked, clip) : inked;
       const { left, top, width, height } = bounds;
       const key = [left, top, width, height, pen].map((n) => n.toFixed(1));
       return {
         stroke,
         bounds,
+        clip,
         key: [stroke.id, stroke.color, stroke.points.length, at, ...key].join(),
       };
     });
@@ -216,12 +235,21 @@ export class InkSheets {
         if (!ctx) continue;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, area.width, area.height);
-        renderStrokes(
-          ctx,
-          ink.map(({ stroke }) => stroke),
-          { ...page, left: page.left - left, top: page.top - top },
-          false,
-        );
+        for (const { stroke, clip } of ink) {
+          ctx.save();
+          if (clip) {
+            ctx.beginPath();
+            ctx.rect(clip.left - left, clip.top - top, clip.width, clip.height);
+            ctx.clip();
+          }
+          renderStrokes(
+            ctx,
+            [stroke],
+            { ...page, left: page.left - left, top: page.top - top },
+            false,
+          );
+          ctx.restore();
+        }
       }
     }
     for (const { canvas } of old.values()) canvas.remove();

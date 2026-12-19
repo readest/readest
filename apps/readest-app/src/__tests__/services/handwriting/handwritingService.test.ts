@@ -116,6 +116,7 @@ describe('HandwritingService text anchoring', () => {
         ([x, y]): InkPoint => [box.left + x * box.height, box.top + y * box.height],
       ),
     ],
+    screenOf: () => null,
   });
 
   const draw = (service: HandwritingService, points: InkPoint[]) =>
@@ -162,6 +163,29 @@ describe('HandwritingService text anchoring', () => {
     draw(service, [[0.1, 0.25]]);
     expect(service.hitTest(40, 200)).toBe(false);
     expect(service.hasInk()).toBe(false);
+  });
+
+  // #8971: paginated, ink drawn in the margin beside a page lies over the next
+  // page in the section's own coordinates. After a turn it isn't shown there,
+  // and a tap or the eraser there must not find it.
+  it('leaves ink on a screen of pages not shown to taps and the eraser', () => {
+    const editor = new HandwritingEditor();
+    const service = new HandwritingService(editor, 'sec:1', rect);
+    service.setAnchoring(fakeAnchoring());
+    draw(service, [
+      [0.1, 0.25],
+      [0.2, 0.25],
+    ]);
+    const screen = { rect: { left: -400, top: 0, width: 400, height: 800 }, shown: false };
+    service.setAnchoring({ ...fakeAnchoring(), screenOf: () => screen });
+    expect(service.hitTest(0.1 * 400, 0.25 * 800), 'a tap on it').toBe(false);
+    expect(service.hasInk(), 'ink shown').toBe(false);
+    service.setEraseMode(true);
+    draw(service, [
+      [0.1, 0.25],
+      [0.2, 0.25],
+    ]);
+    expect(editor.strokes('sec:1'), 'strokes left after erasing there').toHaveLength(1);
   });
 
   it('keeps a handwritten word together by sharing the previous stroke anchor', () => {
