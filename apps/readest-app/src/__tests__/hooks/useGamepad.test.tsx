@@ -247,4 +247,64 @@ describe('useGamepad', () => {
       expect(keydown).not.toHaveBeenCalled();
     });
   });
+
+  // In the library, D-pad and stick move focus between books, and A opens the
+  // focused one: keys go where focus is, as a keyboard's do (#7201).
+  describe('keys go to the focused element', () => {
+    const focusOn = (element: HTMLElement) => {
+      element.tabIndex = 0;
+      document.body.append(element);
+      element.focus();
+      return element;
+    };
+    const press = (button: number) => {
+      renderHook(() => useGamepad());
+      getGamepads.mockReturnValue([padWith([button])]);
+      nextFrame();
+    };
+
+    beforeEach(() => {
+      getGamepads.mockReturnValue([padWith()]);
+    });
+
+    afterEach(() => {
+      document.body.replaceChildren();
+    });
+
+    it('sends the key to the focused element', () => {
+      const item = focusOn(document.createElement('div'));
+      const keydown = vi.fn();
+      item.addEventListener('keydown', keydown);
+
+      press(13);
+
+      expect(keydown).toHaveBeenCalledOnce();
+      expect(keydown.mock.calls[0]![0].key).toBe('ArrowDown');
+    });
+
+    it('clicks a focused button for A, as Enter would', () => {
+      const button = focusOn(document.createElement('button'));
+      const click = vi.fn();
+      button.addEventListener('click', click);
+
+      press(0);
+
+      expect(click).toHaveBeenCalledOnce();
+    });
+
+    it('leaves an ARIA button to its own Enter handler', () => {
+      const item = focusOn(document.createElement('div'));
+      item.setAttribute('role', 'button');
+      const keydown = vi.fn();
+      const click = vi.fn();
+      item.addEventListener('keydown', keydown);
+      item.addEventListener('click', click);
+
+      press(0);
+
+      expect(keydown).toHaveBeenCalledOnce();
+      expect(keydown.mock.calls[0]![0].key).toBe('Enter');
+      expect(click).not.toHaveBeenCalled();
+    });
+  });
 });

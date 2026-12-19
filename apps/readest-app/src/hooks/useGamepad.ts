@@ -51,6 +51,10 @@ const DEFAULT_KEYS: Record<string, KeyMapping> = {
 // The key an unclaimed press sends.
 export const gamepadDefaultKey = (id: string) => DEFAULT_KEYS[id]?.key;
 
+// What a real Enter activates natively; ARIA buttons run their own Enter handlers.
+const ENTER_ACTIVATES =
+  'button, a[href], summary, input[type="button"], input[type="submit"], input[type="reset"]';
+
 const firstGamepad = (gamepads: (Gamepad | null)[]) =>
   gamepads[0] || gamepads[1] || gamepads[2] || gamepads[3];
 
@@ -76,6 +80,8 @@ export function useGamepad(config: GamepadConfig = {}) {
   const animationRef = useRef<number | null>(null);
   const connectedRef = useRef(false);
 
+  // Keys go where focus is, as a keyboard's do: the library's book items and
+  // the toolbars handle them there (#7201).
   const dispatchKey = useCallback((mapping: KeyMapping, type: 'keydown' | 'keyup') => {
     const event = new KeyboardEvent(type, {
       key: mapping.key,
@@ -83,7 +89,12 @@ export function useGamepad(config: GamepadConfig = {}) {
       bubbles: true,
       cancelable: true,
     });
-    document.dispatchEvent(event);
+    const target = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    (target ?? document).dispatchEvent(event);
+    // A synthetic Enter activates nothing: click what a real Enter would.
+    if (type === 'keydown' && mapping.key === 'Enter' && !event.defaultPrevented) {
+      if (target?.matches(ENTER_ACTIVATES)) target.click();
+    }
   }, []);
 
   const pollGamepad = useCallback(() => {

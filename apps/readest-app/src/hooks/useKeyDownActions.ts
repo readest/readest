@@ -68,7 +68,12 @@ export const useKeyDownActions = ({
         if (event.key === 'Escape') {
           onCancelRef.current?.();
         } else if (event.key === 'Enter') {
-          onConfirmRef.current?.();
+          // Enter on a button in here is that button's click: Cancel must not
+          // confirm first, nor Confirm run twice.
+          const button =
+            event.target instanceof Element && event.target.closest('button, a[href], summary');
+          const surface = elementRef.current;
+          if (!button || (surface && !surface.contains(button))) onConfirmRef.current?.();
         }
         event.stopPropagation();
       }
