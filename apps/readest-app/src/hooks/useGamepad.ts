@@ -90,13 +90,18 @@ const heldInputs = (gamepad: Gamepad, axisThreshold: number) => {
 // -1, which is no stick direction (#9013). Chromium reports 0 for it until it
 // first moves, so an axis is told apart by how it moves: it may be a trigger
 // once it is pushed to +, is at - on the first read, or first moves to just
-// above -1 (a D-pad goes to -1 at once). Coming to rest at its centre shows a stick.
+// above -1 (a D-pad goes to -1 at once). Resting at its centre shows a stick,
+// unless it then goes from + to rest at -: a trigger that had paused halfway.
 const CENTRE = 0.3;
-const CENTRE_REST_MS = 300;
+const REST_MS = 300;
 
 interface AxisState {
   kind?: 'trigger' | 'stick';
-  centredAt?: number;
+  /** 1 at +, -1 at -, 0 at the centre, undefined in between. */
+  zone?: number;
+  since: number;
+  /** Was at + since it last rested at the centre. */
+  pushed?: boolean;
 }
 
 const trackAxis = (
@@ -106,13 +111,19 @@ const trackAxis = (
   firstRead: boolean,
 ): AxisState | undefined => {
   if (!axis && value === 0) return undefined;
-  if (axis?.kind === 'stick') return axis;
-  const mayBeTrigger =
-    value > axisThreshold || (!axis && value < -axisThreshold && (firstRead || value > -1));
-  if (Math.abs(value) > CENTRE) return { kind: mayBeTrigger ? 'trigger' : axis?.kind };
-  const centredAt = axis?.centredAt ?? performance.now();
-  if (performance.now() - centredAt >= CENTRE_REST_MS) return { kind: 'stick' };
-  return { kind: axis?.kind, centredAt };
+  const now = performance.now();
+  const size = Math.abs(value);
+  const zone = size <= CENTRE ? 0 : size > axisThreshold ? Math.sign(value) : undefined;
+  const since = axis?.zone === zone ? (axis?.since ?? now) : now;
+  const rested = now - since >= REST_MS;
+  if (zone === 0 && rested) return { kind: 'stick', zone, since };
+
+  const pushed = axis?.pushed || zone === 1;
+  const isTrigger =
+    axis?.kind === 'stick'
+      ? zone === -1 && rested && pushed
+      : zone === 1 || (!axis && zone === -1 && (firstRead || value > -1));
+  return { kind: isTrigger ? 'trigger' : axis?.kind, zone, since, pushed };
 };
 
 export function useGamepad(config: GamepadConfig = {}) {
@@ -120,8 +131,8 @@ export function useGamepad(config: GamepadConfig = {}) {
 
   // Inputs held down, each with whether a listener claimed its press.
   const heldRef = useRef<Map<string, boolean>>(new Map());
-  // The axes of a controller without the standard layout; null until it is read.
-  const axesRef = useRef<(AxisState | undefined)[] | null>(null);
+  // The axes of the controller being read, when it has no standard layout.
+  const axesRef = useRef<{ index: number; axes: (AxisState | undefined)[] } | null>(null);
   const animationRef = useRef<number | null>(null);
   const connectedRef = useRef(false);
 
@@ -147,11 +158,12 @@ export function useGamepad(config: GamepadConfig = {}) {
 
     const pressed = heldInputs(gamepad, axisThreshold);
     if (gamepad.mapping !== 'standard') {
-      const axes = axesRef.current;
-      axesRef.current = gamepad.axes.map((value, index) =>
-        trackAxis(axes?.[index], value, axisThreshold, !axes),
+      const known = axesRef.current?.index === gamepad.index ? axesRef.current.axes : null;
+      const axes = gamepad.axes.map((value, index) =>
+        trackAxis(known?.[index], value, axisThreshold, !known),
       );
-      axesRef.current.forEach((axis, index) => {
+      axesRef.current = { index: gamepad.index, axes };
+      axes.forEach((axis, index) => {
         if (axis?.kind === 'trigger') pressed.delete(`Axis${index}-`);
       });
     }

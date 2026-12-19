@@ -312,11 +312,15 @@ describe('useGamepad', () => {
   // that rests at -1, and Chromium reports 0 for it until it first moves.
   describe('an axis that may be a trigger (#9013)', () => {
     // Feeds one axis its values, each after `wait` ms, and returns the presses.
-    const inputsFor = (values: [value: number, wait?: number][], mapping = '') => {
+    const inputsFor = (
+      values: [value: number, wait?: number, controller?: number][],
+      mapping = '',
+    ) => {
       let now = 0;
       const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
-      const read = (value: number) => {
-        getGamepads.mockReturnValue([{ ...padWith([], [0, 0, value, 0]), mapping } as Gamepad]);
+      const read = (value: number, index = 0) => {
+        const pad = { ...padWith([], [0, 0, value, 0]), mapping, index } as Gamepad;
+        getGamepads.mockReturnValue([pad]);
       };
       const inputs: string[] = [];
       const listener = (event: CustomEvent) => {
@@ -326,9 +330,9 @@ describe('useGamepad', () => {
       eventDispatcher.onSync(GAMEPAD_INPUT_EVENT, listener);
       read(values[0]![0]);
       renderHook(() => useGamepad());
-      for (const [value, wait = 16] of values.slice(1)) {
+      for (const [value, wait = 16, controller] of values.slice(1)) {
         now += wait;
-        read(value);
+        read(value, controller);
         nextFrame();
       }
       eventDispatcher.offSync(GAMEPAD_INPUT_EVENT, listener);
@@ -356,6 +360,33 @@ describe('useGamepad', () => {
       ['a stick', [[0], [-0.3], [-0.8], [0], [0, 300], [1], [0.1], [0.1, 300], [-0.2], [-1]]],
     ])('%s keeps both directions', (_name, values) => {
       expect(inputsFor(values)).toEqual(['Axis2-', 'Axis2+', 'Axis2-']);
+    });
+
+    it('a trigger that paused halfway is let go as a push only once', () => {
+      const pull: [number, number?][] = [[1], [-1]];
+      expect(inputsFor([[-1], [0], [0, 300], ...pull, [-1, 300], ...pull, ...pull])).toEqual([
+        'Axis2+',
+        'Axis2-',
+        'Axis2+',
+        'Axis2+',
+      ]);
+    });
+
+    it('a stick flicked from right to left and held there keeps both directions', () => {
+      const flick: [number, number?][] = [[1], [-1], [-1, 300], [0], [0, 300]];
+      expect(inputsFor([[0], [0.1], [0.1, 300], ...flick, ...flick, [-1]])).toEqual([
+        'Axis2+',
+        'Axis2-',
+        'Axis2+',
+        'Axis2-',
+        'Axis2-',
+      ]);
+    });
+
+    it('another controller is told apart anew', () => {
+      const stick: [number, number?][] = [[0], [-1], [0], [0, 300]];
+      const trigger: [number, number, number][] = [-1, 1, -1].map((value) => [value, 16, 1]);
+      expect(inputsFor([...stick, ...trigger])).toEqual(['Axis2-', 'Axis2+']);
     });
 
     it('a standard controller is read as before', () => {
