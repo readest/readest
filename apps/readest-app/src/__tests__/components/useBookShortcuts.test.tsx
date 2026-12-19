@@ -74,13 +74,17 @@ const mockSetConfig = vi.fn();
 const mockSetViewSettings = vi.fn();
 
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({
-    getView: () => mockView,
-    getViewState: () => currentViewState,
-    getViewSettings: (key: string) => (key === 'book-2' ? otherViewSettings : currentViewSettings),
-    setViewSettings: (...args: unknown[]) => mockSetViewSettings(...args),
-    setHoveredBookKey: mockSetHoveredBookKey,
-  }),
+  useReaderStore: Object.assign(
+    () => ({
+      getView: () => mockView,
+      getViewState: () => currentViewState,
+      getViewSettings: (key: string) =>
+        key === 'book-2' ? otherViewSettings : currentViewSettings,
+      setViewSettings: (...args: unknown[]) => mockSetViewSettings(...args),
+      setHoveredBookKey: mockSetHoveredBookKey,
+    }),
+    { getState: () => ({ hoveredBookKey: '', setHoveredBookKey: mockSetHoveredBookKey }) },
+  ),
 }));
 
 vi.mock('@/store/sidebarStore', () => ({
@@ -545,6 +549,83 @@ describe('useBookShortcuts', () => {
 
 // Bilingual EPUBs carry their own translations (#8535): Shift+T shows or hides
 // them, and Alt/Opt+Shift+Up/Down step the opacity of all translated text.
+// A controller's Select (#7201).
+describe('toggle-toolbar event', () => {
+  beforeEach(() => {
+    // Earlier tests leave dispatchSync stubbed.
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    document.body.replaceChildren();
+  });
+
+  it('toggles the toolbar, even with a button focused', () => {
+    render(<Harness />);
+    const button = document.createElement('button');
+    document.body.append(button);
+    button.focus();
+
+    expect(eventDispatcher.dispatchSync('toggle-toolbar')).toBe(true);
+    expect(mockSetHoveredBookKey).toHaveBeenCalledWith('book-1');
+  });
+
+  it('does nothing under a dialog', () => {
+    render(<Harness />);
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.append(dialog);
+
+    expect(eventDispatcher.dispatchSync('toggle-toolbar')).toBe(false);
+    expect(mockSetHoveredBookKey).not.toHaveBeenCalled();
+  });
+});
+
+// A controller's X, Y and Start (#7201) open the reader's panels and Settings.
+describe('controller buttons under a menu', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    document.body.replaceChildren();
+  });
+
+  const press = (id: string) => eventDispatcher.dispatchSync('gamepad-input', { id });
+
+  it.each([
+    ['X', 'Button2'],
+    ['Y', 'Button3'],
+    ['Start', 'Button9'],
+  ])('%s does nothing behind an open menu', (_name, id) => {
+    render(<Harness />);
+    expect(press(id)).toBe(false);
+
+    const menu = document.createElement('button');
+    menu.setAttribute('aria-haspopup', 'menu');
+    menu.setAttribute('aria-expanded', 'true');
+    document.body.append(menu);
+    expect(press(id)).toBe(true);
+  });
+
+  it.each([
+    ['A', 'Button0'],
+    ['B', 'Button1'],
+    ['D-pad down', 'Button13'],
+  ])('%s still reaches an open menu', (_name, id) => {
+    render(<Harness />);
+    const menu = document.createElement('button');
+    menu.setAttribute('aria-haspopup', 'menu');
+    menu.setAttribute('aria-expanded', 'true');
+    document.body.append(menu);
+    expect(press(id)).toBe(false);
+  });
+});
+
 describe('translated text shortcuts', () => {
   beforeEach(() => {
     vi.clearAllMocks();

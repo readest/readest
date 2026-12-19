@@ -40,8 +40,11 @@ interface NativePlayerSession {
   waiters: Array<(ready: boolean) => void>;
 }
 
-// Unplayed utterances buffered natively ahead of the playhead.
-const MAX_PENDING = 3;
+// Unplayed utterances buffered natively ahead of the playhead, about a minute
+// of speech. Each is a small MP3 that the player stretches to the rate itself,
+// so a deep queue costs little, and it keeps playing when the webview falls
+// behind or is suspended with the phone locked (#8997).
+const MAX_PENDING = 12;
 // Cache refresh cadence for the media clock; getPlaybackPosition extrapolates
 // between polls, so word highlighting stays smooth at rAF granularity.
 const POLL_INTERVAL_MS = 250;

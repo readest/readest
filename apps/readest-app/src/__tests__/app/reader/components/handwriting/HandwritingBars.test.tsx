@@ -14,7 +14,9 @@ vi.mock('@/hooks/useTranslation', () => ({
 }));
 vi.mock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: (n: number) => n }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
-vi.mock('@/utils/event', () => ({ eventDispatcher: { dispatch: h.dispatch } }));
+vi.mock('@/utils/event', () => ({
+  eventDispatcher: { dispatch: h.dispatch, onSync: () => {}, offSync: () => {} },
+}));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({ getViewSettings: () => ({ scrolled: h.scrolled }) }),
 }));

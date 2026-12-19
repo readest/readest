@@ -69,6 +69,24 @@ describe('file-sync destination', () => {
     const dest = createFileSyncDestination('webdav', provider);
     await expect(dest.list('h', 'tts')).rejects.toThrow('timeout');
   });
+
+  test('a file on disk streams from its path, its bytes never in memory (#8979)', async () => {
+    const uploadStream = vi.fn(async () => true);
+    provider.uploadStream = uploadStream;
+    const dest = createFileSyncDestination('webdav', provider);
+    await dest.write('h', 'tts', 'a.mp3', { localPath: '/cache/packs/a.mp3' }, 'audio/mpeg');
+    expect(uploadStream).toHaveBeenCalledWith('/Readest/books/h/tts/a.mp3', '/cache/packs/a.mp3');
+    expect(provider.ops.filter((op) => op.startsWith('writeBinary'))).toEqual([]);
+  });
+
+  test('a streamed upload that reports failure throws', async () => {
+    // Some backends resolve false instead of throwing; push must still stop.
+    provider.uploadStream = vi.fn(async () => false);
+    const dest = createFileSyncDestination('webdav', provider);
+    await expect(
+      dest.write('h', 'tts', 'a.mp3', { localPath: '/cache/packs/a.mp3' }, 'audio/mpeg'),
+    ).rejects.toThrow(FileSyncError);
+  });
 });
 
 describe('Readest Cloud destination', () => {
@@ -224,6 +242,31 @@ describe('Readest Cloud destination', () => {
     listed('a.json');
     expect(await cloud().list('h', 'tts')).toEqual(new Set(['a.json']));
     expect(cache.size).toBe(2);
+  });
+
+  test('a file on disk uploads from its path, its outbox file left empty (#8979)', async () => {
+    await cloud().write('h', 'tts', 'a.mp3', { localPath: '/cache/packs/a.mp3' }, 'audio/mpeg');
+    expect(appService.writeFile).toHaveBeenCalledWith('book-data-outbox/h-tts-a.mp3', 'Cache', '');
+    expect(appService.uploadFileToCloud).toHaveBeenCalledWith(
+      '/cache/packs/a.mp3',
+      'Readest/Books/h/tts/a.mp3',
+      'None',
+      expect.any(Function),
+      'h',
+    );
+    expect(calls).toEqual([
+      'writeFile:Cache:book-data-outbox/h-tts-a.mp3',
+      'upload:/cache/packs/a.mp3->Readest/Books/h/tts/a.mp3',
+      'deleteFile:Cache:book-data-outbox/h-tts-a.mp3',
+    ]);
+  });
+
+  test('an upload from disk cut off midway is not listed until it is sent again', async () => {
+    appService.uploadFileToCloud.mockReturnValueOnce(new Promise(() => {}));
+    void cloud().write('h', 'tts', 'a.json', { localPath: '/cache/a.json' }, 'application/json');
+    await vi.waitFor(() => expect(appService.uploadFileToCloud).toHaveBeenCalled());
+    listed('a.mp3', 'a.json');
+    expect(await cloud().list('h', 'tts')).toEqual(new Set(['a.mp3']));
   });
 
   test('a successful upload deletes nothing in the cloud', async () => {

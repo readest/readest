@@ -47,6 +47,33 @@ describe('useKeyDownActions', () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
+  // A button's own click follows its Enter: Cancel must not confirm first, nor
+  // Confirm run twice.
+  it('leaves Enter on a button of the surface to that button', () => {
+    const onConfirm = vi.fn();
+    const Surface = () => {
+      const ref = useKeyDownActions({ onConfirm });
+      return (
+        <>
+          <button type='button'>Opener</button>
+          <div ref={ref}>
+            <button type='button'>Cancel</button>
+            <input aria-label='Name' />
+          </div>
+        </>
+      );
+    };
+    render(<Surface />);
+
+    fireEvent.keyDown(screen.getByText('Cancel'), { key: 'Enter' });
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByText('Opener'), { key: 'Enter' });
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+  });
+
   // Popup and Menu pass their container as elementRef. Each time the effect
   // runs (StrictMode in dev, or `enabled` turning off and on), the container
   // must end with one listener, and none while disabled.

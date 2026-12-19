@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BookDoc } from '@/libs/document';
 import type { Renderer } from '@/types/view';
 
@@ -299,7 +299,8 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
 
   it('shows the next section beside a short one after a turn to portrait and back', async () => {
     const el = await open(page('a'), { more: [TEXT] });
-    expect(sideOf(el, 'p0')).toBe('left');
+    // The fill loads the next section after the first page is shown
+    await vi.waitFor(() => expect(sideOf(el, 'p0')).toBe('left'));
     const host = el as unknown as HTMLElement;
     for (const [width, height] of [
       [600, 1000],

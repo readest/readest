@@ -464,6 +464,8 @@ describe('push page-turn handover', () => {
       expect(t.scrollLeft()).toBe(400);
       for (const cb of reapply) cb(performance.now());
       expect(t.scrollLeft()).toBe(400);
+      // The turn ends once its page has painted.
+      await t.frame();
       await vi.advanceTimersByTimeAsync(100);
       await turn;
       t.p.destroy();
