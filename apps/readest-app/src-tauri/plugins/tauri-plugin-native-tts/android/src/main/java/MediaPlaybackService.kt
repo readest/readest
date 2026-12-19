@@ -885,6 +885,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
                             if (!isCurrentColdUtterance(utteranceId) || coldTtsPaused) return@done
                             coldTtsIndex += 1
                             if (coldTtsIndex >= coldTtsSegments.size) {
+                                // The end of the book is a stop, as in the page.
+                                markLastBookStopped(this@MediaPlaybackService)
                                 mediaSession?.setPlaybackState(
                                     stateBuilder.setState(
                                         PlaybackStateCompat.STATE_STOPPED,
@@ -1044,16 +1046,21 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         // only mean "play": treat it so. Not during a pause for a transient
         // focus loss (a navigation prompt): there Pause keeps it paused.
         override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
-            // With no session, Play resumes the last book only if it was
-            // paused in the last half hour (see MediaKeyResume).
-            if (!sessionActive &&
-                !MediaKeyResume.allowed(lastBookStopped, lastBookPlayedAt, System.currentTimeMillis())
-            ) {
-                return true
-            }
             val event = IntentCompat.getParcelableExtra(
                 mediaButtonEvent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java,
             )
+            // With no session, a key resumes the last book only as
+            // MediaKeyResume allows. The page's listener means the app is open.
+            if (!sessionActive && event != null && !MediaKeyResume.allowed(
+                    event.keyCode,
+                    appOpen = pluginEventTrigger != null,
+                    stopped = lastBookStopped,
+                    lastPlayedAt = lastBookPlayedAt,
+                    now = System.currentTimeMillis(),
+                )
+            ) {
+                return true
+            }
             val paused = sessionActive && !resumeOnFocusGain &&
                 mediaSession?.controller?.playbackState?.state == PlaybackStateCompat.STATE_PAUSED
             if (event?.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && paused) {
