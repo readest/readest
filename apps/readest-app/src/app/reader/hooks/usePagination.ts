@@ -8,6 +8,7 @@ import { useDeviceControlStore } from '@/store/deviceStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { eventDispatcher } from '@/utils/event';
+import { GAMEPAD_INPUT_EVENT } from '@/hooks/useGamepad';
 import {
   resolvePageTurn,
   normalizeDomKeyEvent,
@@ -620,6 +621,11 @@ export const usePagination = (
     handleHardwarePageTurn({ source: 'native', id: keyName });
   };
 
+  const handleHardwareGamepadInput = (event: CustomEvent): boolean => {
+    const id = event.detail?.id;
+    return typeof id === 'string' && handleHardwarePageTurn({ source: 'gamepad', id });
+  };
+
   const handleHardwareIframeKey = (msg: CustomEvent): boolean => {
     const detail = msg.detail as { bookKey?: string; event?: KeyboardEvent } | undefined;
     const event = detail?.event;
@@ -738,6 +744,7 @@ export const usePagination = (
       eventDispatcher.on('native-key-down', handleHardwareNativeKey);
     }
     eventDispatcher.onSync('iframe-page-turn-keydown', handleHardwareIframeKey);
+    eventDispatcher.onSync(GAMEPAD_INPUT_EVENT, handleHardwareGamepadInput);
     window.addEventListener('keydown', handleHardwareDomKey, true);
     window.addEventListener('message', handleHardwareDomKey);
 
@@ -749,6 +756,7 @@ export const usePagination = (
         eventDispatcher.off('native-key-down', handleHardwareNativeKey);
       }
       eventDispatcher.offSync('iframe-page-turn-keydown', handleHardwareIframeKey);
+      eventDispatcher.offSync(GAMEPAD_INPUT_EVENT, handleHardwareGamepadInput);
       window.removeEventListener('keydown', handleHardwareDomKey, true);
       window.removeEventListener('message', handleHardwareDomKey);
     };

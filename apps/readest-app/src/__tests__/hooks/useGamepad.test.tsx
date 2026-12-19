@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useGamepad } from '@/hooks/useGamepad';
+import { eventDispatcher } from '@/utils/event';
 
 const gamepad = {
   axes: [0, 0],
@@ -14,6 +15,17 @@ const gamepad = {
   timestamp: 0,
   vibrationActuator: null,
 } as unknown as Gamepad;
+
+const padWith = (pressed: number[] = [], axes = [0, 0, 0, 0]) =>
+  ({
+    ...gamepad,
+    axes,
+    buttons: Array.from({ length: 17 }, (_, index) => ({
+      pressed: pressed.includes(index),
+      touched: pressed.includes(index),
+      value: pressed.includes(index) ? 1 : 0,
+    })),
+  }) as unknown as Gamepad;
 
 const getGamepads = vi.fn<() => Gamepad[]>();
 const requestAnimationFrame = vi.fn<(callback: FrameRequestCallback) => number>(() => 1);
@@ -38,6 +50,11 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+const nextFrame = () =>
+  act(() => {
+    requestAnimationFrame.mock.calls.at(-1)?.[0](0);
+  });
 
 describe('useGamepad', () => {
   it('does not subscribe to the browser Gamepad API when disabled', () => {
@@ -115,5 +132,71 @@ describe('useGamepad', () => {
     expect(cancelAnimationFrame).toHaveBeenCalledWith(1);
     expect(removeEventListener).toHaveBeenCalledWith('gamepadconnected', expect.any(Function));
     expect(removeEventListener).toHaveBeenCalledWith('gamepaddisconnected', expect.any(Function));
+  });
+
+  describe('naming presses for Custom Page Turner (#7201, #8599)', () => {
+    const keydown = vi.fn();
+    const keyup = vi.fn();
+    const inputs: unknown[] = [];
+    let claim = true;
+    const onInput = (event: CustomEvent) => {
+      inputs.push(event.detail);
+      return claim;
+    };
+
+    beforeEach(() => {
+      keydown.mockClear();
+      keyup.mockClear();
+      inputs.length = 0;
+      claim = true;
+      eventDispatcher.onSync('gamepad-input', onInput);
+      document.addEventListener('keydown', keydown);
+      document.addEventListener('keyup', keyup);
+      getGamepads.mockReturnValue([padWith()]);
+    });
+
+    afterEach(() => {
+      eventDispatcher.offSync('gamepad-input', onInput);
+      document.removeEventListener('keydown', keydown);
+      document.removeEventListener('keyup', keyup);
+    });
+
+    it('sends no key for a press that a binding claims, on press or release', () => {
+      renderHook(() => useGamepad());
+
+      getGamepads.mockReturnValue([padWith([12])]);
+      nextFrame();
+      getGamepads.mockReturnValue([padWith()]);
+      nextFrame();
+
+      expect(inputs).toEqual([{ id: 'Button12', standard: true }]);
+      expect(keydown).not.toHaveBeenCalled();
+      expect(keyup).not.toHaveBeenCalled();
+    });
+
+    it('sends the default key for a press nothing claims', () => {
+      claim = false;
+      renderHook(() => useGamepad());
+
+      getGamepads.mockReturnValue([padWith([12])]);
+      nextFrame();
+
+      expect(inputs).toEqual([{ id: 'Button12', standard: true }]);
+      expect(keydown).toHaveBeenCalledOnce();
+      expect(keydown.mock.calls[0]![0].key).toBe('ArrowUp');
+    });
+
+    it('names stick directions apart from the D-pad', () => {
+      renderHook(() => useGamepad());
+
+      getGamepads.mockReturnValue([padWith([], [0, -0.9, 0.8, 0])]);
+      nextFrame();
+
+      expect(inputs).toEqual([
+        { id: 'Axis1-', standard: true },
+        { id: 'Axis2+', standard: true },
+      ]);
+      expect(keydown).not.toHaveBeenCalled();
+    });
   });
 });

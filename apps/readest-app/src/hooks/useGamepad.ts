@@ -1,92 +1,70 @@
 import { useEffect, useRef, useCallback } from 'react';
+import { eventDispatcher } from '@/utils/event';
 
-interface ButtonMapping {
+interface KeyMapping {
   key: string;
   code: string;
-  shiftKey?: boolean;
-  ctrlKey?: boolean;
-  altKey?: boolean;
-  metaKey?: boolean;
 }
 
 interface GamepadConfig {
-  buttonMap?: Record<number, ButtonMapping>;
   axisThreshold?: number;
   enabled?: boolean;
 }
 
-const DEFAULT_BUTTON_MAP: Record<number, ButtonMapping> = {
-  0: { key: 'Enter', code: 'Enter' }, // A
-  1: { key: 'Escape', code: 'Escape' }, // B
-  2: { key: 'x', code: 'KeyX' }, // X
-  3: { key: 'y', code: 'KeyY' }, // Y
-  4: { key: 'ArrowLeft', code: 'ArrowLeft' }, // LB
-  5: { key: 'ArrowRight', code: 'ArrowRight' }, // RB
-  6: { key: 'ArrowLeft', code: 'ArrowLeft' }, // LT
-  7: { key: 'ArrowRight', code: 'ArrowRight' }, // RT
-  8: { key: 'Tab', code: 'Tab' }, // Select/Back
-  9: { key: 'Escape', code: 'Escape' }, // Start/Menu
-  12: { key: 'ArrowUp', code: 'ArrowUp' }, // D-pad Up
-  13: { key: 'ArrowDown', code: 'ArrowDown' }, // D-pad Down
-  14: { key: 'ArrowLeft', code: 'ArrowLeft' }, // D-pad Left
-  15: { key: 'ArrowRight', code: 'ArrowRight' }, // D-pad Right
+/**
+ * Every press is first offered on this sync event as `{ id, standard }`: `id`
+ * is `Button<index>` or a stick direction `Axis<index><+|->`, and `standard`
+ * says the controller uses the standard layout. A listener that returns true
+ * (Custom Page Turner's recorder or one of its bindings) claims the press, and
+ * no key is sent for it.
+ */
+export const GAMEPAD_INPUT_EVENT = 'gamepad-input';
+
+const arrow = (key: string): KeyMapping => ({ key, code: key });
+
+const DEFAULT_KEYS: Record<string, KeyMapping> = {
+  Button0: { key: 'Enter', code: 'Enter' }, // A
+  Button1: { key: 'Escape', code: 'Escape' }, // B
+  Button2: { key: 'x', code: 'KeyX' }, // X
+  Button3: { key: 'y', code: 'KeyY' }, // Y
+  Button4: arrow('ArrowLeft'), // LB
+  Button5: arrow('ArrowRight'), // RB
+  Button6: arrow('ArrowLeft'), // LT
+  Button7: arrow('ArrowRight'), // RT
+  Button8: { key: 'Tab', code: 'Tab' }, // Select/Back
+  Button9: { key: 'Escape', code: 'Escape' }, // Start/Menu
+  Button12: arrow('ArrowUp'), // D-pad Up
+  Button13: arrow('ArrowDown'), // D-pad Down
+  Button14: arrow('ArrowLeft'), // D-pad Left
+  Button15: arrow('ArrowRight'), // D-pad Right
+  // Both sticks act as arrow keys.
+  'Axis0-': arrow('ArrowLeft'),
+  'Axis0+': arrow('ArrowRight'),
+  'Axis1-': arrow('ArrowUp'),
+  'Axis1+': arrow('ArrowDown'),
+  'Axis2-': arrow('ArrowLeft'),
+  'Axis2+': arrow('ArrowRight'),
+  'Axis3-': arrow('ArrowUp'),
+  'Axis3+': arrow('ArrowDown'),
 };
 
 export function useGamepad(config: GamepadConfig = {}) {
-  const { buttonMap = DEFAULT_BUTTON_MAP, axisThreshold = 0.5, enabled = true } = config;
+  const { axisThreshold = 0.5, enabled = true } = config;
 
-  const pressedRef = useRef<Map<number, boolean>>(new Map());
-  const axisStateRef = useRef<Map<number, number>>(new Map());
+  // Inputs held down, each with whether a listener claimed its press.
+  const heldRef = useRef<Map<string, boolean>>(new Map());
   const animationRef = useRef<number | null>(null);
   const connectedRef = useRef(false);
 
-  const dispatchKey = useCallback((mapping: ButtonMapping, type: 'keydown' | 'keyup') => {
+  const dispatchKey = useCallback((mapping: KeyMapping, type: 'keydown' | 'keyup') => {
     const event = new KeyboardEvent(type, {
       key: mapping.key,
       code: mapping.code,
-      shiftKey: mapping.shiftKey || false,
-      ctrlKey: mapping.ctrlKey || false,
-      altKey: mapping.altKey || false,
-      metaKey: mapping.metaKey || false,
       bubbles: true,
       cancelable: true,
     });
     document.dispatchEvent(event);
   }, []);
-
-  const handleAxisAsButton = useCallback(
-    (
-      axisIndex: number,
-      value: number,
-      negativeMapping: ButtonMapping | undefined,
-      positiveMapping: ButtonMapping | undefined,
-    ) => {
-      const prevValue = axisStateRef.current.get(axisIndex) || 0;
-      axisStateRef.current.set(axisIndex, value);
-
-      const wasNegative = prevValue < -axisThreshold;
-      const wasPositive = prevValue > axisThreshold;
-      const isNegative = value < -axisThreshold;
-      const isPositive = value > axisThreshold;
-
-      if (negativeMapping) {
-        if (isNegative && !wasNegative) {
-          dispatchKey(negativeMapping, 'keydown');
-        } else if (!isNegative && wasNegative) {
-          dispatchKey(negativeMapping, 'keyup');
-        }
-      }
-
-      if (positiveMapping) {
-        if (isPositive && !wasPositive) {
-          dispatchKey(positiveMapping, 'keydown');
-        } else if (!isPositive && wasPositive) {
-          dispatchKey(positiveMapping, 'keyup');
-        }
-      }
-    },
-    [axisThreshold, dispatchKey],
-  );
 
   const pollGamepad = useCallback(() => {
     const gamepads = navigator.getGamepads();
@@ -94,54 +72,34 @@ export function useGamepad(config: GamepadConfig = {}) {
 
     if (!gamepad) return;
 
-    // Handle buttons
-    for (const [indexStr, mapping] of Object.entries(buttonMap)) {
-      const index = Number(indexStr);
-      const button = gamepad.buttons[index];
-      if (!button) continue;
-
-      const isPressed = button.pressed;
-      const wasPressed = pressedRef.current.get(index) || false;
-
-      if (isPressed && !wasPressed) {
-        dispatchKey(mapping, 'keydown');
-      } else if (!isPressed && wasPressed) {
-        dispatchKey(mapping, 'keyup');
-      }
-
-      pressedRef.current.set(index, isPressed);
+    const pressed = new Set<string>();
+    for (let index = 0; index < gamepad.buttons.length; index++) {
+      if (gamepad.buttons[index]?.pressed) pressed.add(`Button${index}`);
+    }
+    for (let index = 0; index < Math.min(gamepad.axes.length, 4); index++) {
+      const value = gamepad.axes[index]!;
+      if (value < -axisThreshold) pressed.add(`Axis${index}-`);
+      else if (value > axisThreshold) pressed.add(`Axis${index}+`);
     }
 
-    // Handle left and right sticks as arrow keys
-    if (gamepad.axes.length >= 2) {
-      handleAxisAsButton(
-        0,
-        gamepad.axes[0]!,
-        { key: 'ArrowLeft', code: 'ArrowLeft' },
-        { key: 'ArrowRight', code: 'ArrowRight' },
-      );
-      handleAxisAsButton(
-        1,
-        gamepad.axes[1]!,
-        { key: 'ArrowUp', code: 'ArrowUp' },
-        { key: 'ArrowDown', code: 'ArrowDown' },
-      );
+    const held = heldRef.current;
+    for (const [id, claimed] of held) {
+      if (pressed.has(id)) continue;
+      held.delete(id);
+      const mapping = DEFAULT_KEYS[id];
+      if (!claimed && mapping) dispatchKey(mapping, 'keyup');
     }
-    if (gamepad.axes.length >= 4) {
-      handleAxisAsButton(
-        2,
-        gamepad.axes[2]!,
-        { key: 'ArrowLeft', code: 'ArrowLeft' },
-        { key: 'ArrowRight', code: 'ArrowRight' },
-      );
-      handleAxisAsButton(
-        3,
-        gamepad.axes[3]!,
-        { key: 'ArrowUp', code: 'ArrowUp' },
-        { key: 'ArrowDown', code: 'ArrowDown' },
-      );
+    for (const id of pressed) {
+      if (held.has(id)) continue;
+      const claimed = eventDispatcher.dispatchSync(GAMEPAD_INPUT_EVENT, {
+        id,
+        standard: gamepad.mapping === 'standard',
+      });
+      held.set(id, claimed);
+      const mapping = DEFAULT_KEYS[id];
+      if (!claimed && mapping) dispatchKey(mapping, 'keydown');
     }
-  }, [buttonMap, dispatchKey, handleAxisAsButton]);
+  }, [axisThreshold, dispatchKey]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -163,8 +121,7 @@ export function useGamepad(config: GamepadConfig = {}) {
         cancelAnimationFrame(animationRef.current);
         animationRef.current = null;
       }
-      pressedRef.current.clear();
-      axisStateRef.current.clear();
+      heldRef.current.clear();
     };
 
     const onConnect = (e: GamepadEvent) => {
