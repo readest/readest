@@ -178,6 +178,9 @@ pub struct PlayoutControlRequest {
     pub allow_self_signed_cert: Option<bool>,
     pub login_url: Option<String>,
     pub login_body: Option<String>,
+    // iOS "set-next": the files to play in turn once `path`, the one playing,
+    // ends (audiobook tracks, #8686).
+    pub paths: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -185,6 +188,7 @@ pub struct PlayoutControlRequest {
 pub struct PlayoutControlResponse {
     pub session: Option<i32>,
     // Android "set-loop": whether the span was set on the file now playing.
+    // iOS "set-next": whether `path` was still playing, so the files were set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armed: Option<bool>,
 }
@@ -196,9 +200,12 @@ pub struct PlayoutPositionResponse {
     pub index: i32,
     pub position_ms: f64,
     pub playing: bool,
-    // Android: the item the playlist ended on, once nothing is current.
+    // Android and iOS: the item the playlist ended on, once nothing is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_index: Option<i32>,
+    // iOS: the item that failed, once nothing is current.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_index: Option<i32>,
 }
 
 #[cfg(test)]
@@ -223,6 +230,40 @@ mod tests {
         let response: PlayoutControlResponse =
             serde_json::from_value(serde_json::json!({ "session": 3, "armed": true })).unwrap();
         assert_eq!(serde_json::to_value(&response).unwrap()["armed"], true);
+    }
+
+    #[test]
+    fn playout_control_keeps_the_set_next_paths() {
+        let request: PlayoutControlRequest = serde_json::from_value(serde_json::json!({
+            "action": "set-next",
+            "path": "https://abs.example/api/items/1/file/1?token=t",
+            "paths": [
+                "https://abs.example/api/items/1/file/2?token=t",
+                "https://abs.example/api/items/1/file/3?token=t",
+            ],
+        }))
+        .unwrap();
+        let forwarded = serde_json::to_value(&request).unwrap();
+        assert_eq!(
+            forwarded["paths"],
+            serde_json::json!([
+                "https://abs.example/api/items/1/file/2?token=t",
+                "https://abs.example/api/items/1/file/3?token=t",
+            ])
+        );
+    }
+
+    #[test]
+    fn playout_position_keeps_the_failed_index() {
+        let position: PlayoutPositionResponse = serde_json::from_value(serde_json::json!({
+            "session": 5,
+            "index": -1,
+            "positionMs": 4000.0,
+            "playing": false,
+            "failedIndex": 2,
+        }))
+        .unwrap();
+        assert_eq!(serde_json::to_value(&position).unwrap()["failedIndex"], 2);
     }
 
     #[test]

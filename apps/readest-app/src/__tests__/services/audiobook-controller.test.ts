@@ -31,7 +31,7 @@ class FakeClock implements AudiobookClock {
   destroy() {
     this.#listeners.clear();
   }
-  emit(t: 'ended' | 'error' | 'timeupdate') {
+  emit(t: 'ended' | 'error' | 'timeupdate' | 'advance') {
     this.#listeners.get(t)?.forEach((fn) => fn());
   }
 }
@@ -328,6 +328,80 @@ describe('AudiobookController', () => {
     expect(clock.url).toBe('http://x/f/2?token=t');
     expect(clock.currentTime).toBe(50);
     expect(controller.state).toBe('playing');
+  });
+
+  // #8686: an iOS clock plays on into the tracks that follow while the
+  // WebView sleeps under the screen lock.
+  describe('with a clock that plays on into the next tracks', () => {
+    const threeTracks = () => ({
+      ...source(),
+      tracks: [track(1, 0, 100), track(2, 100, 100), track(3, 200, 100)],
+    });
+    let setNext: ReturnType<typeof vi.fn>;
+    let loads: string[];
+
+    beforeEach(() => {
+      setNext = vi.fn(async () => {});
+      loads = [];
+      const load = clock.load.bind(clock);
+      Object.assign(clock, {
+        setNext,
+        load: async (url: string, startAt: number) => {
+          loads.push(url);
+          await load(url, startAt);
+        },
+      });
+    });
+
+    it('hands it every track after the one it loads', async () => {
+      controller = new AudiobookController(threeTracks(), clock);
+      await controller.start();
+      expect(setNext).toHaveBeenLastCalledWith(['http://x/f/2?token=t', 'http://x/f/3?token=t']);
+
+      await controller.seekToTime(250);
+      expect(setNext).toHaveBeenLastCalledWith([]);
+    });
+
+    it('follows it into the next track without reloading', async () => {
+      controller = new AudiobookController(threeTracks(), clock);
+      await controller.start();
+
+      clock.currentTime = 5;
+      clock.emit('advance');
+
+      expect(controller.getPlaybackInfo()!.position).toBe(105);
+      expect(loads).toEqual(['http://x/f/1?token=t']);
+
+      clock.emit('advance');
+      const ended = vi.fn();
+      controller.addEventListener('tts-session-ended', ended);
+      clock.currentTime = 100;
+      clock.emit('ended');
+      await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+      expect(loads).toEqual(['http://x/f/1?token=t']);
+    });
+
+    // An Audiobookshelf token expires within the hour: the URLs the player
+    // holds must not be the ones it was given an hour ago.
+    it('hands it the tracks again while playing, with the current token', async () => {
+      vi.useFakeTimers();
+      try {
+        let token = 't';
+        controller = new AudiobookController(
+          { ...threeTracks(), resolveUrl: (p: string) => `http://x${p}?token=${token}` },
+          clock,
+        );
+        await controller.start();
+        clock.emit('advance');
+        token = 'fresh';
+
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(setNext).toHaveBeenLastCalledWith(['http://x/f/3?token=fresh']);
+      } finally {
+        await controller.shutdown();
+        vi.useRealTimers();
+      }
+    });
   });
 
   // #8957: the blob and native clocks read 0 until a load lands, and the load

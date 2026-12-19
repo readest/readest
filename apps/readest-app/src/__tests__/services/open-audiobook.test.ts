@@ -246,6 +246,8 @@ describe('openAudiobookSession', () => {
 
     const [, clock] = mocks.controllerCtor.mock.calls[0]!;
     expect(clock).toBeInstanceOf(NativeAudiobookClock);
+    // The WebView sleeps under the iOS screen lock (#8686).
+    expect((clock as NativeAudiobookClock).queuesNext).toBe(true);
   });
 
   // iPadOS sends a desktop user agent, so the OS reads as macOS there (#6974).
@@ -721,7 +723,10 @@ describe('openAudiobookSession — offline download (#6256)', () => {
     await openAudiobookSession({ appService: localAppService, book: offlineBook });
 
     const source = openedSource();
-    expect(mocks.controllerCtor.mock.calls[0]![1]).toBeInstanceOf(NativeAudiobookClock);
+    const clock = mocks.controllerCtor.mock.calls[0]![1] as NativeAudiobookClock;
+    expect(clock).toBeInstanceOf(NativeAudiobookClock);
+    // Android still loads the next track from JS.
+    expect(clock.queuesNext).toBe(false);
     expect(source.resolveUrl(source.tracks[0]!.contentUrl)).toBe(
       '/data/Books/h1/abs-offline/1-01.mp3',
     );
