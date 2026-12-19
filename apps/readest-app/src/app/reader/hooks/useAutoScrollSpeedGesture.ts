@@ -54,20 +54,20 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
   // `accept` filters the touches a document's listeners take; the returned
   // function removes them.
   const registerSpeedListeners = useCallback(
-    (doc: Document, accept: (e: TouchEvent) => boolean = () => true) => {
+    (doc: Document | HTMLElement, accept: (e: TouchEvent) => boolean = () => true) => {
       const opts = { capture: true, passive: false } as const;
       // Use screenX/screenY in a book iframe, not clientX/clientY: in scrolled
       // mode its document is many screens tall, and this listener runs in the
       // parent realm, so screen coordinates match the app viewport. The app
       // document's own client coordinates are that viewport already.
-      const own = doc === document;
+      const own = (doc.ownerDocument ?? doc) === document;
       const pointOf = (t: Touch) =>
         own ? { x: t.clientX, y: t.clientY } : { x: t.screenX, y: t.screenY };
 
       const onTouchStart = (e: TouchEvent) => {
         resetGesture();
         if (!latestRef.current.active || !accept(e)) return;
-        const selection = doc.getSelection?.();
+        const selection = 'getSelection' in doc ? doc.getSelection() : null;
         if (selection && !selection.isCollapsed) return; // don't hijack selection
         const t = e.touches[0];
         if (!t) return;
@@ -92,6 +92,12 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
         const { x, y } = pointOf(t);
         const dx = x - startXRef.current;
         const dy = y - startYRef.current;
+        // The browser already scrolls with this finger and can't be stopped: it
+        // landed on a strip still coasting from a fling (#9042).
+        if (!e.cancelable) {
+          resetGesture();
+          return;
+        }
         // Reserve the strip: stop the native (paced) scroll from the first move,
         // so there is no scroll-then-freeze jump once speed control activates.
         e.preventDefault();
@@ -119,15 +125,19 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
         resetGesture();
       };
 
-      doc.addEventListener('touchstart', onTouchStart, opts);
-      doc.addEventListener('touchmove', onTouchMove, opts);
-      doc.addEventListener('touchend', onTouchEnd, opts);
-      doc.addEventListener('touchcancel', onTouchEnd, opts);
+      const listeners = [
+        ['touchstart', onTouchStart],
+        ['touchmove', onTouchMove],
+        ['touchend', onTouchEnd],
+        ['touchcancel', onTouchEnd],
+      ] as const;
+      for (const [type, listener] of listeners) {
+        doc.addEventListener(type, listener as EventListener, opts);
+      }
       return () => {
-        doc.removeEventListener('touchstart', onTouchStart, opts);
-        doc.removeEventListener('touchmove', onTouchMove, opts);
-        doc.removeEventListener('touchend', onTouchEnd, opts);
-        doc.removeEventListener('touchcancel', onTouchEnd, opts);
+        for (const [type, listener] of listeners) {
+          doc.removeEventListener(type, listener as EventListener, opts);
+        }
       };
     },
     [resetGesture],
