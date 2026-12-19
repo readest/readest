@@ -260,6 +260,18 @@ const indexBoxes = (boxes: ColoredBox[]): BoxesNear => {
     return [...near];
   };
 };
+// The part of a box inside its border, or inside its padding too.
+const insideOf = (r: DOMRect, style: CSSStyleDeclaration, inPadding: boolean) => {
+  const edge = (side: 'Left' | 'Top' | 'Right' | 'Bottom') =>
+    (Number.parseFloat(style[`border${side}Width`]) || 0) +
+    (inPadding ? Number.parseFloat(style[`padding${side}`]) || 0 : 0);
+  return {
+    left: r.left + edge('Left'),
+    top: r.top + edge('Top'),
+    right: r.right - edge('Right'),
+    bottom: r.bottom - edge('Bottom'),
+  };
+};
 // The elements that the book gives a color of their own, such as a code block, a
 // table cell or a panel. Read on each drawing, since the overlayer
 // redraws a cover by itself when the section is restyled.
@@ -294,23 +306,26 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
     const layer = behind.layer + (raised && raised + rank);
     const isInText = backgroundClip?.endsWith('text');
     const isClear = !bg || isInText || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
-    const paints = isClear ? behind.rows : [...behind.rows, { color: bg, layer, fade }];
+    const own = isClear ? null : { color: bg, layer, fade };
+    const paints = own ? [...behind.rows, own] : behind.rows;
     // A row is painted in its cells, not in the gaps between them.
     const isRow = /^table-(row|header|footer)/.test(display);
     const { clip } = behind;
     const inner = { ...everywhere };
     if (overflowX !== 'visible' || overflowY !== 'visible') {
-      const { left, top, right, bottom } = el.getBoundingClientRect();
+      const { left, top, right, bottom } = insideOf(el.getBoundingClientRect(), style, false);
       if (overflowX !== 'visible') Object.assign(inner, { left, right });
       if (overflowY !== 'visible') Object.assign(inner, { top, bottom });
     }
     shown.set(el, { rows: isRow ? paints : [], layer, fade, clip: intersect(clip, inner) });
     if (isRow || !paints.length) continue;
     if (el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
+    const isCut = /(padding|content)-box$/.test(backgroundClip);
     for (const r of el.getClientRects()) {
-      const { left, top, right, bottom } = intersect(clip, r);
-      if (left >= right || top >= bottom) continue;
-      for (const paint of paints)
+      const ownRect = isCut ? insideOf(r, style, backgroundClip.endsWith('content-box')) : r;
+      for (const paint of paints) {
+        const { left, top, right, bottom } = intersect(clip, paint === own ? ownRect : r);
+        if (left >= right || top >= bottom) continue;
         boxes.push({
           left: left * zoom,
           top: top * zoom,
@@ -319,6 +334,7 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
           order: 0,
           ...paint,
         });
+      }
     }
   }
   boxes.sort((a, b) => (a.layer < b.layer ? -1 : a.layer > b.layer ? 1 : 0));
