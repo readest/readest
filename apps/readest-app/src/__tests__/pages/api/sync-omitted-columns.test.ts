@@ -138,6 +138,37 @@ describe('a note pushed without a column', () => {
   });
 });
 
+// KOReader sends a PDF highlight with its page and text only: it can't compute the
+// cfi. Two equal words on a page make the cfi the one thing that tells them apart.
+describe('a PDF note pushed from KOReader', () => {
+  const PDF_CFI = 'epubcfi(/6/4!/4/4/18,/1:3,/1:8)';
+  const noXPointer = { xpointer0: null, xpointer1: null };
+  const pdfEdit = (fields: Row = {}) =>
+    edit('n1', { cfi: undefined, xpointer0: undefined, xpointer1: undefined, ...fields });
+
+  it('keeps the position when only its color or note changed', async () => {
+    db.rows.set('n1', stored('n1', { cfi: PDF_CFI, ...noXPointer }));
+    await push([pdfEdit({ note: 'written in KOReader' })]);
+    expect(db.rows.get('n1')).toMatchObject({
+      cfi: PDF_CFI,
+      color: 'blue',
+      note: 'written in KOReader',
+    });
+  });
+
+  it('forgets the position when new text means the range moved', async () => {
+    db.rows.set('n1', stored('n1', { cfi: PDF_CFI, ...noXPointer }));
+    await push([pdfEdit({ text: 'hello world' })]);
+    expect(db.rows.get('n1')).toMatchObject({ cfi: null, text: 'hello world' });
+  });
+
+  it('leaves an EPUB highlight to its xpointer', async () => {
+    db.rows.set('n1', stored('n1'));
+    await push([edit('n1', { cfi: undefined, xpointer0: '/body/p[2]/text().0' })]);
+    expect(db.rows.get('n1')).toMatchObject({ cfi: null, xpointer0: '/body/p[2]/text().0' });
+  });
+});
+
 describe('an anchor on a note that loses the row', () => {
   const pushAnchor = () => push([edit('n1', { updatedAt: STORED_AT, crosspoint: ANCHOR })]);
 
