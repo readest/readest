@@ -1,4 +1,3 @@
-import tinycolor from 'tinycolor2';
 import { type PDFPageColors, readPDFPageColors } from './pdfPageColor';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -21,14 +20,15 @@ export type AheadMaskRect = AheadMaskPageBounds & {
   height: number;
   page?: AheadMaskPageBounds | null;
 };
-type ColoredBox = AheadMaskPageBounds & { color: string };
+type ColoredBox = AheadMaskPageBounds & { color: string; order: number };
+type BoxesNear = (cover: AheadMaskPageBounds) => ColoredBox[];
 type Side = 'top' | 'right' | 'bottom' | 'left';
 export type AheadMaskDrawOptions = {
   color?: string;
   // The color behind a rect, where the page is not one color.
   colorAt?: PDFPageColors['colorAt'];
-  // The colored boxes of the page, in the order they are painted.
-  getBoxes?: () => ColoredBox[];
+  // Finds the colored boxes of the page near a cover.
+  getBoxes?: () => BoxesNear;
   // The sides where the next line (block) and the next glyph (inline) follow.
   grow?: { block: Side; inline: Side };
   opacity?: number;
@@ -77,7 +77,8 @@ export const drawAheadMask = (
   const extra = getExtraRects ? getExtraRects() : extraRects;
   const all = skipRangeRects ? (extra ?? []) : extra?.length ? [...rects, ...extra] : rects;
   const vertical = grow?.block === 'left' || grow?.block === 'right';
-  const boxes = all.length ? (getBoxes?.() ?? []) : [];
+  const boxesNear = all.length ? getBoxes?.() : null;
+  const parts = new Map<ColoredBox, string>();
   for (const r of all) {
     // Glyph ink reaches past a text rect: descenders below it, an automatic
     // hyphen after it, antialiased edges around it. Grow the rect toward the
@@ -97,12 +98,26 @@ export const drawAheadMask = (
     const cover = { left: x, top: y, right: x + w, bottom: y + h };
     g.append(makeRect(cover, colorAt?.(cover)));
     // Only the part of a box under the cover, so its read lines stay visible.
-    for (const box of boxes) {
-      // First what rules most boxes out, as a long table has thousands.
-      if (box.top >= cover.bottom || box.bottom <= y) continue;
-      const part = intersect(cover, box);
-      if (part.left < part.right && part.top < part.bottom) g.append(makeRect(part, box.color));
+    for (const box of boxesNear?.(cover) ?? []) {
+      const { left, top, right, bottom } = intersect(cover, box);
+      if (left >= right || top >= bottom) continue;
+      const part = `M${left} ${top}H${right}V${bottom}H${left}z`;
+      parts.set(box, (parts.get(box) ?? '') + part);
     }
+  }
+  // One path a box, as a path paints its color once where covers overlap. Boxes
+  // of one solid color share it, as a long table has thousands.
+  const paths: { color: string; d: string }[] = [];
+  for (const [{ color }, d] of [...parts].sort(([a], [b]) => a.order - b.order)) {
+    const last = paths[paths.length - 1];
+    if (last?.color === color && isOpaqueColor(color)) last.d += d;
+    else paths.push({ color, d });
+  }
+  for (const { color, d } of paths) {
+    const el = document.createElementNS(SVG_NS, 'path');
+    el.setAttribute('fill', color);
+    el.setAttribute('d', d);
+    g.append(el);
   }
   // Prevent foliate Overlayer from hit-testing the ahead mask as an annotation.
   rects.length = 0;
@@ -185,54 +200,85 @@ const getWebKitZoom = (doc: Document): number => {
     return 1;
   }
 };
-// The elements in `range` that the book gives a color of their own, such as a
-// code block, a table cell or a panel. Read on each drawing, since the overlayer
+// Boxes by their place along the page's long side, as a long table has thousands.
+const BAND = 256;
+const indexBoxes = (boxes: ColoredBox[]): BoxesNear => {
+  const bounds = { left: 0, top: 0, right: 0, bottom: 0 };
+  for (const box of boxes) {
+    bounds.left = Math.min(bounds.left, box.left);
+    bounds.top = Math.min(bounds.top, box.top);
+    bounds.right = Math.max(bounds.right, box.right);
+    bounds.bottom = Math.max(bounds.bottom, box.bottom);
+  }
+  const isWide = bounds.right - bounds.left > bounds.bottom - bounds.top;
+  const bandsOf = (r: AheadMaskPageBounds) => {
+    const [start, end] = isWide ? [r.left, r.right] : [r.top, r.bottom];
+    return [Math.floor(start / BAND), Math.floor(end / BAND)] as const;
+  };
+  const bands = new Map<number, ColoredBox[]>();
+  for (const box of boxes) {
+    const [first, last] = bandsOf(box);
+    for (let i = first; i <= last; i++) {
+      const band = bands.get(i);
+      if (band) band.push(box);
+      else bands.set(i, [box]);
+    }
+  }
+  return (cover) => {
+    const [first, last] = bandsOf(cover);
+    if (first === last) return bands.get(first) ?? [];
+    const near = new Set<ColoredBox>();
+    for (let i = first; i <= last; i++) for (const box of bands.get(i) ?? []) near.add(box);
+    return [...near];
+  };
+};
+// The elements from `from` on that the book gives a color of their own, such as
+// a code block, a table cell or a panel. Read on each drawing, since the overlayer
 // redraws a cover by itself when the section is restyled.
-const readColoredBoxes = (doc: Document, range: Range, pageBg: string): ColoredBox[] => {
+const readColoredBoxes = (doc: Document, from: Node): BoxesNear => {
   const view = doc.defaultView;
-  if (!view || !doc.body) return [];
+  if (!view || !doc.body) return () => [];
   const boxes: (ColoredBox & { layer: string })[] = [];
   const zoom = getWebKitZoom(doc);
-  // Computed styles give rgb(), a theme color is a hex.
-  const page = pageBg.startsWith('#') ? tinycolor(pageBg).toRgbString() : pageBg;
-  // What each element shows ('' for a mix of colors), the colors its table cells
-  // take from their row, the layer it is painted in, and the part of the page its
-  // content is cut off at, as in a frame a wide table scrolls in.
-  type Shown = { color: string; rows: string[]; layer: string; clip: AheadMaskPageBounds };
+  // The colors the cells of a row take from it, the layer an element is painted
+  // in, and the part of the page its content is cut off at, as in a frame a wide
+  // table scrolls in.
+  type Shown = { rows: string[]; layer: string; clip: AheadMaskPageBounds };
   const everywhere = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
-  const body: Shown = { color: page, rows: [], layer: '', clip: everywhere };
-  const shown = new Map<Element, Shown>([[doc.body, body]]);
+  const shown = new Map<Element, Shown>([[doc.body, { rows: [], layer: '', clip: everywhere }]]);
   // An image's own color would show where the image is hidden.
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT, (node) =>
-    range.intersectsNode(node) && !(node as Element).matches(MEDIA_SEL)
-      ? NodeFilter.FILTER_ACCEPT
-      : NodeFilter.FILTER_REJECT,
+    (node as Element).matches(MEDIA_SEL) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   );
-  for (let el = walker.nextNode() as Element | null; el; el = walker.nextNode() as Element | null) {
+  // The elements around the start, then all that follow it: asking a range
+  // about each element costs as much as its place among its siblings.
+  const around: Element[] = [];
+  for (let el = toEl(from); el && el !== doc.body; el = el.parentElement) around.unshift(el);
+  walker.currentNode = around[around.length - 1] ?? doc.body;
+  const next = () => around.shift() ?? (walker.nextNode() as Element | null);
+  for (let el = next(); el; el = next()) {
     const behind = shown.get(el.parentElement!)!;
     const style = view.getComputedStyle(el);
-    const { backgroundColor: bg, cssFloat, position, display, overflow } = style;
+    const { backgroundColor: bg, cssFloat, position, display, overflowX, overflowY } = style;
     // Floats are painted over the text flow, and positioned elements over both.
     const raised = position !== 'static' ? '2' : cssFloat !== 'none' ? '1' : '';
     const layer = behind.layer + (raised && raised + String(shown.size).padStart(6, '0'));
     const isClear = !bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
-    // A raised element can lie over a box other than the one it is in.
-    const under = raised ? '' : behind.color;
-    const own = isClear || bg === under ? [] : [bg];
-    const color = own.length ? (isOpaqueColor(bg) ? bg : '') : under;
-    const colors = [...behind.rows, ...own];
+    const colors = isClear ? behind.rows : [...behind.rows, bg];
     // A row is painted in its cells, not in the gaps between them.
     const isRow = /^table-(row|header|footer)/.test(display);
     const { clip } = behind;
-    shown.set(el, {
-      color,
-      rows: isRow ? colors : [],
-      layer,
-      clip: overflow === 'visible' ? clip : intersect(clip, el.getBoundingClientRect()),
-    });
+    const inner = { ...everywhere };
+    if (overflowX !== 'visible' || overflowY !== 'visible') {
+      const { left, top, right, bottom } = el.getBoundingClientRect();
+      if (overflowX !== 'visible') Object.assign(inner, { left, right });
+      if (overflowY !== 'visible') Object.assign(inner, { top, bottom });
+    }
+    shown.set(el, { rows: isRow ? colors : [], layer, clip: intersect(clip, inner) });
     if (isRow || !colors.length) continue;
     for (const r of el.getClientRects()) {
       const { left, top, right, bottom } = intersect(clip, r);
+      if (left >= right || top >= bottom) continue;
       for (const color of colors)
         boxes.push({
           left: left * zoom,
@@ -240,11 +286,14 @@ const readColoredBoxes = (doc: Document, range: Range, pageBg: string): ColoredB
           right: right * zoom,
           bottom: bottom * zoom,
           color,
+          order: 0,
           layer,
         });
     }
   }
-  return boxes.sort((a, b) => (a.layer < b.layer ? -1 : a.layer > b.layer ? 1 : 0));
+  boxes.sort((a, b) => (a.layer < b.layer ? -1 : a.layer > b.layer ? 1 : 0));
+  boxes.forEach((box, i) => (box.order = i));
+  return indexBoxes(boxes);
 };
 const pushRects = (
   out: AheadMaskRect[],
@@ -379,7 +428,7 @@ export const collectRubyAnnotationRects = (
 // Where each overlayer's section mask starts, so a word that leaves it
 // unchanged doesn't redraw the rest of the section, and the colored boxes from
 // the sentence on, which the covers inside the sentence can reach into too.
-type Drawn = { from: (Node | number | string)[]; boxes?: ColoredBox[] };
+type Drawn = { from: (Node | number | string)[]; boxes?: BoxesNear };
 const drawnFrom = new WeakMap<AheadMaskOverlayer, Drawn>();
 type MaskColor = { color: string; pdf: PDFPageColors | null };
 const removeMasks = (ol: AheadMaskOverlayer) => {
@@ -401,7 +450,7 @@ const applyMask = (
   range: Range,
   { color, pdf }: MaskColor,
   key: string,
-  getBoxes: () => ColoredBox[],
+  getBoxes: () => BoxesNear,
   activeRange?: Range | null,
 ): boolean => {
   const skipRangeRects = !hasOverlayerSplitContent(doc, range);
@@ -441,9 +490,7 @@ const maskFrom = (
   drawnFrom.delete(ol);
   const ahead = buildAheadRange(doc, from);
   if (!ahead) return ol.remove(AHEAD_MASK_KEY);
-  const boxRange = ahead.cloneRange();
-  boxRange.setStart(startContainer, startOffset);
-  const getBoxes = () => (drawn.boxes = readColoredBoxes(doc, boxRange, color.color));
+  const getBoxes = () => (drawn.boxes = readColoredBoxes(doc, startContainer));
   if (applyMask(ol, doc, ahead, color, AHEAD_MASK_KEY, getBoxes, activeRange))
     drawnFrom.set(ol, drawn);
 };
@@ -487,7 +534,8 @@ export const applyAheadMask = (
       const endsInSentence = !!sentence && !endsBefore(sentence, activeRange);
       maskFrom(ol, doc, endsInSentence ? sentence : activeRange, color, activeRange);
       const head = inSentence ? buildAheadRange(doc, activeRange, sentence) : null;
-      const getBoxes = () => drawnFrom.get(ol)?.boxes ?? readColoredBoxes(doc, head!, color.color);
+      const getBoxes = () =>
+        drawnFrom.get(ol)?.boxes ?? readColoredBoxes(doc, head!.startContainer);
       if (!head || !applyMask(ol, doc, head, color, AHEAD_MASK_HEAD_KEY, getBoxes, activeRange))
         ol.remove(AHEAD_MASK_HEAD_KEY);
     } else if (typeof index === 'number' && index > activeSectionIndex) {
