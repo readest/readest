@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useDeviceControlStore } from '@/store/deviceStore';
+import { GAMEPAD_INPUT_EVENT } from '@/hooks/useGamepad';
 import { eventDispatcher } from '@/utils/event';
 import { isPencilNativeKey, normalizeDomKeyEvent, resolvePageTurn } from '@/utils/keybinding';
 
@@ -125,6 +126,14 @@ export function useLibraryPagination(scroller: HTMLElement | null, enabled: bool
       const action = resolvePageTurn(hardware, { source: 'native', id: keyName });
       if (action === 'pagePrev' || action === 'pageNext') turnPage(action === 'pagePrev' ? -1 : 1);
     };
+    const onGamepadInput = (event: CustomEvent): boolean => {
+      const id = event.detail?.id;
+      if (!hardware || typeof id !== 'string' || blocked(document.activeElement)) return false;
+      const action = resolvePageTurn(hardware, { source: 'gamepad', id });
+      if (action !== 'pagePrev' && action !== 'pageNext') return false;
+      turnPage(action === 'pagePrev' ? -1 : 1);
+      return true;
+    };
     const nativeBindings = hardware?.enabled
       ? [hardware.bindings.pagePrev, hardware.bindings.pageNext].filter(
           (b) => b?.source === 'native',
@@ -139,7 +148,9 @@ export function useLibraryPagination(scroller: HTMLElement | null, enabled: bool
     if (interceptVolume) device.acquireVolumeKeyInterception();
     window.addEventListener('keydown', onKey, true);
     eventDispatcher.on('native-key-down', onNativeKey);
+    eventDispatcher.onSync(GAMEPAD_INPUT_EVENT, onGamepadInput);
     return () => {
+      eventDispatcher.offSync(GAMEPAD_INPUT_EVENT, onGamepadInput);
       window.removeEventListener('keydown', onKey, true);
       eventDispatcher.off('native-key-down', onNativeKey);
       if (intercept) device.releasePageTurnerKeyInterception();

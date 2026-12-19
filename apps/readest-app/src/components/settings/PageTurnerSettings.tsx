@@ -7,7 +7,7 @@ import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { eventDispatcher } from '@/utils/event';
 import { useEinkRefreshSupported } from '@/hooks/useEinkRefreshSupported';
-import { GAMEPAD_INPUT_EVENT, useGamepad } from '@/hooks/useGamepad';
+import { GAMEPAD_INPUT_EVENT } from '@/hooks/useGamepad';
 import {
   normalizeNativeKey,
   normalizeDomKeyEvent,
@@ -48,15 +48,6 @@ const PageTurnerSettings: React.FC<PageTurnerSettingsProps> = ({ bookKey, onRegi
   // The 'Refresh Page' slot only fires a visible flash where a vendor
   // full-refresh hook actually exists, so hide it (not just no-op) elsewhere.
   const einkRefreshSupported = useEinkRefreshSupported();
-  // A book's reader runs the controller hook, which offers each press to the
-  // recorder below. Settings opened from the library has no reader, so read the
-  // controller here, only while listening. Not on Android: its library gets
-  // controller presses as native keys, which are recorded as keys the library
-  // pages with, and reading the Web Gamepad API would swallow them.
-  useGamepad({
-    enabled:
-      !!listening && !bookKey && settings.gamepadEnabled !== false && !appService?.isAndroidApp,
-  });
 
   const persist = (next: HardwarePageTurnerSettings) => {
     setConfig(next);

@@ -140,6 +140,38 @@ describe('usePagination controller bindings (#7201, #8599)', () => {
     expect(press('Button1')).toBe(true);
   });
 
+  // "Set key" used to record these buttons as the keys they sent. Their
+  // defaults have changed, and B's Back would leave the book.
+  test.each([
+    ['B', 'Button1', 'Escape'],
+    ['X', 'Button2', 'KeyX'],
+    ['Y', 'Button3', 'KeyY'],
+    ['LT', 'Button6', 'ArrowLeft'],
+    ['RT', 'Button7', 'ArrowRight'],
+    ['Select', 'Button8', 'Tab'],
+    ['Start', 'Button9', 'Escape'],
+  ])('turns the page for a %s recorded as its old key', (_name, id, key) => {
+    h.settingsState = {
+      settings: {
+        hardwarePageTurner: {
+          enabled: true,
+          bindings: {
+            ...hardwarePageTurner.bindings,
+            pagePrev: { source: 'dom', id: key, label: key },
+            sectionPrev: null,
+          },
+        },
+      },
+    };
+    const view = makeView();
+    renderHook(() =>
+      usePagination('book-1', { current: view as unknown as FoliateView }, { current: null }),
+    );
+
+    expect(press(id)).toBe(true);
+    expect(view.prev).toHaveBeenCalledTimes(1);
+  });
+
   test('leaves an unbound controller input to its default key', () => {
     const view = makeView();
     renderHook(() =>

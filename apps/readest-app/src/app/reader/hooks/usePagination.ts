@@ -8,7 +8,7 @@ import { useDeviceControlStore } from '@/store/deviceStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { eventDispatcher } from '@/utils/event';
-import { GAMEPAD_INPUT_EVENT, gamepadDefaultKey } from '@/hooks/useGamepad';
+import { GAMEPAD_INPUT_EVENT, gamepadDefaultKey, RECORDED_KEYS } from '@/hooks/useGamepad';
 import {
   resolvePageTurn,
   normalizeDomKeyEvent,
@@ -630,7 +630,11 @@ export const usePagination = (
     // claimed without turning.
     const overlay = hasReaderControlsOverlay();
     if (overlay && !gamepadDefaultKey(id)?.startsWith('Arrow')) return false;
-    return handleHardwarePageTurn({ source: 'gamepad', id }, !overlay);
+    const recorded = RECORDED_KEYS[id];
+    return (
+      handleHardwarePageTurn({ source: 'gamepad', id }, !overlay) ||
+      (!!recorded && handleHardwarePageTurn({ source: 'dom', id: recorded }, !overlay))
+    );
   };
 
   const handleHardwareIframeKey = (msg: CustomEvent): boolean => {

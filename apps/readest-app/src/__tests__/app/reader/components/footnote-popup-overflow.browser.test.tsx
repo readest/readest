@@ -98,6 +98,8 @@ vi.mock('@/utils/event', () => ({
       if (name === 'footnote-popup') h.dispatchFootnote = (detail) => cb({ detail } as CustomEvent);
     },
     off: () => {},
+    onSync: () => {},
+    offSync: () => {},
     dispatch: () => {},
   },
 }));

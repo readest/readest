@@ -247,4 +247,139 @@ describe('useGamepad', () => {
       expect(keydown).not.toHaveBeenCalled();
     });
   });
+
+  // In the library, D-pad and stick move focus between books, and A opens the
+  // focused one: keys go where focus is, as a keyboard's do (#7201).
+  describe('keys go to the focused element', () => {
+    const focusOn = (element: HTMLElement) => {
+      element.tabIndex = 0;
+      document.body.append(element);
+      element.focus();
+      return element;
+    };
+    const press = (button: number) => {
+      renderHook(() => useGamepad());
+      getGamepads.mockReturnValue([padWith([button])]);
+      nextFrame();
+    };
+
+    beforeEach(() => {
+      getGamepads.mockReturnValue([padWith()]);
+    });
+
+    afterEach(() => {
+      document.body.replaceChildren();
+    });
+
+    it('sends the key to the focused element', () => {
+      const item = focusOn(document.createElement('div'));
+      const keydown = vi.fn();
+      item.addEventListener('keydown', keydown);
+
+      press(13);
+
+      expect(keydown).toHaveBeenCalledOnce();
+      expect(keydown.mock.calls[0]![0].key).toBe('ArrowDown');
+    });
+
+    it('clicks a focused button for A, as Enter would', () => {
+      const button = focusOn(document.createElement('button'));
+      const click = vi.fn();
+      button.addEventListener('click', click);
+
+      press(0);
+
+      expect(click).toHaveBeenCalledOnce();
+    });
+
+    it('leaves an ARIA button to its own Enter handler', () => {
+      const item = focusOn(document.createElement('div'));
+      item.setAttribute('role', 'button');
+      const keydown = vi.fn();
+      const click = vi.fn();
+      item.addEventListener('keydown', keydown);
+      item.addEventListener('click', click);
+
+      press(0);
+
+      expect(keydown).toHaveBeenCalledOnce();
+      expect(keydown.mock.calls[0]![0].key).toBe('Enter');
+      expect(click).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('default layout (#7201)', () => {
+    const sent = (button: number) => {
+      const keys: string[] = [];
+      const onKey = (event: KeyboardEvent) => {
+        keys.push(
+          [event.altKey && 'alt', event.shiftKey && 'shift', event.code].filter(Boolean).join('+'),
+        );
+      };
+      document.addEventListener('keydown', onKey);
+      getGamepads.mockReturnValue([padWith()]);
+      renderHook(() => useGamepad());
+      getGamepads.mockReturnValue([padWith([button])]);
+      nextFrame();
+      document.removeEventListener('keydown', onKey);
+      return keys;
+    };
+
+    it.each([
+      ['X toggles the sidebar', 2, 'KeyS'],
+      ['Y toggles the notebook', 3, 'KeyN'],
+      ['LT goes a chapter left', 6, 'alt+ArrowLeft'],
+      ['RT goes a chapter right', 7, 'alt+ArrowRight'],
+      ['Start opens Settings', 9, 'shift+KeyF'],
+    ])('%s', (_name, button, key) => {
+      expect(sent(button)).toEqual([key]);
+    });
+
+    it('Select toggles the toolbar and sends no key', () => {
+      const onToggle = vi.fn(() => true);
+      eventDispatcher.onSync('toggle-toolbar', onToggle);
+      expect(sent(8)).toEqual([]);
+      expect(onToggle).toHaveBeenCalledOnce();
+      eventDispatcher.offSync('toggle-toolbar', onToggle);
+    });
+  });
+
+  describe('B is Back (#7201)', () => {
+    const keydown = vi.fn();
+    let takeBack = true;
+    const onBack = (event: CustomEvent) => event.detail?.keyName === 'Back' && takeBack;
+
+    beforeEach(() => {
+      keydown.mockClear();
+      takeBack = true;
+      eventDispatcher.onSync('native-key-down', onBack);
+      document.addEventListener('keydown', keydown);
+      getGamepads.mockReturnValue([padWith()]);
+    });
+
+    afterEach(() => {
+      eventDispatcher.offSync('native-key-down', onBack);
+      document.removeEventListener('keydown', keydown);
+    });
+
+    it('sends Back for B and no Escape once something takes it', () => {
+      renderHook(() => useGamepad());
+
+      getGamepads.mockReturnValue([padWith([1])]);
+      nextFrame();
+
+      expect(keydown).not.toHaveBeenCalled();
+    });
+
+    it('keeps Escape for B when nothing takes Back', () => {
+      takeBack = false;
+      renderHook(() => useGamepad());
+
+      getGamepads.mockReturnValue([padWith([1])]);
+      nextFrame();
+
+      expect(keydown).toHaveBeenCalledOnce();
+      expect(keydown.mock.calls[0]![0].key).toBe('Escape');
+    });
+  });
 });

@@ -100,7 +100,13 @@ vi.mock('@/utils/config', () => ({ getMaxInlineSize: () => 720 }));
 vi.mock('@/utils/ambientLight', () => ({ nextThemeMode: (mode: string) => mode }));
 vi.mock('@/utils/window', () => ({ canToggleFullScreen: () => false, toggleFullScreen: vi.fn() }));
 vi.mock('@/utils/event', () => ({
-  eventDispatcher: { dispatch: (...a: unknown[]) => mockDispatch(...a), on: vi.fn(), off: vi.fn() },
+  eventDispatcher: {
+    dispatch: (...a: unknown[]) => mockDispatch(...a),
+    on: vi.fn(),
+    off: vi.fn(),
+    onSync: vi.fn(),
+    offSync: vi.fn(),
+  },
 }));
 
 const ViewMenu = (await import('@/app/reader/components/ViewMenu')).default;
