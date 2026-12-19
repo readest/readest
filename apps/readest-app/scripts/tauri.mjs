@@ -48,6 +48,12 @@ const savedLockPath = path.join(repoRoot, 'Cargo.lock.wry');
 const [command, ...rest] = process.argv.slice(2);
 const useCef = process.platform === 'linux' && ['dev', 'build', 'bundle'].includes(command);
 
+// Let the release build notice a dotenv file being created without
+// making Cargo watch a missing path on every build.
+process.env['READEST_ENV_FILES'] = ['.env.local', '.env']
+  .filter((file) => fs.existsSync(path.join(appDir, file)))
+  .join(',');
+
 const run = (file, args, cleanup = () => {}) => {
   const child = spawn(file, args, { stdio: 'inherit' });
   child.on('exit', (code, signal) => {

@@ -849,6 +849,11 @@ pub fn run() {
     #[cfg(windows)]
     let builder = builder.on_window_event(windows::tray::on_window_event);
 
+    #[cfg(all(target_os = "android", not(dev)))]
+    let context = tauri::tauri_build_context!();
+    #[cfg(not(all(target_os = "android", not(dev))))]
+    let context = tauri::generate_context!();
+
     builder
         .setup(|#[allow(unused_variables)] app| {
             // When running with the webdriver feature (E2E/integration tests),
@@ -1155,7 +1160,7 @@ pub fn run() {
 
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application")
         .run(
             #[allow(unused_variables)]

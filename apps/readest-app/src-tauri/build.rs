@@ -21,6 +21,14 @@ fn main() {
     propagate_sentry_dsn();
     propagate_app_version();
 
+    // Gradle invokes Cargo again after the CLI builds the first ABI. Generate
+    // the embedded assets before rustc starts so they aren't newer than the
+    // library when Cargo checks it a second time.
+    let mut attributes = tauri_build::Attributes::new();
+    if target_os == "android" && !tauri_build::is_dev() {
+        attributes = attributes.codegen(tauri_build::CodegenContext::new());
+    }
+
     // Declare the app's own (non-plugin) commands in the ACL app manifest.
     // Since tauri 2.11, IPC from remote origins is always subject to ACL
     // resolution (upstream #15266); without a manifest the app commands have
@@ -31,8 +39,8 @@ fn main() {
     // With a manifest defined, LOCAL windows also resolve app commands
     // through the ACL, so capabilities/default.json must grant them too.
     // Keep this list in sync with the generate_handler! list in lib.rs.
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&[
+    tauri_build::try_build(
+        attributes.app_manifest(tauri_build::AppManifest::new().commands(&[
             "start_server",
             "download_file",
             "upload_file",
@@ -91,8 +99,8 @@ fn main() {
             "localsend_cancel_receive",
             "localsend_send_files",
             "localsend_cancel_send",
-        ]),
-    ))
+        ])),
+    )
     .expect("failed to run tauri-build");
 }
 
@@ -163,11 +171,16 @@ fn propagate_sentry_dsn() {
         println!("cargo:rustc-env=SENTRY_DSN=");
         return;
     }
-    // Only a release build reads the dotenv files. Cargo counts a watched file
-    // that does not exist as changed, so watching the usually absent
-    // `.env.local` in a debug build recompiled the crate on every build.
-    println!("cargo:rerun-if-changed={}", env_local.display());
-    println!("cargo:rerun-if-changed={}", env_file.display());
+    // The Tauri launcher reports which files exist. Watch the files for
+    // edits and that list for new files. Direct Cargo builds need both
+    // watches even when a file is absent.
+    println!("cargo:rerun-if-env-changed=READEST_ENV_FILES");
+    let from_launcher = env::var_os("READEST_ENV_FILES").is_some();
+    for file in [&env_local, &env_file] {
+        if !from_launcher || file.exists() {
+            println!("cargo:rerun-if-changed={}", file.display());
+        }
+    }
 
     let dsn = env::var("SENTRY_DSN")
         .ok()
