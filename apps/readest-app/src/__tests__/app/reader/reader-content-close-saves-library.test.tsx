@@ -139,13 +139,15 @@ describe('ReaderContent window close', () => {
     ['saves again when asked to', [true, true], 2, 2],
   ])('%s', async (_name, answers, configSaves, settingsSaves) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<ReaderContent settings={{} as SystemSettings} />);
+    await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+    // Opening the book may have saved the settings already.
+    await act(async () => {});
+    h.appService.saveSettings.mockClear();
+
     h.appService.saveBookConfig.mockRejectedValueOnce(new Error('disk full'));
     h.appService.saveSettings.mockRejectedValueOnce(new Error('disk full'));
     for (const answer of answers) h.appService.ask.mockResolvedValueOnce(answer);
-    render(<ReaderContent settings={{} as SystemSettings} />);
-    await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
-    h.appService.saveSettings.mockClear();
-
     const close = h.onCloseWindow.mock.calls.at(-1)![0];
     await expect(close()).resolves.toBeUndefined();
 
