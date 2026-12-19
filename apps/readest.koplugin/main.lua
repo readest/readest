@@ -1219,6 +1219,7 @@ function ReadestSync:onResume()
 end
 
 function ReadestSync:onAnnotationsModified(items)
+    if items then SyncAnnotations:assignNoteId(self.ui.doc_settings, items) end
     -- A removal fires AnnotationsModified with a negative index_modified and the
     -- deleted item at items[1]. Capture a tombstone now, before the item is gone
     -- for good — the push walk only sees live annotations, so without this the
