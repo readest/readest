@@ -162,26 +162,10 @@ describe('PageTurnerSettings key recorder', () => {
       ).toBe(false);
     });
 
-    test('reads the controller itself while listening outside a book', () => {
+    // The library page reads the controller and offers each press here, as the
+    // reader does; Settings never reads it itself.
+    test('leaves the controller to the page it opened from', () => {
       render(<PageTurnerSettings bookKey='' />);
-      expect(getGamepads).not.toHaveBeenCalled();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Next Page: Set key' }));
-
-      expect(getGamepads).toHaveBeenCalled();
-    });
-
-    test('leaves the library to native controller keys on Android', () => {
-      h.appService = { isMobileApp: true, isAndroidApp: true };
-      render(<PageTurnerSettings bookKey='' />);
-
-      fireEvent.click(screen.getByRole('button', { name: 'Next Page: Set key' }));
-
-      expect(getGamepads).not.toHaveBeenCalled();
-    });
-
-    test("leaves the controller to the reader's own hook inside a book", () => {
-      render(<PageTurnerSettings bookKey='book-1' />);
 
       fireEvent.click(screen.getByRole('button', { name: 'Next Page: Set key' }));
 

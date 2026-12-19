@@ -85,6 +85,37 @@ describe('library page-turn bindings', () => {
     input.remove();
     expect(scroller.scrollTo).toHaveBeenCalledTimes(1);
   });
+  it('pages with a bound controller input and claims it (#7201)', () => {
+    h.hardware!.bindings.pageNext = { source: 'gamepad', id: 'Button13', label: 'D-pad Down' };
+    renderHook(() => useLibraryPagination(scroller, true));
+
+    let claimed = false;
+    act(() => {
+      claimed = eventDispatcher.dispatchSync('gamepad-input', { id: 'Button13', standard: true });
+    });
+
+    expect(claimed).toBe(true);
+    expect(scroller.scrollTo).toHaveBeenLastCalledWith({ top: 500, behavior: 'instant' });
+    expect(eventDispatcher.dispatchSync('gamepad-input', { id: 'Button12', standard: true })).toBe(
+      false,
+    );
+  });
+  it('leaves a bound controller input to an open dialog', () => {
+    h.hardware!.bindings.pageNext = { source: 'gamepad', id: 'Button13', label: 'D-pad Down' };
+    renderHook(() => useLibraryPagination(scroller, true));
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('open', '');
+    dialog.textContent = 'Settings';
+    document.body.append(dialog);
+    try {
+      expect(
+        eventDispatcher.dispatchSync('gamepad-input', { id: 'Button13', standard: true }),
+      ).toBe(false);
+      expect(scroller.scrollTo).not.toHaveBeenCalled();
+    } finally {
+      dialog.remove();
+    }
+  });
   it('handles native page keys and releases interception on unmount', async () => {
     scroller.scrollTop = 500;
     const { unmount } = renderHook(() => useLibraryPagination(scroller, true));
