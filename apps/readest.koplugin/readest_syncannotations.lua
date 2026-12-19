@@ -96,21 +96,29 @@ function SyncAnnotations:getLocalNoteId(item, book_hash)
     return nil
 end
 
--- Store the id of a note that its place no longer tells: a highlight that was
--- moved keeps the one it was pushed under, and a new note gets its own, or one
--- made where another was deleted would go with it. `items` is what KOReader
--- sends with AnnotationsModified: items[2] is a moved highlight as it was, and
--- a positive index_modified (since v2025.04) means items[1] is new.
-function SyncAnnotations:assignNoteId(doc_settings, items)
+-- Store an id for a note whose place tells the wrong one: a moved highlight keeps
+-- the id it was pushed under, and a note made where another was moved away or
+-- deleted gets its own, or it would be taken for that one. Any other note keeps
+-- the id derived from its place, as the app's BookOrbit sync derives the same one
+-- (bookOrbitNoteId). `items` is what KOReader sends with AnnotationsModified;
+-- items[2] is a moved highlight as it was.
+function SyncAnnotations:assignNoteId(ui, items)
     local item, before = items[1], items[2]
     if not item or item.id then return end
-    local book_hash = doc_settings:readSetting("partial_md5_checksum")
+    local book_hash = ui.doc_settings:readSetting("partial_md5_checksum")
     if not book_hash then return end
+    local id = self:getLocalNoteId(before or item, book_hash)
     if before then
-        item.id = self:getLocalNoteId(before, book_hash)
-    elseif items.index_modified and items.index_modified > 0 then
-        local id = self:getLocalNoteId(item, book_hash)
-        item.id = id and self:generateNoteId(book_hash, "new", id, os.time() .. ":" .. math.random())
+        item.id = id
+    elseif id then
+        local sync = ui.doc_settings:readSetting("readest_sync") or {}
+        local taken = sync.deleted_ids and sync.deleted_ids[id]
+        for _, other in ipairs(ui.annotation.annotations) do
+            if other ~= item and other.id == id then taken = true end
+        end
+        if taken then
+            item.id = self:generateNoteId(book_hash, "new", id, os.time() .. ":" .. math.random())
+        end
     end
 end
 
@@ -121,9 +129,30 @@ local function addOtherId(item, id)
     table.insert(item.readest_ids, id)
 end
 
+-- Forget one id of a bookmark. Returns whether it has another one left.
+local function dropId(item, id)
+    local others = item.readest_ids or {}
+    if #others == 0 then return false end
+    for i, other in ipairs(others) do
+        if other == id then
+            table.remove(others, i)
+            return true
+        end
+    end
+    item.id = table.remove(others, 1)
+    return true
+end
+
 -- The parts of a note that can be edited on either side, as one string.
 local function noteContent(note)
     return table.concat({ note.style or "", note.color or "", note.note or "", note.text or "" }, "\0")
+end
+
+-- Remember the version of a note that both sides have, so that a pull can tell
+-- an edit made in Readest from this device's own push.
+local function setSynced(item, note)
+    item.readest_synced = sha2.md5(noteContent(note))
+    item.readest_synced_at = iso_to_ms(note.updated_at)
 end
 
 -- 1-based page of a Readest PDF note. Readest's fixed-layout cfis start with
@@ -365,9 +394,9 @@ function SyncAnnotations:removeDeletedAnnotations(annotation_mgr, notes, book_ha
     if not annotations or #annotations == 0 then return 0 end
 
     -- Map every local annotation to its index by id and by position so a
-    -- tombstone can be matched however it was originally created: most
-    -- notes carry a stored id, older native KOReader highlights don't (their
-    -- id is derived from book hash + positions, matching what push uploads).
+    -- tombstone can be matched however it was originally created: pulled
+    -- notes carry a stored id, most native KOReader highlights don't (their id
+    -- is derived from book hash + positions, matching what push uploads).
     -- One with a stored id goes by that alone, as it may have been made where
     -- the deleted note was.
     local index_by_id = {}
@@ -408,6 +437,7 @@ function SyncAnnotations:removeDeletedAnnotations(annotation_mgr, notes, book_ha
             local idx
             if note.id and index_by_id[note.id] then
                 idx = index_by_id[note.id]
+                if dropId(annotations[idx], note.id) then idx = nil end
             elseif note.type == "bookmark" and note.xpointer0 then
                 idx = index_by_bookmark[note.xpointer0]
             elseif note.xpointer0 then
@@ -445,6 +475,7 @@ function SyncAnnotations:recordDeletion(doc_settings, item)
     if not book_hash then return end
 
     local doc_readest_sync = doc_settings:readSetting("readest_sync") or {}
+    local deleted_ids = doc_readest_sync.deleted_ids or {}
     local recorded = {}
     local deleted = doc_readest_sync.deleted_notes or {}
     for _, t in ipairs(deleted) do recorded[t.id] = true end
@@ -452,6 +483,7 @@ function SyncAnnotations:recordDeletion(doc_settings, item)
     for _, id in ipairs({ self:getLocalNoteId(item, book_hash), unpack(item.readest_ids or {}) }) do
         local note = self:buildNoteDescriptor(item, book_hash, doc_readest_sync.meta_hash_v1)
         if not note then return end
+        deleted_ids[id] = true
         if not recorded[id] then
             note.id = id
             note.deletedAt = os.time() * 1000
@@ -461,6 +493,7 @@ function SyncAnnotations:recordDeletion(doc_settings, item)
     end
     if #deleted == 0 then return end
     doc_readest_sync.deleted_notes = deleted
+    doc_readest_sync.deleted_ids = deleted_ids
     doc_settings:saveSetting("readest_sync", doc_readest_sync)
 end
 
@@ -509,16 +542,14 @@ function SyncAnnotations:push(ui, settings, client, interactive, full_sync)
 
     -- A stale pull may have restored a locally deleted note. Never send both
     -- versions: duplicate upsert keys reject the entire batch on the server.
-    -- The deletions are last, so they win.
-    local sent_content = {}
     for i = #annotations, 1, -1 do
         local note = annotations[i]
-        if sent_content[note.id] then
+        if sent_deletions[note.id] and not note.deletedAt then
             table.remove(annotations, i)
-        else
-            sent_content[note.id] = noteContent(note)
         end
     end
+    local sent_content = {}
+    for _, note in ipairs(annotations) do sent_content[note.id] = noteContent(note) end
 
     if #annotations == 0 then
         if interactive then
@@ -581,18 +612,16 @@ function SyncAnnotations:push(ui, settings, client, interactive, full_sync)
     )
 end
 
--- Keep what both sides have of each note that was just pushed, so that a pull
--- can tell an edit made in Readest from this device's own push. A note the
--- server has a newer version of comes back as that version: it wasn't taken.
+-- After a push, remember the versions the server took. A note it has a newer
+-- version of comes back as that version instead.
 function SyncAnnotations:rememberSynced(ui, rows, sent_content, book_hash)
-    local synced = {}
+    local taken = {}
     for _, row in ipairs(rows or {}) do
-        local content = noteContent(row)
-        if sent_content[row.id] == content then synced[row.id] = content end
+        if sent_content[row.id] == noteContent(row) then taken[row.id] = row end
     end
     for _, item in ipairs(ui.annotation and ui.annotation.annotations or {}) do
-        local content = synced[self:getLocalNoteId(item, book_hash)]
-        if content then item.readest_synced = sha2.md5(content) end
+        local row = taken[self:getLocalNoteId(item, book_hash)]
+        if row then setSynced(item, row) end
     end
 end
 
@@ -600,16 +629,18 @@ end
 -- note changed. When both sides changed it the newer version wins, as it does
 -- on the server; otherwise the clocks, which may disagree, aren't asked.
 function SyncAnnotations:applyEdit(ui, item, note, book_hash)
+    local updated = iso_to_ms(note.updated_at) or 0
+    -- The server only replaces a version with a newer one, so this one was read
+    -- before the last push was stored.
+    if item.readest_synced_at and updated <= item.readest_synced_at then return false end
     local mine = self:buildNoteDescriptor(item, book_hash)
     local content, my_content = noteContent(note), noteContent(mine)
-    local synced = sha2.md5(content)
     if content == my_content then
-        item.readest_synced = synced
+        setSynced(item, note)
         return false
     end
-    if item.readest_synced == synced then return false end -- only edited here
-    local updated = self:parseISODatetime(note.updated_at)
-    if item.readest_synced ~= sha2.md5(my_content) and updated * 1000 <= mine.updatedAt then return false end
+    if item.readest_synced == sha2.md5(content) then return false end -- only edited here
+    if item.readest_synced ~= sha2.md5(my_content) and updated <= mine.updatedAt then return false end
 
     local paged = ui.document.info.has_pages
     if paged and item.drawer then ui.highlight:writePdfAnnotation("delete", item) end
@@ -621,17 +652,18 @@ function SyncAnnotations:applyEdit(ui, item, note, book_hash)
         -- Another range has another text. With the same text the place is the
         -- same too, however the other side writes it.
         if (note.text or "") ~= mine.text then
+            local page, pos0, pos1, pboxes = note.xpointer0, note.xpointer0, note.xpointer1 or note.xpointer0, nil
             if paged then
-                local page = self:getNotePage(note) or item.page
-                local pos0, pos1, pboxes = self:locatePageText(ui.document, page, note.text)
-                if pos0 then
-                    item.page, item.pageno = page, page
-                    item.pos0, item.pos1, item.pboxes, item.ext = pos0, pos1, pboxes, nil
-                end
-            else
-                item.page, item.pos0, item.pos1 = note.xpointer0, note.xpointer0, note.xpointer1 or note.xpointer0
-                item.pageno = ui.document:getPageFromXPointer(item.page) or item.pageno
-                item.epubcfi = nil
+                page = self:getNotePage(note) or item.page
+                pos0, pos1, pboxes = self:locatePageText(ui.document, page, note.text)
+            end
+            if pos0 then
+                item.page, item.pos0, item.pos1, item.pboxes = page, pos0, pos1, pboxes
+                item.pageno = paged and page or ui.document:getPageFromXPointer(page) or item.pageno
+                item.ext, item.epubcfi = nil, nil
+                local chapter = ui.toc and ui.toc:getTocTitleByPage(page) or nil
+                item.chapter = chapter ~= "" and chapter or nil
+                ui.annotation:sortItems(ui.annotation.annotations)
             end
         end
     end
@@ -642,8 +674,8 @@ function SyncAnnotations:applyEdit(ui, item, note, book_hash)
     end
     ui:handleEvent(Event:new("AnnotationsModified", { item }))
     -- KOReader stamps the note on that event, as if it was edited here.
-    item.datetime_updated = os.date("%Y-%m-%d %H:%M:%S", updated)
-    item.readest_synced = synced
+    item.datetime_updated = os.date("%Y-%m-%d %H:%M:%S", math.floor(updated / 1000))
+    setSynced(item, note)
     return true
 end
 
@@ -674,7 +706,6 @@ function SyncAnnotations:buildPagedItem(ui, note, existing_page_bookmarks)
         chapter = chapter,
         datetime = os.date("%Y-%m-%d %H:%M:%S", created),
         datetime_updated = os.date("%Y-%m-%d %H:%M:%S", updated),
-        readest_synced = sha2.md5(noteContent(note)),
     }
 
     if note.type == "bookmark" then
@@ -825,6 +856,7 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
                 if paged then
                     local paged_item = self:buildPagedItem(ui, note, existing_page_bookmarks)
                     if paged_item then
+                        setSynced(paged_item, note)
                         local index = annotation_mgr:addItem(paged_item)
                         ui:handleEvent(Event:new("AnnotationsModified", { paged_item, index_modified = index }))
                         logger.dbg("ReadestSync: Added PDF annotation from sync:", paged_item)
@@ -890,7 +922,7 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
                     existing_annotations[key] = true
                 end
 
-                item.readest_synced = sha2.md5(noteContent(note))
+                setSynced(item, note)
                 local index = annotation_mgr:addItem(item)
                 ui:handleEvent(Event:new("AnnotationsModified", { item, index_modified = index }))
                 logger.dbg("ReadestSync: Added annotation from sync:", item)

@@ -1219,14 +1219,16 @@ function ReadestSync:onResume()
 end
 
 function ReadestSync:onAnnotationsModified(items)
-    if items then SyncAnnotations:assignNoteId(self.ui.doc_settings, items) end
     -- A removal fires AnnotationsModified with a negative index_modified and the
     -- deleted item at items[1]. Capture a tombstone now, before the item is gone
     -- for good — the push walk only sees live annotations, so without this the
     -- deletion never reaches the server (issue #4119, push direction).
-    if self.settings.access_token and items and items.index_modified
-            and items.index_modified < 0 and items[1] then
-        SyncAnnotations:recordDeletion(self.ui.doc_settings, items[1])
+    if items and items.index_modified and items.index_modified < 0 then
+        if self.settings.access_token and items[1] then
+            SyncAnnotations:recordDeletion(self.ui.doc_settings, items[1])
+        end
+    elseif items then
+        SyncAnnotations:assignNoteId(self.ui, items)
     end
     if self.settings.auto_sync and self.settings.access_token then
         UIManager:nextTick(function()
