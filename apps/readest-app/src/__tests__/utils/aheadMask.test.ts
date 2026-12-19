@@ -9,8 +9,6 @@ import {
   clearAheadMask,
   collectRubyAnnotationRects,
   drawAheadMask,
-  keepPageBg,
-  readBoxColors,
   readDocBg,
 } from '@/utils/aheadMask';
 
@@ -57,79 +55,6 @@ describe('aheadMask', () => {
   ])('readDocBg %s', (bg, fallback, expected) => {
     document.body.style.backgroundColor = bg;
     expect(readDocBg(document, fallback)).toBe(expected);
-  });
-
-  test.each([
-    ['the book page color in a light theme', 'color-scheme: light', 'rgb(26, 28, 36)'],
-    ['the theme in a dark theme', 'color-scheme: dark', '#222222'],
-    ['the theme with Override Book Color', '--override-color: true', '#222222'],
-    [
-      'the book page color over a texture',
-      'color-scheme: dark; --bg-texture-id: paper',
-      'rgb(26, 28, 36)',
-    ],
-  ])('readDocBg gives %s once the paginator clears the body', (_, css, expected) => {
-    document.documentElement.style.cssText = `--theme-bg-color: #222222; ${css}`;
-    document.body.style.background = 'rgb(26, 28, 36)';
-    keepPageBg(document);
-    document.body.style.background = 'none';
-    expect(readDocBg(document)).toBe(expected);
-  });
-
-  test('readDocBg gives white for a fixed-layout page without a background', () => {
-    document.documentElement.style.cssText = '--theme-bg-color: #222222; color-scheme: light';
-    document.body.innerHTML = '<style id="fixed-layout-styles"></style>';
-    expect(readDocBg(document, '#222222')).toBe('#ffffff');
-  });
-
-  test('readBoxColors skips elements that only repeat the color behind them', () => {
-    document.body.innerHTML =
-      '<p style="background: rgb(34, 34, 34)">Plain</p><pre style="background: rgb(9, 9, 9)"><span style="background: rgb(9, 9, 9)">Code</span></pre>';
-    const measured: string[] = [];
-    vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
-      measured.push(this.localName);
-      return [r(0, 0, 100, 20)] as never;
-    });
-    const patchesOf = readBoxColors(document, '#222222').getPatches();
-    expect(measured).toEqual(['pre']);
-    // Only the part of the box under the cover.
-    expect(patchesOf(r(60, 10, 80, 20))).toEqual([
-      { left: 60, top: 10, right: 100, bottom: 20, color: 'rgb(9, 9, 9)' },
-    ]);
-    expect(patchesOf(r(0, 30, 80, 20))).toEqual([]);
-    // A box taller than the page's bands is found far down it.
-    vi.mocked(Element.prototype.getClientRects).mockReturnValue([r(0, 0, 100, 1000)] as never);
-    const tallPatchesOf = readBoxColors(document, '#222222').getPatches();
-    expect(tallPatchesOf(r(0, 900, 50, 20))).toEqual([
-      { left: 0, top: 900, right: 50, bottom: 920, color: 'rgb(9, 9, 9)' },
-    ]);
-  });
-
-  test('readBoxColors finds a box restyled after it was read', () => {
-    document.body.innerHTML = '<pre style="background: rgb(9, 9, 9)">Code</pre>';
-    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([r(0, 0, 100, 20)] as never);
-    const colors = () =>
-      readBoxColors(document, '#222222')
-        .getPatches()(r(0, 0, 100, 20))
-        .map((patch) => patch.color);
-    expect(colors()).toEqual(['rgb(9, 9, 9)']);
-    // As syntax highlighting does when it is turned off or on.
-    document.querySelector('pre')!.style.background = 'rgb(40, 50, 60)';
-    expect(colors()).toEqual(['rgb(40, 50, 60)']);
-    document.querySelector('pre')!.removeAttribute('style');
-    expect(colors()).toEqual([]);
-    // A cover the overlayer redraws by itself, with the colors read before.
-    const redraw = readBoxColors(document, '#222222').getPatches;
-    document.querySelector('pre')!.style.background = 'rgb(70, 80, 90)';
-    expect(redraw()(r(0, 0, 100, 20)).map((patch) => patch.color)).toEqual(['rgb(70, 80, 90)']);
-  });
-
-  test('readBoxColors gives a new key when a section is restyled', () => {
-    document.body.innerHTML = '<pre>Code</pre>';
-    const key = readBoxColors(document, '#222222').key;
-    expect(readBoxColors(document, '#222222').key).toBe(key);
-    document.querySelector('pre')!.className = 'hljs';
-    expect(readBoxColors(document, '#222222').key).not.toBe(key);
   });
 
   test('buildAheadRange handles mid-text, an end range, media tail, and end', () => {

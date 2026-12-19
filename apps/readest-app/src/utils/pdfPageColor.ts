@@ -1,13 +1,12 @@
 import { liftInvertedText } from './imageBackground';
 
-export type Box = { left: number; top: number; right: number; bottom: number };
+type Box = { left: number; top: number; right: number; bottom: number };
 type Pixels = { data: Uint8ClampedArray; width: number; height: number };
-export type PageColors = {
+export type PDFPageColors = {
   // Changes with the styles that change how the page's colors show.
   key: string;
-  // Called once per drawing, for a function that gives the colors to paint over
-  // the page's own one to make a cover look like what is behind it, in order.
-  getPatches: () => (cover: Box) => (Box & { color: string })[];
+  // The page's color around a box, as shown on screen.
+  colorAt: (box: Box) => string | null;
 };
 
 // Enough to find the paper between lines of small print.
@@ -95,7 +94,7 @@ const blend = (color: string, mode: string, backdrop: string): string => {
  * page. A PDF page is a bitmap, and a book can print text on any color, so only
  * the bitmap tells what is behind a line.
  */
-export const readPDFPageColors = (doc: Document): PageColors | null => {
+export const readPDFPageColors = (doc: Document): PDFPageColors | null => {
   const findCanvas = () => doc.querySelector<HTMLCanvasElement>('#canvas > canvas');
   const canvas = findCanvas();
   const view = doc.defaultView;
@@ -106,11 +105,11 @@ export const readPDFPageColors = (doc: Document): PageColors | null => {
   return {
     key: [filter, mixBlendMode, backdrop].join('|'),
     // A zoom draws the page on a new canvas, and the cover is drawn again.
-    getPatches: () => (box) => {
+    colorAt: (box) => {
       const canvas = findCanvas();
       const pixels = canvas && getPixels(canvas);
       const page = canvas?.getBoundingClientRect();
-      if (!pixels || !page?.width || !page.height) return [];
+      if (!pixels || !page?.width || !page.height) return null;
       const color = toCSS(
         applyFilter(
           getEdgeColor(pixels, {
@@ -124,7 +123,7 @@ export const readPDFPageColors = (doc: Document): PageColors | null => {
       );
       const shown = blended.get(color) ?? blend(color, mixBlendMode, backdrop);
       blended.set(color, shown);
-      return [{ ...box, color: shown }];
+      return shown;
     },
   };
 };
