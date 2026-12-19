@@ -1340,18 +1340,39 @@ export async function saveBookNav(fs: FileSystem, book: Book, nav: BookNav): Pro
 const getBookCachePath = (book: Book, name: string) => `book-cache/${book.hash}/${name}`;
 
 /**
- * What an open of the book kept under `name` for its next open, or null when nothing was kept or
- * another version of the app kept it: its parsing and transforms may differ.
+ * Tells the file the book opens from what it was before an edit: a book read in place keeps its
+ * hash when its file changes. Null when there is no file to tell, or no telling it.
+ */
+export async function getBookFileStamp(fs: FileSystem, book: Book): Promise<string | null> {
+  try {
+    const source = await resolveBookContentSource(fs, book);
+    if (source.kind !== 'managed' && source.kind !== 'external') return null;
+    const { size, mtime } = await fs.stats(source.path, source.base);
+    return `${size}-${mtime?.getTime() ?? 0}`;
+  } catch {
+    return null;
+  }
+}
+
+// `fileStamp` is the file's as the book opened, so that what an open keeps after the file has
+// changed under it isn't taken for the new file's.
+const getBookCacheHeader = (fileStamp: string) => `${getAppVersion()} ${fileStamp}\n`;
+
+/**
+ * What an open of the book kept under `name` for its next open, or null when nothing was kept, it
+ * came from another file (`getBookFileStamp`) or another version of the app kept it: its parsing
+ * and transforms may differ.
  */
 export async function loadBookCache(
   fs: FileSystem,
   book: Book,
   name: string,
+  fileStamp: string,
 ): Promise<string | null> {
   try {
     const kept = (await fs.readFile(getBookCachePath(book, name), 'Cache', 'text')) as string;
-    const version = `${getAppVersion()}\n`;
-    return kept.startsWith(version) ? kept.slice(version.length) : null;
+    const header = getBookCacheHeader(fileStamp);
+    return kept.startsWith(header) ? kept.slice(header.length) : null;
   } catch {
     return null;
   }
@@ -1388,11 +1409,12 @@ export async function saveBookCache(
   book: Book,
   name: string,
   data: string,
+  fileStamp: string,
 ): Promise<void> {
   const path = getBookCachePath(book, name);
   const size = async () => (await fs.stats(path, 'Cache').catch(() => null))?.size ?? 0;
   const replaced = await size();
-  await fs.writeFile(path, 'Cache', `${getAppVersion()}\n${data}`);
+  await fs.writeFile(path, 'Cache', `${getBookCacheHeader(fileStamp)}${data}`);
   const added = (await size()) - replaced;
   // one at a time, each reading what the last one wrote
   bookCacheIndexing = bookCacheIndexing

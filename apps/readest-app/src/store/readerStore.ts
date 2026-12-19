@@ -281,6 +281,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       const isFeed = !!book.url && isFeedBookUrl(book.url);
       let bookDoc = bookData?.bookDoc;
       let docFormat = bookData?.docFormat;
+      let fileStamp = bookData?.fileStamp;
       let file: File | null = bookData?.file ?? null;
       // Per-book config and the third-party annotation module are pure IO
       // with no dependency on the document load. Kick them off here so their
@@ -319,7 +320,11 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           // An EPUB keeps what its first open parsed from its package and
           // navigation, restored on later opens instead of parsed again (not an
           // Audiobookshelf ebook, format ABS: the server can replace its file).
-          const keepsSnapshot = book.format === 'EPUB';
+          const loadSnapshot = async () => {
+            if (book.format !== 'EPUB') return undefined;
+            fileStamp = await appService.getBookFileStamp(book);
+            return fileStamp ? appService.loadBookCache(book, 'epub.json', fileStamp) : null;
+          };
           // resolveNativeBookFilePath only reads `book` (it feeds the Rust
           // EPUB prefetch), so it can race the content load instead of
           // queueing behind it.
@@ -329,7 +334,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
               console.warn('resolveNativeBookFilePath failed', err);
               return null;
             }),
-            keepsSnapshot ? appService.loadBookCache(book, 'epub.json') : undefined,
+            loadSnapshot(),
           ]);
           file = content.file;
           const config = await configPromise;
@@ -338,9 +343,9 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             widePages: makeWidePages(config),
             epubSnapshot,
           }).open();
-          if (keepsSnapshot && doc.epubSnapshot) {
+          if (fileStamp && doc.epubSnapshot) {
             appService
-              .saveBookCache(book, 'epub.json', doc.epubSnapshot)
+              .saveBookCache(book, 'epub.json', doc.epubSnapshot, fileStamp)
               .catch((e: unknown) => console.warn('Failed to keep the parsed EPUB', e));
           }
           bookDoc = doc.book;
@@ -444,7 +449,16 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
 
       const isFixedLayout =
         bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(book.format);
-      const newBookData: BookData = { id, book, file, config, bookDoc, docFormat, isFixedLayout };
+      const newBookData: BookData = {
+        id,
+        book,
+        file,
+        config,
+        bookDoc,
+        docFormat,
+        fileStamp,
+        isFixedLayout,
+      };
       useBookDataStore.setState((state) => ({
         booksData: {
           ...state.booksData,

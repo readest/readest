@@ -19,10 +19,11 @@ const SAVE_DELAY_MS = 2000;
 export const createPageCache = (
   appService: Pick<AppService, 'loadBookCache' | 'saveBookCache'>,
   book: Book,
+  fileStamp: string,
 ): PageCache => {
   let kept: Promise<Record<number, unknown>> | undefined;
   const load = () =>
-    (kept ??= appService.loadBookCache(book, NAME).then((data) => {
+    (kept ??= appService.loadBookCache(book, NAME, fileStamp).then((data) => {
       try {
         const sections = JSON.parse(data ?? '{}');
         return sections && typeof sections === 'object' ? sections : {};
@@ -40,7 +41,7 @@ export const createPageCache = (
         sections[index] = entry;
         clearTimeout(timer);
         timer = setTimeout(() => {
-          appService.saveBookCache(book, NAME, JSON.stringify(sections)).catch(() => {});
+          appService.saveBookCache(book, NAME, JSON.stringify(sections), fileStamp).catch(() => {});
         }, SAVE_DELAY_MS);
       });
     },
