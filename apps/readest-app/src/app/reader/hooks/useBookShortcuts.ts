@@ -28,6 +28,7 @@ import { getLiveVimFind, useVimFindStore } from '@/store/vimFindStore';
 import { getReadingAreaRect, keyboardTurnDirection } from './useAutoPageTurn';
 import { viewPagination } from './usePagination';
 import { applyPageTurnAttributes } from './useCapturedTurn';
+import { GAMEPAD_INPUT_EVENT } from '@/hooks/useGamepad';
 import useShortcuts from '@/hooks/useShortcuts';
 import { loadShortcuts } from '@/helpers/shortcuts';
 import { matchesShortcut } from '@/utils/shortcutKeys';
@@ -584,6 +585,15 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     return () => eventDispatcher.offSync('toggle-toolbar', handleToggleToolbar);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sideBarBookKey]);
+
+  // X, Y and Start open the reader's panels and Settings, so under a dialog or
+  // an open menu they do nothing: claim the press and no key is sent.
+  useEffect(() => {
+    const handleGamepadInput = (event: CustomEvent) =>
+      ['Button2', 'Button3', 'Button9'].includes(event.detail?.id) && hasReaderControlsOverlay();
+    eventDispatcher.onSync(GAMEPAD_INPUT_EVENT, handleGamepadInput);
+    return () => eventDispatcher.offSync(GAMEPAD_INPUT_EVENT, handleGamepadInput);
+  }, []);
 
   // A mouse Back/Forward release on the page is handled in the iframe
   // (handleMouseup in iframeEventHandlers). One outside it, on a bar, a

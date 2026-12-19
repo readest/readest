@@ -584,6 +584,48 @@ describe('toggle-toolbar event', () => {
   });
 });
 
+// A controller's X, Y and Start (#7201) open the reader's panels and Settings.
+describe('controller buttons under a menu', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    document.body.replaceChildren();
+  });
+
+  const press = (id: string) => eventDispatcher.dispatchSync('gamepad-input', { id });
+
+  it.each([
+    ['X', 'Button2'],
+    ['Y', 'Button3'],
+    ['Start', 'Button9'],
+  ])('%s does nothing behind an open menu', (_name, id) => {
+    render(<Harness />);
+    expect(press(id)).toBe(false);
+
+    const menu = document.createElement('button');
+    menu.setAttribute('aria-haspopup', 'menu');
+    menu.setAttribute('aria-expanded', 'true');
+    document.body.append(menu);
+    expect(press(id)).toBe(true);
+  });
+
+  it.each([
+    ['A', 'Button0'],
+    ['B', 'Button1'],
+    ['D-pad down', 'Button13'],
+  ])('%s still reaches an open menu', (_name, id) => {
+    render(<Harness />);
+    const menu = document.createElement('button');
+    menu.setAttribute('aria-haspopup', 'menu');
+    menu.setAttribute('aria-expanded', 'true');
+    document.body.append(menu);
+    expect(press(id)).toBe(false);
+  });
+});
+
 describe('translated text shortcuts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
