@@ -1034,6 +1034,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     viewSettings?.applyThemeToPDF,
     viewSettings?.contrast,
     themeCode?.bg,
+    isDarkMode,
   ]);
 
   // Keyed on the controller too, so a new or adopted session picks it up.
