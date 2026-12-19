@@ -50,6 +50,17 @@ const initI18n = async () => {
       },
     });
 
+  // i18next >= 25 swaps a code it holds no strings for with the nearest
+  // supported language before it reads fallbackLng: zh-HK would show Simplified
+  // Chinese, kk English, and en-GB would be cached as 'en' and lose its date
+  // format. A bundle of its own keeps the code as passed; strings still come
+  // from its fallbacks, as it isn't in supportedLngs.
+  i18n.on('languageChanging', (lng) => {
+    if (lng && !SUPPORTED_LNGS.includes(lng)) {
+      i18n.addResourceBundle(lng, 'translation', { [lng]: lng });
+    }
+  });
+
   i18n.on('languageChanged', (lng) => {
     if (typeof window !== 'undefined') {
       console.log('Language changed to', lng);
