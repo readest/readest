@@ -104,9 +104,24 @@ describe("Set key in the Android library's Settings", () => {
     expect(getGamepads).toHaveBeenCalled();
     getGamepads.mockReturnValue([pad([2])]);
     nextFrame();
+    getGamepads.mockReturnValue([pad([])]);
+    nextFrame();
 
     getGamepads.mockClear();
     nextFrame();
     expect(getGamepads).not.toHaveBeenCalled();
+  });
+
+  it('reads on while the recorded button is held, so a held B is not Back', () => {
+    render(<Library />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page: Set key' }));
+    getGamepads.mockReturnValue([pad([1])]);
+    nextFrame();
+    expect(screen.getByText('Button B')).toBeTruthy();
+
+    nextFrame();
+    getGamepads.mockClear();
+    nextFrame();
+    expect(getGamepads).toHaveBeenCalled();
   });
 });
