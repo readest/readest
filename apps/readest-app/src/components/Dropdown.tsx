@@ -4,6 +4,7 @@ import React, {
   isValidElement,
   ReactElement,
   ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
   useId,
@@ -132,6 +133,21 @@ const Dropdown: React.FC<DropdownProps> = ({
     onToggle?.(open);
   };
 
+  // Escape closes an open menu wherever focus is. On the window's capture
+  // phase it runs before an enclosing Dialog's listener, which would close
+  // the Dialog and stop the key before the menu saw it.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setIsDropdownOpen(false);
+    };
+    window.addEventListener('keydown', handleEscape, true);
+    return () => window.removeEventListener('keydown', handleEscape, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
   const toggleDropdown = () => {
     setIsFocused(!isOpen);
     setIsDropdownOpen(!isOpen);
@@ -144,9 +160,6 @@ const Dropdown: React.FC<DropdownProps> = ({
       // that click and cancel it out. We still stop propagation so global
       // shortcuts bound to Enter/Space (e.g. next page in the reader) don't
       // fire while a dropdown button is focused.
-      e.stopPropagation();
-    } else if (e.key === 'Escape') {
-      setIsDropdownOpen(false);
       e.stopPropagation();
     }
   };
