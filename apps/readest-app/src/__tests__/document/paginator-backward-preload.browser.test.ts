@@ -319,6 +319,68 @@ describe('paginator loads the section before the page (browser)', () => {
     }
   });
 
+  // A key turn moves the page under a finger resting on it, so that finger
+  // doesn't hold back the layout the turn waits for
+  it('turns with a key onto the section before rendered under a resting finger', async () => {
+    const a = makeSection(pages('a', 6));
+    const held = holdRender(a);
+    try {
+      const { el, reasons } = open([a, makeSection(pages('b', 6))]);
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(0));
+      await sleep(300);
+      reasons.length = 0;
+      fireTouch(el, 'touchstart');
+      try {
+        held.release();
+        await sleep(300);
+        const turned = await Promise.race([el.prev().then(() => 'turned'), sleep(3000)]);
+        expect(turned).toBe('turned');
+        expect(el.primaryIndex).toBe(0);
+        expect(el.page, "a's last page").toBe(el.pages - 1);
+      } finally {
+        fireTouch(el, 'touchend');
+      }
+      await sleep(500);
+      expect(el.primaryIndex).toBe(0);
+      expect(el.page, "a's last page once the finger lifts").toBe(el.pages - 1);
+      expect(reasons).not.toContain('navigation');
+    } finally {
+      held.restore();
+    }
+  });
+
+  // The backgrounds of a gesture are measured as the finger goes down, before
+  // that layout makes the section longer
+  it('paints the section a key turns onto under a resting finger', async () => {
+    const color = 'rgb(200, 30, 30)';
+    const a = makeSection(`<style>body { background: ${color}; }</style>${pages('a', 6)}`);
+    const held = holdRender(a);
+    try {
+      const { el } = open([a, makeSection(pages('b', 6))]);
+      el.setAttribute('max-column-count', '1');
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(0));
+      await sleep(300);
+      fireTouch(el, 'touchstart');
+      held.release();
+      await sleep(300);
+      await Promise.race([el.prev(), sleep(3000)]);
+      fireTouch(el, 'touchend');
+      await sleep(500);
+      expect(el.primaryIndex).toBe(0);
+      const background = el.shadowRoot!.getElementById('background')!;
+      const page = background.getBoundingClientRect();
+      const shown = [...background.children].filter((segment) => {
+        const { left, right } = segment.getBoundingClientRect();
+        return left < page.right - 1 && right > page.left + 1;
+      });
+      expect(shown.map((segment) => getComputedStyle(segment).backgroundColor)).toEqual([color]);
+    } finally {
+      held.restore();
+    }
+  });
+
   it('loads the section before a jump made while a turn loads another', async () => {
     const sections = [
       pages('a', 6),
@@ -452,6 +514,32 @@ describe('paginator loads the section before the page (browser)', () => {
       } finally {
         held.restore();
       }
+    });
+
+    // A font that loads late lays the section out again: it has all its pages
+    // already, so the swipe doesn't go back to the page to wait for that
+    it('turns straight onto a section laid out again under the finger', async () => {
+      const { el } = open([makeSection(pages('a', 6)), makeSection(pages('b', 6))]);
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(0));
+      await sleep(300);
+      const left = () => {
+        const doc = el.getContents().find((c) => c.index === 1)!.doc;
+        return doc.defaultView!.frameElement!.getBoundingClientRect().left;
+      };
+      await swipe(el, -1, (i) => i === 1 && el.setStyles!('html { color: black; }'));
+      let furthest = left();
+      let back = 0;
+      const start = performance.now();
+      while (performance.now() - start < 700) {
+        await new Promise(requestAnimationFrame);
+        furthest = Math.max(furthest, left());
+        back = Math.max(back, furthest - left());
+      }
+      expect(el.primaryIndex).toBe(0);
+      expect(el.page).toBe(el.pages - 1);
+      expect(back, 'how far b slid back first').toBeLessThan(1);
     });
 
     // readest#8857: only the section a turn heads into holds it. A slow load
