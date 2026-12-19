@@ -116,15 +116,18 @@ describe('useAutoScrollSpeedGesture with two fingers', () => {
     expect(setSpeed).not.toHaveBeenCalled();
   });
 
-  test('stops changing the speed when a second finger lands', () => {
+  // The Faster and Slower buttons step from the saved speed.
+  test('saves the speed set so far, and no more, when a second finger lands', () => {
     const { setSpeed, strip, result } = listen();
     fire(strip, 'touchstart', [300]);
     fire(strip, 'touchmove', [220]);
     expect(result.current.overlayVisible).toBe(true);
+    const [applied] = setSpeed.mock.lastCall!;
     setSpeed.mockClear();
     fire(strip, 'touchstart', [220, 500]);
     fire(strip, 'touchmove', [140, 580]);
-    expect(setSpeed).not.toHaveBeenCalled();
+    fire(strip, 'touchend', []);
+    expect(setSpeed.mock.calls).toEqual([[applied, true]]);
     expect(result.current.overlayVisible).toBe(false);
   });
 });

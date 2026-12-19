@@ -52,6 +52,7 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
   }, []);
 
   const abortGesture = useCallback(() => {
+    if (activeRef.current) latestRef.current.setSpeed(lastSpeedRef.current, true);
     resetGesture();
     setOverlayVisible(false);
   }, [resetGesture]);
