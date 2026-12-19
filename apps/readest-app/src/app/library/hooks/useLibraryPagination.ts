@@ -6,6 +6,15 @@ import { GAMEPAD_INPUT_EVENT } from '@/hooks/useGamepad';
 import { eventDispatcher } from '@/utils/event';
 import { isPencilNativeKey, normalizeDomKeyEvent, resolvePageTurn } from '@/utils/keybinding';
 
+// Android's library gets the D-pad as arrow keys, while the reader reads it
+// through the Gamepad API: a binding recorded there names the D-pad button.
+const ANDROID_DPAD: Record<string, string> = {
+  ArrowUp: 'Button12',
+  ArrowDown: 'Button13',
+  ArrowLeft: 'Button14',
+  ArrowRight: 'Button15',
+};
+
 export function useLibraryPagination(scroller: HTMLElement | null, enabled: boolean) {
   const { appService } = useEnv();
   const hardware = useSettingsStore((s) => s.settings.hardwarePageTurner);
@@ -86,7 +95,11 @@ export function useLibraryPagination(scroller: HTMLElement | null, enabled: bool
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || blocked(event.target)) return;
-      const action = hardware && resolvePageTurn(hardware, normalizeDomKeyEvent(event));
+      const dpad = appService?.isAndroidApp && ANDROID_DPAD[event.key];
+      const action =
+        hardware &&
+        (resolvePageTurn(hardware, normalizeDomKeyEvent(event)) ||
+          (dpad ? resolvePageTurn(hardware, { source: 'gamepad', id: dpad }) : null));
       let direction = action === 'pagePrev' ? -1 : action === 'pageNext' ? 1 : 0;
       if (!action && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey)
         direction = event.key === 'PageUp' ? -1 : event.key === 'PageDown' ? 1 : 0;

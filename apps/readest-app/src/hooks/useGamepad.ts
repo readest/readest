@@ -48,6 +48,9 @@ const DEFAULT_KEYS: Record<string, KeyMapping> = {
   'Axis3+': arrow('ArrowDown'),
 };
 
+// The key an unclaimed press sends.
+export const gamepadDefaultKey = (id: string) => DEFAULT_KEYS[id]?.key;
+
 // What a real Enter activates natively; ARIA buttons run their own Enter handlers.
 const ENTER_ACTIVATES =
   'button, a[href], summary, input[type="button"], input[type="submit"], input[type="reset"]';
@@ -143,6 +146,13 @@ export function useGamepad(config: GamepadConfig = {}) {
 
     const onConnect = (e: GamepadEvent) => {
       console.log('Gamepad connected:', e.gamepad.id);
+      // The button that showed the controller is a press, but a stick direction
+      // is an axis at rest: some non-standard layouts rest a trigger at -1.
+      if (!connectedRef.current) {
+        for (const id of heldInputs(e.gamepad, axisThreshold)) {
+          if (id.startsWith('Axis')) heldRef.current.set(id, true);
+        }
+      }
       startPolling();
     };
 

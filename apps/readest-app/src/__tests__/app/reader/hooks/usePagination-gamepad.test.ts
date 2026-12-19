@@ -9,7 +9,7 @@ const hardwarePageTurner: HardwarePageTurnerSettings = {
   bindings: {
     pagePrev: { source: 'gamepad', id: 'Axis1-', label: 'Left Stick Up' },
     pageNext: { source: 'gamepad', id: 'Button12', label: 'D-pad Up' },
-    sectionPrev: null,
+    sectionPrev: { source: 'gamepad', id: 'Button1', label: 'Button B' },
     sectionNext: null,
     refresh: null,
   },
@@ -119,6 +119,25 @@ describe('usePagination controller bindings (#7201, #8599)', () => {
     } finally {
       viewer.remove();
     }
+  });
+
+  // Its other default keys still work there: B's Escape closes the dialog.
+  test('leaves a bound input without an arrow default to an open overlay', () => {
+    const view = makeView();
+    renderHook(() =>
+      usePagination('book-1', { current: view as unknown as FoliateView }, { current: null }),
+    );
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.append(dialog);
+    try {
+      expect(press('Button1')).toBe(false);
+      expect(view.prev).not.toHaveBeenCalled();
+    } finally {
+      dialog.remove();
+    }
+    expect(press('Button1')).toBe(true);
   });
 
   test('leaves an unbound controller input to its default key', () => {
