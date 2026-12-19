@@ -7,6 +7,8 @@ import { isTauriAppPlatform } from '@/services/environment';
 import { eventDispatcher } from '@/utils/event';
 import { isGoogleOAuthRedirectUrl } from '@/services/sync/providers/gdrive/auth/reverseDnsRedirect';
 import { isOneDriveOAuthRedirectUrl } from '@/services/sync/providers/onedrive/microsoftOAuthConfig';
+import { isDropboxOAuthRedirectUrl } from '@/services/sync/providers/dropbox/dropboxOAuthConfig';
+import { isOPDSAuthCallbackUrl } from '@/app/opds/utils/opdsAuth';
 
 interface SingleInstancePayload {
   args: string[];
@@ -80,7 +82,11 @@ export function useAppUrlIngress() {
       // they must never reach a consumer (the book-import path would otherwise
       // mistake the reverse-DNS redirect URL for a file to open).
       const appUrls = urls.filter(
-        (url) => !isGoogleOAuthRedirectUrl(url) && !isOneDriveOAuthRedirectUrl(url),
+        (url) =>
+          !isGoogleOAuthRedirectUrl(url) &&
+          !isOneDriveOAuthRedirectUrl(url) &&
+          !isDropboxOAuthRedirectUrl(url) &&
+          !isOPDSAuthCallbackUrl(url),
       );
       if (!appUrls.length) return;
       console.log('App incoming URL:', appUrls, 'action:', action);

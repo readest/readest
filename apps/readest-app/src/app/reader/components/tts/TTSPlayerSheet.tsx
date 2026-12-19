@@ -9,6 +9,7 @@ import {
   MdKeyboardArrowRight,
   MdKeyboardDoubleArrowLeft,
   MdKeyboardDoubleArrowRight,
+  MdMenuBook,
   MdOutlinePause,
   MdPlayArrow,
   MdOutlineFileDownload,
@@ -22,6 +23,7 @@ import {
 import { PiPencilSimpleLine } from 'react-icons/pi';
 import { RiForward30Line, RiReplay15Line, RiVoiceAiFill } from 'react-icons/ri';
 import { TbArrowBarToRight } from 'react-icons/tb';
+import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
@@ -217,11 +219,6 @@ const TTSPlayerSheet = ({
   const premiumBadge =
     !user || (userProfilePlan !== undefined && !isDownloadPremium) ? _('Premium') : undefined;
 
-  // A book can carry a coverImageUrl that no longer resolves (cover never
-  // extracted, file pruned). A broken <img> still occupies its h-32 box, so
-  // drop it from the layout entirely rather than leaving a blank band above
-  // the title.
-  const [coverFailed, setCoverFailed] = useState(false);
   const [view, setView] = useState<SheetView>('main');
   const [voiceGroups, setVoiceGroups] = useState<TTSVoicesGroup[]>([]);
   // The voice view's engine ('' for all of them) and filter text.
@@ -273,7 +270,6 @@ const TTSPlayerSheet = ({
   }, [_, activeSectionIndex, downloads.chapters, progress?.sectionLabel]);
   const isEink = viewSettings?.isEink ?? false;
   const pauseAfterSentence = viewSettings?.ttsPauseAfterSentence ?? false;
-  const coverImage = book?.coverImageUrl && !coverFailed ? book.coverImageUrl : null;
   const resize = usePlayerResize();
   // Storage is best-effort (it throws when the browser blocks it): the size
   // still works for this session, it just isn't remembered.
@@ -598,18 +594,23 @@ const TTSPlayerSheet = ({
               showLyrics ? 'flex-row items-center gap-3' : 'flex-col items-center gap-4',
             )}
           >
-            {coverImage && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={coverImage}
-                alt=''
+            <BookCoverImage
+              book={book}
+              className={clsx(
+                'not-eink:shadow-lg eink-bordered w-auto shrink-0 rounded-xl object-cover',
+                showLyrics ? 'h-12' : 'h-32',
+              )}
+            >
+              {/* A book with no cover (an imported TXT) keeps the cover's place. */}
+              <div
                 className={clsx(
-                  'not-eink:shadow-lg eink-bordered w-auto shrink-0 rounded-xl object-cover',
+                  'eink-bordered bg-base-200 text-base-content/40 flex aspect-[2/3] shrink-0 items-center justify-center rounded-xl',
                   showLyrics ? 'h-12' : 'h-32',
                 )}
-                onError={() => setCoverFailed(true)}
-              />
-            )}
+              >
+                <MdMenuBook size={showLyrics ? iconSize18 : iconSize32} />
+              </div>
+            </BookCoverImage>
             <div
               className={clsx(
                 'flex min-w-0 flex-col gap-0.5',

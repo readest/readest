@@ -59,7 +59,7 @@ export const createBookTranslations = (
     for (const [key, translation] of pairs) if (!synced.has(key)) synced.set(key, translation);
   };
 
-  const kind: BookDataKind = {
+  const kind = {
     id: SYNC_BOOK_TRANSLATIONS_DIR,
     listLocal: async () =>
       (await appService.readDirectory(dir, 'Cache').catch(() => []))
@@ -80,7 +80,7 @@ export const createBookTranslations = (
       take(pairs);
       return true;
     },
-  };
+  } satisfies BookDataKind;
 
   // Rounds with the destinations run one after another, so two never upload
   // the same batch at once.
@@ -94,9 +94,9 @@ export const createBookTranslations = (
 
   const loaded = (async () => {
     for (const unit of await kind.listLocal()) {
-      take(parseBatch(await kind.readLocal(unit, unit).catch(() => null)) ?? []);
+      take(parseBatch(await kind.readLocal(unit).catch(() => null)) ?? []);
     }
-    const saved = await kind.readLocal(PENDING_FILE, PENDING_FILE).catch(() => null);
+    const saved = await kind.readLocal(PENDING_FILE).catch(() => null);
     for (const [key, translation] of parseBatch(saved) ?? []) {
       if (!unsent.has(key)) unsent.set(key, translation);
     }

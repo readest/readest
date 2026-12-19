@@ -11,6 +11,7 @@ import React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
   LibraryLayoutType,
@@ -25,7 +26,7 @@ import NumberInput from '@/components/settings/NumberInput';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
 import SortPriorityList from './SortPriorityList';
-import { ensureLibraryGroupByType } from '../utils/libraryUtils';
+import { ensureLibraryGroupByType, getCalibreGroupColumns } from '../utils/libraryUtils';
 
 interface ViewMenuProps {
   setIsDropdownOpen?: (isOpen: boolean) => void;
@@ -37,6 +38,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
   const searchParams = useSearchParams();
   const { envConfig, appService } = useEnv();
   const { settings } = useSettingsStore();
+  const library = useLibraryStore((s) => s.library);
 
   const viewMode = searchParams?.get('view') || settings.libraryViewMode;
   const autoColumns = settings.libraryAutoColumns;
@@ -98,6 +100,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
     value,
     label: _(label),
   }));
+  const calibreGroupByOptions = React.useMemo(() => getCalibreGroupColumns(library), [library]);
 
   const handleSetViewMode = async (value: LibraryLayoutType) => {
     await saveSysSettings(envConfig, 'libraryViewMode', value);
@@ -289,6 +292,28 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
               transient
             />
           ))}
+          {calibreGroupByOptions.length > 0 && (
+            <>
+              <hr aria-hidden='true' className='border-base-200 my-1' />
+              {/* Calibre columns can share a built-in grouping's name. */}
+              <MenuItem
+                label='Calibre'
+                buttonClass='min-h-8 py-1!'
+                labelClass='text-sm sm:text-xs'
+                disabled
+              />
+              {calibreGroupByOptions.map((option) => (
+                <MenuItem
+                  key={option.value}
+                  label={option.label}
+                  buttonClass='min-h-8 py-1!'
+                  toggled={groupBy === option.value}
+                  onClick={() => handleSetGroupBy(option.value)}
+                  transient
+                />
+              ))}
+            </>
+          )}
         </ul>
       </MenuItem>
 

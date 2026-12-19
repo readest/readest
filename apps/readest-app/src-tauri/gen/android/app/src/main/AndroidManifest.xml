@@ -160,6 +160,24 @@
                 <data android:scheme="readest-onedrive" android:host="auth" />
             </intent-filter>
 
+            <!-- Dropbox OAuth redirect, as for OneDrive above. -->
+            <intent-filter android:label="dropbox-oauth">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="readest-dropbox" android:host="auth" />
+            </intent-filter>
+
+            <!-- OPDS catalog sign-in callback (#8711): the shared callback the
+                 Authentication for OPDS spec gives every client. Host-scoped so
+                 other opds:// links don't open Readest. -->
+            <intent-filter android:label="opds-oauth">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="opds" android:host="authorize" />
+            </intent-filter>
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -200,6 +218,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="readest-onedrive" />
+                
+                
+                
+                
+                
+            </intent-filter>
+            <intent-filter >
+                <action android:name="android.intent.action.VIEW" />
+                <!-- ChromeOS ARC++ uses a different action for deep links -->
+                <action android:name="org.chromium.arc.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="readest-dropbox" />
                 
                 
                 

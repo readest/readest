@@ -275,8 +275,10 @@ export class BufferedTTSClient implements TTSClient {
       { startAfterPreviousSec: this.#paragraphGapSec },
     );
     this.#activeGeneration = generation;
-    await this.#player.ensureContext();
+    // Before the context wakes, which takes a moment: a Pause meanwhile must
+    // reach the player.
     this.#isPlaying = true;
+    await this.#player.ensureContext();
 
     this.#runScheduler(marks, signal, generation, queue, chunkMeta);
 
@@ -298,7 +300,7 @@ export class BufferedTTSClient implements TTSClient {
           if (located && meta.req && this.provider instanceof CachingProvider) {
             // The sentence audibly played: record its cache key against the
             // section manifest so a fully covered section can compact.
-            void this.provider.recordMark(located.sectionIndex, located.sentenceIndex, meta.req);
+            void this.provider.recordMark(located.sectionIndex, located.ordinal, meta.req);
           }
           this.#startWordTracking(generation, event.index, meta);
           yield {
@@ -324,8 +326,8 @@ export class BufferedTTSClient implements TTSClient {
       // lingering listener would push a stale 'Aborted' into a dead queue.
       if (abortHandler) signal.removeEventListener('abort', abortHandler);
       this.#stopWordTracking();
-      this.#isPlaying = false;
       if (this.#activeGeneration === generation) {
+        this.#isPlaying = false;
         this.#activeGeneration = null;
         this.#activeQueue = null;
         this.#player.abortSession();

@@ -8,6 +8,7 @@ declare global {
     onNativeKeyDown?: (keyName: string, keyCode?: number) => void;
     onNativeTouch?: (event: NativeTouchEventType) => void;
     onNativeSelectionHandleDrag?: (dragging: boolean) => void;
+    onNativePinch?: () => boolean;
   }
 }
 
@@ -136,6 +137,8 @@ export const useDeviceControlStore = create<DeviceControlState>((set, get) => ({
     window.onNativeSelectionHandleDrag = (dragging: boolean) => {
       return eventDispatcher.dispatch('native-selection-handle-drag', { dragging });
     };
+    // Android: whether to start the touch over for a pinch, see PinchRestart.kt.
+    window.onNativePinch = () => eventDispatcher.dispatchSync('native-pinch');
   },
 
   getScreenBrightness: async () => {

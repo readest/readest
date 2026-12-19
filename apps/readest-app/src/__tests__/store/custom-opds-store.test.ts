@@ -2,7 +2,12 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { computeOpdsCatalogContentId } from '@/services/sync/adapters/opdsCatalog';
+import {
+  computeOpdsCatalogContentId,
+  opdsCatalogAdapter,
+} from '@/services/sync/adapters/opdsCatalog';
+import { hlcPack, mergeReplica, removeReplica, setField } from '@/libs/crdt';
+import type { FieldsObject, Hlc, ReplicaRow } from '@/types/replica';
 import type { OPDSCatalog } from '@/types/opds';
 import type { SystemSettings } from '@/types/settings';
 import type { EnvConfigType } from '@/services/environment';
@@ -131,6 +136,90 @@ describe('customOPDSStore', () => {
     });
   });
 
+  // Re-adding a removed catalog revives its server row, where a field the
+  // upsert leaves out keeps its old value: an add that says nothing about
+  // auto-download (a popular catalog, Add to My Catalogs) would bring back a
+  // switch the reader had on before (#8864).
+  test('addCatalog publishes the auto-download switches as false when left out', () => {
+    useCustomOPDSStore.getState().addCatalog({
+      id: 'p1',
+      name: 'Popular',
+      url: 'https://popular.example.com/opds',
+    });
+
+    const call = vi.mocked(publishReplicaUpsert).mock.calls.at(-1)!;
+    expect(call[1]).toMatchObject({ autoDownload: false, redownloadUpdated: false });
+  });
+
+  // The round trip: the server merges a row field by field, newest stamp
+  // winning, so the re-added row must carry the switches to override them.
+  // mergeReplica is the client copy of the server's merge.
+  test('a removed catalog added again pulls back with its switches off', () => {
+    const url = 'https://popular.example.com/opds';
+    const row = (catalog: OPDSCatalog, ms: number): ReplicaRow => {
+      const t = hlcPack(ms, 0, 'dev') as Hlc;
+      let fields: FieldsObject = {};
+      for (const [key, value] of Object.entries(opdsCatalogAdapter.pack(catalog))) {
+        fields = setField(fields, key, value, t, 'dev');
+      }
+      return {
+        user_id: 'u1',
+        kind: 'opds_catalog',
+        replica_id: catalog.contentId!,
+        fields_jsonb: fields,
+        manifest_jsonb: null,
+        deleted_at_ts: null,
+        reincarnation: catalog.reincarnation ?? null,
+        updated_at_ts: t,
+        schema_version: 1,
+      };
+    };
+    const store = useCustomOPDSStore.getState();
+    const before = store.addCatalog({
+      id: 'p1',
+      name: 'Popular',
+      url,
+      autoDownload: true,
+      redownloadUpdated: true,
+    });
+    let server = row(before, 1000);
+    store.removeCatalog(before.id);
+    server = removeReplica(server, hlcPack(2000, 0, 'dev') as Hlc);
+
+    const readded = useCustomOPDSStore.getState().addCatalog({ id: 'p2', name: 'Popular', url });
+    const pulled = opdsCatalogAdapter.unpackRow(mergeReplica(server, row(readded, 3000)), '');
+
+    expect(pulled).not.toBeNull();
+    expect(pulled!.autoDownload).toBeFalsy();
+    expect(pulled!.redownloadUpdated).toBeFalsy();
+  });
+
+  // #8711: adding a catalog that is already there replaces it; the token from
+  // its sign-in, kept only on this device, stays.
+  describe('addCatalog over an existing catalog', () => {
+    test('keeps its sign-in token', () => {
+      const { addCatalog } = useCustomOPDSStore.getState();
+      addCatalog({ id: 'l1', name: 'Shelf', url: 'https://example.com/opds', accessToken: 'AT' });
+      const again = addCatalog({ id: 'l2', name: 'Shelf', url: 'https://EXAMPLE.com/opds' });
+      expect(again.accessToken).toBe('AT');
+      expect(useCustomOPDSStore.getState().catalogs).toHaveLength(1);
+    });
+
+    // Removing a catalog is how its sign-in ends.
+    test('not once it was removed', () => {
+      const { addCatalog, removeCatalog } = useCustomOPDSStore.getState();
+      const cat = addCatalog({
+        id: 'l1',
+        name: 'Shelf',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      removeCatalog(cat.id);
+      const again = addCatalog({ id: 'l2', name: 'Shelf', url: 'https://example.com/opds' });
+      expect(again.accessToken).toBeUndefined();
+    });
+  });
+
   describe('updateCatalog', () => {
     test('publishes the upsert for non-URL patches', () => {
       const cat = useCustomOPDSStore.getState().addCatalog({
@@ -157,6 +246,23 @@ describe('customOPDSStore', () => {
         .updateCatalog(cat.id, { url: 'https://other.example/opds' });
       expect(updated!.contentId).toBe(computeOpdsCatalogContentId('https://other.example/opds'));
       expect(updated!.contentId).not.toBe(cat.contentId);
+    });
+
+    // #8711: the sign-in token belongs to the catalog's origin; an edit that
+    // moves the catalog elsewhere would hand it to the new host.
+    test('drops the sign-in token when the URL moves to another origin', () => {
+      const { addCatalog, updateCatalog } = useCustomOPDSStore.getState();
+      const cat = addCatalog({
+        id: 'l1',
+        name: 'Shelf',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      expect(updateCatalog(cat.id, { name: 'My shelf' })!.accessToken).toBe('AT');
+      expect(updateCatalog(cat.id, { url: 'https://example.com/opds/v2' })!.accessToken).toBe('AT');
+      expect(
+        updateCatalog(cat.id, { url: 'https://other.example/opds' })!.accessToken,
+      ).toBeUndefined();
     });
 
     test('no-op on tombstoned entry', () => {
@@ -229,6 +335,46 @@ describe('customOPDSStore', () => {
       expect(merged?.username).toBe('alice');
       expect(merged?.password).toBe('hunter2');
       expect(publishReplicaUpsert).not.toHaveBeenCalled();
+    });
+
+    // #8711: the token from an OPDS sign-in never syncs, so a remote update
+    // can't carry it and must not drop it.
+    test('keeps the device-local sign-in token when overlaying a remote update', () => {
+      const local = useCustomOPDSStore.getState().addCatalog({
+        id: 'l1',
+        name: 'Local',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      useCustomOPDSStore.getState().applyRemoteCatalog({
+        id: local.contentId!,
+        contentId: local.contentId,
+        name: 'Renamed remotely',
+        url: 'https://example.com/opds',
+      });
+      const merged = useCustomOPDSStore.getState().findByContentId(local.contentId!);
+      expect(merged?.name).toBe('Renamed remotely');
+      expect(merged?.accessToken).toBe('AT');
+    });
+
+    // Removing a catalog ends its sign-in, even if a pull revives the row.
+    test('brings back no sign-in token for a catalog removed here', () => {
+      const { addCatalog, removeCatalog, applyRemoteCatalog, findByContentId } =
+        useCustomOPDSStore.getState();
+      const local = addCatalog({
+        id: 'l1',
+        name: 'Local',
+        url: 'https://example.com/opds',
+        accessToken: 'AT',
+      });
+      removeCatalog(local.id);
+      applyRemoteCatalog({
+        id: local.contentId!,
+        contentId: local.contentId,
+        name: 'Local',
+        url: 'https://example.com/opds',
+      });
+      expect(findByContentId(local.contentId!)?.accessToken).toBeUndefined();
     });
   });
 

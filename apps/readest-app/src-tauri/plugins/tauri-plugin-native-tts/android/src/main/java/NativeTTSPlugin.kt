@@ -636,13 +636,14 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(UpdateMediaSessionMetadataArgs::class.java)
         val title = args.title ?: ""
         val artist = args.artist ?: ""
+        val album = args.album ?: ""
 
         coroutineScope.launch {
             try {
                 val artworkBitmap = args.artwork?.let { loadArtworkFromUrl(it) }
                 // In-process update on the running service; never startService()
                 // — that throws "app is in background" once backgrounded.
-                MediaPlaybackService.pushMetadata(args.sessionId, title, artist, artworkBitmap)
+                MediaPlaybackService.pushMetadata(args.sessionId, title, artist, album, artworkBitmap)
                 invoke.resolve()
             } catch (e: Exception) {
                 invoke.reject("Failed to update metadata: ${e.message}")
@@ -703,6 +704,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 cancelIdleTimer()
                 MediaPlaybackService.currentTitle = FOREGROUND_SERVICE_TITLE
                 MediaPlaybackService.currentArtist = FOREGROUND_SERVICE_TEXT
+                MediaPlaybackService.currentAlbum = args.bookTitle ?: ""
                 // Set before the service starts: activateSession reads it to
                 // decide whether to take audio focus for this session.
                 MediaPlaybackService.ownsAudioFocus = args.ownsAudioFocus ?: true
@@ -724,7 +726,11 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 // Not stopService: Android Auto may keep the service bound for
                 // browsing, in which case stopService would leave the foreground
                 // notification and the keep-alive player running.
-                MediaPlaybackService.requestDeactivation(args.sessionId)
+                // The page deactivates only when Read Aloud stops, never on a
+                // pause, so a media key must not start this book again.
+                if (MediaPlaybackService.requestDeactivation(args.sessionId)) {
+                    MediaPlaybackService.markLastBookStopped(activity)
+                }
             }
             invoke.resolve()
         } catch (e: Exception) {

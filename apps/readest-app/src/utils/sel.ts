@@ -1143,13 +1143,13 @@ export const getTextFromRange = (range: Range, rejectTags: string[] = []): strin
     fragment,
     NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
     {
-      acceptNode: (node) => {
-        const parent = node.parentElement;
-        if (rejectTags.includes(parent?.tagName.toLowerCase() || '')) {
-          return NodeFilter.FILTER_REJECT;
-        }
-        return NodeFilter.FILTER_ACCEPT;
-      },
+      // Rejecting the element skips all of it: markup nested in an <rt>, or
+      // the <rt>s inside an <rtc>.
+      acceptNode: (node) =>
+        node.nodeType === Node.ELEMENT_NODE &&
+        rejectTags.includes((node as Element).tagName.toLowerCase())
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
     },
   );
 
@@ -1194,7 +1194,7 @@ export const getRenderedRunsFromRange = (range: Range, excludeSelector?: string)
   const doc = range.startContainer.ownerDocument;
   const win = doc?.defaultView;
   if (!doc || !win || getPdfTextLayer(range)) {
-    return [{ text: getTextFromRange(range, ['rt']), bold: false, italic: false }];
+    return [{ text: getTextFromRange(range, ['rt', 'rp', 'rtc']), bold: false, italic: false }];
   }
 
   const styleOf = (el: Element) => win.getComputedStyle(el);
@@ -1260,7 +1260,7 @@ export const getRenderedRunsFromRange = (range: Range, excludeSelector?: string)
         const el = node as Element;
         if (
           (excludeSelector && el.matches(excludeSelector)) ||
-          /^(rt|rp)$/i.test(el.tagName) ||
+          /^(rt|rp|rtc)$/i.test(el.tagName) ||
           styleOf(el).display === 'none'
         ) {
           return NodeFilter.FILTER_REJECT;

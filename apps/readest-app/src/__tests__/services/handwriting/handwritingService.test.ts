@@ -10,7 +10,7 @@ const rect = { left: 0, top: 0, width: 400, height: 800 };
 describe('HandwritingService page scoping', () => {
   it('scopes strokes to the page it was constructed with', () => {
     const service = new HandwritingService(new HandwritingEditor(), 'pdf:1', rect);
-    expect(service.strokesForRender()).toEqual([]);
+    expect(service.hasInk()).toBe(false);
   });
 
   it('writes strokes to the page set by setPage, not the construction page', () => {
@@ -26,16 +26,16 @@ describe('HandwritingService page scoping', () => {
     expect(editor.strokes('pdf:2')).toEqual([]);
   });
 
-  it('retargets rendering at the new page on a page change', () => {
+  it('retargets taps at the new page on a page change', () => {
     const editor = new HandwritingEditor();
     editor.addStroke('pdf:1', { id: 'a', color: '#000', width: 0.004, points: [[0.1, 0.1]] });
     editor.addStroke('pdf:2', { id: 'b', color: '#000', width: 0.004, points: [[0.5, 0.5]] });
 
     const service = new HandwritingService(editor, 'pdf:1', rect);
-    expect(service.strokesForRender().map((s) => s.id)).toEqual(['a']);
+    expect([service.hitTest(40, 80), service.hitTest(200, 400)]).toEqual([true, false]);
 
     service.setPage('pdf:2');
-    expect(service.strokesForRender().map((s) => s.id)).toEqual(['b']);
+    expect([service.hitTest(40, 80), service.hitTest(200, 400)]).toEqual([false, true]);
   });
 
   it('notifies listeners on a page change so the canvas repaints', () => {
@@ -68,7 +68,6 @@ describe('HandwritingService page scoping', () => {
     service.setPage('pdf:3');
 
     expect(renders).toBe(0);
-    expect(service.strokesForRender()).toEqual([]);
   });
 
   it('drops an in-progress stroke when the page changes mid-stroke', () => {
@@ -78,7 +77,7 @@ describe('HandwritingService page scoping', () => {
     // A live stroke is only rendered, never committed, so simulate the
     // dangling live state via a render before the page turn.
     service.setPage('pdf:2');
-    expect(service.strokesForRender()).toEqual([]);
+    expect(service.liveStrokes()).toEqual([]);
     expect(editor.pageKeys()).toEqual([]);
   });
 
@@ -117,6 +116,7 @@ describe('HandwritingService text anchoring', () => {
         ([x, y]): InkPoint => [box.left + x * box.height, box.top + y * box.height],
       ),
     ],
+    screenOf: () => null,
   });
 
   const draw = (service: HandwritingService, points: InkPoint[]) =>
@@ -140,7 +140,7 @@ describe('HandwritingService text anchoring', () => {
     expect(stroke!.points[0]![1]).toBeCloseTo(1);
   });
 
-  it('renders pinned ink where its text is now', () => {
+  it('finds pinned ink where its text is now', () => {
     const editor = new HandwritingEditor();
     const service = new HandwritingService(editor, 'sec:1', rect);
     service.setAnchoring(fakeAnchoring());
@@ -150,10 +150,10 @@ describe('HandwritingService text anchoring', () => {
     ]);
     // A larger font moved the anchor and doubled its height.
     service.setAnchoring(fakeAnchoring({ left: 0.3, top: 0.6, height: 0.1 }));
-    const [placed] = service.strokesForRender();
-    expect(placed!.points[0]![0]).toBeCloseTo(0.3);
-    expect(placed!.points[0]![1]).toBeCloseTo(0.7);
-    expect(placed!.points[1]![0]).toBeCloseTo(0.5);
+    // It ran from (0.1, 0.25) to (0.2, 0.25); now from (0.3, 0.7) to (0.5, 0.7).
+    expect(service.hitTest(0.15 * 400, 0.25 * 800)).toBe(false);
+    expect(service.hitTest(0.3 * 400, 0.7 * 800)).toBe(true);
+    expect(service.hitTest(0.5 * 400, 0.7 * 800)).toBe(true);
   });
 
   it('hides pinned ink whose text is not laid out', () => {
@@ -161,8 +161,31 @@ describe('HandwritingService text anchoring', () => {
     const service = new HandwritingService(editor, 'sec:1', rect);
     service.setAnchoring({ ...fakeAnchoring(), place: () => null });
     draw(service, [[0.1, 0.25]]);
-    expect(service.strokesForRender()).toEqual([]);
+    expect(service.hitTest(40, 200)).toBe(false);
     expect(service.hasInk()).toBe(false);
+  });
+
+  // #8971: paginated, ink drawn in the margin beside a page lies over the next
+  // page in the section's own coordinates. After a turn it isn't shown there,
+  // and a tap or the eraser there must not find it.
+  it('leaves ink on a screen of pages not shown to taps and the eraser', () => {
+    const editor = new HandwritingEditor();
+    const service = new HandwritingService(editor, 'sec:1', rect);
+    service.setAnchoring(fakeAnchoring());
+    draw(service, [
+      [0.1, 0.25],
+      [0.2, 0.25],
+    ]);
+    const screen = { rect: { left: -400, top: 0, width: 400, height: 800 }, shown: false };
+    service.setAnchoring({ ...fakeAnchoring(), screenOf: () => screen });
+    expect(service.hitTest(0.1 * 400, 0.25 * 800), 'a tap on it').toBe(false);
+    expect(service.hasInk(), 'ink shown').toBe(false);
+    service.setEraseMode(true);
+    draw(service, [
+      [0.1, 0.25],
+      [0.2, 0.25],
+    ]);
+    expect(editor.strokes('sec:1'), 'strokes left after erasing there').toHaveLength(1);
   });
 
   it('keeps a handwritten word together by sharing the previous stroke anchor', () => {

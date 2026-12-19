@@ -41,11 +41,14 @@ msgstr "%2개 중 %1개를 다운로드했습니다 (%3개 건너뜀)."
 msgid "Downloaded %1 of %2."
 msgstr "%2개 중 %1개를 다운로드했습니다."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "다운로드를 사용하려면 먼저 파일 관리자에서 홈 폴더를 설정하세요."
-
 msgid "No books to download."
 msgstr "다운로드할 책이 없습니다."
+
+msgid "Pick a folder for downloaded books"
+msgstr "다운로드한 책을 저장할 폴더 선택"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "다운로드를 사용하려면 먼저 파일 관리자에서 홈 폴더를 설정하세요."
 
 msgid "Library view"
 msgstr "라이브러리 보기"
@@ -95,6 +98,15 @@ msgstr "내림차순"
 msgid "Ascending"
 msgstr "오름차순"
 
+msgid "Download to"
+msgstr "다운로드 위치"
+
+msgid "Download folder"
+msgstr "다운로드 폴더"
+
+msgid "Ask each time"
+msgstr "매번 묻기"
+
 msgid "Actions"
 msgstr "작업"
 
@@ -112,9 +124,6 @@ msgstr "라이브러리 다시 검색"
 
 msgid "Download folder…"
 msgstr "다운로드 폴더…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "다운로드한 책을 저장할 폴더 선택"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "라이브러리를 열려면 Readest에 로그인하세요"

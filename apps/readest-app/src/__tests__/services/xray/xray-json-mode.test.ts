@@ -1,12 +1,22 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
+const { fetchMock, nativeGenerate } = vi.hoisted(() => ({
+  fetchMock: vi.fn(),
+  nativeGenerate: vi.fn(),
+}));
 vi.mock('@/services/ai/utils/httpFetch', () => ({ getAIFetch: () => fetchMock }));
+vi.mock('@/utils/bridge', () => ({
+  onDeviceLLMGenerate: nativeGenerate,
+  cancelOnDeviceLLM: vi.fn(),
+  getOnDeviceLLMStatus: async () => ({ available: true, contextSize: 4096, languages: [] }),
+}));
 
 import { lookupInContext } from '@/services/dictionaries/contextDictionary';
 import { createOpenAICompatibleTranslator } from '@/services/translators/custom/openaiCompatible';
 import { extractXRay } from '@/services/xray/extract';
+import { XRAY_ENTITY_TYPES } from '@/services/xray/types';
 import type { CustomTranslator } from '@/types/translation';
 
 const answer = (content: string) => async (_url: string, init: RequestInit) => {
@@ -107,6 +117,43 @@ describe('X-Ray JSON mode', () => {
     );
     expect(bodies()).toHaveLength(2);
     for (const body of bodies()) expect(body).not.toHaveProperty('response_format');
+  });
+});
+
+// A small on-device model breaks free-form JSON, as dialogue quotation marks
+// left unescaped: guided generation keeps its reply whole.
+describe('X-Ray on Apple Intelligence', () => {
+  const apple = config({ type: 'apple-intelligence', baseUrl: undefined, model: undefined });
+
+  beforeEach(() => {
+    nativeGenerate.mockReset();
+    nativeGenerate.mockResolvedValue({ text: reply });
+  });
+
+  it('asks the model for a reply in the X-Ray shape', async () => {
+    expect((await xray(apple)).entities.map((e) => e.name)).toEqual(['Anna']);
+    expect(nativeGenerate.mock.calls[0]![0]).toMatchObject({ format: 'xray' });
+  });
+
+  it('leaves translation and the AI context dictionary as they were', async () => {
+    nativeGenerate.mockResolvedValue({ text: JSON.stringify({ definition: 'shore' }) });
+    await createOpenAICompatibleTranslator(apple).translate(['Hello'], 'en', 'fr');
+    await lookupInContext(
+      apple,
+      { text: 'bank', before: 'along the', after: 'until dusk.', targetLang: 'fr' },
+      new AbortController().signal,
+    );
+    expect(nativeGenerate).toHaveBeenCalledTimes(2);
+    for (const [request] of nativeGenerate.mock.calls) expect(request.format).toBeUndefined();
+  });
+
+  it('lets the model write every entity type X-Ray reads', () => {
+    const swift = readFileSync(
+      'src-tauri/plugins/tauri-plugin-native-bridge/ios/Sources/OnDeviceLLM.swift',
+      'utf8',
+    );
+    const types = swift.match(/@Guide\(\s*\.anyOf\(\[([^\]]*)\]\)\)/)?.[1];
+    expect(types && JSON.parse(`[${types}]`)).toEqual(XRAY_ENTITY_TYPES);
   });
 });
 

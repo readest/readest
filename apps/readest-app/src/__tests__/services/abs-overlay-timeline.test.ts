@@ -53,6 +53,47 @@ describe('buildOverlayTimeline', () => {
     ]);
   });
 
+  it('starts each file where the audiobook marks that chapter, so small errors never add up', () => {
+    const chapter = (n: number, seconds: number) => ({
+      sectionIndex: n,
+      href: `OEBPS/Smil/ch${n}.smil`,
+      xml: smil(par(`ch${n}.xhtml#s1`, `part${n}.mp3`, 0, seconds)),
+    });
+    // A file can come out a little longer than the chapter it was cut from:
+    // 10 s chapters here.
+    const overlays = [1, 2, 3, 4].map((n) => chapter(n, 10.2));
+    const starts = (marks?: number[]) =>
+      buildOverlayTimeline(overlays, marks)!.clips.map((clip) => Number(clip.start.toFixed(3)));
+
+    expect(starts()).toEqual([0, 10.2, 20.4, 30.6]);
+    expect(starts([0, 10, 20, 30])).toEqual([0, 10, 20, 30]);
+    // A cut no mark is near (inside a very long chapter) follows the file before it.
+    expect(starts([0, 10, 30])).toEqual([0, 10, 20.2, 30]);
+    // The match against the audiobook still goes by the files' own length.
+    expect(buildOverlayTimeline(overlays, [0, 10, 20, 30])!.duration).toBeCloseTo(40.8);
+  });
+
+  it('never starts two files at the same mark, however short the first one is', () => {
+    const chapter = (n: number, seconds: number) => ({
+      sectionIndex: n,
+      href: `OEBPS/Smil/ch${n}.smil`,
+      xml: smil(par(`ch${n}.xhtml#s1`, `part${n}.mp3`, 0, seconds)),
+    });
+    const overlays = [chapter(1, 0.25), chapter(2, 10)];
+    const starts = (marks: number[]) =>
+      buildOverlayTimeline(overlays, marks)!.clips.map((clip) => clip.start);
+
+    expect(starts([0])).toEqual([0, 0.25]);
+    expect(starts([0, 0.3])).toEqual([0, 0.3]);
+  });
+
+  it('tells where each audio file starts', () => {
+    expect([...twoChapters().offsets]).toEqual([
+      ['OEBPS/Audio/part9.mp3', 0],
+      ['OEBPS/Audio/part10.mp3', 12],
+    ]);
+  });
+
   it('has no timeline for a book without narrated text', () => {
     expect(buildOverlayTimeline([])).toBeNull();
     expect(

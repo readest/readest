@@ -210,6 +210,11 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
                     <p dir='auto' className='hyphens-auto text-justify'>
                       {excerpt.text}
                     </p>
+                    {excerpt.note && (
+                      <p dir='auto' className='text-base-content/70 mt-1 whitespace-pre-wrap'>
+                        {excerpt.note}
+                      </p>
+                    )}
                     <div className='flex justify-end'>
                       <button
                         type='button'

@@ -25,6 +25,11 @@ import type { TokenSet } from './tokenEndpoint';
 export interface OAuthClientConfig {
   /** OAuth client ID registered for this app with the provider. */
   clientId: string;
+  /**
+   * Secret for a client registered at runtime (NeoDB's per-server apps, which
+   * ignore PKCE). Readest's own Google and Microsoft clients have none.
+   */
+  clientSecret?: string;
   /** Space-delimited OAuth scopes to request (e.g. the Drive app-file scope). */
   scope: string;
   /** Authorization endpoint (the page where the user consents). */

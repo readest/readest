@@ -38,6 +38,7 @@ import {
   formatAppWindowTitle,
   tauriHandleOnCloseWindow,
   tauriHandleToggleFullScreen,
+  tauriHandleToggleMaximize,
   tauriSetWindowTitle,
   toggleFullScreen,
   windowNeedsClientOutline,
@@ -98,6 +99,24 @@ describe('tauriHandleOnCloseWindow', () => {
     await trigger();
 
     expect(win.destroy).toHaveBeenCalled();
+  });
+
+  test('on Windows, leaves a main window that closes to the tray alone (#8727)', async () => {
+    // The shell hides it instead of closing it; the open book stays loaded.
+    vi.mocked(osType).mockReturnValue('windows');
+    vi.mocked(invoke).mockResolvedValueOnce(true);
+    const { win, trigger } = makeWindow('main');
+    vi.mocked(getCurrentWindow).mockReturnValue(
+      win as unknown as ReturnType<typeof getCurrentWindow>,
+    );
+
+    const callback = vi.fn();
+    await tauriHandleOnCloseWindow(callback);
+    await trigger();
+
+    expect(invoke).toHaveBeenCalledWith('closes_to_tray');
+    expect(callback).not.toHaveBeenCalled();
+    expect(win.destroy).not.toHaveBeenCalled();
   });
 
   test('on Linux, destroys the main window', async () => {
@@ -205,6 +224,28 @@ describe('tauriHandleToggleFullScreen', () => {
     await tauriHandleToggleFullScreen();
 
     expect(win.setFullscreen).toHaveBeenCalledWith(true);
+  });
+});
+
+// KWin drops an undecorated window out of maximized as soon as the client
+// resizes itself, so on Linux the toggles must leave the size alone (#8637).
+describe('window size on Linux toggles', () => {
+  test.each([
+    ['maximize', tauriHandleToggleMaximize, { isFullscreen: false, isMaximized: false }],
+    ['restore', tauriHandleToggleMaximize, { isFullscreen: false, isMaximized: true }],
+    ['enter fullscreen', tauriHandleToggleFullScreen, { isFullscreen: false, isMaximized: false }],
+    ['exit fullscreen', tauriHandleToggleFullScreen, { isFullscreen: true, isMaximized: false }],
+  ])('%s never resizes the window itself', async (_name, toggle, state) => {
+    vi.mocked(osType).mockReturnValue('linux');
+    const win = makeFullscreenWindow(state);
+    vi.mocked(getCurrentWindow).mockReturnValue(
+      win as unknown as ReturnType<typeof getCurrentWindow>,
+    );
+
+    await toggle();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(win.setSize).not.toHaveBeenCalled();
   });
 });
 

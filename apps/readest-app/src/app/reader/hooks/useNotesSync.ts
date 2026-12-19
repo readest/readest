@@ -10,7 +10,7 @@ import { getXPointerFromCFI, getCFIFromXPointer, getCFIFromXPointerRange } from 
 import { getCFIFromCrossPointAnchor, getCrossPointAnchorFromCFI } from '@/utils/crosspointClipping';
 import { getIndexFromCfi } from '@/utils/cfi';
 import { getCFIFromPageText, needsPageTextAnchor } from '@/utils/pageTextAnchor';
-import { incomingNoteWins, nextBooknoteStamp } from '@/utils/booknoteStamp';
+import { incomingNoteWins, latestChangeAt, nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { removeBookNoteOverlays } from '../utils/annotatorUtil';
 
 export const useNotesSync = (bookKey: string) => {
@@ -45,6 +45,7 @@ export const useNotesSync = (bookKey: string) => {
     const format = getBookData(bookKey)?.book?.format;
     return (
       note.type !== 'ink' &&
+      note.type !== 'form' &&
       !!note.cfi &&
       !note.xpointer0 &&
       xpointerTriedRef.current.get(note.id) !== note.cfi &&
@@ -82,7 +83,8 @@ export const useNotesSync = (bookKey: string) => {
     const enriched: BookNote[] = [];
     for (let note of notes) {
       // KOReader turns any pulled note with an xpointer into a highlight, so a
-      // drawing never gets one; without it every plugin version skips it.
+      // drawing or a form answer never gets one; without it every plugin
+      // version skips it.
       if (view && needsXPointer(note)) {
         try {
           const contents = view.renderer.getContents();
@@ -218,8 +220,9 @@ export const useNotesSync = (bookKey: string) => {
 
     const bookNotes = config.booknotes ?? [];
     // A note without an xpointer goes until it has had its try, and a highlight
-    // without a CrossPoint anchor likewise; a drawing never gets an xpointer (see
-    // populateXPointersForPush), so it goes only when it changed.
+    // without a CrossPoint anchor likewise; a drawing or a form answer never
+    // gets an xpointer (see populateXPointersForPush), so it goes only when it
+    // changed.
     const newNotes = bookNotes.filter(
       (note) =>
         needsXPointer(note) ||
@@ -250,7 +253,7 @@ export const useNotesSync = (bookKey: string) => {
             }));
             enriched.forEach((note) => {
               if (!pushedAtRef.current.has(note.id)) {
-                pushedAtRef.current.set(note.id, note.updatedAt);
+                pushedAtRef.current.set(note.id, latestChangeAt(note));
               }
             });
             syncNotes(enriched, book?.hash, book?.metaHash, 'both').then((pushed) => {
@@ -307,15 +310,16 @@ export const useNotesSync = (bookKey: string) => {
         if (
           pushedAt !== undefined &&
           !note.deletedAt &&
-          existingNote.updatedAt > pushedAt &&
+          latestChangeAt(existingNote) > pushedAt &&
           incomingNoteWins(existingNote, note)
         ) {
           // Changed here after it was pushed: the reply is the pushed version,
           // which the server stamps with its own clock on insert. Taking it
-          // would undo what was done since, such as strokes drawn while the
-          // first push of a drawing was in flight. Keep ours, stamped after
-          // the reply so the next sync pushes it. A deletion may come from
-          // another device, so it goes through the usual newest-wins rule.
+          // would undo what was done since, such as strokes drawn or a
+          // highlight deleted while the first push was in flight. Keep ours,
+          // stamped after the reply so the next sync pushes it. A pulled
+          // deletion may come from another device, so it goes through the
+          // usual newest-wins rule.
           return withReplyAnchors(
             {
               ...note,
@@ -358,8 +362,8 @@ export const useNotesSync = (bookKey: string) => {
       if (!newNotes.length) return;
       // Convert xpointer-only notes (from KOReader) to CFI
       const convertedNotes = await convertXPointersOnPull(newNotes);
-      const oldNotes = config.booknotes ?? [];
-      convertedNotes.forEach((note) => {
+      const oldNotes = getConfig(bookKey)?.booknotes ?? [];
+      const processedNotes = convertedNotes.map((note) => {
         if (note.deletedAt) {
           // Deleted on another device: clear the overlay drawn from the
           // local copy, which is the one holding the cfi it was drawn with,
@@ -371,16 +375,19 @@ export const useNotesSync = (bookKey: string) => {
             // tombstones the duplicate row under its book hash as well.
             note.updatedAt = Date.now();
           }
-        } else if (note.type === 'annotation' && note.cfi) {
-          const index = getIndexFromCfi(note.cfi);
+        }
+        const merged = processNewNote(note);
+        if (!merged.deletedAt && merged.type === 'annotation' && merged.cfi) {
+          const index = getIndexFromCfi(merged.cfi);
           if (index === view?.renderer.primaryIndex) {
-            view.addAnnotation(note);
+            view.addAnnotation(merged);
           }
         }
+        return merged;
       });
       const mergedNotes = [
         ...oldNotes.filter((oldNote) => !convertedNotes.some((n) => n.id === oldNote.id)),
-        ...convertedNotes.map(processNewNote),
+        ...processedNotes,
       ];
       // Answered: later copies of these notes are ordinary changes.
       convertedNotes.forEach((note) => pushedAtRef.current.delete(note.id));

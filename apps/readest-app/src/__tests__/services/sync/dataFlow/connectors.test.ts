@@ -102,14 +102,23 @@ describe('getFlowConnectors', () => {
     const ctx = context({
       settings: settings({
         readwise: { enabled: true, accessToken: 't' },
-        hardcover: { enabled: true, accessToken: 't' },
         notion: { enabled: true, accessToken: 't', databaseId: 'd' },
       }),
     });
 
     expect(byId(ctx, 'readwise')).toMatchObject({ sources: [], sinks: ['notes'] });
-    expect(byId(ctx, 'hardcover')).toMatchObject({ sources: [], sinks: ['progress', 'notes'] });
     expect(byId(ctx, 'notion')).toMatchObject({ sources: [], sinks: ['notes'] });
+  });
+
+  it('shows progress coming in from Hardcover, which a manual pull brings (#8725)', () => {
+    const ctx = context({
+      settings: settings({ hardcover: { enabled: true, accessToken: 't' } }),
+    });
+
+    expect(byId(ctx, 'hardcover')).toMatchObject({
+      sources: ['progress'],
+      sinks: ['progress', 'notes'],
+    });
   });
 
   it('shows Obsidian as a place notes go, once it has a folder', () => {
@@ -159,6 +168,42 @@ describe('getFlowConnectors', () => {
     h.web = false;
 
     expect(readFlowState().checks.gdrive).toMatchObject({ ok: false, message: 'Sign-in expired' });
+  });
+
+  it('keeps showing web Dropbox when its token is gone, as needing attention', async () => {
+    h.web = true;
+    const ctx = context({
+      plan: 'plus',
+      settings: settings({ dropbox: { enabled: true } }),
+    });
+
+    const dropbox = byId(ctx, 'dropbox');
+    expect(dropbox).toBeDefined();
+    await runConnectionCheck(dropbox!);
+    h.web = false;
+
+    expect(readFlowState().checks.dropbox).toMatchObject({
+      ok: false,
+      message: 'Sign-in expired',
+    });
+  });
+
+  it('keeps showing web OneDrive when its token is gone, as needing attention', async () => {
+    h.web = true;
+    const ctx = context({
+      plan: 'plus',
+      settings: settings({ onedrive: { enabled: true } }),
+    });
+
+    const onedrive = byId(ctx, 'onedrive');
+    expect(onedrive).toBeDefined();
+    await runConnectionCheck(onedrive!);
+    h.web = false;
+
+    expect(readFlowState().checks.onedrive).toMatchObject({
+      ok: false,
+      message: 'Sign-in expired',
+    });
   });
 
   it('fails the BookOrbit check without the plugin API only when notes need it', async () => {

@@ -50,6 +50,48 @@ class DeferredBlob extends Blob {
   }
 }
 
+// Ranges are half open. A read in progress can already cover the next slice.
+class RangeCache {
+  #chunks = new Map<number, { end: number; data: Promise<ArrayBuffer> }>();
+
+  constructor(
+    private readonly capacity: number,
+    private readonly load: (start: number, end: number) => Promise<ArrayBuffer>,
+  ) {}
+
+  clear() {
+    this.#chunks.clear();
+  }
+
+  async read(start: number, end: number, readAheadEnd: number) {
+    if (end <= start) return new ArrayBuffer(0);
+    for (const [offset, chunk] of this.#chunks) {
+      if (start < offset || end > chunk.end) continue;
+      this.#chunks.delete(offset);
+      this.#chunks.set(offset, chunk);
+      const data = await chunk.data;
+      // A server can cap a response. Retry from this slice's own offset if needed.
+      if (offset + data.byteLength < end) break;
+      return data.slice(start - offset, end - offset);
+    }
+
+    const from = Math.max(0, start - 1024);
+    const chunk = { end: readAheadEnd, data: this.load(from, readAheadEnd) };
+    this.#chunks.delete(from);
+    this.#chunks.set(from, chunk);
+    if (this.#chunks.size > this.capacity) this.#chunks.delete(this.#chunks.keys().next().value!);
+    try {
+      const data = await chunk.data;
+      chunk.end = from + data.byteLength;
+      // Consumers can transfer the result to a worker, detaching its buffer.
+      return data.slice(start - from, end - from);
+    } catch (error) {
+      if (this.#chunks.get(from) === chunk) this.#chunks.delete(from);
+      throw error;
+    }
+  }
+}
+
 export interface ClosableFile extends File {
   open(): Promise<this>;
   close(): Promise<void>;
@@ -66,9 +108,7 @@ export class NativeFile extends File implements ClosableFile {
 
   static MAX_CACHE_CHUNK_SIZE = 1024 * 1024;
   static MAX_CACHE_ITEMS_SIZE = 50;
-  #order: number[] = [];
-  #cache: Map<number, ArrayBuffer> = new Map();
-  #pendingReads: Map<string, Promise<ArrayBuffer>> = new Map();
+  #cache = new RangeCache(NativeFile.MAX_CACHE_ITEMS_SIZE, (from, to) => this.#readRange(from, to));
 
   constructor(fp: string, name?: string, baseDir: BaseDirectory | null = null, type = '') {
     super([], name || fp, { type });
@@ -91,7 +131,6 @@ export class NativeFile extends File implements ClosableFile {
       this.#handle = null;
     }
     this.#cache.clear();
-    this.#order = [];
   }
 
   override get name() {
@@ -129,86 +168,28 @@ export class NativeFile extends File implements ClosableFile {
   async readData(start: number, end: number): Promise<ArrayBuffer> {
     start = Math.max(0, start);
     end = Math.max(start, Math.min(this.size, end));
-    const size = end - start;
-
-    if (size > NativeFile.MAX_CACHE_CHUNK_SIZE) {
-      const handle = await open(this.#fp, this.#baseDir ? { baseDir: this.#baseDir } : undefined);
-      try {
-        await handle.seek(start, SeekMode.Start);
-        const buffer = new Uint8Array(size);
-        await handle.read(buffer);
-        return buffer.buffer;
-      } finally {
-        await handle.close();
-      }
-    }
-
-    const cachedChunkStart = Array.from(this.#cache.keys()).find((chunkStart) => {
-      const buffer = this.#cache.get(chunkStart)!;
-      return start >= chunkStart && end <= chunkStart + buffer.byteLength;
-    });
-
-    if (cachedChunkStart !== undefined) {
-      this.#updateAccessOrder(cachedChunkStart);
-      const buffer = this.#cache.get(cachedChunkStart)!;
-      const offset = start - cachedChunkStart;
-      return buffer.slice(offset, offset + size);
-    }
-
-    const readKey = `${start}-${end}`;
-    const pendingRead = this.#pendingReads.get(readKey);
-
-    if (pendingRead) {
-      return pendingRead;
-    }
-
-    const readPromise = this.#readAndCacheChunkSafe(start, size);
-    this.#pendingReads.set(readKey, readPromise);
-
-    try {
-      return await readPromise;
-    } finally {
-      this.#pendingReads.delete(readKey);
-    }
+    if (end - start > NativeFile.MAX_CACHE_CHUNK_SIZE) return this.#readRange(start, end);
+    return this.#cache.read(
+      start,
+      end,
+      Math.min(this.size, start + NativeFile.MAX_CACHE_CHUNK_SIZE),
+    );
   }
 
-  async #readAndCacheChunkSafe(start: number, size: number): Promise<ArrayBuffer> {
+  async #readRange(start: number, end: number) {
     const handle = await open(this.#fp, this.#baseDir ? { baseDir: this.#baseDir } : undefined);
     try {
-      const chunkStart = Math.max(0, start - 1024);
-      const chunkEnd = Math.min(this.size, start + NativeFile.MAX_CACHE_CHUNK_SIZE);
-      const chunkSize = chunkEnd - chunkStart;
-
-      await handle.seek(chunkStart, SeekMode.Start);
-      const buffer = new Uint8Array(chunkSize);
-      await handle.read(buffer);
-
-      // Only one thread reaches here per unique range
-      this.#cache.set(chunkStart, buffer.buffer);
-      this.#updateAccessOrder(chunkStart);
-      this.#ensureCacheSize();
-
-      const offset = start - chunkStart;
-      return buffer.buffer.slice(offset, offset + size);
+      await handle.seek(start, SeekMode.Start);
+      const data = new Uint8Array(end - start);
+      let offset = 0;
+      while (offset < data.length) {
+        const read = await handle.read(data.subarray(offset));
+        if (!read) throw new Error('Unexpected end of file');
+        offset += read;
+      }
+      return data.buffer;
     } finally {
       await handle.close();
-    }
-  }
-
-  #updateAccessOrder(chunkStart: number) {
-    const index = this.#order.indexOf(chunkStart);
-    if (index > -1) {
-      this.#order.splice(index, 1);
-    }
-    this.#order.unshift(chunkStart);
-  }
-
-  #ensureCacheSize() {
-    while (this.#cache.size > NativeFile.MAX_CACHE_ITEMS_SIZE) {
-      const oldestKey = this.#order.pop();
-      if (oldestKey !== undefined) {
-        this.#cache.delete(oldestKey);
-      }
     }
   }
 
@@ -288,9 +269,6 @@ export class RemoteFile extends File implements ClosableFile {
   #lastModified: number;
   #size: number = -1;
   #type: string = '';
-  #order: number[] = [];
-  #cache: Map<number, ArrayBuffer> = new Map(); // LRU cache
-  #pendingFetches: Map<string, Promise<ArrayBuffer>> = new Map();
   // When true, byte ranges are carried in the URL query (?start=&end=) instead
   // of a `Range` header — see fromNativePath().
   #queryRange = false;
@@ -300,6 +278,10 @@ export class RemoteFile extends File implements ClosableFile {
   static RANGE_SCHEME_ORIGIN = 'http://rangefile.localhost';
   // Bounded concurrency for multi-chunk fetchRange() reads (see fetchRange).
   static MAX_PARALLEL_RANGE_FETCHES = 4;
+
+  #cache = new RangeCache(RemoteFile.MAX_CACHE_ITEMS_SIZE, (from, to) =>
+    this.fetchRangePart(from, to - 1),
+  );
 
   constructor(url: string, name?: string, type = '', lastModified = Date.now(), fetcher = fetch) {
     const basename = url.split('/').pop() || 'remote-file';
@@ -404,7 +386,6 @@ export class RemoteFile extends File implements ClosableFile {
 
   async close(): Promise<void> {
     this.#cache.clear();
-    this.#order = [];
   }
 
   async fetchRangePart(start: number, end: number) {
@@ -459,76 +440,12 @@ export class RemoteFile extends File implements ClosableFile {
         offset += buffer.byteLength;
       }
       return combinedBuffer.buffer;
-    } else if (rangeSize > RemoteFile.MAX_CACHE_CHUNK_SIZE) {
-      return this.fetchRangePart(start, end);
-    } else {
-      const cachedChunkStart = Array.from(this.#cache.keys()).find((chunkStart) => {
-        const buffer = this.#cache.get(chunkStart)!;
-        const bufferSize = buffer.byteLength;
-        // `end` is inclusive, so the cached chunk's last byte is at
-        // `chunkStart + bufferSize - 1`. Accepting `end === chunkStart +
-        // bufferSize` here would take the cache branch for a range whose last
-        // byte the chunk doesn't hold, and `buffer.slice` clamps rather than
-        // throws — the caller silently gets one byte less than it asked for.
-        return start >= chunkStart && end < chunkStart + bufferSize;
-      });
-      if (cachedChunkStart !== undefined) {
-        this.#updateAccessOrder(cachedChunkStart);
-        const buffer = this.#cache.get(cachedChunkStart)!;
-        const offset = start - cachedChunkStart;
-        return buffer.slice(offset, offset + rangeSize);
-      }
-
-      const fetchKey = `${start}-${end}`;
-      const pendingFetch = this.#pendingFetches.get(fetchKey);
-
-      if (pendingFetch) {
-        return pendingFetch;
-      }
-
-      const fetchPromise = this.#fetchAndCacheChunkSafe(start, end, rangeSize);
-      this.#pendingFetches.set(fetchKey, fetchPromise);
-      try {
-        return await fetchPromise;
-      } finally {
-        this.#pendingFetches.delete(fetchKey);
-      }
     }
-  }
+    if (rangeSize > RemoteFile.MAX_CACHE_CHUNK_SIZE) return this.fetchRangePart(start, end);
 
-  async #fetchAndCacheChunkSafe(
-    start: number,
-    end: number,
-    rangeSize: number,
-  ): Promise<ArrayBuffer> {
-    const chunkStart = Math.max(0, start - 1024);
-    const chunkEnd = Math.max(end, start + RemoteFile.MAX_CACHE_CHUNK_SIZE - 1024 - 1);
-    const buffer = await this.fetchRangePart(chunkStart, chunkEnd);
-
-    // Only one thread reaches here per unique range
-    this.#cache.set(chunkStart, buffer);
-    this.#updateAccessOrder(chunkStart);
-    this.#ensureCacheSize();
-
-    const offset = start - chunkStart;
-    return buffer.slice(offset, offset + rangeSize);
-  }
-
-  #updateAccessOrder(chunkStart: number) {
-    const index = this.#order.indexOf(chunkStart);
-    if (index > -1) {
-      this.#order.splice(index, 1);
-    }
-    this.#order.unshift(chunkStart);
-  }
-
-  #ensureCacheSize() {
-    while (this.#cache.size > RemoteFile.MAX_CACHE_ITEMS_SIZE) {
-      const oldestKey = this.#order.pop();
-      if (oldestKey !== undefined) {
-        this.#cache.delete(oldestKey);
-      }
-    }
+    // Convert the inclusive request to a half open range before sharing the read.
+    const readAheadEnd = Math.max(end + 1, start + RemoteFile.MAX_CACHE_CHUNK_SIZE - 1024);
+    return this.#cache.read(start, end + 1, Math.min(this.size, readAheadEnd));
   }
 
   override slice(start = 0, end = this.size, contentType = this.type): Blob {

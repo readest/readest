@@ -11,27 +11,15 @@ import { HandwritingService, nextInkSession } from '@/services/handwriting/handw
 import { inkSignature, loadInkEditor, withInkNotes } from '@/services/handwriting/persistence';
 import { fixedPageKey, sectionPageKey } from '@/services/handwriting/pageKey';
 import { createInkAnchoring } from '../utils/inkAnchoring';
+import { inkHostOf, toRect, type InkLayer, type PlacedStroke } from '../utils/inkSheets';
 import { boundsOf } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
 import type { InkStroke, InkTool } from '@/services/handwriting/model';
 import type { ReadSettings } from '@/types/settings';
 import type { FoliateView } from '@/types/view';
 
-/** Strokes normalized to one rect; the canvas draws each layer against its rect. */
-export interface InkLayer {
-  strokes: InkStroke[];
-  rect: PageRect;
-}
-
 const EMPTY_RECT: PageRect = { left: 0, top: 0, width: 0, height: 0 };
 const SAVE_DELAY_MS = 1000;
-
-const toRect = (r: DOMRect): PageRect => ({
-  left: r.left,
-  top: r.top,
-  width: r.width,
-  height: r.height,
-});
 
 /** The text an ink annotation marks, for its sidebar entry. */
 const describeInk = (view: FoliateView, cfi: string): string => {
@@ -95,6 +83,8 @@ export function useHandwriting(bookKey: string) {
   const inkSignatureRef = useRef('');
   const serviceRef = useRef<HandwritingService | null>(null);
   const [cellEl, setCellEl] = useState<HTMLDivElement | null>(null);
+  const cellElRef = useRef(cellEl);
+  cellElRef.current = cellEl;
   const [cellRect, setCellRect] = useState<PageRect>(EMPTY_RECT);
   const [pageRect, setPageRect] = useState<PageRect>(EMPTY_RECT);
   const [editorVersion, setEditorVersion] = useState(0);
@@ -136,11 +126,6 @@ export function useHandwriting(bookKey: string) {
       : isFixedLayout
         ? fixedPageKey(sectionIndex)
         : sectionPageKey(sectionIndex);
-
-  const needsAnchoringRef = useRef(needsAnchoring);
-  useEffect(() => {
-    needsAnchoringRef.current = needsAnchoring;
-  }, [needsAnchoring]);
 
   const visible = !!pageKey;
   const editable = visible;
@@ -220,14 +205,14 @@ export function useHandwriting(bookKey: string) {
   // fixed-layout frames resizing (zoom), and the live transform a pinch
   // applies before the zoom commits, so ink tracks the page frame by frame.
   useEffect(() => {
-    if (!cellEl) return;
+    if (!cellEl || !needsAnchoring) return;
     let frameRequest = 0;
     const update = () => {
       if (frameRequest) return;
       frameRequest = requestAnimationFrame(() => {
         frameRequest = 0;
         measure();
-        if (needsAnchoringRef.current) setLayoutTick((n) => n + 1);
+        setLayoutTick((n) => n + 1);
       });
     };
     measure();
@@ -255,34 +240,78 @@ export function useHandwriting(bookKey: string) {
       mo.disconnect();
       renderer?.removeEventListener('scroll', update);
     };
-  }, [cellEl, measure, isFixedLayout, getView, bookKey, location, sectionIndex]);
+  }, [cellEl, measure, isFixedLayout, getView, bookKey, location, sectionIndex, needsAnchoring]);
 
   /**
-   * In scrolled mode every loaded page or section on screen shows its ink,
-   * placed from its own frame or text.
+   * Every loaded page or section shows its ink, placed from its own frame or
+   * text, with the element it is painted in so the two move as one.
    */
-  const scrolledLayers = (): InkLayer[] => {
+  const placedRef = useRef(new Map<Element, { key: unknown[]; strokes: PlacedStroke[] }>());
+  const committedLayers = (): InkLayer[] => {
     const view = getView(bookKey);
     const editor = editorRef.current;
     if (!view || !editor || !cellRect.width) return [];
-    return view.renderer.getContents().flatMap(({ doc, index }): InkLayer[] => {
-      if (index === undefined) return [];
+    if (isFixedLayout && !scrolled) {
+      // A spread keeps its ink under one key, across both of its pages.
+      const strokes = editor.strokes(pageKey);
+      const rect = strokes.length ? measureFixedPage(view) : null;
+      if (!rect) return [];
+      return [{ strokes: [...strokes], rect, hosts: pageFrames(view).flatMap(inkHostOf) }];
+    }
+    const contents = view.renderer.getContents();
+    const frames = new Set<Element>();
+    const layers = contents.flatMap(({ doc, index }, i): InkLayer[] => {
+      const frame = doc?.defaultView?.frameElement;
+      if (index === undefined || !frame) return [];
+      const strokes = editor.strokes(isFixedLayout ? fixedPageKey(index) : sectionPageKey(index));
+      if (!strokes.length) return [];
+      frames.add(frame);
+      const hosts = inkHostOf(frame);
       if (isFixedLayout) {
-        const frame = doc?.defaultView?.frameElement;
-        const strokes = editor.strokes(fixedPageKey(index));
-        if (!frame || !strokes.length) return [];
-        return [{ strokes: [...strokes], rect: toRect(frame.getBoundingClientRect()) }];
+        return [{ strokes: [...strokes], rect: toRect(frame.getBoundingClientRect()), hosts }];
       }
-      const strokes = editor.strokes(sectionPageKey(index));
-      const anchoring = strokes.length ? createInkAnchoring(view, index, cellRect) : null;
-      if (!anchoring) return [];
-      const placed = strokes.flatMap((stroke) =>
-        stroke.anchor
-          ? (anchoring.place(stroke) ?? []).map((points) => ({ ...stroke, points }))
-          : [],
-      );
-      return [{ strokes: placed, rect: cellRect }];
+      // A huge section is rendered as chunks, each a document of its own with
+      // the text of a part of it: its ink lands in the one holding its text.
+      // Ink with no text goes in the one being read, listed first.
+      const first = contents.findIndex((c) => c.index === index) === i;
+      const placed = placeIn(view, index, doc, frame, strokes, first);
+      return [{ strokes: placed, rect: cellRect, hosts }];
     });
+    for (const frame of placedRef.current.keys()) {
+      if (!frames.has(frame)) placedRef.current.delete(frame);
+    }
+    return layers;
+  };
+
+  /**
+   * A section's ink where its text is now. Resolving every stroke takes a
+   * while, and a render for the stroke being drawn moves none of them: the
+   * placement is kept until the ink or the layout changes.
+   */
+  const placeIn = (
+    view: FoliateView,
+    index: number,
+    doc: Document,
+    frame: Element,
+    strokes: readonly InkStroke[],
+    unanchored: boolean,
+  ): PlacedStroke[] => {
+    const { left, top, width, height } = frame.getBoundingClientRect();
+    const key = [strokes, cellRect, location, layoutTick, scrolled, left, top, width, height];
+    const kept = placedRef.current.get(frame);
+    if (kept?.key.every((value, i) => value === key[i])) return kept.strokes;
+    const anchoring = createInkAnchoring(view, index, cellRect, doc);
+    if (!anchoring) return [];
+    // Ink with no text to pin it to stays where it was drawn on the page; a
+    // scrolled view has no such place.
+    const fallback = unanchored && !scrolled;
+    const placed = strokes.flatMap((stroke) => {
+      const at = stroke.anchor ? anchoring.place(stroke) : fallback ? [stroke.points] : null;
+      const screen = at && anchoring.screenOf(stroke);
+      return (at ?? []).map((points) => ({ ...stroke, points, ...(screen && { screen }) }));
+    });
+    placedRef.current.set(frame, { key, strokes: placed });
+    return placed;
   };
 
   useEffect(() => {
@@ -293,6 +322,11 @@ export function useHandwriting(bookKey: string) {
         widthFraction: penWidth,
       });
       serviceRef.current.onNeedsRender(() => forceRender((n) => n + 1));
+      serviceRef.current.setObstructions(() =>
+        [...(cellElRef.current?.parentElement?.querySelectorAll('[data-ink-exclude]') ?? [])].map(
+          (el) => toRect(el.getBoundingClientRect()),
+        ),
+      );
     } else {
       serviceRef.current.setPage(pageKey);
       serviceRef.current.updateRect(pageRect);
@@ -409,6 +443,8 @@ export function useHandwriting(bookKey: string) {
     serviceRef.current?.setEraseMode(erasing);
   }, [erasing]);
 
+  const refreshObstructions = useCallback(() => serviceRef.current?.refreshObstructions(), []);
+
   /** Persist the tool choice globally, matching how highlight colors persist. */
   const saveReadSettings = useCallback(
     (changes: Partial<ReadSettings>) =>
@@ -439,17 +475,27 @@ export function useHandwriting(bookKey: string) {
     [saveReadSettings],
   );
 
-  const layers: InkLayer[] = scrolled
-    ? [...scrolledLayers(), { strokes: serviceRef.current?.liveStrokes() ?? [], rect: pageRect }]
-    : [{ strokes: serviceRef.current?.strokesForRender() ?? [], rect: pageRect }];
+  const committed = committedLayers();
+  const layers: InkLayer[] = [
+    ...committed,
+    { strokes: serviceRef.current?.liveStrokes() ?? [], rect: pageRect },
+  ];
+  // Where the layer that moves with the pages is, measured with the ink so the
+  // two agree on where the pages are.
+  const outerLayer = committed.length ? getView(bookKey)?.renderer.outerLayer : undefined;
+  const outer = outerLayer
+    ? { element: outerLayer, rect: toRect(outerLayer.getBoundingClientRect()) }
+    : null;
 
   return {
     layers,
+    outer,
     cellRect,
     pageRect,
     containerRef: setCellEl,
     attach,
     detach,
+    refreshObstructions,
     hitTest,
     turnPage,
     visible,

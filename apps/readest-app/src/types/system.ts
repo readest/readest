@@ -68,9 +68,20 @@ export interface FileSystem {
   openFile(path: string, base: BaseDir, filename?: string, fetcher?: typeof fetch): Promise<File>;
   copyFile(srcPath: string, srcBase: BaseDir, dstPath: string, dstBase: BaseDir): Promise<void>;
   readFile(path: string, base: BaseDir, mode: 'text' | 'binary'): Promise<string | ArrayBuffer>;
-  writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File): Promise<void>;
+  /**
+   * `atomic` (text, in the native app) replaces the file through a synced temp
+   * file, so a crash or power cut leaves the old content or the new one, never
+   * an empty file (#8714).
+   */
+  writeFile(
+    path: string,
+    base: BaseDir,
+    content: string | ArrayBuffer | File,
+    options?: { atomic?: boolean },
+  ): Promise<void>;
   removeFile(path: string, base: BaseDir): Promise<void>;
   readDir(path: string, base: BaseDir, extensions?: string[]): Promise<FileItem[]>;
+  findFileByExtension?(path: string, base: BaseDir, extension: string): Promise<string | undefined>;
   createDir(path: string, base: BaseDir, recursive?: boolean): Promise<void>;
   removeDir(path: string, base: BaseDir, recursive?: boolean): Promise<void>;
   exists(path: string, base: BaseDir): Promise<boolean>;
@@ -91,6 +102,12 @@ export interface SaveLibraryBooksOptions {
    * Use when subsequent state changes depend on this write having completed.
    */
   throwOnFailure?: boolean;
+  /**
+   * Books this save only records reading for. Every page turn stamps their
+   * rows, which says nothing about a delete made in another window or tab
+   * since: one deleted on disk stays deleted, and is reported.
+   */
+  reading?: { hashes: ReadonlySet<string>; onDeleted: (tombstone: Book) => void };
 }
 
 export interface AppService {

@@ -16,6 +16,7 @@ import {
 } from '@/services/sync/cloudSyncProvider';
 import { isDemoBook } from '@/services/demoBooks';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { ensureFeedBookCover } from '@/services/rss/feedBook';
 import { fetchAbsBookCover } from '@/services/audiobookshelf/librarySync';
 import { runFileLibrarySyncPass } from '@/services/sync/file/runLibrarySync';
@@ -61,7 +62,10 @@ export const useBooksSync = () => {
     const newBooks = library
       // Demo books are the sample shelf we hand anonymous web visitors, not the
       // user's content — they never go to the cloud (issue #5049).
-      .filter((book) => !isDemoBook(book))
+      .filter(
+        (book) =>
+          !isDemoBook(book) && !(isBookOrbitSyncedBook(book) && !book.syncedAt && !book.uploadedAt),
+      )
       .filter(
         (book) =>
           !book.syncedAt ||
@@ -266,10 +270,14 @@ export const useBooksSync = () => {
         if (coverRefreshHashes.has(oldBook.hash)) {
           oldBook.coverImageUrl = await appService?.generateCoverImageUrl(oldBook);
         }
+        // A newer local copy holds a change the cloud row lacks (an upload
+        // that finished while this row's push was in flight): leave it
+        // unsynced so the next push carries it. The pull cursor is server
+        // time and may already be past the change's local stamp.
         const mergedBook =
           matchingBook.updatedAt >= oldBook.updatedAt
             ? { ...oldBook, ...matchingBook, syncedAt: Date.now() }
-            : { ...matchingBook, ...oldBook, syncedAt: Date.now() };
+            : { ...matchingBook, ...oldBook, syncedAt: null };
         // Status is resolved by its own timestamp, independent of the row's
         // updatedAt (which page-turn progress dominates) — see #4634.
         const status = pickFresherReadingStatus(oldBook, matchingBook);

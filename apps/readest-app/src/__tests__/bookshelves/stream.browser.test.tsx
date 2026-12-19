@@ -61,6 +61,42 @@ const renderItem: React.ComponentProps<typeof BookshelfStream>['renderItem'] = (
     {'title' in item ? item.title : item.name}
   </button>
 );
+const noopItem = () => {};
+const transferItem = async () => true;
+const renderBookshelfItem: React.ComponentProps<typeof BookshelfStream>['renderItem'] = (
+  item,
+  mode,
+) => (
+  <BookshelfItem
+    item={item}
+    mode={mode}
+    coverFit='crop'
+    isSelectMode={false}
+    itemSelected={false}
+    transferProgress={null}
+    setLoading={noopItem}
+    toggleSelection={noopItem}
+    handleGroupBooks={noopItem}
+    handleBookDownload={transferItem}
+    handleBookUpload={transferItem}
+    handleBookDelete={transferItem}
+    handleSetSelectMode={noopItem}
+    handleShowDetailsBook={noopItem}
+    handleLibraryNavigation={noopItem}
+    handleUpdateReadingStatus={noopItem}
+    showTimeRemaining={false}
+  />
+);
+// The box a tap lands on: the button, grown by its ::before.
+const hitArea = (button: HTMLElement) => {
+  const box = button.getBoundingClientRect();
+  const before = getComputedStyle(button, '::before');
+  const w = Math.max(box.width, parseFloat(before.width) || 0);
+  const h = Math.max(box.height, parseFloat(before.height) || 0);
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  return { left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2, width: w };
+};
 describe('mixed bookshelf stream in Chromium', () => {
   it('hides native scrollbars and keeps shelf width stable through overlay initialization', async () => {
     const { container } = render(
@@ -416,6 +452,107 @@ describe('mixed bookshelf stream in Chromium', () => {
       });
     });
   }
+  // A phone grid shows the cloud state on the cover and no buttons (#8822).
+  it('shows no book action buttons in an auto grid at 390px, only cover badges', async () => {
+    await page.viewport(390, 900);
+    const grid: ShelfSection = {
+      definition: { ...createBookshelf('books', 'books'), layout: 'grid' },
+      items: books(12),
+    };
+    const { container } = render(
+      <div style={{ width: 390, height: 900 }}>
+        <BookshelfStream
+          sections={[grid]}
+          autoColumns
+          fixedColumns={3}
+          renderItem={renderBookshelfItem}
+        />
+      </div>,
+    );
+    await waitFor(() => expect(container.querySelectorAll('.book-item').length).toBeGreaterThan(3));
+    const items = [...container.querySelectorAll<HTMLElement>('.book-item')];
+    const visibleButtons = items.flatMap((item) =>
+      [...item.querySelectorAll<HTMLElement>('button')].filter((b) => b.checkVisibility()),
+    );
+    expect(visibleButtons).toEqual([]);
+    for (const item of items) {
+      const badge = item.querySelector<HTMLElement>('.book-cloud-badge');
+      expect(badge?.checkVisibility(), item.textContent!).toBe(true);
+    }
+  });
+  for (const width of [640, 768, 1440]) {
+    for (const narrated of [false, true]) {
+      it(`keeps 44px book action targets apart in an auto grid at ${width}px${narrated ? ', narrated' : ''}`, async () => {
+        await page.viewport(width, 900);
+        const grid: ShelfSection = {
+          definition: { ...createBookshelf('books', 'books'), layout: 'grid' },
+          items: books(12).map((book) => ({ ...book, hasNarration: narrated || undefined })),
+        };
+        const { container } = render(
+          <div style={{ width, height: 900 }}>
+            <BookshelfStream
+              sections={[grid]}
+              autoColumns
+              fixedColumns={3}
+              renderItem={renderBookshelfItem}
+            />
+          </div>,
+        );
+        await waitFor(() =>
+          expect(container.querySelectorAll('.book-item').length).toBeGreaterThan(3),
+        );
+        expect(container.querySelector('[data-shelf-layout="grid"]')).toBeTruthy();
+        const firstRowTop = container.querySelector('.book-item')!.getBoundingClientRect().top;
+        const targets = [...container.querySelectorAll<HTMLElement>('.book-item button')]
+          .filter(
+            (button) =>
+              button.checkVisibility() &&
+              button.closest('.book-item')!.getBoundingClientRect().top === firstRowTop,
+          )
+          .map((button) => ({ name: button.getAttribute('aria-label'), ...hitArea(button) }))
+          .sort((a, b) => a.left - b.left);
+        expect(targets.length).toBeGreaterThan(3);
+        for (const [index, target] of targets.entries()) {
+          expect(target.width, `${target.name} ${index}`).toBeGreaterThanOrEqual(44);
+          const next = targets[index + 1];
+          if (next)
+            expect(target.right, `${target.name} ${index}`).toBeLessThanOrEqual(next.left + 0.5);
+        }
+      });
+    }
+  }
+  // Phones show no buttons under a grid or carousel title (#8822), so this runs
+  // at the narrowest width that still has them.
+  it("keeps a carousel book's 44px action hit areas inside the scroller at 640px", async () => {
+    await page.viewport(640, 900);
+    const { container } = render(
+      <div style={{ width: 640, height: 900 }}>
+        <BookshelfStream
+          sections={[section('Recent', 'carousel', 3)]}
+          autoColumns={false}
+          fixedColumns={3}
+          renderItem={renderBookshelfItem}
+        />
+      </div>,
+    );
+    await waitFor(() =>
+      expect(
+        [
+          ...container.querySelectorAll<HTMLElement>(
+            '[data-shelf-layout="carousel"] .book-item button',
+          ),
+        ].filter((button) => button.checkVisibility()).length,
+      ).toBeGreaterThan(0),
+    );
+    const scroller = container.querySelector('[data-shelf-viewport]')!.getBoundingClientRect();
+    for (const button of container.querySelectorAll<HTMLElement>(
+      '[data-shelf-layout="carousel"] .book-item button',
+    )) {
+      expect(hitArea(button).bottom, button.getAttribute('aria-label')!).toBeLessThanOrEqual(
+        scroller.bottom + 0.5,
+      );
+    }
+  });
   it('keeps virtual row measurements correct while scrolling a scaled preview', async () => {
     const { container } = render(
       <div style={{ width: 900, height: 600 }}>

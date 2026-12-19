@@ -94,6 +94,27 @@ describe('mergeSyncedGlobalSettings: icloud', () => {
   });
 });
 
+describe('mergeSyncedGlobalSettings: dropbox', () => {
+  test('applies broadcast dropbox provider flags', () => {
+    const merged = mergeSyncedGlobalSettings(local, local, {
+      cloudSyncProviders: {
+        webdav: { enabled: false },
+        googleDrive: { enabled: false },
+        dropbox: { enabled: true, providerSelectedAt: 123 },
+      },
+    });
+    expect(merged.dropbox?.enabled).toBe(true);
+    expect(merged.dropbox?.providerSelectedAt).toBe(123);
+  });
+
+  test('a routine save keeps the local dropbox flags', () => {
+    const withDropbox = { ...local, dropbox: { enabled: true } } as SystemSettings;
+    const fromDisk = { ...local, dropbox: { enabled: false } } as SystemSettings;
+    const merged = mergeSyncedGlobalSettings(withDropbox, fromDisk, {});
+    expect(merged.dropbox?.enabled).toBe(true);
+  });
+});
+
 // Real SystemSettings fixture built from the app's own default-settings
 // factories (the same ones `loadSettings` uses), so this exercises the real
 // `broadcastGlobalSettings` end to end instead of mocking the whole module.
@@ -184,6 +205,19 @@ describe('broadcastGlobalSettings: readestCloud in the emitted payload', () => {
     const serialized = JSON.stringify(payload);
     expect(serialized).not.toContain('hunter2');
     expect(serialized).not.toContain('lastSyncedAt');
+  });
+
+  test('carries the dropbox switch to other windows', async () => {
+    const settings = makeFullSettings({
+      dropbox: { enabled: true, providerSelectedAt: 42, lastSyncedAt: 999 },
+    });
+
+    await broadcastGlobalSettings(settings, { includeCloudSyncProviders: true });
+
+    expect(capturePayload().cloudSyncProviders?.dropbox).toEqual({
+      enabled: true,
+      providerSelectedAt: 42,
+    });
   });
 });
 

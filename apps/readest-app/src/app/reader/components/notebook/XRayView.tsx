@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { LuChevronDown, LuSearch, LuTrash2 } from 'react-icons/lu';
+import { LuChevronDown, LuSearch } from 'react-icons/lu';
 import { Virtuoso } from 'react-virtuoso';
 
 import { Toggle } from '@/components/primitives/toggle';
@@ -9,9 +9,9 @@ import { saveViewSettings } from '@/helpers/settings';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { XRay } from '@/services/xray/snapshot';
 import { XRAY_ENTITY_TYPES, type XRayEntity, type XRayEntityType } from '@/services/xray/types';
-import { clearBookXRay, useXRaySpoilerFree, useXRayStore } from '@/services/xray/xrayService';
+import { useXRaySpoilerFree, useXRayStore } from '@/services/xray/xrayService';
 import { useBookXRay } from '../../hooks/useBookXRay';
-import XRayStatus, { XRayMentionList, XRayQuotes, XRayUpdateButton } from '../annotator/XRayStatus';
+import XRayStatus, { XRayMentionList, XRayQuotes, XRayUpdateNotes } from '../annotator/XRayStatus';
 
 type Section = XRayEntityType | 'timeline';
 
@@ -47,7 +47,7 @@ const EntityCard: React.FC<{
       <summary className='flex cursor-pointer list-none items-start justify-between gap-2 [&::-webkit-details-marker]:hidden'>
         <span className='min-w-0 [overflow-wrap:anywhere]'>
           <span className='font-semibold'>{entity.name}</span>
-          {entity.description && <span className='mt-0.5 block text-xs'>{entity.description}</span>}
+          {entity.description && <span className='mt-0.5 block'>{entity.description}</span>}
         </span>
         <LuChevronDown
           aria-hidden='true'
@@ -55,7 +55,7 @@ const EntityCard: React.FC<{
         />
       </summary>
       {isOpen && (
-        <div className='mt-2 space-y-2 text-xs [overflow-wrap:anywhere]'>
+        <div className='mt-2 space-y-2 [overflow-wrap:anywhere]'>
           {entity.aliases.length > 0 && (
             <p>
               {_('Also known as')}: {entity.aliases.join(', ')}
@@ -137,7 +137,7 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const [filters, setFilters] = useState<HTMLDivElement | null>(null);
   const [cramped, setCramped] = useState(false);
   // Measured before the first paint too, which would draw the filters over
-  // the Update row.
+  // the end of the tab.
   useLayoutEffect(() => {
     if (!scroller || !filters) return;
     const measure = () => setCramped(filters.offsetHeight * 2 > scroller.clientHeight);
@@ -297,23 +297,9 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
         )}
       </div>
 
-      <div className='relative flex shrink-0 justify-center px-3 pb-2'>
-        <XRayUpdateButton bookKey={bookKey} />
-        <button
-          type='button'
-          title={_('Clear X-Ray')}
-          aria-label={_('Clear X-Ray')}
-          onClick={() =>
-            void clearBookXRay(
-              bookKey,
-              _('Clear the X-Ray of this book?'),
-              _('Clear the X-Ray of this book? Devices that sync Book Data will clear it too.'),
-            )
-          }
-          className='btn btn-ghost btn-sm btn-square absolute end-3'
-        >
-          <LuTrash2 className='size-4' />
-        </button>
+      {/* Update is in the Notebook header's menu; what it has to say stays here. */}
+      <div className='flex shrink-0 flex-col items-center gap-2 px-3 has-[p:not(:empty)]:pb-2'>
+        <XRayUpdateNotes bookKey={bookKey} />
       </div>
     </div>
   );

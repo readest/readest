@@ -35,7 +35,7 @@ const section = (vertical: boolean, title: string, paragraphs: number) =>
 
 // A book whose first section (front matter) runs in the other writing mode
 // from its chapters, as EBPAJ books do.
-const open = (vertical: boolean, frontMatterVertical = !vertical) => {
+const open = (vertical: boolean, frontMatterVertical = !vertical, chapters = 3) => {
   unloaded = [];
   paginator = document.createElement('foliate-paginator') as Paginator;
   Object.assign(paginator.style, {
@@ -47,7 +47,8 @@ const open = (vertical: boolean, frontMatterVertical = !vertical) => {
   });
   paginator.setAttribute('flow', 'scrolled');
   document.body.append(paginator);
-  const sections = [frontMatterVertical, vertical, vertical, vertical].map((v, i) => {
+  const modes = [frontMatterVertical, ...Array<boolean>(chapters).fill(vertical)];
+  const sections = modes.map((v, i) => {
     const html = section(v, i ? `Chapter ${i}` : 'Front matter', i ? 80 : 3);
     return {
       id: `s${i}`,
@@ -288,6 +289,8 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
     });
     scrollTo(viewStart(1, vertical) + 600, vertical);
     await atStripEnd;
+    // Measured in the frame the front matter loaded in: it can be dropped before the next one.
+    const frontMatterBefore = loaded().includes(0);
     const before = position(3, 'p79', vertical);
     const stop = track(3, 'p79', vertical);
     let samples: { at: number; frontMatter: boolean }[] = [];
@@ -298,8 +301,12 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
       samples = stop();
     }
     expect(
-      samples.some((s) => s.frontMatter),
-      'sampled with the front matter in the strip',
+      frontMatterBefore || samples.some((s) => s.frontMatter),
+      'measured with the front matter in the strip',
+    ).toBe(true);
+    expect(
+      samples.some((s) => !s.frontMatter),
+      'sampled the text after the front matter was dropped',
     ).toBe(true);
     expect(
       moves(samples, before),
@@ -370,6 +377,42 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
     await frames(2);
     const moved = Math.abs(position(3, 'p79', vertical) - before);
     expect(moved, 'text at the strip end moved when chapter 2 shrank').toBeLessThanOrEqual(1);
+  });
+
+  // readest#8649: reading forward releases the chapters that end more than
+  // ten viewports behind, or a long Auto Scroll session keeps every chapter
+  // read in memory. That takes them off the head of the strip, and only the
+  // reader's own scrolling may move the text in view.
+  it.each([
+    ['vertical', true, true],
+    ['horizontal', false, true],
+    ['horizontal', false, false],
+  ])('keeps the %s text in view still when chapters far behind are released (scroll anchoring: %s)', async (_, vertical, anchoring) => {
+    open(vertical, vertical, 8);
+    if (!anchoring) withoutScrollAnchoring();
+    await paginator.goTo({ index: 1, anchor: 0 });
+    await settle();
+
+    // The block-start edge of a view on screen, counted in reading order.
+    const at = (view: Element) => {
+      const rect = view.getBoundingClientRect();
+      return vertical ? -rect.right : rect.top;
+    };
+    let drift = 0;
+    const start = Date.now();
+    while (!unloaded.includes(1)) {
+      if (Date.now() - start > 20000) throw new Error('chapter 1 was never released');
+      // The last chapter loaded is ahead of the reader, so it stays.
+      const view = viewElement(Math.max(...(loaded() as number[])));
+      const before = at(view);
+      const from = scrollStart(vertical);
+      scrollTo(from + paginator.size, vertical);
+      const scrolled = scrollStart(vertical) - from;
+      container().dispatchEvent(new Event('scroll'));
+      await pause(50);
+      drift = Math.max(drift, Math.abs(at(view) + scrolled - before));
+    }
+    expect(drift, 'text in view moved when chapters behind were released').toBeLessThanOrEqual(1);
   });
 
   // WebKit on iOS 16 gives the iframes a resized reader's width only after the

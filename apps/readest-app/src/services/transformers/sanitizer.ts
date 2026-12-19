@@ -99,7 +99,7 @@ export const sanitizerTransformer: Transformer = {
     // character references, breaking Persian/Arabic text shaping. Both the
     // literal character and its numeric-entity form (produced by XMLSerializer)
     // must be restored to the literal after serialization, just like U+00A0.
-    const result = ctx.content.replaceAll('&nbsp;', '&#160;');
+    const result = unprefixForeignElements(ctx.content.replaceAll('&nbsp;', '&#160;'));
 
     const sanitized = DOMPurify.sanitize(result, {
       WHOLE_DOCUMENT: true,
@@ -176,12 +176,67 @@ export const getSectionDocumentType = (type: string) =>
     ? type
     : 'text/plain';
 
+// A namespace prefix names a namespace, not a different element: `<s:svg>` is the same SVG
+// as `<svg>`. DOMPurify reads an in-place root's `nodeName`, which carries the prefix, so a
+// prefixed root is refused outright ("root node is forbidden") and prefixed children are
+// dropped. Rewriting each element to its local name in the same namespace leaves the
+// drawing identical and lets the sanitizer see the tags it knows.
+//
+// Attributes are copied as they stand. Without its prefix, `x:href` in another namespace
+// would be named `href` too, and `getAttribute('href')` could then read it in place of the
+// real one, letting an external `<use>` pass `removeNonLocalUses`.
+function hasPrefixedElement(root: Element): boolean {
+  return root.prefix !== null || [...root.getElementsByTagName('*')].some((el) => el.prefix);
+}
+
+function dropElementPrefixes(root: Element): Element {
+  const doc = root.ownerDocument;
+  const rebuild = (el: Element): Element => {
+    const clean = doc.createElementNS(el.namespaceURI, el.localName);
+    for (const attr of [...el.attributes]) clean.setAttributeNodeNS(attr.cloneNode() as Attr);
+    for (const child of [...el.childNodes]) {
+      clean.appendChild(child.nodeType === 1 ? rebuild(child as Element) : child.cloneNode(true));
+    }
+    return clean;
+  };
+  const clean = rebuild(root);
+  doc.replaceChild(clean, root);
+  return clean;
+}
+
+// An EPUB 3 XHTML chapter can write its MathML or inline SVG with a namespace prefix:
+// `<m:math>` is the MathML `<math>` and `<svg:svg>` is the SVG `<svg>`. The chapter
+// sanitizer hands the markup to DOMPurify as a string, which parses it as text/html, and
+// the HTML parser does not resolve namespace prefixes: the prefixed element becomes an
+// unknown HTML element named "m:math" and is dropped with its children, leaving only the
+// text of the formula (issue #8861).
+//
+// Only the tags change: for each prefix the chapter binds to MathML or SVG, `<m:` and
+// `</m:` lose the prefix, so the parser reads the formula as the same `<math>` written
+// unprefixed. Everything else in the chapter, including elements of other namespaces
+// (Word's `<o:p>`), stays byte for byte as it was. Plain string replacement: a pattern
+// built from the prefix could throw, and a throw here skips the sanitizer.
+const FOREIGN_PREFIX_DECLARATION =
+  /\sxmlns:([^\s=]+)\s*=\s*["']http:\/\/www\.w3\.org\/(?:1998\/Math\/MathML|2000\/svg)["']/g;
+
+function unprefixForeignElements(content: string): string {
+  const prefixes = new Set([...content.matchAll(FOREIGN_PREFIX_DECLARATION)].map((m) => m[1]!));
+  let result = content;
+  for (const prefix of prefixes) {
+    result = result.replaceAll(`<${prefix}:`, '<').replaceAll(`</${prefix}:`, '</');
+  }
+  return result;
+}
+
 // SVG spine sections are active documents too. Keep the SVG root/namespace;
 // the XHTML transformer adds HTML wrappers that cannot be used for SVG blobs.
 export function sanitizeSvg(content: string): string {
   const doc = new DOMParser().parseFromString(content, 'image/svg+xml');
   if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') return '';
-  DOMPurify.sanitize(doc.documentElement, {
+  const root = hasPrefixedElement(doc.documentElement)
+    ? dropElementPrefixes(doc.documentElement)
+    : doc.documentElement;
+  DOMPurify.sanitize(root, {
     IN_PLACE: true,
     USE_PROFILES: { svg: true, svgFilters: true },
     ADD_TAGS: ['use'],
@@ -190,6 +245,6 @@ export function sanitizeSvg(content: string): string {
     ALLOWED_URI_REGEXP:
       /^(?:(?:(?:f|ht)tps?|mailto|tel|blob|data):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
   });
-  removeNonLocalUses(doc.documentElement);
-  return new XMLSerializer().serializeToString(doc.documentElement);
+  removeNonLocalUses(root);
+  return new XMLSerializer().serializeToString(root);
 }

@@ -87,6 +87,15 @@ describe('Page turn styles (browser)', () => {
     const stabilized = waitForStabilized(paginator);
     await paginator.goTo({ index });
     await stabilized;
+    // The fill after the jump loads sections on both sides, and one going in
+    // before the page moves the strip under it: start from where it ends
+    let last = '';
+    for (let still = 0; still < 3; ) {
+      await wait(100);
+      const now = `${paginator.containerPosition}:${paginator.getContents().length}`;
+      still = now === last ? still + 1 : 0;
+      last = now;
+    }
   };
 
   afterEach(async () => {

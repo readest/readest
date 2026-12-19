@@ -35,6 +35,7 @@ impl Player {
             position_ms: 0.,
             playing: false,
             ended_index: None,
+            failed_index: None,
         }));
         let snapshot = position.clone();
         std::thread::spawn(move || {
@@ -101,6 +102,7 @@ impl Player {
             position_ms: p.position_ms,
             playing: p.playing,
             ended_index: p.ended_index,
+            failed_index: None,
         }
     }
 }

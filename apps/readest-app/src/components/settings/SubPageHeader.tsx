@@ -18,6 +18,11 @@ interface SubPageHeaderProps {
   onBack: () => void;
   /** Optional trailing content (e.g. Edit / Delete toggles). */
   rightSlot?: React.ReactNode;
+  /**
+   * The current label is content, such as a book's title, rather than a
+   * page's name: on a narrow row it is cut, and the parent keeps its name.
+   */
+  cutCurrentLabel?: boolean;
 }
 
 /**
@@ -43,6 +48,7 @@ const SubPageHeader: React.FC<SubPageHeaderProps> = ({
   description,
   onBack,
   rightSlot,
+  cutCurrentLabel,
 }) => {
   useSettingsSubPageBack(onBack, currentLabel);
 
@@ -57,7 +63,10 @@ const SubPageHeader: React.FC<SubPageHeaderProps> = ({
           <button
             type='button'
             onClick={onBack}
-            className='hover:text-primary touch-target min-w-[1.5em] transition-colors duration-150 focus-visible:underline focus-visible:outline-hidden'
+            className={clsx(
+              'hover:text-primary touch-target transition-colors duration-150 focus-visible:underline focus-visible:outline-hidden',
+              cutCurrentLabel ? 'shrink-0' : 'min-w-[1.5em]',
+            )}
           >
             {/* Cut inside the button: a clip on the button would cut its hit area too. */}
             <span className='block truncate'>{parentLabel}</span>
@@ -66,7 +75,15 @@ const SubPageHeader: React.FC<SubPageHeaderProps> = ({
             aria-hidden='true'
             className='text-base-content/40 h-5 w-5 shrink-0 rtl:-scale-x-100'
           />
-          <span className='text-base-content/70 max-w-[calc(100%-2.25rem-1.5em)] shrink-0 truncate'>
+          <span
+            className={clsx(
+              'text-base-content/70 truncate',
+              cutCurrentLabel ? 'min-w-0' : 'max-w-[calc(100%-2.25rem-1.5em)] shrink-0',
+            )}
+            // content keeps its own direction, so it is cut at its own end
+            dir={cutCurrentLabel ? 'auto' : undefined}
+            title={cutCurrentLabel ? currentLabel : undefined}
+          >
             {currentLabel}
           </span>
         </div>

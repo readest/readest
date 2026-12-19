@@ -187,7 +187,8 @@ const S3Form: React.FC = () => {
           id='s3-endpoint'
           type='text'
           placeholder='https://<account-id>.r2.cloudflarestorage.com'
-          className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+          dir='ltr'
+          className='input eink-bordered settings-content h-11 w-full focus:outline-hidden rtl:text-right'
           spellCheck='false'
           value={endpoint}
           onChange={(e) => setEndpoint(e.target.value)}
@@ -202,7 +203,7 @@ const S3Form: React.FC = () => {
           id='s3-bucket'
           type='text'
           placeholder='readest'
-          className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+          className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
           spellCheck='false'
           value={bucket}
           onChange={(e) => setBucket(e.target.value)}
@@ -217,7 +218,7 @@ const S3Form: React.FC = () => {
           id='s3-region'
           type='text'
           placeholder='auto'
-          className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+          className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
           spellCheck='false'
           value={region}
           onChange={(e) => setRegion(e.target.value)}
@@ -232,7 +233,7 @@ const S3Form: React.FC = () => {
           id='s3-access-key-id'
           type='text'
           placeholder={_('Your Access Key ID')}
-          className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+          className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
           spellCheck='false'
           value={accessKeyId}
           onChange={(e) => setAccessKeyId(e.target.value)}
@@ -249,7 +250,7 @@ const S3Form: React.FC = () => {
             id='s3-secret-access-key'
             type={showSecret ? 'text' : 'password'}
             placeholder={_('Your Secret Access Key')}
-            className='input eink-bordered h-11 w-full pe-11 text-sm focus:outline-hidden'
+            className='input eink-bordered settings-content h-11 w-full pe-11 focus:outline-hidden'
             value={secretAccessKey}
             onChange={(e) => setSecretAccessKey(e.target.value)}
             autoComplete='off'

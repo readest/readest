@@ -31,7 +31,7 @@ class FakeClock implements AudiobookClock {
   destroy() {
     this.#listeners.clear();
   }
-  emit(t: 'ended' | 'error' | 'timeupdate') {
+  emit(t: 'ended' | 'error' | 'timeupdate' | 'advance') {
     this.#listeners.get(t)?.forEach((fn) => fn());
   }
 }
@@ -269,6 +269,47 @@ describe('AudiobookController', () => {
     expect(controller.state).toBe('playing');
   });
 
+  // #8872: a session that never loaded a track has no position of its own.
+  // Its clock reads 0, and the old code saved that (or the whole duration on a
+  // failed load) over the listener's progress.
+  it('a session ended before its first track loads reports no position', async () => {
+    const onEnd = vi.fn();
+    controller = new AudiobookController({ ...source(), startAt: 150 }, clock, { onEnd });
+    await controller.shutdown();
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('a session ended while its first track is still loading reports no position', async () => {
+    const onEnd = vi.fn();
+    controller = new AudiobookController({ ...source(), startAt: 150 }, clock, { onEnd });
+    clock.load = () => new Promise<void>(() => {});
+    void controller.start();
+    await controller.shutdown();
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('a first track that fails to load ends the session without a position', async () => {
+    const onEnd = vi.fn();
+    const ended = vi.fn();
+    controller = new AudiobookController({ ...source(), startAt: 150 }, clock, { onEnd });
+    controller.addEventListener('tts-session-ended', ended);
+    clock.load = async () => {
+      throw new Error('404');
+    };
+    await controller.start();
+    await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('a session ended after its track loaded reports where it is', async () => {
+    const onEnd = vi.fn();
+    controller = new AudiobookController({ ...source(), startAt: 150 }, clock, { onEnd });
+    await controller.start();
+    clock.currentTime = 60;
+    await controller.shutdown();
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(160);
+  });
+
   it('getTitle returns the source title (the episode title when playing a podcast episode)', () => {
     controller = new AudiobookController(
       { ...source(), episodeId: 'ep1', title: 'Episode One' },
@@ -287,5 +328,147 @@ describe('AudiobookController', () => {
     expect(clock.url).toBe('http://x/f/2?token=t');
     expect(clock.currentTime).toBe(50);
     expect(controller.state).toBe('playing');
+  });
+
+  // #8686: an iOS clock plays on into the tracks that follow while the
+  // WebView sleeps under the screen lock.
+  describe('with a clock that plays on into the next tracks', () => {
+    const threeTracks = () => ({
+      ...source(),
+      tracks: [track(1, 0, 100), track(2, 100, 100), track(3, 200, 100)],
+    });
+    let setNext: ReturnType<typeof vi.fn>;
+    let loads: string[];
+
+    beforeEach(() => {
+      setNext = vi.fn(async () => {});
+      loads = [];
+      const load = clock.load.bind(clock);
+      Object.assign(clock, {
+        setNext,
+        load: async (url: string, startAt: number) => {
+          loads.push(url);
+          await load(url, startAt);
+        },
+      });
+    });
+
+    it('hands it every track after the one it loads', async () => {
+      controller = new AudiobookController(threeTracks(), clock);
+      await controller.start();
+      expect(setNext).toHaveBeenLastCalledWith(['http://x/f/2?token=t', 'http://x/f/3?token=t']);
+
+      await controller.seekToTime(250);
+      expect(setNext).toHaveBeenLastCalledWith([]);
+    });
+
+    it('follows it into the next track without reloading', async () => {
+      controller = new AudiobookController(threeTracks(), clock);
+      await controller.start();
+
+      clock.currentTime = 5;
+      clock.emit('advance');
+
+      expect(controller.getPlaybackInfo()!.position).toBe(105);
+      expect(loads).toEqual(['http://x/f/1?token=t']);
+
+      clock.emit('advance');
+      const ended = vi.fn();
+      controller.addEventListener('tts-session-ended', ended);
+      clock.currentTime = 100;
+      clock.emit('ended');
+      await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+      expect(loads).toEqual(['http://x/f/1?token=t']);
+    });
+
+    // An Audiobookshelf token expires within the hour: the URLs the player
+    // holds must not be the ones it was given an hour ago.
+    it('hands it the tracks again while playing, with the current token', async () => {
+      vi.useFakeTimers();
+      try {
+        let token = 't';
+        controller = new AudiobookController(
+          { ...threeTracks(), resolveUrl: (p: string) => `http://x${p}?token=${token}` },
+          clock,
+        );
+        await controller.start();
+        clock.emit('advance');
+        token = 'fresh';
+
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(setNext).toHaveBeenLastCalledWith(['http://x/f/3?token=fresh']);
+      } finally {
+        await controller.shutdown();
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  // #8957: the blob and native clocks read 0 until a load lands, and the load
+  // then puts the clock where it was told to start, over any seek made meanwhile.
+  describe('controls used while the first track loads', () => {
+    let land: () => void;
+    let loads: number;
+    let onSeek: ReturnType<typeof vi.fn<(positionSec: number) => void>>;
+
+    beforeEach(() => {
+      onSeek = vi.fn<(positionSec: number) => void>();
+      loads = 0;
+      clock.load = (url: string, startAt: number) =>
+        new Promise<void>((resolve) => {
+          loads++;
+          land = () => {
+            clock.url = url;
+            clock.currentTime = startAt;
+            resolve();
+          };
+        });
+      controller = new AudiobookController({ ...source(), startAt: 50 }, clock, { onSeek });
+      void controller.start();
+    });
+
+    it('skips from the resume position, not from 0:00', async () => {
+      const skip = controller.forward(true);
+      land();
+      await skip;
+      expect(controller.getPlaybackInfo()!.position).toBe(50 + SKIP_FORWARD_SEC);
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(50 + SKIP_FORWARD_SEC);
+    });
+
+    it('jumps to the next chapter after the resume position', async () => {
+      const next = controller.forward();
+      land();
+      await next;
+      expect(controller.getPlaybackInfo()!.position).toBe(90);
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(90);
+    });
+
+    it('keeps a chapter picked in the same track once the load lands', async () => {
+      const jump = controller.seekToChapter(1);
+      land();
+      await jump;
+      expect(controller.getPlaybackInfo()!.position).toBe(90);
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(90);
+    });
+
+    it('counts a control queued behind another from where that one went', async () => {
+      const jump = controller.seekToTime(120); // into track 2: a second load
+      const skip = controller.forward(true);
+      land();
+      await vi.waitFor(() => expect(loads).toBe(2));
+      land();
+      await Promise.all([jump, skip]);
+      expect(controller.getPlaybackInfo()!.position).toBe(120 + SKIP_FORWARD_SEC);
+      expect(onSeek).toHaveBeenLastCalledWith(120 + SKIP_FORWARD_SEC);
+    });
+
+    it('drops a seek still waiting when the session shuts down', async () => {
+      void controller.seekToTime(150); // into track 2
+      await controller.shutdown();
+      land();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(loads).toBe(1);
+      expect(onSeek).not.toHaveBeenCalled();
+    });
   });
 });

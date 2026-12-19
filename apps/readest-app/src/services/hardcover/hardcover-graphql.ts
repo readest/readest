@@ -47,6 +47,8 @@ query GetEdition($isbn: [String!]!, $user_id: Int!) {
         ) {
           id
           started_at
+          progress_pages
+          progress_seconds
           edition {
             id
             pages
@@ -102,6 +104,8 @@ query GetBooks($ids: [Int!]!, $user_id: Int!) {
       ) {
         id
         started_at
+        progress_pages
+        progress_seconds
         edition {
           id
           pages

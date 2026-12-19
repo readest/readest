@@ -96,7 +96,9 @@ describe('applyFixedlayoutStyles contrast filter', () => {
       makeViewSettings({ contrast: 150, invertImgColorInDark: true }),
       makeThemeCode({ isDarkMode: true, bg: '#1a1a1a', fg: '#e0e0e0' }),
     );
-    expect(css).toContain('filter: invert(100%) hue-rotate(180deg) contrast(150%)');
+    expect(css).toContain(
+      'filter: invert(100%) hue-rotate(180deg) url(#readest-inverted-text-lift) contrast(150%)',
+    );
   });
 
   it('treats an undefined contrast as 100% (no filter, backward compatible)', () => {
@@ -157,7 +159,9 @@ describe('PDF dark mode (#6548)', () => {
 
   it('inverts pages without shifting their hues, so a blue link stays blue', () => {
     const css = fixedLayoutCss(makeViewSettings({ invertImgColorInDark: true }), darkTheme);
-    expect(css).toContain('filter: invert(100%) hue-rotate(180deg);');
+    expect(css).toContain(
+      'filter: invert(100%) hue-rotate(180deg) url(#readest-inverted-text-lift);',
+    );
   });
 
   it('does not invert a PDF page the renderer already recolored to the theme', () => {

@@ -3,9 +3,15 @@ import { expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
+import { applyFixedlayoutStyles } from '@/utils/style';
+import type { ViewSettings } from '@/types/book';
 
 const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() => {
-  const rendererState = { pageColors: {} as unknown };
+  const rendererState = {
+    pageColors: {} as unknown,
+    contents: [] as { doc: Document; index: number }[],
+    shadowRoot: null as ShadowRoot | null,
+  };
   return {
     rendererState,
     bookDataState: { bookData: { book: { format: 'PDF' } } as unknown },
@@ -67,7 +73,12 @@ vi.mock('@/types/view', () => ({
   wrappedFoliateView: (view: HTMLElement & { book?: unknown }) => {
     const anyCall: object = new Proxy(() => anyCall, { get: () => anyCall, apply: () => anyCall });
     const renderer = new Proxy(
-      { getContents: () => [] },
+      {
+        getContents: () => rendererState.contents,
+        get shadowRoot() {
+          return rendererState.shadowRoot;
+        },
+      },
       {
         get: (target, prop) => (prop in target ? target[prop as keyof typeof target] : anyCall),
         set: (_target, prop, value) => {
@@ -115,6 +126,7 @@ vi.mock('@/app/reader/hooks/useIframeEvents', () => ({
   useTouchEvent: () => ({}),
   useOpenMediaEvent: () => {},
 }));
+vi.mock('@/app/reader/hooks/useFormFields', () => ({ useFormFields: () => {} }));
 vi.mock('@/app/reader/hooks/useCapturedTurn', () => ({
   useCapturedTurn: () => {},
   applyPageTurnAttributes: () => {},
@@ -184,4 +196,58 @@ it('clears PDF renderer pageColors with an empty object when applyThemeToPDF tur
   });
   onLoad(new CustomEvent('load', { detail: { doc, index: 1 } }));
   expect(rendererState.pageColors).toEqual({});
+});
+
+// #8990: a paginated PDF keeps the pages beside the one on screen loaded but
+// hidden, outside `getContents()`. Turning back to one fires no load event, so
+// a theme switch has to restyle it then, or it shows the old theme.
+it('restyles the hidden neighbour page on a theme switch', async () => {
+  localStorage.setItem('themeMode', 'dark');
+  readerState.viewSettings = {
+    writingMode: 'auto',
+    applyThemeToPDF: false,
+    invertImgColorInDark: true,
+  };
+  const props = {
+    bookKey: 'pdf-book',
+    bookDoc: { metadata: {}, rendition: { layout: 'pre-paginated' } },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  const { rerender } = render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(vi.mocked(useFoliateEvents).mock.calls.some(([v]) => v)).toBe(true));
+
+  // Page 1 was read in dark mode and is now hidden; page 2 is on screen.
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = host.attachShadow({ mode: 'open' });
+  const [hidden, shown] = [1, 2].map((index) => {
+    const element = root.appendChild(document.createElement('div'));
+    if (index === 1) element.style.visibility = 'hidden';
+    // jsdom loads no document into a frame in a shadow tree.
+    const doc = document.implementation.createHTMLDocument(`page ${index}`);
+    const frame = element.appendChild(document.createElement('iframe'));
+    Object.defineProperty(frame, 'contentDocument', { value: doc });
+    applyFixedlayoutStyles(
+      doc,
+      readerState.viewSettings as unknown as ViewSettings,
+      undefined,
+      'PDF',
+    );
+    return doc;
+  });
+  rendererState.shadowRoot = root;
+  rendererState.contents = [{ doc: shown!, index: 2 }];
+  const styles = (doc: Document) => doc.getElementById('fixed-layout-styles')?.textContent;
+  expect(styles(hidden!)).toContain('invert(');
+
+  localStorage.setItem('themeMode', 'light');
+  themeState.isDarkMode = false;
+  themeState.themeCode = { bg: '#ffffff', fg: '#000000', primary: '#3b82f6', isDarkMode: false };
+  rerender(<FoliateViewer {...props} />);
+
+  await waitFor(() => expect(styles(shown!)).not.toContain('invert('));
+  expect(styles(hidden!)).not.toContain('invert(');
+  host.remove();
+  localStorage.removeItem('themeMode');
 });

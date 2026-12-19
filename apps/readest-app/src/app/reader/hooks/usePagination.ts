@@ -8,6 +8,7 @@ import { useDeviceControlStore } from '@/store/deviceStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { eventDispatcher } from '@/utils/event';
+import { GAMEPAD_INPUT_EVENT, gamepadDefaultKey } from '@/hooks/useGamepad';
 import {
   resolvePageTurn,
   normalizeDomKeyEvent,
@@ -161,6 +162,9 @@ const snapScrolledDistanceToLines = (
 // Drives the automatic e-ink refresh that fires every `einkAutoRefreshInterval`
 // pages — the only ghosting-cleanup path usable on readers without spare buttons.
 const einkPageTurnsSinceRefresh = new WeakMap<FoliateView, number>();
+// The auto refresh waiting to fire, per view: the turns it waits for, then its timer.
+type PendingEinkRefresh = { settled: Promise<unknown>; timer?: ReturnType<typeof setTimeout> };
+const pendingEinkRefreshes = new WeakMap<FoliateView, PendingEinkRefresh>();
 
 const resetEinkRefreshCounter = (view: FoliateView | null) => {
   if (view) einkPageTurnsSinceRefresh.set(view, 0);
@@ -195,14 +199,22 @@ const noteEinkPageTurn = (
   // no-op turn that cannot move just refreshes on schedule with nothing
   // changed — the lesser cost versus never refreshing.
   const turns = (einkPageTurnsSinceRefresh.get(view) ?? 0) + 1;
-  if (turns >= interval) {
-    resetEinkRefreshCounter(view);
+  const due = turns >= interval;
+  if (due) resetEinkRefreshCounter(view);
+  else einkPageTurnsSinceRefresh.set(view, turns);
+  const pending = pendingEinkRefreshes.get(view);
+  if (due || pending) {
     // Fire only after the turn settles: the native hook deep-refreshes whatever
     // is on the panel right now, so refreshing before view.next/prev commits
     // would flash the outgoing page while the incoming one lands as an ordinary
-    // update and keeps its ghosting. Both fulfill and reject re-surface the
-    // current frame — a turn that cannot move (atStart/atEnd) should still clear
-    // on schedule rather than silently skip a cycle.
+    // update and keeps its ghosting. The turn resolves as soon as the page has
+    // moved, so wait 100 ms more for the panel to show it: the paginator used
+    // to hold the turn that long (#8934), the timing this was checked with on a
+    // device. A turn made while the refresh waits puts it off until that turn
+    // has settled too, then 100 ms.
+    // Both fulfill and reject re-surface the current frame — a turn that
+    // cannot move (atStart/atEnd) should still clear on schedule rather than
+    // silently skip a cycle.
     // No platform gate here (unlike the manual binding): the interval is set
     // only on Android but a synced per-book config can carry it elsewhere, and
     // off-Android the bridge rejects — swallowed here as an intentional no-op.
@@ -215,9 +227,18 @@ const noteEinkPageTurn = (
           if (!result.success) console.debug('auto e-ink full refresh no-op:', result.error);
         })
         .catch(() => {});
-    navigation.then(refresh, refresh);
-  } else {
-    einkPageTurnsSinceRefresh.set(view, turns);
+    clearTimeout(pending?.timer);
+    const next: PendingEinkRefresh = {
+      settled: Promise.allSettled([pending?.settled, navigation]),
+    };
+    pendingEinkRefreshes.set(view, next);
+    next.settled.then(() => {
+      if (pendingEinkRefreshes.get(view) !== next) return;
+      next.timer = setTimeout(() => {
+        pendingEinkRefreshes.delete(view);
+        refresh();
+      }, 100);
+    });
   }
 };
 
@@ -600,6 +621,18 @@ export const usePagination = (
     handleHardwarePageTurn({ source: 'native', id: keyName });
   };
 
+  const handleHardwareGamepadInput = (event: CustomEvent): boolean => {
+    const id = event.detail?.id;
+    if (typeof id !== 'string') return false;
+    // A viewer, menu or dialog over the book owns the controller: a bound press
+    // sends its default key there (B's Escape closes it), except an arrow, which
+    // would turn the page beneath it through the reader's shortcuts. That one is
+    // claimed without turning.
+    const overlay = hasReaderControlsOverlay();
+    if (overlay && !gamepadDefaultKey(id)?.startsWith('Arrow')) return false;
+    return handleHardwarePageTurn({ source: 'gamepad', id }, !overlay);
+  };
+
   const handleHardwareIframeKey = (msg: CustomEvent): boolean => {
     const detail = msg.detail as { bookKey?: string; event?: KeyboardEvent } | undefined;
     const event = detail?.event;
@@ -718,6 +751,7 @@ export const usePagination = (
       eventDispatcher.on('native-key-down', handleHardwareNativeKey);
     }
     eventDispatcher.onSync('iframe-page-turn-keydown', handleHardwareIframeKey);
+    eventDispatcher.onSync(GAMEPAD_INPUT_EVENT, handleHardwareGamepadInput);
     window.addEventListener('keydown', handleHardwareDomKey, true);
     window.addEventListener('message', handleHardwareDomKey);
 
@@ -729,6 +763,7 @@ export const usePagination = (
         eventDispatcher.off('native-key-down', handleHardwareNativeKey);
       }
       eventDispatcher.offSync('iframe-page-turn-keydown', handleHardwareIframeKey);
+      eventDispatcher.offSync(GAMEPAD_INPUT_EVENT, handleHardwareGamepadInput);
       window.removeEventListener('keydown', handleHardwareDomKey, true);
       window.removeEventListener('message', handleHardwareDomKey);
     };

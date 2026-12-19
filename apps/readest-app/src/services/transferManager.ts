@@ -12,6 +12,7 @@ import { TranslationFunc } from '@/hooks/useTranslation';
 import { createProgressThrottle, ProgressHandler, ProgressPayload } from '@/utils/transfer';
 import { eventDispatcher } from '@/utils/event';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
+import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { getTransferMessages } from './transferMessages';
 
 const TRANSFER_QUEUE_KEY = 'readest_transfer_queue';
@@ -185,7 +186,8 @@ class TransferManager {
     }
 
     // ABS books stream from the server; there is no local file to upload.
-    if (isAudiobook(book)) return null;
+    // A BookOrbit book stays out of cloud storage: the server holds the file.
+    if (isAudiobook(book) || isBookOrbitSyncedBook(book)) return null;
 
     // Readest Cloud storage is not written to while a third-party
     // provider is selected. Before settings hydrate the entry is queued

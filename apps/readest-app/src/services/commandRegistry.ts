@@ -447,6 +447,12 @@ const ttsPanelItems = [
     section: 'Highlight',
   },
   {
+    id: 'settings.tts.hideTextAhead',
+    labelKey: _('Hide Text Ahead of Highlight'),
+    keywords: ['tts', 'hide', 'text', 'ahead', 'reveal'],
+    section: 'Highlight',
+  },
+  {
     id: 'settings.tts.mediaMetadata',
     labelKey: _('TTS Media Info Update Frequency'),
     keywords: ['tts', 'media', 'metadata', 'bluetooth', 'notification', 'chapter', 'paragraph'],
@@ -559,6 +565,12 @@ const controlPanelItems = [
     id: 'settings.control.quickAction',
     labelKey: _('Quick Action'),
     keywords: ['quick', 'action', 'annotation', 'highlight', 'copy'],
+    section: 'Annotation Tools',
+  },
+  {
+    id: 'settings.control.showInstantDrawButton',
+    labelKey: _('Show Instant Draw Button'),
+    keywords: ['instant', 'draw', 'handwriting', 'pen', 'stylus', 'ink', 'button', 'toolbar'],
     section: 'Annotation Tools',
   },
   {

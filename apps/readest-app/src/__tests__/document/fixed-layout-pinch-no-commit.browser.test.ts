@@ -66,7 +66,16 @@ const topPage = (host: Renderer) => {
   return Number(page?.dataset['index']);
 };
 
-describe('fixed-layout pinch that commits no zoom', () => {
+// A zoom too small to bring other pages into the strip's window.
+const endPinch = async (host: Renderer, commit: boolean, beforeZoom?: () => Promise<void>) => {
+  host.pinchZoom(commit ? 1.05 : 1);
+  host.pinchEnd(commit);
+  if (!commit) return;
+  await beforeZoom?.();
+  host.setAttribute('scale-factor', '105');
+};
+
+describe('fixed-layout pinch end', () => {
   it('scroll mode: a later resize keeps the page being read', async () => {
     const host = mount(300, 600, 20, 'none', 'scrolled');
     await settle();
@@ -86,9 +95,11 @@ describe('fixed-layout pinch that commits no zoom', () => {
     expect(topPage(host)).toBe(2);
   });
 
-  // A pinch pauses page loading and leaves pages inert; the commit's re-render
-  // resumes both. With no commit, pinchEnd has to.
-  it('scroll mode: loads the pages that waited during the pinch', async () => {
+  // A pinch pauses page loading and leaves pages inert; its end resumes both.
+  it.each([
+    false,
+    true,
+  ])('scroll mode: loads the pages that waited during the pinch (zoomed: %s)', async (commit) => {
     let release = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
     renderer = document.createElement('foliate-fxl') as Renderer;
@@ -113,14 +124,20 @@ describe('fixed-layout pinch that commits no zoom', () => {
     release();
     await waitFor(() => loaded() >= 3);
     await settle();
-    host.pinchZoom(1);
-    host.pinchEnd(false);
+    const before = loaded();
+    await endPinch(host, commit, async () => {
+      await settle();
+      expect(loaded(), 'the zoom decides which pages are near').toBe(before);
+    });
 
     await settle();
     expect(loaded(), 'pages loaded after the pinch').toBeGreaterThan(3);
   });
 
-  it('scroll mode: pages take pointer input again', async () => {
+  it.each([
+    false,
+    true,
+  ])('scroll mode: pages take pointer input again (zoomed: %s)', async (commit) => {
     const host = mount(300, 600, 20, 'none', 'scrolled');
     const frames = () => [
       ...host.shadowRoot!.querySelectorAll<HTMLIFrameElement>('.scroll-page iframe'),
@@ -129,13 +146,12 @@ describe('fixed-layout pinch that commits no zoom', () => {
       () => frames().length > 1 && frames().every((f) => f.style.pointerEvents === 'auto'),
     );
 
-    // A Ctrl+wheel tick over a page drops page input while the gesture lasts.
+    // A wheel tick over a page drops page input until the scroll settles.
     frames()[0]!.contentDocument!.dispatchEvent(
-      new WheelEvent('wheel', { ctrlKey: true, deltaY: -10, bubbles: true }),
+      new WheelEvent('wheel', { deltaY: -10, bubbles: true }),
     );
     host.pinchZoom(1.2);
-    host.pinchZoom(1);
-    host.pinchEnd(false);
+    await endPinch(host, commit);
 
     expect(frames().map((f) => f.style.pointerEvents)).toEqual(frames().map(() => 'auto'));
   });

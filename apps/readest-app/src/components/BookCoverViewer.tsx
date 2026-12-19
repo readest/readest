@@ -1,3 +1,4 @@
+import { readWebCover } from '@/services/webBookCovers';
 import React, { useState } from 'react';
 import { Book } from '@/types/book';
 import { Insets } from '@/types/misc';
@@ -36,10 +37,11 @@ export const useBookCoverViewer = (book: Book) => {
   const openCoverViewer = async () => {
     // The full-resolution cover, not the downscaled library thumbnail that
     // <BookCover> may be painting in its place.
-    const coverUrl = hideCovers ? null : book.metadata?.coverImageUrl || book.coverImageUrl;
-    if (!coverUrl) return;
+    if (hideCovers) return;
     try {
-      setCoverSrc(await convertBlobUrlToDataUrl(coverUrl));
+      const url = book.metadata?.coverImageUrl || book.coverImageUrl;
+      const source = url === undefined ? await readWebCover(book) : url;
+      if (source && source !== '_blank') setCoverSrc(await convertBlobUrlToDataUrl(source));
     } catch (error) {
       console.error('Failed to load book cover:', error);
     }

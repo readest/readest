@@ -1,10 +1,16 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { getSentences } from 'foliate-js/tts.js';
+import { textWalker } from 'foliate-js/text-walker.js';
 
 import { TTSController } from '@/services/tts/TTSController';
 import type { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import { useABSServerStore } from '@/store/absServerStore';
-import type { PairedAudiobook } from '@/types/book';
+import type {
+  PairedAudiobook,
+  PairedAudiobookAbsSource,
+  PairedAudiobookBookOrbitSource,
+} from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { FoliateView } from '@/types/view';
 
@@ -281,6 +287,117 @@ describe('narration selection', () => {
 
     expect(controller.narrationAvailable).toBe(false);
     expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+  });
+
+  // Readers who keep the audiobook elsewhere strip the audio from a read-aloud
+  // EPUB and leave its text and SMIL (#8598).
+  test('a book whose narration audio was stripped is synthesized, and offers no narrator', async () => {
+    const view = makeView([false, true, true]);
+    const getSize = vi.fn(() => 0);
+    Object.assign(view.book, { getSize });
+    const controller = new TTSController(null, view);
+    await controller.init();
+
+    expect(controller.narrationAvailable).toBe(false);
+    expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    expect(getSize).toHaveBeenCalledWith('OEBPS/ch.mp3');
+    const voices = await controller.getVoices('en');
+    expect(voices.some((group) => group.engine === 'media-overlay')).toBe(false);
+  });
+
+  test('streams the audiobook in place of stripped audio, with the text highlighted', async () => {
+    useABSServerStore.setState({
+      servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local/', accessToken: 'tok-1' }],
+    });
+    const view = makeView([false, true]);
+    Object.assign(view.book, { getSize: () => 0 });
+    const controller = new TTSController(null, view);
+    const attachSource = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+    const setSection = vi.spyOn(controller.ttsMediaOverlayClient, 'setSection');
+    controller.loadOverlayRecording = async () => ({
+      href: 'abs://srv1/item1',
+      offsets: new Map([['OEBPS/ch.mp3', 20]]),
+      narrator: 'Server Narrator',
+      source: ABS_PAIRED_AUDIOBOOK.source as PairedAudiobookAbsSource,
+    });
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    expect(controller.narrationActive).toBe(true);
+    expect((await controller.getVoices('en'))[0]!.voices[0]!.name).toBe('Server Narrator');
+    expect(controller.ttsClient.getCapabilities().textHighlight).toBe(true);
+    await expect(
+      attachSource.mock.calls.at(-1)![0]!.resolveTracks!('abs://srv1/item1'),
+    ).resolves.toMatchObject([
+      { url: 'http://abs.local/api/items/item1/file/1?token=tok-1', startOffset: 0 },
+      { url: 'http://abs.local/api/items/item1/file/2?token=tok-1', startOffset: 20 },
+    ]);
+    // The clips, timed from the start of their own file, at their place in the audiobook.
+    const pars = setSection.mock.calls.at(-1)![0]!.pars;
+    expect(pars.map((p) => [p.audioHref, p.clipBegin, p.clipEnd])).toEqual([
+      ['abs://srv1/item1', 20, 23],
+      ['abs://srv1/item1', 23, 27],
+    ]);
+    useABSServerStore.setState({ servers: [] });
+  });
+
+  test('a server that never answers leaves the book to a synthesized voice', async () => {
+    vi.useFakeTimers();
+    try {
+      const view = makeView([true]);
+      Object.assign(view.book, { getSize: () => 0 });
+      const controller = new TTSController(null, view);
+      controller.loadOverlayRecording = () => new Promise(() => {});
+      let ready = false;
+      void controller.init().then(() => (ready = true));
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(ready).toBe(true);
+      expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a book with its own audio never asks for another recording', async () => {
+    const controller = new TTSController(null, makeView([true]));
+    const load = vi.fn(async () => null);
+    controller.loadOverlayRecording = load;
+    await controller.init();
+
+    expect(controller.narrationActive).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  test('a book that lost only some of its narration audio keeps its narrator', async () => {
+    const view = makeView([true, true]);
+    view.book.sections![1]!.mediaOverlay!.href = 'OEBPS/ch2.smil';
+    Object.assign(view.book, {
+      loadText: async (href: string) =>
+        href === 'OEBPS/ch2.smil' ? SMIL.replaceAll('ch.mp3', 'ch2.mp3') : SMIL,
+      getSize: (href: string) => (href === 'OEBPS/ch2.mp3' ? 4096 : 0),
+    });
+    const controller = new TTSController(null, view);
+    await controller.init();
+
+    expect(controller.narrationActive).toBe(true);
+  });
+
+  test('a book whose narration never finishes loading is synthesized', async () => {
+    vi.useFakeTimers();
+    try {
+      const view = makeView([true]);
+      Object.assign(view.book, { loadText: () => new Promise(() => {}) });
+      const controller = new TTSController(null, view);
+      let ready = false;
+      void controller.init().then(() => (ready = true));
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(ready).toBe(true);
+      expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('a paired audiobook is offered as narration without EPUB media overlays', async () => {
@@ -898,6 +1015,154 @@ describe('narration mark source and timeline', () => {
   });
 });
 
+// A recording can be timed word by word. Its clips still drive playback and the
+// page highlight, but the transcript and Highlight Current Sentence are about
+// sentences (#8589).
+describe('word-timed narration', () => {
+  const WORDS = 'The fox ran home. Mr. Hale saw it.'.split(' ');
+
+  beforeEach(async () => {
+    const tts = await vi.importActual<typeof import('foliate-js/tts.js')>('foliate-js/tts.js');
+    const walker = await vi.importActual<typeof import('foliate-js/text-walker.js')>(
+      'foliate-js/text-walker.js',
+    );
+    vi.mocked(getSentences).mockImplementation(tts.getSentences);
+    vi.mocked(textWalker).mockImplementation(walker.textWalker);
+  });
+
+  afterEach(() => {
+    vi.mocked(getSentences).mockImplementation(function* () {});
+    vi.mocked(textWalker).mockReset();
+  });
+
+  const spans = WORDS.map((word, i) => `<span id="w${i}">${word}</span>`);
+  const makeController = async (html = `<p>${spans.join(' ')}</p>`, hideTranslation = false) => {
+    const view = makeView([true], [makeDoc(html)]);
+    view.book.loadText = vi.fn(
+      async () =>
+        `<smil xmlns="http://www.w3.org/ns/SMIL"><body>${WORDS.map((_, i) => par(`w${i}`, i, i + 1)).join('')}</body></smil>`,
+    );
+    const controller = new TTSController(null, view);
+    controller.setSkipEmbeddedTranslation(hideTranslation);
+    await controller.init();
+    await controller.initViewTTS(0);
+    return controller;
+  };
+  const speakWord = (controller: TTSController, index: number) =>
+    controller.dispatchSpeakMark({
+      offset: 0,
+      name: String(index),
+      text: WORDS[index]!,
+      language: 'en',
+    });
+
+  test('the transcript lists sentences and follows the one being read', async () => {
+    const controller = await makeController();
+
+    expect((await controller.getLyrics())!.lines).toEqual([
+      'The fox ran home.',
+      'Mr. Hale saw it.',
+    ]);
+    const active = WORDS.map((_, i) => {
+      speakWord(controller, i);
+      return controller.getCurrentLyricIndex();
+    });
+    expect(active).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+  });
+
+  // The media notification's title. The controller announces a paragraph's first
+  // mark, and a paused step, itself; those flashed the bare word.
+  test('every announced mark carries its sentence', async () => {
+    const controller = await makeController();
+    const titles: string[] = [];
+    controller.addEventListener('tts-speak-mark', (e) => {
+      titles.push((e as CustomEvent<{ text: string }>).detail.text);
+    });
+
+    speakWord(controller, 0);
+    speakWord(controller, 5);
+    expect(titles).toEqual(['The fox ran home.', 'Mr. Hale saw it.']);
+
+    titles.length = 0;
+    controller.state = 'paused';
+    await controller.backward(true);
+    expect(titles.filter(Boolean)).toEqual(['Mr. Hale saw it.']);
+  });
+
+  test('a transcript line plays from its first word', async () => {
+    const controller = await makeController();
+    const from = vi.spyOn(controller.view.tts!, 'from');
+
+    await controller.seekToLyric(1);
+
+    expect((from.mock.calls[0]![0] as Range).toString()).toBe('Mr.');
+  });
+
+  test('Highlight Current Sentence saves the sentence, not the word', async () => {
+    const controller = await makeController();
+    speakWord(controller, 5);
+
+    expect(controller.getSpokenSentence()?.text).toBe('Mr. Hale saw it.');
+    const range = vi.mocked(controller.view.getCFI).mock.calls.at(-1)![1] as Range;
+    expect(range.toString().trim()).toBe('Mr. Hale saw it.');
+  });
+
+  test('Highlight Current Sentence leaves a footnote number out', async () => {
+    const controller = await makeController(
+      `<p>${spans.slice(0, 4).join(' ')}<sup><a href="#n">1</a></sup> ${spans.slice(4).join(' ')}</p>`,
+    );
+    speakWord(controller, 1);
+
+    expect(controller.getSpokenSentence()?.text).toBe('The fox ran home.');
+  });
+
+  test('a translation hidden in the book is not part of the sentence', async () => {
+    const controller = await makeController(
+      `<h1>${spans.slice(0, 3).join(' ')}<span class="immersive-translate-target-wrapper"> El zorro</span></h1><p>${spans.slice(3).join(' ')}</p>`,
+      true,
+    );
+
+    expect((await controller.getLyrics())!.lines[0]).toBe('The fox ran');
+  });
+
+  test('the A-B span marks the transcript lines its clips are in', async () => {
+    const controller = await makeController();
+    await controller.ensureTimeline();
+    // A CFI per word, so that A and B sort and resolve.
+    vi.mocked(controller.view.getCFI).mockImplementation(
+      (_index, range) => `epubcfi(/6/2!/4/${2 * WORDS.indexOf(range!.toString()) + 2})`,
+    );
+    vi.mocked(controller.view.resolveCFI).mockImplementation((cfi) => ({
+      index: 0,
+      anchor: (doc: Document) => {
+        const range = doc.createRange();
+        range.selectNodeContents(
+          doc.getElementById(`w${Number(cfi.match(/(\d+)\)$/)![1]) / 2 - 1}`)!,
+        );
+        return range;
+      },
+    }));
+
+    speakWord(controller, 5);
+    controller.toggleLoopPoint();
+    expect(controller.getLyricLoopRange()).toEqual({ start: 1, end: 1 });
+
+    speakWord(controller, 2);
+    controller.toggleLoopPoint();
+    expect(controller.getLyricLoopRange()).toEqual({ start: 0, end: 1 });
+  });
+
+  test('the page highlight and the scrubber stay on the word', async () => {
+    const controller = await makeController();
+    const timeline = await controller.ensureTimeline();
+    speakWord(controller, 5);
+
+    expect(timeline!.length).toBe(WORDS.length);
+    expect(controller.view.tts!.getLastRange()!.toString()).toBe('Hale');
+    expect(controller.getPlaybackInfo()?.position).toBe(5);
+  });
+});
+
 describe('unnarrated sections', () => {
   test('playback starts at the first narrated section, skipping front matter', async () => {
     const controller = new TTSController(null, makeView([false, false, true]));
@@ -928,5 +1193,314 @@ describe('unnarrated sections', () => {
 
     expect(controller.view.tts!.start()).toContain('<mark name="0"/>');
     expect(view.book.sections[1]!.createDocument).toHaveBeenCalled();
+  });
+});
+
+describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)', () => {
+  const BOOKORBIT_SOURCE: PairedAudiobookBookOrbitSource = {
+    kind: 'bookorbit',
+    bookId: 8,
+    tracks: [
+      { index: 1, startOffset: 0, duration: 20, contentUrl: '/api/books/8/assets/1.m4b' },
+      { index: 2, startOffset: 20, duration: 10, contentUrl: '/api/books/8/assets/2.m4b' },
+    ],
+  };
+
+  const BOOKORBIT_PAIRED_AUDIOBOOK: PairedAudiobook = {
+    version: 1,
+    narrator: 'BookOrbit Narrator',
+    files: [{ id: 'bookorbit', name: 'Book', path: 'bookorbit://8', duration: 30 }],
+    chapters: [{ id: 'bookorbit:0', fileId: 'bookorbit', label: 'Chapter 1', start: 0, end: 30 }],
+    mappings: [{ ebookChapterId: 'chapter.xhtml', audioChapterId: 'bookorbit:0' }],
+    createdAt: 1,
+    source: BOOKORBIT_SOURCE,
+  };
+
+  const makeStrippedPairedView = () => {
+    const view = makePairedView();
+    const smilDoc = makeDoc();
+    view.book.sections[1]!.createDocument = vi.fn().mockResolvedValue(smilDoc);
+    view.book.sections[1]!.mediaOverlay = { href: 'OEBPS/ch.smil', id: 'smil1' };
+    Object.assign(view.book, {
+      loadText: vi.fn(async () => SMIL),
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(4)])),
+      getSize: vi.fn(() => 0),
+    });
+    return view;
+  };
+
+  test('prefers SMIL overlay recording over chapter-level BookOrbit pairedAudiobook with text highlighting', async () => {
+    const view = makeStrippedPairedView();
+    const appService = {
+      openFile: vi.fn(),
+      resolveFilePath: vi.fn(),
+    } as unknown as AppService;
+    const controller = new TTSController(appService, view);
+    controller.pairedAudiobook = BOOKORBIT_PAIRED_AUDIOBOOK;
+    const attachSource = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+    const setSection = vi.spyOn(controller.ttsMediaOverlayClient, 'setSection');
+    controller.loadOverlayRecording = async () => ({
+      href: 'bookorbit://8',
+      offsets: new Map([['OEBPS/ch.mp3', 20]]),
+      narrator: 'BookOrbit Narrator',
+      source: BOOKORBIT_SOURCE,
+    });
+
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    expect(controller.narrationActive).toBe(true);
+    expect(controller.ttsClient.getCapabilities().textHighlight).toBe(true);
+    expect(controller.usesAudioTransport()).toBe(false);
+    expect(controller.supportsLyrics()).toBe(true);
+    expect((await controller.getVoices('en'))[0]!.voices[0]!.name).toBe('BookOrbit Narrator');
+
+    const attached = attachSource.mock.calls.at(-1)?.[0];
+    expect(attached?.textHighlight).toBeUndefined();
+    expect(typeof attached?.resolveTracks).toBe('function');
+    expect(typeof attached?.loadTrack).toBe('function');
+
+    const pars = setSection.mock.calls.at(-1)![0]!.pars;
+    expect(pars.map((p) => [p.audioHref, p.clipBegin, p.clipEnd])).toEqual([
+      ['bookorbit://8', 20, 23],
+      ['bookorbit://8', 23, 27],
+    ]);
+  });
+
+  test('prefers SMIL overlay recording over chapter-level local pairedAudiobook with text highlighting', async () => {
+    mediaProxy.getLocalMediaUrl.mockResolvedValueOnce('http://127.0.0.1:5/s/file/local-m4b');
+    const view = makeStrippedPairedView();
+    const appService = {
+      appPlatform: 'tauri',
+      isMobileApp: false,
+      openFile: vi.fn(async () => new File(['audio'], 'book.m4b')),
+      resolveFilePath: vi.fn(async () => '/books/hash/audiobook/book.m4b'),
+    } as unknown as AppService;
+    const controller = new TTSController(appService, view);
+    controller.pairedAudiobook = PAIRED_AUDIOBOOK;
+    const attachSource = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+    const setSection = vi.spyOn(controller.ttsMediaOverlayClient, 'setSection');
+    controller.loadOverlayRecording = async () => ({
+      href: 'hash/audiobook/book.m4b',
+      offsets: new Map([['OEBPS/ch.mp3', 10]]),
+      narrator: 'Local M4B Narrator',
+    });
+
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    expect(controller.narrationActive).toBe(true);
+    expect(controller.ttsClient.getCapabilities().textHighlight).toBe(true);
+    expect(controller.usesAudioTransport()).toBe(false);
+    expect((await controller.getVoices('en'))[0]!.voices[0]!.name).toBe('Local M4B Narrator');
+
+    const attached = attachSource.mock.calls.at(-1)?.[0];
+    expect(attached?.textHighlight).toBeUndefined();
+    await expect(attached?.resolveUrl?.('hash/audiobook/book.m4b')).resolves.toBe(
+      'http://127.0.0.1:5/s/file/local-m4b',
+    );
+    const pars = setSection.mock.calls.at(-1)![0]!.pars;
+    expect(pars.map((p) => [p.audioHref, p.clipBegin, p.clipEnd])).toEqual([
+      ['hash/audiobook/book.m4b', 10, 13],
+      ['hash/audiobook/book.m4b', 13, 17],
+    ]);
+  });
+
+  test('streams multi-file local overlay recording through resolveTracks and loadTrack', async () => {
+    const view = makeStrippedPairedView();
+    const appService = {
+      appPlatform: 'web',
+      isMobileApp: false,
+      openFile: vi.fn(async (path: string) => new File(['audio'], path)),
+      resolveFilePath: vi.fn(async (path: string) => `/books/${path}`),
+    } as unknown as AppService;
+    const controller = new TTSController(appService, view);
+    const attachSource = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+    controller.loadOverlayRecording = async () => ({
+      href: 'hash/audiobook/01.mp3',
+      offsets: new Map([['OEBPS/ch.mp3', 10]]),
+      localTracks: [
+        { path: 'hash/audiobook/01.mp3', startOffset: 0, duration: 10 },
+        { path: 'hash/audiobook/02.mp3', startOffset: 10, duration: 20 },
+      ],
+      narrator: 'Multi Narrator',
+    });
+
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    expect(controller.narrationActive).toBe(true);
+    expect(controller.ttsClient.getCapabilities().textHighlight).toBe(true);
+    const attached = attachSource.mock.calls.at(-1)?.[0];
+    await expect(attached?.resolveTracks?.('hash/audiobook/01.mp3')).resolves.toEqual([
+      { url: 'hash/audiobook/01.mp3', startOffset: 0, duration: 10 },
+      { url: 'hash/audiobook/02.mp3', startOffset: 10, duration: 20 },
+    ]);
+    const loaded = await attached?.loadTrack?.('hash/audiobook/02.mp3');
+    expect(loaded?.type).toBe('audio/mpeg');
+  });
+
+  test('falls back to chapter-level paired audiobook when SMIL overlay timelines do not match', async () => {
+    const view = makeStrippedPairedView();
+    const appService = {
+      openFile: vi.fn(async () => new File(['audio'], 'chapter.mp3')),
+    } as unknown as AppService;
+    const controller = new TTSController(appService, view);
+    controller.pairedAudiobook = PAIRED_AUDIOBOOK;
+    controller.loadOverlayRecording = async () => null;
+
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    expect(controller.narrationActive).toBe(true);
+    expect(controller.ttsClient.getCapabilities().textHighlight).toBe(false);
+    expect(controller.usesAudioTransport()).toBe(true);
+  });
+
+  test('falls back to synthetic voice when SMIL timelines do not match and paired audiobook has no chapter mappings', async () => {
+    const view = makeStrippedPairedView();
+    const appService = {
+      openFile: vi.fn(),
+    } as unknown as AppService;
+    const controller = new TTSController(appService, view);
+    controller.pairedAudiobook = { ...BOOKORBIT_PAIRED_AUDIOBOOK, mappings: [] };
+    controller.loadOverlayRecording = async () => null;
+
+    await controller.init();
+
+    expect(controller.narrationAvailable).toBe(false);
+    expect(controller.narrationActive).toBe(false);
+    expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+  });
+
+  test('uses loopback media proxy for multi-file local tracks on desktop Tauri only when all tracks resolve', async () => {
+    const view = makeStrippedPairedView();
+    const appService = {
+      appPlatform: 'tauri',
+      isMobileApp: false,
+      openFile: vi.fn(async (path: string) => new File(['audio'], path)),
+      resolveFilePath: vi.fn(async (path: string) => `/books/${path}`),
+    } as unknown as AppService;
+    const controller = new TTSController(appService, view);
+    const attachSource = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+    controller.loadOverlayRecording = async () => ({
+      href: 'hash/audiobook/01.mp3',
+      offsets: new Map([['OEBPS/ch.mp3', 0]]),
+      localTracks: [
+        { path: 'hash/audiobook/01.mp3', startOffset: 0, duration: 10 },
+        { path: 'hash/audiobook/02.mp3', startOffset: 10, duration: 20 },
+      ],
+    });
+    await controller.init();
+
+    const attached = attachSource.mock.calls.at(-1)?.[0];
+    expect(attached?.resolveUrl).toBeUndefined();
+    expect(attached?.resolvePath).toBeUndefined();
+    await expect(attached?.loadBlob('hash/audiobook/01.mp3')).rejects.toThrow(
+      /tracks unavailable/i,
+    );
+
+    // All tracks resolve through proxy -> all use proxy URLs.
+    mediaProxy.getLocalMediaUrl
+      .mockResolvedValueOnce('http://127.0.0.1:5/s/file/t1')
+      .mockResolvedValueOnce('http://127.0.0.1:5/s/file/t2');
+    await expect(attached?.resolveTracks?.('hash/audiobook/01.mp3')).resolves.toEqual([
+      { url: 'http://127.0.0.1:5/s/file/t1', startOffset: 0, duration: 10 },
+      { url: 'http://127.0.0.1:5/s/file/t2', startOffset: 10, duration: 20 },
+    ]);
+
+    // One track fails proxy -> all fall back to track.path (no mixed URLs/paths).
+    mediaProxy.getLocalMediaUrl
+      .mockResolvedValueOnce('http://127.0.0.1:5/s/file/t1')
+      .mockResolvedValueOnce(null);
+    await expect(attached?.resolveTracks?.('hash/audiobook/01.mp3')).resolves.toEqual([
+      { url: 'hash/audiobook/01.mp3', startOffset: 0, duration: 10 },
+      { url: 'hash/audiobook/02.mp3', startOffset: 10, duration: 20 },
+    ]);
+  });
+
+  test('resolves multi-file local tracks to filesystem paths on mobile Tauri without loadTrack', async () => {
+    const view = makeStrippedPairedView();
+    const appService = {
+      appPlatform: 'tauri',
+      isMobileApp: true,
+      openFile: vi.fn(),
+      resolveFilePath: vi.fn(async (path: string) => `/mobile/books/${path}`),
+    } as unknown as AppService;
+    const controller = new TTSController(appService, view);
+    const attachSource = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+    controller.loadOverlayRecording = async () => ({
+      href: 'hash/audiobook/01.mp3',
+      offsets: new Map([['OEBPS/ch.mp3', 0]]),
+      localTracks: [
+        { path: 'hash/audiobook/01.mp3', startOffset: 0, duration: 10 },
+        { path: 'hash/audiobook/02.mp3', startOffset: 10, duration: 20 },
+      ],
+    });
+    await controller.init();
+
+    const attached = attachSource.mock.calls.at(-1)?.[0];
+    expect(attached?.loadTrack).toBeUndefined();
+    await expect(attached?.resolveTracks?.('hash/audiobook/01.mp3')).resolves.toEqual([
+      { url: '/mobile/books/hash/audiobook/01.mp3', startOffset: 0, duration: 10 },
+      { url: '/mobile/books/hash/audiobook/02.mp3', startOffset: 10, duration: 20 },
+    ]);
+  });
+
+  // A voice switch drops the clock: a local track's blob must go with it.
+  test('releases a local track blob when another voice takes over', async () => {
+    const view = makeStrippedPairedView();
+    const appService = {
+      appPlatform: 'web',
+      isMobileApp: false,
+      openFile: vi.fn(async () => new File(['audio'], '01.mp3', { type: 'audio/mpeg' })),
+      resolveFilePath: vi.fn(),
+    } as unknown as AppService;
+    const controller = new TTSController(appService, view);
+    controller.loadOverlayRecording = async () => ({
+      href: 'hash/audiobook/01.mp3',
+      offsets: new Map([['OEBPS/ch.mp3', 0]]),
+      localTracks: [{ path: 'hash/audiobook/01.mp3', startOffset: 0, duration: 10 }],
+    });
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:track-1');
+    const removeAttribute = vi.fn();
+    const OriginalAudio = globalThis.Audio;
+    class StubAudio extends EventTarget {
+      src = '';
+      currentTime = 0;
+      playbackRate = 1;
+      preservesPitch = true;
+      paused = true;
+      readyState = 2;
+      play = vi.fn(async () => {
+        this.paused = false;
+      });
+      pause = vi.fn(() => {
+        this.paused = true;
+      });
+      load = vi.fn();
+      removeAttribute = removeAttribute;
+    }
+    vi.stubGlobal('Audio', StubAudio);
+    try {
+      const iter = controller.ttsMediaOverlayClient.speak(
+        '<speak><mark name="0"/>First</speak>',
+        new AbortController().signal,
+      );
+      const nextPromise = iter.next();
+      await vi.waitFor(() => expect(createSpy).toHaveBeenCalled());
+      controller.ttsMediaOverlayClient.invalidatePlayback();
+      await nextPromise.catch(() => {});
+      expect(removeAttribute).toHaveBeenCalledWith('src');
+      expect(revokeSpy).toHaveBeenCalledWith('blob:track-1');
+    } finally {
+      vi.stubGlobal('Audio', OriginalAudio);
+      revokeSpy.mockRestore();
+      createSpy.mockRestore();
+    }
   });
 });

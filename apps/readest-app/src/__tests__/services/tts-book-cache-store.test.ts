@@ -39,6 +39,30 @@ vi.mock('@/services/tts/providers/opfsPackFs', () => ({
   createOpfsPackFs: vi.fn(async () => packState.fs),
 }));
 
+// On the app the store reads packs through the native pack files: open the
+// same in-memory files by name.
+vi.mock('@tauri-apps/plugin-fs', () => ({
+  BaseDirectory: { AppCache: 'AppCache' },
+  SeekMode: { Start: 0 },
+  open: vi.fn(async (path: string) => {
+    const data = packState.files.get(path.split('/').pop()!);
+    if (!data) throw new Error('missing pack');
+    let pos = 0;
+    return {
+      seek: async (offset: number) => {
+        pos = offset;
+      },
+      read: async (buffer: Uint8Array) => {
+        const chunk = data.subarray(pos, pos + buffer.length);
+        buffer.set(chunk);
+        pos += chunk.length;
+        return chunk.length || null;
+      },
+      close: async () => {},
+    };
+  }),
+}));
+
 const bookData = vi.hoisted(() => ({
   destinations: [{ id: 'webdav' }, { id: 'readest' }],
   getBookDataDestinations: vi.fn(async () => [] as { id: string }[]),
@@ -99,6 +123,7 @@ import {
   setTTSCacheConfig,
 } from '@/services/tts/providers/bookCacheStore';
 import { SqliteTTSCacheStore } from '@/services/tts/providers/sqliteCacheStore';
+import type { BookDataKind } from '@/services/sync/bookData/engine';
 import type { AppService } from '@/types/system';
 
 const BOUNDARIES = [{ offset: 0, duration: 1_000_000, text: 'word' }];
@@ -136,7 +161,10 @@ describe('BookTTSCacheStore', () => {
     } as unknown as AppService;
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
 
   test('does nothing until the book hash resolves', async () => {
     const store = new BookTTSCacheStore(appService, () => null, 1024 * 1024);
@@ -203,6 +231,38 @@ describe('BookTTSCacheStore', () => {
       expect.any(Map),
     );
     expect(bookData.pullBookData).toHaveBeenCalledBefore(bookData.pushBookData);
+  });
+
+  test('on the app, the push uploads a pack from its file under Cache, never a file gone or short (#8979)', async () => {
+    const sqliteStore = new SqliteTTSCacheStore(db, {
+      budgetBytes: 1024 * 1024,
+      packFs: packState.fs,
+    });
+    await sqliteStore.beginDownloadSections([7]);
+    await sqliteStore.registerSectionMarks(7, ['0:a']);
+    await sqliteStore.put('k1', entry());
+    await sqliteStore.recordMarkKey(7, 0, 'k1');
+    await sqliteStore.compact();
+    const [pack] = await sqliteStore.listPacks();
+
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
+    appService.resolveFilePath = vi.fn(async (path: string, base: string) => `/${base}/${path}`);
+    bookData.getBookDataDestinations.mockResolvedValue(bookData.destinations);
+    bookData.pushBookData.mockClear();
+    const store = new BookTTSCacheStore(appService, () => 'hash123', 1024 * 1024);
+    await store.open();
+    await vi.waitFor(() => expect(bookData.pushBookData).toHaveBeenCalled());
+    const kind = (bookData.pushBookData.mock.calls[0] as unknown as [BookDataKind])[0];
+    expect(await kind.readLocal(pack!.name, pack!.name)).toEqual({
+      localPath: `/Cache/tts-cache/hash123/packs/${pack!.name}`,
+    });
+    // Skipped, as when its bytes were read: an upload from it would fail and
+    // stop the round before the packs after it.
+    const bytes = packState.files.get(pack!.name)!;
+    packState.files.set(pack!.name, bytes.slice(0, -1));
+    expect(await kind.readLocal(pack!.name, pack!.name)).toBeNull();
+    packState.files.delete(pack!.name);
+    expect(await kind.readLocal(pack!.name, pack!.name)).toBeNull();
   });
 
   test('opening with no book-data destination moves nothing', async () => {

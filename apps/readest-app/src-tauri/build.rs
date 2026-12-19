@@ -46,7 +46,12 @@ fn main() {
             "optimize_cover_thumbnails",
             "get_explorer_thumbnails_enabled",
             "set_explorer_thumbnails_enabled",
+            "get_tray_settings",
+            "set_tray_settings",
+            "set_tray_labels",
+            "closes_to_tray",
             "read_dir",
+            "write_file_atomic",
             "write_backup_zip",
             "tts_write_pack",
             "extract_backup_zip",
@@ -153,13 +158,16 @@ fn propagate_sentry_dsn() {
     let app_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("..");
     let env_local = app_dir.join(".env.local");
     let env_file = app_dir.join(".env");
-    println!("cargo:rerun-if-changed={}", env_local.display());
-    println!("cargo:rerun-if-changed={}", env_file.display());
 
     if env::var("PROFILE").as_deref() != Ok("release") {
         println!("cargo:rustc-env=SENTRY_DSN=");
         return;
     }
+    // Only a release build reads the dotenv files. Cargo counts a watched file
+    // that does not exist as changed, so watching the usually absent
+    // `.env.local` in a debug build recompiled the crate on every build.
+    println!("cargo:rerun-if-changed={}", env_local.display());
+    println!("cargo:rerun-if-changed={}", env_file.display());
 
     let dsn = env::var("SENTRY_DSN")
         .ok()
@@ -202,14 +210,20 @@ fn build_windows_thumbnail() {
         .join("extensions")
         .join("windows-thumbnail");
     let dll_crate_manifest = dll_crate_dir.join("Cargo.toml");
+    let dll_target_dir = dll_crate_dir.join("target");
     let profile = env::var("PROFILE").unwrap_or_else(|_| "debug".into());
 
     let mut cmd = Command::new(env::var("CARGO").unwrap_or("cargo".into()));
+    // --target-dir overrides a custom CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR or
+    // build.target-dir. Sharing that dir with the outer build would wait forever on its
+    // lock, and the DLL is looked up below under the crate's own target dir.
     cmd.arg("build")
         .arg("--package")
         .arg("windows_thumbnail")
         .arg("--manifest-path")
-        .arg(&dll_crate_manifest);
+        .arg(&dll_crate_manifest)
+        .arg("--target-dir")
+        .arg(&dll_target_dir);
 
     if profile == "release" {
         cmd.arg("--release");

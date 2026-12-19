@@ -46,12 +46,14 @@ import { useNotesSync } from '../../hooks/useNotesSync';
 import { useReadwiseSync } from '../../hooks/useReadwiseSync';
 import { useHardcoverSync } from '../../hooks/useHardcoverSync';
 import { usePageboundSync } from '../../hooks/usePageboundSync';
+import { useNeoDBSync } from '../../hooks/useNeoDBSync';
 import { useNotionSync } from '../../hooks/useNotionSync';
 import { useObsidianSync } from '../../hooks/useObsidianSync';
 import { useTextSelector } from '../../hooks/useTextSelector';
 import { useXRayAutoUpdate } from '../../hooks/useXRayAutoUpdate';
 import { useXRayNames } from '../../hooks/useXRayNames';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
+import KOSyncConflictResolver from '../KOSyncResolver';
 import { placeToolbar, Point, Position, Rect, TextSelection } from '@/utils/sel';
 import {
   getPopupPosition,
@@ -62,6 +64,7 @@ import {
   getRenderedRunsFromRange,
 } from '@/utils/sel';
 import { getPopupBounds, offsetPosition } from '@/utils/insets';
+import { getTTSMiniPlayerClearance } from '../../utils/ttsMiniPlayerPosition';
 import { eventDispatcher } from '@/utils/event';
 import { findTocItemBS } from '@/services/nav';
 import { throttle } from '@/utils/throttle';
@@ -165,8 +168,9 @@ const isSameRange = (a: Range, b: Range) =>
   a.endOffset === b.endOffset;
 
 // A page turn writes the book's progress and location. What follows them, drawing the shown page's
-// annotations, the BookOrbit and Grimmory notes passes and the Hardcover and Pagebound position
-// pushes, lives here, so a turn re-renders this and not the annotator with its popups and toolbars.
+// annotations, the BookOrbit and Grimmory notes passes and the Hardcover, Pagebound and NeoDB
+// position pushes, lives here, so a turn re-renders this and not the annotator with its popups and
+// toolbars. It also asks before a Hardcover pull moves the reader.
 const PositionFollowers: React.FC<{
   bookKey: string;
   annotationIndex: AnnotationIndex;
@@ -178,8 +182,9 @@ const PositionFollowers: React.FC<{
   useXRayNames(bookKey, getView(bookKey), progress?.location, contentEpoch);
   useBookOrbitNotesSync(bookKey);
   useGrimmoryNotesSync(bookKey);
-  useHardcoverSync(bookKey);
+  const { pullPrompt, resolvePull } = useHardcoverSync(bookKey);
   usePageboundSync(bookKey);
+  useNeoDBSync(bookKey);
 
   useEffect(() => {
     if (!progress) return;
@@ -215,7 +220,14 @@ const PositionFollowers: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress, annotationIndex, contentEpoch]);
 
-  return null;
+  return pullPrompt ? (
+    <KOSyncConflictResolver
+      details={pullPrompt}
+      onResolveWithLocal={() => resolvePull(false)}
+      onResolveWithRemote={() => resolvePull(true)}
+      onClose={() => resolvePull(false)}
+    />
+  ) : null;
 };
 
 // Below `sm` (or short landscape) the note editor and the dictionary are bottom
@@ -270,6 +282,21 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const bookData = getBookData(bookKey)!;
   const view = getView(bookKey);
   const viewSettings = getViewSettings(bookKey)!;
+  const ttsEnabled = useReaderStore((s) => !!s.viewStates?.[bookKey]?.ttsEnabled);
+  // While Read Aloud runs, the popups stay above the band the minimal player
+  // keeps clear, as the page text does: drawn over the player, they took the
+  // taps meant for its Pause button (#8829).
+  // Read on every render: the settings writer changes viewSettings in place.
+  const miniPlayerClearance = ttsEnabled
+    ? getTTSMiniPlayerClearance(viewSettings, gridInsets.bottom * 0.33)
+    : 0;
+  const popupInsets = useMemo(
+    () =>
+      miniPlayerClearance > gridInsets.bottom
+        ? { ...gridInsets, bottom: miniPlayerClearance }
+        : gridInsets,
+    [gridInsets, miniPlayerClearance],
+  );
   const primaryLang = bookData.book?.primaryLanguage || 'en';
 
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -382,7 +409,16 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const popupPadding = useResponsiveSize(10);
   const trianglePadding = popupPadding * 2 + 6;
   const maxWidth = window.innerWidth - 2 * popupPadding;
-  const maxHeight = window.innerHeight - 2 * popupPadding;
+  // While the Read Aloud band is kept clear, a popup gets only the room above
+  // it in the book cell: sized to the window, a tall one was pushed past the
+  // cell's top edge (a phone in landscape, the lower of two stacked books).
+  const bandCell =
+    miniPlayerClearance > gridInsets.bottom
+      ? document.querySelector(`#gridcell-${bookKey}`)?.getBoundingClientRect()
+      : undefined;
+  const maxHeight =
+    (bandCell ? bandCell.height - gridInsets.top - miniPlayerClearance : window.innerHeight) -
+    2 * popupPadding;
   const dictPopupWidth = Math.min(480, maxWidth);
   // Tall enough to fit a header + 2-3 expanded cards comfortably. The popup
   // shows all enabled providers stacked (no tabs) so it needs more vertical
@@ -392,6 +428,19 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const transPopupHeight = Math.min(265, maxHeight);
   const proofreadPopupWidth = Math.min(440, maxWidth);
   const proofreadPopupHeight = Math.min(200, maxHeight);
+  // The translator and proofread popups grow with their content from where
+  // they are placed, down to the room Popup measures from the triangle to the
+  // window's bottom, so they kept growing over the player (#8844). End that
+  // room at the band; the points are in cell coordinates, so the inset also
+  // takes away the window outside the cell.
+  const growingPopupInsets = bandCell
+    ? {
+        top: 0,
+        right: 0,
+        bottom: window.innerHeight - bandCell.height + miniPlayerClearance,
+        left: 0,
+      }
+    : undefined;
   const canShare = canShareText(appService);
   // For the ✓ (global) toggle in HighlightOptions: figure out whether
   // the booknote anchored at the current selection is currently global,
@@ -475,6 +524,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     setToolbarBlock(shared ? { dir: position.dir, size } : null);
     return position;
   };
+  // A toolbar opening downward carries its style/color strip below it: clamp
+  // the two together, or the strip hangs past the bounds onto whatever they
+  // keep clear, such as the Read Aloud player (#8829).
+  const getAnnotPopupBlock = (dir: Position['dir']) =>
+    annotPopupHeight + (highlightOptionsAvailable && dir === 'down' ? highlightOptionsBlock : 0);
   const androidSelectionHandlerHeight = 0;
 
   // The keyboard a popup's text field raises can shorten the window, and the
@@ -513,13 +567,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // cutout or iPhone Duo's status strip can otherwise sit under a popup,
     // #6307, #7389). The points come back relative to that region; they are
     // shifted to cell coordinates below.
-    const { rect, origin } = getPopupBounds(gridFrame.getBoundingClientRect(), gridInsets);
+    const { rect, origin } = getPopupBounds(gridFrame.getBoundingClientRect(), popupInsets);
     const triangPos = getToolbarPosition(selection, rect);
     const annotPopupPos = getPopupPosition(
       triangPos,
       rect,
       viewSettings.vertical ? annotPopupHeight : annotPopupWidth,
-      viewSettings.vertical ? annotPopupWidth : annotPopupHeight,
+      viewSettings.vertical ? annotPopupWidth : getAnnotPopupBlock(triangPos.dir),
       popupPadding,
     );
     if (annotPopupPos.dir === 'down' && osPlatform === 'android') {
@@ -558,7 +612,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   }, [
     selection,
     bookKey,
-    gridInsets,
+    popupInsets,
     viewSettings.vertical,
     annotPopupWidth,
     annotPopupHeight,
@@ -654,7 +708,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
   const getAnnotationText = useCallback(
     async (range: Range) => {
-      transformCtx['content'] = getTextFromRange(range, ['rt']);
+      transformCtx['content'] = getTextFromRange(range, ['rt', 'rp', 'rtc']);
       return await transformContent(transformCtx);
     },
     [primaryLang, transformCtx],
@@ -1562,13 +1616,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       // cutout or iPhone Duo's status strip can otherwise sit under a popup,
       // #6307, #7389). The points come back relative to that region; they are
       // shifted to cell coordinates below.
-      const { rect, origin } = getPopupBounds(gridFrame.getBoundingClientRect(), gridInsets);
+      const { rect, origin } = getPopupBounds(gridFrame.getBoundingClientRect(), popupInsets);
       const triangPos = getToolbarPosition(selection, rect);
       const annotPopupPos = getPopupPosition(
         triangPos,
         rect,
         viewSettings.vertical ? annotPopupHeight : annotPopupWidth,
-        viewSettings.vertical ? annotPopupWidth : annotPopupHeight,
+        viewSettings.vertical ? annotPopupWidth : getAnnotPopupBlock(triangPos.dir),
         popupPadding,
       );
       if (annotPopupPos.dir === 'down' && osPlatform === 'android') {
@@ -1755,7 +1809,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       id: existing?.id ?? uniqueId(),
       type: 'excerpt',
       cfi,
-      note: '',
+      note: existing?.note ?? '',
       text: selection.text,
       page: selection.page,
       createdAt: existing?.createdAt ?? now,
@@ -2843,7 +2897,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
     const config = getConfig(bookKey)!;
     const { booknotes: allNotes = [] } = config;
-    const booknotes = allNotes.filter((note) => note.type !== 'notebook' && !note.deletedAt);
+    const booknotes = allNotes.filter(
+      (note) => note.type !== 'notebook' && note.type !== 'form' && !note.deletedAt,
+    );
     if (booknotes.length === 0) {
       eventDispatcher.dispatch('toast', {
         type: 'info',
@@ -3189,6 +3245,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           trianglePosition={trianglePosition}
           popupWidth={transPopupWidth}
           popupHeight={transPopupHeight}
+          safeAreaInsets={growingPopupInsets}
           onDismiss={handleDismissPopupShowToolbar}
         />
       )}
@@ -3244,6 +3301,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           trianglePosition={trianglePosition}
           popupWidth={proofreadPopupWidth}
           popupHeight={proofreadPopupHeight}
+          safeAreaInsets={growingPopupInsets}
           onDismiss={handleDismissPopupShowToolbar}
           onManage={() => {
             handleDismissPopupAndSelection();

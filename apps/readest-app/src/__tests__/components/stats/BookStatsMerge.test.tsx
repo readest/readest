@@ -1,13 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { DropdownProvider } from '@/context/DropdownContext';
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { Book } from '@/types/book';
 import type { BookStats, StatBook } from '@/types/statistics';
 import { eventDispatcher } from '@/utils/event';
+import ReadingStatsDialog, {
+  setReadingStatsDialogVisible,
+} from '@/components/stats/ReadingStatsDialog';
+import BookStatsSection from '@/components/stats/BookStatsSection';
 
-// Merging two statistics entries of the same book (#7494), from Reading
-// Statistics → Statistics by Book and from Book Details.
+// Merging two statistics entries of the same book (#7494), on a book's page in
+// Reading Statistics (#7908), reached from Statistics by Book or Book Details.
 
 const env = vi.hoisted(() => ({ appService: {}, envConfig: {} }));
 const db = vi.hoisted(() => ({ open: vi.fn() }));
@@ -32,6 +44,12 @@ vi.mock('@/services/statistics/statsSync', () => ({
 }));
 vi.mock('@/libs/sync', () => ({ SyncClient: class SyncClient {} }));
 vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn() }));
+
+// Each test drives the whole Reading Statistics dialog: its charts, the list
+// and a book's page. That takes about a second alone and several times that
+// on a busy machine, so give the tests and their waits room.
+vi.setConfig({ testTimeout: 15_000 });
+configure({ asyncUtilTimeout: 5_000 });
 
 const entry = (md5: string, title: string, seconds: number, lastRead: number): BookStats => ({
   md5,
@@ -65,6 +83,7 @@ const fakeDb = (books: BookStats[]) => {
     getBookReadingSpeeds: async () => [],
     getReadingTotals: async () => ({ seconds: 0, books: left.length, pages: 0 }),
     getBookStats: vi.fn(async (md5?: string) => left.filter((b) => !md5 || b.md5 === md5)),
+    getBookEvents: async () => [],
   };
   db.open.mockResolvedValue(fake);
   return fake;
@@ -98,36 +117,29 @@ const mergeButton = () =>
 
 describe('Statistics by Book: Merge', () => {
   const openBooksPage = async () => {
-    const { default: ReadingStatsDialog, setReadingStatsDialogVisible } = await import(
-      '@/components/stats/ReadingStatsDialog'
-    );
-    render(
-      <DropdownProvider>
-        <ReadingStatsDialog />
-      </DropdownProvider>,
-    );
+    render(<ReadingStatsDialog />);
     await act(async () => setReadingStatsDialogVisible(true));
     fireEvent.click(await screen.findByRole('button', { name: 'Statistics by Book' }));
     await screen.findAllByText('Dune');
   };
-  // Each entry's actions are in its own menu, not icons on every row.
-  const openMenu = (row: number, item: string) => {
-    fireEvent.click(screen.getAllByRole('button', { name: 'More actions' })[row]!);
-    fireEvent.click(screen.getByRole('menuitem', { name: item }));
+  // Each entry's actions are on its own page.
+  const openPage = async (row: number, item: string) => {
+    fireEvent.click(screen.getAllByRole('button', { name: /^(Dune|Emma)/ })[row]!);
+    fireEvent.click(await screen.findByRole('button', { name: item }));
   };
+  const backToList = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Statistics by Book' }));
 
-  it('merges entries into the one whose menu it is opened from, same title first', async () => {
+  it('merges entries into the one whose page it is opened from, same title first', async () => {
     const fake = fakeDb(LIBRARY());
     setLibrary(['emma', 'new']);
     await openBooksPage();
     // the duplicate whose file is no longer in the library says so
     expect(screen.getByText(/^10m · .+ · Not in Library$/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Merge statistics of Dune' })).toBeNull();
-    openMenu(1, 'Merge Statistics');
-    // the row's menu closed behind the dialog
-    expect(screen.queryByRole('menuitem')).toBeNull();
+    await openPage(1, 'Merge Statistics');
 
-    const dialog = mergeDialog();
+    const dialog = await screen.findByRole('dialog', { name: 'Merge Statistics' });
     // the entry kept, then the ones that can merge into it
     expect(within(dialog).getByText(/^3h 20m · /)).toBeTruthy();
     expect(
@@ -145,15 +157,17 @@ describe('Statistics by Book: Merge', () => {
 
     // no second confirmation: the dialog was it
     expect(screen.queryByRole('alert')).toBeNull();
-    await waitFor(() => expect(screen.getAllByText('Dune')).toHaveLength(1));
+    expect(await screen.findByText('3h 30m')).toBeTruthy();
     expect(sync.mergeBookStats).toHaveBeenCalledWith(
       fake,
       null,
       [{ bookMd5: 'old', title: 'Dune', authors: 'Author' }],
       { bookMd5: 'new', title: 'Dune', authors: 'Author' },
     );
-    expect(screen.getByText(/^3h 30m · /)).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Merge Statistics' })).toBeNull();
+    backToList();
+    await waitFor(() => expect(screen.getAllByText('Dune')).toHaveLength(1));
+    expect(screen.getByText(/^3h 30m · /)).toBeTruthy();
   });
 
   it('merges several selected entries into the one picked to keep (#7812)', async () => {
@@ -214,12 +228,14 @@ describe('Statistics by Book: Merge', () => {
   it('cancels back to the list without merging', async () => {
     fakeDb(LIBRARY());
     await openBooksPage();
-    openMenu(1, 'Merge Statistics');
+    await openPage(1, 'Merge Statistics');
+    await screen.findByRole('dialog', { name: 'Merge Statistics' });
     fireEvent.click(within(mergeDialog()).getByRole('checkbox', { name: /^Dune/ }));
     fireEvent.click(within(mergeDialog()).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog', { name: 'Merge Statistics' })).toBeNull();
     expect(sync.mergeBookStats).not.toHaveBeenCalled();
-    expect(screen.getAllByText('Dune')).toHaveLength(2);
+    backToList();
+    expect(await screen.findAllByText('Dune')).toHaveLength(2);
   });
 
   it('keeps both entries and the dialog open when the merge fails', async () => {
@@ -228,7 +244,8 @@ describe('Statistics by Book: Merge', () => {
     const toast = vi.spyOn(eventDispatcher, 'dispatch');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await openBooksPage();
-    openMenu(2, 'Merge Statistics');
+    await openPage(2, 'Merge Statistics');
+    await screen.findByRole('dialog', { name: 'Merge Statistics' });
     fireEvent.click(within(mergeDialog()).getByRole('checkbox', { name: /^Dune/ }));
     fireEvent.click(mergeButton());
     await waitFor(() =>
@@ -240,15 +257,22 @@ describe('Statistics by Book: Merge', () => {
     // still open, to retry or cancel; both entries are as they were
     await waitFor(() => expect(mergeButton().disabled).toBe(false));
     fireEvent.click(within(mergeDialog()).getByRole('button', { name: 'Cancel' }));
-    expect(screen.getAllByText('Dune')).toHaveLength(2);
+    backToList();
+    expect(await screen.findAllByText('Dune')).toHaveLength(2);
   });
 });
 
 describe('Book Details: Merge', () => {
+  // Book Details opens the book's page in Reading Statistics, where it merges.
   const renderSection = async (books: BookStats[], hash = 'new') => {
     fakeDb(books);
-    const { default: BookStatsSection } = await import('@/components/stats/BookStatsSection');
-    render(<BookStatsSection book={{ hash, title: 'Dune', author: 'Frank Herbert' }} />);
+    render(
+      <>
+        <ReadingStatsDialog />
+        <BookStatsSection book={{ hash, title: 'Dune', author: 'Frank Herbert' }} />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'More Statistics' }));
   };
 
   it('merges other entries into this book', async () => {
@@ -267,7 +291,8 @@ describe('Book Details: Merge', () => {
     expect(within(dialog).getByText(/on all your devices/)).toBeTruthy();
     fireEvent.click(mergeButton());
 
-    expect(await screen.findByText('3h 30m')).toBeTruthy();
+    // on the book's page and in Book Details under it
+    await waitFor(() => expect(screen.getAllByText('3h 30m')).toHaveLength(2));
     const [, client, sources, target] = sync.mergeBookStats.mock.calls[0]!;
     expect(client.constructor.name).toBe('SyncClient');
     expect(sources).toEqual([{ bookMd5: 'old', title: 'Dune', authors: 'Author' }]);
@@ -277,15 +302,14 @@ describe('Book Details: Merge', () => {
 
   it('merges into a book that has no statistics yet, under its library title', async () => {
     await renderSection([entry('old', 'Dune', 600, 1000)], 'reimported');
-    expect(await screen.findByText('No reading statistics yet')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Merge Statistics' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge Statistics' }));
     const dialog = await screen.findByRole('dialog', { name: 'Merge Statistics' });
     // the book kept has nothing of its own yet
     expect(within(dialog).getByText('No reading statistics yet')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /^Dune/ }));
     fireEvent.click(mergeButton());
 
-    expect(await screen.findByText('10m')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText('10m')).toHaveLength(2));
     expect(sync.mergeBookStats.mock.calls[0]![3]).toEqual({
       bookMd5: 'reimported',
       title: 'Dune',

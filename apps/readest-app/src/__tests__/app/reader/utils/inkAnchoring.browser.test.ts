@@ -20,7 +20,9 @@ afterEach(() => {
 
 const PAGE = { left: 0, top: 0, width: 600, height: 400 };
 
-const setup = async ({ body, style }: { body: string; style: string }) => {
+type Setup = { body: string; style: string; root?: string; quirks?: boolean };
+
+const setup = async ({ body, style, root = '', quirks = false }: Setup) => {
   frame = document.createElement('iframe');
   Object.assign(frame.style, {
     position: 'absolute',
@@ -30,7 +32,11 @@ const setup = async ({ body, style }: { body: string; style: string }) => {
     height: `${PAGE.height}px`,
     border: '0',
   });
-  frame.srcdoc = `<html><body style="margin:0;font:20px/30px sans-serif;${style}">${body}</body></html>`;
+  const html = `<html style="${root}"><body style="margin:0;font:20px/30px sans-serif;${style}">${body}</body></html>`;
+  // A srcdoc document is never in quirks mode; a section loaded from a blob,
+  // as the reader loads them, is when it has no doctype.
+  if (quirks) frame.src = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  else frame.srcdoc = html;
   const loaded = new Promise((resolve) => frame!.addEventListener('load', resolve, { once: true }));
   document.body.append(frame);
   await loaded;
@@ -38,7 +44,8 @@ const setup = async ({ body, style }: { body: string; style: string }) => {
   // A stand-in for the CFI round trip: the anchor names a range it keeps.
   const ranges: Range[] = [];
   const view = {
-    renderer: { getContents: () => [{ index: 0, doc }] },
+    // The frame is the page: no screens of pages beside it, as when scrolled.
+    renderer: { getContents: () => [{ index: 0, doc }], scrolled: true },
     getCFI: (_index: number, range: Range) => `range:${ranges.push(range.cloneRange()) - 1}`,
     resolveCFI: (cfi: string) => ({
       index: 0,
@@ -153,5 +160,151 @@ describe('ink after a paragraph that ends in a space (#8027)', () => {
 
     expect(placed, 'the saved note is placed').not.toBeNull();
     expect(placed!.every(finite), 'placed points are finite').toBe(true);
+  });
+});
+
+describe('a stroke stays where it was drawn until the text moves', () => {
+  const LINES = {
+    body: '<p style="margin:0">A White Rabbit with pink eyes<br>ran close by her and away</p>',
+    style: 'line-height:24px',
+  };
+
+  // An H: the first upright is drawn over a word, the crossbar clear of the
+  // text. Strokes drawn together share an anchor, here a whole word.
+  it('keeps a crossbar next to the upright it is drawn with', async () => {
+    const { text, anchoring } = await setup(LINES);
+    const word = text.ownerDocument.createRange();
+    word.setStart(text, 2);
+    word.setEnd(text, 7);
+    const box = word.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const upright = toPage([0, 10, 20, 30, 40].map((d) => [x, box.top + d]));
+    const pinned = anchoring.pin(upright)!;
+    expect(pinned.shape, 'the upright is fitted to the word').toBe('box');
+    const bar = toPage([0, 5, 10, 15].map((d) => [560 + d, 300]));
+
+    const joined = anchoring.pin(bar, pinned.anchor)!;
+
+    expect(joined.anchor, 'the bar joins the upright').toBe(pinned.anchor);
+    expect(asDrawn(anchoring.place(joined)!, bar), 'the bar is where it was drawn').toBe(true);
+  });
+
+  // Halfway between the lines a hand's wobble is nearer now to one, now to the other.
+  it('does not stretch a wobbly line between two lines of text along them', async () => {
+    const { doc, anchoring } = await setup(LINES);
+    const range = doc.createRange();
+    range.selectNodeContents(doc.querySelector('p')!);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+    const top = rects[0]!;
+    const bottom = rects[rects.length - 1]!;
+    const middle = (top.top + top.height / 2 + bottom.top + bottom.height / 2) / 2;
+    const drawn = toPage(
+      [0, 10, 20, 30, 40, 50, 60].map((d, i) => [80 + d, middle + (i % 2 ? 4 : -4)]),
+    );
+
+    const placed = anchoring.place(anchoring.pin(drawn)!)!;
+
+    expect(placed, 'in one piece').toHaveLength(1);
+    const xs = placed[0]!.map(([x]) => x * PAGE.width);
+    expect(Math.min(...xs)).toBeCloseTo(80, 0);
+    expect(Math.max(...xs)).toBeCloseTo(140, 0);
+  });
+
+  // The mark's word goes on on the next line, and the pen runs past the first one's end.
+  it('keeps an underline past the end of a line whose word breaks', async () => {
+    const { text, anchoring } = await setup({
+      body: '<p style="margin:0;width:100px;word-break:break-all">Extraordinarily</p>',
+      style: 'line-height:24px',
+    });
+    const range = text.ownerDocument.createRange();
+    range.selectNodeContents(text);
+    const [first, second] = [...range.getClientRects()];
+    expect(second, 'the word breaks across two lines').toBeDefined();
+    const y = first!.bottom - 2;
+    const drawn = toPage([20, 40, 60, 80, first!.right + 6].map((x) => [x, y]));
+
+    const placed = anchoring.place(anchoring.pin(drawn)!)!;
+
+    expect(placed, 'in one piece').toHaveLength(1);
+    const last = placed[0]!.at(-1)!;
+    expect(last[0] * PAGE.width).toBeCloseTo(first!.right + 6, 0);
+    expect(last[1] * PAGE.height).toBeCloseTo(y, 0);
+  });
+
+  // An inline image twice the text's height sits on the same line; its middle
+  // is further from the text's than the text is tall.
+  it('keeps a strike-through across a tall inline image on the words beside it', async () => {
+    const { text, view, anchoring } = await setup({
+      body: '<p style="margin:0">see ab <svg width="200" height="40"></svg> cd here</p>',
+      style: '',
+    });
+    const ab = text.ownerDocument.createRange();
+    ab.setStart(text, 4);
+    ab.setEnd(text, 6);
+    const box = ab.getBoundingClientRect();
+    const svg = text.ownerDocument.querySelector('svg')!.getBoundingClientRect();
+    const y = box.top + box.height / 2;
+    const drawn = toPage(
+      Array.from({ length: 30 }, (_, i) => [box.left + ((svg.right + 20 - box.left) * i) / 29, y]),
+    );
+
+    const pinned = anchoring.pin(drawn)!;
+
+    const marked = (view.resolveCFI(pinned.anchor!).anchor as () => Range)();
+    expect(marked.toString().replace(/\s+/g, ' ').trim(), 'the words on both sides').toBe('ab cd');
+  });
+});
+
+// readest/readest#8982: a MOBI without KF8 is loaded as HTML with no doctype,
+// so its sections are in quirks mode. There the root's clientWidth is the
+// root's own box: the paginator sizes it to one page and lets the columns run
+// past it, across a frame as wide as all the pages.
+describe('a section in quirks mode, its frame wider than its root (#8982)', () => {
+  const WORDS = Array.from({ length: 160 }, (_, i) => `w${i}`);
+  const PAGES = {
+    body: `<p style="margin:0">${WORDS.join(' ')}</p>`,
+    style: '',
+    root: `width:${PAGE.width / 2}px;height:${PAGE.height}px;column-width:${PAGE.width / 2}px;column-gap:0;column-fill:auto;overflow:hidden`,
+    quirks: true,
+  };
+
+  /** The box of a word on the second page. */
+  const wordOnSecondPage = (text: Text) => {
+    const range = text.ownerDocument.createRange();
+    let start = 0;
+    for (const word of WORDS) {
+      start = text.data.indexOf(word, start);
+      range.setStart(text, start);
+      range.setEnd(text, start + word.length);
+      const box = range.getBoundingClientRect();
+      if (box.left > PAGE.width / 2 + 40) return { word, box };
+      start += word.length;
+    }
+    throw new Error('no word on the second page');
+  };
+
+  it('binds a circle around a word on the second page to that word', async () => {
+    const { doc, view, text, anchoring } = await setup(PAGES);
+    // The trigger: the root measures one page, the frame two.
+    expect(doc.compatMode, 'the section is in quirks mode').toBe('BackCompat');
+    expect(doc.documentElement.clientWidth, 'the root measures one page').toBe(PAGE.width / 2);
+    const { word, box } = wordOnSecondPage(text);
+    const [cx, cy] = [box.left + box.width / 2, box.top + box.height / 2];
+    const [rx, ry] = [box.width / 2 + 6, box.height / 2 + 4];
+    const drawn = toPage(
+      Array.from({ length: 25 }, (_, i) => {
+        const a = (i / 24) * 2 * Math.PI;
+        return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+      }),
+    );
+
+    const pinned = anchoring.pin(drawn);
+
+    expect(pinned, 'the circle is pinned').not.toBeNull();
+    const marked = (view.resolveCFI(pinned!.anchor!).anchor as () => Range)();
+    expect(marked.toString(), 'the circle marks the word it surrounds').toBe(word);
+    expect(asDrawn(anchoring.place(pinned!)!, drawn), 'the circle is where it was drawn').toBe(
+      true,
+    );
   });
 });

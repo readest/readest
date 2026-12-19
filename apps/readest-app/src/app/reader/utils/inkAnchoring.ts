@@ -87,6 +87,32 @@ const isCharacter = (range: Range) =>
   range.startContainer.nodeType === Node.TEXT_NODE &&
   range.endOffset - range.startOffset === 1;
 
+/**
+ * Paginated, a section lies on a strip of screens of pages, one shown at a
+ * time. On a screen wider than the pages, the outer margin beside them is, in
+ * the section's own coordinates, on the screen before or after (#8971). Where
+ * the screens are now, along the strip, in window coordinates.
+ */
+const screensOf = (view: FoliateView, frame: Element) => {
+  const { renderer } = view;
+  const host = frame.parentElement;
+  const pages = host?.parentElement?.getBoundingClientRect();
+  if (renderer.scrolled || !host || !pages) return null;
+  const across = renderer.scrollProp === 'scrollLeft';
+  const size = across ? pages.width : pages.height;
+  if (!size) return null;
+  // A drag or a turn's animation moves the views, and their screens, off their place.
+  const transform = getComputedStyle(host).transform;
+  const matrix = transform && transform !== 'none' ? new DOMMatrix(transform) : null;
+  const moved = (across ? matrix?.m41 : matrix?.m42) ?? 0;
+  // A turn that scrolls passes between screens. Scroll offsets are whole
+  // pixels, so at rest one can be up to a pixel off a screen's start.
+  const offset = renderer.containerPosition;
+  const between = offset - Math.round(offset / size) * size;
+  const start = (across ? pages.left : pages.top) + moved - (Math.abs(between) < 1 ? 0 : between);
+  return { across, size, start, pages };
+};
+
 const spanning = (first: Range, last: Range): Range => {
   const range = first.startContainer.ownerDocument!.createRange();
   range.setStart(first.startContainer, first.startOffset);
@@ -103,21 +129,31 @@ export const createInkAnchoring = (
   view: FoliateView,
   sectionIndex: number,
   page: PageRect,
+  // A huge section is rendered as chunks, each a document of its own; the one
+  // being read is listed first.
+  doc = view.renderer.getContents().find((c) => c.index === sectionIndex)?.doc,
 ): InkAnchoring | null => {
-  const doc = view.renderer.getContents().find((c) => c.index === sectionIndex)?.doc;
   const frame = doc?.defaultView?.frameElement;
   // A re-attached view's section frame reloads, its document briefly rootless;
   // a section still streaming in has its root but no body yet (#6901).
   if (!doc?.documentElement || !doc.body || !frame) return null;
 
-  // Section document coordinates <-> main-window coordinates.
+  // Section document coordinates <-> main-window coordinates. The section's
+  // window is the frame's size; its root measures only one page in quirks mode
+  // (a MOBI without KF8, #8982).
   const frameRect = frame.getBoundingClientRect();
-  const { clientWidth, clientHeight } = doc.documentElement;
-  const scaleX = clientWidth ? frameRect.width / clientWidth : 1;
-  const scaleY = clientHeight ? frameRect.height / clientHeight : 1;
+  const { innerWidth, innerHeight } = doc.defaultView!;
+  const scaleX = innerWidth ? frameRect.width / innerWidth : 1;
+  const scaleY = innerHeight ? frameRect.height / innerHeight : 1;
   // Vertical text runs its lines across the page, so its column breaks look
   // different; treat the whole range as one box there.
   const vertical = doc.defaultView?.getComputedStyle(doc.body).writingMode.startsWith('vertical');
+  // Which screen ink is on is told by where its content is, so only where
+  // these are the window's coordinates: not mid-pinch.
+  const screens =
+    Math.abs(frameRect.width - innerWidth) < 1 && Math.abs(frameRect.height - innerHeight) < 1
+      ? screensOf(view, frame)
+      : null;
 
   const toWindowBox = (r: DOMRect): AnchorBox => ({
     left: frameRect.left + r.left * scaleX,
@@ -134,7 +170,14 @@ export const createInkAnchoring = (
 
   const boxOf = (range: Range): AnchorBox | null => columnBox(linesOf(range));
 
-  const contentAt = (x: number, y: number): Range | null => {
+  /** Which screen of pages a box is on, 0 being the one shown. */
+  const screenAt = (box: AnchorBox) => {
+    const { across, size, start } = screens!;
+    const middle = across ? box.left + box.width / 2 : box.top + box.height / 2;
+    return Math.floor((middle - start) / size);
+  };
+
+  const anyContentAt = (x: number, y: number): Range | null => {
     const dx = (x - frameRect.left) / scaleX;
     const dy = (y - frameRect.top) / scaleY;
     const element = doc.elementFromPoint(dx, dy);
@@ -145,6 +188,17 @@ export const createInkAnchoring = (
     }
     const caret = caretAt(doc as CaretDocument, dx, dy);
     return caret ? characterAt(caret) : null;
+  };
+
+  /**
+   * Content at a point, on the screen of pages shown. Ink in the margin beside
+   * them lies over another screen's content, and a caret near their edge can
+   * snap to it: ink isn't bound to what it never showed beside (#8971).
+   */
+  const contentAt = (x: number, y: number): Range | null => {
+    const range = anyContentAt(x, y);
+    const box = screens && range && boxOf(range);
+    return box && screenAt(box) !== 0 ? null : range;
   };
 
   const within = (x: number, y: number, box: AnchorBox) =>
@@ -184,8 +238,12 @@ export const createInkAnchoring = (
       : null;
   };
 
-  /** The words and elements found at the samples, or null when there are none. */
-  const rangeOf = (samples: InkPoint[], at: (x: number, y: number) => Range | null) => {
+  /** The content found at the samples, grown to whole words, or null when there is none. */
+  const rangeOf = (
+    samples: InkPoint[],
+    at: (x: number, y: number) => Range | null,
+    wholeWords = true,
+  ) => {
     let first: Range | null = null;
     let last: Range | null = null;
     for (const [x, y] of samples) {
@@ -196,7 +254,7 @@ export const createInkAnchoring = (
     }
     if (!first || !last) return null;
     const range = spanning(first, last);
-    expandToWords(range);
+    if (wholeWords) expandToWords(range);
     return range;
   };
 
@@ -205,8 +263,39 @@ export const createInkAnchoring = (
     return points.filter((_, i) => i % step === 0);
   };
 
-  /** What an underline or strike-through marks: the text along it, or just above. */
+  /** The text along a stroke, or just above it. */
   const markedText = (points: InkPoint[]) => rangeOf(strokeSamples(points), coveredAt);
+
+  /**
+   * What an underline or strike-through marks: text on one line. Between two
+   * lines a hand's wobble touches both, and a range over both would run the
+   * mark along each of them to the line's end.
+   */
+  const markedLine = (points: InkPoint[]) => {
+    const samples = strokeSamples(points);
+    if (vertical) return rangeOf(samples, coveredAt);
+    const middleOf = (box: AnchorBox) => box.top + box.height / 2;
+    const boxes = samples
+      .flatMap(([x, y]) => coveredAt(x, y) ?? [])
+      .map((hit) => boxOf(hit)!)
+      .sort((a, b) => middleOf(a) - middleOf(b));
+    const line = boxes[Math.floor(boxes.length / 2)];
+    // Measured by the taller of the two, so an inline image on the line and
+    // the words beside it stay together.
+    const onLine = (x: number, y: number) => {
+      const hit = coveredAt(x, y);
+      const box = hit && boxOf(hit)!;
+      return box &&
+        line &&
+        Math.abs(middleOf(box) - middleOf(line)) < Math.max(box.height, line.height) / 2
+        ? hit
+        : null;
+    };
+    const range = rangeOf(samples, onLine);
+    // A word broken across lines would bring in the next line, where the end
+    // of a mark drawn past this one would land.
+    return range && linesOf(range).length > 1 ? rangeOf(samples, onLine, false) : range;
+  };
 
   /**
    * What a circle, box or scribble marks: the content it encloses, or failing
@@ -294,7 +383,7 @@ export const createInkAnchoring = (
         const flat = classifyShape(bounds, lineHeight, true) === 'flow';
         const path = flat ? densify(ink, lineHeight / 2) : ink;
         // A short mark encloses nothing; it still marks the text it sits on.
-        const covered = flat ? markedText(path) : (enclosedContent(ink) ?? markedText(path));
+        const covered = flat ? markedLine(path) : (enclosedContent(ink) ?? markedText(path));
         const lines = covered ? linesOf(covered) : [];
         const box = columnBox(lines);
         // The space ending a paragraph is laid out with no width (no height in
@@ -327,10 +416,19 @@ export const createInkAnchoring = (
           };
         }
       }
-      const reused = reuse ? resolve(reuse) : null;
-      const box = boxOf(reused ?? nearest);
+      // A burst's anchor on a screen not shown was left by a turn: the note
+      // goes with what is beside it now.
+      const prior = reuse ? resolve(reuse) : null;
+      const priorBox = screens && prior && boxOf(prior);
+      const reused = priorBox && screenAt(priorBox) !== 0 ? null : prior;
+      const at = reused ?? nearest;
+      const box = boxOf(at);
       if (!box) return null;
-      return { anchor: reused ? reuse! : cfiOf(nearest), points: toAnchorBox(ink, box) };
+      const anchor = reused ? reuse! : cfiOf(nearest);
+      // A stroke without a shape is placed by what it is bound to: rigidly by a
+      // character, fitted to anything wider, as when it joins a stroke on a word.
+      if (isCharacter(at)) return { anchor, points: toAnchorBox(ink, box) };
+      return box.width ? { anchor, points: fitToBox(ink, box) } : null;
     },
 
     place(stroke) {
@@ -350,6 +448,21 @@ export const createInkAnchoring = (
         default:
           return [toPage(fromAnchorBox(stroke.points, box))];
       }
+    },
+
+    screenOf(stroke) {
+      const range = stroke.anchor ? resolve(stroke.anchor) : null;
+      const box = range && boxOf(range);
+      if (!screens || !box) return null;
+      const { across, size, start, pages } = screens;
+      const index = screenAt(box);
+      const from = start + index * size;
+      return {
+        rect: across
+          ? { left: from, top: pages.top, width: size, height: pages.height }
+          : { left: pages.left, top: from, width: pages.width, height: size },
+        shown: index === 0,
+      };
     },
   };
 };

@@ -395,10 +395,16 @@ export const backfillAbsCovers = async (appService: AppService): Promise<void> =
     }
   }
   if (replaced.size === 0) return;
-  // Re-read the store: the downloads above are async and a concurrent sync
-  // may have swapped the library array since the first read.
+  // Re-read the store and take only the cover fields: the downloads are slow,
+  // and the player, the reader or a concurrent sync may have written since
+  // the first read (#8956).
   const current = useLibraryStore.getState().library;
-  const newLibrary = current.map((book) => replaced.get(book.hash) ?? book);
+  const newLibrary = current.map((book) => {
+    const clone = replaced.get(book.hash);
+    return clone
+      ? { ...book, coverHash: clone.coverHash, coverImageUrl: clone.coverImageUrl }
+      : book;
+  });
   useLibraryStore.getState().setLibrary(newLibrary);
   await appService.saveLibraryBooks(newLibrary);
 };
@@ -423,38 +429,50 @@ export const syncAbsServer = async (appService: AppService, server: ABSServer): 
   const { mediaProgress } = await client.getMe();
 
   const now = Date.now();
-  const { library } = useLibraryStore.getState();
-  // Read the local play stamps here so reconcileAbsBooks stays pure.
-  const lastPlayedAtByHash = new Map<string, number>();
-  for (const book of library) {
-    if (parseAbsFilePath(book.filePath)) {
-      lastPlayedAtByHash.set(book.hash, readLocalLastPlayedAt(book.hash));
+  const reconcile = () => {
+    const { library } = useLibraryStore.getState();
+    // Read the local play stamps here so reconcileAbsBooks stays pure.
+    const lastPlayedAtByHash = new Map<string, number>();
+    for (const book of library) {
+      if (parseAbsFilePath(book.filePath)) {
+        lastPlayedAtByHash.set(book.hash, readLocalLastPlayedAt(book.hash));
+      }
     }
-  }
-  const { upserts, tombstoneHashes } = reconcileAbsBooks({
-    server,
-    items,
-    progress: mediaProgress,
-    library,
-    lastPlayedAtByHash,
-    now,
-  });
+    const delta = reconcileAbsBooks({
+      server,
+      items,
+      progress: mediaProgress,
+      library,
+      lastPlayedAtByHash,
+      now,
+    });
+    return { library, ...delta };
+  };
 
-  // Download covers before the upserts reach the store: applyOPDSCover's own
-  // docstring calls out in-place field mutation as only safe before the
-  // library is saved. These Book objects aren't referenced anywhere yet, so
-  // mutating book.coverHash/coverImageUrl here is safe, and the merge below
-  // picks up the fully-populated objects in one shot instead of needing a
-  // second setLibrary/saveLibraryBooks pass.
-  for (const book of upserts) {
+  // Download covers for the books this pass upserts. These Book objects
+  // aren't in the store, so downloadAbsCover can set their cover fields in
+  // place; only those fields are carried over below.
+  const covers = new Map<string, Pick<Book, 'coverHash' | 'coverImageUrl'>>();
+  for (const book of reconcile().upserts) {
     const parsed = parseAbsFilePath(book.filePath);
     if (!parsed) continue;
     if (await appService.exists(getCoverFilename(book), 'Books')) continue;
-    await downloadAbsCover(appService, client, book, parsed.itemId);
+    if (await downloadAbsCover(appService, client, book, parsed.itemId)) {
+      covers.set(book.hash, { coverHash: book.coverHash, coverImageUrl: book.coverImageUrl });
+    }
   }
 
+  // Reconcile again on the library as it is now, with no await before the
+  // store write: the downloads are slow, and writing back the first read
+  // reverted whatever changed meanwhile, such as playback and reading
+  // progress, imports, edits and deletions (#8956).
+  const { library, upserts, tombstoneHashes } = reconcile();
   const merged = new Map(library.map((book) => [book.hash, book]));
   for (const book of upserts) merged.set(book.hash, book);
+  for (const [hash, cover] of covers) {
+    const book = merged.get(hash);
+    if (book) merged.set(hash, { ...book, ...cover });
+  }
   for (const hash of tombstoneHashes) {
     const existing = merged.get(hash);
     if (existing) merged.set(hash, { ...existing, deletedAt: now });

@@ -66,6 +66,13 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 import { createNativePackFs, PACK_IO_CHUNK_BYTES } from '@/services/tts/providers/bookCacheStore';
 import type { TTSPackPart } from '@/services/tts/providers/sqliteCacheStore';
 
+// toEqual compares a typed array one element at a time: about 2.4 s for a
+// 768 KB pack, enough to time out when the machine is busy.
+const expectSameBytes = (actual: Uint8Array | undefined, expected: Uint8Array) => {
+  expect(actual?.length).toBe(expected.length);
+  expect(Buffer.compare(actual!, expected), 'the bytes differ').toBe(0);
+};
+
 describe('native TTS pack file IO', () => {
   beforeEach(() => {
     fsState.files.clear();
@@ -85,7 +92,7 @@ describe('native TTS pack file IO', () => {
 
     expect(fsState.writeFileSizes.length).toBe(4);
     expect(Math.max(...fsState.writeFileSizes)).toBeLessThanOrEqual(PACK_IO_CHUNK_BYTES);
-    expect(fsState.files.get('tts-cache/book/packs/1-abc.mp3')).toEqual(data);
+    expectSameBytes(fsState.files.get('tts-cache/book/packs/1-abc.mp3'), data);
   });
 
   // FileHandle.write() sends its bytes inside a JSON object, which turns them
@@ -142,6 +149,6 @@ describe('native TTS pack file IO', () => {
     const range = await packFs.readRange('p.mp3', 10, PACK_IO_CHUNK_BYTES * 2);
 
     expect(Math.max(...fsState.readSizes)).toBeLessThanOrEqual(PACK_IO_CHUNK_BYTES);
-    expect(new Uint8Array(range)).toEqual(data.slice(10, 10 + PACK_IO_CHUNK_BYTES * 2));
+    expectSameBytes(new Uint8Array(range), data.slice(10, 10 + PACK_IO_CHUNK_BYTES * 2));
   });
 });

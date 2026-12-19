@@ -138,14 +138,14 @@ describe('ElevenLabs in Custom TTS', () => {
     ]);
   });
 
-  it('reads the text in square brackets instead of taking it as an audio tag', async () => {
-    fetchMock.mockResolvedValue(evenly('He saluted  the captain  and left.'));
+  it('reads the text in square or angle brackets instead of taking it as an audio tag', async () => {
+    fetchMock.mockResolvedValue(evenly('He saluted  the captain  and left  quietly  (at once).'));
     await provider.synthesize(
-      req('He saluted [the captain] and left.'),
+      req('He saluted [the captain] and left <quietly> (at once).'),
       new AbortController().signal,
     );
     expect(JSON.parse(fetchMock.mock.calls[0]![1].body).text).toBe(
-      'He saluted  the captain  and left.',
+      'He saluted  the captain  and left  quietly  (at once).',
     );
   });
 

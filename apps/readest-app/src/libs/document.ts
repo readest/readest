@@ -1,3 +1,4 @@
+import { imageBlob } from '@/utils/image';
 import { BookFormat } from '@/types/book';
 import { Collection, Contributor, Identifier, LanguageMap } from '@/utils/book';
 import { configureZip } from '@/utils/zip';
@@ -118,6 +119,10 @@ export type BookMetadata = {
   // Sync Info to match the other reader's file. Overrides the File Name
   // Format, and syncs here so every Readest device sends the same name (#7864).
   kosyncFilename?: string;
+  // BookOrbit bookshelf sync identity (`bookorbit:ebook:<bookId>:<fileId>`).
+  bookOrbitSource?: string;
+  bookOrbitFileHash?: string;
+  bookOrbitHasAudiobook?: boolean;
 };
 
 export type BookMediaSource =
@@ -155,6 +160,8 @@ export interface BookDoc {
   // manifest items.
   loadText?(href: string): Promise<string | null>;
   loadBlob?(href: string): Promise<Blob>;
+  // Bytes of a file in the container, 0 when it has none by that name.
+  getSize?(href: string): number;
   // Play media in place: a lazy slice, its byte window [start, end) on disk,
   // or a compressed ZIP entry's raw name for Linux native playout. Null when
   // the platform cannot play the entry directly.
@@ -290,6 +297,7 @@ export { WorkerMessageHandler };`,
 // so the read can be started BEFORE the (slower) Rust prefetch RPC and the
 // two overlap instead of serializing in front of EPUB.init().
 type Entry = import('@zip.js/zip.js').Entry;
+type FileEntry = import('@zip.js/zip.js').FileEntry;
 
 async function openZipEntries(file: File): Promise<Entry[]> {
   await configureZip();
@@ -496,10 +504,6 @@ export class DocumentLoader {
     const zipLoadText = load((entry: Entry) =>
       !entry.directory ? entry.getData(new TextWriter()) : null,
     );
-    const loadBlob = load((entry: Entry, type?: string) =>
-      !entry.directory ? entry.getData(new BlobWriter(type!)) : null,
-    );
-
     // A stored entry's data follows its local header, whose name and extra
     // field lengths can differ from the central directory's copy.
     const getMediaSource = async (name: string, type: string): Promise<BookMediaSource | null> => {
@@ -529,6 +533,29 @@ export class DocumentLoader {
       if (!('open' in this.file)) return { blob: this.file.slice(start, end, type) };
       return this.nativeFilePath ? { path: this.nativeFilePath, start, end } : null;
     };
+
+    // A comic page stored without compression is read in one range after its
+    // local header, instead of zip.js's chunks (#8853).
+    const comic = this.isCBZ() || (!this.isFBZ() && isImageArchive(entries));
+    const readBlob = async (entry: FileEntry, type = '') => {
+      // Native slices allocate the whole range. Keep large or remote pages on the chunked reader.
+      const direct =
+        !('open' in this.file) ||
+        (this.nativeFilePath && entry.uncompressedSize <= 8 * 1024 * 1024);
+      if (comic && direct && entry.compressionMethod === 0) {
+        const source = await getMediaSource(entry.filename, type);
+        // Snapshot the page before a replacement can invalidate its backing file.
+        if (source && 'blob' in source) return new Response(source.blob.stream()).blob();
+        if (source && 'start' in source) {
+          const bytes = await this.file.slice(source.start, source.end).arrayBuffer();
+          if (bytes.byteLength === entry.uncompressedSize) return new Blob([bytes], { type });
+        }
+      }
+      return entry.getData(new BlobWriter(type));
+    };
+    const loadBlob = load((entry: Entry, type?: string) =>
+      !entry.directory ? readBlob(entry, type) : null,
+    );
 
     // Prefetch fast-path: foliate-js's EPUB.init() reads container.xml,
     // the OPF, the EPUB3 nav and (if present) the NCX via this very
@@ -594,6 +621,7 @@ export class DocumentLoader {
       getMediaSource,
       getSize,
       getComment,
+      comic,
       sha1: undefined,
     };
   }
@@ -718,7 +746,7 @@ export class DocumentLoader {
         const { entries } = loader;
         const bundleText = findBundleText(entries);
 
-        if (this.isCBZ() || (!this.isFBZ() && isImageArchive(entries))) {
+        if (loader.comic) {
           const { makeComicBook } = await import('foliate-js/comic-book.js');
           if (this.widePages) {
             const { measureWidePages, trackWidePages } = await import('@/utils/spread');
@@ -875,23 +903,12 @@ export const getMimeTypeFromFileExt = (ext: string): string => {
   return 'application/octet-stream';
 };
 
-export const convertBlobUrlToDataUrl = async (blobUrl: string): Promise<string> => {
-  try {
-    const response = await fetch(blobUrl);
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch blob from "${blobUrl}": ${response.status} ${response.statusText}`,
-      );
-    }
-    const blob = await response.blob();
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  } catch (error) {
-    console.error('Failed to convert blob to data URL:', error);
-    throw error;
-  }
+export const convertBlobUrlToDataUrl = async (source: string | Blob): Promise<string> => {
+  const blob = await imageBlob(source);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 };

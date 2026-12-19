@@ -29,6 +29,12 @@ describe('Grimmory proxy boundaries', () => {
     ['PUT', '/api/v1/annotations/7'],
     ['DELETE', '/api/v1/bookmarks/7'],
     ['GET', '/api/v1/reading-sessions/book/2?page=0&size=100'],
+    ['GET', '/api/v1/book-notes/book/2'],
+    ['POST', '/api/v1/book-notes'],
+    ['DELETE', '/api/v1/book-notes/7'],
+    ['GET', '/api/v2/book-notes/book/2'],
+    ['POST', '/api/v2/book-notes'],
+    ['DELETE', '/api/v2/book-notes/7'],
   ])('allows %s %s', (method, path) => {
     expect(isValidGrimmoryRequest(method, path)).toBe(true);
   });
@@ -39,6 +45,9 @@ describe('Grimmory proxy boundaries', () => {
     ['GET', '/api/v1/books/2/content?bookType=EPUB&x=1'],
     ['GET', '/api/v1/books/../users'],
     ['POST', '/api/v1/auth/login?redirect=x'],
+    ['PUT', '/api/v1/book-notes/7'],
+    ['PUT', '/api/v2/book-notes/7'],
+    ['GET', '/api/v2/books'],
   ])('rejects %s %s', (method, path) => {
     expect(isValidGrimmoryRequest(method, path)).toBe(false);
   });

@@ -15,16 +15,35 @@ import { getDirFromLanguage } from './rtl';
 import { code6392to6391, isValidLang, normalizedLangCode } from './lang';
 import { md5 } from './md5';
 
+// foliate's SectionProgress location: 1500 bytes of linear section text a page.
+const LOCATION_SIZE = 1500;
+
+const getLinearSize = (bookDoc: BookDoc) =>
+  (bookDoc.sections ?? []).reduce(
+    (sum, s) => sum + (s.linear !== 'no' && s.size > 0 ? s.size : 0),
+    0,
+  );
+
 // Mirrors the totals the reader stores in book.progress[1]: one page per
-// section for fixed layout, otherwise foliate's SectionProgress location count
-// (1500 bytes of linear section text a page).
+// section for fixed layout, otherwise foliate's SectionProgress location count.
 export const getBookDocPageCount = (bookDoc: BookDoc, format: BookFormat): number | undefined => {
   const sections = bookDoc.sections ?? [];
   if (bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(format)) {
     return sections.length || undefined;
   }
-  const size = sections.reduce((sum, s) => sum + (s.linear !== 'no' && s.size > 0 ? s.size : 0), 0);
-  return Math.ceil(size / 1500) || undefined;
+  return Math.ceil(getLinearSize(bookDoc) / LOCATION_SIZE) || undefined;
+};
+
+/**
+ * The book fraction at the middle of location `index` (0-based) of a
+ * reflowable book. The last location can be short: its middle stays inside it,
+ * where 1 would be the last spine item, linear or not.
+ */
+export const getLocationMiddleFraction = (bookDoc: BookDoc, index: number): number | undefined => {
+  const size = getLinearSize(bookDoc);
+  if (size <= 0) return undefined;
+  const start = index * LOCATION_SIZE;
+  return (start + Math.min(start + LOCATION_SIZE, size)) / 2 / size;
 };
 
 export { getBookPageCount } from '@/services/bookshelves/fields';
@@ -61,7 +80,7 @@ export const getRemoteBookFilename = (book: Book) => {
 export const getLocalBookFilename = (book: Book) => {
   return `${book.hash}/${makeSafeFilename(book.sourceTitle || book.title)}.${EXTS[book.format]}`;
 };
-export const getCoverFilename = (book: Book) => {
+export const getCoverFilename = (book: Pick<Book, 'hash'>) => {
   return `${book.hash}/cover.png`;
 };
 export const getConfigFilename = (book: Book) => {

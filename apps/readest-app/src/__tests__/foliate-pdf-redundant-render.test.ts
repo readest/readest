@@ -16,7 +16,10 @@
 // exactly twice, ~130ms apart, at an identical scale and host box.
 //
 // `render` must therefore skip the rebuild when nothing that affects its output
-// (the page, the zoom, the page colours, the OS font scale) has changed.
+// (the page, the zoom, the page colours, the OS font scale) has changed. A
+// render that does change it -- a resize, rotation, sidebar toggle or zoom --
+// rescales the text layer it built instead: rebuilt, TTS skipped the rest of
+// the page.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,6 +28,10 @@ const PAGE_TEXT = ['Magnus Pym got out of his elderly country taxicab. ', 'No on
 
 // Counts how many times a text layer was actually built.
 let textLayerBuilds = 0;
+// The viewport widths a built text layer was rescaled to.
+let textLayerUpdates: number[] = [];
+// Holds a text layer's stream back until it resolves.
+let textStream = Promise.resolve();
 let bitmapRender = Promise.resolve();
 
 vi.mock('@pdfjs/pdf.min.mjs', () => {
@@ -41,16 +48,34 @@ vi.mock('@pdfjs/pdf.min.mjs', () => {
   // does, so the test can hold a node from it and check it stays connected.
   class TextLayer {
     #container: HTMLElement;
+    #cancelled = false;
+    #reject?: (reason: Error) => void;
     constructor({ container }: { container: HTMLElement }) {
       this.#container = container;
     }
-    async render() {
+    render() {
       textLayerBuilds++;
-      for (const str of PAGE_TEXT) {
-        const span = this.#container.ownerDocument.createElement('span');
-        span.textContent = str;
-        this.#container.append(span);
-      }
+      const stream = textStream;
+      return new Promise<void>((resolve, reject) => {
+        this.#reject = reject;
+        void stream.then(() => {
+          if (this.#cancelled) return;
+          for (const str of PAGE_TEXT) {
+            const span = this.#container.ownerDocument.createElement('span');
+            span.textContent = str;
+            // pdf.js ends each printed line with a <br>.
+            this.#container.append(span, this.#container.ownerDocument.createElement('br'));
+          }
+          resolve();
+        });
+      });
+    }
+    cancel() {
+      this.#cancelled = true;
+      this.#reject?.(new Error('TextLayer task cancelled.'));
+    }
+    update({ viewport }: { viewport: { width: number } }) {
+      textLayerUpdates.push(viewport.width);
     }
   }
 
@@ -136,6 +161,8 @@ const openFirstPage = async () => {
 
 beforeEach(() => {
   textLayerBuilds = 0;
+  textLayerUpdates = [];
+  textStream = Promise.resolve();
   bitmapRender = Promise.resolve();
   // jsdom has no 2d context; `render` hands it to page.render(), which the fake
   // pdf.js ignores, and recolors through it for page colours. Stub it so the run
@@ -199,22 +226,75 @@ describe('PDF re-render (#6071)', () => {
     expect(doc.querySelector('#canvas canvas')).not.toBeNull();
   });
 
-  it('rebuilds the text layer when the zoom changes', async () => {
+  it('rescales the text layer it built when the zoom changes', async () => {
     const { onZoom, doc } = await openFirstPage();
 
     await onZoom({ doc, scale: 1 });
+    const spoken = doc.querySelector('.textLayer')!.firstChild!;
+    // A resize, rotation or zoom draws the page again at a new scale.
     await onZoom({ doc, scale: 2 });
 
-    expect(textLayerBuilds).toBe(2);
-    expect(doc.querySelector('.textLayer')!.textContent).toContain(PAGE_TEXT[0]!.trim());
+    expect(spoken.isConnected).toBe(true);
+    expect(textLayerBuilds).toBe(1);
+    expect(textLayerUpdates).toEqual([1200]);
   });
 
-  it('rebuilds the text layer when the page colours change', async () => {
+  it('adds no text from a render a newer one took over', async () => {
+    const { onZoom, doc } = await openFirstPage();
+    let streamIn!: () => void;
+    textStream = new Promise<void>((resolve) => {
+      streamIn = resolve;
+    });
+    const first = onZoom({ doc, scale: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // The layout settles at a new width while the first text is streaming in.
+    textStream = Promise.resolve();
+    const second = onZoom({ doc, scale: 2 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    streamIn();
+    await Promise.all([first, second]);
+
+    // Kept from now on, a layer with the text twice would read it twice.
+    expect(doc.querySelector('.textLayer')!.textContent).toBe(PAGE_TEXT.join(''));
+    expect(textLayerBuilds).toBe(2);
+  });
+
+  it('places the line breaks of a layer first drawn while hidden once it has a size', async () => {
+    const { onZoom, doc } = await openFirstPage();
+    // jsdom lays nothing out, as for the hidden page of a spread: no size yet.
+    await onZoom({ doc, scale: 1 });
+    const layer = doc.querySelector<HTMLElement>('.textLayer')!;
+    expect(layer.querySelector('.endOfLine')).toBeNull();
+
+    // Text is selected to the end of the first line, which moves the selection
+    // end marker in before that line's break.
+    const firstLine = layer.querySelector('span')!;
+    firstLine.getBoundingClientRect = () => new DOMRect(0, 0, 500, 20);
+    firstLine.after(layer.querySelector('.endOfContent')!);
+
+    // Shown, the page is drawn again at a new scale.
+    layer.getBoundingClientRect = () => new DOMRect(0, 0, 1200, 1600);
+    await onZoom({ doc, scale: 2 });
+    await onZoom({ doc, scale: 1.5 });
+
+    const breaks = [...layer.querySelectorAll('br')];
+    expect(breaks).toHaveLength(PAGE_TEXT.length);
+    expect(breaks.map((br) => br.parentElement!.className)).toEqual(['endOfLine', 'endOfLine']);
+    // At the end of the line's text, not of the marker.
+    expect(breaks[0]!.parentElement!.style.left).toBe(`${(500 / 1200) * 100}%`);
+    // Placed once: a later render doesn't wrap them again.
+    for (const br of breaks) expect(br.parentElement!.parentElement).toBe(layer);
+  });
+
+  it('keeps the text layer when the page colours change', async () => {
     const { onZoom, doc } = await openFirstPage();
 
     await onZoom({ doc, scale: 1, pageColors: { background: '#fff', foreground: '#000' } });
+    const spoken = doc.querySelector('.textLayer')!.firstChild!;
     await onZoom({ doc, scale: 1, pageColors: { background: '#000', foreground: '#fff' } });
 
-    expect(textLayerBuilds).toBe(2);
+    expect(spoken.isConnected).toBe(true);
+    expect(textLayerBuilds).toBe(1);
   });
 });

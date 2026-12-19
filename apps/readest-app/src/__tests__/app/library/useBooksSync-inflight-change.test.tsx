@@ -92,6 +92,8 @@ const makeBook = (overrides: Partial<Book> = {}): Book =>
 beforeEach(() => {
   vi.clearAllMocks();
   syncState.syncedBooks = null;
+  syncState.syncBooks = vi.fn(async (_books?: Book[], _op?: string, _since?: number) => 0);
+  syncState.lastSyncedAtBooks = 1000;
   useLibraryStore.setState({ library: [], libraryLoaded: true, isSyncing: false });
 });
 
@@ -141,5 +143,57 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
       .slice(1)
       .find((call) => call[0]?.some((b) => b.hash === 'abc123' && !!b.uploadedAt));
     expect(followUp).toBeDefined();
+  });
+
+  it('keeps and pushes an upload that finished before the in-flight push reached the server', async () => {
+    // Every 'both' sync stays in flight until the test resolves it. useSync
+    // hands out a new syncBooks whenever the pull cursor moves, so the
+    // auto-sync re-reads the cursor; each instance records into `calls`.
+    const inFlight: Array<(n: number) => void> = [];
+    const calls: Array<[Book[] | undefined, string | undefined]> = [];
+    const makeSyncBooks = () =>
+      vi.fn(async (books?: Book[], op?: string) => {
+        calls.push([books, op]);
+        return op === 'both' ? new Promise<number>((resolve) => inFlight.push(resolve)) : 0;
+      });
+    syncState.syncBooks = makeSyncBooks();
+
+    const { rerender } = renderHook(() => useBooksSync());
+    await flush();
+    while (inFlight.length) inFlight.shift()!(0);
+    await flush();
+    calls.length = 0;
+
+    // Import: the book's row goes out in a push that stays in flight.
+    act(() => useLibraryStore.getState().setLibrary([makeBook()]));
+    await flush();
+    expect(calls[0]?.[0]?.map((b) => b.hash)).toEqual(['abc123']);
+
+    // The upload finishes before the server has written that row.
+    act(() =>
+      useLibraryStore.getState().setLibrary([makeBook({ uploadedAt: 3000, updatedAt: 3000 })]),
+    );
+    await flush();
+
+    // The sync comes back with the row as pushed (no uploadedAt) and a pull
+    // cursor that is server time, already past the device's upload stamp.
+    syncState.syncedBooks = [makeBook()];
+    syncState.lastSyncedAtBooks = 3500;
+    syncState.syncBooks = makeSyncBooks();
+    rerender();
+    await flush();
+    inFlight.shift()!(0);
+    await flush();
+    while (inFlight.length) {
+      inFlight.shift()!(0);
+      await flush();
+    }
+
+    const local = useLibraryStore.getState().library.find((b) => b.hash === 'abc123');
+    expect(local?.uploadedAt).toBe(3000);
+    const followUp = calls
+      .slice(1)
+      .find((call) => call[0]?.some((b) => b.hash === 'abc123' && b.uploadedAt === 3000));
+    expect(followUp, 'a later push carries the upload stamp').toBeDefined();
   });
 });

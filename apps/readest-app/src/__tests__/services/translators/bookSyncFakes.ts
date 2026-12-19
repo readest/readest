@@ -49,7 +49,7 @@ export const cloud = () => {
     async write(_hash, kind, name, body) {
       expect(kind).toBe('translations');
       if (dest.failWrites) throw new Error('Network error');
-      files.set(name, body);
+      files.set(name, body as ArrayBuffer);
     },
   };
   return dest;

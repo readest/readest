@@ -52,6 +52,8 @@ vi.mock('@/services/xray/xrayService', async () => {
 });
 
 import XRayStatus from '@/app/reader/components/annotator/XRayStatus';
+import NotebookHeader from '@/app/reader/components/notebook/Header';
+import { DropdownProvider } from '@/context/DropdownContext';
 import XRayView from '@/app/reader/components/notebook/XRayView';
 import { XRay } from '@/services/xray/snapshot';
 import type { XRayData, XRayEntity } from '@/services/xray/types';
@@ -79,6 +81,25 @@ const renderView = async () => {
   const view = render(<XRayView bookKey='hash-1' />);
   await act(async () => {});
   return view;
+};
+const renderHeader = async () => {
+  render(
+    <DropdownProvider>
+      <NotebookHeader
+        bookKey='hash-1'
+        activeTab='xray'
+        isPinned={false}
+        handleClose={vi.fn()}
+        handleTogglePin={vi.fn()}
+      />
+    </DropdownProvider>,
+  );
+  await act(async () => {});
+};
+/** Picks `item` in the header's More actions menu. */
+const pick = (item: string) => {
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: item }));
 };
 
 beforeEach(() => {
@@ -188,15 +209,71 @@ describe('XRayView', () => {
     expect(status.textContent).toBe('');
   });
 
+  // Once the book has an X-Ray, Update and Clear are in the Notebook header's
+  // More actions menu, and the tab is the X-Ray's alone.
+  it('updates from the header menu, then stops', async () => {
+    await renderView();
+    expect(screen.queryByRole('button', { name: 'Update X-Ray' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear X-Ray' })).toBeNull();
+    await renderHeader();
+    pick('Update X-Ray');
+    expect(h.updateXRay).toHaveBeenCalledWith('hash-1');
+    act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));
+    pick('Stop');
+    expect(h.stopXRayUpdate).toHaveBeenCalledWith('hash-1');
+  });
+
+  // With the menu closed, a screen reader still hears that an update runs.
+  it('says in the header while an update runs', async () => {
+    await renderHeader();
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));
+    expect(status.textContent).toBe('Updating X-Ray…');
+  });
+
+  // As the app's other menus do; Android's Back key comes in the same way.
+  it('closes the header menu on Escape', async () => {
+    await renderHeader();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Update X-Ray' }), { key: 'Escape' });
+    expect(screen.queryByRole('menuitem')).toBeNull();
+  });
+
+  it('still says at the end of the tab when an update fell behind or failed', async () => {
+    await renderView();
+    const status = screen.getByRole('status');
+    act(() =>
+      useXRayStore.setState({
+        updates: {
+          hash: {
+            running: false,
+            error: 'Failed',
+            behind: { position: 0, location: 'cfi-page' },
+          },
+        },
+      }),
+    );
+    expect(status.textContent).toBe('X-Ray is behind your page. Update X-Ray to catch up.');
+    expect(screen.getByRole('alert').textContent).toBe('Failed');
+  });
+
   // Since #8376 a Clear syncs, so other devices clear the X-Ray too.
   it('asks before clearing, and says so where devices that sync Book Data clear it too', async () => {
-    await renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear X-Ray' }));
+    await renderHeader();
+    pick('Clear X-Ray');
     expect(h.clearBookXRay).toHaveBeenCalledWith(
       'hash-1',
       'Clear the X-Ray of this book?',
       'Clear the X-Ray of this book? Devices that sync Book Data will clear it too.',
     );
+  });
+
+  // Before, the tab offers Update in its middle, and there is nothing to clear.
+  it('has no header menu before the book is read', async () => {
+    h.xray = null;
+    await renderHeader();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
   });
 
   // #8229: per book, the X-Ray can show the whole book instead of what was read.

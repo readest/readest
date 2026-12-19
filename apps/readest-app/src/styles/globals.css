@@ -1158,6 +1158,19 @@
     opacity: 0.9;
   }
 
+  /* daisyUI's other button colors kept their fill under the ink label above, so
+     a dark theme put a pale label on yellow or red (#8698). Draw them as paper
+     with an ink rule, a step below a solid ink action beside them. `:where()`
+     keeps this at the specificity of the rule below, so `eink-contrast` or
+     `btn-outline` still makes one solid ink. A disabled one keeps its look. */
+  [data-eink='true']
+    :is(.btn-secondary, .btn-accent, .btn-info, .btn-success, .btn-warning, .btn-error):where(
+      :not(:disabled, .btn-disabled)
+    ) {
+    background-color: var(--color-base-100) !important;
+    border: 1px solid var(--color-base-content) !important;
+  }
+
   [data-eink='true'] .btn-primary,
   [data-eink='true'] .btn-outline,
   [data-eink='true'] .btn-contrast,
@@ -1853,4 +1866,22 @@
 /* The native turn sheet covers the turning cell, so its webview does not repaint while it plays. */
 [data-native-turn-frozen] foliate-view {
   visibility: hidden;
+}
+
+/* Plans FAQ: slide an answer open where the browser can animate to an `auto`
+   height. Elsewhere, with reduced motion and on e-ink, it opens at once. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-eink='true']) .faq-item {
+    interpolate-size: allow-keywords;
+  }
+  html:not([data-eink='true']) .faq-item::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+      block-size 0.25s ease,
+      content-visibility 0.25s allow-discrete;
+  }
+  html:not([data-eink='true']) .faq-item[open]::details-content {
+    block-size: auto;
+  }
 }

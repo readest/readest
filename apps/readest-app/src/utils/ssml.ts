@@ -4,13 +4,22 @@ import { code6392to6391, inferLangFromScript, isSameLang, isValidLang } from './
 const cleanTextContent = (text: string) =>
   text.replace(/\r\n/g, '  ').replace(/\r/g, ' ').replace(/\n/g, ' ').trimStart();
 
+// SSML is XML: text put into it escapes &, < and > (and quotes), and text read
+// out of it (XMLSerializer writes &amp;, &lt; and &gt;) is unescaped again, so
+// a voice is given `a < b & c`, never `a &lt; b &amp; c`.
+export const escapeXML = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const XML_ESCAPES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const unescapeXMLText = (text: string) =>
+  text.replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => XML_ESCAPES[name]!);
+
 export const genSSML = (lang: string, text: string, voice: string, rate: number) => {
-  const cleanedText = text.replace(/^<break\b[^>]*>/i, '');
   return `
     <speak version="1.0" xml:lang="${lang}">
       <voice name="${voice}">
         <prosody rate="${rate}" >
-            ${cleanedText}
+            ${escapeXML(text)}
         </prosody>
       </voice>
     </speak>
@@ -19,7 +28,7 @@ export const genSSML = (lang: string, text: string, voice: string, rate: number)
 
 export const genSSMLRaw = (text: string) => {
   return `
-    <speak xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en"><mark name="-1"/>${text}</speak>
+    <speak xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en"><mark name="-1"/>${escapeXML(text)}</speak>
   `;
 };
 
@@ -59,12 +68,6 @@ const removeLanguageBlocks = (ssml: string, keep: (lang: string) => boolean) => 
   return result + ssml.slice(from);
 };
 
-// XMLSerializer writes &, < and > in text as &amp;, &lt; and &gt;. Read for
-// counting, those are symbols, not the English words `amp`, `lt` and `gt`.
-const XML_ESCAPES: Record<string, string> = { amp: '&', lt: '<', gt: '>' };
-const unescapeXMLText = (text: string) =>
-  text.replace(/&(amp|lt|gt);/g, (_, name: string) => XML_ESCAPES[name]!);
-
 export const parseSSMLLang = (ssml: string, primaryLang?: string): string => {
   let lang = 'en';
   const match = ssml.match(/xml:lang\s*=\s*"([^"]+)"/);
@@ -99,18 +102,26 @@ export const parseSSMLLang = (ssml: string, primaryLang?: string): string => {
   return inferLangFromScript(unescapeXMLText(text), lang);
 };
 
-const isValidMark = (mark: string) => {
+const isValidMark = (mark: string, keepPunctuationMarks = false) => {
   const trimmed = mark.trim();
   if (!trimmed || trimmed.length === 0) {
     return false;
   }
-  if (/^[\p{P}\p{S}]+$/u.test(trimmed)) {
+  if (!keepPunctuationMarks && /^[\p{P}\p{S}]+$/u.test(trimmed)) {
     return false;
   }
   return true;
 };
 
-export const parseSSMLMarks = (ssml: string, primaryLang?: string) => {
+export interface ParseSSMLMarksOptions {
+  keepPunctuationMarks?: boolean;
+}
+
+export const parseSSMLMarks = (
+  ssml: string,
+  primaryLang?: string,
+  options?: ParseSSMLMarksOptions,
+) => {
   const defaultLang = parseSSMLLang(ssml, primaryLang) || 'en';
   ssml = ssml.replace(/<speak[^>]*>/i, '').replace(/<\/speak>/i, '');
 
@@ -137,11 +148,11 @@ export const parseSSMLMarks = (ssml: string, primaryLang?: string) => {
   let match: RegExpExecArray | null;
   while ((match = tagRegex.exec(ssml)) !== null) {
     if (match[4]) {
-      const rawText = match[4];
+      const rawText = unescapeXMLText(match[4]);
       const text = cleanTextContent(rawText);
       const key = `${activeMark}\u0000${scope}`;
-      scopeText.set(key, (scopeText.get(key) ?? '') + unescapeXMLText(rawText));
-      if (text && activeMark && isValidMark(text)) {
+      scopeText.set(key, (scopeText.get(key) ?? '') + rawText);
+      if (text && activeMark && isValidMark(text, options?.keepPunctuationMarks)) {
         const offset = plainText.length;
         plainText += text;
         marks.push({ offset, name: activeMark, text, language: currentLang });

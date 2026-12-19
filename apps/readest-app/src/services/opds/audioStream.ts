@@ -32,7 +32,7 @@ import {
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { isTauriAppPlatform } from '@/services/environment';
 import { useSettingsStore } from '@/store/settingsStore';
-import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { getOPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
 import { id3TagSize, parseMp3Duration } from '@/utils/mp3Duration';
 import { allowsSelfSignedCert, tlsFetch } from '@/utils/tls';
 import type { CustomHeaders } from '@/utils/customHeaders';
@@ -97,9 +97,8 @@ export const resolveOpdsAudioAuth = async (
 ): Promise<OpdsAudioAuth> => {
   const settings = useSettingsStore.getState().settings;
   const catalog = settings.opdsCatalogs?.find((c) => c.id === catalogId);
-  const username = catalog?.username || '';
-  const password = catalog?.password || '';
-  const customHeaders = normalizeCustomHeaders(catalog?.customHeaders);
+  // Tracks on another origin get none of it (`trackHeaders`).
+  const { username, password, customHeaders } = getOPDSCatalogAuth(catalog, catalog?.url ?? '');
 
   // Whether the catalog was saved WITH credentials is what decides the playback
   // path -- never whether the probe happened to succeed. `probeAuth` returns

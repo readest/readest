@@ -128,3 +128,52 @@ describe('StorageManager search', () => {
     await waitFor(() => expect(h.listFiles).toHaveBeenCalledTimes(1));
   });
 });
+
+describe('StorageManager labels', () => {
+  const row = (file_key: string, book_title?: string) => ({
+    file_key,
+    file_size: 10,
+    book_hash: 'abc123',
+    replica_kind: null,
+    replica_id: null,
+    created_at: '2026-12-15T00:00:00Z',
+    updated_at: null,
+    book_title,
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  beforeEach(() => {
+    h.getStorageStats.mockReset().mockResolvedValue({
+      totalFiles: 2,
+      totalSize: 20,
+      quota: 100,
+      usagePercentage: 20,
+    });
+  });
+
+  // The KOReader and calibre plugins upload a book as <hash>/<hash>.<ext>.
+  it('labels a book by the title the listing returns, not its file name', async () => {
+    h.listFiles.mockReset().mockResolvedValue({
+      files: [
+        row('u1/Readest/Books/abc123/abc123.epub', 'Moby-Dick'),
+        row('u1/Readest/Books/abc123/cover.png', 'Moby-Dick'),
+      ],
+      totalPages: 1,
+    });
+    render(<StorageManager />);
+    await waitFor(() => expect(screen.getByText('Moby-Dick')).toBeTruthy());
+    expect(screen.queryByText('abc123.epub')).toBeNull();
+  });
+
+  it('falls back to the file name when the listing has no title', async () => {
+    h.listFiles.mockReset().mockResolvedValue({
+      files: [row('u1/Readest/Books/abc123/abc123.epub'), row('u1/Readest/Books/abc123/cover.png')],
+      totalPages: 1,
+    });
+    render(<StorageManager />);
+    await waitFor(() => expect(screen.getByText('abc123.epub')).toBeTruthy());
+  });
+});

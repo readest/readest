@@ -97,7 +97,8 @@ describe('iframeEventHandlers click gestures', () => {
       frameElement: {
         getBoundingClientRect: () => ({ left: 40, top: 30, width: 200, height: 400 }),
       },
-      document: { documentElement: { clientWidth: 200, clientHeight: 400 } },
+      innerWidth: 200,
+      innerHeight: 400,
     } as unknown as Window;
 
     handleMousedown('book-1', mouseEvent({ view }));
@@ -922,6 +923,50 @@ describe('iframeEventHandlers touch forwarding', () => {
         'iframe-touchend',
       ]);
     });
+  });
+
+  // The page is drawn at twice its own size, as in the preview of a zoom.
+  test('two fingers and a ctrl+wheel carry their main-window position, to zoom there', async () => {
+    const { handleTouchMove, handleWheel } = await importHandlers();
+    const view = {
+      frameElement: {
+        getBoundingClientRect: () => ({ left: 40, top: -30, width: 400, height: 800 }),
+        getRootNode: () => document,
+      },
+      innerWidth: 200,
+      innerHeight: 400,
+    };
+
+    const fingers = [touchPoint(10, 50), touchPoint(100, 80)];
+    handleTouchMove('book-1', { ...touchEvent(fingers), view } as unknown as TouchEvent);
+    expect(postSpy.mock.lastCall?.[0].targetTouches).toMatchObject([
+      { windowX: 60, windowY: 70 },
+      { windowX: 240, windowY: 130 },
+    ]);
+
+    const wheel = { ctrlKey: true, deltaY: -10, clientX: 100, clientY: 80, view };
+    handleWheel('book-1', { ...mouseEvent(), ...wheel } as unknown as WheelEvent);
+    expect(postSpy.mock.lastCall?.[0]).toMatchObject({ windowX: 240, windowY: 130 });
+  });
+
+  test('a pinch keeps the browser from scrolling with the finger left of it', async () => {
+    const { handleTouchMove } = await importHandlers();
+    const host = document.createElement('div');
+    const frameElement = document.createElement('iframe');
+    host.attachShadow({ mode: 'open' }).append(frameElement);
+    const move = () => {
+      const event = {
+        ...touchEvent([touchPoint(10, 50)]),
+        cancelable: true,
+        view: { frameElement },
+      };
+      handleTouchMove('book-1', event as unknown as TouchEvent);
+      return event.preventDefault;
+    };
+
+    expect(move()).not.toHaveBeenCalled();
+    host.toggleAttribute('pinching', true);
+    expect(move()).toHaveBeenCalled();
   });
 
   test('touchcancel forwards the released finger and clears the gesture', async () => {

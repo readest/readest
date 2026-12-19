@@ -68,6 +68,9 @@ dependencies {
         // support library, which clashes with androidx.core.
         exclude(group = "com.android.support")
     }
+    // The Pen SDK reflects into BOOX's framework classes, which Android hides
+    // from apps that target a recent SDK (see BooxPenInputController).
+    "booxPenImplementation"("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     "googleplayImplementation"("com.android.billingclient:billing:9.1.0")
     "googleplayImplementation"("com.google.android.gms:play-services-base:18.5.0")
     "googleplayImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4")

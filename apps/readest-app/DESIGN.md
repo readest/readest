@@ -160,15 +160,19 @@ be flipped to the logical equivalent.
   phone footer's tabs and panels follow the UI like any other chrome.
 - **Left-to-right strings.** A number with an en-US unit or an identifier
   reads backwards in RTL text. `formatBytes` wraps its result in an LTR
-  isolate; a block of such text takes `dir='ltr'`.
+  isolate; a block of such text takes `dir='ltr'`, and so does a field for an
+  address or a path (`src/__tests__/components/url-inputs-ltr.test.ts` enforces
+  it): its last slash moved to the front. Add `rtl:text-right` to the field.
 - **Names on one cut-off line.** A title or name the user or a catalog
   supplies, shown with `truncate` or `whitespace-nowrap`, takes `dir='auto'`,
   so an English name in an Arabic UI is cut at its end, not its start. If
   its box can be wider than the text (a block line, not a flex item sized to
   its text), also add `[text-align:-webkit-match-parent] [text-align:match-parent]`
   so a short name still lines up with the UI. Blink and WebKit take the
-  prefixed keyword, Gecko the plain one. Wrapped (`line-clamp`) text keeps
-  its start visible and needs neither, unless a parent sets `nowrap`.
+  prefixed keyword, Gecko the plain one. Clamped (`line-clamp`) text takes both
+  as well, or its ellipsis covers the first letters of the last line, and
+  `-me-5 pe-5`: Blink draws the ellipsis past the end of an aligned line, where
+  `overflow: hidden` clips it.
 - **Physical edges and gestures.** A control tied to a screen edge or a swipe
   axis (the brightness and auto-scroll overlays) keeps `dir='ltr'` with a
   comment saying why.
@@ -660,7 +664,7 @@ with the card's own border and double-stack with adjacent rows.
 
 ```tsx
 <div className='hover:bg-base-200/60 focus-within:bg-base-200/60 flex max-w-[60%] items-center rounded-md'>
-  <select className='select h-9 min-w-0 cursor-pointer truncate border-0! bg-transparent! bg-none! pe-6! ps-2! text-end text-sm focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0! open:outline-hidden!'>
+  <select className='select settings-content h-9 min-w-0 cursor-pointer truncate border-0! bg-transparent! bg-none! pe-6! ps-2! text-end focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0! open:outline-hidden!'>
     {/* options */}
   </select>
   <MdArrowDropDown
@@ -697,7 +701,7 @@ hover/focus bg directly on it. Suppress daisyui's own focus chrome the
 same way:
 
 ```tsx
-<input className='input hover:bg-base-200/60! focus:bg-base-200/60! h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-0! ps-2! text-end text-sm focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0!' />
+<input className='input settings-content hover:bg-base-200/60! focus:bg-base-200/60! h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-0! ps-2! text-end focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0!' />
 ```
 
 > **Why no ring here when §2.7 says "focus needs a visible ring"?** §2.7 is
@@ -764,6 +768,14 @@ the closest analog.
 - Top corners rounded; bottom corners flat (it's anchored to the bottom).
 - Drag handle at top (the small horizontal pill) is mandatory if the sheet supports
   swipe-to-dismiss.
+- **Closing (#8643).** A full-height sheet shows the back chevron at the start
+  of its header. A sheet resting short of the screen (snapped, or sized by its
+  content) shows no close button: the handle, the backdrop and Android Back close
+  it. Settings follows this too. Its chevron appears only once the sheet is
+  dragged to full height, through the `data-full-height` attribute `Dialog` sets
+  on the box (`group-data-[full-height=true]/sheet:flex`). The chevron always
+  goes up one level: inside a sub-view it returns to that view's parent, and at
+  the top it closes the sheet. Desktop dialogs close with the X at the end.
 
 #### Stacking order (z-index scale)
 
@@ -775,6 +787,7 @@ rounded-window page frame (`.window-border`, `z-99` in `globals.css`), then laye
 | ------- | ----- | ----- |
 | `99` | Desktop window-border page frame | `globals.css` |
 | `100` | RSVP immersive reading overlay | `RSVPOverlay` |
+| `100` | Book cover while a book opens from its file | `OpeningCover` |
 | `101` | RSVP immersive controls (start dialog, lookup chip) | `RSVPStartDialog`, `RSVPOverlay` |
 | `110` | Settings app dialog (above RSVP for in-overlay dictionary mgmt) | `SettingsDialog` |
 | `120` | Modal / command palette | `ModalPortal`, `CommandPalette` |
@@ -854,7 +867,9 @@ prefixes.
 
 - Tab order matches visual order. If you use `flex-row-reverse` for visual layout,
   consider `tabIndex` to fix order.
-- Modal focus trap: `<Dialog>` handles this.
+- Modal focus trap: `<Dialog>` and `<ModalPortal>` (a layer with its scrim) handle
+  this: focus moves in as it opens, Tab stays inside, and focus goes back as it
+  closes. A portal layer needs no Tab handling of its own.
 - Esc to dismiss: `<Dialog>` and `<Popup>` handle this.
 - Arrow keys for grouped controls (radio-like tab strips, sortable lists). dnd-kit's
   `KeyboardSensor` is wired for sortable lists.
@@ -871,6 +886,8 @@ override layer in `src/styles/globals.css:484-622` that:
   single foreground color.
 - Inverts `btn-primary` and `btn-outline` to base-content bg + base-100 text
   (`btn-contrast` already renders this way in every mode).
+- Draws the other daisyUI button colors (`btn-warning`, `btn-error`, `btn-success`,
+  `btn-secondary`, …) as paper with a 1px base-content border and label, unless disabled.
 - Adds 1px contrast borders to `.eink-bordered`, `.modal-box`, `.menu-container`,
   `.popup-container`, `.alert`, `.opds-navigation .card`, `.booknote-item`,
   `.bookitem-main`.
@@ -889,7 +906,7 @@ What this means for new components:
 | Modal / Popup                        | (auto)                  | `modal-box` and `.popup-container` are handled in globals.css |
 | Active tab / selected segment        | `eink-bordered`         | Outline the active item instead of a grey fill                |
 | Grey plate behind an icon button     | `eink:bg-transparent`   | The icon (filled vs outline pin, ×) carries the state         |
-| Colored button (`btn-warning`, `btn-error`, …) | add `eink-contrast` | Only `btn-primary` and `btn-outline` are inked globally; other colors read grey |
+| Colored button (`btn-warning`, `btn-error`, …) | (auto); `eink-contrast` when it is the surface's one action | Paper with an ink rule by default, so it stays a step below a solid ink action beside it |
 | Tint on an `eink-bordered` element   | `not-eink:bg-base-content/10` | E-ink paints an unprefixed `bg-base-content*` solid ink over `eink-bordered`'s paper |
 
 Verification checklist before shipping a new UI:

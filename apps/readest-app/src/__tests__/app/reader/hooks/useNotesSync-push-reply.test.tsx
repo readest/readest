@@ -34,6 +34,10 @@ const h = vi.hoisted(() => {
     state: {
       config: { location: 'epubcfi(/6/4!/4/2/1:0)', booknotes: [] as unknown[] },
       syncedNotes: null as unknown[] | null,
+      view: null as {
+        renderer: { getContents: () => unknown[]; primaryIndex: number };
+        addAnnotation: ReturnType<typeof vi.fn>;
+      } | null,
     },
     syncNotesMock: vi.fn(async () => {}),
     setConfigMock: vi.fn(),
@@ -70,7 +74,10 @@ vi.mock('@/services/constants', async (importOriginal) => ({
 }));
 
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: h.makeStore({ getView: () => null, getViewsById: () => [] }),
+  useReaderStore: h.makeStore({
+    getView: () => h.state.view,
+    getViewsById: () => (h.state.view ? [h.state.view] : []),
+  }),
 }));
 
 import { useNotesSync } from '@/app/reader/hooks/useNotesSync';
@@ -79,6 +86,7 @@ describe('useNotesSync push reply', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     h.state.syncedNotes = null;
+    h.state.view = null;
   });
 
   afterEach(() => {
@@ -162,5 +170,88 @@ describe('useNotesSync push reply', () => {
 
     await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
     expect(mergedDrawing().deletedAt).toBe(6000);
+  });
+
+  const highlight = (updatedAt: number, deletedAt?: number): BookNote => ({
+    id: 'hl-1',
+    type: 'annotation',
+    cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:5)',
+    style: 'underline',
+    color: 'green',
+    text: 'hello',
+    note: '',
+    createdAt: 1000,
+    updatedAt,
+    ...(deletedAt !== undefined ? { deletedAt } : {}),
+    bookHash: 'h1',
+  });
+
+  const mergedHighlight = () => {
+    const [, { booknotes }] = h.setConfigMock.mock.calls.at(-1) as [
+      string,
+      { booknotes: BookNote[] },
+    ];
+    return booknotes.find((n) => n.id === 'hl-1')!;
+  };
+
+  // When a highlight is deleted locally while its create push is still in flight,
+  // the server reply arrives without `deletedAt`. Merging keeps the local
+  // tombstone in booknotes, so drawing the unmerged reply would leave an
+  // unselectable ghost overlay on the page until the book is reopened.
+  test('does not redraw a highlight deleted locally while its create push was in flight', async () => {
+    const view = {
+      renderer: { getContents: () => [], primaryIndex: 1 },
+      addAnnotation: vi.fn().mockName('view.addAnnotation'),
+    };
+    h.state.view = view;
+    h.state.config = { ...h.state.config, booknotes: [highlight(3000)] };
+    const { rerender } = renderHook(() => useNotesSync('h1-key'));
+    await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalled());
+
+    // Deleted locally before the create push reply returns (Annotator sets
+    // deletedAt without bumping updatedAt).
+    h.state.config.booknotes[0] = highlight(3000, 3500);
+    h.state.syncedNotes = [highlight(3100)];
+    rerender();
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
+    expect(mergedHighlight().deletedAt).toBe(3500);
+    expect(view.addAnnotation).not.toHaveBeenCalled();
+  });
+  // The server stamps a new row with its own clock, so a deletion made before
+  // the push reached it is older than the reply. It is still this device's
+  // latest change and must not be undone by the version it pushed.
+  test('keeps a highlight deleted before the server stamped its create push', async () => {
+    const view = {
+      renderer: { getContents: () => [], primaryIndex: 1 },
+      addAnnotation: vi.fn().mockName('view.addAnnotation'),
+    };
+    h.state.view = view;
+    h.state.config = { ...h.state.config, booknotes: [highlight(3000)] };
+    const { rerender } = renderHook(() => useNotesSync('h1-key'));
+    await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalled());
+
+    h.state.config.booknotes[0] = highlight(3000, 3500);
+    h.state.syncedNotes = [highlight(4000)];
+    rerender();
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
+    const merged = mergedHighlight();
+    expect(merged.deletedAt).toBe(3500);
+    // Stamped after the reply, so the next sync pushes the deletion.
+    expect(merged.updatedAt).toBeGreaterThan(4000);
+    expect(view.addAnnotation).not.toHaveBeenCalled();
+  });
+
+  test('a pushed deletion still yields to a newer copy in the reply', async () => {
+    h.state.config = { ...h.state.config, booknotes: [highlight(3000, 3500)] };
+    const { rerender } = renderHook(() => useNotesSync('h1-key'));
+    await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalled());
+
+    h.state.syncedNotes = [highlight(5000)];
+    rerender();
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
+    expect(mergedHighlight().deletedAt).toBeUndefined();
   });
 });

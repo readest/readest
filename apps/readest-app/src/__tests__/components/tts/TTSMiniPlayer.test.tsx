@@ -441,6 +441,13 @@ describe('TTSMiniPlayer', () => {
     expect(screen.getByRole('status').style.bottom).toBe(`${DEFAULT_BOOK_LAYOUT.marginBottomPx}px`);
   });
 
+  test('rests at the bottom of a scrolled PDF, which hides the footer info', () => {
+    viewSettingsOverride = { scrolled: true };
+    getBookData.mockReturnValue({ book: { title: 'Manual' }, isFixedLayout: true });
+    render(<TTSMiniPlayer {...makeProps()} />);
+    expect(screen.getByRole('status').style.bottom).toBe('16px');
+  });
+
   // The full card fades out with the reader chrome (#5310); it stays mounted so
   // the opacity transition can run, hence the pointer-events lockout.
   test('fades out and stops taking taps once hidden', () => {

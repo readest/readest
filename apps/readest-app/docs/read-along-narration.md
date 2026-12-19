@@ -139,6 +139,11 @@ Readest as usual.
    list. The choice is remembered per book; picking the narrator again returns
    to the recording.
 
+An EPUB whose audio was stripped, leaving its text and SMIL, has no recording
+to play: it offers no narrator, and Read Aloud uses a synthetic voice (#8598).
+One that shares its Audiobookshelf item with the audiobook streams that
+instead, and one paired with its audiobook plays the pairing (see below).
+
 Two behaviours worth knowing:
 
 - **The highlight follows the recording exactly.** Media Overlays time whole
@@ -147,9 +152,14 @@ Two behaviours worth knowing:
   read-alongs, and what Storyteller produces at its finest granularity) gives
   true word-by-word highlighting for free. Readest does not interpolate word
   positions inside a clip, so the highlight can never drift out of sync.
+- **The transcript, the media notification and Highlight Current Sentence use
+  sentences.** Clips that time words or phrases are joined into the sentence
+  they make up, the one a synthesized voice would read (#8589). A clip that
+  holds a sentence or more is left as the publisher cut it.
 - **Paired audiobooks do not highlight text.** A separate audiobook has no
   sentence or word timings, so highlighting a whole mapped chapter would be
-  misleading. Readest instead maps the current page proportionally into that
+  misleading. The exception is an audio-stripped EPUB whose SMIL times the
+  paired recording (see below). Readest instead maps the current page proportionally into that
   chapter's audio span when narration starts and offers a return-to-narration
   action if the reader moves elsewhere while audio continues.
 - **Paired audiobooks move by audio.** With no sentences to step by, the
@@ -164,7 +174,8 @@ Two behaviours worth knowing:
   text span.
 - **Sentence-by-sentence and A-B repeat step by par.** Both modes stop or
   loop at mark boundaries, and a recording's marks are whatever the publisher
-  timed, so word-level SMIL pauses after every word. Paired audiobooks, whose
+  timed, so word-level SMIL pauses after every word. Previous and next sentence
+  step by par too. Paired audiobooks, whose
   marks are whole chapters, hide both controls.
 - **Unnarrated sections are skipped.** Publishers routinely leave front matter,
   indexes and notes out of the recording. Playback steps over those sections
@@ -200,11 +211,50 @@ audiobook's timeline. SMIL clips are timed from the start of their own audio
 file, so the files are laid end to end, sorted by name with numbers compared
 as numbers, each as long as its last clip reaches. That is how Storyteller
 splits and names them, and it stretches each file's clips to cover the file.
-The timeline is used only when its length is within 3 seconds of the item's
+A file that ends up within half a second of one of the audiobook's chapter or
+track starts is moved to it: a copied AAC file runs up to one audio frame past
+its chapter, 0.7 seconds over 60 chapters. The timeline is used only when its length is within 3 seconds of the item's
 audiobook, the tolerance Storyteller allows when mapping its own read-aloud
 EPUBs. An EPUB aligned to another recording, or one that left out a chapter
 (Storyteller 2 drops audio that matched no text, such as opening credits),
 syncs its reading position only.
+
+#### Without the audio in the EPUB
+
+The EPUB doesn't need its own copy of the audio (#8598). With the audio files
+removed and the text and SMIL kept, it syncs as above, and **Read Aloud streams
+the item's audiobook** while it highlights the text the SMIL times.
+
+`src/services/audiobookshelf/overlayRecording.ts` finds that recording when Read
+Aloud starts: the item's tracks and where each SMIL audio file starts in them.
+`loadMediaOverlaySection` then moves each clip to its place in the audiobook,
+so the whole book plays from one `MultiTrackNarrationClock`, as an
+Audiobookshelf pairing does, with no reload between chapters. An audiobook
+downloaded for offline listening is not used.
+
+A synthetic voice reads instead when, as Read Aloud starts, the audiobook's
+length doesn't match, the server can't be reached or doesn't answer within 15 s,
+or the app can't decode a codec the server names for its tracks (AAC on standard
+Linux builds, ALAC and Dolby in Chromium). Once the audiobook plays, a failure
+stops Read Aloud, as with any other recording.
+
+#### Paired with the audiobook
+
+An audio-stripped EPUB paired with the audiobook its SMIL was made from plays
+that audiobook with the SMIL's highlights, wherever the pairing came from: local
+files, a BookOrbit book holding both, or an Audiobookshelf item (#8658). The
+pairing is laid out like an item's tracks: local files end to end in their
+paired order, a streamed pairing as its one timeline, with SMIL files snapped to
+the file, chapter and track starts. The chapter mappings play no part, so a
+BookOrbit pairing that mapped no chapters still reads along.
+
+The pairing wins over the EPUB's own Audiobookshelf item, unless it is that
+item's audiobook, which is then read from the server as above. When the lengths
+differ by more than 3 s, Read Aloud plays the pairing chapter by chapter without
+highlights, as for any other ebook, or a synthetic voice when no chapter is
+mapped. Several local files play as one timeline, which on desktop and the web
+goes through the web view; M4A or M4B files, which it can't decode on standard
+Linux builds, play chapter by chapter there instead.
 
 ### How it works
 
@@ -218,7 +268,7 @@ Embedded Media Overlay support lives in `src/services/tts/mediaOverlay/`:
 | File | Role |
 | --- | --- |
 | `parseSmil.ts` | Pure SMIL parsing: `parseSmilClock` (SMIL clock values) and `parseSmil` (walks `<body>`/`<seq>`/`<par>` in document order, resolving hrefs against the SMIL file). |
-| `MediaOverlaySection.ts` | Per-section index: resolves each par's text fragment to a DOM `Range` in the section document, groups pars into blocks by nearest block-level ancestor, and builds the SSML the controller consumes. |
+| `MediaOverlaySection.ts` | Per-section index: resolves each par's text fragment to a DOM `Range` in the section document, groups pars into blocks by nearest block-level ancestor, joins word- and phrase-level pars into `sentences`, and builds the SSML the controller consumes. |
 | `MediaOverlayTTS.ts` | Stands in for foliate's `TTS`. Same navigation surface (`start`/`resume`/`next`/`prev`/`nextMark`/`prevMark`/`from`/`setMark`/`getLastRange`), but marks come from the par list. |
 | `MediaOverlayClient.ts` | `implements TTSClient`. Plays clips off one `HTMLMediaElement`, emitting a `boundary` as each par becomes audible. |
 
@@ -347,7 +397,8 @@ reader's own highlight style.
 A book that carries embedded narration shows a headphones badge on its library
 cover.
 `Book.hasNarration` is set at import time (`importBook` in
-`src/services/bookService.ts`) because the library list never opens the file. It
+`src/services/bookService.ts`) when the file holds audio its overlays name
+(`hasEmbeddedNarration`), because the library list never opens the file. It
 is derived from the file on every import, like `format`, so it needs none of the
 field-level LWW timestamps that user-editable book fields carry.
 

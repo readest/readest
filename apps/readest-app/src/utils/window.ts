@@ -93,20 +93,6 @@ export const tauriHandleMinimize = async () => {
   getCurrentWindow().minimize();
 };
 
-// workaround to reset transparent background when toggling fullscreen/maximize
-const linuxWindowRestoreTransparentBg = async () => {
-  const currentSize = await getCurrentWindow().innerSize();
-  currentSize.width -= 1;
-  currentSize.height -= 1;
-  await getCurrentWindow().setSize(currentSize);
-  setTimeout(async () => {
-    const currentSize = await getCurrentWindow().innerSize();
-    currentSize.width += 1;
-    currentSize.height += 1;
-    await getCurrentWindow().setSize(currentSize);
-  }, 100);
-};
-
 export const tauriHandleToggleMaximize = async () => {
   const currentWindow = getCurrentWindow();
   const isFullscreen = await currentWindow.isFullscreen();
@@ -115,9 +101,6 @@ export const tauriHandleToggleMaximize = async () => {
     await currentWindow.unmaximize();
   } else {
     await currentWindow.toggleMaximize();
-  }
-  if ((await osType()) === 'linux') {
-    linuxWindowRestoreTransparentBg();
   }
 };
 
@@ -133,8 +116,11 @@ export const tauriHandleOnCloseWindow = async (callback: () => void) => {
     // to hide the window (close-to-hide), keeping the app in the dock. Skip
     // the in-app cleanup — the user is just minimizing the window and
     // expects the active book to still be there when the window reopens.
-    if (currentWindow.label === 'main' && (await osType()) === 'macos') {
-      return;
+    // Windows does the same when the main window closes to the tray (#8727).
+    if (currentWindow.label === 'main') {
+      const platform = await osType();
+      if (platform === 'macos') return;
+      if (platform === 'windows' && (await invoke<boolean>('closes_to_tray'))) return;
     }
     await callback();
     if (currentWindow.label.startsWith('reader')) {
@@ -180,9 +166,6 @@ export const tauriHandleToggleFullScreen = async () => {
       await currentWindow.unmaximize();
     }
     await currentWindow.setFullscreen(true);
-  }
-  if (platform === 'linux') {
-    linuxWindowRestoreTransparentBg();
   }
 };
 

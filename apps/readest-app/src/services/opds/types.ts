@@ -35,6 +35,8 @@ export interface PendingItem {
   acquisitionHref: string;
   /** Cover advertised by the entry, preferred over the one inside the file (#5270). */
   coverHref?: string;
+  /** Audio links of the entry, resolved; a BookOrbit audiobook is paired from them (#8684). */
+  audioHrefs?: string[];
   /** Metadata advertised by the entry, applied over the file's own (#5270). */
   metadata?: OPDSBookMetadata;
   mimeType: string;
@@ -48,6 +50,13 @@ export interface FailedEntry {
   /** Feed page the href was found on; a relative href resolves against it. */
   baseURL?: string;
   title: string;
+  /** The entry's `<updated>` date, recorded once the retry succeeds. */
+  updated?: string;
+  /**
+   * A failed update to a downloaded entry (#8864). Kept here because the id
+   * can drop out of the bounded `knownEntryIds` before the retry.
+   */
+  update?: boolean;
   attempts: number;
   lastAttemptAt: number;
 }
@@ -56,6 +65,8 @@ export interface OPDSSubscriptionState {
   catalogId: string;
   lastCheckedAt: number;
   knownEntryIds: string[];
+  /** `<updated>` date of each known entry as last downloaded (#8864). */
+  entryUpdated?: Record<string, string>;
   failedEntries: FailedEntry[];
 }
 

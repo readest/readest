@@ -25,7 +25,7 @@ import {
   type InkGesture,
   type PointerBatchKind,
 } from './pointerBackend';
-import { BooxHandwritingBackend, queryPenCapabilities } from './booxBackend';
+import { BooxHandwritingBackend, queryPenCapabilities, type BooxPen } from './booxBackend';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getOSPlatform } from '@/utils/misc';
 
@@ -104,6 +104,7 @@ export class HandwritingService {
   private eraseTail: InkPoint | null = null;
   private rect: PageRect;
   private onRender: (() => void) | null = null;
+  private obstructions: () => PageRect[] = () => [];
 
   constructor(
     editor: HandwritingEditor,
@@ -117,7 +118,7 @@ export class HandwritingService {
     this.options = { ...DEFAULT_OPTIONS, ...options };
   }
 
-  /** The in-progress stroke alone, for views that render committed ink per page. */
+  /** The in-progress stroke; committed ink is painted in the pages it is on. */
   liveStrokes(): InkStroke[] {
     if (this.live.length === 0 || this.liveErase) return [];
     return [this.liveStroke()];
@@ -148,16 +149,6 @@ export class HandwritingService {
   /** Marker ink says so; pen ink stays as it always was stored. */
   private toolField() {
     return this.options.tool === 'marker' ? { tool: 'marker' as const } : {};
-  }
-
-  /** Strokes to render right now, including the in-progress live stroke. */
-  strokesForRender(): InkStroke[] {
-    const committed = this.editor
-      .strokes(this.page)
-      .flatMap((stroke) => (this.place(stroke) ?? []).map((points) => ({ ...stroke, points })));
-    if (this.live.length === 0) return [...committed];
-    if (this.liveErase) return [...committed];
-    return [...committed, this.liveStroke()];
   }
 
   onNeedsRender(fn: () => void) {
@@ -193,11 +184,32 @@ export class HandwritingService {
     this.onRender?.();
   }
 
+  /** What lies over the page and takes taps, in viewport CSS px: the drawing bars. */
+  setObstructions(obstructions: () => PageRect[]) {
+    this.obstructions = obstructions;
+    this.restartBoox();
+  }
+
+  /** The bars over the page changed size or number. */
+  refreshObstructions() {
+    this.restartBoox();
+  }
+
+  private booxPen(): BooxPen {
+    return {
+      strokeWidth: this.strokeWidth() * this.rect.width,
+      strokeColor: this.options.color,
+      marker: this.options.tool === 'marker',
+      erasing: this.liveErase,
+      excludes: this.obstructions(),
+    };
+  }
+
   /** The BOOX pen takes its region and pen at start time only. */
   private restartBoox() {
     if (this.backend !== 'boox') return;
     void this.boox
-      .update(this.rect, this.strokeWidth() * this.rect.width, this.options.color)
+      .update(this.rect, this.booxPen())
       .catch((err) => console.warn('Failed to update BOOX pen:', err));
   }
 
@@ -232,17 +244,23 @@ export class HandwritingService {
     return hasInk;
   }
 
-  /** Swap in the anchoring for the current layout and repaint. */
+  /** Swap in the anchoring for the current layout: new strokes and taps go by it. */
   setAnchoring(anchoring: InkAnchoring | null) {
     this.anchoring = anchoring;
-    this.onRender?.();
   }
 
-  /** Where a stored stroke is drawn now, page-normalized; null when hidden. */
+  /**
+   * Where a stored stroke is drawn now, page-normalized; null when hidden, as
+   * on a screen of pages not shown, whose margin ink lies over this one (#8971).
+   */
   private placeWith =
     (anchoring: InkAnchoring | null) =>
     (stroke: InkStroke): InkPoint[][] | null =>
-      stroke.anchor ? (anchoring?.place(stroke) ?? null) : [stroke.points];
+      !stroke.anchor
+        ? [stroke.points]
+        : anchoring?.screenOf(stroke)?.shown === false
+          ? null
+          : (anchoring?.place(stroke) ?? null);
 
   private place = (stroke: InkStroke) => this.placeWith(this.anchoring)(stroke);
 
@@ -310,12 +328,7 @@ export class HandwritingService {
 
     if (this.backend === 'boox') {
       this.boox.onBatch((points, kind, erase) => this.onBatch(points, kind, erase));
-      await this.boox.start(
-        this.rect,
-        toPage,
-        this.strokeWidth() * this.rect.width,
-        this.options.color,
-      );
+      await this.boox.start(this.rect, toPage, this.booxPen());
     } else if (this.backend === 'pointer') {
       this.pointer.onBatch((points, kind, erase) => this.onBatch(points, kind, erase));
       this.pointer.attach(el, toPage);
@@ -328,7 +341,9 @@ export class HandwritingService {
   }
 
   setEraseMode(erase: boolean) {
+    if (erase === this.liveErase) return;
     this.liveErase = erase;
+    this.restartBoox();
   }
 
   undo() {

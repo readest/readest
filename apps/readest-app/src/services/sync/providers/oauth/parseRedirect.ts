@@ -47,6 +47,54 @@ export interface RedirectResult {
  *   the `state` fails the CSRF check, or no `code` is present — each with a
  *   message naming which check failed.
  */
+const normalizeRootPath = (pathname: string) => (pathname === '/' ? '' : pathname);
+
+/**
+ * Host and root-normalized path of `url`. URL parsers before Chromium 130 (still
+ * shipped by older Android System WebViews) treat a non-special scheme like
+ * `readest-onedrive://auth/` as an opaque path: `host` is empty and the
+ * authority stays in `pathname` (`//auth/`). Under that parser (`opaque`), split
+ * it back out so both parser generations compare the same authority and path.
+ */
+const routingTarget = (url: URL, opaque: boolean) => {
+  let host = url.host;
+  let pathname = url.pathname;
+  if (opaque && !host && pathname.startsWith('//')) {
+    const rest = pathname.slice(2);
+    const slash = rest.indexOf('/');
+    host = slash === -1 ? rest : rest.slice(0, slash);
+    pathname = slash === -1 ? '' : rest.slice(slash);
+  }
+  return { host, pathname: normalizeRootPath(pathname) };
+};
+
+/**
+ * Whether `redirectUrl` goes to `expectedRedirectUri`: same scheme, authority
+ * and path. Microsoft may return `scheme://host/` for a registered
+ * `scheme://host`, so only that empty-path/root-path distinction is normalized.
+ */
+export const isRedirectTarget = (redirectUrl: string, expectedRedirectUri: string): boolean => {
+  let url: URL;
+  try {
+    url = new URL(redirectUrl);
+  } catch {
+    return false;
+  }
+  const expected = new URL(expectedRedirectUri);
+  // Only the older parser leaves an authority-style redirect URI hostless. A
+  // current parser reads `scheme:////auth` as hostless too; that must not match.
+  const opaque = !expected.host && expected.pathname.startsWith('//');
+  const target = routingTarget(url, opaque);
+  const expectedTarget = routingTarget(expected, opaque);
+  return (
+    url.protocol === expected.protocol &&
+    url.username === expected.username &&
+    url.password === expected.password &&
+    target.host === expectedTarget.host &&
+    target.pathname === expectedTarget.pathname
+  );
+};
+
 export const parseRedirect = (
   redirectUrl: string,
   expectedState: string,
@@ -55,20 +103,11 @@ export const parseRedirect = (
   const url = new URL(redirectUrl);
   const expected = new URL(expectedRedirectUri);
 
-  const normalizeRootPath = (pathname: string) => (pathname === '/' ? '' : pathname);
   const describeTarget = (target: URL) =>
     `${target.protocol}${target.host ? `//${target.host}` : ''}${target.pathname}`;
 
   // Target guard: compare every routing component before reading parameters.
-  // Microsoft may return `scheme://host/` for a registered `scheme://host`, so
-  // only that empty-path/root-path distinction is normalized.
-  if (
-    url.protocol !== expected.protocol ||
-    url.username !== expected.username ||
-    url.password !== expected.password ||
-    url.host !== expected.host ||
-    normalizeRootPath(url.pathname) !== normalizeRootPath(expected.pathname)
-  ) {
+  if (!isRedirectTarget(redirectUrl, expectedRedirectUri)) {
     throw new Error(
       `OAuth redirect target mismatch: expected "${describeTarget(expected)}", ` +
         `got "${describeTarget(url)}"`,

@@ -236,7 +236,8 @@ export default function CoverSearchDialog({
               <span>{_('URL Template')}</span>
               <input
                 type='url'
-                className='input eink-bordered w-full'
+                dir='ltr'
+                className='input eink-bordered w-full rtl:text-right'
                 value={template}
                 disabled={busy}
                 placeholder='https://example.com/images?q=%WORD%'

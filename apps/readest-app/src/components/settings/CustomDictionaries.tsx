@@ -1208,7 +1208,8 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
                 <span className='text-sm text-sm'>{_('URL Template')}</span>
                 <input
                   type='url'
-                  className='input input-sm w-full'
+                  dir='ltr'
+                  className='input input-sm w-full rtl:text-right'
                   value={webModal.urlTemplate}
                   placeholder='https://www.google.com/search?q=%WORD%'
                   onChange={(e) =>

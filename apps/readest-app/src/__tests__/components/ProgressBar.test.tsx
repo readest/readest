@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ProgressBar from '@/app/reader/components/ProgressBar';
-import { DEFAULT_VIEW_CONFIG } from '@/services/constants';
+import { DEFAULT_BOOK_LAYOUT, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 import { clearChapterScreens, recordChapterScreens } from '@/utils/chapterScreens';
 import type { BookProgress, ViewSettings } from '@/types/book';
 import type { PagePreview } from '@/store/readerProgressStore';
@@ -46,6 +46,7 @@ vi.mock('@/hooks/useTranslation', () => ({
   },
 }));
 
+let currentTTSEnabled = false;
 let currentAppService = { isMobile: false, hasSafeAreaInset: false };
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig: {}, appService: currentAppService }),
@@ -64,6 +65,9 @@ vi.mock('@/store/readerStore', () => {
       resolveNavigation: (href: string) =>
         href in currentTocHrefIndex ? { index: currentTocHrefIndex[href]! } : null,
     }),
+    get viewStates() {
+      return { 'book-1': { ttsEnabled: currentTTSEnabled } };
+    },
   };
   return {
     useReaderStore: <R,>(selector?: (s: typeof state) => R) => (selector ? selector(state) : state),
@@ -126,6 +130,7 @@ beforeEach(() => {
   saveViewSettings.mockClear();
   medianPageDurationSecs = null;
   currentAppService = { isMobile: false, hasSafeAreaInset: false };
+  currentTTSEnabled = false;
   currentProgress = null;
   currentPreview = null;
   currentBookData = { isFixedLayout: false };
@@ -646,6 +651,50 @@ describe('ProgressBar — footer overlay pointer contract', () => {
     const { container } = renderProgressBar();
 
     expect(container.querySelector('.progress-pill')).toBeNull();
+  });
+});
+
+describe('ProgressBar — a fixed-layout page that runs past the viewport (#6596)', () => {
+  const footer = (overrides: Partial<ViewSettings>, ttsEnabled = false) => {
+    currentViewSettings = { ...DEFAULT_BOOK_LAYOUT, ...baseSettings, ...overrides };
+    currentBookData = { isFixedLayout: true };
+    currentTTSEnabled = ttsEnabled;
+    const { container } = render(
+      <ProgressBar
+        bookKey='book-1'
+        horizontalGap={0}
+        contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+        gridInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+        hidden
+      />,
+    );
+    return container.querySelector<HTMLElement>('.progressinfo')!.classList;
+  };
+
+  it('hides over the page', () => {
+    expect(footer({ scrolled: true }).contains('invisible')).toBe(true);
+    expect(footer({ scrolled: true, ttsPlayerStyle: 'full' }, true).contains('invisible')).toBe(
+      true,
+    );
+    expect(footer({ scrolled: true, ttsPlayerStyle: 'minimal' }).contains('invisible')).toBe(true);
+  });
+
+  it('hides over a zoomed page in paginated mode, which keeps no band', () => {
+    expect(footer({ scrolled: false }).contains('invisible')).toBe(true);
+    expect(footer({ scrolled: false, ttsPlayerStyle: 'minimal' }, true).contains('invisible')).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ['Solid Footer', { solidScrolledFooter: true }, false],
+    ['the sticky progress bar', { showStickyProgressBar: true }, false],
+    ['the minimal Read Aloud player', { ttsPlayerStyle: 'minimal' }, true],
+  ] as const)('shows in the band %s keeps in scrolled mode', (_name, overrides, ttsEnabled) => {
+    const band = { scrolled: true, ...overrides };
+    expect(footer(band, ttsEnabled).contains('invisible')).toBe(false);
+    // The Page Margin slider goes down to 0, which leaves no room for the text.
+    expect(footer({ ...band, marginBottomPx: 0 }, ttsEnabled).contains('invisible')).toBe(true);
   });
 });
 

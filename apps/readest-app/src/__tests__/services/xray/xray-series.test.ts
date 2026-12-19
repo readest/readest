@@ -122,7 +122,7 @@ const cloud = (): BookDataDestination => {
       return files.get(`${bookHash}/${name}`) ?? null;
     },
     async write(bookHash, _kind, name, body) {
-      files.set(`${bookHash}/${name}`, body);
+      files.set(`${bookHash}/${name}`, body as ArrayBuffer);
     },
   };
 };

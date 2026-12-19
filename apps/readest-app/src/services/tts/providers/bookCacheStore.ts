@@ -429,7 +429,10 @@ export class BookTTSCacheStore implements TTSCacheStore {
         return kept.get(dest.id)!;
       });
       if (!destinations.length) return;
-      const kind = createTTSBookDataKind(store);
+      const packsDir = isTauriAppPlatform()
+        ? await this.#appService.resolveFilePath(`tts-cache/${bookHash}/packs`, 'Cache')
+        : undefined;
+      const kind = createTTSBookDataKind(store, packsDir);
       // What each destination holds, synced in the book's config: an open
       // pulls only when it names a pack this device lacks, or a destination it
       // has never recorded. A book without audio then makes no request. The

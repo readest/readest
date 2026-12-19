@@ -16,23 +16,27 @@ import {
   type BookReadingSpeed,
   type ReadingSpeedQuarter,
 } from '@/services/statistics/readingSpeedStats';
-import type { ReadingSpeed, ReadingSpeedUnit } from '@/types/statistics';
+import type { ReadingSpeed, ReadingSpeedUnit, StatBook } from '@/types/statistics';
 import { BoxedList, NavigationRow, SettingsRow } from '@/components/settings/primitives';
 import SubPageHeader from '@/components/settings/SubPageHeader';
 import { formatDuration } from '@/utils/duration';
+import { eventDispatcher } from '@/utils/event';
 import { getLocale } from '@/utils/misc';
 import ReadingTimeChart from './ReadingTimeChart';
 import ReadingHeatmap from './ReadingHeatmap';
 import ReadingCalendar from './ReadingCalendar';
 import BookStatsList from './BookStatsList';
+import BookStatsPage from './BookStatsPage';
+import { toStatBook } from './bookStatsEntries';
 import { formatReadingSpeed } from './formatReadingSpeed';
 import { ReadingSpeedPage, ReadingSpeedSection } from './ReadingSpeedStats';
 
-export const setReadingStatsDialogVisible = (visible: boolean) => {
+/** Shows or hides Reading Statistics; given a book, it opens on that book's page. */
+export const setReadingStatsDialogVisible = (visible: boolean, book?: StatBook) => {
   const dialog = document.getElementById('reading_stats_window');
   if (dialog) {
     const event = new CustomEvent('setDialogVisibility', {
-      detail: { visible },
+      detail: { visible, book },
     });
     dialog.dispatchEvent(event);
   }
@@ -86,10 +90,17 @@ const readStats = async (db: StatisticsDb, appService: AppService): Promise<Read
   };
 };
 
-/** A sub-page of the dialog, or null for the statistics themselves. */
-type StatsPage = 'calendar' | 'books' | 'speed' | null;
+/**
+ * A sub-page of the dialog, or null for the statistics themselves. A book's
+ * page sits under Statistics by Book.
+ */
+type StatsPage = 'calendar' | 'books' | 'speed' | { book: StatBook } | null;
 
-const PAGE_ENTRY: Record<NonNullable<StatsPage>, string> = {
+const parentOf = (page: StatsPage): StatsPage =>
+  typeof page === 'object' && page ? 'books' : null;
+const depthOf = (page: StatsPage) => (!page ? 0 : typeof page === 'object' ? 2 : 1);
+
+const PAGE_ENTRY: Record<'calendar' | 'books' | 'speed', string> = {
   calendar: 'stats.readingCalendar',
   books: 'stats.books',
   speed: 'stats.readingSpeed',
@@ -114,17 +125,23 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
   const shownPage = useRef(page);
 
   // Move focus only on navigation, not when the dialog first renders: into a
-  // sub-page's heading, or back to the row that opened it.
+  // sub-page's heading, or back to the row that opened it. Back from a book's
+  // page, Statistics by Book moves it from its heading to the book's row once
+  // it has listed the books again, if the book is still listed.
   useEffect(() => {
     const previous = shownPage.current;
     if (previous === page) return;
     shownPage.current = page;
     setSelecting(false);
+    const fromBook = typeof previous === 'object' && !!previous;
+    const deeper = depthOf(page) > depthOf(previous);
     const target = contentRef.current?.querySelector<HTMLElement>(
-      page ? '[data-subpage-heading]' : `[data-setting-id="${PAGE_ENTRY[previous!]}"]`,
+      deeper || fromBook
+        ? '[data-subpage-heading]'
+        : `[data-setting-id="${PAGE_ENTRY[previous as 'books']}"]`,
     );
     target?.focus();
-    if (page) target?.scrollIntoView?.({ block: 'start' });
+    if (deeper) target?.scrollIntoView?.({ block: 'start' });
   }, [page]);
 
   useEffect(() => {
@@ -171,6 +188,15 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
   if (!stats) return null;
 
   const { daily, totals } = stats;
+  // After a merge or deletion: Book Details, under the dialog, reads its figures again too.
+  const reload = () => {
+    void eventDispatcher.dispatch('book-stats-changed');
+    if (appService) {
+      void readStats(stats.db, appService)
+        .then(setStats)
+        .catch(() => {});
+    }
+  };
   const streaks = getStreaks(daily);
   const time = (seconds: number) => formatDuration(Math.floor(seconds / 60), _);
   const days = (count: number) => _('{{count}} days', { count });
@@ -221,6 +247,21 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
     );
   }
 
+  if (typeof page === 'object' && page) {
+    return (
+      <div ref={contentRef} className='pb-6'>
+        <BookStatsPage
+          key={page.book.bookMd5}
+          db={stats.db}
+          book={page.book}
+          reloadKey={stats}
+          onBack={() => onPage('books')}
+          onChange={reload}
+        />
+      </div>
+    );
+  }
+
   if (page === 'books') {
     return (
       <div ref={contentRef} className='pb-6'>
@@ -258,13 +299,12 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
           selecting={selecting}
           onSelectingDone={() => setSelecting(false)}
           reloadKey={stats}
-          onChange={() => {
-            if (appService) {
-              void readStats(stats.db, appService)
-                .then(setStats)
-                .catch(() => {});
-            }
-          }}
+          onChange={reload}
+          onOpen={(book) => onPage({ book: toStatBook(book) })}
+          // still the page being left: the effect below updates it after this render
+          returnTo={
+            typeof shownPage.current === 'object' ? shownPage.current?.book.bookMd5 : undefined
+          }
         />
       </div>
     );
@@ -354,7 +394,7 @@ export const ReadingStatsDialog: React.FC = () => {
   useEffect(() => {
     const handleCustomEvent = (event: CustomEvent) => {
       setIsOpen(event.detail.visible);
-      setPage(null);
+      setPage(event.detail.book ? { book: event.detail.book } : null);
     };
 
     const el = document.getElementById('reading_stats_window');
@@ -375,7 +415,7 @@ export const ReadingStatsDialog: React.FC = () => {
       isOpen={isOpen}
       title={_('Reading Statistics')}
       onClose={() => setIsOpen(false)}
-      onBack={page ? () => setPage(null) : undefined}
+      onBack={page ? () => setPage(parentOf(page)) : undefined}
       useOverlayScroll
       boxClassName='sm:h-[85%]! sm:w-[560px]! sm:max-w-(--breakpoint-sm)!'
       contentClassName='px-4! sm:px-6!'

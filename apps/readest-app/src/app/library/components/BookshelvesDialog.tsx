@@ -53,7 +53,7 @@ import {
   resolveBookshelfSort,
 } from '@/services/bookshelves/sorting';
 import { resolveBookshelfGroupBy } from '@/services/bookshelves/grouping';
-import { ensureLibraryGroupByType } from '../utils/libraryUtils';
+import { ensureLibraryGroupByType, isCalibreGroupBy } from '../utils/libraryUtils';
 import {
   bookshelfName,
   resolveBookshelfLayout,
@@ -760,10 +760,24 @@ export function BookshelvesEditor({
                     ariaLabel={_('Group by')}
                     value={selectedGroupBy}
                     disabled={useGlobalGrouping}
-                    options={Object.entries(BOOKSHELF_GROUP_LABELS).map(([value, label]) => ({
-                      value,
-                      label: _(label),
-                    }))}
+                    options={[
+                      ...Object.entries(BOOKSHELF_GROUP_LABELS).map(([value, label]) => ({
+                        value,
+                        label: _(label),
+                      })),
+                      // Only shown while inherited: older versions hide a shelf
+                      // whose saved groupBy they don't know.
+                      ...(isCalibreGroupBy(selectedGroupBy)
+                        ? [
+                            {
+                              value: selectedGroupBy,
+                              label:
+                                fields.find((f) => f.id === selectedGroupBy)?.label ??
+                                selectedGroupBy.slice('calibre:'.length),
+                            },
+                          ]
+                        : []),
+                    ]}
                     onChange={(e) =>
                       update({ groupBy: e.target.value as BookshelfDefinition['groupBy'] })
                     }

@@ -743,6 +743,25 @@ describe('applyImageStyle', () => {
     expect(img.classList.contains('has-text-siblings')).toBe(false);
   });
 
+  // calibre books end a paragraph with `<span>text</span><img class="calibreN">`,
+  // where the class makes the picture a block or floats it (#8807)
+  it.each([
+    ['a block', 'display: block'],
+    ['a floated', 'float: left'],
+  ])('does not add has-text-siblings to %s image beside a text span (#8807)', (_, css) => {
+    document.body.innerHTML = `<p><span>Text.</span><img src="pic.png" style="${css}"></p>`;
+    applyImageStyle(document);
+    const img = document.querySelector('img')!;
+    expect(img.classList.contains('has-text-siblings')).toBe(false);
+  });
+
+  it('still adds has-text-siblings to an inline-block image beside text (#8807)', () => {
+    document.body.innerHTML = '<p>前<img src="glyph.png" style="display: inline-block">後</p>';
+    applyImageStyle(document);
+    const img = document.querySelector('img')!;
+    expect(img.classList.contains('has-text-siblings')).toBe(true);
+  });
+
   it('sets pointer-events: none on img[zy-enlarge-src="none"] and keeps the attribute', () => {
     document.body.innerHTML = '<img zy-enlarge-src="none" src="a.png" />';
 
@@ -815,6 +834,56 @@ describe('applyImageStyle', () => {
     document.body.innerHTML = html;
     applyImageStyle(document);
     expect(document.querySelectorAll('.lone-image')).toHaveLength(lone ? 1 : 0);
+  });
+
+  // calibre's cover page wraps the cover in a 100%-wide svg with
+  // preserveAspectRatio="none". Once the page caps its height, "none" squashes
+  // the picture into whatever box is left, so on a picture page an svg that
+  // only wraps a picture keeps the picture's shape (#8689). Other svgs, and an
+  // svg beside text (a rule stretched across the column), keep the book's value.
+  const NONE = 'viewBox="0 0 200 300" preserveAspectRatio="none"';
+  it.each([
+    [
+      'a calibre cover',
+      `<div><svg ${SVG} ${NONE}><image href="c.png" /></svg></div>`,
+      'xMidYMid meet',
+    ],
+    [
+      'a cover with a title and desc',
+      `<svg ${SVG} ${NONE}><title>Cover</title><desc>Front</desc><image href="c.png" /></svg>`,
+      'xMidYMid meet',
+    ],
+    [
+      'a picture beside text',
+      `<p>Title</p><svg ${SVG} ${NONE}><image href="c.png" /></svg>`,
+      'none',
+    ],
+    [
+      'a rule between paragraphs',
+      `<p>One</p><svg ${SVG} width="100%" height="8px" viewBox="0 0 100 10" preserveAspectRatio="none"><image href="rule.png" /></svg><p>Two</p>`,
+      'none',
+    ],
+    ['a drawing', `<svg ${SVG} ${NONE}><rect width="200" height="300" /></svg>`, 'none'],
+    [
+      'a picture with a caption drawn on it',
+      `<svg ${SVG} ${NONE}><image href="c.png" /><text>Plate 1</text></svg>`,
+      'none',
+    ],
+    [
+      'a sliced cover',
+      `<svg ${SVG} viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice"><image href="c.png" /></svg>`,
+      'xMidYMid slice',
+    ],
+  ])('fits %s', (_, html, expected) => {
+    document.body.innerHTML = html;
+    applyImageStyle(document);
+    expect(document.querySelector('svg')!.getAttribute('preserveAspectRatio')).toBe(expected);
+  });
+
+  it('leaves the svg of a fixed-layout page as the book sizes it', () => {
+    document.body.innerHTML = `<svg ${SVG} ${NONE}><image href="c.png" /></svg>`;
+    applyImageStyle(document, false, true);
+    expect(document.querySelector('svg')!.getAttribute('preserveAspectRatio')).toBe('none');
   });
 
   // An image with no text on its line is top-aligned in WebKit so a page-tall

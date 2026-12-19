@@ -14,6 +14,7 @@ import {
   isHardcoverConnected,
 } from '@/services/hardcover';
 import { isLocalSendEnabled } from '@/services/localsend/devicePrefs';
+import { NeoDBClient } from '@/services/neodb';
 import { NotionClient } from '@/services/notion';
 import { checkCatalogFeed } from '@/services/opds/feedChecker';
 import { PageboundClient, type PageboundSession } from '@/services/pagebound';
@@ -81,7 +82,7 @@ const passes = (ok: boolean) => ({ ok, message: ok ? undefined : _('Server unrea
 
 const readingConnectors = ({ settings, envConfig }: ConnectorContext): FlowConnector[] => {
   const connectors: FlowConnector[] = [];
-  const { kosync, bookorbit, grimmory, readwise, hardcover, pagebound, notion, obsidian } =
+  const { kosync, bookorbit, grimmory, readwise, hardcover, pagebound, neodb, notion, obsidian } =
     settings;
 
   if (kosync?.enabled && kosync.username) {
@@ -131,7 +132,7 @@ const readingConnectors = ({ settings, envConfig }: ConnectorContext): FlowConne
     connectors.push({
       id: 'hardcover',
       title: _('Hardcover'),
-      sources: [],
+      sources: ['progress'],
       sinks: ['progress', 'notes'],
       check: async () => {
         const mapStore = new HardcoverSyncMapStore(await envConfig.getAppService());
@@ -157,6 +158,18 @@ const readingConnectors = ({ settings, envConfig }: ConnectorContext): FlowConne
           store.setSettings(next);
           await store.saveSettings(envConfig, next);
         }).checkConnection();
+        return { ok: true };
+      },
+    });
+  }
+  if (neodb?.enabled && neodb.accessToken) {
+    connectors.push({
+      id: 'neodb',
+      title: _('NeoDB'),
+      sources: [],
+      sinks: ['progress', 'notes'],
+      check: async () => {
+        await new NeoDBClient(neodb).getMe();
         return { ok: true };
       },
     });
@@ -206,9 +219,10 @@ const cloudConnectors = ({ settings, signedIn, plan }: ConnectorContext): FlowCo
       },
     });
   }
-  // Web Google Drive can't run once its token is gone, but it's still set up.
+  // Only iCloud is left out where it can't run. The others are still set up when
+  // their web token is gone, and their check says so.
   const backends = getActiveFileSyncBackends(settings, plan).filter(
-    (kind) => kind === 'gdrive' || canBackendRun(kind),
+    (kind) => kind !== 'icloud' || canBackendRun(kind),
   );
   for (const kind of backends) {
     const slice = settings[settingsKeyForBackend(kind)];

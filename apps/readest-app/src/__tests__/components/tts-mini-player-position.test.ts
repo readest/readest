@@ -74,6 +74,17 @@ describe('getTTSMiniPlayerBottomOffset', () => {
     );
   });
 
+  it('keeps no room for the footer a scrolled PDF hides', () => {
+    const offset = (overrides: Partial<ViewSettings>) =>
+      getTTSMiniPlayerBottomOffset(settings(overrides), { isFixedLayout: true });
+    expect(offset({ scrolled: true })).toBe(16);
+    // Shown: in a band of its own, or where the page fits the screen.
+    expect(offset({ scrolled: true, solidScrolledFooter: true })).toBe(44);
+    expect(offset({ scrolled: true, ttsPlayerStyle: 'minimal' })).toBe(44);
+    expect(offset({ scrolled: true, scrolledDirection: 'horizontal' })).toBe(44);
+    expect(offset({ scrolled: false })).toBe(44);
+  });
+
   it('falls back to 16px when Show Footer is off', () => {
     expect(
       getTTSMiniPlayerBottomOffset(settings({ showFooter: false }), { barVisible: false }),

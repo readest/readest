@@ -8,10 +8,13 @@
 //
 // Everything here is best effort: the import that triggered it must succeed
 // whether or not the pairing does.
-import type { BookOrbitManifest } from './manifest';
-import { buildBookOrbitPairing } from './pairing';
+import { allowsSelfSignedCert } from '@/utils/tls';
 import type { Book, BookConfig } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
+import { matchBookOrbitAudiobook } from './audiobookId';
+import { BookOrbitClient } from './client';
+import type { BookOrbitManifest } from './manifest';
+import { buildBookOrbitPairing } from './pairing';
 
 export interface AutoPairDeps {
   book: Book;
@@ -45,13 +48,18 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
     const audiobook = buildBookOrbitPairing(manifest, ebookChapterIds);
     if (audiobook.chapters.length === 0) return false;
 
+    // Re-read config after async TOC/manifest work so concurrent sync pulls
+    // (progress, notes) are not overwritten by the pre-manifest snapshot, and
+    // preserve config.updatedAt so local-only pairing never advances LWW.
+    const latest = await appService.loadBookConfig(book, settings);
+    if (latest.audiobook) return false;
+
     await appService.saveBookConfig(
       book,
       {
-        ...config,
+        ...latest,
         audiobook,
-        viewSettings: { ...config.viewSettings, ttsUseNarration: true },
-        updatedAt: Date.now(),
+        viewSettings: { ...latest.viewSettings, ttsUseNarration: true },
       } as BookConfig,
       settings,
     );
@@ -81,14 +89,57 @@ export const loadEbookChapterIds = async (
     appService.loadBookContent(book),
     appService.resolveNativeBookFilePath(book),
   ]);
-  const { DocumentLoader } = await import('@/libs/document');
-  const { collectTopLevelChapterIds } = await import('./pairing');
-  const bookDoc = (
-    await new DocumentLoader(content.file, {
+  const closeFile = () => (content.file as { close?: () => Promise<void> }).close?.();
+  try {
+    const { DocumentLoader } = await import('@/libs/document');
+    const { collectTopLevelChapterIds } = await import('./pairing');
+    const { book: bookDoc } = await new DocumentLoader(content.file, {
       nativeFilePath: nativeFilePath ?? undefined,
-    }).open()
-  ).book;
-  // Top level only: the wizard's flattening pulls a story's sub-sections in as
-  // chapters of their own, which never correspond to audio chapters.
-  return collectTopLevelChapterIds(bookDoc.toc ?? []);
+    }).open();
+    try {
+      // Top level only: the wizard's flattening pulls a story's sub-sections in as
+      // chapters of their own, which never correspond to audio chapters.
+      return collectTopLevelChapterIds(bookDoc?.toc ?? []);
+    } finally {
+      // A PDF's pdf.js worker outlives GC (#5387).
+      await bookDoc?.destroy?.();
+    }
+  } finally {
+    await closeFile();
+  }
+};
+
+/**
+ * Pairs an ebook imported from an OPDS entry with the entry's audiobook, when
+ * its audio links are on the BookOrbit server set up in Integrations. Shared by
+ * the catalog's download button and subscription auto-download.
+ */
+export const autoPairBookOrbitFromOPDS = async (
+  book: Book,
+  audioHrefs: string[],
+  appService: AutoPairDeps['appService'] & Parameters<typeof loadEbookChapterIds>[0],
+  settings: SystemSettings,
+): Promise<boolean> => {
+  const bookorbit = settings.bookorbit;
+  const native = bookorbit && matchBookOrbitAudiobook(audioHrefs, bookorbit);
+  if (!native) return false;
+  return autoPairBookOrbitAudiobook({
+    book,
+    bookId: native.bookId,
+    loadManifest: (id) =>
+      new BookOrbitClient(
+        {
+          serverUrl: bookorbit.serverUrl,
+          username: bookorbit.username,
+          password: bookorbit.password,
+          apiKey: bookorbit.apiKey,
+          customHeaders: bookorbit.customHeaders,
+          allowSelfSignedCert: allowsSelfSignedCert(bookorbit),
+        },
+        { onTokensUpdated: () => {} },
+      ).getManifest(id),
+    loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
+    appService,
+    settings,
+  });
 };

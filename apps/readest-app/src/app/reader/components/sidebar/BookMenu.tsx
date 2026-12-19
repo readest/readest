@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import React from 'react';
 
 import { MdCheck } from 'react-icons/md';
+import { BookCoverImage } from '@/components/BookCoverImage';
 import { useEnv } from '@/context/EnvContext';
 import { useBookDataStore, useBookData, useBookConfig } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
@@ -163,6 +164,10 @@ const BookMenu: React.FC<BookMenuProps> = ({
     eventDispatcher.dispatch('hardcover-push-progress', { bookKey: sideBarBookKey });
     setIsDropdownOpen?.(false);
   };
+  const handlePullHardcoverProgress = () => {
+    eventDispatcher.dispatch('hardcover-pull-progress', { bookKey: sideBarBookKey });
+    setIsDropdownOpen?.(false);
+  };
   // Hosted by ReaderContent (like the audiobook dialog) so the picker
   // outlives this dropdown.
   const handleLinkHardcoverBook = () => {
@@ -180,6 +185,21 @@ const BookMenu: React.FC<BookMenuProps> = ({
   };
   const pageboundLink = bookConfig?.pagebound;
   const pageboundEnabled = !!(settings.pagebound?.enabled && settings.pagebound.refreshToken);
+  const handlePushNeoDBProgress = () => {
+    eventDispatcher.dispatch('neodb-push-progress', { bookKey: sideBarBookKey });
+    setIsDropdownOpen?.(false);
+  };
+  const handlePushNeoDBNotes = () => {
+    eventDispatcher.dispatch('neodb-push-notes', { bookKey: sideBarBookKey });
+    setIsDropdownOpen?.(false);
+  };
+  const handleLinkNeoDBBook = () => {
+    eventDispatcher.dispatch('neodb-link-book', { bookKey: sideBarBookKey });
+    setIsDropdownOpen?.(false);
+  };
+  const neodbEnabled = !!(settings.neodb?.enabled && settings.neodb.accessToken);
+  const neodbLink =
+    bookConfig?.neodb?.server === settings.neodb?.server ? bookConfig?.neodb : undefined;
   const obsidianEnabled = !!(settings.obsidian?.enabled && settings.obsidian.folder);
   const bookOrbitProgressSync = settings.bookorbit.enabled && settings.bookorbit.syncProgress;
   const grimmoryProgressSync = settings.grimmory.enabled && settings.grimmory.syncProgress;
@@ -219,15 +239,12 @@ const BookMenu: React.FC<BookMenuProps> = ({
               <MenuItem
                 key={book.hash}
                 Icon={
-                  <img
-                    src={book.coverImageUrl!}
+                  <BookCoverImage
+                    book={book}
                     alt={book.title}
                     width={56}
                     height={80}
                     className='aspect-auto max-h-8 max-w-4 rounded-xs shadow-md'
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).style.display = 'none';
-                    }}
                   />
                 }
                 label={book.title}
@@ -249,6 +266,7 @@ const BookMenu: React.FC<BookMenuProps> = ({
         settings.readwise.enabled ||
         settings.hardcover.enabled ||
         pageboundEnabled ||
+        neodbEnabled ||
         obsidianEnabled ||
         (settings.notion.enabled && settings.notion.accessToken && settings.notion.databaseId)) && (
         <hr aria-hidden='true' className='border-base-200 my-1' />
@@ -302,6 +320,7 @@ const BookMenu: React.FC<BookMenuProps> = ({
         <MenuItem label={_('Hardcover Sync')} detailsOpen={false} buttonClass='py-2'>
           <ul className='flex flex-col ps-1'>
             <MenuItem label={_('Push Progress')} noIcon onClick={handlePushHardcoverProgress} />
+            <MenuItem label={_('Pull Progress')} noIcon onClick={handlePullHardcoverProgress} />
             <MenuItem label={_('Push Notes')} noIcon onClick={handlePushHardcoverNotes} />
             <MenuItem
               label={_('Link Book')}
@@ -321,6 +340,20 @@ const BookMenu: React.FC<BookMenuProps> = ({
               description={pageboundLink?.title}
               noIcon
               onClick={handleLinkPageboundBook}
+            />
+          </ul>
+        </MenuItem>
+      )}
+      {neodbEnabled && (
+        <MenuItem label={_('NeoDB Sync')} detailsOpen={false} buttonClass='py-2'>
+          <ul className='flex flex-col ps-1'>
+            <MenuItem label={_('Push Progress')} noIcon onClick={handlePushNeoDBProgress} />
+            <MenuItem label={_('Push Notes')} noIcon onClick={handlePushNeoDBNotes} />
+            <MenuItem
+              label={_('Link Book')}
+              description={neodbLink?.title}
+              noIcon
+              onClick={handleLinkNeoDBBook}
             />
           </ul>
         </MenuItem>

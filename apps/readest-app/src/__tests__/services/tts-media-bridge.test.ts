@@ -16,6 +16,8 @@ import { TauriMediaSession, type MediaSessionState } from '@/libs/mediaSession';
 import type { TTSController } from '@/services/tts/TTSController';
 import { eventDispatcher } from '@/utils/event';
 import { MEDIA_HIGHLIGHT_KEY } from '@/utils/shortcutKeys';
+import { startAudioKeepAlive, stopAudioKeepAlive } from '@/services/tts/WebAudioPlayer';
+import { FakeToneContext } from './tts-fake-audio';
 
 // A controller stand-in: EventTarget + the surface the bridge consumes.
 class FakeController extends EventTarget {
@@ -466,14 +468,25 @@ describe('TTSMediaBridge', () => {
     expect(sentence.artist).toBe('Chapter I');
 
     await bridge.bind(controller as unknown as TTSController, {
-      ...meta({ metadataMode: 'chapter' as const }),
+      ...meta({ metadataMode: 'chapter' as const, nameBookWithAuthor: true }),
       getSectionLabel: () => 'Chapter I',
     });
     controller.emitMark('The queen without love walked on.', '0');
     await new Promise((r) => setTimeout(r, 0));
     const chapter = fake.metadata as FakeMediaMetadata;
     expect(chapter.title).toBe('Chapter I');
-    expect(chapter.artist).toBe('Carroll');
+    expect(chapter.artist).toBe('Alice · Carroll');
+    expect(chapter.album).toBe('Alice');
+
+    // An audiobook binds in chapter mode without asking for the book.
+    bridge.unbind();
+    await bridge.bind(controller as unknown as TTSController, {
+      ...meta({ metadataMode: 'chapter' as const }),
+      getSectionLabel: () => 'Chapter I',
+    });
+    controller.emitMark('', '0');
+    await new Promise((r) => setTimeout(r, 0));
+    expect((fake.metadata as FakeMediaMetadata).artist).toBe('Carroll');
   });
 
   test('bind reports an active CarPlay state', async () => {
@@ -789,6 +802,57 @@ describe('TTSMediaBridge bind teardown race (READEST-1A)', () => {
       });
     } finally {
       bridge.unbind();
+    }
+  });
+
+  // The keep-alive tone keeps a paused page awake for a headset Play. While
+  // the media service resumes the native player itself, the page need not
+  // wake, and some headphones whine at the tone (#8708).
+  test('drops the keep-alive tone while the media service can resume the native player', async () => {
+    const session = new TauriMediaSession();
+    session.setActive = vi.fn().mockResolvedValue(undefined);
+    session.updateMetadata = vi.fn().mockResolvedValue(undefined);
+    session.updatePlaybackState = vi.fn().mockResolvedValue(undefined);
+    session.setActionHandler = vi.fn();
+    const bridge = new TTSMediaBridge(() => session);
+    const controller = Object.assign(new FakeController(), {
+      state: 'paused',
+      nativePlayout: true,
+    });
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    FakeToneContext.oscillators = [];
+    vi.stubGlobal('AudioContext', FakeToneContext);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    // What a paused session on Android asks for.
+    startAudioKeepAlive();
+    try {
+      await bridge.bind(controller as unknown as TTSController, meta());
+      await settle();
+      expect(FakeToneContext.sounding).toBe(false);
+      // A step back while paused restarts the sentence: only the page can.
+      controller.emitState('backward-paused');
+      await settle();
+      expect(FakeToneContext.sounding).toBe(true);
+      controller.emitState('paused');
+      await settle();
+      expect(FakeToneContext.sounding).toBe(false);
+      const skip = vi
+        .mocked(session.setActionHandler)
+        .mock.calls.find(([action]) => action === 'nexttrack')?.[1] as () => void;
+      skip();
+      expect(FakeToneContext.sounding).toBe(true);
+      bridge.unbind();
+      controller.emitState('paused');
+      await settle();
+      expect(FakeToneContext.sounding).toBe(true);
+    } finally {
+      bridge.unbind();
+      stopAudioKeepAlive();
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'visible',
+      });
+      vi.unstubAllGlobals();
     }
   });
 

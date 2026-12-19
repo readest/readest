@@ -1,6 +1,15 @@
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 
 import VocabularyView from '@/components/vocabulary/VocabularyView';
 import { DropdownProvider } from '@/context/DropdownContext';
@@ -72,6 +81,12 @@ vi.mock('@/services/vocabulary/hintSources', async (importOriginal) => ({
 vi.mock('@/services/dictionaries/registry', () => ({
   getEnabledProviders: () => dicts.providers,
 }));
+
+// Many tests drive the whole view, its menus and an Anki sync. That takes up
+// to a second alone and several times that on a busy machine, so give the
+// tests and their waits room.
+vi.setConfig({ testTimeout: 15_000 });
+configure({ asyncUtilTimeout: 5_000 });
 
 const entry = (key: string, patch: Partial<VocabularyEntry>, bookHash = 'd'): VocabularyEntry => ({
   id: `en:${key}`,
@@ -148,9 +163,11 @@ describe('VocabularyView', () => {
       </DropdownProvider>,
     );
     expect(listWords()).toEqual(['zebra', 'apple', 'mango']);
+    // By label: each role query by name here costs ~60 ms alone, and there
+    // are twelve of them.
     const choose = (name: string) => {
-      fireEvent.click(screen.getByRole('button', { name: 'Sort by' }));
-      fireEvent.click(screen.getByRole('menuitem', { name: `${name} - OFF` }));
+      fireEvent.click(screen.getByLabelText('Sort by'));
+      fireEvent.click(screen.getByLabelText(`${name} - OFF`));
       return listWords();
     };
     expect(choose('Most Saved Sentences')).toEqual(['mango', 'apple', 'zebra']);

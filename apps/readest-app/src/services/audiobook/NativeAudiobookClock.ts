@@ -9,13 +9,17 @@
 // "path" argument, and AVPlayer streams it over HTTP.
 
 import { addPluginListener, invoke, PluginListener } from '@tauri-apps/api/core';
-import type { AudiobookClock } from './AudiobookClock';
+import type { AudiobookClock, AudiobookClockEvent } from './AudiobookClock';
 
 interface PlayoutPosition {
   session: number;
   index: number;
   positionMs: number;
   playing: boolean;
+  // The item the playlist ended on, once nothing is current.
+  endedIndex?: number;
+  // The item that failed, once nothing is current (iOS).
+  failedIndex?: number;
 }
 
 interface PlayoutEvent {
@@ -31,6 +35,8 @@ const POLL_INTERVAL_MS = 250;
 
 export class NativeAudiobookClock implements AudiobookClock {
   readonly nativePlayout = true;
+  // The player plays on into the tracks set after the current one (iOS).
+  readonly queuesNext: boolean;
   #nativeSession: Promise<number> | null = null;
   #resolvedSession: number | null = null;
   #listener: PluginListener | null = null;
@@ -42,9 +48,24 @@ export class NativeAudiobookClock implements AudiobookClock {
   // Android's media service resumed the player itself (#8141): the audio may
   // have played on while this page was frozen.
   #nativeResumed = false;
+  // The native playlist since the last load: the track playing, its index
+  // (the loaded one is 0), and the tracks set to follow it.
+  #url: string | null = null;
+  #index = 0;
+  #next: string[] = [];
+  // Counts loads, so a position read that overlapped one is dropped: it may
+  // describe the track the load replaced.
+  #loads = 0;
+  #ended = false;
+  #failed = false;
   #endedListeners = new Set<() => void>();
   #errorListeners = new Set<() => void>();
   #timeupdateListeners = new Set<() => void>();
+  #advanceListeners = new Set<() => void>();
+
+  constructor({ queuesNext = false }: { queuesNext?: boolean } = {}) {
+    this.queuesNext = queuesNext;
+  }
 
   get paused(): boolean {
     return this.#userPaused || !this.#cache.playing;
@@ -70,16 +91,19 @@ export class NativeAudiobookClock implements AudiobookClock {
     void this.setRate(rate);
   }
 
-  addEventListener(type: 'ended' | 'error' | 'timeupdate', fn: () => void): void {
-    if (type === 'ended') this.#endedListeners.add(fn);
-    else if (type === 'error') this.#errorListeners.add(fn);
-    else this.#timeupdateListeners.add(fn);
+  addEventListener(type: AudiobookClockEvent, fn: () => void): void {
+    this.#listeners(type).add(fn);
   }
 
-  removeEventListener(type: 'ended' | 'error' | 'timeupdate', fn: () => void): void {
-    if (type === 'ended') this.#endedListeners.delete(fn);
-    else if (type === 'error') this.#errorListeners.delete(fn);
-    else this.#timeupdateListeners.delete(fn);
+  removeEventListener(type: AudiobookClockEvent, fn: () => void): void {
+    this.#listeners(type).delete(fn);
+  }
+
+  #listeners(type: AudiobookClockEvent): Set<() => void> {
+    if (type === 'ended') return this.#endedListeners;
+    if (type === 'error') return this.#errorListeners;
+    if (type === 'advance') return this.#advanceListeners;
+    return this.#timeupdateListeners;
   }
 
   // Resolves once the plugin has accepted the load (mirrors
@@ -94,8 +118,12 @@ export class NativeAudiobookClock implements AudiobookClock {
   // firing the 'error' listeners for the same event. A load the plugin does
   // accept can still fail later (bad host, 404, decode failure) - that
   // surfaces exclusively through the async 'error' native event in
-  // #onNativeEvent, once load() has already resolved.
+  // #onNativeEvent (on iOS, the position read it starts), once load() has
+  // already resolved.
   async load(url: string, startAt: number): Promise<void> {
+    const loads = ++this.#loads;
+    this.#ended = false;
+    this.#failed = false;
     await this.#ensureReady();
     const positionMs = Math.max(0, startAt) * 1000;
     await invoke('plugin:native-tts|playout_control', {
@@ -107,12 +135,18 @@ export class NativeAudiobookClock implements AudiobookClock {
     // before #ensureReady() ever established the native session, so its own
     // invoke was skipped and only this mirror updated. Replay it now that
     // the session exists, mirroring how HtmlAudioClock.load() re-applies
-    // its rate across a src reset.
-    if (this.#rate !== 1) {
-      await invoke('plugin:native-tts|playout_control', {
-        payload: { action: 'set-rate', rate: this.#rate },
-      });
-    }
+    // its rate across a src reset. Sent at 1x too: the native player keeps
+    // its rate across sessions (Edge TTS relies on it), so an audiobook opened
+    // after Read Aloud at 1.2x would otherwise play at 1.2x.
+    await invoke('plugin:native-tts|playout_control', {
+      payload: { action: 'set-rate', rate: this.#rate },
+    });
+    // A newer load took over meanwhile.
+    if (loads !== this.#loads) return;
+    this.#loads++;
+    this.#url = url;
+    this.#index = 0;
+    this.#next = [];
     this.#cache = {
       mediaSec: Math.max(0, startAt),
       playing: !this.#userPaused,
@@ -120,14 +154,33 @@ export class NativeAudiobookClock implements AudiobookClock {
     };
   }
 
+  // Set for the track JS last knew of: the player may have moved on, and then
+  // keeps the tracks it held, which still follow it.
+  async setNext(urls: string[]): Promise<void> {
+    if (!this.queuesNext || !this.#url) return;
+    if (urls.length === this.#next.length && urls.every((url, i) => url === this.#next[i])) return;
+    const loads = this.#loads;
+    const index = this.#index;
+    const res = await invoke<{ armed?: boolean }>('plugin:native-tts|playout_control', {
+      payload: { action: 'set-next', path: this.#url, paths: urls },
+    });
+    if (!res?.armed || loads !== this.#loads) return;
+    // The player may have moved into some of them while this was on its way.
+    const moved = this.#index - index;
+    if (moved > 0) this.#url = urls[moved - 1] ?? this.#url;
+    this.#next = urls.slice(moved);
+  }
+
   async seek(seconds: number): Promise<void> {
     if (!this.#nativeSession) return;
-    await this.#nativeSession;
+    // Before any await: the controller reads the time back right after
+    // setting it, and a paused clock has no poll to catch up later (#8958).
     this.#cache = {
       mediaSec: Math.max(0, seconds),
       playing: this.#cache.playing,
       at: performance.now(),
     };
+    await this.#nativeSession;
     await invoke('plugin:native-tts|playout_control', {
       payload: { action: 'seek', positionMs: Math.max(0, seconds) * 1000 },
     });
@@ -211,14 +264,18 @@ export class NativeAudiobookClock implements AudiobookClock {
 
   #onNativeEvent(event: PlayoutEvent): void {
     if (this.#resolvedSession !== null && event.session !== this.#resolvedSession) return;
-    if (event.type === 'ended') {
-      this.#cache.playing = false;
-      for (const fn of [...this.#endedListeners]) fn();
+    if (event.type === 'ended' || event.type === 'item-ended') {
+      // A late event can belong to a track a load has replaced since: go by
+      // where the player is.
+      void this.#sync().catch(() => {});
     } else if (event.type === 'error') {
-      // The item failed to load or play after load() already resolved -
-      // this is the only channel that can surface it (see load()'s doc).
+      // The item failed to load or play after load() already resolved
+      // (see load()'s doc).
       this.#cache.playing = false;
-      for (const fn of [...this.#errorListeners]) fn();
+      // iOS goes by where the player is, as for 'ended': it may have failed on
+      // a track it played on into, and a load may have replaced it since.
+      if (this.queuesNext) void this.#sync().catch(() => {});
+      else for (const fn of [...this.#errorListeners]) fn();
     } else if (event.type === 'paused' && event.positionMs !== undefined) {
       // Android's media service paused the player itself, maybe while this
       // page was frozen (#8141), and the Pause it relayed comes next: stop
@@ -246,24 +303,58 @@ export class NativeAudiobookClock implements AudiobookClock {
   }
 
   async #poll(): Promise<void> {
-    if (this.#resolvedSession === null || this.#userPaused) return;
+    if (this.#userPaused) return;
     try {
-      const pos = await invoke<PlayoutPosition>('plugin:native-tts|playout_position');
-      if (pos.session !== this.#resolvedSession) return;
-      if (pos.index >= 0) {
-        this.#cache = {
-          mediaSec: pos.positionMs / 1000,
-          playing: pos.playing && !this.#userPaused,
-          at: performance.now(),
-        };
-      } else {
-        // No current item: freeze the extrapolated clock on the last known
-        // position rather than letting it run away past the end of the file.
-        this.#cache.playing = false;
-      }
-      for (const fn of [...this.#timeupdateListeners]) fn();
+      await this.#sync();
     } catch {
       // Transient invoke failures must not kill the poll loop.
     }
+  }
+
+  // Read where the native player really is. Events sent while the WebView
+  // was suspended can arrive late or not at all, so this is what catches up
+  // on the tracks it played on into and the end it reached.
+  async #sync(): Promise<void> {
+    if (this.#resolvedSession === null) return;
+    const loads = this.#loads;
+    const pos = await invoke<PlayoutPosition>('plugin:native-tts|playout_position');
+    if (pos.session !== this.#resolvedSession || loads !== this.#loads) return;
+    const ended = pos.index < 0 && pos.endedIndex !== undefined;
+    const failed = pos.index < 0 && pos.failedIndex !== undefined;
+    // A track it played on into failed: take the position there.
+    const failedAhead = failed && (pos.failedIndex ?? -1) > this.#index;
+    if (pos.index >= 0 || ended || failedAhead) {
+      this.#cache = {
+        mediaSec: pos.positionMs / 1000,
+        playing: pos.playing && !this.#userPaused,
+        at: performance.now(),
+      };
+    } else {
+      // No current item (it failed): freeze the extrapolated clock on the
+      // last known position rather than letting it run away.
+      this.#cache.playing = false;
+    }
+    const reached = pos.index >= 0 ? pos.index : (pos.endedIndex ?? pos.failedIndex ?? -1);
+    while (this.#index < reached) {
+      const [url, ...next] = this.#next;
+      if (!url) break;
+      this.#index++;
+      this.#url = url;
+      this.#next = next;
+      for (const fn of [...this.#advanceListeners]) fn();
+    }
+    if (failed && !this.#failed) {
+      // Once, whether the event or a poll saw it first (iOS).
+      this.#failed = true;
+      for (const fn of [...this.#errorListeners]) fn();
+      return;
+    }
+    if (ended && !this.#ended) {
+      this.#ended = true;
+      for (const fn of [...this.#endedListeners]) fn();
+      // A listener loaded the next track: this time is the old one's.
+      if (loads !== this.#loads) return;
+    }
+    for (const fn of [...this.#timeupdateListeners]) fn();
   }
 }
