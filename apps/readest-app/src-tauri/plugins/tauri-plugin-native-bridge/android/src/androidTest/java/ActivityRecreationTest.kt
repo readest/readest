@@ -2,6 +2,7 @@ package com.readest.native_bridge
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,8 +26,10 @@ class RecreationTestActivity : Activity(), KeyDownInterceptor {
 class ActivityRecreationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
-    private fun launch() = instrumentation.startActivitySync(
+    private fun launch(book: Uri? = null) = instrumentation.startActivitySync(
         Intent(instrumentation.targetContext, RecreationTestActivity::class.java)
+            .setAction(if (book == null) Intent.ACTION_MAIN else Intent.ACTION_VIEW)
+            .setData(book)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
     ) as RecreationTestActivity
 
@@ -50,7 +53,7 @@ class ActivityRecreationTest {
             assertEquals(true, first.backKey)
 
             NativeBridgePlugin.getInstance()!!.onDestroy()
-            NativeBridgePlugin.replaceDestroyed(second)
+            NativeBridgePlugin.replaceDestroyed(second, recreated = true)
             PluginManager.onWebViewCreated(WebView(second))
             interceptBackKey()
             assertEquals(true, second.backKey)
@@ -60,4 +63,33 @@ class ActivityRecreationTest {
             second.finish()
         }
     }
+
+    private fun booksToOpenAfter(recreated: Boolean): Int {
+        val first = launch()
+        val second = launch(Uri.parse("file:///book.epub"))
+        var books = 0
+        instrumentation.runOnMainSync {
+            PluginManager.load(null, "native-bridge", NativeBridgePlugin(first), "{}")
+            PluginManager.onWebViewCreated(WebView(first))
+            NativeBridgePlugin.getInstance()!!.onDestroy()
+            NativeBridgePlugin.replaceDestroyed(second, recreated)
+            PluginManager.onWebViewCreated(WebView(second))
+
+            val queue = NativeBridgePlugin::class.java.getDeclaredField("pendingEvents")
+            queue.isAccessible = true
+            val events = queue.get(NativeBridgePlugin.getInstance()) as Map<*, *>
+            books = (events["shared-intent"] as List<*>?)?.size ?: 0
+        }
+        instrumentation.runOnMainSync {
+            first.finish()
+            second.finish()
+        }
+        return books
+    }
+
+    @Test
+    fun aRecreatedActivityDoesNotOpenItsBookAgain() = assertEquals(0, booksToOpenAfter(recreated = true))
+
+    @Test
+    fun aNewActivityInTheSameProcessOpensItsBook() = assertEquals(1, booksToOpenAfter(recreated = false))
 }

@@ -346,7 +346,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
         if (isEinkDevice()) setTheme(R.style.Theme_readest_Eink)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        NativeBridgePlugin.replaceDestroyed(this)
+        NativeBridgePlugin.replaceDestroyed(this, recreated = savedInstanceState != null)
 
         handleIncomingIntent(intent)
 

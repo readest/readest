@@ -436,13 +436,15 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
          * Tauri creates its plugins once per process, but Android can recreate
          * the activity in it (a system font size change, #9019), and this plugin
          * would go on working on the destroyed one. Put a new plugin in its
-         * place; Tauri loads it with the new activity's WebView.
+         * place; Tauri loads it with the new activity's WebView. A [recreated]
+         * activity still has the intent the destroyed one handled; a new one
+         * brings its own.
          */
-        fun replaceDestroyed(activity: Activity) {
+        fun replaceDestroyed(activity: Activity, recreated: Boolean) {
             val handle = destroyedHandle ?: return
             destroyedHandle = null
             val plugin = NativeBridgePlugin(activity)
-            plugin.launchIntentHandled = true
+            plugin.launchIntentHandled = recreated
             PluginManager.load(null, handle.name, plugin, handle.config)
         }
 
