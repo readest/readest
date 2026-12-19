@@ -51,6 +51,11 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
     activeRef.current = false;
   }, []);
 
+  const abortGesture = useCallback(() => {
+    resetGesture();
+    setOverlayVisible(false);
+  }, [resetGesture]);
+
   // `accept` filters the touches a document's listeners take; the returned
   // function removes them.
   const registerSpeedListeners = useCallback(
@@ -65,6 +70,11 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
         own ? { x: t.clientX, y: t.clientY } : { x: t.screenX, y: t.screenY };
 
       const onTouchStart = (e: TouchEvent) => {
+        // A second finger makes the sequence a pinch, for good.
+        if (e.touches.length !== 1) {
+          abortGesture();
+          return;
+        }
         resetGesture();
         if (!latestRef.current.active || !accept(e)) return;
         const selection = 'getSelection' in doc ? doc.getSelection() : null;
@@ -87,6 +97,10 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
 
       const onTouchMove = (e: TouchEvent) => {
         if (!armedRef.current) return;
+        if (e.touches.length !== 1) {
+          abortGesture();
+          return;
+        }
         const t = e.touches[0];
         if (!t) return;
         const { x, y } = pointOf(t);
@@ -95,7 +109,7 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
         // The browser already scrolls with this finger and can't be stopped: it
         // landed on a strip still coasting from a fling (#9042).
         if (!e.cancelable) {
-          resetGesture();
+          abortGesture();
           return;
         }
         // Reserve the strip: stop the native (paced) scroll from the first move,
@@ -140,7 +154,7 @@ export const useAutoScrollSpeedGesture = (autoScroll: AutoScrollState) => {
         }
       };
     },
-    [resetGesture],
+    [resetGesture, abortGesture],
   );
 
   // While a page wipe's copy of the page being read is up, touches meant for
