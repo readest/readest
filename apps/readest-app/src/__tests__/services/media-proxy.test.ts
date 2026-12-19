@@ -71,10 +71,11 @@ describe('getMediaProxyBase (#6216)', () => {
   // Read from the app service, not the user agent: iPadOS sends a desktop one (#6974).
   it('never starts a proxy in the iOS app, whose AVPlayer clocks take the direct URL', async () => {
     mocks.isIOSApp = true;
+    mocks.servers = [{ url: 'https://abs.example' }];
     const { getMediaProxyBase: fresh } = await import('@/services/audiobook/mediaProxy');
 
     await expect(fresh()).resolves.toBeNull();
-    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.invoke).not.toHaveBeenCalledWith('get_media_proxy_base', expect.anything());
   });
 
   it('passes the live server origins to Rust on every open, deduped, dropping deleted and malformed', async () => {
@@ -256,6 +257,89 @@ describe('getMediaProxyBase (#6216)', () => {
 
   it('exports the same function the openAudiobook path imports', () => {
     expect(typeof getMediaProxyBase).toBe('function');
+  });
+});
+
+// AVPlayer applies the system's trust to a server the API client accepted,
+// so a self-signed Audiobookshelf server signed in and synced, but every
+// track failed before a byte was requested (#8998).
+describe('iOS self-signed streams (#8998)', () => {
+  const selfSignedStreams = () =>
+    mocks.invoke.mock.calls
+      .filter(([command, args]) => {
+        const payload = (args as { payload?: { action?: string } } | undefined)?.payload;
+        return (
+          command === 'plugin:native-tts|playout_control' &&
+          payload?.action === 'set-self-signed-streams'
+        );
+      })
+      .map(([, args]) => (args as { payload: { paths: string[] } }).payload.paths);
+
+  beforeEach(() => {
+    vi.resetModules();
+    mocks.invoke.mockReset();
+    mocks.invoke.mockResolvedValue({ session: null });
+    mocks.isTauriAppPlatform.mockReturnValue(true);
+    mocks.isIOSApp = true;
+    mocks.servers = [];
+    mocks.settingsServers = [];
+    mocks.bookorbit = undefined;
+  });
+
+  it('lets the native player accept a self-signed certificate from an https IP server allowed one', async () => {
+    mocks.servers = [
+      { url: 'https://192.168.2.3:13443' },
+      { url: 'https://[fd00::5]:8443/abs' },
+      { url: 'https://10.0.0.5', allowSelfSignedCert: false },
+      // Plain http has no certificate to accept.
+      { url: 'http://192.168.2.4:13378' },
+      // App Transport Security keeps the system's verdict for a named host,
+      // so the loader could not accept it: it keeps streaming directly.
+      { url: 'https://abs.example' },
+    ];
+    const { getMediaProxyBase: fresh } = await import('@/services/audiobook/mediaProxy');
+
+    await expect(fresh()).resolves.toBeNull();
+    expect(selfSignedStreams()).toEqual([
+      ['https://192.168.2.3:13443/', 'https://[fd00::5]:8443/'],
+    ]);
+  });
+
+  it('keeps an IP origin verified when BookOrbit or another server on it verifies', async () => {
+    mocks.servers = [
+      { url: 'https://192.168.2.3/abs-a' },
+      { url: 'https://192.168.2.3/abs-b', allowSelfSignedCert: false },
+      { url: 'https://192.168.2.9:8443' },
+    ];
+    mocks.bookorbit = {
+      serverUrl: 'https://192.168.2.9:8443',
+      password: 'pw',
+      allowSelfSignedCert: false,
+    };
+    const { getMediaProxyBase: fresh } = await import('@/services/audiobook/mediaProxy');
+
+    await fresh();
+    expect(selfSignedStreams()).toEqual([[]]);
+  });
+
+  it('replaces the list on every open, so a removed server keeps no allowance', async () => {
+    mocks.servers = [{ url: 'https://192.168.2.3:13443' }];
+    const { getMediaProxyBase: fresh } = await import('@/services/audiobook/mediaProxy');
+
+    await fresh();
+    mocks.servers = [{ url: 'https://192.168.2.3:13443', deletedAt: 1 }];
+    await fresh();
+    expect(selfSignedStreams()).toEqual([['https://192.168.2.3:13443/'], []]);
+  });
+
+  it('still streams directly when the native player cannot take the list', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.servers = [{ url: 'https://192.168.2.3:13443' }];
+    mocks.invoke.mockRejectedValueOnce(new Error('Unknown playout action'));
+    const { getMediaProxyBase: fresh } = await import('@/services/audiobook/mediaProxy');
+
+    await expect(fresh()).resolves.toBeNull();
+    expect(warn).toHaveBeenCalled();
   });
 });
 

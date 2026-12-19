@@ -51,6 +51,15 @@
     <array>
       <string>audio</string>
     </array>
+    <!-- Lets AVPlayer stream an audiobook from a self-hosted server on plain
+         http with a host name, which App Transport Security refuses while
+         the app's other requests to it go through (#8998). Covers media
+         loaded by AVFoundation only. -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+      <key>NSAllowsArbitraryLoadsForMedia</key>
+      <true/>
+    </dict>
     <!-- Add-only Photos access. Readest never reads the library, but the
          WebView's "Add to Photos" image callout and the share sheet's
          "Save Image" activity both write through PHPhotoLibrary in-process;

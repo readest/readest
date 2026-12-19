@@ -100,19 +100,44 @@ export interface MediaProxyGrant {
   allowSelfSignedCert?: boolean;
 }
 
+const IP_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/;
+
+/**
+ * iOS: let the native player accept a self-signed certificate from these
+ * origins. AVPlayer applies the system's trust, so their tracks stream
+ * through the plugin's RemoteStreamLoader, which answers the challenge.
+ * App Transport Security keeps the system's verdict for a named host however
+ * the loader answers, so only https IP origins are listed; every other
+ * server streams straight through AVPlayer as before (#8998). The list
+ * replaces the last one.
+ */
+const allowNativeSelfSigned = (selfSigned: string[]) =>
+  invoke('plugin:native-tts|playout_control', {
+    payload: {
+      action: 'set-self-signed-streams',
+      paths: selfSigned
+        .filter((origin) => {
+          const url = new URL(origin);
+          return url.protocol === 'https:' && IP_HOST.test(url.hostname);
+        })
+        .map((origin) => `${origin}/`),
+    },
+  });
+
 /**
  * Base URL of the loopback media proxy, or null where the direct URL is the
  * right one: the web (fetch and media share one TLS policy, nothing to
  * bridge), iOS (its AVPlayer clocks - NativeAudiobookClock and the narration
- * player - take the direct URL), and a proxy that failed to start. Callers
- * then stream directly, as before.
+ * player - take the direct URL, and are told which servers may present a
+ * self-signed certificate), and a proxy that failed to start. Callers then
+ * stream directly, as before.
  *
  * `grant` adds one more origin for this call, for a source that is not
  * Audiobookshelf. The allowlist is merged on every call, so granting again
  * with a fresh credential replaces the one it supersedes.
  */
 export const getMediaProxyBase = async (grant?: MediaProxyGrant): Promise<string | null> => {
-  if (!isTauriAppPlatform() || getInitializedAppService()?.isIOSApp) return null;
+  if (!isTauriAppPlatform()) return null;
   try {
     // A certificate belongs to the origin, so servers sharing one share its
     // policy: an origin any of them verifies is verified for all of them, in
@@ -125,6 +150,10 @@ export const getMediaProxyBase = async (grant?: MediaProxyGrant): Promise<string
       if (!allowsSelfSignedCert(grant)) strict.add(grant.origin);
     }
     const selfSigned = [...origins].filter((origin) => !strict.has(origin));
+    if (getInitializedAppService()?.isIOSApp) {
+      await allowNativeSelfSigned(selfSigned);
+      return null;
+    }
     const auth = grant?.authorization ? { [grant.origin]: grant.authorization } : undefined;
     const headers = grant?.headers ? { [grant.origin]: grant.headers } : undefined;
     return await invoke<string>('get_media_proxy_base', {
