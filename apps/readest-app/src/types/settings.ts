@@ -523,9 +523,12 @@ export const SYNC_CATEGORIES: readonly SyncCategory[] = [
 ] as const;
 
 export interface KeyBinding {
-  /** `native` = media keys forwarded by the OS bridge; `dom` = keyboard/D-pad keys. */
-  source: 'native' | 'dom';
-  /** Native key name (e.g. `MediaNext`) or DOM `event.code` (e.g. `ArrowLeft`). */
+  /**
+   * `native` = media keys forwarded by the OS bridge; `dom` = keyboard/D-pad keys;
+   * `gamepad` = a Web Gamepad API button or stick direction.
+   */
+  source: 'native' | 'dom' | 'gamepad';
+  /** Native key name (e.g. `MediaNext`), DOM `event.code` (e.g. `ArrowLeft`) or gamepad input (`Button12`, `Axis1-`). */
   id: string;
   /** Human-readable label shown in settings. */
   label: string;
