@@ -130,6 +130,16 @@ describe('OneDriveProvider — streaming', () => {
     expect(tauriUpload).toHaveBeenCalledTimes(2);
   });
 
+  test('uploadStream reports an empty file as not uploaded', async () => {
+    vi.mocked(stat).mockResolvedValueOnce({ size: 0 } as Awaited<ReturnType<typeof stat>>);
+    const h = makeOneDrive();
+    h.fetchMock.mockResolvedValueOnce(json({ uploadUrl: 'https://upload.example/session/abc' }));
+
+    const ok = await h.provider.uploadStream!(BOOK, '/disk/book.epub');
+    expect(ok).toBe(false);
+    expect(tauriUpload).not.toHaveBeenCalled();
+  });
+
   test('uploadStream returns false (no throw) when the session response has no uploadUrl', async () => {
     const h = makeOneDrive();
     h.fetchMock.mockResolvedValueOnce(json({}));

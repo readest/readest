@@ -244,6 +244,8 @@ class OneDriveProviderImpl {
   async uploadStream(remotePath: string, localPath: string): Promise<boolean> {
     try {
       const size = (await stat(localPath)).size;
+      // No range to send, so a session would never complete.
+      if (size === 0) return false;
       const uploadUrl = await this.openUploadSession(remotePath);
       for (let offset = 0; offset < size; offset += UPLOAD_CHUNK) {
         const length = Math.min(UPLOAD_CHUNK, size - offset);
