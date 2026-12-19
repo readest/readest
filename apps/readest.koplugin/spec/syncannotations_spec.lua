@@ -202,6 +202,14 @@ describe("readest_syncannotations", function()
         }
     end
 
+    -- KOReader's bookmark module, which draws the page corner.
+    local function makeBookmark()
+        return {
+            getCurrentPageNumber = function() return 3 end,
+            setDogearVisibility = function(self, page) self.dogear_checked = page end,
+        }
+    end
+
     describe("pull preserves local deletions", function()
         local function startPull(pending)
             local doc = makeDocSettings({
@@ -216,6 +224,8 @@ describe("readest_syncannotations", function()
                     return #self.annotations
                 end },
                 handleEvent = function() end,
+                view = {},
+                bookmark = makeBookmark(),
             }
             local respond
             SyncAnnotations:pull(ui, {}, {
@@ -725,6 +735,7 @@ describe("readest_syncannotations", function()
                     view = { cache_resets = 0, resetHighlightBoxesCache = function(self)
                         self.cache_resets = self.cache_resets + 1
                     end },
+                    bookmark = makeBookmark(),
                     highlight = { written = {}, writePdfAnnotation = function(self, action, item)
                         self.written[#self.written + 1] = { action, item }
                     end },
@@ -819,6 +830,425 @@ describe("readest_syncannotations", function()
                 } })
                 assert.are.equal(0, #ui.annotation.annotations)
             end)
+        end)
+    end)
+
+    -- A note keeps one identity on the server for as long as it exists, and an
+    -- edit made on either side reaches the other.
+    describe("note identity and edits", function()
+        local BOOK = "book-1"
+        local generateNoteId
+        before_each(function()
+            generateNoteId = SyncAnnotations.generateNoteId
+            -- See "PDF annotations": ids have to differ whichever md5 stub won.
+            SyncAnnotations.generateNoteId = function(_, book_hash, note_type, pos0, pos1)
+                return table.concat({ book_hash, note_type, pos0 or "", pos1 or "" }, "|")
+            end
+        end)
+        after_each(function()
+            SyncAnnotations.generateNoteId = generateNoteId
+        end)
+
+        local function highlight(overrides)
+            local item = {
+                drawer = "lighten", color = "yellow", page = "/p[1].0", pos0 = "/p[1].0", pos1 = "/p[1].9",
+                text = "old words", datetime = "2026-12-09 10:00:00",
+            }
+            for k, v in pairs(overrides or {}) do item[k] = v end
+            return item
+        end
+
+        local function row(overrides)
+            local note = {
+                id = "n1", type = "annotation", xpointer0 = "/p[1].0", xpointer1 = "/p[1].9",
+                text = "old words", style = "highlight", color = "yellow",
+                created_at = "2026-12-09T10:00:00Z", updated_at = "2027-01-05T10:00:00Z",
+            }
+            for k, v in pairs(overrides or {}) do note[k] = v end
+            return note
+        end
+
+        local function makeUi(annotations, document)
+            local ui = {
+                doc_settings = makeDocSettings({
+                    partial_md5_checksum = BOOK,
+                    readest_sync = { meta_hash_v1 = "meta" },
+                }),
+                document = document or {
+                    info = { has_pages = false },
+                    getPageFromXPointer = function(_, xp) return xp:match("^/p%[2%]") and 2 or 1 end,
+                },
+                toc = { getTocTitleByPage = function() return "Chapter" end },
+                annotation = { annotations = annotations, addItem = function(self, item)
+                    self.annotations[#self.annotations + 1] = item
+                    return #self.annotations
+                end, sortItems = function(_, items) items.sorted = true end },
+                view = { resetHighlightBoxesCache = function(self) self.cache_reset = true end },
+                bookmark = makeBookmark(),
+                highlight = { written = {}, writePdfAnnotation = function(self, action, item, content)
+                    self.written[#self.written + 1] = { action, item.color, content }
+                end },
+            }
+            -- What main.lua and KOReader's ReaderAnnotation do with the event.
+            ui.handleEvent = function(_, event)
+                local items = event.data
+                if items.index_modified == nil then items[1].datetime_updated = "2030-01-01 00:00:00" end
+                SyncAnnotations:assignNoteId(ui, items)
+            end
+            return ui
+        end
+
+        local function pull(ui, notes)
+            SyncAnnotations:pull(ui, {}, {
+                pullChanges = function(_, _, cb) cb(true, { notes = notes }) end,
+            }, BOOK, "meta", nil, false, true)
+        end
+
+        local function push(ui, respond)
+            local sent
+            SyncAnnotations:push(ui, {}, { pushChanges = function(_, payload, cb)
+                sent = payload.notes
+                if respond then respond(cb, sent) end
+            end }, false, true)
+            return sent or {}
+        end
+
+        local function event(ui, items)
+            SyncAnnotations:assignNoteId(ui, items)
+        end
+
+        describe("id", function()
+            it("stays the same when the highlight's edge is moved", function()
+                local item = highlight()
+                local ui = makeUi({ item })
+                local pushed = push(ui)[1].id
+                item.pos1 = "/p[1].20"
+                event(ui, { item, highlight() })
+                local sent = push(ui)
+                assert.are.equal(pushed, sent[1].id)
+                assert.are.equal("/p[1].20", sent[1].xpointer1)
+            end)
+
+            it("stays the same when a PDF highlight's edge is moved", function()
+                local function pdf(x)
+                    return { drawer = "lighten", page = 3, pos0 = { page = 3, x = 1, y = 1 },
+                        pos1 = { page = 3, x = x, y = 1 }, datetime = "2026-12-09 10:00:00" }
+                end
+                local item = pdf(50)
+                local pushed = SyncAnnotations:buildNoteDescriptor(item, BOOK, "meta").id
+                item.pos1.x = 80
+                event(makeUi({ item }), { item, pdf(50) })
+                assert.are.equal(pushed, SyncAnnotations:buildNoteDescriptor(item, BOOK, "meta").id)
+            end)
+
+            it("is the one the app's BookOrbit sync gives the same note", function()
+                -- bookOrbitNoteId in noteMapping.ts derives it from the place too.
+                local item = highlight()
+                event(makeUi({ item }), { item, index_modified = 1 })
+                assert.are.equal("book-1|annotation|/p[1].0|/p[1].9", SyncAnnotations:getLocalNoteId(item, BOOK))
+            end)
+
+            it("is a new one for a bookmark made where one was deleted", function()
+                for _, page in ipairs({ "/p[1].0", 5 }) do
+                    local ui = makeUi({})
+                    local first = { page = page, datetime = "2026-12-09 10:00:00" }
+                    event(ui, { first, index_modified = 1 })
+                    SyncAnnotations:recordDeletion(ui.doc_settings, first)
+                    local again = { page = page, datetime = "2026-12-09 10:00:00" }
+                    event(ui, { again, index_modified = 1 })
+                    ui.annotation.annotations = { again }
+
+                    local sent = push(ui, function(cb) cb(true, {}) end)
+                    assert.are.equal(2, #sent)
+                    assert.is_nil(sent[1].deletedAt)
+                    assert.is_truthy(sent[2].deletedAt)
+                    assert.are_not.equal(sent[1].id, sent[2].id)
+
+                    -- The server hands the deletion back; the new one stays.
+                    pull(ui, { { id = sent[2].id, type = "bookmark", page = 5, deleted_at = "2026-12-09T10:00:00Z",
+                        xpointer0 = type(page) == "string" and page or nil } })
+                    assert.are.same({ again }, ui.annotation.annotations)
+
+                    -- Nor does it come back to the deleted one's id the next time.
+                    SyncAnnotations:recordDeletion(ui.doc_settings, again)
+                    local third = { page = page, datetime = "2026-12-09 10:00:00" }
+                    event(ui, { third })
+                    assert.are_not.equal(sent[1].id, SyncAnnotations:getLocalNoteId(third, BOOK))
+                    assert.are_not.equal(sent[2].id, SyncAnnotations:getLocalNoteId(third, BOOK))
+                end
+            end)
+
+            it("is a new one for a highlight made where another was moved away", function()
+                local moved, new = highlight({ pos1 = "/p[1].20" }), highlight()
+                local ui = makeUi({ moved, new })
+                event(ui, { moved, highlight() })
+                event(ui, { new }) -- before v2025.04 KOReader doesn't say it is new
+                local sent = push(ui)
+                assert.are.equal(2, #sent)
+                assert.are_not.equal(sent[1].id, sent[2].id)
+            end)
+
+            it("doesn't change when an older note is edited", function()
+                local item = highlight()
+                event(makeUi({ item }), { item })
+                assert.is_nil(item.id) -- still derived from its position, as pushed
+            end)
+        end)
+
+        describe("a page bookmarked in both apps", function()
+            local function deletedIds(ui)
+                local ids = {}
+                for _, note in ipairs(ui.doc_settings:readSetting("readest_sync").deleted_notes) do
+                    ids[#ids + 1] = note.id
+                end
+                table.sort(ids)
+                return ids
+            end
+
+            it("loses every copy when the bookmark is deleted in KOReader", function()
+                local item = { id = "ko", page = "/p[1].0", datetime = "2026-12-09 10:00:00" }
+                local ui = makeUi({ item })
+                local copies = {
+                    { id = "r1", type = "bookmark", xpointer0 = "/p[1].0" },
+                    { id = "r2", type = "bookmark", xpointer0 = "/p[1].0" },
+                }
+                pull(ui, copies)
+                pull(ui, copies)
+                assert.are.equal(1, #ui.annotation.annotations)
+                SyncAnnotations:recordDeletion(ui.doc_settings, item)
+                assert.are.same({ "ko", "r1", "r2" }, deletedIds(ui))
+            end)
+
+            it("works the same in a PDF", function()
+                local document = { info = { has_pages = true }, getPageCount = function() return 9 end }
+                local item = { id = "ko", page = 5, datetime = "2026-12-09 10:00:00" }
+                local ui = makeUi({ item }, document)
+                pull(ui, { { id = "r1", type = "bookmark", cfi = "epubcfi(/6/10!)" } })
+                SyncAnnotations:recordDeletion(ui.doc_settings, item)
+                assert.are.same({ "ko", "r1" }, deletedIds(ui))
+            end)
+
+            it("stays until every copy is deleted in Readest", function()
+                local function tombstone(id)
+                    return { id = id, type = "bookmark", xpointer0 = "/p[1].0", deleted_at = "2026-12-09T11:00:00Z" }
+                end
+                local copy = { id = "r1", type = "bookmark", xpointer0 = "/p[1].0" }
+                for _, case in ipairs({ { "ko", "r1" }, { "r1", "ko" } }) do
+                    local item = { id = "ko", page = "/p[1].0", datetime = "2026-12-09 10:00:00" }
+                    local ui = makeUi({ item })
+                    pull(ui, { copy })
+                    pull(ui, { tombstone(case[1]) })
+                    assert.are.equal(1, #ui.annotation.annotations)
+                    assert.are.equal(case[2], SyncAnnotations:getLocalNoteId(item, BOOK))
+                    pull(ui, { tombstone(case[2]) })
+                    assert.are.equal(0, #ui.annotation.annotations)
+
+                    ui = makeUi({ { id = "ko", page = "/p[1].0", datetime = "2026-12-09 10:00:00" } })
+                    pull(ui, { copy })
+                    pull(ui, { tombstone(case[1]), tombstone(case[2]) })
+                    assert.are.equal(0, #ui.annotation.annotations)
+                end
+            end)
+
+            it("stays when the deletion of one copy is pulled again", function()
+                local item = { page = "/p[1].0", datetime = "2026-12-09 10:00:00" }
+                local id = SyncAnnotations:getLocalNoteId(item, BOOK)
+                local ui = makeUi({ item })
+                pull(ui, { { id = "r1", type = "bookmark", xpointer0 = "/p[1].0" } })
+                for _ = 1, 2 do
+                    pull(ui, { { id = "r1", type = "bookmark", xpointer0 = "/p[1].0",
+                        deleted_at = "2026-12-09T11:00:00Z" } })
+                    assert.are.equal(1, #ui.annotation.annotations)
+                end
+                assert.are.equal(id, SyncAnnotations:getLocalNoteId(item, BOOK))
+            end)
+        end)
+
+        describe("an edit made in Readest", function()
+            it("updates the color, style and comment KOReader has", function()
+                local item = highlight({ id = "n1" })
+                local ui = makeUi({ item })
+                pull(ui, { row({ color = "blue", style = "underline", note = "a thought" }) })
+                assert.are.equal(1, #ui.annotation.annotations)
+                assert.are.equal("blue", item.color)
+                assert.are.equal("underscore", item.drawer)
+                assert.are.equal("a thought", item.note)
+                assert.is_true(ui.view.cache_reset)
+                -- Not stamped as an edit made here, which would be pushed back.
+                local note = SyncAnnotations:buildNoteDescriptor(item, BOOK, "meta")
+                assert.are.equal(SyncAnnotations:parseISODatetime("2027-01-05T10:00:00Z") * 1000, note.updatedAt)
+
+                pull(ui, { row({ color = "blue", style = "underline", updated_at = "2027-01-06T10:00:00Z" }) })
+                assert.is_nil(item.note)
+            end)
+
+            it("reaches a highlight made in KOReader before ids were stored", function()
+                local item = highlight()
+                local id = SyncAnnotations:getLocalNoteId(item, BOOK)
+                local ui = makeUi({ item })
+                pull(ui, { row({ id = id, color = "red" }) })
+                assert.are.equal("red", item.color)
+                assert.are.equal(id, push(ui)[1].id)
+            end)
+
+            it("moves the highlight when its text changed", function()
+                local item = highlight({ id = "n1", epubcfi = "stale", chapter = "Old chapter" })
+                local ui = makeUi({ item })
+                pull(ui, { row({ text = "new words", xpointer0 = "/p[2].1", xpointer1 = "/p[2].8" }) })
+                assert.are.same({ "/p[2].1", "/p[2].1", "/p[2].8", 2, "new words" },
+                    { item.page, item.pos0, item.pos1, item.pageno, item.text })
+                assert.is_nil(item.epubcfi)
+                assert.are.equal("Chapter", item.chapter)
+                -- KOReader searches its list by position.
+                assert.is_true(ui.annotation.annotations.sorted)
+            end)
+
+            it("makes room for a new highlight where the moved one was", function()
+                local moved = row({ text = "new words", xpointer0 = "/p[2].1", xpointer1 = "/p[2].8" })
+                local new = row({ id = "n2" })
+                for _, rows in ipairs({ { moved, new }, { new, moved } }) do
+                    local ui = makeUi({ highlight({ id = "n1" }) })
+                    pull(ui, rows)
+                    assert.are.equal(2, #ui.annotation.annotations)
+                    assert.are.equal("/p[2].1", ui.annotation.annotations[1].pos0)
+                    assert.are.equal("n2", ui.annotation.annotations[2].id)
+                end
+            end)
+
+            it("leaves the position alone when only the color changed", function()
+                local item = highlight({ id = "n1" })
+                pull(makeUi({ item }), { row({ color = "red", xpointer0 = "/old/dom.0", xpointer1 = "/old/dom.9" }) })
+                assert.are.equal("red", item.color)
+                assert.are.equal("/p[1].0", item.pos0)
+            end)
+
+            it("keeps KOReader's own styles and colors that Readest doesn't have", function()
+                local item = highlight({ id = "n1", drawer = "invert", color = "teal" })
+                local note = row({ note = "a thought" })
+                note.color = nil -- what a color Readest doesn't know was pushed as
+                pull(makeUi({ item }), { note })
+                assert.are.same({ "invert", "teal", "a thought" }, { item.drawer, item.color, item.note })
+            end)
+
+            it("rewrites a PDF highlight in the file and on the page", function()
+                local document = {
+                    info = { has_pages = true },
+                    getPageCount = function() return 9 end,
+                    getPageTextBoxes = function()
+                        return { {
+                            { word = "old", x0 = 0, y0 = 0, x1 = 10, y1 = 10 },
+                            { word = "words", x0 = 20, y0 = 0, x1 = 30, y1 = 10 },
+                            { word = "here", x0 = 40, y0 = 0, x1 = 50, y1 = 10 },
+                        } }
+                    end,
+                }
+                local pos = { page = 3, x = 1, y = 1 }
+                local item = highlight({ id = "n1", page = 3, pos0 = pos, pos1 = pos, ext = {} })
+                local ui = makeUi({ item }, document)
+                pull(ui, { row({ page = 3, color = "red", note = "hi", text = "words here" }) })
+                assert.are.equal(25, item.pos0.x)
+                assert.are.equal(45, item.pos1.x)
+                assert.are.same({ { x = 20, y = 0, w = 30, h = 10 } }, item.pboxes)
+                assert.is_nil(item.ext)
+                assert.are.same({ { "delete", "yellow" }, { "save", "red" }, { "content", "red", "hi" } },
+                    ui.highlight.written)
+
+                -- Corrected text the page doesn't have: same place, new text.
+                pull(ui, { row({ page = 3, color = "red", note = "hi", text = "w0rds here",
+                    updated_at = "2027-01-06T10:00:00Z" }) })
+                assert.are.equal("w0rds here", item.text)
+                assert.are.equal(25, item.pos0.x)
+            end)
+
+            it("doesn't undo a later change made in KOReader", function()
+                local item = highlight({ id = "n1", color = "green", datetime_updated = "2027-01-07 10:00:00" })
+                pull(makeUi({ item }), { row({ color = "red" }) })
+                assert.are.equal("green", item.color)
+            end)
+
+            it("doesn't take KOReader's own earlier push for one, whatever the clocks say", function()
+                local item = highlight({ id = "n1" })
+                local ui = makeUi({ item })
+                -- The server stamps a new note with its own clock, here far ahead.
+                push(ui, function(cb)
+                    item.color = "green" -- recolored while the request was running
+                    item.datetime_updated = "2026-12-09 10:00:01"
+                    cb(true, { notes = { row() } })
+                end)
+                pull(ui, { row({ updated_at = "2027-01-06T10:00:00Z" }) })
+                assert.are.equal("green", item.color)
+                -- A real edit made in Readest after that is newer, and wins.
+                pull(ui, { row({ color = "red", updated_at = "2027-01-07T10:00:00Z" }) })
+                assert.are.equal("red", item.color)
+            end)
+
+            it("isn't confused with an older version that arrives late", function()
+                local item = highlight({ id = "n1" })
+                local ui = makeUi({ item })
+                push(ui, function(cb) cb(true, { notes = { row() } }) end)
+                local late
+                SyncAnnotations:pull(ui, {}, { pullChanges = function(_, _, cb) late = cb end },
+                    BOOK, "meta", nil, false, true)
+                item.color = "green"
+                item.datetime_updated = "2027-01-06 10:00:00"
+                push(ui, function(cb)
+                    cb(true, { notes = { row({ color = "green", updated_at = "2027-01-06T02:00:00Z" }) } })
+                end)
+                late(true, { notes = { row() } }) -- read before the green one was stored
+                assert.are.equal("green", item.color)
+            end)
+
+            it("isn't missed after a push whose answer arrives late", function()
+                local item = highlight({ id = "n1" })
+                local ui = makeUi({ item })
+                local late
+                push(ui, function(cb) late = cb end)
+                pull(ui, { row({ color = "red", updated_at = "2027-01-06T10:00:00Z" }) })
+                late(true, { notes = { row() } })
+                pull(ui, { row({ updated_at = "2027-01-07T10:00:00Z" }) }) -- back to yellow
+                assert.are.equal("yellow", item.color)
+            end)
+
+            it("arrives on a device whose clock runs ahead", function()
+                local ui = makeUi({})
+                pull(ui, { row() })
+                local item = ui.annotation.annotations[1]
+                item.datetime_updated = "2029-01-01 00:00:00"
+                pull(ui, { row({ color = "red", updated_at = "2027-01-06T10:00:00Z" }) })
+                assert.are.equal("red", item.color)
+            end)
+        end)
+
+        it("reads an empty field that KOReader up to v2024.11 decodes as a function", function()
+            local function null() end
+            local function nulls(note)
+                for _, key in ipairs({ "note", "cfi", "page", "deleted_at" }) do note[key] = null end
+                return note
+            end
+            local item = highlight({ id = "n1" })
+            local ui = makeUi({ item })
+            push(ui, function(cb) cb(true, { notes = { nulls(row()) } }) end)
+            pull(ui, {
+                nulls(row({ color = "red", updated_at = "2027-01-06T10:00:00Z" })),
+                nulls(row({ id = "n2", xpointer0 = "/p[2].1", xpointer1 = "/p[2].8" })),
+                nulls({ id = "r1", type = "bookmark", xpointer0 = "/p[2].1", text = null, style = null, color = null,
+                    created_at = "2026-12-09T10:00:00Z", updated_at = "2027-01-05T10:00:00Z" }),
+            })
+            assert.are.equal(3, #ui.annotation.annotations)
+            assert.are.equal("red", item.color)
+            assert.is_nil(ui.annotation.annotations[2].note)
+            assert.are.equal("", ui.annotation.annotations[3].text)
+        end)
+
+        it("redraws the page corner when a pull changed the bookmarks", function()
+            local ui = makeUi({})
+            pull(ui, {})
+            assert.is_nil(ui.bookmark.dogear_checked)
+            pull(ui, { { id = "r1", type = "bookmark", xpointer0 = "/p[1].0" } })
+            assert.are.equal(3, ui.bookmark.dogear_checked)
+            ui.bookmark.dogear_checked = nil
+            pull(ui, { { id = "r1", type = "bookmark", deleted_at = "2026-12-09T11:00:00Z" } })
+            assert.are.equal(3, ui.bookmark.dogear_checked)
         end)
     end)
 end)
