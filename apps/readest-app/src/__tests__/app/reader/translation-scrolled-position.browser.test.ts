@@ -223,6 +223,9 @@ describe.each(layouts)('Inline translation in a scrolled $name strip', (l) => {
     const intoSection = distanceIntoSection(mid);
     releaseLast();
     await waitForTranslation(previous);
+    // Check now too: at the last paragraph, the paginator goes back to the
+    // jump's anchor once the strip is filled, which would hide a move.
+    expect(Math.abs(distanceIntoView(mid) - before), 'target moved as drawn').toBeLessThan(2);
 
     if (id === 'end') {
       // Let the 250 ms scroll handler run before the load finishes. It
