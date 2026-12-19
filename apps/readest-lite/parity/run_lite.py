@@ -42,13 +42,14 @@ hooks = """
     setTimeout(() => emit(i), %d);
   };
   // A tap on the book reaches only its section's document: listen in every document the page
-  // shows (iframes, also inside shadow roots), each once.
+  // shows (iframes, also inside shadow roots), each once. The page's own inputs are heard on its
+  // window: an open menu takes Escape there, so it never reaches the document.
   const hooked = new WeakSet();
-  const hook = (doc) => {
-    if (hooked.has(doc)) return;
-    hooked.add(doc);
-    doc.addEventListener('keydown', onInput, true);
-    doc.addEventListener('pointerdown', onInput, true);
+  const hook = (target) => {
+    if (hooked.has(target)) return;
+    hooked.add(target);
+    target.addEventListener('keydown', onInput, true);
+    target.addEventListener('pointerdown', onInput, true);
   };
   const scan = (root) => {
     for (const el of root.querySelectorAll('*')) {
@@ -59,7 +60,7 @@ hooks = """
       if (doc?.documentElement) { hook(doc); scan(doc); }
     }
   };
-  hook(document);
+  hook(window);
   setInterval(() => scan(document), 300);
   if (%d === 0) setTimeout(() => emit(0), %d);
 })();

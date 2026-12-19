@@ -225,8 +225,9 @@ await evaluate(() => {
     t.push(e);
     requestAnimationFrame(() => requestAnimationFrame(() => { e.frame = performance.now() - e.t0; }));
   };
-  document.addEventListener('keydown', onInput, true);
-  document.addEventListener('pointerdown', onInput, true);
+  // On the window: an open menu takes Escape there, so it never reaches the document.
+  window.addEventListener('keydown', onInput, true);
+  window.addEventListener('pointerdown', onInput, true);
   let fv = null;
   setInterval(() => {
     const v = document.querySelector('foliate-view');
