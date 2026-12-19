@@ -55,9 +55,9 @@ import { useShallow } from 'zustand/react/shallow';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { useLibraryGamepad } from './hooks/useLibraryGamepad';
 import { useLibraryRefresh } from './hooks/useLibraryRefresh';
 import { useTheme } from '@/hooks/useTheme';
-import { useGamepad } from '@/hooks/useGamepad';
 import { useUICSS } from '@/hooks/useUICSS';
 import { useDemoBooks } from './hooks/useDemoBooks';
 import { useBooksSync } from './hooks/useBooksSync';
@@ -288,12 +288,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // during a bulk cloud upload (issue #5047).
   const isTransferQueueOpen = useTransferStore((state) => state.isTransferQueueOpen);
 
-  // A controller's D-pad and sticks move between books, A opens the focused
-  // one, and bound inputs page the shelf (#7201). Not on Android: its library
-  // gets the controller as native keys, which reading the Web Gamepad API swallows.
-  useGamepad({
-    enabled: !!appService && settings.gamepadEnabled !== false && !appService.isAndroidApp,
-  });
+  useLibraryGamepad();
 
   // Library page pulls user replicas (dictionaries, custom fonts,
   // background textures, OPDS catalogs, Audiobookshelf servers, custom
