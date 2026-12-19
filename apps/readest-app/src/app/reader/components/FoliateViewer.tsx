@@ -1201,8 +1201,8 @@ const FoliateViewer: React.FC<{
       book.transformTarget?.addEventListener('data', handleTransformData);
       // Keep what handleTransformData prepares for the next open of the book (not for an
       // Audiobookshelf ebook, format ABS: the server can replace its file).
-      const bookRecord = getBookData(bookKey)?.book;
-      if (appService && bookRecord?.format === 'EPUB') {
+      const { book: bookRecord, fileStamp } = getBookData(bookKey) ?? {};
+      if (appService && bookRecord?.format === 'EPUB' && fileStamp) {
         // everything handleTransformData's transforms read
         const getTransformInputs = () => {
           const bookData = getBookData(bookKey);
@@ -1216,8 +1216,10 @@ const FoliateViewer: React.FC<{
             getLocale(),
           ];
         };
-        book.setResourceCache?.(createResourceCache(appService, bookRecord, getTransformInputs));
-        view.renderer.setPageCache?.(createPageCache(appService, bookRecord));
+        book.setResourceCache?.(
+          createResourceCache(appService, bookRecord, fileStamp, getTransformInputs),
+        );
+        view.renderer.setPageCache?.(createPageCache(appService, bookRecord, fileStamp));
       }
       removeTransformListenersRef.current = () => {
         book.transformTarget?.removeEventListener('load', handleTransformLoad);

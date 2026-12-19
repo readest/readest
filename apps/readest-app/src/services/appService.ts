@@ -670,12 +670,16 @@ export abstract class BaseAppService implements AppService {
     return BookSvc.saveBookNav(this.fs, book, nav);
   }
 
-  async loadBookCache(book: Book, name: string) {
-    return BookSvc.loadBookCache(this.fs, book, name);
+  async getBookFileStamp(book: Book) {
+    return BookSvc.getBookFileStamp(this.fs, book);
   }
 
-  async saveBookCache(book: Book, name: string, data: string) {
-    return BookSvc.saveBookCache(this.fs, book, name, data);
+  async loadBookCache(book: Book, name: string, fileStamp: string) {
+    return BookSvc.loadBookCache(this.fs, book, name, fileStamp);
+  }
+
+  async saveBookCache(book: Book, name: string, data: string, fileStamp: string) {
+    return BookSvc.saveBookCache(this.fs, book, name, data, fileStamp);
   }
 
   async loadFeeds(): Promise<RssFeed[]> {

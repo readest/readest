@@ -12,6 +12,7 @@ import type { Book } from '@/types/book';
 import type { FileSystem } from '@/types/system';
 
 const book = { hash: 'h1', format: 'EPUB', title: 'T' } as Book;
+const STAMP = '2039-1000';
 
 // A file takes 1 KB on disk per character, so a short string stands for a large file.
 const memoryFs = () => {
@@ -39,23 +40,23 @@ const KB = 1024;
 describe('the book cache folder', () => {
   test('keeps a copy in the app cache, not with the book', async () => {
     const { files, fs } = memoryFs();
-    await saveBookCache(fs, book, 'epub.json', '{"a":1}');
+    await saveBookCache(fs, book, 'epub.json', '{"a":1}', STAMP);
     expect([...files.keys()].sort()).toEqual([
       'Cache:book-cache/h1/epub.json',
       'Cache:book-cache/index.json',
     ]);
-    expect(await loadBookCache(fs, book, 'epub.json')).toBe('{"a":1}');
+    expect(await loadBookCache(fs, book, 'epub.json', STAMP)).toBe('{"a":1}');
   });
 
   test('has nothing for a name never kept', async () => {
-    expect(await loadBookCache(memoryFs().fs, book, 'epub.json')).toBeNull();
+    expect(await loadBookCache(memoryFs().fs, book, 'epub.json', STAMP)).toBeNull();
   });
 
   test('ignores what another version of the app kept', async () => {
     const { fs } = memoryFs();
-    await saveBookCache(fs, book, 'epub.json', '{"a":1}');
+    await saveBookCache(fs, book, 'epub.json', '{"a":1}', STAMP);
     vi.mocked(getAppVersion).mockReturnValueOnce('1.0.1');
-    expect(await loadBookCache(fs, book, 'epub.json')).toBeNull();
+    expect(await loadBookCache(fs, book, 'epub.json', STAMP)).toBeNull();
   });
 });
 
@@ -66,7 +67,7 @@ describe('the book cache size', () => {
   // ~45 MB on disk in memoryFs
   const section = 'x'.repeat(45 * KB);
   const kept = async (fs: FileSystem, hash: string, name = 'res-1.json') =>
-    (await loadBookCache(fs, books[hash]!, name)) !== null;
+    (await loadBookCache(fs, books[hash]!, name, STAMP)) !== null;
 
   beforeEach(() => {
     let now = 0;
@@ -76,10 +77,10 @@ describe('the book cache size', () => {
 
   test('stays under 128 MB: the books cached longest ago go first', async () => {
     const { fs } = memoryFs();
-    await saveBookCache(fs, books['h1']!, 'res-1.json', section);
-    await saveBookCache(fs, books['h1']!, 'epub.json', '{}');
-    await saveBookCache(fs, books['h2']!, 'res-1.json', section);
-    await saveBookCache(fs, books['h3']!, 'res-1.json', section);
+    await saveBookCache(fs, books['h1']!, 'res-1.json', section, STAMP);
+    await saveBookCache(fs, books['h1']!, 'epub.json', '{}', STAMP);
+    await saveBookCache(fs, books['h2']!, 'res-1.json', section, STAMP);
+    await saveBookCache(fs, books['h3']!, 'res-1.json', section, STAMP);
     expect(await kept(fs, 'h1')).toBe(false);
     expect(await kept(fs, 'h1', 'epub.json')).toBe(false);
     expect(await kept(fs, 'h2')).toBe(true);
@@ -88,19 +89,19 @@ describe('the book cache size', () => {
 
   test('counts a book as recent when it keeps something new', async () => {
     const { fs } = memoryFs();
-    await saveBookCache(fs, books['h1']!, 'res-1.json', section);
-    await saveBookCache(fs, books['h2']!, 'res-1.json', section);
-    await saveBookCache(fs, books['h1']!, 'res-2.json', 'x');
-    await saveBookCache(fs, books['h3']!, 'res-1.json', section);
+    await saveBookCache(fs, books['h1']!, 'res-1.json', section, STAMP);
+    await saveBookCache(fs, books['h2']!, 'res-1.json', section, STAMP);
+    await saveBookCache(fs, books['h1']!, 'res-2.json', 'x', STAMP);
+    await saveBookCache(fs, books['h3']!, 'res-1.json', section, STAMP);
     expect(await kept(fs, 'h1')).toBe(true);
     expect(await kept(fs, 'h2')).toBe(false);
   });
 
   test('counts a file kept again once', async () => {
     const { fs } = memoryFs();
-    await saveBookCache(fs, books['h1']!, 'res-1.json', section);
-    await saveBookCache(fs, books['h1']!, 'res-1.json', section);
-    await saveBookCache(fs, books['h2']!, 'res-1.json', section);
+    await saveBookCache(fs, books['h1']!, 'res-1.json', section, STAMP);
+    await saveBookCache(fs, books['h1']!, 'res-1.json', section, STAMP);
+    await saveBookCache(fs, books['h2']!, 'res-1.json', section, STAMP);
     expect(await kept(fs, 'h1')).toBe(true);
   });
 });
@@ -115,12 +116,13 @@ describe('createResourceCache', () => {
   const setup = () => {
     const { files, fs } = memoryFs();
     const appService = {
-      loadBookCache: (b: Book, name: string) => loadBookCache(fs, b, name),
-      saveBookCache: (b: Book, name: string, data: string) => saveBookCache(fs, b, name, data),
+      loadBookCache: (b: Book, name: string, stamp: string) => loadBookCache(fs, b, name, stamp),
+      saveBookCache: (b: Book, name: string, data: string, stamp: string) =>
+        saveBookCache(fs, b, name, data, stamp),
     };
     let inputs: unknown = [{ fontSize: 16 }, 600, 800];
-    const cache = createResourceCache(appService, book, () => inputs);
-    return { files, cache, setInputs: (next: unknown) => (inputs = next) };
+    const open = (stamp: string) => createResourceCache(appService, book, stamp, () => inputs);
+    return { files, open, cache: open(STAMP), setInputs: (next: unknown) => (inputs = next) };
   };
 
   test('restores what it kept while the inputs are unchanged', async () => {
@@ -138,11 +140,22 @@ describe('createResourceCache', () => {
     expect(await cache.get('OEBPS/c1.xhtml')).toBeNull();
   });
 
+  // A book read in place: its file is edited, its hash stays.
+  test("prepares a resource again once the book's file changes", async () => {
+    const { cache, open } = setup();
+    await cache.put('OEBPS/c1.xhtml', entry);
+    const edited = open('2039-2000');
+    expect(await edited.get('OEBPS/c1.xhtml')).toBeNull();
+    // the open that began before the edit still has the old text
+    await cache.put('OEBPS/c2.xhtml', entry);
+    expect(await edited.get('OEBPS/c2.xhtml')).toBeNull();
+  });
+
   test('treats an unreadable entry as none', async () => {
     const { files, cache } = setup();
     await cache.put('OEBPS/c1.xhtml', entry);
     const [path] = [...files.keys()];
-    files.set(path!, '1.0.0\n{"truncated');
+    files.set(path!, `1.0.0 ${STAMP}\n{"truncated`);
     expect(await cache.get('OEBPS/c1.xhtml')).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ import type { FileSystem } from '@/types/system';
 
 const book = { hash: 'h1', format: 'EPUB', title: 'T' } as Book;
 const PAGES = 'Cache:book-cache/h1/pages.json';
+const STAMP = '2039-1000';
 
 const setup = () => {
   const files = new Map<string, string>();
@@ -30,10 +31,11 @@ const setup = () => {
     removeDir: async () => {},
   } as unknown as FileSystem;
   const appService = {
-    loadBookCache: (b: Book, name: string) => loadBookCache(fs, b, name),
-    saveBookCache: (b: Book, name: string, data: string) => saveBookCache(fs, b, name, data),
+    loadBookCache: (b: Book, name: string, stamp: string) => loadBookCache(fs, b, name, stamp),
+    saveBookCache: (b: Book, name: string, data: string, stamp: string) =>
+      saveBookCache(fs, b, name, data, stamp),
   };
-  return { files, writes, open: () => createPageCache(appService, book) };
+  return { files, writes, open: (stamp = STAMP) => createPageCache(appService, book, stamp) };
 };
 
 const measured = [{ key: '[800,600]', start: 0, size: 2400 }];
@@ -53,6 +55,13 @@ describe('createPageCache', () => {
     expect(await next.get(4)).toBeNull();
   });
 
+  test("measures again once the book's file changes", async () => {
+    const { open } = setup();
+    open().put(3, measured);
+    await vi.runAllTimersAsync();
+    expect(await open('2039-2000').get(3)).toBeNull();
+  });
+
   test('writes the measures that come together once', async () => {
     const { writes, open } = setup();
     const cache = open();
@@ -66,9 +75,9 @@ describe('createPageCache', () => {
 
   test('treats an unreadable file as nothing kept', async () => {
     const { files, open } = setup();
-    files.set(PAGES, '1.0.0\n{"3": [');
+    files.set(PAGES, `1.0.0 ${STAMP}\n{"3": [`);
     expect(await open().get(3)).toBeNull();
-    files.set(PAGES, '1.0.0\nnull');
+    files.set(PAGES, `1.0.0 ${STAMP}\nnull`);
     expect(await open().get(3)).toBeNull();
   });
 });

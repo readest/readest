@@ -49,6 +49,7 @@ const open = async ({
   book = epub as object,
   stored = null as string | null,
   parsed = undefined as string | undefined,
+  stamp = '2039-1000' as string | null,
 } = {}) => {
   vi.mocked(DocumentLoader).mockImplementation(function () {
     const bookDoc = { metadata: { title: 'Dune Messiah' }, sections: [], toc: [] };
@@ -61,6 +62,7 @@ const open = async ({
     loadBookConfig: async () => ({ viewSettings: {}, updatedAt: 0 }),
     loadBookNav: async () => null,
     saveBookNav: async () => {},
+    getBookFileStamp: async () => stamp,
     loadBookCache: vi.fn(async () => stored),
     saveBookCache: vi.fn(async () => {}),
   };
@@ -80,13 +82,29 @@ describe('readerStore and the parsed-EPUB snapshot', () => {
   test('keeps the snapshot of a first open', async () => {
     const { appService, options } = await open({ parsed: '{"version":1}' });
     expect(options?.epubSnapshot).toBeNull();
-    expect(appService.saveBookCache).toHaveBeenCalledWith(epub, 'epub.json', '{"version":1}');
+    expect(appService.saveBookCache).toHaveBeenCalledWith(
+      epub,
+      'epub.json',
+      '{"version":1}',
+      '2039-1000',
+    );
   });
 
   test('restores a kept snapshot, and keeps nothing new', async () => {
     const { appService, options } = await open({ stored: '{"version":1}' });
-    expect(appService.loadBookCache).toHaveBeenCalledWith(epub, 'epub.json');
+    expect(appService.loadBookCache).toHaveBeenCalledWith(epub, 'epub.json', '2039-1000');
     expect(options?.epubSnapshot).toBe('{"version":1}');
+    expect(appService.saveBookCache).not.toHaveBeenCalled();
+  });
+
+  // An EPUB opened from a URL or a content:// URI: an edit of it would go unnoticed.
+  test('neither restores nor keeps one for a file it has no stamp of', async () => {
+    const { appService, options } = await open({
+      stamp: null,
+      stored: '{"version":1}',
+      parsed: '{"version":1}',
+    });
+    expect(options?.epubSnapshot).toBeNull();
     expect(appService.saveBookCache).not.toHaveBeenCalled();
   });
 
