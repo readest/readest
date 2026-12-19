@@ -726,7 +726,11 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 // Not stopService: Android Auto may keep the service bound for
                 // browsing, in which case stopService would leave the foreground
                 // notification and the keep-alive player running.
-                MediaPlaybackService.requestDeactivation(args.sessionId)
+                // The page deactivates only when Read Aloud stops, never on a
+                // pause, so a media key must not start this book again.
+                if (MediaPlaybackService.requestDeactivation(args.sessionId)) {
+                    MediaPlaybackService.markLastBookStopped(activity)
+                }
             }
             invoke.resolve()
         } catch (e: Exception) {

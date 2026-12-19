@@ -323,6 +323,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         private const val KEY_HASH = "hash"
         private const val KEY_TITLE = "title"
         private const val KEY_AUTHOR = "author"
+        private const val KEY_STOPPED = "stopped"
+        private const val KEY_PLAYED_AT = "played_at"
         private const val PREFS_MEDIA_LIBRARY = "media_library"
         private const val KEY_LIBRARY_JSON = "books_json"
         private const val COVER_THUMBNAIL_CACHE_DIR = "cover-thumbnails/v1"
@@ -440,6 +442,12 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         var lastBookTitle: String? = null
         @Volatile
         var lastBookAuthor: String? = null
+        // Read Aloud on the last book was stopped, not paused.
+        @Volatile
+        private var lastBookStopped = false
+        // When Read Aloud last stopped playing (a pause or a stop), wall clock.
+        @Volatile
+        private var lastBookPlayedAt = 0L
 
         @Volatile
         private var libraryBooks: List<AndroidAutoBook> = emptyList()
@@ -450,10 +458,26 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
             lastBookHash = hash
             lastBookTitle = title
             lastBookAuthor = author
+            lastBookStopped = false
             context.getSharedPreferences(PREFS_LAST_BOOK, Context.MODE_PRIVATE).edit()
                 .putString(KEY_HASH, hash)
                 .putString(KEY_TITLE, title)
                 .putString(KEY_AUTHOR, author)
+                .putBoolean(KEY_STOPPED, false)
+                .apply()
+        }
+
+        fun markLastBookStopped(context: Context) {
+            lastBookStopped = true
+            context.getSharedPreferences(PREFS_LAST_BOOK, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_STOPPED, true)
+                .apply()
+        }
+
+        private fun saveLastPlayedAt(context: Context) {
+            lastBookPlayedAt = System.currentTimeMillis()
+            context.getSharedPreferences(PREFS_LAST_BOOK, Context.MODE_PRIVATE).edit()
+                .putLong(KEY_PLAYED_AT, lastBookPlayedAt)
                 .apply()
         }
 
@@ -462,6 +486,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
             lastBookHash = prefs.getString(KEY_HASH, null)
             lastBookTitle = prefs.getString(KEY_TITLE, null)
             lastBookAuthor = prefs.getString(KEY_AUTHOR, null)
+            lastBookStopped = prefs.getBoolean(KEY_STOPPED, false)
+            lastBookPlayedAt = prefs.getLong(KEY_PLAYED_AT, 0L)
         }
 
         internal fun parseLibrary(booksJson: String): List<AndroidAutoBook> {
@@ -549,14 +575,16 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
             }
         }
 
-        fun requestDeactivation(sessionId: String? = null) {
-            if (!MediaSessionActivationState.requestDeactivation(sessionId)) return
-            val service = instance ?: return
+        // False when a replaced session's late teardown was ignored.
+        fun requestDeactivation(sessionId: String? = null): Boolean {
+            if (!MediaSessionActivationState.requestDeactivation(sessionId)) return false
+            val service = instance ?: return true
             Handler(Looper.getMainLooper()).post {
                 if (!MediaSessionActivationState.isActivationDesired()) {
                     service.deactivateSession()
                 }
             }
+            return true
         }
 
         // Deliver metadata/state updates to the live service in-process rather
@@ -648,6 +676,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                // The keep-alive player follows every engine's play and pause.
+                if (!isPlaying) saveLastPlayedAt(this@MediaPlaybackService)
                 updatePlaybackState()
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -1014,6 +1044,13 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         // only mean "play": treat it so. Not during a pause for a transient
         // focus loss (a navigation prompt): there Pause keeps it paused.
         override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
+            // With no session, Play resumes the last book only if it was
+            // paused in the last half hour (see MediaKeyResume).
+            if (!sessionActive &&
+                !MediaKeyResume.allowed(lastBookStopped, lastBookPlayedAt, System.currentTimeMillis())
+            ) {
+                return true
+            }
             val event = IntentCompat.getParcelableExtra(
                 mediaButtonEvent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java,
             )
