@@ -419,7 +419,16 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     return closingBooksRef.current;
   };
 
-  const handleCloseBooksToLibrary = async () => {
+  // A second trigger while the books close (B pressed twice) joins the first.
+  const leavingToLibraryRef = useRef<Promise<void> | null>(null);
+  const handleCloseBooksToLibrary = () => {
+    leavingToLibraryRef.current ??= closeBooksToLibrary().finally(() => {
+      leavingToLibraryRef.current = null;
+    });
+    return leavingToLibraryRef.current;
+  };
+
+  const closeBooksToLibrary = async () => {
     // SPA navigation in the main window (or on web) keeps the webview alive:
     // TTS may continue headless. Non-main Tauri windows close their webview
     // below, unless Read Aloud is live: its session and mini player belong to

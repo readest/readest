@@ -144,6 +144,22 @@ describe('ReaderContent window close', () => {
     await waitFor(() => expect(h.appService.saveLibraryBooks).toHaveBeenCalled());
   });
 
+  // B is easy to press twice, and closing can wait seconds for a sync to flush.
+  test('closes the books once for two go-to-library events in a row', async () => {
+    render(<ReaderContent settings={{} as SystemSettings} />);
+    await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+    h.appService.saveBookConfig.mockClear();
+
+    await act(async () => {
+      await Promise.all([
+        eventDispatcher.dispatch('go-to-library'),
+        eventDispatcher.dispatch('go-to-library'),
+      ]);
+    });
+
+    expect(h.appService.saveBookConfig).toHaveBeenCalledOnce();
+  });
+
   // An answer typed in the book's own form fields reaches the store a second
   // after the last keystroke; one typed just before closing must make this save.
   test('saves form answers still waiting for the pause', async () => {
