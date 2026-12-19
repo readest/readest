@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { StrictMode, useEffect } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,6 +11,7 @@ const h = vi.hoisted(() => ({
   hoveredBookKey: '',
   isSideBarVisible: false,
   setHoveredBookKey: vi.fn(),
+  settingsDialog: null as (() => () => void) | null,
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn() }) }));
@@ -74,7 +76,12 @@ vi.mock('@/components/KeyboardShortcutsHelp', () => ({ KeyboardShortcutsHelp: ()
 vi.mock('@/components/UpdaterWindow', () => ({ UpdaterWindow: () => null }));
 vi.mock('@/components/Toast', () => ({ Toast: () => null }));
 vi.mock('@/app/reader/components/ProofreadRules', () => ({ ProofreadRulesManager: () => null }));
-vi.mock('@/app/reader/components/ReaderContent', () => ({ default: () => null }));
+vi.mock('@/app/reader/components/ReaderContent', () => ({
+  default: () => {
+    useEffect(() => h.settingsDialog?.(), []);
+    return null;
+  },
+}));
 
 import Reader from '@/app/reader/components/Reader';
 import { eventDispatcher } from '@/utils/event';
@@ -95,6 +102,7 @@ beforeEach(() => {
   h.isAndroidApp = false;
   h.hoveredBookKey = '';
   h.isSideBarVisible = false;
+  h.settingsDialog = null;
   eventDispatcher.on('close-reader', closeReader);
   eventDispatcher.on('go-to-library', goToLibrary);
 });
@@ -137,6 +145,24 @@ describe('Reader Back', () => {
     expect(back()).toBe(true);
     eventDispatcher.offSync('native-key-down', closeMenu);
     expect(closeMenu).toHaveBeenCalledOnce();
+    expect(goToLibrary).not.toHaveBeenCalled();
+  });
+
+  // Settings stays open across leaving the reader and coming back, and then
+  // mounts together with it.
+  it.each([
+    ['', undefined],
+    [' under StrictMode', StrictMode],
+  ])('leaves Back to a dialog mounted with the reader%s', (_name, wrapper) => {
+    const closeDialog = vi.fn(() => true);
+    h.settingsDialog = () => {
+      eventDispatcher.onSync('native-key-down', closeDialog);
+      return () => eventDispatcher.offSync('native-key-down', closeDialog);
+    };
+    render(<Reader />, { wrapper });
+
+    expect(back()).toBe(true);
+    expect(closeDialog).toHaveBeenCalledOnce();
     expect(goToLibrary).not.toHaveBeenCalled();
   });
 

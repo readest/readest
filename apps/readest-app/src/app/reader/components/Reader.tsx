@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import * as React from 'react';
-import { useEffect, useRef, Suspense } from 'react';
+import { useEffect, useLayoutEffect, useRef, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useEnv } from '@/context/EnvContext';
@@ -125,11 +125,12 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   }, [appService?.isAndroidApp]);
 
   // Back comes from Android's Back key and, everywhere, a controller's B. The
-  // newest listener runs first, so register once: registering again as a panel
-  // opens would put the reader ahead of a menu or dialog already open over it.
+  // newest listener runs first, so the reader's must stay the oldest. Register
+  // once, not again as a panel opens, and in a layout effect, ahead of a dialog
+  // that mounts with the reader (Settings left open across a remount).
   const handleKeyDownRef = useRef(handleKeyDown);
   handleKeyDownRef.current = handleKeyDown;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onBack = (event: CustomEvent) => handleKeyDownRef.current(event);
     eventDispatcher.onSync('native-key-down', onBack);
     return () => eventDispatcher.offSync('native-key-down', onBack);
