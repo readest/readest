@@ -99,6 +99,28 @@ describe('usePagination controller bindings (#7201, #8599)', () => {
     expect(view.prev).toHaveBeenCalledTimes(1);
   });
 
+  // The image viewer, a menu or a dialog over the book owns the controller: a
+  // bound press must not turn the page beneath it, nor fall through to its
+  // default arrow key, which the reader's shortcuts would also turn with.
+  test('claims a bound input without turning while an overlay is open', () => {
+    const view = makeView();
+    renderHook(() =>
+      usePagination('book-1', { current: view as unknown as FoliateView }, { current: null }),
+    );
+    const viewer = document.createElement('div');
+    viewer.setAttribute('data-capture-blocking-overlay', 'true');
+    document.body.append(viewer);
+    try {
+      expect(press('Button12')).toBe(true);
+      expect(press('Axis1-')).toBe(true);
+      expect(press('Button13')).toBe(false);
+      expect(view.next).not.toHaveBeenCalled();
+      expect(view.prev).not.toHaveBeenCalled();
+    } finally {
+      viewer.remove();
+    }
+  });
+
   test('leaves an unbound controller input to its default key', () => {
     const view = makeView();
     renderHook(() =>

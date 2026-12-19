@@ -48,6 +48,23 @@ const DEFAULT_KEYS: Record<string, KeyMapping> = {
   'Axis3+': arrow('ArrowDown'),
 };
 
+const firstGamepad = (gamepads: (Gamepad | null)[]) =>
+  gamepads[0] || gamepads[1] || gamepads[2] || gamepads[3];
+
+// The inputs held down: pressed buttons, and stick directions past the threshold.
+const heldInputs = (gamepad: Gamepad, axisThreshold: number) => {
+  const pressed = new Set<string>();
+  for (let index = 0; index < gamepad.buttons.length; index++) {
+    if (gamepad.buttons[index]?.pressed) pressed.add(`Button${index}`);
+  }
+  for (let index = 0; index < Math.min(gamepad.axes.length, 4); index++) {
+    const value = gamepad.axes[index]!;
+    if (value < -axisThreshold) pressed.add(`Axis${index}-`);
+    else if (value > axisThreshold) pressed.add(`Axis${index}+`);
+  }
+  return pressed;
+};
+
 export function useGamepad(config: GamepadConfig = {}) {
   const { axisThreshold = 0.5, enabled = true } = config;
 
@@ -67,21 +84,10 @@ export function useGamepad(config: GamepadConfig = {}) {
   }, []);
 
   const pollGamepad = useCallback(() => {
-    const gamepads = navigator.getGamepads();
-    const gamepad = gamepads[0] || gamepads[1] || gamepads[2] || gamepads[3];
-
+    const gamepad = firstGamepad(navigator.getGamepads());
     if (!gamepad) return;
 
-    const pressed = new Set<string>();
-    for (let index = 0; index < gamepad.buttons.length; index++) {
-      if (gamepad.buttons[index]?.pressed) pressed.add(`Button${index}`);
-    }
-    for (let index = 0; index < Math.min(gamepad.axes.length, 4); index++) {
-      const value = gamepad.axes[index]!;
-      if (value < -axisThreshold) pressed.add(`Axis${index}-`);
-      else if (value > axisThreshold) pressed.add(`Axis${index}+`);
-    }
-
+    const pressed = heldInputs(gamepad, axisThreshold);
     const held = heldRef.current;
     for (const [id, claimed] of held) {
       if (pressed.has(id)) continue;
@@ -142,6 +148,13 @@ export function useGamepad(config: GamepadConfig = {}) {
 
     const gamepads = Array.from(navigator.getGamepads?.() || []);
     if (gamepads.some((g) => g?.connected)) {
+      // What the first read shows held is not a new press: a button held as the
+      // hook turns on, or one Chromium still reports from when it last ran (the
+      // press that ended the previous "Set key"). No key for them, on press or release.
+      const gamepad = firstGamepad(gamepads);
+      if (gamepad) {
+        for (const id of heldInputs(gamepad, axisThreshold)) heldRef.current.set(id, true);
+      }
       startPolling();
     }
 
@@ -150,5 +163,5 @@ export function useGamepad(config: GamepadConfig = {}) {
       window.removeEventListener('gamepaddisconnected', onDisconnect);
       stopPolling();
     };
-  }, [enabled, pollGamepad]);
+  }, [enabled, axisThreshold, pollGamepad]);
 }

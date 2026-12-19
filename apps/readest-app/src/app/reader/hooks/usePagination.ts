@@ -623,7 +623,12 @@ export const usePagination = (
 
   const handleHardwareGamepadInput = (event: CustomEvent): boolean => {
     const id = event.detail?.id;
-    return typeof id === 'string' && handleHardwarePageTurn({ source: 'gamepad', id });
+    if (typeof id !== 'string') return false;
+    // A viewer, menu or dialog over the book owns the controller: claim a bound
+    // press without turning the page beneath it. Its default arrow key would
+    // turn the page through the reader's shortcuts.
+    const execute = !hasReaderControlsOverlay();
+    return handleHardwarePageTurn({ source: 'gamepad', id }, execute);
   };
 
   const handleHardwareIframeKey = (msg: CustomEvent): boolean => {

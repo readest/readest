@@ -186,6 +186,39 @@ describe('useGamepad', () => {
       expect(keydown.mock.calls[0]![0].key).toBe('ArrowUp');
     });
 
+    // Library Settings turns the hook on at "Set key". Its first read can show
+    // a button held then, or (in Chromium) the press that ended the previous
+    // "Set key": neither is the input to record, and B's Escape would close Settings.
+    it('ignores a button already held when it turns on, until released', () => {
+      claim = false;
+      getGamepads.mockReturnValue([padWith([1])]);
+      renderHook(() => useGamepad());
+      nextFrame();
+      getGamepads.mockReturnValue([padWith()]);
+      nextFrame();
+
+      expect(inputs).toEqual([]);
+      expect(keydown).not.toHaveBeenCalled();
+      expect(keyup).not.toHaveBeenCalled();
+
+      getGamepads.mockReturnValue([padWith([1])]);
+      nextFrame();
+
+      expect(inputs).toEqual([{ id: 'Button1', standard: true }]);
+      expect(keydown).toHaveBeenCalledOnce();
+    });
+
+    // Chromium shows a pad only once a button is pressed: that press counts.
+    it('takes the press that first shows a controller', () => {
+      getGamepads.mockReturnValue([]);
+      renderHook(() => useGamepad());
+
+      getGamepads.mockReturnValue([padWith([12])]);
+      dispatchGamepadEvent('gamepadconnected');
+
+      expect(inputs).toEqual([{ id: 'Button12', standard: true }]);
+    });
+
     it('names stick directions apart from the D-pad', () => {
       renderHook(() => useGamepad());
 
