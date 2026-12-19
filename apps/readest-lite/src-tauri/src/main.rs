@@ -44,8 +44,13 @@ mod dir_scanner;
 #[path = "../../../readest-app/src-tauri/src/tts_pack.rs"]
 #[rustfmt::skip]
 mod tts_pack;
+// readest-app's atomic save: library.json, its backup and each book's config go to a synced temp
+// file renamed over the old one, so a crash or power cut leaves the old file or the new one.
+#[path = "../../../readest-app/src-tauri/src/atomic_write.rs"]
+#[rustfmt::skip]
+mod atomic_write;
 
-/// The path check cover_thumbnail.rs takes from readest-app's transfer_file.rs.
+/// The path check cover_thumbnail.rs and atomic_write.rs take from readest-app's transfer_file.rs.
 mod transfer_file {
     pub(crate) use crate::transfer::ensure_path_allowed;
 }
@@ -201,7 +206,8 @@ fn main() {
             backup_zip::write_backup_zip,
             backup_zip::extract_backup_zip,
             cover_thumbnail::optimize_cover_thumbnails,
-            tts_pack::tts_write_pack
+            tts_pack::tts_write_pack,
+            atomic_write::write_file_atomic
         ])
         .setup(|app| {
             // Books opened with the app: readable through the fs plugin, and handed to the
