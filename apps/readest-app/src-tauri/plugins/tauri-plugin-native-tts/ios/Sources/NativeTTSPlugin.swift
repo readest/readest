@@ -1816,7 +1816,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       let asset = AVURLAsset(url: url)
       asset.resourceLoader.setDelegate(window, queue: window.queue)
       playerItem = AVPlayerItem(asset: asset)
-    } else if path.hasPrefix("http://") || path.hasPrefix("https://") {
+    } else if path.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil {
+      // Case-insensitive: a server address saved as "HTTPS://…" is still remote.
       guard let remote = URL(string: path) else { return false }
       if RemoteStreamLoader.grant(for: path) != nil,
         let routed = URL(string: "\(RemoteStreamLoader.scheme)://stream/\(UUID().uuidString)")
