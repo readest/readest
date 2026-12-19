@@ -490,7 +490,9 @@ const maskFrom = (
   drawnFrom.delete(ol);
   const ahead = buildAheadRange(doc, from);
   if (!ahead) return ol.remove(AHEAD_MASK_KEY);
-  const getBoxes = () => (drawn.boxes = readColoredBoxes(doc, startContainer));
+  // A range, as it stays in the page when the text it starts in is replaced.
+  const start = from.cloneRange();
+  const getBoxes = () => (drawn.boxes = readColoredBoxes(doc, start.startContainer));
   if (applyMask(ol, doc, ahead, color, AHEAD_MASK_KEY, getBoxes, activeRange))
     drawnFrom.set(ol, drawn);
 };

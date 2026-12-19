@@ -116,3 +116,18 @@ it('follows a box that is restyled', async () => {
   overlayer.redraw();
   expect(countWrong(await takePixels(), await takeExpected())).toBe(0);
 });
+
+// Syntax highlighting puts new text in a code block, also in the one being read.
+it('follows a box whose text is replaced', async () => {
+  const { doc, overlayer, cover } = await readPage(
+    `<pre style="${BLUE};padding:9px"><span id="now">const map = fold();</span></pre><p>Plain text</p>`,
+  );
+  cover();
+  const pre = doc.querySelector('pre')!;
+  pre.textContent = 'const map = fold();';
+  overlayer.redraw();
+  const covered = await takePixels();
+  overlayer.element.style.display = 'none';
+  doc.querySelectorAll<HTMLElement>('pre, p').forEach((el) => (el.style.color = 'transparent'));
+  expect(countWrong(covered, await takePixels())).toBe(0);
+});
