@@ -445,6 +445,11 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
             destroyedHandle = null
             val plugin = NativeBridgePlugin(activity)
             plugin.launchIntentHandled = recreated
+            // A book to open that the destroyed page hadn't taken yet.
+            val destroyed = handle.instance as NativeBridgePlugin
+            synchronized(destroyed.pendingEventsLock) {
+                plugin.pendingEvents.putAll(destroyed.pendingEvents)
+            }
             PluginManager.load(null, handle.name, plugin, handle.config)
         }
 

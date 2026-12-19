@@ -25,6 +25,7 @@ class RecreationTestActivity : Activity(), KeyDownInterceptor {
 @RunWith(AndroidJUnit4::class)
 class ActivityRecreationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val book = Uri.parse("file:///book.epub")
 
     private fun launch(book: Uri? = null) = instrumentation.startActivitySync(
         Intent(instrumentation.targetContext, RecreationTestActivity::class.java)
@@ -64,9 +65,9 @@ class ActivityRecreationTest {
         }
     }
 
-    private fun booksToOpenAfter(recreated: Boolean): Int {
-        val first = launch()
-        val second = launch(Uri.parse("file:///book.epub"))
+    private fun booksToOpen(launchedWith: Uri?, thenWith: Uri?, recreated: Boolean): Int {
+        val first = launch(launchedWith)
+        val second = launch(thenWith)
         var books = 0
         instrumentation.runOnMainSync {
             PluginManager.load(null, "native-bridge", NativeBridgePlugin(first), "{}")
@@ -88,8 +89,14 @@ class ActivityRecreationTest {
     }
 
     @Test
-    fun aRecreatedActivityDoesNotOpenItsBookAgain() = assertEquals(0, booksToOpenAfter(recreated = true))
+    fun aRecreatedActivityDoesNotHandleItsLaunchIntentAgain() =
+        assertEquals(0, booksToOpen(launchedWith = null, thenWith = book, recreated = true))
 
     @Test
-    fun aNewActivityInTheSameProcessOpensItsBook() = assertEquals(1, booksToOpenAfter(recreated = false))
+    fun aBookThePageHasNotTakenYetIsKept() =
+        assertEquals(1, booksToOpen(launchedWith = book, thenWith = book, recreated = true))
+
+    @Test
+    fun aNewActivityInTheSameProcessOpensItsBook() =
+        assertEquals(1, booksToOpen(launchedWith = null, thenWith = book, recreated = false))
 }
