@@ -5,7 +5,16 @@ import { useTranslation as _useTranslation } from 'react-i18next';
 export type TranslationFunc = (key: string, options?: Record<string, number | string>) => string;
 
 export const useTranslation = (namespace: string = 'translation') => {
-  const { t } = _useTranslation(namespace);
+  const { t, i18n } = _useTranslation(namespace);
 
-  return useCallback((key: string, options = {}) => t(key, { defaultValue: key, ...options }), [t]);
+  // Reuse the fallback languages unless the caller overrides them.
+  return useCallback(
+    (key: string, options = {}) =>
+      t(key, {
+        defaultValue: key,
+        lngs: 'lng' in options || 'fallbackLng' in options ? undefined : i18n.languages,
+        ...options,
+      }),
+    [t, i18n],
+  );
 };
