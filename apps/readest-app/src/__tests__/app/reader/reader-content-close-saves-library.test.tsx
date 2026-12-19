@@ -18,11 +18,13 @@ const h = vi.hoisted(() => {
     appService,
     envConfig: { getAppService: async () => appService },
     onCloseWindow: vi.fn(async (_callback: () => unknown) => () => {}),
+    navigate: vi.fn(),
+    notebookSaved: vi.fn(() => true),
   };
 });
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ replace: h.navigate, push: vi.fn(), back: vi.fn() }),
   useSearchParams: () => null,
 }));
 vi.mock('@/context/EnvContext', () => ({
@@ -43,7 +45,7 @@ vi.mock('@/app/reader/hooks/useNotebookDocumentCoordinator', () => ({
   discardNotebookDocument: vi.fn(),
 }));
 vi.mock('@/app/reader/services/notebookDocumentCoordinator', () => ({
-  canTransitionWithNotebookRecovery: () => true,
+  canTransitionWithNotebookRecovery: h.notebookSaved,
 }));
 vi.mock('@/utils/window', () => ({
   tauriHandleClose: vi.fn(),
@@ -144,20 +146,34 @@ describe('ReaderContent window close', () => {
     await waitFor(() => expect(h.appService.saveLibraryBooks).toHaveBeenCalled());
   });
 
-  // B is easy to press twice, and closing can wait seconds for a sync to flush.
-  test('closes the books once for two go-to-library events in a row', async () => {
+  // B is easy to press twice: while the books close, and after that, while the
+  // library loads and the reader is still mounted.
+  test('leaves once for go-to-library events in a row', async () => {
     render(<ReaderContent settings={{} as SystemSettings} />);
     await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
-    h.appService.saveBookConfig.mockClear();
 
     await act(async () => {
       await Promise.all([
         eventDispatcher.dispatch('go-to-library'),
         eventDispatcher.dispatch('go-to-library'),
       ]);
+      await eventDispatcher.dispatch('go-to-library');
     });
 
     expect(h.appService.saveBookConfig).toHaveBeenCalledOnce();
+    expect(h.navigate).toHaveBeenCalledOnce();
+  });
+
+  test('can leave after an unsaved notebook held it back', async () => {
+    render(<ReaderContent settings={{} as SystemSettings} />);
+    await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+
+    h.notebookSaved.mockReturnValueOnce(false);
+    await act(() => eventDispatcher.dispatch('go-to-library'));
+    expect(h.navigate).not.toHaveBeenCalled();
+
+    await act(() => eventDispatcher.dispatch('go-to-library'));
+    expect(h.navigate).toHaveBeenCalledOnce();
   });
 
   // An answer typed in the book's own form fields reaches the store a second

@@ -419,13 +419,19 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     return closingBooksRef.current;
   };
 
-  // A second trigger while the books close (B pressed twice) joins the first.
-  const leavingToLibraryRef = useRef<Promise<void> | null>(null);
-  const handleCloseBooksToLibrary = () => {
-    leavingToLibraryRef.current ??= closeBooksToLibrary().finally(() => {
-      leavingToLibraryRef.current = null;
-    });
-    return leavingToLibraryRef.current;
+  // Leave once (B is easy to press twice): the reader is still mounted while the
+  // books close and then while the library loads. Only a leave that didn't
+  // happen can be tried again.
+  const leavingToLibraryRef = useRef(false);
+  const handleCloseBooksToLibrary = async () => {
+    if (leavingToLibraryRef.current) return;
+    leavingToLibraryRef.current = true;
+    let left = false;
+    try {
+      left = await closeBooksToLibrary();
+    } finally {
+      leavingToLibraryRef.current = left;
+    }
   };
 
   const closeBooksToLibrary = async () => {
@@ -433,7 +439,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     // TTS may continue headless. Non-main Tauri windows close their webview
     // below, unless Read Aloud is live: its session and mini player belong to
     // this webview, so they go to the library here as well (#7523).
-    await runNotebookTransition(bookKeys, async () => {
+    return runNotebookTransition(bookKeys, async () => {
       if (
         isTauriAppPlatform() &&
         getCurrentWindow().label !== 'main' &&
