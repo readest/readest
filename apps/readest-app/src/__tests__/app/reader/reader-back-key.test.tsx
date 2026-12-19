@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   isAndroidApp: false,
   hoveredBookKey: '',
+  isSideBarVisible: false,
   setHoveredBookKey: vi.fn(),
 }));
 
@@ -41,7 +42,11 @@ vi.mock('@/store/readerStore', () => {
   return { useReaderStore: Object.assign(state, { getState: state }) };
 });
 vi.mock('@/store/sidebarStore', () => ({
-  useSidebarStore: () => ({ getIsSideBarVisible: () => false, setSideBarVisible: vi.fn() }),
+  useSidebarStore: () => ({
+    isSideBarVisible: h.isSideBarVisible,
+    getIsSideBarVisible: () => h.isSideBarVisible,
+    setSideBarVisible: vi.fn(),
+  }),
 }));
 vi.mock('@/store/notebookStore', () => ({
   useNotebookStore: () => ({ getIsNotebookVisible: () => false, setNotebookVisible: vi.fn() }),
@@ -89,6 +94,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.isAndroidApp = false;
   h.hoveredBookKey = '';
+  h.isSideBarVisible = false;
   eventDispatcher.on('close-reader', closeReader);
   eventDispatcher.on('go-to-library', goToLibrary);
 });
@@ -115,6 +121,23 @@ describe('Reader Back', () => {
     expect(back()).toBe(true);
     expect(goToLibrary).toHaveBeenCalledOnce();
     expect(closeReader).not.toHaveBeenCalled();
+  });
+
+  // The newest listener runs first, so the reader must keep its place: opening
+  // the sidebar under an open menu must not put the reader ahead of the menu.
+  it('leaves Back to a menu opened before the sidebar changed', () => {
+    const { rerender } = render(<Reader />);
+    const closeMenu = vi.fn(() => true);
+    eventDispatcher.onSync('native-key-down', closeMenu);
+    h.isSideBarVisible = true;
+    rerender(<Reader />);
+    h.isSideBarVisible = false;
+    rerender(<Reader />);
+
+    expect(back()).toBe(true);
+    eventDispatcher.offSync('native-key-down', closeMenu);
+    expect(closeMenu).toHaveBeenCalledOnce();
+    expect(goToLibrary).not.toHaveBeenCalled();
   });
 
   it('keeps closing the reader through history on Android', () => {
