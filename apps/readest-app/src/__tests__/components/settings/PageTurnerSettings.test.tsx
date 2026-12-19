@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import type { PropsWithChildren } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { HardwarePageTurnerSettings } from '@/types/settings';
 
 const h = vi.hoisted(() => ({
+  appService: { isMobileApp: false, isAndroidApp: false },
   settings: {
     globalViewSettings: { volumeKeysToFlip: false },
     hardwarePageTurner: {
@@ -21,7 +22,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: { isMobileApp: false } }),
+  useEnv: () => ({ envConfig: {}, appService: h.appService }),
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({
@@ -60,10 +61,12 @@ vi.mock('@/components/settings/primitives', () => ({
 }));
 
 import { saveSysSettings } from '@/helpers/settings';
+import { eventDispatcher } from '@/utils/event';
 import PageTurnerSettings from '@/components/settings/PageTurnerSettings';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.appService = { isMobileApp: false, isAndroidApp: false };
 });
 
 afterEach(() => {
@@ -117,5 +120,56 @@ describe('PageTurnerSettings key recorder', () => {
         }),
       }),
     );
+  });
+
+  describe('controller input (#7201, #8599)', () => {
+    const getGamepads = vi.fn<() => Gamepad[]>(() => []);
+
+    beforeEach(() => {
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: getGamepads });
+    });
+
+    test('records a controller press under its own name', () => {
+      render(<PageTurnerSettings bookKey='book-1' />);
+      fireEvent.click(screen.getByRole('button', { name: 'Next Page: Set key' }));
+
+      let claimed = false;
+      act(() => {
+        claimed = eventDispatcher.dispatchSync('gamepad-input', {
+          id: 'Button12',
+          standard: true,
+        });
+      });
+
+      expect(claimed).toBe(true);
+      expect(saveSysSettings).toHaveBeenCalledWith(
+        {},
+        'hardwarePageTurner',
+        expect.objectContaining({
+          bindings: expect.objectContaining({
+            pageNext: { source: 'gamepad', id: 'Button12', label: 'D-pad Up' },
+          }),
+        }),
+      );
+      expect(screen.getByText('D-pad Up')).toBeTruthy();
+    });
+
+    test('leaves controller presses alone when not listening', () => {
+      render(<PageTurnerSettings bookKey='book-1' />);
+
+      expect(
+        eventDispatcher.dispatchSync('gamepad-input', { id: 'Button12', standard: true }),
+      ).toBe(false);
+    });
+
+    // The library page reads the controller and offers each press here, as the
+    // reader does; Settings never reads it itself.
+    test('leaves the controller to the page it opened from', () => {
+      render(<PageTurnerSettings bookKey='' />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next Page: Set key' }));
+
+      expect(getGamepads).not.toHaveBeenCalled();
+    });
   });
 });

@@ -179,7 +179,8 @@ pub struct PlayoutControlRequest {
     pub login_url: Option<String>,
     pub login_body: Option<String>,
     // iOS "set-next": the files to play in turn once `path`, the one playing,
-    // ends (audiobook tracks, #8686).
+    // ends (audiobook tracks, #8686). iOS "set-self-signed-streams": the URL
+    // prefixes whose streams may present a self-signed certificate (#8998).
     pub paths: Option<Vec<String>>,
 }
 

@@ -73,6 +73,7 @@ struct PlayoutEnqueueArgs: Decodable {
 struct PlayoutControlArgs: Decodable {
   // 'start-session' | 'end-session' | 'abort' | 'pause' | 'resume' | 'set-rate'
   // | 'load' | 'set-next' | 'seek' | 'set-stream-auth' | 'clear-stream-auth'
+  // | 'set-self-signed-streams'
   //
   // 'load' plays a long continuous file (Media Overlay narration) from `path`,
   // optionally seeking to `positionMs`. Unlike enqueue, it does not trim Edge
@@ -96,6 +97,8 @@ struct PlayoutControlArgs: Decodable {
   let allowSelfSignedCert: Bool?
   let loginUrl: String?
   let loginBody: String?
+  // 'set-next': the files to play next. 'set-self-signed-streams': the URL
+  // prefixes whose streams may present a self-signed certificate.
   let paths: [String]?
 }
 
@@ -174,7 +177,9 @@ final class FileWindowLoader: NSObject, AVAssetResourceLoaderDelegate {
 }
 
 // Streams an http(s) track from a server that authenticates by request header
-// (BookOrbit's bearer, a reverse proxy's own auth), which AVPlayer cannot send.
+// (BookOrbit's bearer, a reverse proxy's own auth), which AVPlayer cannot send,
+// or that presents a self-signed certificate the user allowed, which AVPlayer
+// refuses (an Audiobookshelf server at an IP address, #8998).
 // The asset gets a private URL scheme and this delegate answers its reads with
 // ranged URLSession requests carrying the granted headers. They are read on
 // every request, so a token refreshed mid-track reaches the reads that follow
@@ -219,11 +224,23 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
     current = nil
   }
 
+  // Streams that need no headers but may present a self-signed certificate:
+  // an Audiobookshelf track carries its token in the URL. Kept apart from the
+  // grant, so neither replaces the other. Each list replaces the last.
+  private static var selfSignedPrefixes: [String] = []
+
+  static func allowSelfSigned(_ prefixes: [String]) {
+    lock.lock()
+    defer { lock.unlock() }
+    selfSignedPrefixes = prefixes
+  }
+
   static func grant(for url: String) -> Grant? {
     lock.lock()
     defer { lock.unlock() }
-    guard let grant = current, url.hasPrefix(grant.prefix) else { return nil }
-    return grant
+    if let grant = current, url.hasPrefix(grant.prefix) { return grant }
+    guard let prefix = selfSignedPrefixes.first(where: { url.hasPrefix($0) }) else { return nil }
+    return Grant(prefix: prefix, headers: [:], allowSelfSignedCert: true, login: nil)
   }
 
   private static func renew(_ id: UUID, token: String) {
@@ -1662,6 +1679,9 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
         case "clear-stream-auth":
           RemoteStreamLoader.revoke()
           invoke.resolve(PlayoutControlResponse(session: nil))
+        case "set-self-signed-streams":
+          RemoteStreamLoader.allowSelfSigned(args.paths ?? [])
+          invoke.resolve(PlayoutControlResponse(session: nil))
         default:
           invoke.reject("Unknown playout action: \(args.action)")
         }
@@ -1733,7 +1753,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // blobs, paired local audiobooks) or a remote http(s) URL (Audiobookshelf
   // streaming) — AVPlayer streams HTTP URLs natively, and the `?token=`
   // query needs no header injection. A URL under a 'set-stream-auth' prefix
-  // (BookOrbit) does, and streams through RemoteStreamLoader. With `window`,
+  // (BookOrbit) does, and streams through RemoteStreamLoader, as does one
+  // under a 'set-self-signed-streams' prefix. With `window`,
   // AVPlayer reads that byte window of the local file instead. Returns false
   // if `path` is a malformed remote URL; callers must invoke.reject in that
   // case.

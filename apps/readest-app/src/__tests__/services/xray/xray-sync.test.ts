@@ -148,7 +148,7 @@ const cloud = () => {
       return files.get(name) ?? null;
     },
     async write(_hash, _kind, name, body) {
-      files.set(name, body);
+      files.set(name, body as ArrayBuffer);
     },
   };
   return dest;

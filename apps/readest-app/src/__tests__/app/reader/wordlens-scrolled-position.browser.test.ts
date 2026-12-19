@@ -322,6 +322,7 @@ describe.each(layouts)('Word Lens hints in a scrolled $name strip', (l) => {
   // names the start of a line by the end of the paragraph before after a jump
   // and by its second character after a scroll, and while a section next to
   // the view still loads, the paginator reports no scroll (readest#8784).
+  // Setup and three round trips wait for the strip to settle 15 times (at least 9s).
   it('drawn on every return, leave Back on the same text', async () => {
     await open();
     await jump(3, (doc) => rangeAt(doc, 3000));
@@ -352,5 +353,5 @@ describe.each(layouts)('Word Lens hints in a scrolled $name strip', (l) => {
         next.release();
       }
     }
-  });
+  }, 30000);
 });

@@ -1,6 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import clsx from 'clsx';
-import { MdGraphicEq } from 'react-icons/md';
+import { LuTrash2 } from 'react-icons/lu';
+import { MdGraphicEq, MdOutlineFileDownload, MdStop } from 'react-icons/md';
+import { PiDotsThreeVerticalBold } from 'react-icons/pi';
+import Dropdown from '@/components/Dropdown';
+import Menu from '@/components/Menu';
+import MenuItem from '@/components/MenuItem';
+import { useDropdownContext } from '@/context/DropdownContext';
+import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatBytes } from '@/utils/book';
 import { DAILY_QUOTA_EXCEEDED } from '@/services/tts/providers/types';
@@ -24,6 +31,8 @@ const TTSChaptersView: React.FC<TTSChaptersViewProps> = ({
   isEink,
 }) => {
   const _ = useTranslation();
+  const iconSize18 = useResponsiveSize(18);
+  const dropdown = useDropdownContext();
   const {
     chapters,
     statusOf,
@@ -56,45 +65,55 @@ const TTSChaptersView: React.FC<TTSChaptersViewProps> = ({
 
   return (
     <div className='flex w-full flex-col pb-4'>
-      <div className='flex items-center justify-between gap-2 px-2 py-1'>
-        <span className='text-base-content/60 text-sm sm:text-xs'>
+      {/* One line: the summary, then the batch actions in a menu. Each chapter
+          has its own download button; next to text buttons the summary
+          wrapped on a phone. */}
+      <div className='flex items-center justify-between gap-2 px-2'>
+        <span className='text-base-content/60 min-w-0 truncate text-sm sm:text-xs'>
           {_('{{done}} of {{total}} chapters offline', {
             done: completeCount,
             total: chapters.length,
           })}
           {cacheBytes > 0 ? ` · ${formatBytes(cacheBytes)}` : ''}
         </span>
-        <div className='flex shrink-0 items-center gap-2'>
-          {hasExplicitDownloads && (
-            <button
-              type='button'
-              className='touch-target text-base-content/70 shrink-0 text-sm font-medium disabled:opacity-40 sm:text-xs'
-              disabled={clearing}
-              onClick={() => void clearDownloads()}
-            >
-              {_('Clear all')}
-            </button>
-          )}
-          {queueCount > 0 ? (
-            <button
-              type='button'
-              className='touch-target text-primary shrink-0 text-sm font-medium sm:text-xs'
-              disabled={clearing}
-              onClick={cancelAll}
-            >
-              {_('Cancel all ({{count}})', { count: queueCount })}
-            </button>
-          ) : (
-            <button
-              type='button'
-              className='touch-target text-primary shrink-0 text-sm font-medium disabled:opacity-40 sm:text-xs'
-              disabled={!anyIncomplete || clearing}
-              onClick={() => void downloadAll()}
-            >
-              {_('Download all')}
-            </button>
-          )}
-        </div>
+        <Dropdown
+          label={_('More actions')}
+          className='dropdown-bottom dropdown-end'
+          buttonClassName='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0'
+          toggleButton={<PiDotsThreeVerticalBold size={iconSize18} />}
+        >
+          <Menu
+            className='dropdown-content no-triangle z-20 mt-1 shadow-2xl'
+            onCancel={() => dropdown?.closeAll()}
+          >
+            {queueCount > 0 ? (
+              <MenuItem
+                label={_('Cancel all ({{count}})', { count: queueCount })}
+                Icon={MdStop}
+                transient
+                disabled={clearing}
+                onClick={cancelAll}
+              />
+            ) : (
+              <MenuItem
+                label={_('Download all')}
+                Icon={MdOutlineFileDownload}
+                transient
+                disabled={!anyIncomplete || clearing}
+                onClick={() => void downloadAll()}
+              />
+            )}
+            {hasExplicitDownloads && (
+              <MenuItem
+                label={_('Clear all')}
+                Icon={LuTrash2}
+                transient
+                disabled={clearing}
+                onClick={() => void clearDownloads()}
+              />
+            )}
+          </Menu>
+        </Dropdown>
       </div>
 
       <div className='flex w-full flex-col'>

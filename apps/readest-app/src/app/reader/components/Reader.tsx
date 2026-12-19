@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import * as React from 'react';
-import { useEffect, Suspense } from 'react';
+import { useEffect, useLayoutEffect, useRef, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useEnv } from '@/context/EnvContext';
@@ -60,13 +60,12 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   const { appService } = useEnv();
   const { settings } = useSettingsStore();
   const { libraryLoaded } = useLibrary();
-  const { sideBarBookKey } = useSidebarStore();
   const { hoveredBookKey } = useReaderStore();
   const { showSystemUI, dismissSystemUI } = useThemeStore();
   const { acquireBackKeyInterception, releaseBackKeyInterception } = useDeviceControlStore();
-  const { isSideBarVisible, isSideBarPinned } = useSidebarStore();
+  const { isSideBarPinned } = useSidebarStore();
   const { getIsSideBarVisible, setSideBarVisible } = useSidebarStore();
-  const { isNotebookVisible, isNotebookPinned } = useNotebookStore();
+  const { isNotebookPinned } = useNotebookStore();
   const { getIsNotebookVisible, setNotebookVisible } = useNotebookStore();
   const { isDarkMode, systemUIAlwaysHidden, isRoundedWindow } = useThemeStore();
 
@@ -104,8 +103,12 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
         setSideBarVisible(false);
       } else if (getIsNotebookVisible() && !isNotebookPinned) {
         setNotebookVisible(false);
-      } else {
+      } else if (appService?.isAndroidApp) {
         void eventDispatcher.dispatch('close-reader', { onClose: () => router.back() });
+      } else {
+        // A controller's B elsewhere: leave the way the toolbar's Go to Library
+        // does, which also closes a reader window of its own.
+        void eventDispatcher.dispatch('go-to-library');
       }
       return true;
     }
@@ -121,24 +124,17 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appService?.isAndroidApp]);
 
-  useEffect(() => {
-    if (appService?.isAndroidApp) {
-      eventDispatcher.onSync('native-key-down', handleKeyDown);
-    }
-    return () => {
-      if (appService?.isAndroidApp) {
-        eventDispatcher.offSync('native-key-down', handleKeyDown);
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    appService?.isAndroidApp,
-    sideBarBookKey,
-    isSideBarPinned,
-    isSideBarVisible,
-    isNotebookPinned,
-    isNotebookVisible,
-  ]);
+  // Back comes from Android's Back key and, everywhere, a controller's B. The
+  // newest listener runs first, so the reader's must stay the oldest. Register
+  // once, not again as a panel opens, and in a layout effect, ahead of a dialog
+  // that mounts with the reader (Settings left open across a remount).
+  const handleKeyDownRef = useRef(handleKeyDown);
+  handleKeyDownRef.current = handleKeyDown;
+  useLayoutEffect(() => {
+    const onBack = (event: CustomEvent) => handleKeyDownRef.current(event);
+    eventDispatcher.onSync('native-key-down', onBack);
+    return () => eventDispatcher.offSync('native-key-down', onBack);
+  }, []);
 
   useEffect(() => {
     if (!appService?.isMobileApp) return;
