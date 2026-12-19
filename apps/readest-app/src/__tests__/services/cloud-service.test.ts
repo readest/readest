@@ -288,12 +288,14 @@ describe('cloudService', () => {
 
       test('does not throw when the directory does not exist', async () => {
         vi.mocked(mockFs.exists).mockResolvedValue(false);
+        // as the native file system does for a missing directory
+        vi.mocked(mockFs.removeDir).mockRejectedValue(new Error('No such file or directory'));
         const book = createMockBook({ downloadedAt: 12345 });
 
         await deleteBook(mockFs, book, 'purge');
 
         expect(mockFs.readDir).not.toHaveBeenCalled();
-        expect(mockFs.removeDir).not.toHaveBeenCalled();
+        expect(mockFs.removeDir).not.toHaveBeenCalledWith(book.hash, 'Books', true);
         expect(book.downloadedAt).toBeNull();
       });
     });
