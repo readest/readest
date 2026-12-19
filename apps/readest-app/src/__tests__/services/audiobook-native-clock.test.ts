@@ -8,6 +8,8 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 import { addPluginListener, invoke, type PluginListener } from '@tauri-apps/api/core';
 import { NativeAudiobookClock } from '@/services/audiobook/NativeAudiobookClock';
+import { AudiobookController } from '@/services/audiobook/AudiobookController';
+import type { ABSChapter } from '@/types/audiobookshelf';
 
 describe('NativeAudiobookClock', () => {
   let playoutEvents: ((payload: unknown) => void) | null;
@@ -140,6 +142,42 @@ describe('NativeAudiobookClock', () => {
         true,
       ),
     );
+  });
+
+  // #8958: the controller reads the position back right after setting it. A
+  // paused clock has no poll to catch up later, so the chapter line kept the
+  // old chapter and the old position was saved and synced.
+  test('a seek while paused moves the chapter and the saved position', async () => {
+    const onSeek = vi.fn();
+    const controller = new AudiobookController(
+      {
+        itemId: 'i1',
+        title: 'Book',
+        author: 'A',
+        tracks: [
+          { index: 1, startOffset: 0, duration: 3000, contentUrl: '/f/1', mimeType: 'audio/mp4' },
+        ],
+        chapters: [
+          { id: 0, start: 0, end: 1000, title: 'Two' },
+          { id: 1, start: 2000, end: 3000, title: 'Five' },
+        ] as ABSChapter[],
+        resolveUrl: (p: string) => `https://abs.example${p}`,
+        startAt: 600,
+      },
+      new NativeAudiobookClock(),
+      { onSeek },
+    );
+    await controller.start();
+    await controller.pause();
+    const marks: string[] = [];
+    controller.addEventListener('tts-speak-mark', ((e: CustomEvent<{ text: string }>) =>
+      marks.push(e.detail.text)) as unknown as EventListener);
+
+    await controller.seekToChapter(1);
+
+    expect(marks).toEqual(['Five']);
+    expect(onSeek).toHaveBeenCalledExactlyOnceWith(2000);
+    expect(controlCalls).toContainEqual({ action: 'seek', positionMs: 2000000 });
   });
 
   test('ended and error native events surface to the matching listeners', async () => {

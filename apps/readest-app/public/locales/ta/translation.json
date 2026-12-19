@@ -3214,5 +3214,8 @@
   "Show Readest": "Readest-ஐக் காட்டு",
   "Quit Readest": "Readest-இலிருந்து வெளியேறு",
   "Could not load the system tray settings": "சிஸ்டம் ட்ரே அமைப்புகளை ஏற்ற முடியவில்லை",
-  "Show Instant Draw Button": "உடனடி வரைதல் பொத்தானைக் காட்டு"
+  "Show Instant Draw Button": "உடனடி வரைதல் பொத்தானைக் காட்டு",
+  "These audio files are already in the audiobook.": "இந்த ஆடியோ கோப்புகள் ஏற்கனவே ஆடியோபுக்கில் உள்ளன.",
+  "Realign Later Chapters": "அடுத்த அத்தியாயங்களை மீண்டும் சீரமை",
+  "Each later chapter takes the next track.": "ஒவ்வொரு அடுத்த அத்தியாயமும் அடுத்த டிராக்கைப் பெறும்."
 }

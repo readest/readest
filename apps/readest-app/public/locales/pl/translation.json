@@ -3372,5 +3372,8 @@
   "Show Readest": "Pokaż Readest",
   "Quit Readest": "Zakończ Readest",
   "Could not load the system tray settings": "Nie udało się wczytać ustawień zasobnika systemowego",
-  "Show Instant Draw Button": "Pokaż przycisk natychmiastowego rysowania"
+  "Show Instant Draw Button": "Pokaż przycisk natychmiastowego rysowania",
+  "These audio files are already in the audiobook.": "Te pliki audio są już w audiobooku.",
+  "Realign Later Chapters": "Wyrównaj ponownie dalsze rozdziały",
+  "Each later chapter takes the next track.": "Każdy dalszy rozdział dostaje następną ścieżkę."
 }

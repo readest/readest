@@ -3293,5 +3293,8 @@
   "Show Readest": "Mostrar Readest",
   "Quit Readest": "Sair do Readest",
   "Could not load the system tray settings": "Não foi possível carregar as definições da área de notificação",
-  "Show Instant Draw Button": "Mostrar botão de desenho instantâneo"
+  "Show Instant Draw Button": "Mostrar botão de desenho instantâneo",
+  "These audio files are already in the audiobook.": "Estes ficheiros de áudio já estão no audiolivro.",
+  "Realign Later Chapters": "Realinhar os capítulos seguintes",
+  "Each later chapter takes the next track.": "Cada capítulo seguinte fica com a faixa seguinte."
 }

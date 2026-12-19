@@ -10,6 +10,7 @@ import type { BookDoc } from '@/libs/document';
 import type { PairedAudiobookAbsSource, PairedAudiobookBookOrbitSource } from '@/types/book';
 import { expandRangeOverRuby } from '@/utils/ruby';
 import { getTextFromRange } from '@/utils/sel';
+import { escapeXML } from '@/utils/ssml';
 import { normalizeLyricText } from '@/utils/ttsLyrics';
 import { createTTSNodeFilter } from '../nodeFilter';
 import type { TimelineSentence } from '../SectionTimeline';
@@ -199,9 +200,6 @@ const describeMedia = (el: Element): string => {
   ).trim();
   return /[\p{L}\p{N}]/u.test(label) ? label : 'image';
 };
-
-const escapeXML = (text: string): string =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const clipAsSentence = (par: NarrationPar, firstPar: number): NarrationSentence => ({
   firstPar,

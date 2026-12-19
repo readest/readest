@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { AudiobookChapterMapping, PairedAudiobook } from '@/types/book';
 import {
+  addPairedAudiobookFiles,
   importPairedAudiobook,
   persistStreamedPairedAudiobook,
   replacePairedAudiobook,
@@ -415,5 +416,109 @@ describe('paired audiobook storage', () => {
     ).rejects.toThrow('config write failed');
 
     expect(storage.deleteDir).not.toHaveBeenCalled();
+  });
+
+  describe('adding files to a local pairing', () => {
+    const previous: PairedAudiobook = {
+      version: 1,
+      title: 'Saga',
+      files: [
+        {
+          id: 'audio-0',
+          name: 'ep1.mp3',
+          path: 'book-hash/audiobook/5-audio-0-ep1.mp3',
+          duration: 60,
+        },
+        {
+          id: 'audio-1',
+          name: 'ep10.mp3',
+          path: 'book-hash/audiobook/5-audio-1-ep10.mp3',
+          duration: 60,
+        },
+      ],
+      chapters: [
+        { id: 'audio-0:0', fileId: 'audio-0', label: 'Episode 1', start: 0, end: 60 },
+        { id: 'audio-1:0', fileId: 'audio-1', label: 'Episode 10', start: 0, end: 60 },
+      ],
+      mappings: [
+        { ebookChapterId: 'ch1.xhtml', audioChapterId: 'audio-0:0' },
+        { ebookChapterId: 'ch10.xhtml', audioChapterId: 'audio-1:0' },
+      ],
+      createdAt: 5,
+    };
+    const added = {
+      file: new File(['new'], 'ep2.mp3', { type: 'audio/mpeg' }),
+      metadata: {
+        id: 'audio-2',
+        name: 'ep2.mp3',
+        duration: 60,
+        title: 'Another Title',
+        chapters: [{ id: 'audio-2:0', fileId: 'audio-2', label: 'Episode 2', start: 0, end: 60 }],
+      },
+    };
+    const mappings: AudiobookChapterMapping[] = [
+      { ebookChapterId: 'ch1.xhtml', audioChapterId: 'audio-0:0' },
+      { ebookChapterId: 'ch2.xhtml', audioChapterId: 'audio-2:0' },
+      { ebookChapterId: 'ch10.xhtml', audioChapterId: 'audio-1:0' },
+    ];
+
+    it('copies only the new files and merges them in file-name order', async () => {
+      const storage = makeStorage();
+      const persist = vi.fn().mockResolvedValue(undefined);
+
+      const association = await addPairedAudiobookFiles(
+        storage,
+        'book-hash',
+        previous,
+        mappings,
+        [added],
+        persist,
+      );
+
+      expect(storage.writeFile).toHaveBeenCalledOnce();
+      expect(storage.writeFile).toHaveBeenCalledWith(
+        association.files[1]!.path,
+        'Books',
+        added.file,
+      );
+      expect(storage.copyFile).not.toHaveBeenCalled();
+      expect(storage.deleteFile).not.toHaveBeenCalled();
+      expect(association.files.map((file) => file.name)).toEqual([
+        'ep1.mp3',
+        'ep2.mp3',
+        'ep10.mp3',
+      ]);
+      expect(association.files[0]).toBe(previous.files[0]);
+      expect(association.files[2]).toBe(previous.files[1]);
+      expect(association.chapters.map((chapter) => chapter.id)).toEqual([
+        'audio-0:0',
+        'audio-2:0',
+        'audio-1:0',
+      ]);
+      expect(association.mappings).toEqual(mappings);
+      expect(association.title).toBe('Saga');
+      expect(association.createdAt).toBeGreaterThan(previous.createdAt);
+      expect(persist).toHaveBeenCalledWith(association);
+    });
+
+    it('removes only the new files when saving the pairing fails', async () => {
+      const storage = makeStorage();
+      const persistError = new Error('config write failed');
+
+      await expect(
+        addPairedAudiobookFiles(
+          storage,
+          'book-hash',
+          previous,
+          mappings,
+          [added],
+          vi.fn().mockRejectedValue(persistError),
+        ),
+      ).rejects.toBe(persistError);
+
+      const deletedPaths = vi.mocked(storage.deleteFile).mock.calls.map(([path]) => path);
+      expect(deletedPaths).toHaveLength(1);
+      expect(deletedPaths[0]).toMatch(/^book-hash\/audiobook\/\d+-audio-2-ep2\.mp3$/);
+    });
   });
 });

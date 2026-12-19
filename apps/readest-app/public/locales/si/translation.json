@@ -3214,5 +3214,8 @@
   "Show Readest": "Readest පෙන්වන්න",
   "Quit Readest": "Readest වෙතින් ඉවත් වන්න",
   "Could not load the system tray settings": "පද්ධති තැටි සැකසීම් පූරණය කළ නොහැකි විය",
-  "Show Instant Draw Button": "ක්ෂණික ඇඳීමේ බොත්තම පෙන්වන්න"
+  "Show Instant Draw Button": "ක්ෂණික ඇඳීමේ බොත්තම පෙන්වන්න",
+  "These audio files are already in the audiobook.": "මෙම ශ්‍රව්‍ය ගොනු දැනටමත් ශ්‍රව්‍ය පොතේ ඇත.",
+  "Realign Later Chapters": "පසු පරිච්ඡේද නැවත පෙළගස්වන්න",
+  "Each later chapter takes the next track.": "සෑම පසු පරිච්ඡේදයකටම ඊළඟ ට්‍රැක් එක ලැබේ."
 }

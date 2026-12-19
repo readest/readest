@@ -3214,5 +3214,8 @@
   "Show Readest": "Readest megjelenítése",
   "Quit Readest": "Kilépés a Readestből",
   "Could not load the system tray settings": "Nem sikerült betölteni az értesítési terület beállításait",
-  "Show Instant Draw Button": "Azonnali rajzolás gomb megjelenítése"
+  "Show Instant Draw Button": "Azonnali rajzolás gomb megjelenítése",
+  "These audio files are already in the audiobook.": "Ezek a hangfájlok már szerepelnek a hangoskönyvben.",
+  "Realign Later Chapters": "A későbbi fejezetek újraigazítása",
+  "Each later chapter takes the next track.": "Minden későbbi fejezet a következő számot kapja."
 }

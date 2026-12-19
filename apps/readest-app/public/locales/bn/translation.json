@@ -3214,5 +3214,8 @@
   "Show Readest": "Readest দেখান",
   "Quit Readest": "Readest থেকে প্রস্থান করুন",
   "Could not load the system tray settings": "সিস্টেম ট্রে সেটিংস লোড করা যায়নি",
-  "Show Instant Draw Button": "তাৎক্ষণিক আঁকার বোতাম দেখান"
+  "Show Instant Draw Button": "তাৎক্ষণিক আঁকার বোতাম দেখান",
+  "These audio files are already in the audiobook.": "এই অডিও ফাইলগুলো ইতিমধ্যে অডিওবুকে আছে।",
+  "Realign Later Chapters": "পরের অধ্যায়গুলো আবার মেলান",
+  "Each later chapter takes the next track.": "পরের প্রতিটি অধ্যায় পরের ট্র্যাকটি পায়।"
 }
