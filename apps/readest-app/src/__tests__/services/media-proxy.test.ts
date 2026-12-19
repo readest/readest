@@ -322,6 +322,18 @@ describe('iOS self-signed streams (#8998)', () => {
     }
   });
 
+  // A server's id hashes its URL as typed, so these are two servers. Before
+  // the store has every server, a book can resolve to the persisted one
+  // (findABSServerById), whose tracks start with its own spelling.
+  it('registers a persisted server spelled apart from a store server at the same URL', async () => {
+    mocks.servers = [{ url: 'https://192.168.2.7:443' }];
+    mocks.settingsServers = [{ url: 'https://192.168.2.7' }];
+    const { getMediaProxyBase: fresh } = await import('@/services/audiobook/mediaProxy');
+
+    await fresh();
+    expect(selfSignedStreams()).toEqual([['https://192.168.2.7:443/', 'https://192.168.2.7/']]);
+  });
+
   it('keeps an IP origin verified when BookOrbit or another server on it verifies', async () => {
     mocks.servers = [
       { url: 'https://192.168.2.3/abs-a' },
