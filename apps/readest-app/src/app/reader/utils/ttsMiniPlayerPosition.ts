@@ -23,10 +23,19 @@ const BASE_OFFSET = 16;
  *     excluded)
  *   - the footer info band / floating pills once the bar is dismissed
  *   - otherwise a 16px resting offset above the bottom edge
+ *
+ * Under the 'minimal' card the footer info always shows: the card's clearance
+ * keeps the pages of a scrolled fixed-layout book off it (see ProgressBar).
  */
 export const getTTSMiniPlayerBottomOffset = (
   viewSettings: ViewSettings,
-  { barVisible = false, usesMobileBar = false, panelTopOffset = 0, paragraphBarOffset = 0 } = {},
+  {
+    barVisible = false,
+    usesMobileBar = false,
+    panelTopOffset = 0,
+    paragraphBarOffset = 0,
+    isFixedLayout = false,
+  } = {},
 ): number => {
   if (paragraphBarOffset > 0) {
     return Math.max(BASE_OFFSET, paragraphBarOffset + PANEL_GAP);
@@ -35,7 +44,7 @@ export const getTTSMiniPlayerBottomOffset = (
     const aboveBar = usesMobileBar ? ABOVE_MOBILE_BAR : ABOVE_DESKTOP_BAR;
     return Math.max(aboveBar, panelTopOffset + PANEL_GAP);
   }
-  return footerAtBottom(viewSettings)
+  return footerAtBottom(viewSettings, isFixedLayout && viewSettings.ttsPlayerStyle !== 'minimal')
     ? Math.max(viewSettings.marginBottomPx, BASE_OFFSET)
     : BASE_OFFSET;
 };

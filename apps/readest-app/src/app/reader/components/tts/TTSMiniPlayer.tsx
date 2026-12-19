@@ -164,7 +164,8 @@ const TTSMiniPlayer = ({
   const iconSize28 = useResponsiveSize(28);
   const iconSize40 = useResponsiveSize(40);
 
-  const book = useBookData(bookKey)?.book;
+  const bookData = useBookData(bookKey);
+  const book = bookData?.book;
   const sectionLabel = progress?.sectionLabel;
 
   // Stack above whatever occupies the bottom edge: the bottom bar (or its
@@ -218,6 +219,7 @@ const TTSMiniPlayer = ({
         usesMobileBar,
         panelTopOffset,
         paragraphBarOffset,
+        isFixedLayout: bookData?.isFixedLayout,
       })
     : 16;
   const playerStyle = viewSettings?.ttsPlayerStyle ?? 'full';
