@@ -27,7 +27,10 @@ globalThis.__parityTexts = (texts) => {
         if (cx < 0 || cy < 0 || cx >= innerWidth || cy >= innerHeight) continue;
         if (r.width * r.height < bestArea) [best, bestArea] = [el, r.width * r.height];
       }
-      const old = document.querySelector(`[data-parity-text="${text.replace(/"/g, '\\"')}"]`);
+      // Matched by value, so a label needs no escaping for a selector.
+      const old = [...document.querySelectorAll('[data-parity-text]')].find(
+        (el) => el.getAttribute('data-parity-text') === text,
+      );
       if (best && old !== best) {
         old?.removeAttribute('data-parity-text');
         best.setAttribute('data-parity-text', text);
