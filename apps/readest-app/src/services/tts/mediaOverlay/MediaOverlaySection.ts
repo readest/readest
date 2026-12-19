@@ -12,7 +12,7 @@ import { expandRangeOverRuby } from '@/utils/ruby';
 import { getTextFromRange } from '@/utils/sel';
 import { escapeXML } from '@/utils/ssml';
 import { normalizeLyricText } from '@/utils/ttsLyrics';
-import { createTTSNodeFilter } from '../nodeFilter';
+import { BLOCK_TAGS, createTTSNodeFilter } from '../nodeFilter';
 import type { TimelineSentence } from '../SectionTimeline';
 import { parseSmil } from './parseSmil';
 
@@ -66,44 +66,8 @@ export interface OverlayRecording {
 
 const SSML_NS = 'http://www.w3.org/2001/10/synthesis';
 
-// Mirrors foliate's `blockTags` in tts.js (not exported), so paragraph-level
-// navigation lands on the same units it would for synthesized speech.
-const BLOCK_TAGS = new Set([
-  'article',
-  'aside',
-  'audio',
-  'blockquote',
-  'caption',
-  'details',
-  'dialog',
-  'div',
-  'dl',
-  'dt',
-  'dd',
-  'figure',
-  'footer',
-  'form',
-  'figcaption',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'header',
-  'hgroup',
-  'hr',
-  'li',
-  'main',
-  'math',
-  'nav',
-  'ol',
-  'p',
-  'pre',
-  'section',
-  'tr',
-]);
-
+// Blocks are foliate's, so paragraph-level navigation lands on the same units it
+// would for synthesized speech.
 // A whole-paragraph par is its own block; word- or phrase-level pars inside one
 // paragraph share it, which is what makes word-by-word highlighting fall out of
 // the recording's own granularity.
