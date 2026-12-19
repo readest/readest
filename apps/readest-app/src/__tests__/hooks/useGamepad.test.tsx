@@ -31,9 +31,12 @@ const getGamepads = vi.fn<() => Gamepad[]>();
 const requestAnimationFrame = vi.fn<(callback: FrameRequestCallback) => number>(() => 1);
 const cancelAnimationFrame = vi.fn();
 
-const dispatchGamepadEvent = (type: 'gamepadconnected' | 'gamepaddisconnected') => {
+const dispatchGamepadEvent = (
+  type: 'gamepadconnected' | 'gamepaddisconnected',
+  pad: Gamepad = gamepad,
+) => {
   const event = new Event(type) as GamepadEvent;
-  Object.defineProperty(event, 'gamepad', { value: gamepad });
+  Object.defineProperty(event, 'gamepad', { value: pad });
   act(() => window.dispatchEvent(event));
 };
 
@@ -217,6 +220,18 @@ describe('useGamepad', () => {
       dispatchGamepadEvent('gamepadconnected');
 
       expect(inputs).toEqual([{ id: 'Button12', standard: true }]);
+    });
+
+    // Some non-standard layouts rest a trigger axis at -1.
+    it('takes no stick direction at rest when a controller connects', () => {
+      getGamepads.mockReturnValue([]);
+      renderHook(() => useGamepad());
+
+      const pad = { ...padWith([0], [0, 0, -1, 0]), mapping: '' } as Gamepad;
+      getGamepads.mockReturnValue([pad]);
+      dispatchGamepadEvent('gamepadconnected', pad);
+
+      expect(inputs).toEqual([{ id: 'Button0', standard: false }]);
     });
 
     it('names stick directions apart from the D-pad', () => {
