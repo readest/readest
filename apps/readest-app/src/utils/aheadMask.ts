@@ -213,12 +213,13 @@ const bandOf = (y: number) => Math.floor(y / 200);
 export const readBoxColors = (doc: Document, pageBg: string): PageColors => {
   const root = doc.defaultView?.getComputedStyle(doc.documentElement);
   const override = root?.getPropertyValue('--override-color').trim();
-  const key = [pageBg, root?.colorScheme, override, getRevision(doc)].join('|');
+  const keyOf = () => [pageBg, root?.colorScheme, override, getRevision(doc)].join('|');
   return {
-    key,
+    key: keyOf(),
+    // Read again on each drawing: the overlayer redraws a cover by itself.
     getPatches: () => {
       const zoom = getWebKitZoom(doc);
-      const areas = getColoredBoxes(doc, key, pageBg).flatMap(({ el, color }) =>
+      const areas = getColoredBoxes(doc, keyOf(), pageBg).flatMap(({ el, color }) =>
         Array.from(el.getClientRects(), (r) => ({
           left: r.left * zoom,
           top: r.top * zoom,

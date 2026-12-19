@@ -118,6 +118,10 @@ describe('aheadMask', () => {
     expect(colors()).toEqual(['rgb(40, 50, 60)']);
     document.querySelector('pre')!.removeAttribute('style');
     expect(colors()).toEqual([]);
+    // A cover the overlayer redraws by itself, with the colors read before.
+    const redraw = readBoxColors(document, '#222222').getPatches;
+    document.querySelector('pre')!.style.background = 'rgb(70, 80, 90)';
+    expect(redraw()(r(0, 0, 100, 20)).map((patch) => patch.color)).toEqual(['rgb(70, 80, 90)']);
   });
 
   test('readBoxColors gives a new key when a section is restyled', () => {
