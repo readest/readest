@@ -447,6 +447,12 @@ export abstract class BaseAppService implements AppService {
     }
     await CloudSvc.deleteBook(this.fs, book, deleteAction);
     if (deleteAction === 'cloud') return;
+    if (deleteAction === 'purge' && this.hasWindow) {
+      const { broadcastBookPurge } = await import('@/store/bookDataStore');
+      void broadcastBookPurge(book.hash).catch((err) =>
+        console.warn('Failed to send a book purge to other windows', err),
+      );
+    }
     ttsCleanup ??= await loadTTSCleanup();
 
     // Keep cleanup at the shared local-deletion boundary so library actions,

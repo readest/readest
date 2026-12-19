@@ -64,6 +64,10 @@ vi.mock('@/services/tts/TTSSessionManager', () => ({
   },
 }));
 
+vi.mock('@/store/bookDataStore', () => ({
+  broadcastBookPurge: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('@/services/xray/xrayService', () => ({
   purgeBookXRay: vi.fn().mockResolvedValue(undefined),
 }));
@@ -169,6 +173,7 @@ import { getDictionaryPluginControlStore } from '@/services/dictionaries/plugins
 import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
 import { clearBookTTSDownloads } from '@/services/tts/providers/bookCacheStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
+import { broadcastBookPurge } from '@/store/bookDataStore';
 import { purgeBookXRay } from '@/services/xray/xrayService';
 import { deleteReedyBookData, ReedyDb } from '@/services/reedy/db/ReedyDb';
 import { BookIndexer } from '@/services/reedy/retrieval/BookIndexer';
@@ -718,6 +723,22 @@ describe('BaseAppService', () => {
       const result = await service.loadLibraryBooks();
       expect(result).toEqual([{ title: 'Book1' }]);
     });
+  });
+
+  test('deleteBook tells the other windows of a purge, once the folder is gone', async () => {
+    const book = { hash: 'book-hash', title: 'Book' } as Parameters<
+      TestAppService['deleteBook']
+    >[0];
+    service.hasWindow = true;
+    await service.deleteBook(book, 'local');
+    expect(broadcastBookPurge).not.toHaveBeenCalled();
+
+    vi.mocked(CloudSvc.deleteBook).mockRejectedValueOnce(new Error('file in use'));
+    await expect(service.deleteBook(book, 'purge')).rejects.toThrow('file in use');
+    expect(broadcastBookPurge).not.toHaveBeenCalled();
+
+    await service.deleteBook(book, 'purge');
+    expect(broadcastBookPurge).toHaveBeenCalledWith('book-hash');
   });
 
   describe('deleteBook X-Ray', () => {

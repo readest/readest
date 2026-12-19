@@ -283,6 +283,20 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKeys, appService?.hasWindow]);
 
+  // Closing waits for its saves, so one that fails (a full disk, say) would
+  // keep the window open with the book already torn down.
+  const saveOrAsk = async (save: () => Promise<void>) => {
+    try {
+      await save();
+    } catch (error) {
+      console.error('Failed to save on closing:', error);
+      const retry = await appService?.ask(
+        _('Your latest changes could not be saved. Try again before closing?'),
+      );
+      if (retry) await saveOrAsk(save);
+    }
+  };
+
   const saveBookConfig = async (bookKey: string) => {
     const { isPrimary } = getViewState(bookKey) || {};
     // Answers typed in the book's form fields wait for the reader to pause. A
@@ -299,11 +313,13 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       // can unload the document while a flush is still in flight, and losing
       // the reading position costs the user more than deferring a Notion push
       // (the push is idempotent and resumes on the next sync).
-      await saveConfig(envConfig, bookKey, config, settings);
-      // saveConfig defers the library.json write by up to 30s, and closing the
-      // last window quits the app on Windows/Linux before it lands: the shelf
-      // then shows the old progress on the next launch (#6623).
-      await flushPendingLibrarySave();
+      await saveOrAsk(async () => {
+        await saveConfig(envConfig, bookKey, config, settings);
+        // saveConfig defers the library.json write by up to 30s, and closing the
+        // last window quits the app on Windows/Linux before it lands: the shelf
+        // then shows the old progress on the next launch (#6623).
+        await flushPendingLibrarySave();
+      });
       await Promise.race([
         Promise.all([
           eventDispatcher.dispatch('flush-notion-sync', { bookKey }),
@@ -389,7 +405,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   const closeBooks = async (keepTTSAlive: boolean) => {
     const currentSettings = useSettingsStore.getState().settings;
     await Promise.all(bookKeys.map((key) => saveConfigAndCloseBook(key, keepTTSAlive)));
-    await saveSettings(envConfig, currentSettings);
+    await saveOrAsk(() => saveSettings(envConfig, currentSettings));
   };
 
   const handleCloseReaderToLibrary = async (event: CustomEvent): Promise<void> => {

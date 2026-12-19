@@ -13,6 +13,7 @@ const h = vi.hoisted(() => {
     saveSettings: vi.fn(async () => {}),
     saveBookConfig: vi.fn(async (_book: unknown, _config: unknown) => {}),
     saveLibraryBooks: vi.fn(async (_books: unknown[]) => {}),
+    ask: vi.fn(async (_message: string) => false),
   };
   return {
     appService,
@@ -130,6 +131,27 @@ describe('ReaderContent window close', () => {
     expect(h.appService.saveLibraryBooks).toHaveBeenCalled();
     const saved = h.appService.saveLibraryBooks.mock.calls.at(-1)![0] as Book[];
     expect(saved.find((b) => b.hash === 'h1')?.progress).toEqual([29, 39]);
+  });
+
+  // The window waits for this close: one that threw left it open for good.
+  test.each([
+    ['closes when a failed save is given up', [false, false], 1, 1],
+    ['saves again when asked to', [true, true], 2, 2],
+  ])('%s', async (_name, answers, configSaves, settingsSaves) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.appService.saveBookConfig.mockRejectedValueOnce(new Error('disk full'));
+    h.appService.saveSettings.mockRejectedValueOnce(new Error('disk full'));
+    for (const answer of answers) h.appService.ask.mockResolvedValueOnce(answer);
+    render(<ReaderContent settings={{} as SystemSettings} />);
+    await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+    h.appService.saveSettings.mockClear();
+
+    const close = h.onCloseWindow.mock.calls.at(-1)![0];
+    await expect(close()).resolves.toBeUndefined();
+
+    expect(h.appService.ask).toHaveBeenCalledTimes(answers.length);
+    expect(h.appService.saveBookConfig).toHaveBeenCalledTimes(configSaves);
+    expect(h.appService.saveSettings).toHaveBeenCalledTimes(settingsSaves);
   });
 
   // A controller's B with nothing left to close leaves the book the way the
