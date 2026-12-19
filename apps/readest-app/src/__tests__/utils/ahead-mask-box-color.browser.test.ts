@@ -95,6 +95,11 @@ const PAGES = {
   'a box that sticks out of one of the same color': `<p id="now">The road bends.</p><p style="margin:20px 0;line-height:10px;${BLUE}"><span style="padding:12px 0;${BLUE}">North road</span></p>`,
   'a float before the text that is being read': `<div style="float:right;width:50%;height:90px;${BLUE}"></div><p id="now" style="margin:0;text-align:right">North road and South road and garden</p>`,
   'nothing, where a box is hidden': `<p id="now">The road bends.</p><p style="visibility:hidden;${BLUE}">North road</p><div style="opacity:0"><p style="${BLUE}">South road</p></div><p>Plain text</p>`,
+  'a faded box, with a box in it': `<p id="now">The road bends.</p><div style="opacity:.15;${BLUE}">North road <b style="background:#e8b04a">and South</b> road</div>`,
+  'a faded box in a faded one': `<p id="now">The road bends.</p><div style="opacity:.5;${GRAY}"><p style="opacity:.4;${BLUE}">North road</p></div>`,
+  'a faded row': `<p id="now">The road bends.</p><table style="border-spacing:8px;${GRAY}"><tr style="opacity:.3;${BLUE}"><td>North road</td><td>South road</td></tr></table>`,
+  'a faded box that lies over the next one': `<p id="now">The road bends.</p><p style="margin:0 0 -24px;opacity:.5;${BLUE}">North road</p><p style="margin:0;${GRAY}">South road and garden</p>`,
+  'a box with a higher z-index than the next one': `<p id="now">The road bends.</p><div style="position:relative;z-index:2;${BLUE}">North road</div><div style="position:relative;z-index:1;margin-top:-12px;${GRAY}">South road</div>`,
   'an image with a color of its own': `<p id="now">The road bends.</p><div style="${GRAY}"><img src="${IMAGE}" style="background:#fff"> North road</div>`,
 };
 
@@ -131,6 +136,17 @@ it('follows a box that is restyled', async () => {
   );
   cover();
   doc.querySelector('pre')!.style.background = '#8fbc8f';
+  overlayer.redraw();
+  expect(countWrong(await takePixels(), await takeExpected())).toBe(0);
+});
+
+it('follows a box that is restyled when the text after it goes', async () => {
+  const { doc, overlayer, cover, takeExpected } = await readPage(
+    `<p id="now" style="${BLUE}">The road bends past a garden.</p><p id="next">North road</p>`,
+  );
+  cover();
+  doc.getElementById('now')!.style.background = '#8fbc8f';
+  doc.getElementById('next')!.style.display = 'none';
   overlayer.redraw();
   expect(countWrong(await takePixels(), await takeExpected())).toBe(0);
 });

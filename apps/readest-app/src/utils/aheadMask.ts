@@ -20,7 +20,9 @@ export type AheadMaskRect = AheadMaskPageBounds & {
   height: number;
   page?: AheadMaskPageBounds | null;
 };
-type ColoredBox = AheadMaskPageBounds & { color: string; order: number };
+// An element with an opacity of its own, which fades all that is in it as one.
+type Fade = { opacity: string; parent?: Fade };
+type ColoredBox = AheadMaskPageBounds & { color: string; order: number; fade?: Fade };
 type BoxesNear = (cover: AheadMaskPageBounds) => ColoredBox[];
 type Side = 'top' | 'right' | 'bottom' | 'left';
 export type AheadMaskDrawOptions = {
@@ -77,7 +79,7 @@ export const drawAheadMask = (
   const extra = getExtraRects ? getExtraRects() : extraRects;
   const all = skipRangeRects ? (extra ?? []) : extra?.length ? [...rects, ...extra] : rects;
   const vertical = grow?.block === 'left' || grow?.block === 'right';
-  const boxesNear = all.length ? getBoxes?.() : null;
+  const boxesNear = getBoxes?.();
   const parts = new Map<ColoredBox, string>();
   for (const r of all) {
     // Glyph ink reaches past a text rect: descenders below it, an automatic
@@ -107,17 +109,28 @@ export const drawAheadMask = (
   }
   // One path a box, as a path paints its color once where covers overlap. Boxes
   // of one solid color share it, as a long table has thousands.
-  const paths: { color: string; d: string }[] = [];
-  for (const [{ color }, d] of [...parts].sort(([a], [b]) => a.order - b.order)) {
+  const paths: { color: string; fade?: Fade; d: string }[] = [];
+  for (const [{ color, fade }, d] of [...parts].sort(([a], [b]) => a.order - b.order)) {
     const last = paths[paths.length - 1];
-    if (last?.color === color && isOpaqueColor(color)) last.d += d;
-    else paths.push({ color, d });
+    if (last?.color === color && last.fade === fade && isOpaqueColor(color)) last.d += d;
+    else paths.push({ color, fade, d });
   }
-  for (const { color, d } of paths) {
+  const groups = new Map<Fade | undefined, Element>([[undefined, g]]);
+  const groupOf = (fade?: Fade): Element => {
+    let group = groups.get(fade);
+    if (!group) {
+      group = document.createElementNS(SVG_NS, 'g');
+      group.setAttribute('opacity', fade!.opacity);
+      groupOf(fade!.parent).append(group);
+      groups.set(fade, group);
+    }
+    return group;
+  };
+  for (const { color, fade, d } of paths) {
     const el = document.createElementNS(SVG_NS, 'path');
     el.setAttribute('fill', color);
     el.setAttribute('d', d);
-    g.append(el);
+    groupOf(fade).append(el);
   }
   // Prevent foliate Overlayer from hit-testing the ahead mask as an annotation.
   rects.length = 0;
@@ -256,9 +269,9 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
   const boxes: (ColoredBox & { layer: string })[] = [];
   const zoom = getWebKitZoom(doc);
   // The colors the cells of a row take from it, the layer an element is painted
-  // in, and the part of the page its content is cut off at, as in a frame a wide
-  // table scrolls in.
-  type Shown = { rows: string[]; layer: string; clip: AheadMaskPageBounds };
+  // in, what fades it, and the part of the page its content is cut off at, as in a
+  // frame a wide table scrolls in.
+  type Shown = { rows: string[]; layer: string; fade?: Fade; clip: AheadMaskPageBounds };
   const everywhere = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
   const shown = new Map<Element, Shown>([[doc.body, { rows: [], layer: '', clip: everywhere }]]);
   // An image's own color would show where the image is hidden.
@@ -269,9 +282,15 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
     const behind = shown.get(el.parentElement!)!;
     const style = view.getComputedStyle(el);
     const { backgroundColor: bg, cssFloat, position, display, overflowX, overflowY } = style;
-    // Floats are painted over the text flow, and positioned elements over both.
-    const raised = position !== 'static' ? '2' : cssFloat !== 'none' ? '1' : '';
-    const layer = behind.layer + (raised && raised + String(shown.size).padStart(6, '0'));
+    const { opacity, zIndex } = style;
+    const fade = Number(opacity) < 1 ? { opacity, parent: behind.fade } : behind.fade;
+    // Floats are painted over the text flow, and positioned or faded elements
+    // over both, a higher z-index last.
+    const isOnTop = position !== 'static' || fade !== behind.fade;
+    const raised = isOnTop ? '2' : cssFloat !== 'none' ? '1' : '';
+    const z = position === 'static' ? 0 : Math.max(0, Number(zIndex) || 0);
+    const rank = [z, shown.size].map((n) => String(n).padStart(10, '0')).join('');
+    const layer = behind.layer + (raised && raised + rank);
     const isClear = !bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
     const colors = isClear ? behind.rows : [...behind.rows, bg];
     // A row is painted in its cells, not in the gaps between them.
@@ -283,7 +302,7 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
       if (overflowX !== 'visible') Object.assign(inner, { left, right });
       if (overflowY !== 'visible') Object.assign(inner, { top, bottom });
     }
-    shown.set(el, { rows: isRow ? colors : [], layer, clip: intersect(clip, inner) });
+    shown.set(el, { rows: isRow ? colors : [], layer, fade, clip: intersect(clip, inner) });
     if (isRow || !colors.length) continue;
     if (el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
     for (const r of el.getClientRects()) {
@@ -298,6 +317,7 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
           color,
           order: 0,
           layer,
+          fade,
         });
     }
   }
