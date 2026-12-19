@@ -87,6 +87,49 @@ describe('OneDriveProvider — streaming', () => {
     expect(headers['Content-Range']).toBe('bytes 0-41/42');
   });
 
+  test('uploadStream sends a file over 60 MiB as byte ranges Graph accepts (#9001)', async () => {
+    // Graph: each request under 60 MiB, each range but the last a multiple of 320 KiB.
+    const MiB = 1024 * 1024;
+    const size = 130 * MiB + 12345;
+    vi.mocked(stat).mockResolvedValueOnce({ size } as Awaited<ReturnType<typeof stat>>);
+    const h = makeOneDrive();
+    h.fetchMock.mockResolvedValueOnce(json({ uploadUrl: 'https://upload.example/session/abc' }));
+
+    const ok = await h.provider.uploadStream!(BOOK, '/disk/book.epub');
+    expect(ok).toBe(true);
+
+    const calls = vi.mocked(tauriUpload).mock.calls;
+    expect(calls.length).toBeGreaterThan(1);
+    let next = 0;
+    calls.forEach((call, i) => {
+      expect(call[0]).toBe('https://upload.example/session/abc');
+      expect(call[2]).toBe('PUT');
+      const { offset, length } = call[5]!;
+      expect(offset).toBe(next);
+      expect(length).toBeLessThan(60 * MiB);
+      if (i < calls.length - 1) expect(length % (320 * 1024)).toBe(0);
+      const headers = call[4] as unknown as Record<string, string>;
+      expect(headers['Content-Range']).toBe(`bytes ${offset}-${offset + length - 1}/${size}`);
+      next = offset + length;
+    });
+    expect(next).toBe(size);
+  });
+
+  test('uploadStream stops and returns false when a range fails', async () => {
+    vi.mocked(stat).mockResolvedValueOnce({ size: 130 * 1024 * 1024 } as Awaited<
+      ReturnType<typeof stat>
+    >);
+    const h = makeOneDrive();
+    h.fetchMock.mockResolvedValueOnce(json({ uploadUrl: 'https://upload.example/session/abc' }));
+    vi.mocked(tauriUpload)
+      .mockResolvedValueOnce('')
+      .mockRejectedValueOnce(new Error('request failed with status code 500'));
+
+    const ok = await h.provider.uploadStream!(BOOK, '/disk/book.epub');
+    expect(ok).toBe(false);
+    expect(tauriUpload).toHaveBeenCalledTimes(2);
+  });
+
   test('uploadStream returns false (no throw) when the session response has no uploadUrl', async () => {
     const h = makeOneDrive();
     h.fetchMock.mockResolvedValueOnce(json({}));

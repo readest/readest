@@ -48,6 +48,13 @@ const DEFAULT_TEXT_CONTENT_TYPE = 'application/json';
 const DEFAULT_BINARY_CONTENT_TYPE = 'application/octet-stream';
 const HEAD_SELECT = 'size,cTag,file,folder';
 
+/**
+ * One upload-session request: 50 MiB. Graph takes under 60 MiB per request,
+ * and every range but the last must be a multiple of 320 KiB. Each range is a
+ * new connection, so smaller ranges upload markedly slower (#9001).
+ */
+const UPLOAD_CHUNK = 160 * 320 * 1024;
+
 const MAX_BACKOFF_RETRIES = 4;
 const BASE_BACKOFF_MS = 500;
 const MS_PER_SEC = 1000;
@@ -227,9 +234,9 @@ class OneDriveProviderImpl {
    * the returned pre-authed `uploadUrl` straight from disk, so a gigabyte-scale
    * book never lands in the JS heap (buffered {@link writeBinary} marshals the
    * whole file across the WebView↔Rust bridge, which crashes the renderer on
-   * mobile). Unlike Drive's resumable session, Graph's single-PUT completion
-   * requires an explicit `Content-Range` naming the total size, so the local
-   * file size is read via the Tauri fs plugin before the PUT.
+   * mobile). Each PUT sends one {@link UPLOAD_CHUNK} byte range of the file
+   * with a `Content-Range` naming the total size, so the local file size is
+   * read via the Tauri fs plugin first; the last range completes the upload.
    *
    * Returns `true` on success, `false` on a swallowed failure (matching the
    * provider contract: the engine retries once, then falls back to buffered).
@@ -238,9 +245,19 @@ class OneDriveProviderImpl {
     try {
       const size = (await stat(localPath)).size;
       const uploadUrl = await this.openUploadSession(remotePath);
-      await tauriUpload(uploadUrl, localPath, 'PUT', undefined, {
-        'Content-Range': `bytes 0-${size - 1}/${size}`,
-      } as unknown as Map<string, string>);
+      for (let offset = 0; offset < size; offset += UPLOAD_CHUNK) {
+        const length = Math.min(UPLOAD_CHUNK, size - offset);
+        await tauriUpload(
+          uploadUrl,
+          localPath,
+          'PUT',
+          undefined,
+          {
+            'Content-Range': `bytes ${offset}-${offset + length - 1}/${size}`,
+          } as unknown as Map<string, string>,
+          { offset, length },
+        );
+      }
       return true;
     } catch (e) {
       console.warn('OneDriveProvider.uploadStream failed', remotePath, e);
