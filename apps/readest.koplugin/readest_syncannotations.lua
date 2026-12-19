@@ -149,10 +149,13 @@ local function noteContent(note)
 end
 
 -- Remember the version of a note that both sides have, so that a pull can tell
--- an edit made in Readest from this device's own push.
+-- an edit made in Readest from this device's own push. Answers can arrive out of
+-- order, so an older version never replaces a newer one.
 local function setSynced(item, note)
+    local updated = iso_to_ms(note.updated_at)
+    if item.readest_synced_at and (updated or 0) <= item.readest_synced_at then return end
     item.readest_synced = sha2.md5(noteContent(note))
-    item.readest_synced_at = iso_to_ms(note.updated_at)
+    item.readest_synced_at = updated
 end
 
 -- 1-based page of a Readest PDF note. Readest's fixed-layout cfis start with
@@ -437,6 +440,9 @@ function SyncAnnotations:removeDeletedAnnotations(annotation_mgr, notes, book_ha
             local idx
             if note.id and index_by_id[note.id] then
                 idx = index_by_id[note.id]
+                -- With its id stored, a copy left here isn't found by its place
+                -- when the same deletion is pulled again.
+                annotations[idx].id = self:getLocalNoteId(annotations[idx], book_hash)
                 if dropId(annotations[idx], note.id) then idx = nil end
             elseif note.type == "bookmark" and note.xpointer0 then
                 idx = index_by_bookmark[note.xpointer0]
@@ -798,60 +804,50 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
             -- the server has tombstoned so they don't reappear (issue #4119).
             local removed = self:removeDeletedAnnotations(annotation_mgr, data, book_hash, ui.highlight)
 
-            -- Build dedup sets: by ID, by pos0|pos1 for annotations, by page xpointer for bookmarks
             local existing_ids = {}
-            local existing_annotations = {}
-            local existing_bookmarks = {}
-            local existing_page_bookmarks = {}
             local other_ids = {}
             for _, item in ipairs(annotation_mgr.annotations) do
-                -- Use stored id if available
-                if item.id then
-                    existing_ids[item.id] = item
-                end
-                for _, id in ipairs(item.readest_ids or {}) do other_ids[id] = true end
-                if item.drawer and isPagedPos(item.pos0) or type(item.page) == "number" then
-                    local id = self:getLocalNoteId(item, book_hash)
-                    if id then existing_ids[id] = item end
-                    if not item.drawer then existing_page_bookmarks[item.page] = item end
-                elseif item.drawer then
-                    local pos0 = item.pos0
-                    local pos1 = item.pos1
-                    if type(pos0) == "table" then pos0 = nil end
-                    if type(pos1) == "table" then pos1 = nil end
-                    local key = tostring(pos0) .. "|" .. tostring(pos1 or "")
-                    existing_annotations[key] = true
-                    -- Also generate ID for annotations without id
-                    if not item.id and pos0 then
-                        local id = self:generateNoteId(book_hash, "annotation", tostring(pos0), pos1 and tostring(pos1))
-                        existing_ids[id] = item
-                    end
-                elseif type(item.page) == "string" then
-                    existing_bookmarks[item.page] = item
-                    if not item.id then
-                        local id = self:generateNoteId(book_hash, "bookmark", item.page)
-                        existing_ids[id] = item
-                    end
-                end
+                local id = self:getLocalNoteId(item, book_hash)
+                if id then existing_ids[id] = item end
+                for _, other in ipairs(item.readest_ids or {}) do other_ids[other] = true end
             end
 
             -- Also include deletions made while the request was running.
             collectPendingDeletions()
             local added, updated_count = 0, 0
+            -- Edits first: one can move a highlight away from where a new one is.
             for _, note in ipairs(data) do
-                if note.deleted_at or pending_deletions[note.id] or other_ids[note.id] then
+                local item = existing_ids[note.id]
+                if item and not note.deleted_at and not pending_deletions[note.id] and (paged or note.xpointer0)
+                        and self:applyEdit(ui, item, note, book_hash) then
+                    updated_count = updated_count + 1
+                end
+            end
+
+            -- What is where, so that nothing is added twice.
+            local existing_annotations = {}
+            local existing_bookmarks = {}
+            local existing_page_bookmarks = {}
+            for _, item in ipairs(annotation_mgr.annotations) do
+                if item.drawer then
+                    if type(item.pos0) == "string" then
+                        local pos1 = type(item.pos1) == "string" and item.pos1 or ""
+                        existing_annotations[item.pos0 .. "|" .. pos1] = true
+                    end
+                elseif type(item.page) == "number" then
+                    existing_page_bookmarks[item.page] = item
+                elseif type(item.page) == "string" then
+                    existing_bookmarks[item.page] = item
+                end
+            end
+
+            for _, note in ipairs(data) do
+                if note.deleted_at or pending_deletions[note.id] or other_ids[note.id] or existing_ids[note.id] then
                     goto continue
                 end
 
                 local xp0 = note.xpointer0
                 if not paged and not xp0 then goto continue end
-
-                if note.id and existing_ids[note.id] then
-                    if self:applyEdit(ui, existing_ids[note.id], note, book_hash) then
-                        updated_count = updated_count + 1
-                    end
-                    goto continue
-                end
 
                 if paged then
                     local paged_item = self:buildPagedItem(ui, note, existing_page_bookmarks)

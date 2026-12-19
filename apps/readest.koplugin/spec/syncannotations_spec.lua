@@ -1026,7 +1026,6 @@ describe("readest_syncannotations", function()
                 pull(ui, { { id = "r1", type = "bookmark", cfi = "epubcfi(/6/10!)" } })
                 SyncAnnotations:recordDeletion(ui.doc_settings, item)
                 assert.are.same({ "ko", "r1" }, deletedIds(ui))
-
             end)
 
             it("stays until every copy is deleted in Readest", function()
@@ -1049,6 +1048,19 @@ describe("readest_syncannotations", function()
                     pull(ui, { tombstone(case[1]), tombstone(case[2]) })
                     assert.are.equal(0, #ui.annotation.annotations)
                 end
+            end)
+
+            it("stays when the deletion of one copy is pulled again", function()
+                local item = { page = "/p[1].0", datetime = "2026-12-09 10:00:00" }
+                local id = SyncAnnotations:getLocalNoteId(item, BOOK)
+                local ui = makeUi({ item })
+                pull(ui, { { id = "r1", type = "bookmark", xpointer0 = "/p[1].0" } })
+                for _ = 1, 2 do
+                    pull(ui, { { id = "r1", type = "bookmark", xpointer0 = "/p[1].0",
+                        deleted_at = "2026-12-09T11:00:00Z" } })
+                    assert.are.equal(1, #ui.annotation.annotations)
+                end
+                assert.are.equal(id, SyncAnnotations:getLocalNoteId(item, BOOK))
             end)
         end)
 
@@ -1089,6 +1101,18 @@ describe("readest_syncannotations", function()
                 assert.are.equal("Chapter", item.chapter)
                 -- KOReader searches its list by position.
                 assert.is_true(ui.annotation.annotations.sorted)
+            end)
+
+            it("makes room for a new highlight where the moved one was", function()
+                local moved = row({ text = "new words", xpointer0 = "/p[2].1", xpointer1 = "/p[2].8" })
+                local new = row({ id = "n2" })
+                for _, rows in ipairs({ { moved, new }, { new, moved } }) do
+                    local ui = makeUi({ highlight({ id = "n1" }) })
+                    pull(ui, rows)
+                    assert.are.equal(2, #ui.annotation.annotations)
+                    assert.are.equal("/p[2].1", ui.annotation.annotations[1].pos0)
+                    assert.are.equal("n2", ui.annotation.annotations[2].id)
+                end
             end)
 
             it("leaves the position alone when only the color changed", function()
@@ -1172,6 +1196,17 @@ describe("readest_syncannotations", function()
                 end)
                 late(true, { notes = { row() } }) -- read before the green one was stored
                 assert.are.equal("green", item.color)
+            end)
+
+            it("isn't missed after a push whose answer arrives late", function()
+                local item = highlight({ id = "n1" })
+                local ui = makeUi({ item })
+                local late
+                push(ui, function(cb) late = cb end)
+                pull(ui, { row({ color = "red", updated_at = "2027-01-06T10:00:00Z" }) })
+                late(true, { notes = { row() } })
+                pull(ui, { row({ updated_at = "2027-01-07T10:00:00Z" }) }) -- back to yellow
+                assert.are.equal("yellow", item.color)
             end)
 
             it("arrives on a device whose clock runs ahead", function()
