@@ -7,9 +7,14 @@ export type TranslationFunc = (key: string, options?: Record<string, number | st
 export const useTranslation = (namespace: string = 'translation') => {
   const { t, i18n } = _useTranslation(namespace);
 
-  // Without `lngs`, i18next works the fallback languages out again on each call.
+  // Reuse the fallback languages unless the caller overrides them.
   return useCallback(
-    (key: string, options = {}) => t(key, { defaultValue: key, lngs: i18n.languages, ...options }),
+    (key: string, options = {}) =>
+      t(key, {
+        defaultValue: key,
+        lngs: 'lng' in options || 'fallbackLng' in options ? undefined : i18n.languages,
+        ...options,
+      }),
     [t, i18n],
   );
 };
