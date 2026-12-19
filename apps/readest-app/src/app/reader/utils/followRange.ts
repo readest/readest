@@ -6,8 +6,10 @@ import { FoliateView, Renderer } from '@/types/view';
 // the page, and foliate settles a box-less anchor on the section start (#7153),
 // so the view holds still until the voice reaches text that is shown. Same
 // test as the rect foliate's scrollToAnchor picks.
-export const isRendered = (range: Range) =>
-  Array.from(range.getClientRects()).some(
+export const isRendered = (range: Range) => renderedRects(range).length > 0;
+
+const renderedRects = (range: Range) =>
+  Array.from(range.getClientRects()).filter(
     (r) => r.width > 0 && r.height > 0 && r.x >= 0 && r.y >= 0,
   );
 
@@ -224,13 +226,18 @@ export const glideToPage = ({ renderer }: FoliateView, doc: Document) => {
 // to, or back to the voice), with no glide and often before the screen shows
 // the move. A glide from there would drop the view to the new page's top and
 // glide back up, so the follow after the move jumps, as before the glide.
+//
+// `fromStart`: the range is a sentence whose words are followed next. One that
+// runs on into the next column has a box up to the top of the page: placed by
+// it, the view would go there until the first word brings it back. It is placed
+// by its lines from the first one down.
 export const followInScrolledView = (
   view: FoliateView,
   range: Range,
   viewSettings: ViewSettings,
   jump = false,
+  fromStart = false,
 ) => {
-  const rect = range.getBoundingClientRect();
   const { start, end } = view.renderer;
   // Mid-glide, text is judged where the glide leaves the view, as the jump did.
   // Read Aloud's own move ends the glide: text is judged where the view is.
@@ -238,7 +245,11 @@ export const followInScrolledView = (
   const ahead = glide ? glide.target - view.renderer.containerPosition : 0;
   const placement = pagePlacement(view, range);
   const { scale, pageEnd } = placement;
-  const { from: rangeTop, to: rangeBottom } = spanAlongScroll(view, rect, placement);
+  const spans = (fromStart ? renderedRects(range) : [range.getBoundingClientRect()])
+    .map((rect) => spanAlongScroll(view, rect, placement))
+    .filter(({ to }, _, [first]) => to > first!.from);
+  const rangeTop = Math.min(...spans.map(({ from }) => from));
+  const rangeBottom = Math.max(...spans.map(({ to }) => to));
 
   // Vertical text passes under the header's strip at the right edge and the
   // footer's at the left, each as wide as its margin.

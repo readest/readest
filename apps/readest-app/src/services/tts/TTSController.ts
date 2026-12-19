@@ -1054,6 +1054,11 @@ export class TTSController extends EventTarget {
     this.#highlightGranularity = granularity;
   }
 
+  // Whether the voice is highlighted, and followed, word by word.
+  get wordMode(): boolean {
+    return this.ttsClient.getCapabilities().wordBoundaries && this.#highlightGranularity === 'word';
+  }
+
   setHideTextAhead(enabled: boolean, { maskColor }: { maskColor?: string } = {}) {
     this.#hideTextAhead = enabled;
     if (maskColor) this.#aheadMaskColor = maskColor;
@@ -3042,8 +3047,7 @@ export class TTSController extends EventTarget {
         // (no boundaries) is drawn later in prepareSpeakWords. When the user
         // forces sentence granularity we keep the sentence highlight, so don't
         // suppress it.
-        const wordMode =
-          this.ttsClient.getCapabilities().wordBoundaries && this.#highlightGranularity === 'word';
+        const wordMode = this.wordMode;
         this.#suppressMarkHighlight = wordMode;
         const range = this.#getTts()?.setMark(mark.name);
         this.#suppressMarkHighlight = false;
@@ -3151,11 +3155,7 @@ export class TTSController extends EventTarget {
     // one drawn before a switch from sentence mode. Without the tint (e-ink), a
     // paused sentence is drawn in full, and so is a sentence the voice
     // reported no words for: prepareSpeakWords drew it so.
-    if (
-      (this.state === 'playing' || this.sentenceTint) &&
-      this.ttsClient.getCapabilities().wordBoundaries &&
-      this.#highlightGranularity === 'word'
-    ) {
+    if ((this.state === 'playing' || this.sentenceTint) && this.wordMode) {
       const range = this.#getTts()?.getLastRange();
       if (range) this.#drawSentenceTint(range);
       const wordless = this.#speakWordBaseRange && !this.#wordHighlightActive;
