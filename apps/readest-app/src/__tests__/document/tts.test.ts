@@ -73,6 +73,44 @@ describe('TTS', () => {
       expect(createRange.mock.calls.length).toBeLessThan(10);
     });
 
+    it.each([
+      ['one kind', ['p']],
+      ['headings between paragraphs', ['h3', 'p', 'p']],
+      ['two kinds in turn', ['dt', 'dd']],
+    ])('does no range work for each placeholder of a run: %s', (_, tags) => {
+      const placeholders = tags.map((tag) => `<${tag} data-foliate-chunk="0"></${tag}>`).join('');
+      const doc = createHTMLDoc(
+        `${placeholders.repeat(500)}<p>First block.</p><p>Second block.</p>`,
+      );
+      const createRange = vi.spyOn(doc, 'createRange');
+      const setEndBefore = vi.spyOn(Range.prototype, 'setEndBefore');
+      const sentences = [...getSentences(doc, textWalker, ttsNodeFilter, 'sentence')];
+      const rangeEnds = setEndBefore.mock.calls.length;
+      setEndBefore.mockRestore();
+      expect(sentences.map((s) => s.range.toString())).toEqual(['First block.', 'Second block.']);
+      expect(createRange.mock.calls.length).toBeLessThan(10);
+      expect(rangeEnds).toBeLessThan(10);
+    });
+
+    it.each([
+      ['right after it', ''],
+      ['after an inline placeholder', '<span data-foliate-chunk="0"></span>'],
+    ])('reads inline content that follows a run of placeholders %s', (_, between) => {
+      // No block of its own: it is read from the range of the last placeholder
+      const placeholders = '<p data-foliate-chunk="0"></p>'.repeat(3);
+      const doc = createHTMLDoc(
+        `${placeholders}${between}<em>Inline start.</em> Then more.<p>A block.</p>`,
+      );
+      const sentences = [...getSentences(doc, textWalker, ttsNodeFilter, 'sentence')];
+      expect(sentences.map((s) => [s.blockIndex, s.range.toString()])).toEqual([
+        [0, 'Inline start. '],
+        [0, 'Then more.'],
+        [1, 'A block.'],
+      ]);
+      expect(sentences[0]!.range.startContainer).toBe(doc.querySelector('em')!.firstChild);
+      expect(sentences[0]!.range.startOffset).toBe(0);
+    });
+
     it('marks a copy that is not part of the section document', () => {
       // A document updates every one of its live ranges on each mutation, and
       // the read-aloud timeline keeps a range per sentence of the section:

@@ -9,6 +9,7 @@ import { throttle } from '@/utils/throttle';
 import { getXPointerFromCFI, getCFIFromXPointer, getCFIFromXPointerRange } from '@/utils/xcfi';
 import { getCFIFromCrossPointAnchor, getCrossPointAnchorFromCFI } from '@/utils/crosspointClipping';
 import { getIndexFromCfi } from '@/utils/cfi';
+import { getCFIFromPageText, needsPageTextAnchor } from '@/utils/pageTextAnchor';
 import { incomingNoteWins, latestChangeAt, nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { removeBookNoteOverlays } from '../utils/annotatorUtil';
 
@@ -132,8 +133,30 @@ export const useNotesSync = (bookKey: string) => {
   const convertXPointersOnPull = async (notes: BookNote[]): Promise<BookNote[]> => {
     const bookData = getBookData(bookKey);
     const book = bookData?.book;
-    if (!book || FIXED_LAYOUT_FORMATS.has(book.format)) {
-      return notes.filter((n) => n.cfi || n.deletedAt);
+    if (!book) return notes.filter((n) => n.cfi || n.deletedAt);
+    if (FIXED_LAYOUT_FORMATS.has(book.format)) {
+      // KOReader can't build a pdf.js cfi, so its PDF notes carry the page and
+      // the highlighted text; find them in this page's text layer.
+      const anchored: BookNote[] = [];
+      for (const note of notes) {
+        if (note.cfi || note.deletedAt) {
+          anchored.push(note);
+        } else if (bookData?.bookDoc && needsPageTextAnchor(note)) {
+          // An edit in KOReader comes back without the cfi this device has. The
+          // same text is in the same place, and so is corrected text that the
+          // page doesn't have.
+          const local = getConfig(bookKey)?.booknotes?.find((n) => n.id === note.id);
+          const cfi =
+            local?.cfi && local.text === note.text
+              ? local.cfi
+              : await getCFIFromPageText(bookData.bookDoc, note.page!, note.text, local?.cfi);
+          // Keep the incoming updatedAt: the cfi is derived, not an edit, and
+          // a new stamp would let this older content beat a local edit. Each
+          // device derives the cfi itself, so it needn't be pushed back.
+          if (cfi) anchored.push({ ...note, cfi });
+        }
+      }
+      return anchored;
     }
 
     const view = getView(bookKey);
