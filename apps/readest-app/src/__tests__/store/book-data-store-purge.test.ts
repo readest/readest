@@ -13,16 +13,22 @@ vi.mock('@tauri-apps/api/event', () => ({
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: h.label }) }));
 vi.mock('@/services/environment', () => ({ isTauriAppPlatform: () => true }));
 
-import { broadcastBookPurge, useBookDataStore } from '@/store/bookDataStore';
+import {
+  broadcastBookPurge,
+  flushPendingLibrarySave,
+  useBookDataStore,
+} from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { EnvConfigType } from '@/services/environment';
 import type { Book, BookConfig } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
+import type { AppService } from '@/types/system';
 
 const config: BookConfig = { progress: [3, 10], updatedAt: 1 };
 const saveBookConfig = vi.fn(async (_book: Book) => {});
+const saveLibraryBooks = vi.fn<AppService['saveLibraryBooks']>(async () => {});
 const envConfig = {
-  getAppService: async () => ({ saveBookConfig, saveLibraryBooks: async () => {} }),
+  getAppService: async () => ({ saveBookConfig, saveLibraryBooks }),
 } as unknown as EnvConfigType;
 const save = (hash: string) =>
   useBookDataStore.getState().saveConfig(envConfig, `${hash}-view`, config, {} as SystemSettings);
@@ -70,5 +76,21 @@ describe('a book purged in another window', () => {
     await purge('open', { from: 'main', to: 'main' });
     await purge('shelved', { from: 'main', to: 'reader-1' });
     expect(shelf()).toEqual(['open', 'other', 'shelved']);
+  });
+
+  // Deleted but not purged, it is still saved here for its next import. Then it
+  // was imported again and purged.
+  test('is not saved again though an earlier delete took its row', async () => {
+    saveLibraryBooks.mockImplementationOnce(async ([book], options) =>
+      options!.reading!.onDeleted({ ...book!, deletedAt: 5 }),
+    );
+    await save('open');
+    await flushPendingLibrarySave();
+    expect(shelf()).toEqual(['other', 'shelved']);
+
+    await purge('open', { from: 'main', to: 'reader-1' });
+    saveBookConfig.mockClear();
+    await save('open');
+    expect(saveBookConfig).not.toHaveBeenCalled();
   });
 });

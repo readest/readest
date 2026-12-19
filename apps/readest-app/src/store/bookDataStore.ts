@@ -297,7 +297,8 @@ if (isTauriAppPlatform() && typeof window !== 'undefined') {
     // The window that purged the book still has its tombstone to save.
     if (sourceLabel === getCurrentWindow().label) return;
     if (!useBookDataStore.getState().getBookData(bookHash)) return;
-    const book = useLibraryStore.getState().getBookByHash(bookHash);
+    const { getBookByHash } = useLibraryStore.getState();
+    const book = getBookByHash(bookHash) ?? deletedWhileReading.get(bookHash);
     if (book) letGoOfDeletedBook({ ...book, progress: null });
   }).catch((err) => console.warn('Failed to listen for purged books', err));
 }
