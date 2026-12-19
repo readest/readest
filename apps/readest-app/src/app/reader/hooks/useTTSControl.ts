@@ -600,7 +600,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             : range;
         followSentenceAcrossPages(followRange);
       } else {
-        followInScrolledView(view, range, viewSettings, jump, ttsController.wordMode);
+        followInScrolledView(view, range, viewSettings, jump, ttsController.followsWords);
       }
     };
 
@@ -818,7 +818,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const doc = contents.find((x) => x.index === index)?.doc;
       const range = doc && anchor(doc);
       if (range && isRendered(range)) {
-        followInScrolledView(view, range, viewSettings, true, ttsController.wordMode);
+        followInScrolledView(view, range, viewSettings, true, ttsController.followsWords);
       }
     });
     observer.observe(renderer);

@@ -312,6 +312,7 @@ export class TTSController extends EventTarget {
   // highlight at the sentence level even then. Sentence highlighting is assumed
   // supported by every client, so 'word' falls back to it automatically.
   #highlightGranularity: TTSHighlightGranularity = 'word';
+  #lastSentenceWordless = false;
 
   #state: TTSState = 'stopped';
   #terminated = false;
@@ -1054,9 +1055,15 @@ export class TTSController extends EventTarget {
     this.#highlightGranularity = granularity;
   }
 
-  // Whether the voice is highlighted, and followed, word by word.
-  get wordMode(): boolean {
-    return this.ttsClient.getCapabilities().wordBoundaries && this.#highlightGranularity === 'word';
+  // Whether a marked sentence is followed on word by word. A custom voice can
+  // report no words: its last sentence tells, as the next is marked before its
+  // audio is ready.
+  get followsWords(): boolean {
+    return (
+      this.ttsClient.getCapabilities().wordBoundaries &&
+      this.#highlightGranularity === 'word' &&
+      !this.#lastSentenceWordless
+    );
   }
 
   setHideTextAhead(enabled: boolean, { maskColor }: { maskColor?: string } = {}) {
@@ -3047,7 +3054,8 @@ export class TTSController extends EventTarget {
         // (no boundaries) is drawn later in prepareSpeakWords. When the user
         // forces sentence granularity we keep the sentence highlight, so don't
         // suppress it.
-        const wordMode = this.wordMode;
+        const wordMode =
+          this.ttsClient.getCapabilities().wordBoundaries && this.#highlightGranularity === 'word';
         this.#suppressMarkHighlight = wordMode;
         const range = this.#getTts()?.setMark(mark.name);
         this.#suppressMarkHighlight = false;
@@ -3155,7 +3163,11 @@ export class TTSController extends EventTarget {
     // one drawn before a switch from sentence mode. Without the tint (e-ink), a
     // paused sentence is drawn in full, and so is a sentence the voice
     // reported no words for: prepareSpeakWords drew it so.
-    if ((this.state === 'playing' || this.sentenceTint) && this.wordMode) {
+    if (
+      (this.state === 'playing' || this.sentenceTint) &&
+      this.ttsClient.getCapabilities().wordBoundaries &&
+      this.#highlightGranularity === 'word'
+    ) {
       const range = this.#getTts()?.getLastRange();
       if (range) this.#drawSentenceTint(range);
       const wordless = this.#speakWordBaseRange && !this.#wordHighlightActive;
@@ -3273,6 +3285,7 @@ export class TTSController extends EventTarget {
     const matchText = rangeTextExcludingInert(range);
     this.#speakWordOffsets = computeWordOffsets(matchText, words);
     this.#speakWordRanges = [];
+    this.#lastSentenceWordless = words.length === 0;
     if (words.length === 0) {
       // No word boundaries for this chunk: the sentence highlight was
       // suppressed at mark dispatch, so draw it now as the fallback.

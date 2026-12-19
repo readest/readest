@@ -999,6 +999,20 @@ describe('TTSController', () => {
       expect(String(getCFICalls[0]![1])).toBe('brave');
     });
 
+    test('a voice that reports no words is not followed word by word', async () => {
+      await armWithSentence(makeSentenceRange());
+      expect(controller.followsWords).toBe(true);
+      controller.prepareSpeakWords([]);
+      expect(controller.followsWords).toBe(false);
+
+      // Another voice that does report them.
+      await armWithSentence(makeSentenceRange());
+      controller.prepareSpeakWords(['Hello', 'brave', 'world']);
+      expect(controller.followsWords).toBe(true);
+      controller.setHighlightGranularity('sentence');
+      expect(controller.followsWords).toBe(false);
+    });
+
     test('reapplyCurrentHighlight re-draws the current word during word mode', async () => {
       await armWithSentence(makeSentenceRange());
       controller.prepareSpeakWords(['Hello', 'brave', 'world']);

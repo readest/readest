@@ -2004,7 +2004,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
       it('holds still at the start of a sentence that goes on in the next column', async () => {
         const handler = await setupAndCaptureHighlightHandler();
-        Object.assign(ttsControllerInstances[0]!, { wordMode: true });
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true });
         mockView.resolveCFI.mockReturnValue({ index: 0, anchor: acrossColumns });
 
         await act(async () => {
@@ -2017,7 +2017,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       it('holds still there when the view changes size', async () => {
         await setupAndCaptureHighlightHandler();
         const getCurrentPlaybackCfi = () => 'epubcfi(/6/4!/4/2)';
-        Object.assign(ttsControllerInstances[0]!, { wordMode: true, getCurrentPlaybackCfi });
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true, getCurrentPlaybackCfi });
         mockView.resolveCFI.mockReturnValue({ index: 0, anchor: acrossColumns });
 
         await act(async () => resizeObservers.forEach((callback) => callback()));
