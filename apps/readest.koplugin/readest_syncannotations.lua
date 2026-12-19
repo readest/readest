@@ -143,6 +143,17 @@ local function dropId(item, id)
     return true
 end
 
+-- Remove the empty fields of notes from the server: KOReader up to v2024.11
+-- decodes a JSON null as a function, which would pass for a value.
+local function dropNulls(notes)
+    for _, note in ipairs(notes or {}) do
+        for key, value in pairs(note) do
+            if type(value) == "function" then note[key] = nil end
+        end
+    end
+    return notes
+end
+
 -- The parts of a note that can be edited on either side, as one string.
 local function noteContent(note)
     return table.concat({ note.style or "", note.color or "", note.note or "", note.text or "" }, "\0")
@@ -598,7 +609,7 @@ function SyncAnnotations:push(ui, settings, client, interactive, full_sync)
                 end
             end
             if success then
-                self:rememberSynced(ui, response.notes, sent_content, book_hash)
+                self:rememberSynced(ui, dropNulls(response.notes), sent_content, book_hash)
                 settings.last_notes_sync_at = math.max(settings.last_notes_sync_at or 0, sync_cursor)
                 G_reader_settings:saveSetting("readest_sync", settings)
                 local synced = doc_settings:readSetting("readest_sync") or {}
@@ -785,7 +796,7 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
                 return
             end
 
-            local data = response.notes
+            local data = dropNulls(response.notes)
             if not data or #data == 0 then
                 if interactive then
                     UIManager:show(InfoMessage:new{

@@ -1219,6 +1219,27 @@ describe("readest_syncannotations", function()
             end)
         end)
 
+        it("reads an empty field that KOReader up to v2024.11 decodes as a function", function()
+            local function null() end
+            local function nulls(note)
+                for _, key in ipairs({ "note", "cfi", "page", "deleted_at" }) do note[key] = null end
+                return note
+            end
+            local item = highlight({ id = "n1" })
+            local ui = makeUi({ item })
+            push(ui, function(cb) cb(true, { notes = { nulls(row()) } }) end)
+            pull(ui, {
+                nulls(row({ color = "red", updated_at = "2027-01-06T10:00:00Z" })),
+                nulls(row({ id = "n2", xpointer0 = "/p[2].1", xpointer1 = "/p[2].8" })),
+                nulls({ id = "r1", type = "bookmark", xpointer0 = "/p[2].1", text = null, style = null, color = null,
+                    created_at = "2026-12-09T10:00:00Z", updated_at = "2027-01-05T10:00:00Z" }),
+            })
+            assert.are.equal(3, #ui.annotation.annotations)
+            assert.are.equal("red", item.color)
+            assert.is_nil(ui.annotation.annotations[2].note)
+            assert.are.equal("", ui.annotation.annotations[3].text)
+        end)
+
         it("redraws the page corner when a pull changed the bookmarks", function()
             local ui = makeUi({})
             pull(ui, {})
