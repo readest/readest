@@ -35,8 +35,14 @@ const pad = (pressed: number[]) =>
   }) as unknown as Gamepad;
 
 const getGamepads = vi.fn<() => Gamepad[]>();
-let frames: FrameRequestCallback[] = [];
-const nextFrame = () => act(() => frames.splice(0).forEach((frame) => frame(0)));
+const frames = new Map<number, FrameRequestCallback>();
+let lastFrame = 0;
+const nextFrame = () =>
+  act(() => {
+    const due = [...frames.values()];
+    frames.clear();
+    due.forEach((frame) => frame(0));
+  });
 
 const Library = () => {
   useLibraryGamepad();
@@ -45,13 +51,14 @@ const Library = () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  frames = [];
+  frames.clear();
   getGamepads.mockReturnValue([pad([])]);
   Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: getGamepads });
-  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
-  vi.stubGlobal('cancelAnimationFrame', () => {
-    frames = [];
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+    frames.set(++lastFrame, frame);
+    return lastFrame;
   });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
   useSettingsStore.setState({
     settings: {
       globalViewSettings: { volumeKeysToFlip: false },
