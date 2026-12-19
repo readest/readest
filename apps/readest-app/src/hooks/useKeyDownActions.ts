@@ -34,8 +34,10 @@ export const useKeyDownActions = ({
 
     const handleKeyDown = (event: KeyboardEvent | CustomEvent) => {
       if (event instanceof CustomEvent) {
-        if (event.detail.keyName === 'Back') {
-          onCancelRef.current?.();
+        // With nothing to cancel, leave Back to the surface around this one: a
+        // Menu without an onCancel is closed by its Dropdown.
+        if (event.detail.keyName === 'Back' && onCancelRef.current) {
+          onCancelRef.current();
           return true;
         }
       } else {

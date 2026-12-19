@@ -10,6 +10,7 @@ import React, {
   useId,
 } from 'react';
 import { useDropdownContext } from '@/context/DropdownContext';
+import { eventDispatcher } from '@/utils/event';
 import { Overlay } from './Overlay';
 import MenuItem from './MenuItem';
 
@@ -145,8 +146,18 @@ const Dropdown: React.FC<DropdownProps> = ({
       e.stopPropagation();
       setIsDropdownOpen(false);
     };
+    // Back (Android's key, a controller's B) does the same.
+    const handleBack = (event: CustomEvent) => {
+      if (event.detail?.keyName !== 'Back') return false;
+      setIsDropdownOpen(false);
+      return true;
+    };
     window.addEventListener('keydown', handleEscape, true);
-    return () => window.removeEventListener('keydown', handleEscape, true);
+    eventDispatcher.onSync('native-key-down', handleBack);
+    return () => {
+      window.removeEventListener('keydown', handleEscape, true);
+      eventDispatcher.offSync('native-key-down', handleBack);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
