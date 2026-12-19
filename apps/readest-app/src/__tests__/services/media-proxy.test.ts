@@ -301,8 +301,25 @@ describe('iOS self-signed streams (#8998)', () => {
 
     await expect(fresh()).resolves.toBeNull();
     expect(selfSignedStreams()).toEqual([
-      ['https://192.168.2.3:13443/', 'https://[fd00::5]:8443/'],
+      ['https://192.168.2.3:13443/', 'https://[fd00::5]:8443/abs/'],
     ]);
+  });
+
+  // The form saves the URL as typed, and buildAbsMediaUrl builds the track
+  // URLs from it, so the prefix must keep a default port or a long IPv6 form
+  // that the origin would normalize away.
+  it('registers each server as its track URLs spell it', async () => {
+    mocks.servers = [{ url: 'https://192.168.2.7:443/' }, { url: 'https://[fd00:0:0:0:0:0:0:6]' }];
+    const { getMediaProxyBase: fresh } = await import('@/services/audiobook/mediaProxy');
+    const { buildAbsMediaUrl } = await import('@/utils/audiobook');
+
+    await fresh();
+    const [paths] = selfSignedStreams();
+    expect(paths).toEqual(['https://192.168.2.7:443/', 'https://[fd00:0:0:0:0:0:0:6]/']);
+    for (const server of mocks.servers) {
+      const track = buildAbsMediaUrl({ ...server, accessToken: 't' }, '/api/items/i1/file/2');
+      expect(paths!.some((prefix) => track.startsWith(prefix))).toBe(true);
+    }
   });
 
   it('keeps an IP origin verified when BookOrbit or another server on it verifies', async () => {
