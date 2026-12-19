@@ -141,6 +141,18 @@ export const keepPageBg = (doc: Document) => {
   const bg = doc.body && doc.defaultView?.getComputedStyle(doc.body).backgroundColor;
   if (bg) loadedBgs.set(doc, bg);
 };
+// What shows through a page without a background: white where the reader is dark
+// and the page is not, as the browser then fills it, else the reader behind it.
+const readBgBehind = (frame: Element, isDark: boolean): string | null => {
+  const read = (el: Element) => el.ownerDocument.defaultView!.getComputedStyle(el);
+  if (!isDark && read(frame).colorScheme === 'dark') return '#ffffff';
+  for (let el: Element | null = frame; el; ) {
+    const bg = read(el).backgroundColor;
+    if (isOpaqueColor(bg)) return bg;
+    el = el.parentElement ?? (el.getRootNode() as ShadowRoot).host ?? null;
+  }
+  return null;
+};
 export const readDocBg = (doc?: Document | null, fallbackBg?: string): string => {
   const view = doc?.defaultView;
   if (doc && view) {
@@ -149,14 +161,17 @@ export const readDocBg = (doc?: Document | null, fallbackBg?: string): string =>
         const bg = el ? view.getComputedStyle(el).backgroundColor : '';
         if (isOpaqueColor(bg)) return bg;
       }
-      // A fixed-layout page the book leaves without a background shows white.
-      if (doc.getElementById('fixed-layout-styles')) return '#ffffff';
+      const root = view.getComputedStyle(doc.documentElement);
+      const isDark = root.colorScheme === 'dark';
+      if (view.frameElement && doc.getElementById('fixed-layout-styles')) {
+        const bg = readBgBehind(view.frameElement, isDark);
+        if (bg) return bg;
+      }
       // As the paginator does: a dark theme or Override Book Color replaces the
       // book's page color, unless there is a background texture.
-      const root = view.getComputedStyle(doc.documentElement);
       const read = (name: string) => root.getPropertyValue(name).trim();
       const textured = !['', 'none'].includes(read('--bg-texture-id'));
-      const themed = root.colorScheme === 'dark' || read('--override-color') === 'true';
+      const themed = isDark || read('--override-color') === 'true';
       const loadedBg = loadedBgs.get(doc);
       if (loadedBg && isOpaqueColor(loadedBg) && (textured || !themed)) return loadedBg;
       if (isOpaqueColor(read('--theme-bg-color'))) return read('--theme-bg-color');

@@ -76,12 +76,6 @@ describe('aheadMask', () => {
     expect(readDocBg(document)).toBe(expected);
   });
 
-  test('readDocBg gives white for a fixed-layout page without a background', () => {
-    document.documentElement.style.cssText = '--theme-bg-color: #222222; color-scheme: light';
-    document.body.innerHTML = '<style id="fixed-layout-styles"></style>';
-    expect(readDocBg(document, '#222222')).toBe('#ffffff');
-  });
-
   test('readPDFPageColors leaves a book with a canvas of its own to its page color', () => {
     document.body.innerHTML =
       '<div id="canvas"><canvas width="20" height="20"></canvas></div><p>Words</p>';

@@ -107,6 +107,22 @@ it.each(Object.entries(PAGES))('gives covers the color of %s', async (_, html) =
   expect(countWrong(await takePixels(), expected)).toBe(0);
 });
 
+// A fixed-layout page keeps the look the book gives it. Without a background it
+// shows the reader, or white in a dark one, as the browser then fills the page.
+it.each([
+  ['the theme', 'background:#f1e8d0'],
+  ['the strip it scrolls in', 'background:#d8ccb0'],
+  ['a dark reader', 'background:#222;color-scheme:dark'],
+])('gives covers the color of a fixed-layout page over %s', async (_, reader) => {
+  const { cover, takeExpected } = await readPage(
+    '<style id="fixed-layout-styles">html{--theme-bg-color:#f1e8d0;color-scheme:light}</style><p id="now">The road bends past a garden.</p>',
+  );
+  host!.style.cssText += reader;
+  const expected = await takeExpected();
+  cover();
+  expect(countWrong(await takePixels(), expected)).toBe(0);
+});
+
 // A theme or Override Book Color changes the boxes of a loaded section, and the
 // overlayer then draws the covers again by itself.
 it('follows a box that is restyled', async () => {
