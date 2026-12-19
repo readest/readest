@@ -98,6 +98,7 @@ const PAGES = {
   'a faded box, with a box in it': `<p id="now">The road bends.</p><div style="opacity:.15;${BLUE}">North road <b style="background:#e8b04a">and South</b> road</div>`,
   'a faded box in a faded one': `<p id="now">The road bends.</p><div style="opacity:.5;${GRAY}"><p style="opacity:.4;${BLUE}">North road</p></div>`,
   'a faded row': `<p id="now">The road bends.</p><table style="border-spacing:8px;${GRAY}"><tr style="opacity:.3;${BLUE}"><td>North road</td><td>South road</td></tr></table>`,
+  'a faded cell in a row with a color': `<p id="now">The road bends.</p><table style="border-spacing:8px"><tr style="${BLUE}"><td style="opacity:.3;background:#e8b04a">North road</td><td>South road</td></tr></table>`,
   'a faded box that lies over the next one': `<p id="now">The road bends.</p><p style="margin:0 0 -24px;opacity:.5;${BLUE}">North road</p><p style="margin:0;${GRAY}">South road and garden</p>`,
   'a box with a higher z-index than the next one': `<p id="now">The road bends.</p><div style="position:relative;z-index:2;${BLUE}">North road</div><div style="position:relative;z-index:1;margin-top:-12px;${GRAY}">South road</div>`,
   'an image with a color of its own': `<p id="now">The road bends.</p><div style="${GRAY}"><img src="${IMAGE}" style="background:#fff"> North road</div>`,

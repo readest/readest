@@ -266,12 +266,13 @@ const indexBoxes = (boxes: ColoredBox[]): BoxesNear => {
 const readColoredBoxes = (doc: Document): BoxesNear => {
   const view = doc.defaultView;
   if (!view || !doc.body) return () => [];
-  const boxes: (ColoredBox & { layer: string })[] = [];
+  type Paint = { color: string; layer: string; fade?: Fade };
+  const boxes: (ColoredBox & Paint)[] = [];
   const zoom = getWebKitZoom(doc);
   // The colors the cells of a row take from it, the layer an element is painted
   // in, what fades it, and the part of the page its content is cut off at, as in a
   // frame a wide table scrolls in.
-  type Shown = { rows: string[]; layer: string; fade?: Fade; clip: AheadMaskPageBounds };
+  type Shown = { rows: Paint[]; layer: string; fade?: Fade; clip: AheadMaskPageBounds };
   const everywhere = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
   const shown = new Map<Element, Shown>([[doc.body, { rows: [], layer: '', clip: everywhere }]]);
   // An image's own color would show where the image is hidden.
@@ -292,7 +293,7 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
     const rank = [z, shown.size].map((n) => String(n).padStart(10, '0')).join('');
     const layer = behind.layer + (raised && raised + rank);
     const isClear = !bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
-    const colors = isClear ? behind.rows : [...behind.rows, bg];
+    const paints = isClear ? behind.rows : [...behind.rows, { color: bg, layer, fade }];
     // A row is painted in its cells, not in the gaps between them.
     const isRow = /^table-(row|header|footer)/.test(display);
     const { clip } = behind;
@@ -302,22 +303,20 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
       if (overflowX !== 'visible') Object.assign(inner, { left, right });
       if (overflowY !== 'visible') Object.assign(inner, { top, bottom });
     }
-    shown.set(el, { rows: isRow ? colors : [], layer, fade, clip: intersect(clip, inner) });
-    if (isRow || !colors.length) continue;
+    shown.set(el, { rows: isRow ? paints : [], layer, fade, clip: intersect(clip, inner) });
+    if (isRow || !paints.length) continue;
     if (el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
     for (const r of el.getClientRects()) {
       const { left, top, right, bottom } = intersect(clip, r);
       if (left >= right || top >= bottom) continue;
-      for (const color of colors)
+      for (const paint of paints)
         boxes.push({
           left: left * zoom,
           top: top * zoom,
           right: right * zoom,
           bottom: bottom * zoom,
-          color,
           order: 0,
-          layer,
-          fade,
+          ...paint,
         });
     }
   }
