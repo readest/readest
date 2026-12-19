@@ -1,0 +1,128 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Back in the reader: Android's Back key, and a controller's B on every
+// platform (#7201). Each press closes one layer; with nothing left it leaves
+// the book.
+const h = vi.hoisted(() => ({
+  isAndroidApp: false,
+  hoveredBookKey: '',
+  setHoveredBookKey: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn() }) }));
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({
+    appService: {
+      isMobileApp: h.isAndroidApp,
+      isIOSApp: false,
+      isAndroidApp: h.isAndroidApp,
+      appPlatform: h.isAndroidApp ? 'tauri' : 'web',
+      hasSafeAreaInset: false,
+      hasRoundedWindow: false,
+    },
+  }),
+}));
+vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ onUpdateInsets: vi.fn() }) }));
+vi.mock('@/hooks/useLibrary', () => ({ useLibrary: () => ({ libraryLoaded: true }) }));
+vi.mock('@/hooks/useScreenWakeLock', () => ({ useScreenWakeLock: vi.fn() }));
+vi.mock('@/app/reader/hooks/useScreenBrightness', () => ({ useScreenBrightness: vi.fn() }));
+vi.mock('@/hooks/useTransferQueue', () => ({ useTransferManager: vi.fn() }));
+vi.mock('@/hooks/useReplicaPull', () => ({ useReplicaPull: vi.fn() }));
+vi.mock('@/store/settingsStore', () => ({
+  useSettingsStore: () => ({ settings: { alwaysShowStatusBar: false, globalReadSettings: {} } }),
+}));
+vi.mock('@/store/readerStore', () => {
+  const state = () => ({
+    hoveredBookKey: h.hoveredBookKey,
+    setHoveredBookKey: h.setHoveredBookKey,
+  });
+  return { useReaderStore: Object.assign(state, { getState: state }) };
+});
+vi.mock('@/store/sidebarStore', () => ({
+  useSidebarStore: () => ({ getIsSideBarVisible: () => false, setSideBarVisible: vi.fn() }),
+}));
+vi.mock('@/store/notebookStore', () => ({
+  useNotebookStore: () => ({ getIsNotebookVisible: () => false, setNotebookVisible: vi.fn() }),
+}));
+vi.mock('@/store/deviceStore', () => ({
+  useDeviceControlStore: () => ({
+    acquireBackKeyInterception: vi.fn(),
+    releaseBackKeyInterception: vi.fn(),
+  }),
+}));
+vi.mock('@/styles/fonts', () => ({ mountAdditionalFonts: vi.fn() }));
+vi.mock('@/utils/open', () => ({ interceptWindowOpen: vi.fn() }));
+vi.mock('@/utils/time', () => ({ initDayjs: vi.fn() }));
+vi.mock('@/services/environment', () => ({
+  isTauriAppPlatform: () => false,
+}));
+vi.mock('@/utils/bridge', () => ({
+  getSysFontsList: vi.fn(),
+  setSystemUIVisibility: vi.fn(() => Promise.resolve({ success: true })),
+}));
+vi.mock('@/components/AboutWindow', () => ({ AboutWindow: () => null }));
+vi.mock('@/components/stats/ReadingStatsDialog', () => ({ default: () => null }));
+vi.mock('@/components/vocabulary/VocabularyDialog', () => ({ VocabularyDialog: () => null }));
+vi.mock('@/components/KeyboardShortcutsHelp', () => ({ KeyboardShortcutsHelp: () => null }));
+vi.mock('@/components/UpdaterWindow', () => ({ UpdaterWindow: () => null }));
+vi.mock('@/components/Toast', () => ({ Toast: () => null }));
+vi.mock('@/app/reader/components/ProofreadRules', () => ({ ProofreadRulesManager: () => null }));
+vi.mock('@/app/reader/components/ReaderContent', () => ({ default: () => null }));
+
+import Reader from '@/app/reader/components/Reader';
+import { eventDispatcher } from '@/utils/event';
+
+const back = () => {
+  let taken = false;
+  act(() => {
+    taken = eventDispatcher.dispatchSync('native-key-down', { keyName: 'Back' });
+  });
+  return taken;
+};
+
+const closeReader = vi.fn();
+const goToLibrary = vi.fn();
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.isAndroidApp = false;
+  h.hoveredBookKey = '';
+  eventDispatcher.on('close-reader', closeReader);
+  eventDispatcher.on('go-to-library', goToLibrary);
+});
+
+afterEach(() => {
+  cleanup();
+  eventDispatcher.off('close-reader', closeReader);
+  eventDispatcher.off('go-to-library', goToLibrary);
+});
+
+describe('Reader Back', () => {
+  it('hides the toolbar first, outside Android too', () => {
+    h.hoveredBookKey = 'book-1';
+    render(<Reader />);
+
+    expect(back()).toBe(true);
+    expect(h.setHoveredBookKey).toHaveBeenCalledWith('');
+    expect(goToLibrary).not.toHaveBeenCalled();
+  });
+
+  it('goes to the library the way the toolbar does, outside Android', () => {
+    render(<Reader />);
+
+    expect(back()).toBe(true);
+    expect(goToLibrary).toHaveBeenCalledOnce();
+    expect(closeReader).not.toHaveBeenCalled();
+  });
+
+  it('keeps closing the reader through history on Android', () => {
+    h.isAndroidApp = true;
+    render(<Reader />);
+
+    expect(back()).toBe(true);
+    expect(closeReader).toHaveBeenCalledOnce();
+    expect(goToLibrary).not.toHaveBeenCalled();
+  });
+});

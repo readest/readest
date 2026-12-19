@@ -261,10 +261,9 @@ const Dialog: React.FC<DialogProps> = ({
     if (dialogRef.current) {
       dialogRef.current.addEventListener('keydown', handleKeyDown);
     }
-    if (appService?.isAndroidApp) {
-      acquireBackKeyInterception();
-      eventDispatcher.onSync('native-key-down', handleKeyDown);
-    }
+    // Back comes from Android's Back key and, everywhere, a controller's B.
+    if (appService?.isAndroidApp) acquireBackKeyInterception();
+    eventDispatcher.onSync('native-key-down', handleKeyDown);
 
     const timer = setTimeout(() => {
       if (
@@ -279,10 +278,8 @@ const Dialog: React.FC<DialogProps> = ({
       clearTimeout(timer);
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('focusin', handleFocusIn);
-      if (appService?.isAndroidApp) {
-        releaseBackKeyInterception();
-        eventDispatcher.offSync('native-key-down', handleKeyDown);
-      }
+      if (appService?.isAndroidApp) releaseBackKeyInterception();
+      eventDispatcher.offSync('native-key-down', handleKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);

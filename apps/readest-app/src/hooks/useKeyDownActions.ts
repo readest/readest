@@ -34,8 +34,10 @@ export const useKeyDownActions = ({
 
     const handleKeyDown = (event: KeyboardEvent | CustomEvent) => {
       if (event instanceof CustomEvent) {
-        if (event.detail.keyName === 'Back') {
-          onCancelRef.current?.();
+        // With nothing to cancel, leave Back to the surface around this one: a
+        // Menu without an onCancel is closed by its Dropdown.
+        if (event.detail.keyName === 'Back' && onCancelRef.current) {
+          onCancelRef.current();
           return true;
         }
       } else {
@@ -92,20 +94,17 @@ export const useKeyDownActions = ({
     const element = elementRef.current;
     element?.addEventListener('keydown', handleKeyDown);
 
-    if (appService?.isAndroidApp) {
-      acquireBackKeyInterception?.();
-      eventDispatcher.onSync('native-key-down', handleKeyDown);
-    }
+    // Back comes from Android's Back key and, everywhere, a controller's B.
+    if (appService?.isAndroidApp) acquireBackKeyInterception?.();
+    eventDispatcher.onSync('native-key-down', handleKeyDown);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('message', handleBookKey);
       element?.removeEventListener('keydown', handleKeyDown);
 
-      if (appService?.isAndroidApp) {
-        releaseBackKeyInterception?.();
-        eventDispatcher.offSync('native-key-down', handleKeyDown);
-      }
+      if (appService?.isAndroidApp) releaseBackKeyInterception?.();
+      eventDispatcher.offSync('native-key-down', handleKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, appService?.isAndroidApp]);

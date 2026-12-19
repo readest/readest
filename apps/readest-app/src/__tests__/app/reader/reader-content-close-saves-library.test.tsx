@@ -130,6 +130,20 @@ describe('ReaderContent window close', () => {
     expect(saved.find((b) => b.hash === 'h1')?.progress).toEqual([29, 39]);
   });
 
+  // A controller's B with nothing left to close leaves the book the way the
+  // toolbar's Go to Library does (#7201), closing a reader window of its own.
+  test('goes to the library on a go-to-library event', async () => {
+    render(<ReaderContent settings={{} as SystemSettings} />);
+    await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
+    expect(h.appService.saveLibraryBooks).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await eventDispatcher.dispatch('go-to-library');
+    });
+
+    await waitFor(() => expect(h.appService.saveLibraryBooks).toHaveBeenCalled());
+  });
+
   // An answer typed in the book's own form fields reaches the store a second
   // after the last keystroke; one typed just before closing must make this save.
   test('saves form answers still waiting for the pause', async () => {
