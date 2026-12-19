@@ -104,8 +104,12 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
         setSideBarVisible(false);
       } else if (getIsNotebookVisible() && !isNotebookPinned) {
         setNotebookVisible(false);
-      } else {
+      } else if (appService?.isAndroidApp) {
         void eventDispatcher.dispatch('close-reader', { onClose: () => router.back() });
+      } else {
+        // A controller's B elsewhere: leave the way the toolbar's Go to Library
+        // does, which also closes a reader window of its own.
+        void eventDispatcher.dispatch('go-to-library');
       }
       return true;
     }
@@ -121,14 +125,11 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appService?.isAndroidApp]);
 
+  // Back comes from Android's Back key and, everywhere, a controller's B.
   useEffect(() => {
-    if (appService?.isAndroidApp) {
-      eventDispatcher.onSync('native-key-down', handleKeyDown);
-    }
+    eventDispatcher.onSync('native-key-down', handleKeyDown);
     return () => {
-      if (appService?.isAndroidApp) {
-        eventDispatcher.offSync('native-key-down', handleKeyDown);
-      }
+      eventDispatcher.offSync('native-key-down', handleKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [

@@ -97,10 +97,14 @@ export function useGamepad(config: GamepadConfig = {}) {
     }
     for (const id of pressed) {
       if (held.has(id)) continue;
-      const claimed = eventDispatcher.dispatchSync(GAMEPAD_INPUT_EVENT, {
-        id,
-        standard: gamepad.mapping === 'standard',
-      });
+      // B is Back, as on Android (#7201): it closes the top dialog, then the
+      // reader's toolbar and panels, then the book. Escape only when nothing takes it.
+      const claimed =
+        eventDispatcher.dispatchSync(GAMEPAD_INPUT_EVENT, {
+          id,
+          standard: gamepad.mapping === 'standard',
+        }) ||
+        (id === 'Button1' && eventDispatcher.dispatchSync('native-key-down', { keyName: 'Back' }));
       held.set(id, claimed);
       const mapping = DEFAULT_KEYS[id];
       if (!claimed && mapping) dispatchKey(mapping, 'keydown');

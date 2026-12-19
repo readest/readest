@@ -87,20 +87,17 @@ export const useKeyDownActions = ({
     const element = elementRef.current;
     element?.addEventListener('keydown', handleKeyDown);
 
-    if (appService?.isAndroidApp) {
-      acquireBackKeyInterception?.();
-      eventDispatcher.onSync('native-key-down', handleKeyDown);
-    }
+    // Back comes from Android's Back key and, everywhere, a controller's B.
+    if (appService?.isAndroidApp) acquireBackKeyInterception?.();
+    eventDispatcher.onSync('native-key-down', handleKeyDown);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('message', handleBookKey);
       element?.removeEventListener('keydown', handleKeyDown);
 
-      if (appService?.isAndroidApp) {
-        releaseBackKeyInterception?.();
-        eventDispatcher.offSync('native-key-down', handleKeyDown);
-      }
+      if (appService?.isAndroidApp) releaseBackKeyInterception?.();
+      eventDispatcher.offSync('native-key-down', handleKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, appService?.isAndroidApp]);
