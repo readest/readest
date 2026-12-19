@@ -140,16 +140,24 @@ describe('usePagination controller bindings (#7201, #8599)', () => {
     expect(press('Button1')).toBe(true);
   });
 
-  // "Set key" used to record B as the Escape it sent. Back must not take B
-  // from that binding and leave the book.
-  test('turns the page for a B recorded as Escape', () => {
+  // "Set key" used to record these buttons as the keys they sent. Their
+  // defaults have changed, and B's Back would leave the book.
+  test.each([
+    ['B', 'Button1', 'Escape'],
+    ['X', 'Button2', 'KeyX'],
+    ['Y', 'Button3', 'KeyY'],
+    ['LT', 'Button6', 'ArrowLeft'],
+    ['RT', 'Button7', 'ArrowRight'],
+    ['Select', 'Button8', 'Tab'],
+    ['Start', 'Button9', 'Escape'],
+  ])('turns the page for a %s recorded as its old key', (_name, id, key) => {
     h.settingsState = {
       settings: {
         hardwarePageTurner: {
           enabled: true,
           bindings: {
             ...hardwarePageTurner.bindings,
-            pagePrev: { source: 'dom', id: 'Escape', label: 'Escape' },
+            pagePrev: { source: 'dom', id: key, label: key },
             sectionPrev: null,
           },
         },
@@ -160,7 +168,7 @@ describe('usePagination controller bindings (#7201, #8599)', () => {
       usePagination('book-1', { current: view as unknown as FoliateView }, { current: null }),
     );
 
-    expect(press('Button1')).toBe(true);
+    expect(press(id)).toBe(true);
     expect(view.prev).toHaveBeenCalledTimes(1);
   });
 

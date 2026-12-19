@@ -32,6 +32,7 @@ import useShortcuts from '@/hooks/useShortcuts';
 import { loadShortcuts } from '@/helpers/shortcuts';
 import { matchesShortcut } from '@/utils/shortcutKeys';
 import useBooksManager from './useBooksManager';
+import { hasReaderControlsOverlay } from '../utils/readerOverlay';
 import { getReadingRulerMoveDirection, isReadingRulerMoveKey } from '../utils/readingRuler';
 
 interface UseBookShortcutsProps {
@@ -430,10 +431,14 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
   };
 
   const toggleToolbar = () => {
-    if (!sideBarBookKey) return false;
     // Don't intercept Enter when a button is focused (let native click fire)
     const active = document.activeElement;
     if (active && active.tagName === 'BUTTON') return false;
+    return flipToolbar();
+  };
+
+  const flipToolbar = () => {
+    if (!sideBarBookKey) return false;
     const { hoveredBookKey, setHoveredBookKey } = useReaderStore.getState();
     setHoveredBookKey(hoveredBookKey === sideBarBookKey ? '' : sideBarBookKey);
     return true;
@@ -568,6 +573,15 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
       eventDispatcher.off('reset-zoom', resetZoom);
       eventDispatcher.off('pinch-zoom', handlePinchZoom);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sideBarBookKey]);
+
+  // A controller's Select toggles the toolbar wherever focus is, but not under
+  // a dialog or an open menu.
+  useEffect(() => {
+    const handleToggleToolbar = () => !hasReaderControlsOverlay() && flipToolbar();
+    eventDispatcher.onSync('toggle-toolbar', handleToggleToolbar);
+    return () => eventDispatcher.offSync('toggle-toolbar', handleToggleToolbar);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sideBarBookKey]);
 

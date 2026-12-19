@@ -4,6 +4,8 @@ import { eventDispatcher } from '@/utils/event';
 interface KeyMapping {
   key: string;
   code: string;
+  altKey?: boolean;
+  shiftKey?: boolean;
 }
 
 interface GamepadConfig {
@@ -25,14 +27,14 @@ const arrow = (key: string): KeyMapping => ({ key, code: key });
 const DEFAULT_KEYS: Record<string, KeyMapping> = {
   Button0: { key: 'Enter', code: 'Enter' }, // A
   Button1: { key: 'Escape', code: 'Escape' }, // B
-  Button2: { key: 'x', code: 'KeyX' }, // X
-  Button3: { key: 'y', code: 'KeyY' }, // Y
+  Button2: { key: 's', code: 'KeyS' }, // X: Toggle Sidebar
+  Button3: { key: 'n', code: 'KeyN' }, // Y: Toggle Notebook
   Button4: arrow('ArrowLeft'), // LB
   Button5: arrow('ArrowRight'), // RB
-  Button6: arrow('ArrowLeft'), // LT
-  Button7: arrow('ArrowRight'), // RT
-  Button8: { key: 'Tab', code: 'Tab' }, // Select/Back
-  Button9: { key: 'Escape', code: 'Escape' }, // Start/Menu
+  Button6: { ...arrow('ArrowLeft'), altKey: true }, // LT: chapter left
+  Button7: { ...arrow('ArrowRight'), altKey: true }, // RT: chapter right
+  // Button8, Select, toggles the toolbar through its own event.
+  Button9: { key: 'F', code: 'KeyF', shiftKey: true }, // Start: Open Settings
   Button12: arrow('ArrowUp'), // D-pad Up
   Button13: arrow('ArrowDown'), // D-pad Down
   Button14: arrow('ArrowLeft'), // D-pad Left
@@ -46,6 +48,18 @@ const DEFAULT_KEYS: Record<string, KeyMapping> = {
   'Axis2+': arrow('ArrowRight'),
   'Axis3-': arrow('ArrowUp'),
   'Axis3+': arrow('ArrowDown'),
+};
+
+// The keys these buttons sent before they could be bound by name, which "Set
+// key" recorded. Bindings saved then still belong to the button.
+export const RECORDED_KEYS: Record<string, string> = {
+  Button1: 'Escape',
+  Button2: 'KeyX',
+  Button3: 'KeyY',
+  Button6: 'ArrowLeft',
+  Button7: 'ArrowRight',
+  Button8: 'Tab',
+  Button9: 'Escape',
 };
 
 // The key an unclaimed press sends.
@@ -84,8 +98,7 @@ export function useGamepad(config: GamepadConfig = {}) {
   // the toolbars handle them there (#7201).
   const dispatchKey = useCallback((mapping: KeyMapping, type: 'keydown' | 'keyup') => {
     const event = new KeyboardEvent(type, {
-      key: mapping.key,
-      code: mapping.code,
+      ...mapping,
       bubbles: true,
       cancelable: true,
     });
@@ -118,7 +131,9 @@ export function useGamepad(config: GamepadConfig = {}) {
           id,
           standard: gamepad.mapping === 'standard',
         }) ||
-        (id === 'Button1' && eventDispatcher.dispatchSync('native-key-down', { keyName: 'Back' }));
+        (id === 'Button1' &&
+          eventDispatcher.dispatchSync('native-key-down', { keyName: 'Back' })) ||
+        (id === 'Button8' && eventDispatcher.dispatchSync('toggle-toolbar'));
       held.set(id, claimed);
       const mapping = DEFAULT_KEYS[id];
       if (!claimed && mapping) dispatchKey(mapping, 'keydown');
