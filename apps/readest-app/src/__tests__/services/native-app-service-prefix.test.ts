@@ -36,3 +36,12 @@ test('resolves again under a new root', async () => {
   expect(await nativeFileSystem.getPrefix('Books')).toBe('/storage/emulated/0/Readest/Books');
   nativeFileSystem.resolvePath = resolvePath;
 });
+
+test('looks a prefix up again after a failed lookup', async () => {
+  appDataDir.mockRejectedValueOnce(new Error('no data directory'));
+  await expect(nativeFileSystem.getPrefix('Fonts')).rejects.toThrow('no data directory');
+
+  expect(await nativeFileSystem.getPrefix('Fonts')).toBe(
+    '/data/user/0/com.bilingify.readest/Readest/Fonts',
+  );
+});
