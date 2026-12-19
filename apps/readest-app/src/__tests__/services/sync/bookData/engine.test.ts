@@ -250,6 +250,7 @@ describe('TTS book-data kind', () => {
         packs.includes(name) ? sidecarOf(name) : null,
       ),
       hasPack: vi.fn(async (name: string) => have.includes(name)),
+      hasPackFile: vi.fn(async (name: string) => have.includes(name)),
       importPack: vi.fn(async () => true),
     };
     return store;

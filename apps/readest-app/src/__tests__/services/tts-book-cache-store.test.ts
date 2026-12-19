@@ -39,6 +39,30 @@ vi.mock('@/services/tts/providers/opfsPackFs', () => ({
   createOpfsPackFs: vi.fn(async () => packState.fs),
 }));
 
+// On the app the store reads packs through the native pack files: open the
+// same in-memory files by name.
+vi.mock('@tauri-apps/plugin-fs', () => ({
+  BaseDirectory: { AppCache: 'AppCache' },
+  SeekMode: { Start: 0 },
+  open: vi.fn(async (path: string) => {
+    const data = packState.files.get(path.split('/').pop()!);
+    if (!data) throw new Error('missing pack');
+    let pos = 0;
+    return {
+      seek: async (offset: number) => {
+        pos = offset;
+      },
+      read: async (buffer: Uint8Array) => {
+        const chunk = data.subarray(pos, pos + buffer.length);
+        buffer.set(chunk);
+        pos += chunk.length;
+        return chunk.length || null;
+      },
+      close: async () => {},
+    };
+  }),
+}));
+
 const bookData = vi.hoisted(() => ({
   destinations: [{ id: 'webdav' }, { id: 'readest' }],
   getBookDataDestinations: vi.fn(async () => [] as { id: string }[]),
@@ -209,7 +233,7 @@ describe('BookTTSCacheStore', () => {
     expect(bookData.pullBookData).toHaveBeenCalledBefore(bookData.pushBookData);
   });
 
-  test('on the app, the push uploads a pack from its file under Cache (#8979)', async () => {
+  test('on the app, the push uploads a pack from its file under Cache, never a file gone or short (#8979)', async () => {
     const sqliteStore = new SqliteTTSCacheStore(db, {
       budgetBytes: 1024 * 1024,
       packFs: packState.fs,
@@ -232,6 +256,13 @@ describe('BookTTSCacheStore', () => {
     expect(await kind.readLocal(pack!.name, pack!.name)).toEqual({
       localPath: `/Cache/tts-cache/hash123/packs/${pack!.name}`,
     });
+    // Skipped, as when its bytes were read: an upload from it would fail and
+    // stop the round before the packs after it.
+    const bytes = packState.files.get(pack!.name)!;
+    packState.files.set(pack!.name, bytes.slice(0, -1));
+    expect(await kind.readLocal(pack!.name, pack!.name)).toBeNull();
+    packState.files.delete(pack!.name);
+    expect(await kind.readLocal(pack!.name, pack!.name)).toBeNull();
   });
 
   test('opening with no book-data destination moves nothing', async () => {

@@ -23,7 +23,7 @@ export const createTTSBookDataKind = (
   async readLocal(unit, file) {
     if (file === unit) {
       if (!packsDir) return store.readPackBytes(unit);
-      return (await store.hasPack(unit)) ? { localPath: `${packsDir}/${unit}` } : null;
+      return (await store.hasPackFile(unit)) ? { localPath: `${packsDir}/${unit}` } : null;
     }
     const sidecar = await store.buildPackSidecar(unit);
     return sidecar
