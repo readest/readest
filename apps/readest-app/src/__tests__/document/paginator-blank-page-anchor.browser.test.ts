@@ -89,15 +89,18 @@ describe('A page with nothing to anchor on', () => {
 
     // The section grows, as when an image or a font loads late
     const { doc } = paginator.getContents().find((c) => c.index === 0)!;
+    const pages = paginator.pages;
     if (growth === 'a pixel') {
       doc.body.style.paddingBlockEnd = '1px';
     } else {
-      const block = doc.createElement('div');
-      block.style.setProperty(side, `calc(var(--available-${side}) * 1px)`);
-      doc.body.append(block);
+      // Appending after the last paragraph falls outside the range the paginator measures.
+      doc.body
+        .querySelector('div')!
+        .style.setProperty(side, `calc(var(--available-${side}) * 4px)`);
     }
     await new Promise((r) => setTimeout(r, 500));
 
+    if (growth === 'a page') expect(paginator.pages).toBeGreaterThan(pages);
     expect(paginator.primaryIndex).toBe(0);
     expect(paginator.page).toBe(1);
   });
