@@ -551,7 +551,14 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
           pressWasDragged.current = false;
         }}
       >
-        <div className='flex h-full flex-col justify-end'>
+        {/* A phone grid starts book cards at the top of their row (BookItem), so
+            a group card starts there too, level with the books beside it. */}
+        <div
+          className={clsx(
+            'flex h-full flex-col justify-end',
+            mode === 'grid' && 'max-sm:justify-start',
+          )}
+        >
           {'format' in item ? (
             <BookItem
               mode={mode}
