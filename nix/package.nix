@@ -118,7 +118,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   };
 
   cargoRoot = "../..";
-  cargoHash = "sha256-fhN7optOy42gQdfUMiyQKHwl4qCJpZfIfiwvs5loH0o=";
+  cargoHash = "sha256-19XijXu/rtj/n6+/Z07AndiDwBwvxCt+uZEvK0aXtR8=";
 
   buildAndTestSubdir = "src-tauri";
 
