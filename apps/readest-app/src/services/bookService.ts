@@ -49,6 +49,7 @@ import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
 import { BookFileNotFoundError } from './errors';
+import { openM4bDocument } from './audiobook/m4bDocument';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import {
   isBookFileContentSource,
@@ -746,6 +747,9 @@ export async function importBook(
         if (nativeBookDoc && nativeFormat) {
           loadedBook = nativeBookDoc;
           format = nativeFormat;
+        } else if (/\.m4b$/i.test(filename)) {
+          loadedBook = await openM4bDocument(fileobj);
+          format = 'M4B';
         } else {
           ({ book: loadedBook, format } = await new DocumentLoader(fileobj).open());
         }

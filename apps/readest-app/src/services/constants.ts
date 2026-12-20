@@ -89,6 +89,8 @@ export const SUPPORTED_BOOK_EXTS = [
   // entry point lets them through to that conversion.
   'docx',
   'rtf',
+  // An audiobook: importBook reads its tags, and it plays in the player (#9153).
+  'm4b',
 ];
 export const BOOK_ACCEPT_FORMATS = SUPPORTED_BOOK_EXTS.map((ext) => `.${ext}`).join(', ');
 export const BOOK_UNGROUPED_NAME = '';

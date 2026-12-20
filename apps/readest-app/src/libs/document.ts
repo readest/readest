@@ -215,7 +215,8 @@ export const MIMETYPES: Record<BookFormat, string[]> = {
   // never by looking a BookFormat up here.
   OPDSAUDIO: [],
   BOOKORBIT: [],
-  M4B: ['audio/mp4', 'audio/x-m4b'],
+  // Imported by its extension only: an OPDS audio/mp4 link streams instead.
+  M4B: [],
 };
 
 export interface DocumentLoaderOptions {
