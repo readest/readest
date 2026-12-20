@@ -13,6 +13,8 @@ afterEach(async () => {
 });
 
 test('the newest translation survives when it fits the remaining cache budget', async () => {
+  // Read Aloud can leave translations in the same browser before this test runs.
+  await clearCache();
   const pair = ['zh-Hant', 'zh-Hans', 'opencc'] as const;
   const now = Date.now();
   const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 2);
