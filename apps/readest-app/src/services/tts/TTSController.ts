@@ -2718,16 +2718,23 @@ export class TTSController extends EventTarget {
   }
 
   // The start of the adjacent page, shown while paused as a paragraph step is.
-  // Before the first page is the start of the first page; after the last one,
-  // the session has run out of content.
+  // Pages with nothing to read (blank, a picture) are stepped over, as many in a
+  // row as reading on skips. Before the first page is the start of the first
+  // page; after the last one, the session has run out of content.
   async #stepPage(direction: 1 | -1, isPlaying: boolean) {
-    if (direction > 0 && !(await this.#initTTSForNextSection())) {
-      this.#terminate('ended');
-      await this.stop();
-      return;
+    let ssml: string | undefined;
+    for (let i = 0; i < 10 && !ssml; i++) {
+      const moved =
+        direction > 0 ? await this.#initTTSForNextSection() : await this.#initTTSForPrevSection();
+      if (!moved && direction > 0) {
+        this.#terminate('ended');
+        await this.stop();
+        return;
+      }
+      if (!moved) direction = 1;
+      ssml = this.#getTts()?.start();
     }
-    if (direction < 0) await this.#initTTSForPrevSection();
-    await this.#handleNavigationWithSSML(this.#getTts()?.start(), isPlaying);
+    await this.#handleNavigationWithSSML(ssml, isPlaying);
   }
 
   // goto previous mark/paragraph

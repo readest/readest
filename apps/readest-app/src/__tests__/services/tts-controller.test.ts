@@ -2177,6 +2177,25 @@ describe('TTSController', () => {
         expect(spoken).toEqual(['Page one opens.']);
       });
 
+      test('a page with nothing to read is stepped over', async () => {
+        await controller.forward();
+        pages[1] = pdfPage('');
+        const spoken = spokenMarks();
+        await controller.backward();
+        expect(controller.getSectionIndex()).toBe(0);
+        await controller.forward();
+        expect(controller.getSectionIndex()).toBe(2);
+        expect(spoken).toEqual(['Page one opens.', 'Page three opens.']);
+      });
+
+      test('before the first page with text is the start of that page', async () => {
+        pages[0] = pdfPage('');
+        const spoken = spokenMarks();
+        await controller.backward();
+        expect(controller.getSectionIndex()).toBe(1);
+        expect(spoken).toEqual(['Page two opens.']);
+      });
+
       test('reading on by itself still goes sentence by sentence', async () => {
         await controller.forward(false, true);
         expect(controller.getSectionIndex()).toBe(1);
