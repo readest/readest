@@ -1309,8 +1309,8 @@ describe("readest_syncannotations", function()
                 local ui = makeUi({ highlight() })
                 pushNew(ui)
                 assert.are.equal(1797000000000, pullNew(ui, {}))
-                assert.are.equal(1797000000000, pullNew(ui, { row({ updated_at = "2027-01-05T10:00:00Z" }) }))
-                assert.are.equal(os.time() * 1000, pullNew(ui, {})) -- that one is in the future
+                assert.are.equal(1797000000000, pullNew(ui, { row({ updated_at = "2026-12-14T10:00:00Z" }) }))
+                assert.are.equal(SyncAnnotations:parseISODatetime("2026-12-14T10:00:00Z") * 1000, pullNew(ui, {}))
                 assert.are.equal(1797000000000, settings.last_notes_sync_at)
             end)
 
@@ -1386,25 +1386,30 @@ describe("readest_syncannotations", function()
                 assert.is_nil(item.note)
             end)
 
-            it("keeps the answer to the last push when several come after closing", function()
-                local ui, answers = makeUi({ highlight() }), {}
-                local client = { pushChanges = function(_, payload, cb)
-                    local rows = stored(payload.notes)
-                    answers[#answers + 1] = function() cb(true, { notes = rows }) end
-                end }
-                local time = os.time
-                SyncAnnotations:push(ui, settings, client, false, false)
-                table.insert(ui.annotation.annotations, highlight({ pos0 = "/p[2].1" }))
-                os.time = function(t) return t and time(t) or time() + 5 end -- luacheck: ignore
-                SyncAnnotations:push(ui, settings, client, false, false)
-                os.time = time -- luacheck: ignore
-                ui.document = nil
-                answers[2]()
-                answers[1]()
-                local items = { highlight(), highlight({ pos0 = "/p[2].1" }) }
-                pushNew(makeUi(items))
-                assert.is_truthy(items[1].readest_synced)
-                assert.is_truthy(items[2].readest_synced)
+            it("keeps every answer that comes after closing, in any order", function()
+                for _, order in ipairs({ { 1, 2 }, { 2, 1 } }) do
+                    local ui, answers = makeUi({ highlight() }), {}
+                    local client = { pushChanges = function(_, payload, cb)
+                        local rows = stored(payload.notes)
+                        for _, note in ipairs(rows) do note.updated_at = "2026-12-09T08:00:0" .. #answers .. "Z" end
+                        answers[#answers + 1] = function() cb(true, { notes = rows }) end
+                    end }
+                    SyncAnnotations:recordDeletion(ui.doc_settings, { id = "gone", page = 5 })
+                    local gone = ui.doc_settings:readSetting("readest_sync").deleted_notes[1]
+                    SyncAnnotations:push(ui, settings, client, false, false)
+                    ui.annotation.annotations = { highlight({ color = "red" }), highlight({ pos0 = "/p[2].1" }) }
+                    SyncAnnotations:push(ui, settings, client, false, false)
+                    ui.document = nil
+                    for _, i in ipairs(order) do answers[i]() end
+
+                    ui = makeUi({ highlight({ color = "red" }), highlight({ pos0 = "/p[2].1" }) })
+                    SyncAnnotations:recordDeletion(ui.doc_settings, { id = "later", page = 6 })
+                    table.insert(ui.doc_settings:readSetting("readest_sync").deleted_notes, 1, gone)
+                    local sent = pushNew(ui)
+                    assert.are.equal(1, #sent) -- the server has the rest
+                    assert.are.equal("later", sent[1].id)
+                    settings.notes_answers = nil
+                end
             end)
 
             it("keeps an answer that came after closing apart from other books'", function()
@@ -1447,6 +1452,35 @@ describe("readest_syncannotations", function()
                         assert.are.equal(1, #ui.annotation.annotations)
                     end
                 end
+            end)
+
+            it("sends a note kept that way even if the server refused it before", function()
+                -- Older than the shared time, so the first push only offers it.
+                settings.last_notes_sync_at = SyncAnnotations:parseDatetimeToMs("2026-12-10 00:00:00")
+                local item = highlight()
+                local ui = makeUi({ item }, { info = { has_pages = true } })
+                local id = pushNew(ui)[1].id
+                pullNew(ui, { row({ id = id, deleted_at = "2026-12-07T00:00:00Z", updated_at = "2026-12-07T00:00:00Z" }) })
+                local sent = pushNew(ui)
+                assert.are.equal(1, #sent)
+                assert.are.equal(item.id, sent[1].id)
+                assert.are_not.equal(id, item.id)
+            end)
+
+            it("goes by the id alone for a note known under that id, whatever the clocks say", function()
+                local deleted = { deleted_at = "2026-12-01T00:00:00Z", updated_at = "2026-12-01T00:00:00Z" }
+                local ui = makeUi({ highlight({ id = "n1" }) })
+                pullNew(ui, { row(deleted) })
+                assert.are.equal(0, #ui.annotation.annotations)
+
+                -- The copy of a bookmark made in both apps.
+                local bookmark = { page = "/p[1].0", datetime = "2026-12-09 10:00:00", readest_ids = { "n1" } }
+                local id = SyncAnnotations:getLocalNoteId(bookmark, BOOK)
+                deleted.type = "bookmark"
+                ui = makeUi({ bookmark })
+                pullNew(ui, { row(deleted) })
+                assert.are.same({ bookmark }, ui.annotation.annotations)
+                assert.are.same({ id, {} }, { bookmark.id, bookmark.readest_ids })
             end)
 
             it("keeps an uploaded note when another at its place is deleted in Readest", function()

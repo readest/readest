@@ -481,10 +481,15 @@ function SyncAnnotations:removeDeletedAnnotations(annotation_mgr, notes, book_ha
                 end
             end
             local item = annotations[idx]
-            if item and not item.readest_synced and item.datetime
+            local by_place = item and not item.id and (not same_id or note.id == self:getLocalNoteId(item, book_hash))
+            if by_place and not item.readest_synced and item.datetime
                     and self:parseDatetimeToMs(item.datetime) > iso_to_ms(note.deleted_at) then
                 -- Made here after that deletion.
-                if same_id then item.id = freshId(book_hash, note.id) end
+                if same_id then
+                    item.id = freshId(book_hash, note.id)
+                    -- A push may have passed it already.
+                    item.datetime_updated = os.date("%Y-%m-%d %H:%M:%S")
+                end
                 idx = nil
             elseif same_id then
                 -- With its id stored, a copy left here isn't found by its place
@@ -571,8 +576,7 @@ function SyncAnnotations:push(ui, settings, client, interactive, full_sync)
 
     -- KOReader timestamps have second precision. Keep this second eligible so
     -- edits made after taking the snapshot are included in the next push.
-    local sync_started_at = os.time()
-    local sync_cursor = sync_started_at * 1000 - 1
+    local sync_cursor = os.time() * 1000 - 1
     local annotations = self:getAnnotations(ui, settings, book_hash, meta_hash, full_sync)
 
     -- Fold in tombstones for notes deleted locally since the last push. These
@@ -644,42 +648,24 @@ function SyncAnnotations:push(ui, settings, client, interactive, full_sync)
             end
             if success then
                 -- A note the server has a newer version of comes back as that one.
-                local answer = { versions = {}, pushed_at = sync_cursor }
+                local answer = { versions = {}, deletions = sent_deletions, pushed_at = sync_cursor }
                 for _, row in ipairs(dropNulls(response.notes) or {}) do
                     if not row.deleted_at and sent_content[row.id] == noteContent(row) then
                         answer.versions[row.id] = versionOf(row)
                     end
                 end
-                if ui.document ~= document then
-                    -- The book was closed, and its sidecar saved before this came.
-                    settings.notes_answers = settings.notes_answers or {}
-                    local last = settings.notes_answers[book_hash]
-                    if not last or last.pushed_at <= answer.pushed_at then
-                        settings.notes_answers[book_hash] = answer
-                        G_reader_settings:saveSetting("readest_sync", settings)
-                    end
-                    return
+                if ui.document == document then
+                    self:rememberAnswer(ui, answer, book_hash)
+                else
+                    self:keepLateAnswer(settings, answer, book_hash)
                 end
-                self:rememberAnswer(ui, answer, book_hash)
-                local synced = doc_settings:readSetting("readest_sync") or {}
-                synced.last_synced_at_notes = math.max(synced.last_synced_at_notes or 0, sync_started_at)
-                -- Only acknowledge the tombstones in this request; deletions
-                -- made while the worker was running must still be uploaded.
-                local pending = {}
-                for _, tombstone in ipairs(synced.deleted_notes or {}) do
-                    if sent_deletions[tombstone.id] ~= tombstone.deletedAt then
-                        pending[#pending + 1] = tombstone
-                    end
-                end
-                synced.deleted_notes = #pending > 0 and pending or nil
-                doc_settings:saveSetting("readest_sync", synced)
             end
         end
     )
 end
 
--- Take in what the server answered to a push: the versions it took, by note id,
--- and the time of that push.
+-- Take in what the server answered to a push: the versions it took and the
+-- deletions it got, by note id, and the time of that push.
 function SyncAnnotations:rememberAnswer(ui, answer, book_hash)
     for _, item in ipairs(ui.annotation and ui.annotation.annotations or {}) do
         local version = answer.versions[self:getLocalNoteId(item, book_hash)]
@@ -687,10 +673,34 @@ function SyncAnnotations:rememberAnswer(ui, answer, book_hash)
     end
     local sync = ui.doc_settings:readSetting("readest_sync") or {}
     sync.notes_pushed_at = math.max(sync.notes_pushed_at or 0, answer.pushed_at)
+    sync.last_synced_at_notes = math.max(sync.last_synced_at_notes or 0, math.ceil(answer.pushed_at / 1000))
+    -- Only acknowledge the tombstones in this request; deletions made while the
+    -- worker was running must still be uploaded.
+    local pending = {}
+    for _, tombstone in ipairs(sync.deleted_notes or {}) do
+        if answer.deletions[tombstone.id] ~= tombstone.deletedAt then
+            pending[#pending + 1] = tombstone
+        end
+    end
+    sync.deleted_notes = #pending > 0 and pending or nil
     ui.doc_settings:saveSetting("readest_sync", sync)
 end
 
--- The answer to the push made when the book was last closed.
+-- An answer that comes after the book was closed, when its sidecar is already
+-- saved, waits in the settings until the book is opened again. Several can come,
+-- in any order.
+function SyncAnnotations:keepLateAnswer(settings, answer, book_hash)
+    settings.notes_answers = settings.notes_answers or {}
+    local kept = settings.notes_answers[book_hash] or { versions = {}, deletions = {}, pushed_at = 0 }
+    for id, version in pairs(answer.versions) do
+        if not kept.versions[id] or kept.versions[id].at < version.at then kept.versions[id] = version end
+    end
+    for id, deleted_at in pairs(answer.deletions) do kept.deletions[id] = deleted_at end
+    kept.pushed_at = math.max(kept.pushed_at, answer.pushed_at)
+    settings.notes_answers[book_hash] = kept
+    G_reader_settings:saveSetting("readest_sync", settings)
+end
+
 function SyncAnnotations:rememberLateAnswer(ui, settings, book_hash)
     local answer = settings.notes_answers and settings.notes_answers[book_hash]
     if not answer then return end
