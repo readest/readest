@@ -3242,6 +3242,7 @@
   "Right Stick Right": "Höger spak höger",
   "Right Stick Up": "Höger spak upp",
   "Right Stick Down": "Höger spak ner",
+  "Your latest changes could not be saved. Try again before closing?": "Dina senaste ändringar kunde inte sparas. Försöka igen innan du stänger?",
   "Text recognition failed on page {{page}}": "Textigenkänning misslyckades på sidan {{page}}",
   "Text recognition failed": "Textigenkänning misslyckades",
   "Recognize Text": "Textigenkänning",

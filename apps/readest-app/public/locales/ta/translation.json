@@ -3242,6 +3242,7 @@
   "Right Stick Right": "வலது ஸ்டிக் வலப்புறம்",
   "Right Stick Up": "வலது ஸ்டிக் மேலே",
   "Right Stick Down": "வலது ஸ்டிக் கீழே",
+  "Your latest changes could not be saved. Try again before closing?": "உங்கள் சமீபத்திய மாற்றங்களைச் சேமிக்க முடியவில்லை. மூடுவதற்கு முன் மீண்டும் முயற்சிக்கவா?",
   "Text recognition failed on page {{page}}": "பக்கம் {{page}} இல் உரை அறிதல் தோல்வியடைந்தது",
   "Text recognition failed": "உரை அறிதல் தோல்வியடைந்தது",
   "Recognize Text": "உரை அறிதல்",

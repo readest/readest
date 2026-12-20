@@ -3321,6 +3321,7 @@
   "Right Stick Right": "Stick derecho derecha",
   "Right Stick Up": "Stick derecho arriba",
   "Right Stick Down": "Stick derecho abajo",
+  "Your latest changes could not be saved. Try again before closing?": "No se pudieron guardar los últimos cambios. ¿Intentarlo de nuevo antes de cerrar?",
   "Text recognition failed on page {{page}}": "Error al reconocer el texto de la página {{page}}",
   "Text recognition failed": "Error al reconocer el texto",
   "Recognize Text": "Reconocimiento de texto",

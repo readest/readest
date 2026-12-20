@@ -3242,6 +3242,7 @@
   "Right Stick Right": "O'ng stik o'ngga",
   "Right Stick Up": "O'ng stik yuqoriga",
   "Right Stick Down": "O'ng stik pastga",
+  "Your latest changes could not be saved. Try again before closing?": "So'nggi o'zgarishlarni saqlab bo'lmadi. Yopishdan oldin qayta urinib ko'rilsinmi?",
   "Text recognition failed on page {{page}}": "{{page}}-sahifada matnni aniqlab bo‘lmadi",
   "Text recognition failed": "Matnni aniqlab bo‘lmadi",
   "Recognize Text": "Matnni aniqlash",

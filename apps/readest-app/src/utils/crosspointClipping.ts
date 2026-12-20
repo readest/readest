@@ -83,10 +83,14 @@ const IGNORED = /[\s­]/u;
 const squash = (text: string) => text.normalize('NFC').replace(/[\s­]/gu, '');
 
 /** The clipping's text in the section, at its offsets or else nearest them. */
-export const clippingRange = (doc: Document, anchor: Offsets, text: string): Range | null => {
+export const clippingRange = (
+  doc: Document,
+  anchor: Offsets,
+  text: string,
+  runs = textRuns(doc),
+): Range | null => {
   const wanted = squash(text);
   if (!wanted) return null;
-  const runs = textRuns(doc);
   const { start_offset: start, end_offset: end } = anchor;
   if (start !== undefined && end !== undefined && end > start) {
     if (squash(visibleText(runs, start, end)) === wanted) return rangeAt(doc, runs, start, end);
@@ -131,34 +135,44 @@ const offsetOf = (runs: Run[], container: Node, offset: number) => {
 };
 
 /** A selection's range in CrossPoint code points, or null when it has no text. */
-export const clippingOffsets = (doc: Document, range: Range): Offsets | null => {
-  const runs = textRuns(doc);
+export const clippingOffsets = (
+  doc: Document,
+  range: Range,
+  runs = textRuns(doc),
+): Offsets | null => {
   const start = offsetOf(runs, range.startContainer, range.startOffset);
   const end = offsetOf(runs, range.endContainer, range.endOffset);
   return end > start ? { start_offset: start, end_offset: end } : null;
 };
 
-/** The CFI of a CrossPoint clipping, read in its own section. */
-export const getCFIFromCrossPointAnchor = async (
-  anchor: CrossPointAnchor,
-  text: string,
-  bookDoc: BookDoc,
-) => {
-  const doc = await bookDoc.sections?.[anchor.spine]?.createDocument();
-  const range = doc && clippingRange(doc, anchor, text);
-  return range ? CFI.joinIndir(CFI.fake.fromIndex(anchor.spine), CFI.fromRange(range)) : null;
-};
+/** One sync pass reads consecutive clippings from the same unmodified chapter. */
+export const createCrossPointConverter = (bookDoc: BookDoc) => {
+  let chapter: { spine: number; doc: Document; runs: Run[] } | undefined;
+  const load = async (spine: number) => {
+    if (chapter?.spine === spine) return chapter;
+    const doc = await bookDoc.sections?.[spine]?.createDocument();
+    if (!doc) return null;
+    chapter = { spine, doc, runs: textRuns(doc) };
+    return chapter;
+  };
 
-/** Where CrossPoint would anchor the text a range CFI covers. */
-export const getCrossPointAnchorFromCFI = async (
-  cfi: string,
-  bookDoc: BookDoc,
-): Promise<CrossPointAnchor | null> => {
-  const spine = XCFI.extractSpineIndex(cfi);
-  const doc = await bookDoc.sections?.[spine]?.createDocument();
-  const parts = CFI.parse(cfi);
-  if (!doc || !parts.parent) return null;
-  parts.parent.shift(); // the spine step
-  const offsets = clippingOffsets(doc, CFI.toRange(doc, parts));
-  return offsets && { spine, ...offsets };
+  return {
+    async toCFI(anchor: CrossPointAnchor, text: string) {
+      const section = await load(anchor.spine);
+      if (!section) return null;
+      const range = clippingRange(section.doc, anchor, text, section.runs);
+      return range ? CFI.joinIndir(CFI.fake.fromIndex(anchor.spine), CFI.fromRange(range)) : null;
+    },
+    async toAnchor(cfi: string): Promise<CrossPointAnchor | null> {
+      const spine = XCFI.extractSpineIndex(cfi);
+      const parts = CFI.parse(cfi);
+      if (!parts.parent) return null;
+      const section = await load(spine);
+      if (!section) return null;
+      parts.parent.shift(); // the spine step
+      const { doc, runs } = section;
+      const offsets = clippingOffsets(doc, CFI.toRange(doc, parts), runs);
+      return offsets && { spine, ...offsets };
+    },
+  };
 };

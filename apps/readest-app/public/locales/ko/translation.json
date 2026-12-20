@@ -3163,6 +3163,7 @@
   "Right Stick Right": "오른쪽 스틱 오른쪽",
   "Right Stick Up": "오른쪽 스틱 위",
   "Right Stick Down": "오른쪽 스틱 아래",
+  "Your latest changes could not be saved. Try again before closing?": "최근 변경 사항을 저장하지 못했습니다. 닫기 전에 다시 시도할까요?",
   "Text recognition failed on page {{page}}": "{{page}} 페이지의 텍스트 인식에 실패했습니다",
   "Text recognition failed": "텍스트 인식에 실패했습니다",
   "Recognize Text": "텍스트 인식",

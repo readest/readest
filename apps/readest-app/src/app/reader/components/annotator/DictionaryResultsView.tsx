@@ -67,6 +67,40 @@ const fullResolutionSrc = (image: HTMLImageElement | null) => {
   return largest.getAttribute('src');
 };
 
+/**
+ * Whether a tap on `target` opened a popup of the dictionary's own: something
+ * its stylesheet shows only while a word is hovered or focused, as in
+ * `.word:hover .popup { display: block }` or `.word:hover::after { content: … }`.
+ */
+const opensPopup = (target: Element) => {
+  const root = target.getRootNode();
+  if (!(root instanceof ShadowRoot)) return false;
+  const isOpenedBy = (rule: CSSRule): boolean => {
+    if (rule instanceof CSSMediaRule && !matchMedia(rule.media.mediaText).matches) return false;
+    if (!(rule instanceof CSSStyleRule))
+      return rule instanceof CSSGroupingRule && Array.from(rule.cssRules).some(isOpenedBy);
+    const { display, visibility, opacity, content } = rule.style;
+    if (!display && !visibility && !opacity && !content) return false;
+    const shown = rule.selectorText;
+    const atRest = shown.replace(
+      /:(?:hover|focus|focus-within)(?![\w-])(?=[^\s>+~,]*(?:\s*[\s>+~]|::))/g,
+      ':not(*)',
+    );
+    if (atRest === shown) return false;
+    // ::before and ::after can't be queried, so look for the element they are in.
+    const toElement = (selector: string) => selector.replace(/::(?:before|after)/g, ':is(*)');
+    try {
+      return Array.from(root.querySelectorAll(toElement(shown))).some(
+        (el) => !el.matches(toElement(atRest)) && el.getClientRects().length > 0,
+      );
+    } catch {
+      // Some selectors work only in a stylesheet, such as one with a namespace.
+      return false;
+    }
+  };
+  return Array.from(root.styleSheets).some((sheet) => Array.from(sheet.cssRules).some(isOpenedBy));
+};
+
 interface CardState {
   state: 'loading' | 'loaded' | 'empty' | 'unsupported' | 'error';
   loadKey: string;
@@ -899,8 +933,19 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                       const tag = node.tagName;
                       if (tag === 'A' || tag === 'BUTTON' || tag === 'IMG' || tag === 'SELECT')
                         return;
+                      // Folding the card would hide what this tap just opened.
+                      if (expanded && (tag === 'SUMMARY' || tag === 'INPUT')) return;
+                      // A tap on a label is followed by one on its input.
+                      if (
+                        node instanceof HTMLLabelElement &&
+                        node.control &&
+                        node.control !== path[0] &&
+                        !node.control.matches(':disabled')
+                      )
+                        return;
                     }
                   }
+                  if (expanded && path[0] instanceof Element && opensPopup(path[0])) return;
                   toggleExpanded(p.id);
                 }}
                 onKeyDown={(e) => {

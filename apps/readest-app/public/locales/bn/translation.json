@@ -3242,6 +3242,7 @@
   "Right Stick Right": "ডান স্টিক ডানে",
   "Right Stick Up": "ডান স্টিক উপরে",
   "Right Stick Down": "ডান স্টিক নিচে",
+  "Your latest changes could not be saved. Try again before closing?": "আপনার সর্বশেষ পরিবর্তনগুলো সংরক্ষণ করা যায়নি। বন্ধ করার আগে আবার চেষ্টা করবেন?",
   "Text recognition failed on page {{page}}": "পৃষ্ঠা {{page}}-এ টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
   "Text recognition failed": "টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
   "Recognize Text": "টেক্সট শনাক্তকরণ",

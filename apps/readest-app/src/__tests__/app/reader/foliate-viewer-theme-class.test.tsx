@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
+import { readDocBg } from '@/utils/aheadMask';
 
 const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() => {
   return {
@@ -181,4 +182,31 @@ it('re-stamps the loaded sections on a theme switch while another section loads'
     rendererState.contents = null;
   }
   expect(errors).toEqual([]);
+});
+
+// The paginator takes the page color off the body once the load handlers are
+// done, so Hide Text Ahead of Highlight needs it kept before that.
+it('keeps the page color of a section that loads', async () => {
+  themeState.isDarkMode = false;
+  const props = {
+    bookKey: 'test-book',
+    bookDoc: { metadata: {} },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  vi.mocked(useFoliateEvents).mockClear();
+  render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(vi.mocked(useFoliateEvents).mock.calls.some(([v]) => v)).toBe(true));
+  const onLoad = vi.mocked(useFoliateEvents).mock.calls.find(([view]) => view)![1]!.onLoad!;
+
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const doc = Object.assign(frame.contentDocument!, { isEventListenersAdded: true });
+  doc.body.style.background = 'rgb(255, 244, 224)';
+  onLoad(new CustomEvent('load', { detail: { doc, index: 1 } }));
+  await Promise.resolve();
+  doc.body.style.background = 'none';
+  expect(readDocBg(doc)).toBe('rgb(255, 244, 224)');
+  frame.remove();
 });

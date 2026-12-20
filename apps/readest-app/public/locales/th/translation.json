@@ -3163,6 +3163,7 @@
   "Right Stick Right": "อนาล็อกขวา ไปทางขวา",
   "Right Stick Up": "อนาล็อกขวา ขึ้น",
   "Right Stick Down": "อนาล็อกขวา ลง",
+  "Your latest changes could not be saved. Try again before closing?": "ไม่สามารถบันทึกการเปลี่ยนแปลงล่าสุดของคุณได้ ลองอีกครั้งก่อนปิดหรือไม่?",
   "Text recognition failed on page {{page}}": "การรู้จำข้อความในหน้า {{page}} ล้มเหลว",
   "Text recognition failed": "การรู้จำข้อความล้มเหลว",
   "Recognize Text": "การรู้จำข้อความ",

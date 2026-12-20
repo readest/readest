@@ -3242,6 +3242,7 @@
   "Right Stick Right": "Sağ çubuk sağa",
   "Right Stick Up": "Sağ çubuk yukarı",
   "Right Stick Down": "Sağ çubuk aşağı",
+  "Your latest changes could not be saved. Try again before closing?": "Son değişiklikleriniz kaydedilemedi. Kapatmadan önce yeniden denensin mi?",
   "Text recognition failed on page {{page}}": "{{page}}. sayfada metin tanıma başarısız oldu",
   "Text recognition failed": "Metin tanıma başarısız oldu",
   "Recognize Text": "Metin Tanıma",

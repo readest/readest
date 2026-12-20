@@ -3163,6 +3163,7 @@
   "Right Stick Right": "右搖桿右",
   "Right Stick Up": "右搖桿上",
   "Right Stick Down": "右搖桿下",
+  "Your latest changes could not be saved. Try again before closing?": "最新變更未能儲存。關閉前要重試嗎？",
   "Text recognition failed on page {{page}}": "第 {{page}} 頁文字辨識失敗",
   "Text recognition failed": "文字辨識失敗",
   "Recognize Text": "文字辨識",

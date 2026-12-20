@@ -3321,6 +3321,7 @@
   "Right Stick Right": "Manípulo direito para a direita",
   "Right Stick Up": "Manípulo direito para cima",
   "Right Stick Down": "Manípulo direito para baixo",
+  "Your latest changes could not be saved. Try again before closing?": "Não foi possível guardar as últimas alterações. Tentar novamente antes de fechar?",
   "Text recognition failed on page {{page}}": "Falha no reconhecimento de texto na página {{page}}",
   "Text recognition failed": "Falha no reconhecimento de texto",
   "Recognize Text": "Reconhecimento de texto",

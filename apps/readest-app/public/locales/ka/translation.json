@@ -3242,6 +3242,7 @@
   "Right Stick Right": "მარჯვენა სტიკი მარჯვნივ",
   "Right Stick Up": "მარჯვენა სტიკი ზემოთ",
   "Right Stick Down": "მარჯვენა სტიკი ქვემოთ",
+  "Your latest changes could not be saved. Try again before closing?": "ბოლო ცვლილებების შენახვა ვერ მოხერხდა. ვცადოთ ხელახლა დახურვამდე?",
   "Text recognition failed on page {{page}}": "ტექსტის ამოცნობა ვერ მოხერხდა გვერდზე {{page}}",
   "Text recognition failed": "ტექსტის ამოცნობა ვერ მოხერხდა",
   "Recognize Text": "ტექსტის ამოცნობა",

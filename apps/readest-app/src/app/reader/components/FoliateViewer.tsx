@@ -123,6 +123,7 @@ import { getViewInsets } from '@/utils/insets';
 import { collectDocumentImages, DocumentImage } from '../utils/documentImages';
 import { footerReservesBand } from '../utils/footerBand';
 import { showTransientHighlight } from '../utils/transientHighlight';
+import { keepPageBg } from '@/utils/aheadMask';
 import { handleA11yNavigation } from '@/utils/a11y';
 import { isCJKLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
@@ -840,6 +841,8 @@ const FoliateViewer: React.FC<{
       if (viewSettings.allowScript && isTauriAppPlatform()) {
         evalInlineScripts(detail.doc);
       }
+      // After what those scripts do in a promise, before the paginator takes the color.
+      queueMicrotask(() => keepPageBg(detail.doc));
 
       // only call on load if we have highlighting turned on.
       if (viewSettings.codeHighlighting) {

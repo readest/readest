@@ -3242,6 +3242,7 @@
   "Right Stick Right": "दायाँ स्टिक दाएँ",
   "Right Stick Up": "दायाँ स्टिक ऊपर",
   "Right Stick Down": "दायाँ स्टिक नीचे",
+  "Your latest changes could not be saved. Try again before closing?": "आपके नवीनतम बदलाव सहेजे नहीं जा सके। बंद करने से पहले फिर से कोशिश करें?",
   "Text recognition failed on page {{page}}": "पृष्ठ {{page}} पर टेक्स्ट पहचान विफल रही",
   "Text recognition failed": "टेक्स्ट पहचान विफल रही",
   "Recognize Text": "टेक्स्ट पहचान",

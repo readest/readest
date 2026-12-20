@@ -3165,6 +3165,7 @@
   "Right Stick Right": "右スティック右",
   "Right Stick Up": "右スティック上",
   "Right Stick Down": "右スティック下",
+  "Your latest changes could not be saved. Try again before closing?": "最新の変更を保存できませんでした。閉じる前にもう一度試しますか？",
   "Text recognition failed on page {{page}}": "{{page}} ページの文字認識に失敗しました",
   "Text recognition failed": "文字認識に失敗しました",
   "Recognize Text": "文字認識",

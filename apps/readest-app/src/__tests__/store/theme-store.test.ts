@@ -124,12 +124,14 @@ describe('themeStore', () => {
       expect(useThemeStore.getState().isDarkMode).toBe(false);
     });
 
-    test('sets data-theme attribute on documentElement', () => {
+    test('sets data-theme and color-scheme on documentElement', () => {
       useThemeStore.getState().setThemeMode('dark');
       expect(document.documentElement.getAttribute('data-theme')).toBe('default-dark');
+      expect(document.documentElement.style.colorScheme).toBe('dark');
 
       useThemeStore.getState().setThemeMode('light');
       expect(document.documentElement.getAttribute('data-theme')).toBe('default-light');
+      expect(document.documentElement.style.colorScheme).toBe('light');
     });
   });
 

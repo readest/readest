@@ -3321,6 +3321,7 @@
   "Right Stick Right": "סטיק ימני ימינה",
   "Right Stick Up": "סטיק ימני למעלה",
   "Right Stick Down": "סטיק ימני למטה",
+  "Your latest changes could not be saved. Try again before closing?": "לא ניתן היה לשמור את השינויים האחרונים. לנסות שוב לפני הסגירה?",
   "Text recognition failed on page {{page}}": "זיהוי הטקסט נכשל בדף {{page}}",
   "Text recognition failed": "זיהוי הטקסט נכשל",
   "Recognize Text": "זיהוי טקסט",

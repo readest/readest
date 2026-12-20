@@ -3242,6 +3242,7 @@
   "Right Stick Right": "Jobb kar jobbra",
   "Right Stick Up": "Jobb kar fel",
   "Right Stick Down": "Jobb kar le",
+  "Your latest changes could not be saved. Try again before closing?": "A legutóbbi módosításokat nem sikerült menteni. Megpróbálja újra a bezárás előtt?",
   "Text recognition failed on page {{page}}": "A szövegfelismerés nem sikerült ezen az oldalon: {{page}}",
   "Text recognition failed": "A szövegfelismerés nem sikerült",
   "Recognize Text": "Szövegfelismerés",

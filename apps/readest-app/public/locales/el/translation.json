@@ -3242,6 +3242,7 @@
   "Right Stick Right": "Δεξιός μοχλός δεξιά",
   "Right Stick Up": "Δεξιός μοχλός πάνω",
   "Right Stick Down": "Δεξιός μοχλός κάτω",
+  "Your latest changes could not be saved. Try again before closing?": "Δεν ήταν δυνατή η αποθήκευση των τελευταίων αλλαγών σας. Νέα προσπάθεια πριν από το κλείσιμο;",
   "Text recognition failed on page {{page}}": "Η αναγνώριση κειμένου απέτυχε στη σελίδα {{page}}",
   "Text recognition failed": "Η αναγνώριση κειμένου απέτυχε",
   "Recognize Text": "Αναγνώριση κειμένου",

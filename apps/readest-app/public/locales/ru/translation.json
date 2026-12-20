@@ -3400,6 +3400,7 @@
   "Right Stick Right": "Правый стик вправо",
   "Right Stick Up": "Правый стик вверх",
   "Right Stick Down": "Правый стик вниз",
+  "Your latest changes could not be saved. Try again before closing?": "Не удалось сохранить последние изменения. Повторить попытку перед закрытием?",
   "Text recognition failed on page {{page}}": "Не удалось распознать текст на странице {{page}}",
   "Text recognition failed": "Не удалось распознать текст",
   "Recognize Text": "Распознавание текста",

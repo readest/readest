@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fsp from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { NodeAppService } from '@/services/nodeAppService';
 import { getMigrations } from '@/services/database/migrations';
@@ -14,22 +15,12 @@ async function getBookFile(name: string): Promise<File> {
   return new File([buf], name);
 }
 
-const SANDBOX_DIR = path.join(process.cwd(), '.test-sandbox-node');
-
 describe('NodeAppService', () => {
   let tmpDir: string;
   let service: NodeAppService;
 
-  beforeAll(async () => {
-    await fsp.mkdir(SANDBOX_DIR, { recursive: true });
-  });
-
-  afterAll(async () => {
-    await fsp.rm(SANDBOX_DIR, { recursive: true, force: true });
-  });
-
   beforeEach(async () => {
-    tmpDir = await fsp.mkdtemp(path.join(SANDBOX_DIR, 'node-'));
+    tmpDir = await fsp.mkdtemp(path.join(tmpdir(), 'readest-node-'));
     service = new NodeAppService(tmpDir);
     await service.init();
   });
@@ -69,7 +60,7 @@ describe('NodeAppService', () => {
   });
 
   it('should switch to new root via setCustomRootDir', async () => {
-    const newRoot = await fsp.mkdtemp(path.join(SANDBOX_DIR, 'custom-'));
+    const newRoot = await fsp.mkdtemp(path.join(tmpdir(), 'readest-custom-'));
     try {
       await service.setCustomRootDir(newRoot);
       expect(service.localBooksDir).toBe(path.join(newRoot, 'Readest', 'Books'));

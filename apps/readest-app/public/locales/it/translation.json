@@ -3321,6 +3321,7 @@
   "Right Stick Right": "Levetta destra destra",
   "Right Stick Up": "Levetta destra su",
   "Right Stick Down": "Levetta destra giù",
+  "Your latest changes could not be saved. Try again before closing?": "Impossibile salvare le ultime modifiche. Riprovare prima di chiudere?",
   "Text recognition failed on page {{page}}": "Riconoscimento del testo non riuscito a pagina {{page}}",
   "Text recognition failed": "Riconoscimento del testo non riuscito",
   "Recognize Text": "Riconoscimento del testo",

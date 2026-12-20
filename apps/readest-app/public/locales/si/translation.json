@@ -3242,6 +3242,7 @@
   "Right Stick Right": "දකුණු ස්ටික් දකුණට",
   "Right Stick Up": "දකුණු ස්ටික් ඉහළට",
   "Right Stick Down": "දකුණු ස්ටික් පහළට",
+  "Your latest changes could not be saved. Try again before closing?": "ඔබගේ නවතම වෙනස්කම් සුරැකීමට නොහැකි විය. වැසීමට පෙර නැවත උත්සාහ කරන්නද?",
   "Text recognition failed on page {{page}}": "පිටුව {{page}} හි පෙළ හඳුනාගැනීම අසාර්ථක විය",
   "Text recognition failed": "පෙළ හඳුනාගැනීම අසාර්ථක විය",
   "Recognize Text": "පෙළ හඳුනාගැනීම",

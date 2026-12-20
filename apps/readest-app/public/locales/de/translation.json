@@ -3242,6 +3242,7 @@
   "Right Stick Right": "Rechter Stick rechts",
   "Right Stick Up": "Rechter Stick hoch",
   "Right Stick Down": "Rechter Stick runter",
+  "Your latest changes could not be saved. Try again before closing?": "Die letzten Änderungen konnten nicht gespeichert werden. Vor dem Schließen erneut versuchen?",
   "Text recognition failed on page {{page}}": "Texterkennung auf Seite {{page}} fehlgeschlagen",
   "Text recognition failed": "Texterkennung fehlgeschlagen",
   "Recognize Text": "Texterkennung",

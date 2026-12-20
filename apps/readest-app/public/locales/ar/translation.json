@@ -3558,6 +3558,7 @@
   "Right Stick Right": "العصا اليمنى لليمين",
   "Right Stick Up": "العصا اليمنى لأعلى",
   "Right Stick Down": "العصا اليمنى لأسفل",
+  "Your latest changes could not be saved. Try again before closing?": "تعذّر حفظ أحدث تغييراتك. هل تريد المحاولة مرة أخرى قبل الإغلاق؟",
   "Text recognition failed on page {{page}}": "فشل التعرف على النص في الصفحة {{page}}",
   "Text recognition failed": "فشل التعرف على النص",
   "Recognize Text": "التعرف على النص",
