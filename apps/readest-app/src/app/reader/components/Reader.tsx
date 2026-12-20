@@ -5,6 +5,7 @@ import * as React from 'react';
 import { useEffect, useLayoutEffect, useRef, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { LoadingPreview } from '@/components/LoadingPreview';
 import { useEnv } from '@/context/EnvContext';
 import { useTheme } from '@/hooks/useTheme';
 import { useLibrary } from '@/hooks/useLibrary';
@@ -164,9 +165,7 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
     >
-      <Suspense
-        fallback={<div className={clsx('full-height bg-base-100', isWebPwa && 'fixed inset-0')} />}
-      >
+      <Suspense fallback={<LoadingPreview reader />}>
         <ReaderContent ids={ids} settings={settings} />
         <AboutWindow />
         <ReadingStatsDialog />
@@ -178,7 +177,7 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
       </Suspense>
     </div>
   ) : (
-    <div className={clsx('full-height bg-base-100', isWebPwa && 'fixed inset-0')}></div>
+    <LoadingPreview reader />
   );
 };
 

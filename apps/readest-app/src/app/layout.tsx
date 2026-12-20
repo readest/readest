@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
 import { ViewTransitions } from '@/components/ViewTransitions';
 import { EnvProvider } from '@/context/EnvContext';
+import { LaunchPreview } from '@/components/LoadingPreview';
 import Providers from '@/components/Providers';
 
 import '../styles/globals.css';
@@ -153,6 +154,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ViewTransitions>
           <EnvProvider>
+            <LaunchPreview />
             <Providers>{children}</Providers>
           </EnvProvider>
         </ViewTransitions>

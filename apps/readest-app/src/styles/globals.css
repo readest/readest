@@ -1885,3 +1885,45 @@
     block-size: auto;
   }
 }
+
+@keyframes loading-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-preview > div > div,
+  .opening-cover {
+    animation: loading-enter 160ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  }
+
+  .loading-preview > div > div {
+    animation-delay: 200ms;
+  }
+
+  .loading-preview > div > div:nth-child(2) {
+    animation-delay: 250ms;
+  }
+
+  .loading-preview > div > div:nth-child(3) {
+    animation-delay: 290ms;
+  }
+}
+
+html[data-eink='true'] .loading-preview {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-preview > div {
+    animation: loading-wait 200ms step-end backwards;
+  }
+}
+
+@keyframes loading-wait {
+  from {
+    visibility: hidden;
+  }
+}

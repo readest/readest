@@ -25,7 +25,7 @@ const OpeningCover: React.FC<{ book: Book; onClick: () => void }> = ({ book, onC
     <BookCoverImage
       book={book}
       onClick={onClick}
-      className='bg-base-100 fixed inset-0 z-[100] h-full w-full object-contain p-8'
+      className='opening-cover bg-base-100 fixed inset-0 z-[100] h-full w-full object-contain p-8'
       style={{
         paddingTop: `${(safeAreaInsets?.top ?? 0) + MARGIN_PX}px`,
         paddingBottom: `${(safeAreaInsets?.bottom ?? 0) + MARGIN_PX}px`,
