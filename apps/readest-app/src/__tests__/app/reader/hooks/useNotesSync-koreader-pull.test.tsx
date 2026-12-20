@@ -26,6 +26,7 @@ const h = vi.hoisted(() => {
       config: { location: 'epubcfi(/6/2!/2/2/1:0)', booknotes: [] as unknown[] },
     },
     setConfigMock: vi.fn(),
+    syncNotesMock: vi.fn(async () => {}),
   };
 });
 
@@ -34,7 +35,7 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }
 vi.mock('@/hooks/useSync', () => ({
   useSync: () => ({
     syncedNotes: h.state.syncedNotes,
-    syncNotes: vi.fn(async () => {}),
+    syncNotes: h.syncNotesMock,
     lastSyncedAtNotes: 2000,
     useSyncInited: true,
   }),
@@ -106,5 +107,64 @@ describe('useNotesSync pulling KOReader highlights', () => {
     await waitFor(() => expect(h.setConfigMock).toHaveBeenCalledTimes(2));
     expect(savedCfis()).toMatchObject({ d: 'epubcfi(/6/4!/2/4,/1:0,/1:5)' });
     expect(parses()).toEqual([1, 2]);
+  });
+});
+
+// Issue #9073: so did every CrossPoint clipping, in both directions.
+describe('useNotesSync with CrossPoint clippings', () => {
+  const clipping = (id: string, spine: number, start: number, end: number, text: string) => ({
+    id,
+    type: 'annotation',
+    bookHash: 'r',
+    metaHash: 'm1',
+    cfi: '',
+    text,
+    note: '',
+    crosspoint: { spine, start_offset: start, end_offset: end },
+    createdAt: 1000,
+    updatedAt: 3000,
+  });
+  const clippings = [
+    clipping('a', 0, 0, 5, 'first'),
+    clipping('b', 0, 15, 18, 'two'),
+    clipping('c', 1, 7, 10, 'one'),
+  ];
+  const cfis: Record<string, string> = {
+    a: 'epubcfi(/6/2!/2/2,/1:0,/1:5)',
+    b: 'epubcfi(/6/2!/2/4,/1:6,/1:9)',
+    c: 'epubcfi(/6/4!/2/2,/1:7,/1:10)',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.state.syncedNotes = null;
+  });
+
+  afterEach(() => {
+    cleanup();
+    h.state.config.booknotes = [];
+  });
+
+  test('parses a chapter once per pull, and places each clipping in its own chapter', async () => {
+    h.state.syncedNotes = clippings;
+    renderHook(() => useNotesSync('r-1'));
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalledTimes(1));
+    expect(savedCfis()).toEqual(cfis);
+    expect(parses()).toEqual([1, 1]);
+  });
+
+  test('parses a chapter once per push, and anchors each highlight in its own chapter', async () => {
+    h.state.config.booknotes = clippings.map((note) => ({
+      ...note,
+      cfi: cfis[note.id],
+      crosspoint: undefined,
+    }));
+    renderHook(() => useNotesSync('r-1'));
+
+    await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalledTimes(1));
+    const [notes] = h.syncNotesMock.mock.calls[0] as unknown as [BookNote[]];
+    expect(notes.map((note) => note.crosspoint)).toEqual(clippings.map((note) => note.crosspoint));
+    expect(parses()).toEqual([1, 1]);
   });
 });

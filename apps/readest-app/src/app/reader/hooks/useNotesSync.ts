@@ -7,7 +7,7 @@ import { useReaderStore } from '@/store/readerStore';
 import { SYNC_NOTES_INTERVAL_SEC } from '@/services/constants';
 import { throttle } from '@/utils/throttle';
 import { getXPointerFromCFI, getCFIFromXPointer, createXPointerRangeConverter } from '@/utils/xcfi';
-import { getCFIFromCrossPointAnchor, getCrossPointAnchorFromCFI } from '@/utils/crosspointClipping';
+import { createCrossPointConverter } from '@/utils/crosspointClipping';
 import { getIndexFromCfi } from '@/utils/cfi';
 import { getCFIFromPageText, needsPageTextAnchor } from '@/utils/pageTextAnchor';
 import { incomingNoteWins, latestChangeAt, nextBooknoteStamp } from '@/utils/booknoteStamp';
@@ -81,6 +81,7 @@ export const useNotesSync = (bookKey: string) => {
     const view = getView(bookKey);
 
     const enriched: BookNote[] = [];
+    const clippings = bookData.bookDoc && createCrossPointConverter(bookData.bookDoc);
     for (let note of notes) {
       // KOReader turns any pulled note with an xpointer into a highlight, so a
       // drawing or a form answer never gets one; without it every plugin
@@ -114,12 +115,12 @@ export const useNotesSync = (bookKey: string) => {
           // Conversion failed — push without xpointers
         }
       }
-      if (needsCrossPointAnchor(note) && bookData.bookDoc) {
+      if (needsCrossPointAnchor(note) && clippings) {
         anchorTriedRef.current.set(note.id, note.cfi);
         try {
           // No new stamp: an anchor isn't an edit, and a stamp would let this
           // copy beat a newer one on the server, which stores an anchor by itself.
-          const crosspoint = await getCrossPointAnchorFromCFI(note.cfi, bookData.bookDoc);
+          const crosspoint = await clippings.toAnchor(note.cfi);
           if (crosspoint) note = { ...note, crosspoint };
         } catch {
           // Conversion failed — push without it
@@ -162,6 +163,7 @@ export const useNotesSync = (bookKey: string) => {
     const view = getView(bookKey);
     let convertRange: ReturnType<typeof createXPointerRangeConverter> | undefined;
     const converted: BookNote[] = [];
+    const clippings = bookData.bookDoc && createCrossPointConverter(bookData.bookDoc);
     for (const note of notes) {
       if (note.deletedAt) {
         // A tombstone only needs its id to mark the local copy deleted; never
@@ -172,12 +174,8 @@ export const useNotesSync = (bookKey: string) => {
           let cfi: string | null | undefined;
           if (!note.xpointer0) {
             // A clipping a CrossPoint reader synced.
-            if (bookData.bookDoc && book.format === 'EPUB') {
-              cfi = await getCFIFromCrossPointAnchor(
-                note.crosspoint!,
-                note.text ?? '',
-                bookData.bookDoc,
-              );
+            if (clippings && book.format === 'EPUB') {
+              cfi = await clippings.toCFI(note.crosspoint!, note.text ?? '');
             }
           } else if (note.xpointer1) {
             convertRange ??= createXPointerRangeConverter(bookData.bookDoc ?? undefined);
