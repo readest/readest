@@ -33,7 +33,10 @@ const MAX_BLOCKS = 5000;
 
 const INVISIBLE_TEXT_PATTERN =
   /[\s\u00a0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000\u200b-\u200f\u2060\ufeff]/g;
-const MEDIA_SELECTOR = 'img, svg, video, audio, canvas, math, iframe, object, embed, hr';
+// A part of a chapter too large to lay out whole keeps an empty placeholder for
+// every element outside it (foliate-js section-chunks.js), thousands in a row.
+const PLACEHOLDER_ATTRIBUTE = 'data-foliate-chunk';
+const MEDIA_SELECTOR = `:is(img, svg, video, audio, canvas, math, iframe, object, embed, hr):not([${PLACEHOLDER_ATTRIBUTE}])`;
 
 const hasMeaningfulText = (text?: string | null): boolean =>
   (text ?? '').replace(INVISIBLE_TEXT_PATTERN, '').length > 0;
@@ -59,10 +62,6 @@ const hasBlockChild = (node: Element): boolean =>
 
 const startsParagraph = (node: Element): boolean =>
   blockTags.has(node.tagName.toLowerCase()) && (!hasBlockChild(node) || hasDirectText(node));
-
-// A part of a chapter too large to lay out whole keeps an empty placeholder for
-// every element outside it (foliate-js section-chunks.js), thousands in a row.
-const isPlaceholder = (node: Element): boolean => node.hasAttribute('data-foliate-chunk');
 
 const yieldToMain = (): Promise<void> =>
   new Promise((resolve) => {
@@ -95,14 +94,14 @@ export class ParagraphIterator {
 
     for (let node = walker.nextNode(); node && count < MAX_BLOCKS; node = walker.nextNode()) {
       const element = node as Element;
-      const placeholder = isPlaceholder(element);
-      if (!placeholder) processed++;
+      const isPlaceholder = element.hasAttribute(PLACEHOLDER_ATTRIBUTE);
+      if (!isPlaceholder) processed++;
 
-      if (!placeholder && processed % batchSize === 0) {
+      if (!isPlaceholder && processed % batchSize === 0) {
         await yieldToMain();
       }
 
-      if (placeholder || startsParagraph(element)) {
+      if (startsParagraph(element)) {
         if (last) {
           try {
             last.setEndBefore(node);
@@ -114,22 +113,16 @@ export class ParagraphIterator {
             // ignore invalid ranges
           }
         }
-        if (placeholder) {
-          // Only content that starts no paragraph itself, such as inline text,
-          // needs a range from here
-          const next = node.nextSibling as Element | null;
-          if (
-            next?.nodeType === Node.ELEMENT_NODE &&
-            (isPlaceholder(next) || startsParagraph(next))
-          ) {
-            last = null;
-            continue;
-          }
+        // Nothing to read between a placeholder and the next paragraph. Before
+        // anything else, such as inline text, its range is where that is read from.
+        const next = node.nextSibling as Element | null;
+        if (isPlaceholder && next?.nodeType === Node.ELEMENT_NODE && startsParagraph(next)) {
+          last = null;
+          continue;
         }
         try {
           last = doc.createRange();
-          if (placeholder) last.setStartAfter(node);
-          else last.setStart(node, 0);
+          last.setStart(node, 0);
         } catch {
           last = null;
         }

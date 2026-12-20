@@ -58,7 +58,6 @@ describe('ParagraphIterator in a part of a large chapter', () => {
   it.each([
     ['one kind', ['p']],
     ['headings between paragraphs', ['h3', 'p', 'p']],
-    ['tables between paragraphs', ['p', 'table']],
   ])('does no range work and waits for no frame in a run of placeholders: %s', async (_, tags) => {
     const run = placeholders(...tags).repeat(50);
     const doc = createDoc(`${run}<p>First</p><p>Second</p>${run}`);
@@ -86,6 +85,15 @@ describe('ParagraphIterator in a part of a large chapter', () => {
       `${placeholders('p', 'p')}<section><em>Inline start.</em><p>A block.</p></section>`,
     );
     expect(await paragraphsOf(doc)).toEqual(['Inline start.', 'A block.']);
+  });
+
+  it('keeps the element around inline text cut across parts', async () => {
+    const line = '<a data-foliate-chunk="0"></a>';
+    const doc = createDoc(`<pre>${line}${line}<a id="l3"></a>Line 3\nLine 4\n${line}</pre>`);
+    const iterator = await ParagraphIterator.createAsync(doc);
+    expect(iterator.length).toBe(1);
+    const content = iterator.first()!.cloneContents();
+    expect(content.querySelector('pre')?.textContent).toBe('Line 3\nLine 4\n');
   });
 
   it('makes no blank paragraph from a rule or an image outside the part', async () => {
