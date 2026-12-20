@@ -49,9 +49,11 @@ final class ScreenBrightness {
   /// Set the system brightness itself (System Screen Brightness mode). Not an
   /// override, so it is never handed back (#6374).
   func persist(_ brightness: CGFloat) {
+    let display = current()
+    if system?.display !== display { restoreSystemBrightness() }
     desired = nil
     system = nil
-    current().brightness = brightness
+    display.brightness = brightness
   }
 
   /// Hand brightness back to the system, which resumes auto-brightness.

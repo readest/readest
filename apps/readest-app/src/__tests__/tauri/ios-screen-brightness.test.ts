@@ -87,6 +87,7 @@ describe.skipIf(!hasSwiftc)('ScreenBrightness.swift', () => {
       cover: 0.4,
       inner: 0.6,
     });
+    expect(run('override=0.2', 'unfold', 'persist=0.7')).toMatchObject({ cover: 0.4, inner: 0.7 });
   });
 
   it('takes the brightness along when a fold moves the app', () => {
