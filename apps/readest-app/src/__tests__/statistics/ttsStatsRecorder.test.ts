@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookConfig, BookProgress } from '@/types/book';
 import type { TtsStatsSession } from '@/services/statistics/ttsStatsRecorder';
+import type { PageSpeed } from '@/types/statistics';
 
 const mocks = vi.hoisted(() => ({
   progress: null as BookProgress | null,
@@ -32,7 +33,8 @@ vi.mock('@/store/readerProgressStore', () => ({ getBookProgress: () => mocks.pro
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: {
     getState: () => ({
-      getBookData: () => (mocks.book ? { book: mocks.book } : null),
+      getBookData: () =>
+        mocks.book ? { book: mocks.book, bookDoc: { metadata: { language: 'en-US' } } } : null,
       getConfig: () => mocks.config,
     }),
   },
@@ -44,7 +46,13 @@ import {
   TtsStatsRecorder,
 } from '@/services/statistics/ttsStatsRecorder';
 
-type RecordedEvent = { page: number; startTime: number; duration: number; totalPages: number };
+type RecordedEvent = {
+  page: number;
+  startTime: number;
+  duration: number;
+  totalPages: number;
+  speed?: PageSpeed[];
+};
 
 const insertedEvents = (): RecordedEvent[] =>
   mocks.db.recordEvents.mock.calls.flatMap((call) => (call as unknown[])[1] as RecordedEvent[]);
@@ -82,10 +90,17 @@ const resolveCFIToSectionMidpoint = () => ({
  * `view.close()` nulls the view's own progress helpers, so a headless session
  * only ever has the book and resolveCFI to work with. Model exactly that.
  */
-const makeSession = (opts: { isViewAttached: boolean; hasBook?: boolean }): TtsStatsSession => {
+const makeSession = (opts: {
+  isViewAttached: boolean;
+  hasBook?: boolean;
+  isFixedLayout?: boolean;
+  textHighlight?: boolean;
+}): TtsStatsSession => {
   const controller = {
     isViewAttached: opts.isViewAttached,
+    ttsClient: { getCapabilities: () => ({ textHighlight: opts.textHighlight }) },
     view: {
+      isFixedLayout: !!opts.isFixedLayout,
       book: opts.hasBook === false ? undefined : makeBook(),
       resolveCFI: resolveCFIToSectionMidpoint,
     },
@@ -294,5 +309,117 @@ describe('TtsStatsRecorder', () => {
     await recorder.stop();
 
     expect(mocks.pushStats).not.toHaveBeenCalled();
+  });
+
+  describe('reading speed', () => {
+    let visibility: DocumentVisibilityState;
+
+    beforeEach(() => {
+      visibility = 'visible';
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+      setViewPage(9, 200);
+    });
+
+    afterEach(() => {
+      document.body.innerHTML = '';
+    });
+
+    /** Lays out `html` and narrates its sentences (`span`s), each lasting `ms`. */
+    const narrate = async (
+      recorder: TtsStatsRecorder,
+      ms: number,
+      html: string,
+      beforeMark: (index: number) => void = () => {},
+    ) => {
+      document.body.innerHTML = html;
+      for (const [i, span] of [...document.querySelectorAll('span')].entries()) {
+        const range = document.createRange();
+        range.selectNodeContents(span);
+        beforeMark(i);
+        recorder.onMark(`epubcfi(/6/8!/4/${i})`, range);
+        await vi.advanceTimersByTimeAsync(ms);
+      }
+    };
+    const sentences = (count: number, words: number) =>
+      `<p>${`<span>${'word '.repeat(words)}</span>`.repeat(count)}</p>`;
+    const speeds = () => insertedEvents().flatMap((e) => e.speed ?? []);
+
+    it('saves the words narrated on each page with its page event', async () => {
+      const startTimeMs = Date.now();
+      const recorder = new TtsStatsRecorder(makeSession({ isViewAttached: true }));
+      recorder.onPlaybackState('playing');
+      // Ten words every 4 s: 150 words/min. The voice reaches page 11 at sentence 5.
+      await narrate(recorder, 4_000, sentences(11, 10), (i) => {
+        if (i === 5) setViewPage(10, 200);
+      });
+      recorder.onPlaybackState('paused');
+      await recorder.stop();
+
+      const sample = { lang: 'en', unit: 'words', count: 50, durationMs: 20_000 };
+      // The pause cut off sentence 11, so it isn't counted.
+      expect(insertedEvents().map((e) => [e.page, e.speed])).toEqual([
+        [10, [{ ...sample, startTimeMs }]],
+        [11, [{ ...sample, startTimeMs: startTimeMs + 20_000 }]],
+      ]);
+    });
+
+    it('times a sentence once when the voice marks it again', async () => {
+      const recorder = new TtsStatsRecorder(makeSession({ isViewAttached: true }));
+      recorder.onPlaybackState('playing');
+      document.body.innerHTML = sentences(2, 20);
+      const [first, second] = [...document.querySelectorAll('span')].map((span) => {
+        const range = document.createRange();
+        range.selectNodeContents(span);
+        return range;
+      });
+      // Marked when its audio is requested, and again when it sounds.
+      recorder.onMark('epubcfi(/6/8!/4/2)', first!);
+      await vi.advanceTimersByTimeAsync(2_000);
+      recorder.onMark('epubcfi(/6/8!/4/2)', first!.cloneRange());
+      await vi.advanceTimersByTimeAsync(6_000);
+      recorder.onMark('epubcfi(/6/8!/4/4)', second!);
+      await recorder.stop();
+
+      expect(speeds()).toMatchObject([{ count: 20, durationMs: 8_000 }]);
+    });
+
+    it('leaves out translations read aloud', async () => {
+      const recorder = new TtsStatsRecorder(makeSession({ isViewAttached: true }));
+      recorder.onPlaybackState('playing');
+      const pair = `<span>${'word '.repeat(10)}</span>
+        <div class="translation-target" translation-element-mark="1"><span>${'mot '.repeat(12)}</span></div>`;
+      await narrate(recorder, 4_000, `<div>${pair.repeat(4)}</div>`);
+      await recorder.stop();
+
+      expect(speeds()).toMatchObject([{ lang: 'en', count: 40, durationMs: 16_000 }]);
+    });
+
+    it('counts only what is narrated while the book is on screen', async () => {
+      const recorder = new TtsStatsRecorder(makeSession({ isViewAttached: true }));
+      recorder.onPlaybackState('playing');
+      await narrate(recorder, 4_000, sentences(12, 10), (i) => {
+        visibility = i >= 4 && i < 8 ? 'hidden' : 'visible';
+      });
+      await recorder.stop();
+
+      // Sentences 1-3 and 9-11: the 4th was still being read when the book was
+      // hidden, and the 12th when it stopped.
+      expect(speeds()).toMatchObject([{ count: 60, durationMs: 24_000 }]);
+      expect(totalDuration()).toBe(48);
+    });
+
+    it.each([
+      ['the book is closed', { isViewAttached: false }],
+      ['the book has a fixed layout', { isViewAttached: true, isFixedLayout: true }],
+      ['the recording is timed by chapter', { isViewAttached: true, textHighlight: false }],
+    ])('adds no speed while %s', async (_, session) => {
+      const recorder = new TtsStatsRecorder(makeSession(session));
+      recorder.onPlaybackState('playing');
+      await narrate(recorder, 4_000, sentences(20, 10));
+      await recorder.stop();
+
+      expect(totalDuration()).toBeGreaterThan(0);
+      expect(speeds()).toEqual([]);
+    });
   });
 });

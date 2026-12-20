@@ -601,7 +601,7 @@ describe('narration selection', () => {
     controller.addEventListener('tts-highlight-mark', (e) => marks.push(e as CustomEvent));
     controller.dispatchSpeakMark({ offset: 0, name: '0', text: 'Chapter', language: 'en' });
 
-    const detail = marks[0]!.detail as { cfi: string; sentenceCfi?: string };
+    const detail = marks[0]!.detail as { cfi: string; sentenceCfi?: string; range?: Range };
     // The reading dot is one character; a chapter-only pairing has no finer
     // text timing.
     expect(detail.cfi).toMatch(/^cfi:.$/);
@@ -609,6 +609,8 @@ describe('narration selection', () => {
     // it off, so the mark carries that separately.
     expect(detail.sentenceCfi).toContain('Chapter 1Text.');
     expect(detail.sentenceCfi).not.toBe(detail.cfi);
+    // Reading speed counts the words of the same extent.
+    expect(detail.range?.toString()).toContain('Chapter 1Text.');
   });
 
   test('keeps paired-audiobook scrubber preview and seek aligned with the audio offset', async () => {
