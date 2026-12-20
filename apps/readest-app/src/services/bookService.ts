@@ -852,6 +852,8 @@ export async function importBook(
       // property of the file, so it is re-derived on every (re)import rather
       // than synced as user data.
       hasNarration: (await hasEmbeddedNarration(loadedBook)) || undefined,
+      // The library card shows an audiobook's length, not pages (#9153).
+      ...(format === 'M4B' ? { duration: loadedBook.media?.duration } : {}),
       pageCount: getBookDocPageCount(loadedBook, format),
       metadata: loadedBook.metadata,
       createdAt: existingBook ? existingBook.createdAt : Date.now(),

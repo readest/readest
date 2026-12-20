@@ -110,6 +110,8 @@ describe('importing an M4B into the library (#9153)', () => {
     expect(book?.format).toBe('M4B');
     expect(book?.title).toBe("Baby's Songbook - chapter parsing excerpt");
     expect(book?.author).toBe('Walter Crane');
+    // The library card shows the length before the book is ever played.
+    expect(book?.duration).toBeCloseTo(10, 1);
     expect(mockOpen).not.toHaveBeenCalled();
     const written = service.getFs().writeFile.mock.calls.map(([path]) => path);
     expect(written).toContain(`${book?.hash}/Baby's Songbook - chapter parsing excerpt.m4b`);
