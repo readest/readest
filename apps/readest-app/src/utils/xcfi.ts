@@ -980,11 +980,18 @@ export const getCFIFromXPointer = (
   doc?: Document,
   index?: number,
   bookDoc?: BookDoc,
-) => convertXPointer(xpointer, undefined, doc, index, bookDoc);
+) => convertXPointer(xpointer, undefined, bookDoc, { doc, index });
 
 /** CFI of a KOReader range (a highlight's pos0..pos1), read in its own section. */
 export const getCFIFromXPointerRange = (start: string, end: string, bookDoc?: BookDoc) =>
-  convertXPointer(start, end, undefined, undefined, bookDoc);
+  convertXPointer(start, end, bookDoc);
+
+// One pull can bring many highlights from one chapter. Keep just that
+// chapter until the next one, and release it with the batch.
+export const createXPointerRangeConverter = (bookDoc?: BookDoc) => {
+  const section = {};
+  return (start: string, end: string) => convertXPointer(start, end, bookDoc, section);
+};
 
 /**
  * Newer crengine (137cba4, in KOReader nightlies) writes `[1]` on a step even when it has no
@@ -996,10 +1003,17 @@ const dropFirstStepIndexes = (xpointer: string) => xpointer.replace(/([\w-]+)\[1
 const convertXPointer = async (
   rawXPointer: string,
   rawEndXPointer: string | undefined,
-  doc?: Document,
-  index?: number,
   bookDoc?: BookDoc,
+  section: { doc?: Document; index?: number } = {},
 ) => {
+  const load = async (index: number) => {
+    if (section.index === index && section.doc) return section.doc;
+    const doc = await bookDoc?.sections?.[index]?.createDocument();
+    if (!doc) throw new Error('Failed to load document for XPointer conversion.');
+    section.index = index;
+    section.doc = doc;
+    return doc;
+  };
   const xpointer = dropFirstStepIndexes(rawXPointer);
   const endXPointer = rawEndXPointer && dropFirstStepIndexes(rawEndXPointer);
   if (xpointer.startsWith('/FictionBook')) {
@@ -1013,9 +1027,7 @@ const convertXPointer = async (
         );
       }
     }
-    const sectionDoc =
-      index === fb2Index && doc ? doc : await bookDoc.sections?.[fb2Index]?.createDocument();
-    if (!sectionDoc) throw new Error('Failed to load document for XPointer conversion.');
+    const sectionDoc = await load(fb2Index);
     const anchor = await getFB2Anchor(sectionDoc, fb2Index, bookDoc);
     return new XCFI(sectionDoc, fb2Index, anchor).xPointerToCFI(xpointer, endXPointer);
   }
@@ -1030,9 +1042,7 @@ const convertXPointer = async (
         );
       }
     }
-    const sectionDoc =
-      index === mobiIndex && doc ? doc : await bookDoc.sections[mobiIndex]?.createDocument();
-    if (!sectionDoc) throw new Error('Failed to load document for XPointer conversion.');
+    const sectionDoc = await load(mobiIndex);
     const anchor = await getMobiAnchor(sectionDoc, mobiIndex, bookDoc);
     return new XCFI(sectionDoc, mobiIndex, anchor).xPointerToCFI(xpointer, endXPointer);
   }
@@ -1046,17 +1056,8 @@ const convertXPointer = async (
       );
     }
   }
-  let converter: XCFI;
-  if (index === xSpineIndex && doc) {
-    converter = new XCFI(doc, index);
-  } else {
-    const sectionDoc = await bookDoc?.sections?.[xSpineIndex]?.createDocument();
-    if (!sectionDoc) throw new Error('Failed to load document for XPointer conversion.');
-    converter = new XCFI(sectionDoc, xSpineIndex);
-  }
-
-  const cfi = converter.xPointerToCFI(xpointer, endXPointer);
-  return cfi;
+  const doc = await load(xSpineIndex);
+  return new XCFI(doc, xSpineIndex).xPointerToCFI(xpointer, endXPointer);
 };
 
 /** `format` picks the XPointer form: crengine reads FB2 and MOBI natively (see Anchor). */
