@@ -583,6 +583,8 @@ end
 local running_pulls = {}
 
 function SyncAnnotations:push(ui, settings, client, interactive, full_sync)
+    -- The book can be closed before a queued push starts. Closing it pushes too.
+    if not ui.document then return end
     if refuseReflowable(ui.document, interactive) then return end
     local doc_settings = ui.doc_settings
     local book_hash = doc_settings:readSetting("partial_md5_checksum")
