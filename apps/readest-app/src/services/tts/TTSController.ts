@@ -2473,6 +2473,12 @@ export class TTSController extends EventTarget {
     }
   }
 
+  // Whether the sentence being read is the A-B repeat's end: A is read next.
+  get atLoopEnd(): boolean {
+    const range = this.#loopB && this.#getTts()?.getLastRange();
+    return !!range && this.#isLoopEnd(range);
+  }
+
   get loopState(): TTSLoopState {
     return this.#loopB ? 'ab' : this.#loopA ? 'a' : 'off';
   }
