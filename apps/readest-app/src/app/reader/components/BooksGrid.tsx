@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import dynamic from 'next/dynamic';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Insets } from '@/types/misc';
@@ -23,6 +24,7 @@ import {
 } from '@/utils/insets';
 import { tauriSetWindowTitle } from '@/utils/window';
 import { useContentInsets } from '../hooks/useContentInsets';
+import { useFirstPageShown } from '../hooks/useFirstPageShown';
 import { usePageOverflow } from '../hooks/usePageOverflow';
 import {
   type BottomCornerRadii,
@@ -30,24 +32,30 @@ import {
   getCellCornerRadii,
   NO_CORNERS,
 } from '../utils/footerBand';
-import SearchResultsNav from './sidebar/SearchResultsNav';
-import VimCommandLine from './VimCommandLine';
-import BooknotesNav from './sidebar/BooknotesNav';
 import FoliateViewer from './FoliateViewer';
-import HandwritingOverlay from './handwriting/HandwritingOverlay';
-import JumpReturn from './JumpReturn';
 import SectionInfo from './SectionInfo';
 import HeaderBar from './HeaderBar';
-import PageNavigationButtons from './PageNavigationButtons';
 import FooterBar from './footerbar/FooterBar';
 import ProgressBar from './ProgressBar';
-import BookmarkPullDown from './BookmarkPullDown';
-import Annotator from './annotator/Annotator';
-import FootnotePopup from './FootnotePopup';
-import HintInfo from './HintInfo';
 import ReadingRuler from './ReadingRuler';
 import DoubleBorder from './DoubleBorder';
-import ReadingStatsTracker from './ReadingStatsTracker';
+
+// Built only once the first page is shown (useFirstPageShown), so their code loads then too:
+// evaluating it with the reader's own on an e-ink reader running QuickJS (Readest Lite) delayed
+// the book's first page.
+const SearchResultsNav = dynamic(() => import('./sidebar/SearchResultsNav'), { ssr: false });
+const VimCommandLine = dynamic(() => import('./VimCommandLine'), { ssr: false });
+const BooknotesNav = dynamic(() => import('./sidebar/BooknotesNav'), { ssr: false });
+const HandwritingOverlay = dynamic(() => import('./handwriting/HandwritingOverlay'), {
+  ssr: false,
+});
+const PageNavigationButtons = dynamic(() => import('./PageNavigationButtons'), { ssr: false });
+const JumpReturn = dynamic(() => import('./JumpReturn'), { ssr: false });
+const BookmarkPullDown = dynamic(() => import('./BookmarkPullDown'), { ssr: false });
+const Annotator = dynamic(() => import('./annotator/Annotator'), { ssr: false });
+const FootnotePopup = dynamic(() => import('./FootnotePopup'), { ssr: false });
+const HintInfo = dynamic(() => import('./HintInfo'), { ssr: false });
+const ReadingStatsTracker = dynamic(() => import('./ReadingStatsTracker'), { ssr: false });
 
 interface BooksGridProps {
   bookKeys: string[];
@@ -136,6 +144,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
   // subscribes to them itself. `viewStates[key]` only bumps on low-frequency
   // events (settings toggles, ribbon, init, sync), never on a page turn.
   const viewState = useReaderStore((s) => s.viewStates[bookKey]);
+  const firstPageShown = useFirstPageShown(bookKey);
   const getView = useReaderStore((s) => s.getView);
   // Of the reading position, the cell renders only the column count and window
   // width that the relocate after a re-layout brings. A turn changes neither, so
@@ -308,17 +317,19 @@ const BookCellInner: React.FC<BookCellProps> = ({
             hidden={pageOverflowing}
           />
         )}
-        <HintInfo
-          bookKey={bookKey}
-          showDoubleBorder={viewSettings.vertical && viewSettings.doubleBorder}
-          isScrolled={viewSettings.scrolled}
-          isVertical={viewSettings.vertical}
-          isEink={viewSettings.isEink}
-          horizontalGap={horizontalGapPercent}
-          contentInsets={contentInsets}
-          gridInsets={gridInsets}
-          columnGap={columnGap}
-        />
+        {firstPageShown && (
+          <HintInfo
+            bookKey={bookKey}
+            showDoubleBorder={viewSettings.vertical && viewSettings.doubleBorder}
+            isScrolled={viewSettings.scrolled}
+            isVertical={viewSettings.vertical}
+            isEink={viewSettings.isEink}
+            horizontalGap={horizontalGapPercent}
+            contentInsets={contentInsets}
+            gridInsets={gridInsets}
+            columnGap={columnGap}
+          />
+        )}
         {viewSettings.readingRulerEnabled && viewState?.inited && (
           <ReadingRuler
             bookKey={bookKey}
@@ -345,27 +356,31 @@ const BookCellInner: React.FC<BookCellProps> = ({
           />
         )}
       </div>
-      {/* After the page chrome so it can't paint over ink near the edges. */}
-      <HandwritingOverlay bookKey={bookKey} gridInsets={gridInsets} />
-      <BookmarkPullDown bookKey={bookKey} ribbonHidden={!!hoveredBookKey} slideRef={slideRef} />
-      <PageNavigationButtons bookKey={bookKey} isDropdownOpen={isDropdownOpen} />
-      <JumpReturn bookKey={bookKey} gridInsets={gridInsets} />
-      <SearchResultsNav bookKey={bookKey} gridInsets={gridInsets} />
-      <VimCommandLine bookKey={bookKey} gridInsets={gridInsets} />
-      <BooknotesNav bookKey={bookKey} gridInsets={gridInsets} toc={bookDoc.toc || []} />
-      <FootnotePopup bookKey={bookKey} bookDoc={bookDoc} gridInsets={gridInsets} />
-      {/* After FootnotePopup so the lookup popups stack above the footnote
+      {firstPageShown && (
+        <>
+          {/* After the page chrome so it can't paint over ink near the edges. */}
+          <HandwritingOverlay bookKey={bookKey} gridInsets={gridInsets} />
+          <BookmarkPullDown bookKey={bookKey} ribbonHidden={!!hoveredBookKey} slideRef={slideRef} />
+          <PageNavigationButtons bookKey={bookKey} isDropdownOpen={isDropdownOpen} />
+          <JumpReturn bookKey={bookKey} gridInsets={gridInsets} />
+          <SearchResultsNav bookKey={bookKey} gridInsets={gridInsets} />
+          <VimCommandLine bookKey={bookKey} gridInsets={gridInsets} />
+          <BooknotesNav bookKey={bookKey} gridInsets={gridInsets} toc={bookDoc.toc || []} />
+          <FootnotePopup bookKey={bookKey} bookDoc={bookDoc} gridInsets={gridInsets} />
+          {/* After FootnotePopup so the lookup popups stack above the footnote
           popup (and its dismiss overlay) when the user selects text inside it.
           The selection toolbar no longer rides on this order — it has its own
           z-[43] band, above the footnote popup's z-[42] (#6145). */}
-      <Annotator bookKey={bookKey} contentInsets={contentInsets} gridInsets={gridInsets} />
+          <Annotator bookKey={bookKey} contentInsets={contentInsets} gridInsets={gridInsets} />
+        </>
+      )}
       <FooterBar
         bookKey={bookKey}
         bookFormat={book.format}
         isHoveredAnim={false}
         gridInsets={chromeGridInsets}
       />
-      <ReadingStatsTracker bookKey={bookKey} />
+      {firstPageShown && <ReadingStatsTracker bookKey={bookKey} />}
     </div>
   );
 };

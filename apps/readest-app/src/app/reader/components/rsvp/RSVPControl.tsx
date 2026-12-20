@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import {
   useState,
   useRef,
@@ -34,10 +35,12 @@ import { TOCItem } from '@/libs/document';
 import { Insets } from '@/types/misc';
 import { FoliateView } from '@/types/view';
 import { initJieba } from '@/utils/jieba';
-import RSVPOverlay from './RSVPOverlay';
 import RSVPInPage from './RSVPInPage';
-import RSVPStartDialog from './RSVPStartDialog';
 import type { RsvpPositionDetail } from '../ReadingStatsTracker';
+
+// Shown only while speed reading, so their code (the overlay brings the dictionary) loads then.
+const RSVPOverlay = dynamic(() => import('./RSVPOverlay'), { ssr: false });
+const RSVPStartDialog = dynamic(() => import('./RSVPStartDialog'), { ssr: false });
 
 const IN_PAGE_KEY = 'readest_rsvp_in_page';
 const PDF_TEXT_PROBE_PAGES = 10;

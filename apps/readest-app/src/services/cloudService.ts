@@ -76,6 +76,10 @@ export async function deleteBook(
           await fs.removeDir(cacheDir, 'Cache', true);
         }
       }
+      // What an open kept for the next one (the parsed EPUB, its prepared
+      // sections) goes too. exists() can't tell if there is any: on the web
+      // a folder that was never created, only written into, has no entry.
+      await fs.removeDir(`book-cache/${book.hash}`, 'Cache', true).catch(() => {});
     }
 
     // An offline Audiobookshelf download keeps its tracks beside the book

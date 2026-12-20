@@ -226,6 +226,22 @@ describe('WebAppService', () => {
       expect(await service.readDirectory('mixed', 'Books')).toEqual([]);
     });
 
+    it('purges the sections an open kept for the next one', async () => {
+      const book = (await service.importBook(await getBookFile('sample-alice.epub'), []))!;
+      const stamp = (await service.getBookFileStamp(book))!;
+      await service.saveBookCache(book, 'res-1.json', 'the text of a section', stamp);
+      await service.saveBookCache({ ...book, hash: 'other' }, 'res-1.json', 'another', stamp);
+      const kept = () =>
+        withStore<IDBValidKey[]>('readonly', (store) => store.getAllKeys()).then((keys) =>
+          keys.map(String).filter((key) => key.includes('/res-')),
+        );
+      expect(await kept()).toHaveLength(2);
+
+      await service.deleteBook(book, 'purge');
+
+      expect(await kept()).toEqual(['Cache/book-cache/other/res-1.json']);
+    });
+
     it('saves a book opened from a URL with its bytes', async () => {
       const source = await getBookFile('sample-alice.txt');
       const remote = await service.openFile(bookUrl(source.name), 'None');
