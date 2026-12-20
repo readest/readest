@@ -875,6 +875,7 @@ describe("readest_syncannotations", function()
                     readest_sync = { meta_hash_v1 = "meta" },
                 }),
                 document = document or {
+                    file = "/books/a.epub",
                     info = { has_pages = false },
                     getPageFromXPointer = function(_, xp) return xp:match("^/p%[2%]") and 2 or 1 end,
                 },
@@ -1273,6 +1274,17 @@ describe("readest_syncannotations", function()
                 assert.are.equal(1, #pushNew(makeUi({ highlight() })))
             end)
 
+            it("sends a highlight made after a clock that was ahead is set back", function()
+                local ui, time = makeUi({ highlight() }), os.time
+                os.time = function(t) return t and time(t) or time() + 10 * 86400 end
+                pushNew(ui, stored)
+                os.time = time
+                table.insert(ui.annotation.annotations,
+                    highlight({ pos0 = "/p[2].1", datetime = os.date("%Y-%m-%d %H:%M:%S") }))
+                assert.are.equal(1, #pushNew(ui, stored))
+                assert.are.equal(0, #pushNew(ui))
+            end)
+
             it("asks for what is newer than the book's last change", function()
                 local one, other = makeUi({}), makeUi({})
                 assert.are.equal(0, pullNew(one, {
@@ -1457,16 +1469,16 @@ describe("readest_syncannotations", function()
             it("keeps the last deletion of a note when answers come late and out of order", function()
                 local ui = makeUi({})
                 for _, deleted_at in ipairs({ 2000, 1000 }) do
-                    SyncAnnotations:keepLateAnswer(settings, { versions = {}, deletions = { gone = deleted_at }, pushed_at = deleted_at }, BOOK)
+                    SyncAnnotations:keepLateAnswer(settings, { versions = {}, deletions = { gone = deleted_at }, pushed_at = deleted_at }, ui.document.file)
                 end
                 ui.doc_settings:readSetting("readest_sync").deleted_notes = { { id = "gone", deletedAt = 2000 } }
                 assert.are.same({}, pushNew(ui))
             end)
 
-            it("keeps an answer that came after closing apart from other books'", function()
+            it("keeps an answer that came after closing apart from another copy of the book", function()
                 local ui = pushAndClose(makeUi({ highlight() }))
                 local other = makeUi({ highlight() })
-                other.doc_settings:saveSetting("partial_md5_checksum", "another")
+                other.document.file = "/books/copy.epub"
                 assert.are.equal(1, #pushNew(other))
                 assert.are.equal(0, #pushNew(ui))
                 assert.is_nil(next(settings.notes_answers))
@@ -1529,9 +1541,25 @@ describe("readest_syncannotations", function()
                 local id = pushNew(ui)[1].id
                 pullNew(ui, { row({ id = id, deleted_at = "2026-12-07T00:00:00Z", updated_at = "2026-12-07T00:00:00Z" }) })
                 local sent = pushNew(ui)
-                assert.are.equal(1, #sent)
                 assert.are.equal(item.id, sent[1].id)
                 assert.are_not.equal(id, item.id)
+            end)
+
+            it("leaves one copy of a note made again when a full sync uploads it meanwhile", function()
+                -- The upload brings the deleted one back, after the pull read it.
+                for _, item in ipairs({ highlight(), { page = "/p[1].0", datetime = "2026-12-09 10:00:00" } }) do
+                    item.readest_ids = not item.drawer and { "fromapp" } or nil
+                    local id = SyncAnnotations:getLocalNoteId(item, BOOK)
+                    local ui = makeUi({ item })
+                    pushUnanswered(ui)
+                    pullNew(ui, { row({ id = id, type = item.drawer and "annotation" or "bookmark",
+                        deleted_at = "2026-12-07T00:00:00Z", updated_at = "2026-12-07T00:00:00Z" }) })
+                    local sent = pushNew(ui)
+                    assert.are.equal(2, #sent)
+                    assert.are.same({ item.id, nil }, { sent[1].id, sent[1].deletedAt })
+                    assert.are.equal(id, sent[2].id)
+                    assert.is_truthy(sent[2].deletedAt)
+                end
             end)
 
             it("goes by the id alone for a note known under that id, whatever the clocks say", function()
