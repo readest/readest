@@ -136,6 +136,7 @@ export class TtsStatsRecorder {
       // probably means the reader walked away, but audible narration is proof
       // they did not. The heartbeat is the only timer here.
       this.#heartbeat ??= setInterval(() => void this.#tick(), TTS_STATS_HEARTBEAT_MS);
+      document.addEventListener('visibilitychange', this.#onVisibilityChange);
       void this.#tick();
       return;
     }
@@ -189,7 +190,13 @@ export class TtsStatsRecorder {
     this.#speed.onSentence(sentence, Date.now(), getBookLangCode(bookDoc?.metadata?.language));
   }
 
+  // Hidden and shown again within one sentence, no mark would see it.
+  readonly #onVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') this.#speed.interrupt();
+  };
+
   #stopHeartbeat(): void {
+    document.removeEventListener('visibilitychange', this.#onVisibilityChange);
     if (!this.#heartbeat) return;
     clearInterval(this.#heartbeat);
     this.#heartbeat = null;

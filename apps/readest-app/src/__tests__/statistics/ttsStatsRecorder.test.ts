@@ -363,7 +363,7 @@ describe('TtsStatsRecorder', () => {
       ]);
     });
 
-    it('times a sentence once when the voice marks it again', async () => {
+    it('times a sentence from when it is heard, not while its audio loads', async () => {
       const recorder = new TtsStatsRecorder(makeSession({ isViewAttached: true }));
       recorder.onPlaybackState('playing');
       document.body.innerHTML = sentences(2, 20);
@@ -374,13 +374,13 @@ describe('TtsStatsRecorder', () => {
       });
       // Marked when its audio is requested, and again when it sounds.
       recorder.onMark('epubcfi(/6/8!/4/2)', first!);
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(20_000);
       recorder.onMark('epubcfi(/6/8!/4/2)', first!.cloneRange());
       await vi.advanceTimersByTimeAsync(6_000);
       recorder.onMark('epubcfi(/6/8!/4/4)', second!);
       await recorder.stop();
 
-      expect(speeds()).toMatchObject([{ count: 20, durationMs: 8_000 }]);
+      expect(speeds()).toMatchObject([{ count: 20, durationMs: 6_000 }]);
     });
 
     it('leaves out translations read aloud', async () => {
@@ -406,6 +406,28 @@ describe('TtsStatsRecorder', () => {
       // hidden, and the 12th when it stopped.
       expect(speeds()).toMatchObject([{ count: 60, durationMs: 24_000 }]);
       expect(totalDuration()).toBe(48);
+    });
+
+    it('leaves out a sentence the book was hidden during, even briefly', async () => {
+      const recorder = new TtsStatsRecorder(makeSession({ isViewAttached: true }));
+      recorder.onPlaybackState('playing');
+      await narrate(recorder, 4_000, sentences(6, 10), (i) => {
+        // Hidden and shown again within sentence 3.
+        if (i !== 2) return;
+        for (const [state, ms] of [
+          ['hidden', 1_000],
+          ['visible', 2_000],
+        ] as const) {
+          setTimeout(() => {
+            visibility = state;
+            document.dispatchEvent(new Event('visibilitychange'));
+          }, ms);
+        }
+      });
+      await recorder.stop();
+
+      expect(speeds()).toMatchObject([{ count: 40, durationMs: 16_000 }]);
+      expect(totalDuration()).toBe(24);
     });
 
     it.each([

@@ -227,13 +227,17 @@ export class NarrationSpeedTracker {
   private sounding: (Omit<PageSpeed, 'durationMs'> & { range: Range }) | null = null;
   private samples: PageSpeed[] = [];
 
-  /** The voice reached the sentence at `range`. Marking it again changes nothing. */
+  /**
+   * The voice reached the sentence at `range`. It is marked when its audio is
+   * requested and again when that starts, so marking it again restarts its time.
+   */
   onSentence(range: Range, nowMs: number, language = '') {
     const old = this.sounding;
     if (
       old?.range.startContainer === range.startContainer &&
       old.range.startOffset === range.startOffset
     ) {
+      old.startTimeMs = nowMs;
       return;
     }
     this.sounding = { range, startTimeMs: nowMs, ...countPassedUnits(range, language) };
