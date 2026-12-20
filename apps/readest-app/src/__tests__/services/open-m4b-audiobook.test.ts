@@ -1,0 +1,122 @@
+// @vitest-environment happy-dom
+import { readFile } from 'node:fs/promises';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppService, OsPlatform } from '@/types/system';
+import type { Book } from '@/types/book';
+import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
+
+const mocks = vi.hoisted(() => ({
+  claim: vi.fn(),
+  getSessionByHash: vi.fn(() => null as { bookKey: string; controller: unknown } | null),
+  controllerCtor: vi.fn(),
+  getOSPlatform: vi.fn((): OsPlatform => 'macos'),
+  isTauriAppPlatform: vi.fn(() => false),
+}));
+
+vi.mock('@tauri-apps/api/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tauri-apps/api/core')>();
+  return { ...actual, convertFileSrc: (path: string) => `asset://localhost${path}` };
+});
+
+vi.mock('@/services/tts/TTSSessionManager', () => ({
+  ttsSessionManager: { getSessionByHash: mocks.getSessionByHash, claim: mocks.claim },
+}));
+
+vi.mock('@/services/audiobook/AudiobookController', () => ({
+  AudiobookController: vi.fn().mockImplementation(function (
+    this: Record<string, unknown>,
+    source: unknown,
+    clock: unknown,
+    hooks: unknown,
+  ) {
+    mocks.controllerCtor(source, clock, hooks);
+    Object.assign(this, { kind: 'audiobook', getCurrentChapter: vi.fn(() => null) });
+  }),
+}));
+
+vi.mock('@/utils/misc', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/misc')>();
+  return { ...actual, getOSPlatform: mocks.getOSPlatform };
+});
+
+vi.mock('@/services/environment', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/environment')>();
+  return { ...actual, isTauriAppPlatform: mocks.isTauriAppPlatform };
+});
+
+import { openM4bAudiobookSession } from '@/services/audiobook/openM4bAudiobook';
+import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
+
+const book = {
+  hash: 'm4b-hash',
+  format: 'M4B',
+  title: 'Songbook',
+  sourceTitle: 'Songbook',
+  author: 'Walter Crane',
+  progress: [4, 10],
+  createdAt: 0,
+  updatedAt: 0,
+} as Book;
+
+const makeAppService = async (isIOSApp = false) => {
+  // happy-dom's import.meta.url is not a file URL.
+  const bytes = await readFile('src/__tests__/fixtures/data/audiobook/chapters-nero.m4b');
+  const file = new File([new Uint8Array(bytes)], 'Songbook.m4b', { type: 'audio/mp4' });
+  return {
+    isIOSApp,
+    openFile: vi.fn(async () => file),
+    readFile: vi.fn(async () => bytes.buffer),
+    resolveFilePath: vi.fn(async (path: string) => `/data/Books/${path}`),
+    saveLibraryBooks: vi.fn(async () => {}),
+  } as unknown as AppService;
+};
+
+const openedSource = () => mocks.controllerCtor.mock.calls[0]![0] as AudiobookSource;
+const openedClock = () => mocks.controllerCtor.mock.calls[0]![1];
+
+describe('openM4bAudiobookSession (#9153)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isTauriAppPlatform.mockReturnValue(false);
+    mocks.getOSPlatform.mockReturnValue('macos');
+  });
+
+  it('plays the stored file with its chapters from the saved position', async () => {
+    const appService = await makeAppService();
+
+    const session = await openM4bAudiobookSession({ appService, book });
+
+    expect(session).not.toBeNull();
+    expect(appService.openFile).toHaveBeenCalledWith('m4b-hash/Songbook.m4b', 'Books');
+    const source = openedSource();
+    expect(source.tracks).toHaveLength(1);
+    expect(source.tracks[0]!.duration).toBeCloseTo(10, 1);
+    expect(source.chapters.map((chapter) => chapter.title)).toEqual([
+      'Opening Credits',
+      'Chapter 1',
+      'Chapter 2',
+    ]);
+    expect(source.startAt).toBe(4);
+    expect(mocks.claim).toHaveBeenCalledOnce();
+  });
+
+  it('plays from memory on the web, which has no file URL', async () => {
+    await openM4bAudiobookSession({ appService: await makeAppService(), book });
+
+    expect(openedClock()).toBeInstanceOf(BlobAudioClock);
+  });
+
+  it('plays through the WebView from an asset URL on macOS', async () => {
+    mocks.isTauriAppPlatform.mockReturnValue(true);
+
+    await openM4bAudiobookSession({ appService: await makeAppService(), book });
+
+    const clock = openedClock();
+    expect(clock).toBeInstanceOf(HtmlAudioClock);
+    expect(clock).not.toBeInstanceOf(BlobAudioClock);
+    const source = openedSource();
+    expect(source.resolveUrl(source.tracks[0]!.contentUrl)).toBe(
+      'asset://localhost/data/Books/m4b-hash/Songbook.m4b',
+    );
+  });
+});

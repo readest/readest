@@ -1,0 +1,107 @@
+// Opens a playback session for an M4B imported into the library (#9153). The
+// file is on the device, so like an OPDS audiobook, progress is kept on the
+// book alone. Which clock plays it follows a downloaded Audiobookshelf book
+// (openAudiobook.ts): the native player on iOS and Android, the bytes in memory
+// where there is no seekable file URL (Linux and the web), the WebView element
+// elsewhere.
+import { convertFileSrc } from '@tauri-apps/api/core';
+import { AudiobookController, type AudiobookSource } from './AudiobookController';
+import { BlobAudioClock, HtmlAudioClock } from './AudiobookClock';
+import { NativeAudiobookClock } from './NativeAudiobookClock';
+import { parseAudiobookFile, type ParsedAudiobookFile } from './metadata';
+import {
+  makeProgressSaver,
+  readLocalPosition,
+  recordDuration,
+} from '@/services/opds/openOpdsAudiobook';
+import { isTauriAppPlatform } from '@/services/environment';
+import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
+import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
+import type { Book } from '@/types/book';
+import type { AppService } from '@/types/system';
+import { getLocalBookFilename } from '@/utils/book';
+import type { ClosableFile } from '@/utils/file';
+import { getOSPlatform, uniqueId } from '@/utils/misc';
+
+export const openM4bAudiobookSession = async (input: {
+  appService: AppService;
+  book: Book;
+}): Promise<{ bookKey: string; controller: AudiobookController } | null> => {
+  const { appService, book } = input;
+  const existing = ttsSessionManager.getSessionByHash(book.hash);
+  if (existing && existing.controller.kind === 'audiobook' && !existing.controller.terminated) {
+    return { bookKey: existing.bookKey, controller: existing.controller as AudiobookController };
+  }
+
+  const bookPath = getLocalBookFilename(book);
+  const file: Partial<ClosableFile> & File = await appService.openFile(bookPath, 'Books');
+  let parsed: ParsedAudiobookFile;
+  try {
+    parsed = await parseAudiobookFile(file, book.hash);
+  } finally {
+    // A native file holds its handle open until closed.
+    await file.close?.();
+  }
+
+  const tauri = isTauriAppPlatform();
+  const os = getOSPlatform();
+  const nativeClock = appService.isIOSApp || (tauri && os === 'android');
+  const blobClock = !nativeClock && (!tauri || os === 'linux');
+  const filePath = tauri ? await appService.resolveFilePath(bookPath, 'Books') : bookPath;
+
+  const source: AudiobookSource = {
+    itemId: book.hash,
+    title: book.title,
+    author: book.author,
+    tracks: [
+      {
+        index: 1,
+        startOffset: 0,
+        duration: parsed.duration,
+        contentUrl: filePath,
+        mimeType: 'audio/mp4',
+      },
+    ],
+    chapters: parsed.chapters.map((chapter, index) => ({
+      id: index,
+      start: chapter.start,
+      end: chapter.end,
+      title: chapter.label,
+    })),
+    resolveUrl: (path) => (nativeClock || blobClock ? path : convertFileSrc(path)),
+    startAt: readLocalPosition(book, parsed.duration),
+  };
+
+  recordDuration(appService, book.hash, parsed.duration);
+  const saveProgress = makeProgressSaver(appService, book.hash, parsed.duration);
+  const clock = nativeClock
+    ? new NativeAudiobookClock({ queuesNext: appService.isIOSApp })
+    : blobClock
+      ? new BlobAudioClock(async () => {
+          const bytes = await appService.readFile(bookPath, 'Books', 'binary');
+          return new Blob([bytes], { type: 'audio/mp4' });
+        })
+      : new HtmlAudioClock();
+  const controller = new AudiobookController(source, clock, {
+    onTick: (position) => saveProgress(position, false),
+    onSeek: (position) => saveProgress(position, false),
+    onPause: (position) => saveProgress(position, true),
+    onEnd: (position) => {
+      if (position !== null) saveProgress(position, true);
+    },
+  });
+
+  const bookKey = `${book.hash}-${uniqueId()}`;
+  const meta: TTSMediaBridgeMeta = {
+    bookKey,
+    title: source.title,
+    author: source.author,
+    coverImageUrl: book.coverImageUrl ?? null,
+    metadataMode: 'chapter',
+    // As in openAudiobook.ts: the WebView element requests audio focus itself.
+    ownsAudioFocus: nativeClock,
+    getSectionLabel: () => controller.getCurrentChapter()?.title,
+  };
+  ttsSessionManager.claim(bookKey, controller, meta);
+  return { bookKey, controller };
+};

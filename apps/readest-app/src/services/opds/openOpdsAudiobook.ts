@@ -59,7 +59,7 @@ const PERSIST_THROTTLE_MS = 15000;
  * PlayerView#onGoBack bounces the route straight back out -- so a finished
  * audiobook could never be played again. Replay from the start instead.
  */
-const readLocalPosition = (book: Book, duration: number): number => {
+export const readLocalPosition = (book: Book, duration: number): number => {
   const position = book.progress?.[0] ?? 0;
   if (position <= 0) return 0;
   const end = book.progress?.[1] || duration;
@@ -75,7 +75,11 @@ const readLocalPosition = (book: Book, duration: number): number => {
  * position it rendered "-0:00" while the player showed the real remaining
  * time.
  */
-const recordDuration = (appService: AppService, bookHash: string, duration: number): void => {
+export const recordDuration = (
+  appService: AppService,
+  bookHash: string,
+  duration: number,
+): void => {
   const { library, setLibrary } = useLibraryStore.getState();
   const idx = library.findIndex((b) => b.hash === bookHash);
   if (idx === -1 || library[idx]!.duration === duration) return;
@@ -85,7 +89,7 @@ const recordDuration = (appService: AppService, bookHash: string, duration: numb
   Promise.resolve(appService.saveLibraryBooks(newLibrary)).catch(console.warn);
 };
 
-const makeProgressSaver = (appService: AppService, bookHash: string, duration: number) => {
+export const makeProgressSaver = (appService: AppService, bookHash: string, duration: number) => {
   let lastPersistAt = 0;
   return (positionSec: number, force: boolean): void => {
     const { library, setLibrary } = useLibraryStore.getState();
