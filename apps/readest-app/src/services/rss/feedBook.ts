@@ -73,10 +73,7 @@ type FeedCoverWriter = Pick<
 >;
 
 /**
- * Make sure Books/<hash>/cover.png holds the generated RSS cover and return its
- * display URL. The image is derived purely from the feed URL and title, so a
- * peer that receives the subscription over sync regenerates the identical cover
- * locally — a feed book has no files in cloud storage to download (#5307).
+ * Use the custom cover if present. Otherwise generate one from the feed URL and title.
  * Best-effort: a failure leaves the shelf's title-only fallback cover.
  */
 export async function ensureFeedBookCover(

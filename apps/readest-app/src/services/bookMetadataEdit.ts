@@ -1,6 +1,8 @@
 import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
 import { EnvConfigType, isWebAppPlatform } from '@/services/environment';
+import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { getBookWithUpdatedMetadata } from '@/utils/book';
@@ -41,23 +43,26 @@ export const saveBookMetadataEdit = async (
       // bump there (cover deletion is intentionally not synced; peers keep
       // their cover until a new one is set).
       const newCoverHash = await appService.computeCoverHash(updatedBook);
-      if (newCoverHash && newCoverHash !== current.coverHash) {
-        // For a book already in the cloud, re-upload the cover FIRST and only
-        // advertise the new version if it succeeded — otherwise peers would
-        // try to fetch a cover that isn't there. A not-yet-uploaded book
-        // carries the new cover on its first full upload, so the bump is safe.
-        let coverUploaded = true;
-        if (isLoggedIn && updatedBook.uploadedAt) {
-          try {
-            await appService.uploadBookCover(updatedBook);
-          } catch (uploadError) {
-            console.warn('Failed to upload updated cover:', uploadError);
-            coverUploaded = false;
-          }
+      // Feeds have no book upload. Older clients could publish the hash alone,
+      // or mark the cover as stored, so picking the same image uploads it again.
+      const feed = isFeedBook(updatedBook);
+      const changed = feed || newCoverHash !== current.coverHash;
+      if (newCoverHash && changed) {
+        // An uploaded book advertises a cover only after the upload succeeds.
+        if (!feed && isLoggedIn && updatedBook.uploadedAt) {
+          await appService.uploadBookCover(updatedBook);
         }
-        if (coverUploaded) {
-          updatedBook.coverHash = newCoverHash;
-          updatedBook.coverUpdatedAt = Date.now();
+        updatedBook.coverHash = newCoverHash;
+        updatedBook.coverUpdatedAt = Date.now();
+        // Feed thumbnails need the local hash even offline. The books push
+        // leaves out this cover until storage has a copy.
+        if (feed) {
+          updatedBook.coverDownloadedAt = null;
+          if (isLoggedIn && isSyncCategoryEnabled('book')) {
+            await appService.uploadBookCover(updatedBook);
+            // Stamped after the upload: a pull meanwhile moves the push cursor.
+            updatedBook.coverUpdatedAt = updatedBook.coverDownloadedAt = Date.now();
+          }
         }
       }
     } catch (error) {
