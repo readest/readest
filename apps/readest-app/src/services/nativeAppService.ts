@@ -289,7 +289,7 @@ async function copyContentURI(uri: string, prefix: string, path: string) {
   const res = await copyURIToPath({ uri, dst: await join(prefix, path) });
   if (!res.success) {
     console.error('Failed to copy file:', res);
-    throw new Error('Failed to copy file');
+    throw new Error(res.error || 'Failed to copy file');
   }
 }
 
