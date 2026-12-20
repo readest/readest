@@ -5,7 +5,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useSafeAreaInsets } from './useSafeAreaInsets';
 import { applyCustomTheme, Palette, ThemeScope } from '@/styles/themes';
 import { getStatusBarHeight, setSystemUIVisibility } from '@/utils/bridge';
-import { getOverlayerBlendMode } from '@/utils/style';
+import { getOverlayerBlendMode, getOverlayerOpacity } from '@/utils/style';
 import { getOSPlatform } from '@/utils/misc';
 import { isStatusBarHiddenBySystem } from '@/utils/insets';
 
@@ -170,7 +170,7 @@ export const useTheme = ({
     document.documentElement.style.setProperty('--scroll-bg-opacity', isBwEink ? '1.0' : '0.5');
     document.documentElement.style.setProperty(
       '--overlayer-highlight-opacity',
-      isBwEink ? '1.0' : String(highlightOpacity),
+      String(getOverlayerOpacity({ isBwEink: !!isBwEink, highlightOpacity })),
     );
     // The global default assumes a page painted in the theme colors. Books that
     // keep their own page (PDFs, comics) override it per view in FoliateViewer.

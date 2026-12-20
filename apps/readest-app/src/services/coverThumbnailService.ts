@@ -1,4 +1,6 @@
 import type { Book } from '@/types/book';
+import { md5 } from '@/utils/md5';
+import { isFeedBook } from './rss/feedBookUrl';
 
 export const COVER_THUMBNAIL_READY_EVENT = 'cover-thumbnail-ready';
 
@@ -58,13 +60,21 @@ export const observeCoverForThumbnail = (
 /** The worker's cache layout, from src-tauri/src/cover_thumbnail.rs. */
 export const COVER_THUMBNAIL_CACHE_DIR = 'cover-thumbnails/v1';
 
+// Older subscriptions could cache the generated image under the custom cover's
+// hash. A local edit or successful download can repair it without changing that hash.
+export const getCoverThumbnailHash = (book: Book): string | null => {
+  const hash = book.coverHash ?? null;
+  if (!hash || !isFeedBook(book)) return hash;
+  return md5(`${hash}:${book.coverUpdatedAt ?? ''}:${book.coverDownloadedAt ?? ''}`);
+};
+
 export const getCoverThumbnailFilename = (book: Book): string =>
-  `${book.hash}-${book.coverHash ?? 'legacy'}.jpg`;
+  `${book.hash}-${getCoverThumbnailHash(book) ?? 'legacy'}.jpg`;
 
 export const buildCoverThumbnailRequests = (books: Book[]): CoverThumbnailRequest[] =>
   books
     .filter((book) => !book.deletedAt)
     .map((book) => ({
       bookHash: book.hash,
-      coverHash: book.coverHash ?? null,
+      coverHash: getCoverThumbnailHash(book),
     }));

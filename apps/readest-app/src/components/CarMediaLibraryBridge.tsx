@@ -16,6 +16,7 @@ import { isAudiobook } from '@/utils/audiobook';
 import { eventDispatcher } from '@/utils/event';
 import { isMainAppWindow } from '@/utils/window';
 import { getConfigFilename } from '@/utils/book';
+import { getCoverThumbnailHash } from '@/services/coverThumbnailService';
 
 // The browse tree is served by an exported MediaBrowserService, which any
 // installed app is allowed to bind. Keep the published slice deliberately
@@ -62,8 +63,8 @@ export const getCarMediaLibraryBooks = (
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, MAX_CAR_MEDIA_BOOKS)
     .map((book) => {
-      const { hash, title, author, coverHash } = book;
-      const normalizedCoverHash = coverHash ?? null;
+      const { hash, title, author } = book;
+      const normalizedCoverHash = getCoverThumbnailHash(book);
       const thumbnail = coverThumbnails.get(hash);
       return {
         hash,

@@ -6,7 +6,7 @@ import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
 import { applyFixedlayoutStyles } from '@/utils/style';
 import type { ViewSettings } from '@/types/book';
 
-const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() => {
+const { readerState, bookDataState, themeState, rendererState, settingsState } = vi.hoisted(() => {
   const rendererState = {
     pageColors: {} as unknown,
     contents: [] as { doc: Document; index: number }[],
@@ -14,6 +14,7 @@ const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() 
   };
   return {
     rendererState,
+    settingsState: { settings: {} as Record<string, unknown> },
     bookDataState: { bookData: { book: { format: 'PDF' } } as unknown },
     themeState: {
       isDarkMode: true,
@@ -49,7 +50,7 @@ vi.mock('@/store/bookDataStore', () => ({
 }));
 vi.mock('@/store/parallelViewStore', () => ({ useParallelViewStore: () => () => [] }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: Object.assign(() => ({ settings: {} }), { getState: () => ({ settings: {} }) }),
+  useSettingsStore: Object.assign(() => settingsState, { getState: () => settingsState }),
 }));
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: Object.assign(() => ({ ...themeState }), { getState: () => themeState }),
@@ -252,4 +253,41 @@ it('restyles the hidden neighbour page on a theme switch', async () => {
   expect(styles(hidden!)).not.toContain('invert(');
   host.remove();
   localStorage.removeItem('themeMode');
+});
+
+// E-ink can be on for one book only, and the gray that stands in for the
+// inversion mask in WebKit hides the text at the reader's own 100% opacity.
+it("gives the highlight the opacity of the book's own e-ink setting", async () => {
+  const userAgent = vi
+    .spyOn(navigator, 'userAgent', 'get')
+    .mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+    );
+  themeState.isDarkMode = false;
+  settingsState.settings = { globalViewSettings: { isEink: false, highlightOpacity: 1 } };
+  readerState.viewSettings = { writingMode: 'auto', isEink: true, isColorEink: false };
+  const props = {
+    bookKey: 'book',
+    bookDoc: { metadata: {}, rendition: { layout: 'reflowable' } },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  const { container, rerender } = render(<FoliateViewer {...props} />);
+  const overlay = () => {
+    const { style } = container.querySelector<HTMLElement>(
+      '[style*="--overlayer-highlight-blend-mode"]',
+    )!;
+    return ['blend-mode', 'opacity'].map((name) =>
+      style.getPropertyValue(`--overlayer-highlight-${name}`),
+    );
+  };
+  expect(overlay()).toEqual(['normal', '0.4']);
+
+  settingsState.settings = { globalViewSettings: { isEink: true, highlightOpacity: 0.7 } };
+  readerState.viewSettings = { writingMode: 'auto', isEink: false, isColorEink: false };
+  rerender(<FoliateViewer {...props} />);
+  expect(overlay()).toEqual(['multiply', '0.7']);
+  userAgent.mockRestore();
+  settingsState.settings = {};
 });
