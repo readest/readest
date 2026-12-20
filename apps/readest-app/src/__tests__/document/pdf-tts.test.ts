@@ -376,6 +376,22 @@ describe('PDF TTS', () => {
       ]);
     });
 
+    it('keeps a title, initials and dotted capitals in their sentence', () => {
+      const doc = createWrappedPDFDoc([
+        ['Dr. Smith met J. R. R. Tolkien in the U.S. Army. Then Mr.'],
+        ['Jones left. I did it. Then I left.'],
+      ]);
+      const tts = new TTS(doc, textWalker, createTTSNodeFilter(), highlight, 'sentence');
+      const blocks: string[] = [];
+      for (let ssml = tts.start(); ssml; ssml = tts.next()) blocks.push(stripTags(ssml));
+      expect(blocks).toEqual([
+        'Dr. Smith met J. R. R. Tolkien in the U.S. Army.',
+        'Then Mr. Jones left.',
+        'I did it.',
+        'Then I left.',
+      ]);
+    });
+
     it('reads the same text when the page is read aloud again', () => {
       const doc = createWrappedPDFDoc([
         ['the ideality of a language is explanator-'],
