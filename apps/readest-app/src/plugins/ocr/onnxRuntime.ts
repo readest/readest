@@ -42,12 +42,16 @@ export const loadOnnxRuntime = async (cpuOnly = false): Promise<OnnxRuntime> => 
   return runtime;
 };
 
-let queue: Promise<unknown> = Promise.resolve();
+let queue = Promise.resolve();
 
 /** Runs one call into the runtime at a time: its graphics card build can't be entered again while a call waits for the card. */
 const inTurn = <T>(task: () => Promise<T>): Promise<T> => {
   const result = queue.then(task);
-  queue = result.catch(() => undefined);
+  // Keep the order, without retaining the last output tensors while idle.
+  queue = result.then(
+    () => undefined,
+    () => undefined,
+  );
   return result;
 };
 
