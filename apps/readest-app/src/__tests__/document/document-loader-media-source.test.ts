@@ -123,6 +123,20 @@ describe('BookDoc.getMediaSource', () => {
     expect(loadBlob).not.toHaveBeenCalled();
   });
 
+  // A narration href keeps `#` encoded, as every resolved href does (#9137).
+  it('finds an entry with "#" in its name by its resolved href', async () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
+    const { file } = await createNarratedEpub();
+    const { book } = await new DocumentLoader(file, {
+      nativeFilePath: '/books/narrated.epub',
+    }).open();
+
+    expect(await book.getMediaSource!('OPS/audio/Chapter 1 %23é.m4a', 'audio/mp4')).toEqual({
+      path: '/books/narrated.epub',
+      entry: 'OPS/audio/Chapter 1 #é.m4a',
+    });
+  });
+
   it.each([
     ['web', 'linux', '/books/narrated.epub'],
     ['tauri', 'android', '/books/narrated.epub'],

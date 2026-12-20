@@ -492,8 +492,10 @@ export class DocumentLoader {
         existing && existing.filename !== entry.filename ? null : entry,
       );
     }
-    const getEntry = (name: string) =>
+    const findEntry = (name: string) =>
       map.get(name) ?? lowercaseMap.get(name.toLowerCase()) ?? null;
+    // a resolved href keeps `#` encoded (foliate's decodeURIPath), a ZIP name has it raw
+    const getEntry = (name: string) => findEntry(name) ?? findEntry(name.replaceAll('%23', '#'));
     const load =
       (f: (entry: Entry, type?: string) => Promise<string | Blob> | null) =>
       (name: string, ...args: [string?]) => {

@@ -58,6 +58,8 @@ const chapter = (body: string) =>
 
 type Section = {
   id: string;
+  size: number;
+  load: () => Promise<string>;
   loadText: () => Promise<string | null>;
   resolveHref: (href: string) => string;
 };
@@ -183,6 +185,69 @@ describe('EPUB hrefs that percent-encode reserved characters (#5097)', () => {
     for (const [i, name] of Object.values(names).entries()) {
       expect(loaded[i], `section for ${name}`).toContain(`body of ${name}`);
     }
+  });
+});
+
+// #9137: `#` is the one reserved character (with `/`) a resolved href keeps
+// encoded, since a raw one would start a fragment. The zip entry has it raw, so
+// `OEBPS/extra%231.xhtml` named no entry and the chapter opened blank.
+describe('EPUB file names with a number sign (#9137)', () => {
+  const book = {
+    'META-INF/container.xml': CONTAINER,
+    'OEBPS/content.opf': opf([
+      { id: 'chapter1', href: 'normal.html' },
+      { id: 'chapter2', href: 'extra%231.html' },
+    ]),
+    'OEBPS/toc.ncx': ncx([
+      { label: 'Chapter 1', src: 'normal.html' },
+      { label: 'Extra', src: 'extra%231.html' },
+      { label: 'Extra, part 2', src: 'extra%231.html#part2' },
+    ]),
+    'OEBPS/normal.html': chapter('Chapter 1'),
+    'OEBPS/extra#1.html': chapter('An extra document.'),
+  };
+
+  it('loads a chapter whose zip entry name contains "#"', async () => {
+    const { sections } = await openEpub(book);
+
+    expect(await sections[1]!.loadText()).toContain('An extra document.');
+    expect(sections[1]!.size).toBe(book['OEBPS/extra#1.html'].length);
+  });
+
+  it('tells the "#" of the name from the one that starts a fragment', async () => {
+    const { epub, sections, toc } = await openEpub(book);
+
+    expect(toc.map(({ href }) => epub.resolveHref(href)?.index)).toEqual([0, 1, 1]);
+    const link = sections[0]!.resolveHref('extra%231.html#part2');
+    expect(epub.splitTOCHref(link)).toEqual([sections[1]!.id, 'part2']);
+    // not a link to this chapter, but to fragment "1.html" of a file "extra"
+    expect(epub.resolveHref(sections[0]!.resolveHref('extra#1.html'))).toBeNull();
+  });
+
+  it('loads an image with "#" in its name that the manifest leaves out', async () => {
+    const { epub, sections } = await openEpub({
+      ...book,
+      'OEBPS/normal.html': chapter('<img src="fig%231.png" alt=""/>'),
+      'OEBPS/fig#1.png': 'png',
+    });
+    const loaded: string[] = [];
+    epub.transformTarget.addEventListener('data', (event: Event) => {
+      const { detail } = event as CustomEvent;
+      if (detail.type === 'image/png') loaded.push(detail.name);
+    });
+    await sections[0]!.load();
+
+    expect(loaded).toEqual(['OEBPS/fig%231.png']);
+  });
+
+  it('still loads an entry whose own name is written with "%23"', async () => {
+    const { sections } = await openEpub({
+      'META-INF/container.xml': CONTAINER,
+      'OEBPS/content.opf': opf([{ id: 'chapter1', href: 'a%231.html' }]),
+      'OEBPS/a%231.html': chapter('Encoded twice'),
+    });
+
+    expect(await sections[0]!.loadText()).toContain('Encoded twice');
   });
 });
 

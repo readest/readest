@@ -127,7 +127,8 @@ const parseSpineSizes = (
     const href = hrefs.get(itemref.getAttribute('idref'));
     if (href == null) return [];
     const linear = itemref.getAttribute('linear') ?? '';
-    return [{ size: sizes[resolveOpfHref(href, opfPath)] ?? 0, linear }];
+    const path = resolveOpfHref(href, opfPath);
+    return [{ size: sizes[path] ?? sizes[path.replaceAll('%23', '#')] ?? 0, linear }];
   });
 };
 
