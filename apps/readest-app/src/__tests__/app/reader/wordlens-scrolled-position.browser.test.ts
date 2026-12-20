@@ -43,7 +43,7 @@ const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 let layout = layouts[0]!;
 const PROSE = { text: 'An unexpected serendipity in the long chapter text.', css: '' };
 // Lines of verse that end before the middle of the view, whole pixels apart so
-// that one can start exactly at the margin.
+// that one can start at the margin.
 const VERSE = {
   text: 'An odd serendipity here.',
   css: 'h1{margin:0;line-height:40px}p{line-height:20px}',
@@ -262,13 +262,15 @@ describe.each(layouts)('Word Lens hints in a scrolled $name strip', (l) => {
       range.setEnd(line.firstChild!, 1);
       return distanceIntoView(range);
     };
-    // Start the line right at the margin.
-    const scroll = firstCharacter() - 16;
+    // Start the line right at the margin, or less than a pixel past it: the
+    // font can put it between pixels, and WebKit scrolls by whole ones.
+    const scroll = Math.floor(firstCharacter() - 16);
     if (layout.vertical) container().scrollLeft -= scroll;
     else container().scrollTop += scroll;
     await settle();
     const before = firstCharacter();
-    expect(before, 'line distance into the view').toBeCloseTo(16, 1);
+    expect(before, 'line distance into the view').toBeGreaterThanOrEqual(16);
+    expect(before, 'line distance into the view').toBeLessThan(17);
     for (const wordLensEnabled of [true, false]) {
       await refreshAll(wordLensEnabled);
       expect(line.querySelector('ruby.wl-gloss') !== null).toBe(wordLensEnabled);
