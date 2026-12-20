@@ -2291,6 +2291,96 @@ describe('TTSController', () => {
         });
       });
 
+      // Off screen each page is loaded on its own, and one can finish after a later one.
+      describe('while several pages load', () => {
+        let load: (index: number) => Promise<void>;
+        let loads: number[];
+
+        const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+        beforeEach(() => {
+          pages.push(pdfPage('Page four opens. Page four ends.'));
+          loads = [];
+          load = (index) => wait(index === 2 ? 30 : 1);
+          (mockView.book as unknown as { sections: unknown[] }).sections = pages.map(
+            (_, index) => ({
+              createDocument: async () => {
+                loads.push(index);
+                await load(index);
+                return pages[index];
+              },
+            }),
+          );
+          const shown = pages[1];
+          (mockView.renderer as unknown as Record<string, unknown>)['getContents'] = () => [
+            { doc: shown, index: 1, overlayer: { remove: vi.fn(), add: vi.fn() } },
+          ];
+        });
+
+        const textSource = () => mockView.tts!.doc;
+
+        test.each([
+          ['page', false],
+          ['sentence', true],
+        ])('two %s steps end on the later page though it loads first', async (_, byMark) => {
+          mockView.tts!.nextMark(true);
+          const first = controller.forward(byMark);
+          await wait(2);
+          await Promise.all([first, controller.forward(byMark)]);
+          await wait(50);
+          expect(controller.getSectionIndex()).toBe(3);
+          expect(textSource()).toBe(pages[3]);
+        });
+
+        test('a step during the page turn of reading on ends on the later page', async () => {
+          mockView.tts!.nextMark(true);
+          const readingOn = controller.forward(false, true);
+          await wait(2);
+          await Promise.all([readingOn, controller.forward()]);
+          await wait(50);
+          expect(controller.getSectionIndex()).toBe(3);
+          expect(textSource()).toBe(pages[3]);
+        });
+
+        test('a page that fails to load does not hold up the next step', async () => {
+          load = async (index) => {
+            await wait(5);
+            if (index === 2) throw new Error('no page');
+          };
+          const failed = controller.forward().catch((e: Error) => e.message);
+          await wait(1);
+          await controller.forward();
+          expect(await failed).toBe('no page');
+          expect(textSource()).toBe(pages[3]);
+        });
+
+        test('a page that never loads does not hold up the next step for good', async () => {
+          vi.useFakeTimers();
+          try {
+            load = async (index) => {
+              if (index === 2) await new Promise(() => {});
+            };
+            void controller.forward();
+            await vi.advanceTimersByTimeAsync(10);
+            void controller.forward();
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(textSource()).toBe(pages[3]);
+          } finally {
+            vi.useRealTimers();
+          }
+        });
+
+        test('a step still waiting when the session closes loads nothing', async () => {
+          const first = controller.forward();
+          await wait(2);
+          const second = controller.forward();
+          await wait(2);
+          await controller.shutdown();
+          await Promise.all([first, second]);
+          expect(loads).toEqual([2]);
+        });
+      });
+
       test('reading on by itself still goes sentence by sentence', async () => {
         await controller.forward(false, true);
         expect(controller.getSectionIndex()).toBe(1);

@@ -237,6 +237,7 @@ export class TTSController extends EventTarget {
   #paragraphGapSec: number = DEFAULT_PARAGRAPH_GAP_SEC;
   #nossmlCnt: number = 0;
   #pageStep: number = 0;
+  #sectionLoad: Promise<boolean> | null = null;
   // Consecutive native-TTS utterances that ended in a terminal 'error' without
   // a successful 'end' in between. Reset on success; caps skip-on-error so a
   // wholly-unusable engine stops instead of racing to the book end. See #4613.
@@ -1899,7 +1900,36 @@ export class TTSController extends EventTarget {
     return await this.#initTTSForSection(index);
   }
 
-  async #initTTSForNextSection(): Promise<boolean> {
+  // One section at a time, in the order asked for: a load finishing after a
+  // newer one would put its text back in place of the newer one's. One that is
+  // stuck (the view draws nothing while hidden) holds up the next for 3 s.
+  #loadInTurn(load: () => Promise<boolean>): Promise<boolean> {
+    const previous = this.#sectionLoad;
+    // No section: the session was closed while this load waited.
+    const next = () => (this.#ttsSectionIndex === -1 ? Promise.resolve(false) : load());
+    const turn = previous
+      ? Promise.race([previous, new Promise((resolve) => setTimeout(resolve, 3000))]).then(
+          next,
+          next,
+        )
+      : load();
+    this.#sectionLoad = turn;
+    const done = () => {
+      if (this.#sectionLoad === turn) this.#sectionLoad = null;
+    };
+    turn.then(done, done);
+    return turn;
+  }
+
+  #initTTSForNextSection(): Promise<boolean> {
+    return this.#loadInTurn(() => this.#loadNextSection());
+  }
+
+  #initTTSForPrevSection(): Promise<boolean> {
+    return this.#loadInTurn(() => this.#loadPrevSection());
+  }
+
+  async #loadNextSection(): Promise<boolean> {
     if (await this.#initTTSForAdjacentChunk(1)) return true;
     const nextIndex = this.#ttsSectionIndex + 1;
     const sections = this.view.book.sections;
@@ -1922,7 +1952,7 @@ export class TTSController extends EventTarget {
     return true;
   }
 
-  async #initTTSForPrevSection(): Promise<boolean> {
+  async #loadPrevSection(): Promise<boolean> {
     if (await this.#initTTSForAdjacentChunk(-1)) return true;
     const prevIndex = this.#ttsSectionIndex - 1;
 
