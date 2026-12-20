@@ -866,9 +866,9 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
         end
     end
     collectPendingDeletions()
-    local synced_before = {}
+    local uploading = {}
     for _, item in ipairs(ui.annotation and ui.annotation.annotations or {}) do
-        synced_before[item] = item.readest_synced_at
+        uploading[item] = item.readest_sent
     end
 
     client:pullChanges(
@@ -906,11 +906,12 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
             local annotation_mgr = ui.annotation
             if not annotation_mgr then return end
 
-            -- A note uploaded while the request was running can be in it as the
-            -- deleted one it replaced. The clocks can't tell, so go by the order.
+            -- A note whose upload was answered while the request was running can be
+            -- in it as the deleted one it replaced. The clocks can't tell, so go by
+            -- the order.
             local uploaded = {}
             for _, item in ipairs(annotation_mgr.annotations) do
-                if item.readest_synced_at ~= synced_before[item] then
+                if uploading[item] and not item.readest_sent then
                     uploaded[self:getLocalNoteId(item, book_hash)] = true
                 end
             end
