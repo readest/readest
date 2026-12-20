@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
+import { setImmediate } from 'node:timers/promises';
+import { unzipSync } from 'fflate';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { Book, BookFormat } from '@/types/book';
 import { FileSystem } from '@/types/system';
@@ -16,7 +19,7 @@ vi.mock('@/libs/storage', () => ({
 }));
 
 import { downloadBookCovers, uploadBookCover } from '@/services/cloudService';
-import { computeCoverHash } from '@/services/bookService';
+import { computeCoverHash, getCachedImageUrl, updateCoverImage } from '@/services/bookService';
 import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { batchGetDownloadUrls, downloadFile, uploadFile } from '@/libs/storage';
 import { needsCoverRefresh, pickFresherCover } from '@/app/library/utils/libraryUtils';
@@ -96,10 +99,73 @@ describe('computeCoverHash (issue #4544)', () => {
     expect(hashA).not.toBe(hashB); // changed content ⇒ changed hash
   });
 
+  test.each([
+    'success',
+    'read error',
+  ])('waits for the cover to close on %s (#9127)', async (outcome) => {
+    const alice = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
+    const cover = new Uint8Array(unzipSync(alice)['OPS/images/cover.png']!);
+    const closed = vi.fn();
+    const file = Object.assign(new File([cover], 'cover.png'), {
+      close: () => setImmediate().then(closed),
+    });
+    const fs = createMockFs({ openFile: vi.fn().mockResolvedValue(file) });
+    if (outcome === 'read error') {
+      vi.spyOn(file, 'slice').mockImplementation(() => {
+        throw new Error('read failed');
+      });
+      await expect(computeCoverHash(fs, createMockBook())).rejects.toThrow('read failed');
+    } else {
+      await computeCoverHash(fs, createMockBook());
+    }
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
   test('reads cover.png under the book hash dir', async () => {
     const fs = createMockFs();
     await computeCoverHash(fs, createMockBook({ hash: 'deadbeef' }));
     expect(fs.openFile).toHaveBeenCalledWith('deadbeef/cover.png', 'Books');
+  });
+});
+
+describe('picked cover image (#9127)', () => {
+  const pickedPath = '/picked.png';
+  const readers = {
+    preview: (fs: FileSystem) =>
+      getCachedImageUrl({ fs, appPlatform: 'tauri', localBooksDir: '' }, pickedPath),
+    save: (fs: FileSystem) =>
+      updateCoverImage(
+        { fs, appPlatform: 'tauri', localBooksDir: '' },
+        createMockBook(),
+        undefined,
+        pickedPath,
+      ),
+  };
+
+  test.each([
+    ['preview', 'success'],
+    ['preview', 'read error'],
+    ['save', 'success'],
+    ['save', 'read error'],
+  ] as const)('%s waits for the image to close on %s', async (reader, outcome) => {
+    const closed = vi.fn();
+    const file = Object.assign(new File(['picked-bytes'], 'picked.png'), {
+      close: () => setImmediate().then(closed),
+    });
+    const fs = createMockFs({
+      exists: vi.fn().mockResolvedValue(false),
+      openFile: vi.fn().mockResolvedValue(file),
+    });
+    if (outcome === 'read error') {
+      vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new Error('read failed'));
+      await expect(readers[reader](fs)).rejects.toThrow('read failed');
+      expect(fs.writeFile).not.toHaveBeenCalled();
+    } else {
+      await readers[reader](fs);
+      const written = vi.mocked(fs.writeFile).mock.calls[0]![2] as ArrayBuffer;
+      expect(new TextDecoder().decode(written)).toBe('picked-bytes');
+    }
+    expect(closed).toHaveBeenCalledOnce();
   });
 });
 
