@@ -291,8 +291,13 @@ describe('convertAnnotationExportToBookNotes', () => {
       makeBookDoc([CHAPTER_ONE, chapter]),
     );
 
+    const doc = parseDoc(chapter);
+    const p = doc.querySelector('p')!;
+    const range = doc.createRange();
+    range.setStart(p.firstChild!, 'The '.length);
+    range.setEnd(p.lastChild!, 'brown bear'.length);
     expect(result.reanchored).toBe(1);
-    expect(result.unmatched).toBe(0);
+    expect(result.notes[0]!.cfi).toBe(CFI.joinIndir(CFI.fake.fromIndex(1), CFI.fromRange(range)));
   });
 
   it('drops annotations whose text is nowhere in the book', async () => {
