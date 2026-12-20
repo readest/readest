@@ -68,24 +68,32 @@ const fullResolutionSrc = (image: HTMLImageElement | null) => {
 };
 
 /**
- * Whether a dictionary's own stylesheet shows something while `el` is hovered
- * or focused (`.word:hover .popup { display: block }`), which a tap sets off.
+ * Whether a tap on `target` opened a popup of the dictionary's own: something
+ * its stylesheet shows only while a word is hovered or focused, as in
+ * `.word:hover .popup { display: block }` or `.word:hover::after { content: … }`.
  */
-const showsPopup = (el: Element) => {
-  const root = el.getRootNode();
+const opensPopup = (target: Element) => {
+  const root = target.getRootNode();
   if (!(root instanceof ShadowRoot)) return false;
-  return Array.from(root.styleSheets).some((sheet) =>
-    Array.from(sheet.cssRules).some((rule) => {
-      if (!(rule instanceof CSSStyleRule)) return false;
-      const { display, visibility, opacity } = rule.style;
-      if (!display && !visibility && !opacity) return false;
-      return rule.selectorText.split(/,(?![^(]*\))/).some((selector) => {
-        // The part before the popup, hovered or focused by the time of the click.
-        const trigger = selector.match(/^.*:(?:hover|focus|focus-within)(?=\s*[\s>+~])/)?.[0];
-        return !!trigger && CSS.supports(`selector(${trigger})`) && el.matches(trigger);
-      });
-    }),
-  );
+  const isOpenedBy = (rule: CSSRule): boolean => {
+    if (rule instanceof CSSMediaRule && !matchMedia(rule.media.mediaText).matches) return false;
+    if (!(rule instanceof CSSStyleRule))
+      return rule instanceof CSSGroupingRule && Array.from(rule.cssRules).some(isOpenedBy);
+    const { display, visibility, opacity, content } = rule.style;
+    if (!display && !visibility && !opacity && !content) return false;
+    const shown = rule.selectorText;
+    const atRest = shown.replace(
+      /:(?:hover|focus|focus-within)(?![\w-])(?=[^\s>+~,]*(?:\s*[\s>+~]|::))/g,
+      ':not(*)',
+    );
+    if (atRest === shown) return false;
+    // ::before and ::after can't be queried, so look for the element they are in.
+    const toElement = (selector: string) => selector.replace(/::(?:before|after)/g, ':is(*)');
+    return Array.from(root.querySelectorAll(toElement(shown))).some(
+      (el) => !el.matches(toElement(atRest)) && el.getClientRects().length > 0,
+    );
+  };
+  return Array.from(root.styleSheets).some((sheet) => Array.from(sheet.cssRules).some(isOpenedBy));
 };
 
 interface CardState {
@@ -918,12 +926,20 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                     if (node === e.currentTarget) break;
                     if (node instanceof Element) {
                       const tag = node.tagName;
-                      if (['A', 'BUTTON', 'IMG', 'SELECT', 'INPUT'].includes(tag)) return;
+                      if (tag === 'A' || tag === 'BUTTON' || tag === 'IMG' || tag === 'SELECT')
+                        return;
                       // Folding the card would hide what this tap just opened.
-                      if (expanded && (['SUMMARY', 'LABEL'].includes(tag) || showsPopup(node)))
+                      if (expanded && (tag === 'SUMMARY' || tag === 'INPUT')) return;
+                      // A tap on a label is followed by one on its input.
+                      if (
+                        node instanceof HTMLLabelElement &&
+                        node.control &&
+                        node.control !== path[0]
+                      )
                         return;
                     }
                   }
+                  if (expanded && path[0] instanceof Element && opensPopup(path[0])) return;
                   toggleExpanded(p.id);
                 }}
                 onKeyDown={(e) => {

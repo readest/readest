@@ -38,7 +38,11 @@ const ENTRY = `
     :is(i, :not(*)):hover .pop { display: block; }
     #more { display: none; }
     #more:checked ~ .pop { display: block; }
+    :is(p, :not(.b)) .deep:hover .pop { display: block; }
+    @media screen { .media:hover .pop { display: block; } }
+    .def:hover::after { content: attr(data-def); }
     .plain:hover b { color: red; }
+    @media print { .plain:hover b { display: block; } }
   </style>
   <p>${'An entry longer than the folded card shows. '.repeat(30)}</p>
   <p><span class="tip">Hover word<span class="pop">hover popup</span></span></p>
@@ -46,6 +50,10 @@ const ENTRY = `
   <p><span class="term">Term word</span><span class="pop">term popup</span></p>
   <div><span class="child">Child word<span class="pop">child popup</span></span></div>
   <details><summary>Summary word</summary><span class="note">details popup</span></details>
+  <p><span class="deep">Deep word<span class="pop">deep popup</span></span></p>
+  <p><span class="media">Media word<span class="pop">media popup</span></span></p>
+  <p><span class="def" data-def="def popup">Def word</span></p>
+  <p><span class="tip bare">A word without a popup</span></p>
   <p class="plain">Plain <b>text</b></p>`;
 
 // An MDict entry lives in a shadow root, as mdictProvider renders it.
@@ -90,6 +98,8 @@ describe('dictionary card — popups inside an entry', () => {
     ['a hover popup', '.tip', '.tip .pop'],
     ['a popup next to the word', '.term', '.term + .pop'],
     ['a popup in any hovered child', '.child', '.child .pop'],
+    ['a popup from a selector with nested commas', '.deep', '.deep .pop'],
+    ['a popup from a media query', '.media', '.media .pop'],
     ['a label and checkbox popup', 'label', '#more ~ .pop'],
     ['a details block', 'summary', '.note'],
   ])('keeps the card open when a tap opens %s', async (_name, trigger, popup) => {
@@ -102,9 +112,21 @@ describe('dictionary card — popups inside an entry', () => {
     expect(expanded()).toBe('true');
   });
 
+  it('keeps the card open when a tap opens a popup in ::after', async () => {
+    const { expanded, find } = await openCard();
+    const content = () => getComputedStyle(find('.def'), '::after').content;
+    expect(content()).toBe('none');
+
+    await userEvent.click(find('.def'));
+
+    await waitFor(() => expect(content()).toBe('"def popup"'));
+    expect(expanded()).toBe('true');
+  });
+
   it.each([
     ['summary', 'summary'],
     ['label', 'label'],
+    ['checkbox', '#more'],
   ])('unfolds a folded card when its %s is tapped', async (_name, trigger) => {
     const { expanded, find } = await openCard();
     await userEvent.click(find('.plain'));
@@ -115,10 +137,13 @@ describe('dictionary card — popups inside an entry', () => {
     await waitFor(() => expect(expanded()).toBe('true'));
   });
 
-  it('still folds the card when plain text is tapped', async () => {
+  it.each([
+    ['plain text', '.plain'],
+    ['a word without its popup', '.bare'],
+  ])('still folds the card when %s is tapped', async (_name, text) => {
     const { expanded, find } = await openCard();
 
-    await userEvent.click(find('.plain'));
+    await userEvent.click(find(text));
 
     await waitFor(() => expect(expanded()).toBe('false'));
   });
