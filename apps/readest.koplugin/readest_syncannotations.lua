@@ -579,6 +579,9 @@ local function refuseReflowable(document, interactive)
     return true
 end
 
+-- For each pull that is running, the ids of the notes the server took meanwhile.
+local running_pulls = {}
+
 function SyncAnnotations:push(ui, settings, client, interactive, full_sync)
     if refuseReflowable(ui.document, interactive) then return end
     local doc_settings = ui.doc_settings
@@ -667,6 +670,7 @@ function SyncAnnotations:push(ui, settings, client, interactive, full_sync)
                 for _, row in ipairs(dropNulls(response.notes) or {}) do
                     if not row.deleted_at and sent_content[row.id] == noteContent(row) then
                         answer.versions[row.id] = versionOf(row)
+                        for uploaded in pairs(running_pulls) do uploaded[row.id] = true end
                     end
                 end
                 if ui.document == document then
@@ -866,10 +870,8 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
         end
     end
     collectPendingDeletions()
-    local uploading = {}
-    for _, item in ipairs(ui.annotation and ui.annotation.annotations or {}) do
-        uploading[item] = item.readest_sent
-    end
+    local uploaded = {}
+    running_pulls[uploaded] = true
 
     client:pullChanges(
         {
@@ -879,6 +881,7 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
             meta_hash = meta_hash,
         },
         function(success, response, status)
+            running_pulls[uploaded] = nil
             if ui.document ~= document then return end -- book closed while the request was running
             if not success then
                 if type(response) == "table" and response.auth_required then return end -- auth wrapper owns the prompt
@@ -906,15 +909,8 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
             local annotation_mgr = ui.annotation
             if not annotation_mgr then return end
 
-            -- A note whose upload was answered while the request was running can be
-            -- in it as the deleted one it replaced. The clocks can't tell, so go by
-            -- the order.
-            local uploaded = {}
-            for _, item in ipairs(annotation_mgr.annotations) do
-                if uploading[item] and not item.readest_sent then
-                    uploaded[self:getLocalNoteId(item, book_hash)] = true
-                end
-            end
+            -- A note that the server took while the request was running can be in it
+            -- as the deleted one it replaced. The clocks can't tell which is newer.
             for i = #data, 1, -1 do
                 if data[i].deleted_at and uploaded[data[i].id] then table.remove(data, i) end
             end

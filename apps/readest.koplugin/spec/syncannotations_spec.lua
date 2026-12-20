@@ -1562,17 +1562,26 @@ describe("readest_syncannotations", function()
                 end
             end)
 
-            it("keeps a note made again when its upload is answered before the pull of a full sync", function()
-                for _, item in ipairs({ highlight(), { page = "/p[1].0", datetime = "2026-12-09 10:00:00" } }) do
+            it("keeps a note made again when its upload is answered while a pull is running", function()
+                for _, case in ipairs({
+                    { highlight(), "push first" }, -- as in a full sync
+                    { highlight(), "pull first" },
+                    { { page = "/p[1].0", datetime = "2026-12-09 10:00:00" }, "push first" },
+                }) do
+                    local item, order = case[1], case[2]
                     local ui, uploaded, answer = makeUi({ item }), nil, nil
                     local gone = row({ id = SyncAnnotations:getLocalNoteId(item, BOOK), type = item.drawer and "annotation" or "bookmark",
                         deleted_at = "2026-12-07T00:00:00Z", updated_at = "2026-12-07T00:00:00Z" })
-                    SyncAnnotations:push(ui, settings, { pushChanges = function(_, payload, cb)
-                        uploaded = function() cb(true, { notes = stored(payload.notes) }) end
-                    end }, false, true)
+                    local function push()
+                        SyncAnnotations:push(ui, settings, { pushChanges = function(_, payload, cb)
+                            uploaded = function() cb(true, { notes = stored(payload.notes) }) end
+                        end }, false, true)
+                    end
+                    if order == "push first" then push() end
                     SyncAnnotations:pull(ui, settings, { pullChanges = function(_, _, cb)
                         answer = function() cb(true, { notes = { gone } }) end
                     end }, BOOK, "meta", nil, false, true)
+                    if order == "pull first" then push() end
                     uploaded()
                     answer()
                     assert.are.same({ item }, ui.annotation.annotations)
@@ -1583,13 +1592,16 @@ describe("readest_syncannotations", function()
             end)
 
             it("takes a deletion from a pull that overlaps with another one", function()
-                local ui, answers = makeUi({ highlight({ id = "n1" }) }), {}
-                local client = { pullChanges = function(_, _, cb) answers[#answers + 1] = cb end }
-                SyncAnnotations:pull(ui, settings, client, BOOK, "meta", nil, false, false)
-                SyncAnnotations:pull(ui, settings, client, BOOK, "meta", nil, false, false)
-                answers[1](true, { notes = { row() } })
-                answers[2](true, { notes = { row({ deleted_at = "2027-01-06T10:00:00Z" }) } })
-                assert.are.equal(0, #ui.annotation.annotations)
+                for _, uploading in ipairs({ false, true }) do
+                    local ui, answers = makeUi({ highlight({ id = "n1" }) }), {}
+                    local client = { pullChanges = function(_, _, cb) answers[#answers + 1] = cb end }
+                    if uploading then pushUnanswered(ui) end
+                    SyncAnnotations:pull(ui, settings, client, BOOK, "meta", nil, false, false)
+                    SyncAnnotations:pull(ui, settings, client, BOOK, "meta", nil, false, false)
+                    answers[1](true, { notes = { row() } })
+                    answers[2](true, { notes = { row({ deleted_at = "2027-01-06T10:00:00Z" }) } })
+                    assert.are.equal(0, #ui.annotation.annotations)
+                end
             end)
 
             it("goes by the id alone for a note known under that id, whatever the clocks say", function()
