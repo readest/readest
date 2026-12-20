@@ -23,6 +23,15 @@ export function partialMD5Ranges(fileSize: number): Array<[number, number]> {
   return ranges;
 }
 
+/** Use the same sample ranges without opening a file we just wrote. */
+export function partialMD5FromBytes(bytes: ArrayBuffer): string {
+  const hasher = md5.create();
+  for (const [start, end] of partialMD5Ranges(bytes.byteLength)) {
+    hasher.update(new Uint8Array(bytes, start, end - start));
+  }
+  return hasher.hex();
+}
+
 export async function partialMD5(file: File): Promise<string> {
   const ranges = partialMD5Ranges(file.size);
   const chunks = await Promise.all(
