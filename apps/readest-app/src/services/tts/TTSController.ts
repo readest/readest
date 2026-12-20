@@ -312,7 +312,8 @@ export class TTSController extends EventTarget {
   // highlight at the sentence level even then. Sentence highlighting is assumed
   // supported by every client, so 'word' falls back to it automatically.
   #highlightGranularity: TTSHighlightGranularity = 'word';
-  #lastSentenceWordless = false;
+  // Whether the marked sentence's audio has words (see followsWords).
+  #markHasWords = true;
 
   #state: TTSState = 'stopped';
   #terminated = false;
@@ -1055,14 +1056,13 @@ export class TTSController extends EventTarget {
     this.#highlightGranularity = granularity;
   }
 
-  // Whether a marked sentence is followed on word by word. A custom voice can
-  // report no words: its last sentence tells, as the next is marked before its
-  // audio is ready.
+  // Whether the marked sentence is followed on word by word. A custom voice can
+  // send no words: a sentence is taken to have them until its audio says.
   get followsWords(): boolean {
     return (
       this.ttsClient.getCapabilities().wordBoundaries &&
       this.#highlightGranularity === 'word' &&
-      !this.#lastSentenceWordless
+      this.#markHasWords
     );
   }
 
@@ -3035,10 +3035,12 @@ export class TTSController extends EventTarget {
   dispatchSpeakMark(
     mark?: TTSMark,
     startingPlayback = false,
+    hasWords = true,
   ): { sectionIndex: number; ordinal: number } | null {
     // Where the audible sentence sits in the section manifest, for the cache.
     let located: { sectionIndex: number; ordinal: number } | null = null;
     this.#resetSpeakWords();
+    this.#markHasWords = hasWords;
     // A recording can mark single words, but the notification names the sentence.
     const sentence = mark && this.#narratedSection?.sentenceByMark(mark.name);
     this.dispatchEvent(
@@ -3285,7 +3287,6 @@ export class TTSController extends EventTarget {
     const matchText = rangeTextExcludingInert(range);
     this.#speakWordOffsets = computeWordOffsets(matchText, words);
     this.#speakWordRanges = [];
-    this.#lastSentenceWordless = words.length === 0;
     if (words.length === 0) {
       // No word boundaries for this chunk: the sentence highlight was
       // suppressed at mark dispatch, so draw it now as the fallback.

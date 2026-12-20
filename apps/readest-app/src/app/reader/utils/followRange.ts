@@ -227,16 +227,18 @@ export const glideToPage = ({ renderer }: FoliateView, doc: Document) => {
 // the move. A glide from there would drop the view to the new page's top and
 // glide back up, so the follow after the move jumps, as before the glide.
 //
-// `fromStart`: the range is a sentence whose words are followed next. One that
-// runs on into the next column has a box up to the top of the page: placed by
-// it, the view would go there until the first word brings it back. It is placed
-// by its lines from the first one down.
+// `wordsFollow`: the range is a sentence whose words are followed next, marked
+// before its audio may be ready. One that goes on higher up the page, in the
+// next column or after a page number drawn at its foot, has a box up to the
+// top: placed by it, the view would go there until the first word brings it
+// back. While a line of it is on screen the view holds still; otherwise it is
+// placed by its lines from the first one down.
 export const followInScrolledView = (
   view: FoliateView,
   range: Range,
   viewSettings: ViewSettings,
   jump = false,
-  fromStart = false,
+  wordsFollow = false,
 ) => {
   const { start, end } = view.renderer;
   // Mid-glide, text is judged where the glide leaves the view, as the jump did.
@@ -245,11 +247,13 @@ export const followInScrolledView = (
   const ahead = glide ? glide.target - view.renderer.containerPosition : 0;
   const placement = pagePlacement(view, range);
   const { scale, pageEnd } = placement;
-  const spans = (fromStart ? renderedRects(range) : [range.getBoundingClientRect()])
-    .map((rect) => spanAlongScroll(view, rect, placement))
-    .filter(({ to }, _, [first]) => to > first!.from);
-  const rangeTop = Math.min(...spans.map(({ from }) => from));
-  const rangeBottom = Math.max(...spans.map(({ to }) => to));
+  const lines = (wordsFollow ? renderedRects(range) : [range.getBoundingClientRect()]).map((rect) =>
+    spanAlongScroll(view, rect, placement),
+  );
+  const first = lines[0]!;
+  const fromFirst = lines.filter(({ to }) => to > first.from);
+  const rangeTop = Math.min(...fromFirst.map(({ from }) => from));
+  const rangeBottom = Math.max(...fromFirst.map(({ to }) => to));
 
   // Vertical text passes under the header's strip at the right edge and the
   // footer's at the left, each as wide as its margin.
@@ -267,9 +271,11 @@ export const followInScrolledView = (
   // Overlap only applies to fixed-layout scrolling (see viewPagination).
   const scrollingOverlap =
     view.book.rendition?.layout === 'pre-paginated' ? viewSettings.scrollingOverlap : 0;
-  const outOfView =
-    rangeBottom > end + ahead - footerScrollOverlap - scrollingOverlap ||
-    rangeTop < start + ahead + headerScrollOverlap + scrollingOverlap;
+  const top = start + ahead + headerScrollOverlap + scrollingOverlap;
+  const bottom = end + ahead - footerScrollOverlap - scrollingOverlap;
+  const goesUp = fromFirst.length < lines.length;
+  if (goesUp && lines.some(({ from, to }) => from >= top && to <= bottom)) return;
+  const outOfView = rangeBottom > bottom || rangeTop < top;
   if (!outOfView) return;
   if (!placesScrolledFollow(view)) {
     view.renderer.scrollToAnchor?.(range);

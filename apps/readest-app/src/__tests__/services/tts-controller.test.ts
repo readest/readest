@@ -999,15 +999,19 @@ describe('TTSController', () => {
       expect(String(getCFICalls[0]![1])).toBe('brave');
     });
 
-    test('a voice that reports no words is not followed word by word', async () => {
+    test('a sentence whose audio has no words is not followed word by word', async () => {
       await armWithSentence(makeSentenceRange());
       expect(controller.followsWords).toBe(true);
-      controller.prepareSpeakWords([]);
+      // Its audio starts with no words.
+      controller.dispatchSpeakMark(
+        { offset: 0, name: '0', text: 'Hello', language: 'en' },
+        false,
+        false,
+      );
       expect(controller.followsWords).toBe(false);
 
-      // Another voice that does report them.
-      await armWithSentence(makeSentenceRange());
-      controller.prepareSpeakWords(['Hello', 'brave', 'world']);
+      // The next sentence is marked before its audio is ready.
+      await armWithSentence(makeSentenceRange(), '1');
       expect(controller.followsWords).toBe(true);
       controller.setHighlightGranularity('sentence');
       expect(controller.followsWords).toBe(false);

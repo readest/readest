@@ -296,7 +296,9 @@ export class BufferedTTSClient implements TTSClient {
         if (event.kind === 'chunk-start') {
           const meta = chunkMeta[event.index];
           if (!meta) continue;
-          const located = this.controller?.dispatchSpeakMark(meta.mark);
+          // The audio says whether the sentence has words to follow.
+          const hasWords = meta.boundaries.length > 0;
+          const located = this.controller?.dispatchSpeakMark(meta.mark, false, hasWords);
           if (located && meta.req && this.provider instanceof CachingProvider) {
             // The sentence audibly played: record its cache key against the
             // section manifest so a fully covered section can compact.
