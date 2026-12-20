@@ -1,8 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { unzipSync } from 'fflate';
 import * as fsp from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { NodeAppService } from '@/services/nodeAppService';
+import { NodeAppService, nodeFileSystem } from '@/services/nodeAppService';
+import { computeFontContentId } from '@/services/fontService';
+import { computeTextureContentId } from '@/services/imageService';
+import { getCoverFilename } from '@/utils/book';
+import { partialMD5 } from '@/utils/md5';
 import { getMigrations } from '@/services/database/migrations';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
@@ -27,6 +32,36 @@ describe('NodeAppService', () => {
 
   afterEach(async () => {
     await fsp.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('hashes new imports without reopening them and keeps a custom cover on reimport', async ({
+    onTestFinished,
+  }) => {
+    const epub = await fsp.readFile(path.join(FIXTURES_DIR, 'sample-table-layout.epub'));
+    const assets = unzipSync(epub, {
+      filter: ({ name }) =>
+        name === 'OEBPS/Fonts/pronunciation.ttf' || name === 'OEBPS/Images/cover1.jpg',
+    });
+    const font = new File([assets['OEBPS/Fonts/pronunciation.ttf']!], 'pronunciation.ttf');
+    const image = new File([assets['OEBPS/Images/cover1.jpg']!], 'cover1.jpg');
+    const file = await getBookFile('sample-alice.epub');
+    const open = vi.spyOn(nodeFileSystem, 'openFile');
+    onTestFinished(() => open.mockRestore());
+
+    const book = (await service.importBook(file, []))!;
+    const face = await service.importFont(font);
+    const texture = await service.importImage(image);
+    expect(open).not.toHaveBeenCalled();
+    expect(book.coverHash).toBe(await service.computeCoverHash(book));
+    const customHash = await partialMD5(image);
+    expect(face?.contentId).toBe(
+      computeFontContentId(await partialMD5(font), font.size, font.name),
+    );
+    expect(texture?.contentId).toBe(computeTextureContentId(customHash, image.size, image.name));
+
+    await service.writeFile(getCoverFilename(book), 'Books', await image.arrayBuffer());
+    await service.importBook(file, [book]);
+    expect(book.coverHash).toBe(customHash);
   });
 
   it('should copy files from absolute path', async () => {

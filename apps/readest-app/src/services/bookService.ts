@@ -27,7 +27,7 @@ import {
   getBookDocPageCount,
 } from '@/utils/book';
 import type { BookNav } from '@/services/nav';
-import { partialMD5, md5 } from '@/utils/md5';
+import { partialMD5, partialMD5FromBytes, md5 } from '@/utils/md5';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
 import { BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
@@ -1003,17 +1003,17 @@ export async function importBook(
         console.warn('Failed to carry the custom cover to the new book directory:', error);
       }
     }
-    if (saveCover && (!(await fs.exists(getCoverFilename(book), 'Books')) || overwrite)) {
+    let writtenCoverHash: string | undefined;
+    if (saveCover && (overwrite || !(await fs.exists(getCoverFilename(book), 'Books')))) {
       const cover = await getBookDocCover(loadedBook);
       if (cover) {
         const coverBytes = await cover.arrayBuffer();
         await fs.writeFile(getCoverFilename(book), 'Books', coverBytes);
+        writtenCoverHash = partialMD5FromBytes(coverBytes);
       }
     }
-    // Maintain coverHash === partialMD5(cover.png) so cross-device cover sync
-    // can detect changes (issue #4544). Read from disk regardless of whether we
-    // just wrote it — a hash-match reimport may reuse an existing cover.
-    const coverHash = await computeCoverHash(fs, book);
+    // A reimport can keep a custom cover instead of the embedded one (#4544).
+    const coverHash = writtenCoverHash ?? (await computeCoverHash(fs, book));
     book.coverHash = coverHash;
     if (existingBook) existingBook.coverHash = coverHash;
     const prepareConfig = async (
