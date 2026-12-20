@@ -39,88 +39,117 @@ type LayoutState = {
   anchorVisible: boolean;
   pairDx: number | null;
   pairDy: number | null;
-  scrollTop: number | null;
+  // The section in the middle of the scrolled view, and how far the view's top is into the
+  // section asked for (else that one). Not the container's scrollTop, which also counts the
+  // sections mounted above: a neighbour can finish loading during the sweep, and scroll
+  // anchoring then adds its height.
+  midSection: number | null;
+  sectionOffset: number | null;
 };
 
-const probe = (page: Page, wantedAnchor: string | null): Promise<LayoutState> =>
-  page.evaluate((wanted) => {
-    const view = document.querySelector('foliate-view') as
-      | (HTMLElement & { renderer?: HTMLElement })
-      | null;
-    const renderer = view?.renderer as (HTMLElement & { columnCount?: number }) | undefined;
-    const shadow = renderer?.shadowRoot;
-    const rect = view?.getBoundingClientRect();
-    const container = shadow?.querySelector('#container') as HTMLElement | null;
-    const input = document.querySelector(
-      'input[aria-label="Go to Page"]',
-    ) as HTMLInputElement | null;
-    const frames = Array.from(shadow?.querySelectorAll('iframe') ?? []) as HTMLIFrameElement[];
+const probe = (
+  page: Page,
+  wantedAnchor: string | null,
+  section: number | null = null,
+): Promise<LayoutState> =>
+  page.evaluate(
+    ({ wanted, section }) => {
+      const view = document.querySelector('foliate-view') as
+        | (HTMLElement & { renderer?: HTMLElement })
+        | null;
+      const renderer = view?.renderer as (HTMLElement & { columnCount?: number }) | undefined;
+      const shadow = renderer?.shadowRoot;
+      const rect = view?.getBoundingClientRect();
+      const container = shadow?.querySelector('#container') as HTMLElement | null;
+      const input = document.querySelector(
+        'input[aria-label="Go to Page"]',
+      ) as HTMLInputElement | null;
+      const frames = Array.from(shadow?.querySelectorAll('iframe') ?? []) as HTMLIFrameElement[];
 
-    // The reading area's own shape, which the book's queries must follow.
-    const orientation = rect ? (rect.width > rect.height ? 'landscape' : 'portrait') : null;
-    let display: string | null = null;
-    let anchor: string | null = null;
-    let anchorVisible = false;
-    let pairDx: number | null = null;
-    let pairDy: number | null = null;
-    let pairTarget: Element | null = null;
-    const containerLeft = container?.getBoundingClientRect().left ?? NaN;
-    let spreadStartsSection = false;
-    let longestLen = -1;
+      // The reading area's own shape, which the book's queries must follow.
+      const orientation = rect ? (rect.width > rect.height ? 'landscape' : 'portrait') : null;
+      let display: string | null = null;
+      let anchor: string | null = null;
+      let anchorVisible = false;
+      let pairDx: number | null = null;
+      let pairDy: number | null = null;
+      let pairTarget: Element | null = null;
+      const containerLeft = container?.getBoundingClientRect().left ?? NaN;
+      const containerRect = container?.getBoundingClientRect();
+      const containerMid = containerRect ? containerRect.top + containerRect.height / 2 : NaN;
+      const contents =
+        (
+          renderer as unknown as { getContents?: () => { index: number; doc: Document }[] }
+        )?.getContents?.() ?? [];
+      const sectionTops = new Map<number, number>();
+      let midSection: number | null = null;
+      let spreadStartsSection = false;
+      let longestLen = -1;
 
-    for (const frame of frames) {
-      const doc = frame.contentDocument;
-      // A preloaded iframe can expose a contentDocument whose documentElement
-      // is not parsed yet when the resize observer is still re-laying out.
-      if (!doc?.documentElement) continue;
-      const fr = frame.getBoundingClientRect();
-      if (Math.abs(fr.left - containerLeft) < 1) spreadStartsSection = true;
-      const paracol = doc.querySelector('.paracol');
-      if (paracol && !display) display = getComputedStyle(paracol).display;
-      for (const el of Array.from(doc.querySelectorAll('.yuanwen'))) {
-        const r = el.getBoundingClientRect();
-        const hTop = fr.top + r.top;
-        const hBottom = fr.top + r.bottom;
-        const raw = (el.textContent ?? '').trim().replace(/\s+/g, ' ');
-        const text = raw.slice(0, 60);
-        const visible = r.height > 0 && hTop < window.innerHeight && hBottom > 0;
-        if (visible && !anchor) anchor = text;
-        // Prefer the longest visible paragraph: a chapter title is too short
-        // to prove a bilingual pair survives a two-page spread.
-        if (visible && raw.length > longestLen) {
-          longestLen = raw.length;
-          pairTarget = el;
+      for (const frame of frames) {
+        const doc = frame.contentDocument;
+        // A preloaded iframe can expose a contentDocument whose documentElement
+        // is not parsed yet when the resize observer is still re-laying out.
+        if (!doc?.documentElement) continue;
+        const fr = frame.getBoundingClientRect();
+        if (Math.abs(fr.left - containerLeft) < 1) spreadStartsSection = true;
+        const index = contents.find((c) => c.doc === doc)?.index;
+        if (index !== undefined) {
+          if (!sectionTops.has(index)) sectionTops.set(index, fr.top);
+          if (fr.top <= containerMid && fr.bottom > containerMid) midSection = index;
         }
-        if (wanted && text === wanted && visible) anchorVisible = true;
+        const paracol = doc.querySelector('.paracol');
+        if (paracol && !display) display = getComputedStyle(paracol).display;
+        for (const el of Array.from(doc.querySelectorAll('.yuanwen'))) {
+          const r = el.getBoundingClientRect();
+          const hTop = fr.top + r.top;
+          const hBottom = fr.top + r.bottom;
+          const raw = (el.textContent ?? '').trim().replace(/\s+/g, ' ');
+          const text = raw.slice(0, 60);
+          const visible = r.height > 0 && hTop < window.innerHeight && hBottom > 0;
+          if (visible && !anchor) anchor = text;
+          // Prefer the longest visible paragraph: a chapter title is too short
+          // to prove a bilingual pair survives a two-page spread.
+          if (visible && raw.length > longestLen) {
+            longestLen = raw.length;
+            pairTarget = el;
+          }
+          if (wanted && text === wanted && visible) anchorVisible = true;
+        }
       }
-    }
 
-    if (pairTarget) {
-      const r = pairTarget.getBoundingClientRect();
-      const yiwen = pairTarget.parentElement?.querySelector('.yiwen');
-      if (yiwen) {
-        const yr = yiwen.getBoundingClientRect();
-        pairDx = Math.round(yr.left - r.left);
-        pairDy = Math.round(yr.top - r.top);
+      if (pairTarget) {
+        const r = pairTarget.getBoundingClientRect();
+        const yiwen = pairTarget.parentElement?.querySelector('.yiwen');
+        if (yiwen) {
+          const yr = yiwen.getBoundingClientRect();
+          pairDx = Math.round(yr.left - r.left);
+          pairDy = Math.round(yr.top - r.top);
+        }
       }
-    }
 
-    return {
-      flow: renderer?.getAttribute('flow') ?? null,
-      orientation,
-      display,
-      viewRatio:
-        rect && rect.height > 0 ? Math.round((rect.width / rect.height) * 1000) / 1000 : null,
-      columnCount: renderer?.columnCount ?? null,
-      pageLabel: input?.value ?? null,
-      spreadStartsSection,
-      anchor,
-      anchorVisible,
-      pairDx,
-      pairDy,
-      scrollTop: container ? Math.round(container.scrollTop) : null,
-    };
-  }, wantedAnchor);
+      return {
+        flow: renderer?.getAttribute('flow') ?? null,
+        orientation,
+        display,
+        viewRatio:
+          rect && rect.height > 0 ? Math.round((rect.width / rect.height) * 1000) / 1000 : null,
+        columnCount: renderer?.columnCount ?? null,
+        pageLabel: input?.value ?? null,
+        spreadStartsSection,
+        anchor,
+        anchorVisible,
+        pairDx,
+        pairDy,
+        midSection,
+        sectionOffset:
+          containerRect && sectionTops.has(section ?? midSection ?? -1)
+            ? Math.round(containerRect.top - sectionTops.get(section ?? midSection ?? -1)!)
+            : null,
+      };
+    },
+    { wanted: wantedAnchor, section },
+  );
 
 const settle = async (page: Page, orientation: string) => {
   await expect
@@ -170,11 +199,11 @@ const sweep = async (page: Page) => {
 
   await page.setViewportSize({ width: 700, height: 1000 });
   await settle(page, 'portrait');
-  const portrait = await probe(page, landscape.anchor);
+  const portrait = await probe(page, landscape.anchor, landscape.midSection);
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await settle(page, 'landscape');
-  const back = await probe(page, landscape.anchor);
+  const back = await probe(page, landscape.anchor, landscape.midSection);
   return { landscape, portrait, back };
 };
 
@@ -274,6 +303,11 @@ test('scrolled reading position survives an orientation switch', async ({ openBo
   expect(portrait.anchor).not.toBeNull();
   expect(back.anchorVisible).toBe(true);
   // Scroll anchoring may nudge the offset, but must not jump a screenful.
-  expect(Math.abs((portrait.scrollTop ?? 0) - (landscape.scrollTop ?? 0))).toBeLessThan(250);
-  expect(Math.abs((back.scrollTop ?? 0) - (landscape.scrollTop ?? 0))).toBeLessThan(250);
+  expect(landscape.sectionOffset).not.toBeNull();
+  expect(Math.abs((portrait.sectionOffset ?? NaN) - (landscape.sectionOffset ?? NaN))).toBeLessThan(
+    250,
+  );
+  expect(Math.abs((back.sectionOffset ?? NaN) - (landscape.sectionOffset ?? NaN))).toBeLessThan(
+    250,
+  );
 });
