@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises';
+import { setImmediate } from 'node:timers/promises';
 import { unzipSync } from 'fflate';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { Book, BookFormat } from '@/types/book';
@@ -97,19 +98,26 @@ describe('computeCoverHash (issue #4544)', () => {
     expect(hashA).not.toBe(hashB); // changed content ⇒ changed hash
   });
 
-  test('closes the cover after hashing and on a read error (#9127)', async () => {
+  test.each([
+    'success',
+    'read error',
+  ])('waits for the cover to close on %s (#9127)', async (outcome) => {
     const alice = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
     const cover = new Uint8Array(unzipSync(alice)['OPS/images/cover.png']!);
-    const file = Object.assign(new File([cover], 'cover.png'), { close: vi.fn() });
-    const fs = createMockFs({ openFile: vi.fn().mockResolvedValue(file) });
-    await computeCoverHash(fs, createMockBook());
-    expect(file.close).toHaveBeenCalledOnce();
-
-    vi.spyOn(file, 'slice').mockImplementation(() => {
-      throw new Error('read failed');
+    const closed = vi.fn();
+    const file = Object.assign(new File([cover], 'cover.png'), {
+      close: () => setImmediate().then(closed),
     });
-    await expect(computeCoverHash(fs, createMockBook())).rejects.toThrow('read failed');
-    expect(file.close).toHaveBeenCalledTimes(2);
+    const fs = createMockFs({ openFile: vi.fn().mockResolvedValue(file) });
+    if (outcome === 'read error') {
+      vi.spyOn(file, 'slice').mockImplementation(() => {
+        throw new Error('read failed');
+      });
+      await expect(computeCoverHash(fs, createMockBook())).rejects.toThrow('read failed');
+    } else {
+      await computeCoverHash(fs, createMockBook());
+    }
+    expect(closed).toHaveBeenCalledOnce();
   });
 
   test('reads cover.png under the book hash dir', async () => {
