@@ -119,6 +119,10 @@ export async function deleteBook(
     // and the next pull marks the book uploaded again (#8352).
     book.updatedAt = Math.max(Date.now(), book.updatedAt + 1);
   }
+  // A feed never sets uploadedAt, but its custom cover can be in storage (#9096).
+  if ((deleteAction === 'cloud' || deleteAction === 'both') && isFeedBook(book) && book.coverHash) {
+    deleteCloudFile(`${CLOUD_BOOKS_SUBDIR}/${getCoverFilename(book)}`);
+  }
 }
 
 export async function uploadFileToCloud(
