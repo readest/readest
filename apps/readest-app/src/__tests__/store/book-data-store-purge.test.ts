@@ -32,6 +32,7 @@ const envConfig = {
 } as unknown as EnvConfigType;
 const save = (hash: string) =>
   useBookDataStore.getState().saveConfig(envConfig, `${hash}-view`, config, {} as SystemSettings);
+const row = (hash: string) => ({ hash, title: hash, progress: [3, 10], updatedAt: 1 }) as Book;
 const shelf = () => useLibraryStore.getState().library.map((book) => book.hash);
 
 const purge = async (hash: string, { from, to }: { from: string; to: string }) => {
@@ -44,10 +45,7 @@ const purge = async (hash: string, { from, to }: { from: string; to: string }) =
 describe('a book purged in another window', () => {
   beforeEach(() => {
     saveBookConfig.mockClear();
-    const books = ['open', 'other', 'shelved'].map(
-      (hash) => ({ hash, title: hash, progress: [3, 10], updatedAt: 1 }) as Book,
-    );
-    useLibraryStore.getState().setLibrary(books);
+    useLibraryStore.getState().setLibrary(['open', 'other', 'shelved'].map(row));
     const data = (id: string) => ({
       id,
       book: null,
@@ -56,7 +54,9 @@ describe('a book purged in another window', () => {
       bookDoc: null,
       isFixedLayout: false,
     });
-    useBookDataStore.setState({ booksData: { open: data('open'), other: data('other') } });
+    useBookDataStore.setState({
+      booksData: { open: data('open'), other: data('other'), back: data('back') },
+    });
   });
 
   // Its folder is gone: saving would write the progress back, or fail and keep
@@ -99,26 +99,30 @@ describe('a book purged in another window', () => {
   });
 
   // Deleted but not purged, it is still saved here for its next import. Then it
-  // was imported again and purged.
+  // was imported again and purged. A book of its own: the window remembers the
+  // purges above, and an older delete doesn't undo one.
   test('is not saved again though an earlier delete took its row', async () => {
+    useLibraryStore.getState().setLibrary(['back', 'other'].map(row));
     saveLibraryBooks.mockImplementationOnce(async ([book], options) =>
       options!.reading!.onDeleted({ ...book!, deletedAt: 5 }),
     );
-    await save('open');
+    await save('back');
     await flushPendingLibrarySave();
-    expect(shelf()).toEqual(['other', 'shelved']);
-
-    await purge('open', { from: 'main', to: 'reader-1' });
+    expect(shelf()).toEqual(['other']);
     saveBookConfig.mockClear();
-    await save('open');
+    await save('back');
+    expect(saveBookConfig).toHaveBeenCalledTimes(1);
+
+    await purge('back', { from: 'main', to: 'reader-1' });
+    saveBookConfig.mockClear();
+    await save('back');
     expect(saveBookConfig).not.toHaveBeenCalled();
   });
 
   // Imported again and back on this window's shelf, then deleted but kept.
   test('is saved again once a later delete keeps it', async () => {
     await purge('open', { from: 'main', to: 'reader-1' });
-    const book = { hash: 'open', title: 'open', progress: [3, 10], updatedAt: 1 } as Book;
-    useLibraryStore.getState().setLibrary([book, ...useLibraryStore.getState().library]);
+    useLibraryStore.getState().setLibrary([row('open'), ...useLibraryStore.getState().library]);
     await save('open');
     saveLibraryBooks.mockImplementationOnce(async ([book], options) =>
       options!.reading!.onDeleted({ ...book!, deletedAt: Date.now() + 1000 }),
