@@ -88,9 +88,13 @@ interface TextPosition {
   offset: number;
 }
 
-const collectTextNodes = (doc: Document): Text[] => {
+// Map each character of the normalized chapter text back to its source.
+const buildHaystack = (doc: Document) => {
+  let text = '';
+  const positions: TextPosition[] = [];
+  let afterSpace = true;
   const body = doc.body;
-  if (!body) return [];
+  if (!body) return { doc, text, positions };
   const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) => {
       const tag = node.parentElement?.tagName.toLowerCase();
@@ -99,21 +103,8 @@ const collectTextNodes = (doc: Document): Text[] => {
         : NodeFilter.FILTER_ACCEPT;
     },
   });
-  const nodes: Text[] = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
-  return nodes;
-};
-
-/**
- * Flatten a document into one lowercased string with runs of whitespace
- * collapsed to a single space, keeping the source position of every character
- * so a match can be turned back into a Range.
- */
-const buildHaystack = (nodes: Text[]): { text: string; positions: TextPosition[] } => {
-  let text = '';
-  const positions: TextPosition[] = [];
-  let afterSpace = true;
-  for (const node of nodes) {
+  for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+    const node = current as Text;
     const data = node.data;
     for (let offset = 0; offset < data.length; offset++) {
       const char = data[offset]!;
@@ -128,7 +119,7 @@ const buildHaystack = (nodes: Text[]): { text: string; positions: TextPosition[]
       positions.push({ node, offset });
     }
   }
-  return { text, positions };
+  return { doc, text, positions };
 };
 
 const normalizeNeedle = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -145,10 +136,11 @@ export const findReadEraTextRange = (
   doc: Document,
   text: string,
   requireUnique = false,
+  getText = buildHaystack,
 ): Range | null => {
   const needle = normalizeNeedle(text);
   if (!needle) return null;
-  const { text: haystack, positions } = buildHaystack(collectTextNodes(doc));
+  const { text: haystack, positions } = getText(doc);
   const start = haystack.indexOf(needle);
   if (start < 0) return null;
   // A phrase that occurs more than once says nothing about which occurrence was
@@ -217,19 +209,25 @@ export const convertReadEraDocToBookNotes = async (
     return doc;
   };
 
+  // Keep one chapter's character positions for consecutive highlights in this import.
+  let chapter: ReturnType<typeof buildHaystack> | undefined;
+  const getText = (doc: Document) => {
+    if (chapter?.doc !== doc) chapter = buildHaystack(doc);
+    return chapter;
+  };
+
   const entries: Array<{ note: ReadEraNote; type: 'annotation' | 'bookmark' }> = [
     ...readEraDoc.citations.map((note) => ({ note, type: 'annotation' as const })),
     ...readEraDoc.bookmarks.map((note) => ({ note, type: 'bookmark' as const })),
   ];
 
-  // Yield to the event loop every few notes so the UI stays responsive during
-  // a large import; parsing section documents is synchronous and expensive.
-  const YIELD_EVERY = 5;
-  for (let i = 0; i < entries.length; i++) {
-    if (i > 0 && i % YIELD_EVERY === 0) {
+  // Give input and rendering a turn after about 5 ms of work, however many notes that took.
+  let lastYield = performance.now();
+  for (const { note, type } of entries) {
+    if (performance.now() - lastYield >= 5) {
       await new Promise((resolve) => setTimeout(resolve, 0));
+      lastYield = performance.now();
     }
-    const { note, type } = entries[i]!;
     const index = readEraSectionIndex(note.position, paged);
     if (index < 0 || index >= sections.length) {
       unmatched += 1;
@@ -244,7 +242,7 @@ export const convertReadEraDocToBookNotes = async (
 
     let cfi: string | null = null;
     if (type === 'annotation') {
-      const range = findReadEraTextRange(doc, note.body, Boolean(note.position?.xPath));
+      const range = findReadEraTextRange(doc, note.body, Boolean(note.position?.xPath), getText);
       if (range) {
         try {
           const rangeCfi = CFI.fromRange(range);
