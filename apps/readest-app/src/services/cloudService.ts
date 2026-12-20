@@ -23,6 +23,7 @@ import { isBookFileContentSource, resolveBookContentSource } from './bookContent
 import { getAbsOfflineDir } from '@/utils/audiobook';
 import { isBookDataFileKey } from '@/utils/bookDataKey';
 import { getBookTranslationsDir } from '@/services/translators/bookSync';
+import { isFeedBook } from './rss/feedBookUrl';
 
 // A book's synced data (downloaded TTS packs) sits under its cloud folder by
 // content name, so it is found by listing, not by name. Best-effort.
@@ -323,6 +324,12 @@ export async function downloadBookCovers(
         try {
           const dst = `${localBooksDir}/${file.lfp}`;
           await downloadFile({ appService, dst, cfp: file.cfp, url: file.downloadUrl });
+          if (book && isFeedBook(book)) {
+            // A second edit can replace the file after the subscription row was pulled.
+            const hash = await appService.computeCoverHash(book);
+            if (!hash) throw new Error('Downloaded feed cover is missing');
+            book.coverHash = hash;
+          }
           if (book && !book.coverDownloadedAt) book.coverDownloadedAt = Date.now();
           return;
         } catch (error) {

@@ -292,8 +292,9 @@ export const useBooksSync = () => {
         // the row's updatedAt — issue #4544.
         let cover = pickFresherCover(oldBook, matchingBook);
         if (download && isFeedBook(oldBook)) {
-          // Use the hash of the image we actually have, even for an unstamped cover.
-          cover = download.coverDownloadedAt ? matchingBook : oldBook;
+          cover = download.coverDownloadedAt
+            ? { coverHash: download.coverHash, coverUpdatedAt: matchingBook.coverUpdatedAt }
+            : oldBook;
         }
         mergedBook.coverHash = cover.coverHash;
         mergedBook.coverUpdatedAt = cover.coverUpdatedAt;

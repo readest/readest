@@ -17,6 +17,7 @@ vi.mock('@/libs/storage', () => ({
 
 import { downloadBookCovers, uploadBookCover } from '@/services/cloudService';
 import { computeCoverHash } from '@/services/bookService';
+import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { batchGetDownloadUrls, downloadFile, uploadFile } from '@/libs/storage';
 import { needsCoverRefresh, pickFresherCover } from '@/app/library/utils/libraryUtils';
 import { AppService } from '@/types/system';
@@ -163,6 +164,22 @@ describe('downloadBookCovers (issue #6816)', () => {
 
     expect(downloadFile).toHaveBeenCalledTimes(1);
     expect(needsCoverRefresh(adoptSyncedCover(local), synced)).toBe(false);
+  });
+
+  test('a feed cover replaced during sync needs no second download (#9096)', async () => {
+    const url = buildFeedBookUrl('https://librivox.org/rss/latest_releases');
+    const feed = createMockBook({
+      url,
+      uploadedAt: null,
+      coverHash: 'previous',
+      coverUpdatedAt: 2000,
+    });
+    const latest = { ...feed, coverHash: 'replacement', coverUpdatedAt: 3000 };
+    const service = { ...appService, computeCoverHash: async () => latest.coverHash };
+
+    await downloadBookCovers(service, createMockFs(), '/books', [feed]);
+
+    expect(needsCoverRefresh(feed, latest)).toBe(false);
   });
 
   test('a missing URL leaves the cover eligible for retry after the merge', async () => {

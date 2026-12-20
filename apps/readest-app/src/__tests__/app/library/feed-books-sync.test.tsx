@@ -136,6 +136,8 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
   ])('refreshes an existing feed cover with stamp %s (#9096)', async (coverUpdatedAt) => {
     const feed = makeFeedBook();
     appService.downloadBookCovers.mockImplementationOnce(async ([book]) => {
+      // A second edit can replace the image after the row was pulled.
+      book!.coverHash = 'replacement';
       book!.coverDownloadedAt = 2000;
     });
     useLibraryStore.getState().setLibrary([feed]);
@@ -144,8 +146,13 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
 
     renderHook(() => useBooksSync());
 
-    await waitFor(() => expect(useLibraryStore.getState().library[0]?.coverHash).toBe('custom'));
-    expect(useLibraryStore.getState().library[0]?.coverImageUrl).toBe('blob:cover');
+    await waitFor(() =>
+      expect(useLibraryStore.getState().library[0]?.coverImageUrl).toBe('blob:cover'),
+    );
+    expect(useLibraryStore.getState().library[0]).toMatchObject({
+      coverHash: 'replacement',
+      coverUpdatedAt,
+    });
     expect(feed.coverDownloadedAt).toBeUndefined();
   });
 
