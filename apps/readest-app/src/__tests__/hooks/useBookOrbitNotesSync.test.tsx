@@ -181,6 +181,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('useBookOrbitNotesSync resolvePosition', () => {
+  test('parses a chapter once for the highlights one pass pulls from it', async () => {
+    const parse = vi.spyOn(bookData.bookDoc.sections[0]!, 'createDocument');
+    const { resolvePosition } = await passDeps();
+    const at = (start: number, end: number) =>
+      resolvePosition(
+        `/body/DocFragment[1]/body/p/text().${start}`,
+        `/body/DocFragment[1]/body/p/text().${end}`,
+        null,
+      );
+
+    expect(await at(0, 5)).toMatchObject({ verified: true });
+    expect(await at(6, 11)).toMatchObject({ verified: true });
+    expect(parse).toHaveBeenCalledTimes(1);
+    parse.mockRestore();
+  });
+});
+
 describe('useBookOrbitNotesSync mergeNotes', () => {
   test('saves pulled notes to disk before it returns, and fails when it cannot', async () => {
     const deps = await passDeps();
