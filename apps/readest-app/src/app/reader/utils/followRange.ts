@@ -251,7 +251,9 @@ export const followInScrolledView = (
     spanAlongScroll(view, rect, placement),
   );
   const first = lines[0]!;
-  const fromFirst = lines.filter(({ to }) => to > first.from);
+  // Higher up by a line or more: furigana sits right on top of its own line.
+  const higherUp = first.from - (first.to - first.from);
+  const fromFirst = lines.filter(({ to }) => to > higherUp);
   const rangeTop = Math.min(...fromFirst.map(({ from }) => from));
   const rangeBottom = Math.max(...fromFirst.map(({ to }) => to));
 

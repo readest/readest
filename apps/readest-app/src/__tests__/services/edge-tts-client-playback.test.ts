@@ -325,6 +325,27 @@ describe('EdgeTTSClient Web Audio playback', () => {
     await done;
   });
 
+  test('tells the controller whether the audio of a sentence has words', async () => {
+    createAudioDataBehavior = async (text) => ({
+      ...audioOf(1),
+      boundaries: text.startsWith('First')
+        ? [{ offset: 1_000_000, duration: 4_000_000, text: 'First' }]
+        : [],
+    });
+    const client = await startClient();
+    const { done } = collectSpeak(client, new AbortController().signal);
+    await flush();
+    await flush();
+    await ctx().advanceTo(5);
+    await done;
+
+    const calls = controller.dispatchSpeakMark.mock.calls;
+    expect(calls.map(([mark, , hasWords]) => [mark.name, hasWords])).toEqual([
+      ['0', true],
+      ['1', false],
+    ]);
+  });
+
   test('abort mid-stream yields Aborted and stops all sources', async () => {
     const client = await startClient();
     const abortController = new AbortController();

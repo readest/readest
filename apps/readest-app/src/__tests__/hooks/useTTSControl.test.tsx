@@ -2052,6 +2052,31 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.renderer.containerPosition).toBe(1000);
       });
 
+      // Furigana ends where the line it is drawn over starts: the sentence
+      // below it goes down the page, not up.
+      it('follows a sentence that starts under furigana and runs past the bottom', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true });
+        mockView.resolveCFI.mockReturnValue({
+          index: 0,
+          anchor: () => {
+            const range = textAt(370, 90);
+            range.getClientRects = () =>
+              [textAt(380, 20), textAt(370, 10), textAt(440, 20)].map((line) =>
+                line.getBoundingClientRect(),
+              ) as unknown as DOMRectList;
+            return range;
+          },
+        });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        // Its top, the furigana's, is at 350 + 370 x 1.5 = 905.
+        expect(mockView.renderer.containerPosition).toBe(1000 + 905 - 500 - 90);
+      });
+
       // Without words to follow, the view shows as much of the sentence as fits.
       it('places a sentence read without words by all of its lines', async () => {
         const handler = await setupAndCaptureHighlightHandler();
