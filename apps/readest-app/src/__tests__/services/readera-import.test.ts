@@ -82,6 +82,11 @@ describe('findReadEraTextRange', () => {
     expect(findReadEraTextRange(doc, 'Alice')).not.toBeNull();
   });
 
+  it('keeps offsets after a character that expands when lowercased', () => {
+    const doc = parseDoc('<p>İçimde bir tımar etmek hırsı uyandı.</p>');
+    expect(findReadEraTextRange(doc, 'tımar etmek')?.toString()).toBe('tımar etmek');
+  });
+
   it('returns null when the text is not in the document', () => {
     const doc = parseDoc('<p>Nothing to see here.</p>');
     expect(findReadEraTextRange(doc, 'a passage from another book')).toBeNull();

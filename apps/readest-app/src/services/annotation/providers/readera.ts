@@ -116,7 +116,8 @@ const buildHaystack = (doc: Document) => {
         text += char.toLowerCase();
         afterSpace = false;
       }
-      positions.push({ node, offset });
+      // A single character such as İ can lowercase to two UTF-16 code units.
+      while (positions.length < text.length) positions.push({ node, offset });
     }
   }
   return { doc, text, positions };
