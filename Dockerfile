@@ -6,6 +6,8 @@ RUN corepack prepare pnpm@11.1.1 --activate
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/readest-app/package.json ./apps/readest-app/
+COPY apps/readest-app/scripts/setup-pdfjs.mjs apps/readest-app/scripts/setup-vendors.mjs ./apps/readest-app/scripts/
+COPY apps/readest-app/vendor-notices/ ./apps/readest-app/vendor-notices/
 COPY patches/ ./patches/
 COPY packages/ ./packages/
 RUN --mount=type=cache,id=pnpm,sharing=locked,target=/pnpm/store pnpm install --frozen-lockfile

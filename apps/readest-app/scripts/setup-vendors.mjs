@@ -1,4 +1,12 @@
 import { appendFileSync, copyFileSync, mkdirSync } from 'node:fs';
+import cpx from 'cpx2';
+import './setup-pdfjs.mjs';
+
+cpx.copySync(
+  'node_modules/onnxruntime-web/dist/{ort.{wasm,webgpu}.bundle.min.mjs,ort-wasm-simd-threaded{,.asyncify}.{mjs,wasm}}',
+  'public/vendor/onnxruntime',
+);
+cpx.copySync('vendor-notices/*', 'public/vendor/licenses');
 
 const source = 'node_modules/tesseract.js-core';
 const target = 'public/vendor/tesseract';
