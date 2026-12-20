@@ -327,6 +327,7 @@ export class TesseractOcrEngine {
   #lineRecognizer?: MangaRecognizer | null;
   #mangaLineProgress: { index: number; total: number } | null = null;
   #verticalKorean = false;
+  #segmentation?: PSM;
   #terminated = false;
 
   constructor(
@@ -668,11 +669,14 @@ export class TesseractOcrEngine {
     const worker = await this.#worker.load();
     signal?.throwIfAborted();
     const recognize = async () => {
-      await worker.setParameters({
-        tessedit_pageseg_mode: segmentation,
-        preserve_interword_spaces: '1',
-      });
-      signal?.throwIfAborted();
+      if (this.#segmentation !== segmentation) {
+        await worker.setParameters({
+          tessedit_pageseg_mode: segmentation,
+          preserve_interword_spaces: '1',
+        });
+        signal?.throwIfAborted();
+        this.#segmentation = segmentation;
+      }
       return worker.recognize(image, {}, output);
     };
     const run = recognize();
@@ -691,20 +695,8 @@ export class TesseractOcrEngine {
   }
 
   async #startWorker(signal: AbortSignal): Promise<TesseractWorker> {
-    const languages = await this.#loadLanguageData(signal);
-    signal.throwIfAborted();
-    const data = this.#verticalKorean
-      ? languages.filter(({ code }) => code === 'kor_vert')
-      : languages;
-    return this.#createWorker(data, OEM.LSTM_ONLY, {
-      cacheMethod: 'none',
-      gzip: false,
-      logger: ({ status, progress }) => this.#reportWorkerProgress(status, progress),
-    });
-  }
-
-  async #loadLanguageData(signal: AbortSignal): Promise<TesseractLang[]> {
-    const assets = this.#languages.map((code) => getTesseractLanguageAsset(code));
+    const languages = this.#verticalKorean ? ['kor_vert'] : this.#languages;
+    const assets = languages.map(getTesseractLanguageAsset);
     const loaded = assets.map(() => 0);
     const total = assets.reduce((sum, { bytes }) => sum + bytes, 0);
     const buffers = await Promise.all(
@@ -721,10 +713,17 @@ export class TesseractOcrEngine {
         }),
       ),
     );
-    return buffers.map((buffer, index) => ({
-      code: this.#languages[index]!,
+    signal.throwIfAborted();
+    const data = buffers.map((buffer, index) => ({
+      code: languages[index]!,
       data: new Uint8Array(buffer),
     }));
+    this.#segmentation = undefined;
+    return this.#createWorker(data, OEM.LSTM_ONLY, {
+      cacheMethod: 'none',
+      gzip: false,
+      logger: ({ status, progress }) => this.#reportWorkerProgress(status, progress),
+    });
   }
 
   #reportWorkerProgress(status: string, progress: number): void {
