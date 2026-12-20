@@ -155,6 +155,7 @@ describe('convertReadEraDocToBookNotes', () => {
 
     expect(walks.map((walk) => walk.mock.calls.length)).toEqual([1, 1]);
     for (const [i, [fragment, body]] of highlights.entries()) {
+      expect(notes[i]!.cfi.startsWith(`epubcfi(/6/${fragment * 2}!`)).toBe(true);
       const range = await rangeInSection(book, fragment - 1, notes[i]!.cfi);
       expect(range.toString()).toBe(body);
     }
