@@ -31,6 +31,8 @@ vi.mock('@/context/EnvContext', () => ({
 
 const ENTRY = `
   <style>
+    @namespace svg url(http://www.w3.org/2000/svg);
+    svg|g:hover .pop { display: block; }
     .pop { display: none; }
     .tip:hover .pop, .other { display: block; }
     :is(.word, .term):hover + .pop { display: block; }
@@ -54,6 +56,7 @@ const ENTRY = `
   <p><span class="media">Media word<span class="pop">media popup</span></span></p>
   <p><span class="def" data-def="def popup">Def word</span></p>
   <p><span class="tip bare">A word without a popup</span></p>
+  <p><input type="checkbox" id="off" disabled><label for="off">Disabled word</label></p>
   <p class="plain">Plain <b>text</b></p>`;
 
 // An MDict entry lives in a shadow root, as mdictProvider renders it.
@@ -126,6 +129,7 @@ describe('dictionary card — popups inside an entry', () => {
   it.each([
     ['summary', 'summary'],
     ['label', 'label'],
+    ['label of a disabled checkbox', '[for=off]'],
     ['checkbox', '#more'],
   ])('unfolds a folded card when its %s is tapped', async (_name, trigger) => {
     const { expanded, find } = await openCard();

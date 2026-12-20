@@ -89,9 +89,14 @@ const opensPopup = (target: Element) => {
     if (atRest === shown) return false;
     // ::before and ::after can't be queried, so look for the element they are in.
     const toElement = (selector: string) => selector.replace(/::(?:before|after)/g, ':is(*)');
-    return Array.from(root.querySelectorAll(toElement(shown))).some(
-      (el) => !el.matches(toElement(atRest)) && el.getClientRects().length > 0,
-    );
+    try {
+      return Array.from(root.querySelectorAll(toElement(shown))).some(
+        (el) => !el.matches(toElement(atRest)) && el.getClientRects().length > 0,
+      );
+    } catch {
+      // Some selectors work only in a stylesheet, such as one with a namespace.
+      return false;
+    }
   };
   return Array.from(root.styleSheets).some((sheet) => Array.from(sheet.cssRules).some(isOpenedBy));
 };
@@ -934,7 +939,8 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                       if (
                         node instanceof HTMLLabelElement &&
                         node.control &&
-                        node.control !== path[0]
+                        node.control !== path[0] &&
+                        !node.control.matches(':disabled')
                       )
                         return;
                     }
