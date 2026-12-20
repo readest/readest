@@ -8,7 +8,6 @@ import { MdChevronRight } from 'react-icons/md';
 import { useState, useRef, useEffect, Suspense, useCallback } from 'react';
 import { ReadonlyURLSearchParams, useSearchParams } from 'next/navigation';
 
-import { LoadingPreview } from '@/components/LoadingPreview';
 import { Book, BooksGroup, type LibrarySearchConfig } from '@/types/book';
 import { AppService, DeleteAction } from '@/types/system';
 import {
@@ -2031,7 +2030,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     checkLastOpenBooks ||
     checkPendingLaunchLink
   ) {
-    return <LoadingPreview />;
+    return <div className={clsx('full-height bg-base-200', isWebPwa && 'fixed inset-0')} />;
   }
 
   const showBookshelf = libraryLoaded || libraryBooks.length > 0;
@@ -2379,7 +2378,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
 const LibraryPage = () => {
   return (
-    <Suspense fallback={<LoadingPreview />}>
+    <Suspense fallback={<div className='full-height bg-base-200' />}>
       <LibraryPageWithSearchParams />
     </Suspense>
   );

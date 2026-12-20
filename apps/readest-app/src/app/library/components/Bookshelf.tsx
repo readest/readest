@@ -1,6 +1,7 @@
 import LibraryEmptyState from './LibraryEmptyState';
 import LibraryImportButton from './LibraryImportButton';
 import clsx from 'clsx';
+import { useLaunchReady } from '@/components/LoadingPreview';
 import { MdManageSearch } from 'react-icons/md';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -1294,6 +1295,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       <LibraryImportButton onImport={handleImportBooks} />
     </div>
   ) : undefined;
+
+  // Otherwise the virtualized shelf reports when it has placed its first rows.
+  useLaunchReady(!visibleBooks.length || !!contentSearch?.query.trim());
 
   return (
     <div

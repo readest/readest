@@ -249,12 +249,15 @@ const themeBlock = (name: string, palette: Palette, scheme: ColorScheme): string
   return `[data-theme="${name}"] {\n${declarations}\n}`;
 };
 
-export const applyCustomTheme = (customTheme: CustomTheme) => {
+export const applyCustomTheme = (
+  customTheme: CustomTheme,
+  colors = customThemeToTheme(customTheme).colors,
+) => {
   const light = `${customTheme.name}-light`;
   const dark = `${customTheme.name}-dark`;
   const css = [
-    themeBlock(light, generateLightPalette(customTheme.colors.light), 'light'),
-    themeBlock(dark, generateDarkPalette(customTheme.colors.dark), 'dark'),
+    themeBlock(light, colors.light, 'light'),
+    themeBlock(dark, colors.dark, 'dark'),
   ].join('\n');
 
   const id = `theme-${customTheme.name}-styles`;

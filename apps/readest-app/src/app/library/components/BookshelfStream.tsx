@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { useLaunchReady } from '@/components/LoadingPreview';
 import { LibraryPageDurationsContext } from '@/hooks/useMedianPageDurationSecs';
 import { HideBookCoversContext, PlainPlaceholderCoversContext } from '@/components/BookCover';
 import {
@@ -360,6 +361,7 @@ const VirtuosoShelf = ({
   // none to wait for); a sort or search swaps the rows without a remount.
   const [renderedRows, setRenderedRows] = useState<StreamRow[] | null>(null);
   const showAction = renderedRows === rows || rows.length === 0;
+  useLaunchReady(showAction);
   const context = useMemo(
     () => ({ height: footerHeight, action: showAction ? importAction : undefined, scale }),
     [footerHeight, importAction, showAction, scale],

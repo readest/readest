@@ -59,6 +59,7 @@ import PageboundLinkDialog from './pagebound/PageboundLinkDialog';
 import NeoDBLinkDialog from './neodb/NeoDBLinkDialog';
 import ModalPortal from '@/components/ModalPortal';
 import NotebookTransitionAlert from './notebook/NotebookTransitionAlert';
+import { revealContent, useLaunchReady } from '@/components/LoadingPreview';
 import OpeningCover from './OpeningCover';
 
 /**
@@ -110,6 +111,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   // wait, so its cover shows instead of the spinner until its first page is up
   // (#8902). A book reopened from memory is quick and keeps the spinner.
   const [opening, setOpening] = useState<{ key: string; book: Book } | null>(null);
+  const cover = useRef<HTMLImageElement>(null);
   const openingView = useReaderStore((state) =>
     opening ? state.viewStates[opening.key]?.view : null,
   );
@@ -507,9 +509,9 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   // viewer rebuilt later loads under the spinner.
   useEffect(() => {
     if (!openingView) return;
-    const shown = () => setOpening(null);
+    const shown = () => revealContent(cover.current, () => setOpening(null));
     if (openingView.lastLocation) return shown();
-    openingView.addEventListener('relocate', shown);
+    openingView.addEventListener('relocate', shown, { once: true });
     return () => openingView.removeEventListener('relocate', shown);
   }, [openingView]);
 
@@ -525,17 +527,29 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   }, [openedQuickly, openingReplaced]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
-  if (!bookKeys || bookKeys.length === 0) return null;
+  const firstKey = bookKeys?.[0];
+  const bookData = firstKey && getBookData(firstKey);
+  const viewSettings = firstKey && getViewSettings(firstKey);
+  const parsed = !!(bookData && bookData.book && bookData.bookDoc && viewSettings);
+  useLaunchReady(loading || parsed || errorLoading);
+  useEffect(() => {
+    if (!firstKey || parsed || loading || errorLoading) return;
+    const timer = setTimeout(() => setLoading(true), 200);
+    return () => clearTimeout(timer);
+  }, [firstKey, parsed, loading, errorLoading]);
+  if (!firstKey) return null;
   // Rendered at the same place in both branches below, so the cover stays up
   // as the reader mounts beneath it. A tap hides it, so a first page that
   // never shows can't keep the reader's header out of reach.
   const openingCover = opening && loading && !errorLoading && (
-    <OpeningCover key='opening-cover' book={opening.book} onClick={() => setOpening(null)} />
+    <OpeningCover
+      ref={cover}
+      key='opening-cover'
+      book={opening.book}
+      onClick={() => setOpening(null)}
+    />
   );
-  const bookData = getBookData(bookKeys[0]!);
-  const viewSettings = getViewSettings(bookKeys[0]!);
-  if (!bookData || !bookData.book || !bookData.bookDoc || !viewSettings) {
-    setTimeout(() => setLoading(true), 200);
+  if (!parsed) {
     return (
       <>
         {loading && !errorLoading && (

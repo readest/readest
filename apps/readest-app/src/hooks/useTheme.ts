@@ -3,7 +3,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSafeAreaInsets } from './useSafeAreaInsets';
-import { applyCustomTheme, Palette, ThemeScope } from '@/styles/themes';
+import { applyCustomTheme, customThemeToTheme, Palette, ThemeScope } from '@/styles/themes';
 import { getStatusBarHeight, setSystemUIVisibility } from '@/utils/bridge';
 import { getOverlayerBlendMode } from '@/utils/style';
 import { getOSPlatform } from '@/utils/misc';
@@ -151,9 +151,17 @@ export const useTheme = ({
 
   useEffect(() => {
     const customThemes = settings.globalReadSettings?.customThemes ?? [];
-    customThemes.forEach((customTheme) => {
-      applyCustomTheme(customTheme);
-    });
+    const previews: Record<string, string[]> = {};
+    for (const theme of customThemes) {
+      const { colors } = customThemeToTheme(theme);
+      const names = applyCustomTheme(theme, colors);
+      for (const mode of ['light', 'dark'] as const) {
+        const palette = colors[mode];
+        previews[names[mode]] = [palette['base-100'], palette['base-200'], palette['base-content']];
+      }
+    }
+    if (customThemes.length) localStorage.setItem('customThemePreviews', JSON.stringify(previews));
+    else localStorage.removeItem('customThemePreviews');
     localStorage.setItem('customThemes', JSON.stringify(customThemes));
   }, [settings.globalReadSettings?.customThemes]);
 

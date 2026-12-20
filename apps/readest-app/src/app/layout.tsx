@@ -132,6 +132,40 @@ const devHmrPatchScript = `(${patchTauriHmrWebSocket.toString()})(${JSON.stringi
 // consumers fall back to `NEXT_PUBLIC_*` envs baked at build time on Tauri.
 const shouldInjectRuntimeConfig = process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'web';
 
+// Runs before the exported page paints, while the settings file and React are
+// still loading. Only a known non E Ink display gets a preview.
+function prepareLaunch() {
+  try {
+    if (window.__READEST_IS_EINK || localStorage.getItem('isEink') !== 'false') return;
+    const path = location.pathname;
+    const reader = path === '/reader' || path.startsWith('/reader/');
+    if (!reader && path !== '/' && path !== '/library') return;
+
+    const stored = (key: string) => localStorage.getItem(key);
+    const mode = (!reader && stored('libraryThemeMode')) || stored('themeMode');
+    const color = (!reader && stored('libraryThemeColor')) || stored('themeColor') || 'default';
+    const ambient = mode === 'ambient' && stored('ambientIsDarkMode');
+    const dark =
+      mode === 'dark' ||
+      (mode !== 'light' &&
+        (ambient ? ambient === 'true' : matchMedia('(prefers-color-scheme: dark)').matches));
+    const root = document.documentElement;
+    root.dataset['theme'] = color + (dark ? '-dark' : '-light');
+    // Built-in themes ship in the stylesheet. Custom theme rules are only
+    // installed after hydration, so paint their two launch colors here.
+    const previews = stored('customThemePreviews');
+    const palette = previews && JSON.parse(previews)[root.dataset['theme']];
+    if (palette) {
+      const surface = palette[reader ? 0 : 1];
+      if (CSS.supports('color', surface)) root.style.setProperty('--launch-surface', surface);
+      if (CSS.supports('color', palette[2])) root.style.setProperty('--launch-ink', palette[2]);
+    }
+    root.dataset['eink'] = 'false';
+  } catch {
+    // With storage blocked the settings file decides.
+  }
+}
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   // Browser extensions can inject attributes on <html> before React hydrates it.
   return (
@@ -141,6 +175,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'tauri' ? 'edge-to-edge' : ''}
     >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: '(' + prepareLaunch.toString() + ')()' }} />
         {shouldInjectRuntimeConfig ? (
           <>
             <meta name='theme-color' content='#ffffff' />
@@ -154,8 +189,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ViewTransitions>
           <EnvProvider>
-            <LaunchPreview />
-            <Providers>{children}</Providers>
+            <LaunchPreview>
+              <Providers>{children}</Providers>
+            </LaunchPreview>
           </EnvProvider>
         </ViewTransitions>
       </body>

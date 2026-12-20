@@ -131,14 +131,6 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
   useTrayMenuLabels(); // Translate the Windows tray menu (#8727)
 
   useEffect(() => {
-    // Show the launch preview only when E Ink is known to be off.
-    // On a first launch, wait for the settings file.
-    try {
-      if (localStorage.getItem('isEink') === 'false')
-        document.documentElement.dataset['eink'] = 'false';
-    } catch {
-      // Storage can be unavailable in private windows.
-    }
     const handlerLanguageChanged = (lng: string) => {
       // getDirFromLanguage gives 'auto' for LTR languages; the root needs a
       // fixed 'ltr', or the first strong character on the page picks it.
