@@ -84,6 +84,7 @@ const settlesWithin = async (promise: Promise<unknown>, ms: number) =>
   Promise.race([promise.then(() => true), settle(ms).then(() => false)]);
 
 beforeEach(() => {
+  vi.useFakeTimers().setTimerTickMode('nextTimerAsync');
   vi.clearAllMocks();
   vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
   controlCalls = [];
@@ -112,6 +113,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await client?.shutdown();
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
