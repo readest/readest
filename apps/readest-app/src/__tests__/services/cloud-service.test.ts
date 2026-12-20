@@ -234,6 +234,13 @@ describe('cloudService', () => {
         );
       });
 
+      test('removes what an open kept for the next one (the parsed EPUB, prepared sections)', async () => {
+        const book = createMockBook();
+        await deleteBook(mockFs, book, 'purge');
+
+        expect(mockFs.removeDir).toHaveBeenCalledWith(`book-cache/${book.hash}`, 'Cache', true);
+      });
+
       test('does not remove the managed book file individually (the dir wipe covers it)', async () => {
         const book = createMockBook();
         await deleteBook(mockFs, book, 'purge');
@@ -281,12 +288,14 @@ describe('cloudService', () => {
 
       test('does not throw when the directory does not exist', async () => {
         vi.mocked(mockFs.exists).mockResolvedValue(false);
+        // as the native file system does for a missing directory
+        vi.mocked(mockFs.removeDir).mockRejectedValue(new Error('No such file or directory'));
         const book = createMockBook({ downloadedAt: 12345 });
 
         await deleteBook(mockFs, book, 'purge');
 
         expect(mockFs.readDir).not.toHaveBeenCalled();
-        expect(mockFs.removeDir).not.toHaveBeenCalled();
+        expect(mockFs.removeDir).not.toHaveBeenCalledWith(book.hash, 'Books', true);
         expect(book.downloadedAt).toBeNull();
       });
     });

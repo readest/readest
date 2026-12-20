@@ -3091,7 +3091,9 @@ export class TTSController extends EventTarget {
         // extra work for synthesized voices or exact Media Overlays.
         const sentenceCfi =
           playbackRange === range ? cfi : this.view.getCFI(this.#ttsSectionIndex, range);
-        this.dispatchEvent(new CustomEvent('tts-highlight-mark', { detail: { cfi, sentenceCfi } }));
+        this.dispatchEvent(
+          new CustomEvent('tts-highlight-mark', { detail: { cfi, sentenceCfi, range } }),
+        );
         this.#dispatchPosition(cfi, 'sentence', startingPlayback ? playbackRange : undefined);
       } catch {
         this.#suppressMarkHighlight = false;

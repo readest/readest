@@ -36,7 +36,8 @@ const resolveNavHref = (href: string, sectionId: string): string => {
     const base = `epub:///${encodeURI(sectionId)}`;
     const url = new URL(href, base);
     if (url.protocol !== 'epub:') return '';
-    const path = decodeURIComponent(url.pathname.replace(/^\//, ''));
+    // `/` and `#` stay encoded, as in foliate's section ids
+    const path = decodeURIComponent(url.pathname.slice(1).replace(/%(2f|23)/gi, '%25$1'));
     return path + url.hash;
   } catch {
     return '';

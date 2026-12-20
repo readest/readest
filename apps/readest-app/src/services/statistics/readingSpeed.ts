@@ -1,6 +1,7 @@
 import {
   DEFAULT_STATS_TRACKING_CONFIG,
   MAX_READING_SPEED_SAMPLE_MS,
+  type PageSpeed,
   type ReadingSpeedSample,
   type ReadingSpeedUnit,
 } from '@/types/statistics';
@@ -214,5 +215,51 @@ export class ReadingSpeedTracker {
     screen.sample.durationMs = nowMs - screen.sample.startTimeMs;
     this.screen = hasLeftScreen(screen.start, next) ? null : screen;
     return !this.screen && isReadingPace(screen.sample) ? screen.sample : null;
+  }
+}
+
+/**
+ * Measures the pace of Read Aloud: the words of each sentence, over the time
+ * until the voice reaches the next one. Narration can start and stop anywhere
+ * on a page, so a page's text says little about what was heard.
+ */
+export class NarrationSpeedTracker {
+  private sounding: (Omit<PageSpeed, 'durationMs'> & { range: Range }) | null = null;
+  private samples: PageSpeed[] = [];
+
+  /**
+   * The voice reached the sentence at `range`. It is marked when its audio is
+   * requested and again when that starts, so marking it again restarts its time.
+   */
+  onSentence(range: Range, nowMs: number, language = '') {
+    const old = this.sounding;
+    if (
+      old?.range.startContainer === range.startContainer &&
+      old.range.startOffset === range.startOffset
+    ) {
+      old.startTimeMs = nowMs;
+      return;
+    }
+    this.sounding = { range, startTimeMs: nowMs, ...countPassedUnits(range, language) };
+    if (!old?.count) return;
+    const { unit, lang, count, startTimeMs } = old;
+    const durationMs = nowMs - startTimeMs;
+    const last = this.samples.at(-1);
+    if (last?.unit === unit && last.lang === lang) {
+      last.count += count;
+      last.durationMs += durationMs;
+    } else {
+      this.samples.push({ unit, lang, count, startTimeMs, durationMs });
+    }
+  }
+
+  /** The voice or the reader left: the sentence sounding isn't counted. */
+  interrupt() {
+    this.sounding = null;
+  }
+
+  /** The pace of the sentences heard since the last call. */
+  take(): PageSpeed[] {
+    return this.samples.splice(0).filter(isReadingPace);
   }
 }

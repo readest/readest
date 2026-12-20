@@ -7,6 +7,7 @@ import { installPDFImageShrink } from '@/libs/pdfImageShrink';
 import { stripDuplicateMarker } from '@/utils/path';
 import type { WidePagesOptions } from '@/utils/spread';
 import * as epubcfi from 'foliate-js/epubcfi.js';
+import type { ResourceCache } from '@/services/resourceCache';
 
 export const CFI = epubcfi;
 
@@ -142,6 +143,8 @@ export interface BookDoc {
   pageList?: Array<TOCItem>;
   sections: Array<SectionItem>;
   transformTarget?: EventTarget;
+  // Present on EPUB: keeps prepared sections and stylesheets for the next open.
+  setResourceCache?(cache: ResourceCache | null): void;
   splitTOCHref(href: string): Array<string | number>;
   isExternal?(href: string): boolean;
   getCover(): Promise<Blob | null>;
@@ -233,6 +236,13 @@ export interface DocumentLoaderOptions {
    * each again as it loads, which `onFound` hears of. Only the reader asks.
    */
   widePages?: WidePagesOptions;
+  /**
+   * An EPUB's parsed container, package and navigation documents, as an
+   * earlier open handed them back (`epubSnapshot` of `open()`): restored
+   * instead of read and parsed again. Without one, `open()` hands back a
+   * snapshot of what it parsed for the caller to keep.
+   */
+  epubSnapshot?: string | null;
 }
 
 type PDFJSGlobal = {
@@ -390,11 +400,13 @@ export class DocumentLoader {
   private file: File;
   private nativeFilePath?: string;
   private widePages?: WidePagesOptions;
+  private epubSnapshot?: string | null;
 
   constructor(file: File, options: DocumentLoaderOptions = {}) {
     this.file = file;
     this.nativeFilePath = options.nativeFilePath;
     this.widePages = options.widePages;
+    this.epubSnapshot = options.epubSnapshot;
   }
 
   private async isZip(): Promise<boolean> {
@@ -507,7 +519,8 @@ export class DocumentLoader {
     // A stored entry's data follows its local header, whose name and extra
     // field lengths can differ from the central directory's copy.
     const getMediaSource = async (name: string, type: string): Promise<BookMediaSource | null> => {
-      const entry = getEntry(name);
+      // a resolved href keeps `#` encoded (foliate's decodeURIPath), a ZIP name has it raw
+      const entry = getEntry(name) ?? getEntry(name.replaceAll('%23', '#'));
       if (!entry || entry.directory || entry.encrypted) return null;
       if (entry.compressionMethod !== 0) {
         // Linux playout reads a deflated entry directly from the EPUB. Keep its
@@ -688,9 +701,10 @@ export class DocumentLoader {
     );
   }
 
-  public async open(): Promise<{ book: BookDoc; format: BookFormat }> {
+  public async open(): Promise<{ book: BookDoc; format: BookFormat; epubSnapshot?: string }> {
     let book = null;
     let format: BookFormat = 'EPUB';
+    let epubSnapshot: string | undefined;
     if (!this.file.size) {
       throw new Error('File is empty');
     }
@@ -735,7 +749,8 @@ export class DocumentLoader {
         // and the catch in open().
         entriesPromise?.catch(() => undefined);
         let prefetch: { textCache: Map<string, string>; sizes: Map<string, number> } | undefined;
-        if (isEPUBLike && this.nativeFilePath) {
+        // A snapshot holds what the prefetch reads.
+        if (isEPUBLike && this.nativeFilePath && !this.epubSnapshot) {
           const { tryNativePrefetchEpub } = await import('@/utils/tauriEpubBridge');
           const native = await tryNativePrefetchEpub(this.nativeFilePath);
           if (native) {
@@ -787,9 +802,12 @@ export class DocumentLoader {
           format = 'TEXTBUNDLE';
         } else {
           const { EPUB } = await import('foliate-js/epub.js');
-          book = Object.assign(await new EPUB(loader).init(), {
-            getMediaSource: loader.getMediaSource,
+          const epub = await new EPUB(loader).init({
+            snapshot: this.epubSnapshot,
+            takeSnapshot: !this.epubSnapshot,
           });
+          epubSnapshot = epub.snapshot;
+          book = Object.assign(epub, { getMediaSource: loader.getMediaSource });
           format = 'EPUB';
         }
       } else if (await this.isPDF()) {
@@ -824,7 +842,11 @@ export class DocumentLoader {
       }
       throw e;
     }
-    return { book, format } as { book: BookDoc; format: BookFormat };
+    return { book, format, epubSnapshot } as {
+      book: BookDoc;
+      format: BookFormat;
+      epubSnapshot?: string;
+    };
   }
 }
 
