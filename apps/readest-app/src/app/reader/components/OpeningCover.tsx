@@ -16,9 +16,10 @@ const MARGIN_PX = 32;
  */
 const OpeningCover: React.FC<{
   book: Book;
+  hidden: boolean;
   onClick: () => void;
   ref: React.Ref<HTMLImageElement>;
-}> = ({ book, onClick, ref }) => {
+}> = ({ book, hidden, onClick, ref }) => {
   const { hideCovers } = useDefaultBookshelfCovers();
   const isEink = useSettingsStore((state) => !!state.settings.globalViewSettings?.isEink);
   const safeAreaInsets = useThemeStore((state) => state.safeAreaInsets);
@@ -28,6 +29,7 @@ const OpeningCover: React.FC<{
   return (
     <BookCoverImage
       ref={ref}
+      hidden={hidden}
       book={book}
       onLoad={(event) => {
         event.currentTarget.dataset['loaded'] = 'true';

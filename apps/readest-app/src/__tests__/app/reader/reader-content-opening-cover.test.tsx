@@ -85,7 +85,8 @@ const setView = (key: string, props: Partial<FoliateView> = {}) => {
   return view;
 };
 
-const cover = () => document.querySelector('img[src="cover.png"]');
+const cover = () => document.querySelector<HTMLImageElement>('img[src="cover.png"]');
+const waitForCover = () => waitFor(() => expect(cover()?.hidden).toBe(false));
 const spinner = () => document.querySelector('[role="status"]');
 
 describe('ReaderContent opening cover (#8902)', () => {
@@ -106,7 +107,8 @@ describe('ReaderContent opening cover (#8902)', () => {
   test('shows the cover while a book not in memory opens, until its first page shows', async () => {
     useBookDataStore.setState({ booksData: {} });
     render(<ReaderContent ids='h1' settings={{} as SystemSettings} />);
-    await waitFor(() => expect(cover()).not.toBeNull());
+    expect(cover()?.hidden).toBe(true);
+    await waitForCover();
 
     // The document is parsed and the reader mounts under the cover, which
     // stays while the first page renders.
@@ -133,7 +135,7 @@ describe('ReaderContent opening cover (#8902)', () => {
   test('hides the cover for a view already on its first page', async () => {
     useBookDataStore.setState({ booksData: {} });
     render(<ReaderContent ids='h1' settings={{} as SystemSettings} />);
-    await waitFor(() => expect(cover()).not.toBeNull());
+    await waitForCover();
 
     setView(useReaderStore.getState().bookKeys[0]!, { lastLocation: { cfi: 'cfi' } });
     expect(cover()).toBeNull();
@@ -159,7 +161,7 @@ describe('ReaderContent opening cover (#8902)', () => {
   test('hides the cover when another book replaces the one opening', async () => {
     useBookDataStore.setState({ booksData: {} });
     render(<ReaderContent ids='h1' settings={{} as SystemSettings} />);
-    await waitFor(() => expect(cover()).not.toBeNull());
+    await waitForCover();
 
     act(() => useReaderStore.setState({ bookKeys: ['h2-k2'] }));
     expect(cover()).toBeNull();
@@ -169,9 +171,9 @@ describe('ReaderContent opening cover (#8902)', () => {
   test('hides the cover when it is tapped', async () => {
     useBookDataStore.setState({ booksData: {} });
     render(<ReaderContent ids='h1' settings={{} as SystemSettings} />);
-    await waitFor(() => expect(cover()).not.toBeNull());
+    await waitForCover();
 
-    act(() => (cover() as HTMLElement).click());
+    act(() => cover()!.click());
     expect(cover()).toBeNull();
     expect(spinner()).not.toBeNull();
   });

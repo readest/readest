@@ -541,10 +541,11 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   // Rendered at the same place in both branches below, so the cover stays up
   // as the reader mounts beneath it. A tap hides it, so a first page that
   // never shows can't keep the reader's header out of reach.
-  const openingCover = opening && loading && !errorLoading && (
+  const openingCover = opening && !errorLoading && (
     <OpeningCover
       ref={cover}
       key='opening-cover'
+      hidden={!loading}
       book={opening.book}
       onClick={() => setOpening(null)}
     />

@@ -1907,7 +1907,8 @@ html:not([data-theme][data-eink='false']) .loading-preview {
   }
 }
 
-.opening-cover:not([data-loaded]) {
+.opening-cover:not([data-loaded]),
+.hero:has(+ .opening-cover[data-loaded]) .loading {
   visibility: hidden;
 }
 

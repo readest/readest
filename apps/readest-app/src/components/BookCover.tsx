@@ -173,6 +173,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                 draggable={false}
                 className={clsx(
                   'cover-image crop-cover-img object-cover',
+                  !imageLoaded && mode === 'grid' && 'not-eink:bg-base-content/10',
                   imageError && 'invisible',
                   imageClassName,
                 )}
