@@ -482,7 +482,9 @@ function SyncAnnotations:removeDeletedAnnotations(annotation_mgr, notes, book_ha
             end
             local item = annotations[idx]
             local by_place = item and not item.id and (not same_id or note.id == self:getLocalNoteId(item, book_hash))
-            if by_place and not item.readest_synced and item.datetime
+            if item and item.id and not same_id then
+                idx = nil -- it got that id from a deletion before this one
+            elseif by_place and not item.readest_synced and item.datetime
                     and self:parseDatetimeToMs(item.datetime) > iso_to_ms(note.deleted_at) then
                 -- Made here after that deletion.
                 if same_id then

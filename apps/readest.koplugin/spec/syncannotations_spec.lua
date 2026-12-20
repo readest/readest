@@ -1454,6 +1454,22 @@ describe("readest_syncannotations", function()
                 end
             end)
 
+            it("keeps a note made again where several were deleted before", function()
+                for _, first in ipairs({ "derived", "fromapp" }) do
+                    for _, item in ipairs({ highlight(), { page = "/p[1].0", datetime = "2026-12-09 10:00:00" } }) do
+                        local id = SyncAnnotations:getLocalNoteId(item, BOOK)
+                        local ui, gone = makeUi({ item }), {}
+                        for i, name in ipairs({ first, first == "derived" and "fromapp" or "derived" }) do
+                            gone[i] = row({ id = name == "derived" and id or name, type = item.drawer and "annotation" or "bookmark",
+                                deleted_at = "2026-12-07T00:00:00Z", updated_at = "2026-12-07T00:00:00Z" })
+                        end
+                        pullNew(ui, gone)
+                        assert.are.same({ item }, ui.annotation.annotations)
+                        assert.are_not.equal(id, item.id)
+                    end
+                end
+            end)
+
             it("sends a note kept that way even if the server refused it before", function()
                 -- Older than the shared time, so the first push only offers it.
                 settings.last_notes_sync_at = SyncAnnotations:parseDatetimeToMs("2026-12-10 00:00:00")
