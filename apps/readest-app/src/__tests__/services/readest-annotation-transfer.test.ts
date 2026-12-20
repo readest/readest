@@ -282,6 +282,19 @@ describe('convertAnnotationExportToBookNotes', () => {
     expect(result.notes[0]!.cfi).toBe(cfiFor(1, CHAPTER_TWO, 'memorable phrase'));
   });
 
+  // A selection leaves script and style text out, so the chapter's own text
+  // content never holds the phrase even though the search can find it.
+  it.each(['script', 'style'])('re-anchors a phrase split by a %s element', async (tag) => {
+    const chapter = `<html><body><p>The slow <${tag}>x</${tag}>brown bear.</p></body></html>`;
+    const result = await convertAnnotationExportToBookNotes(
+      makePayload([makeEntry({ text: 'slow brown bear' })]),
+      makeBookDoc([CHAPTER_ONE, chapter]),
+    );
+
+    expect(result.reanchored).toBe(1);
+    expect(result.unmatched).toBe(0);
+  });
+
   it('drops annotations whose text is nowhere in the book', async () => {
     const entry = makeEntry({ text: 'a sentence this book never contains' });
     const result = await convertAnnotationExportToBookNotes(makePayload([entry]), makeBookDoc());
