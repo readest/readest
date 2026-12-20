@@ -6,6 +6,7 @@ import { AnalysisDigest } from '@/app/reader/components/notebook/AnalysisDigest'
 import type { BookDoc } from '@/libs/document';
 import type { BookDigest, ChapterDigest, VolumeDigest } from '@/services/ai/digest/types';
 import type { DigestRunState } from '@/store/aiAnalysisStore';
+import type { AppService } from '@/types/system';
 
 const h = vi.hoisted(() => ({
   digestRuns: {} as Record<string, DigestRunState>,
@@ -14,6 +15,7 @@ const h = vi.hoisted(() => ({
   search: vi.fn(),
   clipboard: vi.fn(),
   askInChat: vi.fn(),
+  saveFile: vi.fn(async () => true),
 }));
 
 vi.mock('@/utils/clipboard', () => ({
@@ -133,6 +135,7 @@ function renderDigest(
     onGenerate: (upToSection?: number) => void;
     spoilerProtection: boolean;
     sectionIndex: number;
+    appService: { saveFile: typeof h.saveFile } | null;
   }> = {},
 ) {
   const onGenerate = props.onGenerate ?? vi.fn();
@@ -146,6 +149,7 @@ function renderDigest(
       aiEnabled={props.aiEnabled ?? true}
       canGenerate={props.canGenerate ?? true}
       onGenerate={onGenerate}
+      appService={(props.appService ?? null) as unknown as AppService | null}
     />,
   );
   return { onGenerate };
@@ -523,5 +527,23 @@ describe('AnalysisDigest', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Foreshadowing' }));
 
     expect(screen.getByText('No foreshadowing was recorded in this digest yet.')).toBeTruthy();
+  });
+
+  test('saves the digest as a markdown file', async () => {
+    h.digestRuns = {
+      bookhash: run({ status: 'complete', book, chapters: [chapter], volumes: [volume] }),
+    };
+
+    renderDigest({ appService: { saveFile: h.saveFile } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(h.saveFile).toHaveBeenCalledWith(
+        'Test Book-digest.md',
+        expect.stringContaining('A hero rises against the tide.'),
+        { mimeType: 'text/markdown' },
+      ),
+    );
+    expect(await screen.findByText('Saved')).toBeTruthy();
   });
 });

@@ -358,6 +358,7 @@ const AnalysisView: React.FC<AnalysisViewProps> = ({ bookKey }) => {
             aiEnabled={aiEnabled}
             canGenerate={canGenerate}
             onGenerate={handleStartDigest}
+            appService={appService}
           />
         ) : kind === 'search' ? (
           <AnalysisSearch

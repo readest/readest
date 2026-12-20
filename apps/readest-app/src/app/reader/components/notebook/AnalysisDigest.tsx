@@ -9,6 +9,7 @@ import {
   CheckCircle2Icon,
   CheckIcon,
   CopyIcon,
+  DownloadIcon,
   LayersIcon,
   Loader2Icon,
   PlayIcon,
@@ -32,7 +33,9 @@ import {
 } from '@/services/ai/digest/types';
 import { useAIAnalysisStore, type DigestRunState } from '@/store/aiAnalysisStore';
 import { useReaderStore } from '@/store/readerStore';
+import type { AppService } from '@/types/system';
 import { writeTextToClipboard } from '@/utils/clipboard';
+import { makeSafeFilename } from '@/utils/misc';
 import { AnalysisForeshadowing } from './AnalysisForeshadowing';
 import { AnalysisTimeline } from './AnalysisTimeline';
 import { jumpToSection as goToSection, jumpToText as goToText } from './jumpToPassage';
@@ -47,6 +50,8 @@ interface AnalysisDigestProps {
   aiEnabled: boolean;
   canGenerate: boolean;
   onGenerate: (upToSection?: number, style?: DigestStyle) => void;
+  /** Enables saving the digest as a Markdown file when the platform has it. */
+  appService?: AppService | null;
 }
 
 type DigestScope = 'read-so-far' | 'full';
@@ -151,6 +156,7 @@ export const AnalysisDigest: React.FC<AnalysisDigestProps> = ({
   aiEnabled,
   canGenerate,
   onGenerate,
+  appService,
 }) => {
   const _ = useTranslation();
   const getView = useReaderStore((s) => s.getView);
@@ -168,6 +174,7 @@ export const AnalysisDigest: React.FC<AnalysisDigestProps> = ({
   );
   const [confirmFull, setConfirmFull] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [view, setView] = useState<DigestView>('summary');
   const [style, setStyle] = useState<DigestStyle>(DEFAULT_DIGEST_STYLE);
   const upToSection = scope === 'read-so-far' ? sectionIndex : undefined;
@@ -229,6 +236,17 @@ export const AnalysisDigest: React.FC<AnalysisDigestProps> = ({
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }, [_, run]);
+
+  const handleSave = useCallback(async () => {
+    if (!run?.book || !appService) return;
+    const filename = `${makeSafeFilename(run.book.bookTitle)}-digest.md`;
+    const ok = await appService.saveFile(filename, digestMarkdown(run, _), {
+      mimeType: 'text/markdown',
+    });
+    if (!ok) return;
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  }, [_, appService, run]);
 
   if (!aiEnabled) {
     return (
@@ -376,6 +394,17 @@ export const AnalysisDigest: React.FC<AnalysisDigestProps> = ({
               {copied ? <CheckIcon className='size-3.5' /> : <CopyIcon className='size-3.5' />}
               {copied ? _('Copied') : _('Copy')}
             </Button>
+            {appService && (
+              <Button
+                size='sm'
+                variant='outline'
+                className='h-8 px-2.5 text-xs'
+                onClick={() => void handleSave()}
+              >
+                {saved ? <CheckIcon className='size-3.5' /> : <DownloadIcon className='size-3.5' />}
+                {saved ? _('Saved') : _('Save')}
+              </Button>
+            )}
             <Button
               size='sm'
               variant='outline'
