@@ -1,9 +1,9 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { DocumentLoader, type BookDoc } from '@/libs/document';
-import { getCFIFromCrossPointAnchor, getCrossPointAnchorFromCFI } from '@/utils/crosspointClipping';
+import { createCrossPointConverter } from '@/utils/crosspointClipping';
 
 // Pinned against CrossPoint 2.0.0 (firmware tag 2.0.0, desktop simulator) on
 // this same file: a clipping saved on the reader uploaded spine 3, offsets
@@ -30,17 +30,16 @@ const textAt = async (cfi: string) => {
 };
 
 describe('CrossPoint clippings in sample-alice.epub', () => {
-  it('places a clipping the reader saved on its text', async () => {
-    const { text, ...anchor } = SAVED;
-    const cfi = await getCFIFromCrossPointAnchor(anchor, text, book);
-    expect(cfi).toBeTruthy();
-    expect(await textAt(cfi!)).toBe(text);
-  });
-
-  it('anchors a Readest highlight where the reader draws it', async () => {
+  it('places both clippings from one chapter read and restores the original offsets', async () => {
     const { text, ...anchor } = SERVED;
-    const cfi = await getCFIFromCrossPointAnchor(anchor, text, book);
+    const convert = createCrossPointConverter(book);
+    const open = vi.spyOn(book.sections![anchor.spine]!, 'createDocument');
+    const saved = await convert.toCFI(SAVED, SAVED.text);
+    const cfi = await convert.toCFI(anchor, text);
+    expect(open).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+    expect(await textAt(saved!)).toBe(SAVED.text);
     expect(await textAt(cfi!)).toBe(text);
-    expect(await getCrossPointAnchorFromCFI(cfi!, book)).toEqual(anchor);
+    expect(await convert.toAnchor(cfi!)).toEqual(anchor);
   });
 });
