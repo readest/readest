@@ -143,7 +143,7 @@ function M.makePullPlugin(ReadestSync, opts)
             access_token = opts.access_token,
             localsend_enabled = false,
         },
-        ui = { document = opts.document },
+        ui = { document = opts.document, bookmark = {} },
         pull_calls = {},
     }, { __index = ReadestSync })
     for _, method in ipairs({ "pullBookConfig", "pullBookNotes", "pullBookStats" }) do

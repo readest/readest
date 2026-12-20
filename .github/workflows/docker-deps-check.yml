@@ -1,0 +1,32 @@
+name: Check Docker Dependencies Stage
+
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'patches/**'
+      - 'packages/**'
+      - 'apps/readest-app/package.json'
+      - 'apps/readest-app/scripts/setup-pdfjs.mjs'
+      - '.github/workflows/docker-deps-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  docker_dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: 'true'
+          persist-credentials: false
+      # This stage installs and runs setup-vendors with only the files the
+      # Dockerfile has copied so far, so a file missing there fails here
+      # instead of in docker-image.yml on main.
+      - name: build the dependencies stage
+        run: docker build --target dependencies --output type=cacheonly .
