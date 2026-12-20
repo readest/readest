@@ -441,7 +441,7 @@ describe("readest_syncannotations", function()
             local notes = SyncAnnotations:getAnnotations(ui, settings, "book-hash-1", "meta-1", false)
             assert.are.equal(1, #notes)
             assert.are.equal("edited while pending", notes[1].note)
-            assert.is_true(settings.last_notes_sync_at < started * 1000)
+            assert.is_true(doc_settings:readSetting("readest_sync").notes_pushed_at < started * 1000)
         end)
 
         it("keeps tombstones when the push fails so a later push retries", function()
@@ -662,7 +662,7 @@ describe("readest_syncannotations", function()
             local pushed = SyncAnnotations:buildNoteDescriptor(pdfHighlight(), BOOK, "meta")
             local annotation_mgr = { annotations = { pdfHighlight(), { page = 9 } } }
             local removed = SyncAnnotations:removeDeletedAnnotations(annotation_mgr, {
-                { id = pushed.id, type = "annotation", page = 3, deleted_at = "2026-12-09T00:00:00" },
+                { id = pushed.id, type = "annotation", page = 3, deleted_at = "2026-12-11T00:00:00" },
             }, BOOK)
             assert.are.equal(1, removed)
             assert.are.equal(1, #annotation_mgr.annotations)
@@ -1216,6 +1216,247 @@ describe("readest_syncannotations", function()
                 item.datetime_updated = "2029-01-01 00:00:00"
                 pull(ui, { row({ color = "red", updated_at = "2027-01-06T10:00:00Z" }) })
                 assert.are.equal("red", item.color)
+            end)
+        end)
+
+        -- A book keeps its own times, one for what it sent and one for what it got.
+        describe("what is sent and asked for", function()
+            local settings -- shared by every book
+            before_each(function() settings = {} end)
+
+            local function pullNew(ui, notes)
+                local since
+                SyncAnnotations:pull(ui, settings, { pullChanges = function(_, params, cb)
+                    since = params.since
+                    cb(true, { notes = notes })
+                end }, BOOK, "meta", nil, false, false)
+                return since
+            end
+
+            local function pushNew(ui, respond)
+                local sent = {}
+                SyncAnnotations:push(ui, settings, { pushChanges = function(_, payload, cb)
+                    for _, note in ipairs(payload.notes) do sent[#sent + 1] = note end
+                    cb(true, { notes = respond and respond(payload.notes) or {} })
+                end }, false, false)
+                return sent
+            end
+
+            -- The server's answer when it takes every note.
+            local function stored(notes)
+                local rows = {}
+                for i, note in ipairs(notes) do
+                    rows[i] = { id = note.id, type = note.type, text = note.text, note = note.note,
+                        style = note.style, color = note.color, updated_at = "2026-12-09T08:00:00Z" }
+                end
+                return rows
+            end
+
+            local function pushUnanswered(ui)
+                SyncAnnotations:push(ui, settings, { pushChanges = function() end }, false, false)
+            end
+
+            it("sends a highlight made offline after a pull brought something", function()
+                local offline = highlight()
+                local ui = makeUi({ offline })
+                pullNew(ui, { row({ xpointer0 = "/p[2].1", xpointer1 = "/p[2].8" }) })
+                assert.are.equal(2, #ui.annotation.annotations)
+
+                local sent = pushNew(ui)
+                assert.are.equal(1, #sent) -- and not the one just pulled
+                assert.are.equal(SyncAnnotations:getLocalNoteId(offline, BOOK), sent[1].id)
+                assert.are.equal(0, #pushNew(ui))
+            end)
+
+            it("sends a highlight made offline after another book was uploaded", function()
+                pushNew(makeUi({ highlight({ datetime = "2026-12-10 10:00:00" }) }))
+                assert.are.equal(1, #pushNew(makeUi({ highlight() })))
+            end)
+
+            it("asks for what is newer than the book's last change", function()
+                local one, other = makeUi({}), makeUi({})
+                assert.are.equal(0, pullNew(one, {
+                    row({ updated_at = "2026-12-09T12:00:00.250Z" }),
+                    row({ id = "n2", updated_at = "2026-12-09T11:00:00Z", deleted_at = "2026-12-09T11:00:00Z" }),
+                }))
+                assert.are.equal(0, pullNew(other, {}))
+                -- Not the time of the pull, as this device's clock can be ahead.
+                assert.are.equal(SyncAnnotations:parseISODatetime("2026-12-09T12:00:00Z") * 1000 + 250, pullNew(one, {}))
+            end)
+
+            it("isn't held up by a change stamped in the future", function()
+                local ui = makeUi({})
+                pullNew(ui, { row({ updated_at = "2099-01-01T00:00:00Z" }) })
+                assert.is_true(pullNew(ui, {}) <= os.time() * 1000)
+            end)
+
+            it("sends every note once after the update, without replacing newer versions", function()
+                settings.last_notes_sync_at = SyncAnnotations:parseDatetimeToMs("2026-12-10 00:00:00")
+                local ui = makeUi({
+                    highlight(),
+                    highlight({ pos0 = "/p[2].1", datetime = "2026-12-11 10:00:00" }),
+                })
+                local sent = pushNew(ui)
+                assert.are.equal(2, #sent)
+                -- The server takes it only if it has no version at all.
+                assert.are.equal(0, sent[1].updatedAt)
+                assert.are.equal(SyncAnnotations:parseDatetimeToMs("2026-12-11 10:00:00"), sent[2].updatedAt)
+                assert.are.equal(0, #pushNew(ui))
+            end)
+
+            it("goes on from the old shared time in a book that an older plugin synced", function()
+                settings.last_notes_sync_at = 1797000000000
+                local ui = makeUi({ highlight() })
+                pushNew(ui)
+                assert.are.equal(1797000000000, pullNew(ui, {}))
+                assert.are.equal(1797000000000, pullNew(ui, { row({ updated_at = "2027-01-05T10:00:00Z" }) }))
+                assert.are.equal(os.time() * 1000, pullNew(ui, {})) -- that one is in the future
+                assert.are.equal(1797000000000, settings.last_notes_sync_at)
+            end)
+
+            it("asks for everything in a PDF, whose notes older plugins didn't sync", function()
+                settings.last_notes_sync_at = 1797000000000
+                assert.are.equal(0, pullNew(makeUi({}, { info = { has_pages = true } }), {}))
+            end)
+
+            it("asks for everything in a book that is new here", function()
+                settings.last_notes_sync_at = 1797000000000
+                local ui = makeUi({ highlight() })
+                ui.doc_settings:saveSetting("readest_sync", nil)
+                ui.doc_settings:saveSetting("doc_props", { title = "Dune" })
+                require("readest_syncconfig"):getMetaHash(ui, nil)
+                pushNew(ui)
+                assert.are.equal(0, pullNew(ui, {}))
+            end)
+
+            it("sends a change that was undone after an upload without an answer", function()
+                local item = highlight({ id = "n1" })
+                local ui = makeUi({ item })
+                pullNew(ui, { row() })
+                assert.are.equal(0, #pushNew(ui))
+                item.color, item.datetime_updated = "red", "2027-01-06 10:00:00"
+                pushUnanswered(ui)
+                item.color, item.datetime_updated = "yellow", "2027-01-08 10:00:00"
+                pullNew(ui, { row({ color = "red", updated_at = "2027-01-06T10:00:00Z" }) })
+                assert.are.equal("yellow", item.color)
+                assert.are.equal("yellow", pushNew(ui)[1].color)
+            end)
+
+            -- KOReader saves the sidecar right after the push made when a book closes,
+            -- so its answer comes too late for it. Returns the book opened again.
+            local function pushAndClose(ui)
+                local answer, saved
+                SyncAnnotations:push(ui, settings, { pushChanges = function(_, payload, cb)
+                    local rows = stored(payload.notes)
+                    answer = function() cb(true, { notes = rows }) end
+                end }, false, false)
+                saved = makeUi({})
+                for _, item in ipairs(ui.annotation.annotations) do
+                    local copy = {}
+                    for k, v in pairs(item) do copy[k] = v end
+                    table.insert(saved.annotation.annotations, copy)
+                end
+                ui.document = nil
+                answer()
+                return saved
+            end
+
+            it("takes a change made in Readest after an upload when the book was closed", function()
+                -- Uploaded by a device whose clock is days ahead, with a comment added before that.
+                for _, change in ipairs({ { color = "red", note = "mine" }, { deleted_at = "2026-12-09T09:00:00Z" } }) do
+                    local ui = makeUi({ highlight({ datetime = "2026-12-11 10:00:00" }) })
+                    pushUnanswered(ui)
+                    ui.annotation.annotations[1].note = "mine"
+                    ui = pushAndClose(ui)
+                    local item = ui.annotation.annotations[1]
+                    assert.are.equal(0, #pushNew(ui)) -- nothing to send before the pull either
+                    change.id, change.updated_at = SyncAnnotations:getLocalNoteId(item, BOOK), "2026-12-09T09:00:00Z"
+                    pullNew(ui, { row(change) })
+                    assert.are.equal(change.deleted_at and 0 or 1, #ui.annotation.annotations)
+                    assert.are.equal(change.color or "yellow", item.color)
+                    assert.are.equal(0, #pushNew(ui))
+                end
+            end)
+
+            it("keeps an edit made after an upload when the book was closed", function()
+                local ui = pushAndClose(makeUi({ highlight({ note = "mine" }) }))
+                local item = ui.annotation.annotations[1]
+                item.note = nil -- KOReader up to v2024.11 doesn't stamp an edit
+                pullNew(ui, { row({ id = SyncAnnotations:getLocalNoteId(item, BOOK), note = "mine" }) })
+                assert.is_nil(item.note)
+            end)
+
+            it("keeps the answer to the last push when several come after closing", function()
+                local ui, answers = makeUi({ highlight() }), {}
+                local client = { pushChanges = function(_, payload, cb)
+                    local rows = stored(payload.notes)
+                    answers[#answers + 1] = function() cb(true, { notes = rows }) end
+                end }
+                local time = os.time
+                SyncAnnotations:push(ui, settings, client, false, false)
+                table.insert(ui.annotation.annotations, highlight({ pos0 = "/p[2].1" }))
+                os.time = function(t) return t and time(t) or time() + 5 end -- luacheck: ignore
+                SyncAnnotations:push(ui, settings, client, false, false)
+                os.time = time -- luacheck: ignore
+                ui.document = nil
+                answers[2]()
+                answers[1]()
+                local items = { highlight(), highlight({ pos0 = "/p[2].1" }) }
+                pushNew(makeUi(items))
+                assert.is_truthy(items[1].readest_synced)
+                assert.is_truthy(items[2].readest_synced)
+            end)
+
+            it("keeps an answer that came after closing apart from other books'", function()
+                local ui = pushAndClose(makeUi({ highlight() }))
+                local other = makeUi({ highlight() })
+                other.doc_settings:saveSetting("partial_md5_checksum", "another")
+                assert.are.equal(1, #pushNew(other))
+                assert.are.equal(0, #pushNew(ui))
+                assert.is_nil(next(settings.notes_answers))
+            end)
+
+            it("keeps an edit that an older plugin missed during a full sync", function()
+                settings.last_notes_sync_at = SyncAnnotations:parseDatetimeToMs("2027-01-20 00:00:00")
+                local item = highlight({ note = "typed here", datetime_updated = "2027-01-06 10:00:00" })
+                local ui = makeUi({ item })
+                pushUnanswered(ui)
+                SyncAnnotations:push(ui, settings, { pushChanges = function() end }, false, true)
+                pullNew(ui, { row({ id = SyncAnnotations:getLocalNoteId(item, BOOK) }) })
+                assert.are.equal("typed here", item.note)
+            end)
+
+            it("keeps a note made again where one was deleted before", function()
+                local deleted_at = "2026-12-08T00:00:00Z"
+                for _, case in ipairs({
+                    { highlight(), { type = "annotation", xpointer0 = "/p[1].0", xpointer1 = "/p[1].9" } },
+                    { { page = "/p[1].0", datetime = "2026-12-09 10:00:00" }, { type = "bookmark", xpointer0 = "/p[1].0" } },
+                }) do
+                    local item, tombstone = case[1], case[2]
+                    local derived = SyncAnnotations:getLocalNoteId(item, BOOK)
+                    for _, id in ipairs({ derived, "fromapp" }) do
+                        item.id, item.readest_synced = nil, nil
+                        tombstone.id, tombstone.deleted_at, tombstone.updated_at = id, deleted_at, deleted_at
+                        local ui = makeUi({ item })
+                        pushUnanswered(ui)
+                        pullNew(ui, { tombstone })
+                        assert.are.equal(1, #ui.annotation.annotations)
+                        -- The server still has the deleted one under that id.
+                        assert.are_not.equal(id, pushNew(ui)[1].id)
+                        pullNew(ui, { tombstone })
+                        assert.are.equal(1, #ui.annotation.annotations)
+                    end
+                end
+            end)
+
+            it("keeps an uploaded note when another at its place is deleted in Readest", function()
+                for _, item in ipairs({ highlight(), { page = "/p[1].0", datetime = "2026-12-09 10:00:00" } }) do
+                    local ui = makeUi({ item })
+                    local kind = item.drawer and "annotation" or "bookmark"
+                    pushNew(ui, stored)
+                    pullNew(ui, { row({ id = "fromapp", type = kind, deleted_at = "2026-12-11T00:00:00Z" }) })
+                    assert.are.same({ item }, ui.annotation.annotations)
+                end
             end)
         end)
 

@@ -1230,8 +1230,11 @@ function ReadestSync:onAnnotationsModified(items)
     elseif items then
         SyncAnnotations:assignNoteId(self.ui, items)
     end
-    if self.settings.auto_sync and self.settings.access_token then
+    -- One push for all the notes changed at once.
+    if self.settings.auto_sync and self.settings.access_token and not self.notes_push_pending then
+        self.notes_push_pending = true
         UIManager:nextTick(function()
+            self.notes_push_pending = nil
             self:pushBookNotes(false)
         end)
     end
