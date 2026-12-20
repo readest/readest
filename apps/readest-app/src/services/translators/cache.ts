@@ -441,65 +441,30 @@ export const pruneCache = async (
     return new Promise((resolve) => {
       getAllRequest.onsuccess = () => {
         const entries = getAllRequest.result as CacheEntry[];
-        const entriesToPrune: CacheEntry[] = [];
-
-        if (maxAge) {
-          const cutoffTime = Date.now() - maxAge;
-          const agedEntries = entries.filter((entry) => entry.timestamp < cutoffTime);
-          entriesToPrune.push(...agedEntries);
-        }
-
-        if (maxEntries && entries.length > maxEntries) {
-          const sortedEntries = [...entries].sort((a, b) => a.timestamp - b.timestamp);
-          const excessEntries = sortedEntries.slice(0, entries.length - maxEntries);
-
-          const prunedKeys = new Set(entriesToPrune.map((e) => e.key));
-          excessEntries.forEach((entry) => {
-            if (!prunedKeys.has(entry.key)) {
-              entriesToPrune.push(entry);
-            }
-          });
-        }
-
-        if (maxSizeInBytes) {
-          let currentSize = 0;
-          entries.forEach((entry) => {
-            const entryString = JSON.stringify(entry);
-            currentSize += entryString.length;
-          });
-
-          if (currentSize > maxSizeInBytes) {
-            const remainingEntries = entries
-              .filter((entry) => !entriesToPrune.some((e) => e.key === entry.key))
-              .sort((a, b) => a.timestamp - b.timestamp);
-
-            let sizeToRemove = currentSize - maxSizeInBytes;
-            const prunedKeys = new Set(entriesToPrune.map((e) => e.key));
-
-            for (const entry of remainingEntries) {
-              if (sizeToRemove <= 0) break;
-
-              if (!prunedKeys.has(entry.key)) {
-                const entryString = JSON.stringify(entry);
-                const entrySize = entryString.length * 2;
-
-                entriesToPrune.push(entry);
-                prunedKeys.add(entry.key);
-                sizeToRemove -= entrySize;
-              }
-            }
+        // Each limit removes the oldest entries. Count only the ones we keep
+        // toward the size limit, even when several limits apply at once.
+        entries.sort((a, b) => a.timestamp - b.timestamp);
+        const cutoff = maxAge ? Date.now() - maxAge : -Infinity;
+        let size = 0;
+        let pruneCount = entries.length;
+        while (pruneCount > 0) {
+          const entry = entries[pruneCount - 1]!;
+          if (entry.timestamp < cutoff) break;
+          if (maxEntries && entries.length - pruneCount >= maxEntries) break;
+          if (maxSizeInBytes) {
+            size += JSON.stringify(entry).length;
+            if (size > maxSizeInBytes) break;
           }
+          pruneCount--;
         }
 
-        const pruneCount = entriesToPrune.length;
-
-        if (!dryRun && pruneCount > 0) {
-          entriesToPrune.forEach((entry) => {
-            store.delete(entry.key);
-
-            delete memoryCache[entry.key];
-            delete memoryTimestamps[entry.key];
-          });
+        if (!dryRun) {
+          for (let i = 0; i < pruneCount; i++) {
+            const { key } = entries[i]!;
+            store.delete(key);
+            delete memoryCache[key];
+            delete memoryTimestamps[key];
+          }
         }
 
         resolve(pruneCount);
