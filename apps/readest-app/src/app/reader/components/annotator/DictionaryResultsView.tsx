@@ -67,6 +67,27 @@ const fullResolutionSrc = (image: HTMLImageElement | null) => {
   return largest.getAttribute('src');
 };
 
+/**
+ * Whether a dictionary's own stylesheet shows something while `el` is hovered
+ * or focused (`.word:hover .popup { display: block }`), which a tap sets off.
+ */
+const showsPopup = (el: Element) => {
+  const root = el.getRootNode();
+  if (!(root instanceof ShadowRoot)) return false;
+  return Array.from(root.styleSheets).some((sheet) =>
+    Array.from(sheet.cssRules).some((rule) => {
+      if (!(rule instanceof CSSStyleRule)) return false;
+      const { display, visibility, opacity } = rule.style;
+      if (!display && !visibility && !opacity) return false;
+      return rule.selectorText.split(/,(?![^(]*\))/).some((selector) => {
+        // The part before the popup, hovered or focused by the time of the click.
+        const trigger = selector.match(/^.*:(?:hover|focus|focus-within)(?=\s*[\s>+~])/)?.[0];
+        return !!trigger && CSS.supports(`selector(${trigger})`) && el.matches(trigger);
+      });
+    }),
+  );
+};
+
 interface CardState {
   state: 'loading' | 'loaded' | 'empty' | 'unsupported' | 'error';
   loadKey: string;
@@ -897,7 +918,9 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                     if (node === e.currentTarget) break;
                     if (node instanceof Element) {
                       const tag = node.tagName;
-                      if (tag === 'A' || tag === 'BUTTON' || tag === 'IMG' || tag === 'SELECT')
+                      if (['A', 'BUTTON', 'IMG', 'SELECT', 'INPUT'].includes(tag)) return;
+                      // Folding the card would hide what this tap just opened.
+                      if (expanded && (['SUMMARY', 'LABEL'].includes(tag) || showsPopup(node)))
                         return;
                     }
                   }
