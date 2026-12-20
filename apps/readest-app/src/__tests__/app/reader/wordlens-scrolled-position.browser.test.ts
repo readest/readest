@@ -41,6 +41,14 @@ const layouts = [
 ];
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 let layout = layouts[0]!;
+const PROSE = { text: 'An unexpected serendipity in the long chapter text.', css: '' };
+// Lines of verse that end before the middle of the view, whole pixels apart so
+// that one can start at the margin.
+const VERSE = {
+  text: 'An odd serendipity here.',
+  css: 'h1{margin:0;line-height:40px}p{line-height:20px}',
+};
+let lineOfText = PROSE;
 // Text a book hides, such as a page number, between the image and the target.
 let hidden = '';
 // A section whose load waits until the test lets it go.
@@ -73,9 +81,9 @@ const open = async () => {
   // Every line has a word that gets a hint, so each hint makes its line taller.
   // Each section has a word of its own.
   const words = ['aardvark', 'bonanza', 'cornucopia', 'doppelganger', 'effervescent', 'flummox'];
-  const lines = '<p>An unexpected serendipity in the long chapter text.</p>'.repeat(60);
+  const lines = `<p>${lineOfText.text}</p>`.repeat(60);
   const sections = [0, 1, 2, 3, 4, 5].map((i) => {
-    const html = `<!doctype html><html><head><style>${layout.css}html,body{margin:0}p{margin:0;font-size:16px}ruby.wl-gloss{white-space:nowrap}rt{font-size:0.65em}</style></head><body><h1 id="head">Chapter ${i}</h1><p>A ${words[i]} of a chapter.</p>${lines}<img id="fig" alt="" src="${PIXEL}" style="display:block;inline-size:100%;block-size:200px">${hidden}<p id="mid">The line the reader jumped to.</p>${lines}</body></html>`;
+    const html = `<!doctype html><html><head><style>${layout.css}html,body{margin:0}p{margin:0;font-size:16px}ruby.wl-gloss{white-space:nowrap}rt{font-size:0.65em}${lineOfText.css}</style></head><body><h1 id="head">Chapter ${i}</h1><p>A ${words[i]} of a chapter.</p>${lines}<img id="fig" alt="" src="${PIXEL}" style="display:block;inline-size:100%;block-size:200px">${hidden}<p id="mid">The line the reader jumped to.</p>${lines}</body></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     urls.push(url);
     const load = async () => {
@@ -199,6 +207,7 @@ describe.each(layouts)('Word Lens hints in a scrolled $name strip', (l) => {
   beforeEach(() => {
     layout = l;
     hidden = '';
+    lineOfText = PROSE;
   });
 
   it('drawn after a jump, keep the target at the start of the view', async () => {
@@ -237,6 +246,37 @@ describe.each(layouts)('Word Lens hints in a scrolled $name strip', (l) => {
       expect(
         Math.abs(firstLine() - before),
         `first line moved when hints were ${wordLensEnabled ? 'drawn' : 'removed'}`,
+      ).toBeLessThan(2);
+    }
+  });
+
+  // The caret at the margin is past the end of a short line, where the search
+  // for the first character in view went on to the next line (readest#9063).
+  it('drawn or removed with a short line first in view, keep it in place', async () => {
+    lineOfText = VERSE;
+    await open();
+    const line = (await jumpToMid(3)).nextElementSibling!;
+    const firstCharacter = () => {
+      const range = line.ownerDocument.createRange();
+      range.setStart(line.firstChild!, 0);
+      range.setEnd(line.firstChild!, 1);
+      return distanceIntoView(range);
+    };
+    // Start the line right at the margin, or less than a pixel past it: the
+    // font can put it between pixels, and WebKit scrolls by whole ones.
+    const scroll = Math.floor(firstCharacter() - 16);
+    if (layout.vertical) container().scrollLeft -= scroll;
+    else container().scrollTop += scroll;
+    await settle();
+    const before = firstCharacter();
+    expect(before, 'line distance into the view').toBeGreaterThanOrEqual(16);
+    expect(before, 'line distance into the view').toBeLessThan(17);
+    for (const wordLensEnabled of [true, false]) {
+      await refreshAll(wordLensEnabled);
+      expect(line.querySelector('ruby.wl-gloss') !== null).toBe(wordLensEnabled);
+      expect(
+        Math.abs(firstCharacter() - before),
+        `line moved when hints were ${wordLensEnabled ? 'drawn' : 'removed'}`,
       ).toBeLessThan(2);
     }
   });
