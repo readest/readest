@@ -1,3 +1,4 @@
+import { getClip } from 'foliate-js/overlayer.js';
 import { type PDFPageColors, readPDFPageColors } from './pdfPageColor';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -360,13 +361,22 @@ const readColoredBoxes = (doc: Document): BoxesNear => {
   boxes.forEach((box, i) => (box.order = i));
   return indexBoxes(boxes);
 };
+// What the box a rect scrolls in cuts off (`clip`) is left out of its `page`, not
+// of the rect, so a mask with nothing in view is kept until it scrolls into view.
 const pushRects = (
   out: AheadMaskRect[],
   raw: Iterable<DOMRect>,
   root: DOMRect | null,
   zoom: number,
+  clip: AheadMaskPageBounds | null,
 ) => {
   const hasRoot = !!root && root.width > 0 && root.height > 0;
+  const frame = clip && {
+    left: clip.left * zoom,
+    top: clip.top * zoom,
+    right: clip.right * zoom,
+    bottom: clip.bottom * zoom,
+  };
   for (const r of raw) {
     if (r.width <= 0 || r.height <= 0) continue;
     const left = r.left * zoom;
@@ -375,10 +385,15 @@ const pushRects = (
     const bottom = r.bottom * zoom;
     let page: AheadMaskPageBounds | null = null;
     if (hasRoot && root) {
-      const pl = root.left + Math.floor(((left + right) / 2 - root.left) / root.width) * root.width;
-      const pt = root.top + Math.floor(((top + bottom) / 2 - root.top) / root.height) * root.height;
+      const rect = { left, top, right, bottom };
+      const shown = frame ? intersect(rect, frame) : rect;
+      const x = (shown.left + shown.right) / 2;
+      const y = (shown.top + shown.bottom) / 2;
+      const pl = root.left + Math.floor((x - root.left) / root.width) * root.width;
+      const pt = root.top + Math.floor((y - root.top) / root.height) * root.height;
       page = { left: pl, top: pt, right: pl + root.width, bottom: pt + root.height };
     }
+    if (frame) page = page ? intersect(page, frame) : frame;
     out.push({ left, top, right, bottom, width: r.width * zoom, height: r.height * zoom, page });
   }
 };
@@ -459,11 +474,12 @@ export const collectRubyAnnotationRects = (
     const out: AheadMaskRect[] = [];
     const rootRect = doc.documentElement?.getBoundingClientRect?.() ?? null;
     const zoom = getWebKitZoom(doc);
+    const clips = new Map<Element, AheadMaskPageBounds | null>();
     for (const el of matched) {
       if (aheadRange.endContainer === el && aheadRange.endOffset === 0) continue;
       const tag = el.tagName.toLowerCase();
       if (!el.childNodes.length || tag === 'video' || (tag === 'math' && !el.textContent?.trim())) {
-        pushRects(out, el.getClientRects(), rootRect, zoom);
+        pushRects(out, el.getClientRects(), rootRect, zoom, getClip(el, clips));
         continue;
       }
       const sub = doc.createRange();
@@ -474,13 +490,13 @@ export const collectRubyAnnotationRects = (
       if (cutE) sub.setEnd(aheadRange.endContainer, aheadRange.endOffset);
       if (sub.collapsed) continue;
       if (el.matches?.(MEDIA_SEL) && !cutS && !cutE) {
-        pushRects(out, el.getClientRects(), rootRect, zoom);
+        pushRects(out, el.getClientRects(), rootRect, zoom, getClip(el, clips));
       } else {
-        pushRects(out, sub.getClientRects(), rootRect, zoom);
+        pushRects(out, sub.getClientRects(), rootRect, zoom, getClip(el, clips));
         if (tag === 'svg' || tag === 'math') {
           for (const leaf of el.querySelectorAll(LEAF_SEL)) {
             if (sub.intersectsNode(leaf) && !(sub.endContainer === leaf && sub.endOffset === 0))
-              pushRects(out, leaf.getClientRects(), rootRect, zoom);
+              pushRects(out, leaf.getClientRects(), rootRect, zoom, getClip(leaf, clips));
           }
         }
       }
