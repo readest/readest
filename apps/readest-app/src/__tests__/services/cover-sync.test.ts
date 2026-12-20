@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
+import { unzipSync } from 'fflate';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { Book, BookFormat } from '@/types/book';
 import { FileSystem } from '@/types/system';
@@ -93,6 +95,21 @@ describe('computeCoverHash (issue #4544)', () => {
     expect(hashA).toBeTruthy();
     expect(hashA).toBe(hashA2); // idempotent: identical content ⇒ identical hash
     expect(hashA).not.toBe(hashB); // changed content ⇒ changed hash
+  });
+
+  test('closes the cover after hashing and on a read error (#9127)', async () => {
+    const alice = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
+    const cover = new Uint8Array(unzipSync(alice)['OPS/images/cover.png']!);
+    const file = Object.assign(new File([cover], 'cover.png'), { close: vi.fn() });
+    const fs = createMockFs({ openFile: vi.fn().mockResolvedValue(file) });
+    await computeCoverHash(fs, createMockBook());
+    expect(file.close).toHaveBeenCalledOnce();
+
+    vi.spyOn(file, 'slice').mockImplementation(() => {
+      throw new Error('read failed');
+    });
+    await expect(computeCoverHash(fs, createMockBook())).rejects.toThrow('read failed');
+    expect(file.close).toHaveBeenCalledTimes(2);
   });
 
   test('reads cover.png under the book hash dir', async () => {
