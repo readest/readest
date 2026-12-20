@@ -29,6 +29,18 @@ root.innerHTML = `<style>
 const inner = root.getElementById('in');
 "#;
 
+// No CSSOM, as for a document: readest-app walks a dictionary entry's sheets for popups of the
+// dictionary's own when its card is tapped, and finds none.
+#[test]
+fn a_shadow_root_lists_no_style_sheets() {
+    let (logs, errors) = run(
+        "<div class='host'></div>",
+        &format!("{SHADOW}\nconsole.log(Array.from(root.styleSheets).length, root.styleSheets.item(0));"),
+    );
+    assert_eq!(errors, Vec::<String>::new());
+    assert_eq!(logs, ["0 null"]);
+}
+
 #[test]
 fn shadow_root_is_its_own_tree() {
     let (logs, errors) = run(

@@ -511,3 +511,42 @@ fn tab_index_is_zero_on_elements_that_take_focus_by_default() {
         ]
     );
 }
+
+// foliate-js keeps a page's own color by `background` (paginator.js's getBackground, before it
+// clears the body's) and finds the box that scrolls a highlight by `overflow` (overlayer.js).
+#[test]
+fn computed_shorthands_have_their_longhands_values() {
+    let html = "<!DOCTYPE html><html><body style='background:#203040'>\
+        <div id=a style='overflow:auto;margin:1px 2px;border:3px solid red'></div>\
+        <div id=b style='overflow-x:scroll;overflow-y:hidden'></div></body></html>";
+    let mut doc = QjsDocument::from_html(html, DocumentConfig::default());
+    doc.eval(
+        "const cs = (id) => getComputedStyle(document.getElementById(id));
+        console.log(cs('a').overflow, '|', cs('b').overflow, '|', cs('a').margin, '|', cs('a').border);
+        console.log(getComputedStyle(document.body).background.includes('rgb(32, 48, 64)'),
+          getComputedStyle(document.documentElement).overflow);",
+        "test",
+    );
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+    // Chromium's
+    assert_eq!(
+        doc.take_messages(),
+        ["log: auto | scroll hidden | 1px 2px | 3px solid rgb(255, 0, 0)", "log: true visible"]
+    );
+}
+
+// readest-app asks whether a tap in a dictionary entry was on a label, whose click goes on to
+// its control.
+#[test]
+fn a_label_has_its_control() {
+    let html = "<!DOCTYPE html><html><body><label id=a>x<input id=i></label>\
+        <label id=b for=s>x</label><select id=s></select><label id=c>x</label></body></html>";
+    let mut doc = QjsDocument::from_html(html, DocumentConfig::default());
+    doc.eval(
+        "const control = (id) => document.getElementById(id).control;
+        console.log(control('a').id, control('b').id, control('c'));",
+        "test",
+    );
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+    assert_eq!(doc.take_messages(), ["log: i s null"]);
+}

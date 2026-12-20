@@ -1308,6 +1308,12 @@
     get clientHeight() {
       return n.sizes(this._id)[1];
     }
+    get clientLeft() {
+      return Math.round(n.sizes(this._id)[4]);
+    }
+    get clientTop() {
+      return Math.round(n.sizes(this._id)[5]);
+    }
     get scrollWidth() {
       return n.sizes(this._id)[2];
     }
@@ -1929,6 +1935,11 @@
     h6: 'HTMLHeadingElement',
   }))
     byTag[tag] = moreElements[name] || mk(name);
+  Object.defineProperty(byTag.label.prototype, 'control', {
+    get() {
+      return labelControl(this);
+    },
+  });
   byTag.video = mk('HTMLVideoElement', HTMLMediaElement);
   // No 2D or WebGL context: getContext gives null, as for an unsupported context type.
   byTag.canvas.prototype.getContext = () => null;
@@ -3409,6 +3420,11 @@
     },
     configurable: true,
   };
+  Object.defineProperty(
+    ShadowRoot.prototype,
+    'styleSheets',
+    Object.getOwnPropertyDescriptor(Document.prototype, 'styleSheets'),
+  );
   Object.defineProperty(ShadowRoot.prototype, 'adoptedStyleSheets', adoptedStyleSheets);
   Object.defineProperty(Document.prototype, 'adoptedStyleSheets', adoptedStyleSheets);
 

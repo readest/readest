@@ -60,6 +60,18 @@ fn offset_parent_and_offsets() {
     assert_eq!(logs, ["p 7 7 10", "body 3 null null null"]);
 }
 
+// foliate-js clips a highlight to the box that scrolls it by these, as in a wide table's frame
+// (overlayer.js's getClip): without them the highlight's place is NaN.
+#[test]
+fn client_left_and_top_are_the_border_widths() {
+    let logs = run(
+        "<div id='b' style='width:100px;height:50px;border:solid;border-width:5px 2px 7px 3px;transform:scale(0.5)'></div>\
+         <span id='i' style='border:4px solid'>text</span>",
+        "console.log($('b').clientLeft, $('b').clientTop, $('i').clientLeft, $('i').clientTop);",
+    );
+    assert_eq!(logs, ["3 5 0 0"]);
+}
+
 // BLITZ_TAURI_TRACE_LOOP's tick lines take the time JS waited on the layout it read since the last
 // tick, which on a Kindle is most of opening a chapter.
 #[test]

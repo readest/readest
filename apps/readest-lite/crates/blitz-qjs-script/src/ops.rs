@@ -1075,7 +1075,8 @@ pub(crate) fn install(ctx: &Ctx<'_>, shared: Rc<RefCell<Shared>>, base: Option<&
         .unwrap_or(false)
     });
     let d = docs.clone();
-    // CSSOM View sizes: [clientWidth, clientHeight, scrollWidth, scrollHeight].
+    // CSSOM View sizes: [clientWidth, clientHeight, scrollWidth, scrollHeight, clientLeft,
+    // clientTop].
     op!("sizes", move |h: f64| -> Vec<f64> {
         d.resolve(h, "sizes");
         d.with(h, |doc, n, _| {
@@ -1088,14 +1089,22 @@ pub(crate) fn install(ctx: &Ctx<'_>, shared: Rc<RefCell<Shared>>, base: Option<&
             } else {
                 (node.client_width() as f32, node.client_height() as f32)
             };
+            let border = node.final_layout().border;
             Some(
-                [cw, ch, node.scroll_width(), node.scroll_height()]
-                    .map(f64::from)
-                    .to_vec(),
+                [
+                    cw,
+                    ch,
+                    node.scroll_width(),
+                    node.scroll_height(),
+                    border.left,
+                    border.top,
+                ]
+                .map(f64::from)
+                .to_vec(),
             )
         })
         .flatten()
-        .unwrap_or(vec![0.0; 4])
+        .unwrap_or(vec![0.0; 6])
     });
     let d = docs.clone();
     // An iframe's document: its root's handle, or null while it has none.
@@ -1173,10 +1182,12 @@ pub(crate) fn install(ctx: &Ctx<'_>, shared: Rc<RefCell<Shared>>, base: Option<&
         let Ok(id) = style::properties::PropertyId::parse_enabled_for_all_content(&prop) else {
             return String::new();
         };
-        let Err(decl) = id.as_shorthand() else {
-            return String::new();
-        };
         d.resolve(h, "computed");
+        let Err(decl) = id.as_shorthand() else {
+            return d
+                .with(h, |doc, n, _| doc.resolved_style_value(n, &prop))
+                .unwrap_or_default();
+        };
         d.with(h, |doc, n, _| {
             doc.get_node(n)
                 .and_then(|node| node.primary_styles())
