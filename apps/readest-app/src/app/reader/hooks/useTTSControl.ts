@@ -600,7 +600,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             : range;
         followSentenceAcrossPages(followRange);
       } else {
-        followInScrolledView(view, range, viewSettings, jump);
+        followInScrolledView(view, range, viewSettings, jump, ttsController.followsWords);
       }
     };
 
@@ -817,7 +817,9 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       // The voice's own page: the one named as shown can be another.
       const doc = contents.find((x) => x.index === index)?.doc;
       const range = doc && anchor(doc);
-      if (range && isRendered(range)) followInScrolledView(view, range, viewSettings, true);
+      if (range && isRendered(range)) {
+        followInScrolledView(view, range, viewSettings, true, ttsController.followsWords);
+      }
     });
     observer.observe(renderer);
     return () => observer.disconnect();

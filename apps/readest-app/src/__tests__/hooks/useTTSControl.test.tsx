@@ -1991,6 +1991,105 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
       });
 
+      // A sentence laid out in lines at these heights on the page, the first one
+      // lowest: the sentence goes on at the top of the next column.
+      const linesAt = (...tops: number[]) => {
+        const range = textAt(Math.min(...tops), Math.max(...tops) + 20 - Math.min(...tops));
+        range.getClientRects = () =>
+          tops.map((top) => textAt(top, 20).getBoundingClientRect()) as unknown as DOMRectList;
+        return range;
+      };
+      // Its first line shows at the bottom of the view, the rest is above it.
+      const acrossColumns = () => linesAt(380, 40);
+
+      it('holds still at the start of a sentence that goes on in the next column', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true });
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: acrossColumns });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      // A page number drawn first: the sentence starts at the page's foot,
+      // below the view, and goes on at its top, on screen.
+      it('holds still while the rest of such a sentence is on screen', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true });
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => linesAt(440, 150) });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      it('goes to the start of such a sentence when none of it is on screen', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true });
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => linesAt(440, 40) });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        // Its first line, at 1010, lands three lines below the top.
+        expect(mockView.renderer.containerPosition).toBe(1000 + 1010 - 500 - 90);
+      });
+
+      it('holds still there when the view changes size', async () => {
+        await setupAndCaptureHighlightHandler();
+        const getCurrentPlaybackCfi = () => 'epubcfi(/6/4!/4/2)';
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true, getCurrentPlaybackCfi });
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: acrossColumns });
+
+        await act(async () => resizeObservers.forEach((callback) => callback()));
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      // Furigana ends where the line it is drawn over starts: the sentence
+      // below it goes down the page, not up.
+      it('follows a sentence that starts under furigana and runs past the bottom', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true });
+        mockView.resolveCFI.mockReturnValue({
+          index: 0,
+          anchor: () => {
+            const range = textAt(370, 90);
+            range.getClientRects = () =>
+              [textAt(380, 20), textAt(370, 10), textAt(440, 20)].map((line) =>
+                line.getBoundingClientRect(),
+              ) as unknown as DOMRectList;
+            return range;
+          },
+        });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        // Its top, the furigana's, is at 350 + 370 x 1.5 = 905.
+        expect(mockView.renderer.containerPosition).toBe(1000 + 905 - 500 - 90);
+      });
+
+      // Without words to follow, the view shows as much of the sentence as fits.
+      it('places a sentence read without words by all of its lines', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: acrossColumns });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        // Its top is at 350 + 40 x 1.5 = 410, three lines (90px) below the top.
+        expect(mockView.renderer.containerPosition).toBe(1000 + 410 - 500 - 90);
+      });
+
       // The page overlap is a band the out-of-view check counts as hidden, as
       // it does the header band.
       it('lands below the page overlap when that is taller than three lines', async () => {

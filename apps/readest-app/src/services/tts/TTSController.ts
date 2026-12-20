@@ -312,6 +312,8 @@ export class TTSController extends EventTarget {
   // highlight at the sentence level even then. Sentence highlighting is assumed
   // supported by every client, so 'word' falls back to it automatically.
   #highlightGranularity: TTSHighlightGranularity = 'word';
+  // Whether the marked sentence's audio has words (see followsWords).
+  #markHasWords = true;
 
   #state: TTSState = 'stopped';
   #terminated = false;
@@ -1052,6 +1054,16 @@ export class TTSController extends EventTarget {
 
   setHighlightGranularity(granularity: TTSHighlightGranularity) {
     this.#highlightGranularity = granularity;
+  }
+
+  // Whether the marked sentence is followed on word by word. A custom voice can
+  // send no words: a sentence is taken to have them until its audio says.
+  get followsWords(): boolean {
+    return (
+      this.ttsClient.getCapabilities().wordBoundaries &&
+      this.#highlightGranularity === 'word' &&
+      this.#markHasWords
+    );
   }
 
   setHideTextAhead(enabled: boolean, { maskColor }: { maskColor?: string } = {}) {
@@ -3023,10 +3035,12 @@ export class TTSController extends EventTarget {
   dispatchSpeakMark(
     mark?: TTSMark,
     startingPlayback = false,
+    hasWords = true,
   ): { sectionIndex: number; ordinal: number } | null {
     // Where the audible sentence sits in the section manifest, for the cache.
     let located: { sectionIndex: number; ordinal: number } | null = null;
     this.#resetSpeakWords();
+    this.#markHasWords = hasWords;
     // A recording can mark single words, but the notification names the sentence.
     const sentence = mark && this.#narratedSection?.sentenceByMark(mark.name);
     this.dispatchEvent(

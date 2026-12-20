@@ -6,8 +6,10 @@ import { FoliateView, Renderer } from '@/types/view';
 // the page, and foliate settles a box-less anchor on the section start (#7153),
 // so the view holds still until the voice reaches text that is shown. Same
 // test as the rect foliate's scrollToAnchor picks.
-export const isRendered = (range: Range) =>
-  Array.from(range.getClientRects()).some(
+export const isRendered = (range: Range) => renderedRects(range).length > 0;
+
+const renderedRects = (range: Range) =>
+  Array.from(range.getClientRects()).filter(
     (r) => r.width > 0 && r.height > 0 && r.x >= 0 && r.y >= 0,
   );
 
@@ -224,13 +226,20 @@ export const glideToPage = ({ renderer }: FoliateView, doc: Document) => {
 // to, or back to the voice), with no glide and often before the screen shows
 // the move. A glide from there would drop the view to the new page's top and
 // glide back up, so the follow after the move jumps, as before the glide.
+//
+// `wordsFollow`: the range is a sentence whose words are followed next, marked
+// before its audio may be ready. One that goes on higher up the page, in the
+// next column or after a page number drawn at its foot, has a box up to the
+// top: placed by it, the view would go there until the first word brings it
+// back. While a line of it is on screen the view holds still; otherwise it is
+// placed by its lines from the first one down.
 export const followInScrolledView = (
   view: FoliateView,
   range: Range,
   viewSettings: ViewSettings,
   jump = false,
+  wordsFollow = false,
 ) => {
-  const rect = range.getBoundingClientRect();
   const { start, end } = view.renderer;
   // Mid-glide, text is judged where the glide leaves the view, as the jump did.
   // Read Aloud's own move ends the glide: text is judged where the view is.
@@ -238,7 +247,15 @@ export const followInScrolledView = (
   const ahead = glide ? glide.target - view.renderer.containerPosition : 0;
   const placement = pagePlacement(view, range);
   const { scale, pageEnd } = placement;
-  const { from: rangeTop, to: rangeBottom } = spanAlongScroll(view, rect, placement);
+  const lines = (wordsFollow ? renderedRects(range) : [range.getBoundingClientRect()]).map((rect) =>
+    spanAlongScroll(view, rect, placement),
+  );
+  const first = lines[0]!;
+  // Higher up by a line or more: furigana sits right on top of its own line.
+  const higherUp = first.from - (first.to - first.from);
+  const fromFirst = lines.filter(({ to }) => to > higherUp);
+  const rangeTop = Math.min(...fromFirst.map(({ from }) => from));
+  const rangeBottom = Math.max(...fromFirst.map(({ to }) => to));
 
   // Vertical text passes under the header's strip at the right edge and the
   // footer's at the left, each as wide as its margin.
@@ -256,9 +273,11 @@ export const followInScrolledView = (
   // Overlap only applies to fixed-layout scrolling (see viewPagination).
   const scrollingOverlap =
     view.book.rendition?.layout === 'pre-paginated' ? viewSettings.scrollingOverlap : 0;
-  const outOfView =
-    rangeBottom > end + ahead - footerScrollOverlap - scrollingOverlap ||
-    rangeTop < start + ahead + headerScrollOverlap + scrollingOverlap;
+  const top = start + ahead + headerScrollOverlap + scrollingOverlap;
+  const bottom = end + ahead - footerScrollOverlap - scrollingOverlap;
+  const goesUp = fromFirst.length < lines.length;
+  if (goesUp && lines.some(({ from, to }) => from >= top && to <= bottom)) return;
+  const outOfView = rangeBottom > bottom || rangeTop < top;
   if (!outOfView) return;
   if (!placesScrolledFollow(view)) {
     view.renderer.scrollToAnchor?.(range);
