@@ -1611,6 +1611,15 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       expect(mockView.renderer.containerPosition).toBe(1000);
     });
 
+    it('scrolls on past furigana over the rest of the line', async () => {
+      const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => onLastLine(936, 970) });
+
+      handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+      expect(mockView.renderer.containerPosition).toBe(1000 + 946 - 500 - 60);
+    });
+
     // After a picture taller than the view, say.
     it('holds still when moving on would not show the line read next', async () => {
       const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');

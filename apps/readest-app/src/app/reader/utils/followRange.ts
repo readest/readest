@@ -249,9 +249,9 @@ const lineAfter = (view: FoliateView, range: Range) => {
   if (!last) return null;
   for (const text of textFrom(range.endContainer, range.endOffset)) {
     for (const rect of renderedRects(text)) {
-      const middle = rect.y + rect.height / 2;
-      if (middle < last.y) return null;
-      if (middle > last.y + last.height)
+      // Higher up by a line or more: furigana sits right on top of its line.
+      if (rect.y + rect.height <= last.y - last.height) return null;
+      if (rect.y + rect.height / 2 > last.y + last.height)
         return spanAlongScroll(view, rect, pagePlacement(view, range));
     }
   }
