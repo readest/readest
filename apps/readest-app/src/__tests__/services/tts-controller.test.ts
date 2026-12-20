@@ -2196,6 +2196,101 @@ describe('TTSController', () => {
         expect(spoken).toEqual(['Page two opens.']);
       });
 
+      test('a long run of pages with nothing to read is stepped over both ways', async () => {
+        const { sections } = mockView.book as unknown as { sections: unknown[] };
+        while (sections.length < 14) sections.push(sections[0]);
+        pages = [pages[0]!, ...Array.from({ length: 12 }, () => pdfPage('')), pages[2]!];
+        await controller.backward();
+        const spoken = spokenMarks();
+        await controller.forward();
+        expect(controller.getSectionIndex()).toBe(13);
+        await controller.backward();
+        expect(controller.getSectionIndex()).toBe(0);
+        expect(spoken).toEqual(['Page three opens.', 'Page one opens.']);
+      });
+
+      describe('while the page loads', () => {
+        let loaded: () => void;
+        let read: string[];
+
+        beforeEach(async () => {
+          read = [];
+          const { parseSSMLMarks } = await import('@/utils/ssml');
+          const parse = vi.mocked(parseSSMLMarks).getMockImplementation()!;
+          vi.mocked(parseSSMLMarks).mockImplementation((ssml, lang) => ({
+            ...parse(ssml, lang),
+            plainText: ssml.replace(/<[^>]*>/g, '').trim(),
+          }));
+          // Reads an utterance until it is stopped.
+          controller.ttsClient.speak = vi.fn(async function* (
+            ssml: string,
+            signal: AbortSignal,
+            preload?: boolean,
+          ): AsyncGenerator<TTSMessageEvent> {
+            if (preload) return;
+            read.push(ssml.replace(/<[^>]*>/g, '').trim());
+            await new Promise((resolve) => signal.addEventListener('abort', resolve));
+          });
+          const loading = new Promise<void>((resolve) => (loaded = resolve));
+          let shown = 1;
+          (mockView.renderer as unknown as Record<string, unknown>)['getContents'] = () => [
+            { doc: pages[shown], index: shown, overlayer: { remove: vi.fn(), add: vi.fn() } },
+          ];
+          controller.onSectionChange = async (index) => {
+            await loading;
+            shown = index;
+          };
+          controller.state = 'playing';
+        });
+
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+        test('Pause holds, and Play reads the page', async () => {
+          const step = controller.forward();
+          await settle();
+          await controller.pause();
+          loaded();
+          await step;
+          await settle();
+          expect(controller.getSectionIndex()).toBe(2);
+          expect(controller.state).toContain('paused');
+          expect(read).toEqual([]);
+
+          await controller.start();
+          await settle();
+          expect(read).toEqual(['Page three opens.']);
+          await controller.stop();
+        });
+
+        test('Stop ends the step', async () => {
+          const step = controller.forward();
+          await settle();
+          await controller.stop();
+          loaded();
+          await step;
+          await settle();
+          expect(controller.state).toBe('stopped');
+          expect(read).toEqual([]);
+        });
+
+        test('a second step goes one page further and reads on', async () => {
+          const { sections } = mockView.book as unknown as { sections: unknown[] };
+          sections.push(sections[0]);
+          pages.push(pdfPage('Page four opens. Page four ends.'));
+          const first = controller.forward();
+          await settle();
+          const second = controller.forward();
+          await settle();
+          loaded();
+          await Promise.all([first, second]);
+          await settle();
+          expect(controller.getSectionIndex()).toBe(3);
+          expect(controller.state).toBe('playing');
+          expect(read).toEqual(['Page four opens.']);
+          await controller.stop();
+        });
+      });
+
       test('reading on by itself still goes sentence by sentence', async () => {
         await controller.forward(false, true);
         expect(controller.getSectionIndex()).toBe(1);

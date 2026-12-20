@@ -236,6 +236,7 @@ export class TTSController extends EventTarget {
   } | null = null;
   #paragraphGapSec: number = DEFAULT_PARAGRAPH_GAP_SEC;
   #nossmlCnt: number = 0;
+  #pageStep: number = 0;
   // Consecutive native-TTS utterances that ended in a terminal 'error' without
   // a successful 'end' in between. Reset on success; caps skip-on-error so a
   // wholly-unusable engine stops instead of racing to the book end. See #4613.
@@ -2718,14 +2719,19 @@ export class TTSController extends EventTarget {
   }
 
   // The start of the adjacent page, shown while paused as a paragraph step is.
-  // Pages with nothing to read (blank, a picture) are stepped over, as many in a
-  // row as reading on skips. Before the first page is the start of the first
-  // page; after the last one, the session has run out of content.
+  // Pages with nothing to read (blank, a picture) are stepped over. Before the
+  // first page is the start of the first page; after the last one, the session
+  // has run out of content.
   async #stepPage(direction: 1 | -1, isPlaying: boolean) {
+    const step = ++this.#pageStep;
+    // Pause, Play, Stop and another step can all come while a page loads: keep
+    // the state they act on, and read it again once the page is there.
+    if (isPlaying) this.state = 'playing';
     let ssml: string | undefined;
-    for (let i = 0; i < 10 && !ssml; i++) {
+    while (!ssml) {
       const moved =
         direction > 0 ? await this.#initTTSForNextSection() : await this.#initTTSForPrevSection();
+      if (step !== this.#pageStep || this.state === 'stopped') return;
       if (!moved && direction > 0) {
         this.#terminate('ended');
         await this.stop();
@@ -2734,7 +2740,10 @@ export class TTSController extends EventTarget {
       if (!moved) direction = 1;
       ssml = this.#getTts()?.start();
     }
-    await this.#handleNavigationWithSSML(ssml, isPlaying);
+    const playing = this.state === 'playing';
+    // Not 'paused', which Play would resume: there is no utterance to resume.
+    if (!playing) this.state = 'forward-paused';
+    await this.#handleNavigationWithSSML(ssml, playing);
   }
 
   // goto previous mark/paragraph
