@@ -77,6 +77,23 @@ describe('libraryStore', () => {
       expect(groups[0]!.name).toBe('Fiction');
     });
 
+    test('checks only cached covers and keeps the live copy of a repeated book', () => {
+      const { setLibrary, setBookCoverThumbnail } = useLibraryStore.getState();
+      const alice = makeBook({ hash: '11', title: "Alice's Adventures in Wonderland" });
+      const peter = makeBook({ hash: '16', title: 'Peter Pan' });
+      const readCover = vi.fn(() => null);
+      Object.defineProperty(peter, 'coverHash', { get: readCover });
+
+      setLibrary([alice, peter]);
+      setBookCoverThumbnail(alice.hash, null, 'asset://alice.jpg');
+      setLibrary([alice, peter, { ...alice, deletedAt: 10 }]);
+
+      expect(readCover).not.toHaveBeenCalled();
+      expect(useLibraryStore.getState().coverThumbnails.get(alice.hash)?.url).toBe(
+        'asset://alice.jpg',
+      );
+    });
+
     test('preserves matching thumbnails across reloads and drops changed or deleted covers', () => {
       const retained = makeBook({ hash: 'same', coverHash: 'cover-v1' });
       const changed = makeBook({ hash: 'changed', coverHash: 'cover-v1' });

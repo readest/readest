@@ -106,18 +106,26 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setCheckLastOpenBooks: (check) => set({ checkLastOpenBooks: check }),
   setCheckPendingLaunchLink: (check) => set({ checkPendingLaunchLink: check }),
   setLibrary: (books) => {
+    const visibleLibrary = books.filter((book) => !book.deletedAt);
+    const hashIndex = buildHashIndex(books);
     const coverThumbnails = new Map(get().coverThumbnails);
-    const liveCoverHashes = new Map(
-      books.filter((book) => !book.deletedAt).map((book) => [book.hash, book.coverHash ?? null]),
-    );
-    for (const [hash, thumbnail] of coverThumbnails) {
-      if (liveCoverHashes.get(hash) !== thumbnail.coverHash) coverThumbnails.delete(hash);
+    if (coverThumbnails.size) {
+      // A deleted copy can follow a live book with the same hash.
+      const source = hashIndex.size === books.length ? books : visibleLibrary;
+      const index = source === books ? hashIndex : buildHashIndex(source);
+      for (const [hash, thumbnail] of coverThumbnails) {
+        const idx = index.get(hash);
+        const book = idx === undefined ? undefined : source[idx];
+        if (!book || book.deletedAt || (book.coverHash ?? null) !== thumbnail.coverHash) {
+          coverThumbnails.delete(hash);
+        }
+      }
     }
     set({
       library: books,
       libraryLoaded: true,
-      hashIndex: buildHashIndex(books),
-      visibleLibrary: books.filter((b) => !b.deletedAt),
+      hashIndex,
+      visibleLibrary,
       coverThumbnails,
     });
     get().refreshGroups();
