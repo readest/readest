@@ -263,6 +263,7 @@ it("gives the highlight the opacity of the book's own e-ink setting", async () =
     .mockReturnValue(
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
     );
+  themeState.isDarkMode = false;
   settingsState.settings = { globalViewSettings: { isEink: false, highlightOpacity: 1 } };
   readerState.viewSettings = { writingMode: 'auto', isEink: true, isColorEink: false };
   const props = {
