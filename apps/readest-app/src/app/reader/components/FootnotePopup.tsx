@@ -230,7 +230,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
     const view = getView(bookKey);
     if (!view) return;
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-    flashTimerRef.current = await showTransientHighlight(view, href, getViewSettings(bookKey)!);
+    flashTimerRef.current = await showTransientHighlight(view, href, getViewSettings(bookKey));
   };
 
   const [popupBounds, setPopupBounds] = useState<PopupBounds | null>(null);

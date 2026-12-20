@@ -71,7 +71,7 @@ describe('showTransientHighlight', () => {
   // B&W e-ink draws the overlay as an inversion mask at full opacity, which
   // turns a gray fill, page and ink alike, into mid-gray over the target.
   it("flashes in the inversion mask on the book's B&W e-ink", async () => {
-    const flash = async (viewSettings: { isEink: boolean; isColorEink: boolean }) => {
+    const flash = async (viewSettings: { isEink: boolean; isColorEink: boolean } | null) => {
       const doc = document.implementation.createHTMLDocument();
       doc.body.innerHTML = '<p id="fn1">1. The footnote text.</p>';
       const overlayer = { add: vi.fn(), remove: vi.fn() };
@@ -88,6 +88,8 @@ describe('showTransientHighlight', () => {
     expect(await flash({ isEink: true, isColorEink: false })).toBe('#ffffff');
     expect(await flash({ isEink: true, isColorEink: true })).toBe('#808080');
     expect(await flash({ isEink: false, isColorEink: false })).toBe('#808080');
+    // The book was closed while it opened.
+    expect(await flash(null)).toBe('#808080');
   });
 
   it('highlights the enclosing block when the anchor is an inline marker', async () => {

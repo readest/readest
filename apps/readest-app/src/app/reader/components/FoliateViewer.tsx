@@ -1334,7 +1334,7 @@ const FoliateViewer: React.FC<{
         librarySearchHighlightTimerRef.current = await showTransientHighlight(
           view,
           overrideLocation,
-          getViewSettings(bookKey)!,
+          getViewSettings(bookKey),
         );
       }
     };

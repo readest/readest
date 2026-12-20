@@ -104,14 +104,14 @@ const getTargetHighlight = async (view: TransientHighlightView, target: string) 
 export const showTransientHighlight = async (
   view: TransientHighlightView,
   target: string,
-  { isEink, isColorEink }: Pick<ViewSettings, 'isEink' | 'isColorEink'>,
+  viewSettings: Pick<ViewSettings, 'isEink' | 'isColorEink'> | null,
 ) => {
   const highlight = await getTargetHighlight(view, target);
   if (!highlight) return null;
   const { overlayer, range } = highlight;
   overlayer.remove(HIGHLIGHT_KEY);
   const color = getAnnotationOverlayColor('highlight', HIGHLIGHT_COLOR, {
-    isBwEink: isEink && !isColorEink,
+    isBwEink: !!viewSettings?.isEink && !viewSettings.isColorEink,
     isDarkMode: false, // a highlight's fill is the same in both themes
   });
   overlayer.add(HIGHLIGHT_KEY, range, Overlayer.highlight, { color });
