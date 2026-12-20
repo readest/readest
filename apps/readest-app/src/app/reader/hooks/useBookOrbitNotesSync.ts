@@ -16,7 +16,7 @@ import { BookNote, FIXED_LAYOUT_FORMATS } from '@/types/book';
 import { getIndexFromCfi } from '@/utils/cfi';
 import { eventDispatcher } from '@/utils/event';
 import { throttle } from '@/utils/throttle';
-import { getCFIFromXPointer, getCFIFromXPointerRange, getXPointerFromCFI } from '@/utils/xcfi';
+import { createXPointerRangeConverter, getCFIFromXPointer, getXPointerFromCFI } from '@/utils/xcfi';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 /**
@@ -110,15 +110,18 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     [bookKey, getBookData],
   );
 
-  const resolvePosition: PositionResolver = useCallback(
-    async (pos0, pos1) => {
+  // One per pass: it keeps the chapter it last read for the next highlight.
+  const createPositionResolver = useCallback((): PositionResolver => {
+    let convertRange: ReturnType<typeof createXPointerRangeConverter> | undefined;
+    return async (pos0, pos1) => {
       const bookData = getBookData(bookKey);
       const view = getView(bookKey);
       if (!bookData?.bookDoc) return null;
       try {
         let cfi: string | undefined;
         if (pos1) {
-          cfi = await getCFIFromXPointerRange(pos0, pos1, bookData.bookDoc);
+          convertRange ??= createXPointerRangeConverter(bookData.bookDoc);
+          cfi = await convertRange(pos0, pos1);
         } else {
           const contents = view?.renderer.getContents() ?? [];
           const primaryIndex = view?.renderer.primaryIndex;
@@ -139,9 +142,8 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
       } catch {
         return null;
       }
-    },
-    [bookKey, getBookData, getView],
-  );
+    };
+  }, [bookKey, getBookData, getView]);
 
   const mergeNotes = useCallback(
     async (upserts: BookNote[], deleteNoteIds: string[]) => {
@@ -235,7 +237,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
             return current ? (current.booknotes ?? []) : lastNotes.current;
           },
           mergeNotes,
-          resolvePosition,
+          resolvePosition: createPositionResolver(),
           populateXPointers,
           chapterForNote,
           syncNotes: bookorbit.syncNotes,
@@ -275,7 +277,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     getBookData,
     getConfig,
     mergeNotes,
-    resolvePosition,
+    createPositionResolver,
     populateXPointers,
     chapterForNote,
     _,
