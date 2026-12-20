@@ -61,6 +61,7 @@ import {
   applyThemeModeClass,
   applyTranslationStyle,
   getOverlayerBlendMode,
+  getOverlayerOpacity,
   getPDFPageColors,
   getStyles,
   getThemeCode,
@@ -1555,14 +1556,21 @@ const FoliateViewer: React.FC<{
   // has to follow the page the highlight sits on rather than the app theme: a
   // PDF keeps its own white bitmap in a dark theme unless the reader asked us
   // to darken it (#5790, #5930, #5943). Scoped to this view so the library and
-  // reflowable books keep the global default from useTheme.
+  // reflowable books keep the global default from useTheme. E-ink can be on for
+  // this book only, so its opacity is set with it.
+  const highlightOpacity = settings.globalViewSettings?.highlightOpacity ?? 0.4;
   useEffect(() => {
     if (!containerRef.current || !viewSettings) return;
+    const isBwEink = !!viewSettings.isEink && !viewSettings.isColorEink;
+    containerRef.current.style.setProperty(
+      '--overlayer-highlight-opacity',
+      String(getOverlayerOpacity({ isBwEink, highlightOpacity })),
+    );
     containerRef.current.style.setProperty(
       '--overlayer-highlight-blend-mode',
       getOverlayerBlendMode({
         isDarkMode,
-        isBwEink: !!viewSettings.isEink && !viewSettings.isColorEink,
+        isBwEink,
         isFixedLayout: bookDoc.rendition?.layout === 'pre-paginated',
         invertImgColorInDark: !!viewSettings.invertImgColorInDark,
         applyThemeToPDF: !!getPageViewSettings(viewSettings).applyThemeToPDF,
@@ -1572,6 +1580,7 @@ const FoliateViewer: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isDarkMode,
+    highlightOpacity,
     viewSettings?.isEink,
     viewSettings?.isColorEink,
     viewSettings?.invertImgColorInDark,
