@@ -33,6 +33,8 @@ import {
 import { useAIAnalysisStore, type DigestRunState } from '@/store/aiAnalysisStore';
 import { useReaderStore } from '@/store/readerStore';
 import { writeTextToClipboard } from '@/utils/clipboard';
+import { AnalysisTimeline } from './AnalysisTimeline';
+import { jumpToSection as goToSection, jumpToText as goToText } from './jumpToPassage';
 
 interface AnalysisDigestProps {
   bookKey: string;
@@ -47,6 +49,9 @@ interface AnalysisDigestProps {
 }
 
 type DigestScope = 'read-so-far' | 'full';
+
+/** Which slice of the stored digest the panel shows. */
+type DigestView = 'summary' | 'timeline';
 
 type Translate = ReturnType<typeof useTranslation>;
 
@@ -151,11 +156,17 @@ export const AnalysisDigest: React.FC<AnalysisDigestProps> = ({
   const run = useAIAnalysisStore((s) => s.digestRuns[bookHash]);
   const loadDigests = useAIAnalysisStore((s) => s.loadDigests);
 
+  const digestViews: { id: DigestView; label: string }[] = [
+    { id: 'summary', label: _('Summary') },
+    { id: 'timeline', label: _('Timeline') },
+  ];
+
   const [scope, setScope] = useState<DigestScope>(() =>
     spoilerProtection ? 'read-so-far' : 'full',
   );
   const [confirmFull, setConfirmFull] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [view, setView] = useState<DigestView>('summary');
   const [style, setStyle] = useState<DigestStyle>(DEFAULT_DIGEST_STYLE);
   const upToSection = scope === 'read-so-far' ? sectionIndex : undefined;
 
@@ -178,9 +189,7 @@ export const AnalysisDigest: React.FC<AnalysisDigestProps> = ({
 
   const jumpToSection = useCallback(
     (targetSection: number) => {
-      const cfi = bookDoc?.sections?.[targetSection]?.cfi;
-      if (!cfi) return;
-      getView(bookKey)?.goTo(cfi, { focus: true });
+      goToSection(getView(bookKey), bookDoc, targetSection);
     },
     [bookDoc, bookKey, getView],
   );
@@ -189,34 +198,10 @@ export const AnalysisDigest: React.FC<AnalysisDigestProps> = ({
   // Events are model-written and may not exist word for word; they keep
   // jumping to the chapter start.
   const jumpToText = useCallback(
-    async (targetSection: number, quote: string) => {
-      const view = getView(bookKey);
-      if (!view) return;
-      const query = quote.trim().slice(0, 120);
-      if (query) {
-        try {
-          for await (const item of view.search({
-            scope: 'section',
-            index: targetSection,
-            mode: 'contains',
-            matchCase: false,
-            matchDiacritics: false,
-            query,
-          })) {
-            if (typeof item === 'string') continue;
-            const cfi = item.subitems[0]?.cfi;
-            if (cfi) {
-              view.goTo(cfi, { focus: true });
-              return;
-            }
-          }
-        } catch {
-          // Fall through to the chapter start.
-        }
-      }
-      jumpToSection(targetSection);
+    (targetSection: number, quote: string) => {
+      void goToText(getView(bookKey), bookDoc, targetSection, quote);
     },
-    [getView, bookKey, jumpToSection],
+    [bookDoc, bookKey, getView],
   );
 
   const handleGenerate = useCallback(() => {
@@ -401,40 +386,69 @@ export const AnalysisDigest: React.FC<AnalysisDigestProps> = ({
             </Button>
           </div>
         </div>
-        {run.coverage ? (
-          <CoverageBanner coverage={run.coverage} />
-        ) : (
-          run.failedSections.length > 0 && (
-            <p className='text-warning text-[11px]'>
-              {_('{{count}} chapters failed.', { count: run.failedSections.length })}
-            </p>
-          )
+        {run.chapters.length > 0 && (
+          <div
+            className='bg-base-200/60 grid grid-cols-3 gap-0.5 rounded-lg p-0.5'
+            role='group'
+            aria-label={_('Digest view')}
+          >
+            {digestViews.map((item) => (
+              <button
+                key={item.id}
+                type='button'
+                aria-pressed={view === item.id}
+                onClick={() => setView(item.id)}
+                className={
+                  view === item.id
+                    ? 'bg-base-100 text-base-content min-h-7 rounded-md px-2 text-xs font-medium shadow-xs'
+                    : 'text-base-content/60 hover:text-base-content min-h-7 rounded-md px-2 text-xs transition-colors'
+                }
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         )}
-        <button
-          type='button'
-          onClick={() =>
-            askInChat(
-              _('Summarize the key characters and unresolved threads in "{{title}}".', {
-                title: run.book!.bookTitle,
-              }),
-            )
-          }
-          className='text-primary inline-flex items-center gap-1 self-start text-[11px] hover:underline'
-        >
-          <SparklesIcon className='size-3' />
-          {_('Ask about this digest')}
-        </button>
-        <div className='prose prose-sm dark:prose-invert text-base-content max-w-none break-words'>
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>
-            {bookDigestMarkdown(run.book, _)}
-          </ReactMarkdown>
-        </div>
-        <DigestCollections
-          run={run}
-          onJumpToSection={jumpToSection}
-          onJumpToText={jumpToText}
-          showVolumes
-        />
+        {view === 'timeline' ? (
+          <AnalysisTimeline chapters={run.chapters} onJumpToSection={jumpToSection} />
+        ) : (
+          <>
+            {run.coverage ? (
+              <CoverageBanner coverage={run.coverage} />
+            ) : (
+              run.failedSections.length > 0 && (
+                <p className='text-warning text-[11px]'>
+                  {_('{{count}} chapters failed.', { count: run.failedSections.length })}
+                </p>
+              )
+            )}
+            <button
+              type='button'
+              onClick={() =>
+                askInChat(
+                  _('Summarize the key characters and unresolved threads in "{{title}}".', {
+                    title: run.book!.bookTitle,
+                  }),
+                )
+              }
+              className='text-primary inline-flex items-center gap-1 self-start text-[11px] hover:underline'
+            >
+              <SparklesIcon className='size-3' />
+              {_('Ask about this digest')}
+            </button>
+            <div className='prose prose-sm dark:prose-invert text-base-content max-w-none break-words'>
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {bookDigestMarkdown(run.book, _)}
+              </ReactMarkdown>
+            </div>
+            <DigestCollections
+              run={run}
+              onJumpToSection={jumpToSection}
+              onJumpToText={jumpToText}
+              showVolumes
+            />
+          </>
+        )}
       </div>
     );
   } else {

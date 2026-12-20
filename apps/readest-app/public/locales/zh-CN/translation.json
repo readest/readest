@@ -3215,5 +3215,14 @@
   "Re-index Book": "重建索引",
   "No matching passages": "没有匹配的段落",
   "Vector search is temporarily unavailable. Showing text-match results.": "向量搜索暂不可用，正在显示文本匹配结果。",
-  "Search failed. Check your AI settings and try again.": "搜索失败，请检查 AI 设置后重试。"
+  "Search failed. Check your AI settings and try again.": "搜索失败，请检查 AI 设置后重试。",
+  "All events": "全部事件",
+  "Plot": "情节",
+  "Turning points": "转折点",
+  "Turning point": "转折点",
+  "Timeline filter": "时间线筛选",
+  "No events were recorded in this digest yet.": "这份摘要还没有记录事件。",
+  "No events at this level of importance.": "没有这一重要级别的事件。",
+  "Digest view": "摘要视图",
+  "Summary": "摘要"
 }

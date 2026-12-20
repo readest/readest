@@ -501,4 +501,16 @@ describe('AnalysisDigest', () => {
     expect(screen.getByText('Enable AI in Settings')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Generate digest/ })).toBeNull();
   });
+
+  test('switches the digest panel to the timeline', () => {
+    h.digestRuns = {
+      bookhash: run({ status: 'complete', book, chapters: [chapter], volumes: [volume] }),
+    };
+
+    renderDigest();
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
+
+    expect(screen.getByText('The bridge burns')).toBeTruthy();
+    expect(screen.queryByText('A hero rises against the tide.')).toBeNull();
+  });
 });
