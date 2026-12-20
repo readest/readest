@@ -26,13 +26,18 @@
 // Ad hoc validation of any local EPUB (not committed, e.g. a reporter's book):
 //   XPOINTER_ORACLE=/path/to/book.crengine.json pnpm test src/__tests__/utils/xcfi.crengine-oracle.test.ts
 // where the JSON's `epub` field is an absolute path or lives next to the JSON.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { dirname, isAbsolute, join, resolve } from 'path';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { DocumentLoader } from '@/libs/document';
 import type { BookDoc } from '@/libs/document';
-import { XCFI, getCFIFromXPointerRange, getXPointerFromCFI } from '@/utils/xcfi';
+import {
+  XCFI,
+  createXPointerRangeConverter,
+  getCFIFromXPointerRange,
+  getXPointerFromCFI,
+} from '@/utils/xcfi';
 
 type OracleWord = { xp: string; xp_end: string; text: string };
 type Oracle = {
@@ -169,11 +174,13 @@ describe.each(cases.filter((c) => !isWholeBook(c.oracle)))('crengine XPointer or
 
     const pull: string[] = [];
     const push: string[] = [];
+    const convertRange = createXPointerRangeConverter(book);
     let words = 0;
     for (const fragment of oracle.fragments) {
       const { index } = fragment;
       const section = book.sections![index]!;
       const doc = await section.createDocument();
+      const load = vi.spyOn(section, 'createDocument');
       const converter = new XCFI(doc, index);
       const base = section.cfi ?? CFI.fake.fromIndex(index);
 
@@ -185,7 +192,7 @@ describe.each(cases.filter((c) => !isWholeBook(c.oracle)))('crengine XPointer or
         // KOReader -> Readest: the range must cover exactly crengine's word.
         let range: Range | null = null;
         try {
-          const cfi = await getCFIFromXPointerRange(xp, xpEnd, book);
+          const cfi = await convertRange(xp, xpEnd);
           const anchored = book.resolveCFI!(cfi)?.anchor?.(doc);
           const got =
             !anchored || typeof anchored === 'number' ? '<unresolved>' : anchored.toString();
@@ -210,6 +217,8 @@ describe.each(cases.filter((c) => !isWholeBook(c.oracle)))('crengine XPointer or
           push.push(`"${word.text}": ${String(e).split('\n')[0]}`);
         }
       }
+      expect(load.mock.calls.length).toBeLessThanOrEqual(1);
+      load.mockRestore();
     }
 
     expect(oracle.unindexed_mismatches ?? []).toEqual([]);
