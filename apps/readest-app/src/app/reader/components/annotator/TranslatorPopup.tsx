@@ -125,6 +125,9 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
   }, [translators, token]);
 
   useEffect(() => {
+    // A request outlives a switch of provider, language or text; its late
+    // result must not replace the current one's (#9057).
+    let cancelled = false;
     setLoading(true);
     const fetchTranslation = async () => {
       setError(null);
@@ -134,6 +137,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
       try {
         const input = text.replaceAll('\n', '').trim();
         const result = await translate([input]);
+        if (cancelled) return;
         const translatedText = result[0];
         const detectedSource = null;
 
@@ -146,6 +150,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
           setDetectedSourceLang(detectedSource);
         }
       } catch (err) {
+        if (cancelled) return;
         console.error(err);
         // Only blame a missing login when this provider actually needs one;
         // Azure/Google/Yandex run without a Readest account in the app.
@@ -156,11 +161,14 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
           setErrorDetail(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchTranslation();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, token, sourceLang, targetLang, provider, translate]);
 
