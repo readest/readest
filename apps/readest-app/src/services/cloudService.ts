@@ -138,13 +138,12 @@ export async function uploadFileToCloud(
 ): Promise<string | undefined> {
   console.log('Uploading file:', lfp, 'to', cfp);
   const file = await fs.openFile(lfp, base, cfp);
-  const localFullpath = await resolveFilePath(lfp, base);
-  const downloadUrl = await uploadFile(file, localFullpath, handleProgress, hash, temp, media);
-  const f = file as ClosableFile;
-  if (f && f.close) {
-    await f.close();
+  try {
+    const localFullpath = await resolveFilePath(lfp, base);
+    return await uploadFile(file, localFullpath, handleProgress, hash, temp, media);
+  } finally {
+    await (file as ClosableFile)?.close?.();
   }
-  return downloadUrl;
 }
 
 // Upload a single replica binary to the cloud under
@@ -277,7 +276,10 @@ export async function uploadBookCover(
   book: Book,
   onProgress?: ProgressHandler,
 ): Promise<void> {
-  if (!(await fs.exists(getCoverFilename(book), 'Books'))) return;
+  if (!(await fs.exists(getCoverFilename(book), 'Books'))) {
+    if (isFeedBook(book)) throw new Error('Missing newsletter cover');
+    return;
+  }
   const completedFiles = { count: 0 };
   const handleProgress = createProgressHandler(1, completedFiles, onProgress);
   const lfp = getCoverFilename(book);

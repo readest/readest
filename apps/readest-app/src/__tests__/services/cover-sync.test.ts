@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
+import { unzipSync } from 'fflate';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { Book, BookFormat } from '@/types/book';
 import { FileSystem } from '@/types/system';
@@ -68,6 +70,12 @@ function createMockFs(overrides: Partial<FileSystem> = {}): FileSystem {
   } as FileSystem;
 }
 
+async function openAliceCover() {
+  const alice = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
+  const cover = new Uint8Array(unzipSync(alice)['OPS/images/cover.png']!);
+  return Object.assign(new File([cover], 'cover.png'), { close: vi.fn() });
+}
+
 describe('computeCoverHash (issue #4544)', () => {
   test('returns null when the cover does not exist', async () => {
     const fs = createMockFs({ exists: vi.fn().mockResolvedValue(false) });
@@ -101,6 +109,19 @@ describe('computeCoverHash (issue #4544)', () => {
     await computeCoverHash(fs, createMockBook({ hash: 'deadbeef' }));
     expect(fs.openFile).toHaveBeenCalledWith('deadbeef/cover.png', 'Books');
   });
+
+  test('closes the cover even if reading a slice fails', async () => {
+    const file = await openAliceCover();
+    const fs = createMockFs({ openFile: vi.fn().mockResolvedValue(file) });
+    await computeCoverHash(fs, createMockBook());
+    expect(file.close).toHaveBeenCalledOnce();
+
+    vi.spyOn(file, 'slice').mockImplementation(() => {
+      throw new Error('read failed');
+    });
+    await expect(computeCoverHash(fs, createMockBook())).rejects.toThrow('read failed');
+    expect(file.close).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('uploadBookCover (issue #4544)', () => {
@@ -129,6 +150,14 @@ describe('uploadBookCover (issue #4544)', () => {
     const fs = createMockFs({ exists: vi.fn().mockResolvedValue(false) });
     await uploadBookCover(fs, resolveFilePath, createMockBook());
     expect(uploadFile).not.toHaveBeenCalled();
+  });
+
+  test('closes the cover when an upload fails', async () => {
+    const file = await openAliceCover();
+    const fs = createMockFs({ openFile: vi.fn().mockResolvedValue(file) });
+    vi.mocked(uploadFile).mockRejectedValueOnce(new Error('offline'));
+    await expect(uploadBookCover(fs, resolveFilePath, createMockBook())).rejects.toThrow('offline');
+    expect(file.close).toHaveBeenCalledOnce();
   });
 });
 

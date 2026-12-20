@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 
 import type { Book } from '@/types/book';
 
@@ -21,6 +21,8 @@ const appService = vi.hoisted(() => ({
   saveLibraryBooks: vi.fn(async () => {}),
   generateCoverImageUrl: vi.fn(async () => 'blob:cover'),
   downloadBookCovers: vi.fn(async (_books: Book[]) => {}),
+  uploadBookCover: vi.fn(async (_book: Book) => {}),
+  computeCoverHash: vi.fn(async (book: Book) => book.coverHash),
 }));
 
 // Rasterizing the generated SVG needs a real canvas, so the cover writer itself
@@ -47,8 +49,9 @@ vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig: contexts.envConfig, appService }),
 }));
 
+const syncClient = vi.hoisted(() => ({ pullChanges: vi.fn().mockResolvedValue({ books: [] }) }));
 vi.mock('@/context/SyncContext', () => ({
-  useSyncContext: () => ({ syncClient: {} }),
+  useSyncContext: () => ({ syncClient }),
 }));
 
 const translate = vi.hoisted(() => (text: string) => text);
@@ -209,5 +212,50 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     expect(pushed?.coverHash).toBeUndefined();
     expect(pushed?.coverUpdatedAt).toBeUndefined();
     expect(feed.coverHash).toBe('local');
+    expect(appService.uploadBookCover).not.toHaveBeenCalled();
+  });
+
+  const offlineCover = () =>
+    makeFeedBook({
+      coverHash: '7c7df2463a00293603266f717d111087',
+      coverUpdatedAt: 900,
+      pendingCoverUploadAt: 900,
+      coverDownloadedAt: null,
+    });
+
+  it('retries an offline cover after the sync cursor passes the edit (#9096)', async () => {
+    const feed = offlineCover();
+    appService.uploadBookCover.mockRejectedValueOnce(new Error('offline'));
+    useLibraryStore.getState().setLibrary([feed]);
+    const { result } = renderHook(() => useBooksSync());
+    await waitFor(() =>
+      expect(syncState.syncBooks).toHaveBeenCalledWith(expect.any(Array), 'both'),
+    );
+    expect(syncState.syncBooks.mock.calls[0]?.[0]?.[0]?.coverHash).toBeUndefined();
+    expect(appService.uploadBookCover).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      useLibraryStore.getState().setLibrary([{ ...feed, syncedAt: 1000 }]);
+      await result.current.pushLibrary();
+    });
+    const pushed = syncState.syncBooks.mock.calls.at(-1)?.[0]?.[0];
+    expect(pushed?.coverHash).toBe(feed.coverHash);
+    expect(pushed?.pendingCoverUploadAt).toBeUndefined();
+    expect(useLibraryStore.getState().library[0]?.coverDownloadedAt).toBeTruthy();
+    await result.current.pushLibrary();
+    expect(appService.uploadBookCover).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not overwrite a newer newsletter cover when reconnecting (#9096)', async () => {
+    const feed = offlineCover();
+    syncClient.pullChanges.mockResolvedValueOnce({
+      books: [{ book_hash: feed.hash, cover_updated_at: new Date(1000).toISOString() }],
+    });
+    useLibraryStore.getState().setLibrary([feed]);
+    renderHook(() => useBooksSync());
+    await waitFor(() => expect(syncState.syncBooks).toHaveBeenCalled());
+    expect(syncClient.pullChanges).toHaveBeenCalledWith(0, 'books', feed.hash);
+    expect(appService.uploadBookCover).not.toHaveBeenCalled();
+    expect(syncState.syncBooks.mock.calls[0]?.[0]?.[0]?.coverHash).toBeUndefined();
   });
 });

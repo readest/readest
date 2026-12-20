@@ -385,7 +385,11 @@ export async function updateCoverImage(
 export async function computeCoverHash(fs: FileSystem, book: Book): Promise<string | null> {
   if (!(await fs.exists(getCoverFilename(book), 'Books'))) return null;
   const coverFile = await fs.openFile(getCoverFilename(book), 'Books');
-  return partialMD5(coverFile);
+  try {
+    return await partialMD5(coverFile);
+  } finally {
+    await (coverFile as ClosableFile)?.close?.();
+  }
 }
 
 // --- Book Merge ---

@@ -3,6 +3,7 @@ import { Book } from '@/types/book';
 import { useSync } from '@/hooks/useSync';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
+import { useSyncContext } from '@/context/SyncContext';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { SYNC_BOOKS_INTERVAL_SEC } from '@/services/constants';
@@ -15,6 +16,7 @@ import {
   getActiveFileSyncBackends,
 } from '@/services/sync/cloudSyncProvider';
 import { isDemoBook } from '@/services/demoBooks';
+import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { ensureFeedBookCover } from '@/services/rss/feedBook';
@@ -29,9 +31,17 @@ import {
 import { getBookChangedAt, getPrimaryLanguage, pickFresherGroup } from '@/utils/book';
 import { isAudiobook, parseAbsFilePath } from '@/utils/audiobook';
 
+const sameCoverEdit = (live: Book | undefined, edit: Book) =>
+  !!live &&
+  !live.deletedAt &&
+  live.pendingCoverUploadAt === edit.coverUpdatedAt &&
+  live.coverHash === edit.coverHash &&
+  live.coverUpdatedAt === edit.coverUpdatedAt;
+
 export const useBooksSync = () => {
   const _ = useTranslation();
   const { user } = useAuth();
+  const { syncClient } = useSyncContext();
   const { envConfig, appService } = useEnv();
   // Field selectors: the library page runs this hook, and a whole-store read
   // re-rendered the page on each cover thumbnail and sync step (#8489).
@@ -43,6 +53,7 @@ export const useBooksSync = () => {
   const setIsPullingLibrary = useLibraryStore((s) => s.setIsPullingLibrary);
   const setSyncProgress = useLibraryStore((s) => s.setSyncProgress);
   const { useSyncInited, syncedBooks, syncBooks, lastSyncedAtBooks } = useSync();
+  const bookSyncEnabled = isSyncCategoryEnabled('book');
   const isPullingRef = useRef(false);
   // A library change that lands while a sync is in flight must not be lost.
   // The post-import chain (push, pull, follow-up pull) runs for seconds and a
@@ -57,21 +68,26 @@ export const useBooksSync = () => {
   }, []);
 
   const getNewBooks = useCallback(() => {
-    if (!user) return {};
-    const library = useLibraryStore.getState().library;
-    const newBooks = library
-      // Demo books are the sample shelf we hand anonymous web visitors, not the
-      // user's content — they never go to the cloud (issue #5049).
-      .filter(
-        (book) =>
-          !isDemoBook(book) && !(isBookOrbitSyncedBook(book) && !book.syncedAt && !book.uploadedAt),
-      )
-      .filter(
-        (book) =>
-          !book.syncedAt ||
-          lastSyncedAtBooks < getBookChangedAt(book) ||
-          lastSyncedAtBooks < (book.deletedAt ?? 0),
-      )
+    const pending: Book[] = [];
+    const books: Book[] = [];
+    for (const book of useLibraryStore.getState().library) {
+      // The anonymous demo shelf never goes to the cloud (#5049).
+      if (isDemoBook(book) || (isBookOrbitSyncedBook(book) && !book.syncedAt && !book.uploadedAt)) {
+        continue;
+      }
+      // An offline edit can predate the sync cursor. Only a local edit queues an upload.
+      const pendingUpload =
+        book.pendingCoverUploadAt && book.pendingCoverUploadAt === book.coverUpdatedAt;
+      if (pendingUpload && book.coverHash && !book.deletedAt && isFeedBook(book)) {
+        pending.push(book);
+      }
+      if (
+        book.syncedAt &&
+        lastSyncedAtBooks >= getBookChangedAt(book) &&
+        lastSyncedAtBooks >= (book.deletedAt ?? 0)
+      ) {
+        continue;
+      }
       // book.filePath is a device-local absolute path used by the in-place
       // import flow to point at a file outside Books/<hash>/. It is
       // meaningless on any other device, so strip it before pushing to the
@@ -90,20 +106,88 @@ export const useBooksSync = () => {
       // riding along in `metadata.absSource` (reconcileAbsBooks writes it) and
       // is rebuilt by transformBookFromDB. The strip below still applies to it:
       // the device-field convention holds, only the mirror crosses.
-      .map(({ filePath: _filePath, altFilePaths: _altFilePaths, ...rest }): Book => {
-        // Feed covers can be edited offline. Keep the hash for local thumbnails
-        // but don't ask other devices to fetch a file that isn't in storage.
-        if (isFeedBook(rest) && !rest.coverDownloadedAt) {
-          delete rest.coverHash;
-          delete rest.coverUpdatedAt;
+      const {
+        filePath: _filePath,
+        altFilePaths: _altFilePaths,
+        pendingCoverUploadAt: _pending,
+        ...rest
+      } = book;
+      // Keep the hash for local thumbnails until storage has a copy.
+      if (isFeedBook(rest) && (!rest.coverDownloadedAt || pendingUpload)) {
+        delete rest.coverHash;
+        delete rest.coverUpdatedAt;
+      }
+      books.push(rest);
+    }
+    return { books, pending };
+  }, [lastSyncedAtBooks]);
+
+  const retryFeedCovers = useCallback(
+    async (pending: Book[]) => {
+      if (!appService) return;
+      const uploaded = new Map<string, Book>();
+      for (const book of pending) {
+        if (!isSyncCategoryEnabled('book')) break;
+        try {
+          // The file has a fixed name. Don't overwrite a newer edit made while offline.
+          const result = await syncClient.pullChanges(0, 'books', book.hash);
+          if (!result.books) continue;
+          const remote = result.books.find((row) => row.book_hash === book.hash);
+          if (
+            remote?.deleted_at ||
+            (remote?.cover_updated_at &&
+              Date.parse(remote.cover_updated_at) > (book.coverUpdatedAt ?? 0))
+          ) {
+            continue;
+          }
+          if ((await appService.computeCoverHash(book)) !== book.coverHash) continue;
+          if (
+            !isSyncCategoryEnabled('book') ||
+            !sameCoverEdit(useLibraryStore.getState().getBookByHash(book.hash), book)
+          ) {
+            continue;
+          }
+          await appService.uploadBookCover(book);
+          uploaded.set(book.hash, book);
+        } catch (error) {
+          console.warn('Could not upload newsletter cover:', error);
         }
-        return rest;
+      }
+      if (uploaded.size) {
+        const latest = useLibraryStore.getState().library.map((book) => {
+          const sent = uploaded.get(book.hash);
+          if (!sent || !sameCoverEdit(book, sent)) return book;
+          const updated = { ...book, coverDownloadedAt: Date.now(), syncedAt: null };
+          delete updated.pendingCoverUploadAt;
+          return updated;
+        });
+        setLibrary(latest);
+        await appService.saveLibraryBooks(latest).catch((error) => {
+          console.warn('Could not save newsletter cover upload state:', error);
+        });
+      }
+    },
+    [appService, syncClient, setLibrary],
+  );
+
+  // Manual and automatic pushes can overlap. Share one retry pass.
+  const retrying = useRef<Promise<void> | null>(null);
+  const syncChanges = useCallback(
+    async (op: 'push' | 'both') => {
+      if (!user || !lastSyncedAtBooks || !isSyncCategoryEnabled('book')) return;
+      const { books, pending } = getNewBooks();
+      if (!pending.length) {
+        await syncBooks(books, op);
+        return;
+      }
+      retrying.current ??= retryFeedCovers(pending).finally(() => {
+        retrying.current = null;
       });
-    return {
-      books: newBooks,
-      lastSyncedAt: lastSyncedAtBooks,
-    };
-  }, [user, lastSyncedAtBooks]);
+      await retrying.current;
+      await syncBooks(getNewBooks().books, op);
+    },
+    [user, lastSyncedAtBooks, getNewBooks, retryFeedCovers, syncBooks],
+  );
 
   const pullLibrary = useCallback(
     async (fullRefresh = false, verbose = false) => {
@@ -188,16 +272,12 @@ export const useBooksSync = () => {
         }
         // Readest Cloud unchecked: the native book channel is gated (the auto
         // library sync itself is useLibraryFileSync's).
-        const settingsNow = useSettingsStore.getState().settings;
-        if (!isReadestCloudEnabled(settingsNow)) return;
-        const newBooks = getNewBooks();
-        if (!newBooks.lastSyncedAt) return;
-        // getNewBooks just read the live library, so every change up to now
-        // rides on this sync; only changes landing during it re-arm.
+        if (!lastSyncedAtBooks || !isSyncCategoryEnabled('book')) return;
+        // Only changes landing during this sync re-arm it.
         syncPendingRef.current = false;
         isPullingRef.current = true;
         try {
-          await syncBooks(newBooks.books, 'both');
+          await syncChanges('both');
         } finally {
           releaseSyncLock();
         }
@@ -205,7 +285,7 @@ export const useBooksSync = () => {
       SYNC_BOOKS_INTERVAL_SEC * 1000,
       { emitLast: true },
     ),
-    [syncBooks],
+    [lastSyncedAtBooks, syncChanges],
   );
 
   useEffect(() => {
@@ -213,17 +293,11 @@ export const useBooksSync = () => {
   }, [handleAutoSync]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !bookSyncEnabled) return;
     handleAutoSync();
-  }, [user, library, handleAutoSync]);
+  }, [user, bookSyncEnabled, library, handleAutoSync]);
 
-  const pushLibrary = useCallback(async () => {
-    if (!user) return;
-    const newBooks = getNewBooks();
-    if (newBooks.lastSyncedAt) {
-      await syncBooks(newBooks?.books, 'push');
-    }
-  }, [user, syncBooks, getNewBooks]);
+  const pushLibrary = useCallback(() => syncChanges('push'), [syncChanges]);
 
   useEffect(() => {
     if (!user || !useSyncInited || !libraryLoaded) return;
@@ -292,6 +366,7 @@ export const useBooksSync = () => {
         // the row's updatedAt — issue #4544.
         let cover = pickFresherCover(oldBook, matchingBook);
         if (download && isFeedBook(oldBook)) {
+          delete mergedBook.pendingCoverUploadAt;
           cover = download.coverDownloadedAt
             ? { coverHash: download.coverHash, coverUpdatedAt: matchingBook.coverUpdatedAt }
             : oldBook;

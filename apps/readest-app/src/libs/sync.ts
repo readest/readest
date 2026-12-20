@@ -16,7 +16,9 @@ export const BOOKS_PUSH_BATCH_SIZE = 100;
 export type SyncType = 'books' | 'configs' | 'notes' | 'stats';
 export type SyncOp = 'push' | 'pull' | 'both';
 
-interface BookRecord extends BookDataRecord, Book {}
+interface BookRecord extends BookDataRecord, Book {
+  cover_updated_at?: string | null;
+}
 interface BookConfigRecord extends BookDataRecord, BookConfig {}
 interface BookNoteRecord extends BookDataRecord, BookNote {}
 
