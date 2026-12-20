@@ -88,6 +88,23 @@ const LARGE_SECTION_COUNT = 100;
 const SMALL_SECTION_COUNT = 40;
 
 describe('computeBookNav nav-enrichment fallback', () => {
+  // `#` stays encoded in a resolved href, or the rest of the file name would
+  // read as a fragment (#9137).
+  it('keeps a number sign in a linked file name encoded', async () => {
+    const book = makeBook({
+      sectionCount: LARGE_SECTION_COUNT,
+      tocHrefs: ['OEBPS/text00001.html'],
+      navSectionId: 'OEBPS/text00002.html',
+      navHtml: NAV_WITH_SIX_CHAPTERS.replace('text00003.html', 'extra%231.html#part2'),
+    });
+    book.sections[2]!.id = 'OEBPS/extra%231.html';
+
+    const nav = await computeBookNav(book);
+
+    const item = nav.toc.find(({ label }) => label === '第1回');
+    expect(item?.href).toBe('OEBPS/extra%231.html#part2');
+  });
+
   it('adds embedded <nav> items when sections >> flat TOC', async () => {
     const book = makeBook({
       sectionCount: LARGE_SECTION_COUNT,
