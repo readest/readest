@@ -784,6 +784,17 @@ describe('paragraph mode', () => {
     expect(dispatchSpy).toHaveBeenCalledWith('paragraph-next', { bookKey: overlayBookKey });
   });
 
+  // Chromium turns a touchpad pinch into Ctrl+wheel (#9107).
+  it('stays on the paragraph on a touchpad pinch', async () => {
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const { container, overlayBookKey } = await renderVisibleOverlay(vi.fn());
+    const dialog = await waitFor(() => getDialog(container));
+    dispatchSpy.mockClear();
+
+    expect(fireEvent.wheel(dialog, { deltaY: 4, ctrlKey: true })).toBe(false);
+    expect(dispatchSpy).not.toHaveBeenCalledWith('paragraph-next', { bookKey: overlayBookKey });
+  });
+
   it('still changes paragraphs on a wheel over a paragraph taller than its frame (#7434)', async () => {
     const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
     const { container, overlayBookKey } = await renderVisibleOverlay(vi.fn());

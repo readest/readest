@@ -527,6 +527,8 @@ const ParagraphOverlay: React.FC<ParagraphOverlayProps> = ({
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      // A touchpad pinch.
+      if (e.ctrlKey) return;
 
       const now = Date.now();
       if (now - lastScrollTime.current < 150) return;
