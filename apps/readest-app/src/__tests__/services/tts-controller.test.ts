@@ -2370,6 +2370,30 @@ describe('TTSController', () => {
           }
         });
 
+        test.each([
+          ['one slow page', [3400, 1], 2],
+          ['two in a row', [1800, 1800, 1], 3],
+        ])('a page that loads after the wait keeps the newer text: %s', async (_, ms, presses) => {
+          vi.useFakeTimers();
+          try {
+            pages.push(pdfPage('Page five opens. Page five ends.'));
+            (mockView.book as unknown as { sections: unknown[] }).sections = pages.map(
+              (doc, index) => ({
+                createDocument: () => wait(ms[index - 2] ?? 1).then(() => doc),
+              }),
+            );
+            for (let i = 0; i < presses; i++) {
+              void controller.forward();
+              await vi.advanceTimersByTimeAsync(10);
+            }
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(controller.getSectionIndex()).toBe(1 + presses);
+            expect(textSource()).toBe(pages[1 + presses]);
+          } finally {
+            vi.useRealTimers();
+          }
+        });
+
         test('a step still waiting when the session closes loads nothing', async () => {
           const first = controller.forward();
           await wait(2);

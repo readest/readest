@@ -1182,6 +1182,8 @@ export class TTSController extends EventTarget {
     // identity. Otherwise replay a fresh document through the same transform
     // pipeline so speech and highlight offsets match the displayed text.
     const doc = this.#getLiveSectionDoc(sectionIndex) ?? (await this.#createSectionDoc(section));
+    // A newer load has moved on: keep its text.
+    if (this.#ttsSectionIndex !== sectionIndex) return true;
 
     // The section changed (or is initializing): any previous timeline maps a
     // dead document.
