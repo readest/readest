@@ -1184,8 +1184,10 @@ export class TTSController extends EventTarget {
     // A PDF page the view has not drawn yet has an empty text layer, and would
     // pass for a page with nothing to read: read its own copy instead.
     const live = this.#getLiveSectionDoc(sectionIndex);
-    const drawn = live?.querySelector('.textLayer:empty') ? undefined : live;
-    const doc = drawn ?? (await this.#createSectionDoc(section));
+    const undrawn =
+      this.view.book?.rendition?.layout === 'pre-paginated' &&
+      live?.querySelector('.textLayer:empty');
+    const doc = (undrawn ? undefined : live) ?? (await this.#createSectionDoc(section));
     // A newer load has moved on: keep its text.
     if (this.#ttsSectionIndex !== sectionIndex) return true;
 

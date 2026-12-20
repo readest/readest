@@ -2218,6 +2218,7 @@ describe('TTSController', () => {
             sections: { createDocument: unknown }[];
           };
           sections[2] = { createDocument: async () => pages[2] };
+          Object.assign(mockView.book, { rendition: { layout: 'pre-paginated' } });
           (mockView.renderer as unknown as Record<string, unknown>)['getContents'] = () => {
             const index = controller.getSectionIndex() ?? 0;
             const doc = index === 2 ? undrawn : pages[index];
@@ -2238,6 +2239,15 @@ describe('TTSController', () => {
           await controller.forward(false, true);
           expect(controller.getSectionIndex()).toBe(2);
           expect(mockView.tts!.doc).toBe(pages[2]);
+        });
+
+        test('in a reflowable book, an empty text layer of its own is read in place', async () => {
+          Object.assign(mockView.book, { rendition: { layout: 'reflowable' } });
+          await controller.forward(true);
+          await controller.forward(true);
+          await controller.forward(true);
+          expect(controller.getSectionIndex()).toBe(2);
+          expect(mockView.tts!.doc).toBe(undrawn);
         });
 
         test('a drawn page on screen is read in place', async () => {
