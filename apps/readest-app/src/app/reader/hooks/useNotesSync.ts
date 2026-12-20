@@ -6,7 +6,7 @@ import { useBookDataStore, useBookConfig } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { SYNC_NOTES_INTERVAL_SEC } from '@/services/constants';
 import { throttle } from '@/utils/throttle';
-import { getXPointerFromCFI, getCFIFromXPointer, getCFIFromXPointerRange } from '@/utils/xcfi';
+import { getXPointerFromCFI, getCFIFromXPointer, createXPointerRangeConverter } from '@/utils/xcfi';
 import { createCrossPointConverter } from '@/utils/crosspointClipping';
 import { getIndexFromCfi } from '@/utils/cfi';
 import { getCFIFromPageText, needsPageTextAnchor } from '@/utils/pageTextAnchor';
@@ -161,6 +161,7 @@ export const useNotesSync = (bookKey: string) => {
     }
 
     const view = getView(bookKey);
+    let convertRange: ReturnType<typeof createXPointerRangeConverter> | undefined;
     const converted: BookNote[] = [];
     const clippings = bookData.bookDoc && createCrossPointConverter(bookData.bookDoc);
     for (const note of notes) {
@@ -177,11 +178,8 @@ export const useNotesSync = (bookKey: string) => {
               cfi = await clippings.toCFI(note.crosspoint!, note.text ?? '');
             }
           } else if (note.xpointer1) {
-            cfi = await getCFIFromXPointerRange(
-              note.xpointer0,
-              note.xpointer1,
-              bookData.bookDoc ?? undefined,
-            );
+            convertRange ??= createXPointerRangeConverter(bookData.bookDoc ?? undefined);
+            cfi = await convertRange(note.xpointer0, note.xpointer1);
           } else {
             const contents = view?.renderer.getContents() ?? [];
             const primaryIndex = view?.renderer.primaryIndex;

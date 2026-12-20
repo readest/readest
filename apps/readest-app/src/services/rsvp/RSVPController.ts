@@ -9,6 +9,7 @@ import {
   getChunkEnd,
   getPrevChunkStart,
 } from './utils';
+import { clearRsvpPosition, POSITION_KEY_PREFIX } from './persistence';
 import { compare as compareCFI } from 'foliate-js/epubcfi.js';
 import { XCFI } from '@/utils/xcfi';
 import { isRangeLike } from '@/utils/range';
@@ -39,7 +40,6 @@ const ESTIMATED_TTS_WPM_CEIL = 600;
 const ESTIMATED_MAX_WORDS_AHEAD = 60;
 const STORAGE_KEY_PREFIX = 'readest_rsvp_wpm_';
 const PUNCTUATION_PAUSE_KEY_PREFIX = 'readest_rsvp_pause_';
-const POSITION_KEY_PREFIX = 'readest_rsvp_pos_';
 const SPLIT_HYPHENS_KEY = 'readest_rsvp_split_hyphens';
 const CJK_CHAR_MODE_KEY = 'readest_rsvp_cjk_char_mode';
 const START_DELAY_KEY = 'readest_rsvp_start_delay';
@@ -433,7 +433,7 @@ export class RSVPController extends EventTarget {
   }
 
   private clearPositionFromStorage(): void {
-    localStorage.removeItem(`${POSITION_KEY_PREFIX}${this.bookId}`);
+    clearRsvpPosition(this.bookId);
   }
 
   seedPosition(position: RsvpPosition, currentLocationCfi?: string | null): void {

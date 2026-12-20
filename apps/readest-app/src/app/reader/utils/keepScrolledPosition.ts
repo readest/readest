@@ -51,9 +51,10 @@ const intoView = (strip: Element, frameElement: Element, vertical: boolean) => {
     vertical ? view.right - (frame.left + rect.right) : frame.top + rect.top - view.top;
 };
 
-// The first character past `edge` into the view, its node and its offset into
-// the text: the renderer starts its reading position there, and Back returns
-// to it. A line the edge cuts through doesn't count. An original a translation
+// The first character at or past `edge`, its node and its offset into the
+// text: the renderer starts its reading position there, and Back returns to it.
+// A line the edge cuts through doesn't count, unless by less than a pixel: the
+// scroll that keeps a line at the edge is rounded. An original a translation
 // hides ends the search with no character, as does a caret in a translation
 // with no text shown after it in the section: an element there holds the
 // place, as the text shown after can lie screens further, or not be there.
@@ -80,10 +81,12 @@ const firstPast = (
     const node = nodes[i]!;
     if (node.parentElement?.closest('.translation-source-hidden'))
       return { node, offset: undefined };
-    const start = node === caret.node ? caret.offset : 0;
+    // Past the end of a short line, the caret is after its last character: look
+    // at that one before the next line.
+    const start = node === caret.node ? Math.max(0, caret.offset - 1) : 0;
     for (let o = start; o < node.length && budget > 0; o++, budget--) {
       const rect = charRect(node, o);
-      if (hasBox(rect) && into(rect) > edge) return { node, offset: offset + o };
+      if (hasBox(rect) && into(rect) > edge - 1) return { node, offset: offset + o };
     }
     offset += node.length;
   }
