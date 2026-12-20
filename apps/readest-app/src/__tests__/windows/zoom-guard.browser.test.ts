@@ -140,6 +140,25 @@ describe('the Windows zoom guard', () => {
       expect(list.scrollTop).toBe(100);
     });
 
+    // foliate-paginator has a scrollBy(dx, dy) of its own, and scrolls what is in
+    // it. Called like the browser's, it goes to the top of the book section.
+    it('stays at the end of a book section when the fingers go on', () => {
+      const win = open();
+      win.customElements.define(
+        'test-paginator',
+        class extends win.HTMLElement {
+          override scrollBy(...[, dy]: unknown[]) {
+            this.firstElementChild!.scrollTop -= dy as number;
+          }
+        },
+      );
+      win.document.body.innerHTML = `<test-paginator>${LIST}</test-paginator>`;
+      const list = win.document.getElementById('list')!;
+      list.scrollTop = 1800;
+      drag(win, list.firstElementChild!, at(180), at(80));
+      expect(list.scrollTop).toBe(1800);
+    });
+
     it('does not scroll on a pinch', () => {
       const win = open(LIST);
       const list = win.document.getElementById('list')!;

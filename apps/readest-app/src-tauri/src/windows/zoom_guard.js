@@ -45,7 +45,8 @@
       if (!isRoot && !/auto|manipulation|pinch-zoom/.test(style.touchAction)) return;
       const scrolls = isRoot ? /auto|scroll|visible/ : /auto|scroll/;
       const { scrollLeft, scrollTop } = node;
-      node.scrollBy({
+      // foliate-paginator's own scrollBy takes other arguments.
+      Element.prototype.scrollBy.call(node, {
         left: scrolls.test(style.overflowX) ? left : 0,
         top: scrolls.test(style.overflowY) ? top : 0,
         behavior: 'instant',
