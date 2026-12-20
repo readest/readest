@@ -96,9 +96,9 @@ describe('Footnote popup for a note marked on its first paragraph (#9052, browse
     );
   });
 
-  it('shows a note the book hides in the text', async () => {
+  it('shows a note the book hides in the text as its own paragraph alone', async () => {
     const doc = await openNote('fn_2', NOTES, '.note { display: none }');
-    expect(doc.body.innerText).toContain('Long note, start.');
+    expect(doc.body.innerText.trim()).toBe('2 Long note, start.');
   });
 
   it('shows a note of one paragraph alone', async () => {
