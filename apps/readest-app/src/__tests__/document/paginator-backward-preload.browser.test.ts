@@ -116,7 +116,7 @@ describe('paginator loads the section before the page (browser)', () => {
     );
     el.setAttribute('max-column-count', '1');
     await el.goTo({ index: 12 });
-    await vi.waitFor(() => expect(loaded(el)).toContain(8));
+    await vi.waitFor(() => expect(loaded(el)).toContain(8), { timeout: 5000 });
     await sleep(300);
     reasons.length = 0;
     for (let i = 0; i < 20 && el.primaryIndex > 0; i++) await el.prev();
@@ -124,7 +124,8 @@ describe('paginator loads the section before the page (browser)', () => {
     expect(reasons).not.toContain('navigation');
   });
 
-  // One-page sections, opened at the 13th with the five before it loaded.
+  // One-page sections, opened at the 13th with the five before it loaded,
+  // one at a time: on a slow runner that takes more than a second (#9008).
   // `delay` slows each load from then on.
   const openOnePageSections = async () => {
     const sections = Array.from({ length: 16 }, (_, i) => makeSection(pages(`s${i}`, 1)));
@@ -142,7 +143,7 @@ describe('paginator loads the section before the page (browser)', () => {
     const { el } = open(sections);
     el.setAttribute('max-column-count', '1');
     await el.goTo({ index: 12 });
-    await vi.waitFor(() => expect(loaded(el)).toContain(7));
+    await vi.waitFor(() => expect(loaded(el)).toContain(7), { timeout: 5000 });
     await sleep(300);
     loads.length = 0;
     return { el, loads, slow };
@@ -289,6 +290,97 @@ describe('paginator loads the section before the page (browser)', () => {
     }
   });
 
+  // readest#9008: rendered during a turn, its layout waits for the turn to
+  // land, and until then it holds only its first page. A turn back made
+  // meanwhile goes onto its last page, not that first one.
+  it('turns back onto the section before rendered during the turn before', async () => {
+    const a = makeSection(pages('a', 6));
+    const held = holdRender(a);
+    try {
+      const { el, reasons } = open([a, makeSection(pages('b', 6))]);
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(0));
+      await sleep(300);
+      await el.next();
+      await sleep(300);
+      reasons.length = 0;
+      const turn = el.prev();
+      held.release();
+      await turn;
+      expect({ index: el.primaryIndex, page: el.page }).toEqual({ index: 1, page: 0 });
+      await el.prev();
+      await sleep(500);
+      expect(el.primaryIndex).toBe(0);
+      expect(el.page, "a's last page").toBe(el.pages - 1);
+      expect(reasons).not.toContain('navigation');
+    } finally {
+      held.restore();
+    }
+  });
+
+  // A key turn moves the page under a finger resting on it, so that finger
+  // doesn't hold back the layout the turn waits for
+  it('turns with a key onto the section before rendered under a resting finger', async () => {
+    const a = makeSection(pages('a', 6));
+    const held = holdRender(a);
+    try {
+      const { el, reasons } = open([a, makeSection(pages('b', 6))]);
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(0));
+      await sleep(300);
+      reasons.length = 0;
+      fireTouch(el, 'touchstart');
+      try {
+        held.release();
+        await sleep(300);
+        const turned = await Promise.race([el.prev().then(() => 'turned'), sleep(3000)]);
+        expect(turned).toBe('turned');
+        expect(el.primaryIndex).toBe(0);
+        expect(el.page, "a's last page").toBe(el.pages - 1);
+      } finally {
+        fireTouch(el, 'touchend');
+      }
+      await sleep(500);
+      expect(el.primaryIndex).toBe(0);
+      expect(el.page, "a's last page once the finger lifts").toBe(el.pages - 1);
+      expect(reasons).not.toContain('navigation');
+    } finally {
+      held.restore();
+    }
+  });
+
+  // The backgrounds of a gesture are measured as the finger goes down, before
+  // that layout makes the section longer
+  it('paints the section a key turns onto under a resting finger', async () => {
+    const color = 'rgb(200, 30, 30)';
+    const a = makeSection(`<style>body { background: ${color}; }</style>${pages('a', 6)}`);
+    const held = holdRender(a);
+    try {
+      const { el } = open([a, makeSection(pages('b', 6))]);
+      el.setAttribute('max-column-count', '1');
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(0));
+      await sleep(300);
+      fireTouch(el, 'touchstart');
+      held.release();
+      await sleep(300);
+      await Promise.race([el.prev(), sleep(3000)]);
+      fireTouch(el, 'touchend');
+      await sleep(500);
+      expect(el.primaryIndex).toBe(0);
+      const background = el.shadowRoot!.getElementById('background')!;
+      const page = background.getBoundingClientRect();
+      const shown = [...background.children].filter((segment) => {
+        const { left, right } = segment.getBoundingClientRect();
+        return left < page.right - 1 && right > page.left + 1;
+      });
+      expect(shown.map((segment) => getComputedStyle(segment).backgroundColor)).toEqual([color]);
+    } finally {
+      held.restore();
+    }
+  });
+
   it('loads the section before a jump made while a turn loads another', async () => {
     const sections = [
       pages('a', 6),
@@ -336,13 +428,14 @@ describe('paginator loads the section before the page (browser)', () => {
       return { release, loads: () => loads };
     };
 
-    // Back moves the finger right
-    const swipe = async (el: Renderer, dir: number) => {
+    // Back moves the finger right. `moved(i)` runs after the i-th move.
+    const swipe = async (el: Renderer, dir: number, moved?: (i: number) => void) => {
       const xs = [400, 420, 460, 520, 600].map((x) => (dir < 0 ? x : 800 - x));
       fireTouch(el, 'touchstart', xs[0]);
-      for (const x of xs.slice(1)) {
+      for (const [i, x] of xs.slice(1).entries()) {
         await sleep(16);
         fireTouch(el, 'touchmove', x);
+        moved?.(i);
       }
       fireTouch(el, 'touchend', xs.at(-1));
     };
@@ -401,6 +494,54 @@ describe('paginator loads the section before the page (browser)', () => {
       }
     });
 
+    // readest#9008: rendered under the finger, its layout waits for the drag
+    // to settle, and until then it holds only its first page
+    it('turns back onto the section before rendering before the drag settles', async () => {
+      const a = makeSection(pages('a', 6));
+      const held = holdRender(a);
+      try {
+        const { el, reasons } = open([a, makeSection(pages('b', 6))]);
+        el.setAttribute('animated', '');
+        await el.goTo({ index: 1 });
+        await vi.waitFor(() => expect(loaded(el)).toContain(0));
+        await sleep(300);
+        reasons.length = 0;
+        await swipe(el, -1, (i) => i === 1 && held.release());
+        await vi.waitFor(() => expect(el.primaryIndex).toBe(0), { timeout: 3000 });
+        await sleep(500);
+        expect(el.page, "a's last page").toBe(el.pages - 1);
+        expect(reasons).not.toContain('navigation');
+      } finally {
+        held.restore();
+      }
+    });
+
+    // A font that loads late lays the section out again: it has all its pages
+    // already, so the swipe doesn't go back to the page to wait for that
+    it('turns straight onto a section laid out again under the finger', async () => {
+      const { el } = open([makeSection(pages('a', 6)), makeSection(pages('b', 6))]);
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(0));
+      await sleep(300);
+      const left = () => {
+        const doc = el.getContents().find((c) => c.index === 1)!.doc;
+        return doc.defaultView!.frameElement!.getBoundingClientRect().left;
+      };
+      await swipe(el, -1, (i) => i === 1 && el.setStyles!('html { color: black; }'));
+      let furthest = left();
+      let back = 0;
+      const start = performance.now();
+      while (performance.now() - start < 700) {
+        await new Promise(requestAnimationFrame);
+        furthest = Math.max(furthest, left());
+        back = Math.max(back, furthest - left());
+      }
+      expect(el.primaryIndex).toBe(0);
+      expect(el.page).toBe(el.pages - 1);
+      expect(back, 'how far b slid back first').toBeLessThan(1);
+    });
+
     // readest#8857: only the section a turn heads into holds it. A slow load
     // of the section after, ahead of the preload of the one before, doesn't.
     it.each([
@@ -436,7 +577,7 @@ describe('paginator loads the section before the page (browser)', () => {
       el.setAttribute('max-column-count', '1');
       el.setAttribute('animated', '');
       await el.goTo({ index: 12 });
-      await vi.waitFor(() => expect(loaded(el)).toContain(7));
+      await vi.waitFor(() => expect(loaded(el)).toContain(7), { timeout: 5000 });
       await sleep(300);
       reasons.length = 0;
       // Back to the first loaded page while 6, the section before it, loads

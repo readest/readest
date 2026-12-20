@@ -1275,6 +1275,9 @@ const FoliateViewer: React.FC<{
           },
           { passive: false },
         );
+        // The edge swipes work over those pages too (#9042).
+        registerBrightnessListeners(view.renderer);
+        registerSpeedListeners(view.renderer);
         view.renderer.setAttribute('zoom', viewSettings.zoomMode);
         view.renderer.setAttribute('spread', rendererLayout.spreadMode);
         // The saved zoom holds its glyph size from the box it was saved in.

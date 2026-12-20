@@ -110,12 +110,14 @@ vi.mock('@/utils/style', async (importOriginal) => ({
 vi.mock('@/services/transformService', () => ({}));
 vi.mock('@/app/reader/utils/wordlensSection', () => ({}));
 vi.mock('@/app/reader/hooks/useFoliateEvents', () => ({ useFoliateEvents: vi.fn() }));
-vi.mock('@/app/reader/hooks/useBrightnessGesture', () => ({ useBrightnessGesture: () => ({}) }));
+vi.mock('@/app/reader/hooks/useBrightnessGesture', () => ({
+  useBrightnessGesture: () => ({ registerBrightnessListeners: () => {} }),
+}));
 vi.mock('@/app/reader/hooks/useAutoScroll', () => ({
   useAutoScroll: () => ({ isWipeAhead: () => false }),
 }));
 vi.mock('@/app/reader/hooks/useAutoScrollSpeedGesture', () => ({
-  useAutoScrollSpeedGesture: () => ({}),
+  useAutoScrollSpeedGesture: () => ({ registerSpeedListeners: () => {} }),
 }));
 vi.mock('@/app/reader/hooks/useMiddleClickAutoscroll', () => ({
   useMiddleClickAutoscroll: () => null,

@@ -144,14 +144,35 @@ describe('wrappedFoliateView goTo events', () => {
       index: 0,
       anchor: href,
     })) as unknown as FoliateView['resolveNavigation'];
+    // The text of each page is laid out 1000px after the last; `scroll` is the page on screen.
+    let scroll = 0;
+    const pageRange = (page: number) =>
+      ({
+        startContainer: {
+          ownerDocument: {
+            defaultView: {
+              frameElement: {
+                getBoundingClientRect: () => new DOMRect(-scroll * 1000, 0, 9000, 800),
+              },
+            },
+          },
+        },
+        getClientRects: () => [new DOMRect(page * 1000 + 50, 50, 900, 20)],
+      }) as unknown as Range;
     // Mirrors foliate: the view takes the new location before the app hears of the relocate.
-    const relocate = (reason: string, cfi: string) => {
-      view.lastLocation = { cfi, tocItem: { label: cfi, href: cfi, id: 0, index: 0 } };
+    const relocate = (reason: string, cfi: string, page = scroll) => {
+      scroll = page;
+      view.lastLocation = {
+        cfi,
+        range: pageRange(page),
+        tocItem: { label: cfi, href: cfi, id: 0, index: 0 },
+      };
       if (reason === 'page') view.history.replaceState(cfi);
       view.renderer.dispatchEvent(new CustomEvent('relocate', { detail: { reason } }));
     };
     view.renderer = Object.assign(new EventTarget(), {
       goTo: async ({ anchor }: { anchor?: unknown }) => relocate('navigation', String(anchor)),
+      getBoundingClientRect: () => new DOMRect(0, 0, 1000, 800),
     }) as unknown as FoliateView['renderer'];
     view.lastLocation = { cfi: 'A', tocItem: { label: 'A', href: 'A', id: 0, index: 0 } };
     const wrapped = wrappedFoliateView(view);
@@ -172,6 +193,11 @@ describe('wrappedFoliateView goTo events', () => {
     relocate('anchor', 'D, next page laid out again');
     await wrapped.goTo('E', { focus: true, step: 'search' });
     expect(entries).toEqual(['A', 'D, next page', 'E']);
+
+    // So does focus moved to another page (Tab), which foliate also reports as an anchor.
+    relocate('anchor', 'E, the page of a link', scroll + 1);
+    await wrapped.goTo('F', { focus: true, step: 'search' });
+    expect(entries).toEqual(['A', 'D, next page', 'E', 'F']);
   });
 
   for (const cutShortEndsFirst of [true, false]) {
