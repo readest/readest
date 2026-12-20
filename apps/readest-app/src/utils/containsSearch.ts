@@ -3,12 +3,6 @@ interface ContainsSearchOptions {
   matchDiacritics: boolean;
 }
 
-interface FoldedText {
-  value: string;
-  starts?: number[];
-  ends?: number[];
-}
-
 const endsBeforeCombiningMark = (text: string, end: number) => /^\p{M}/u.test(text.slice(end));
 // What folding can shorten: a dropped soft hyphen and, without matchDiacritics,
 // a stripped mark or a CJK compatibility ideograph NFD maps into the BMP.
@@ -32,32 +26,30 @@ export const foldValue = (
   return matchDiacritics ? value : value.normalize('NFD').replace(/\p{M}/gu, '');
 };
 
-const foldText = (value: string, options: ContainsSearchOptions, locale?: string): FoldedText => {
-  const folded = foldValue(value, options, locale);
-  // Equal lengths mean aligned offsets only if nothing shrank: a shrink can
-  // cancel out a fold that lengthens (İ -> i + U+0307, 가 -> ᄀ + ᅡ).
-  if (folded.length === value.length && !shrinksOnFold(value, options.matchDiacritics)) {
-    return { value: folded };
-  }
-
+const mapOffsets = (value: string, options: ContainsSearchOptions, locale?: string) => {
   const starts: number[] = [];
   const ends: number[] = [];
+  const lengths = new Map<string, number>();
   let sourceOffset = 0;
   for (const source of value) {
     const start = sourceOffset;
     sourceOffset += source.length;
-    const transformed = foldValue(source, options, locale);
-    for (let index = 0; index < transformed.length; index++) {
+    let length = lengths.get(source);
+    if (length === undefined) {
+      length = foldValue(source, options, locale).length;
+      lengths.set(source, length);
+    }
+    for (let index = 0; index < length; index++) {
       starts.push(start);
       ends.push(sourceOffset);
     }
-    if (!transformed && ends.length) {
+    if (!length && ends.length) {
       for (let index = ends.length - 1; index >= 0 && ends[index] === start; index--) {
         ends[index] = sourceOffset;
       }
     }
   }
-  return { value: folded, starts, ends };
+  return { starts, ends };
 };
 
 export function* findContainsMatches(
@@ -82,15 +74,23 @@ export function* findContainsMatches(
     return;
   }
 
-  const haystack = foldText(text, options, locale);
-  const needle = foldText(query, options, locale).value;
+  const needle = foldValue(query, options, locale);
   if (!needle) return;
-  let index = haystack.value.indexOf(needle);
+  const haystack = foldValue(text, options, locale);
+  let index = haystack.indexOf(needle);
+  if (index < 0) return;
+
+  // Equal lengths imply aligned offsets only if nothing shrank: a stripped
+  // mark can cancel out the expansion of a Hangul syllable.
+  const offsets =
+    haystack.length !== text.length || shrinksOnFold(text, options.matchDiacritics)
+      ? mapOffsets(text, options, locale)
+      : null;
   while (index >= 0) {
-    const end = haystack.ends?.[index + needle.length - 1] ?? index + needle.length;
+    const end = offsets?.ends[index + needle.length - 1] ?? index + needle.length;
     if (!options.matchDiacritics || !endsBeforeCombiningMark(text, end)) {
-      yield { start: haystack.starts?.[index] ?? index, end };
+      yield { start: offsets?.starts[index] ?? index, end };
     }
-    index = haystack.value.indexOf(needle, index + 1);
+    index = haystack.indexOf(needle, index + 1);
   }
 }
