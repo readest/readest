@@ -53,7 +53,12 @@ impl<R: Runtime> Default for DirectoryCallbackState<R> {
 
 /// Initializes the plugin.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("native-bridge")
+    let builder = Builder::new("native-bridge");
+    #[cfg(windows)]
+    let builder = builder
+        .js_init_script_on_all_frames(platform::windows::PINCH_GUARD_SCRIPT)
+        .on_webview_ready(platform::windows::enable_pinch_events);
+    builder
         .invoke_handler(tauri::generate_handler![
             commands::auth_with_safari,
             commands::auth_with_custom_tab,
