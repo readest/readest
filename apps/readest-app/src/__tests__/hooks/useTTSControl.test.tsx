@@ -1602,16 +1602,6 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       expect(mockView.renderer.containerPosition).toBe(1000 + 946 - 500 - 60);
     });
 
-    it('holds still at the end of an A-B repeat, where its start is read next', async () => {
-      const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
-      Object.assign(ttsControllerInstances[0]!, { atLoopEnd: true });
-      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => onLastLine(970) });
-
-      handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
-
-      expect(mockView.renderer.containerPosition).toBe(1000);
-    });
-
     it('holds still when the text read next goes on in the next column', async () => {
       const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
       mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => onLastLine(520, 970) });

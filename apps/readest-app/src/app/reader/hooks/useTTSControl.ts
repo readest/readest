@@ -600,14 +600,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             : range;
         followSentenceAcrossPages(followRange);
       } else {
-        followInScrolledView(
-          view,
-          range,
-          viewSettings,
-          jump,
-          ttsController.followsWords,
-          !ttsController.atLoopEnd,
-        );
+        followInScrolledView(view, range, viewSettings, jump, ttsController.followsWords);
       }
     };
 
@@ -635,16 +628,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       jumpNextFollowRef.current = false;
       if (placesScrolledFollow(view)) {
         const viewSettings = getViewSettings(bookKey);
-        if (viewSettings) {
-          followInScrolledView(
-            view,
-            wordRange,
-            viewSettings,
-            jump,
-            false,
-            !ttsController.atLoopEnd,
-          );
-        }
+        if (viewSettings) followInScrolledView(view, wordRange, viewSettings, jump);
         return;
       }
       const visibleRange = getProgress(bookKey)?.range as Range | undefined;
@@ -834,14 +818,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const doc = contents.find((x) => x.index === index)?.doc;
       const range = doc && anchor(doc);
       if (range && isRendered(range)) {
-        followInScrolledView(
-          view,
-          range,
-          viewSettings,
-          true,
-          ttsController.followsWords,
-          !ttsController.atLoopEnd,
-        );
+        followInScrolledView(view, range, viewSettings, true, ttsController.followsWords);
       }
     });
     observer.observe(renderer);

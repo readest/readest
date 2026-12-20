@@ -2394,17 +2394,6 @@ describe('TTSController', () => {
       expect(controller.toggleLoopPoint()).toBe('off');
     });
 
-    test('tells when B is being read', () => {
-      readingAt(CFI_A);
-      controller.toggleLoopPoint();
-      expect(controller.atLoopEnd).toBe(false);
-      readingAt(CFI_B);
-      controller.toggleLoopPoint();
-      expect(controller.atLoopEnd).toBe(true);
-      readingAt(CFI_A);
-      expect(controller.atLoopEnd).toBe(false);
-    });
-
     test('after B, playback goes back to A', async () => {
       endFirstUtteranceOnly();
       readingAt(CFI_A);
