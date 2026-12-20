@@ -60,7 +60,8 @@ export const saveBookMetadataEdit = async (
           updatedBook.coverDownloadedAt = null;
           if (isLoggedIn && isSyncCategoryEnabled('book')) {
             await appService.uploadBookCover(updatedBook);
-            updatedBook.coverDownloadedAt = Date.now();
+            // Stamped after the upload: a pull meanwhile moves the push cursor.
+            updatedBook.coverUpdatedAt = updatedBook.coverDownloadedAt = Date.now();
           }
         }
       }
