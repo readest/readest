@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as CFI from 'foliate-js/epubcfi.js';
 import type { BookDoc } from '@/libs/document';
 import type { ReadEraDoc, ReadEraNote } from '@/utils/readera';
@@ -127,6 +127,37 @@ describe('convertReadEraDocToBookNotes', () => {
     expect(note.color).toBe(mapReadEraColor(2));
     expect(note.createdAt).toBe(1662042803762);
     expect(note.updatedAt).toBe(1662042900000);
+  });
+
+  it('reads the text of a chapter once for consecutive highlights in it', async () => {
+    const docs = [
+      parseDoc('<p>Once upon a time.</p>'),
+      parseDoc('<p>All grown-ups used to be children once.</p><p>Second paragraph.</p>'),
+    ];
+    const walks = docs.map((doc) => vi.spyOn(doc, 'createTreeWalker'));
+    const book = makeEpubDoc(['', '']);
+    book.sections!.forEach((section, index) => {
+      section.createDocument = async () => docs[index]!;
+    });
+    const highlights: Array<[fragment: number, body: string]> = [
+      [2, 'All grown-ups'],
+      [2, 'Second paragraph.'],
+      [1, 'upon a time'],
+    ];
+    const citations = highlights.map(([fragment, body], i) =>
+      makeNote({
+        uri: `note-${i}`,
+        body,
+        position: { xPath: `/body/DocFragment[${fragment}]/body/p[1]/text().0` },
+      }),
+    );
+    const { notes } = await convertReadEraDocToBookNotes(makeReadEraDoc({ citations }), book);
+
+    expect(walks.map((walk) => walk.mock.calls.length)).toEqual([1, 1]);
+    for (const [i, [fragment, body]] of highlights.entries()) {
+      const range = await rangeInSection(book, fragment - 1, notes[i]!.cfi);
+      expect(range.toString()).toBe(body);
+    }
   });
 
   it('keeps a stable id so a second import changes nothing', async () => {
