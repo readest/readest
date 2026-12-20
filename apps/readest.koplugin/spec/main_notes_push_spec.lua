@@ -21,4 +21,18 @@ describe("ReadestSync:onAnnotationsModified", function()
         stubs.UIManager:drain()
         assert.are.equal(2, pushed)
     end)
+
+    it("doesn't crash when the book is closed before the upload starts", function()
+        local plugin = stubs.makePullPlugin(ReadestSync, {
+            auto_sync = true, access_token = "tok", document = { info = { has_pages = false } },
+        })
+        local requests = 0
+        plugin.ensureClient = function()
+            return { pushChanges = function() requests = requests + 1 end }
+        end
+        plugin:onAnnotationsModified({ { id = "n1", page = 1 }, index_modified = 1 })
+        plugin.ui.document = nil
+        assert.has_no.errors(function() stubs.UIManager:drain() end)
+        assert.are.equal(0, requests)
+    end)
 end)
