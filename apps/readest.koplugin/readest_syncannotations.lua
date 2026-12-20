@@ -866,6 +866,10 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
         end
     end
     collectPendingDeletions()
+    local synced_before = {}
+    for _, item in ipairs(ui.annotation and ui.annotation.annotations or {}) do
+        synced_before[item] = item.readest_synced_at
+    end
 
     client:pullChanges(
         {
@@ -901,6 +905,18 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
             logger.dbg("ReadestSync: Pulled annotations from sync:", #data)
             local annotation_mgr = ui.annotation
             if not annotation_mgr then return end
+
+            -- A note uploaded while the request was running can be in it as the
+            -- deleted one it replaced. The clocks can't tell, so go by the order.
+            local uploaded = {}
+            for _, item in ipairs(annotation_mgr.annotations) do
+                if item.readest_synced_at ~= synced_before[item] then
+                    uploaded[self:getLocalNoteId(item, book_hash)] = true
+                end
+            end
+            for i = #data, 1, -1 do
+                if data[i].deleted_at and uploaded[data[i].id] then table.remove(data, i) end
+            end
             self:rememberLateAnswer(ui, settings, book_hash)
 
             -- Honor remote deletions before adding: drop local annotations

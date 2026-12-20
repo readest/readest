@@ -1562,6 +1562,23 @@ describe("readest_syncannotations", function()
                 end
             end)
 
+            it("keeps a note made again when its upload is answered before a pull that began earlier", function()
+                for _, item in ipairs({ highlight(), { page = "/p[1].0", datetime = "2026-12-09 10:00:00" } }) do
+                    local ui, answer = makeUi({ item }), nil
+                    local gone = row({ id = SyncAnnotations:getLocalNoteId(item, BOOK), type = item.drawer and "annotation" or "bookmark",
+                        deleted_at = "2026-12-07T00:00:00Z", updated_at = "2026-12-07T00:00:00Z" })
+                    SyncAnnotations:pull(ui, settings, { pullChanges = function(_, _, cb)
+                        answer = function() cb(true, { notes = { gone } }) end
+                    end }, BOOK, "meta", nil, false, true)
+                    pushNew(ui, stored)
+                    answer()
+                    assert.are.same({ item }, ui.annotation.annotations)
+                    -- A pull that begins later takes the same deletion, whatever its time.
+                    pullNew(ui, { gone })
+                    assert.are.equal(0, #ui.annotation.annotations)
+                end
+            end)
+
             it("goes by the id alone for a note known under that id, whatever the clocks say", function()
                 local deleted = { deleted_at = "2026-12-01T00:00:00Z", updated_at = "2026-12-01T00:00:00Z" }
                 local ui = makeUi({ highlight({ id = "n1" }) })
