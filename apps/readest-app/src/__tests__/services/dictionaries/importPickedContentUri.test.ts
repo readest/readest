@@ -49,19 +49,25 @@ it('closes only the file the importer opened when writing it fails', async () =>
 });
 
 describe('importDictionaries — files picked on Android', () => {
-  it('closes the copied file before cleanup when stat fails', async ({ onTestFinished }) => {
+  it('keeps the stat error if closing the copied file also fails', async ({ onTestFinished }) => {
     const handle = await open(mdxPath);
     onTestFinished(() => handle.close());
     const error = new Error('stat failed');
-    const closed = vi.fn();
+    const closeError = new Error('close failed');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
     nativeOpen.mockResolvedValueOnce({
       stat: vi.fn().mockRejectedValue(error),
-      close: () => handle.close().then(closed),
+      close: async () => {
+        await handle.close();
+        throw closeError;
+      },
     });
     const fs = createFs({ openFile: (path) => new NativeFile(path).open() });
 
     await expect(importDictionaries(fs, [picked('big.mdx')])).rejects.toBe(error);
-    expect(closed).toHaveBeenCalledBefore(vi.mocked(fs.removeDir));
+    expect(warn).toHaveBeenCalledWith(closeError);
+    expect(warn).toHaveBeenCalledBefore(vi.mocked(fs.removeDir));
   });
 
   it('copies each picked file once, straight into the bundle', async () => {

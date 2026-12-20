@@ -133,7 +133,7 @@ export class NativeFile extends File implements ClosableFile {
       this.#size = stats.size;
       this.#lastModified = stats.mtime ? stats.mtime.getTime() : Date.now();
     } catch (error) {
-      await handle.close();
+      await handle.close().catch(console.warn);
       throw error;
     }
     this.#handle = handle;
