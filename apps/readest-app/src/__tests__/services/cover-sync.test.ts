@@ -19,7 +19,7 @@ vi.mock('@/libs/storage', () => ({
 }));
 
 import { downloadBookCovers, uploadBookCover } from '@/services/cloudService';
-import { computeCoverHash } from '@/services/bookService';
+import { computeCoverHash, getCachedImageUrl, updateCoverImage } from '@/services/bookService';
 import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { batchGetDownloadUrls, downloadFile, uploadFile } from '@/libs/storage';
 import { needsCoverRefresh, pickFresherCover } from '@/app/library/utils/libraryUtils';
@@ -125,6 +125,47 @@ describe('computeCoverHash (issue #4544)', () => {
     const fs = createMockFs();
     await computeCoverHash(fs, createMockBook({ hash: 'deadbeef' }));
     expect(fs.openFile).toHaveBeenCalledWith('deadbeef/cover.png', 'Books');
+  });
+});
+
+describe('picked cover image (#9127)', () => {
+  const pickedPath = '/picked.png';
+  const readers = {
+    preview: (fs: FileSystem) =>
+      getCachedImageUrl({ fs, appPlatform: 'tauri', localBooksDir: '' }, pickedPath),
+    save: (fs: FileSystem) =>
+      updateCoverImage(
+        { fs, appPlatform: 'tauri', localBooksDir: '' },
+        createMockBook(),
+        undefined,
+        pickedPath,
+      ),
+  };
+
+  test.each([
+    ['preview', 'success'],
+    ['preview', 'read error'],
+    ['save', 'success'],
+    ['save', 'read error'],
+  ] as const)('%s waits for the image to close on %s', async (reader, outcome) => {
+    const closed = vi.fn();
+    const file = Object.assign(new File(['picked-bytes'], 'picked.png'), {
+      close: () => setImmediate().then(closed),
+    });
+    const fs = createMockFs({
+      exists: vi.fn().mockResolvedValue(false),
+      openFile: vi.fn().mockResolvedValue(file),
+    });
+    if (outcome === 'read error') {
+      vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new Error('read failed'));
+      await expect(readers[reader](fs)).rejects.toThrow('read failed');
+      expect(fs.writeFile).not.toHaveBeenCalled();
+    } else {
+      await readers[reader](fs);
+      const written = vi.mocked(fs.writeFile).mock.calls[0]![2] as ArrayBuffer;
+      expect(new TextDecoder().decode(written)).toBe('picked-bytes');
+    }
+    expect(closed).toHaveBeenCalledOnce();
   });
 });
 

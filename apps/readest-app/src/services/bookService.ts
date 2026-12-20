@@ -309,6 +309,14 @@ export async function getCoverImageBlobUrl(ctx: CoverContext, book: Book): Promi
   return ctx.fs.getBlobURL(`${ctx.localBooksDir}/${getCoverFilename(book)}`, 'None');
 }
 
+async function readAndClose(file: File): Promise<ArrayBuffer> {
+  try {
+    return await file.arrayBuffer();
+  } finally {
+    await (file as ClosableFile).close?.();
+  }
+}
+
 export async function getCachedImageUrl(ctx: CoverContext, pathOrUrl: string): Promise<string> {
   const cachedKey = `img_${md5(pathOrUrl)}`;
   const cachePrefix = await ctx.fs.getPrefix('Cache');
@@ -317,7 +325,7 @@ export async function getCachedImageUrl(ctx: CoverContext, pathOrUrl: string): P
     return await ctx.fs.getImageURL(cachedPath);
   } else {
     const file = await ctx.fs.openFile(pathOrUrl, 'None');
-    await ctx.fs.writeFile(cachedKey, 'Cache', await file.arrayBuffer());
+    await ctx.fs.writeFile(cachedKey, 'Cache', await readAndClose(file));
     return await ctx.fs.getImageURL(cachedPath);
   }
 }
@@ -344,11 +352,7 @@ function imageToArrayBuffer(
         .then(resolve)
         .catch(reject);
     } else if (ctx.appPlatform === 'tauri' && imageFile) {
-      ctx.fs
-        .openFile(imageFile, 'None')
-        .then((file) => file.arrayBuffer())
-        .then(resolve)
-        .catch(reject);
+      ctx.fs.openFile(imageFile, 'None').then(readAndClose).then(resolve).catch(reject);
     } else if (ctx.appPlatform === 'tauri' && imageUrl) {
       tauriFetch(imageUrl, { method: 'GET' })
         .then((response) => response.arrayBuffer())
