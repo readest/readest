@@ -46,7 +46,7 @@ describe('Paginator focus (browser)', () => {
       { timeout: 10000 },
     );
 
-  const setup = async ({ previousLoaded = true } = {}) => {
+  const setup = async ({ previousLoaded = true, singleColumn = false } = {}) => {
     outside = document.createElement('button');
     outside.textContent = 'Outside';
     document.body.appendChild(outside);
@@ -58,6 +58,7 @@ describe('Paginator focus (browser)', () => {
       left: '0',
       top: '40px',
     });
+    if (singleColumn) paginator.setAttribute('max-column-count', '1');
     document.body.appendChild(paginator);
     paginator.open(book);
     await paginator.goTo({ index: CHAPTER });
@@ -193,20 +194,23 @@ describe('Paginator focus (browser)', () => {
   });
 
   it('turns to the page of a focused element in a neighboring section', async () => {
-    await setup();
+    await setup({ singleColumn: true });
     // At the end of the section, the next one is preloaded next to it.
     await paginator.goTo({ index: CHAPTER, anchor: 1 });
     const next = await waitForChapter(CHAPTER + 1);
     const target = next.querySelector('p')!;
     target.tabIndex = 0;
-    target.focus(); // Tab past the end of this section into the next one
-    await twoFrames();
-    const frame = next.defaultView!.frameElement!.getBoundingClientRect();
-    const rect = target.getBoundingClientRect();
+    const frame = next.defaultView!.frameElement!;
+    const left = () => frame.getBoundingClientRect().left + target.getBoundingClientRect().left;
     const box = paginator.getBoundingClientRect();
-    const left = frame.left + rect.left;
-    expect(left).toBeGreaterThanOrEqual(box.left - 1);
-    expect(left).toBeLessThan(box.right);
+    expect(left()).toBeGreaterThanOrEqual(box.right);
+
+    target.focus(); // Tab past the end of this section into the next one
+    // WebKit can scroll for focus after both animation frames have run.
+    await vi.waitFor(() => {
+      expect(left()).toBeGreaterThanOrEqual(box.left - 1);
+      expect(left()).toBeLessThan(box.right);
+    });
   });
 
   it('keeps the focus another element took while a navigation ran', async () => {
