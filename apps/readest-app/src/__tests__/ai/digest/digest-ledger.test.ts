@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { buildTimeline } from '@/services/ai/digest/ledger';
+import { buildForeshadowingLedger, buildTimeline } from '@/services/ai/digest/ledger';
 import type { ChapterDigest } from '@/services/ai/digest/types';
 
 function chapter(sectionIndex: number, overrides: Partial<ChapterDigest> = {}): ChapterDigest {
@@ -54,5 +54,92 @@ describe('buildTimeline', () => {
 
   test('returns nothing for an empty digest', () => {
     expect(buildTimeline([])).toEqual([]);
+  });
+});
+
+describe('buildForeshadowingLedger', () => {
+  test('marks a plant as paid by a later chapter', () => {
+    const chapters = [
+      chapter(0, { foreshadowing: { planted: ['the broken sword'], paid: [] } }),
+      chapter(1, { foreshadowing: { planted: [], paid: ['the broken sword'] } }),
+    ];
+
+    expect(buildForeshadowingLedger(chapters)).toEqual([
+      {
+        text: 'the broken sword',
+        sectionIndex: 0,
+        chapterTitle: 'Chapter 1',
+        paidAt: 1,
+      },
+    ]);
+  });
+
+  test('leaves a plant unresolved when nothing pays it off', () => {
+    const chapters = [
+      chapter(0, { foreshadowing: { planted: ['a sealed letter'], paid: [] } }),
+      chapter(1, { foreshadowing: { planted: [], paid: ['the sword'] } }),
+    ];
+
+    expect(buildForeshadowingLedger(chapters)).toEqual([
+      {
+        text: 'a sealed letter',
+        sectionIndex: 0,
+        chapterTitle: 'Chapter 1',
+        paidAt: null,
+      },
+    ]);
+  });
+
+  test('ignores a payoff that comes before the plant', () => {
+    const chapters = [
+      chapter(0, { foreshadowing: { planted: [], paid: ['the broken sword'] } }),
+      chapter(1, { foreshadowing: { planted: ['the broken sword'], paid: [] } }),
+    ];
+
+    expect(buildForeshadowingLedger(chapters)).toEqual([
+      {
+        text: 'the broken sword',
+        sectionIndex: 1,
+        chapterTitle: 'Chapter 2',
+        paidAt: null,
+      },
+    ]);
+  });
+
+  test('counts a payoff in the planting chapter itself', () => {
+    const chapters = [
+      chapter(0, { foreshadowing: { planted: ['the omen'], paid: ['the omen came true'] } }),
+    ];
+
+    expect(buildForeshadowingLedger(chapters)[0]?.paidAt).toBe(0);
+  });
+
+  test('matches across punctuation and case differences', () => {
+    const chapters = [
+      chapter(0, { foreshadowing: { planted: ['The Broken Sword'], paid: [] } }),
+      chapter(1, { foreshadowing: { planted: [], paid: ['…the broken sword, at last.'] } }),
+    ];
+
+    expect(buildForeshadowingLedger(chapters)[0]?.paidAt).toBe(1);
+  });
+
+  test('keeps one entry when the same plant repeats in a later chapter', () => {
+    const chapters = [
+      chapter(0, { foreshadowing: { planted: ['the broken sword'], paid: [] } }),
+      chapter(2, { foreshadowing: { planted: ['the broken sword'], paid: [] } }),
+    ];
+
+    expect(buildForeshadowingLedger(chapters)).toHaveLength(1);
+  });
+
+  test('skips failed chapters', () => {
+    const chapters = [
+      chapter(0, {
+        status: 'failed',
+        foreshadowing: { planted: ['never parsed'], paid: [] },
+      }),
+    ];
+
+    expect(buildForeshadowingLedger(chapters)).toEqual([]);
   });
 });

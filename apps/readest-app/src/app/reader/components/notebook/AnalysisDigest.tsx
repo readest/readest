@@ -33,6 +33,7 @@ import {
 import { useAIAnalysisStore, type DigestRunState } from '@/store/aiAnalysisStore';
 import { useReaderStore } from '@/store/readerStore';
 import { writeTextToClipboard } from '@/utils/clipboard';
+import { AnalysisForeshadowing } from './AnalysisForeshadowing';
 import { AnalysisTimeline } from './AnalysisTimeline';
 import { jumpToSection as goToSection, jumpToText as goToText } from './jumpToPassage';
 
@@ -51,7 +52,7 @@ interface AnalysisDigestProps {
 type DigestScope = 'read-so-far' | 'full';
 
 /** Which slice of the stored digest the panel shows. */
-type DigestView = 'summary' | 'timeline';
+type DigestView = 'summary' | 'timeline' | 'foreshadowing';
 
 type Translate = ReturnType<typeof useTranslation>;
 
@@ -159,6 +160,7 @@ export const AnalysisDigest: React.FC<AnalysisDigestProps> = ({
   const digestViews: { id: DigestView; label: string }[] = [
     { id: 'summary', label: _('Summary') },
     { id: 'timeline', label: _('Timeline') },
+    { id: 'foreshadowing', label: _('Foreshadowing') },
   ];
 
   const [scope, setScope] = useState<DigestScope>(() =>
@@ -411,6 +413,8 @@ export const AnalysisDigest: React.FC<AnalysisDigestProps> = ({
         )}
         {view === 'timeline' ? (
           <AnalysisTimeline chapters={run.chapters} onJumpToSection={jumpToSection} />
+        ) : view === 'foreshadowing' ? (
+          <AnalysisForeshadowing chapters={run.chapters} onJumpToSection={jumpToSection} />
         ) : (
           <>
             {run.coverage ? (

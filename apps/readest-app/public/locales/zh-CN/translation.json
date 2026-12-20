@@ -3224,5 +3224,13 @@
   "No events were recorded in this digest yet.": "这份摘要还没有记录事件。",
   "No events at this level of importance.": "没有这一重要级别的事件。",
   "Digest view": "摘要视图",
-  "Summary": "摘要"
+  "Summary": "摘要",
+  "Foreshadowing filter": "伏笔筛选",
+  "All threads": "全部线索",
+  "Open ({{count}})": "未回收（{{count}}）",
+  "Unresolved": "未回收",
+  "Paid in ch. {{index}}": "第 {{index}} 章回收",
+  "Every planted thread was paid off.": "所有埋下的伏笔都已回收。",
+  "No foreshadowing was recorded in this digest yet.": "这份摘要还没有记录伏笔。",
+  "Foreshadowing": "伏笔"
 }

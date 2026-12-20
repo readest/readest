@@ -513,4 +513,15 @@ describe('AnalysisDigest', () => {
     expect(screen.getByText('The bridge burns')).toBeTruthy();
     expect(screen.queryByText('A hero rises against the tide.')).toBeNull();
   });
+
+  test('switches the digest panel to the foreshadowing ledger', () => {
+    h.digestRuns = {
+      bookhash: run({ status: 'complete', book, chapters: [chapter], volumes: [volume] }),
+    };
+
+    renderDigest();
+    fireEvent.click(screen.getByRole('button', { name: 'Foreshadowing' }));
+
+    expect(screen.getByText('No foreshadowing was recorded in this digest yet.')).toBeTruthy();
+  });
 });
