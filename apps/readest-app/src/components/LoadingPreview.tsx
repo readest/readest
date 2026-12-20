@@ -9,8 +9,9 @@ import { useThemeStore } from '@/store/themeStore';
 export function LaunchPreview() {
   const ready = useAppLockStore((state) => state.isInitialized);
   const path = usePathname();
-  if (ready || (path !== '/' && path !== '/library' && path !== '/reader')) return null;
-  return <LoadingPreview reader={path === '/reader'} />;
+  const reader = path === '/reader' || path?.startsWith('/reader/');
+  if (ready || (path !== '/' && path !== '/library' && !reader)) return null;
+  return <LoadingPreview reader={reader} />;
 }
 
 export function LoadingPreview({ reader = false }: { reader?: boolean }) {

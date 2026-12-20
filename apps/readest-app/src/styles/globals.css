@@ -1912,14 +1912,12 @@
   }
 }
 
-html[data-eink='true'] .loading-preview {
-  display: none;
+.loading-preview {
+  animation: loading-wait 200ms step-end backwards;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .loading-preview > div {
-    animation: loading-wait 200ms step-end backwards;
-  }
+html:not([data-eink='false']) .loading-preview {
+  display: none;
 }
 
 @keyframes loading-wait {

@@ -2,12 +2,13 @@ import { useCallback } from 'react';
 
 export const useEinkMode = () => {
   const applyEinkMode = useCallback((isEink: boolean) => {
-    if (isEink) {
-      document.body.classList.add('no-transitions');
-    } else {
-      document.body.classList.remove('no-transitions');
+    document.body.classList.toggle('no-transitions', isEink);
+    document.documentElement.dataset['eink'] = String(isEink);
+    try {
+      localStorage.setItem('isEink', String(isEink));
+    } catch {
+      // The setting still applies to this window.
     }
-    document.documentElement.setAttribute('data-eink', isEink.toString());
   }, []);
 
   return { applyEinkMode };
