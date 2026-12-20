@@ -49,6 +49,18 @@ def emit(line):
     print(line, flush=True)
 
 
+def current_checks(repo, head):
+    """The check runs on `head`, without those of a workflow run that a newer run
+    of the same workflow replaced: editing a PR starts another PR gate run and
+    cancels the one before it."""
+    runs = gh(f"repos/{repo}/actions/runs?head_sha={head}&per_page=100")["workflow_runs"]
+    runs.sort(key=lambda w: w["run_number"])
+    newest = {(w["workflow_id"], w["event"]): w["id"] for w in runs}
+    replaced = {w["check_suite_id"] for w in runs if w["id"] not in newest.values()}
+    checks = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]
+    return [c for c in checks if c["check_suite"]["id"] not in replaced]
+
+
 def load(path, default):
     try:
         with open(path) as f:
@@ -83,7 +95,7 @@ def check(repo, n, me, seen):
         s.update(ids=sorted(ids), done=sorted(done), init=True)
         return False
 
-    runs = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]
+    runs = current_checks(repo, head)
     if runs and all(r["status"] == "completed" for r in runs) and f"ci:{head}" not in done:
         done.add(f"ci:{head}")
         failing = sorted(r["name"] for r in runs if r["conclusion"] in RED)
