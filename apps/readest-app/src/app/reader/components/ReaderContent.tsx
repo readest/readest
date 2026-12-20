@@ -284,16 +284,20 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   }, [bookKeys, appService?.hasWindow]);
 
   // Closing waits for its saves, so one that fails (a full disk, say) would
-  // keep the window open with the book already torn down.
+  // keep the window open with the book already torn down. Its other saves then
+  // fail as well: they share the question, and a No stands for all of them.
+  const retrySaveRef = useRef<Promise<boolean> | undefined>(undefined);
   const saveOrAsk = async (save: () => Promise<void>) => {
     try {
       await save();
     } catch (error) {
       console.error('Failed to save on closing:', error);
-      const retry = await appService?.ask(
+      retrySaveRef.current ??= appService?.ask(
         _('Your latest changes could not be saved. Try again before closing?'),
       );
-      if (retry) await saveOrAsk(save);
+      if (!(await retrySaveRef.current)) return;
+      retrySaveRef.current = undefined;
+      await saveOrAsk(save);
     }
   };
 
@@ -403,9 +407,9 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   };
 
   const closeBooks = async (keepTTSAlive: boolean) => {
-    const currentSettings = useSettingsStore.getState().settings;
     await Promise.all(bookKeys.map((key) => saveConfigAndCloseBook(key, keepTTSAlive)));
-    await saveOrAsk(() => saveSettings(envConfig, currentSettings));
+    // Read at each try: they can change in another window while it asks.
+    await saveOrAsk(() => saveSettings(envConfig, useSettingsStore.getState().settings));
   };
 
   const handleCloseReaderToLibrary = async (event: CustomEvent): Promise<void> => {
@@ -498,6 +502,8 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
         return;
       }
       await closeBook();
+      // The books still open ask for themselves when they close.
+      if (!isLastBook) retrySaveRef.current = undefined;
       if (isLastBook) {
         const openWithFiles = (await parseOpenWithFiles(appService)) || [];
         if (appService?.hasWindow && !ttsSessionManager.getActiveSession()) {
