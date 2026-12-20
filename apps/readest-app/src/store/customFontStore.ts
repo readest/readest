@@ -7,6 +7,7 @@ import {
   getMimeType,
   mountCustomFont,
 } from '@/styles/fonts';
+import { readAndClose } from '@/utils/file';
 import { useSettingsStore } from './settingsStore';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
@@ -283,7 +284,7 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
 
       const format = getFontFormat(font.path);
       const mimeType = getMimeType(format);
-      const blob = new Blob([await fontFile.arrayBuffer()], { type: mimeType });
+      const blob = new Blob([await readAndClose(fontFile)], { type: mimeType });
       const blobUrl = URL.createObjectURL(blob);
 
       get().updateFont(fontId, {

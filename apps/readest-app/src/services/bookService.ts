@@ -44,7 +44,7 @@ import {
 } from './constants';
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
-import { ClosableFile } from '@/utils/file';
+import { ClosableFile, readAndClose } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
@@ -317,7 +317,7 @@ export async function getCachedImageUrl(ctx: CoverContext, pathOrUrl: string): P
     return await ctx.fs.getImageURL(cachedPath);
   } else {
     const file = await ctx.fs.openFile(pathOrUrl, 'None');
-    await ctx.fs.writeFile(cachedKey, 'Cache', await file.arrayBuffer());
+    await ctx.fs.writeFile(cachedKey, 'Cache', await readAndClose(file));
     return await ctx.fs.getImageURL(cachedPath);
   }
 }
@@ -344,11 +344,7 @@ function imageToArrayBuffer(
         .then(resolve)
         .catch(reject);
     } else if (ctx.appPlatform === 'tauri' && imageFile) {
-      ctx.fs
-        .openFile(imageFile, 'None')
-        .then((file) => file.arrayBuffer())
-        .then(resolve)
-        .catch(reject);
+      ctx.fs.openFile(imageFile, 'None').then(readAndClose).then(resolve).catch(reject);
     } else if (ctx.appPlatform === 'tauri' && imageUrl) {
       tauriFetch(imageUrl, { method: 'GET' })
         .then((response) => response.arrayBuffer())
@@ -385,7 +381,11 @@ export async function updateCoverImage(
 export async function computeCoverHash(fs: FileSystem, book: Book): Promise<string | null> {
   if (!(await fs.exists(getCoverFilename(book), 'Books'))) return null;
   const coverFile = await fs.openFile(getCoverFilename(book), 'Books');
-  return partialMD5(coverFile);
+  try {
+    return await partialMD5(coverFile);
+  } finally {
+    await (coverFile as ClosableFile)?.close?.();
+  }
 }
 
 // --- Book Merge ---

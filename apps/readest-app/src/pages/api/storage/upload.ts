@@ -7,6 +7,7 @@ import {
   STORAGE_QUOTA_GRACE_BYTES,
 } from '@/utils/access';
 import { getDownloadSignedUrl, getUploadSignedUrl, isSafeObjectKeyName } from '@/utils/object';
+import { getStorageType } from '@/utils/storage';
 import {
   READEST_PUBLIC_ASSETS_BASE_URL,
   READEST_PUBLIC_STORAGE_BASE_URL,
@@ -105,14 +106,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const supabase = createSupabaseAdminClient();
     const { data: existingRecord, error: fetchError } = await supabase
       .from('files')
-      .select('file_size')
+      .select('id, file_size')
       .eq('user_id', user.id)
       .eq('file_key', fileKey)
       .limit(1)
       .maybeSingle();
     if (fetchError) return res.status(500).json({ error: fetchError.message });
 
-    // A re-upload is signed with the recorded size and adds nothing to usage.
     // A new file's row is its reservation: insert it first, then check the
     // quota. The trigger on `files` has already added the row to
     // `plans.storage_usage_bytes`, so the counter includes this upload and
@@ -120,10 +120,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // concurrent requests all pass against the same usage. The token's usage
     // claim is frozen when the token is minted, so it is only the fallback
     // where there is no `plans` row.
-    let objSize = fileSize;
+    //
+    // S3 refuses a body of any size but the signed one, so there a re-upload
+    // of another size (a changed cover, #9126) resizes the row the same way.
+    // R2 signs only the host, and its rows keep the first size.
+    let added = 0;
     let insertedId: string | null = null;
     if (existingRecord) {
-      objSize = existingRecord.file_size;
+      if (getStorageType() === 's3' && existingRecord.file_size !== fileSize) {
+        const { error: resizeError } = await supabase
+          .from('files')
+          .update({ file_size: fileSize })
+          .eq('id', existingRecord.id);
+        if (resizeError) return res.status(500).json({ error: resizeError.message });
+        added = fileSize - existingRecord.file_size;
+      }
     } else {
       const { data: inserted, error: insertError } = await supabase
         .from('files')
@@ -141,10 +152,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         .single();
       if (insertError) return res.status(500).json({ error: insertError.message });
       insertedId = inserted.id;
+      added = fileSize;
     }
 
     const dropReservation = async () => {
-      if (insertedId) await supabase.from('files').delete().eq('id', insertedId);
+      if (insertedId) {
+        await supabase.from('files').delete().eq('id', insertedId);
+      } else if (existingRecord && added) {
+        await supabase
+          .from('files')
+          .update({ file_size: existingRecord.file_size })
+          .eq('id', existingRecord.id);
+      }
     };
     const { data: planRow, error: planError } = await supabase
       .from('plans')
@@ -157,15 +176,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       await dropReservation();
       return res.status(500).json({ error: 'Could not read storage usage' });
     }
-    const usage = planRow?.storage_usage_bytes ?? claimUsage + (insertedId ? fileSize : 0);
+    const usage = planRow?.storage_usage_bytes ?? Math.max(0, claimUsage + added);
 
-    if (insertedId && usage > quota + STORAGE_QUOTA_GRACE_BYTES) {
+    if (added > 0 && usage > quota + STORAGE_QUOTA_GRACE_BYTES) {
       await dropReservation();
-      return res.status(403).json({ error: 'Insufficient storage quota', usage: usage - fileSize });
+      return res.status(403).json({ error: 'Insufficient storage quota', usage: usage - added });
     }
 
     try {
-      const uploadUrl = await getUploadSignedUrl(fileKey, objSize, 1800);
+      const uploadUrl = await getUploadSignedUrl(fileKey, fileSize, 1800);
 
       res.status(200).json({ uploadUrl, fileKey, usage, quota });
     } catch (error) {

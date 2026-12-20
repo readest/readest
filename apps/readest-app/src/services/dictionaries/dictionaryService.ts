@@ -10,6 +10,7 @@
  * multi-file bundles instead of single-file fonts.
  */
 import type { FileSystem } from '@/types/system';
+import type { ClosableFile } from '@/utils/file';
 import type { SelectedFile } from '@/hooks/useFileSelector';
 import { isContentURI, uniqueId } from '@/utils/misc';
 import { getFilename, getPathFilename } from '@/utils/path';
@@ -244,20 +245,27 @@ function parseIfo(text: string): Record<string, string> {
   return out;
 }
 
-/** Store a picked file in the bundle and return it opened for reading. */
+/**
+ * Store a picked file in the bundle and return it opened for reading. The
+ * caller closes everything in `opened` once the bundle is imported.
+ */
 async function importBundleFile(
   fs: FileSystem,
   bundleDir: string,
   { name, source }: SourceFile,
+  opened: File[],
 ): Promise<File> {
   const dst = `${bundleDir}/${name}`;
   if (source.path && isContentURI(source.path)) {
     // Opening an Android pick copies it into the cache first, so storing that
     // copy took twice the space of an MDD that can be several GB.
     await fs.copyFile(source.path, 'None', dst, 'Dictionaries');
-    return fs.openFile(dst, 'Dictionaries');
+    const copy = await fs.openFile(dst, 'Dictionaries');
+    opened.push(copy);
+    return copy;
   }
   const file = await readSource(fs, source);
+  opened.push(file);
   await fs.writeFile(dst, 'Dictionaries', file);
   return file;
 }
@@ -273,11 +281,12 @@ async function importStarDictBundle(
   fs: FileSystem,
   bundleDir: string,
   group: StarDictGroup,
+  opened: File[],
 ): Promise<ImportedDictionary> {
-  const ifoFile = await importBundleFile(fs, bundleDir, group.ifo);
-  const idxFile = await importBundleFile(fs, bundleDir, group.idx);
-  await importBundleFile(fs, bundleDir, group.dict);
-  const synFile = group.syn && (await importBundleFile(fs, bundleDir, group.syn));
+  const ifoFile = await importBundleFile(fs, bundleDir, group.ifo, opened);
+  const idxFile = await importBundleFile(fs, bundleDir, group.idx, opened);
+  await importBundleFile(fs, bundleDir, group.dict, opened);
+  const synFile = group.syn && (await importBundleFile(fs, bundleDir, group.syn, opened));
 
   // Pre-compute offsets sidecars at import time. Subsequent provider inits
   // skip the full `.idx` (and `.syn`) scan — the only reads are the small
@@ -430,10 +439,11 @@ async function importMdictBundle(
   fs: FileSystem,
   bundleDir: string,
   group: MDictGroup,
+  opened: File[],
 ): Promise<ImportedDictionary> {
-  const mdxFile = await importBundleFile(fs, bundleDir, group.mdx);
+  const mdxFile = await importBundleFile(fs, bundleDir, group.mdx, opened);
   for (const file of [...group.mdd, ...group.css]) {
-    await importBundleFile(fs, bundleDir, file);
+    await importBundleFile(fs, bundleDir, file, opened);
   }
 
   // Read only the small XML header at the start of the file. We need
@@ -500,9 +510,10 @@ async function importDictBundle(
   fs: FileSystem,
   bundleDir: string,
   group: DictGroup,
+  opened: File[],
 ): Promise<ImportedDictionary> {
-  const indexFile = await importBundleFile(fs, bundleDir, group.index);
-  const dictFile = await importBundleFile(fs, bundleDir, group.dict);
+  const indexFile = await importBundleFile(fs, bundleDir, group.index, opened);
+  const dictFile = await importBundleFile(fs, bundleDir, group.dict, opened);
 
   // Try to read the `00databaseshort` body for a friendly bundle name. The
   // index lists it; the body lives in the dict. We do this best-effort: any
@@ -565,8 +576,9 @@ async function importSlobBundle(
   fs: FileSystem,
   bundleDir: string,
   group: SlobGroup,
+  opened: File[],
 ): Promise<ImportedDictionary> {
-  const slobFile = await importBundleFile(fs, bundleDir, group.slob);
+  const slobFile = await importBundleFile(fs, bundleDir, group.slob, opened);
 
   // Read header bytes to derive the friendly name + sanity-check compression.
   let name = group.stem;
@@ -610,8 +622,9 @@ async function importBglBundle(
   fs: FileSystem,
   bundleDir: string,
   group: BglGroup,
+  opened: File[],
 ): Promise<ImportedDictionary> {
-  const bglFile = await importBundleFile(fs, bundleDir, group.bgl);
+  const bglFile = await importBundleFile(fs, bundleDir, group.bgl, opened);
 
   // Parse the glossary properties for the friendly name; a parse failure
   // flags the bundle unsupported (the import itself still succeeds).
@@ -691,23 +704,26 @@ export async function importDictionaries(
 
   for (const bundle of bundles) {
     const bundleDir = await createBundleDir(fs);
+    const opened: File[] = [];
     let dict: ImportedDictionary;
     try {
       if (bundle.kind === 'stardict') {
-        dict = await importStarDictBundle(fs, bundleDir, bundle);
+        dict = await importStarDictBundle(fs, bundleDir, bundle, opened);
       } else if (bundle.kind === 'mdict') {
-        dict = await importMdictBundle(fs, bundleDir, bundle);
+        dict = await importMdictBundle(fs, bundleDir, bundle, opened);
       } else if (bundle.kind === 'dict') {
-        dict = await importDictBundle(fs, bundleDir, bundle);
+        dict = await importDictBundle(fs, bundleDir, bundle, opened);
       } else if (bundle.kind === 'slob') {
-        dict = await importSlobBundle(fs, bundleDir, bundle);
+        dict = await importSlobBundle(fs, bundleDir, bundle, opened);
       } else {
-        dict = await importBglBundle(fs, bundleDir, bundle);
+        dict = await importBglBundle(fs, bundleDir, bundle, opened);
       }
     } catch (err) {
       // A failed copy can leave gigabytes behind that no dictionary refers to.
       await fs.removeDir(bundleDir, 'Dictionaries', true).catch(() => {});
       throw err;
+    } finally {
+      for (const file of opened) await (file as ClosableFile).close?.();
     }
 
     const intraCallKey = dict.contentId ?? `__name:${dict.name}`;

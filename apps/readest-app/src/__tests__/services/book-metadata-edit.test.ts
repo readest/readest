@@ -106,6 +106,75 @@ describe('saveBookMetadataEdit (#6584)', () => {
     expect(useLibraryStore.getState().library[0]?.coverUpdatedAt).toBe(11_000);
   });
 
+  describe('progress saved while the cover is handled (#9130)', () => {
+    const edit = () => ({ ...metadata, coverImageBlobUrl: 'blob:cover' });
+    const turnPage = () =>
+      useLibraryStore.getState().updateBookProgress('h1', [50, 100], 'reading');
+
+    beforeEach(() => {
+      const uploaded = makeBook({ uploadedAt: 1, coverHash: 'old', progress: [1, 100] });
+      useLibraryStore.getState().setLibrary([uploaded]);
+      useBookDataStore.setState({
+        booksData: {
+          h1: {
+            id: 'h1',
+            book: uploaded,
+            file: null,
+            config: null,
+            bookDoc: null,
+            isFixedLayout: false,
+          },
+        },
+      });
+      appService.computeCoverHash = vi.fn(async () => 'custom');
+      appService.uploadBookCover = vi.fn(async () => {});
+    });
+
+    test.each([
+      'updateCoverImage',
+      'uploadBookCover',
+    ] as const)('keeps progress saved during %s', async (step) => {
+      appService[step] = vi.fn(async () => turnPage());
+
+      await saveBookMetadataEdit(envConfig, makeBook(), edit(), [], true);
+
+      expect(useLibraryStore.getState().library[0]).toMatchObject({
+        title: 'New Title',
+        progress: [50, 100],
+        readingStatus: 'reading',
+        coverHash: 'custom',
+        coverUpdatedAt: expect.any(Number),
+      });
+      expect(useBookDataStore.getState().getBookData('h1')!.book).toMatchObject({
+        title: 'New Title',
+        coverHash: 'custom',
+      });
+    });
+
+    test('saves the edit before the upload, without advertising the new cover', async () => {
+      let saved: Book[] = [];
+      let savedAtUpload: Book | undefined;
+      appService.saveLibraryBooks = vi.fn(async (books: Book[]) => void (saved = books));
+      appService.uploadBookCover = vi.fn(async () => void (savedAtUpload = saved[0]));
+
+      await saveBookMetadataEdit(envConfig, makeBook(), edit(), [], true);
+
+      expect(savedAtUpload).toMatchObject({ title: 'New Title', coverHash: 'old' });
+      expect(savedAtUpload!.coverUpdatedAt).toBeUndefined();
+      expect(saved[0]!.coverHash).toBe('custom');
+    });
+
+    test('keeps the edit and the old cover hash when the upload fails', async () => {
+      appService.uploadBookCover = vi.fn().mockRejectedValue(new Error('offline'));
+
+      await saveBookMetadataEdit(envConfig, makeBook(), edit(), [], true);
+
+      const saved = useLibraryStore.getState().library[0]!;
+      expect(saved).toMatchObject({ title: 'New Title', coverHash: 'old' });
+      expect(saved.coverUpdatedAt).toBeUndefined();
+    });
+  });
+
   test('persists the edited tags and metadata to the library', async () => {
     await saveBookMetadataEdit(envConfig, makeBook(), { ...metadata }, ['read'], false);
 
