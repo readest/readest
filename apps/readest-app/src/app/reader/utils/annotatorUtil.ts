@@ -13,6 +13,7 @@ import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { SystemSettings } from '@/types/settings';
 import { FoliateView, NOTE_PREFIX } from '@/types/view';
 import { Point, snapRangeToWords } from '@/utils/sel';
+import { isWebKitEngine } from '@/utils/ua';
 import { toWindowPoint } from './crossDocSelection';
 import {
   isSyntheticGlobalValue,
@@ -358,6 +359,9 @@ export type OverlayStyle = HighlightStyle | 'strikethrough' | 'outline';
  * with, going back to light stayed broken until reload (#5667). One mask
  * inverts both themes, so it must not follow the theme at all.
  *
+ * WebKit can drop the blend, which left the mask as a white box over the text.
+ * It gets a gray that reads as a tint in both themes (getOverlayerBlendMode).
+ *
  * The remaining styles are stroked without a blend mode and take the theme ink.
  */
 export function getAnnotationOverlayColor<T extends string | undefined>(
@@ -366,7 +370,7 @@ export function getAnnotationOverlayColor<T extends string | undefined>(
   { isBwEink, isDarkMode }: { isBwEink: boolean; isDarkMode: boolean },
 ): T | string {
   if (!isBwEink) return hexColor;
-  if (style === 'highlight') return '#ffffff';
+  if (style === 'highlight') return isWebKitEngine() ? '#808080' : '#ffffff';
   return isDarkMode ? '#ffffff' : '#000000';
 }
 
