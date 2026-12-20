@@ -1,6 +1,6 @@
 import { FileSystem } from '@/types/system';
 import { getFilename } from '@/utils/path';
-import { md5, partialMD5 } from '@/utils/md5';
+import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { uniqueId } from '@/utils/misc';
 import { CustomFont, CustomFontInfo } from '@/styles/fonts';
 import { parseFontInfo } from '@/utils/font';
@@ -47,10 +47,8 @@ export async function importFont(
   await fs.createDir(bundleDir, 'Fonts', true);
   await fs.writeFile(fontPath, 'Fonts', bytes);
 
-  const fontFile = await fs.openFile(fontPath, 'Fonts');
-  const partialMd5 = await partialMD5(fontFile);
   const byteSize = bytes.byteLength;
-  const contentId = computeFontContentId(partialMd5, byteSize, filename);
+  const contentId = computeFontContentId(partialMD5FromBytes(bytes), byteSize, filename);
 
   return {
     path: fontPath,
