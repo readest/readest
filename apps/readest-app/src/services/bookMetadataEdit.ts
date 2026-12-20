@@ -21,18 +21,12 @@ export const saveBookMetadataEdit = async (
   isLoggedIn: boolean,
 ) => {
   const appService = await envConfig.getAppService();
-  const { library, hashIndex, updateBook } = useLibraryStore.getState();
-  const idx = hashIndex.get(book.hash);
-  const current = idx !== undefined ? library[idx]! : book;
-  // Build a NEW book object instead of mutating `book` in place. <BookCover>
-  // is memoized and compares fields off the book, so mutating the existing
-  // object (which React holds as the previous snapshot) makes the comparator
-  // see no change and the library cover only refreshes after a full reload.
-  const updatedBook = getBookWithUpdatedMetadata(current, metadata, tags);
+  const { getBookByHash, updateBook } = useLibraryStore.getState();
+  let coverHash: string | null = null;
   if (metadata.coverImageBlobUrl || metadata.coverImageUrl || metadata.coverImageFile) {
     try {
       await appService.updateCoverImage(
-        updatedBook,
+        book,
         metadata.coverImageBlobUrl || metadata.coverImageUrl,
         metadata.coverImageFile,
       );
@@ -42,32 +36,32 @@ export const saveBookMetadataEdit = async (
       // computeCoverHash returns null for a '_blank' deletion — we skip the
       // bump there (cover deletion is intentionally not synced; peers keep
       // their cover until a new one is set).
-      const newCoverHash = await appService.computeCoverHash(updatedBook);
-      // Feeds have no book upload. Older clients could publish the hash alone,
-      // or mark the cover as stored, so picking the same image uploads it again.
-      const feed = isFeedBook(updatedBook);
-      const changed = feed || newCoverHash !== current.coverHash;
-      if (newCoverHash && changed) {
-        // An uploaded book advertises a cover only after the upload succeeds.
-        if (!feed && isLoggedIn && updatedBook.uploadedAt) {
-          await appService.uploadBookCover(updatedBook);
-        }
-        updatedBook.coverHash = newCoverHash;
-        updatedBook.coverUpdatedAt = Date.now();
-        // Feed thumbnails need the local hash even offline. The books push
-        // leaves out this cover until storage has a copy.
-        if (feed) {
-          updatedBook.coverDownloadedAt = null;
-          if (isLoggedIn && isSyncCategoryEnabled('book')) {
-            await appService.uploadBookCover(updatedBook);
-            // Stamped after the upload: a pull meanwhile moves the push cursor.
-            updatedBook.coverUpdatedAt = updatedBook.coverDownloadedAt = Date.now();
-          }
-        }
-      }
+      coverHash = await appService.computeCoverHash(book);
     } catch (error) {
       console.warn('Failed to update cover image:', error);
     }
+  }
+
+  // Read after the cover is written: the reader may have saved progress meanwhile.
+  const current = getBookByHash(book.hash) ?? book;
+  // Build a NEW book object instead of mutating `book` in place. <BookCover>
+  // is memoized and compares fields off the book, so mutating the existing
+  // object (which React holds as the previous snapshot) makes the comparator
+  // see no change and the library cover only refreshes after a full reload.
+  const updatedBook = getBookWithUpdatedMetadata(current, metadata, tags);
+  // Feeds have no book upload. Older clients could publish the hash alone,
+  // or mark the cover as stored, so picking the same image uploads it again.
+  const feed = isFeedBook(current);
+  const coverChanged = !!coverHash && (feed || coverHash !== current.coverHash);
+  const uploadCover =
+    coverChanged && isLoggedIn && (feed ? isSyncCategoryEnabled('book') : !!current.uploadedAt);
+  // An uploaded book advertises a cover only after the upload succeeds. Feed
+  // thumbnails need the local hash even offline; the books push leaves out
+  // this cover until storage has a copy.
+  if (coverChanged && (feed || !uploadCover)) {
+    updatedBook.coverHash = coverHash;
+    updatedBook.coverUpdatedAt = Date.now();
+    if (feed) updatedBook.coverDownloadedAt = null;
   }
   if (isWebAppPlatform()) {
     // Clear HTTP cover image URL if cover is updated with a local file
@@ -79,17 +73,36 @@ export const saveBookMetadataEdit = async (
   }
   metadata.coverImageBlobUrl = undefined;
   metadata.coverImageFile = undefined;
-  await updateBook(envConfig, updatedBook);
 
-  useBookDataStore.setState((state) => {
-    const bookData = state.booksData[book.hash];
-    if (!bookData?.book) return state;
-    return {
-      booksData: {
-        ...state.booksData,
-        [book.hash]: { ...bookData, book: { ...bookData.book, ...updatedBook } },
-      },
-    };
+  const save = async (changes: Partial<Book>) => {
+    await updateBook(envConfig, { ...(getBookByHash(book.hash) ?? book), ...changes });
+    useBookDataStore.setState((state) => {
+      const bookData = state.booksData[book.hash];
+      if (!bookData?.book) return state;
+      return {
+        booksData: {
+          ...state.booksData,
+          [book.hash]: { ...bookData, book: { ...bookData.book, ...changes } },
+        },
+      };
+    });
+  };
+  await save(updatedBook);
+  if (!uploadCover) return;
+
+  try {
+    await appService.uploadBookCover(updatedBook);
+  } catch (error) {
+    console.warn('Failed to upload cover image:', error);
+    return;
+  }
+  // Only the cover fields: the upload can take minutes, and the reader saves
+  // progress meanwhile (#9130). Stamped now, as a pull moves the push cursor.
+  const coverUpdatedAt = Date.now();
+  await save({
+    coverHash,
+    coverUpdatedAt,
+    ...(feed && { coverDownloadedAt: coverUpdatedAt }),
   });
 };
 

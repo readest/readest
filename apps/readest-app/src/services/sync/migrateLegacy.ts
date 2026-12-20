@@ -1,5 +1,5 @@
-import { readAndClose } from '@/utils/file';
 import { partialMD5FromBytes } from '@/utils/md5';
+import { readAndClose } from '@/utils/file';
 import { uniqueId } from '@/utils/misc';
 import { queueReplicaBinaryUpload } from '@/services/sync/replicaBinaryUpload';
 import type { EnvConfigType } from '@/services/environment';

@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { readAndClose } from '@/utils/file';
 import { EnvConfigType } from '@/services/environment';
 import {
   CustomTexture,
@@ -8,6 +7,7 @@ import {
   mountBackgroundTexture,
   unmountBackgroundTexture,
 } from '@/styles/textures';
+import { readAndClose } from '@/utils/file';
 import { useSettingsStore } from './settingsStore';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
@@ -278,7 +278,7 @@ export const useCustomTextureStore = create<TextureStoreState>((set, get) => ({
       });
 
       const appService = await envConfig.getAppService();
-      const bytes = await appService.openFile(texture.path, 'Images').then(readAndClose);
+      const textureFile = await appService.openFile(texture.path, 'Images');
 
       const ext = texture.path.split('.').pop()?.toLowerCase();
       const mimeTypes: { [key: string]: string } = {
@@ -291,7 +291,7 @@ export const useCustomTextureStore = create<TextureStoreState>((set, get) => ({
       };
       const mimeType = mimeTypes[ext || ''] || 'image/jpeg';
 
-      const blob = new Blob([bytes], { type: mimeType });
+      const blob = new Blob([await readAndClose(textureFile)], { type: mimeType });
       const blobUrl = URL.createObjectURL(blob);
 
       get().updateTexture(textureId, {
