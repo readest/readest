@@ -717,17 +717,15 @@ class NativeBridgePlugin: Plugin {
   // `set_web_browser_status` pushes import results into its banner.
   private weak var activeWebBrowser: WebBrowserController?
 
-  // Screen-brightness management. `UIScreen.main.brightness` is a *global*
-  // device setting, not a per-window one: once the app writes to it, iOS
-  // suppresses ambient auto-brightness and the override survives backgrounding,
-  // leaving the system stuck at the app's level until the user nudges it
-  // manually (issue #4885). We remember the value that was there before the
-  // first override so we can hand it back whenever the app leaves the
-  // foreground; on return the override is re-applied over the fresh system
-  // value. A `persist` write (System Screen Brightness mode) is not an override:
-  // it becomes the system brightness and is never handed back (#6374).
-  private var appDesiredBrightness: CGFloat?
-  private var systemBrightnessBeforeOverride: CGFloat?
+  // On iPhone Duo `UIScreen.main` is the cover display even while the app is on
+  // the inner one, so ask the window there (#8987). Elsewhere the main screen is
+  // the only one that takes a brightness, also when an iPad shows the app on an
+  // external display.
+  private lazy var screenBrightness = ScreenBrightness { [weak self] in
+    guard NativeBridgePlugin.isIPhoneDuo else { return UIScreen.main }
+    return self?.appWindow()?.windowScene?.screen ?? UIScreen.main
+  }
+  private var displayObservation: NSKeyValueObservation?
 
   @objc public override func load(webview: WKWebView) {
     self.webView = webview
@@ -839,12 +837,14 @@ class NativeBridgePlugin: Plugin {
   }
 
   @objc func appDidBecomeActive() {
-    // Re-capture the system value (the user may have changed it in Control
-    // Center) and re-apply the override. Control Center only resigns active and
-    // never fires `visibilitychange`, so JS can't re-apply it here (#6374).
-    if let desired = appDesiredBrightness {
-      systemBrightnessBeforeOverride = UIScreen.main.brightness
-      UIScreen.main.brightness = desired
+    screenBrightness.becomeActive()
+    // The scene's geometry always changes when it moves between displays. The
+    // scene may not be connected at `load`, so observe it from here.
+    if NativeBridgePlugin.isIPhoneDuo, #available(iOS 16.0, *) {
+      displayObservation = appWindow()?.windowScene?.observe(\.effectiveGeometry) {
+        [weak self] _, _ in
+        DispatchQueue.main.async { self?.screenBrightness.displayChanged() }
+      }
     }
     if volumeKeyHandler != nil {
       activateVolumeKeyInterception()
@@ -968,9 +968,7 @@ class NativeBridgePlugin: Plugin {
 
   // iOS ignores brightness writes once the app has resigned the foreground.
   @objc func appWillResignActive() {
-    if appDesiredBrightness != nil, let original = systemBrightnessBeforeOverride {
-      UIScreen.main.brightness = original
-    }
+    screenBrightness.resignActive()
   }
 
   @objc func appDidEnterBackground() {
@@ -1460,8 +1458,9 @@ class NativeBridgePlugin: Plugin {
   }
 
   @objc public func get_screen_brightness(_ invoke: Invoke) {
-    let brightness = UIScreen.main.brightness
-    invoke.resolve(["brightness": brightness])
+    DispatchQueue.main.async {
+      invoke.resolve(["brightness": self.screenBrightness.value])
+    }
   }
 
   @objc public func set_screen_brightness(_ invoke: Invoke) {
@@ -1479,19 +1478,12 @@ class NativeBridgePlugin: Plugin {
       guard let self = self else { return }
       if brightness < 0.0 {
         // A negative value means "release control back to the system", mirroring
-        // Android's BRIGHTNESS_OVERRIDE_NONE. Restore the pre-override brightness
-        // so iOS resumes ambient auto-brightness.
-        self.releaseBrightnessControl()
+        // Android's BRIGHTNESS_OVERRIDE_NONE.
+        self.screenBrightness.release()
       } else if args.persist == true {
-        self.appDesiredBrightness = nil
-        self.systemBrightnessBeforeOverride = nil
-        UIScreen.main.brightness = CGFloat(brightness)
+        self.screenBrightness.persist(CGFloat(brightness))
       } else {
-        if self.systemBrightnessBeforeOverride == nil {
-          self.systemBrightnessBeforeOverride = UIScreen.main.brightness
-        }
-        self.appDesiredBrightness = CGFloat(brightness)
-        UIScreen.main.brightness = CGFloat(brightness)
+        self.screenBrightness.override(CGFloat(brightness))
       }
     }
     invoke.resolve(["success": true])
@@ -1508,17 +1500,6 @@ class NativeBridgePlugin: Plugin {
 
   @objc public func stop_ambient_light_updates(_ invoke: Invoke) {
     invoke.resolve(["success": true])
-  }
-
-  /// Restore the brightness captured before the app first overrode it so iOS
-  /// resumes ambient auto-brightness, then forget our managed state. Must run
-  /// on the main thread.
-  private func releaseBrightnessControl() {
-    if let original = systemBrightnessBeforeOverride {
-      UIScreen.main.brightness = original
-    }
-    appDesiredBrightness = nil
-    systemBrightnessBeforeOverride = nil
   }
 
   @objc public func copy_uri_to_path(_ invoke: Invoke) {
