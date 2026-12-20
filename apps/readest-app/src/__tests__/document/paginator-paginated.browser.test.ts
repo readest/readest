@@ -591,9 +591,11 @@ describe('Paginator multi-view architecture (browser)', () => {
       await stabilized;
       await waitForFillComplete(paginator);
       expect(mismatches(paginator)).toEqual([]);
+      const end = paginator.containerPosition;
 
       await paginator.scrollToAnchor!(0);
 
+      expect(paginator.containerPosition).toBeLessThan(end);
       expect(mismatches(paginator)).toEqual([]);
     });
   });
