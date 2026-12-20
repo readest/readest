@@ -11,7 +11,7 @@ const h = vi.hoisted(() => {
     hasWindow: true,
     isDesktopApp: false,
     saveSettings: vi.fn(async (_settings: unknown) => {}),
-    saveBookConfig: vi.fn(async (_book: unknown, _config: unknown) => {}),
+    saveBookConfig: vi.fn(async (_book: unknown, _config: unknown, _settings: unknown) => {}),
     saveLibraryBooks: vi.fn(async (_books: unknown[]) => {}),
     ask: vi.fn(async (_message: string) => false),
   };
@@ -189,7 +189,7 @@ describe('ReaderContent window close', () => {
   });
 
   // The question can wait behind another window while its settings change there.
-  test('saves the settings as they are once the question is answered', async () => {
+  test('saves with the settings as they are once the question is answered', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<ReaderContent settings={{} as SystemSettings} />);
     await waitFor(() => expect(h.onCloseWindow).toHaveBeenCalled());
@@ -197,10 +197,14 @@ describe('ReaderContent window close', () => {
     h.appService.saveBookConfig.mockRejectedValueOnce(new Error('disk full'));
     h.appService.ask.mockImplementationOnce(async () => {
       useSettingsStore.getState().setSettings(changed);
-      return false;
+      return true;
     });
     await h.onCloseWindow.mock.calls.at(-1)![0]();
 
+    // The book leaves out what it shares with these, so it needs the same ones.
+    expect(h.appService.saveBookConfig.mock.calls.at(-1)![2]).toMatchObject({
+      screenBrightness: 42,
+    });
     expect(h.appService.saveSettings.mock.calls.at(-1)![0]).toMatchObject({ screenBrightness: 42 });
   });
 

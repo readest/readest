@@ -309,7 +309,6 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     const config = getConfig(bookKey);
     const { book } = getBookData(bookKey) || {};
     if (isPrimary && book && config) {
-      const settings = useSettingsStore.getState().settings;
       eventDispatcher.dispatch('sync-book-progress', { bookKey });
       eventDispatcher.dispatch('flush-kosync', { bookKey });
       eventDispatcher.dispatch('flush-hardcover-sync', { bookKey });
@@ -318,7 +317,8 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       // the reading position costs the user more than deferring a Notion push
       // (the push is idempotent and resumes on the next sync).
       await saveOrAsk(async () => {
-        await saveConfig(envConfig, bookKey, config, settings);
+        // Read at each try: they can change in another window while it asks.
+        await saveConfig(envConfig, bookKey, config, useSettingsStore.getState().settings);
         // saveConfig defers the library.json write by up to 30s, and closing the
         // last window quits the app on Windows/Linux before it lands: the shelf
         // then shows the old progress on the next launch (#6623).
@@ -408,7 +408,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
 
   const closeBooks = async (keepTTSAlive: boolean) => {
     await Promise.all(bookKeys.map((key) => saveConfigAndCloseBook(key, keepTTSAlive)));
-    // Read at each try: they can change in another window while it asks.
+    // Read at each try, as above.
     await saveOrAsk(() => saveSettings(envConfig, useSettingsStore.getState().settings));
   };
 
