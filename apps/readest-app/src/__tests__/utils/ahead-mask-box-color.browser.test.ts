@@ -44,7 +44,9 @@ const readPage = async (html: string, reader = 'background:#fff4e7') => {
   const frame = document.createElement('iframe');
   frame.style.cssText = 'border:0;width:100%;height:100%';
   const loaded = new Promise((resolve) => frame.addEventListener('load', resolve));
-  frame.srcdoc = `<!doctype html><body style="margin:0;font:16px/1.5 Arial">${html}</body>`;
+  // The letters are set apart, as in some fonts the ink of the word being read
+  // ends right where the first cover starts.
+  frame.srcdoc = `<!doctype html><body style="margin:0;font:16px/1.5 Arial;letter-spacing:1px">${html}</body>`;
   host.append(frame);
   document.body.append(host);
   await loaded;
