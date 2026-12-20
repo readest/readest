@@ -492,10 +492,8 @@ export class DocumentLoader {
         existing && existing.filename !== entry.filename ? null : entry,
       );
     }
-    const findEntry = (name: string) =>
+    const getEntry = (name: string) =>
       map.get(name) ?? lowercaseMap.get(name.toLowerCase()) ?? null;
-    // a resolved href keeps `#` encoded (foliate's decodeURIPath), a ZIP name has it raw
-    const getEntry = (name: string) => findEntry(name) ?? findEntry(name.replaceAll('%23', '#'));
     const load =
       (f: (entry: Entry, type?: string) => Promise<string | Blob> | null) =>
       (name: string, ...args: [string?]) => {
@@ -509,7 +507,8 @@ export class DocumentLoader {
     // A stored entry's data follows its local header, whose name and extra
     // field lengths can differ from the central directory's copy.
     const getMediaSource = async (name: string, type: string): Promise<BookMediaSource | null> => {
-      const entry = getEntry(name);
+      // a resolved href keeps `#` encoded (foliate's decodeURIPath), a ZIP name has it raw
+      const entry = getEntry(name) ?? getEntry(name.replaceAll('%23', '#'));
       if (!entry || entry.directory || entry.encrypted) return null;
       if (entry.compressionMethod !== 0) {
         // Linux playout reads a deflated entry directly from the EPUB. Keep its

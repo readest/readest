@@ -172,6 +172,19 @@ describe('DocumentLoader Markdown zip', () => {
     expect(await bytesOf(src!)).toEqual(PNG);
   });
 
+  // `%2523` is a literal "%23" in the name; only an EPUB href writes "#" so (#9137).
+  it('does not take an image with "#" in its name for one with "%23"', async () => {
+    const file = await makeZip('Notes.textpack', [
+      ['Notes.textbundle/text.md', '# One\n\n![](assets/fig%25231.png)\n'],
+      ['Notes.textbundle/assets/fig#1.png', PNG],
+    ]);
+
+    const { book } = await new DocumentLoader(file).open();
+    const html = await (book.sections[0] as unknown as RenderedSection).loadContent();
+    expect(html).toContain('One');
+    expect(blobs.size).toBe(0);
+  });
+
   it('still opens an EPUB that carries a Markdown file as an EPUB', async () => {
     const file = await makeZip('book.epub', [
       ['mimetype', 'application/epub+zip'],

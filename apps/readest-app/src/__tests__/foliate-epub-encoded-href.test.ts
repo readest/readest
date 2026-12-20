@@ -230,14 +230,15 @@ describe('EPUB file names with a number sign (#9137)', () => {
       'OEBPS/normal.html': chapter('<img src="fig%231.png" alt=""/>'),
       'OEBPS/fig#1.png': 'png',
     });
-    const loaded: string[] = [];
+    const loaded: { name: string; data: unknown }[] = [];
     epub.transformTarget.addEventListener('data', (event: Event) => {
       const { detail } = event as CustomEvent;
-      if (detail.type === 'image/png') loaded.push(detail.name);
+      if (detail.type === 'image/png') loaded.push({ name: detail.name, data: detail.data });
     });
     await sections[0]!.load();
 
-    expect(loaded).toEqual(['OEBPS/fig%231.png']);
+    expect(loaded.map(({ name }) => name)).toEqual(['OEBPS/fig%231.png']);
+    expect(await loaded[0]!.data).toBeInstanceOf(Blob);
   });
 
   it('still loads an entry whose own name is written with "%23"', async () => {
