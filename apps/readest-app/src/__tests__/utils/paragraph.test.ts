@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ParagraphIterator } from '@/utils/paragraph';
 
 const createDoc = (body: string): Document =>
@@ -42,6 +42,56 @@ describe('ParagraphIterator', () => {
     expect(fragment?.querySelector('img')).not.toBeNull();
 
     expect(iterator.next()?.toString()).toContain('Outro');
+  });
+});
+
+// A part of a large chapter (foliate-js section-chunks.js) keeps an empty
+// placeholder for every element outside it.
+describe('ParagraphIterator in a part of a large chapter', () => {
+  const placeholders = (...tags: string[]): string =>
+    tags.map((tag) => `<${tag} data-foliate-chunk="0"></${tag}>`).join('');
+  const paragraphsOf = async (doc: Document): Promise<string[]> => {
+    const iterator = await ParagraphIterator.createAsync(doc);
+    return Array.from({ length: iterator.length }, (_, i) => iterator.goTo(i)!.toString());
+  };
+
+  it.each([
+    ['one kind', ['p']],
+    ['headings between paragraphs', ['h3', 'p', 'p']],
+    ['tables between paragraphs', ['p', 'table']],
+  ])('does no range work and waits for no frame in a run of placeholders: %s', async (_, tags) => {
+    const run = placeholders(...tags).repeat(50);
+    const doc = createDoc(`${run}<p>First</p><p>Second</p>${run}`);
+    const createRange = vi.spyOn(doc, 'createRange');
+    const frames = vi.spyOn(globalThis, 'requestAnimationFrame');
+    const paragraphs = await paragraphsOf(doc);
+    const frameCount = frames.mock.calls.length;
+    frames.mockRestore();
+    expect(paragraphs).toEqual(['First', 'Second']);
+    expect(createRange.mock.calls.length).toBeLessThan(10);
+    expect(frameCount).toBe(0);
+  });
+
+  it.each([
+    ['a block', placeholders('p', 'p')],
+    ['an inline element', placeholders('p', 'p', 'span')],
+    ['a rule', `${placeholders('p', 'p')}<hr data-foliate-chunk="0">`],
+  ])('keeps inline text that follows a placeholder for %s', async (_, before) => {
+    const doc = createDoc(`${before}<em>Inline start.</em> Then more.<p>A block.</p>`);
+    expect(await paragraphsOf(doc)).toEqual(['Inline start. Then more.', 'A block.']);
+  });
+
+  it('keeps inline text at the start of a wrapper that follows a placeholder', async () => {
+    const doc = createDoc(
+      `${placeholders('p', 'p')}<section><em>Inline start.</em><p>A block.</p></section>`,
+    );
+    expect(await paragraphsOf(doc)).toEqual(['Inline start.', 'A block.']);
+  });
+
+  it('makes no blank paragraph from a rule or an image outside the part', async () => {
+    const outside = `${placeholders('p')}<hr data-foliate-chunk="0">${placeholders('p')}<img data-foliate-chunk="0">`;
+    const doc = createDoc(`${outside}<p>Own</p><hr><p>More</p>${outside}${placeholders('p')}`);
+    expect(await paragraphsOf(doc)).toEqual(['Own', 'More']);
   });
 });
 
