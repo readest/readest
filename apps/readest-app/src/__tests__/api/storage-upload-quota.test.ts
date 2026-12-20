@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
 // The `files` row an upload writes is its reservation, and a trigger adds its
@@ -43,7 +43,8 @@ const db = {
 };
 
 const query = (table: string) => {
-  let op: 'select' | 'insert' | 'delete' = 'select';
+  let op: 'select' | 'insert' | 'update' | 'delete' = 'select';
+  let patch: Partial<FileRow> = {};
   let rows: Omit<FileRow, 'id'>[] = [];
   const filters: Record<string, unknown> = {};
   const run = async (single: 'single' | 'maybe' | false) => {
@@ -62,13 +63,20 @@ const query = (table: string) => {
     const matched = db.files.filter((f) =>
       Object.entries(filters).every(([k, v]) => f[k as keyof FileRow] === v),
     );
+    if (op === 'update') {
+      for (const f of matched) {
+        db.usage += (patch.file_size ?? f.file_size) - f.file_size;
+        Object.assign(f, patch);
+      }
+      return { data: null, error: null };
+    }
     if (op === 'delete') {
       db.files = db.files.filter((f) => !matched.includes(f));
       matched.forEach((f) => (db.usage -= f.file_size));
       return { data: null, error: null };
     }
     if (!single) return { data: matched, error: null };
-    if (matched.length) return { data: matched[0], error: null };
+    if (matched.length) return { data: { ...matched[0] }, error: null };
     return single === 'maybe'
       ? { data: null, error: null }
       : { data: null, error: { code: 'PGRST116', message: 'no rows' } };
@@ -78,6 +86,11 @@ const query = (table: string) => {
     insert: (r: Omit<FileRow, 'id'>[]) => {
       op = 'insert';
       rows = r;
+      return builder;
+    },
+    update: (values: Partial<FileRow>) => {
+      op = 'update';
+      patch = values;
       return builder;
     },
     delete: () => {
@@ -184,7 +197,7 @@ describe('POST /api/storage/upload — quota', () => {
     expect(db.usage).toBeLessThanOrEqual(QUOTA + GRACE);
   });
 
-  it('signs a re-upload with its recorded size and does not count it twice', async () => {
+  it('keeps the recorded size of a re-upload on R2 and does not count it twice', async () => {
     seed('user-1/Readest/Books/hash.epub', 777);
 
     const res = await post({ fileName: 'Readest/Books/hash.epub', fileSize: 999 });
@@ -192,11 +205,12 @@ describe('POST /api/storage/upload — quota', () => {
     expect(statusOf(res)).toBe(200);
     expect(getUploadSignedUrlMock).toHaveBeenCalledWith(
       'user-1/Readest/Books/hash.epub',
-      777,
+      999,
       1800,
     );
     expect(res.json.mock.calls[0]![0]).toMatchObject({ usage: 777 });
     expect(db.files).toHaveLength(1);
+    expect(db.files[0]!.file_size).toBe(777);
   });
 
   it('drops a fresh row when signing fails', async () => {
@@ -260,6 +274,77 @@ describe('POST /api/storage/upload — quota', () => {
     expect(db.files).toHaveLength(0);
     expect(db.usage).toBe(0);
     expect(getUploadSignedUrlMock).not.toHaveBeenCalled();
+  });
+});
+
+// S3 refuses a PUT whose body isn't the signed size (#9126).
+describe('POST /api/storage/upload — re-upload of another size on S3', () => {
+  const fileName = 'Readest/Books/hash/cover.png';
+  const coverKey = `user-1/${fileName}`;
+
+  beforeEach(() => vi.stubEnv('OBJECT_STORAGE_TYPE', 's3'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  // Importing a shared book records its cover with size 0.
+  it.each([
+    [777, 999],
+    [777, 300],
+    [0, 999],
+  ])('signs the new size and records it (%i to %i)', async (oldSize, fileSize) => {
+    seed(coverKey, oldSize);
+
+    const res = await post({ fileName, fileSize });
+
+    expect(statusOf(res)).toBe(200);
+    expect(getUploadSignedUrlMock).toHaveBeenCalledWith(coverKey, fileSize, 1800);
+    expect(res.json.mock.calls[0]![0]).toMatchObject({ usage: fileSize });
+    expect(db.files).toHaveLength(1);
+    expect(db.files[0]!.file_size).toBe(fileSize);
+  });
+
+  it('refuses a larger file that goes over quota and keeps the recorded size', async () => {
+    seed('user-1/Readest/Books/old.epub', QUOTA - 777);
+    seed(coverKey, 777);
+
+    const res = await post({ fileName, fileSize: 777 + GRACE + 1 });
+
+    expect(statusOf(res)).toBe(403);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Insufficient storage quota', usage: QUOTA });
+    expect(getUploadSignedUrlMock).not.toHaveBeenCalled();
+    expect(db.files[1]!.file_size).toBe(777);
+    expect(db.usage).toBe(QUOTA);
+  });
+
+  it('accepts a smaller file from an account that is already over quota', async () => {
+    seed('user-1/Readest/Books/old.epub', 2 * QUOTA);
+    seed(coverKey, 777);
+
+    const res = await post({ fileName, fileSize: 300 });
+
+    expect(statusOf(res)).toBe(200);
+    expect(db.files[1]!.file_size).toBe(300);
+  });
+
+  it('counts only the added bytes without a plans row', async () => {
+    db.planError = { code: 'PGRST205', message: 'no plan' };
+    getStoragePlanDataMock.mockReturnValue({ usage: 0, quota: QUOTA });
+    seed(coverKey, 777);
+
+    const res = await post({ fileName, fileSize: 999 });
+
+    expect(statusOf(res)).toBe(200);
+    expect(res.json.mock.calls[0]![0]).toMatchObject({ usage: 222 });
+  });
+
+  it('restores the recorded size when signing fails', async () => {
+    seed(coverKey, 777);
+    getUploadSignedUrlMock.mockRejectedValue(new Error('sign failed'));
+
+    const res = await post({ fileName, fileSize: 999 });
+
+    expect(statusOf(res)).toBe(500);
+    expect(db.files[0]!.file_size).toBe(777);
+    expect(db.usage).toBe(777);
   });
 });
 
