@@ -14,9 +14,11 @@ export const BING_ORIGIN = 'https://www.bing.com';
 export const BING_TRANSLATOR_URL = `${BING_ORIGIN}/translator`;
 export const BING_TRANSLATE_PATH = '/ttranslatev3';
 export const BING_TRANSLATE_URL = `${BING_ORIGIN}${BING_TRANSLATE_PATH}`;
+// Chrome, not Edge: Bing answers the translate call with a 403 when the
+// User-Agent says Edge but no sec-ch-ua header comes with it (#9057).
 export const BING_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ' +
-  'Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0';
+  'Chrome/130.0.0.0 Safari/537.36';
 export const BING_REQUEST_HEADERS = {
   'Content-Type': 'application/x-www-form-urlencoded',
   'User-Agent': BING_USER_AGENT,

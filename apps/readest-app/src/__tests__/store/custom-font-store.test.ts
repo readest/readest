@@ -11,13 +11,6 @@ vi.mock('@/services/sync/replicaBinaryUpload', async () => {
   );
   return { ...actual, queueReplicaBinaryDelete: vi.fn() };
 });
-vi.mock('@/utils/md5', async () => {
-  const actual = await vi.importActual<typeof import('@/utils/md5')>('@/utils/md5');
-  return {
-    ...actual,
-    partialMD5: vi.fn(async () => 'partial-md5-stub'),
-  };
-});
 vi.mock('@/utils/misc', async () => {
   const actual = await vi.importActual<typeof import('@/utils/misc')>('@/utils/misc');
   return {

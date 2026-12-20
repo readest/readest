@@ -44,7 +44,7 @@ import {
 } from './constants';
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
-import { ClosableFile } from '@/utils/file';
+import { ClosableFile, readAndClose } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
@@ -307,14 +307,6 @@ export function getCoverImageUrl(ctx: CoverContext, book: Book): string {
 
 export async function getCoverImageBlobUrl(ctx: CoverContext, book: Book): Promise<string> {
   return ctx.fs.getBlobURL(`${ctx.localBooksDir}/${getCoverFilename(book)}`, 'None');
-}
-
-async function readAndClose(file: File): Promise<ArrayBuffer> {
-  try {
-    return await file.arrayBuffer();
-  } finally {
-    await (file as ClosableFile).close?.();
-  }
 }
 
 export async function getCachedImageUrl(ctx: CoverContext, pathOrUrl: string): Promise<string> {

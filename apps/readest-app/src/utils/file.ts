@@ -97,6 +97,15 @@ export interface ClosableFile extends File {
   close(): Promise<void>;
 }
 
+/** Read a whole file and release the native handle it may hold (#9135). */
+export async function readAndClose(file: File): Promise<ArrayBuffer> {
+  try {
+    return await file.arrayBuffer();
+  } finally {
+    await (file as ClosableFile).close?.();
+  }
+}
+
 export class NativeFile extends File implements ClosableFile {
   #handle: FileHandle | null = null;
   #fp: string;
