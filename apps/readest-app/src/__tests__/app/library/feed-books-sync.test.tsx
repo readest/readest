@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, renderHook, waitFor } from '@testing-library/react';
 
 import type { Book } from '@/types/book';
 
@@ -20,7 +20,7 @@ import type { Book } from '@/types/book';
 const appService = vi.hoisted(() => ({
   saveLibraryBooks: vi.fn(async () => {}),
   generateCoverImageUrl: vi.fn(async () => 'blob:cover'),
-  downloadBookCovers: vi.fn(async () => {}),
+  downloadBookCovers: vi.fn(async (_books: Book[]) => {}),
 }));
 
 // Rasterizing the generated SVG needs a real canvas, so the cover writer itself
@@ -96,6 +96,8 @@ const makeFeedBook = (over: Partial<Book> = {}): Book =>
     ...over,
   });
 
+afterEach(cleanup);
+
 beforeEach(() => {
   vi.clearAllMocks();
   syncState.syncedBooks = null;
@@ -128,20 +130,23 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     expect(useLibraryStore.getState().library[0]?.coverImageUrl).toBe('blob:feed-cover');
   });
 
-  it('refreshes a custom cover for a feed already on the shelf (#9096)', async () => {
+  it.each([
+    2000,
+    null,
+  ])('refreshes an existing feed cover with stamp %s (#9096)', async (coverUpdatedAt) => {
     const feed = makeFeedBook();
-    appService.downloadBookCovers.mockImplementationOnce(async () => {
-      feed.coverDownloadedAt = 2000;
+    appService.downloadBookCovers.mockImplementationOnce(async ([book]) => {
+      book!.coverDownloadedAt = 2000;
     });
     useLibraryStore.getState().setLibrary([feed]);
     useLibraryStore.setState({ libraryLoaded: true });
-    syncState.syncedBooks = [makeFeedBook({ coverHash: 'custom', coverUpdatedAt: 2000 })];
+    syncState.syncedBooks = [makeFeedBook({ coverHash: 'custom', coverUpdatedAt })];
 
     renderHook(() => useBooksSync());
 
-    await waitFor(() => expect(appService.downloadBookCovers).toHaveBeenCalledWith([feed]));
+    await waitFor(() => expect(useLibraryStore.getState().library[0]?.coverHash).toBe('custom'));
     expect(useLibraryStore.getState().library[0]?.coverImageUrl).toBe('blob:cover');
-    expect(useLibraryStore.getState().library[0]?.coverHash).toBe('custom');
+    expect(feed.coverDownloadedAt).toBeUndefined();
   });
 
   it.each([

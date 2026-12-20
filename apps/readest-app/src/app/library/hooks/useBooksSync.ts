@@ -258,26 +258,18 @@ export const useBooksSync = () => {
 
     // Process old books first so that when we update the library the order is preserved
     cloudBooks.sort((a, b) => a.updatedAt - b.updatedAt);
-    const bookHashesInSynced = new Set(cloudBooks.map((book) => book.hash));
     const syncedByHash = new Map(cloudBooks.map((book) => [book.hash, book]));
     const liveLibrary = useLibraryStore.getState().library;
-    const oldBooks = liveLibrary.filter((book) => bookHashesInSynced.has(book.hash));
-    // Books whose cover must be (re)fetched: never-downloaded, or a newer cover
-    // edit arrived from another device (issue #4544). Captured before the
-    // download loop so the post-download merge can still tell which covers were
-    // refreshed (the loop mutates coverDownloadedAt).
-    const oldBooksNeedsDownload = oldBooks.filter((book) => {
-      const matchingBook = syncedByHash.get(book.hash);
-      return !!matchingBook && needsCoverRefresh(book, matchingBook);
-    });
-    const coverRefreshHashes = new Set(oldBooksNeedsDownload.map((book) => book.hash));
+    // The downloader writes coverDownloadedAt. Keep the rendered snapshot intact.
+    const downloads = new Map<Book, Book>();
+    for (const book of liveLibrary) {
+      const synced = syncedByHash.get(book.hash);
+      if (synced && needsCoverRefresh(book, synced)) downloads.set(book, { ...book });
+    }
 
     const processOldBook = async (oldBook: Book) => {
       const matchingBook = syncedByHash.get(oldBook.hash);
       if (matchingBook) {
-        if (coverRefreshHashes.has(oldBook.hash)) {
-          oldBook.coverImageUrl = await appService?.generateCoverImageUrl(oldBook);
-        }
         // A newer local copy holds a change the cloud row lacks (an upload
         // that finished while this row's push was in flight): leave it
         // unsynced so the next push carries it. The pull cursor is server
@@ -286,6 +278,11 @@ export const useBooksSync = () => {
           matchingBook.updatedAt >= oldBook.updatedAt
             ? { ...oldBook, ...matchingBook, syncedAt: Date.now() }
             : { ...matchingBook, ...oldBook, syncedAt: null };
+        const download = downloads.get(oldBook);
+        if (download) {
+          mergedBook.coverDownloadedAt = download.coverDownloadedAt;
+          mergedBook.coverImageUrl = await appService?.generateCoverImageUrl(download);
+        }
         // Status is resolved by its own timestamp, independent of the row's
         // updatedAt (which page-turn progress dominates) — see #4634.
         const status = pickFresherReadingStatus(oldBook, matchingBook);
@@ -293,11 +290,11 @@ export const useBooksSync = () => {
         mergedBook.readingStatusUpdatedAt = status.readingStatusUpdatedAt;
         // Cover is likewise resolved by its own coverUpdatedAt, independent of
         // the row's updatedAt — issue #4544.
-        // Don't cache the previous feed image under a hash we couldn't fetch.
-        const cover =
-          isFeedBook(oldBook) && !oldBook.coverDownloadedAt
-            ? oldBook
-            : pickFresherCover(oldBook, matchingBook);
+        let cover = pickFresherCover(oldBook, matchingBook);
+        if (download && isFeedBook(oldBook)) {
+          // Use the hash of the image we actually have, even for an unstamped cover.
+          cover = download.coverDownloadedAt ? matchingBook : oldBook;
+        }
         mergedBook.coverHash = cover.coverHash;
         mergedBook.coverUpdatedAt = cover.coverUpdatedAt;
         // The metadata group merges on its own metadataUpdatedAt clock so a
@@ -341,6 +338,7 @@ export const useBooksSync = () => {
       return oldBook;
     };
 
+    const oldBooksNeedsDownload = Array.from(downloads.values());
     const oldBooksBatchSize = 100;
     for (let i = 0; i < oldBooksNeedsDownload.length; i += oldBooksBatchSize) {
       const batch = oldBooksNeedsDownload.slice(i, i + oldBooksBatchSize);
