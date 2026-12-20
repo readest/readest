@@ -56,7 +56,7 @@ private fun isOnDeviceStorage(source: AssetFileDescriptor) =
 
 private suspend fun copyInChunks(source: AssetFileDescriptor, dst: File) = coroutineScope {
     val input = FileInputStream(source.fileDescriptor).channel
-    val size = input.size()
+    val size = source.length
     FileOutputStream(dst).close()
     val next = AtomicLong()
     repeat(COPIES_AT_ONCE) {
