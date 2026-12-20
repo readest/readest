@@ -5,7 +5,7 @@
  * when the provider actually needs one.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { TranslationProvider } from '@/services/translators/types';
 
@@ -134,6 +134,46 @@ describe('TranslatorPopup error reporting', () => {
         'Unable to fetch the translation. Please log in first and try again.',
       ),
     ).toBeTruthy();
+  });
+});
+
+describe('TranslatorPopup provider switch', () => {
+  beforeEach(() => {
+    mockTranslate.mockReset();
+    mockToken = 'readest-token';
+    mockTranslator = { name: 'azure', label: 'Azure Translator' };
+    mockTranslators = [mockTranslator, { name: 'yandex', label: 'Yandex Translate' }];
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  // #9057: the provider just left kept running, and its failure replaced the
+  // new provider's translation whichever of the two finished first.
+  it.each([
+    'before',
+    'after',
+  ])('ignores the previous provider failing %s the new one answers', async (order) => {
+    let failPrevious!: (reason: Error) => void;
+    let answer!: (texts: string[]) => void;
+    mockTranslate
+      .mockReturnValueOnce(new Promise((_, reject) => (failPrevious = reject)))
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await renderPopup();
+
+    fireEvent.change(screen.getAllByRole('combobox')[2]!, { target: { value: 'yandex' } });
+    expect(mockTranslate).toHaveBeenCalledTimes(2);
+
+    const fail = () => failPrevious(new Error('Failed to fetch (translate.googleapis.com)'));
+    if (order === 'before') {
+      await act(async () => fail());
+      expect(screen.getByText('Loading...')).toBeTruthy();
+      await act(async () => answer(['когорта']));
+    } else {
+      await act(async () => answer(['когорта']));
+      await act(async () => fail());
+    }
+
+    expect(screen.getByText('когорта')).toBeTruthy();
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
   });
 });
 
