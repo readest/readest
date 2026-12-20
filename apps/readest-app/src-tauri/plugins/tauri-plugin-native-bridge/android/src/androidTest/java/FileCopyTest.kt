@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.ProviderInfo
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -70,6 +72,7 @@ class FileCopyTest {
 
     @Test
     fun copiesOnlyThePartOfAFileThatIsShared() {
+        assumeTrue("ContentResolver.wrap needs API 29", Build.VERSION.SDK_INT >= 29)
         val src = File(shared, "pick.mdd").apply { writeText("shared, then not") }
         val dst = File(dir, "stored.mdd")
         val provider = object : ContentProvider() {
