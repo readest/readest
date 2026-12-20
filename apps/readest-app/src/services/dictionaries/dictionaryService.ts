@@ -9,6 +9,7 @@
  * Mirrors the structure of `src/services/fontService.ts` but handles
  * multi-file bundles instead of single-file fonts.
  */
+import type { ClosableFile } from '@/utils/file';
 import type { FileSystem } from '@/types/system';
 import type { SelectedFile } from '@/hooks/useFileSelector';
 import { isContentURI, uniqueId } from '@/utils/misc';
@@ -85,16 +86,6 @@ interface GroupResult {
   bundles: Bundle[];
   /** Files that didn't form a complete bundle (e.g. `.idx` without matching `.ifo`). */
   orphans: SourceFile[];
-}
-
-/** Read the source file as a `File` (web) or via the path (Tauri filesystem). */
-async function readSource(fs: FileSystem, source: SelectedFile): Promise<File> {
-  if (source.file) return source.file;
-  if (source.path) {
-    // Open from absolute filesystem path. `'None'` keeps the path as-is.
-    return fs.openFile(source.path, 'None');
-  }
-  throw new Error('SelectedFile has neither path nor file');
 }
 
 function classify(source: SelectedFile): SourceFile {
@@ -244,22 +235,57 @@ function parseIfo(text: string): Record<string, string> {
   return out;
 }
 
-/** Store a picked file in the bundle and return it opened for reading. */
-async function importBundleFile(
-  fs: FileSystem,
-  bundleDir: string,
-  { name, source }: SourceFile,
-): Promise<File> {
-  const dst = `${bundleDir}/${name}`;
-  if (source.path && isContentURI(source.path)) {
-    // Opening an Android pick copies it into the cache first, so storing that
-    // copy took twice the space of an MDD that can be several GB.
-    await fs.copyFile(source.path, 'None', dst, 'Dictionaries');
-    return fs.openFile(dst, 'Dictionaries');
+interface BundleImport {
+  fs: FileSystem;
+  bundleDir: string;
+  load: (entry: SourceFile) => Promise<File>;
+  store: (entry: SourceFile) => Promise<File | undefined>;
+}
+
+async function importBundle(fs: FileSystem, bundleDir: string, group: Bundle) {
+  // Keep the files we open through the last metadata read. The picker owns source.file.
+  const opened: ClosableFile[] = [];
+  const open = async (path: string, base: 'None' | 'Dictionaries') => {
+    const file = await fs.openFile(path, base);
+    opened.push(file as ClosableFile);
+    return file;
+  };
+
+  const store = async ({ name, source }: SourceFile) => {
+    const dst = `${bundleDir}/${name}`;
+    if (source.path && isContentURI(source.path)) {
+      // Copy Android picks directly. Only reopen files needed for metadata or offsets.
+      await fs.copyFile(source.path, 'None', dst, 'Dictionaries');
+      return;
+    }
+    let file = source.file;
+    if (!file) {
+      if (!source.path) throw new Error('SelectedFile has neither path nor file');
+      file = await open(source.path, 'None');
+    }
+    await fs.writeFile(dst, 'Dictionaries', file);
+    return file;
+  };
+  const load = async (entry: SourceFile) =>
+    (await store(entry)) ?? open(`${bundleDir}/${entry.name}`, 'Dictionaries');
+
+  const ctx = { fs, bundleDir, store, load };
+  try {
+    switch (group.kind) {
+      case 'stardict':
+        return await importStarDictBundle(ctx, group);
+      case 'mdict':
+        return await importMdictBundle(ctx, group);
+      case 'dict':
+        return await importDictBundle(ctx, group);
+      case 'slob':
+        return await importSlobBundle(ctx, group);
+      case 'bgl':
+        return await importBglBundle(ctx, group);
+    }
+  } finally {
+    await Promise.all(opened.map((file) => file.close?.()));
   }
-  const file = await readSource(fs, source);
-  await fs.writeFile(dst, 'Dictionaries', file);
-  return file;
 }
 
 /** Build a fresh bundle directory `'Dictionaries'/<id>/`. */
@@ -270,14 +296,13 @@ async function createBundleDir(fs: FileSystem): Promise<string> {
 }
 
 async function importStarDictBundle(
-  fs: FileSystem,
-  bundleDir: string,
+  { fs, bundleDir, load, store }: BundleImport,
   group: StarDictGroup,
 ): Promise<ImportedDictionary> {
-  const ifoFile = await importBundleFile(fs, bundleDir, group.ifo);
-  const idxFile = await importBundleFile(fs, bundleDir, group.idx);
-  await importBundleFile(fs, bundleDir, group.dict);
-  const synFile = group.syn && (await importBundleFile(fs, bundleDir, group.syn));
+  const ifoFile = await load(group.ifo);
+  const idxFile = await load(group.idx);
+  await store(group.dict);
+  const synFile = group.syn && (await load(group.syn));
 
   // Pre-compute offsets sidecars at import time. Subsequent provider inits
   // skip the full `.idx` (and `.syn`) scan — the only reads are the small
@@ -427,13 +452,12 @@ async function readMdxHeader(file: File): Promise<{
 }
 
 async function importMdictBundle(
-  fs: FileSystem,
-  bundleDir: string,
+  { bundleDir, load, store }: BundleImport,
   group: MDictGroup,
 ): Promise<ImportedDictionary> {
-  const mdxFile = await importBundleFile(fs, bundleDir, group.mdx);
+  const mdxFile = await load(group.mdx);
   for (const file of [...group.mdd, ...group.css]) {
-    await importBundleFile(fs, bundleDir, file);
+    await store(file);
   }
 
   // Read only the small XML header at the start of the file. We need
@@ -497,12 +521,11 @@ async function importMdictBundle(
 }
 
 async function importDictBundle(
-  fs: FileSystem,
-  bundleDir: string,
+  { bundleDir, load }: BundleImport,
   group: DictGroup,
 ): Promise<ImportedDictionary> {
-  const indexFile = await importBundleFile(fs, bundleDir, group.index);
-  const dictFile = await importBundleFile(fs, bundleDir, group.dict);
+  const indexFile = await load(group.index);
+  const dictFile = await load(group.dict);
 
   // Try to read the `00databaseshort` body for a friendly bundle name. The
   // index lists it; the body lives in the dict. We do this best-effort: any
@@ -562,11 +585,10 @@ async function importDictBundle(
 }
 
 async function importSlobBundle(
-  fs: FileSystem,
-  bundleDir: string,
+  { bundleDir, load }: BundleImport,
   group: SlobGroup,
 ): Promise<ImportedDictionary> {
-  const slobFile = await importBundleFile(fs, bundleDir, group.slob);
+  const slobFile = await load(group.slob);
 
   // Read header bytes to derive the friendly name + sanity-check compression.
   let name = group.stem;
@@ -607,11 +629,10 @@ async function importSlobBundle(
 }
 
 async function importBglBundle(
-  fs: FileSystem,
-  bundleDir: string,
+  { bundleDir, load }: BundleImport,
   group: BglGroup,
 ): Promise<ImportedDictionary> {
-  const bglFile = await importBundleFile(fs, bundleDir, group.bgl);
+  const bglFile = await load(group.bgl);
 
   // Parse the glossary properties for the friendly name; a parse failure
   // flags the bundle unsupported (the import itself still succeeds).
@@ -693,17 +714,7 @@ export async function importDictionaries(
     const bundleDir = await createBundleDir(fs);
     let dict: ImportedDictionary;
     try {
-      if (bundle.kind === 'stardict') {
-        dict = await importStarDictBundle(fs, bundleDir, bundle);
-      } else if (bundle.kind === 'mdict') {
-        dict = await importMdictBundle(fs, bundleDir, bundle);
-      } else if (bundle.kind === 'dict') {
-        dict = await importDictBundle(fs, bundleDir, bundle);
-      } else if (bundle.kind === 'slob') {
-        dict = await importSlobBundle(fs, bundleDir, bundle);
-      } else {
-        dict = await importBglBundle(fs, bundleDir, bundle);
-      }
+      dict = await importBundle(fs, bundleDir, bundle);
     } catch (err) {
       // A failed copy can leave gigabytes behind that no dictionary refers to.
       await fs.removeDir(bundleDir, 'Dictionaries', true).catch(() => {});

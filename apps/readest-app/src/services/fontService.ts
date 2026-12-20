@@ -1,4 +1,5 @@
 import { FileSystem } from '@/types/system';
+import { readAndClose } from '@/utils/file';
 import { getFilename } from '@/utils/path';
 import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { uniqueId } from '@/utils/misc';
@@ -34,8 +35,8 @@ export async function importFont(
   if (typeof file === 'string') {
     const filePath = file;
     const fileobj = await fs.openFile(filePath, 'None');
+    bytes = await readAndClose(fileobj);
     filename = fileobj.name || getFilename(filePath);
-    bytes = await fileobj.arrayBuffer();
   } else if (file) {
     filename = getFilename(file.name);
     bytes = await file.arrayBuffer();

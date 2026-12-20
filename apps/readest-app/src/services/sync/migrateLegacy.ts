@@ -1,4 +1,5 @@
-import { partialMD5 } from '@/utils/md5';
+import { readAndClose } from '@/utils/file';
+import { partialMD5FromBytes } from '@/utils/md5';
 import { uniqueId } from '@/utils/misc';
 import { queueReplicaBinaryUpload } from '@/services/sync/replicaBinaryUpload';
 import type { EnvConfigType } from '@/services/environment';
@@ -80,8 +81,8 @@ export const migrateLegacyReplicas = async <T extends LegacyReplicaRecord>(
       if (!exists) continue;
 
       const file = await appService.openFile(legacy.path, deps.baseDir);
-      const bytes = await file.arrayBuffer();
-      const partialMd5 = await partialMD5(file);
+      const bytes = await readAndClose(file);
+      const partialMd5 = partialMD5FromBytes(bytes);
       const byteSize = bytes.byteLength;
       const filename = legacy.path;
       const contentId = deps.computeContentId(partialMd5, byteSize, filename);

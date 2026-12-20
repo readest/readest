@@ -5,6 +5,7 @@
  * then copied the cached file again. A 3 GB MDD needed twice its size in free
  * space, or the import fell back to a ~1 MB/s copy and failed.
  */
+import { readFile } from 'node:fs/promises';
 import { describe, it, expect, vi } from 'vitest';
 import { importDictionaries } from '@/services/dictionaries/dictionaryService';
 import type { FileSystem } from '@/types/system';
@@ -12,6 +13,13 @@ import type { FileSystem } from '@/types/system';
 const uriOf = (name: string) =>
   `content://com.android.providers.downloads.documents/document/raw%3A${name}`;
 const picked = (name: string) => ({ path: uriOf(name), name });
+
+async function openMdx() {
+  const bytes = await readFile(
+    new URL('../../fixtures/data/dicts/mdict-en-en.mdx', import.meta.url),
+  );
+  return Object.assign(new File([bytes], 'big.mdx'), { close: vi.fn() });
+}
 
 const createFs = (overrides: Partial<FileSystem> = {}) =>
   ({
@@ -23,9 +31,22 @@ const createFs = (overrides: Partial<FileSystem> = {}) =>
     ...overrides,
   }) as unknown as FileSystem;
 
+it('closes only the file the importer opened when writing it fails', async () => {
+  const mdx = await openMdx();
+  const fs = createFs({
+    openFile: vi.fn().mockResolvedValue(mdx),
+    writeFile: vi.fn().mockRejectedValue(new Error('write failed')),
+  });
+  await expect(importDictionaries(fs, [{ file: mdx }])).rejects.toThrow('write failed');
+  expect(mdx.close).not.toHaveBeenCalled();
+  await expect(importDictionaries(fs, [{ path: mdx.name }])).rejects.toThrow('write failed');
+  expect(mdx.close).toHaveBeenCalledOnce();
+});
+
 describe('importDictionaries — files picked on Android', () => {
   it('copies each picked file once, straight into the bundle', async () => {
-    const fs = createFs();
+    const mdx = await openMdx();
+    const fs = createFs({ openFile: vi.fn().mockResolvedValue(mdx) });
 
     const { imported } = await importDictionaries(fs, [picked('big.mdx'), picked('big.mdd')]);
 
@@ -34,8 +55,8 @@ describe('importDictionaries — files picked on Android', () => {
       [uriOf('big.mdx'), 'None', `${dir}/big.mdx`, 'Dictionaries'],
       [uriOf('big.mdd'), 'None', `${dir}/big.mdd`, 'Dictionaries'],
     ]);
-    const opened = vi.mocked(fs.openFile).mock.calls.map(([path]) => path);
-    expect(opened.filter((path) => path.startsWith('content://'))).toEqual([]);
+    expect(fs.openFile).toHaveBeenCalledExactlyOnceWith(`${dir}/big.mdx`, 'Dictionaries');
+    expect(mdx.close).toHaveBeenCalledOnce();
     expect(fs.writeFile).not.toHaveBeenCalled();
   });
 
@@ -52,7 +73,9 @@ describe('importDictionaries — files picked on Android', () => {
   });
 
   it('removes the partial bundle when a copy fails', async () => {
+    const mdx = await openMdx();
     const fs = createFs({
+      openFile: vi.fn().mockResolvedValue(mdx),
       copyFile: vi.fn(async (src: string) => {
         if (src.endsWith('.mdd')) throw new Error('No space left on device');
       }),
@@ -62,6 +85,7 @@ describe('importDictionaries — files picked on Android', () => {
       'No space left on device',
     );
 
+    expect(mdx.close).toHaveBeenCalledBefore(vi.mocked(fs.removeDir));
     const [dir] = vi.mocked(fs.createDir).mock.calls[0]!;
     expect(fs.removeDir).toHaveBeenCalledWith(dir, 'Dictionaries', true);
   });
