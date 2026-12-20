@@ -1,3 +1,4 @@
+import { getClip } from 'foliate-js/overlayer.js';
 import { type PDFPageColors, readPDFPageColors } from './pdfPageColor';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -365,21 +366,32 @@ const pushRects = (
   raw: Iterable<DOMRect>,
   root: DOMRect | null,
   zoom: number,
+  clip: AheadMaskPageBounds | null,
 ) => {
   const hasRoot = !!root && root.width > 0 && root.height > 0;
   for (const r of raw) {
-    if (r.width <= 0 || r.height <= 0) continue;
-    const left = r.left * zoom;
-    const top = r.top * zoom;
-    const right = r.right * zoom;
-    const bottom = r.bottom * zoom;
+    const shown = clip ? intersect(r, clip) : r;
+    if (shown.left >= shown.right || shown.top >= shown.bottom) continue;
+    const left = shown.left * zoom;
+    const top = shown.top * zoom;
+    const right = shown.right * zoom;
+    const bottom = shown.bottom * zoom;
     let page: AheadMaskPageBounds | null = null;
     if (hasRoot && root) {
       const pl = root.left + Math.floor(((left + right) / 2 - root.left) / root.width) * root.width;
       const pt = root.top + Math.floor(((top + bottom) / 2 - root.top) / root.height) * root.height;
       page = { left: pl, top: pt, right: pl + root.width, bottom: pt + root.height };
     }
-    out.push({ left, top, right, bottom, width: r.width * zoom, height: r.height * zoom, page });
+    if (clip) {
+      const frame = {
+        left: clip.left * zoom,
+        top: clip.top * zoom,
+        right: clip.right * zoom,
+        bottom: clip.bottom * zoom,
+      };
+      page = page ? intersect(page, frame) : frame;
+    }
+    out.push({ left, top, right, bottom, width: right - left, height: bottom - top, page });
   }
 };
 
@@ -459,11 +471,12 @@ export const collectRubyAnnotationRects = (
     const out: AheadMaskRect[] = [];
     const rootRect = doc.documentElement?.getBoundingClientRect?.() ?? null;
     const zoom = getWebKitZoom(doc);
+    const clips = new Map<Element, AheadMaskPageBounds | null>();
     for (const el of matched) {
       if (aheadRange.endContainer === el && aheadRange.endOffset === 0) continue;
       const tag = el.tagName.toLowerCase();
       if (!el.childNodes.length || tag === 'video' || (tag === 'math' && !el.textContent?.trim())) {
-        pushRects(out, el.getClientRects(), rootRect, zoom);
+        pushRects(out, el.getClientRects(), rootRect, zoom, getClip(el.parentElement, clips));
         continue;
       }
       const sub = doc.createRange();
@@ -474,13 +487,19 @@ export const collectRubyAnnotationRects = (
       if (cutE) sub.setEnd(aheadRange.endContainer, aheadRange.endOffset);
       if (sub.collapsed) continue;
       if (el.matches?.(MEDIA_SEL) && !cutS && !cutE) {
-        pushRects(out, el.getClientRects(), rootRect, zoom);
+        pushRects(out, el.getClientRects(), rootRect, zoom, getClip(el.parentElement, clips));
       } else {
-        pushRects(out, sub.getClientRects(), rootRect, zoom);
+        pushRects(out, sub.getClientRects(), rootRect, zoom, getClip(el, clips));
         if (tag === 'svg' || tag === 'math') {
           for (const leaf of el.querySelectorAll(LEAF_SEL)) {
             if (sub.intersectsNode(leaf) && !(sub.endContainer === leaf && sub.endOffset === 0))
-              pushRects(out, leaf.getClientRects(), rootRect, zoom);
+              pushRects(
+                out,
+                leaf.getClientRects(),
+                rootRect,
+                zoom,
+                getClip(leaf.parentElement, clips),
+              );
           }
         }
       }

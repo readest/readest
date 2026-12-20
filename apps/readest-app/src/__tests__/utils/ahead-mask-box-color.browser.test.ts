@@ -184,3 +184,31 @@ it('follows a box whose text is replaced', async () => {
   doc.querySelectorAll<HTMLElement>('pre, p').forEach((el) => (el.style.color = 'transparent'));
   expect(countWrong(covered, await takePixels())).toBe(0);
 });
+
+// Images, math and ruby are covered on their own, apart from the text. What a
+// wide table's frame cuts off must not be covered on the page beside it.
+it.each([
+  ['an image', `<img src="${IMAGE}" style="display:block;width:60px;height:40px">`],
+  ['a ruby annotation', '<ruby>road<rt style="font-size:16px">annotation</rt></ruby>'],
+  ['math', '<math><mtext>road</mtext><mspace width="60px" height="40px"></mspace></math>'],
+])('covers %s only in the frame it scrolls in', async (_, content) => {
+  const { doc, overlayer, cover } = await readPage(
+    `<p id="now">The road bends.</p><div id="box" style="width:120px;margin:0 60px;overflow:auto"><table style="width:500px;border-spacing:0"><tr><td style="width:200px;padding:0 0 0 100px">${content}</td><td>South road</td></tr></table></div>`,
+  );
+  cover();
+  const box = doc.getElementById('box')!;
+  const { left, right, top } = box.getBoundingClientRect();
+  const covers = () =>
+    [...overlayer.element.querySelectorAll('rect')]
+      .map((el) => el.getBBox())
+      .filter((b) => b.y + b.height > top && b.width > 0);
+  for (const scrollLeft of [0, 130, 300]) {
+    box.scrollLeft = scrollLeft;
+    overlayer.redraw();
+    // A cover is rounded out to whole pixels.
+    for (const b of covers()) {
+      expect(b.x, `left at ${scrollLeft}`).toBeGreaterThanOrEqual(left - 1);
+      expect(b.x + b.width, `right at ${scrollLeft}`).toBeLessThanOrEqual(right + 1);
+    }
+  }
+});
