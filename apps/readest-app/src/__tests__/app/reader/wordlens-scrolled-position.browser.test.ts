@@ -100,18 +100,21 @@ const open = async () => {
   await settle();
 };
 
-// Wait until the mounted set stops changing and the container is shown.
+// Sample on frames so the resize observer can put the line back between samples.
+// Allow the paginator's debounced scroll to report the new reading position.
 const settle = async () => {
   let last = '';
-  for (let stable = 0, start = Date.now(); stable < 5; ) {
-    await pause(100);
+  const start = Date.now();
+  for (;;) {
+    await new Promise(requestAnimationFrame);
     if (Date.now() - start > 10000) throw new Error(`mounted sections never settled: ${last}`);
     const now = paginator
       .getContents()
       .map((c) => c.index)
       .join();
-    stable = now === last && container().style.opacity !== '0' ? stable + 1 : 0;
+    if (now && now === last && container().style.opacity !== '0') return;
     last = now;
+    await pause(250);
   }
 };
 
@@ -362,7 +365,6 @@ describe.each(layouts)('Word Lens hints in a scrolled $name strip', (l) => {
   // names the start of a line by the end of the paragraph before after a jump
   // and by its second character after a scroll, and while a section next to
   // the view still loads, the paginator reports no scroll (readest#8784).
-  // Setup and three round trips wait for the strip to settle 15 times (at least 9s).
   it('drawn on every return, leave Back on the same text', async () => {
     await open();
     await jump(3, (doc) => rangeAt(doc, 3000));
