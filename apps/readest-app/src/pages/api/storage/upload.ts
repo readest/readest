@@ -176,7 +176,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       await dropReservation();
       return res.status(500).json({ error: 'Could not read storage usage' });
     }
-    const usage = planRow?.storage_usage_bytes ?? claimUsage + added;
+    const usage = planRow?.storage_usage_bytes ?? Math.max(0, claimUsage + added);
 
     if (added > 0 && usage > quota + STORAGE_QUOTA_GRACE_BYTES) {
       await dropReservation();

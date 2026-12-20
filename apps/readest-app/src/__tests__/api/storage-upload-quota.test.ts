@@ -325,15 +325,18 @@ describe('POST /api/storage/upload — re-upload of another size on S3', () => {
     expect(db.files[1]!.file_size).toBe(300);
   });
 
-  it('counts only the added bytes without a plans row', async () => {
+  // Self-hosted tokens carry no usage claim, so it starts at 0 there.
+  it.each([
+    [999, 222],
+    [300, 0],
+  ])('counts only the added bytes without a plans row (777 to %i)', async (fileSize, usage) => {
     db.planError = { code: 'PGRST205', message: 'no plan' };
-    getStoragePlanDataMock.mockReturnValue({ usage: 0, quota: QUOTA });
     seed(coverKey, 777);
 
-    const res = await post({ fileName, fileSize: 999 });
+    const res = await post({ fileName, fileSize });
 
     expect(statusOf(res)).toBe(200);
-    expect(res.json.mock.calls[0]![0]).toMatchObject({ usage: 222 });
+    expect(res.json.mock.calls[0]![0]).toMatchObject({ usage });
   });
 
   it('restores the recorded size when signing fails', async () => {
