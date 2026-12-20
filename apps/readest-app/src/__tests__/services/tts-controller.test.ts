@@ -2209,6 +2209,44 @@ describe('TTSController', () => {
         expect(spoken).toEqual(['Page three opens.', 'Page one opens.']);
       });
 
+      // On a slow device the view can show a page before pdf.js has drawn its text.
+      describe('on a page the view has not drawn yet', () => {
+        const undrawn = page('<div class="textLayer"></div>');
+
+        beforeEach(() => {
+          const { sections } = mockView.book as unknown as {
+            sections: { createDocument: unknown }[];
+          };
+          sections[2] = { createDocument: async () => pages[2] };
+          (mockView.renderer as unknown as Record<string, unknown>)['getContents'] = () => {
+            const index = controller.getSectionIndex() ?? 0;
+            const doc = index === 2 ? undrawn : pages[index];
+            return [{ doc, index, overlayer: { remove: vi.fn(), add: vi.fn() } }];
+          };
+        });
+
+        test('the next page is read from its own copy, not stepped over', async () => {
+          const spoken = spokenMarks();
+          await controller.forward();
+          expect(controller.getSectionIndex()).toBe(2);
+          expect(mockView.tts!.doc).toBe(pages[2]);
+          expect(spoken).toEqual(['Page three opens.']);
+        });
+
+        test('reading on goes into it, not past it', async () => {
+          mockView.tts!.nextMark(true);
+          await controller.forward(false, true);
+          expect(controller.getSectionIndex()).toBe(2);
+          expect(mockView.tts!.doc).toBe(pages[2]);
+        });
+
+        test('a drawn page on screen is read in place', async () => {
+          await controller.backward();
+          expect(controller.getSectionIndex()).toBe(0);
+          expect(mockView.tts!.doc).toBe(pages[0]);
+        });
+      });
+
       describe('while the page loads', () => {
         let loaded: () => void;
         let read: string[];
