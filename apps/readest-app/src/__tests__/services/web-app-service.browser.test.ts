@@ -130,7 +130,7 @@ describe('WebAppService', () => {
       const scan = vi.spyOn(IDBObjectStore.prototype, 'getAll');
       const { file } = await service.loadBookContent(book);
       expect(file.name).toBe('original.epub');
-      expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array(content));
+      expect(await file.arrayBuffer()).toStrictEqual(content);
       expect(scan).not.toHaveBeenCalled();
     });
 
