@@ -62,11 +62,16 @@ def current_checks(repo, head):
     """The workflow runs and check runs on `head`, without those a newer run of
     the same workflow replaced: editing a PR starts another PR gate run and
     cancels the one before it."""
+    # The checks first: a run that starts in between then still shows as running.
+    checks = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]
     runs = gh(f"repos/{repo}/actions/runs?head_sha={head}&per_page=100")["workflow_runs"]
     runs.sort(key=lambda w: w["run_number"])
-    newest = {(w["workflow_id"], w["event"]): w["id"] for w in runs}
+    # Another PR can have the same head. `pull_requests` is empty for a fork's.
+    newest = {
+        (w["workflow_id"], w["event"], (w["head_repository"] or {}).get("id"), w["head_branch"]): w["id"]
+        for w in runs
+    }
     replaced = {w["check_suite_id"] for w in runs if w["id"] not in newest.values()}
-    checks = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]
     return (
         [w for w in runs if w["id"] in newest.values()],
         [c for c in checks if c["check_suite"]["id"] not in replaced],

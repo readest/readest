@@ -50,15 +50,23 @@ def emit(line):
 
 
 def current_checks(repo, head):
-    """The check runs on `head`, without those of a workflow run that a newer run
-    of the same workflow replaced: editing a PR starts another PR gate run and
+    """The workflow runs and check runs on `head`, without those a newer run of
+    the same workflow replaced: editing a PR starts another PR gate run and
     cancels the one before it."""
+    # The checks first: a run that starts in between then still shows as running.
+    checks = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]
     runs = gh(f"repos/{repo}/actions/runs?head_sha={head}&per_page=100")["workflow_runs"]
     runs.sort(key=lambda w: w["run_number"])
-    newest = {(w["workflow_id"], w["event"]): w["id"] for w in runs}
+    # Another PR can have the same head. `pull_requests` is empty for a fork's.
+    newest = {
+        (w["workflow_id"], w["event"], (w["head_repository"] or {}).get("id"), w["head_branch"]): w["id"]
+        for w in runs
+    }
     replaced = {w["check_suite_id"] for w in runs if w["id"] not in newest.values()}
-    checks = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]
-    return [c for c in checks if c["check_suite"]["id"] not in replaced]
+    return (
+        [w for w in runs if w["id"] in newest.values()],
+        [c for c in checks if c["check_suite"]["id"] not in replaced],
+    )
 
 
 def load(path, default):
@@ -95,8 +103,12 @@ def check(repo, n, me, seen):
         s.update(ids=sorted(ids), done=sorted(done), init=True)
         return False
 
-    runs = current_checks(repo, head)
-    if runs and all(r["status"] == "completed" for r in runs) and f"ci:{head}" not in done:
+    workflows, runs = current_checks(repo, head)
+    # A workflow run that waits for approval, or has just started, has no check runs.
+    finished = all(r["status"] == "completed" for r in workflows + runs) and not any(
+        w["conclusion"] == "action_required" for w in workflows
+    )
+    if runs and finished and f"ci:{head}" not in done:
         done.add(f"ci:{head}")
         failing = sorted(r["name"] for r in runs if r["conclusion"] in RED)
         skipped = sorted(r["name"] for r in runs if r["conclusion"] == "skipped")
