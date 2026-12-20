@@ -463,8 +463,9 @@ describe('libraryStore', () => {
 
       const names = getGroups().map((group) => group.name);
       expect(names).toEqual(['Fiction', 'Fiction/Barrie', 'Fiction/Carroll']);
-      // Two distinct folders, each with one parent.
-      expect(md5Fingerprint).toHaveBeenCalledTimes(4);
+      const paths = vi.mocked(md5Fingerprint).mock.calls.map(([path]) => path);
+      expect(paths).toHaveLength(4);
+      expect(paths.filter((path) => path === groupName)).toHaveLength(1);
     });
   });
 
