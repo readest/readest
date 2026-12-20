@@ -21,6 +21,7 @@ const h = vi.hoisted(() => {
   return {
     makeStore,
     sections: [chapter('first'), chapter('second')],
+    getView: vi.fn(),
     state: {
       syncedNotes: null as unknown[] | null,
       config: { location: 'epubcfi(/6/2!/2/2/1:0)', booknotes: [] as unknown[] },
@@ -55,7 +56,7 @@ vi.mock('@/store/bookDataStore', () => ({
 }));
 
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: h.makeStore({ getView: () => null, getViewsById: () => [] }),
+  useReaderStore: h.makeStore({ getView: h.getView, getViewsById: () => [] }),
 }));
 
 import { useNotesSync } from '@/app/reader/hooks/useNotesSync';
@@ -142,6 +143,7 @@ describe('useNotesSync with CrossPoint clippings', () => {
 
   afterEach(() => {
     cleanup();
+    h.getView.mockReset();
     h.state.config.booknotes = [];
   });
 
@@ -154,7 +156,12 @@ describe('useNotesSync with CrossPoint clippings', () => {
     expect(parses()).toEqual([1, 1]);
   });
 
-  test('parses a chapter once per push, and anchors each highlight in its own chapter', async () => {
+  test.each([
+    false,
+    true,
+  ])('parses each chapter once per push with the reader open: %s', async (open) => {
+    if (open)
+      h.getView.mockReturnValue({ renderer: { getContents: () => [{ index: 2, doc: document }] } });
     h.state.config.booknotes = clippings.map((note) => ({
       ...note,
       cfi: cfis[note.id],
@@ -165,6 +172,12 @@ describe('useNotesSync with CrossPoint clippings', () => {
     await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalledTimes(1));
     const [notes] = h.syncNotesMock.mock.calls[0] as unknown as [BookNote[]];
     expect(notes.map((note) => note.crosspoint)).toEqual(clippings.map((note) => note.crosspoint));
+    if (open)
+      expect(notes.map((note) => note.xpointer0)).toEqual([
+        '/body/DocFragment[1]/body/p[1]/text().0',
+        '/body/DocFragment[1]/body/p[2]/text().6',
+        '/body/DocFragment[2]/body/p[1]/text().7',
+      ]);
     expect(parses()).toEqual([1, 1]);
   });
 });
