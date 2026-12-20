@@ -66,11 +66,9 @@ describe('saveBookMetadataEdit (#6584)', () => {
     expect(useLibraryStore.getState().library[0]).toMatchObject({
       coverHash: 'custom',
       coverDownloadedAt: null,
-      pendingCoverUploadAt: expect.any(Number),
     });
     await pickCover(true);
     expect(appService.uploadBookCover).toHaveBeenCalledOnce();
-    expect(useLibraryStore.getState().library[0]?.pendingCoverUploadAt).toBeUndefined();
     expect(useLibraryStore.getState().library[0]).toMatchObject({
       uploadedAt: null,
       coverHash: 'custom',

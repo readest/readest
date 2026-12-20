@@ -154,8 +154,6 @@ export interface Book {
   uploadedAt?: number | null;
   downloadedAt?: number | null;
   coverDownloadedAt?: number | null;
-  // Local feed edit awaiting upload. A failed download must never queue an upload.
-  pendingCoverUploadAt?: number;
   // Field-level LWW timestamp for the cover, so a page-turn that wins whole-row
   // LWW on updatedAt cannot clobber a cover edit (mirrors readingStatusUpdatedAt).
   coverUpdatedAt?: number | null;
