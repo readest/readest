@@ -19,16 +19,21 @@ fn android_compiles_the_app_once_for_a_changed_page() {
             .output()
             .unwrap();
         let log = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{log}");
-        log.lines()
+        if !output.status.success() {
+            eprintln!("{log}");
+            return None;
+        }
+        let compiles = log
+            .lines()
             .filter(|line| line.contains("Compiling") && line.contains(" Readest v"))
-            .count()
+            .count();
+        Some(compiles)
     };
 
     // The first build of a new Android project writes the Kotlin files that
     // tauri and wry watch, so Gradle's Cargo pass compiles everything again.
     builds();
-    assert_eq!(builds(), 0, "nothing changed");
+    assert_eq!(builds(), Some(0), "nothing changed");
 
     // The CLI and Gradle both call Cargo. Only the first may compile the app.
     let page = "../out/index.html";
@@ -36,5 +41,5 @@ fn android_compiles_the_app_once_for_a_changed_page() {
     fs::write(page, format!("{html}<!-- {:?} -->", SystemTime::now())).unwrap();
     let compiled = builds();
     fs::write(page, html).unwrap();
-    assert_eq!(compiled, 1, "one page changed");
+    assert_eq!(compiled, Some(1), "one page changed");
 }
