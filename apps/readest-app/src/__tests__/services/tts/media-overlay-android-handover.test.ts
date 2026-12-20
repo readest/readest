@@ -192,6 +192,8 @@ const playLastStanzaOfA = async (a: MediaOverlaySection, b: MediaOverlaySection)
 };
 
 beforeEach(() => {
+  // Let native replies settle between polls without waiting 1.2 s for each late event check.
+  vi.useFakeTimers().setTimerTickMode('nextTimerAsync');
   vi.clearAllMocks();
   vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
   Object.assign(native, { items: [], current: -1, positionMs: 0, playing: false, endedIndex: -1 });
@@ -208,6 +210,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await client?.shutdown();
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
