@@ -108,6 +108,8 @@ type TTSPlayerSheetProps = {
   // recording and moves by audiobook chapter instead of by sentence and
   // paragraph.
   audioTransport: boolean;
+  // A PDF: the large step moves by page.
+  stepsByPage?: boolean;
   timeoutOption: number;
   timeoutTimestamp: number;
   chapterRemainingSec: number | null;
@@ -166,6 +168,7 @@ const TTSPlayerSheet = ({
   isPlaying,
   hasTimeline,
   audioTransport,
+  stepsByPage,
   timeoutOption,
   timeoutTimestamp,
   chapterRemainingSec,
@@ -485,19 +488,23 @@ const TTSPlayerSheet = ({
   // Desktop hides the drag handle and has no swipe-to-dismiss, so the main
   // view floats the standard dialog close pill over its top-right corner.
   // Transport labels by step size: sentence and paragraph for speech, time
-  // skip and audiobook chapter for a paired recording.
+  // skip and audiobook chapter for a paired recording, page for a PDF.
   const prevLargeLabel = skipInterval
     ? _('Back {{count}} Seconds', { count: skipInterval })
     : audioTransport
       ? _('Previous Chapter')
-      : _('Previous Paragraph');
+      : stepsByPage
+        ? _('Previous Page')
+        : _('Previous Paragraph');
   const prevSmallLabel = audioTransport ? _('Back 15 Seconds') : _('Previous Sentence');
   const nextSmallLabel = audioTransport ? _('Forward 30 Seconds') : _('Next Sentence');
   const nextLargeLabel = skipInterval
     ? _('Forward {{count}} Seconds', { count: skipInterval })
     : audioTransport
       ? _('Next Chapter')
-      : _('Next Paragraph');
+      : stepsByPage
+        ? _('Next Page')
+        : _('Next Paragraph');
   const loopLabel =
     loopState === 'off'
       ? _('Set Repeat Start (A)')

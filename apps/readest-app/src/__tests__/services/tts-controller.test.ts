@@ -2135,6 +2135,54 @@ describe('TTSController', () => {
       await controller.backward();
       expect(spoken).toEqual(['Page one goes on.']);
     });
+
+    // A PDF page is a section whose text layer is read sentence by sentence:
+    // the large step moves by page instead of repeating the sentence step.
+    describe('in a PDF', () => {
+      const pdfPage = (text: string) => page(`<div class="textLayer"><span>${text}</span></div>`);
+
+      beforeEach(async () => {
+        pages = [
+          pdfPage('Page one opens. Page one ends.'),
+          pdfPage('Page two opens. Page two goes on. Page two ends.'),
+          pdfPage('Page three opens. Page three ends.'),
+        ];
+        // A fresh controller: the one above already read its own page two.
+        controller = new TTSController(mockAppService, mockView, false);
+        controller.ttsClient.getGranularities = vi.fn().mockReturnValue(['sentence']);
+        await controller.initViewTTS(1);
+        mockView.tts!.start();
+        mockView.tts!.nextMark(true);
+      });
+
+      test('the next paragraph is the start of the next page', async () => {
+        const spoken = spokenMarks();
+        await controller.forward();
+        expect(controller.getSectionIndex()).toBe(2);
+        expect(spoken).toEqual(['Page three opens.']);
+      });
+
+      test('the previous paragraph is the start of the previous page', async () => {
+        const spoken = spokenMarks();
+        await controller.backward();
+        expect(controller.getSectionIndex()).toBe(0);
+        expect(spoken).toEqual(['Page one opens.']);
+      });
+
+      test('before the first page is the start of the first page', async () => {
+        await controller.backward();
+        const spoken = spokenMarks();
+        await controller.backward();
+        expect(controller.getSectionIndex()).toBe(0);
+        expect(spoken).toEqual(['Page one opens.']);
+      });
+
+      test('reading on by itself still goes sentence by sentence', async () => {
+        await controller.forward(false, true);
+        expect(controller.getSectionIndex()).toBe(1);
+        expect(mockView.tts!.getLastRange()?.toString()).toBe('Page two ends.');
+      });
+    });
   });
 
   // A section too big to lay out whole is rendered in chunks (foliate-js

@@ -147,6 +147,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           visible={miniPlayerVisible}
           hasTimeline={hasTimeline}
           audioTransport={audioTransport}
+          stepsByPage={tts.stepsByPage}
           timeoutTimestamp={tts.timeoutTimestamp}
           chapterRemainingSec={tts.chapterRemainingSec}
           gridInsets={gridInsets}
@@ -171,6 +172,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           isPlaying={tts.isPlaying}
           hasTimeline={hasTimeline}
           audioTransport={audioTransport}
+          stepsByPage={tts.stepsByPage}
           timeoutOption={tts.timeoutOption}
           timeoutTimestamp={tts.timeoutTimestamp}
           chapterRemainingSec={tts.chapterRemainingSec}

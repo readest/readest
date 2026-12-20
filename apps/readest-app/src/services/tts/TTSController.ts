@@ -1482,6 +1482,13 @@ export class TTSController extends EventTarget {
     return capabilities.mediaClock && capabilities.textHighlight === false;
   }
 
+  // PDF text has no paragraphs: Read Aloud reads a PDF page's text layer one
+  // sentence at a time, so a paragraph step would repeat the sentence step.
+  // The large step moves by page (a PDF page is a section) instead.
+  stepsByPage(): boolean {
+    return !!this.#ttsDoc?.querySelector('.textLayer');
+  }
+
   supportsNarrationTimeSkip(): boolean {
     const { continuousTimeline, mediaClock, textHighlight } = this.ttsClient.getCapabilities();
     return continuousTimeline === true && mediaClock && textHighlight !== false;
@@ -2710,6 +2717,19 @@ export class TTSController extends EventTarget {
     this.state = 'stopped';
   }
 
+  // The start of the adjacent page, shown while paused as a paragraph step is.
+  // Before the first page is the start of the first page; after the last one,
+  // the session has run out of content.
+  async #stepPage(direction: 1 | -1, isPlaying: boolean) {
+    if (direction > 0 && !(await this.#initTTSForNextSection())) {
+      this.#terminate('ended');
+      await this.stop();
+      return;
+    }
+    if (direction < 0) await this.#initTTSForPrevSection();
+    await this.#handleNavigationWithSSML(this.#getTts()?.start(), isPlaying);
+  }
+
   // goto previous mark/paragraph
   async backward(byMark = false) {
     if (this.usesAudioTransport()) {
@@ -2723,6 +2743,10 @@ export class TTSController extends EventTarget {
     // below; only a stopped session should actually be silenced here.
     await this.stop(isPlaying);
     if (!isPlaying) this.state = 'backward-paused';
+    if (!byMark && this.stepsByPage()) {
+      await this.#stepPage(-1, isPlaying);
+      return;
+    }
 
     const tts = this.#getTts();
     // Mark navigation needs a current paragraph. resume() positions a fresh
@@ -2763,6 +2787,11 @@ export class TTSController extends EventTarget {
     // whether every paragraph boundary gets a gap.
     await this.stop(isPlaying);
     if (!isPlaying) this.state = 'forward-paused';
+    // Reading on by itself goes sentence by sentence; only a skip moves by page.
+    if (!byMark && !isAutoAdvance && this.stepsByPage()) {
+      await this.#stepPage(1, isPlaying);
+      return;
+    }
 
     const tts = this.#getTts();
     // Mark navigation needs a current paragraph. resume() positions a fresh
