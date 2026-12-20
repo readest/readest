@@ -34,7 +34,7 @@ webdriver = ["tauri-plugin-webdriver"]
 devtools = ["tauri/devtools", "tauri-runtime-cef?/devtools"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2", features = ["codegen"] }
 
 [dependencies]
 serde_json = "1.0"
