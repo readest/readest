@@ -12,8 +12,10 @@ const pageDimensions = {
 export const ocrRequestPayloadSchema = z.strictObject({
   image: z.union([
     z.string().min(1),
-    z.custom<ImageBitmap>(
-      (value) => typeof ImageBitmap !== 'undefined' && value instanceof ImageBitmap,
+    z.custom<ImageBitmap | ImageData>(
+      (value) =>
+        (typeof ImageBitmap !== 'undefined' && value instanceof ImageBitmap) ||
+        (typeof ImageData !== 'undefined' && value instanceof ImageData),
     ),
   ]),
   page: z.strictObject(pageDimensions),

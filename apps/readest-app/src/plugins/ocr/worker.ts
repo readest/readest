@@ -14,6 +14,7 @@ startPluginWorkerServer(self, {
     // Cancellation settles the caller immediately. Serialize worker jobs too,
     // so an inference finishing after cancellation cannot overlap the next page.
     const run = pending.then(async () => {
+      let source = image;
       try {
         context.signal.throwIfAborted();
         const key = JSON.stringify(options);
@@ -29,10 +30,12 @@ startPluginWorkerServer(self, {
           configuration = key;
         }
         reportProgress = context.progress;
-        return await engine.recognize(image, page, context.signal);
+        if (typeof source !== 'string' && 'data' in source)
+          source = await createImageBitmap(source);
+        return await engine.recognize(source, page, context.signal);
       } finally {
         reportProgress = undefined;
-        if (typeof image !== 'string') image.close();
+        if (typeof source !== 'string' && 'close' in source) source.close();
       }
     });
     pending = run.then(

@@ -12,14 +12,10 @@ import type {
 import { ComicTextDetector, comicScale, type ComicTextBlock } from './comicTextDetector';
 import { LazyModel } from './lazyModel';
 import { loadModelAsset } from './modelAssets';
-import {
-  drawMangaTextCrop,
-  makeMangaTextCrops,
-  readCanvasRgba,
-  type MangaTextCrop,
-} from './mangaTextCrop';
+import { drawMangaTextCrop, makeMangaTextCrops, type MangaTextCrop } from './mangaTextCrop';
 import type { MangaRecognition } from './paddleLines';
-import { PaddleRecognizer, readerFor, type LineReader } from './paddleRecognizer';
+import { PaddleRecognizer } from './paddleRecognizer';
+import { readerFor, type LineReader } from './lineReaders';
 import {
   getOcrLineSeparator,
   hasOcrText,
@@ -29,15 +25,12 @@ import {
 } from '@/services/plugins/ocr';
 import { adaptTesseractPage, type TesseractPageData } from './tesseractAdapter';
 import { getTesseractLanguageAsset } from './tesseractLanguageAssets';
-import { createOcrCanvas, isOcrCanvas, type OcrCanvas } from './canvas';
+import { drawPage, getOcrSize, isOcrCanvas, readCanvasRgba, type OcrCanvas } from './canvas';
 import { yieldToCancellation } from './yieldToCancellation';
 
 const DEFAULT_LANGUAGES = ['eng'] as const;
 const WORKER_PATH = '/vendor/tesseract/dist/worker.min.js';
 const CORE_PATH = '/vendor/tesseract/core';
-const MINIMUM_OCR_LONG_EDGE = 1800;
-const MAXIMUM_OCR_SCALE = 3;
-const MAXIMUM_OCR_PIXELS = 3_000_000;
 const MINIMUM_LINE_CONFIDENCE = 35;
 // Languages written from the right, by their ISO 639-1 or Tesseract code.
 const RIGHT_TO_LEFT = new Set(
@@ -96,9 +89,6 @@ const needsEnlargement = (blocks: readonly OcrTextBlock[]) => {
   const min = blocks.length === 1 && (blocks[0]?.lines?.length ?? 0) <= 2 ? 90 : 97;
   return blocks.some((b) => b.text.length < 2 || (b.confidence ?? 0) < min);
 };
-
-const scaleImageDimension = (value: number, scale: number): number =>
-  Math.max(1, scale < 1 ? Math.floor(value * scale) : Math.round(value * scale));
 
 export interface OcrEngineProgress {
   status: string;
@@ -233,32 +223,6 @@ const loadMangaImage: MangaImageLoader = async (source) => {
     URL.revokeObjectURL(objectUrl);
   }
   return { image, width: image.naturalWidth, height: image.naturalHeight };
-};
-
-/** The size that shows enough detail, for a page of this size. */
-const getOcrSize = (width: number, height: number) => {
-  if (!(width > 0 && height > 0)) throw new Error('OCR received an empty page image');
-  const detailScale = Math.max(1, MINIMUM_OCR_LONG_EDGE / Math.max(width, height));
-  const pixelScale = Math.sqrt(MAXIMUM_OCR_PIXELS / (width * height));
-  const scale = Math.min(MAXIMUM_OCR_SCALE, detailScale, pixelScale);
-  return {
-    width: scaleImageDimension(width, scale),
-    height: scaleImageDimension(height, scale),
-  };
-};
-
-const drawPage = (
-  image: CanvasImageSource,
-  { width, height }: { width: number; height: number },
-  willReadFrequently = false,
-): OcrCanvas => {
-  const canvas = createOcrCanvas(width, height);
-  const context = canvas.getContext('2d', { willReadFrequently });
-  if (!context) throw new Error('OCR could not prepare the page canvas');
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = 'high';
-  context.drawImage(image, 0, 0, width, height);
-  return canvas;
 };
 
 // Compare the variation in column and row totals inside the page margins.

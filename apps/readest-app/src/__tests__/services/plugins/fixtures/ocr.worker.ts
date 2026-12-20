@@ -2,7 +2,7 @@ import { startPluginWorkerServer } from '@/services/plugins/workerServer';
 
 startPluginWorkerServer(self, {
   recognize: async ({ image, page }, { signal, progress }) => {
-    if (typeof image === 'string') throw new Error('Expected a transferred image');
+    if (!(image instanceof ImageBitmap)) throw new Error('Expected a transferred bitmap');
     try {
       const canvas = new OffscreenCanvas(page.width, page.height);
       const context = canvas.getContext('2d')!;

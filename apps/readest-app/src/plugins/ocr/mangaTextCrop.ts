@@ -176,13 +176,6 @@ const sliceCrop = (crop: MangaTextCrop, start: number, end: number): MangaTextCr
   return { ...crop, data: sliced, width: end - start };
 };
 
-export const readCanvasRgba = (canvas: OcrCanvas): RgbaImage => {
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  if (!context) throw new Error('OCR could not read the manga page canvas');
-  const image = context.getImageData(0, 0, canvas.width, canvas.height);
-  return { data: image.data, width: image.width, height: image.height };
-};
-
 export const makeMangaTextCrops = (
   image: RgbaImage,
   line: ComicTextLine,
