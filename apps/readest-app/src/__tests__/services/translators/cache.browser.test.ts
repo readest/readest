@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   clearCache,
   getCacheStats,
@@ -6,6 +6,12 @@ import {
   pruneCache,
   storeInCache,
 } from '@/services/translators/cache';
+
+// Test files that ran earlier in the same browser share this database and can
+// leave translations in it.
+beforeEach(async () => {
+  await clearCache();
+});
 
 afterEach(async () => {
   vi.restoreAllMocks();
