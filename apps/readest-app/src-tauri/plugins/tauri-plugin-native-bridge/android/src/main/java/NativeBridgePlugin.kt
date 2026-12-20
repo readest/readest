@@ -478,6 +478,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
             false
         }
         super.load(webView)
+        addPageFileWriter(webView, pluginScope)
         inputManager = activity.getSystemService(Context.INPUT_SERVICE) as? InputManager
         gamepadConnected = hasConnectedGamepad()
         inputManager?.registerInputDeviceListener(gamepadInputListener, null)
@@ -722,20 +723,8 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                 val r = JSObject()
                 try {
                     val uri = Uri.parse(args.uri ?: "")
-                    val dst = File(args.dst ?: "")
-                    val inputStream = activity.contentResolver.openInputStream(uri)
-
-                    if (inputStream != null) {
-                        dst.outputStream().use { output ->
-                            inputStream.use { input ->
-                                input.copyTo(output)
-                            }
-                        }
-                        r.put("success", true)
-                    } else {
-                        r.put("success", false)
-                        r.put("error", "Failed to open input stream from URI")
-                    }
+                    copyUriToFile(activity.contentResolver, uri, File(args.dst ?: ""))
+                    r.put("success", true)
                 } catch (e: Exception) {
                     r.put("success", false)
                     r.put("error", e.message)
