@@ -100,21 +100,30 @@ const open = async () => {
   await settle();
 };
 
-// Sample on frames so the resize observer can put the line back between samples.
-// Allow the paginator's debounced scroll to report the new reading position.
+// Let the resize observer restore the line between frames. Each scroll starts
+// the paginator's 250 ms wait to report a new reading position again.
 const settle = async () => {
+  const strip = container();
   let last = '';
-  const start = Date.now();
-  for (;;) {
-    await new Promise(requestAnimationFrame);
-    if (Date.now() - start > 10000) throw new Error(`mounted sections never settled: ${last}`);
-    const now = paginator
-      .getContents()
-      .map((c) => c.index)
-      .join();
-    if (now && now === last && container().style.opacity !== '0') return;
-    last = now;
-    await pause(250);
+  const onScroll = () => {
+    last = '';
+  };
+  strip.addEventListener('scroll', onScroll);
+  try {
+    const start = Date.now();
+    for (;;) {
+      await new Promise(requestAnimationFrame);
+      if (Date.now() - start > 10000) throw new Error(`mounted sections never settled: ${last}`);
+      const now = paginator
+        .getContents()
+        .map((c) => c.index)
+        .join();
+      if (now && now === last && strip.style.opacity !== '0') return;
+      last = now;
+      await pause(300);
+    }
+  } finally {
+    strip.removeEventListener('scroll', onScroll);
   }
 };
 
