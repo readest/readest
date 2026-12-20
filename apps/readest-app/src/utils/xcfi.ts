@@ -593,18 +593,9 @@ export class XCFI {
         if (index < 0) throw new Error(`Element ${segment} is in an earlier section`);
       }
 
-      // Find child elements with matching tag name. effectiveChildren drops
-      // cfi-inert nodes and hoists cfi-skip wrappers, so a layout-only wrapper
-      // doesn't shift indices relative to KOReader's wrapper-less DOM.
-      const children = this.effectiveChildren(current).filter(
-        (child) => this.tagOf(child) === tagName?.toLowerCase(),
-      );
-
-      if (index >= children.length) {
-        throw new Error(`Element index ${index} out of bounds for tag ${tagName}`);
-      }
-
-      current = children[index]!;
+      const child = this.childrenWithTag(current, tagName.toLowerCase(), index + 1)[index];
+      if (!child) throw new Error(`Element index ${index} out of bounds for tag ${tagName}`);
+      current = child;
     }
 
     return current;
@@ -773,16 +764,20 @@ export class XCFI {
   }
 
   /**
-   * Element children of `parent` as XPointer sees them: cfi-inert nodes removed and
-   * cfi-skip wrappers spliced out (their own children hoisted in place, recursively).
+   * Matching children in XPointer order, stopping at the requested occurrence on lookup.
+   * Ignore cfi-inert subtrees and count children of cfi-skip wrappers in place.
    */
-  private effectiveChildren(parent: Element): Element[] {
+  private childrenWithTag(parent: Element, tag: string, limit = Infinity): Element[] {
     const result: Element[] = [];
-    for (const child of Array.from(parent.children)) {
+    for (let child = parent.firstElementChild; child; child = child.nextElementSibling) {
       if (XCFI.isCfiInert(child)) continue;
       if (this.anchor?.kind === 'mobi' && isFileposAnchor(child)) continue;
-      if (XCFI.isCfiSkip(child)) result.push(...this.effectiveChildren(child));
-      else result.push(child);
+      if (XCFI.isCfiSkip(child)) {
+        result.push(...this.childrenWithTag(child, tag, limit - result.length));
+      } else if (this.tagOf(child) === tag) {
+        result.push(child);
+      }
+      if (result.length === limit) break;
     }
     return result;
   }
@@ -812,17 +807,9 @@ export class XCFI {
       // (cfi-inert removed, cfi-skip hoisted) children of the nearest non-skip
       // ancestor, so a layout-only wrapper doesn't shift the index.
       const container = XCFI.skipTransparentParent(parent);
-      const siblings = this.effectiveChildren(container);
-      let siblingIndex = 0;
-      let totalSameTagSiblings = 0;
-      for (const sibling of siblings) {
-        if (this.tagOf(sibling) === tagName) {
-          if (sibling === current) {
-            siblingIndex = totalSameTagSiblings;
-          }
-          totalSameTagSiblings++;
-        }
-      }
+      const siblings = this.childrenWithTag(container, tagName);
+      let siblingIndex = Math.max(0, siblings.indexOf(current));
+      let totalSameTagSiblings = siblings.length;
       // A MOBI section's top-level elements are numbered across the book.
       if (this.anchor?.kind === 'mobi' && container === this.anchor.root) {
         siblingIndex += this.anchor.before.get(tagName) ?? 0;
