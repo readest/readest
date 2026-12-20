@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, renderHook, waitFor } from '@testing-library/react';
 
 import type { Book } from '@/types/book';
 
@@ -20,7 +20,7 @@ import type { Book } from '@/types/book';
 const appService = vi.hoisted(() => ({
   saveLibraryBooks: vi.fn(async () => {}),
   generateCoverImageUrl: vi.fn(async () => 'blob:cover'),
-  downloadBookCovers: vi.fn(async () => {}),
+  downloadBookCovers: vi.fn(async (_books: Book[]) => {}),
 }));
 
 // Rasterizing the generated SVG needs a real canvas, so the cover writer itself
@@ -96,6 +96,8 @@ const makeFeedBook = (over: Partial<Book> = {}): Book =>
     ...over,
   });
 
+afterEach(cleanup);
+
 beforeEach(() => {
   vi.clearAllMocks();
   syncState.syncedBooks = null;
@@ -117,8 +119,6 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
   });
 
   it('regenerates the feed cover locally instead of expecting one in the cloud', async () => {
-    // The origin device's cover.png was never uploaded — a feed book has no
-    // cloud files at all — so the peer rebuilds it from the feed descriptor.
     useLibraryStore.getState().setLibrary([]);
     useLibraryStore.setState({ libraryLoaded: true });
     syncState.syncedBooks = [makeFeedBook()];
@@ -128,6 +128,48 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     await waitFor(() => expect(ensureFeedBookCover).toHaveBeenCalled());
     expect(ensureFeedBookCover.mock.calls[0]?.[1]?.hash).toBe('feed-1');
     expect(useLibraryStore.getState().library[0]?.coverImageUrl).toBe('blob:feed-cover');
+  });
+
+  it.each([
+    2000,
+    null,
+  ])('refreshes an existing feed cover with stamp %s (#9096)', async (coverUpdatedAt) => {
+    const feed = makeFeedBook();
+    appService.downloadBookCovers.mockImplementationOnce(async ([book]) => {
+      // A second edit can replace the image after the row was pulled.
+      book!.coverHash = 'replacement';
+      book!.coverDownloadedAt = 2000;
+    });
+    useLibraryStore.getState().setLibrary([feed]);
+    useLibraryStore.setState({ libraryLoaded: true });
+    syncState.syncedBooks = [makeFeedBook({ coverHash: 'custom', coverUpdatedAt })];
+
+    renderHook(() => useBooksSync());
+
+    await waitFor(() =>
+      expect(useLibraryStore.getState().library[0]?.coverImageUrl).toBe('blob:cover'),
+    );
+    expect(useLibraryStore.getState().library[0]).toMatchObject({
+      coverHash: 'replacement',
+      coverUpdatedAt,
+    });
+    expect(feed.coverDownloadedAt).toBeUndefined();
+  });
+
+  it.each([
+    ['existing', makeFeedBook({ coverHash: 'previous', coverUpdatedAt: 1000 })],
+    ['new', null],
+  ] as const)('keeps the local thumbnail key until the cover arrives (%s subscription)', async (_, local) => {
+    useLibraryStore.getState().setLibrary(local ? [local] : []);
+    useLibraryStore.setState({ libraryLoaded: true });
+    syncState.syncedBooks = [makeFeedBook({ coverHash: 'custom', coverUpdatedAt: 2000 })];
+
+    renderHook(() => useBooksSync());
+
+    await waitFor(() => expect(useLibraryStore.getState().library[0]?.syncedAt).toBeTruthy());
+    const [feed] = useLibraryStore.getState().library;
+    expect(feed?.coverHash).toBe(local?.coverHash ?? null);
+    expect(feed?.coverUpdatedAt).toBe(local?.coverUpdatedAt ?? null);
   });
 
   it('leaves ordinary books on the cloud cover path', async () => {
@@ -152,18 +194,20 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     expect(useLibraryStore.getState().library.map((book) => book.hash)).toEqual([]);
   });
 
-  it('pushes the feed book to the cloud so peers can see it at all', async () => {
-    useLibraryStore.getState().setLibrary([makeFeedBook()]);
+  it('pushes the subscription without advertising a local cover that never uploaded', async () => {
+    const feed = { ...makeFeedBook(), coverHash: 'local', coverUpdatedAt: 1000 };
+    useLibraryStore.getState().setLibrary([feed]);
     useLibraryStore.setState({ libraryLoaded: true });
 
     const { result } = renderHook(() => useBooksSync());
     await result.current.pushLibrary();
 
-    const pushed = new Set(
-      syncState.syncBooks.mock.calls
-        .flatMap((call) => (call[0] ?? []) as Book[])
-        .map((book) => book.hash),
-    );
-    expect(pushed.has('feed-1')).toBe(true);
+    const pushed = syncState.syncBooks.mock.calls
+      .flatMap((call) => (call[0] ?? []) as Book[])
+      .find((book) => book.hash === feed.hash);
+    expect(pushed).toBeDefined();
+    expect(pushed?.coverHash).toBeUndefined();
+    expect(pushed?.coverUpdatedAt).toBeUndefined();
+    expect(feed.coverHash).toBe('local');
   });
 });

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { Book, BookGroupType, ReadingStatus } from '@/types/book';
 import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
 import { BOOK_UNGROUPED_NAME } from '@/services/constants';
+import { getCoverThumbnailHash } from '@/services/coverThumbnailService';
 import { md5Fingerprint } from '@/utils/md5';
 import { isMainAppWindow } from '@/utils/window';
 
@@ -116,7 +117,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       for (const [hash, thumbnail] of coverThumbnails) {
         const idx = index.get(hash);
         const book = idx === undefined ? undefined : source[idx];
-        if (!book || book.deletedAt || (book.coverHash ?? null) !== thumbnail.coverHash) {
+        if (!book || book.deletedAt || getCoverThumbnailHash(book) !== thumbnail.coverHash) {
           coverThumbnails.delete(hash);
         }
       }
@@ -134,7 +135,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setBookCoverThumbnail: (hash, coverHash, url) => {
     const { library, hashIndex, coverThumbnails } = get();
     const idx = hashIndex.get(hash);
-    if (idx === undefined || (library[idx]?.coverHash ?? null) !== coverHash) return;
+    const book = idx === undefined ? undefined : library[idx];
+    if (!book || getCoverThumbnailHash(book) !== coverHash) return;
 
     const current = coverThumbnails.get(hash);
     if (current?.coverHash === coverHash && current.url === url) return;
