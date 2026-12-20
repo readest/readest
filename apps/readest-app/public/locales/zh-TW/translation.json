@@ -3202,5 +3202,18 @@
   "Dropbox": "Dropbox",
   "Sync your library, reading progress, and highlights with your Dropbox.": "將您的書庫、閱讀進度和高亮與您的 Dropbox 同步。",
   "Sync with Dropbox": "與 Dropbox 同步",
-  "Failed to disconnect": "斷開連線失敗"
+  "Failed to disconnect": "斷開連線失敗",
+  "Search this book": "搜尋本書",
+  "Enter a keyword or semantic query...": "輸入關鍵字或語意查詢...",
+  "Search is unavailable. Check your AI settings.": "搜尋不可用，請檢查 AI 設定。",
+  "Indexing... {{current}}/{{total}}": "建立索引… {{current}}/{{total}}",
+  "Indexing this book...": "正在為本書建立索引…",
+  "Index this book to enable semantic search": "先為本書建立索引才能語意搜尋",
+  "Enter a query to search semantically": "輸入查詢以進行語意搜尋",
+  "This book has no extractable text, so search cannot find passages.": "本書沒有可提取的文字，搜尋無法找到段落。",
+  "The index uses a different embedding model. Re-index this book to search.": "索引使用了不同的嵌入模型，請重新建立索引後再搜尋。",
+  "Re-index Book": "重建索引",
+  "No matching passages": "沒有匹配的段落",
+  "Vector search is temporarily unavailable. Showing text-match results.": "向量搜尋暫不可用，正在顯示文字匹配結果。",
+  "Search failed. Check your AI settings and try again.": "搜尋失敗，請檢查 AI 設定後重試。"
 }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import AnalysisView from '@/app/reader/components/notebook/AnalysisView';
@@ -375,6 +375,18 @@ describe('AnalysisView', () => {
     renderView();
 
     expect(screen.getByText('Enable AI in Settings')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Generate analysis/ })).toBeNull();
+  });
+
+  test('switches to the search scope instead of a report scope', async () => {
+    renderView();
+
+    const scope = screen.getByRole('group', { name: 'Analysis scope' });
+    fireEvent.click(within(scope).getByRole('button', { name: 'Search' }));
+
+    expect(await screen.findByText('Enter a query to search semantically')).toBeTruthy();
+    expect(screen.getByRole('searchbox')).toBeTruthy();
+    expect(screen.queryByText('No analysis yet')).toBeNull();
     expect(screen.queryByRole('button', { name: /Generate analysis/ })).toBeNull();
   });
 });
