@@ -12,7 +12,7 @@
 import type { FileSystem } from '@/types/system';
 import type { SelectedFile } from '@/hooks/useFileSelector';
 import { isContentURI, uniqueId } from '@/utils/misc';
-import { getFilename } from '@/utils/path';
+import { getFilename, getPathFilename } from '@/utils/path';
 import type { ImportedDictionary } from './types';
 import { scanEntryOffsets, serializeOffsetsSidecar } from './stardictReader';
 import { computeDictionaryContentId } from './contentId';
@@ -104,7 +104,8 @@ function classify(source: SelectedFile): SourceFile {
   // the native content resolver. `getFilename(path)` is only a last-resort
   // fallback for the rare case neither is set.
   const rawName = source.file?.name ?? source.name ?? (source.path ? getFilename(source.path) : '');
-  const name = rawName;
+  // The providing app picks the name, and the native copy would follow a `../` in it.
+  const name = getPathFilename(rawName);
   const lower = name.toLowerCase();
   const lastDot = lower.lastIndexOf('.');
   const ext = lastDot >= 0 ? lower.slice(lastDot + 1) : '';

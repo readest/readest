@@ -39,6 +39,18 @@ describe('importDictionaries — files picked on Android', () => {
     expect(fs.writeFile).not.toHaveBeenCalled();
   });
 
+  it('stores a file inside the bundle whatever name its provider gives', async () => {
+    const fs = createFs();
+
+    const { imported } = await importDictionaries(fs, [
+      { path: uriOf('1'), name: '../victim/lexicon.mdx' },
+    ]);
+
+    expect(vi.mocked(fs.copyFile).mock.calls.map(([, , dst]) => dst)).toEqual([
+      `${imported[0]!.bundleDir}/lexicon.mdx`,
+    ]);
+  });
+
   it('removes the partial bundle when a copy fails', async () => {
     const fs = createFs({
       copyFile: vi.fn(async (src: string) => {
