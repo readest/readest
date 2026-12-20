@@ -1,4 +1,8 @@
 // @vitest-environment happy-dom
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
+import { unzipSync } from 'fflate';
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('@/services/sync/replicaPublish', () => ({
@@ -26,6 +30,8 @@ import { SystemSettings } from '@/types/settings';
 import { EnvConfigType } from '@/services/environment';
 import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
 import { queueReplicaBinaryDelete } from '@/services/sync/replicaBinaryUpload';
+import { computeFontContentId } from '@/services/fontService';
+import { partialMD5 } from '@/utils/md5';
 
 const mockPublishReplicaUpsert = vi.mocked(publishReplicaUpsert);
 
@@ -530,32 +536,31 @@ describe('customFontStore', () => {
       });
     });
 
-    test('rehashes a legacy flat-path font into the per-bundle layout', async () => {
+    test('matches the original font content ID and closes the source before copying it', async () => {
+      const epub = await readFile(resolve(__dirname, '../fixtures/data/sample-table-layout.epub'));
+      const path = 'OEBPS/Fonts/pronunciation.ttf';
+      const bytes = unzipSync(epub, { filter: ({ name }) => name === path })[path]!;
+      const closed = vi.fn();
+      const font = Object.assign(new File([bytes], 'pronunciation.ttf'), {
+        close: () => setImmediate().then(closed),
+      });
+      const expected = computeFontContentId(await partialMD5(font), font.size, font.name);
       useCustomFontStore.setState({
-        fonts: [
-          {
-            id: 'legacy-1',
-            name: 'Roboto',
-            path: 'Roboto.ttf',
-          },
-        ],
+        fonts: [{ id: 'legacy-1', name: 'Source Han Sans', path: font.name }],
         loading: false,
       });
       const svc = fakeService();
+      svc.openFile.mockResolvedValueOnce(font);
       await migrateLegacyFonts(buildEnv(svc));
 
       const after = useCustomFontStore.getState().fonts.find((f) => f.id === 'legacy-1')!;
-      expect(after.contentId).toBeDefined();
+      expect(after.contentId).toBe(expected);
       expect(after.bundleDir).toBe('fresh-bundle-1');
-      expect(after.path).toBe('fresh-bundle-1/Roboto.ttf');
-      expect(after.byteSize).toBe(1024);
-      expect(svc.copyFile).toHaveBeenCalledWith(
-        'Roboto.ttf',
-        'Fonts',
-        'fresh-bundle-1/Roboto.ttf',
-        'Fonts',
-      );
-      expect(svc.deleteFile).toHaveBeenCalledWith('Roboto.ttf', 'Fonts');
+      expect(after.path).toBe(`fresh-bundle-1/${font.name}`);
+      expect(after.byteSize).toBe(font.size);
+      expect(closed).toHaveBeenCalledBefore(svc.copyFile);
+      expect(svc.copyFile).toHaveBeenCalledWith(font.name, 'Fonts', after.path, 'Fonts');
+      expect(svc.deleteFile).toHaveBeenCalledWith(font.name, 'Fonts');
     });
 
     test('publishes each migrated font (replica upsert)', async () => {

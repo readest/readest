@@ -6,6 +6,7 @@
  * space, or the import fell back to a ~1 MB/s copy and failed.
  */
 import { readFile } from 'node:fs/promises';
+import { setImmediate } from 'node:timers/promises';
 import { describe, it, expect, vi } from 'vitest';
 import { importDictionaries } from '@/services/dictionaries/dictionaryService';
 import type { FileSystem } from '@/types/system';
@@ -72,8 +73,10 @@ describe('importDictionaries — files picked on Android', () => {
     ]);
   });
 
-  it('removes the partial bundle when a copy fails', async () => {
+  it('waits for the dictionary to close before removing a partial bundle', async () => {
     const mdx = await openMdx();
+    const closed = vi.fn();
+    mdx.close.mockImplementation(() => setImmediate().then(closed));
     const fs = createFs({
       openFile: vi.fn().mockResolvedValue(mdx),
       copyFile: vi.fn(async (src: string) => {
@@ -85,7 +88,7 @@ describe('importDictionaries — files picked on Android', () => {
       'No space left on device',
     );
 
-    expect(mdx.close).toHaveBeenCalledBefore(vi.mocked(fs.removeDir));
+    expect(closed).toHaveBeenCalledBefore(vi.mocked(fs.removeDir));
     const [dir] = vi.mocked(fs.createDir).mock.calls[0]!;
     expect(fs.removeDir).toHaveBeenCalledWith(dir, 'Dictionaries', true);
   });
