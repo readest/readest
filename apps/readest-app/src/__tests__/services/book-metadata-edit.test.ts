@@ -77,6 +77,22 @@ describe('saveBookMetadataEdit (#6584)', () => {
     });
   });
 
+  test('uploads the same feed cover again when an older version marked it as stored (#9096)', async () => {
+    const feed = makeBook({
+      url: buildFeedBookUrl('https://librivox.org/rss/latest_releases'),
+      coverHash: 'custom',
+      coverDownloadedAt: 1,
+    });
+    useLibraryStore.getState().setLibrary([feed]);
+    appService.computeCoverHash = vi.fn(async () => 'custom');
+    appService.uploadBookCover = vi.fn(async () => {});
+
+    const edit = { ...metadata, coverImageBlobUrl: 'blob:cover' };
+    await saveBookMetadataEdit(envConfig, feed, edit, [], true);
+
+    expect(appService.uploadBookCover).toHaveBeenCalledOnce();
+  });
+
   test('stamps a feed cover when its upload ends, so a pull meanwhile cannot hide it (#9096)', async () => {
     const feed = makeBook({ url: buildFeedBookUrl('https://librivox.org/rss/latest_releases') });
     useLibraryStore.getState().setLibrary([feed]);

@@ -44,9 +44,9 @@ export const saveBookMetadataEdit = async (
       // their cover until a new one is set).
       const newCoverHash = await appService.computeCoverHash(updatedBook);
       // Feeds have no book upload. Older clients could publish the hash alone,
-      // so let the reader pick the same image again to supply its missing file.
+      // or mark the cover as stored, so picking the same image uploads it again.
       const feed = isFeedBook(updatedBook);
-      const changed = newCoverHash !== current.coverHash || (feed && !current.coverDownloadedAt);
+      const changed = feed || newCoverHash !== current.coverHash;
       if (newCoverHash && changed) {
         // An uploaded book advertises a cover only after the upload succeeds.
         if (!feed && isLoggedIn && updatedBook.uploadedAt) {
