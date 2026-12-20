@@ -2258,6 +2258,9 @@ describe('TTSController', () => {
       });
 
       describe('while the page loads', () => {
+        // The text an utterance speaks, without its SSML tags.
+        const textOf = (ssml: string) =>
+          new DOMParser().parseFromString(ssml, 'text/html').body.textContent!.trim();
         let loaded: () => void;
         let read: string[];
 
@@ -2267,7 +2270,7 @@ describe('TTSController', () => {
           const parse = vi.mocked(parseSSMLMarks).getMockImplementation()!;
           vi.mocked(parseSSMLMarks).mockImplementation((ssml, lang) => ({
             ...parse(ssml, lang),
-            plainText: ssml.replace(/<[^>]*>/g, '').trim(),
+            plainText: textOf(ssml),
           }));
           // Reads an utterance until it is stopped.
           controller.ttsClient.speak = vi.fn(async function* (
@@ -2276,7 +2279,7 @@ describe('TTSController', () => {
             preload?: boolean,
           ): AsyncGenerator<TTSMessageEvent> {
             if (preload) return;
-            read.push(ssml.replace(/<[^>]*>/g, '').trim());
+            read.push(textOf(ssml));
             await new Promise((resolve) => signal.addEventListener('abort', resolve));
           });
           const loading = new Promise<void>((resolve) => (loaded = resolve));
