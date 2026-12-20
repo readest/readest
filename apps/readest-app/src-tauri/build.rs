@@ -171,13 +171,11 @@ fn propagate_sentry_dsn() {
         println!("cargo:rustc-env=SENTRY_DSN=");
         return;
     }
-    // The Tauri launcher reports which files exist. Watch the files for
-    // edits and that list for new files. Direct Cargo builds need both
-    // watches even when a file is absent.
-    println!("cargo:rerun-if-env-changed=READEST_ENV_FILES");
-    let from_launcher = env::var_os("READEST_ENV_FILES").is_some();
+    // Only a release build reads the dotenv files. Cargo counts a watched file
+    // that does not exist as changed, so watching the usually absent
+    // `.env.local` recompiled the crate on every build.
     for file in [&env_local, &env_file] {
-        if !from_launcher || file.exists() {
+        if file.exists() {
             println!("cargo:rerun-if-changed={}", file.display());
         }
     }
