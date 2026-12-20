@@ -519,7 +519,8 @@ export class DocumentLoader {
     // A stored entry's data follows its local header, whose name and extra
     // field lengths can differ from the central directory's copy.
     const getMediaSource = async (name: string, type: string): Promise<BookMediaSource | null> => {
-      const entry = getEntry(name);
+      // a resolved href keeps `#` encoded (foliate's decodeURIPath), a ZIP name has it raw
+      const entry = getEntry(name) ?? getEntry(name.replaceAll('%23', '#'));
       if (!entry || entry.directory || entry.encrypted) return null;
       if (entry.compressionMethod !== 0) {
         // Linux playout reads a deflated entry directly from the EPUB. Keep its
