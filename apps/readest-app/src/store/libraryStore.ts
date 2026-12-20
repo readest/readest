@@ -244,6 +244,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
     library.forEach((book) => {
       if (book.groupName && book.groupName !== BOOK_UNGROUPED_NAME && !book.deletedAt) {
+        // The first book in this folder already registered its parents.
+        if (book.groupId && groups[book.groupId] === book.groupName) return;
         groups[md5Fingerprint(book.groupName)] = book.groupName;
         let nextSlashIndex = book.groupName.indexOf('/', 0);
         while (nextSlashIndex > 0) {

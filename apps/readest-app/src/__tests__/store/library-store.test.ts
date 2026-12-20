@@ -6,10 +6,11 @@ vi.mock('@/services/environment', () => ({
 }));
 
 vi.mock('@/utils/md5', () => ({
-  md5Fingerprint: (value: string) => `md5_${value.replace(/[^a-zA-Z0-9]/g, '_')}`,
+  md5Fingerprint: vi.fn((value: string) => `md5_${value.replace(/[^a-zA-Z0-9]/g, '_')}`),
 }));
 
 import { useLibraryStore } from '@/store/libraryStore';
+import { md5Fingerprint } from '@/utils/md5';
 import type { Book } from '@/types/book';
 import type { EnvConfigType } from '@/services/environment';
 import type { AppService } from '@/types/system';
@@ -449,15 +450,21 @@ describe('libraryStore', () => {
       expect(useLibraryStore.getState().getGroups()).toHaveLength(0);
     });
 
-    test('extracts parent group paths from nested groups', () => {
-      const books = [makeBook({ hash: 'a', groupName: 'Fiction/Sci-Fi' })];
-      useLibraryStore.setState({ library: books });
-      useLibraryStore.getState().refreshGroups();
+    test('reuses a folder and its parents only when the saved id matches the path', () => {
+      const groupName = 'Fiction/Carroll';
+      const groupId = md5Fingerprint(groupName);
+      const { setLibrary, getGroups } = useLibraryStore.getState();
+      vi.mocked(md5Fingerprint).mockClear();
+      setLibrary([
+        makeBook({ hash: '11', title: "Alice's Adventures in Wonderland", groupName }),
+        makeBook({ hash: '12', title: 'Through the Looking-Glass', groupName, groupId }),
+        makeBook({ hash: '16', title: 'Peter Pan', groupName: 'Fiction/Barrie', groupId }),
+      ]);
 
-      const groups = useLibraryStore.getState().getGroups();
-      const names = groups.map((g) => g.name);
-      expect(names).toContain('Fiction');
-      expect(names).toContain('Fiction/Sci-Fi');
+      const names = getGroups().map((group) => group.name);
+      expect(names).toEqual(['Fiction', 'Fiction/Barrie', 'Fiction/Carroll']);
+      const paths = vi.mocked(md5Fingerprint).mock.calls.map(([path]) => path);
+      expect(paths.filter((path) => path === groupName)).toHaveLength(1);
     });
   });
 
