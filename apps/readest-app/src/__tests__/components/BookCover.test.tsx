@@ -20,6 +20,11 @@ import { SystemSettings } from '@/types/settings';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { DEFAULT_SYSTEM_SETTINGS } from '@/services/constants';
+import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
+import {
+  buildCoverThumbnailRequests,
+  getCoverThumbnailFilename,
+} from '@/services/coverThumbnailService';
 
 // When set, the mock image reports `load` while it mounts, like a cached cover
 // that the browser finishes before React flushes the mount's passive effects.
@@ -252,6 +257,33 @@ describe('BookCover', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toBe('asset://thumbnail.jpg');
     expect(book.coverImageUrl).toBe('https://example.com/full-size-cover.jpg');
     expect(container.querySelector('.fallback-cover')?.classList.contains('invisible')).toBe(true);
+  });
+
+  it('replaces a feed fallback cached under the custom cover hash after a repair (#9096)', () => {
+    const feed = makeBook({
+      hash: '51cfd20f2d3dd92f688f38033004e576',
+      title: "LibriVox's New Releases",
+      url: buildFeedBookUrl('https://librivox.org/rss/latest_releases'),
+      coverHash: 'd6604a18e99d46f140416e1f3bf98d61',
+    });
+    const repaired = { ...feed, coverDownloadedAt: 2000 };
+    const { setLibrary, setBookCoverThumbnail } = useLibraryStore.getState();
+    const previous = buildCoverThumbnailRequests([feed])[0]!;
+    setLibrary([feed]);
+    setBookCoverThumbnail(feed.hash, previous.coverHash, 'asset://fallback.jpg');
+    const { container, rerender } = render(<BookCover book={feed} coverFit='crop' />);
+    const image = () => container.querySelector('img')?.getAttribute('src');
+    expect(image()).toBe('asset://fallback.jpg');
+
+    act(() => setLibrary([repaired]));
+    rerender(<BookCover book={repaired} coverFit='crop' />);
+    const request = buildCoverThumbnailRequests([repaired])[0]!;
+    expect(getCoverThumbnailFilename(repaired)).not.toBe(`${feed.hash}-${feed.coverHash}.jpg`);
+    expect(getCoverThumbnailFilename(repaired)).toBe(`${feed.hash}-${request.coverHash}.jpg`);
+    act(() => setBookCoverThumbnail(feed.hash, previous.coverHash, 'asset://late.jpg'));
+    expect(image()).toBe(feed.coverImageUrl);
+    act(() => setBookCoverThumbnail(feed.hash, request.coverHash, 'asset://alice.jpg'));
+    expect(image()).toBe('asset://alice.jpg');
   });
 
   it('ignores a thumbnail for an older cover revision and requests the current one', async () => {
