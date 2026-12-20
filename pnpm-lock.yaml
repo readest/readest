@@ -86,7 +86,7 @@ patchedDependencies:
   deepmerge@4.3.1: 3a78b283db9691f1d71631db26faf16bad45184cf2146bd7760f87d7754fe9d1
   mdast-util-gfm-autolink-literal@2.0.1: a119b196bac546b8f07e1a9600ced6f526b0676e2b959914868e393ecffbaff8
   overtype@2.9.0: 2d8be2e4fa4e51f5fe3140e2a7fc98052097fb35326ff0618dfe2dfadca91b78
-  tesseract.js@7.0.0: 59cdea6af890eb87901f7e0b2cef31326ae90494464ea309afbb62ee9d9afe19
+  tesseract.js@7.0.0: 19c8a795c3d129c8d7dd324656312dbea382677d5e65662fc20f419d1d680b0b
 
 importers:
 
@@ -460,7 +460,7 @@ importers:
         version: 1.0.1
       tesseract.js:
         specifier: 7.0.0
-        version: 7.0.0(patch_hash=59cdea6af890eb87901f7e0b2cef31326ae90494464ea309afbb62ee9d9afe19)
+        version: 7.0.0(patch_hash=19c8a795c3d129c8d7dd324656312dbea382677d5e65662fc20f419d1d680b0b)
       tesseract.js-core:
         specifier: 7.0.0
         version: 7.0.0
@@ -17180,7 +17180,7 @@ snapshots:
 
   tesseract.js-core@7.0.0: {}
 
-  tesseract.js@7.0.0(patch_hash=59cdea6af890eb87901f7e0b2cef31326ae90494464ea309afbb62ee9d9afe19):
+  tesseract.js@7.0.0(patch_hash=19c8a795c3d129c8d7dd324656312dbea382677d5e65662fc20f419d1d680b0b):
     dependencies:
       bmp-js: 0.1.0
       idb-keyval: 6.3.0

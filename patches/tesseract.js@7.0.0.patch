@@ -2,7 +2,16 @@ diff --git a/src/createWorker.js b/src/createWorker.js
 index 89b53b8..6405c60 100644
 --- a/src/createWorker.js
 +++ b/src/createWorker.js
-@@ -127,5 +127,9 @@ module.exports = async (langs = 'eng', oem = OEM.LSTM_ONLY, _options = {}, confi
+@@ -51,6 +51,8 @@ module.exports = async (langs = 'eng', oem = OEM.LSTM_ONLY, _options = {}, confi
+   const startJob = ({ id: jobId, action, payload }) => (
+     new Promise((resolve, reject) => {
++      // The worker may have been terminated while recognize awaited loadImage.
++      if (worker === null) return reject(Error('Worker terminated'));
+       log(`[${id}]: Start ${jobId}, action=${action}`);
+       // Using both `action` and `jobId` in case user provides non-unique `jobId`.
+       const promiseId = `${action}-${jobId}`;
+       promises[promiseId] = { resolve, reject };
+@@ -127,5 +129,9 @@ module.exports = async (langs = 'eng', oem = OEM.LSTM_ONLY, _options = {}, confi
        id: jobId,
        action: 'initialize',
 -      payload: { langs: _langs, oem: _oem, config: _config },
