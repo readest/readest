@@ -176,11 +176,13 @@ local function setSynced(item, version)
     if item.readest_synced_at and (version.at or 0) <= item.readest_synced_at then return end
     item.readest_synced = version.hash
     item.readest_synced_at = version.at
-    item.readest_sent = nil
+    -- The answer to an older upload says nothing about a later one.
+    if item.readest_sent == version.hash then item.readest_sent = nil end
 end
 
 -- Whether the server has this content of a note, as far as this device knows. An
--- upload without an answer (readest_sent) may have replaced it.
+-- upload without an answer (readest_sent, the hash of the last one) may have
+-- replaced it.
 local function isSynced(item, content)
     return not item.readest_sent and item.readest_synced == sha2.md5(content)
 end
@@ -411,7 +413,7 @@ function SyncAnnotations:getAnnotations(ui, settings, book_hash, meta_hash, full
             local note = self:buildNoteDescriptor(item, book_hash, meta_hash)
             local synced = note and isSynced(item, noteContent(note))
             if note and (full_sync or not synced) then
-                if not synced then item.readest_sent = true end
+                if not synced then item.readest_sent = sha2.md5(noteContent(note)) end
                 if not full_sync and updated_at <= shared_at then note.updatedAt = 0 end
                 notes[#notes + 1] = note
             end
@@ -697,7 +699,9 @@ function SyncAnnotations:keepLateAnswer(settings, answer, book_hash)
     for id, version in pairs(answer.versions) do
         if not kept.versions[id] or kept.versions[id].at < version.at then kept.versions[id] = version end
     end
-    for id, deleted_at in pairs(answer.deletions) do kept.deletions[id] = deleted_at end
+    for id, deleted_at in pairs(answer.deletions) do
+        kept.deletions[id] = math.max(kept.deletions[id] or 0, deleted_at)
+    end
     kept.pushed_at = math.max(kept.pushed_at, answer.pushed_at)
     settings.notes_answers[book_hash] = kept
     G_reader_settings:saveSetting("readest_sync", settings)
@@ -761,6 +765,7 @@ function SyncAnnotations:applyEdit(ui, item, note, book_hash)
     ui:handleEvent(Event:new("AnnotationsModified", { item }))
     -- KOReader stamps the note on that event, as if it was edited here.
     item.datetime_updated = os.date("%Y-%m-%d %H:%M:%S", math.floor(updated / 1000))
+    item.readest_sent = nil -- this one is newer
     setSynced(item, versionOf(note))
     return true
 end
@@ -1016,7 +1021,7 @@ function SyncAnnotations:pull(ui, settings, client, book_hash, meta_hash, dialog
                 local synced = ui.doc_settings:readSetting("readest_sync") or {}
                 -- The last change the server had, as this device's clock may be
                 -- ahead. Not beyond it though: another device's may be too.
-                local newest = pulled_at
+                local newest = math.max(pulled_at, synced.notes_pulled_at or 0)
                 for _, note in ipairs(data) do
                     newest = math.max(newest, iso_to_ms(note.updated_at) or 0, iso_to_ms(note.deleted_at) or 0)
                 end

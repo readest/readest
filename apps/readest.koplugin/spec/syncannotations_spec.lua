@@ -1342,6 +1342,48 @@ describe("readest_syncannotations", function()
                 assert.are.equal("yellow", pushNew(ui)[1].color)
             end)
 
+            it("sends a change that was undone when only an older upload was answered", function()
+                local item = highlight({ id = "n1" })
+                local ui, answer = makeUi({ item }), nil
+                SyncAnnotations:push(ui, settings, { pushChanges = function(_, payload, cb)
+                    local rows = stored(payload.notes)
+                    answer = function() cb(true, { notes = rows }) end
+                end }, false, false)
+                item.color, item.datetime_updated = "red", os.date("%Y-%m-%d %H:%M:%S", os.time() + 60)
+                pushUnanswered(ui)
+                answer() -- to the first one
+                item.color, item.datetime_updated = "yellow", os.date("%Y-%m-%d %H:%M:%S", os.time() + 120)
+                pullNew(ui, { row({ color = "red", updated_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 60) }) })
+                assert.are.equal("yellow", item.color)
+                local sent = pushNew(ui)
+                assert.are.equal(1, #sent)
+                assert.are.equal("yellow", sent[1].color)
+            end)
+
+            it("takes a newer change from Readest after an upload without an answer, and the next one", function()
+                local item = highlight({ id = "n1" })
+                local ui = makeUi({ item })
+                pullNew(ui, { row() })
+                item.color, item.datetime_updated = "red", "2027-01-06 10:00:00"
+                pushUnanswered(ui)
+                pullNew(ui, { row({ color = "green", updated_at = "2027-01-08T10:00:00Z" }) })
+                assert.are.equal("green", item.color)
+                item.datetime_updated = "2027-01-20 10:00:00" -- a clock that is ahead
+                pullNew(ui, { row({ color = "blue", updated_at = "2027-01-10T10:00:00Z" }) })
+                assert.are.equal("blue", item.color)
+            end)
+
+            it("never goes back when pulls are answered out of order", function()
+                local ui, answers = makeUi({}), {}
+                local client = { pullChanges = function(_, _, cb) answers[#answers + 1] = cb end }
+                SyncAnnotations:pull(ui, settings, client, BOOK, "meta", nil, false, false)
+                SyncAnnotations:pull(ui, settings, client, BOOK, "meta", nil, false, false)
+                answers[2](true, { notes = { row({ updated_at = "2026-12-14T10:00:00Z" }) } })
+                answers[1](true, { notes = { row({ updated_at = "2026-12-10T10:00:00Z" }) } })
+                assert.are.equal(SyncAnnotations:parseISODatetime("2026-12-14T10:00:00Z") * 1000,
+                    ui.doc_settings:readSetting("readest_sync").notes_pulled_at)
+            end)
+
             -- KOReader saves the sidecar right after the push made when a book closes,
             -- so its answer comes too late for it. Returns the book opened again.
             local function pushAndClose(ui)
@@ -1410,6 +1452,15 @@ describe("readest_syncannotations", function()
                     assert.are.equal("later", sent[1].id)
                     settings.notes_answers = nil
                 end
+            end)
+
+            it("keeps the last deletion of a note when answers come late and out of order", function()
+                local ui = makeUi({})
+                for _, deleted_at in ipairs({ 2000, 1000 }) do
+                    SyncAnnotations:keepLateAnswer(settings, { versions = {}, deletions = { gone = deleted_at }, pushed_at = deleted_at }, BOOK)
+                end
+                ui.doc_settings:readSetting("readest_sync").deleted_notes = { { id = "gone", deletedAt = 2000 } }
+                assert.are.same({}, pushNew(ui))
             end)
 
             it("keeps an answer that came after closing apart from other books'", function()
