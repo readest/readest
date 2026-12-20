@@ -63,6 +63,24 @@ export class LibraryPage extends BasePage {
     await chooser.setFiles(filePath);
   }
 
+  /**
+   * The books in the saved library. An imported book's card shows before the
+   * library is saved, so wait for the book here before loading another page.
+   * The Books folder lives in the origin private file system (#8367).
+   */
+  savedBooks(): Promise<{ hash: string; groupName?: string }[]> {
+    return this.page.evaluate(async () => {
+      try {
+        const root = await navigator.storage.getDirectory();
+        const books = await (await root.getDirectoryHandle('Readest')).getDirectoryHandle('Books');
+        const file = await (await books.getFileHandle('library.json')).getFile();
+        return JSON.parse(await file.text());
+      } catch {
+        return []; // not saved yet, or only in part
+      }
+    });
+  }
+
   async openFirstBook(): Promise<void> {
     await this.bookCards().first().click();
   }

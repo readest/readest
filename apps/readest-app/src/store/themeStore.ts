@@ -200,10 +200,9 @@ const resolveThemePalette = (themeColor: string, isDarkMode: boolean): Palette =
 let appThemeColorKey: keyof Palette = 'base-100';
 
 const applyDataTheme = (themeColor: string, isDarkMode: boolean) => {
-  document.documentElement.setAttribute(
-    'data-theme',
-    `${themeColor}-${isDarkMode ? 'dark' : 'light'}`,
-  );
+  const colorScheme = isDarkMode ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', `${themeColor}-${colorScheme}`);
+  document.documentElement.style.setProperty('color-scheme', colorScheme);
 };
 
 /**

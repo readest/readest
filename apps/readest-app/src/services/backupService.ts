@@ -421,7 +421,8 @@ export interface RevivedBook {
  * but soft-deleted in the current library — see issue #4098.
  *
  * Their files were just re-extracted, so `downloadedAt` / `coverDownloadedAt`
- * are taken from the backup record (the local deletion had cleared them).
+ * are taken from the backup record (the local deletion had cleared them), as
+ * is a reading status a purge had cleared.
  *
  * `updatedAt` is bumped so the restore out-ranks the cloud's deletion
  * tombstone in the next sync's last-writer-wins merge. A single uniform
@@ -448,6 +449,13 @@ export function reviveRestoredBooks(revived: RevivedBook[], now: number = Date.n
     book.syncedAt = null;
     book.downloadedAt = backup.downloadedAt ?? book.downloadedAt ?? now;
     book.coverDownloadedAt = backup.coverDownloadedAt ?? book.coverDownloadedAt ?? now;
+    // A purge (the only delete that nulls the progress) also cleared the
+    // status, stamped ahead of the backup's. Stamp it ahead of the purge, or
+    // the next sync clears it again.
+    if (book.progress === null && !book.readingStatus && backup.readingStatus) {
+      book.readingStatus = backup.readingStatus;
+      book.readingStatusUpdatedAt = Math.max(now, (book.readingStatusUpdatedAt ?? 0) + 1);
+    }
   }
 }
 
