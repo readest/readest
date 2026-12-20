@@ -34,6 +34,7 @@
   // here, by as far as the middle between them goes.
   const fingers = new Map();
   const rest = { x: 0, y: 0 };
+  let frame = 0;
   const parentOf = (node) =>
     node.assignedSlot ?? node.parentNode ?? node.host ?? node.defaultView?.frameElement;
   const scroll = (target, left, top) => {
@@ -68,13 +69,17 @@
     if (!last) return;
     fingers.set(event.pointerId, event);
     if (fingers.size !== 2) return;
-    // Whole pixels only: the browser would round the fractions of slow moves away.
     rest.x += (last.screenX - event.screenX) / 2;
     rest.y += (last.screenY - event.screenY) / 2;
-    const [left, top] = [Math.trunc(rest.x), Math.trunc(rest.y)];
-    rest.x -= left;
-    rest.y -= top;
-    if (left || top) scroll(event.target, left, top);
+    // Once both have moved: one after the other, a pinch would scroll at an edge.
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      // Whole pixels only: the browser would round the fractions of slow moves away.
+      const [left, top] = [Math.trunc(rest.x), Math.trunc(rest.y)];
+      rest.x -= left;
+      rest.y -= top;
+      if (left || top) scroll(event.target, left, top);
+    });
   });
   // The browser cancels the fingers it scrolls with itself.
   const lift = (event) => fingers.delete(event.pointerId);

@@ -42,8 +42,9 @@ const wheel = (win: Win, ctrlKey: boolean) =>
 const key = (win: Win, keyCode: number, init: KeyboardEventInit = { ctrlKey: true }) =>
   new win.KeyboardEvent('keydown', { keyCode, bubbles: true, cancelable: true, ...init });
 
-// Moves touches from one place to another in steps, in turns, as Windows does.
-const drag = (win: Win, target: Element, from: number[][], to: number[][], steps = 10) => {
+// Moves touches from one place to another, one after the other in each frame, as
+// Windows does.
+const drag = async (win: Win, target: Element, from: number[][], to: number[][], steps = 10) => {
   const send = (type: string, id: number, [x, y]: number[]) =>
     target.dispatchEvent(
       new win.PointerEvent(type, {
@@ -64,6 +65,7 @@ const drag = (win: Win, target: Element, from: number[][], to: number[][], steps
         at.map((start, axis) => start + ((to[id]![axis]! - start) * step) / steps),
       ),
     );
+    await new Promise((resolve) => win.requestAnimationFrame(resolve));
   }
   to.forEach((at, id) => send('pointerup', id, at));
 };
@@ -123,26 +125,26 @@ describe('the Windows zoom guard', () => {
       [160, y],
     ];
 
-    it('scrolls by as far as the fingers go, slow moves included', () => {
+    it('scrolls by as far as the fingers go, slow moves included', async () => {
       const win = open(LIST);
       const list = win.document.getElementById('list')!;
-      drag(win, list.firstElementChild!, at(180), at(80));
+      await drag(win, list.firstElementChild!, at(180), at(80));
       expect(list.scrollTop).toBe(100);
-      drag(win, list.firstElementChild!, at(80), at(130), 200);
-      expect(list.scrollTop).toBe(50);
+      await drag(win, list.firstElementChild!, at(80), at(85), 20);
+      expect(list.scrollTop).toBe(95);
     });
 
-    it('scrolls what the frame is in when the frame itself does not scroll', () => {
+    it('scrolls what the frame is in when the frame itself does not scroll', async () => {
       const win = open(LIST);
       const list = win.document.getElementById('list')!;
       const inner = openFrame('<p>page</p>', list.firstElementChild as HTMLElement).win;
-      drag(inner, inner.document.querySelector('p')!, at(180), at(80));
+      await drag(inner, inner.document.querySelector('p')!, at(180), at(80));
       expect(list.scrollTop).toBe(100);
     });
 
     // foliate-paginator has a scrollBy(dx, dy) of its own, and scrolls what is in
     // it. Called like the browser's, it goes to the top of the book section.
-    it('stays at the end of a book section when the fingers go on', () => {
+    it('stays at the end of a book section when the fingers go on', async () => {
       const win = open();
       win.customElements.define(
         'test-paginator',
@@ -155,14 +157,14 @@ describe('the Windows zoom guard', () => {
       win.document.body.innerHTML = `<test-paginator>${LIST}</test-paginator>`;
       const list = win.document.getElementById('list')!;
       list.scrollTop = 1800;
-      drag(win, list.firstElementChild!, at(180), at(80));
+      await drag(win, list.firstElementChild!, at(180), at(80));
       expect(list.scrollTop).toBe(1800);
     });
 
-    it('does not scroll on a pinch', () => {
+    it.each([500, 1800, 0])('does not scroll on a pinch, from %i', async (top) => {
       const win = open(LIST);
       const list = win.document.getElementById('list')!;
-      list.scrollTop = 500;
+      list.scrollTop = top;
       const closed = [
         [100, 120],
         [100, 130],
@@ -171,22 +173,22 @@ describe('the Windows zoom guard', () => {
         [100, 20],
         [100, 230],
       ];
-      drag(win, list.firstElementChild!, closed, apart);
-      expect(list.scrollTop).toBe(500);
+      await drag(win, list.firstElementChild!, closed, apart);
+      expect(list.scrollTop).toBe(top);
     });
 
-    it('leaves a surface that handles two fingers itself alone', () => {
+    it('leaves a surface that handles two fingers itself alone', async () => {
       const win = open(LIST);
       const list = win.document.getElementById('list')!;
       list.style.touchAction = 'pan-x pan-y';
-      drag(win, list.firstElementChild!, at(180), at(80));
+      await drag(win, list.firstElementChild!, at(180), at(80));
       expect(list.scrollTop).toBe(0);
     });
 
-    it('leaves one finger to the browser', () => {
+    it('leaves one finger to the browser', async () => {
       const win = open(LIST);
       const list = win.document.getElementById('list')!;
-      drag(win, list.firstElementChild!, [[100, 180]], [[100, 80]]);
+      await drag(win, list.firstElementChild!, [[100, 180]], [[100, 80]]);
       expect(list.scrollTop).toBe(0);
     });
   });
