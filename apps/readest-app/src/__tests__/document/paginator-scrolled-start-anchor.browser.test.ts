@@ -71,6 +71,22 @@ const settle = async () => {
   }
 };
 
+// Scroll as a reader does and wait for the place reported there: the paginator
+// reports it a while after the scrolling stops.
+const scrollTo = (top: number) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no relocate at ${top}`)), 5000);
+    paginator.addEventListener(
+      'relocate',
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+    container().scrollTop = top;
+  });
+
 // How far the section's first line is below the top of the viewport.
 const firstLineTop = (index: number) => {
   const first = docOf(index).getElementById('first')!;
@@ -101,16 +117,14 @@ describe('Scrolled mode: the place saved at the start of a section', () => {
   it.each([
     ['a one-line title', titled(1)],
     ['a long paragraph', page(`<p id="first">${LONG}</p>${FILL}`)],
-    ['a hidden element', page(`${HIDDEN}<h1 id="first">Title</h1><p>${LONG}</p>${HIDDEN}`)],
+    ['a hidden element', page(`${HIDDEN}<h1 id="first">Title</h1><p>${LONG}</p>${FILL}${HIDDEN}`)],
   ])('reopens a book that starts with %s at its very start', async (_, html) => {
     open([html]);
     await paginator.goTo({ index: 0 });
     await settle();
     // Read on and scroll back up to the start.
-    container().scrollTop = 900;
-    await pause(400);
-    container().scrollTop = 0;
-    await pause(400);
+    await scrollTo(900);
+    await scrollTo(0);
 
     const first = docOf(0).getElementById('first')!;
     expect(first.contains(relocated.range.startContainer), 'saved on the first line').toBe(true);
@@ -148,8 +162,7 @@ describe('Scrolled mode: the place saved at the start of a section', () => {
     open([titled(1)]);
     await paginator.goTo({ index: 0 });
     await settle();
-    container().scrollTop = 500;
-    await pause(400);
+    await scrollTo(500);
     const { startContainer, startOffset } = relocated.range;
     const line = startContainer.ownerDocument!.createRange();
     line.setStart(startContainer, startOffset);
