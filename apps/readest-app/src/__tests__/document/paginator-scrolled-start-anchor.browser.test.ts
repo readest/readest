@@ -1,128 +1,161 @@
+import * as CFI from 'foliate-js/epubcfi.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { BookDoc } from '@/libs/document';
 import type { Renderer } from '@/types/view';
 
-// readest#9125: closing a book while at the very start and reopening it in
-// scrolled mode clipped the first line. The scrolled-mode mapper shifts rects
-// by the top margin, so at scrollTop 0 the first line maps left of the start
-// boundary and getVisibleRange() anchors the range on the second line.
-// Reopening on that saved anchor then scrolls the first line partly out of
-// view. At the very start the range has to begin at the first visible text.
+// readest#9125: in scrolled mode, a book closed at its very start reopened with
+// its first line cut off. The paginator counts text within the top margin as
+// scrolled past, so at the start of a section it saved the place of a later
+// line, and reopening there scrolled the lines before it away.
 
-let paginator: Renderer | null = null;
+// Readest's default top and bottom margins (marginTopPx, marginBottomPx).
+const MARGIN = 44;
+const LONG = '排版锚点验证行首内容'.repeat(80);
+const FILL = '<p>More of the text goes on here.</p>'.repeat(60);
+const HIDDEN = '<div style="display:none"><p>HIDDEN</p></div>';
+
+const page = (body: string) =>
+  `<!doctype html><html><head><style>html,body{margin:0}h1,p{margin:0;font-size:16px;line-height:24px}h1+p{margin-top:40px}</style></head><body>${body}</body></html>`;
+// A one-line title ends within the margin and the text after it starts below.
+const titled = (n: number) => page(`<h1 id="first">Chapter ${n}</h1><p>${LONG}</p>${FILL}`);
+
+type Relocate = { range: Range; index: number };
+
+let paginator: Renderer;
+let relocated: Relocate;
 const urls: string[] = [];
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const container = () => paginator!.shadowRoot!.getElementById('container')!;
+const container = () => paginator.shadowRoot!.getElementById('container')!;
+const docOf = (index: number) => paginator.getContents().find((c) => c.index === index)!.doc!;
 
-const settle = async () => {
-  const owner = paginator;
-  let last = '';
-  for (let stable = 0, start = Date.now(); stable < 5; ) {
-    await pause(100);
-    if (paginator !== owner) throw new Error('the paginator was replaced while settling');
-    if (Date.now() - start > 10000) throw new Error(`mounted sections never settled: ${last}`);
-    const now = paginator!
-      .getContents()
-      .map((c) => c.index)
-      .join();
-    stable = now === last && container().style.opacity !== '0' ? stable + 1 : 0;
-    last = now;
-  }
+const close = () => {
+  paginator?.destroy();
+  paginator?.remove();
+  for (const url of urls.splice(0)) URL.revokeObjectURL(url);
 };
 
-const makeHtml = () => {
-  // Continuous CJK text wraps without spaces, so the first line break does not
-  // depend on where a trailing space happens to hang.
-  const longText = '排版锚点验证行首内容'.repeat(80);
-  return `<!doctype html><html><head><style>html,body{margin:0}p{margin:0;line-height:24px;font-size:16px;width:600px}</style></head><body><main><p id="first">${longText}</p>${'<p>more text here.</p>'.repeat(40)}</main></body></html>`;
-};
-
-const createPaginator = () => {
-  const html = makeHtml();
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-  urls.push(url);
-  const el = document.createElement('foliate-paginator') as Renderer;
-  Object.assign(el.style, {
+const open = (chapters: string[], continuous = true) => {
+  paginator = document.createElement('foliate-paginator') as Renderer;
+  Object.assign(paginator.style, {
     width: '800px',
     height: '600px',
     position: 'absolute',
     top: '0',
     left: '0',
   });
-  for (const side of ['top', 'right', 'bottom', 'left']) el.setAttribute(`margin-${side}`, '16px');
-  el.setAttribute('flow', 'scrolled');
-  document.body.append(el);
-  el.open({
-    dir: 'ltr',
-    sections: [{ id: 'chapter-0', linear: 'yes', size: html.length, load: async () => url }],
-  } as unknown as Parameters<Renderer['open']>[0]);
-  return el;
+  for (const side of ['top', 'right', 'bottom', 'left'])
+    paginator.setAttribute(`margin-${side}`, `${MARGIN}px`);
+  paginator.setAttribute('flow', 'scrolled');
+  if (!continuous) paginator.setAttribute('no-continuous-scroll', '');
+  paginator.addEventListener('relocate', (e) => {
+    relocated = (e as CustomEvent<Relocate>).detail;
+  });
+  document.body.append(paginator);
+  const sections = chapters.map((html, i) => {
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    urls.push(url);
+    return { id: `c${i}`, linear: 'yes', size: html.length, load: async () => url };
+  });
+  paginator.open({ dir: 'ltr', sections } as unknown as BookDoc);
 };
 
-const teardown = () => {
-  try {
-    paginator?.destroy();
-    paginator?.remove();
-  } catch {
-    /* teardown */
+// Let the fill finish: the loaded sections and the scroll offset stop changing.
+const settle = async () => {
+  let last = '';
+  for (let stable = 0, start = Date.now(); stable < 4; await pause(80)) {
+    if (Date.now() - start > 10000) throw new Error(`never settled: ${last}`);
+    const loaded = paginator.getContents().map((c) => c.index);
+    const now = `${loaded.join()}@${container().scrollTop}`;
+    stable = now === last ? stable + 1 : 0;
+    last = now;
   }
-  paginator = null;
-  urls.splice(0).forEach(URL.revokeObjectURL);
 };
 
-beforeAll(async () => {
-  await import('foliate-js/paginator.js');
-});
-afterEach(() => teardown());
+// How far the section's first line is below the top of the viewport.
+const firstLineTop = (index: number) => {
+  const first = docOf(index).getElementById('first')!;
+  const frame = first.ownerDocument.defaultView!.frameElement!;
+  return (
+    frame.getBoundingClientRect().top +
+    first.getBoundingClientRect().top -
+    container().getBoundingClientRect().top
+  );
+};
 
-describe('scrolled-mode anchor at the very start of a book (browser)', () => {
-  it('anchors on the first line and reopening on that anchor keeps it in view', async () => {
-    paginator = createPaginator();
-    const relocates: { range: Range }[] = [];
-    paginator.addEventListener('relocate', ((e: CustomEvent) => {
-      relocates.push(e.detail);
-    }) as EventListener);
-    await paginator.goTo({ index: 0, anchor: 0 } as unknown as Parameters<Renderer['goTo']>[0]);
+// Close the book and open it again at the place it saved, as Readest does.
+const reopen = async (chapters: string[], continuous = true) => {
+  const { range, index } = relocated;
+  const cfi = CFI.fromRange(range);
+  close();
+  open(chapters, continuous);
+  await paginator.goTo({ index, anchor: (doc) => CFI.toRange(doc, CFI.parse(cfi)) });
+  await settle();
+};
+
+describe('Scrolled mode: the place saved at the start of a section', () => {
+  beforeAll(async () => {
+    await import('foliate-js/paginator.js');
+  });
+  afterEach(close);
+
+  it.each([
+    ['a one-line title', titled(1)],
+    ['a long paragraph', page(`<p id="first">${LONG}</p>${FILL}`)],
+    ['a hidden element', page(`${HIDDEN}<h1 id="first">Title</h1><p>${LONG}</p>${HIDDEN}`)],
+  ])('reopens a book that starts with %s at its very start', async (_, html) => {
+    open([html]);
+    await paginator.goTo({ index: 0 });
     await settle();
-
-    // A scroll event at scrollTop 0 emits the scroll relocate for the start.
-    const first = container();
-    first.scrollTop = 0;
-    first.dispatchEvent(new Event('scroll'));
+    // Read on and scroll back up to the start.
+    container().scrollTop = 900;
+    await pause(400);
+    container().scrollTop = 0;
     await pause(400);
 
-    expect(first.scrollTop).toBe(0);
-    const detail = relocates[relocates.length - 1];
-    const range = detail?.range as Range;
-    const doc = range.startContainer.ownerDocument as Document;
-    const firstParagraph = doc.getElementById('first')!;
-    expect(range.startContainer, 'start container is the first line text').toBe(
-      firstParagraph.firstChild,
-    );
-    expect(range.startOffset, 'start offset is the beginning of the first line').toBe(0);
+    const first = docOf(0).getElementById('first')!;
+    expect(first.contains(relocated.range.startContainer), 'saved on the first line').toBe(true);
+    expect(relocated.range.startOffset).toBe(0);
+    expect(relocated.range.toString()).not.toContain('HIDDEN');
 
-    const savedOffset = range.startOffset;
+    await reopen([html]);
+    expect(firstLineTop(0), 'the first line is not cut off').toBeGreaterThanOrEqual(0);
+    expect(container().scrollTop).toBe(0);
+  });
 
-    teardown();
-
-    // Reopen at the saved anchor the way a saved CFI restores it.
-    paginator = createPaginator();
-    await paginator.goTo({ index: 0, anchor: 0 } as unknown as Parameters<Renderer['goTo']>[0]);
+  it.each([
+    ['continuous', true],
+    ['one chapter at a time', false],
+  ])('reopens a chapter opened at its start with the title in view (%s)', async (_, continuous) => {
+    const chapters = [titled(1), titled(2), titled(3)];
+    open(chapters, continuous);
+    await paginator.goTo({ index: 1 });
     await settle();
-    const doc2 = paginator.getContents()[0]!.doc as Document;
-    const first2 = doc2.getElementById('first')!;
-    const node2 = first2.firstChild as Text;
-    const restored = doc2.createRange();
-    restored.setStart(node2, Math.min(savedOffset, node2.length));
-    restored.collapse(true);
-    await paginator.scrollToAnchor!(restored);
-    await pause(300);
+    expect(Math.abs(firstLineTop(1))).toBeLessThan(1);
 
-    const c2 = container();
-    const firstTop =
-      first2.getBoundingClientRect().top +
-      (first2.ownerDocument.defaultView!.frameElement as HTMLElement).getBoundingClientRect().top -
-      c2.getBoundingClientRect().top;
-    expect(firstTop, 'first line top is not scrolled above the viewport').toBeGreaterThanOrEqual(0);
-    expect(c2.scrollTop, 'reopening at the start lands at scrollTop 0').toBe(0);
+    await reopen(chapters, continuous);
+    expect(relocated.index).toBe(1);
+    expect(firstLineTop(1), 'the title is not cut off').toBeGreaterThanOrEqual(0);
+  });
+
+  it('focuses the title of a chapter opened at its start', async () => {
+    open([titled(1), titled(2), titled(3)]);
+    await paginator.goTo({ index: 1, focus: true });
+    await settle();
+    expect(docOf(1).activeElement?.id).toBe('first');
+  });
+
+  it('still saves the first line below the margin further into a section', async () => {
+    open([titled(1)]);
+    await paginator.goTo({ index: 0 });
+    await settle();
+    container().scrollTop = 500;
+    await pause(400);
+    const { startContainer, startOffset } = relocated.range;
+    const line = startContainer.ownerDocument!.createRange();
+    line.setStart(startContainer, startOffset);
+    line.setEnd(startContainer, startOffset + 1);
+    const below = line.getBoundingClientRect().top - 500 - MARGIN;
+    expect(below).toBeGreaterThan(0);
+    expect(below).toBeLessThanOrEqual(24);
   });
 });
