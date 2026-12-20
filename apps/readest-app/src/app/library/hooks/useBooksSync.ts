@@ -368,8 +368,7 @@ export const useBooksSync = () => {
           console.warn('ABS cover fetch failed; shelving without it:', error);
         });
       }
-      // A feed book has no cover in cloud storage; its cover is derived from the
-      // feed descriptor, so this device regenerates the same image locally.
+      // Generate the feed cover only when no custom image was downloaded.
       newBook.coverImageUrl =
         appService && isFeedBook(newBook)
           ? await ensureFeedBookCover(appService, newBook)

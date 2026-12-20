@@ -1,6 +1,8 @@
 import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
 import { EnvConfigType, isWebAppPlatform } from '@/services/environment';
+import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { getBookWithUpdatedMetadata } from '@/utils/book';
@@ -41,15 +43,20 @@ export const saveBookMetadataEdit = async (
       // bump there (cover deletion is intentionally not synced; peers keep
       // their cover until a new one is set).
       const newCoverHash = await appService.computeCoverHash(updatedBook);
-      if (newCoverHash && newCoverHash !== current.coverHash) {
+      // Feeds have no book upload. Older clients could publish the hash alone,
+      // so let the reader pick the same image again to supply its missing file.
+      const feed = isFeedBook(updatedBook);
+      const changed = newCoverHash !== current.coverHash || (feed && !current.coverDownloadedAt);
+      if (newCoverHash && changed && (!feed || (isLoggedIn && isSyncCategoryEnabled('book')))) {
         // For a book already in the cloud, re-upload the cover FIRST and only
         // advertise the new version if it succeeded — otherwise peers would
         // try to fetch a cover that isn't there. A not-yet-uploaded book
         // carries the new cover on its first full upload, so the bump is safe.
         let coverUploaded = true;
-        if (isLoggedIn && updatedBook.uploadedAt) {
+        if (isLoggedIn && (updatedBook.uploadedAt || feed)) {
           try {
             await appService.uploadBookCover(updatedBook);
+            if (feed) updatedBook.coverDownloadedAt = Date.now();
           } catch (uploadError) {
             console.warn('Failed to upload updated cover:', uploadError);
             coverUploaded = false;

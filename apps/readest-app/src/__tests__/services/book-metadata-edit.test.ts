@@ -6,6 +6,7 @@ vi.mock('@/services/environment', () => ({
   isWebAppPlatform: () => false,
 }));
 
+import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { saveBookMetadataEdit, saveKOSyncFilename } from '@/services/bookMetadataEdit';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -40,6 +41,30 @@ describe('saveBookMetadataEdit (#6584)', () => {
     envConfig = { getAppService: vi.fn().mockResolvedValue(appService as AppService) };
     useLibraryStore.getState().setLibrary([makeBook()]);
     useBookDataStore.setState({ booksData: {} });
+  });
+
+  test('uploads a custom feed cover even when an older edit saved only its hash (#9096)', async () => {
+    const feed = makeBook({
+      url: buildFeedBookUrl('https://librivox.org/rss/latest_releases'),
+      uploadedAt: null,
+      coverHash: 'custom',
+    });
+    useLibraryStore.getState().setLibrary([feed]);
+    appService.computeCoverHash = vi.fn(async () => 'custom');
+    appService.uploadBookCover = vi.fn(async () => {});
+    await saveBookMetadataEdit(
+      envConfig,
+      feed,
+      { ...metadata, coverImageBlobUrl: 'blob:cover' },
+      [],
+      true,
+    );
+    expect(appService.uploadBookCover).toHaveBeenCalledOnce();
+    expect(useLibraryStore.getState().library[0]).toMatchObject({
+      uploadedAt: null,
+      coverHash: 'custom',
+      coverUpdatedAt: expect.any(Number),
+    });
   });
 
   test('persists the edited tags and metadata to the library', async () => {

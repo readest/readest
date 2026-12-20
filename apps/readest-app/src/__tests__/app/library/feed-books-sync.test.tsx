@@ -117,8 +117,6 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
   });
 
   it('regenerates the feed cover locally instead of expecting one in the cloud', async () => {
-    // The origin device's cover.png was never uploaded — a feed book has no
-    // cloud files at all — so the peer rebuilds it from the feed descriptor.
     useLibraryStore.getState().setLibrary([]);
     useLibraryStore.setState({ libraryLoaded: true });
     syncState.syncedBooks = [makeFeedBook()];
@@ -128,6 +126,18 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     await waitFor(() => expect(ensureFeedBookCover).toHaveBeenCalled());
     expect(ensureFeedBookCover.mock.calls[0]?.[1]?.hash).toBe('feed-1');
     expect(useLibraryStore.getState().library[0]?.coverImageUrl).toBe('blob:feed-cover');
+  });
+
+  it('refreshes a custom cover for a feed already on the shelf (#9096)', async () => {
+    const feed = makeFeedBook();
+    useLibraryStore.getState().setLibrary([feed]);
+    useLibraryStore.setState({ libraryLoaded: true });
+    syncState.syncedBooks = [makeFeedBook({ coverHash: 'custom', coverUpdatedAt: 2000 })];
+
+    renderHook(() => useBooksSync());
+
+    await waitFor(() => expect(appService.downloadBookCovers).toHaveBeenCalledWith([feed]));
+    expect(useLibraryStore.getState().library[0]?.coverImageUrl).toBe('blob:cover');
   });
 
   it('leaves ordinary books on the cloud cover path', async () => {
