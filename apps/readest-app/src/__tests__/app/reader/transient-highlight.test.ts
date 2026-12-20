@@ -3,6 +3,8 @@ import { Overlayer } from 'foliate-js/overlayer.js';
 
 import { showTransientHighlight } from '@/app/reader/utils/transientHighlight';
 
+const offEink = { isEink: false, isColorEink: false };
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -24,6 +26,7 @@ describe('showTransientHighlight', () => {
         renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
       } as never,
       'epubcfi(/6/2!/4/2:1)',
+      offEink,
     );
 
     expect(overlayer.add).toHaveBeenCalledWith(
@@ -50,6 +53,7 @@ describe('showTransientHighlight', () => {
         renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
       } as never,
       'chapter.xhtml#fn1',
+      offEink,
     );
 
     expect(overlayer.add).toHaveBeenCalledWith(
@@ -64,6 +68,28 @@ describe('showTransientHighlight', () => {
     expect(overlayer.remove).toHaveBeenCalledWith('transient-highlight');
   });
 
+  // B&W e-ink draws the overlay as an inversion mask at full opacity, which
+  // turns a gray fill, page and ink alike, into mid-gray over the target.
+  it("flashes in the inversion mask on the book's B&W e-ink", async () => {
+    const flash = async (viewSettings: { isEink: boolean; isColorEink: boolean }) => {
+      const doc = document.implementation.createHTMLDocument();
+      doc.body.innerHTML = '<p id="fn1">1. The footnote text.</p>';
+      const overlayer = { add: vi.fn(), remove: vi.fn() };
+      await showTransientHighlight(
+        {
+          resolveNavigation: vi.fn(() => ({ index: 0, anchor: () => doc.getElementById('fn1') })),
+          renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
+        } as never,
+        'chapter.xhtml#fn1',
+        viewSettings,
+      );
+      return overlayer.add.mock.calls[0]?.[3].color;
+    };
+    expect(await flash({ isEink: true, isColorEink: false })).toBe('#ffffff');
+    expect(await flash({ isEink: true, isColorEink: true })).toBe('#808080');
+    expect(await flash({ isEink: false, isColorEink: false })).toBe('#808080');
+  });
+
   it('highlights the enclosing block when the anchor is an inline marker', async () => {
     const doc = document.implementation.createHTMLDocument();
     doc.body.innerHTML = '<p><a id="fn2"></a>Second footnote.</p>';
@@ -75,6 +101,7 @@ describe('showTransientHighlight', () => {
         renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
       } as never,
       'chapter.xhtml#fn2',
+      offEink,
     );
 
     expect(overlayer.add.mock.calls[0]?.[1].toString()).toBe('Second footnote.');
@@ -92,6 +119,7 @@ describe('showTransientHighlight', () => {
         renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
       } as never,
       'chapter.xhtml#fn3',
+      offEink,
     );
 
     expect(overlayer.add.mock.calls[0]?.[1].toString()).toBe('Note in a cell.');
@@ -115,6 +143,7 @@ describe('showTransientHighlight', () => {
         renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
       } as never,
       'text.html#filepos1',
+      offEink,
     );
 
     expect(overlayer.add.mock.calls[0]?.[1].toString()).toBe('rapha');
@@ -131,6 +160,7 @@ describe('showTransientHighlight', () => {
         renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
       } as never,
       'text.html#end',
+      offEink,
     );
 
     expect(overlayer.add).not.toHaveBeenCalled();
@@ -146,6 +176,7 @@ describe('showTransientHighlight', () => {
         renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
       } as never,
       'chapter.xhtml',
+      offEink,
     );
 
     expect(overlayer.add).not.toHaveBeenCalled();

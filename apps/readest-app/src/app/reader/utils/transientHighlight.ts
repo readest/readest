@@ -1,6 +1,8 @@
+import type { ViewSettings } from '@/types/book';
 import type { FoliateView } from '@/types/view';
 import { Overlayer } from 'foliate-js/overlayer.js';
 import { SENTENCE_CONTAINER, getSentenceBounds } from '@/utils/sentence';
+import { getAnnotationOverlayColor } from './annotatorUtil';
 
 // resolveNavigation's anchor is typed as returning a Range, but for hash
 // hrefs foliate resolves to the target Element (and 0 for section-only
@@ -99,11 +101,19 @@ const getTargetHighlight = async (view: TransientHighlightView, target: string) 
   }
 };
 
-export const showTransientHighlight = async (view: TransientHighlightView, target: string) => {
+export const showTransientHighlight = async (
+  view: TransientHighlightView,
+  target: string,
+  { isEink, isColorEink }: Pick<ViewSettings, 'isEink' | 'isColorEink'>,
+) => {
   const highlight = await getTargetHighlight(view, target);
   if (!highlight) return null;
   const { overlayer, range } = highlight;
   overlayer.remove(HIGHLIGHT_KEY);
-  overlayer.add(HIGHLIGHT_KEY, range, Overlayer.highlight, { color: HIGHLIGHT_COLOR });
+  const color = getAnnotationOverlayColor('highlight', HIGHLIGHT_COLOR, {
+    isBwEink: isEink && !isColorEink,
+    isDarkMode: false, // a highlight's fill is the same in both themes
+  });
+  overlayer.add(HIGHLIGHT_KEY, range, Overlayer.highlight, { color });
   return setTimeout(() => overlayer.remove(HIGHLIGHT_KEY), 4000);
 };
