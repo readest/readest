@@ -293,7 +293,11 @@ export const useBooksSync = () => {
         mergedBook.readingStatusUpdatedAt = status.readingStatusUpdatedAt;
         // Cover is likewise resolved by its own coverUpdatedAt, independent of
         // the row's updatedAt — issue #4544.
-        const cover = pickFresherCover(oldBook, matchingBook);
+        // Don't cache the previous feed image under a hash we couldn't fetch.
+        const cover =
+          isFeedBook(oldBook) && !oldBook.coverDownloadedAt
+            ? oldBook
+            : pickFresherCover(oldBook, matchingBook);
         mergedBook.coverHash = cover.coverHash;
         mergedBook.coverUpdatedAt = cover.coverUpdatedAt;
         // The metadata group merges on its own metadataUpdatedAt clock so a
@@ -342,8 +346,7 @@ export const useBooksSync = () => {
       const batch = oldBooksNeedsDownload.slice(i, i + oldBooksBatchSize);
       await appService?.downloadBookCovers(batch).catch((error) => {
         console.warn('Cover refresh failed; continuing library sync:', error);
-        // The merge adopts the remote cover hash below. Keep failed covers
-        // eligible for retry even after their metadata clocks match.
+        // Keep failed covers eligible for retry even after their metadata clocks match.
         for (const book of batch) book.coverDownloadedAt = null;
       });
     }
@@ -376,9 +379,13 @@ export const useBooksSync = () => {
           console.warn('ABS cover fetch failed; shelving without it:', error);
         });
       }
-      // Generate the feed cover only when no custom image was downloaded.
+      // A generated fallback must not take the missing custom cover's thumbnail key.
+      const feed = isFeedBook(newBook);
+      if (feed && !newBook.coverDownloadedAt && newBook.coverHash) {
+        newBook = { ...newBook, coverHash: null, coverUpdatedAt: null };
+      }
       newBook.coverImageUrl =
-        appService && isFeedBook(newBook)
+        appService && feed
           ? await ensureFeedBookCover(appService, newBook)
           : await appService?.generateCoverImageUrl(newBook);
       // primaryLanguage is not a cloud column; without this the reader later

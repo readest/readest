@@ -318,21 +318,19 @@ export async function downloadBookCovers(
   );
   await Promise.all(
     downloadUrls.map(async (file) => {
-      try {
-        const dst = `${localBooksDir}/${file.lfp}`;
-        if (!file.downloadUrl) return;
-        await downloadFile({ appService, dst, cfp: file.cfp, url: file.downloadUrl });
-        const book = booksLfps.get(file.lfp);
-        if (book && !book.coverDownloadedAt) {
-          book.coverDownloadedAt = Date.now();
+      const book = booksLfps.get(file.lfp);
+      if (file.downloadUrl) {
+        try {
+          const dst = `${localBooksDir}/${file.lfp}`;
+          await downloadFile({ appService, dst, cfp: file.cfp, url: file.downloadUrl });
+          if (book && !book.coverDownloadedAt) book.coverDownloadedAt = Date.now();
+          return;
+        } catch (error) {
+          console.log(`Failed to download cover file for book: '${file.lfp}'`, error);
         }
-      } catch (error) {
-        console.log(`Failed to download cover file for book: '${file.lfp}'`, error);
-        // The sync still adopts the new cover hash, so mark the cover as not
-        // downloaded or it is never fetched again (#6816).
-        const book = booksLfps.get(file.lfp);
-        if (book) book.coverDownloadedAt = null;
       }
+      // A missing URL or failed transfer must stay retryable after the merge (#6816).
+      if (book) book.coverDownloadedAt = null;
     }),
   );
 }

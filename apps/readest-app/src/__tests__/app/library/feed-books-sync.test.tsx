@@ -130,6 +130,9 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
 
   it('refreshes a custom cover for a feed already on the shelf (#9096)', async () => {
     const feed = makeFeedBook();
+    appService.downloadBookCovers.mockImplementationOnce(async () => {
+      feed.coverDownloadedAt = 2000;
+    });
     useLibraryStore.getState().setLibrary([feed]);
     useLibraryStore.setState({ libraryLoaded: true });
     syncState.syncedBooks = [makeFeedBook({ coverHash: 'custom', coverUpdatedAt: 2000 })];
@@ -138,6 +141,23 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
 
     await waitFor(() => expect(appService.downloadBookCovers).toHaveBeenCalledWith([feed]));
     expect(useLibraryStore.getState().library[0]?.coverImageUrl).toBe('blob:cover');
+    expect(useLibraryStore.getState().library[0]?.coverHash).toBe('custom');
+  });
+
+  it.each([
+    ['existing', makeFeedBook({ coverHash: 'previous', coverUpdatedAt: 1000 })],
+    ['new', null],
+  ] as const)('keeps the local thumbnail key until the cover arrives (%s subscription)', async (_, local) => {
+    useLibraryStore.getState().setLibrary(local ? [local] : []);
+    useLibraryStore.setState({ libraryLoaded: true });
+    syncState.syncedBooks = [makeFeedBook({ coverHash: 'custom', coverUpdatedAt: 2000 })];
+
+    renderHook(() => useBooksSync());
+
+    await waitFor(() => expect(useLibraryStore.getState().library[0]?.syncedAt).toBeTruthy());
+    const [feed] = useLibraryStore.getState().library;
+    expect(feed?.coverHash).toBe(local?.coverHash ?? null);
+    expect(feed?.coverUpdatedAt).toBe(local?.coverUpdatedAt ?? null);
   });
 
   it('leaves ordinary books on the cloud cover path', async () => {
