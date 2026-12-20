@@ -162,18 +162,20 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     expect(useLibraryStore.getState().library.map((book) => book.hash)).toEqual([]);
   });
 
-  it('pushes the feed book to the cloud so peers can see it at all', async () => {
-    useLibraryStore.getState().setLibrary([makeFeedBook()]);
+  it('pushes the subscription without advertising a local cover that never uploaded', async () => {
+    const feed = { ...makeFeedBook(), coverHash: 'local', coverUpdatedAt: 1000 };
+    useLibraryStore.getState().setLibrary([feed]);
     useLibraryStore.setState({ libraryLoaded: true });
 
     const { result } = renderHook(() => useBooksSync());
     await result.current.pushLibrary();
 
-    const pushed = new Set(
-      syncState.syncBooks.mock.calls
-        .flatMap((call) => (call[0] ?? []) as Book[])
-        .map((book) => book.hash),
-    );
-    expect(pushed.has('feed-1')).toBe(true);
+    const pushed = syncState.syncBooks.mock.calls
+      .flatMap((call) => (call[0] ?? []) as Book[])
+      .find((book) => book.hash === feed.hash);
+    expect(pushed).toBeDefined();
+    expect(pushed?.coverHash).toBeUndefined();
+    expect(pushed?.coverUpdatedAt).toBeUndefined();
+    expect(feed.coverHash).toBe('local');
   });
 });

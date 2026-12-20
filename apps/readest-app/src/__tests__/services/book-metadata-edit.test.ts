@@ -43,27 +43,37 @@ describe('saveBookMetadataEdit (#6584)', () => {
     useBookDataStore.setState({ booksData: {} });
   });
 
-  test('uploads a custom feed cover even when an older edit saved only its hash (#9096)', async () => {
+  test('refreshes an offline feed cover and uploads it when picked again (#9096)', async () => {
     const feed = makeBook({
       url: buildFeedBookUrl('https://librivox.org/rss/latest_releases'),
       uploadedAt: null,
-      coverHash: 'custom',
+      coverHash: 'previous',
+      coverDownloadedAt: 1,
     });
     useLibraryStore.getState().setLibrary([feed]);
     appService.computeCoverHash = vi.fn(async () => 'custom');
     appService.uploadBookCover = vi.fn(async () => {});
-    await saveBookMetadataEdit(
-      envConfig,
-      feed,
-      { ...metadata, coverImageBlobUrl: 'blob:cover' },
-      [],
-      true,
-    );
+    const pickCover = (loggedIn: boolean) =>
+      saveBookMetadataEdit(
+        envConfig,
+        feed,
+        { ...metadata, coverImageBlobUrl: 'blob:cover' },
+        [],
+        loggedIn,
+      );
+    await pickCover(false);
+    expect(appService.uploadBookCover).not.toHaveBeenCalled();
+    expect(useLibraryStore.getState().library[0]).toMatchObject({
+      coverHash: 'custom',
+      coverDownloadedAt: null,
+    });
+    await pickCover(true);
     expect(appService.uploadBookCover).toHaveBeenCalledOnce();
     expect(useLibraryStore.getState().library[0]).toMatchObject({
       uploadedAt: null,
       coverHash: 'custom',
       coverUpdatedAt: expect.any(Number),
+      coverDownloadedAt: expect.any(Number),
     });
   });
 

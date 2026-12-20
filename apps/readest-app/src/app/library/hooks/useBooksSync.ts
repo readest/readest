@@ -90,7 +90,15 @@ export const useBooksSync = () => {
       // riding along in `metadata.absSource` (reconcileAbsBooks writes it) and
       // is rebuilt by transformBookFromDB. The strip below still applies to it:
       // the device-field convention holds, only the mirror crosses.
-      .map(({ filePath: _filePath, altFilePaths: _altFilePaths, ...rest }): Book => rest);
+      .map(({ filePath: _filePath, altFilePaths: _altFilePaths, ...rest }): Book => {
+        // Feed covers can be edited offline. Keep the hash for local thumbnails
+        // but don't ask other devices to fetch a file that isn't in storage.
+        if (isFeedBook(rest) && !rest.coverDownloadedAt) {
+          delete rest.coverHash;
+          delete rest.coverUpdatedAt;
+        }
+        return rest;
+      });
     return {
       books: newBooks,
       lastSyncedAt: lastSyncedAtBooks,

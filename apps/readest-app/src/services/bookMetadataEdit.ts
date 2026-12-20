@@ -47,24 +47,21 @@ export const saveBookMetadataEdit = async (
       // so let the reader pick the same image again to supply its missing file.
       const feed = isFeedBook(updatedBook);
       const changed = newCoverHash !== current.coverHash || (feed && !current.coverDownloadedAt);
-      if (newCoverHash && changed && (!feed || (isLoggedIn && isSyncCategoryEnabled('book')))) {
-        // For a book already in the cloud, re-upload the cover FIRST and only
-        // advertise the new version if it succeeded — otherwise peers would
-        // try to fetch a cover that isn't there. A not-yet-uploaded book
-        // carries the new cover on its first full upload, so the bump is safe.
-        let coverUploaded = true;
-        if (isLoggedIn && (updatedBook.uploadedAt || feed)) {
-          try {
-            await appService.uploadBookCover(updatedBook);
-            if (feed) updatedBook.coverDownloadedAt = Date.now();
-          } catch (uploadError) {
-            console.warn('Failed to upload updated cover:', uploadError);
-            coverUploaded = false;
-          }
+      if (newCoverHash && changed) {
+        // An uploaded book advertises a cover only after the upload succeeds.
+        if (!feed && isLoggedIn && updatedBook.uploadedAt) {
+          await appService.uploadBookCover(updatedBook);
         }
-        if (coverUploaded) {
-          updatedBook.coverHash = newCoverHash;
-          updatedBook.coverUpdatedAt = Date.now();
+        updatedBook.coverHash = newCoverHash;
+        updatedBook.coverUpdatedAt = Date.now();
+        // Feed thumbnails need the local hash even offline. The books push
+        // leaves out this cover until storage has a copy.
+        if (feed) {
+          updatedBook.coverDownloadedAt = null;
+          if (isLoggedIn && isSyncCategoryEnabled('book')) {
+            await appService.uploadBookCover(updatedBook);
+            updatedBook.coverDownloadedAt = Date.now();
+          }
         }
       }
     } catch (error) {
