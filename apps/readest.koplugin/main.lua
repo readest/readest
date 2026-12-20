@@ -128,6 +128,21 @@ function ReadestSync:onReaderReady()
         self:scheduleBackgroundPull(BACKGROUND_PULL_DELAY)
     end
     self:onDispatcherRegisterReaderActions()
+    self:watchRemovals()
+end
+
+-- Tell onAnnotationsModified of the removals KOReader doesn't: it sends no event
+-- for a plain bookmark removed from the bookmark list, and up to v2024.11 the one
+-- for a highlight doesn't say that it was removed.
+function ReadestSync:watchRemovals()
+    local removeItemByIndex = self.ui.bookmark.removeItemByIndex
+    self.ui.bookmark.removeItemByIndex = function(bookmark, index)
+        local item = self.ui.annotation.annotations[index]
+        removeItemByIndex(bookmark, index)
+        if self.removed_item ~= item then
+            self:onAnnotationsModified({ item, index_modified = -index })
+        end
+    end
 end
 
 -- Schedule the background pull of the open book's config, notes and stats.
@@ -1218,20 +1233,34 @@ function ReadestSync:onResume()
     self:scheduleWakePull(0)
 end
 
+-- Whether a bookmark was toggled off. Up to v2024.11 KOReader sends the same event
+-- when it is toggled on, so look for it. By its page, as the item can be a copy.
+function ReadestSync:isToggledOff(items)
+    if items.index_modified or not items[1] or items[1].drawer then return false end
+    for _, item in ipairs(self.ui.annotation.annotations) do
+        if not item.drawer and item.page == items[1].page then return false end
+    end
+    return true
+end
+
 function ReadestSync:onAnnotationsModified(items)
     -- A removal fires AnnotationsModified with a negative index_modified and the
     -- deleted item at items[1]. Capture a tombstone now, before the item is gone
     -- for good — the push walk only sees live annotations, so without this the
     -- deletion never reaches the server (issue #4119, push direction).
-    if items and items.index_modified and items.index_modified < 0 then
+    if items and ((items.index_modified or 0) < 0 or self:isToggledOff(items)) then
+        self.removed_item = items[1]
         if self.settings.access_token and items[1] then
             SyncAnnotations:recordDeletion(self.ui.doc_settings, items[1])
         end
     elseif items then
         SyncAnnotations:assignNoteId(self.ui, items)
     end
-    if self.settings.auto_sync and self.settings.access_token then
+    -- One push for all the notes changed at once.
+    if self.settings.auto_sync and self.settings.access_token and not self.notes_push_pending then
+        self.notes_push_pending = true
         UIManager:nextTick(function()
+            self.notes_push_pending = nil
             self:pushBookNotes(false)
         end)
     end

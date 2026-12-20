@@ -180,6 +180,8 @@ import { BookIndexer } from '@/services/reedy/retrieval/BookIndexer';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { getMigrations } from '@/services/database/migrations';
 import type { BookDoc } from '@/libs/document';
+import { RSVPController } from '@/services/rsvp';
+import type { FoliateView } from '@/types/view';
 import { aiStore } from '@/services/ai/storage/aiStore';
 import { requestStoragePermission } from '@/utils/permission';
 
@@ -722,6 +724,31 @@ describe('BaseAppService', () => {
     test('loadLibraryBooks delegates', async () => {
       const result = await service.loadLibraryBooks();
       expect(result).toEqual([{ title: 'Book1' }]);
+    });
+  });
+
+  describe('deleteBook Speed Reading position', () => {
+    test('drops the saved position only when the book is purged', async () => {
+      const book = { hash: 'hash1', title: 'Book' } as Parameters<TestAppService['deleteBook']>[0];
+      const positionOf = (key: string) =>
+        new RSVPController({} as FoliateView, key).getStoredPosition();
+      const stored = new Map<string, string>();
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => stored.delete(key),
+      });
+      for (const hash of ['hash1', 'hash2']) {
+        localStorage.setItem(`readest_rsvp_pos_${hash}`, '{"cfi":"c","wordText":"gate"}');
+      }
+
+      await service.deleteBook(book, 'local');
+      expect(positionOf('hash1-view')).not.toBeNull();
+
+      await service.deleteBook(book, 'purge');
+      expect(positionOf('hash1-view')).toBeNull();
+      expect(positionOf('hash2-view')).not.toBeNull();
+      vi.unstubAllGlobals();
     });
   });
 

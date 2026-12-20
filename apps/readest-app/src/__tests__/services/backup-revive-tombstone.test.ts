@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import { createBackupZip, restoreFromBackupZip } from '@/services/backupService';
+import { markBookDeleted } from '@/utils/book';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 
@@ -58,5 +59,53 @@ describe('restoring books deleted since the backup', () => {
     expect(b.updatedAt).toBeGreaterThan(t - 2_000_000);
     // Lifting one book doesn't push the others into the future.
     expect(Math.max(a.updatedAt, b.updatedAt)).toBeLessThanOrEqual(Date.now());
+  });
+
+  const restoreOver = async (backup: Book, current: Book) => {
+    vi.spyOn(StatisticsDb, 'open').mockRejectedValue(new Error('no statistics.db'));
+    const zip = await createBackupZip(makeAppService([backup]), { includeSettings: false });
+    const target = makeAppService([current]);
+    await restoreFromBackupZip(target, new Blob([zip]));
+    return (target.saveLibraryBooks.mock.calls[0]![0] as Book[])[0]!;
+  };
+
+  it('brings back the reading status a purge cleared, ahead of the purge', async () => {
+    const t = Date.now();
+    const backup: Book = {
+      ...makeBook('a', t - 9_000_000),
+      progress: [10, 10],
+      readingStatus: 'finished',
+      readingStatusUpdatedAt: t - 9_000_000,
+    };
+    const purged = { ...backup };
+    markBookDeleted(purged, t - 1_000, true);
+
+    const restored = await restoreOver(backup, purged);
+
+    expect(restored.deletedAt).toBeNull();
+    expect(restored.readingStatus).toBe('finished');
+    // Peers and the cloud row hold the purge's stamp and would clear it again.
+    expect(restored.readingStatusUpdatedAt).toBeGreaterThan(purged.readingStatusUpdatedAt!);
+  });
+
+  it('keeps a status cleared by hand before a plain delete', async () => {
+    const t = Date.now();
+    const backup: Book = {
+      ...makeBook('a', t - 9_000_000),
+      progress: [10, 10],
+      readingStatus: 'finished',
+      readingStatusUpdatedAt: t - 9_000_000,
+    };
+    const deleted: Book = {
+      ...backup,
+      readingStatus: undefined,
+      readingStatusUpdatedAt: t - 5_000_000,
+    };
+    markBookDeleted(deleted, t - 1_000, false);
+
+    const restored = await restoreOver(backup, deleted);
+
+    expect(restored.deletedAt).toBeNull();
+    expect(restored.readingStatus).toBeUndefined();
   });
 });

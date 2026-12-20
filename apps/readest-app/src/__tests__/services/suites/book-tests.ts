@@ -278,7 +278,7 @@ export function bookTests(
       const cover = await service.extractBookCover(book!);
 
       expect(cover?.size).toBe(embedded.byteLength);
-      expect(new Uint8Array(await cover!.arrayBuffer())).toEqual(new Uint8Array(embedded));
+      expect(await cover!.arrayBuffer()).toStrictEqual(embedded);
     });
   });
 }

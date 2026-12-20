@@ -404,7 +404,7 @@ export const setBookGroup = (
 
 /**
  * Stamp a delete so every device hides the book, erasing its reading progress
- * when the caller asks for a purge.
+ * and status when the caller asks for a purge.
  *
  * `updatedAt` is bumped on purpose here, unlike the group/metadata/cover clocks
  * (#6414): the cloud merge is whole-row last-write-wins, and a delete used to
@@ -427,7 +427,13 @@ export const markBookDeleted = (book: Book, deletedAt: number, purge: boolean) =
   // lowering it would hand the merge back to the cloud row (ties go to it).
   book.updatedAt = Math.max(deletedAt, (book.updatedAt ?? 0) + 1);
   // null (not undefined, which JSON drops) clears it in the cloud too (#6532).
-  if (purge) book.progress = null;
+  if (purge) {
+    book.progress = null;
+    // The status merges on its own clock (#4634): without a newer stamp, a peer
+    // or the cloud row hands it back.
+    book.readingStatus = undefined;
+    book.readingStatusUpdatedAt = Math.max(deletedAt, (book.readingStatusUpdatedAt ?? 0) + 1);
+  }
 };
 
 /**
