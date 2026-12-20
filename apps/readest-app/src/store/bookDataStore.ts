@@ -47,6 +47,9 @@ const deletedWhileReading = new Map<string, Book>();
 const letGoOfDeletedBook = (tombstone: Book) => {
   const { library, setLibrary } = useLibraryStore.getState();
   setLibrary(library.filter((book) => book.hash !== tombstone.hash));
+  // A purge stays one: a save that read the disk before it found only a delete.
+  const purged = deletedWhileReading.get(tombstone.hash);
+  if (purged?.progress === null && (tombstone.deletedAt ?? 0) <= purged.deletedAt!) return;
   deletedWhileReading.set(tombstone.hash, tombstone);
 };
 const saveLibraryAfterReading = (appService: LibrarySaver) => {
@@ -285,7 +288,8 @@ const BOOK_PURGED_EVENT = 'book-purged';
 
 /**
  * Tells the other windows that a book's folder is gone. One that has the book
- * open would save the reading back into it, or fail to and never close.
+ * open would save the reading back into it, or fail to and never close. Any of
+ * them would save its row back after Delete All Books empties the library.
  */
 export const broadcastBookPurge = (bookHash: string) =>
   emit(BOOK_PURGED_EVENT, { bookHash, sourceLabel: getCurrentWindow().label });
@@ -296,9 +300,8 @@ if (isTauriAppPlatform() && typeof window !== 'undefined') {
     const { bookHash, sourceLabel } = payload;
     // The window that purged the book still has its tombstone to save.
     if (sourceLabel === getCurrentWindow().label) return;
-    if (!useBookDataStore.getState().getBookData(bookHash)) return;
     const { getBookByHash } = useLibraryStore.getState();
     const book = getBookByHash(bookHash) ?? deletedWhileReading.get(bookHash);
-    if (book) letGoOfDeletedBook({ ...book, progress: null });
+    if (book) letGoOfDeletedBook({ ...book, progress: null, deletedAt: Date.now() });
   }).catch((err) => console.warn('Failed to listen for purged books', err));
 }

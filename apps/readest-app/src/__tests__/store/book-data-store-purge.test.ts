@@ -72,10 +72,30 @@ describe('a book purged in another window', () => {
     expect(saveBookConfig.mock.calls.map(([book]) => book.hash)).toEqual(['other']);
   });
 
-  test('keeps its row where it was purged or is not open', async () => {
+  test('keeps its row where it was purged', async () => {
     await purge('open', { from: 'main', to: 'main' });
-    await purge('shelved', { from: 'main', to: 'reader-1' });
     expect(shelf()).toEqual(['open', 'other', 'shelved']);
+  });
+
+  // Delete All Books purges every book, then empties the library on disk: a
+  // row left here would be saved back.
+  test('leaves the library of a window it is not open in', async () => {
+    await purge('shelved', { from: 'main', to: 'reader-1' });
+    expect(shelf()).toEqual(['open', 'other']);
+  });
+
+  // That save read the library before the purge was written to it.
+  test('is not saved again after a library save that saw only a delete', async () => {
+    await save('open');
+    saveLibraryBooks.mockImplementationOnce(async ([book], options) => {
+      await purge('open', { from: 'main', to: 'reader-1' });
+      options!.reading!.onDeleted({ ...book!, deletedAt: 5 });
+    });
+    await flushPendingLibrarySave();
+    saveBookConfig.mockClear();
+
+    await save('open');
+    expect(saveBookConfig).not.toHaveBeenCalled();
   });
 
   // Deleted but not purged, it is still saved here for its next import. Then it
@@ -92,5 +112,21 @@ describe('a book purged in another window', () => {
     saveBookConfig.mockClear();
     await save('open');
     expect(saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  // Imported again and back on this window's shelf, then deleted but kept.
+  test('is saved again once a later delete keeps it', async () => {
+    await purge('open', { from: 'main', to: 'reader-1' });
+    const book = { hash: 'open', title: 'open', progress: [3, 10], updatedAt: 1 } as Book;
+    useLibraryStore.getState().setLibrary([book, ...useLibraryStore.getState().library]);
+    await save('open');
+    saveLibraryBooks.mockImplementationOnce(async ([book], options) =>
+      options!.reading!.onDeleted({ ...book!, deletedAt: Date.now() + 1000 }),
+    );
+    await flushPendingLibrarySave();
+    saveBookConfig.mockClear();
+
+    await save('open');
+    expect(saveBookConfig).toHaveBeenCalledTimes(1);
   });
 });
