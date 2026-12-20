@@ -187,28 +187,76 @@ it('follows a box whose text is replaced', async () => {
 
 // Images, math and ruby are covered on their own, apart from the text. What a
 // wide table's frame cuts off must not be covered on the page beside it.
+const IN_FRAME = (content: string, after = '') =>
+  `<p id="now">The road bends.</p><div id="box" style="width:120px;margin:0 60px;overflow:auto"><table style="width:500px;border-spacing:0"><tr><td style="width:200px;padding:0 0 0 100px">${content}</td><td>${after}</td></tr></table></div>`;
+
 it.each([
-  ['an image', `<img src="${IMAGE}" style="display:block;width:60px;height:40px">`],
-  ['a ruby annotation', '<ruby>road<rt style="font-size:16px">annotation</rt></ruby>'],
-  ['math', '<math><mtext>road</mtext><mspace width="60px" height="40px"></mspace></math>'],
-])('covers %s only in the frame it scrolls in', async (_, content) => {
-  const { doc, overlayer, cover } = await readPage(
-    `<p id="now">The road bends.</p><div id="box" style="width:120px;margin:0 60px;overflow:auto"><table style="width:500px;border-spacing:0"><tr><td style="width:200px;padding:0 0 0 100px">${content}</td><td>South road</td></tr></table></div>`,
-  );
-  cover();
+  [
+    'an image',
+    `<img class="media" src="${IMAGE}" style="display:block;width:60px;height:40px">`,
+    'South road',
+  ],
+  [
+    'a ruby annotation',
+    '<ruby>road<rt class="media" style="font-size:16px">annotation</rt></ruby>',
+    'South road',
+  ],
+  [
+    'math',
+    '<math><mtext>road</mtext><mspace class="media" width="60px" height="40px"></mspace></math>',
+    'South road',
+  ],
+  // Nothing else is unread: the mask must last while it is out of view.
+  ['a lone canvas', '<canvas class="media" width="60" height="40"></canvas>', ''],
+])('covers %s in the frame it scrolls in, and only there', async (_, content, after) => {
+  const { doc, overlayer, cover } = await readPage(IN_FRAME(content, after));
   const box = doc.getElementById('box')!;
+  const media = doc.querySelector('.media')!;
   const { left, right, top } = box.getBoundingClientRect();
-  const covers = () =>
-    [...overlayer.element.querySelectorAll('rect')]
-      .map((el) => el.getBBox())
-      .filter((b) => b.y + b.height > top && b.width > 0);
-  for (const scrollLeft of [0, 130, 300]) {
+  box.scrollLeft = 300;
+  cover();
+  const seen: number[] = [];
+  for (const scrollLeft of [300, 130, 0]) {
     box.scrollLeft = scrollLeft;
     overlayer.redraw();
+    const covers = [...overlayer.element.querySelectorAll('rect')]
+      .map((el) => el.getBBox())
+      .filter((b) => b.y + b.height > top && b.width > 0);
     // A cover is rounded out to whole pixels.
-    for (const b of covers()) {
+    for (const b of covers) {
       expect(b.x, `left at ${scrollLeft}`).toBeGreaterThanOrEqual(left - 1);
       expect(b.x + b.width, `right at ${scrollLeft}`).toBeLessThanOrEqual(right + 1);
     }
+    const m = media.getBoundingClientRect();
+    const from = Math.max(m.left, left);
+    const to = Math.min(m.right, right);
+    if (from >= to) continue;
+    seen.push(scrollLeft);
+    for (let x = from + 1; x < to; x += 2) {
+      for (let y = m.top + 1; y < m.bottom; y += 2) {
+        const covered = covers.some(
+          (b) => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height,
+        );
+        expect(covered, `${x},${y} at ${scrollLeft}`).toBe(true);
+      }
+    }
   }
+  expect(seen.length, 'offsets that show it').toBeGreaterThan(0);
+  expect(seen, 'out of view at first').not.toContain(300);
+});
+
+it('covers an image placed outside the box it is written in', async () => {
+  const { doc, overlayer, cover } = await readPage(
+    IN_FRAME(
+      `<img src="${IMAGE}" style="position:absolute;left:200px;top:120px;width:40px;height:40px">`,
+      'South road',
+    ),
+  );
+  cover();
+  const { left, right, top, bottom } = doc.querySelector('img')!.getBoundingClientRect();
+  const boxes = [...overlayer.element.querySelectorAll('rect')].map((el) => el.getBBox());
+  const over = boxes.some(
+    (b) => b.x <= left && b.x + b.width >= right && b.y <= top && b.y + b.height >= bottom,
+  );
+  expect(over, 'a cover over the image').toBe(true);
 });
