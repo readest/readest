@@ -127,10 +127,16 @@ export class NativeFile extends File implements ClosableFile {
   }
 
   async open() {
-    this.#handle = await open(this.#fp, this.#baseDir ? { baseDir: this.#baseDir } : undefined);
-    const stats = await this.#handle.stat();
-    this.#size = stats.size;
-    this.#lastModified = stats.mtime ? stats.mtime.getTime() : Date.now();
+    const handle = await open(this.#fp, this.#baseDir ? { baseDir: this.#baseDir } : undefined);
+    try {
+      const stats = await handle.stat();
+      this.#size = stats.size;
+      this.#lastModified = stats.mtime ? stats.mtime.getTime() : Date.now();
+    } catch (error) {
+      await handle.close();
+      throw error;
+    }
+    this.#handle = handle;
     return this;
   }
 

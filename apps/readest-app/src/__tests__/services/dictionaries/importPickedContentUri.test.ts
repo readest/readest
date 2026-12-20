@@ -5,20 +5,24 @@
  * then copied the cached file again. A 3 GB MDD needed twice its size in free
  * space, or the import fell back to a ~1 MB/s copy and failed.
  */
-import { readFile } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
 import { setImmediate } from 'node:timers/promises';
 import { describe, it, expect, vi } from 'vitest';
 import { importDictionaries } from '@/services/dictionaries/dictionaryService';
 import type { FileSystem } from '@/types/system';
+import { NativeFile } from '@/utils/file';
+
+const nativeOpen = vi.hoisted(() => vi.fn());
+vi.mock('@tauri-apps/plugin-fs', () => ({ open: nativeOpen }));
 
 const uriOf = (name: string) =>
   `content://com.android.providers.downloads.documents/document/raw%3A${name}`;
 const picked = (name: string) => ({ path: uriOf(name), name });
 
+const mdxPath = new URL('../../fixtures/data/dicts/mdict-en-en.mdx', import.meta.url);
+
 async function openMdx() {
-  const bytes = await readFile(
-    new URL('../../fixtures/data/dicts/mdict-en-en.mdx', import.meta.url),
-  );
+  const bytes = await readFile(mdxPath);
   return Object.assign(new File([bytes], 'big.mdx'), { close: vi.fn() });
 }
 
@@ -45,6 +49,21 @@ it('closes only the file the importer opened when writing it fails', async () =>
 });
 
 describe('importDictionaries — files picked on Android', () => {
+  it('closes the copied file before cleanup when stat fails', async ({ onTestFinished }) => {
+    const handle = await open(mdxPath);
+    onTestFinished(() => handle.close());
+    const error = new Error('stat failed');
+    const closed = vi.fn();
+    nativeOpen.mockResolvedValueOnce({
+      stat: vi.fn().mockRejectedValue(error),
+      close: () => handle.close().then(closed),
+    });
+    const fs = createFs({ openFile: (path) => new NativeFile(path).open() });
+
+    await expect(importDictionaries(fs, [picked('big.mdx')])).rejects.toBe(error);
+    expect(closed).toHaveBeenCalledBefore(vi.mocked(fs.removeDir));
+  });
+
   it('copies each picked file once, straight into the bundle', async () => {
     const mdx = await openMdx();
     const fs = createFs({ openFile: vi.fn().mockResolvedValue(mdx) });
