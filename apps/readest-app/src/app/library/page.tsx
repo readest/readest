@@ -55,6 +55,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { useLibraryGamepad } from './hooks/useLibraryGamepad';
 import { useLibraryRefresh } from './hooks/useLibraryRefresh';
 import { useTheme } from '@/hooks/useTheme';
 import { useUICSS } from '@/hooks/useUICSS';
@@ -286,6 +287,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // transfer progress tick (~10/sec per active upload), freezing the app
   // during a bulk cloud upload (issue #5047).
   const isTransferQueueOpen = useTransferStore((state) => state.isTransferQueueOpen);
+
+  useLibraryGamepad();
 
   // Library page pulls user replicas (dictionaries, custom fonts,
   // background textures, OPDS catalogs, Audiobookshelf servers, custom

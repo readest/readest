@@ -1278,6 +1278,9 @@ const FoliateViewer: React.FC<{
           },
           { passive: false },
         );
+        // The edge swipes work over those pages too (#9042).
+        registerBrightnessListeners(view.renderer);
+        registerSpeedListeners(view.renderer);
         view.renderer.setAttribute('zoom', viewSettings.zoomMode);
         view.renderer.setAttribute('spread', rendererLayout.spreadMode);
         // The saved zoom holds its glyph size from the box it was saved in.
@@ -1516,7 +1519,9 @@ const FoliateViewer: React.FC<{
       const docs = isFixedLayout
         ? getFixedLayoutDocs(renderer)
         : renderer.getContents().map(({ doc }) => doc);
+      // A section still loading has no body yet; its load handler stamps it.
       docs.forEach((doc) => {
+        if (!doc.body) return;
         if (isFixedLayout) {
           applyFixedlayoutStyles(doc, pageSettings, undefined, bookData?.book?.format);
         }

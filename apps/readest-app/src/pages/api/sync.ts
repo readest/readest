@@ -124,12 +124,17 @@ export function resolvePageCountMerge(
  * after clients shipped: older apps and the KOReader plugin never send them,
  * and a bulk upsert writes every column any row in the batch names, as NULL
  * for a row without it. An explicit null still clears one. New text means the
- * range moved, so the anchor of the old range goes with it.
+ * range moved, so the anchor of the old range goes with it. KOReader sends a
+ * PDF note with neither cfi nor xpointer, only its page and text; with an
+ * xpointer, the apps find the cfi again from that.
  */
 export function keepOmittedNoteColumns(client: DBBookNote, server: DBBookNote): DBBookNote {
-  const keptAnchor = client.text === server.text ? server.crosspoint : null;
+  const sameText = client.text === server.text;
+  const keptAnchor = sameText ? server.crosspoint : null;
+  const keptCfi = sameText && !client.xpointer0 ? server.cfi : undefined;
   return {
     ...client,
+    cfi: client.cfi === undefined ? keptCfi : client.cfi,
     global: client.global === undefined ? server.global : client.global,
     ink: client.ink === undefined ? server.ink : client.ink,
     crosspoint: client.crosspoint === undefined ? keptAnchor : client.crosspoint,

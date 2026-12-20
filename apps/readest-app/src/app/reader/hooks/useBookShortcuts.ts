@@ -28,10 +28,12 @@ import { getLiveVimFind, useVimFindStore } from '@/store/vimFindStore';
 import { getReadingAreaRect, keyboardTurnDirection } from './useAutoPageTurn';
 import { viewPagination } from './usePagination';
 import { applyPageTurnAttributes } from './useCapturedTurn';
+import { GAMEPAD_INPUT_EVENT } from '@/hooks/useGamepad';
 import useShortcuts from '@/hooks/useShortcuts';
 import { loadShortcuts } from '@/helpers/shortcuts';
 import { matchesShortcut } from '@/utils/shortcutKeys';
 import useBooksManager from './useBooksManager';
+import { hasReaderControlsOverlay } from '../utils/readerOverlay';
 import { getReadingRulerMoveDirection, isReadingRulerMoveKey } from '../utils/readingRuler';
 
 interface UseBookShortcutsProps {
@@ -430,10 +432,14 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
   };
 
   const toggleToolbar = () => {
-    if (!sideBarBookKey) return false;
     // Don't intercept Enter when a button is focused (let native click fire)
     const active = document.activeElement;
     if (active && active.tagName === 'BUTTON') return false;
+    return flipToolbar();
+  };
+
+  const flipToolbar = () => {
+    if (!sideBarBookKey) return false;
     const { hoveredBookKey, setHoveredBookKey } = useReaderStore.getState();
     setHoveredBookKey(hoveredBookKey === sideBarBookKey ? '' : sideBarBookKey);
     return true;
@@ -570,6 +576,24 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sideBarBookKey]);
+
+  // A controller's Select toggles the toolbar wherever focus is, but not under
+  // a dialog or an open menu.
+  useEffect(() => {
+    const handleToggleToolbar = () => !hasReaderControlsOverlay() && flipToolbar();
+    eventDispatcher.onSync('toggle-toolbar', handleToggleToolbar);
+    return () => eventDispatcher.offSync('toggle-toolbar', handleToggleToolbar);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sideBarBookKey]);
+
+  // X, Y and Start open the reader's panels and Settings, so under a dialog or
+  // an open menu they do nothing: claim the press and no key is sent.
+  useEffect(() => {
+    const handleGamepadInput = (event: CustomEvent) =>
+      ['Button2', 'Button3', 'Button9'].includes(event.detail?.id) && hasReaderControlsOverlay();
+    eventDispatcher.onSync(GAMEPAD_INPUT_EVENT, handleGamepadInput);
+    return () => eventDispatcher.offSync(GAMEPAD_INPUT_EVENT, handleGamepadInput);
+  }, []);
 
   // A mouse Back/Forward release on the page is handled in the iframe
   // (handleMouseup in iframeEventHandlers). One outside it, on a bar, a
