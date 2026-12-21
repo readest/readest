@@ -83,13 +83,22 @@ test('uses a Filipino voice for Tagalog when only a Finnish voice is saved', asy
   expect(speaker.voice.id).toMatch(/^fil-PH-/);
 });
 
-test('keeps an older Filipino voice when a Finnish voice is saved', async () => {
+test('keeps the Filipino default engine and voice when a Finnish voice is saved', async () => {
   localStorage.setItem(
     'ttsPreferredVoices',
-    JSON.stringify({ 'edge-tts-fi': 'fil-PH-BlessicaNeural' }),
+    JSON.stringify({
+      preferredClient: 'custom-tts',
+      'preferredClient-fi': 'edge-tts',
+      'edge-tts-fi': 'fil-PH-BlessicaNeural',
+    }),
   );
   expect(TTSUtils.getPreferredVoice('edge-tts', 'fi')).toBeNull();
-  TTSUtils.setPreferredVoice('edge-tts', 'fi', 'fi-FI-NooraNeural');
+  expect(TTSUtils.getPreferredClient('fi')).toBe('custom-tts');
+  TTSUtils.setDefaultVoice('edge-tts', 'fi', 'fi-FI-NooraNeural');
+  expect(TTSUtils.getDefaultVoice('fil-PH')).toEqual({
+    engine: 'edge-tts',
+    voiceId: 'fil-PH-BlessicaNeural',
+  });
   const { speaker } = await openAlice('source', 'en', 'tl');
   expect(speaker.voice.id).toBe('fil-PH-BlessicaNeural');
 });

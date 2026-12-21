@@ -129,6 +129,10 @@ export class TTSUtils {
     if (preferences['edge-tts-fi']?.startsWith('fil-PH-')) {
       preferences['edge-tts-tl'] ??= preferences['edge-tts-fi'];
       delete preferences['edge-tts-fi'];
+      if (preferences['preferredClient-fi'] === this.EDGE_ENGINE) {
+        preferences['preferredClient-tl'] ??= this.EDGE_ENGINE;
+        delete preferences['preferredClient-fi'];
+      }
     }
     for (const [key, value] of Object.entries(preferences)) {
       if (key.startsWith(`${this.EDGE_ENGINE}-`)) preferences[key] = this.upgradeEdgeVoiceId(value);

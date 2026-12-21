@@ -44,7 +44,7 @@ import { TTSClient } from './TTSClient';
 import { startAudioKeepAlive, stopAudioKeepAlive } from './WebAudioPlayer';
 import { releaseUnblockAudio, unblockAudio } from './ttsMediaBridge';
 import { getOSPlatform } from '@/utils/misc';
-import { isSameLang, isValidLang } from '@/utils/lang';
+import { isValidLang, speechLangCode } from '@/utils/lang';
 import { normalizeLyricText } from '@/utils/ttsLyrics';
 import {
   computeWordOffsets,
@@ -2971,11 +2971,14 @@ export class TTSController extends EventTarget {
     // language it has no voice for, the default engine reads instead, and the
     // choice stays remembered for books it can read.
     // Custom services likewise, unless a voice of theirs reads any language.
-    const speaks = (voices: TTSVoice[]) =>
-      voices.some(
+    const speaks = (voices: TTSVoice[]) => {
+      const code = speechLangCode(lang);
+      return voices.some(
         (voice) =>
-          !voice.disabled && (voice.lang === MULTILINGUAL_LANG || isSameLang(voice.lang, lang)),
+          !voice.disabled &&
+          (voice.lang === MULTILINGUAL_LANG || (!!code && speechLangCode(voice.lang) === code)),
       );
+    };
     if (
       (this.ttsClient === this.ttsReadestClient && !speaks(this.ttsReadestVoices)) ||
       (this.ttsClient === this.ttsCustomClient && !speaks(this.ttsCustomVoices))
