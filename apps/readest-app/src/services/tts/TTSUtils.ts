@@ -1,4 +1,5 @@
 import { EDGE_RETIRED_VOICES } from '@/libs/edgeTTSRetiredVoices';
+import { speechLangCode } from '@/utils/lang';
 import { MULTILINGUAL_LANG, TTSVoice } from './types';
 
 export class TTSUtils {
@@ -14,7 +15,7 @@ export class TTSUtils {
 
   private static normalizeLanguage(language: string): string {
     if (!language) return 'n/a';
-    return language.toLowerCase().slice(0, 2);
+    return speechLangCode(language).slice(0, 2);
   }
 
   // The engine is remembered globally, and per language when one is given: a
@@ -123,6 +124,12 @@ export class TTSUtils {
     const preferences: Record<string, string> = storedPreferences
       ? JSON.parse(storedPreferences)
       : {};
+    // Older versions stored both languages under fi. Only Edge's voice
+    // identifier tells us which language the saved choice belonged to.
+    if (preferences['edge-tts-fi']?.startsWith('fil-PH-')) {
+      preferences['edge-tts-tl'] ??= preferences['edge-tts-fi'];
+      delete preferences['edge-tts-fi'];
+    }
     for (const [key, value] of Object.entries(preferences)) {
       if (key.startsWith(`${this.EDGE_ENGINE}-`)) preferences[key] = this.upgradeEdgeVoiceId(value);
     }

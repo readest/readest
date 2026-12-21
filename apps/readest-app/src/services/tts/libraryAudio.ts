@@ -9,12 +9,13 @@ import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { FoliateView } from '@/types/view';
 import { getPrimaryLanguage } from '@/utils/book';
-import { getLanguageInfo, isSameLang } from '@/utils/lang';
+import { code6392to6391, speechLangCode } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { TTSController } from './TTSController';
 import { ttsDownloadManager } from './ttsDownloadManager';
 
-const canonicalLanguage = (lang: string) => getLanguageInfo(lang).canonical ?? lang;
+const shortLanguageTag = (lang: string) =>
+  lang.replace(/^[a-z]{3}\b/i, (code) => code6392to6391(code.toLowerCase()) || code);
 
 // Open a document for section enumeration and TOC resolution only. Never
 // navigate it, register a reader tab, or take over the playback session.
@@ -54,15 +55,15 @@ export const openLibraryAudio = (appService: AppService, book: Book, signedIn: b
       const language =
         typeof declared === 'string' ? (SUPPORTED_LANGNAMES[declared] ?? declared) : declared;
       const metadata = { ...(book.metadata ?? source.metadata), language };
-      const primaryLanguage = canonicalLanguage(
+      const primaryLanguage = shortLanguageTag(
         book.primaryLanguage || getPrimaryLanguage(language),
       );
-      const targetLang = canonicalLanguage(
+      const targetLang = shortLanguageTag(
         getTTSTargetLang(viewSettings, { ...book, primaryLanguage, metadata }),
       );
       // Only the live reader inserts translated passages. A language filter
       // on the original document would silently download the source instead.
-      if (targetLang && !isSameLang(targetLang, primaryLanguage)) {
+      if (targetLang && speechLangCode(targetLang) !== speechLangCode(primaryLanguage)) {
         throw new Error('Translation unavailable for library audio');
       }
       const context = {

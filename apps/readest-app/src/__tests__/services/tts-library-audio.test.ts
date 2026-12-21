@@ -10,6 +10,7 @@ import { EdgeSpeechProvider } from '@/services/tts/providers/edge';
 import { ReadestVoiceProvider } from '@/services/tts/providers/readest';
 import type { AppService } from '@/types/system';
 import type { Book } from '@/types/book';
+import { filterSSMLWithLang } from '@/utils/ssml';
 
 const openAlice = async (
   ttsReadAloudText = 'both',
@@ -58,6 +59,39 @@ afterEach(() => {
 test('uses the EPUB language for source speech on older imports', async () => {
   const { controller } = await openAlice('source');
   expect(controller.ttsTargetLang).toBe('en');
+});
+
+test('keeps the Tagalog source filter and voice separate from Finnish', async () => {
+  TTSUtils.setPreferredVoice('edge-tts', 'fil-PH', 'fil-PH-BlessicaNeural');
+  TTSUtils.setPreferredVoice('edge-tts', 'fi-FI', 'fi-FI-NooraNeural');
+  const { controller, speaker } = await openAlice('source', 'en', 'tl');
+  expect(controller.ttsTargetLang).toBe('tl');
+  expect(speaker.voice.id).toBe('fil-PH-BlessicaNeural');
+  TTSUtils.setPreferredVoice('edge-tts', 'fil-PH', 'fil-PH-AngeloNeural');
+  expect(await controller.ttsEdgeClient.getVoiceIdFromLang('fil')).toBe(speaker.voice.id);
+  expect(await controller.ttsEdgeClient.getVoiceIdFromLang('fi')).toBe('fi-FI-NooraNeural');
+  const title = '<lang xml:lang="fil">Florante at Laura</lang>';
+  const heading = `<speak xml:lang="en">The Project Gutenberg eBook of ${title}</speak>`;
+  expect(filterSSMLWithLang(heading, controller.ttsTargetLang)).toBe(
+    `<speak xml:lang="en">${title}</speak>`,
+  );
+});
+
+test('uses a Filipino voice for Tagalog when only a Finnish voice is saved', async () => {
+  TTSUtils.setPreferredVoice('edge-tts', 'fi', 'fi-FI-NooraNeural');
+  const { speaker } = await openAlice('source', 'en', 'tl');
+  expect(speaker.voice.id).toMatch(/^fil-PH-/);
+});
+
+test('keeps an older Filipino voice when a Finnish voice is saved', async () => {
+  localStorage.setItem(
+    'ttsPreferredVoices',
+    JSON.stringify({ 'edge-tts-fi': 'fil-PH-BlessicaNeural' }),
+  );
+  expect(TTSUtils.getPreferredVoice('edge-tts', 'fi')).toBeNull();
+  TTSUtils.setPreferredVoice('edge-tts', 'fi', 'fi-FI-NooraNeural');
+  const { speaker } = await openAlice('source', 'en', 'tl');
+  expect(speaker.voice.id).toBe('fil-PH-BlessicaNeural');
 });
 
 test.each([
