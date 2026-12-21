@@ -577,6 +577,21 @@ describe('TTSController section manifest with a scene break', () => {
     expect(listened).toEqual(downloaded);
   });
 
+  test('cached durations are read once the manifest is registered', async () => {
+    // Until then the cache still lists the section's previous sentences.
+    let registerDone!: () => void;
+    registered.mockReturnValue(new Promise<void>((resolve) => (registerDone = resolve)));
+    const getSectionDurations = vi.fn().mockResolvedValue(new Map());
+    Object.assign(controller.ttsEdgeClient, { getSectionDurations });
+
+    await controller.ensureTimeline();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getSectionDurations).not.toHaveBeenCalled();
+
+    registerDone();
+    await vi.waitFor(() => expect(getSectionDurations).toHaveBeenCalled());
+  });
+
   test('a sentence after the scene break records at its manifest ordinal', async () => {
     await controller.ensureTimeline();
     const manifest: SectionMark[] = registered.mock.calls.at(-1)![1];

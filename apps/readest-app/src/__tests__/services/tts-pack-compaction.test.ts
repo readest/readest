@@ -273,12 +273,12 @@ describe('SqliteTTSCacheStore pack compaction', () => {
   });
 
   test('a downloaded chapter split into sentences differently is no longer complete', async () => {
-    // Downloaded while a PDF page ended a sentence after "Dr." and "J.".
+    // Downloaded while a paragraph ended a sentence after "Dr." and "J.".
     await store.beginDownloadSections([3]);
     await store.registerSectionMarks(3, [
       { label: '0:0', text: 'Dr.' },
-      { label: '1:0', text: 'Smith met J.' },
-      { label: '2:0', text: 'Then I left.' },
+      { label: '0:1', text: 'Smith met J.' },
+      { label: '1:0', text: 'Then I left.' },
     ]);
     const keys = ['kDr', 'kSmith', 'kThen'];
     for (const [ordinal, key] of keys.entries()) {

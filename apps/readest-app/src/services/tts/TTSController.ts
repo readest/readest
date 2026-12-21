@@ -1327,13 +1327,17 @@ export class TTSController extends EventTarget {
       spoken.push(s);
       return spoken.length - 1;
     });
-    this.ttsClient.registerSectionManifest?.(sectionIndex, spoken.map(manifestMark));
+    const registered = this.ttsClient.registerSectionManifest?.(
+      sectionIndex,
+      spoken.map(manifestMark),
+    );
     // Off the critical path: pull cached per-sentence durations (downloaded
     // or previously played audio) into the duration store, so a fully cached
     // chapter reports a fully measured timeline — without this the buffered
     // bar showed an "unbuffered" tail on downloaded chapters until every
-    // sentence had been replayed.
-    void this.#hydrateTimelineDurations(timeline, spoken, sectionIndex);
+    // sentence had been replayed. Read once the manifest is registered: until
+    // then a changed one still gives the old sentences' durations.
+    void this.#hydrateTimelineDurations(timeline, spoken, sectionIndex, registered);
     return timeline;
   }
 
@@ -1341,8 +1345,10 @@ export class TTSController extends EventTarget {
     timeline: SectionTimeline,
     sentences: TimelineSentence[],
     sectionIndex: number,
+    registered: void | Promise<void>,
   ): Promise<void> {
     try {
+      await registered;
       const durations = await this.ttsClient.getSectionDurations?.(sectionIndex);
       if (!durations?.size) return;
       // A section change or voice switch rebuilt the timeline meanwhile.
