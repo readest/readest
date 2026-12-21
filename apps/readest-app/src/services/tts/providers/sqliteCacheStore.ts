@@ -808,20 +808,26 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     let created = 0;
     for (const manifest of completable) {
       if (await this.#packSection(manifest.section, manifest.fingerprint)) {
-        await this.#settlePacks(manifest.section, manifest.fingerprint);
+        await this.#settlePacks(manifest.section);
         created++;
       }
     }
     return created;
   }
 
-  // Bring a section's packs in line with its keys, read in the manifest
-  // queue so no record is half written (one may have landed while a pack was
-  // written). The section's pack that holds them is current. Its others of
-  // this manifest, and outdated ones, are replaced when such a pack exists,
-  // and outdated otherwise.
-  async #settlePacks(section: number, fingerprint: string): Promise<void> {
+  // Bring a section's packs in line with its manifest and keys, read in the
+  // manifest queue so no write is half done (a record or a registration may
+  // have landed while a pack was written). The section's pack that holds the
+  // keys is current. Its others of this manifest, and outdated ones, are
+  // replaced when such a pack exists, and outdated otherwise.
+  async #settlePacks(section: number): Promise<void> {
     await this.#writeManifest(async () => {
+      const manifest = await this.#db.select<DatabaseRow & { fingerprint: string }>(
+        'SELECT fingerprint FROM manifests WHERE section = ?',
+        [section],
+      );
+      if (!manifest.length) return;
+      const fingerprint = manifest[0]!.fingerprint;
       const rows = await this.#sectionRows(section);
       const keys = md5(JSON.stringify(rows.map((row) => row.key)));
       await this.#db.execute(
@@ -894,7 +900,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
         'SELECT id FROM packs WHERE section = ? AND (outdated = 1 OR fingerprint = ?) LIMIT 1',
         [section, REPLACED_PACK_FINGERPRINT],
       );
-      if (unsettled.length) await this.#settlePacks(section, fingerprint);
+      if (unsettled.length) await this.#settlePacks(section);
       return false;
     }
     // The pack holds every row in reading order, so a repeated sentence
