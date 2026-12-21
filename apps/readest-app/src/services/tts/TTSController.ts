@@ -118,7 +118,7 @@ const PAUSED_KEEP_ALIVE_MS = 10 * 60 * 1000;
 // with any such separator could never complete.
 const isSpeakable = (text: string) => {
   const trimmed = text.trim();
-  return trimmed.length > 0 && !/^[\p{P}\p{S}]+$/u.test(trimmed);
+  return trimmed.length > 0 && !/^[\p{P}\p{S}\s]+$/u.test(trimmed);
 };
 
 // A sentence's text without Word Lens glosses: only the view holds them, and a
@@ -1426,7 +1426,6 @@ export class TTSController extends EventTarget {
           const supported = client.getGranularities();
           if (!supported.includes(granularity)) granularity = supported[0]!;
 
-          // Only speakable segments, so they line up 1:1 with the marks.
           const speakable: SectionMark[] = [];
           for (const entry of getSentences(doc, textWalker, nodeFilter, granularity)) {
             if (isSpeakable(entry.range.toString())) speakable.push(manifestMark(entry));
@@ -1436,24 +1435,27 @@ export class TTSController extends EventTarget {
           // highlighter: this throwaway instance only generates SSML and must
           // never draw on the live view.
           const tts = new TTS(doc, textWalker, nodeFilter, () => {}, granularity);
-          const marks: { language: string; text: string }[] = [];
+          // Marks by the label of their sentence, as playback locates them. A
+          // sentence can have several (an <em> it starts in, or a span in
+          // another language, splits it) or none (Read Aloud text left it out).
+          const parts = new Map<string, { lang: string; text: string }[]>();
           let raw = tts.start();
-          while (raw) {
+          for (let blockIndex = 0; raw; blockIndex++) {
             const ssml = await this.#preprocessSSML(raw, true);
-            if (ssml) marks.push(...parseSSMLMarks(ssml, this.ttsLang || 'en').marks);
+            for (const mark of ssml ? parseSSMLMarks(ssml, this.ttsLang || 'en').marks : []) {
+              const label = `${blockIndex}:${mark.name}`;
+              const part = { lang: mark.language, text: mark.text };
+              parts.set(label, [...(parts.get(label) ?? []), part]);
+            }
             raw = tts.next();
           }
-          // Pair speakable segments with marks in reading order; contiguous
-          // ordinals so the manifest is exactly what gets recorded.
-          const n = Math.min(speakable.length, marks.length);
+          // The sentences with something to say, with contiguous ordinals so
+          // the manifest is exactly what gets recorded.
           const out: DownloadableSentence[] = [];
-          for (let i = 0; i < n; i++) {
-            out.push({
-              ordinal: i,
-              mark: speakable[i]!,
-              lang: marks[i]!.language,
-              text: marks[i]!.text,
-            });
+          for (const sentence of speakable) {
+            const sentenceParts = parts.get(sentence.label);
+            if (sentenceParts)
+              out.push({ ordinal: out.length, mark: sentence, parts: sentenceParts });
           }
           return out;
         } catch (err) {
