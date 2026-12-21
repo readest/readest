@@ -24,6 +24,7 @@ vi.mock('@/libs/storage', () => ({
   batchGetDownloadUrls: vi.fn(),
 }));
 
+import type { Book } from '@/types/book';
 import { BaseAppService } from '@/services/appService';
 import { SUPPORTED_BOOK_EXTS } from '@/services/constants';
 
@@ -115,5 +116,26 @@ describe('importing an M4B into the library (#9153)', () => {
     expect(mockOpen).not.toHaveBeenCalled();
     const written = service.getFs().writeFile.mock.calls.map(([path]) => path);
     expect(written).toContain(`${book?.hash}/Baby's Songbook - chapter parsing excerpt.m4b`);
+  });
+
+  // The parts of one audiobook often share their album and artist tags.
+  it('keeps two recordings with the same tags as two books', async () => {
+    const read = (name: string) =>
+      readFile(new URL(`../fixtures/data/audiobook/${name}`, import.meta.url));
+    const books: Book[] = [];
+    const part1 = await service.importBook(
+      new File([new Uint8Array(await read('chapters-nero.m4b'))], 'Part 1.m4b'),
+      books,
+    );
+    books.push(part1!);
+
+    const part2 = await service.importBook(
+      new File([new Uint8Array(await read('chapters-leading.m4b'))], 'Part 2.m4b'),
+      books,
+    );
+
+    expect(part2?.hash).not.toBe(part1?.hash);
+    expect(books.map((book) => book.hash)).toContain(part1?.hash);
+    expect(service.getFs().removeDir).not.toHaveBeenCalled();
   });
 });
