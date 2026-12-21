@@ -389,6 +389,8 @@ export class TTSController extends EventTarget {
 
   options: TTSHighlightOptions = { style: 'highlight', color: 'gray' };
 
+  readonly #cacheStore: ReturnType<typeof createBookTTSCacheStore>;
+
   constructor(
     appService: AppService | null,
     view: FoliateView,
@@ -405,6 +407,7 @@ export class TTSController extends EventTarget {
       appService,
       () => this.bookKey?.split('-')[0] || null,
     );
+    this.#cacheStore = cacheStore;
     this.ttsEdgeClient = new EdgeTTSClient(this, appService, cacheStore);
     this.#readestProvider = new ReadestVoiceProvider(this);
     this.ttsReadestClient = new BufferedTTSClient(
@@ -1403,6 +1406,48 @@ export class TTSController extends EventTarget {
     return this.ttsEdgeClient;
   }
 
+  // Library downloads need only the remembered synthetic voice, never a
+  // playback session, media overlay, or the system speech engine.
+  async initDownloads(lang: string) {
+    const preferred = TTSUtils.getPreferredClient(lang);
+    const client =
+      [this.ttsReadestClient, this.ttsCustomClient].find(
+        (candidate) => candidate.name === preferred,
+      ) ?? this.ttsEdgeClient;
+    this.ttsClient = client;
+    const [storage, initialized] = await Promise.all([
+      this.#cacheStore?.canStoreDownloads(),
+      withinEngineTimeout(client.init(), false),
+    ]);
+    if (!storage || !initialized) {
+      throw new Error('Audio downloads unavailable');
+    }
+    this.ttsLang = lang;
+    client.setPrimaryLang(lang);
+    const id = await client.getVoiceIdFromLang(lang);
+    if (!id) throw new Error('No voice for this language');
+    const voice = (await client.getAllVoices()).find((voice) => voice.id === id);
+    return { provider: client.providerLabel, voice };
+  }
+
+  // A quick dismissal can race the initial status read. A closed OPFS
+  // handle cannot serve the remaining queries in that read.
+  #downloadQueries = new Set<Promise<unknown>>();
+
+  async #trackQuery<T>(query: Promise<T>) {
+    this.#downloadQueries.add(query);
+    try {
+      return await query;
+    } finally {
+      this.#downloadQueries.delete(query);
+    }
+  }
+
+  async closeDownloads() {
+    await Promise.allSettled(this.#downloadQueries);
+    await this.#downloadClient().closeProvider();
+  }
+
   canDownload(): boolean {
     return this.#downloadClient().canDownload();
   }
@@ -1469,11 +1514,11 @@ export class TTSController extends EventTarget {
 
   // Per-section download status keyed by section index, for the podcast UI.
   async getSectionCacheStatuses() {
-    return this.#downloadClient().getSectionCacheStatuses();
+    return this.#trackQuery(this.#downloadClient().getSectionCacheStatuses());
   }
 
   async getCacheBytes() {
-    return this.#downloadClient().getCacheBytes();
+    return this.#trackQuery(this.#downloadClient().getCacheBytes());
   }
 
   async beginDownloadSections(sections: number[]) {
@@ -1489,7 +1534,7 @@ export class TTSController extends EventTarget {
   }
 
   async clearDownloads() {
-    await this.#downloadClient().clearDownloads();
+    await this.#trackQuery(this.#downloadClient().clearDownloads());
   }
 
   // Whether the active client can ever produce a timeline — it needs a real

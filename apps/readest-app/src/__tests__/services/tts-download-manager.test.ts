@@ -96,6 +96,26 @@ describe('TTSDownloadManager', () => {
     expect(completeDownloadSections.mock.calls).toEqual([[[0, 1]], [[2]]]);
   });
 
+  test('keeps library chapters running after dismissal and closes the book once idle', async () => {
+    const manager = new TTSDownloadManager();
+    const { controller, downloader } = makeController();
+    const close = vi.fn(async () => {});
+    const open = vi.fn(async () => ({
+      controller,
+      close,
+      speaker: { provider: 'Edge TTS', voice: undefined },
+    }));
+    const dialog = await manager.openLibraryBook('alice', open);
+    manager.queueAll('alice', [chapter('OPS/title.xml', 1, 2), chapter('OPS/about.xml', 2, 3)]);
+    dialog.release();
+    const reopened = await manager.openLibraryBook('alice', open);
+    expect(open).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(downloader.download).toHaveBeenCalledTimes(2));
+    expect(close).not.toHaveBeenCalled();
+    reopened.release();
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  });
+
   test('a chapter already pending or active is not queued twice', async () => {
     const { downloader, controller } = makeController();
     const manager = new TTSDownloadManager();

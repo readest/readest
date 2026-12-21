@@ -960,11 +960,21 @@ export class BufferedTTSClient implements TTSClient {
     return this.#speakingLang;
   }
 
+  get providerLabel() {
+    return this.provider.label;
+  }
+
+  // A library download never started a player. Stopping the native player
+  // here would interrupt the book the user is listening to.
+  async closeProvider(): Promise<void> {
+    await this.provider.shutdown?.();
+  }
+
   async shutdown(): Promise<void> {
     await this.stopInternal();
     this.#preparedChunks.clear();
     await this.#player.shutdown();
-    await this.provider.shutdown?.();
+    await this.closeProvider();
     this.initialized = false;
     this.voices = [];
   }

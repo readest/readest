@@ -65,6 +65,28 @@ describe('useTTSDownloads', () => {
     useTTSDownloadStore.setState({ items: {} });
   });
 
+  test('lists the book’s chapters without an open reader', async () => {
+    mocks.getBookData.mockReturnValue(undefined);
+    const controller = makeController(() => new Map());
+    // The opening spine and TOC entries from sample-alice.epub.
+    const spine = ['cover.xml', 'title.xml', 'about.xml'];
+    Object.assign(controller.view, {
+      book: {
+        sections: spine,
+        toc: [
+          { label: 'Title', href: 'title.xml' },
+          { label: 'About', href: 'about.xml' },
+        ],
+      },
+      resolveNavigation: (href: string) => ({ index: spine.indexOf(href) }),
+    });
+    const getController = () => controller;
+    const { result } = renderHook(() => useTTSDownloads('alice', getController, true, false));
+    await waitFor(() =>
+      expect(result.current.chapters.map((c) => c.label)).toEqual(['Title', 'About']),
+    );
+  });
+
   test('awaits asynchronous PDF chapter destinations and skips rejected links', async () => {
     const controller = makeController(() => new Map());
     Object.assign(controller.view, {
@@ -211,7 +233,7 @@ describe('useTTSDownloads', () => {
     );
 
     const { result } = renderHook(() => useTTSDownloads('bookhash', getController, true, true));
-    await waitFor(() => expect(controller.getSectionCacheStatuses).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(controller.getSectionCacheStatuses).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(result.current.chapters).toHaveLength(1));
     expect(result.current.statusOf(result.current.chapters[0]!)).toBe('none');
 
