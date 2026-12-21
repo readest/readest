@@ -11,7 +11,11 @@ import { ReadestVoiceProvider } from '@/services/tts/providers/readest';
 import type { AppService } from '@/types/system';
 import type { Book } from '@/types/book';
 
-const openAlice = async (ttsReadAloudText = 'both', translateTargetLang = 'fr') => {
+const openAlice = async (
+  ttsReadAloudText = 'both',
+  translateTargetLang = 'fr',
+  language?: string,
+) => {
   const app = {
     resolveNativeBookFilePath: async () => undefined,
     loadBookContent: async () => ({
@@ -24,7 +28,8 @@ const openAlice = async (ttsReadAloudText = 'both', translateTargetLang = 'fr') 
       viewSettings: { translationEnabled: true, ttsReadAloudText, translateTargetLang },
     }),
   } as unknown as AppService;
-  const audio = await openLibraryAudio(app, { hash: 'alice' } as Book, false);
+  const saved = language && { primaryLanguage: language, metadata: { language } };
+  const audio = await openLibraryAudio(app, { hash: 'alice', ...saved } as Book, false);
   onTestFinished(audio.release);
   return audio;
 };
@@ -53,6 +58,15 @@ afterEach(() => {
 test('uses the EPUB language for source speech on older imports', async () => {
   const { controller } = await openAlice('source');
   expect(controller.ttsTargetLang).toBe('en');
+});
+
+test.each([
+  ['eng', 'book', 'en'],
+  ['en', 'ENG-US', 'en-US'],
+])('matches the English edition of Alice (%s) to %s speech', async (language, target, expected) => {
+  const { controller } = await openAlice('translated', target, language);
+  expect(controller.ttsLang).toBe('en');
+  expect(controller.ttsTargetLang).toBe(expected);
 });
 
 test('does not send source text for a translation the library cannot supply', async () => {

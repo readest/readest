@@ -72,12 +72,12 @@ const LibraryAudioDialog = ({ books, onClose }: { books: Book[]; onClose: () => 
       ) : (
         <select
           aria-label={_('Book')}
-          className='select mb-2 min-h-11 w-full'
+          className='select settings-content eink-bordered mb-2 min-h-11 w-full [anchor-name:--settings-select] [anchor-scope:--settings-select]'
           value={book.hash}
           onChange={(event) => setBook(books[event.target.selectedIndex]!)}
         >
           {books.map((item) => (
-            <option key={item.hash} value={item.hash}>
+            <option key={item.hash} value={item.hash} className='min-h-11'>
               {item.title}
             </option>
           ))}
