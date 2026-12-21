@@ -301,3 +301,46 @@ describe('RemoteFile multi-chunk fetchRange', () => {
     expect(maxInFlight).toBe(RemoteFile.MAX_PARALLEL_RANGE_FETCHES);
   });
 });
+
+it('closes failed and cancelled native streams and reads the whole book on retry', async () => {
+  const bytes = await readFile(new URL('../fixtures/data/sample-alice.txt', import.meta.url));
+  openMock.mockResolvedValueOnce({ stat: async () => ({ size: bytes.length }), close: vi.fn() });
+  const file = await new NativeFile('alice.txt').open();
+  const error = new Error('read failed');
+  const close = vi.fn();
+  let offset = 0;
+  const read = vi
+    .fn(async (buffer: Uint8Array) => {
+      const chunk = bytes.subarray(offset, offset + 64 * 1024);
+      buffer.set(chunk);
+      offset += chunk.length;
+      return chunk.length;
+    })
+    .mockRejectedValueOnce(error);
+  const handle = { read, close, seek: vi.fn() };
+
+  openMock.mockResolvedValueOnce(handle);
+  await expect(file.stream().getReader().read()).rejects.toBe(error);
+  expect(close).toHaveBeenCalledOnce();
+
+  const started = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<typeof handle>();
+  openMock.mockImplementationOnce(() => {
+    started.resolve();
+    return pending.promise;
+  });
+  const reader = file.stream().getReader();
+  await started.promise;
+  const cancelled = reader.cancel();
+  pending.resolve(handle);
+  await cancelled;
+  expect(read).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledTimes(2);
+
+  openMock.mockResolvedValueOnce(handle);
+  const retry = await new Response(file.stream()).arrayBuffer();
+  expect(Buffer.from(retry).equals(bytes)).toBe(true);
+  expect(handle.seek).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledTimes(3);
+  await file.close();
+});
