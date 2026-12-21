@@ -58,13 +58,20 @@ const book = {
   updatedAt: 0,
 } as Book;
 
-const makeAppService = async (isIOSApp = false) => {
+// A managed copy lives at Books/<hash>/<title>.m4b; a book read in place has
+// none, only the user's own file.
+const makeAppService = async (nativePath = '/data/Books/m4b-hash/Songbook.m4b') => {
   // happy-dom's import.meta.url is not a file URL.
   const bytes = await readFile('src/__tests__/fixtures/data/audiobook/chapters-nero.m4b');
   const file = new File([new Uint8Array(bytes)], 'Songbook.m4b', { type: 'audio/mp4' });
   return {
-    isIOSApp,
-    openFile: vi.fn(async () => file),
+    isIOSApp: false,
+    loadBookContent: vi.fn(async () => ({ book, file })),
+    resolveNativeBookFilePath: vi.fn(async () => nativePath),
+    openFile: vi.fn(async (path: string) => {
+      if (!nativePath.endsWith(path)) throw new Error(`no file at ${path}`);
+      return file;
+    }),
     readFile: vi.fn(async () => bytes.buffer),
     resolveFilePath: vi.fn(async (path: string) => `/data/Books/${path}`),
     saveLibraryBooks: vi.fn(async () => {}),
@@ -87,7 +94,6 @@ describe('openM4bAudiobookSession (#9153)', () => {
     const session = await openM4bAudiobookSession({ appService, book });
 
     expect(session).not.toBeNull();
-    expect(appService.openFile).toHaveBeenCalledWith('m4b-hash/Songbook.m4b', 'Books');
     const source = openedSource();
     expect(source.tracks).toHaveLength(1);
     expect(source.tracks[0]!.duration).toBeCloseTo(10, 1);
@@ -117,6 +123,20 @@ describe('openM4bAudiobookSession (#9153)', () => {
     const source = openedSource();
     expect(source.resolveUrl(source.tracks[0]!.contentUrl)).toBe(
       'asset://localhost/data/Books/m4b-hash/Songbook.m4b',
+    );
+  });
+
+  it('plays an M4B read in place from the user’s own file', async () => {
+    mocks.isTauriAppPlatform.mockReturnValue(true);
+    const appService = await makeAppService('/Users/me/Audiobooks/Songbook.m4b');
+
+    const session = await openM4bAudiobookSession({ appService, book });
+
+    expect(session).not.toBeNull();
+    const source = openedSource();
+    expect(source.chapters).toHaveLength(3);
+    expect(source.resolveUrl(source.tracks[0]!.contentUrl)).toBe(
+      'asset://localhost/Users/me/Audiobooks/Songbook.m4b',
     );
   });
 });

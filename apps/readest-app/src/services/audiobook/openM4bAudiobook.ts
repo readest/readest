@@ -8,7 +8,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { AudiobookController, type AudiobookSource } from './AudiobookController';
 import { BlobAudioClock, HtmlAudioClock } from './AudiobookClock';
 import { NativeAudiobookClock } from './NativeAudiobookClock';
-import { parseAudiobookFile, type ParsedAudiobookFile } from './metadata';
+import { parseAudiobookFile } from './metadata';
 import {
   makeProgressSaver,
   readLocalPosition,
@@ -19,7 +19,6 @@ import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
-import { getLocalBookFilename } from '@/utils/book';
 import type { ClosableFile } from '@/utils/file';
 import { getOSPlatform, uniqueId } from '@/utils/misc';
 
@@ -33,21 +32,24 @@ export const openM4bAudiobookSession = async (input: {
     return { bookKey: existing.bookKey, controller: existing.controller as AudiobookController };
   }
 
-  const bookPath = getLocalBookFilename(book);
-  const file: Partial<ClosableFile> & File = await appService.openFile(bookPath, 'Books');
-  let parsed: ParsedAudiobookFile;
-  try {
-    parsed = await parseAudiobookFile(file, book.hash);
-  } finally {
-    // A native file holds its handle open until closed.
-    await file.close?.();
-  }
+  // The managed copy, or the user's own file for a book read in place.
+  const withBookFile = async <T>(read: (file: File) => Promise<T>): Promise<T> => {
+    const { file } = await appService.loadBookContent(book);
+    try {
+      return await read(file);
+    } finally {
+      // A native file holds its handle open until closed.
+      await (file as Partial<ClosableFile>).close?.();
+    }
+  };
+  const parsed = await withBookFile((file) => parseAudiobookFile(file, book.hash));
 
   const tauri = isTauriAppPlatform();
   const os = getOSPlatform();
   const nativeClock = appService.isIOSApp || (tauri && os === 'android');
   const blobClock = !nativeClock && (!tauri || os === 'linux');
-  const filePath = tauri ? await appService.resolveFilePath(bookPath, 'Books') : bookPath;
+  const filePath = tauri ? await appService.resolveNativeBookFilePath(book) : book.hash;
+  if (!filePath) throw new Error('The M4B file is not on this device');
 
   const source: AudiobookSource = {
     itemId: book.hash,
@@ -77,10 +79,9 @@ export const openM4bAudiobookSession = async (input: {
   const clock = nativeClock
     ? new NativeAudiobookClock({ queuesNext: appService.isIOSApp })
     : blobClock
-      ? new BlobAudioClock(async () => {
-          const bytes = await appService.readFile(bookPath, 'Books', 'binary');
-          return new Blob([bytes], { type: 'audio/mp4' });
-        })
+      ? new BlobAudioClock(() =>
+          withBookFile(async (file) => new Blob([await file.arrayBuffer()], { type: 'audio/mp4' })),
+        )
       : new HtmlAudioClock();
   const controller = new AudiobookController(source, clock, {
     onTick: (position) => saveProgress(position, false),
