@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
   getMe: vi.fn(async (): Promise<{ mediaProgress: ABSMediaProgress[] }> => ({ mediaProgress: [] })),
   syncerBegin: vi.fn(async () => 42),
   readLocalLastPlayedAt: vi.fn(() => 0),
-  syncerHooksResult: { onPause: vi.fn() },
+  syncerHooksResult: { onPause: vi.fn(), onEnd: vi.fn() },
+  current: vi.fn(() => true),
   claim: vi.fn(),
   getSessionByHash: vi.fn(() => null as { bookKey: string; controller: unknown } | null),
   controllerCtor: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock('@/services/tts/TTSSessionManager', () => ({
   ttsSessionManager: {
     getSessionByHash: mocks.getSessionByHash,
     claim: mocks.claim,
+    beginOpen: () => mocks.current,
   },
 }));
 
@@ -149,6 +151,7 @@ describe('openAudiobookSession', () => {
     mocks.getOSPlatform.mockReturnValue('macos');
     mocks.isTauriAppPlatform.mockReturnValue(false);
     mocks.getMediaProxyBase.mockResolvedValue(null);
+    mocks.current.mockReturnValue(true);
     useABSServerStore.setState({ servers: [server] });
     useSettingsStore.setState({ settings: { absServers: [] } as unknown as SystemSettings });
   });
@@ -184,6 +187,19 @@ describe('openAudiobookSession', () => {
 
     expect(result).not.toBeNull();
     expect(mocks.getItemExpanded).toHaveBeenCalledWith('item1');
+  });
+
+  // #9199: the listener left while this book was opening and has started
+  // something else since; claiming now would stop it.
+  it('drops an open the listener has moved on from, closing its server session', async () => {
+    mocks.current.mockReturnValue(false);
+
+    const result = await openAudiobookSession({ appService, book });
+
+    expect(result).toBeNull();
+    expect(mocks.claim).not.toHaveBeenCalled();
+    // Closed without a position, so the listener's progress stays as it was.
+    await vi.waitFor(() => expect(mocks.syncerHooksResult.onEnd).toHaveBeenCalledWith(null));
   });
 
   it('fetches the expanded item, resumes at the syncer position, and claims the session', async () => {
@@ -427,6 +443,7 @@ describe('openAudiobookSession - podcast episodes', () => {
     mocks.getOSPlatform.mockReturnValue('macos');
     mocks.isTauriAppPlatform.mockReturnValue(false);
     mocks.getMediaProxyBase.mockResolvedValue(null);
+    mocks.current.mockReturnValue(true);
     useABSServerStore.setState({ servers: [server] });
     useSettingsStore.setState({ settings: { absServers: [] } as unknown as SystemSettings });
   });

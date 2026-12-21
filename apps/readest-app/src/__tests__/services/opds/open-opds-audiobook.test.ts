@@ -13,12 +13,18 @@ const h = vi.hoisted(() => ({
   library: [] as Array<Record<string, unknown>>,
   clockOptions: undefined as unknown,
   hooks: null as { onEnd?: (position: number | null) => void } | null,
+  current: true,
+  opens: 0,
 }));
 
 vi.mock('@/services/tts/TTSSessionManager', () => ({
   ttsSessionManager: {
     getSessionByHash: () => h.session,
     claim: (bookKey: string) => h.claimed.push(bookKey),
+    beginOpen: () => {
+      h.opens += 1;
+      return () => h.current;
+    },
   },
 }));
 
@@ -95,6 +101,8 @@ beforeEach(() => {
   h.session = null;
   h.claimed = [];
   h.durations = null;
+  h.current = true;
+  h.opens = 0;
 });
 
 describe('openOpdsAudiobookSession session reuse', () => {
@@ -125,6 +133,29 @@ describe('openOpdsAudiobookSession session reuse', () => {
     await openOpdsAudiobookSession({ appService, book });
 
     expect(h.clockOptions).toEqual({ cors: false });
+  });
+});
+
+// #9199: the listener left while this book was opening and has started
+// something else since; claiming now would stop it.
+describe('an open the listener has moved on from', () => {
+  it('drops out without claiming the session', async () => {
+    h.current = false;
+
+    const res = await openOpdsAudiobookSession({ appService, book });
+
+    expect(res).toBeNull();
+    expect(h.claimed).toHaveLength(0);
+  });
+
+  // Going back to the book that is playing reuses its session, and is a newer
+  // choice than an open still in flight.
+  it('counts reopening the playing book as a newer open', async () => {
+    h.session = { bookKey: 'existing-key', controller: { kind: 'audiobook', terminated: false } };
+
+    await openOpdsAudiobookSession({ appService, book });
+
+    expect(h.opens).toBe(1);
   });
 });
 

@@ -100,6 +100,9 @@ export const openBookOrbitAudiobookSession = async (input: {
   const bookId = parseBookOrbitAudioFilePath(book.filePath);
   if (bookId === null) return null;
 
+  // Taken before reusing a live session too: going back to the book that is
+  // playing is a newer choice than an open still in flight (#9199).
+  const isCurrent = ttsSessionManager.beginOpen();
   const existing = ttsSessionManager.getSessionByHash(book.hash);
   if (existing && existing.controller.kind === 'audiobook' && !existing.controller.terminated) {
     return { bookKey: existing.bookKey, controller: existing.controller as AudiobookController };
@@ -179,6 +182,8 @@ export const openBookOrbitAudiobookSession = async (input: {
 
   const mimeByUrl = new Map(tracks.map((track) => [track.contentUrl, track.mimeType]));
   const streamUrl = await openBookOrbitMediaProxy(client);
+  // The listener moved on while the server answered (#9199).
+  if (!isCurrent()) return null;
   recordDuration(appService, book.hash, totalDuration);
   const saveProgress = makeProgressSaver(appService, book.hash, totalDuration);
 

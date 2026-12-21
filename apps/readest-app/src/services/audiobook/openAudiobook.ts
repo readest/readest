@@ -108,6 +108,9 @@ export const openAudiobookSession = async (input: {
     return null;
   }
 
+  // Taken before reusing a live session too: going back to the book that is
+  // playing is a newer choice than an open still in flight (#9199).
+  const isCurrent = ttsSessionManager.beginOpen();
   const existing = ttsSessionManager.getSessionByHash(book.hash);
   if (existing && existing.controller.kind === 'audiobook') {
     const controller = existing.controller as AudiobookController;
@@ -197,6 +200,12 @@ export const openAudiobookSession = async (input: {
     const startAt = offline
       ? await withTimeout(begin, OFFLINE_SESSION_TIMEOUT_MS).catch(() => localPosition)
       : await begin;
+    // The listener moved on while the server answered (#9199). Close the
+    // listening session without a position, as an end before playback does.
+    if (!isCurrent()) {
+      void begin.then(() => syncer.hooks().onEnd?.(null)).catch(() => {});
+      return null;
+    }
     // iOS must use the app-process AVPlayer (mirrors MediaOverlayClient's
     // NativeNarrationPlayer split): WebKit HTMLMediaElement / WebAudio cannot own
     // the app's non-mixable audio session.

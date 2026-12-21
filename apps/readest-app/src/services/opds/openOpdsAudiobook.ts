@@ -114,6 +114,9 @@ export const openOpdsAudiobookSession = async (input: {
   const data = parseOpdsAudioFilePath(book.filePath);
   if (!data || data.tracks.length === 0) return null;
 
+  // Taken before reusing a live session too: going back to the book that is
+  // playing is a newer choice than an open still in flight (#9199).
+  const isCurrent = ttsSessionManager.beginOpen();
   // `getSessionByHash` returns the last session for this hash whether or not
   // its controller is still alive, so a book played once would hand the player
   // a terminated controller on every later open and the route bounced right
@@ -175,6 +178,8 @@ export const openOpdsAudiobookSession = async (input: {
     startAt: readLocalPosition(book, totalDuration),
   };
 
+  // The listener moved on while the catalog answered (#9199).
+  if (!isCurrent()) return null;
   recordDuration(appService, book.hash, totalDuration);
   const saveProgress = makeProgressSaver(appService, book.hash, totalDuration);
 
