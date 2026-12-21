@@ -218,10 +218,11 @@ export const glideToPage = ({ renderer }: FoliateView, doc: Document) => {
   );
 };
 
-// The text after a point in its document, a text node at a time.
+// The text after a point in its document, a text node at a time. A
+// fixed-layout page can be an SVG document, which has no body.
 function* textFrom(container: Node, offset: number) {
   const doc = container.ownerDocument!;
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const walker = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT);
   let node: Node | null =
     container.nodeType === Node.TEXT_NODE ? container : (container.childNodes[offset] ?? null);
   if (node) {

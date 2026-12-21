@@ -2149,6 +2149,41 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.renderer.containerPosition).toBe(1000 + 211);
       });
 
+      // A fixed-layout page can be an SVG document, which has no body.
+      it('scrolls on before the voice reaches the next line of an SVG page', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        const svg = new DOMParser().parseFromString(
+          '<svg xmlns="http://www.w3.org/2000/svg"><text>Alice was</text><text>to get</text></svg>',
+          'image/svg+xml',
+        );
+        Object.defineProperty(svg, 'defaultView', {
+          value: {
+            frameElement: window.frameElement,
+            getComputedStyle: () => ({ lineHeight: '20px' }),
+          },
+        });
+        const [line, nextLine] = Array.from(svg.querySelectorAll('text'), (t) => t.firstChild!);
+        // The word at 380 on the page is 920 along the view; the next line, at
+        // 410, ends at 995, below the view's end at 976.
+        const range = svg.createRange();
+        range.setStart(line!, 0);
+        range.setEnd(line!, 5);
+        const rectAt = (y: number) => ({ x: 40, y, width: 100, height: 20 });
+        range.getClientRects = () => [rectAt(380)] as unknown as DOMRectList;
+        range.getBoundingClientRect = () => rectAt(380) as DOMRect;
+        Range.prototype.getClientRects = function (this: Range) {
+          const y = this.startContainer === nextLine ? 410 : 380;
+          return [rectAt(y)] as unknown as DOMRectList;
+        };
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => range });
+
+        expect(() =>
+          handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } })),
+        ).not.toThrow();
+        // The word lands three lines (3 x 20px at 1.5x) below the top (500).
+        expect(mockView.renderer.containerPosition).toBe(1000 + 920 - 500 - 90);
+      });
+
       it('holds still there when the view changes size', async () => {
         await setupAndCaptureHighlightHandler();
         const getCurrentPlaybackCfi = () => 'epubcfi(/6/4!/4/2)';
