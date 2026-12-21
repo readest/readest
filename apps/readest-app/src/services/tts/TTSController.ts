@@ -121,11 +121,23 @@ const isSpeakable = (text: string) => {
   return trimmed.length > 0 && !/^[\p{P}\p{S}]+$/u.test(trimmed);
 };
 
+// A sentence's text without Word Lens glosses: only the view holds them, and a
+// download's copy of the section must give the same text.
+const bookText = (range: Range) => {
+  const root = range.commonAncestorContainer;
+  if (root.nodeType !== Node.ELEMENT_NODE || !(root as Element).querySelector('ruby.wl-gloss')) {
+    return range.toString();
+  }
+  const fragment = range.cloneContents();
+  for (const gloss of fragment.querySelectorAll('ruby.wl-gloss > rt')) gloss.remove();
+  return fragment.textContent ?? '';
+};
+
 // A sentence in its section's cache manifest. Listening and a chapter
 // download build it the same way, so they register the same manifest.
 const manifestMark = (s: { blockIndex: number; markName: string; range: Range }): SectionMark => ({
   label: `${s.blockIndex}:${s.markName}`,
-  text: s.range.toString(),
+  text: bookText(s.range),
 });
 
 const isSameRange = (a: Range, b: Range) =>

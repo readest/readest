@@ -577,6 +577,23 @@ describe('TTSController section manifest with a scene break', () => {
     expect(listened).toEqual(downloaded);
   });
 
+  test('a sentence with a Word Lens gloss registers the text a download has', async () => {
+    // Only the view holds glosses: a download's copy of the section has none.
+    const viewDoc = new DOMParser().parseFromString(
+      '<!DOCTYPE html><html lang="en"><body><p>The <ruby class="wl-gloss">opening<rt>first</rt></ruby> line.</p></body></html>',
+      'text/html',
+    );
+    const p = viewDoc.querySelector('p')!;
+    const range = viewDoc.createRange();
+    range.setStart(p.firstChild!, 0);
+    range.setEnd(p.lastChild!, p.lastChild!.textContent!.length);
+    sentenceRanges = [range];
+
+    await controller.ensureTimeline();
+
+    expect(registered.mock.calls.at(-1)![1]).toEqual([{ label: '0:0', text: 'The opening line.' }]);
+  });
+
   test('cached durations are read once the manifest is registered', async () => {
     // Until then the cache still lists the section's previous sentences.
     let registerDone!: () => void;
