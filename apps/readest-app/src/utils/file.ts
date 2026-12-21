@@ -236,13 +236,13 @@ export class NativeFile extends File implements ClosableFile {
           return;
         }
 
-        // Only this stream reads the handle, so each read advances its cursor.
         opening ??= open(this.#fp, this.#baseDir ? { baseDir: this.#baseDir } : undefined);
         const handle = await opening;
         if (!opening) return; // Cancelled while opening.
         const buffer = new Uint8Array(Math.min(CHUNK_SIZE, this.size - offset));
         let bytesRead;
         try {
+          await handle.seek(offset, SeekMode.Start);
           bytesRead = await handle.read(buffer);
         } catch (error) {
           await close().catch(console.warn);

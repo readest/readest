@@ -340,7 +340,6 @@ it('closes failed and cancelled native streams and reads the whole book on retry
   openMock.mockResolvedValueOnce(handle);
   const retry = await new Response(file.stream()).arrayBuffer();
   expect(Buffer.from(retry).equals(bytes)).toBe(true);
-  expect(handle.seek).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledTimes(3);
   await file.close();
 });
