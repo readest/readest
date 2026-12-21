@@ -81,11 +81,22 @@ it('trims the border of a preloaded JPEG page without resampling the comic', asy
     await r.goTo({ index: 1 });
     const doc = r.getContents()[0]!.doc;
     // Faint JPEG noise starts before the text and the page number.
-    const image = doc.images[0]!.getBoundingClientRect();
-    expect([image.x, image.y, image.width, image.height]).toEqual([-167, -60, 1448, 2200]);
+    const image = doc.images[0]!;
+    const rect = image.getBoundingClientRect();
+    expect([rect.x, rect.y, rect.width, rect.height]).toEqual([-167, -60, 1448, 2200]);
     expect([doc.documentElement.clientWidth, doc.documentElement.clientHeight]).toEqual([
       1115, 2079,
     ]);
+
+    // This part of the cover starts with a faint pixel at column 31. It
+    // touches the ink in the next strip only at a corner.
+    const crop = document.createElement('canvas');
+    crop.width = crop.height = 128;
+    crop.getContext('2d')!.drawImage(image, -138, -613);
+    image.src = crop.toDataURL();
+    await image.decode();
+    trimComicMargins(doc, book.sections[1]!.id);
+    expect(doc.body.style.left).toBe('-30px');
   } finally {
     await book.destroy?.();
   }
