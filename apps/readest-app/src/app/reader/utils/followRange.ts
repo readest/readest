@@ -283,15 +283,15 @@ const lineAfter = (view: FoliateView, range: Range) => {
 // back. While a line of it is on screen the view holds still; otherwise it is
 // placed by its lines from the first one down.
 //
-// `readsOn`: the text after the range is read next. Not while an A-B repeat
-// goes back from its end to its start: the view follows as it did before.
+// `readsOn`: Read Aloud reads the text after the range next. Not while an A-B
+// repeat goes back from its end to its start: the view follows as it did before.
 export const followInScrolledView = (
   view: FoliateView,
   range: Range,
   viewSettings: ViewSettings,
   jump = false,
   wordsFollow = false,
-  readsOn = true,
+  readsOn = false,
 ) => {
   const { start, end } = view.renderer;
   // Mid-glide, text is judged where the glide leaves the view, as the jump did.
