@@ -82,7 +82,7 @@ describe('BufferedTTSClient.cachedSentences', () => {
       { ordinal: 1, parts: [{ lang: 'en', text: 'Not yet.' }] },
     ]);
     expect(cached).toEqual(new Set([0]));
-    expect(recordMarkKeys).toHaveBeenCalledWith(3, [{ ordinal: 0, key }]);
+    expect(recordMarkKeys).toHaveBeenCalledWith(3, [{ ordinal: 0, key, leadKeys: [] }]);
   });
 });
 
@@ -102,7 +102,7 @@ describe('BufferedTTSClient.warmSentence on a sentence a tag splits', () => {
       synthesize,
     };
     const stored = new Set<string>();
-    const recorded: { section: number; ordinal: number; key: string }[] = [];
+    const recorded: { section: number; ordinal: number; key: string; leadKeys?: string[] }[] = [];
     const store: TTSCacheStore = {
       get: async () => null,
       put: async (key) => {
@@ -126,13 +126,15 @@ describe('BufferedTTSClient.warmSentence on a sentence a tag splits', () => {
     { lang: 'en', text: ', she said.' },
   ];
 
-  test('synthesizes every part and records the last, as playback does', async () => {
+  test('synthesizes every part and records them all, as playback does', async () => {
     const { client, synthesize, recorded } = await setUp();
 
     await expect(client.warmSentence(2, 5, parts)).resolves.toBe(true);
 
     expect(synthesize.mock.calls.map(([req]) => req.text)).toEqual(['Yes', ', she said.']);
-    expect(recorded).toEqual([{ section: 2, ordinal: 5, key: keyOf(', she said.') }]);
+    expect(recorded).toEqual([
+      { section: 2, ordinal: 5, key: keyOf(', she said.'), leadKeys: [keyOf('Yes')] },
+    ]);
   });
 
   test('records nothing when a part fails, so the chapter stays incomplete', async () => {
