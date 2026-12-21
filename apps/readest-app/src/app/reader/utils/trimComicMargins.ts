@@ -23,17 +23,22 @@ const hasTone = (pixels: Uint8ClampedArray, w: number, h: number, index: number)
   return false;
 };
 
-// Follow touching pixels, including diagonals, until we reach dark ink or
-// span four pixels. Counting pixels alone would preserve a 2×2 JPEG speck.
+const darkestChannel = (pixels: Uint8ClampedArray, index: number) => {
+  const k = 4 * index;
+  return Math.min(pixels[k]!, pixels[k + 1]!, pixels[k + 2]!);
+};
+
+// Follow touching pixels, including diagonals.
 const isJpegStroke = (pixels: Uint8ClampedArray, w: number, h: number, start: number) => {
   const group = [start];
+  let darkest = 255;
   let left = w;
   let right = 0;
   let top = h;
   let bottom = 0;
   for (const index of group) {
-    const k = 4 * index;
-    if (Math.min(pixels[k]!, pixels[k + 1]!, pixels[k + 2]!) < 208) return true;
+    darkest = Math.min(darkest, darkestChannel(pixels, index));
+    if (darkest < 208) return true;
     const x = index % w;
     const y = Math.floor(index / w);
     left = Math.min(left, x);
@@ -48,7 +53,15 @@ const isJpegStroke = (pixels: Uint8ClampedArray, w: number, h: number, start: nu
       }
     }
   }
-  return false;
+
+  // A period can be only 2×2. Require three similarly dark pixels so
+  // a speck and its much lighter JPEG halo don't stop the crop.
+  if (darkest > 224 || group.length < 3) return false;
+  let core = 0;
+  for (const index of group) {
+    if (darkestChannel(pixels, index) - darkest < 16) core++;
+  }
+  return core >= 3;
 };
 
 export const trimComicMargins = (doc: Document, filename = '') => {
@@ -83,7 +96,7 @@ export const trimComicMargins = (doc: Document, filename = '') => {
           const k = 4 * index;
           const ink = jpeg
             ? hasTone(pixels, w, h, index) && isJpegStroke(pixels, w, h, index)
-            : Math.min(pixels[k]!, pixels[k + 1]!, pixels[k + 2]!) < 255;
+            : darkestChannel(pixels, index) < 255;
           // Leave one pixel for antialiasing.
           if (ink || pixels[k + 3] !== 255) return Math.max(0, offset + i - 1);
         }
