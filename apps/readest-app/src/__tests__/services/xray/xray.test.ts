@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -76,7 +78,7 @@ import {
   useXRayStore,
 } from '@/services/xray/xrayService';
 import type { XRayData } from '@/services/xray/types';
-import type { BookDoc } from '@/libs/document';
+import { type BookDoc, DocumentLoader } from '@/libs/document';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 
@@ -811,6 +813,61 @@ describe('updateXRay', () => {
       book: { title: 'Sea', author: 'A', primaryLanguage: 'en' },
       bookDoc: createBook().bookDoc,
     };
+  });
+
+  it('retries only failed passages with the next enabled AI translator when allowed', async () => {
+    const bytes = readFileSync(resolve(__dirname, '../../fixtures/data/sample-alice.epub'));
+    const file = new File([bytes], 'sample-alice.epub');
+    const { book } = await new DocumentLoader(file).open();
+    h.bookData = { bookDoc: book, book: book.metadata };
+    h.location = pageAt(8);
+    h.onDevice = true;
+    const primary = useCustomTranslatorStore.getState().translators[0]!;
+    useCustomTranslatorStore.setState({
+      translators: [
+        { ...primary, id: 'last' },
+        primary,
+        { ...primary, id: 'disabled', disabled: true },
+        { ...primary, id: 'next', type: 'apple-intelligence' },
+      ],
+    });
+    const { settings, setContextTranslatorId, setContextOptions } =
+      useCustomDictionaryStore.getState();
+    setContextTranslatorId(primary.id);
+    try {
+      h.generateChatText.mockRejectedValue(new Error('offline'));
+      await updateXRay(BOOK);
+      expect(useXRayStore.getState().updates['hash']?.error).toBe('offline');
+      expect(h.generateChatText.mock.calls.every(([t]) => t.id === primary.id)).toBe(true);
+
+      setContextOptions({ xrayFallback: true });
+      h.generateChatText.mockClear();
+      h.generateChatText.mockResolvedValueOnce(reply()).mockImplementation(async (t) => {
+        if (t.id === primary.id) throw new Error('offline');
+        return reply();
+      });
+      await updateXRay(BOOK);
+      const [first, ...rest] = h.generateChatText.mock.calls;
+      expect(first![0].id).toBe(primary.id);
+      const sent = JSON.parse(first![1].prompt).passages as string[];
+      for (const [translator, { prompt }] of rest) {
+        if (translator.id === primary.id) continue;
+        expect(translator.id).toBe('next');
+        const passages = JSON.parse(prompt).passages as string[];
+        expect(estimateTokens(passages.join(''))).toBeLessThanOrEqual(1024);
+        sent.push(...passages);
+      }
+      const expected = (await collect(book, -1, h.location)).map((p) => p.text);
+      expect(sent).toEqual(expected);
+      expect(useXRayStore.getState().updates['hash']?.error).toBeUndefined();
+      expect(useCustomDictionaryStore.getState().settings.contextTranslatorId).toBe(primary.id);
+      h.generateChatText.mockClear();
+      await updateXRay(BOOK);
+      expect(h.generateChatText).not.toHaveBeenCalled();
+    } finally {
+      useCustomDictionaryStore.setState({ settings });
+      await book.destroy?.();
+    }
   });
 
   it('stays spoiler-free when the reader goes back, and never asks twice', async () => {

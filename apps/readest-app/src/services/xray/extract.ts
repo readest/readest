@@ -331,15 +331,18 @@ const extract = async (
   passages: readonly XRayPassage[],
   request: (passages: readonly XRayPassage[]) => Promise<string>,
   onTooLong: (tokens: number) => void,
+  limit: number,
 ): Promise<XRayData | null> => {
-  const parsed = await parseReply(stripReasoning(await request(passages)));
   const tokens = passages.reduce((sum, { text }) => sum + estimateTokens(text), 0);
-  if (!parsed?.whole) onTooLong(tokens);
+  // A retry can move to a model with a smaller window. Split before asking it.
+  const split = tokens > limit && passages.length > 1;
+  const parsed = split ? null : await parseReply(stripReasoning(await request(passages)));
+  if (!split && !parsed?.whole) onTooLong(tokens);
   const data = parsed && groundXRay(parsed.reply, passages);
   if (data && parsed.whole) return data;
   // The batch is saved as read, so a reply that broke or was cut off is asked
   // about again in halves, for the passages after where it stopped.
-  if (tokens <= MIN_TOKENS || passages.length < 2) {
+  if (!split && (tokens <= MIN_TOKENS || passages.length < 2)) {
     const kept = data && (data.entities.length || data.relationships.length || data.events.length);
     return kept ? data : null;
   }
@@ -347,7 +350,7 @@ const extract = async (
   const middle = Math.ceil(passages.length / 2);
   const found: XRayData[] = [];
   for (const half of [passages.slice(0, middle), passages.slice(middle)]) {
-    const data = await extract(half, request, onTooLong);
+    const data = await extract(half, request, onTooLong, limit);
     // The batch is saved as read, so a half without items fails it.
     if (!data) return null;
     found.push(data);
@@ -380,6 +383,7 @@ export const extractXRay = async (
   signal: AbortSignal,
   maxOutputTokens?: number,
   onTooLong: (tokens: number) => void = () => {},
+  limit = Infinity,
 ): Promise<XRayData> => {
   const system = renderPrompt(XRAY_PROMPT, input);
   const request = (part: readonly XRayPassage[]) =>
@@ -390,7 +394,7 @@ export const extractXRay = async (
       signal,
       maxOutputTokens,
     );
-  const data = await extract(passages, request, onTooLong);
+  const data = await extract(passages, request, onTooLong, limit);
   if (!data) throw new Error(_('The AI provider returned an invalid reply.'));
   return data;
 };

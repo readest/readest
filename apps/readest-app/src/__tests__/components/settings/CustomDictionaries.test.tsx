@@ -575,6 +575,7 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     render(<CustomDictionaries onBack={() => {}} />);
 
     const tokens = screen.getByRole('spinbutton', { name: 'X-Ray: Maximum Output Tokens' });
+    expect(screen.queryByRole('checkbox', { name: /^Retry with Other AI Translators/ })).toBeNull();
     expect((tokens as HTMLInputElement).value).toBe('');
     fireEvent.change(tokens, { target: { value: '8192' } });
 
@@ -664,6 +665,12 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     await act(async () => {
       fireEvent.change(select, { target: { value: 'b' } });
     });
-    expect(useCustomDictionaryStore.getState().settings.contextTranslatorId).toBe('b');
+    const retry = screen.getByRole('checkbox', { name: /^Retry with Other AI Translators/ });
+    expect((retry as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(retry);
+    expect(useCustomDictionaryStore.getState().settings).toMatchObject({
+      contextTranslatorId: 'b',
+      xrayFallback: true,
+    });
   });
 });
