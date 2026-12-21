@@ -99,6 +99,22 @@ it.each([
   await expect(file.stream().getReader().read()).rejects.toThrow('Unexpected end of file');
 });
 
+it('accepts a full response only at the start of a book stream', async () => {
+  const bytes = await readFile(new URL('../fixtures/data/sample-war-peace.mobi', import.meta.url));
+  const book = new File([new Uint8Array(bytes)], 'war-peace.mobi');
+  const { file, fetcher } = await openRemoteBook(book, Infinity);
+  const read = async () => {
+    const data = await new Response(file.stream()).arrayBuffer();
+    return Buffer.from(data).equals(bytes);
+  };
+  fetcher.mockResolvedValueOnce(new Response(book));
+  expect(await read()).toBe(true);
+
+  fetcher.mockResolvedValueOnce(new Response(book.slice(0, 1024), { status: 206 }));
+  fetcher.mockResolvedValueOnce(new Response(book));
+  await expect(read()).rejects.toThrow('Range response too long');
+});
+
 // RemoteFile.fromNativePath serves a local file through the `rangefile` custom
 // URI scheme, carrying the byte range in the URL query (?start=&end=) rather
 // than a `Range` header — because Android's WebView re-applies a `Range`

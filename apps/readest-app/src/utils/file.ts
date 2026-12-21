@@ -466,6 +466,11 @@ export class RemoteFile extends File implements ClosableFile {
         const buffer =
           offset === 0 ? await this.fetchRange(0, end) : await this.fetchRangePart(offset, end);
         if (!buffer.byteLength) throw new Error('Unexpected end of file');
+        // A server can ignore Range and send the whole book on the first request.
+        const wholeBook = offset === 0 && buffer.byteLength === this.size;
+        if (!wholeBook && buffer.byteLength > end - offset + 1) {
+          throw new Error('Range response too long');
+        }
         controller.enqueue(new Uint8Array(buffer));
         offset += buffer.byteLength;
       },
