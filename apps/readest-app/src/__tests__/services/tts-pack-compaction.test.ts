@@ -12,6 +12,11 @@ import {
   TTSPackSidecar,
   packSidecarName,
 } from '@/services/tts/providers/sqliteCacheStore';
+import type { SectionMark } from '@/services/tts/providers/cache';
+
+// Marks whose text is their label: a label keeps its sentence.
+const toMarks = (labels: string[]): SectionMark[] =>
+  labels.map((label) => ({ label, text: label }));
 
 const BOUNDARIES = [{ offset: 0, duration: 1_000_000, text: 'w' }];
 
@@ -67,8 +72,8 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     });
   });
 
-  const cacheSection = async (section: number, marks: string[], keys: string[]) => {
-    await store.registerSectionMarks(section, marks);
+  const cacheSection = async (section: number, labels: string[], keys: string[]) => {
+    await store.registerSectionMarks(section, toMarks(labels));
     for (let i = 0; i < keys.length; i++) {
       await store.put(keys[i]!, sentence(i + 1));
       await store.recordMarkKey(section, i, keys[i]!);
@@ -162,7 +167,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     // written) plus a fresh k3. The old completable check rejected B because
     // k1's entry has audio NULL, so B could never pack and its chapter failed
     // forever, even though every sentence was cached.
-    await store.registerSectionMarks(5, ['mB1', 'mB2']);
+    await store.registerSectionMarks(5, toMarks(['mB1', 'mB2']));
     await store.put('k3', sentence(3));
     await store.recordMarkKey(5, 0, 'k1');
     await store.recordMarkKey(5, 1, 'k3');
@@ -180,7 +185,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     // Cover / blank / symbol-only sections have zero recordable sentences, but
     // still pack an (empty) pack and must be reported as packed — otherwise a
     // "Download all" for a book with such a chapter fails forever.
-    await store.registerSectionMarks(6, []);
+    await store.registerSectionMarks(6, toMarks([]));
     expect(await store.compact()).toBe(1);
     expect(await store.getSectionStatuses()).toEqual(
       new Map([[6, { total: 0, recorded: 0, packed: true, pinned: false, active: false }]]),
@@ -202,8 +207,8 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     // download) previously raced their DELETE-then-INSERT and hit the primary
     // key. UPSERT makes it idempotent.
     await Promise.all([
-      store.registerSectionMarks(9, ['m1', 'm2', 'm3']),
-      store.registerSectionMarks(9, ['m1', 'm2', 'm3']),
+      store.registerSectionMarks(9, toMarks(['m1', 'm2', 'm3'])),
+      store.registerSectionMarks(9, toMarks(['m1', 'm2', 'm3'])),
     ]);
     const statuses = await store.getSectionStatuses();
     expect(statuses.get(9)).toEqual({
@@ -216,12 +221,12 @@ describe('SqliteTTSCacheStore pack compaction', () => {
   });
 
   test('re-registering identical marks preserves an already recorded key', async () => {
-    await store.registerSectionMarks(9, ['m1', 'm2']);
+    await store.registerSectionMarks(9, toMarks(['m1', 'm2']));
     await store.put('k1', sentence(1));
     await store.recordMarkKey(9, 0, 'k1');
     // A later identical registration (fingerprint unchanged) is a no-op, but
     // even a forced re-run must not wipe the recorded key.
-    await store.registerSectionMarks(9, ['m1', 'm2']);
+    await store.registerSectionMarks(9, toMarks(['m1', 'm2']));
     const statuses = await store.getSectionStatuses();
     expect(statuses.get(9)).toEqual({
       total: 2,
@@ -233,14 +238,14 @@ describe('SqliteTTSCacheStore pack compaction', () => {
   });
 
   test('a shorter re-registration trims trailing ordinals', async () => {
-    await store.registerSectionMarks(9, ['m1', 'm2', 'm3', 'm4']);
-    await store.registerSectionMarks(9, ['a', 'b']);
+    await store.registerSectionMarks(9, toMarks(['m1', 'm2', 'm3', 'm4']));
+    await store.registerSectionMarks(9, toMarks(['a', 'b']));
     const statuses = await store.getSectionStatuses();
     expect(statuses.get(9)?.total).toBe(2);
   });
 
   test('an incomplete section never packs', async () => {
-    await store.registerSectionMarks(5, ['m1', 'm2']);
+    await store.registerSectionMarks(5, toMarks(['m1', 'm2']));
     await store.put('k1', sentence(1));
     await store.recordMarkKey(5, 0, 'k1');
     // m2 never recorded.
@@ -257,14 +262,47 @@ describe('SqliteTTSCacheStore pack compaction', () => {
 
   test('re-registering identical marks keeps recorded keys', async () => {
     await cacheSection(4, ['m1', 'm2'], ['k1', 'k2']);
-    await store.registerSectionMarks(4, ['m1', 'm2']);
+    await store.registerSectionMarks(4, toMarks(['m1', 'm2']));
     expect(await store.compact()).toBe(1);
   });
 
   test('re-registering different marks resets the manifest', async () => {
     await cacheSection(4, ['m1', 'm2'], ['k1', 'k2']);
-    await store.registerSectionMarks(4, ['m1', 'm2', 'm3']);
+    await store.registerSectionMarks(4, toMarks(['m1', 'm2', 'm3']));
     expect(await store.compact()).toBe(0);
+  });
+
+  test('a downloaded chapter split into sentences differently is no longer complete', async () => {
+    // Downloaded while a paragraph ended a sentence after "Dr." and "J.".
+    await store.beginDownloadSections([3]);
+    await store.registerSectionMarks(3, [
+      { label: '0:0', text: 'Dr.' },
+      { label: '0:1', text: 'Smith met J.' },
+      { label: '1:0', text: 'Then I left.' },
+    ]);
+    const keys = ['kDr', 'kSmith', 'kThen'];
+    for (const [ordinal, key] of keys.entries()) {
+      await store.put(key, sentence(ordinal + 1));
+      await store.recordMarkKey(3, ordinal, key);
+    }
+    expect(await store.compact()).toBe(1);
+    await store.completeDownloadSections([3]);
+
+    // The page now reads as two sentences, and the first has no audio yet.
+    await store.registerSectionMarks(3, [
+      { label: '0:0', text: 'Dr. Smith met J.' },
+      { label: '1:0', text: 'Then I left.' },
+    ]);
+    await store.compact();
+
+    const statuses = await store.getSectionStatuses();
+    expect(statuses.get(3)).toMatchObject({ total: 2, recorded: 1, packed: false, pinned: true });
+    expect(
+      chapterDownloadStatus(
+        { key: 'ch3', label: 'Chapter 3', depth: 0, startSection: 3, endSection: 4 },
+        statuses,
+      ),
+    ).toBe('partial');
   });
 
   test('a lost pack file self-heals to a miss instead of failing', async () => {
@@ -297,7 +335,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
       now: () => clock.t++,
       packFs,
     });
-    await tight.registerSectionMarks(1, ['m1', 'm2']);
+    await tight.registerSectionMarks(1, toMarks(['m1', 'm2']));
     await tight.put('k1', sentence(1));
     await tight.recordMarkKey(1, 0, 'k1');
     await tight.put('k2', sentence(2));
@@ -323,7 +361,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
 
     // Section B unpinned: packs k1 (cache hit, shared) + k3 into packB. The
     // shared k1 row is repointed to packB by #adoptPack.
-    await store.registerSectionMarks(2, ['mB1', 'mB2']);
+    await store.registerSectionMarks(2, toMarks(['mB1', 'mB2']));
     await store.put('k3', sentence(3));
     await store.recordMarkKey(2, 0, 'k1');
     await store.recordMarkKey(2, 1, 'k3');
@@ -351,7 +389,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
 
   test('a stale pack of a pinned section is evictable after a manifest rebuild', async () => {
     // v1 manifest + pack for section 1.
-    await store.registerSectionMarks(1, ['m1', 'm2']);
+    await store.registerSectionMarks(1, toMarks(['m1', 'm2']));
     await store.put('k1', sentence(1));
     await store.recordMarkKey(1, 0, 'k1');
     await store.put('k2', sentence(2));
@@ -360,7 +398,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     expect((await packFs.list()).filter((n) => n.endsWith('.mp3'))).toHaveLength(1);
 
     // Rebuild the manifest to v2, pack v2 (v1 pack is now stale).
-    await store.registerSectionMarks(1, ['m1', 'm2', 'm3']);
+    await store.registerSectionMarks(1, toMarks(['m1', 'm2', 'm3']));
     await store.put('k3', sentence(3));
     await store.recordMarkKey(1, 2, 'k3');
     await store.compact();
@@ -392,7 +430,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     await cacheSection(1, ['m1', 'm2'], ['k1', 'k2']);
     await store.compact();
     await store.completeDownloadSections([1]);
-    await store.registerSectionMarks(2, ['mB1', 'mB2']);
+    await store.registerSectionMarks(2, toMarks(['mB1', 'mB2']));
     await store.put('k3', sentence(3));
     await store.recordMarkKey(2, 0, 'k1');
     await store.recordMarkKey(2, 1, 'k3');
@@ -462,7 +500,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     await cacheSection(1, ['m1', 'm2'], ['k1', 'k2']);
     await store.compact();
     await store.completeDownloadSections([1]);
-    await store.registerSectionMarks(2, ['mB1', 'mB2']);
+    await store.registerSectionMarks(2, toMarks(['mB1', 'mB2']));
     await store.put('k3', sentence(3));
     await store.recordMarkKey(2, 0, 'k1');
     await store.recordMarkKey(2, 1, 'k3');
@@ -499,7 +537,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
       now: () => clock.t++,
       packFs: otherFs,
     });
-    await other.registerSectionMarks(1, ['m1', 'm2']);
+    await other.registerSectionMarks(1, toMarks(['m1', 'm2']));
     await other.put('k1', sentence(1));
     await other.recordMarkKey(1, 0, 'k1');
     await other.put('k2', sentence(2));
@@ -513,7 +551,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     await otherDb.close();
 
     // Import into the pinned section's store.
-    await store.registerSectionMarks(1, ['m1', 'm2']);
+    await store.registerSectionMarks(1, toMarks(['m1', 'm2']));
     expect(await store.importPack(otherBytes, otherSidecar)).toBe(true);
     await store.beginDownloadSections([1]);
     await store.completeDownloadSections([1]);
@@ -541,7 +579,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
       packFs,
     });
     await tight.beginDownloadSections([1]);
-    await tight.registerSectionMarks(1, ['m1', 'm2']);
+    await tight.registerSectionMarks(1, toMarks(['m1', 'm2']));
     expect((await tight.getSectionStatuses()).get(1)).toMatchObject({
       pinned: false,
       active: true,
@@ -653,14 +691,14 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     await store.beginDownloadSections([4, 5]);
     await cacheSection(4, ['mA1', 'mA2'], ['k1', 'k2']);
     expect(await store.compact()).toBe(1);
-    await store.registerSectionMarks(5, ['mB1', 'mB2']);
+    await store.registerSectionMarks(5, toMarks(['mB1', 'mB2']));
     await store.put('k4', sentence(4));
     await store.recordMarkKey(5, 0, 'k1');
     await store.recordMarkKey(5, 1, 'k4');
     expect(await store.compact()).toBe(1);
     await store.completeDownloadSections([4, 5]);
 
-    await store.registerSectionMarks(6, ['mC1', 'mC2']);
+    await store.registerSectionMarks(6, toMarks(['mC1', 'mC2']));
     await store.put('k3', sentence(3));
     await store.recordMarkKey(6, 0, 'k1');
     await store.recordMarkKey(6, 1, 'k3');
@@ -704,14 +742,14 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     expect(await store.compact()).toBe(1);
     await store.completeDownloadSections([4]);
 
-    await store.registerSectionMarks(6, ['mC1', 'mC2']);
+    await store.registerSectionMarks(6, toMarks(['mC1', 'mC2']));
     await store.put('k3', sentence(3));
     await store.recordMarkKey(6, 0, 'k1');
     await store.recordMarkKey(6, 1, 'k3');
     expect(await store.compact()).toBe(1);
     expect(await store.get('k1')).not.toBeNull();
 
-    await store.registerSectionMarks(6, ['mC2']);
+    await store.registerSectionMarks(6, toMarks(['mC2']));
     await store.recordMarkKey(6, 0, 'k3');
 
     await store.clearDownloads();
@@ -738,7 +776,7 @@ describe('SqliteTTSCacheStore pack compaction', () => {
 
   test('without a pack filesystem, compaction is a no-op and loose reads keep working', async () => {
     const webStore = new SqliteTTSCacheStore(db, { budgetBytes: 1024, now: () => clock.t++ });
-    await webStore.registerSectionMarks(1, ['m1']);
+    await webStore.registerSectionMarks(1, toMarks(['m1']));
     await webStore.put('k1', sentence(1));
     await webStore.recordMarkKey(1, 0, 'k1');
     expect(await webStore.compact()).toBe(0);
@@ -761,7 +799,7 @@ describe('SqliteTTSCacheStore pack portability', () => {
       now: () => clock.t++,
       packFs,
     });
-    await store.registerSectionMarks(3, ['m1', 'm2']);
+    await store.registerSectionMarks(3, toMarks(['m1', 'm2']));
     await store.put('k1', sentence(1));
     await store.recordMarkKey(3, 0, 'k1');
     await store.put('k2', sentence(2));
@@ -823,7 +861,7 @@ describe('SqliteTTSCacheStore pack portability', () => {
     });
     expect(await other.importPack(bytes.slice().buffer as ArrayBuffer, sidecar)).toBe(true);
     // Downloading or playing the section records the same sentences.
-    await other.registerSectionMarks(3, ['m1', 'm2']);
+    await other.registerSectionMarks(3, toMarks(['m1', 'm2']));
     await other.recordMarkKey(3, 0, 'k1');
     await other.recordMarkKey(3, 1, 'k2');
     const files = [...otherFs.files.keys()].sort();
@@ -873,7 +911,7 @@ describe('SqliteTTSCacheStore pack portability', () => {
 
   test('getSectionStatuses reports total, recorded, and packed', async () => {
     // Section 3 is fully packed (from beforeEach). Add section 5 partial.
-    await store.registerSectionMarks(5, ['m1', 'm2', 'm3']);
+    await store.registerSectionMarks(5, toMarks(['m1', 'm2', 'm3']));
     await store.put('p1', sentence(1));
     await store.recordMarkKey(5, 0, 'p1');
 
@@ -940,7 +978,7 @@ describe('SqliteTTSCacheStore pack portability', () => {
       now: () => clock.t++,
       packFs: otherFs,
     });
-    await other.registerSectionMarks(3, ['m1', 'm9']);
+    await other.registerSectionMarks(3, toMarks(['m1', 'm9']));
     await other.put('k1', sentence(1));
     await other.recordMarkKey(3, 0, 'k1');
     await other.put('k9', sentence(9));
@@ -1038,10 +1076,7 @@ describe('SqliteTTSCacheStore native packing', () => {
   });
 
   const cacheSection = async (section: number, keys: string[], firstByte = 1) => {
-    await store.registerSectionMarks(
-      section,
-      keys.map((key) => `m-${key}`),
-    );
+    await store.registerSectionMarks(section, toMarks(keys.map((key) => `m-${key}`)));
     for (let i = 0; i < keys.length; i++) {
       await store.put(keys[i]!, sentence(firstByte + i));
       await store.recordMarkKey(section, i, keys[i]!);
@@ -1078,7 +1113,7 @@ describe('SqliteTTSCacheStore native packing', () => {
   test('a sentence already in another pack is copied from that pack', async () => {
     await cacheSection(4, ['k1', 'k2']);
     expect(await store.compact()).toBe(1);
-    await store.registerSectionMarks(5, ['mB1', 'mB2']);
+    await store.registerSectionMarks(5, toMarks(['mB1', 'mB2']));
     await store.put('k3', sentence(9));
     await store.recordMarkKey(5, 0, 'k1');
     await store.recordMarkKey(5, 1, 'k3');
@@ -1103,12 +1138,12 @@ describe('SqliteTTSCacheStore native packing', () => {
   test('a missing source pack is repaired and the section still packs', async () => {
     await cacheSection(4, ['k1', 'k2']);
     expect(await store.compact()).toBe(1);
-    await store.registerSectionMarks(6, ['mC1', 'mC2']);
+    await store.registerSectionMarks(6, toMarks(['mC1', 'mC2']));
     await store.put('k4', sentence(7));
     await store.recordMarkKey(6, 0, 'k1');
     await store.recordMarkKey(6, 1, 'k4');
     expect(await store.compact()).toBe(1);
-    await store.registerSectionMarks(5, ['mB1', 'mB2']);
+    await store.registerSectionMarks(5, toMarks(['mB1', 'mB2']));
     await store.put('k3', sentence(9));
     await store.recordMarkKey(5, 0, 'k1');
     await store.recordMarkKey(5, 1, 'k3');
@@ -1127,13 +1162,13 @@ describe('SqliteTTSCacheStore native packing', () => {
   test('two sentences borrowed from one missing pack both survive the repair', async () => {
     await cacheSection(4, ['k1', 'k2']);
     expect(await store.compact()).toBe(1);
-    await store.registerSectionMarks(6, ['mC1', 'mC2', 'mC3']);
+    await store.registerSectionMarks(6, toMarks(['mC1', 'mC2', 'mC3']));
     await store.put('k4', sentence(7));
     await store.recordMarkKey(6, 0, 'k1');
     await store.recordMarkKey(6, 1, 'k2');
     await store.recordMarkKey(6, 2, 'k4');
     expect(await store.compact()).toBe(1);
-    await store.registerSectionMarks(5, ['mB1', 'mB2', 'mB3']);
+    await store.registerSectionMarks(5, toMarks(['mB1', 'mB2', 'mB3']));
     await store.put('k3', sentence(9));
     await store.recordMarkKey(5, 0, 'k1');
     await store.recordMarkKey(5, 1, 'k2');

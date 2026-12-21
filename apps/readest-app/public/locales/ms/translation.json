@@ -3164,6 +3164,8 @@
   "Right Stick Up": "Kayu bedik kanan atas",
   "Right Stick Down": "Kayu bedik kanan bawah",
   "Your latest changes could not be saved. Try again before closing?": "Perubahan terkini anda tidak dapat disimpan. Cuba lagi sebelum menutup?",
+  "Retry with Other AI Translators": "Cuba lagi dengan penterjemah AI lain",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Mencuba lagi akan menghantar teks buku kepada penterjemah AI anda yang lain, yang mungkin mengenakan caj.",
   "Text recognition failed on page {{page}}": "Pengecaman teks gagal pada halaman {{page}}",
   "Text recognition failed": "Pengecaman teks gagal",
   "Recognize Text": "Pengecaman Teks",

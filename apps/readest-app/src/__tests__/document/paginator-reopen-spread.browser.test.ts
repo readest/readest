@@ -1,0 +1,228 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { BookDoc } from '@/libs/document';
+import type { Renderer } from '@/types/view';
+
+// In a two-page spread a section starts beside the end of the one before, so
+// which pages pair up depends on the sections laid out before it. A section
+// after one with an odd number of pages starts on a second page when the book
+// is read into it, and on a first page when it is opened there alone. A place
+// saved on one spread then reopened one page over, with another page number
+// (readest#9160).
+
+const LAYOUTS = {
+  ltr: { dir: 'ltr', writingMode: 'horizontal-tb', size: 'height' },
+  rtl: { dir: 'rtl', writingMode: 'horizontal-tb', size: 'height' },
+  // in a landscape spread, pages run right to left as in a right-to-left book
+  'vertical-rl': { dir: 'rtl', writingMode: 'vertical-rl', size: 'width' },
+} as const;
+type Layout = (typeof LAYOUTS)[keyof typeof LAYOUTS];
+
+const makeSection = (body: string, layout: Layout, pageSpread = '') => {
+  const html = `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" dir="${layout.dir}">
+  <head><style>html { writing-mode: ${layout.writingMode}; } body { font: 16px/1.5 serif; }</style></head>
+  <body>${body}</body>
+</html>`;
+  const src = URL.createObjectURL(new Blob([html], { type: 'application/xhtml+xml' }));
+  return { load: () => src, unload: () => {}, size: html.length, pageSpread };
+};
+
+// `n` pages without breaks: each block fills a page.
+const fill = (name: string, n: number, layout: Layout) =>
+  Array.from(
+    { length: n },
+    (_, i) =>
+      `<div id="${name}-${i}" style="${layout.size}: calc(var(--available-${layout.size}) * 1px)">${name} page ${i}</div>`,
+  ).join('');
+
+type Section = ReturnType<typeof makeSection>;
+type Relocate = { index: number; fraction: number };
+
+const waitForStabilized = (el: HTMLElement) =>
+  new Promise<void>((resolve) =>
+    el.addEventListener('stabilized', () => resolve(), { once: true }),
+  );
+
+const frames = (n = 2) =>
+  new Promise<void>((resolve) => {
+    const step = (left: number) => (left ? requestAnimationFrame(() => step(left - 1)) : resolve());
+    step(n);
+  });
+
+describe('paginator reopens a place on the spread it was saved from (browser)', () => {
+  let paginator: Renderer | null = null;
+
+  beforeAll(async () => {
+    await import('foliate-js/paginator.js');
+  }, 30000);
+
+  afterEach(async () => {
+    await frames();
+    paginator?.destroy();
+    paginator?.remove();
+    paginator = null;
+  });
+
+  const open = (sections: Section[], layout: Layout = LAYOUTS.ltr) => {
+    const el = document.createElement('foliate-paginator') as Renderer;
+    Object.assign(el.style, {
+      width: '1000px',
+      height: '600px',
+      position: 'absolute',
+      left: '0',
+      top: '0',
+    });
+    document.body.appendChild(el);
+    paginator = el;
+    el.setAttribute('max-inline-size', '720px');
+    el.setAttribute('max-column-count', '2');
+    const relocates: Relocate[] = [];
+    el.addEventListener('relocate', (e) => relocates.push((e as CustomEvent).detail));
+    el.open({ dir: layout.dir, sections } as unknown as BookDoc);
+    return { el, relocates };
+  };
+
+  const close = () => {
+    paginator?.destroy();
+    paginator?.remove();
+    paginator = null;
+  };
+
+  // Go to a section and wait for the jump to settle
+  const goTo = async (el: Renderer, target: Parameters<Renderer['goTo']>[0]) => {
+    const stabilized = waitForStabilized(el as unknown as HTMLElement);
+    await el.goTo(target);
+    await stabilized;
+    await frames(4);
+  };
+
+  const container = (el: Renderer) =>
+    (el as unknown as HTMLElement).shadowRoot!.querySelector('#container') as HTMLElement;
+
+  // Where an element starts, in pages in reading order from the start of the
+  // strip, or from the spread on screen (0 its first page, 1 its second)
+  const pageOf = (el: Renderer, id: string, onScreen = false) => {
+    const box = container(el);
+    const c = box.getBoundingClientRect();
+    const rtl = getComputedStyle(box).direction === 'rtl';
+    for (const { doc } of el.getContents()) {
+      const node = doc.getElementById(id);
+      if (!node) continue;
+      const frame = (doc.defaultView!.frameElement as HTMLElement).getBoundingClientRect();
+      const r = node.getBoundingClientRect();
+      const offset = rtl ? c.right - (frame.left + r.right) : frame.left + r.left - c.left;
+      const scrolled = onScreen ? 0 : rtl ? -box.scrollLeft : box.scrollLeft;
+      return Math.floor((offset + scrolled) / (c.width / 2) + 0.01);
+    }
+    return NaN;
+  };
+  const sideOf = (el: Renderer, id: string) => pageOf(el, id, true);
+
+  // a has one page, so b starts on the second page of the first spread
+  const book = (layout: Layout) => [
+    makeSection(fill('a', 1, layout), layout),
+    makeSection(fill('b', 6, layout), layout),
+  ];
+  // A saved place: a range from the start of the page, as a CFI resolves to
+  const rangeOf = (id: string) => (doc: Document) => {
+    const range = doc.createRange();
+    range.selectNodeContents(doc.getElementById(id)!);
+    return range;
+  };
+  const toB1 = { index: 1, anchor: rangeOf('b-1') };
+
+  describe.each(Object.entries(LAYOUTS))('%s', (_, layout) => {
+    it('reopens a page on the same spread with the same fraction', async () => {
+      const reading = open(book(layout), layout);
+      await goTo(reading.el, { index: 0 });
+      expect(reading.el.columnCount).toBe(2);
+      await vi.waitFor(() => expect(pageOf(reading.el, 'b-0')).toBe(1), { timeout: 5000 });
+      // On to b's second page, in the strip as laid out from the start
+      await goTo(reading.el, toB1);
+      // b-1 is on the first page of the second spread
+      expect(sideOf(reading.el, 'b-1')).toBe(0);
+      const saved = reading.relocates.at(-1)!;
+      expect(saved.index).toBe(1);
+      expect(saved.fraction).toBeCloseTo(1 / 6, 5);
+      close();
+
+      const reopened = open(book(layout), layout);
+      await goTo(reopened.el, toB1);
+      expect(sideOf(reopened.el, 'b-1')).toBe(0);
+      expect(sideOf(reopened.el, 'b-2')).toBe(1);
+      const restored = reopened.relocates.at(-1)!;
+      expect(restored.index).toBe(1);
+      expect(restored.fraction).toBeCloseTo(1 / 6, 5);
+    });
+
+    it('pairs the pages again as read from the start when the section before loads', async () => {
+      const { el } = open(book(layout), layout);
+      await goTo(el, toB1);
+      await vi.waitFor(() => expect(pageOf(el, 'a-0')).not.toBeNaN(), { timeout: 5000 });
+      await frames(4);
+      expect(sideOf(el, 'b-1')).toBe(0);
+      expect(pageOf(el, 'a-0')).toBe(0);
+      expect(pageOf(el, 'b-0')).toBe(1);
+      expect(pageOf(el, 'b-1')).toBe(2);
+    });
+
+    it('goes to a fraction of a section that starts on the second page of a spread', async () => {
+      const { el } = open(book(layout), layout);
+      await goTo(el, { index: 0 });
+      await vi.waitFor(() => expect(pageOf(el, 'b-0')).toBe(1), { timeout: 5000 });
+      // b's second page of six
+      await goTo(el, { index: 1, anchor: 1 / 5 });
+      expect(sideOf(el, 'b-1')).toBe(0);
+    });
+  });
+
+  it('keeps the fraction when a page break needs a blank page in only one pairing', async () => {
+    // b's header breaks after itself, so b-0 starts a spread: read from the
+    // start, the header is on the second page of the first spread; reopened
+    // at b-0, b starts a spread and a blank page follows its header.
+    const ltr = LAYOUTS.ltr;
+    const breaking = () => [
+      makeSection(fill('a', 1, ltr), ltr),
+      makeSection(`<div id="b-h" style="break-after: column">b</div>${fill('b', 6, ltr)}`, ltr),
+    ];
+    const toB0 = { index: 1, anchor: rangeOf('b-0') };
+    const reading = open(breaking());
+    await goTo(reading.el, { index: 0 });
+    await vi.waitFor(() => expect(pageOf(reading.el, 'b-h')).toBe(1), { timeout: 5000 });
+    await goTo(reading.el, toB0);
+    expect(pageOf(reading.el, 'b-0') - pageOf(reading.el, 'b-h')).toBe(1);
+    expect(sideOf(reading.el, 'b-0')).toBe(0);
+    // b-0 is the second of b's seven pages of text
+    expect(reading.relocates.at(-1)!.fraction).toBeCloseTo(1 / 7, 5);
+    close();
+
+    const reopened = open(breaking());
+    await goTo(reopened.el, toB0);
+    // a blank page between the header and b-0
+    expect(pageOf(reopened.el, 'b-0') - pageOf(reopened.el, 'b-h')).toBe(2);
+    expect(sideOf(reopened.el, 'b-0')).toBe(0);
+    expect(reopened.relocates.at(-1)!.fraction).toBeCloseTo(1 / 7, 5);
+  });
+
+  it("leaves the book's first section starting a spread", async () => {
+    const { el } = open([
+      makeSection(fill('a', 6, LAYOUTS.ltr), LAYOUTS.ltr),
+      makeSection(fill('b', 1, LAYOUTS.ltr), LAYOUTS.ltr),
+    ]);
+    await goTo(el, { index: 0, anchor: rangeOf('a-3') });
+    expect(pageOf(el, 'a-0')).toBe(0);
+    expect(sideOf(el, 'a-3')).toBe(1);
+  });
+
+  it('leaves a section after a centred cover starting a spread', async () => {
+    const { el } = open([
+      makeSection(fill('c', 1, LAYOUTS.ltr), LAYOUTS.ltr, 'center'),
+      makeSection(fill('b', 6, LAYOUTS.ltr), LAYOUTS.ltr),
+    ]);
+    await goTo(el, toB1);
+    expect(sideOf(el, 'b-1')).toBe(1);
+    await vi.waitFor(() => expect(pageOf(el, 'c-0')).not.toBeNaN(), { timeout: 5000 });
+    await frames(4);
+    expect(pageOf(el, 'b-0')).toBe(2);
+  });
+});

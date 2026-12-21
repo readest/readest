@@ -58,16 +58,12 @@ Z-Index Layering Guide:
 const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   const router = useRouter();
   const { appService } = useEnv();
-  const { settings } = useSettingsStore();
+  // Only what the page renders or reacts to: it renders the whole reader, so a change to a book's
+  // view state or to the sidebar must not re-render it (an opening book changes them many times).
+  const settings = useSettingsStore((s) => s.settings);
   const { libraryLoaded } = useLibrary();
-  const { hoveredBookKey } = useReaderStore();
-  const { showSystemUI, dismissSystemUI } = useThemeStore();
-  const { acquireBackKeyInterception, releaseBackKeyInterception } = useDeviceControlStore();
-  const { isSideBarPinned } = useSidebarStore();
-  const { getIsSideBarVisible, setSideBarVisible } = useSidebarStore();
-  const { isNotebookPinned } = useNotebookStore();
-  const { getIsNotebookVisible, setNotebookVisible } = useNotebookStore();
-  const { isDarkMode, systemUIAlwaysHidden, isRoundedWindow } = useThemeStore();
+  const hoveredBookKey = useReaderStore((s) => s.hoveredBookKey);
+  const isRoundedWindow = useThemeStore((s) => s.isRoundedWindow);
 
   const { onUpdateInsets } = useTheme({
     systemUIVisible: settings.alwaysShowStatusBar,
@@ -93,36 +89,38 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
     initDayjs(getLocale());
   }, []);
 
-  const handleKeyDown = (event: CustomEvent) => {
-    if (event.detail.keyName === 'Back') {
-      const { hoveredBookKey, setHoveredBookKey } = useReaderStore.getState();
-      if (hoveredBookKey) {
-        setHoveredBookKey('');
-        (document.activeElement as HTMLElement)?.blur();
-      } else if (getIsSideBarVisible() && !isSideBarPinned) {
-        setSideBarVisible(false);
-      } else if (getIsNotebookVisible() && !isNotebookPinned) {
-        setNotebookVisible(false);
-      } else if (appService?.isAndroidApp) {
-        void eventDispatcher.dispatch('close-reader', { onClose: () => router.back() });
-      } else {
-        // A controller's B elsewhere: leave the way the toolbar's Go to Library
-        // does, which also closes a reader window of its own.
-        void eventDispatcher.dispatch('go-to-library');
-      }
-      return true;
-    }
-    return false;
-  };
-
   useEffect(() => {
     if (!appService?.isAndroidApp) return;
+    const { acquireBackKeyInterception, releaseBackKeyInterception } =
+      useDeviceControlStore.getState();
     acquireBackKeyInterception();
     return () => {
       releaseBackKeyInterception();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appService?.isAndroidApp]);
+
+  // Reads the panels as they are when Back is pressed.
+  const handleKeyDown = (event: CustomEvent) => {
+    if (event.detail.keyName !== 'Back') return false;
+    const { hoveredBookKey, setHoveredBookKey } = useReaderStore.getState();
+    const { isSideBarVisible, isSideBarPinned, setSideBarVisible } = useSidebarStore.getState();
+    const { isNotebookVisible, isNotebookPinned, setNotebookVisible } = useNotebookStore.getState();
+    if (hoveredBookKey) {
+      setHoveredBookKey('');
+      (document.activeElement as HTMLElement)?.blur();
+    } else if (isSideBarVisible && !isSideBarPinned) {
+      setSideBarVisible(false);
+    } else if (isNotebookVisible && !isNotebookPinned) {
+      setNotebookVisible(false);
+    } else if (appService?.isAndroidApp) {
+      void eventDispatcher.dispatch('close-reader', { onClose: () => router.back() });
+    } else {
+      // A controller's B elsewhere: leave the way the toolbar's Go to Library
+      // does, which also closes a reader window of its own.
+      void eventDispatcher.dispatch('go-to-library');
+    }
+    return true;
+  };
 
   // Back comes from Android's Back key and, everywhere, a controller's B. The
   // newest listener runs first, so the reader's must stay the oldest. Register
@@ -138,6 +136,8 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
 
   useEffect(() => {
     if (!appService?.isMobileApp) return;
+    const { isDarkMode, systemUIAlwaysHidden, showSystemUI, dismissSystemUI } =
+      useThemeStore.getState();
     const systemUIVisible = !!hoveredBookKey || settings.alwaysShowStatusBar;
     const visible = !!(systemUIVisible && !systemUIAlwaysHidden);
     setSystemUIVisibility({ visible, darkMode: isDarkMode }).then(() => {

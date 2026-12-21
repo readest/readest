@@ -8,6 +8,7 @@ import {
   readDir,
   remove,
   copyFile,
+  rename,
   stat,
   BaseDirectory,
   DirEntry,
@@ -46,6 +47,7 @@ import {
   getPathFilename,
   getURLFilename,
 } from '@/utils/path';
+import { appendToCacheFile, getFileWriterChannel } from '@/utils/pageFileWriter';
 import { NativeFile, RemoteFile } from '@/utils/file';
 import {
   copyURIToPath,
@@ -82,6 +84,9 @@ declare global {
   interface Window {
     __READEST_IS_EINK?: boolean;
     __READEST_IS_APPIMAGE?: boolean;
+    __READEST_SINGLE_WINDOW?: boolean;
+    __READEST_NO_BROWSER?: boolean;
+    __READEST_COVER_THUMBNAILS_ONLY?: boolean;
     __READEST_UPDATER_DISABLED?: boolean;
   }
 }
@@ -283,13 +288,37 @@ function copyNativeFile(src: string, from: number | null, dst: ResolvedPath) {
   });
 }
 
+// Android's IPC carries the fs plugin's bytes as a JSON list of numbers, at about
+// 1 MB/s. The channel takes them as they are but writes only to the cache, so the
+// fs plugin still checks where the file goes.
+async function writeThroughChannel(
+  channel: NonNullable<ReturnType<typeof getFileWriterChannel>>,
+  content: ArrayBuffer | File,
+  dst: ResolvedPath,
+) {
+  const id = crypto.randomUUID();
+  const part = `${id}.part`;
+  const write = (bytes: Uint8Array) => appendToCacheFile(channel, id, bytes);
+  try {
+    await write(content instanceof File ? new Uint8Array() : new Uint8Array(content));
+    if (content instanceof File) await content.stream().pipeTo(new WritableStream({ write }));
+    await rename(part, dst.fp, {
+      oldPathBaseDir: BaseDirectory.AppCache,
+      newPathBaseDir: dst.baseDir || undefined,
+      // A library on shared storage is another filesystem, which a rename can't reach.
+    }).catch(() => copyNativeFile(part, BaseDirectory.AppCache, dst));
+  } finally {
+    await remove(part, { baseDir: BaseDirectory.AppCache }).catch(() => {});
+  }
+}
+
 // Android opens picked files in place. The filesystem plugin rejects content URIs (#8307).
 async function copyContentURI(uri: string, prefix: string, path: string) {
   if (!prefix) throw new Error('Invalid base directory');
   const res = await copyURIToPath({ uri, dst: await join(prefix, path) });
   if (!res.success) {
     console.error('Failed to copy file:', res);
-    throw new Error('Failed to copy file');
+    throw new Error(res.error || 'Failed to copy file');
   }
 }
 
@@ -435,20 +464,23 @@ export const nativeFileSystem: FileSystem = {
         }
         return writeTextFile(dst.fp, content, fileOptions);
       }
-      if (!(content instanceof File))
-        return writeFile(dst.fp, new Uint8Array(content), fileOptions);
-
       // Keep native copies and their stream fallback in the same write.
       if (content instanceof NativeFile) {
+        const src = content.getNativeLocation();
+        // Streaming would read the same URI, so it has no fallback.
+        if (isContentURI(src.path))
+          return copyContentURI(src.path, await this.getPrefix(base), path);
         try {
-          const src = content.getNativeLocation();
-          if (isContentURI(src.path))
-            return await copyContentURI(src.path, await this.getPrefix(base), path);
           return await copyNativeFile(src.path, src.baseDir, dst);
         } catch (error) {
           console.warn('Native copy failed, falling back to stream copy:', error);
         }
       }
+
+      const channel = getFileWriterChannel();
+      if (channel) return writeThroughChannel(channel, content, dst);
+      if (!(content instanceof File))
+        return writeFile(dst.fp, new Uint8Array(content), fileOptions);
 
       // The stream overload preserves the old tail and serializes each byte as JSON.
       let append = false;
@@ -601,7 +633,10 @@ export class NativeAppService extends BaseAppService {
   override isAppImage = Boolean(window.__READEST_IS_APPIMAGE);
   override isEink = Boolean(window.__READEST_IS_EINK);
   override hasTrafficLight = OS_TYPE === 'macos';
-  override hasWindow = !(OS_TYPE === 'ios' || OS_TYPE === 'android');
+  // Readest Lite (one window, no second webview) sets __READEST_SINGLE_WINDOW: books open in
+  // that window, as on mobile.
+  override hasWindow =
+    !(OS_TYPE === 'ios' || OS_TYPE === 'android') && !window.__READEST_SINGLE_WINDOW;
   override hasWindowBar = !(OS_TYPE === 'ios' || OS_TYPE === 'android');
   override hasContextMenu = !(OS_TYPE === 'ios' || OS_TYPE === 'android');
   // No desktop platform draws a rounded, transparent window anymore: the Linux
@@ -628,6 +663,9 @@ export class NativeAppService extends BaseAppService {
   // Keep the macOS App Store restriction separate from that iOS path.
   override canReadExternalDir = OS_TYPE === 'ios' || DIST_CHANNEL !== 'appstore';
   override supportsCoverThumbnailOptimization = true;
+  // Readest Lite's engine keeps every image it decodes at full size, and a library of synced
+  // covers ran a Kindle out of memory: there covers wait for their thumbnails.
+  override coverThumbnailsOnly = Boolean(window.__READEST_COVER_THUMBNAILS_ONLY);
   // WKWebView ignores `CanvasRenderingContext2D.filter`, so the Apple
   // platforms stay gated; Windows, Android and Linux are all Chromium.
   override supportsCanvasContext2DFilter = OS_TYPE !== 'ios' && OS_TYPE !== 'macos';
@@ -636,6 +674,8 @@ export class NativeAppService extends BaseAppService {
   override distChannel = DIST_CHANNEL;
   override storefrontRegionCode: string | null = null;
   override isOnlineCatalogsAccessible = true;
+  // Readest Lite on a Kindle has no browser to open (`__READEST_NO_BROWSER`).
+  override isBrowserSupported = !window.__READEST_NO_BROWSER;
 
   private execDir?: string = undefined;
   private customRootDir?: string = undefined;

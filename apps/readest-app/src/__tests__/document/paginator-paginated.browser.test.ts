@@ -484,6 +484,14 @@ describe('Paginator multi-view architecture (browser)', () => {
       const w = wrapper.getBoundingClientRect();
       return !(w.right > c.left && w.left < c.right && w.bottom > c.top && w.top < c.bottom);
     };
+    /** Sections whose aria-hidden disagrees with what is on screen. */
+    const mismatches = (el: Renderer) =>
+      el.getContents().flatMap(({ doc, index }) => {
+        const wrapper = getViewWrappers(el).find((w) => wrapperContainsIframeForIndex(w, doc))!;
+        const hidden = wrapper.getAttribute('aria-hidden') === 'true';
+        const offScreen = index !== el.primaryIndex && isOffScreen(wrapper, el);
+        return hidden === offScreen ? [] : [`${index}: ${hidden ? 'hidden' : 'exposed'}`];
+      });
 
     it('keeps the primary view interactive and never sets inert', async () => {
       const firstLinear = book.sections!.findIndex((s) => s.linear !== 'no');
@@ -533,7 +541,6 @@ describe('Paginator multi-view architecture (browser)', () => {
       await waitForFillComplete(paginator);
 
       await paginator.goTo({ index: second });
-      await new Promise((r) => setTimeout(r, 300));
 
       expect(paginator.primaryIndex).toBe(second);
 
@@ -559,6 +566,37 @@ describe('Paginator multi-view architecture (browser)', () => {
           expect(wrapper!.getAttribute('aria-hidden')).not.toBe('true');
         }
       }
+    });
+
+    it('updates aria-hidden on a jump to a section that is not loaded', async () => {
+      await setupAt(4);
+      await waitForFillComplete(paginator);
+      const loaded = paginator.getContents().map((c) => c.index!);
+      const target = Math.max(...loaded) + 1;
+
+      await paginator.goTo({ index: target });
+
+      expect(paginator.primaryIndex).toBe(target);
+      // The neighbor stays loaded, off the page the jump landed on
+      expect(paginator.getContents().map((c) => c.index)).toContain(target - 1);
+      expect(mismatches(paginator)).toEqual([]);
+    });
+
+    it('updates aria-hidden on a jump within a section in scrolled mode', async () => {
+      paginator = createPaginator();
+      paginator.setAttribute('flow', 'scrolled');
+      paginator.open(book);
+      const stabilized = waitForStabilized(paginator);
+      await paginator.goTo({ index: 4, anchor: 1 });
+      await stabilized;
+      await waitForFillComplete(paginator);
+      expect(mismatches(paginator)).toEqual([]);
+      const end = paginator.containerPosition;
+
+      await paginator.scrollToAnchor!(0);
+
+      expect(paginator.containerPosition).toBeLessThan(end);
+      expect(mismatches(paginator)).toEqual([]);
     });
   });
 

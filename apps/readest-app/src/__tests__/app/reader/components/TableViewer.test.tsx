@@ -269,4 +269,29 @@ describe('TableViewer', () => {
     expect(under.x).toBeCloseTo(-150);
     expect(under.y).toBeCloseTo(300);
   });
+
+  // Windows can be set to scroll a page per notch, and Firefox counts in lines.
+  it.each([
+    ['lines', 1, -3],
+    ['pages', 2, -1],
+  ])('zooms by the same step for a wheel that counts in %s', (_unit, deltaMode, deltaY) => {
+    const { container, content } = open();
+    act(() => {
+      fireEvent.wheel(container, { deltaY, deltaMode, ctrlKey: true, clientX: 50, clientY: 700 });
+    });
+
+    expect(placeOf(content).scale).toBeCloseTo(1.1);
+  });
+
+  // Chromium turns a touchpad pinch into many small Ctrl+wheel steps (#9107).
+  it('follows a touchpad pinch instead of jumping to the largest zoom', () => {
+    const { container, content } = open();
+    for (let i = 0; i < 30; i++) {
+      act(() => {
+        fireEvent.wheel(container, { deltaY: -2, ctrlKey: true, clientX: 50, clientY: 700 });
+      });
+    }
+
+    expect(placeOf(content).scale).toBeCloseTo(1.6);
+  });
 });

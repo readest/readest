@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeAll } from 'vitest';
+import { describe, expect, it, beforeAll, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
@@ -49,12 +49,16 @@ describe('importing a real Readest export into the book it came from', () => {
     expect(payload.annotations).toHaveLength(24);
   });
 
-  it('places every entry whose text is genuinely still in the book', async () => {
+  it('places every entry still in the book with one chapter search', async ({ onTestFinished }) => {
+    const walk = vi.spyOn(await import('foliate-js/text-walker.js'), 'textWalker');
+    onTestFinished(() => walk.mockRestore());
     const result = await convert();
     expect(result.total).toBe(24);
     expect(result.notes).toHaveLength(23);
     expect(result.reanchored).toBe(1);
     expect(result.unmatched).toBe(1);
+    // Only the chapter containing the misplaced heading needs a full text walk.
+    expect(walk).toHaveBeenCalledTimes(1);
   });
 
   it('leaves every verified annotation on its original CFI', async () => {

@@ -1,6 +1,7 @@
 import { FileSystem } from '@/types/system';
 import { getFilename } from '@/utils/path';
-import { md5, partialMD5 } from '@/utils/md5';
+import { readAndClose } from '@/utils/file';
+import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { uniqueId } from '@/utils/misc';
 import { CustomTextureInfo, getTextureName } from '@/styles/textures';
 
@@ -35,7 +36,7 @@ export async function importImage(
     const filePath = file;
     const fileobj = await fs.openFile(filePath, 'None');
     filename = fileobj.name || getFilename(filePath);
-    bytes = await fileobj.arrayBuffer();
+    bytes = await readAndClose(fileobj);
   } else if (file) {
     filename = getFilename(file.name);
     bytes = await file.arrayBuffer();
@@ -47,10 +48,8 @@ export async function importImage(
   await fs.createDir(bundleDir, 'Images', true);
   await fs.writeFile(texturePath, 'Images', bytes);
 
-  const textureFile = await fs.openFile(texturePath, 'Images');
-  const partialMd5 = await partialMD5(textureFile);
   const byteSize = bytes.byteLength;
-  const contentId = computeTextureContentId(partialMd5, byteSize, filename);
+  const contentId = computeTextureContentId(partialMD5FromBytes(bytes), byteSize, filename);
 
   return {
     name: getTextureName(filename),

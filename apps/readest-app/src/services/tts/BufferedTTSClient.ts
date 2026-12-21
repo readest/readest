@@ -17,7 +17,7 @@ import {
   recordMeasuredDuration,
   recordProvisionalDuration,
 } from './ttsDuration';
-import { CachingProvider } from './providers/cache';
+import { CachingProvider, type SectionMark } from './providers/cache';
 import {
   SpeechProvider,
   SpeechSynthesisFatalError,
@@ -296,7 +296,9 @@ export class BufferedTTSClient implements TTSClient {
         if (event.kind === 'chunk-start') {
           const meta = chunkMeta[event.index];
           if (!meta) continue;
-          const located = this.controller?.dispatchSpeakMark(meta.mark);
+          // The audio says whether the sentence has words to follow.
+          const hasWords = meta.boundaries.length > 0;
+          const located = this.controller?.dispatchSpeakMark(meta.mark, false, hasWords);
           if (located && meta.req && this.provider instanceof CachingProvider) {
             // The sentence audibly played: record its cache key against the
             // section manifest so a fully covered section can compact.
@@ -759,7 +761,7 @@ export class BufferedTTSClient implements TTSClient {
     this.#paragraphGapSec = sec;
   }
 
-  registerSectionManifest(section: number, marks: string[]): Promise<void> | void {
+  registerSectionManifest(section: number, marks: SectionMark[]): Promise<void> | void {
     if (this.provider instanceof CachingProvider) {
       return this.provider.registerSectionManifest(section, marks);
     }
@@ -801,58 +803,67 @@ export class BufferedTTSClient implements TTSClient {
   // few queries).
   async cachedSentences(
     section: number,
-    sentences: { ordinal: number; lang: string; text: string }[],
+    sentences: { ordinal: number; parts: { lang: string; text: string }[] }[],
   ): Promise<Set<number>> {
     if (!(this.provider instanceof CachingProvider)) return new Set();
-    const reqs = [];
-    for (const { ordinal, lang, text } of sentences) {
-      const voice = await this.getVoiceIdFromLang(lang);
-      reqs.push({ ordinal, req: { lang, text, voice, pitch: this.#pitch } });
+    const keyed = [];
+    for (const { ordinal, parts } of sentences) {
+      const reqs: SpeechSynthesisRequest[] = [];
+      for (const { lang, text } of parts) {
+        const voice = await this.getVoiceIdFromLang(lang);
+        reqs.push({ lang, text, voice, pitch: this.#pitch });
+      }
+      keyed.push({ ordinal, reqs });
     }
-    return this.provider.cachedSentences(section, reqs);
+    return this.provider.cachedSentences(section, keyed);
   }
 
   // Synthesize one sentence into the cache (a hit is a no-op) and record its
   // key against the section manifest. Resolves the voice exactly as live
-  // playback does, so the computed key matches. Returns whether audio is now
-  // cached for it.
+  // playback does, so the computed key matches. A sentence that a tag splits
+  // is synthesized part by part, as playback speaks it, and recorded under
+  // its last part's key, as playback records it, once every part is in the
+  // store (a failed cache write still returns the audio). Returns whether
+  // audio is now cached for it.
   async warmSentence(
     section: number,
     ordinal: number,
-    lang: string,
-    text: string,
+    parts: { lang: string; text: string }[],
     signal?: AbortSignal,
   ): Promise<boolean> {
     if (!(this.provider instanceof CachingProvider)) return false;
-    const voiceId = await this.getVoiceIdFromLang(lang);
-    const req = { lang, text, voice: voiceId, pitch: this.#pitch };
-    try {
-      // Retry transient failures exactly like live playback: a single network
-      // blip (DNS, socket reset) must not drop a sentence and fail a chapter.
-      // Abort with the caller's signal so cancelling a download interrupts an
-      // in-flight synthesis instead of waiting for it to finish. An aborted
-      // synthesis resolves undefined: nothing was cached, so record nothing.
-      const result = await this.#synthesizeWithRetry(
-        lang,
-        text,
-        voiceId,
-        signal ?? new AbortController().signal,
-      );
-      if (!result) return false;
-    } catch (err) {
-      // A fatal failure (quota) ends the whole download, not just this
-      // sentence: let it reach the downloader.
-      if (err instanceof SpeechSynthesisFatalError) throw err;
-      // Offline / permanent failure: leave the ordinal unrecorded so the
-      // section stays incomplete and can be retried later.
-      console.warn(
-        `[TTS] warmSentence FAIL s=${section} o=${ordinal} lang=${lang} voice=${voiceId} ` +
-          `text="${text.slice(0, 80)}" err=${err instanceof Error ? err.message : String(err)}`,
-      );
-      return false;
+    const reqs: SpeechSynthesisRequest[] = [];
+    for (const { lang, text } of parts) {
+      const voiceId = await this.getVoiceIdFromLang(lang);
+      reqs.push({ lang, text, voice: voiceId, pitch: this.#pitch });
+      try {
+        // Retry transient failures exactly like live playback: a single network
+        // blip (DNS, socket reset) must not drop a sentence and fail a chapter.
+        // Abort with the caller's signal so cancelling a download interrupts an
+        // in-flight synthesis instead of waiting for it to finish. An aborted
+        // synthesis resolves undefined: nothing was cached, so record nothing.
+        const result = await this.#synthesizeWithRetry(
+          lang,
+          text,
+          voiceId,
+          signal ?? new AbortController().signal,
+        );
+        if (!result) return false;
+      } catch (err) {
+        // A fatal failure (quota) ends the whole download, not just this
+        // sentence: let it reach the downloader.
+        if (err instanceof SpeechSynthesisFatalError) throw err;
+        // Offline / permanent failure: leave the ordinal unrecorded so the
+        // section stays incomplete and can be retried later.
+        console.warn(
+          `[TTS] warmSentence FAIL s=${section} o=${ordinal} lang=${lang} voice=${voiceId} ` +
+            `text="${text.slice(0, 80)}" err=${err instanceof Error ? err.message : String(err)}`,
+        );
+        return false;
+      }
     }
-    await this.provider.recordMark(section, ordinal, req);
-    return true;
+    const cached = await this.provider.cachedSentences(section, [{ ordinal, reqs }]);
+    return cached.has(ordinal);
   }
 
   async beginDownloadSections(sections: number[]): Promise<void> {

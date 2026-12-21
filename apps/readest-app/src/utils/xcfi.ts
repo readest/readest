@@ -973,8 +973,24 @@ export const getCFIFromXPointer = (
 export const getCFIFromXPointerRange = (start: string, end: string, bookDoc?: BookDoc) =>
   convertXPointer(start, end, bookDoc);
 
-// One pull can bring many highlights from one chapter. Keep just that
-// chapter until the next one, and release it with the batch.
+// A sync reads many highlights in order. Keep only the last chapter parsed
+// by this push or pull, never a live document from the reader.
+export type ConversionSection = { doc?: Document; index?: number };
+
+export const loadSection = async (
+  book: BookDoc | undefined,
+  index: number,
+  section: ConversionSection,
+) => {
+  if (section.index === index && section.doc) return section.doc;
+  const doc = await book?.sections?.[index]?.createDocument();
+  if (doc) {
+    section.index = index;
+    section.doc = doc;
+  }
+  return doc;
+};
+
 export const createXPointerRangeConverter = (bookDoc?: BookDoc) => {
   const section = {};
   return (start: string, end: string) => convertXPointer(start, end, bookDoc, section);
@@ -991,14 +1007,11 @@ const convertXPointer = async (
   rawXPointer: string,
   rawEndXPointer: string | undefined,
   bookDoc?: BookDoc,
-  section: { doc?: Document; index?: number } = {},
+  section: ConversionSection = {},
 ) => {
   const load = async (index: number) => {
-    if (section.index === index && section.doc) return section.doc;
-    const doc = await bookDoc?.sections?.[index]?.createDocument();
+    const doc = await loadSection(bookDoc, index, section);
     if (!doc) throw new Error('Failed to load document for XPointer conversion.');
-    section.index = index;
-    section.doc = doc;
     return doc;
   };
   const xpointer = dropFirstStepIndexes(rawXPointer);
@@ -1054,10 +1067,11 @@ export const getXPointerFromCFI = async (
   index?: number,
   bookDoc?: BookDoc,
   format?: BookFormat,
+  section: ConversionSection = {},
 ): Promise<XPointer> => {
   const xSpineIndex = XCFI.extractSpineIndex(cfi);
   const sectionDoc =
-    index === xSpineIndex && doc ? doc : await bookDoc?.sections?.[xSpineIndex]?.createDocument();
+    index === xSpineIndex && doc ? doc : await loadSection(bookDoc, xSpineIndex, section);
   if (!sectionDoc) throw new Error('Failed to load document for CFI conversion.');
 
   let anchor: Anchor | undefined;

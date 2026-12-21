@@ -20,6 +20,7 @@ import { isDialogueHighlightActive } from './dialogueHighlight';
 import { readStoredAmbientIsDarkMode } from './ambientLight';
 import { INLINE_FORMATTING_SELECTOR } from './inlineTags';
 import { getOSPlatform } from './misc';
+import { isWebKitEngine } from './ua';
 import {
   getDarkMonochromeFilter,
   INVERTED_TEXT_LIFT_FILTER,
@@ -2077,7 +2078,9 @@ export const applyNamespacedAttributes = (document: Document) => {
     return null;
   };
   for (const element of document.querySelectorAll('*')) {
-    for (const { name, value } of Array.from(element.attributes)) {
+    // the names alone: most elements have no prefixed attribute, and an e-ink reader's DOM
+    // (Readest Lite) builds each attribute of `attributes` with a native call
+    for (const name of element.getAttributeNames()) {
       const [, prefix, localName] = PREFIXED_ATTR_REGEX.exec(name) ?? [];
       if (!prefix) continue;
       // Foliate can hand us a section fragment rather than the source XHTML
@@ -2091,7 +2094,7 @@ export const applyNamespacedAttributes = (document: Document) => {
           ? XML_NAMESPACE
           : (lookupNamespace(element, prefix) ?? (prefix === 'epub' ? EPUB_OPS_NAMESPACE : null));
       if (uri && !element.hasAttributeNS(uri, localName!)) {
-        element.setAttributeNS(uri, name, value);
+        element.setAttributeNS(uri, name, element.getAttribute(name)!);
       }
     }
   }
@@ -2557,7 +2560,8 @@ export const keepTextAlignment = (document: Document) => {
   // computes style once for the whole document on the first call, then
   // every subsequent getComputedStyle in this pass reuses that result.
   for (let i = 0; i < els.length; i++) {
-    const align = win.getComputedStyle(els[i]!).textAlign;
+    // by its CSS name: an e-ink reader's DOM (Readest Lite) converts a camelCase one each read
+    const align = win.getComputedStyle(els[i]!).getPropertyValue('text-align');
     if (align === 'center') alignClasses[i] = 'aligned-center';
     else if (align === 'left') alignClasses[i] = 'aligned-left';
     else if (align === 'right') alignClasses[i] = 'aligned-right';
@@ -2583,8 +2587,13 @@ export const keepTextAlignment = (document: Document) => {
  * how highlights went missing on PDFs in dark mode (#5790, #5930, #5943). A
  * pre-paginated page keeps the book's own bitmap unless the reader asked us to
  * invert it or to re-render it in the theme colors, so a dark theme alone says
- * nothing about how dark the page is. Blending does not cross the iframe
- * boundary in WebKit, which is why Apple platforms never showed the bug.
+ * nothing about how dark the page is.
+ *
+ * WebKit drops the blend, and draws the bare fill, once anything in the chapter
+ * gets a compositing layer: a table that scrolls is enough. A translucent fill
+ * still reads as a tint then, but the opaque mask `difference` needs on B&W
+ * e-ink covers the text, so WebKit gets a translucent gray there instead (see
+ * getOverlayerOpacity and getAnnotationOverlayColor).
  */
 export const getOverlayerBlendMode = ({
   isDarkMode,
@@ -2600,12 +2609,24 @@ export const getOverlayerBlendMode = ({
   invertImgColorInDark?: boolean;
   applyThemeToPDF?: boolean;
   format?: BookFormat;
-}): 'difference' | 'screen' | 'multiply' => {
-  if (isBwEink) return 'difference';
+}): 'difference' | 'screen' | 'multiply' | 'normal' => {
+  if (isBwEink) return isWebKitEngine() ? 'normal' : 'difference';
   if (!isDarkMode) return 'multiply';
   const isDarkPage =
     !isFixedLayout || invertImgColorInDark || (format === 'PDF' && applyThemeToPDF);
   return isDarkPage ? 'screen' : 'multiply';
+};
+
+/** Opacity for the annotation overlay (`--overlayer-highlight-opacity`). */
+export const getOverlayerOpacity = ({
+  isBwEink,
+  highlightOpacity,
+}: {
+  isBwEink: boolean;
+  highlightOpacity: number;
+}): number => {
+  if (!isBwEink) return highlightOpacity;
+  return isWebKitEngine() ? 0.4 : 1;
 };
 
 /**

@@ -61,6 +61,7 @@ import {
   applyThemeModeClass,
   applyTranslationStyle,
   getOverlayerBlendMode,
+  getOverlayerOpacity,
   getPDFPageColors,
   getStyles,
   getThemeCode,
@@ -108,6 +109,8 @@ import { getDirFromUILanguage } from '@/utils/rtl';
 import { isTauriAppPlatform } from '@/services/environment';
 import { TransformContext } from '@/services/transformers/types';
 import { transformContent } from '@/services/transformService';
+import { createPageCache } from '@/services/pageCache';
+import { createResourceCache } from '@/services/resourceCache';
 import {
   getSectionDocumentType,
   normalizeMediaType,
@@ -117,7 +120,6 @@ import { lockScreenOrientation, setSelectionSuppressed } from '@/utils/bridge';
 import { useTextTranslation } from '../hooks/useTextTranslation';
 import { useBookCoverAutoSave } from '../hooks/useAutoSaveBookCover';
 import { useDiscordPresence } from '@/hooks/useDiscordPresence';
-import { manageSyntaxHighlighting } from '@/utils/highlightjs';
 import { isDialogueHighlightActive, manageDialogueHighlight } from '@/utils/dialogueHighlight';
 import { getViewInsets } from '@/utils/insets';
 import { collectDocumentImages, DocumentImage } from '../utils/documentImages';
@@ -846,7 +848,10 @@ const FoliateViewer: React.FC<{
 
       // only call on load if we have highlighting turned on.
       if (viewSettings.codeHighlighting) {
-        manageSyntaxHighlighting(detail.doc, viewSettings);
+        // highlight.js loads with the first section that highlights code
+        void import('@/utils/highlightjs').then(({ manageSyntaxHighlighting }) =>
+          manageSyntaxHighlighting(detail.doc, viewSettings),
+        );
       }
 
       if (isDialogueHighlightActive(viewSettings)) {
@@ -1276,9 +1281,32 @@ const FoliateViewer: React.FC<{
       const handleTransformData = getDocTransformHandler({ width, height });
       book.transformTarget?.addEventListener('load', handleTransformLoad);
       book.transformTarget?.addEventListener('data', handleTransformData);
+      // Keep what handleTransformData prepares for the next open of the book (not for an
+      // Audiobookshelf ebook, format ABS: the server can replace its file).
+      const { book: bookRecord, fileStamp } = getBookData(bookKey) ?? {};
+      if (appService && bookRecord?.format === 'EPUB' && fileStamp) {
+        // everything handleTransformData's transforms read
+        const getTransformInputs = () => {
+          const bookData = getBookData(bookKey);
+          return [
+            getViewSettings(bookKey),
+            useSettingsStore.getState().settings?.globalViewSettings?.proofreadRules,
+            width,
+            height,
+            bookData?.isFixedLayout,
+            bookData?.book?.primaryLanguage,
+            getLocale(),
+          ];
+        };
+        book.setResourceCache?.(
+          createResourceCache(appService, bookRecord, fileStamp, getTransformInputs),
+        );
+        view.renderer.setPageCache?.(createPageCache(appService, bookRecord, fileStamp));
+      }
       removeTransformListenersRef.current = () => {
         book.transformTarget?.removeEventListener('load', handleTransformLoad);
         book.transformTarget?.removeEventListener('data', handleTransformData);
+        book.setResourceCache?.(null);
       };
       // The reader can close while view.open() is pending; its cleanup has run.
       if (unmountedRef.current) removeTransformListenersRef.current();
@@ -1411,6 +1439,7 @@ const FoliateViewer: React.FC<{
         librarySearchHighlightTimerRef.current = await showTransientHighlight(
           view,
           overrideLocation,
+          getViewSettings(bookKey),
         );
       }
     };
@@ -1633,14 +1662,21 @@ const FoliateViewer: React.FC<{
   // has to follow the page the highlight sits on rather than the app theme: a
   // PDF keeps its own white bitmap in a dark theme unless the reader asked us
   // to darken it (#5790, #5930, #5943). Scoped to this view so the library and
-  // reflowable books keep the global default from useTheme.
+  // reflowable books keep the global default from useTheme. E-ink can be on for
+  // this book only, so its opacity is set with it.
+  const highlightOpacity = settings.globalViewSettings?.highlightOpacity ?? 0.4;
   useEffect(() => {
     if (!containerRef.current || !viewSettings) return;
+    const isBwEink = !!viewSettings.isEink && !viewSettings.isColorEink;
+    containerRef.current.style.setProperty(
+      '--overlayer-highlight-opacity',
+      String(getOverlayerOpacity({ isBwEink, highlightOpacity })),
+    );
     containerRef.current.style.setProperty(
       '--overlayer-highlight-blend-mode',
       getOverlayerBlendMode({
         isDarkMode,
-        isBwEink: !!viewSettings.isEink && !viewSettings.isColorEink,
+        isBwEink,
         isFixedLayout: bookDoc.rendition?.layout === 'pre-paginated',
         invertImgColorInDark: !!viewSettings.invertImgColorInDark,
         applyThemeToPDF: !!getPageViewSettings(viewSettings).applyThemeToPDF,
@@ -1650,6 +1686,7 @@ const FoliateViewer: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isDarkMode,
+    highlightOpacity,
     viewSettings?.isEink,
     viewSettings?.isColorEink,
     viewSettings?.invertImgColorInDark,

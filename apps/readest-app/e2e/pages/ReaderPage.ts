@@ -70,9 +70,20 @@ export class ReaderPage extends BasePage {
   /** Reveal the header bar by clicking its top hover strip. */
   async revealHeader(): Promise<void> {
     const box = await this.viewer.boundingBox();
-    if (box) {
-      await this.page.mouse.click(box.x + box.width / 2, box.y + 4);
-    }
+    if (!box) return;
+    // While a jump loads, the reader's loading overlay covers the strip and takes the click,
+    // so click until the bar shows.
+    await expect
+      .poll(
+        async () => {
+          if (!(await this.isHeaderRevealed())) {
+            await this.page.mouse.click(box.x + box.width / 2, box.y + 4);
+          }
+          return this.isHeaderRevealed();
+        },
+        { timeout: 15_000, intervals: [500] },
+      )
+      .toBe(true);
   }
 
   /** Reveal the footer bar by clicking its bottom hover strip. */

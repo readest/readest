@@ -4,6 +4,7 @@ import { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
 import { getMeasuredDuration, recordMeasuredDuration } from '@/services/tts/ttsDuration';
 import { parseSSMLMarks } from '@/utils/ssml';
 import { FoliateView } from '@/types/view';
+import type { SectionMark } from '@/services/tts/providers/cache';
 
 // --- Heavy clients replaced with light fakes (same pattern as the main
 // controller suite); foliate tts.js provides a REAL-shaped getSentences fake
@@ -561,20 +562,62 @@ describe('TTSController section manifest with a scene break', () => {
     await controller.ensureTimeline();
     const listened = registered.mock.calls.at(-1)![1];
 
+    // Marks keep their sentence's name; the scene break's has no speech.
     vi.mocked(parseSSMLMarks).mockReturnValueOnce({
       plainText: '',
-      marks: [S0, S1, S2].map((text, i) => ({ offset: 0, name: String(i), text, language: 'en' })),
+      marks: [S0, S1, S2].map((text, i) => ({
+        offset: 0,
+        name: ['0', '1', '3'][i]!,
+        text,
+        language: 'en',
+      })),
     });
     await controller.getTTSDownloader()!.download([0]);
     const downloaded = registered.mock.calls.at(-1)![1];
 
-    expect(downloaded).toEqual(['0:0', '0:1', '0:3']);
+    expect(downloaded).toEqual([
+      { label: '0:0', text: S0 },
+      { label: '0:1', text: S1 },
+      { label: '0:3', text: S2 },
+    ]);
     expect(listened).toEqual(downloaded);
+  });
+
+  test('a sentence with a Word Lens gloss registers the text a download has', async () => {
+    // Only the view holds glosses: a download's copy of the section has none.
+    const viewDoc = new DOMParser().parseFromString(
+      '<!DOCTYPE html><html lang="en"><body><p>The <ruby class="wl-gloss">opening<rt>first</rt></ruby> line.</p></body></html>',
+      'text/html',
+    );
+    const p = viewDoc.querySelector('p')!;
+    const range = viewDoc.createRange();
+    range.setStart(p.firstChild!, 0);
+    range.setEnd(p.lastChild!, p.lastChild!.textContent!.length);
+    sentenceRanges = [range];
+
+    await controller.ensureTimeline();
+
+    expect(registered.mock.calls.at(-1)![1]).toEqual([{ label: '0:0', text: 'The opening line.' }]);
+  });
+
+  test('cached durations are read once the manifest is registered', async () => {
+    // Until then the cache still lists the section's previous sentences.
+    let registerDone!: () => void;
+    registered.mockReturnValue(new Promise<void>((resolve) => (registerDone = resolve)));
+    const getSectionDurations = vi.fn().mockResolvedValue(new Map());
+    Object.assign(controller.ttsEdgeClient, { getSectionDurations });
+
+    await controller.ensureTimeline();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getSectionDurations).not.toHaveBeenCalled();
+
+    registerDone();
+    await vi.waitFor(() => expect(getSectionDurations).toHaveBeenCalled());
   });
 
   test('a sentence after the scene break records at its manifest ordinal', async () => {
     await controller.ensureTimeline();
-    const manifest: string[] = registered.mock.calls.at(-1)![1];
+    const manifest: SectionMark[] = registered.mock.calls.at(-1)![1];
     vi.mocked(controller.view.tts!.setMark).mockReturnValue(sentenceRanges[3]!.cloneRange());
 
     const located = controller.dispatchSpeakMark({
@@ -584,7 +627,7 @@ describe('TTSController section manifest with a scene break', () => {
       language: 'en',
     });
 
-    expect(manifest[located!.ordinal]).toBe('0:3');
+    expect(manifest[located!.ordinal]?.label).toBe('0:3');
   });
 
   test('cached durations land on the sentences they were recorded for', async () => {

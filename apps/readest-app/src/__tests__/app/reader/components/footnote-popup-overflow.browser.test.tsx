@@ -63,6 +63,7 @@ vi.mock('@/app/reader/utils/footnoteHeuristics', () => ({
   linksToDeclaredNote: () => false,
   isLinkTargetVisible: () => true,
 }));
+vi.mock('@/app/reader/utils/transientHighlight', () => ({ showTransientHighlight: () => {} }));
 vi.mock('@/app/reader/utils/annotatorUtil', () => ({ drawAnnotationOverlay: () => {} }));
 vi.mock('@/utils/style', () => ({
   applyLinkHitArea: () => {},

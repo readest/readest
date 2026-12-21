@@ -26,6 +26,8 @@ import type { TTSSession } from '@/services/tts/TTSSessionManager';
 import type { TTSController } from '@/services/tts/TTSController';
 import type { FoliateView } from '@/types/view';
 import { getAccessToken } from '@/utils/access';
+import { getBookLangCode } from '@/utils/book';
+import { NarrationSpeedTracker } from './readingSpeed';
 import { StatisticsDb } from './statisticsDb';
 import { pushStats } from './statsSync';
 import { TrackerCore, type FlushedEvent } from './trackerCore';
@@ -107,6 +109,7 @@ export type TtsStatsSession = Omit<TTSSession, 'controller'> & { controller: TTS
 export class TtsStatsRecorder {
   readonly #session: TtsStatsSession;
   readonly #core = new TrackerCore(DEFAULT_STATS_TRACKING_CONFIG);
+  readonly #speed = new NarrationSpeedTracker();
   #db: StatisticsDb | null = null;
   #dbPromise: Promise<StatisticsDb | null> | null = null;
   #heartbeat: ReturnType<typeof setInterval> | null = null;
@@ -133,17 +136,21 @@ export class TtsStatsRecorder {
       // probably means the reader walked away, but audible narration is proof
       // they did not. The heartbeat is the only timer here.
       this.#heartbeat ??= setInterval(() => void this.#tick(), TTS_STATS_HEARTBEAT_MS);
+      document.addEventListener('visibilitychange', this.#onVisibilityChange);
       void this.#tick();
       return;
     }
     if (!this.#playing) return;
     this.#playing = false;
+    this.#speed.interrupt();
     this.#stopHeartbeat();
     this.#flush();
   }
 
-  /** The controller's canonical position signal, one per spoken sentence. */
-  onMark(cfi: string): void {
+  /** The controller's canonical position signal, one per spoken sentence, with its text. */
+  onMark(cfi: string, sentence?: Range): void {
+    // Before the tick: a page turn saves the page, which carries its speed.
+    if (sentence) this.#trackSpeed(sentence);
     if (!cfi || this.#lastCfi === cfi) return;
     this.#lastCfi = cfi;
     // Credit a page turn as it happens rather than up to a heartbeat late - but
@@ -164,7 +171,32 @@ export class TtsStatsRecorder {
     await this.#push();
   }
 
+  // Listening counts as reading speed only while the book is on screen to read
+  // along with. Books with a fixed layout have no reading speed, and a
+  // recording paired by chapter doesn't say when each sentence is read.
+  #trackSpeed(sentence: Range): void {
+    const { bookKey, controller } = this.#session;
+    if (
+      !this.#playing ||
+      !controller.isViewAttached ||
+      controller.view.isFixedLayout ||
+      controller.ttsClient.getCapabilities().textHighlight === false ||
+      document.visibilityState === 'hidden'
+    ) {
+      this.#speed.interrupt();
+      return;
+    }
+    const { bookDoc } = useBookDataStore.getState().getBookData(bookKey) ?? {};
+    this.#speed.onSentence(sentence, Date.now(), getBookLangCode(bookDoc?.metadata?.language));
+  }
+
+  // Hidden and shown again within one sentence, no mark would see it.
+  readonly #onVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') this.#speed.interrupt();
+  };
+
   #stopHeartbeat(): void {
+    document.removeEventListener('visibilitychange', this.#onVisibilityChange);
     if (!this.#heartbeat) return;
     clearInterval(this.#heartbeat);
     this.#heartbeat = null;
@@ -315,10 +347,15 @@ export class TtsStatsRecorder {
     if (events.length === 0) return;
     const book = this.#getStatBook();
     if (!book) return;
+    const speed = this.#speed.take();
     const db = await this.#getDb();
     if (!db) return;
     try {
-      await db.recordEvents(book, events);
+      await db.recordEvents(
+        book,
+        // TrackerCore saves one event at a time.
+        speed.length ? events.map((event) => ({ ...event, speed })) : events,
+      );
       this.#schedulePush();
     } catch (err) {
       // The statistics DB can be closed mid-write on app teardown; log and

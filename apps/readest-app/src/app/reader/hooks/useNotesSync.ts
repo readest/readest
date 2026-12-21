@@ -81,7 +81,8 @@ export const useNotesSync = (bookKey: string) => {
     const view = getView(bookKey);
 
     const enriched: BookNote[] = [];
-    const clippings = bookData.bookDoc && createCrossPointConverter(bookData.bookDoc);
+    const section = {};
+    const clippings = bookData.bookDoc && createCrossPointConverter(bookData.bookDoc, section);
     for (let note of notes) {
       // KOReader turns any pulled note with an xpointer into a highlight, so a
       // drawing or a form answer never gets one; without it every plugin
@@ -98,7 +99,8 @@ export const useNotesSync = (bookKey: string) => {
               content.doc,
               content.index || 0,
               bookData.bookDoc ?? undefined,
-              bookData.book?.format,
+              book.format,
+              section,
             );
             note = {
               ...note,

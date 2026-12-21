@@ -66,6 +66,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
       // section is then loaded from the book.
       const view = getView(bookKey);
 
+      const section = {};
       const enriched: BookNote[] = [];
       for (const note of notes) {
         if (note.cfi && !note.xpointer0) {
@@ -79,6 +80,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
               content?.index || 0,
               bookData.bookDoc,
               bookData.book?.format,
+              section,
             );
             enriched.push({
               ...note,

@@ -1019,8 +1019,22 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
                 )
           } ${_(
             'Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.',
-          )}`}
+          )}${
+            contextTranslator && llmTranslators.length > 1
+              ? ` ${_('Retrying sends book text to your other AI translators, which may charge for it.')}`
+              : ''
+          }`}
         >
+          {contextTranslator && llmTranslators.length > 1 && (
+            <SettingsSwitchRow
+              label={_('Retry with Other AI Translators')}
+              checked={settings.xrayFallback ?? false}
+              onChange={() => {
+                setContextOptions({ xrayFallback: !settings.xrayFallback });
+                void saveCustomDictionaries(envConfig);
+              }}
+            />
+          )}
           <SettingsSwitchRow
             label={_('Update While Reading')}
             checked={settings.xrayAutoUpdate ?? false}

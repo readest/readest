@@ -139,6 +139,8 @@ function SyncConfig:getMetaHash(ui, store)
     -- Annotation flows read meta_hash_v1 straight from the sidecar, so the
     -- resolved value must land there whichever branch produced it.
     if meta_hash and doc_readest_sync.meta_hash_v1 ~= meta_hash then
+        -- New here: every note the server has is still to come.
+        if not doc_readest_sync.meta_hash_v1 then doc_readest_sync.notes_pulled_at = 0 end
         doc_readest_sync.meta_hash_v1 = meta_hash
         ui.doc_settings:saveSetting("readest_sync", doc_readest_sync)
     end

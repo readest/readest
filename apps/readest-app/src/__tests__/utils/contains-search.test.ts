@@ -1,9 +1,23 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { findContainsMatches } from '@/utils/containsSearch';
 
 describe('findContainsMatches', () => {
+  it('maps offsets only for hits and folds repeated letters once', ({ onTestFinished }) => {
+    const text = 'धनिया के दोनों हाथ गोबर से भरे थे।';
+    const options = { matchCase: false, matchDiacritics: false };
+    const lower = vi.spyOn(String.prototype, 'toLocaleLowerCase');
+    onTestFinished(() => lower.mockRestore());
+
+    expect([...findContainsMatches(text, 'होरी', options, 'hi')]).toEqual([]);
+    expect(lower).toHaveBeenCalledTimes(2); // query and text
+
+    lower.mockClear();
+    expect([...findContainsMatches(text, 'गोबर', options, 'hi')]).toEqual([{ start: 19, end: 23 }]);
+    expect(lower.mock.calls.length).toBeLessThanOrEqual(2 + new Set(text).size);
+  });
+
   it('preserves UTF-16 source offsets while applying case and diacritic options independently', () => {
     const text = 'Cafe\u0301 cafe CAFÉ';
 

@@ -1,0 +1,106 @@
+diff -ruN rquickjs-sys/build.rs rquickjs-sys/build.rs
+--- rquickjs-sys/build.rs
++++ rquickjs-sys/build.rs
+@@ -117,34 +117,22 @@
+         println!("cargo:rerun-if-env-changed={}", feature_to_cargo(feature));
+     }
+     println!("cargo:rerun-if-env-changed=CARGO_CFG_SANITIZE");
++    // the vendored QuickJS sources carry patches of their own (patches/rquickjs-sys.diff)
++    println!("cargo:rerun-if-changed=quickjs");
+ 
+     let src_dir = Path::new("quickjs");
+ 
+     let out_dir = env::var("OUT_DIR").expect("No OUT_DIR env var is set by cargo");
+     let out_dir = Path::new(&out_dir);
+ 
+-    let header_files = [
+-        "builtin-array-fromasync.h",
+-        "dtoa.h",
+-        "libregexp-opcode.h",
+-        "libregexp.h",
+-        "libunicode-table.h",
+-        "libunicode.h",
+-        "list.h",
+-        "quickjs-atom.h",
+-        "quickjs-opcode.h",
+-        "quickjs-c-atomics.h",
+-        "quickjs.h",
+-        "cutils.h",
+-    ];
+-
+-    let source_files = [
+-        "libregexp.c",
+-        "libunicode.c",
+-        "cutils.c",
+-        "quickjs.c",
+-        "dtoa.c",
+-    ];
++    // QuickJS-NG 0.18.0 (vendored for Readest Lite): every header, and no cutils.c any more.
++    let header_files: Vec<String> = fs::read_dir(src_dir)
++        .unwrap()
++        .filter_map(|e| e.ok()?.file_name().into_string().ok())
++        .filter(|f| f.ends_with(".h"))
++        .collect();
++
++    let source_files = ["libregexp.c", "libunicode.c", "quickjs.c", "dtoa.c"];
+ 
+     let mut defines: Vec<(String, Option<&str>)> = vec![("_GNU_SOURCE".into(), None)];
+ 
+@@ -206,7 +194,8 @@
+         defines.push(("FE_UPWARD".into(), Some("0")));
+     }
+ 
+-    for file in source_files.iter().chain(header_files.iter()) {
++    for file in source_files.iter().map(|s| s.to_string()).chain(header_files.iter().cloned()) {
++        let file = &file;
+         fs::copy(src_dir.join(file), out_dir.join(file))
+             .expect("Unable to copy source; try 'git submodule update --init'");
+     }
+diff -ruN rquickjs-sys/quickjs/quickjs.c rquickjs-sys/quickjs/quickjs.c
+--- rquickjs-sys/quickjs/quickjs.c
++++ rquickjs-sys/quickjs/quickjs.c
+@@ -53489,7 +53489,15 @@
+         h = 0;
+         break;
+     }
+-    return h ^ ctx->hash_seed ^ hash32(tag);
++    h ^= ctx->hash_seed ^ hash32(tag);
++    /* The bucket is the hash's low bits, which the number and pointer hashes above leave zero for
++       small integers and aligned pointers: mix the high bits down (murmur3's finalizer). */
++    h ^= h >> 16;
++    h *= 0x85ebca6b;
++    h ^= h >> 13;
++    h *= 0xc2b2ae35;
++    h ^= h >> 16;
++    return h;
+ }
+ 
+ static JSMapRecord *map_find_record(JSContext *ctx, JSMapState *s,
+diff -ruN rquickjs-sys/src/inlines/ptr_64.rs rquickjs-sys/src/inlines/ptr_64.rs
+--- rquickjs-sys/src/inlines/ptr_64.rs
++++ rquickjs-sys/src/inlines/ptr_64.rs
+@@ -10,12 +10,13 @@
+ 
+ #[inline]
+ pub unsafe fn JS_VALUE_GET_INT(v: JSValue) -> i32 {
+-    v.u.int32
++    // QuickJS-NG 0.18: ints and bools live in the low half of `uint64`.
++    v.u.uint64 as i32
+ }
+ 
+ #[inline]
+ pub unsafe fn JS_VALUE_GET_BOOL(v: JSValue) -> bool {
+-    v.u.int32 != 0
++    v.u.uint64 as i32 != 0
+ }
+ 
+ #[inline]
+@@ -31,7 +32,7 @@
+ #[inline]
+ pub const fn JS_MKVAL(tag: i32, val: i32) -> JSValue {
+     JSValue {
+-        u: JSValueUnion { int32: val },
++        u: JSValueUnion { uint64: val as u32 as u64 },
+         tag: tag as _,
+     }
+ }

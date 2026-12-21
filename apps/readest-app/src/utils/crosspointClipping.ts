@@ -1,7 +1,7 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import type { BookDoc } from '@/libs/document';
 import type { CrossPointAnchor } from '@/types/book';
-import { XCFI } from '@/utils/xcfi';
+import { type ConversionSection, loadSection, XCFI } from '@/utils/xcfi';
 
 // CrossPoint (crosspoint-reader firmware) anchors a clipping at its spine
 // index and a [start, end) range of code points counted over every character
@@ -146,14 +146,18 @@ export const clippingOffsets = (
 };
 
 /** One sync pass reads consecutive clippings from the same unmodified chapter. */
-export const createCrossPointConverter = (bookDoc: BookDoc) => {
-  let chapter: { spine: number; doc: Document; runs: Run[] } | undefined;
+export const createCrossPointConverter = (bookDoc: BookDoc, section: ConversionSection = {}) => {
+  // KOReader can advance the shared section even when a note needs no clipping.
+  const runsByDoc = new WeakMap<Document, Run[]>();
   const load = async (spine: number) => {
-    if (chapter?.spine === spine) return chapter;
-    const doc = await bookDoc.sections?.[spine]?.createDocument();
+    const doc = await loadSection(bookDoc, spine, section);
     if (!doc) return null;
-    chapter = { spine, doc, runs: textRuns(doc) };
-    return chapter;
+    let runs = runsByDoc.get(doc);
+    if (!runs) {
+      runs = textRuns(doc);
+      runsByDoc.set(doc, runs);
+    }
+    return { doc, runs };
   };
 
   return {

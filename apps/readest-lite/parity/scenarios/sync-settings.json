@@ -1,0 +1,25 @@
+{
+  "name": "sync-settings",
+  "size": [536, 724],
+  "scale": 2,
+  "eink": true,
+  "fonts": "/run/media/chrox/Backup/dev/kindle-cef/share/fonts/latin",
+  "probe": "parity/session-probe.js",
+  "capture_ms": 4000,
+  "step_ms": 5000,
+  "steps": [
+    "wait:20000",
+    "text:novel",
+    "wait:10000",
+    "520,400",
+    "268,362",
+    "text:View Options",
+    "text:Settings",
+    "text:Custom",
+    "textarea",
+    "type:p { color: #777 }",
+    "text:Apply",
+    "key:Escape",
+    "wait:20000"
+  ]
+}

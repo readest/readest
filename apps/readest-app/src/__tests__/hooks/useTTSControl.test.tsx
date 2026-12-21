@@ -242,6 +242,7 @@ vi.mock('@/services/tts', () => ({
       getCurrentPlaybackCfi: vi.fn().mockReturnValue(null),
       getSectionIndex: vi.fn().mockReturnValue(0),
       usesAudioTransport: vi.fn().mockReturnValue(false),
+      stepsByPage: vi.fn().mockReturnValue(false),
       supportsLyrics: vi.fn().mockReturnValue(false),
       supportsNarrationTimeSkip: vi.fn().mockReturnValue(false),
       reapplyCurrentHighlight: vi.fn(),
@@ -1565,6 +1566,81 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
       expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
     });
 
+    // Text on the view's last line, 946 to 966; the rest of its paragraph goes
+    // on along that line and then to lines at `nextTops`.
+    const onLastLine = (...nextTops: number[]) => {
+      const range = textAt(946, 20);
+      range.getClientRects = () => [range.getBoundingClientRect()] as unknown as DOMRectList;
+      Range.prototype.getClientRects = function (this: Range) {
+        const rest = this.startContainer === para.firstChild && this.startOffset === 5;
+        return (rest
+          ? [
+              { x: 340, y: 946, width: 200, height: 20 },
+              ...nextTops.map((y) => ({ x: 40, y, width: 300, height: 20 })),
+            ]
+          : []) as unknown as DOMRectList;
+      };
+      return range;
+    };
+
+    it('scrolls on before the voice reaches a line below the view', async () => {
+      const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => onLastLine(970) });
+
+      handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+      expect(mockView.renderer.containerPosition).toBe(1000 + 946 - 500 - 60);
+    });
+
+    it('scrolls on at a sentence whose next line is below the view', async () => {
+      const handler = await setupAndCaptureHighlightHandler();
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => onLastLine(970) });
+
+      await act(async () => {
+        handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+      });
+
+      expect(mockView.renderer.containerPosition).toBe(1000 + 946 - 500 - 60);
+    });
+
+    it('holds still as before while an A-B repeat goes back to its start', async () => {
+      const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+      Object.assign(ttsControllerInstances[0]!, { loopState: 'ab' });
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => onLastLine(970) });
+
+      handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+      expect(mockView.renderer.containerPosition).toBe(1000);
+    });
+
+    it('holds still when the text read next goes on in the next column', async () => {
+      const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => onLastLine(520, 970) });
+
+      handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+      expect(mockView.renderer.containerPosition).toBe(1000);
+    });
+
+    it('scrolls on past furigana over the rest of the line', async () => {
+      const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => onLastLine(936, 970) });
+
+      handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+      expect(mockView.renderer.containerPosition).toBe(1000 + 946 - 500 - 60);
+    });
+
+    // After a picture taller than the view, say.
+    it('holds still when moving on would not show the line read next', async () => {
+      const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+      mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => onLastLine(1500) });
+
+      handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+      expect(mockView.renderer.containerPosition).toBe(1000);
+    });
+
     // The lines kept above a chapter's first sentence are the end of the
     // chapter before, which foliate then names as the one shown. That reads
     // like the reader scrolling back into it (#8310), but the follow did it.
@@ -1989,6 +2065,179 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
 
         expect(mockView.renderer.containerPosition).toBe(1000 + 1010 - 500 - 90);
         expect(mockView.renderer.scrollToAnchor).not.toHaveBeenCalled();
+      });
+
+      // A sentence laid out in lines at these heights on the page, the first one
+      // lowest: the sentence goes on at the top of the next column.
+      const linesAt = (...tops: number[]) => {
+        const range = textAt(Math.min(...tops), Math.max(...tops) + 20 - Math.min(...tops));
+        range.getClientRects = () =>
+          tops.map((top) => textAt(top, 20).getBoundingClientRect()) as unknown as DOMRectList;
+        return range;
+      };
+      // Its first line shows at the bottom of the view, the rest is above it.
+      const acrossColumns = () => linesAt(380, 40);
+
+      it('holds still at the start of a sentence that goes on in the next column', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true });
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: acrossColumns });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      // A page number drawn first: the sentence starts at the page's foot,
+      // below the view, and goes on at its top, on screen.
+      it('holds still while the rest of such a sentence is on screen', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true });
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => linesAt(440, 150) });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      it('goes to the start of such a sentence when none of it is on screen', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true });
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => linesAt(440, 40) });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        // Its first line, at 1010, lands three lines below the top.
+        expect(mockView.renderer.containerPosition).toBe(1000 + 1010 - 500 - 90);
+      });
+
+      // A fixed-layout page can be an SVG document, which has no body.
+      it.each([
+        ['', '<p>The next page.</p>', 'text/html'],
+        [
+          ' drawn as SVG',
+          '<svg xmlns="http://www.w3.org/2000/svg"><text>The next page.</text></svg>',
+          'image/svg+xml',
+        ],
+      ] as const)("scrolls on before the voice reaches the next page's first line%s", async (_, markup, type) => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        // This page ends at 950 along the view: -1000 + 1500 drawn, from 500 - 50.
+        (window.frameElement as HTMLElement).getBoundingClientRect = () =>
+          ({ x: 0, y: -1000, width: 900, height: 1500 }) as DOMRect;
+        // The next page starts 10px below it, its first line 30px down it.
+        const next = document.createElement('iframe');
+        next.getBoundingClientRect = () => ({ x: 0, y: 510, width: 900, height: 1500 }) as DOMRect;
+        Object.defineProperty(next, 'offsetHeight', { value: 1000 });
+        const nextDoc = new DOMParser().parseFromString(markup, type);
+        Object.defineProperty(nextDoc, 'defaultView', { value: { frameElement: next } });
+        mockView.renderer.getContents = () => [
+          { index: 0, doc: document },
+          { index: 1, doc: nextDoc },
+        ];
+        // The voice is on this page's last line, at 890 along the view, and
+        // nothing on the page comes after it.
+        const range = textAt(960, 10);
+        range.getClientRects = () => [range.getBoundingClientRect()] as unknown as DOMRectList;
+        Range.prototype.getClientRects = function (this: Range) {
+          return (this.startContainer.ownerDocument === nextDoc
+            ? [{ x: 40, y: 20, width: 300, height: 10 }]
+            : []) as unknown as DOMRectList;
+        };
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => range });
+
+        handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+
+        // As far as this page's end stays above the middle: 950 - 500 - 238 - 1.
+        expect(mockView.renderer.containerPosition).toBe(1000 + 211);
+      });
+
+      it('scrolls on before the voice reaches the next line of an SVG page', async () => {
+        const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
+        const svg = new DOMParser().parseFromString(
+          '<svg xmlns="http://www.w3.org/2000/svg"><text>Alice was</text><text>to get</text></svg>',
+          'image/svg+xml',
+        );
+        Object.defineProperty(svg, 'defaultView', {
+          value: {
+            frameElement: window.frameElement,
+            getComputedStyle: () => ({ lineHeight: '20px' }),
+          },
+        });
+        const [line, nextLine] = Array.from(svg.querySelectorAll('text'), (t) => t.firstChild!);
+        // The word at 380 on the page is 920 along the view; the next line, at
+        // 410, ends at 995, below the view's end at 976.
+        const range = svg.createRange();
+        range.setStart(line!, 0);
+        range.setEnd(line!, 5);
+        const rectAt = (y: number) => ({ x: 40, y, width: 100, height: 20 });
+        range.getClientRects = () => [rectAt(380)] as unknown as DOMRectList;
+        range.getBoundingClientRect = () => rectAt(380) as DOMRect;
+        Range.prototype.getClientRects = function (this: Range) {
+          const y = this.startContainer === nextLine ? 410 : 380;
+          return [rectAt(y)] as unknown as DOMRectList;
+        };
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: () => range });
+
+        expect(() =>
+          handler(new CustomEvent('tts-highlight-word', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } })),
+        ).not.toThrow();
+        // The word lands three lines (3 x 20px at 1.5x) below the top (500).
+        expect(mockView.renderer.containerPosition).toBe(1000 + 920 - 500 - 90);
+      });
+
+      it('holds still there when the view changes size', async () => {
+        await setupAndCaptureHighlightHandler();
+        const getCurrentPlaybackCfi = () => 'epubcfi(/6/4!/4/2)';
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true, getCurrentPlaybackCfi });
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: acrossColumns });
+
+        await act(async () => resizeObservers.forEach((callback) => callback()));
+
+        expect(mockView.renderer.containerPosition).toBe(1000);
+      });
+
+      // Furigana ends where the line it is drawn over starts: the sentence
+      // below it goes down the page, not up.
+      it('follows a sentence that starts under furigana and runs past the bottom', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        Object.assign(ttsControllerInstances[0]!, { followsWords: true });
+        mockView.resolveCFI.mockReturnValue({
+          index: 0,
+          anchor: () => {
+            const range = textAt(370, 90);
+            range.getClientRects = () =>
+              [textAt(380, 20), textAt(370, 10), textAt(440, 20)].map((line) =>
+                line.getBoundingClientRect(),
+              ) as unknown as DOMRectList;
+            return range;
+          },
+        });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        // Its top, the furigana's, is at 350 + 370 x 1.5 = 905.
+        expect(mockView.renderer.containerPosition).toBe(1000 + 905 - 500 - 90);
+      });
+
+      // Without words to follow, the view shows as much of the sentence as fits.
+      it('places a sentence read without words by all of its lines', async () => {
+        const handler = await setupAndCaptureHighlightHandler();
+        mockView.resolveCFI.mockReturnValue({ index: 0, anchor: acrossColumns });
+
+        await act(async () => {
+          handler(new CustomEvent('tts-highlight-mark', { detail: { cfi: 'epubcfi(/6/4!/4/2)' } }));
+        });
+
+        // Its top is at 350 + 40 x 1.5 = 410, three lines (90px) below the top.
+        expect(mockView.renderer.containerPosition).toBe(1000 + 410 - 500 - 90);
       });
 
       // The page overlap is a band the out-of-view check counts as hidden, as
@@ -3039,6 +3288,7 @@ describe('useTTSControl background session lifecycle', () => {
     removeEventListener: vi.fn(),
     redispatchPosition: vi.fn(),
     usesAudioTransport: vi.fn().mockReturnValue(false),
+    stepsByPage: vi.fn().mockReturnValue(false),
     supportsLyrics: vi.fn().mockReturnValue(true),
     supportsNarrationTimeSkip: vi.fn().mockReturnValue(false),
     isBuffering: vi.fn().mockReturnValue(false),

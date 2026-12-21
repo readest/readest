@@ -1208,6 +1208,25 @@ describe('azureProvider', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it('is not refused by bing as an Edge browser without client hints', async () => {
+    // Bing answers 403 to a translate call whose User-Agent says Edge when no
+    // sec-ch-ua header comes with it (#9057).
+    vi.mocked(isTauriAppPlatform).mockReturnValue(true);
+    vi.mocked(tauriFetch).mockImplementation(async (input, init) => {
+      if (!String(input).includes('ttranslatev3')) {
+        return { ok: true, status: 200, text: async () => BING_PAGE } as Response;
+      }
+      const headers = new Headers(init?.headers);
+      const refused = headers.get('User-Agent')?.includes('Edg/') && !headers.has('sec-ch-ua');
+      return refused
+        ? ({ ok: false, status: 403 } as Response)
+        : (translationBody('Bonjour') as unknown as Response);
+    });
+
+    const { azureProvider } = await import('@/services/translators/providers/azure');
+    await expect(azureProvider.translate(['Hello'], 'en', 'fr')).resolves.toEqual(['Bonjour']);
+  });
+
   it('posts translations to the bing host that served the translator page', async () => {
     // From some networks (mainland China) www.bing.com answers a 302 to a
     // regional host for the page and for the translate POST alike. The client

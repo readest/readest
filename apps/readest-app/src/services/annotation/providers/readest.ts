@@ -311,6 +311,7 @@ export const convertAnnotationExportToBookNotes = async (
     }
   };
 
+  const hasHiddenTags = new WeakMap<Document, boolean>();
   let matcher: SectionMatcher | null = null;
   /** First occurrence of `text` anywhere in the book, as a fresh CFI. */
   const searchForText = async (text: string): Promise<string | null> => {
@@ -319,6 +320,19 @@ export const convertAnnotationExportToBookNotes = async (
       const doc = await loadSectionDoc(index);
       if (!doc) continue;
       try {
+        // Foliate skips scripts and styles, so a phrase can span one of them
+        // without appearing in textContent. XHTML tag names can be mixed case.
+        const body = doc.body;
+        if (body && !body.textContent.includes(text)) {
+          if (!hasHiddenTags.has(doc)) {
+            const elements = Array.from(body.querySelectorAll('*'));
+            hasHiddenTags.set(
+              doc,
+              elements.some((el) => /^(script|style)$/i.test(el.tagName)),
+            );
+          }
+          if (!hasHiddenTags.get(doc)) continue;
+        }
         for (const match of matcher(doc, text)) {
           const cfi = buildCfi(sections[index]!, index, match.range);
           if (cfi) return cfi;

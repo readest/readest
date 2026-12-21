@@ -24,6 +24,13 @@ export interface TTSCacheEntry {
   durationMs?: number;
 }
 
+// A sentence in a section's manifest: its place (`${blockIndex}:${markName}`)
+// and its text.
+export interface SectionMark {
+  label: string;
+  text: string;
+}
+
 export interface TTSCacheStore {
   // Open the backing store ahead of the first lookup (no-op if it cannot yet).
   open?(): Promise<void>;
@@ -38,9 +45,9 @@ export interface TTSCacheStore {
     entry: TTSCacheEntry,
     meta?: { provider?: string; voice?: string },
   ): Promise<void>;
-  // Section manifest hooks (see the pack-compaction design): ordered mark
-  // labels per section, and the observed synthesis key per sentence ordinal.
-  registerSectionMarks?(section: number, marks: string[]): Promise<void>;
+  // Section manifest hooks (see the pack-compaction design): ordered marks
+  // per section, and the observed synthesis key per sentence ordinal.
+  registerSectionMarks?(section: number, marks: SectionMark[]): Promise<void>;
   recordMarkKey?(section: number, ordinal: number, key: string): Promise<void>;
   // recordMarkKey for many ordinals of a section at once.
   recordMarkKeys?(section: number, marks: { ordinal: number; key: string }[]): Promise<void>;
@@ -311,18 +318,22 @@ export class CachingProvider implements SpeechProvider {
   // in memory cannot pack.
   async cachedSentences(
     section: number,
-    sentences: { ordinal: number; req: SpeechSynthesisRequest }[],
+    sentences: { ordinal: number; reqs: SpeechSynthesisRequest[] }[],
   ): Promise<Set<number>> {
     if (this.#inner.cacheable === false || !this.#store.cachedKeys || !this.#store.recordMarkKeys) {
       return new Set();
     }
-    const keyed = sentences.map(({ ordinal, req }) => ({
+    const keyed = sentences.map(({ ordinal, reqs }) => ({
       ordinal,
-      key: this.#key(req),
+      keys: reqs.map((req) => this.#key(req)),
     }));
     try {
-      const stored = await this.#store.cachedKeys(keyed.map(({ key }) => key));
-      const hits = keyed.filter(({ key }) => stored.has(key));
+      const stored = await this.#store.cachedKeys(keyed.flatMap(({ keys }) => keys));
+      // A sentence is cached once every part is, and recorded under its last
+      // part's key, as playback records it.
+      const hits = keyed
+        .filter(({ keys }) => keys.length && keys.every((key) => stored.has(key)))
+        .map(({ ordinal, keys }) => ({ ordinal, key: keys.at(-1)! }));
       if (hits.length) await this.#store.recordMarkKeys(section, hits);
       return new Set(hits.map(({ ordinal }) => ordinal));
     } catch {
@@ -331,8 +342,8 @@ export class CachingProvider implements SpeechProvider {
     }
   }
 
-  // Ordered sentence labels for a section, from the timeline enumeration.
-  async registerSectionManifest(section: number, marks: string[]): Promise<void> {
+  // Ordered sentences of a section, from the timeline enumeration.
+  async registerSectionManifest(section: number, marks: SectionMark[]): Promise<void> {
     await this.#store.registerSectionMarks?.(section, marks).catch((err) => {
       console.warn('TTS cache manifest registration failed', err);
     });

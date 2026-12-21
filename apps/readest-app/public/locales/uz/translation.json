@@ -3243,6 +3243,8 @@
   "Right Stick Up": "O'ng stik yuqoriga",
   "Right Stick Down": "O'ng stik pastga",
   "Your latest changes could not be saved. Try again before closing?": "So'nggi o'zgarishlarni saqlab bo'lmadi. Yopishdan oldin qayta urinib ko'rilsinmi?",
+  "Retry with Other AI Translators": "Boshqa SI tarjimonlar bilan qayta urinish",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Qayta urinishda kitob matni boshqa SI tarjimonlaringizga yuboriladi va ular buning uchun to‘lov olishi mumkin.",
   "Text recognition failed on page {{page}}": "{{page}}-sahifada matnni aniqlab bo‘lmadi",
   "Text recognition failed": "Matnni aniqlab bo‘lmadi",
   "Recognize Text": "Matnni aniqlash",

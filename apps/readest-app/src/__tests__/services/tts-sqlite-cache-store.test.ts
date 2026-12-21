@@ -1,8 +1,14 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { md5 } from 'js-md5';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { SqliteTTSCacheStore } from '@/services/tts/providers/sqliteCacheStore';
+import type { SectionMark } from '@/services/tts/providers/cache';
+
+// Marks whose text is their label: a label keeps its sentence.
+const toMarks = (labels: string[]): SectionMark[] =>
+  labels.map((label) => ({ label, text: label }));
 
 const BOUNDARIES = [{ offset: 0, duration: 1_000_000, text: 'word' }];
 
@@ -27,31 +33,43 @@ describe('SqliteTTSCacheStore', () => {
   test('registers a long section in a few statements, keeping recorded keys', async () => {
     const store = makeStore(1024 * 1024);
     const marks = Array.from({ length: 300 }, (_, i) => `0:s${i}`);
-    await store.registerSectionMarks(4, marks);
+    await store.registerSectionMarks(4, toMarks(marks));
     await store.put('key7', entry(8));
     await store.recordMarkKey(4, 7, 'key7');
     // Each statement is a round trip to the database worker: a chapter
     // must not cost one per sentence.
     const execute = vi.spyOn(db, 'execute');
-    await store.registerSectionMarks(4, [...marks.slice(0, 250), 'changed']);
+    await store.registerSectionMarks(4, toMarks([...marks.slice(0, 250), 'changed']));
     expect(execute.mock.calls.length).toBeLessThanOrEqual(5);
     const status = (await store.getSectionStatuses()).get(4);
     expect(status).toMatchObject({ total: 251, recorded: 1 });
   });
 
+  const putDurations = async (store: SqliteTTSCacheStore, durations: Record<string, number>) => {
+    for (const [key, durationMs] of Object.entries(durations)) {
+      await store.put(key, { ...entry(4), durationMs }, { voice: 'v' });
+    }
+  };
+
   test('a renumbered section keeps each recorded key with its mark', async () => {
     const store = makeStore(1024 * 1024);
     // Listened before separators left the manifest: A, ****, B, C.
-    await store.registerSectionMarks(5, ['0:0', '1:0', '2:0', '3:0']);
-    const keys = { kA: 1000, kB: 2000, kC: 9000 };
-    for (const [key, durationMs] of Object.entries(keys)) {
-      await store.put(key, { ...entry(4), durationMs }, { voice: 'v' });
-    }
+    await store.registerSectionMarks(5, [
+      { label: '0:0', text: 'A.' },
+      { label: '1:0', text: '****' },
+      { label: '2:0', text: 'B.' },
+      { label: '3:0', text: 'C.' },
+    ]);
+    await putDurations(store, { kA: 1000, kB: 2000, kC: 9000 });
     await store.recordMarkKey(5, 0, 'kA');
     await store.recordMarkKey(5, 2, 'kB');
     await store.recordMarkKey(5, 3, 'kC');
 
-    await store.registerSectionMarks(5, ['0:0', '2:0', '3:0']);
+    await store.registerSectionMarks(5, [
+      { label: '0:0', text: 'A.' },
+      { label: '2:0', text: 'B.' },
+      { label: '3:0', text: 'C.' },
+    ]);
 
     expect(await store.getSectionDurations(5, 'v')).toEqual(
       new Map([
@@ -60,6 +78,116 @@ describe('SqliteTTSCacheStore', () => {
         [2, 9],
       ]),
     );
+  });
+
+  test('a section split into sentences differently keeps only the keys of unchanged sentences', async () => {
+    const store = makeStore(1024 * 1024);
+    // A PDF page listened while "Dr." and "J." ended a sentence.
+    await store.registerSectionMarks(5, [
+      { label: '0:0', text: 'Hello  there.' },
+      { label: '1:0', text: 'Dr.' },
+      { label: '2:0', text: 'Smith met J.' },
+      { label: '3:0', text: 'Then I left.' },
+    ]);
+    await putDurations(store, { kHello: 4000, kDr: 1000, kSmith: 2000, kThen: 9000 });
+    await store.recordMarkKeys(5, [
+      { ordinal: 0, key: 'kHello' },
+      { ordinal: 1, key: 'kDr' },
+      { ordinal: 2, key: 'kSmith' },
+      { ordinal: 3, key: 'kThen' },
+    ]);
+
+    // Now "Dr. Smith met J." is one sentence, and labels 1:0 and 2:0 name
+    // other text. Whitespace is not spoken, and the view and a download's
+    // copy of the section can differ on it.
+    await store.registerSectionMarks(5, [
+      { label: '0:0', text: 'Hello\nthere.' },
+      { label: '1:0', text: 'Dr. Smith met J.' },
+      { label: '2:0', text: 'Then I left.' },
+    ]);
+
+    expect(await store.getSectionDurations(5, 'v')).toEqual(new Map([[0, 4]]));
+    expect((await store.getSectionStatuses()).get(5)).toMatchObject({ total: 3, recorded: 1 });
+  });
+
+  test('repeated sentences keep their own keys when the list changes', async () => {
+    const store = makeStore(1024 * 1024);
+    await putDurations(store, { kIntro: 5000, kEn: 1000, kEs: 2000, kAgain: 3000, kEnd: 4000 });
+    // "No." in English, then in Spanish: two keys for one text.
+    await store.registerSectionMarks(6, [
+      { label: '0:0', text: 'Intro.' },
+      { label: '1:0', text: 'No.' },
+      { label: '2:0', text: 'No.' },
+    ]);
+    await store.recordMarkKeys(6, [
+      { ordinal: 0, key: 'kIntro' },
+      { ordinal: 1, key: 'kEn' },
+      { ordinal: 2, key: 'kEs' },
+    ]);
+    // Only the second "Again." was listened to.
+    await store.registerSectionMarks(7, [
+      { label: '0:0', text: 'Again.' },
+      { label: '1:0', text: 'Again.' },
+      { label: '2:0', text: 'End.' },
+    ]);
+    await store.recordMarkKeys(7, [
+      { ordinal: 1, key: 'kAgain' },
+      { ordinal: 2, key: 'kEnd' },
+    ]);
+
+    await store.registerSectionMarks(6, [
+      { label: '1:0', text: 'No.' },
+      { label: '2:0', text: 'No.' },
+    ]);
+    await store.registerSectionMarks(7, [
+      { label: '1:0', text: 'Again.' },
+      { label: '2:0', text: 'End.' },
+    ]);
+
+    expect(await store.getSectionDurations(6, 'v')).toEqual(
+      new Map([
+        [0, 1],
+        [1, 2],
+      ]),
+    );
+    expect(await store.getSectionDurations(7, 'v')).toEqual(
+      new Map([
+        [0, 3],
+        [1, 4],
+      ]),
+    );
+  });
+
+  test('keys recorded before marks had their text survive only an unchanged list', async () => {
+    const store = makeStore(1024 * 1024);
+    await putDurations(store, { kDr: 1000, kSmith: 2000, kA: 3000 });
+    // Rows as earlier versions wrote them: the mark column held the label.
+    const legacy = async (section: number, rows: [string, string][]) => {
+      await db.execute('INSERT OR REPLACE INTO manifests VALUES (?, ?, ?)', [
+        section,
+        md5(JSON.stringify(rows.map(([label]) => label))),
+        1,
+      ]);
+      for (const [ordinal, [label, key]] of rows.entries()) {
+        await db.execute('INSERT INTO manifest_marks VALUES (?, ?, ?, ?)', [
+          section,
+          ordinal,
+          label,
+          key,
+        ]);
+      }
+    };
+    await legacy(6, [
+      ['0:0', 'kDr'],
+      ['1:0', 'kSmith'],
+    ]);
+    await legacy(7, [['0:0', 'kA']]);
+
+    await store.registerSectionMarks(6, [{ label: '0:0', text: 'Dr. Smith met J.' }]);
+    await store.registerSectionMarks(7, [{ label: '0:0', text: 'A.' }]);
+
+    expect(await store.getSectionDurations(6, 'v')).toEqual(new Map());
+    expect(await store.getSectionDurations(7, 'v')).toEqual(new Map([[0, 3]]));
   });
 
   test('tells which keys are cached in one query, however many', async () => {
@@ -75,7 +203,7 @@ describe('SqliteTTSCacheStore', () => {
   test('records many marks in a few statements', async () => {
     const store = makeStore(1024 * 1024);
     const marks = Array.from({ length: 400 }, (_, i) => `0:s${i}`);
-    await store.registerSectionMarks(2, marks);
+    await store.registerSectionMarks(2, toMarks(marks));
     for (let i = 0; i < 400; i++) await store.put(`k${i}`, entry(4));
     const execute = vi.spyOn(db, 'execute');
     await store.recordMarkKeys(

@@ -1,0 +1,244 @@
+diff -ruN taffy/src/compute/block.rs taffy/src/compute/block.rs
+--- taffy/src/compute/block.rs
++++ taffy/src/compute/block.rs
+@@ -762,7 +762,7 @@
+                             x: layout.location.x - resolved_border.left - scrollbar_gutter.left,
+                             y: layout.location.y - resolved_border.top,
+                         };
+-                        inflow_overflow_rect = inflow_overflow_rect.union(compute_scrollable_overflow_contribution(
++                        let contribution = compute_scrollable_overflow_contribution(
+                             contribution_location,
+                             layout.size,
+                             layout.scrollable_overflow_rect.rect(),
+@@ -771,6 +771,12 @@
+                             item.contain,
+                             &overflow_container,
+                             layout.margin.map(|value| value.min(0.0)),
++                        );
++                        inflow_overflow_rect = inflow_overflow_rect.union(tree.transform_overflow_contribution(
++                            item.node_id,
++                            contribution_location,
++                            layout.size,
++                            contribution,
+                         ));
+                     }
+                 }
+@@ -1406,7 +1412,7 @@
+                         x: location.x - resolved_content_box_inset.left + resolved_padding.left,
+                         y: location.y - resolved_border.top,
+                     };
+-                    inflow_overflow_rect = inflow_overflow_rect.union(compute_scrollable_overflow_contribution(
++                    let contribution = compute_scrollable_overflow_contribution(
+                         contribution_location,
+                         item_layout.size,
+                         item_layout.scrollable_overflow_rect.rect(),
+@@ -1415,6 +1421,12 @@
+                         item.contain,
+                         &overflow_container,
+                         item_non_auto_margin.map(|value| value.min(0.0)),
++                    );
++                    inflow_overflow_rect = inflow_overflow_rect.union(tree.transform_overflow_contribution(
++                        item.node_id,
++                        contribution_location,
++                        item_layout.size,
++                        contribution,
+                     ));
+                 }
+ 
+@@ -1842,7 +1854,7 @@
+                     x: location.x - resolved_content_box_inset.left + resolved_padding.left,
+                     y: location.y - resolved_border.top,
+                 };
+-                inflow_overflow_rect = inflow_overflow_rect.union(compute_scrollable_overflow_contribution(
++                let contribution = compute_scrollable_overflow_contribution(
+                     contribution_location,
+                     final_size,
+                     item_layout.scrollable_overflow_rect.rect(),
+@@ -1850,7 +1862,15 @@
+                     item.overflow,
+                     item.contain,
+                     &overflow_container,
+-                    resolved_margin.map(|value| value.min(0.0)),
++                    // The block-end margin edge reaches the margin collapsed through the item from
++                    // its own last child, as in Chromium: a scroller scrolls far enough to show it.
++                    Rect { bottom: bottom_margin_set.resolve(), ..resolved_margin.map(|value| value.min(0.0)) },
++                );
++                inflow_overflow_rect = inflow_overflow_rect.union(tree.transform_overflow_contribution(
++                    item.node_id,
++                    contribution_location,
++                    final_size,
++                    contribution,
+                 ));
+             }
+ 
+diff -ruN taffy/src/compute/flexbox.rs taffy/src/compute/flexbox.rs
+--- taffy/src/compute/flexbox.rs
++++ taffy/src/compute/flexbox.rs
+@@ -307,6 +307,18 @@
+     let styled_based_known_dimensions =
+         known_dimensions.or(min_max_definite_size.or(clamped_style_size).maybe_max(padding_border_sum));
+ 
++    // css-sizing-4: a definite size in one axis transfers through `aspect-ratio` to make the
++    // other definite, as compute_block_layout does: a container stretched to its block parent's
++    // width takes its height from its ratio. Only a newly-filled axis is adopted (and clamped).
++    let styled_based_known_dimensions = {
++        let derived =
++            styled_based_known_dimensions.maybe_apply_aspect_ratio(aspect_ratio).maybe_clamp(min_size, max_size);
++        Size {
++            width: styled_based_known_dimensions.width.or(derived.width),
++            height: styled_based_known_dimensions.height.or(derived.height),
++        }
++    };
++
+     // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
+     // is ComputeSize (and thus the container's size is all that we're interested in)
+     if run_mode == RunMode::ComputeSize {
+@@ -840,11 +852,7 @@
+     // Percentage sizes of items resolve against the container's inner size, but only if that size
+     // is definite. A known main size which is derived from the container's own content is treated
+     // as indefinite here.
+-    let percent_resolution_size = if constants.known_main_size_is_definite {
+-        constants.node_inner_size
+-    } else {
+-        constants.node_inner_size.with_main(constants.dir, None)
+-    };
++    let percent_resolution_size = percent_basis(constants);
+ 
+     // Allocate once, for the child count, when the first item is generated (some children may not generate one)
+     let child_count = tree.child_count(node);
+@@ -1474,6 +1482,21 @@
+     Size { width: true, height: true }.with_main(dir, main_is_definite).with_cross(dir, cross_is_definite)
+ }
+ 
++/// The container's inner size as a basis for its items' percentage sizes: each axis only where that
++/// size is definite. A known main size derived from the container's own content is indefinite, and
++/// so is a known cross size the container was given without it being definite (the container
++/// was centred rather than stretched in its own line): percentages there behave as `auto`.
++fn percent_basis(constants: &AlgoConstants) -> Size<Option<f32>> {
++    let dir = constants.dir;
++    let size = constants.node_inner_size;
++    let size = if constants.known_main_size_is_definite { size } else { size.with_main(dir, None) };
++    if constants.has_definite_cross_size {
++        size
++    } else {
++        size.with_cross(dir, None)
++    }
++}
++
+ /// Determine the container's main size (if not already known)
+ fn determine_container_main_size(
+     tree: &mut impl LayoutFlexboxContainer,
+@@ -1614,7 +1637,12 @@
+ 
+                             // Else compute the min- or -max content size and apply the full formula for computing the
+                             // min- or max- content contribution
+-                            _ if item.is_scroll_container() => item.flex_basis + margin_sum,
++                            // A scroll container contributes its flex basis, clamped by its min and max
++                            // main size as any item's contribution is (a `min-width` on an
++                            // `overflow: auto` message widens a `width: max-content` toast in Chrome).
++                            _ if item.is_scroll_container() => {
++                                item.flex_basis.min(max_main_size).max(min_main_size) + margin_sum
++                            }
+ 
+                             // If the item has a definite preferred main size then that is its content
+                             // contribution (an inherent-size measure of the item would return it), floored
+@@ -2079,7 +2107,7 @@
+                         height: if constants.is_row { child_cross } else { child.target_size.height.into() },
+                     },
+                     known_dimensions_are_definite: item_known_dimension_definiteness(constants, child),
+-                    parent_size: constants.node_inner_size,
++                    parent_size: constants.node_inner_size.with_cross(constants.dir, percent_basis(constants).cross(constants.dir)),
+                     available_space: Size {
+                         width: if constants.is_row { child_available_main } else { child_available_cross },
+                         height: if constants.is_row { child_available_cross } else { child_available_main },
+@@ -2729,6 +2757,7 @@
+             overflow_container,
+             item.margin,
+         );
++        let contribution = tree.transform_overflow_contribution(item.node, contribution_location, size, contribution);
+         *total_overflow_rect = total_overflow_rect.union(contribution);
+     }
+ }
+diff -ruN taffy/src/compute/grid/alignment.rs taffy/src/compute/grid/alignment.rs
+--- taffy/src/compute/grid/alignment.rs
++++ taffy/src/compute/grid/alignment.rs
+@@ -433,7 +433,7 @@
+     #[cfg(feature = "content_size")]
+     let contribution = {
+         let contribution_location = Point { x: x - padding_box_inset.left, y: y - padding_box_inset.top };
+-        compute_scrollable_overflow_contribution(
++        let contribution = compute_scrollable_overflow_contribution(
+             contribution_location,
+             Size { width, height },
+             layout_output.scrollable_overflow_rect.rect(),
+@@ -442,7 +442,8 @@
+             contain,
+             overflow_container,
+             resolved_margin,
+-        )
++        );
++        tree.transform_overflow_contribution(node, contribution_location, Size { width, height }, contribution)
+     };
+     #[cfg(not(feature = "content_size"))]
+     let contribution = Rect::ZERO;
+diff -ruN taffy/src/compute/oof.rs taffy/src/compute/oof.rs
+--- taffy/src/compute/oof.rs
++++ taffy/src/compute/oof.rs
+@@ -882,7 +882,7 @@
+         #[cfg(feature = "content_size")]
+         {
+             let relative_location = Point { x: location.x - area_offset.x, y: location.y - area_offset.y };
+-            absolute_overflow_rect = absolute_overflow_rect.union(compute_scrollable_overflow_contribution(
++            let contribution = compute_scrollable_overflow_contribution(
+                 relative_location,
+                 final_size,
+                 layout.scrollable_overflow_rect.rect(),
+@@ -891,6 +891,12 @@
+                 contain,
+                 &overflow_container,
+                 Rect::ZERO,
++            );
++            absolute_overflow_rect = absolute_overflow_rect.union(tree.transform_overflow_contribution(
++                candidate.node,
++                relative_location,
++                final_size,
++                contribution,
+             ));
+         }
+     }
+diff -ruN taffy/src/tree/traits.rs taffy/src/tree/traits.rs
+--- taffy/src/tree/traits.rs
++++ taffy/src/tree/traits.rs
+@@ -128,7 +128,7 @@
+ //!
+ use super::{DetailedLayoutInfo, Layout, LayoutInput, LayoutOutput, NodeId, RequestedAxis, RunMode, SizingMode};
+ use crate::debug::debug_log;
+-use crate::geometry::{AbsoluteAxis, Line, Size};
++use crate::geometry::{AbsoluteAxis, Line, Point, Rect, Size};
+ use crate::style::{AvailableSpace, CoreStyle, OofItemStyle};
+ #[cfg(feature = "flexbox")]
+ use crate::style::{FlexboxContainerStyle, FlexboxItemStyle};
+@@ -201,6 +201,23 @@
+ 
+     /// Compute the specified node's size or full layout given the specified constraints
+     fn compute_child_layout(&mut self, node_id: NodeId, inputs: LayoutInput) -> LayoutOutput;
++
++    /// The scrollable overflow `rect` a child contributes to its parent (in the parent's
++    /// coordinates, as `compute_scrollable_overflow_contribution` gives it) once the child's
++    /// transform applies: CSS Overflow 3 counts a transformed box's transformed bounds. `location`
++    /// and `size` are the child's border box in the same coordinates. Taffy knows no transforms,
++    /// so by default the rect is unchanged.
++    #[inline(always)]
++    fn transform_overflow_contribution(
++        &self,
++        child_node_id: NodeId,
++        location: Point<f32>,
++        size: Size<f32>,
++        rect: Rect<f32>,
++    ) -> Rect<f32> {
++        let _ = (child_node_id, location, size);
++        rect
++    }
+ }
+ 
+ /// Extends [`LayoutPartialTree`] with the operations needed by the out-of-flow positioning pass

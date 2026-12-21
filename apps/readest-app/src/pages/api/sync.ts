@@ -90,7 +90,8 @@ export function buildStatusPropagationRow(
 /**
  * Field-level last-writer-wins for a books row's cover: return the
  * {cover_hash, cover_updated_at} with the newer cover_updated_at (ties →
- * client). NULL timestamp = epoch 0. A cover edit shares the row with
+ * client). An omitted cover is not a removal, even if the server cover has
+ * no timestamp either. NULL timestamp = epoch 0. A cover edit shares the row with
  * page-turn progress, so this lets the cover survive even when the whole row
  * is decided the other way by updated_at — the same #4634 hazard the
  * reading_status merge addresses (issue #4544).
@@ -99,7 +100,8 @@ export function resolveCoverMerge(
   client: Pick<DBBook, 'cover_hash' | 'cover_updated_at'>,
   server: Pick<DBBook, 'cover_hash' | 'cover_updated_at'>,
 ): Pick<DBBook, 'cover_hash' | 'cover_updated_at'> {
-  return ms(client.cover_updated_at) >= ms(server.cover_updated_at)
+  return (client.cover_hash || client.cover_updated_at) &&
+    ms(client.cover_updated_at) >= ms(server.cover_updated_at)
     ? { cover_hash: client.cover_hash, cover_updated_at: client.cover_updated_at }
     : { cover_hash: server.cover_hash, cover_updated_at: server.cover_updated_at };
 }

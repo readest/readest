@@ -3243,6 +3243,8 @@
   "Right Stick Up": "Δεξιός μοχλός πάνω",
   "Right Stick Down": "Δεξιός μοχλός κάτω",
   "Your latest changes could not be saved. Try again before closing?": "Δεν ήταν δυνατή η αποθήκευση των τελευταίων αλλαγών σας. Νέα προσπάθεια πριν από το κλείσιμο;",
+  "Retry with Other AI Translators": "Επανάληψη με άλλους μεταφραστές ΤΝ",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Η επανάληψη στέλνει κείμενο του βιβλίου στους άλλους μεταφραστές ΤΝ σας, οι οποίοι ενδέχεται να χρεώσουν γι' αυτό.",
   "Text recognition failed on page {{page}}": "Η αναγνώριση κειμένου απέτυχε στη σελίδα {{page}}",
   "Text recognition failed": "Η αναγνώριση κειμένου απέτυχε",
   "Recognize Text": "Αναγνώριση κειμένου",

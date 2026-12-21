@@ -1,4 +1,5 @@
 import { TTSGranularity, TTSVoice, TTSVoicesGroup } from './types';
+import type { SectionMark } from './providers/cache';
 
 type TTSMessageCode = 'boundary' | 'error' | 'end';
 
@@ -67,9 +68,9 @@ export interface TTSClient {
   getVoices(lang: string): Promise<TTSVoicesGroup[]>;
   getGranularities(): TTSGranularity[];
   getCapabilities(): TTSCapabilities;
-  // Ordered sentence labels for a section (timeline enumeration), consumed
-  // by clients with a persistent cache to drive section-pack compaction.
-  registerSectionManifest?(section: number, marks: string[]): void | Promise<void>;
+  // Ordered sentences of a section (timeline enumeration), consumed by
+  // clients with a persistent cache to drive section-pack compaction.
+  registerSectionManifest?(section: number, marks: SectionMark[]): void | Promise<void>;
   // Cached per-ordinal audio durations (seconds) for a section under the
   // current voice; empty when the client has no persistent cache.
   getSectionDurations?(section: number): Promise<Map<number, number>>;

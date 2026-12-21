@@ -3401,6 +3401,8 @@
   "Right Stick Up": "Правый стик вверх",
   "Right Stick Down": "Правый стик вниз",
   "Your latest changes could not be saved. Try again before closing?": "Не удалось сохранить последние изменения. Повторить попытку перед закрытием?",
+  "Retry with Other AI Translators": "Повторить с другими ИИ-переводчиками",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "При повторной попытке текст книги отправляется другим вашим ИИ-переводчикам, которые могут взимать за это плату.",
   "Text recognition failed on page {{page}}": "Не удалось распознать текст на странице {{page}}",
   "Text recognition failed": "Не удалось распознать текст",
   "Recognize Text": "Распознавание текста",

@@ -23,6 +23,7 @@ import { isBookFileContentSource, resolveBookContentSource } from './bookContent
 import { getAbsOfflineDir } from '@/utils/audiobook';
 import { isBookDataFileKey } from '@/utils/bookDataKey';
 import { getBookTranslationsDir } from '@/services/translators/bookSync';
+import { isFeedBook } from './rss/feedBookUrl';
 
 // A book's synced data (downloaded TTS packs) sits under its cloud folder by
 // content name, so it is found by listing, not by name. Best-effort.
@@ -75,6 +76,10 @@ export async function deleteBook(
           await fs.removeDir(cacheDir, 'Cache', true);
         }
       }
+      // What an open kept for the next one (the parsed EPUB, its prepared
+      // sections) goes too. exists() can't tell if there is any: on the web
+      // a folder that was never created, only written into, has no entry.
+      await fs.removeDir(`book-cache/${book.hash}`, 'Cache', true).catch(() => {});
     }
 
     // An offline Audiobookshelf download keeps its tracks beside the book
@@ -117,6 +122,10 @@ export async function deleteBook(
     // the removal the way uploadBook stamps an upload, or it is never pushed
     // and the next pull marks the book uploaded again (#8352).
     book.updatedAt = Math.max(Date.now(), book.updatedAt + 1);
+  }
+  // A feed never sets uploadedAt, but its custom cover can be in storage (#9096).
+  if ((deleteAction === 'cloud' || deleteAction === 'both') && isFeedBook(book) && book.coverHash) {
+    deleteCloudFile(`${CLOUD_BOOKS_SUBDIR}/${getCoverFilename(book)}`);
   }
 }
 
@@ -318,21 +327,25 @@ export async function downloadBookCovers(
   );
   await Promise.all(
     downloadUrls.map(async (file) => {
-      try {
-        const dst = `${localBooksDir}/${file.lfp}`;
-        if (!file.downloadUrl) return;
-        await downloadFile({ appService, dst, cfp: file.cfp, url: file.downloadUrl });
-        const book = booksLfps.get(file.lfp);
-        if (book && !book.coverDownloadedAt) {
-          book.coverDownloadedAt = Date.now();
+      const book = booksLfps.get(file.lfp);
+      if (file.downloadUrl) {
+        try {
+          const dst = `${localBooksDir}/${file.lfp}`;
+          await downloadFile({ appService, dst, cfp: file.cfp, url: file.downloadUrl });
+          if (book && isFeedBook(book)) {
+            // A second edit can replace the file after the subscription row was pulled.
+            const hash = await appService.computeCoverHash(book);
+            if (!hash) throw new Error('Downloaded feed cover is missing');
+            book.coverHash = hash;
+          }
+          if (book && !book.coverDownloadedAt) book.coverDownloadedAt = Date.now();
+          return;
+        } catch (error) {
+          console.log(`Failed to download cover file for book: '${file.lfp}'`, error);
         }
-      } catch (error) {
-        console.log(`Failed to download cover file for book: '${file.lfp}'`, error);
-        // The sync still adopts the new cover hash, so mark the cover as not
-        // downloaded or it is never fetched again (#6816).
-        const book = booksLfps.get(file.lfp);
-        if (book) book.coverDownloadedAt = null;
       }
+      // A missing URL or failed transfer must stay retryable after the merge (#6816).
+      if (book) book.coverDownloadedAt = null;
     }),
   );
 }
