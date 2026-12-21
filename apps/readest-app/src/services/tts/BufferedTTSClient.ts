@@ -822,8 +822,9 @@ export class BufferedTTSClient implements TTSClient {
   // key against the section manifest. Resolves the voice exactly as live
   // playback does, so the computed key matches. A sentence that a tag splits
   // is synthesized part by part, as playback speaks it, and recorded under
-  // its last part's key, as playback records it, once every part is cached.
-  // Returns whether audio is now cached for it.
+  // its last part's key, as playback records it, once every part is in the
+  // store (a failed cache write still returns the audio). Returns whether
+  // audio is now cached for it.
   async warmSentence(
     section: number,
     ordinal: number,
@@ -831,10 +832,10 @@ export class BufferedTTSClient implements TTSClient {
     signal?: AbortSignal,
   ): Promise<boolean> {
     if (!(this.provider instanceof CachingProvider)) return false;
-    let req: SpeechSynthesisRequest | undefined;
+    const reqs: SpeechSynthesisRequest[] = [];
     for (const { lang, text } of parts) {
       const voiceId = await this.getVoiceIdFromLang(lang);
-      req = { lang, text, voice: voiceId, pitch: this.#pitch };
+      reqs.push({ lang, text, voice: voiceId, pitch: this.#pitch });
       try {
         // Retry transient failures exactly like live playback: a single network
         // blip (DNS, socket reset) must not drop a sentence and fail a chapter.
@@ -861,9 +862,8 @@ export class BufferedTTSClient implements TTSClient {
         return false;
       }
     }
-    if (!req) return false;
-    await this.provider.recordMark(section, ordinal, req);
-    return true;
+    const cached = await this.provider.cachedSentences(section, [{ ordinal, reqs }]);
+    return cached.has(ordinal);
   }
 
   async beginDownloadSections(sections: number[]): Promise<void> {

@@ -57,21 +57,25 @@ describe('BufferedTTSClient.cachedSentences', () => {
       synthesize: async () => ({ audio: new ArrayBuffer(4), boundaries: [] }),
     };
     const stored = new Set<string>();
-    const recordMarkKey = vi.fn(async (_s: number, _o: number, key: string) => {
-      stored.add(key);
-    });
     const recordMarkKeys = vi.fn(async () => {});
     const store: TTSCacheStore = {
       get: async () => null,
-      put: async () => {},
-      recordMarkKey,
+      put: async (key) => {
+        stored.add(key);
+      },
+      recordMarkKey: async () => {},
       recordMarkKeys,
       cachedKeys: async (keys) => new Set(keys.filter((k) => stored.has(k))),
     };
     const client = new BufferedTTSClient(new CachingProvider(inner, store));
     await client.init();
     await client.warmSentence(3, 0, [{ lang: 'en', text: 'Hello there.' }]);
-    const key = recordMarkKey.mock.calls[0]![2];
+    const key = computeTTSCacheKey('fake', {
+      lang: 'en',
+      text: 'Hello there.',
+      voice: 'v1',
+      pitch: 1,
+    });
 
     const cached = await client.cachedSentences(3, [
       { ordinal: 0, parts: [{ lang: 'en', text: 'Hello there.' }] },
@@ -83,7 +87,9 @@ describe('BufferedTTSClient.cachedSentences', () => {
 });
 
 describe('BufferedTTSClient.warmSentence on a sentence a tag splits', () => {
-  const setUp = async (failing: string) => {
+  const keyOf = (text: string) =>
+    computeTTSCacheKey('fake', { lang: 'en', text, voice: 'v1', pitch: 1 });
+  const setUp = async ({ failing = '', unstored = '' } = {}) => {
     const synthesize = vi.fn(async (req: { text: string }) => {
       if (req.text === failing) throw new SpeechSynthesisPermanentError('no audio');
       return { audio: new ArrayBuffer(4), boundaries: [] };
@@ -95,11 +101,25 @@ describe('BufferedTTSClient.warmSentence on a sentence a tag splits', () => {
       getAllVoices: async () => [{ id: 'v1', name: 'Voice 1', lang: 'en' }],
       synthesize,
     };
-    const recordMarkKey = vi.fn(async () => {});
-    const store: TTSCacheStore = { get: async () => null, put: async () => {}, recordMarkKey };
+    const stored = new Set<string>();
+    const recorded: { section: number; ordinal: number; key: string }[] = [];
+    const store: TTSCacheStore = {
+      get: async () => null,
+      put: async (key) => {
+        if (key === keyOf(unstored)) throw new Error('disk full');
+        stored.add(key);
+      },
+      cachedKeys: async (keys) => new Set(keys.filter((k) => stored.has(k))),
+      recordMarkKey: async (section, ordinal, key) => {
+        recorded.push({ section, ordinal, key });
+      },
+      recordMarkKeys: async (section, marks) => {
+        for (const mark of marks) recorded.push({ section, ...mark });
+      },
+    };
     const client = new BufferedTTSClient(new CachingProvider(inner, store));
     await client.init();
-    return { client, synthesize, recordMarkKey };
+    return { client, synthesize, recorded };
   };
   const parts = [
     { lang: 'en', text: 'Yes' },
@@ -107,24 +127,27 @@ describe('BufferedTTSClient.warmSentence on a sentence a tag splits', () => {
   ];
 
   test('synthesizes every part and records the last, as playback does', async () => {
-    const { client, synthesize, recordMarkKey } = await setUp('');
+    const { client, synthesize, recorded } = await setUp();
 
     await expect(client.warmSentence(2, 5, parts)).resolves.toBe(true);
 
     expect(synthesize.mock.calls.map(([req]) => req.text)).toEqual(['Yes', ', she said.']);
-    expect(recordMarkKey).toHaveBeenCalledTimes(1);
-    expect(recordMarkKey).toHaveBeenCalledWith(
-      2,
-      5,
-      computeTTSCacheKey('fake', { lang: 'en', text: ', she said.', voice: 'v1', pitch: 1 }),
-    );
+    expect(recorded).toEqual([{ section: 2, ordinal: 5, key: keyOf(', she said.') }]);
   });
 
   test('records nothing when a part fails, so the chapter stays incomplete', async () => {
-    const { client, recordMarkKey } = await setUp(', she said.');
+    const { client, recorded } = await setUp({ failing: ', she said.' });
 
     await expect(client.warmSentence(2, 5, parts)).resolves.toBe(false);
 
-    expect(recordMarkKey).not.toHaveBeenCalled();
+    expect(recorded).toEqual([]);
+  });
+
+  test('records nothing when a part did not reach the store', async () => {
+    const { client, recorded } = await setUp({ unstored: 'Yes' });
+
+    await expect(client.warmSentence(2, 5, parts)).resolves.toBe(false);
+
+    expect(recorded).toEqual([]);
   });
 });
