@@ -1344,6 +1344,11 @@ describe('SqliteTTSCacheStore and a sentence a tag splits (#9176)', () => {
 
     await store.put('yes', sentence(1));
     await store.recordMarkKey(1, 0, 'said', ['yes']);
+    // Until the new pack exists, the chapter keeps the one it has.
+    await storeOver(100).put('other', sentence(9, 10));
+    const said = await store.get('said');
+    expect(said).not.toBeNull();
+    expect(new Uint8Array(said!.audio)[0]).toBe(2);
     expect(await store.compact()).toBe(1);
 
     const sidecars = await Promise.all(
@@ -1361,6 +1366,64 @@ describe('SqliteTTSCacheStore and a sentence a tag splits (#9176)', () => {
     const [kept] = await packNames();
     const keptSidecar = (await packFs.readSidecar(packSidecarName(kept!)))!;
     expect(keptSidecar.entries.map((entry) => entry.key)).toEqual(['yes', 'said', 'next']);
+  });
+
+  test('a synced pack with every part replaces one built without them', async () => {
+    await store.registerSectionMarks(1, toMarks(['m1', 'm2']));
+    await store.put('said', sentence(2));
+    await store.recordMarkKey(1, 0, 'said');
+    await store.put('next', sentence(3));
+    await store.recordMarkKey(1, 1, 'next');
+    expect(await store.compact()).toBe(1);
+    // Another device packed the chapter with every part.
+    const otherFs = new FakePackFs();
+    const other = new SqliteTTSCacheStore(await NodeDatabaseService.open(':memory:'), {
+      budgetBytes: 1024 * 1024,
+      packFs: otherFs,
+    });
+    await cacheSplitSection(other);
+    expect(await other.compact()).toBe(1);
+    const [synced] = (await otherFs.list()).filter((name) => name.endsWith('.mp3'));
+    const sidecar = (await otherFs.readSidecar(packSidecarName(synced!)))!;
+    await store.importPack(otherFs.files.get(synced!)!.slice().buffer as ArrayBuffer, sidecar);
+
+    await store.recordMarkKey(1, 0, 'said', ['yes']);
+
+    expect(await store.compact()).toBe(0);
+    const packs = await db.select<{ fingerprint: string }>(
+      'SELECT fingerprint FROM packs ORDER BY id',
+    );
+    expect(packs.map((pack) => pack.fingerprint.split('-')[0])).toEqual(['replaced', 'imported']);
+  });
+
+  test('a part recorded while the pack is written is packed next time', async () => {
+    await store.registerSectionMarks(1, toMarks(['m1', 'm2']));
+    await store.put('said', sentence(2));
+    await store.recordMarkKey(1, 0, 'said');
+    await store.put('next', sentence(3));
+    await store.recordMarkKey(1, 1, 'next');
+    const write = packFs.write.bind(packFs);
+    let recorded = false;
+    packFs.write = async (name, data) => {
+      if (!recorded) {
+        recorded = true;
+        await store.put('yes', sentence(1));
+        await store.recordMarkKey(1, 0, 'said', ['yes']);
+      }
+      await write(name, data);
+    };
+    expect(await store.compact()).toBe(1);
+
+    expect(await store.compact()).toBe(1);
+
+    const sidecars = await Promise.all(
+      (await packNames()).map((name) => packFs.readSidecar(packSidecarName(name))),
+    );
+    expect(sidecars.map((sidecar) => sidecar!.entries.map((entry) => entry.key))).toContainEqual([
+      'yes',
+      'said',
+      'next',
+    ]);
   });
 
   test('recording the same parts again builds no new pack', async () => {

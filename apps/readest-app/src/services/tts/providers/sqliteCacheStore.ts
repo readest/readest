@@ -153,6 +153,7 @@ const SCHEMA = [
     section          INTEGER NOT NULL,
     fingerprint      TEXT NOT NULL,
     keys_fingerprint TEXT,
+    outdated         INTEGER NOT NULL DEFAULT 0,
     path             TEXT NOT NULL,
     size             INTEGER NOT NULL,
     created_at       INTEGER NOT NULL,
@@ -192,15 +193,27 @@ const IMPORTED_FINGERPRINT_PREFIX = 'imported-';
 // eviction protection so the convention cannot drift between queries.
 const CURRENT_PACK_PREDICATE = `(p.fingerprint = m.fingerprint OR p.fingerprint LIKE '${IMPORTED_FINGERPRINT_PREFIX}%')`;
 
-// A pack built before a sentence's earlier parts were recorded is set aside
-// under this fingerprint: no longer its section's, so compaction builds one
-// that holds them.
-const OUTDATED_PACK_FINGERPRINT = 'outdated';
+// A pack built before a sentence's earlier parts were recorded is marked
+// outdated: still its section's, so it stays protected and counts as packed,
+// but compaction builds one that holds them. Once that exists, the old pack
+// takes this fingerprint, which no manifest has, so eviction removes it.
+const REPLACED_PACK_FINGERPRINT = 'replaced';
 
 // Every key a section's manifest records: each sentence's, and the parts
 // before the last of a sentence a tag splits.
 const SECTION_KEYS = `(SELECT section, key FROM manifest_marks
                        UNION ALL SELECT section, key FROM manifest_lead_keys)`;
+
+type PackRow = DatabaseRow & {
+  ordinal: number;
+  key: string;
+  boundaries: string;
+  duration_ms: number | null;
+  pack_id: number | null;
+  pack_offset: number | null;
+  pack_length: number | null;
+  pack_path: string | null;
+};
 
 export class SqliteTTSCacheStore implements TTSCacheStore {
   #db: DatabaseService;
@@ -230,6 +243,9 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
         // Additive migration for databases created before pack portability.
         await this.#db
           .execute('ALTER TABLE packs ADD COLUMN keys_fingerprint TEXT')
+          .catch(() => {});
+        await this.#db
+          .execute('ALTER TABLE packs ADD COLUMN outdated INTEGER NOT NULL DEFAULT 0')
           .catch(() => {});
         // PR-build compatibility: the first queue draft represented completed
         // pins as active=0 and had no independent completed flag.
@@ -532,13 +548,13 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       await this.#ensureSchema();
       // A part with no row in its place is one the section's pack was built
       // without, so checked before the parts are written. A synced pack needs
-      // no setting aside: compaction packs again when its keys differ.
+      // no mark: compaction packs again when its keys differ.
       const parts = marks.flatMap(({ ordinal, leadKeys = [] }) =>
         leadKeys.map((_, part) => [ordinal, part]),
       );
       if (parts.length) {
         await this.#db.execute(
-          `UPDATE packs SET fingerprint = ?
+          `UPDATE packs SET outdated = 1
             WHERE section = ?
               AND fingerprint = (SELECT fingerprint FROM manifests WHERE section = ?)
               AND EXISTS (
@@ -548,7 +564,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
                     WHERE lk.section = ?
                       AND lk.ordinal = json_extract(j.value, '$[0]')
                       AND lk.part = json_extract(j.value, '$[1]')))`,
-          [OUTDATED_PACK_FINGERPRINT, section, section, JSON.stringify(parts), section],
+          [section, section, JSON.stringify(parts), section],
         );
       }
       await this.#writeLeadKeys(
@@ -775,7 +791,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       `SELECT m.section, m.fingerprint FROM manifests m
         WHERE NOT EXISTS (
           SELECT 1 FROM packs p
-           WHERE p.section = m.section AND p.fingerprint = m.fingerprint)
+           WHERE p.section = m.section AND p.fingerprint = m.fingerprint AND p.outdated = 0)
           AND NOT EXISTS (
           SELECT 1 FROM manifest_marks mm WHERE mm.section = m.section AND mm.key IS NULL)
           AND NOT EXISTS (
@@ -791,26 +807,43 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     );
     let created = 0;
     for (const manifest of completable) {
-      if (await this.#packSection(manifest.section, manifest.fingerprint)) created++;
+      if (await this.#packSection(manifest.section, manifest.fingerprint)) {
+        await this.#replaceOutdatedPacks(manifest.section);
+        await this.#checkNewPack(manifest.section, manifest.fingerprint);
+        created++;
+      }
     }
     return created;
   }
 
-  async #packSection(section: number, fingerprint: string): Promise<boolean> {
-    // List the section without its audio. Audio is never read a section per
-    // query: the database bridge returns a BLOB as one JSON number per byte
-    // (~30x its size in memory), and a long chapter in one query took the
-    // Android app past 5 GB.
-    type PackRow = DatabaseRow & {
-      ordinal: number;
-      key: string;
-      boundaries: string;
-      duration_ms: number | null;
-      pack_id: number | null;
-      pack_offset: number | null;
-      pack_length: number | null;
-      pack_path: string | null;
-    };
+  // A record that landed while the pack was written can leave the section's
+  // keys different from the pack's. Read them in the manifest queue, so no
+  // record is half written: a pack that doesn't hold them is outdated in turn.
+  async #checkNewPack(section: number, fingerprint: string): Promise<void> {
+    await this.#writeManifest(async () => {
+      const rows = await this.#sectionRows(section);
+      await this.#db.execute(
+        `UPDATE packs SET outdated = 1
+          WHERE section = ? AND fingerprint = ? AND outdated = 0 AND keys_fingerprint != ?`,
+        [section, fingerprint, md5(JSON.stringify(rows.map((row) => row.key)))],
+      );
+    });
+  }
+
+  // The section's outdated packs, but the one given, have been replaced.
+  async #replaceOutdatedPacks(section: number, keepId = -1): Promise<void> {
+    await this.#db.execute(
+      'UPDATE packs SET fingerprint = ?, outdated = 0 WHERE section = ? AND outdated = 1 AND id != ?',
+      [REPLACED_PACK_FINGERPRINT, section, keepId],
+    );
+  }
+
+  // The section's sentences without their audio, in reading order: each
+  // sentence's earlier parts, then its last. Audio is never read a section
+  // per query: the database bridge returns a BLOB as one JSON number per byte
+  // (~30x its size in memory), and a long chapter in one query took the
+  // Android app past 5 GB.
+  async #sectionRows(section: number): Promise<PackRow[]> {
     const listed = (table: string, order: string) =>
       this.#db.select<PackRow>(
         `SELECT t.ordinal, t.key, e.boundaries, e.duration_ms,
@@ -823,7 +856,6 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       );
     const lastParts = await listed('manifest_marks', 't.ordinal ASC');
     const leadParts = await listed('manifest_lead_keys', 't.ordinal ASC, t.part ASC');
-    // Each sentence in reading order: the parts before its last, then its last.
     const rows: PackRow[] = [];
     let lead = 0;
     for (const row of lastParts) {
@@ -831,6 +863,11 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       while (leadParts[lead]?.ordinal === row.ordinal) rows.push(leadParts[lead++]!);
       rows.push(row);
     }
+    return rows;
+  }
+
+  async #packSection(section: number, fingerprint: string): Promise<boolean> {
+    const rows = await this.#sectionRows(section);
     // Pack identity is the hash of the ordered KEYS, not the mark names:
     // keys encode provider/voice/pitch/text, so two devices reading the same
     // section with different voices produce different pack names. That is
@@ -843,7 +880,12 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       'SELECT id FROM packs WHERE keys_fingerprint = ?',
       [keysFingerprint],
     );
-    if (covered.length) return false;
+    if (covered.length) {
+      // That pack holds the section's keys as they are: it replaces the
+      // section's outdated packs.
+      await this.#replaceOutdatedPacks(section, covered[0]!.id);
+      return false;
+    }
     // The pack holds every row in reading order, so a repeated sentence
     // appears at each of its positions (the pack doubles as a playable
     // section MP3), while the entry row points at the first occurrence.
