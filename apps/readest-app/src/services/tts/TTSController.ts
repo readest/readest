@@ -236,6 +236,9 @@ export class TTSController extends EventTarget {
   } | null = null;
   #paragraphGapSec: number = DEFAULT_PARAGRAPH_GAP_SEC;
   #nossmlCnt: number = 0;
+  #pageStep: number = 0;
+  #loadingPage = false;
+  #sectionLoad: Promise<boolean> | null = null;
   // Consecutive native-TTS utterances that ended in a terminal 'error' without
   // a successful 'end' in between. Reset on success; caps skip-on-error so a
   // wholly-unusable engine stops instead of racing to the book end. See #4613.
@@ -1179,7 +1182,17 @@ export class TTSController extends EventTarget {
     // it carries the display transforms and highlights anchor into it by
     // identity. Otherwise replay a fresh document through the same transform
     // pipeline so speech and highlight offsets match the displayed text.
-    const doc = this.#getLiveSectionDoc(sectionIndex) ?? (await this.#createSectionDoc(section));
+    // A PDF page the view has not drawn yet, or only in part (pdf.js adds its
+    // text a few lines at a time), would pass for a page with less to read:
+    // read its own copy until foliate marks the end of the text layer.
+    const live = this.#getLiveSectionDoc(sectionIndex);
+    const undrawn =
+      this.view.book?.rendition?.layout === 'pre-paginated' &&
+      live?.querySelector('.textLayer') &&
+      !live.querySelector('.textLayer .endOfContent');
+    const doc = (undrawn ? undefined : live) ?? (await this.#createSectionDoc(section));
+    // A newer load has moved on: keep its text.
+    if (this.#ttsSectionIndex !== sectionIndex) return true;
 
     // The section changed (or is initializing): any previous timeline maps a
     // dead document.
@@ -1480,6 +1493,13 @@ export class TTSController extends EventTarget {
   usesAudioTransport(): boolean {
     const capabilities = this.ttsClient.getCapabilities();
     return capabilities.mediaClock && capabilities.textHighlight === false;
+  }
+
+  // PDF text has no paragraphs: Read Aloud reads a PDF page's text layer one
+  // sentence at a time, so a paragraph step would repeat the sentence step.
+  // The large step moves by page (a PDF page is a section) instead.
+  stepsByPage(): boolean {
+    return !!this.#ttsDoc?.querySelector('.textLayer');
   }
 
   supportsNarrationTimeSkip(): boolean {
@@ -1891,7 +1911,36 @@ export class TTSController extends EventTarget {
     return await this.#initTTSForSection(index);
   }
 
-  async #initTTSForNextSection(): Promise<boolean> {
+  // One section at a time, in the order asked for: a load finishing after a
+  // newer one would put its text back in place of the newer one's. One that is
+  // stuck (the view draws nothing while hidden) holds up the next for 3 s.
+  #loadInTurn(load: () => Promise<boolean>): Promise<boolean> {
+    const previous = this.#sectionLoad;
+    // No section: the session was closed while this load waited.
+    const next = () => (this.#ttsSectionIndex === -1 ? Promise.resolve(false) : load());
+    const turn = previous
+      ? Promise.race([previous, new Promise((resolve) => setTimeout(resolve, 3000))]).then(
+          next,
+          next,
+        )
+      : load();
+    this.#sectionLoad = turn;
+    const done = () => {
+      if (this.#sectionLoad === turn) this.#sectionLoad = null;
+    };
+    turn.then(done, done);
+    return turn;
+  }
+
+  #initTTSForNextSection(): Promise<boolean> {
+    return this.#loadInTurn(() => this.#loadNextSection());
+  }
+
+  #initTTSForPrevSection(): Promise<boolean> {
+    return this.#loadInTurn(() => this.#loadPrevSection());
+  }
+
+  async #loadNextSection(): Promise<boolean> {
     if (await this.#initTTSForAdjacentChunk(1)) return true;
     const nextIndex = this.#ttsSectionIndex + 1;
     const sections = this.view.book.sections;
@@ -1914,7 +1963,7 @@ export class TTSController extends EventTarget {
     return true;
   }
 
-  async #initTTSForPrevSection(): Promise<boolean> {
+  async #loadPrevSection(): Promise<boolean> {
     if (await this.#initTTSForAdjacentChunk(-1)) return true;
     const prevIndex = this.#ttsSectionIndex - 1;
 
@@ -2640,6 +2689,12 @@ export class TTSController extends EventTarget {
 
   async start() {
     this.#syncSilentAudio();
+    // A page step reads its page once it is there: Play only says to play it.
+    if (this.#loadingPage) {
+      this.state = 'playing';
+      this.#syncAudioKeepAlive();
+      return;
+    }
     await this.initViewTTS();
     // Always resume from the current list position instead of calling tts.start().
     // tts.start() resets the TTS list to position 0 (section beginning), which is
@@ -2710,6 +2765,48 @@ export class TTSController extends EventTarget {
     this.state = 'stopped';
   }
 
+  // The start of the adjacent page, shown while paused as a paragraph step is.
+  // Pages with nothing to read (blank, a picture) are stepped over. Before the
+  // first page is the start of the first page; after the last one, the session
+  // has run out of content.
+  async #stepPage(direction: 1 | -1, isPlaying: boolean) {
+    const step = ++this.#pageStep;
+    // Pause, Play, Stop and another step can all come while a page loads: keep
+    // the state they act on, and read it again once the page is there.
+    if (isPlaying) this.state = 'playing';
+    let ssml: string | undefined;
+    this.#loadingPage = true;
+    try {
+      while (!ssml) {
+        const moved =
+          direction > 0 ? await this.#initTTSForNextSection() : await this.#initTTSForPrevSection();
+        if (step !== this.#pageStep || this.state === 'stopped') return;
+        if (!moved && direction > 0) {
+          this.#terminate('ended');
+          await this.stop();
+          return;
+        }
+        if (!moved) direction = 1;
+        ssml = this.#getTts()?.start();
+      }
+    } catch (e) {
+      // Nothing will be read: wait where reading was, as pause() does for an
+      // engine that cannot pause, so the player shows Play and Play reads on.
+      if (step === this.#pageStep && this.state !== 'stopped') {
+        this.state = 'stop-paused';
+        this.#syncAudioKeepAlive();
+      }
+      throw e;
+    } finally {
+      // A newer step is still loading its page.
+      if (step === this.#pageStep) this.#loadingPage = false;
+    }
+    const playing = this.state === 'playing';
+    // Not 'paused', which Play would resume: there is no utterance to resume.
+    if (!playing) this.state = 'forward-paused';
+    await this.#handleNavigationWithSSML(ssml, playing);
+  }
+
   // goto previous mark/paragraph
   async backward(byMark = false) {
     if (this.usesAudioTransport()) {
@@ -2723,6 +2820,10 @@ export class TTSController extends EventTarget {
     // below; only a stopped session should actually be silenced here.
     await this.stop(isPlaying);
     if (!isPlaying) this.state = 'backward-paused';
+    if (!byMark && this.stepsByPage()) {
+      await this.#stepPage(-1, isPlaying);
+      return;
+    }
 
     const tts = this.#getTts();
     // Mark navigation needs a current paragraph. resume() positions a fresh
@@ -2763,6 +2864,11 @@ export class TTSController extends EventTarget {
     // whether every paragraph boundary gets a gap.
     await this.stop(isPlaying);
     if (!isPlaying) this.state = 'forward-paused';
+    // Reading on by itself goes sentence by sentence; only a skip moves by page.
+    if (!byMark && !isAutoAdvance && this.stepsByPage()) {
+      await this.#stepPage(1, isPlaying);
+      return;
+    }
 
     const tts = this.#getTts();
     // Mark navigation needs a current paragraph. resume() positions a fresh
