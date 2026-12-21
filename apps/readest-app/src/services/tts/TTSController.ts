@@ -237,6 +237,7 @@ export class TTSController extends EventTarget {
   #paragraphGapSec: number = DEFAULT_PARAGRAPH_GAP_SEC;
   #nossmlCnt: number = 0;
   #pageStep: number = 0;
+  #loadingPage = false;
   #sectionLoad: Promise<boolean> | null = null;
   // Consecutive native-TTS utterances that ended in a terminal 'error' without
   // a successful 'end' in between. Reset on success; caps skip-on-error so a
@@ -2688,6 +2689,12 @@ export class TTSController extends EventTarget {
 
   async start() {
     this.#syncSilentAudio();
+    // A page step reads its page once it is there: Play only says to play it.
+    if (this.#loadingPage) {
+      this.state = 'playing';
+      this.#syncAudioKeepAlive();
+      return;
+    }
     await this.initViewTTS();
     // Always resume from the current list position instead of calling tts.start().
     // tts.start() resets the TTS list to position 0 (section beginning), which is
@@ -2768,17 +2775,23 @@ export class TTSController extends EventTarget {
     // the state they act on, and read it again once the page is there.
     if (isPlaying) this.state = 'playing';
     let ssml: string | undefined;
-    while (!ssml) {
-      const moved =
-        direction > 0 ? await this.#initTTSForNextSection() : await this.#initTTSForPrevSection();
-      if (step !== this.#pageStep || this.state === 'stopped') return;
-      if (!moved && direction > 0) {
-        this.#terminate('ended');
-        await this.stop();
-        return;
+    this.#loadingPage = true;
+    try {
+      while (!ssml) {
+        const moved =
+          direction > 0 ? await this.#initTTSForNextSection() : await this.#initTTSForPrevSection();
+        if (step !== this.#pageStep || this.state === 'stopped') return;
+        if (!moved && direction > 0) {
+          this.#terminate('ended');
+          await this.stop();
+          return;
+        }
+        if (!moved) direction = 1;
+        ssml = this.#getTts()?.start();
       }
-      if (!moved) direction = 1;
-      ssml = this.#getTts()?.start();
+    } finally {
+      // A newer step is still loading its page.
+      if (step === this.#pageStep) this.#loadingPage = false;
     }
     const playing = this.state === 'playing';
     // Not 'paused', which Play would resume: there is no utterance to resume.

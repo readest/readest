@@ -2326,6 +2326,20 @@ describe('TTSController', () => {
           await controller.stop();
         });
 
+        test('Play while paused reads the page, not the one it leaves', async () => {
+          controller.state = 'paused';
+          const step = controller.forward();
+          await settle();
+          await controller.start();
+          await settle();
+          loaded();
+          await step;
+          await settle();
+          expect(controller.state).toBe('playing');
+          expect(read).toEqual(['Page three opens.']);
+          await controller.stop();
+        });
+
         test('Stop ends the step', async () => {
           const step = controller.forward();
           await settle();
