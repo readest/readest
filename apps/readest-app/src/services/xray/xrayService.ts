@@ -434,16 +434,14 @@ export const updateXRay = async (
       const model = {
         provider,
         onDevice,
-        tokens: Math.min(limit, batchLimits.get(key) ?? Infinity),
+        get tokens() {
+          return Math.min(limit, batchLimits.get(key) ?? Infinity);
+        },
         shorten(tooLong: number) {
           // A short last batch before the page says little about the limit.
-          if (tooLong <= model.tokens / 2) return;
-          model.tokens = Math.min(
-            model.tokens,
-            Math.max(MIN_TOKENS, tooLong / 2),
-            batchLimits.get(key) ?? Infinity,
-          );
-          batchLimits.set(key, model.tokens);
+          const budget = model.tokens;
+          if (tooLong <= budget / 2) return;
+          batchLimits.set(key, Math.min(budget, Math.max(MIN_TOKENS, tooLong / 2)));
         },
       };
       return model;
@@ -480,7 +478,8 @@ export const updateXRay = async (
       while (inFlight.length >= (current.onDevice ? 1 : IN_FLIGHT)) await inFlight.shift();
       const recent = [...known].slice(-KNOWN_NAMES);
       const previous = saved;
-      // A shorter limit learned from the primary applies to the next batch.
+      // Keep the primary limit for this batch's own halves. The next batch and
+      // every fallback request use the latest limit for their model.
       let tried = current.provider.id === translator.id ? { ...current } : current;
       const check = () => {
         const live = getFallback(tried.provider.id);

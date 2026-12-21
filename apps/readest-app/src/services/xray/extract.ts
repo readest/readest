@@ -336,7 +336,8 @@ interface XRaySource {
 }
 
 const combine = (data: XRayData | null, found: XRayData[]): XRayData => {
-  // From before the cut, the names the halves missed: none twice, none lost.
+  // Keep names the halves missed. Take events and relationships from the halves
+  // alone. A model can retell the same event or link in different words.
   const named = new Set(
     found
       .flatMap(({ entities }) => entities.flatMap(({ name, aliases }) => [name, ...aliases]))

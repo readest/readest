@@ -911,26 +911,33 @@ describe('updateXRay', () => {
     expect((await getBookXRay(BOOK))?.entities.map(({ name }) => name)).toEqual(['Alice', 'hall']);
   });
 
-  it('learns the limit of a replacement model between parts of a split', async () => {
+  it('shares the new model limit across overlapping retries and the next update', async () => {
     const { setContextOptions } = await openAlice();
-    h.location = pageAt(4);
+    h.location = pageAt(9);
     setContextOptions({ xrayFallback: true });
     const { updateTranslator } = useCustomTranslatorStore.getState();
     updateTranslator('next', { type: 'openai-compatible', model: 'original' });
+    const pending = Promise.withResolvers<string>();
     h.generateChatText
       .mockRejectedValueOnce(new Error('offline'))
-      .mockImplementationOnce(async () => {
-        updateTranslator('next', { model: 'replacement' });
-        return '{';
-      })
-      .mockResolvedValueOnce('{')
+      .mockResolvedValueOnce(reply())
+      .mockReturnValueOnce(pending.promise)
+      .mockReturnValueOnce(pending.promise)
       .mockResolvedValue(reply());
-    await updateXRay(BOOK);
-    // A new update must remember the limit under the replacement model's key.
+    const update = updateXRay(BOOK);
+    // The fallback finished one batch and has four in flight. Two split across
+    // the edit and only the second gets cut off again on the new model.
+    await vi.waitFor(() => expect(h.generateChatText).toHaveBeenCalledTimes(6));
+    updateTranslator('next', { model: 'replacement' });
+    h.generateChatText.mockResolvedValueOnce(reply()).mockResolvedValueOnce('{');
+    pending.resolve('{');
+    await update;
+    expect(useXRayStore.getState().updates['hash']?.error).toBeUndefined();
+
     useCustomDictionaryStore.getState().setContextTranslatorId('next');
-    h.location = pageAt(5);
+    h.location = pageAt(10);
     await updateXRay(BOOK);
-    const [cut, ...later] = h.generateChatText.mock.calls
+    const [, cut, ...later] = h.generateChatText.mock.calls
       .filter(([t]) => t.model === 'replacement')
       .map((call) => estimateTokens(passagesOf(call).join('')));
     expect(cut).toBeGreaterThan(1500);
