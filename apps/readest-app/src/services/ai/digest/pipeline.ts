@@ -1,7 +1,7 @@
 import type { BookDoc, SectionItem, TOCItem } from '@/libs/document';
 
-import { getAnalysisChatModelName } from '../analysisService';
 import { aiStore } from '../storage/aiStore';
+import { modelIdFor } from '../providers/routing';
 import type { AISettings } from '../types';
 import { extractTextFromDocument } from '../utils/chunker';
 import { generateBookDigest } from './bookDigest';
@@ -207,7 +207,7 @@ export async function runDigestPipeline(options: DigestPipelineOptions): Promise
   const reuseMerges = options.reuseMerges ?? true;
   const upToSection = options.upToSection;
   const style = options.style ?? DEFAULT_DIGEST_STYLE;
-  const model = getAnalysisChatModelName(settings);
+  const model = modelIdFor(settings, 'digest');
   const targets = collectSections(bookDoc, upToSection);
   const bookId = bookDigestId(bookHash, upToSection);
 

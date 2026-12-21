@@ -11,7 +11,7 @@ import {
   type OpenRouterModelInfo,
 } from '@/services/ai/providers/OpenRouterProvider';
 import { DEFAULT_AI_SETTINGS, GATEWAY_MODELS, MODEL_PRICING } from '@/services/ai/constants';
-import type { AISettings, AIProviderName } from '@/services/ai/types';
+import type { AISettings, AITask, AIProviderName } from '@/services/ai/types';
 import { exportReedyMetricsBundle } from '@/services/reedy/instrumentation';
 import { isTauriAppPlatform } from '@/services/environment';
 import { BoxedList, SettingLabel, SettingsRow, SettingsSwitchRow } from './primitives';
@@ -86,6 +86,9 @@ const AIPanel: React.FC = () => {
   const [ollamaModels, setOllamaModels] = useState<string[]>([]);
   const [fetchingModels, setFetchingModels] = useState(false);
   const [gatewayKey, setGatewayKey] = useState(aiSettings.aiGatewayApiKey ?? '');
+  const [taskModels, setTaskModels] = useState<
+    Partial<Record<AIProviderName, Partial<Record<AITask, string>>>>
+  >(aiSettings.taskModels ?? {});
 
   // ---- OpenRouter (OpenAI-compatible) state ----
   const [openrouterKey, setOpenrouterKey] = useState(aiSettings.openrouterApiKey ?? '');
@@ -123,6 +126,20 @@ const AIPanel: React.FC = () => {
   const isMounted = useRef(false);
   const modelOptions = getModelOptions();
 
+  const taskModelOptions =
+    provider === 'ollama'
+      ? ollamaModels
+      : provider === 'openrouter'
+        ? openrouterModels.map((model) => model.id)
+        : modelOptions.map((option) => option.id);
+  const currentTaskModels = taskModels[provider] ?? {};
+  const taskModelRows: { task: AITask; label: string }[] = [
+    { task: 'chat', label: _('Chat') },
+    { task: 'digest', label: _('Chapter and book digests') },
+    { task: 'analysis', label: _('Reading analysis') },
+    { task: 'agent', label: _('Reedy agent') },
+  ];
+
   const settingsRef = useRef(settings);
   useEffect(() => {
     settingsRef.current = settings;
@@ -140,6 +157,18 @@ const AIPanel: React.FC = () => {
       await saveSettings(envConfig, newSettings);
     },
     [envConfig, setSettings, saveSettings],
+  );
+
+  const saveTaskModel = useCallback(
+    (task: AITask, value: string) => {
+      const forProvider = { ...(taskModels[provider] ?? {}) };
+      if (value) forProvider[task] = value;
+      else delete forProvider[task];
+      const next = { ...taskModels, [provider]: forProvider };
+      setTaskModels(next);
+      saveAiSetting('taskModels', next);
+    },
+    [taskModels, provider, saveAiSetting],
   );
 
   const fetchOllamaModels = useCallback(async () => {
@@ -743,6 +772,51 @@ const AIPanel: React.FC = () => {
           </div>
         </BoxedList>
       )}
+
+      <BoxedList
+        title={_('Task Models')}
+        description={_(
+          'Optionally use a different model for each task. Tasks without one use the model selected above.',
+        )}
+        className={disabledSection}
+      >
+        {taskModelRows.map(({ task, label }) => {
+          const value = currentTaskModels[task] ?? '';
+          const options =
+            value && !taskModelOptions.includes(value)
+              ? [value, ...taskModelOptions]
+              : taskModelOptions;
+          return (
+            <div key={task} className='flex flex-col gap-2 pe-4 py-3'>
+              <SettingLabel>{label}</SettingLabel>
+              {options.length > 0 ? (
+                <select
+                  className='select select-sm bg-base-100 text-base-content w-full'
+                  value={value}
+                  onChange={(e) => saveTaskModel(task, e.target.value)}
+                  disabled={!enabled}
+                >
+                  <option value=''>{_('Use the provider model')}</option>
+                  {options.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type='text'
+                  className='input input-sm w-full'
+                  value={value}
+                  onChange={(e) => saveTaskModel(task, e.target.value)}
+                  placeholder={_('Leave empty to use the provider model')}
+                  disabled={!enabled}
+                />
+              )}
+            </div>
+          );
+        })}
+      </BoxedList>
 
       <BoxedList
         title={_('Reedy Retrieval (Beta)')}

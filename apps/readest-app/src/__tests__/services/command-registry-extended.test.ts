@@ -91,6 +91,16 @@ describe('buildCommandRegistry', () => {
     expect(panels.has('Custom')).toBe(true);
   });
 
+  it('lists AI settings in production builds', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const items = buildCommandRegistry(createMockOptions());
+      expect(items.filter((i) => i.panel === 'AI').length).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('should include action items', () => {
     const items = buildCommandRegistry(createMockOptions());
     const actionItems = items.filter((i) => i.category === 'actions');

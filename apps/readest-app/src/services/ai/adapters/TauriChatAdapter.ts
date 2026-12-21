@@ -100,7 +100,7 @@ export function createTauriAdapter(getOptions: () => TauriAdapterOptions): ChatM
           });
           const systemPrompt = buildReedySystemPrompt(bookTitle, authorName, currentPage);
           const result = streamText({
-            model: provider.getModel(),
+            model: provider.getModel('chat'),
             system: systemPrompt,
             messages: aiMessages,
             tools: { lookupPassage: tool },
@@ -134,7 +134,7 @@ export function createTauriAdapter(getOptions: () => TauriAdapterOptions): ChatM
 
           const provider = getAIProvider(settings);
           const result = streamText({
-            model: provider.getModel(),
+            model: provider.getModel('chat'),
             system: systemPrompt,
             messages: aiMessages,
             abortSignal,

@@ -58,12 +58,12 @@ describe('createReedyModels — chat metadata table', () => {
     expect(chat.supportsTools).toBe(false);
   });
 
-  it('prefers the AI Gateway custom-model field over the dropdown selection', () => {
+  it('uses the agent task model when one is set', () => {
     const { chat } = createReedyModels(
       settings({
         provider: 'ai-gateway',
         aiGatewayModel: 'openai/gpt-5-nano',
-        aiGatewayCustomModel: 'anthropic/claude-opus-4-7',
+        taskModels: { 'ai-gateway': { agent: 'anthropic/claude-opus-4-7' } },
       }),
     );
     expect(chat.id).toBe('anthropic/claude-opus-4-7');

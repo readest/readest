@@ -1,10 +1,10 @@
 import { createGateway } from 'ai';
 import type { LanguageModel, EmbeddingModel } from 'ai';
-import type { AIProvider, AISettings, AIProviderName } from '../types';
+import type { AIProvider, AISettings, AITask, AIProviderName } from '../types';
 import { aiLogger } from '../logger';
-import { GATEWAY_MODELS } from '../constants';
 import { AI_TIMEOUTS } from '../utils/retry';
 import { getAIFetch } from '../utils/httpFetch';
+import { modelIdFor } from './routing';
 
 /** Vercel AI Gateway with the reader's own key, called from their device. */
 export class AIGatewayProvider implements AIProvider {
@@ -21,15 +21,11 @@ export class AIGatewayProvider implements AIProvider {
       throw new Error('AI Gateway API key required');
     }
     this.gateway = createGateway({ apiKey: settings.aiGatewayApiKey, fetch: getAIFetch() });
-    aiLogger.provider.init(
-      'ai-gateway',
-      settings.aiGatewayModel || GATEWAY_MODELS.GEMINI_FLASH_LITE,
-    );
+    aiLogger.provider.init('ai-gateway', modelIdFor(settings));
   }
 
-  getModel(): LanguageModel {
-    const modelId = this.settings.aiGatewayModel || GATEWAY_MODELS.GEMINI_FLASH_LITE;
-    return this.gateway(modelId);
+  getModel(task: AITask = 'chat'): LanguageModel {
+    return this.gateway(modelIdFor(this.settings, task));
   }
 
   getEmbeddingModel(): EmbeddingModel {

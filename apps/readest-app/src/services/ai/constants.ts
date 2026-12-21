@@ -36,6 +36,7 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   openrouterBaseUrl: 'https://openrouter.ai/api/v1',
   openrouterModel: '',
   openrouterEmbeddingModel: '',
+  taskModels: {},
 
   spoilerProtection: true,
   maxContextChunks: 10,

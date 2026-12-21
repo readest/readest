@@ -2,19 +2,22 @@ import type { LanguageModel, EmbeddingModel } from 'ai';
 
 export type AIProviderName = 'ollama' | 'ai-gateway' | 'openrouter';
 
+/** What the model is being asked to do; a task may use its own model. */
+export type AITask = 'chat' | 'digest' | 'analysis' | 'agent';
+
 export interface AIProvider {
   id: AIProviderName;
   name: string;
   requiresAuth: boolean;
 
-  getModel(): LanguageModel;
+  getModel(task?: AITask): LanguageModel;
   getEmbeddingModel(): EmbeddingModel;
   /**
    * Optional: a chat model that asks the provider for bare JSON output with
    * reasoning disabled. Used by the book-digest pipeline; ordinary chat uses
    * {@link getModel}. Providers that cannot express this simply omit it.
    */
-  getStructuredModel?(): LanguageModel;
+  getStructuredModel?(task?: AITask): LanguageModel;
 
   isAvailable(): Promise<boolean>;
   healthCheck(): Promise<boolean>;
@@ -39,6 +42,9 @@ export interface AISettings {
   openrouterBaseUrl?: string;
   openrouterModel?: string;
   openrouterEmbeddingModel?: string;
+
+  /** Model id per task and provider; an unset task uses the provider's main model. */
+  taskModels?: Partial<Record<AIProviderName, Partial<Record<AITask, string>>>>;
 
   spoilerProtection: boolean;
   maxContextChunks: number;

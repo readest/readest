@@ -1,12 +1,12 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { LanguageModel, EmbeddingModel } from 'ai';
-import type { AIProvider, AISettings, AIProviderName } from '../types';
+import type { AIProvider, AISettings, AITask, AIProviderName } from '../types';
 import { aiLogger } from '../logger';
 import { AI_TIMEOUTS } from '../utils/retry';
 import { getAIFetch, withForcedJsonBody } from '../utils/httpFetch';
+import { modelIdFor } from './routing';
 
 const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
-const DEFAULT_MODEL = 'openai/gpt-4o-mini';
 const DEFAULT_EMBEDDING_MODEL = 'openai/text-embedding-3-small';
 
 /**
@@ -44,7 +44,7 @@ export class OpenRouterProvider implements AIProvider {
     this.baseUrl = (settings.openrouterBaseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
     this.httpFetch = getAIFetch();
     this.client = this.createClient(this.httpFetch);
-    aiLogger.provider.init('openrouter', settings.openrouterModel || DEFAULT_MODEL);
+    aiLogger.provider.init('openrouter', modelIdFor(settings));
   }
 
   private createClient(fetchImpl: typeof fetch): ReturnType<typeof createOpenAICompatible> {
@@ -65,9 +65,8 @@ export class OpenRouterProvider implements AIProvider {
     });
   }
 
-  getModel(): LanguageModel {
-    const modelId = this.settings.openrouterModel || DEFAULT_MODEL;
-    return this.client.chatModel(modelId);
+  getModel(task: AITask = 'chat'): LanguageModel {
+    return this.client.chatModel(modelIdFor(this.settings, task));
   }
 
   /**
@@ -77,10 +76,9 @@ export class OpenRouterProvider implements AIProvider {
    * the transport instead (see {@link withForcedJsonBody}). Ordinary chat
    * keeps using {@link getModel} and is unaffected.
    */
-  getStructuredModel(): LanguageModel {
-    const modelId = this.settings.openrouterModel || DEFAULT_MODEL;
+  getStructuredModel(task: AITask = 'chat'): LanguageModel {
     this.structuredClient ??= this.createClient(withForcedJsonBody(this.httpFetch));
-    return this.structuredClient.chatModel(modelId);
+    return this.structuredClient.chatModel(modelIdFor(this.settings, task));
   }
 
   getEmbeddingModel(): EmbeddingModel {
@@ -95,7 +93,7 @@ export class OpenRouterProvider implements AIProvider {
   async healthCheck(): Promise<boolean> {
     if (!this.apiKey) return false;
     try {
-      const modelId = this.settings.openrouterModel || DEFAULT_MODEL;
+      const modelId = modelIdFor(this.settings);
       aiLogger.provider.init('openrouter', `healthCheck starting with model: ${modelId}`);
       // OpenAI-compatible servers all expose /models for listing; using it
       // as a lightweight check (no token spend, fast).
