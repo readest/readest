@@ -2434,11 +2434,18 @@ describe('TTSController', () => {
 
         test('a page that fails to load leaves the session stopped', async () => {
           load = async (index) => {
+            await wait(5);
             if (index === 2) throw new Error('no page');
           };
           controller.state = 'playing';
-          await expect(controller.forward()).rejects.toThrow('no page');
+          const step = controller.forward();
+          await wait(1);
+          await controller.pause();
+          stopKeepAlive.mockClear();
+          await expect(step).rejects.toThrow('no page');
           expect(controller.state).toBe('stopped');
+          // The keep-alive held for the pause goes with it.
+          expect(stopKeepAlive).toHaveBeenCalled();
         });
 
         test('a page that never loads does not hold up the next step for good', async () => {

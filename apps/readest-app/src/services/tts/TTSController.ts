@@ -2790,8 +2790,11 @@ export class TTSController extends EventTarget {
         ssml = this.#getTts()?.start();
       }
     } catch (e) {
-      // Nothing will be read: undo the 'playing' the step kept while it loaded.
-      if (step === this.#pageStep) this.state = 'stopped';
+      // Nothing will be read: undo the 'playing' or pause kept while it loaded.
+      if (step === this.#pageStep) {
+        this.state = 'stopped';
+        this.#syncAudioKeepAlive();
+      }
       throw e;
     } finally {
       // A newer step is still loading its page.
