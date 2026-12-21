@@ -126,7 +126,7 @@ describe('TTSDownloadManager', () => {
     await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   });
 
-  test('book removal waits for a dismissed library download to close its files', async () => {
+  test('purge blocks new chapters and waits for the library to close its files', async () => {
     const manager = new TTSDownloadManager();
     const { controller, downloader } = makeController();
     const reading = Promise.withResolvers<void>();
@@ -145,8 +145,13 @@ describe('TTSDownloadManager', () => {
     dialog.release();
     await vi.waitFor(() => expect(downloader.download).toHaveBeenCalled());
     const removed = vi.fn();
-    const removal = manager.removeBook('alice').then(removed);
+    const removal = manager.purgeBook('alice', removed);
+    await vi.waitFor(() =>
+      expect(useTTSDownloadStore.getState().itemsForBook('alice')).toHaveLength(0),
+    );
+    manager.queueChapter('alice', chapter('OPS/about.xml', 2, 3), controller);
     reading.resolve();
+    expect(useTTSDownloadStore.getState().itemsForBook('alice')).toHaveLength(0);
     await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
     expect(removed).not.toHaveBeenCalled();
     closing.resolve();

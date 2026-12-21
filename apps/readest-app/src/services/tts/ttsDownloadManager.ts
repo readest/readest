@@ -54,6 +54,7 @@ export class TTSDownloadManager {
     { ready: Promise<LibraryBook>; users: number; book?: LibraryBook; chapters: Set<string> }
   >();
   #closingBooks = new Map<string, Promise<void>>();
+  #purges = new Map<string, Promise<void>>();
   #activeDownloads = new Map<string, ActiveDownload>();
   #unsettledDownloads = new Map<string, Set<ActiveDownload>>();
   // Bumped by restartBook: a run that started reading statuses under an
@@ -79,6 +80,7 @@ export class TTSDownloadManager {
   // A library dialog can switch books or close before the last chapter
   // finishes. Reopening it reuses the same document and audio database.
   async openLibraryBook(bookHash: string, open: () => Promise<LibraryBook>) {
+    if (this.#purges.has(bookHash)) throw new Error('Book is being deleted');
     let entry = this.#libraryBooks.get(bookHash);
     if (!entry) {
       const ready = this.#closingBooks.get(bookHash)?.then(open) ?? open();
@@ -92,6 +94,7 @@ export class TTSDownloadManager {
       if (this.#libraryBooks.get(bookHash) === entry) this.#libraryBooks.delete(bookHash);
       throw error;
     }
+    if (this.#libraryBooks.get(bookHash) !== entry) throw new Error('Book is being deleted');
     this.#ensureLoaded();
     void this.processQueue();
     return {
@@ -147,6 +150,7 @@ export class TTSDownloadManager {
     priority: number,
     controller?: TTSController | null,
   ): boolean {
+    if (this.#purges.has(bookHash)) return false;
     const store = useTTSDownloadStore.getState();
     const existing = store.itemForChapter(bookHash, chapter.key);
     if (existing?.status === 'pending' || existing?.status === 'in_progress') return false;
@@ -212,6 +216,27 @@ export class TTSDownloadManager {
     if (item) this.#closeIdleBook(item.bookHash);
   }
 
+  // Unlike Cancel all, a purge owns the book until the files are gone.
+  // Take over any pending open so its dialog cannot resume the queue or
+  // close the file underneath a download that is still winding down.
+  purgeBook(bookHash: string, deleteFiles: () => Promise<void>): Promise<void> {
+    const pending = this.#purges.get(bookHash);
+    if (pending) return pending;
+    const entry = this.#libraryBooks.get(bookHash);
+    this.#libraryBooks.delete(bookHash);
+    const purge = Promise.resolve()
+      .then(async () => {
+        await this.removeBook(bookHash);
+        // An unsuccessful open already cleaned up its own file.
+        const book = await entry?.ready.catch(() => undefined);
+        await book?.close();
+        await deleteFiles();
+      })
+      .finally(() => this.#purges.delete(bookHash));
+    this.#purges.set(bookHash, purge);
+    return purge;
+  }
+
   // Empty a book's queue: aborts its active download and drops every row.
   // Used by the "Cancel all" toggle and on book deletion.
   async removeBook(bookHash: string): Promise<void> {
@@ -261,6 +286,7 @@ export class TTSDownloadManager {
       .filter(
         (item) =>
           item.status === 'pending' &&
+          !this.#purges.has(item.bookHash) &&
           !this.#retryWaits.has(item.id) &&
           !parkedBooks.has(item.bookHash) &&
           (this.#controllers.has(item.bookHash) || this.#libraryBooks.get(item.bookHash)?.book),

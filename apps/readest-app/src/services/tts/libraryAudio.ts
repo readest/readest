@@ -1,4 +1,5 @@
 import { DocumentLoader, type BookDoc } from '@/libs/document';
+import { SUPPORTED_LANGNAMES } from '@/services/constants';
 import { readerTransformers, transformContent } from '@/services/transformService';
 import { proofreadTransformer } from '@/services/transformers/proofread';
 import { getTTSTargetLang } from '@/services/translators/utils';
@@ -7,6 +8,8 @@ import { useSettingsStore } from '@/store/settingsStore';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { FoliateView } from '@/types/view';
+import { getPrimaryLanguage } from '@/utils/book';
+import { isSameLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { TTSController } from './TTSController';
 import { ttsDownloadManager } from './ttsDownloadManager';
@@ -44,10 +47,22 @@ export const openLibraryAudio = (appService: AppService, book: Book, signedIn: b
       doc = source;
       await view.open(source);
       const viewSettings = { ...settings.globalViewSettings, ...config.viewSettings };
+      // Older imports rely on the reader to fill in the book language.
+      const declared = book.metadata?.language ?? source.metadata?.language;
+      const language =
+        typeof declared === 'string' ? (SUPPORTED_LANGNAMES[declared] ?? declared) : declared;
+      const metadata = { ...(book.metadata ?? source.metadata), language };
+      const primaryLanguage = book.primaryLanguage || getPrimaryLanguage(language);
+      const targetLang = getTTSTargetLang(viewSettings, { ...book, primaryLanguage, metadata });
+      // Only the live reader inserts translated passages. A language filter
+      // on the original document would silently download the source instead.
+      if (targetLang && !isSameLang(targetLang, primaryLanguage)) {
+        throw new Error('Translation unavailable for library audio');
+      }
       const context = {
         bookKey: book.hash,
         viewSettings,
-        primaryLanguage: book.primaryLanguage,
+        primaryLanguage,
         userLocale: getLocale(),
         isFixedLayout: view.isFixedLayout,
         transformers: readerTransformers,
@@ -70,13 +85,11 @@ export const openLibraryAudio = (appService: AppService, book: Book, signedIn: b
         ),
       );
       controller.bookKey = book.hash;
-      controller.setTargetLang(getTTSTargetLang(viewSettings, book));
+      controller.setTargetLang(targetLang);
       controller.setSkipInlineAnnotations(viewSettings.ttsSkipInlineAnnotations ?? false);
       controller.setSkipEmbeddedTranslation(viewSettings.hideEmbeddedTranslation ?? false);
       controller.setCustomTTSServices(getEnabledCustomTTSServices);
-      const speaker = await controller.initDownloads(
-        book.primaryLanguage || view.language.canonical || 'en',
-      );
+      const speaker = await controller.initDownloads(primaryLanguage);
       return { controller, speaker, close };
     } catch (error) {
       await close();

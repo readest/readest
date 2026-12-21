@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import '@/services/environment';
 import { openLibraryAudio } from '@/services/tts/libraryAudio';
+import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import { BookTTSCacheStore } from '@/services/tts/providers/bookCacheStore';
 import { EdgeSpeechProvider } from '@/services/tts/providers/edge';
@@ -10,7 +11,7 @@ import { ReadestVoiceProvider } from '@/services/tts/providers/readest';
 import type { AppService } from '@/types/system';
 import type { Book } from '@/types/book';
 
-const openAlice = async (ttsReadAloudText = 'both') => {
+const openAlice = async (ttsReadAloudText = 'both', translateTargetLang = 'fr') => {
   const app = {
     resolveNativeBookFilePath: async () => undefined,
     loadBookContent: async () => ({
@@ -20,14 +21,10 @@ const openAlice = async (ttsReadAloudText = 'both') => {
       ),
     }),
     loadBookConfig: async () => ({
-      viewSettings: { translationEnabled: true, ttsReadAloudText, translateTargetLang: 'fr' },
+      viewSettings: { translationEnabled: true, ttsReadAloudText, translateTargetLang },
     }),
   } as unknown as AppService;
-  const audio = await openLibraryAudio(
-    app,
-    { hash: 'alice', primaryLanguage: 'en' } as Book,
-    false,
-  );
+  const audio = await openLibraryAudio(app, { hash: 'alice' } as Book, false);
   onTestFinished(audio.release);
   return audio;
 };
@@ -53,13 +50,34 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test.each([
-  ['source', 'en'],
-  ['translated', 'fr'],
-  ['both', ''],
-])('uses the Read Aloud language filter for %s', async (mode, lang) => {
-  const { controller } = await openAlice(mode);
-  expect(controller.ttsTargetLang).toBe(lang);
+test('uses the EPUB language for source speech on older imports', async () => {
+  const { controller } = await openAlice('source');
+  expect(controller.ttsTargetLang).toBe('en');
+});
+
+test('does not send source text for a translation the library cannot supply', async () => {
+  await expect(openAlice('translated')).rejects.toThrow('Translation');
+  expect(EdgeSpeechProvider.prototype.init).not.toHaveBeenCalled();
+  const { controller } = await openAlice('translated', 'book');
+  expect(controller.ttsTargetLang).toBe('en');
+});
+
+test('purge waits for the opening book to close and prevents reopening during deletion', async () => {
+  const ready = Promise.withResolvers<boolean>();
+  const init = vi.mocked(EdgeSpeechProvider.prototype.init).mockReturnValueOnce(ready.promise);
+  const close = vi.spyOn(BookTTSCacheStore.prototype, 'close');
+  const opening = openAlice();
+  await vi.waitFor(() => expect(init).toHaveBeenCalled());
+  const remove = vi.fn(async () => {
+    expect(close).toHaveBeenCalledTimes(1);
+    await expect(openAlice()).rejects.toThrow('being deleted');
+  });
+  const purge = ttsDownloadManager.purgeBook('alice', remove);
+  ready.resolve(true);
+  await expect(opening).rejects.toThrow('being deleted');
+  await purge;
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(init).toHaveBeenCalledTimes(1);
 });
 
 test.each([
