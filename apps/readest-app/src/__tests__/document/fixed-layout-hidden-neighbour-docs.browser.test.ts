@@ -2,6 +2,8 @@ import { afterEach, expect, it } from 'vitest';
 
 import 'foliate-js/fixed-layout.js';
 import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
+import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
+import { DocumentLoader } from '@/libs/document';
 import { applyFixedlayoutStyles } from '@/utils/style';
 import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 import type { ViewSettings } from '@/types/book';
@@ -56,6 +58,37 @@ it('lists the hidden neighbour pages getContents leaves out', async () => {
 
   expect(renderer.getContents().map(({ doc }) => doc)).toEqual([loaded.get(1)]);
   expect(new Set(getFixedLayoutDocs(renderer))).toEqual(new Set(loaded.values()));
+});
+
+it('trims the border of a preloaded JPEG page without resampling the comic', async () => {
+  const url = new URL('../fixtures/data/sample-metadata.cbz', import.meta.url);
+  const file = new File([await (await fetch(url)).blob()], 'sample.cbz');
+  const { book } = await new DocumentLoader(file).open();
+  const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
+  renderer = r;
+  r.style.cssText = 'width: 300px; height: 500px';
+  const settings = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG } as ViewSettings;
+  r.addEventListener('load', (event) => {
+    const { doc, index } = (event as CustomEvent).detail;
+    trimComicMargins(doc, book.sections[index]?.id);
+    applyFixedlayoutStyles(doc, settings, undefined, 'CBZ');
+  });
+  document.body.append(r);
+  try {
+    await r.open(book);
+    await r.goTo({ index: 0 });
+    await waitFor(() => getFixedLayoutDocs(r).length > 1);
+    await r.goTo({ index: 1 });
+    const doc = r.getContents()[0]!.doc;
+    // Faint JPEG noise starts before the text and the page number.
+    const image = doc.images[0]!.getBoundingClientRect();
+    expect([image.x, image.y, image.width, image.height]).toEqual([-167, -60, 1448, 2200]);
+    expect([doc.documentElement.clientWidth, doc.documentElement.clientHeight]).toEqual([
+      1115, 2079,
+    ]);
+  } finally {
+    await book.destroy?.();
+  }
 });
 
 // An SVG page has no head for the fixed-layout styles to go in.

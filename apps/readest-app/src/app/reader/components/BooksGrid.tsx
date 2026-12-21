@@ -212,7 +212,10 @@ const BookCellInner: React.FC<BookCellProps> = ({
 
   if (!book || !config || !bookDoc || !viewSettings || !viewState) return null;
 
-  const viewerKey = viewState.viewerKey;
+  // A comic's page sizes are read once per frame, including preloaded neighbours.
+  const viewerKey = viewSettings.trimComicMargins
+    ? `${viewState.viewerKey}-trim`
+    : viewState.viewerKey;
   const horizontalGapPercent = viewSettings.gapPercent;
   // The gap the renderer was given, widened over the fold on iPhone Duo.
   const columnGap = getSpreadColumnGap(

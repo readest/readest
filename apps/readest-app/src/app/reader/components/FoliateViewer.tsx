@@ -78,6 +78,7 @@ import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
 import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
 import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
+import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { vocabularyLang } from '@/services/vocabulary/entry';
 import { initVocabularySync } from '@/services/vocabulary/vocabularySync';
@@ -731,6 +732,9 @@ const FoliateViewer: React.FC<{
       });
 
       if (bookDoc.rendition?.layout === 'pre-paginated') {
+        if (bookData.book?.format === 'CBZ' && viewSettings.trimComicMargins) {
+          trimComicMargins(detail.doc, bookDoc.sections[detail.index]?.id);
+        }
         const pageSettings = getPageViewSettings(viewSettings);
         applyFixedlayoutStyles(detail.doc, pageSettings, undefined, bookData.book?.format);
         if (bookData.book?.format === 'PDF' && renderer) {

@@ -1645,6 +1645,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "難しい単語の上に母語の短いヒントを表示します。設定したレベルを超える単語にヒントが表示されます。",
   "Level": "レベル",
   "CEFR level": "CEFRレベル",
+  "Trim White Margins": "白い余白をカット",
   "Webtoon Mode": "Webtoonモード",
   "Image saved successfully": "画像を保存しました",
   "Failed to save the image": "画像を保存できませんでした",
