@@ -3242,5 +3242,7 @@
   "Right Stick Right": "Jobb kar jobbra",
   "Right Stick Up": "Jobb kar fel",
   "Right Stick Down": "Jobb kar le",
-  "Your latest changes could not be saved. Try again before closing?": "A legutóbbi módosításokat nem sikerült menteni. Megpróbálja újra a bezárás előtt?"
+  "Your latest changes could not be saved. Try again before closing?": "A legutóbbi módosításokat nem sikerült menteni. Megpróbálja újra a bezárás előtt?",
+  "Retry with Other AI Translators": "Újrapróbálás más MI-fordítókkal",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Az újrapróbálás elküldi a könyv szövegét a többi MI-fordítójának, amelyek ezért díjat számolhatnak fel."
 }

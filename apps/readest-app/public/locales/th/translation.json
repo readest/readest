@@ -3163,5 +3163,7 @@
   "Right Stick Right": "อนาล็อกขวา ไปทางขวา",
   "Right Stick Up": "อนาล็อกขวา ขึ้น",
   "Right Stick Down": "อนาล็อกขวา ลง",
-  "Your latest changes could not be saved. Try again before closing?": "ไม่สามารถบันทึกการเปลี่ยนแปลงล่าสุดของคุณได้ ลองอีกครั้งก่อนปิดหรือไม่?"
+  "Your latest changes could not be saved. Try again before closing?": "ไม่สามารถบันทึกการเปลี่ยนแปลงล่าสุดของคุณได้ ลองอีกครั้งก่อนปิดหรือไม่?",
+  "Retry with Other AI Translators": "ลองใหม่ด้วยตัวแปล AI อื่น",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "การลองใหม่จะส่งข้อความในหนังสือไปยังตัวแปล AI อื่นของคุณ ซึ่งอาจมีค่าใช้จ่าย"
 }

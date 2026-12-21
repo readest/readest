@@ -3558,5 +3558,7 @@
   "Right Stick Right": "العصا اليمنى لليمين",
   "Right Stick Up": "العصا اليمنى لأعلى",
   "Right Stick Down": "العصا اليمنى لأسفل",
-  "Your latest changes could not be saved. Try again before closing?": "تعذّر حفظ أحدث تغييراتك. هل تريد المحاولة مرة أخرى قبل الإغلاق؟"
+  "Your latest changes could not be saved. Try again before closing?": "تعذّر حفظ أحدث تغييراتك. هل تريد المحاولة مرة أخرى قبل الإغلاق؟",
+  "Retry with Other AI Translators": "إعادة المحاولة باستخدام مترجمي ذكاء اصطناعي آخرين",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "تؤدي إعادة المحاولة إلى إرسال نص الكتاب إلى مترجمي الذكاء الاصطناعي الآخرين لديك، وقد يفرضون رسومًا على ذلك."
 }

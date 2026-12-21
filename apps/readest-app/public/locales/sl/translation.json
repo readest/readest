@@ -3400,5 +3400,7 @@
   "Right Stick Right": "Desna palica desno",
   "Right Stick Up": "Desna palica gor",
   "Right Stick Down": "Desna palica dol",
-  "Your latest changes could not be saved. Try again before closing?": "Zadnjih sprememb ni bilo mogoče shraniti. Poskusiti znova pred zapiranjem?"
+  "Your latest changes could not be saved. Try again before closing?": "Zadnjih sprememb ni bilo mogoče shraniti. Poskusiti znova pred zapiranjem?",
+  "Retry with Other AI Translators": "Poskusi znova z drugimi prevajalniki UI",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Ponovni poskus pošlje besedilo knjige vašim drugim prevajalnikom UI, ki ga morda zaračunajo."
 }

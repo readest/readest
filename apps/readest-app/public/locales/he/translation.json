@@ -3321,5 +3321,7 @@
   "Right Stick Right": "סטיק ימני ימינה",
   "Right Stick Up": "סטיק ימני למעלה",
   "Right Stick Down": "סטיק ימני למטה",
-  "Your latest changes could not be saved. Try again before closing?": "לא ניתן היה לשמור את השינויים האחרונים. לנסות שוב לפני הסגירה?"
+  "Your latest changes could not be saved. Try again before closing?": "לא ניתן היה לשמור את השינויים האחרונים. לנסות שוב לפני הסגירה?",
+  "Retry with Other AI Translators": "נסה שוב עם מתרגמי בינה מלאכותית אחרים",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "ניסיון חוזר שולח את טקסט הספר למתרגמי הבינה המלאכותית האחרים שלכם, שעשויים לגבות על כך תשלום."
 }

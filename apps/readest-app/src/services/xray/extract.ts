@@ -326,33 +326,18 @@ interface XRayExtractInput {
   targetLang: string;
 }
 
-/** What the AI finds in `passages`; null when it makes no sense of them. */
-const extract = async (
-  passages: readonly XRayPassage[],
-  request: (passages: readonly XRayPassage[]) => Promise<string>,
-  onTooLong: (tokens: number) => void,
-): Promise<XRayData | null> => {
-  const parsed = await parseReply(stripReasoning(await request(passages)));
-  const tokens = passages.reduce((sum, { text }) => sum + estimateTokens(text), 0);
-  if (!parsed?.whole) onTooLong(tokens);
-  const data = parsed && groundXRay(parsed.reply, passages);
-  if (data && parsed.whole) return data;
-  // The batch is saved as read, so a reply that broke or was cut off is asked
-  // about again in halves, for the passages after where it stopped.
-  if (tokens <= MIN_TOKENS || passages.length < 2) {
-    const kept = data && (data.entities.length || data.relationships.length || data.events.length);
-    return kept ? data : null;
-  }
-  // A small model loses track of a long request.
-  const middle = Math.ceil(passages.length / 2);
-  const found: XRayData[] = [];
-  for (const half of [passages.slice(0, middle), passages.slice(middle)]) {
-    const data = await extract(half, request, onTooLong);
-    // The batch is saved as read, so a half without items fails it.
-    if (!data) return null;
-    found.push(data);
-  }
-  // From before the cut, the names the halves missed: none twice, none lost.
+interface XRaySource {
+  resolve(): Promise<{
+    provider: CustomTranslator;
+    tokens: number;
+    shorten: (tooLong: number) => void;
+  }>;
+  retry(error: unknown): Promise<void>;
+}
+
+const combine = (data: XRayData | null, found: XRayData[]): XRayData => {
+  // Keep names the halves missed. Take events and relationships from the halves
+  // alone. A model can retell the same event or link in different words.
   const named = new Set(
     found
       .flatMap(({ entities }) => entities.flatMap(({ name, aliases }) => [name, ...aliases]))
@@ -368,12 +353,9 @@ const extract = async (
   };
 };
 
-/**
- * What the AI finds in `passages`. `onTooLong` is told how many tokens of text
- * were asked about in a request whose reply broke or was cut off.
- */
+/** Retry just the part that failed, keeping earlier replies in reading order. */
 export const extractXRay = async (
-  translator: CustomTranslator,
+  translator: CustomTranslator | XRaySource,
   passages: readonly XRayPassage[],
   known: readonly string[],
   input: XRayExtractInput,
@@ -382,15 +364,40 @@ export const extractXRay = async (
   onTooLong: (tokens: number) => void = () => {},
 ): Promise<XRayData> => {
   const system = renderPrompt(XRAY_PROMPT, input);
-  const request = (part: readonly XRayPassage[]) =>
-    ask(
-      translator,
-      system,
-      JSON.stringify({ known, passages: part.map(({ text }) => text) }),
-      signal,
-      maxOutputTokens,
-    );
-  const data = await extract(passages, request, onTooLong);
-  if (!data) throw new Error(_('The AI provider returned an invalid reply.'));
-  return data;
+  const extract = async (part: readonly XRayPassage[]): Promise<XRayData> => {
+    const tokens = part.reduce((sum, { text }) => sum + estimateTokens(text), 0);
+    let data: XRayData | null = null;
+    for (;;) {
+      try {
+        const model =
+          'resolve' in translator
+            ? await translator.resolve()
+            : { provider: translator, tokens: Infinity, shorten: onTooLong };
+        // A retry can move to a smaller model, even between halves.
+        if (tokens > model.tokens && part.length > 1) break;
+        const text = await ask(
+          model.provider,
+          system,
+          JSON.stringify({ known, passages: part.map(({ text }) => text) }),
+          signal,
+          maxOutputTokens,
+        );
+        const parsed = await parseReply(stripReasoning(text));
+        if (!parsed?.whole) model.shorten(tokens);
+        data = parsed && groundXRay(parsed.reply, part);
+        if (parsed?.whole && data) return data;
+        // Ask again in halves for the passages after a reply was cut off.
+        if (tokens > MIN_TOKENS && part.length > 1) break;
+        if (data && (data.entities.length || data.relationships.length || data.events.length))
+          return data;
+        throw new Error(_('The AI provider returned an invalid reply.'));
+      } catch (error) {
+        if (!('retry' in translator)) throw error;
+        await translator.retry(error);
+      }
+    }
+    const middle = Math.ceil(part.length / 2);
+    return combine(data, [await extract(part.slice(0, middle)), await extract(part.slice(middle))]);
+  };
+  return extract(passages);
 };

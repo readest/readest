@@ -575,6 +575,7 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     render(<CustomDictionaries onBack={() => {}} />);
 
     const tokens = screen.getByRole('spinbutton', { name: 'X-Ray: Maximum Output Tokens' });
+    expect(screen.queryByRole('checkbox', { name: /^Retry with Other AI Translators/ })).toBeNull();
     expect((tokens as HTMLInputElement).value).toBe('');
     fireEvent.change(tokens, { target: { value: '8192' } });
 
@@ -664,6 +665,28 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     await act(async () => {
       fireEvent.change(select, { target: { value: 'b' } });
     });
-    expect(useCustomDictionaryStore.getState().settings.contextTranslatorId).toBe('b');
+    const retry = screen.getByRole('checkbox', { name: /^Retry with Other AI Translators/ });
+    expect((retry as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(retry);
+    expect(useCustomDictionaryStore.getState().settings).toMatchObject({
+      contextTranslatorId: 'b',
+      xrayFallback: true,
+    });
+  });
+
+  // A row description is cut to one line, which hid the charges on a phone.
+  it('says what a retry shares outside the clamped row', () => {
+    useCustomTranslatorStore.setState({ translators: [llm('a')], loaded: true });
+    seedSettings(contextSettings);
+    const { unmount } = render(<CustomDictionaries onBack={() => {}} />);
+    expect(screen.queryAllByText(/book text/)).toEqual([]);
+    unmount();
+
+    useCustomTranslatorStore.setState({ translators: [llm('a'), llm('b')], loaded: true });
+    render(<CustomDictionaries onBack={() => {}} />);
+    const notices = screen.getAllByText(/book text.*charge/i);
+    expect(notices.map((notice) => notice.closest('.line-clamp-1'))).toEqual(
+      notices.map(() => null),
+    );
   });
 });

@@ -3242,5 +3242,7 @@
   "Right Stick Right": "வலது ஸ்டிக் வலப்புறம்",
   "Right Stick Up": "வலது ஸ்டிக் மேலே",
   "Right Stick Down": "வலது ஸ்டிக் கீழே",
-  "Your latest changes could not be saved. Try again before closing?": "உங்கள் சமீபத்திய மாற்றங்களைச் சேமிக்க முடியவில்லை. மூடுவதற்கு முன் மீண்டும் முயற்சிக்கவா?"
+  "Your latest changes could not be saved. Try again before closing?": "உங்கள் சமீபத்திய மாற்றங்களைச் சேமிக்க முடியவில்லை. மூடுவதற்கு முன் மீண்டும் முயற்சிக்கவா?",
+  "Retry with Other AI Translators": "பிற AI மொழிபெயர்ப்பாளர்களுடன் மீண்டும் முயற்சிக்கவும்",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "மீண்டும் முயற்சிக்கும்போது, புத்தக உரை உங்கள் பிற AI மொழிபெயர்ப்பாளர்களுக்கு அனுப்பப்படும்; அவை கட்டணம் விதிக்கலாம்."
 }

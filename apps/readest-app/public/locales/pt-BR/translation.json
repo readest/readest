@@ -3321,5 +3321,7 @@
   "Right Stick Right": "Analógico direito para a direita",
   "Right Stick Up": "Analógico direito para cima",
   "Right Stick Down": "Analógico direito para baixo",
-  "Your latest changes could not be saved. Try again before closing?": "Não foi possível salvar as últimas alterações. Tentar novamente antes de fechar?"
+  "Your latest changes could not be saved. Try again before closing?": "Não foi possível salvar as últimas alterações. Tentar novamente antes de fechar?",
+  "Retry with Other AI Translators": "Tentar novamente com outros tradutores de IA",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Ao tentar novamente, o texto do livro é enviado para seus outros tradutores de IA, que podem cobrar por isso."
 }
