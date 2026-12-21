@@ -202,52 +202,47 @@ export class NativeFile extends File implements ClosableFile {
   override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
     const CHUNK_SIZE = 1024 * 1024;
     let offset = 0;
-    let streamHandle: FileHandle | null = null;
-    let streamClosed = false;
+    let opening: Promise<FileHandle> | undefined;
 
-    const ensureHandle = async () => {
-      if (streamHandle) return streamHandle;
-      streamHandle = await open(this.#fp, this.#baseDir ? { baseDir: this.#baseDir } : undefined);
-      streamClosed = false;
-      return streamHandle;
-    };
-
-    const closeHandle = async () => {
-      if (!streamHandle || streamClosed) return;
-      await streamHandle.close();
-      streamClosed = true;
-      streamHandle = null;
+    const close = async () => {
+      const pending = opening;
+      opening = undefined;
+      if (pending) {
+        const handle = await pending;
+        await handle.close();
+      }
     };
 
     return new ReadableStream<Uint8Array<ArrayBuffer>>({
       pull: async (controller) => {
-        const handle = await ensureHandle();
-
         if (offset >= this.size) {
-          await closeHandle();
+          await close();
           controller.close();
           return;
         }
 
-        const end = Math.min(offset + CHUNK_SIZE, this.size);
-        const buffer = new Uint8Array(end - offset);
-
-        await handle.seek(offset, SeekMode.Start);
-        const bytesRead = await handle.read(buffer);
-
-        if (bytesRead === null || bytesRead === 0) {
-          await closeHandle();
+        opening ??= open(this.#fp, this.#baseDir ? { baseDir: this.#baseDir } : undefined);
+        const handle = await opening;
+        if (!opening) return; // Cancelled while opening.
+        const buffer = new Uint8Array(Math.min(CHUNK_SIZE, this.size - offset));
+        let bytesRead;
+        try {
+          await handle.seek(offset, SeekMode.Start);
+          bytesRead = await handle.read(buffer);
+        } catch (error) {
+          await close().catch(console.warn);
+          throw error;
+        }
+        if (!opening) return;
+        if (!bytesRead) {
+          await close();
           controller.close();
           return;
         }
-
         controller.enqueue(buffer.subarray(0, bytesRead));
         offset += bytesRead;
       },
-
-      cancel: async () => {
-        await closeHandle();
-      },
+      cancel: close,
     });
   }
 
