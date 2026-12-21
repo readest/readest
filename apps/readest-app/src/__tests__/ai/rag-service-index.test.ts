@@ -103,6 +103,65 @@ test('aborts a timed-out batch before retrying with a fresh signal', async () =>
   }
 });
 
+test('retries only the timed-out batch and keeps earlier embeddings in order', async () => {
+  vi.useFakeTimers();
+  const batches = vi.mocked(embedMany);
+  try {
+    const book = { sections: Array.from({ length: 17 }, () => bookDoc.sections[0]!) };
+    const firstBatchMs = AI_TIMEOUTS.EMBEDDING_BATCH / 2;
+    const progress = vi.fn();
+    batches.mockImplementation(async ({ values, abortSignal }) => {
+      if (batches.mock.calls.length === 1) {
+        await new Promise((resolve) => setTimeout(resolve, firstBatchMs));
+      } else if (batches.mock.calls.length === 2) {
+        return new Promise<never>((_, reject) => {
+          abortSignal?.addEventListener('abort', () => reject(abortSignal.reason));
+        });
+      }
+      return { embeddings: values.map((_, i) => [values.length, i]) } as never;
+    });
+
+    const indexed = indexBook(book, 'long-book', { ...settings, provider: 'openrouter' }, progress);
+    await vi.advanceTimersByTimeAsync(AI_TIMEOUTS.EMBEDDING_BATCH);
+    expect(batches.mock.calls.map(([call]) => call.abortSignal?.aborted)).toEqual([false, false]);
+    await vi.advanceTimersByTimeAsync(firstBatchMs);
+    expect(batches.mock.calls.map(([call]) => call.abortSignal?.aborted)).toEqual([false, true]);
+    expect(aiStore.saveChunks).not.toHaveBeenCalled();
+    expect(progress).toHaveBeenCalledWith({ phase: 'embedding', current: 16, total: 17 });
+
+    await vi.advanceTimersByTimeAsync(AI_RETRY_CONFIGS.EMBEDDING.baseDelayMs);
+    await indexed;
+    expect(batches.mock.calls.map(([call]) => call.values.length)).toEqual([16, 1, 1]);
+    expect(batches.mock.calls[2]![0].abortSignal?.aborted).toBe(false);
+    const [chunks] = vi.mocked(aiStore.saveChunks).mock.calls[0]!;
+    expect(chunks[15]!.embedding).toEqual([16, 15]);
+    expect(chunks[16]!.embedding).toEqual([1, 0]);
+  } finally {
+    batches.mockReset();
+    vi.useRealTimers();
+  }
+});
+
+test('cancelling an Ollama run aborts only the active input and saves no partial index', async () => {
+  const caller = new AbortController();
+  const batches = vi.mocked(embedMany);
+  batches.mockImplementationOnce(
+    async ({ values }) => ({ embeddings: values.map(() => [1]) }) as never,
+  );
+  batches.mockImplementationOnce(async ({ abortSignal }) => {
+    caller.abort();
+    throw abortSignal?.reason;
+  });
+  const book = { sections: Array.from({ length: 3 }, () => bookDoc.sections[0]!) };
+  await expect(
+    indexBook(book, 'cancel-book', settings, undefined, caller.signal),
+  ).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  expect(batches.mock.calls.map(([call]) => call.abortSignal?.aborted)).toEqual([false, true]);
+  expect(aiStore.saveChunks).not.toHaveBeenCalled();
+});
+
 test('aborts every timed-out query embedding before falling back to BM25', async () => {
   vi.useFakeTimers();
   try {
