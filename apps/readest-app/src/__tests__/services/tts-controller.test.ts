@@ -2432,6 +2432,15 @@ describe('TTSController', () => {
           expect(textSource()).toBe(pages[3]);
         });
 
+        test('a page that fails to load leaves the session stopped', async () => {
+          load = async (index) => {
+            if (index === 2) throw new Error('no page');
+          };
+          controller.state = 'playing';
+          await expect(controller.forward()).rejects.toThrow('no page');
+          expect(controller.state).toBe('stopped');
+        });
+
         test('a page that never loads does not hold up the next step for good', async () => {
           vi.useFakeTimers();
           try {

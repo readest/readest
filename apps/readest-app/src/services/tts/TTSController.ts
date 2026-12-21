@@ -2789,6 +2789,10 @@ export class TTSController extends EventTarget {
         if (!moved) direction = 1;
         ssml = this.#getTts()?.start();
       }
+    } catch (e) {
+      // Nothing will be read: undo the 'playing' the step kept while it loaded.
+      if (step === this.#pageStep) this.state = 'stopped';
+      throw e;
     } finally {
       // A newer step is still loading its page.
       if (step === this.#pageStep) this.#loadingPage = false;
