@@ -200,12 +200,6 @@ export const openAudiobookSession = async (input: {
     const startAt = offline
       ? await withTimeout(begin, OFFLINE_SESSION_TIMEOUT_MS).catch(() => localPosition)
       : await begin;
-    // The listener moved on while the server answered (#9199). Close the
-    // listening session without a position, as an end before playback does.
-    if (!isCurrent()) {
-      void begin.then(() => syncer.hooks().onEnd?.(null)).catch(() => {});
-      return null;
-    }
     // iOS must use the app-process AVPlayer (mirrors MediaOverlayClient's
     // NativeNarrationPlayer split): WebKit HTMLMediaElement / WebAudio cannot own
     // the app's non-mixable audio session.
@@ -218,6 +212,13 @@ export const openAudiobookSession = async (input: {
     // whose native clock takes the direct URL. A downloaded book plays from
     // local files, never the proxy.
     const proxyBase = offline ? null : await getMediaProxyBase();
+    // The listener moved on while the server or the proxy answered (#9199).
+    // Close the listening session without a position, as an end before
+    // playback does. Nothing below waits, so the claim stays current.
+    if (!isCurrent()) {
+      void begin.then(() => syncer.hooks().onEnd?.(null)).catch(() => {});
+      return null;
+    }
 
     const sourceObj: AudiobookSource = {
       itemId,

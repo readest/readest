@@ -202,6 +202,20 @@ describe('openAudiobookSession', () => {
     await vi.waitFor(() => expect(mocks.syncerHooksResult.onEnd).toHaveBeenCalledWith(null));
   });
 
+  // The media proxy can still be starting when the listener moves on.
+  it('drops an open that goes stale while the media proxy starts', async () => {
+    mocks.getMediaProxyBase.mockImplementation(async () => {
+      mocks.current.mockReturnValue(false);
+      return null;
+    });
+
+    const result = await openAudiobookSession({ appService, book });
+
+    expect(result).toBeNull();
+    expect(mocks.claim).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(mocks.syncerHooksResult.onEnd).toHaveBeenCalledWith(null));
+  });
+
   it('fetches the expanded item, resumes at the syncer position, and claims the session', async () => {
     const result = await openAudiobookSession({ appService, book });
 
