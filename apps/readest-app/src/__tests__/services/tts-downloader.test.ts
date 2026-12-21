@@ -10,9 +10,8 @@ import {
 
 const sentence = (ordinal: number, text: string): DownloadableSentence => ({
   ordinal,
-  label: `0:s${ordinal}`,
-  lang: 'en',
-  text,
+  mark: { label: `0:s${ordinal}`, text },
+  parts: [{ lang: 'en', text }],
 });
 
 describe('TTSDownloader', () => {
@@ -32,10 +31,10 @@ describe('TTSDownloader', () => {
       manifests: [],
       warmed: [],
       compacts: 0,
-      registerSectionManifest(section, labels) {
-        this.manifests.push({ section, labels });
+      registerSectionManifest(section, marks) {
+        this.manifests.push({ section, labels: marks.map((mark) => mark.label) });
       },
-      warmSentence: vi.fn().mockImplementation(async (section, ordinal, _lang, text) => {
+      warmSentence: vi.fn().mockImplementation(async (section, ordinal, [{ text }]) => {
         warmer.warmed.push({ section, ordinal, text });
         return !warmFails.has(text);
       }),
@@ -112,7 +111,7 @@ describe('TTSDownloader', () => {
     enumerated[0] = [sentence(0, 'a')];
     enumerated[1] = [sentence(0, 'b')];
     const controller = new AbortController();
-    warmer.warmSentence = vi.fn().mockImplementation(async (section, ordinal, _l, text) => {
+    warmer.warmSentence = vi.fn().mockImplementation(async (section, ordinal, [{ text }]) => {
       warmer.warmed.push({ section, ordinal, text });
       controller.abort(); // abort mid-first-section
       return true;
@@ -131,8 +130,8 @@ describe('TTSDownloader', () => {
       order.push(`prefetch:${sentences.map((s) => s.text).join(',')}`);
       return true;
     });
-    vi.mocked(warmer.warmSentence).mockImplementation(async (_s, _o, _l, text) => {
-      order.push(`warm:${text}`);
+    vi.mocked(warmer.warmSentence).mockImplementation(async (_s, _o, parts) => {
+      order.push(`warm:${parts[0]!.text}`);
       return true;
     });
     const signal = new AbortController().signal;
@@ -155,7 +154,7 @@ describe('TTSDownloader', () => {
     enumerated[0] = [sentence(0, 'A.'), sentence(1, 'B.'), sentence(2, 'C.')];
     const arrive = new Map<string, (ok: boolean) => void>();
     vi.mocked(warmer.warmSentence).mockImplementation(
-      (_s, _o, _l, text) => new Promise((resolve) => arrive.set(text, resolve)),
+      (_s, _o, parts) => new Promise((resolve) => arrive.set(parts[0]!.text, resolve)),
     );
     const prefetchSentences = vi.fn(async () => true);
     const progress: string[] = [];

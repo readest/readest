@@ -107,7 +107,6 @@ export async function readAndClose(file: File): Promise<ArrayBuffer> {
 }
 
 export class NativeFile extends File implements ClosableFile {
-  #handle: FileHandle | null = null;
   #fp: string;
   #name: string;
   #baseDir: BaseDirectory | null;
@@ -136,15 +135,12 @@ export class NativeFile extends File implements ClosableFile {
       await handle.close().catch(console.warn);
       throw error;
     }
-    this.#handle = handle;
+    // Slices and streams open their own handles. This one only reads metadata.
+    await handle.close();
     return this;
   }
 
   async close() {
-    if (this.#handle) {
-      await this.#handle.close();
-      this.#handle = null;
-    }
     this.#cache.clear();
   }
 
@@ -166,17 +162,6 @@ export class NativeFile extends File implements ClosableFile {
 
   getNativeLocation(): { path: string; baseDir: BaseDirectory | null } {
     return { path: this.#fp, baseDir: this.#baseDir };
-  }
-
-  async stat() {
-    return this.#handle?.stat();
-  }
-
-  async seek(offset: number, whence: SeekMode): Promise<number> {
-    if (!this.#handle) {
-      throw new Error('File handle is not open');
-    }
-    return this.#handle.seek(offset, whence);
   }
 
   // exclusive reading of the end: [start, end)
@@ -217,52 +202,46 @@ export class NativeFile extends File implements ClosableFile {
   override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
     const CHUNK_SIZE = 1024 * 1024;
     let offset = 0;
-    let streamHandle: FileHandle | null = null;
-    let streamClosed = false;
+    let opening: Promise<FileHandle> | undefined;
 
-    const ensureHandle = async () => {
-      if (streamHandle) return streamHandle;
-      streamHandle = await open(this.#fp, this.#baseDir ? { baseDir: this.#baseDir } : undefined);
-      streamClosed = false;
-      return streamHandle;
-    };
-
-    const closeHandle = async () => {
-      if (!streamHandle || streamClosed) return;
-      await streamHandle.close();
-      streamClosed = true;
-      streamHandle = null;
+    const close = async () => {
+      const pending = opening;
+      opening = undefined;
+      if (pending) {
+        const handle = await pending;
+        await handle.close();
+      }
     };
 
     return new ReadableStream<Uint8Array<ArrayBuffer>>({
       pull: async (controller) => {
-        const handle = await ensureHandle();
-
         if (offset >= this.size) {
-          await closeHandle();
+          await close();
           controller.close();
           return;
         }
 
-        const end = Math.min(offset + CHUNK_SIZE, this.size);
-        const buffer = new Uint8Array(end - offset);
-
-        await handle.seek(offset, SeekMode.Start);
-        const bytesRead = await handle.read(buffer);
-
-        if (bytesRead === null || bytesRead === 0) {
-          await closeHandle();
+        opening ??= open(this.#fp, this.#baseDir ? { baseDir: this.#baseDir } : undefined);
+        const handle = await opening;
+        if (!opening) return; // Cancelled while opening.
+        const buffer = new Uint8Array(Math.min(CHUNK_SIZE, this.size - offset));
+        let bytesRead;
+        try {
+          bytesRead = await handle.read(buffer);
+        } catch (error) {
+          await close().catch(console.warn);
+          throw error;
+        }
+        if (!opening) return;
+        if (!bytesRead) {
+          await close();
           controller.close();
           return;
         }
-
         controller.enqueue(buffer.subarray(0, bytesRead));
         offset += bytesRead;
       },
-
-      cancel: async () => {
-        await closeHandle();
-      },
+      cancel: close,
     });
   }
 
@@ -276,6 +255,8 @@ export class NativeFile extends File implements ClosableFile {
     return blob.arrayBuffer();
   }
 }
+
+const MAX_RANGE_LEN = 1024 * 1000;
 
 export class RemoteFile extends File implements ClosableFile {
   url: string;
@@ -419,7 +400,6 @@ export class RemoteFile extends File implements ClosableFile {
   // inclusive reading of the end: [start, end]
   async fetchRange(start: number, end: number): Promise<ArrayBuffer> {
     const rangeSize = end - start + 1;
-    const MAX_RANGE_LEN = 1024 * 1000;
 
     if (rangeSize > MAX_RANGE_LEN) {
       // The chunks are independent range requests; issue them with bounded
@@ -471,7 +451,6 @@ export class RemoteFile extends File implements ClosableFile {
   }
 
   override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
-    const CHUNK_SIZE = 1024 * 1024;
     let offset = 0;
 
     return new ReadableStream<Uint8Array<ArrayBuffer>>({
@@ -481,11 +460,18 @@ export class RemoteFile extends File implements ClosableFile {
           return;
         }
 
-        const end = Math.min(offset + CHUNK_SIZE, this.size);
-        const buffer = await this.fetchRange(offset, end - 1);
-
+        // Reuse a cached small file, then resume at the first unread byte without read-ahead.
+        const end = Math.min(offset + MAX_RANGE_LEN, this.size) - 1;
+        const buffer =
+          offset === 0 ? await this.fetchRange(0, end) : await this.fetchRangePart(offset, end);
+        if (!buffer.byteLength) throw new Error('Unexpected end of file');
+        // A server can ignore Range and send the whole book on the first request.
+        const wholeBook = offset === 0 && buffer.byteLength === this.size;
+        if (!wholeBook && buffer.byteLength > end - offset + 1) {
+          throw new Error('Range response too long');
+        }
         controller.enqueue(new Uint8Array(buffer));
-        offset = end;
+        offset += buffer.byteLength;
       },
     });
   }
