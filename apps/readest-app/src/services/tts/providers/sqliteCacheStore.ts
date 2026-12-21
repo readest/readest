@@ -808,34 +808,41 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     let created = 0;
     for (const manifest of completable) {
       if (await this.#packSection(manifest.section, manifest.fingerprint)) {
-        await this.#replaceOutdatedPacks(manifest.section);
-        await this.#checkNewPack(manifest.section, manifest.fingerprint);
+        await this.#settlePacks(manifest.section, manifest.fingerprint);
         created++;
       }
     }
     return created;
   }
 
-  // A record that landed while the pack was written can leave the section's
-  // keys different from the pack's. Read them in the manifest queue, so no
-  // record is half written: a pack that doesn't hold them is outdated in turn.
-  async #checkNewPack(section: number, fingerprint: string): Promise<void> {
+  // Bring a section's packs in line with its keys, read in the manifest
+  // queue so no record is half written (one may have landed while a pack was
+  // written). The section's pack that holds them is current. Its others of
+  // this manifest, and outdated ones, are replaced when such a pack exists,
+  // and outdated otherwise.
+  async #settlePacks(section: number, fingerprint: string): Promise<void> {
     await this.#writeManifest(async () => {
       const rows = await this.#sectionRows(section);
+      const keys = md5(JSON.stringify(rows.map((row) => row.key)));
       await this.#db.execute(
-        `UPDATE packs SET outdated = 1
-          WHERE section = ? AND fingerprint = ? AND outdated = 0 AND keys_fingerprint != ?`,
-        [section, fingerprint, md5(JSON.stringify(rows.map((row) => row.key)))],
+        `UPDATE packs SET outdated = 0, fingerprint = CASE
+           WHEN fingerprint LIKE '${IMPORTED_FINGERPRINT_PREFIX}%' THEN fingerprint ELSE ? END
+          WHERE section = ? AND keys_fingerprint = ?`,
+        [fingerprint, section, keys],
+      );
+      const held = await this.#db.select<DatabaseRow & { id: number }>(
+        'SELECT id FROM packs WHERE section = ? AND keys_fingerprint = ? LIMIT 1',
+        [section, keys],
+      );
+      await this.#db.execute(
+        held.length
+          ? `UPDATE packs SET fingerprint = '${REPLACED_PACK_FINGERPRINT}', outdated = 0
+              WHERE section = ? AND (fingerprint = ? OR outdated = 1) AND keys_fingerprint IS NOT ?`
+          : `UPDATE packs SET outdated = 1
+              WHERE section = ? AND (fingerprint = ? OR outdated = 1) AND keys_fingerprint IS NOT ?`,
+        [section, fingerprint, keys],
       );
     });
-  }
-
-  // The section's outdated packs, but the one given, have been replaced.
-  async #replaceOutdatedPacks(section: number, keepId = -1): Promise<void> {
-    await this.#db.execute(
-      'UPDATE packs SET fingerprint = ?, outdated = 0 WHERE section = ? AND outdated = 1 AND id != ?',
-      [REPLACED_PACK_FINGERPRINT, section, keepId],
-    );
   }
 
   // The section's sentences without their audio, in reading order: each
@@ -881,9 +888,13 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       [keysFingerprint],
     );
     if (covered.length) {
-      // That pack holds the section's keys as they are: it replaces the
-      // section's outdated packs.
-      await this.#replaceOutdatedPacks(section, covered[0]!.id);
+      // Some pack already holds these keys: the section's own may need
+      // settling (an outdated one that holds them again, or ones it replaces).
+      const unsettled = await this.#db.select<DatabaseRow & { id: number }>(
+        'SELECT id FROM packs WHERE section = ? AND (outdated = 1 OR fingerprint = ?) LIMIT 1',
+        [section, REPLACED_PACK_FINGERPRINT],
+      );
+      if (unsettled.length) await this.#settlePacks(section, fingerprint);
       return false;
     }
     // The pack holds every row in reading order, so a repeated sentence

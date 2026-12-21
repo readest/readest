@@ -1426,6 +1426,24 @@ describe('SqliteTTSCacheStore and a sentence a tag splits (#9176)', () => {
     ]);
   });
 
+  test('a pack marked outdated is current again once the keys are its own again', async () => {
+    await store.registerSectionMarks(1, toMarks(['m1', 'm2']));
+    await store.put('said', sentence(2));
+    await store.recordMarkKey(1, 0, 'said');
+    await store.put('next', sentence(3));
+    await store.recordMarkKey(1, 1, 'next');
+    expect(await store.compact()).toBe(1);
+    await store.put('yes', sentence(1));
+    await store.recordMarkKey(1, 0, 'said', ['yes']);
+    // Recorded again in its last part only: the keys are the pack's again.
+    await store.recordMarkKey(1, 0, 'said');
+
+    expect(await store.compact()).toBe(0);
+
+    const packs = await db.select<{ outdated: number }>('SELECT outdated FROM packs');
+    expect(packs.map((pack) => pack.outdated)).toEqual([0]);
+  });
+
   test('recording the same parts again builds no new pack', async () => {
     await cacheSplitSection();
     expect(await store.compact()).toBe(1);
