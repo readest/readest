@@ -3,6 +3,7 @@ import { TTSClient, TTSCapabilities, TTSMessageEvent } from './TTSClient';
 import { TTSWordBoundary } from '@/libs/edgeTTS';
 import { MULTILINGUAL_LANG, TTSGranularity, TTSMark, TTSVoice } from './types';
 import { AppService } from '@/types/system';
+import { isSameLang } from '@/utils/lang';
 import { parseSSMLMarks } from '@/utils/ssml';
 import type { TTSController } from './TTSController';
 import { TTSUtils } from './TTSUtils';
@@ -108,6 +109,7 @@ export class BufferedTTSClient implements TTSClient {
   #primaryLang = 'en';
   #speakingLang = '';
   #currentVoiceId = '';
+  #downloadVoice?: { lang: string; id: string };
   #rate = 1.0;
   #pitch = 1.0;
   #sentenceGapSec = DEFAULT_SENTENCE_GAP_SEC;
@@ -216,7 +218,19 @@ export class BufferedTTSClient implements TTSClient {
     }
   };
 
+  // A library batch keeps the voice shown when it was queued, even if
+  // playback changes the saved preference between sentences.
+  async selectDownloadVoice(lang: string) {
+    const id = await this.getVoiceIdFromLang(lang);
+    if (!id) return;
+    this.#downloadVoice = { lang, id };
+    return this.voices.find((voice) => voice.id === id);
+  }
+
   getVoiceIdFromLang = async (lang: string) => {
+    if (this.#downloadVoice && isSameLang(lang, this.#downloadVoice.lang)) {
+      return this.#downloadVoice.id;
+    }
     // A multilingual voice is remembered under its own language and reads any.
     const preferredVoiceId =
       TTSUtils.getPreferredVoice(this.name, lang) ??

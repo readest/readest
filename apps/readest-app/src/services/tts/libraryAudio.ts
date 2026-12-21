@@ -1,6 +1,7 @@
 import { DocumentLoader, type BookDoc } from '@/libs/document';
 import { readerTransformers, transformContent } from '@/services/transformService';
 import { proofreadTransformer } from '@/services/transformers/proofread';
+import { getTTSTargetLang } from '@/services/translators/utils';
 import { getEnabledCustomTTSServices } from '@/store/customTTSStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { Book } from '@/types/book';
@@ -69,6 +70,7 @@ export const openLibraryAudio = (appService: AppService, book: Book, signedIn: b
         ),
       );
       controller.bookKey = book.hash;
+      controller.setTargetLang(getTTSTargetLang(viewSettings, book));
       controller.setSkipInlineAnnotations(viewSettings.ttsSkipInlineAnnotations ?? false);
       controller.setSkipEmbeddedTranslation(viewSettings.hideEmbeddedTranslation ?? false);
       controller.setCustomTTSServices(getEnabledCustomTTSServices);

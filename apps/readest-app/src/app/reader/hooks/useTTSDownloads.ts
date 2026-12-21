@@ -129,9 +129,9 @@ export const useTTSDownloads = (
 
   const downloadChapter = useCallback(
     (chapter: DownloadChapter) => {
-      if (!clearingRef.current) ttsDownloadManager.queueChapter(bookHash, chapter);
+      if (!clearingRef.current) ttsDownloadManager.queueChapter(bookHash, chapter, getController());
     },
-    [bookHash],
+    [bookHash, getController],
   );
 
   const downloadAll = useCallback(() => {
@@ -139,8 +139,9 @@ export const useTTSDownloads = (
     ttsDownloadManager.queueAll(
       bookHash,
       chapters.filter((c) => chapterDownloadStatus(c, statuses) !== 'complete'),
+      getController(),
     );
-  }, [bookHash, chapters, statuses]);
+  }, [bookHash, chapters, statuses, getController]);
 
   const cancelChapter = useCallback(
     (chapter: DownloadChapter) => {
@@ -159,12 +160,14 @@ export const useTTSDownloads = (
     clearingRef.current = true;
     setClearing(true);
     const ctrl = getController();
+    const release = ttsDownloadManager.retainLibraryBook(bookHash);
     try {
       await ttsDownloadManager.removeBook(bookHash);
       if (!ctrl) return;
       await ctrl.clearDownloads();
       await refresh();
     } finally {
+      release?.();
       clearingRef.current = false;
       setClearing(false);
     }

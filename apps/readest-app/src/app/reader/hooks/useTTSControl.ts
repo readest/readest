@@ -19,7 +19,7 @@ import {
 } from '@/services/tts';
 import { DEFAULT_SENTENCE_GAP_SEC } from '@/services/tts/EdgeTTSClient';
 import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording';
-import { resolveTargetLang } from '@/services/translators/utils';
+import { getTTSTargetLang } from '@/services/translators/utils';
 import { DEFAULT_PARAGRAPH_GAP_SEC, TTSLoopState } from '@/services/tts/TTSController';
 import { scaleGapForRate } from '@/services/tts/gap';
 import { eventDispatcher } from '@/utils/event';
@@ -918,28 +918,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     return estimateTTSTime(progress, rate);
   }, [progress, viewSettings?.ttsRate]);
 
-  const getTTSTargetLang = useCallback((): string | null => {
-    const vs = getViewSettings(bookKey);
-    const ttsReadAloudText = vs?.ttsReadAloudText;
-    if (vs?.translationEnabled && ttsReadAloudText === 'translated') {
-      return resolveTargetLang(vs?.translateTargetLang, bookData?.book) || getLocale();
-    } else if (vs?.translationEnabled && ttsReadAloudText === 'source') {
-      return bookData?.book?.primaryLanguage || '';
-    }
-    return null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    bookKey,
-    getBookData,
-    getViewSettings,
-    viewSettings?.translationEnabled,
-    viewSettings?.ttsReadAloudText,
-    viewSettings?.translateTargetLang,
-  ]);
-
+  const ttsTargetLang = getTTSTargetLang(viewSettings, bookData?.book);
   useEffect(() => {
-    ttsControllerRef.current?.setTargetLang(getTTSTargetLang() || '');
-  }, [getTTSTargetLang]);
+    ttsControllerRef.current?.setTargetLang(ttsTargetLang);
+  }, [bookKey, ttsTargetLang]);
 
   // SSML preprocessing
   const transformCtx: TransformContext = useMemo(
@@ -1314,7 +1296,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           // so it must not be treated as a one-shot utterance that stops the
           // session the moment the first clip ends.
           ttsController.speak(ssml, oneTime && !narrateSelection, () => handleStop(bookKey));
-          ttsController.setTargetLang(getTTSTargetLang() || '');
+          ttsController.setTargetLang(getTTSTargetLang(getViewSettings(bookKey), bookData.book));
         } else {
           // Nothing to speak: roll back the optimistic playing state.
           setIsPlaying(false);

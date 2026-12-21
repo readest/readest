@@ -1410,24 +1410,23 @@ export class TTSController extends EventTarget {
   // playback session, media overlay, or the system speech engine.
   async initDownloads(lang: string) {
     const preferred = TTSUtils.getPreferredClient(lang);
-    const client =
-      [this.ttsReadestClient, this.ttsCustomClient].find(
-        (candidate) => candidate.name === preferred,
-      ) ?? this.ttsEdgeClient;
-    this.ttsClient = client;
-    const [storage, initialized] = await Promise.all([
-      this.#cacheStore?.canStoreDownloads(),
-      withinEngineTimeout(client.init(), false),
-    ]);
-    if (!storage || !initialized) {
-      throw new Error('Audio downloads unavailable');
-    }
+    const storage = this.#cacheStore?.canStoreDownloads();
     this.ttsLang = lang;
-    client.setPrimaryLang(lang);
-    const id = await client.getVoiceIdFromLang(lang);
-    if (!id) throw new Error('No voice for this language');
-    const voice = (await client.getAllVoices()).find((voice) => voice.id === id);
-    return { provider: client.providerLabel, voice };
+    for (const client of [this.ttsReadestClient, this.ttsCustomClient, this.ttsEdgeClient]) {
+      if (client !== this.ttsEdgeClient && client.name !== preferred) continue;
+      const [available, initialized] = await Promise.all([
+        storage,
+        withinEngineTimeout(client.init(), false),
+      ]);
+      if (!available) break;
+      if (!initialized) continue;
+      client.setPrimaryLang(lang);
+      const voice = await client.selectDownloadVoice(this.ttsTargetLang || lang);
+      if (!voice) continue;
+      this.ttsClient = client;
+      return { provider: client.providerLabel, voice };
+    }
+    throw new Error('Audio downloads unavailable');
   }
 
   // A quick dismissal can race the initial status read. A closed OPFS

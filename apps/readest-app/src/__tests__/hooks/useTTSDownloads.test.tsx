@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   queueAll: vi.fn(),
   cancelItem: vi.fn(),
   removeBook: vi.fn(),
+  retainLibraryBook: vi.fn(),
   getBookData: vi.fn(),
 }));
 
@@ -24,6 +25,7 @@ vi.mock('@/services/tts/ttsDownloadManager', () => ({
     queueAll: mocks.queueAll,
     cancelItem: mocks.cancelItem,
     removeBook: mocks.removeBook,
+    retainLibraryBook: mocks.retainLibraryBook,
   },
 }));
 
@@ -205,7 +207,11 @@ describe('useTTSDownloads', () => {
     await waitFor(() => expect(result.current.chapters).toHaveLength(1));
 
     act(() => result.current.downloadChapter(result.current.chapters[0]!));
-    expect(mocks.queueChapter).toHaveBeenCalledWith('bookhash', result.current.chapters[0]);
+    expect(mocks.queueChapter).toHaveBeenCalledWith(
+      'bookhash',
+      result.current.chapters[0],
+      controller,
+    );
 
     act(() => result.current.cancelChapter(result.current.chapters[0]!));
     expect(mocks.cancelItem).toHaveBeenCalledWith('bookhash:section-0');
@@ -282,6 +288,8 @@ describe('useTTSDownloads', () => {
   });
 
   test('clear downloads cancels the queue, clears pinned audio, and refreshes badges', async () => {
+    const release = vi.fn();
+    mocks.retainLibraryBook.mockReturnValueOnce(release);
     const controller = makeController(() => new Map());
     const getController = () => controller;
     const { result } = renderHook(() =>
@@ -300,6 +308,7 @@ describe('useTTSDownloads', () => {
       clearing = result.current.clearDownloads();
     });
     expect(result.current.clearing).toBe(true);
+    expect(release).not.toHaveBeenCalled();
     expect(controller.clearDownloads).not.toHaveBeenCalled();
     act(() => result.current.downloadChapter(result.current.chapters[0]!));
     expect(mocks.queueChapter).not.toHaveBeenCalled();
@@ -310,6 +319,7 @@ describe('useTTSDownloads', () => {
     expect(mocks.removeBook).toHaveBeenCalledWith('bookhash');
     expect(controller.clearDownloads).toHaveBeenCalledTimes(1);
     expect(controller.getSectionCacheStatuses).toHaveBeenCalledTimes(1);
+    expect(controller.getSectionCacheStatuses).toHaveBeenCalledBefore(release);
     expect(result.current.clearing).toBe(false);
   });
 });

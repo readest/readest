@@ -51,8 +51,9 @@ export class TTSDownloadManager {
   #controllers = new Map<string, () => TTSController | null>();
   #libraryBooks = new Map<
     string,
-    { ready: Promise<LibraryBook>; users: number; book?: LibraryBook }
+    { ready: Promise<LibraryBook>; users: number; book?: LibraryBook; chapters: Set<string> }
   >();
+  #closingBooks = new Map<string, Promise<void>>();
   #activeDownloads = new Map<string, ActiveDownload>();
   #unsettledDownloads = new Map<string, Set<ActiveDownload>>();
   // Bumped by restartBook: a run that started reading statuses under an
@@ -80,10 +81,11 @@ export class TTSDownloadManager {
   async openLibraryBook(bookHash: string, open: () => Promise<LibraryBook>) {
     let entry = this.#libraryBooks.get(bookHash);
     if (!entry) {
-      entry = { ready: open(), users: 0 };
+      const ready = this.#closingBooks.get(bookHash)?.then(open) ?? open();
+      entry = { ready, users: 0, chapters: new Set() };
       this.#libraryBooks.set(bookHash, entry);
     }
-    entry.users++;
+    const release = this.retainLibraryBook(bookHash)!;
     try {
       entry.book = await entry.ready;
     } catch (error) {
@@ -95,10 +97,18 @@ export class TTSDownloadManager {
     return {
       controller: entry.book.controller,
       speaker: entry.book.speaker,
-      release: () => {
-        entry.users--;
-        this.#closeIdleBook(bookHash);
-      },
+      release,
+    };
+  }
+
+  // Clear all can outlive the dialog while it waits for synthesis to stop.
+  retainLibraryBook(bookHash: string) {
+    const entry = this.#libraryBooks.get(bookHash);
+    if (!entry) return;
+    entry.users++;
+    return () => {
+      entry.users--;
+      this.#closeIdleBook(bookHash);
     };
   }
 
@@ -113,17 +123,30 @@ export class TTSDownloadManager {
     )
       return;
     this.#libraryBooks.delete(bookHash);
-    void entry.book.close().catch((error) => console.warn('Failed to close audio book', error));
+    const closing = entry.book
+      .close()
+      .catch((error) => console.warn('Failed to close audio book', error))
+      .finally(() => this.#closingBooks.delete(bookHash));
+    this.#closingBooks.set(bookHash, closing);
   }
 
-  queueChapter(bookHash: string, chapter: DownloadChapter, priority: number = 10): void {
+  queueChapter(
+    bookHash: string,
+    chapter: DownloadChapter,
+    controller?: TTSController | null,
+  ): void {
     this.#ensureLoaded();
-    if (!this.#enqueueChapter(bookHash, chapter, priority)) return;
+    if (!this.#enqueueChapter(bookHash, chapter, 10, controller)) return;
     this.persist();
     void this.processQueue();
   }
 
-  #enqueueChapter(bookHash: string, chapter: DownloadChapter, priority: number): boolean {
+  #enqueueChapter(
+    bookHash: string,
+    chapter: DownloadChapter,
+    priority: number,
+    controller?: TTSController | null,
+  ): boolean {
     const store = useTTSDownloadStore.getState();
     const existing = store.itemForChapter(bookHash, chapter.key);
     if (existing?.status === 'pending' || existing?.status === 'in_progress') return false;
@@ -131,6 +154,11 @@ export class TTSDownloadManager {
       // Retry: back to pending, progress starts over.
       store.removeItem(existing.id);
     }
+    // A reader can attach mid-batch. Keep the library's speaker for its
+    // chapters without taking over chapters queued from the reader.
+    const entry = this.#libraryBooks.get(bookHash);
+    if (entry?.book && entry.book.controller === controller) entry.chapters.add(chapter.key);
+    else entry?.chapters.delete(chapter.key);
     store.enqueue(chapter, bookHash, priority);
     return true;
   }
@@ -144,6 +172,7 @@ export class TTSDownloadManager {
     const store = useTTSDownloadStore.getState();
     for (const active of [...this.#activeDownloads.values()]) {
       if (active.bookHash !== bookHash) continue;
+      if (active.controller === this.#libraryBooks.get(bookHash)?.book?.controller) continue;
       active.abortController.abort();
       this.#activeDownloads.delete(active.id);
       void this.#cancelActive(active);
@@ -153,12 +182,12 @@ export class TTSDownloadManager {
     void this.processQueue();
   }
 
-  queueAll(bookHash: string, chapters: DownloadChapter[]): void {
+  queueAll(bookHash: string, chapters: DownloadChapter[], controller?: TTSController | null): void {
     this.#ensureLoaded();
     // 'Download all' batches run ahead of individually tapped chapters.
     let queued = false;
     for (const chapter of chapters) {
-      queued = this.#enqueueChapter(bookHash, chapter, 1) || queued;
+      queued = this.#enqueueChapter(bookHash, chapter, 1, controller) || queued;
     }
     if (!queued) return;
     this.persist();
@@ -206,6 +235,8 @@ export class TTSDownloadManager {
     // sentence can repopulate audio immediately after Clear all removed it.
     await Promise.all(unsettledAttempts.map((active) => active.settled));
     this.#closeIdleBook(bookHash);
+    // The last attempt or the dialog may already have started the close.
+    await this.#closingBooks.get(bookHash);
   }
 
   private async processQueue(): Promise<void> {
@@ -239,7 +270,11 @@ export class TTSDownloadManager {
 
   async #execute(item: TTSDownloadItem): Promise<boolean> {
     const getController = this.#controllers.get(item.bookHash);
-    const controller = getController?.() ?? this.#libraryBooks.get(item.bookHash)?.book?.controller;
+    const entry = this.#libraryBooks.get(item.bookHash);
+    const library = entry?.book?.controller;
+    const controller = entry?.chapters.has(item.chapterKey)
+      ? library
+      : (getController?.() ?? library);
     const downloader = controller?.getTTSDownloader();
     if (!controller || !downloader) return false;
 

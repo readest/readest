@@ -103,17 +103,55 @@ describe('TTSDownloadManager', () => {
     const open = vi.fn(async () => ({
       controller,
       close,
-      speaker: { provider: 'Edge TTS', voice: undefined },
+      speaker: {
+        provider: 'Edge TTS',
+        voice: { id: 'en-US-AriaNeural', name: 'Aria', lang: 'en-US' },
+      },
     }));
     const dialog = await manager.openLibraryBook('alice', open);
-    manager.queueAll('alice', [chapter('OPS/title.xml', 1, 2), chapter('OPS/about.xml', 2, 3)]);
+    const reader = makeController();
+    manager.queueAll(
+      'alice',
+      [chapter('OPS/title.xml', 1, 2), chapter('OPS/about.xml', 2, 3)],
+      controller,
+    );
+    manager.attachController('alice', () => reader.controller);
     dialog.release();
     const reopened = await manager.openLibraryBook('alice', open);
     expect(open).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(downloader.download).toHaveBeenCalledTimes(2));
+    expect(reader.downloader.download).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
     reopened.release();
     await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  });
+
+  test('book removal waits for a dismissed library download to close its files', async () => {
+    const manager = new TTSDownloadManager();
+    const { controller, downloader } = makeController();
+    const reading = Promise.withResolvers<void>();
+    const closing = Promise.withResolvers<void>();
+    downloader.download.mockImplementationOnce(() => reading.promise);
+    const close = vi.fn(() => closing.promise);
+    const dialog = await manager.openLibraryBook('alice', async () => ({
+      controller,
+      close,
+      speaker: {
+        provider: 'Edge TTS',
+        voice: { id: 'en-US-AriaNeural', name: 'Aria', lang: 'en-US' },
+      },
+    }));
+    manager.queueChapter('alice', chapter('OPS/title.xml', 1, 2));
+    dialog.release();
+    await vi.waitFor(() => expect(downloader.download).toHaveBeenCalled());
+    const removed = vi.fn();
+    const removal = manager.removeBook('alice').then(removed);
+    reading.resolve();
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(removed).not.toHaveBeenCalled();
+    closing.resolve();
+    await removal;
+    expect(removed).toHaveBeenCalledTimes(1);
   });
 
   test('a chapter already pending or active is not queued twice', async () => {
