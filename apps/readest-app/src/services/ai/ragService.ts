@@ -2,7 +2,7 @@ import { embed, embedMany } from 'ai';
 import { checkBookIndexAbort, runBookIndex, withRequestSignal } from './bookIndexJobs';
 import { aiStore } from './storage/aiStore';
 import { chunkSection, extractTextFromDocument } from './utils/chunker';
-import { withRetryAndTimeout, AI_TIMEOUTS, AI_RETRY_CONFIGS } from './utils/retry';
+import { withRetry, AI_TIMEOUTS, AI_RETRY_CONFIGS } from './utils/retry';
 import { getAIProvider } from './providers';
 import { aiLogger } from './logger';
 import type { AISettings, TextChunk, ScoredChunk, EmbeddingProgress, BookIndexMeta } from './types';
@@ -55,6 +55,20 @@ function getChapterTitle(toc: TOCItem[] | undefined, sectionIndex: number): stri
     if (toc[i]!.id <= sectionIndex) return toc[i]!.label;
   }
   return toc[0]?.label || `Section ${sectionIndex + 1}`;
+}
+
+function withEmbeddingRetry<T>(
+  request: (abortSignal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<T> {
+  return withRetry(
+    () => {
+      checkBookIndexAbort(signal);
+      return withRequestSignal(signal, request, timeoutMs);
+    },
+    { ...AI_RETRY_CONFIGS.EMBEDDING, signal },
+  );
 }
 
 export async function indexBook(
@@ -145,19 +159,15 @@ async function indexBookInternal(
 
     const texts = allChunks.map((c) => c.text);
     try {
-      const { embeddings } = await withRetryAndTimeout(
-        () => {
-          checkBookIndexAbort(signal);
-          return withRequestSignal(signal, (abortSignal) =>
-            embedMany({
-              model: provider.getEmbeddingModel(),
-              values: texts,
-              abortSignal,
-            }),
-          );
-        },
+      const { embeddings } = await withEmbeddingRetry(
+        (abortSignal) =>
+          embedMany({
+            model: provider.getEmbeddingModel(),
+            values: texts,
+            abortSignal,
+          }),
         AI_TIMEOUTS.EMBEDDING_BATCH,
-        { ...AI_RETRY_CONFIGS.EMBEDDING, signal },
+        signal,
       );
 
       for (let i = 0; i < allChunks.length; i++) {
@@ -214,14 +224,14 @@ export async function hybridSearch(
 
   try {
     // use AI SDK embed with provider's embedding model
-    const { embedding } = await withRetryAndTimeout(
-      () =>
+    const { embedding } = await withEmbeddingRetry(
+      (abortSignal) =>
         embed({
           model: provider.getEmbeddingModel(),
           value: query,
+          abortSignal,
         }),
       AI_TIMEOUTS.EMBEDDING_SINGLE,
-      AI_RETRY_CONFIGS.EMBEDDING,
     );
     queryEmbedding = embedding;
   } catch {
