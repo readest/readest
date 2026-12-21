@@ -85,7 +85,23 @@ export class TTSSessionManager extends EventTarget {
   #controllerTeardowns = new WeakMap<PlaybackSource, Promise<void>>();
   #bookTeardowns = new Map<string, Set<Promise<void>>>();
 
+  #opens = 0;
+  #claims = 0;
+
+  /**
+   * Called as an audiobook starts opening, before its async work. The returned
+   * check turns false once a newer open starts or any session is claimed, so
+   * an open the listener has moved on from drops out instead of claiming the
+   * slot and stopping what they chose since (#9199).
+   */
+  beginOpen(): () => boolean {
+    const open = ++this.#opens;
+    const claims = this.#claims;
+    return () => open === this.#opens && claims === this.#claims;
+  }
+
   claim(bookKey: string, controller: PlaybackSource, meta: TTSSessionMeta): void {
+    this.#claims += 1;
     const bookHash = getBookHashFromKey(bookKey);
     const existing = this.#session;
     if (existing && existing.bookHash !== bookHash) {
