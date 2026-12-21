@@ -227,7 +227,6 @@ export class NativeFile extends File implements ClosableFile {
         const buffer = new Uint8Array(Math.min(CHUNK_SIZE, this.size - offset));
         let bytesRead;
         try {
-          await handle.seek(offset, SeekMode.Start);
           bytesRead = await handle.read(buffer);
         } catch (error) {
           await close().catch(console.warn);
