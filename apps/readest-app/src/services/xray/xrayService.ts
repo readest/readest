@@ -479,50 +479,54 @@ export const updateXRay = async (
       tokens = 0;
       while (inFlight.length >= (current.onDevice ? 1 : IN_FLIGHT)) await inFlight.shift();
       const recent = [...known].slice(-KNOWN_NAMES);
-      const ask = async ({ provider, shorten, tokens }: typeof current) => {
-        const args = [passages, recent, input, signal, maxOutputTokens, shorten, tokens] as const;
-        if (provider.id === translator.id) return extractXRay(provider, ...args);
-
-        // Stop an in-flight request too, including retries inside the SDK.
-        const check = () => {
-          const live = getFallback(provider.id);
-          if (!live) controller.abort(STOPPED);
-          return live;
-        };
-        const resolve = () => {
+      const previous = saved;
+      // A shorter limit learned from the primary applies to the next batch.
+      let tried = current.provider.id === translator.id ? { ...current } : current;
+      const check = () => {
+        const live = getFallback(tried.provider.id);
+        if (!live) controller.abort(STOPPED);
+        return live;
+      };
+      let unsubscribe: (() => void) | undefined;
+      const resolve = async () => {
+        if (tried.provider.id === translator.id) return tried;
+        // Also stop requests already in flight, including retries inside the SDK.
+        if (!unsubscribe) {
+          const offSettings = useCustomDictionaryStore.subscribe(check);
+          const offTranslators = useCustomTranslatorStore.subscribe(check);
+          unsubscribe = () => {
+            offSettings();
+            offTranslators();
+          };
+        }
+        for (;;) {
           const live = check();
           if (!live) throw STOPPED;
-          return live;
-        };
-        const offSettings = useCustomDictionaryStore.subscribe(check);
-        const offTranslators = useCustomTranslatorStore.subscribe(check);
-        try {
-          return await extractXRay(resolve, ...args);
-        } finally {
-          offSettings();
-          offTranslators();
+          if (live === tried.provider) return tried;
+          const updated = await prepare(live);
+          if (tried === current) current = updated;
+          tried = updated;
         }
       };
-      let tried = current;
-      let extracted = ask(tried);
+      const retry = async (error: unknown) => {
+        // If several batches failed together, the first picks the next translator.
+        await previous;
+        signal.throwIfAborted();
+        if (tried.provider.id === current.provider.id) current = await next(error);
+        tried = current;
+      };
+      const extracted = extractXRay(
+        { resolve, retry },
+        passages,
+        recent,
+        input,
+        signal,
+        maxOutputTokens,
+      ).finally(() => unsubscribe?.());
       extracted.catch(() => {});
-      // Saved in reading order, so that what is stored has no gaps; a failure
-      // keeps the ones before it and stops the ones after.
-      saved = saved.then(async () => {
-        // Retry in reading order. If several requests failed together, the
-        // first has already picked the next translator for the others.
-        let data;
-        for (;;) {
-          try {
-            data = await extracted;
-            break;
-          } catch (err) {
-            signal.throwIfAborted();
-            if (tried === current) current = await next(err);
-            tried = current;
-            extracted = ask(tried);
-          }
-        }
+      // Save in reading order, only once every part of the batch succeeded.
+      saved = previous.then(async () => {
+        const data = await extracted;
         signal.throwIfAborted();
         const last = passages.at(-1)!;
         await saveXRayBatch(appService, bookHash, {

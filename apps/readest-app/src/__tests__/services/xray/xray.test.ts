@@ -815,6 +815,9 @@ describe('updateXRay', () => {
     };
   });
 
+  const passagesOf = ([, options]: unknown[]): string[] =>
+    JSON.parse((options as { prompt: string }).prompt).passages;
+
   const openAlice = async () => {
     const bytes = readFileSync(resolve(__dirname, '../../fixtures/data/sample-alice.epub'));
     const file = new File([bytes], 'sample-alice.epub');
@@ -879,6 +882,61 @@ describe('updateXRay', () => {
     const [, first, second] = h.generateChatText.mock.calls;
     expect(first![0]).toMatchObject({ id: 'next', name: 'Renamed' });
     expect(second![0]).toMatchObject({ id: 'next', name: 'Renamed again' });
+  });
+
+  it.each([
+    'error',
+    'invalid reply',
+  ])('retries only the failed part after an %s', async (failure) => {
+    const { book, setContextOptions } = await openAlice();
+    h.location = pageAt(4);
+    setContextOptions({ xrayFallback: true });
+    useCustomTranslatorStore.getState().updateTranslator('next', { model: failure });
+    h.generateChatText
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(reply(entity('Alice', 'Alice was beginning')))
+      .mockImplementationOnce(async () => {
+        if (failure === 'error') throw new Error('offline');
+        return '{';
+      })
+      .mockResolvedValue(reply(entity('hall', 'There were doors all round the hall')));
+    await updateXRay(BOOK);
+    const [, first, failed, ...rest] = h.generateChatText.mock.calls.map(passagesOf);
+    expect(h.generateChatText.mock.calls[3]![0].id).toBe('last');
+    expect(rest[0]).toEqual(failed);
+    expect([first!, ...rest].flat()).toEqual(
+      (await collect(book, -1, h.location)).map((p) => p.text),
+    );
+    __resetXRayStoreForTests();
+    expect((await getBookXRay(BOOK))?.entities.map(({ name }) => name)).toEqual(['Alice', 'hall']);
+  });
+
+  it('learns the limit of a replacement model between parts of a split', async () => {
+    const { setContextOptions } = await openAlice();
+    h.location = pageAt(4);
+    setContextOptions({ xrayFallback: true });
+    const { updateTranslator } = useCustomTranslatorStore.getState();
+    updateTranslator('next', { type: 'openai-compatible', model: 'original' });
+    h.generateChatText
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementationOnce(async () => {
+        updateTranslator('next', { model: 'replacement' });
+        return '{';
+      })
+      .mockResolvedValueOnce('{')
+      .mockResolvedValue(reply());
+    await updateXRay(BOOK);
+    // A new update must remember the limit under the replacement model's key.
+    useCustomDictionaryStore.getState().setContextTranslatorId('next');
+    h.location = pageAt(5);
+    await updateXRay(BOOK);
+    const [cut, ...later] = h.generateChatText.mock.calls
+      .filter(([t]) => t.model === 'replacement')
+      .map((call) => estimateTokens(passagesOf(call).join('')));
+    expect(cut).toBeGreaterThan(1500);
+    expect(later.length).toBeGreaterThan(0);
+    expect(Math.max(...later)).toBeLessThanOrEqual(cut! / 2);
+    expect(useXRayStore.getState().updates['hash']?.error).toBeUndefined();
   });
 
   it('retries only failed passages with the next enabled AI translator when allowed', async () => {
@@ -1006,8 +1064,6 @@ describe('updateXRay', () => {
   });
 
   describe('with a long book', () => {
-    const passagesOf = ([, options]: unknown[]): string[] =>
-      JSON.parse((options as { prompt: string }).prompt).passages;
     const answer = (index: number) => reply(entity(`Name ${index}`, 'Anna met Boris in Kazan.'));
     beforeEach(() => {
       h.bookData['bookDoc'] = createBook(2500).bookDoc;
@@ -1106,8 +1162,6 @@ describe('updateXRay', () => {
   // A Chinese character is about a token, four English ones are: batches of
   // the same characters asked about four times as much (#8360).
   describe('with a Chinese book', () => {
-    const passagesOf = ([, options]: unknown[]): string[] =>
-      JSON.parse((options as { prompt: string }).prompt).passages;
     const tokensOf = (call: unknown[]) => estimateTokens(passagesOf(call).join(''));
     beforeEach(() => {
       h.bookData = {
