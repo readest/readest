@@ -3400,5 +3400,7 @@
   "Right Stick Right": "Правий стік вправо",
   "Right Stick Up": "Правий стік вгору",
   "Right Stick Down": "Правий стік вниз",
-  "Your latest changes could not be saved. Try again before closing?": "Не вдалося зберегти останні зміни. Спробувати ще раз перед закриттям?"
+  "Your latest changes could not be saved. Try again before closing?": "Не вдалося зберегти останні зміни. Спробувати ще раз перед закриттям?",
+  "Retry with Other AI Translators": "Повторити з іншими ШІ-перекладачами",
+  "Shares book text. Charges may apply.": "Надсилає текст книги. Може стягуватися плата."
 }

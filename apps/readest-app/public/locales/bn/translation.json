@@ -3242,5 +3242,7 @@
   "Right Stick Right": "ডান স্টিক ডানে",
   "Right Stick Up": "ডান স্টিক উপরে",
   "Right Stick Down": "ডান স্টিক নিচে",
-  "Your latest changes could not be saved. Try again before closing?": "আপনার সর্বশেষ পরিবর্তনগুলো সংরক্ষণ করা যায়নি। বন্ধ করার আগে আবার চেষ্টা করবেন?"
+  "Your latest changes could not be saved. Try again before closing?": "আপনার সর্বশেষ পরিবর্তনগুলো সংরক্ষণ করা যায়নি। বন্ধ করার আগে আবার চেষ্টা করবেন?",
+  "Retry with Other AI Translators": "অন্য AI অনুবাদক দিয়ে পুনরায় চেষ্টা করুন",
+  "Shares book text. Charges may apply.": "বইয়ের লেখা শেয়ার করে। চার্জ প্রযোজ্য হতে পারে।"
 }

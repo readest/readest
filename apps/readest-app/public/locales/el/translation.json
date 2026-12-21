@@ -3242,5 +3242,7 @@
   "Right Stick Right": "Δεξιός μοχλός δεξιά",
   "Right Stick Up": "Δεξιός μοχλός πάνω",
   "Right Stick Down": "Δεξιός μοχλός κάτω",
-  "Your latest changes could not be saved. Try again before closing?": "Δεν ήταν δυνατή η αποθήκευση των τελευταίων αλλαγών σας. Νέα προσπάθεια πριν από το κλείσιμο;"
+  "Your latest changes could not be saved. Try again before closing?": "Δεν ήταν δυνατή η αποθήκευση των τελευταίων αλλαγών σας. Νέα προσπάθεια πριν από το κλείσιμο;",
+  "Retry with Other AI Translators": "Επανάληψη με άλλους μεταφραστές ΤΝ",
+  "Shares book text. Charges may apply.": "Κοινοποιεί κείμενο του βιβλίου. Ενδέχεται να ισχύουν χρεώσεις."
 }
