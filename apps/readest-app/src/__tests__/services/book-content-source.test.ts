@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   exportBook,
@@ -70,12 +71,37 @@ describe('book content source resolution', () => {
     expect(fs.openFile).toHaveBeenCalledWith('/Users/me/Library/sample.epub', 'None');
   });
 
-  test('exportBook uses the external source path instead of a missing managed path', async () => {
+  test('exports a renamed book through the native save dialog without a temporary copy', async () => {
+    const bytes = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
+    const book = makeBook({ sourceTitle: 'Alice', title: 'My Alice' });
+    const path = getLocalBookFilename(book);
+    const file = new File([new Uint8Array(bytes)], 'Alice.epub', { type: 'application/epub+zip' });
+    const fs = makeFs({ existing: [[path, 'Books']], files: { [`Books:${path}`]: file } });
+    const copyFile = vi.fn();
+    const saveFile = vi.fn().mockResolvedValue(true);
+
+    await exportBook(fs, book, {
+      appPlatform: 'tauri',
+      isIOSApp: false,
+      resolveFilePath: async () => path,
+      copyFile,
+      saveFile,
+    });
+
+    expect(copyFile).not.toHaveBeenCalled();
+    expect(saveFile).toHaveBeenCalledWith('My Alice.epub', expect.any(ArrayBuffer), {
+      mimeType: file.type,
+    });
+    expect(Buffer.from(saveFile.mock.calls[0]![1]).equals(bytes)).toBe(true);
+  });
+
+  test('exports the external file on iOS when the managed copy is missing', async () => {
+    const bytes = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
     const book = makeBook({ filePath: '/Users/me/Library/sample.epub' });
     const fs = makeFs({
       existing: [[book.filePath!, 'None']],
       files: {
-        'None:/Users/me/Library/sample.epub': new File(['external content'], 'sample.epub', {
+        'None:/Users/me/Library/sample.epub': new File([new Uint8Array(bytes)], 'sample.epub', {
           type: 'application/epub+zip',
         }),
       },
@@ -84,7 +110,13 @@ describe('book content source resolution', () => {
     const copyFile = vi.fn();
     const saveFile = vi.fn().mockResolvedValue(true);
 
-    await exportBook(fs, book, { resolveFilePath, copyFile, saveFile });
+    await exportBook(fs, book, {
+      appPlatform: 'tauri',
+      isIOSApp: true,
+      resolveFilePath,
+      copyFile,
+      saveFile,
+    });
 
     expect(resolveFilePath).toHaveBeenCalledWith('/Users/me/Library/sample.epub', 'None');
     expect(resolveFilePath).not.toHaveBeenCalledWith(getLocalBookFilename(book), 'Books');
