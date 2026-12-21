@@ -90,21 +90,22 @@ it('trims the border of a preloaded JPEG page without resampling the comic', asy
 
     const cover = image.cloneNode() as HTMLImageElement;
     await cover.decode();
-    const trimRegion = async (x: number, y: number, w: number, h: number, faded = false) => {
+    const trimRegion = async (x: number, y: number, w: number, h: number, opacity = 1) => {
       const crop = document.createElement('canvas');
       crop.width = w;
       crop.height = h;
       const ctx = crop.getContext('2d')!;
-      if (faded) {
+      if (opacity < 1) {
         ctx.fillStyle = 'white';
         ctx.fillRect(0, 0, w, h);
-        ctx.globalAlpha = 0.15;
+        ctx.globalAlpha = opacity;
         ctx.drawImage(cover, x, y, w * 2, h * 2, 0, 0, w, h);
       } else {
         ctx.drawImage(cover, -x, -y);
       }
-      image.src = faded ? crop.toDataURL('image/jpeg', 0.9) : crop.toDataURL();
+      image.src = opacity < 1 ? crop.toDataURL('image/jpeg', 0.9) : crop.toDataURL();
       await image.decode();
+      doc.body.style.left = '';
       trimComicMargins(doc, book.sections[1]!.id);
     };
     // Column 31 touches the ink in the next strip only at a corner.
@@ -117,8 +118,10 @@ it('trims the border of a preloaded JPEG page without resampling the comic', asy
     await trimRegion(1145, 481, 18, 18);
     expect(doc.body.style.left).toBe('-2px');
     // In a faint half-size scan, keep the ellipsis before “that”.
-    await trimRegion(1110, 1659, 45, 24, true);
-    expect(doc.body.style.left).toBe('-4px');
+    for (const opacity of [0.15, 0.1]) {
+      await trimRegion(1110, 1659, 45, 24, opacity);
+      expect(doc.body.style.left).toBe('-4px');
+    }
   } finally {
     await book.destroy?.();
   }
