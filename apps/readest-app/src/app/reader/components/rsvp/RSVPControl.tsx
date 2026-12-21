@@ -932,10 +932,14 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
           break;
         }
         case 'selection':
+          // Text selected in the next chapter goes there first, as Resume does,
+          // and the handler above shows Speed Reading once it has.
+          controller.addEventListener('rsvp-navigate-to-resume', handleNavigateToResume);
           if (startChoice?.selectionRange) {
             controller.startFromSelection(startChoice.selectionRange);
           }
-          setIsActive(true);
+          controller.removeEventListener('rsvp-navigate-to-resume', handleNavigateToResume);
+          if (controller.currentState.active) setIsActive(true);
           break;
       }
     },
