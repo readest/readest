@@ -561,9 +561,15 @@ describe('TTSController section manifest with a scene break', () => {
     await controller.ensureTimeline();
     const listened = registered.mock.calls.at(-1)![1];
 
+    // Marks keep their sentence's name; the scene break's has no speech.
     vi.mocked(parseSSMLMarks).mockReturnValueOnce({
       plainText: '',
-      marks: [S0, S1, S2].map((text, i) => ({ offset: 0, name: String(i), text, language: 'en' })),
+      marks: [S0, S1, S2].map((text, i) => ({
+        offset: 0,
+        name: ['0', '1', '3'][i]!,
+        text,
+        language: 'en',
+      })),
     });
     await controller.getTTSDownloader()!.download([0]);
     const downloaded = registered.mock.calls.at(-1)![1];
