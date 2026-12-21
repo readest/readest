@@ -318,18 +318,22 @@ export class CachingProvider implements SpeechProvider {
   // in memory cannot pack.
   async cachedSentences(
     section: number,
-    sentences: { ordinal: number; req: SpeechSynthesisRequest }[],
+    sentences: { ordinal: number; reqs: SpeechSynthesisRequest[] }[],
   ): Promise<Set<number>> {
     if (this.#inner.cacheable === false || !this.#store.cachedKeys || !this.#store.recordMarkKeys) {
       return new Set();
     }
-    const keyed = sentences.map(({ ordinal, req }) => ({
+    const keyed = sentences.map(({ ordinal, reqs }) => ({
       ordinal,
-      key: this.#key(req),
+      keys: reqs.map((req) => this.#key(req)),
     }));
     try {
-      const stored = await this.#store.cachedKeys(keyed.map(({ key }) => key));
-      const hits = keyed.filter(({ key }) => stored.has(key));
+      const stored = await this.#store.cachedKeys(keyed.flatMap(({ keys }) => keys));
+      // A sentence is cached once every part is, and recorded under its last
+      // part's key, as playback records it.
+      const hits = keyed
+        .filter(({ keys }) => keys.length && keys.every((key) => stored.has(key)))
+        .map(({ ordinal, keys }) => ({ ordinal, key: keys.at(-1)! }));
       if (hits.length) await this.#store.recordMarkKeys(section, hits);
       return new Set(hits.map(({ ordinal }) => ordinal));
     } catch {
