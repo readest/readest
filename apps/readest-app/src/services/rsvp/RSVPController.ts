@@ -810,12 +810,15 @@ export class RSVPController extends EventTarget {
     const selectionWords = cleanSelectionLower.split(/\s+/);
     if (selectionWords.length === 0) return -1;
 
+    // \w is ASCII-only: it would strip every Arabic, Cyrillic or Devanagari letter
+    // and make all words compare equal as ''.
+    const stripPunctuation = (text: string) => text.replace(/[^\p{L}\p{N}_]/gu, '');
     const firstSelectionWord = selectionWords[0]!;
 
     for (let i = 0; i < words.length; i++) {
       const word = words[i]!;
-      const cleanWord = word.text.toLowerCase().replace(/[^\w]/g, '');
-      const cleanFirstWord = firstSelectionWord.replace(/[^\w]/g, '');
+      const cleanWord = stripPunctuation(word.text.toLowerCase());
+      const cleanFirstWord = stripPunctuation(firstSelectionWord);
 
       if (
         cleanWord === cleanFirstWord ||
@@ -826,8 +829,8 @@ export class RSVPController extends EventTarget {
 
         let matchCount = 1;
         for (let j = 1; j < selectionWords.length && i + j < words.length; j++) {
-          const nextWord = words[i + j]!.text.toLowerCase().replace(/[^\w]/g, '');
-          const nextSelectionWord = selectionWords[j]!.replace(/[^\w]/g, '');
+          const nextWord = stripPunctuation(words[i + j]!.text.toLowerCase());
+          const nextSelectionWord = stripPunctuation(selectionWords[j]!);
           if (nextWord === nextSelectionWord || nextWord.includes(nextSelectionWord)) {
             matchCount++;
           } else {

@@ -331,3 +331,30 @@ describe('RSVPController pacing options', () => {
     expect(c.getWpmOptions().at(-1)).toBe(2000);
   });
 });
+
+describe('RSVPController start from selection', () => {
+  const indexOf = (text: string, selection: string) =>
+    (
+      makeController('x') as unknown as {
+        findWordIndexBySelection(words: RsvpWord[], selection: string): number;
+      }
+    ).findWordIndexBySelection(words(...text.split(' ')), selection);
+
+  test('finds a selected Latin word', () => {
+    expect(indexOf('The boy went home.', 'went')).toBe(2);
+  });
+
+  // An Arabic selection used to be stripped to '' by /[^\w]/, so the match always
+  // landed on the first word of the chapter.
+  test('finds a selected Arabic word instead of the first word', () => {
+    expect(indexOf('ذهب الولد إلى المدرسة صباحا.', 'المدرسة')).toBe(3);
+  });
+
+  test('finds a multi-word Arabic selection', () => {
+    expect(indexOf('ذهب الولد إلى المدرسة صباحا.', 'إلى المدرسة')).toBe(2);
+  });
+
+  test('finds a selected Cyrillic word', () => {
+    expect(indexOf('Мальчик пошёл в школу утром.', 'школу')).toBe(3);
+  });
+});
