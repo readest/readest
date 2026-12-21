@@ -4,6 +4,7 @@ import { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
 import { getMeasuredDuration, recordMeasuredDuration } from '@/services/tts/ttsDuration';
 import { parseSSMLMarks } from '@/utils/ssml';
 import { FoliateView } from '@/types/view';
+import type { SectionMark } from '@/services/tts/providers/cache';
 
 // --- Heavy clients replaced with light fakes (same pattern as the main
 // controller suite); foliate tts.js provides a REAL-shaped getSentences fake
@@ -568,13 +569,17 @@ describe('TTSController section manifest with a scene break', () => {
     await controller.getTTSDownloader()!.download([0]);
     const downloaded = registered.mock.calls.at(-1)![1];
 
-    expect(downloaded).toEqual(['0:0', '0:1', '0:3']);
+    expect(downloaded).toEqual([
+      { label: '0:0', text: S0 },
+      { label: '0:1', text: S1 },
+      { label: '0:3', text: S2 },
+    ]);
     expect(listened).toEqual(downloaded);
   });
 
   test('a sentence after the scene break records at its manifest ordinal', async () => {
     await controller.ensureTimeline();
-    const manifest: string[] = registered.mock.calls.at(-1)![1];
+    const manifest: SectionMark[] = registered.mock.calls.at(-1)![1];
     vi.mocked(controller.view.tts!.setMark).mockReturnValue(sentenceRanges[3]!.cloneRange());
 
     const located = controller.dispatchSpeakMark({
@@ -584,7 +589,7 @@ describe('TTSController section manifest with a scene break', () => {
       language: 'en',
     });
 
-    expect(manifest[located!.ordinal]).toBe('0:3');
+    expect(manifest[located!.ordinal]?.label).toBe('0:3');
   });
 
   test('cached durations land on the sentences they were recorded for', async () => {

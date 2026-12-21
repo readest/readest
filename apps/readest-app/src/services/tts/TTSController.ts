@@ -31,7 +31,7 @@ import { NativeTTSClient } from './NativeTTSClient';
 import { EdgeTTSClient } from './EdgeTTSClient';
 import { BufferedTTSClient } from './BufferedTTSClient';
 import { createBookTTSCacheStore } from './providers/bookCacheStore';
-import { CachingProvider } from './providers/cache';
+import { CachingProvider, type SectionMark } from './providers/cache';
 import { ReadestVoiceProvider } from './providers/readest';
 import { OpenAICompatibleSpeechProvider } from './providers/openaiCompatible';
 import type { CustomTTSService } from '@/types/customTTS';
@@ -120,6 +120,13 @@ const isSpeakable = (text: string) => {
   const trimmed = text.trim();
   return trimmed.length > 0 && !/^[\p{P}\p{S}]+$/u.test(trimmed);
 };
+
+// A sentence in its section's cache manifest. Listening and a chapter
+// download build it the same way, so they register the same manifest.
+const manifestMark = (s: { blockIndex: number; markName: string; range: Range }): SectionMark => ({
+  label: `${s.blockIndex}:${s.markName}`,
+  text: s.range.toString(),
+});
 
 const isSameRange = (a: Range, b: Range) =>
   a.startContainer.ownerDocument === b.startContainer.ownerDocument &&
@@ -1320,10 +1327,7 @@ export class TTSController extends EventTarget {
       spoken.push(s);
       return spoken.length - 1;
     });
-    this.ttsClient.registerSectionManifest?.(
-      sectionIndex,
-      spoken.map((s) => `${s.blockIndex}:${s.markName}`),
-    );
+    this.ttsClient.registerSectionManifest?.(sectionIndex, spoken.map(manifestMark));
     // Off the critical path: pull cached per-sentence durations (downloaded
     // or previously played audio) into the duration store, so a fully cached
     // chapter reports a fully measured timeline — without this the buffered
@@ -1392,11 +1396,9 @@ export class TTSController extends EventTarget {
           if (!supported.includes(granularity)) granularity = supported[0]!;
 
           // Only speakable segments, so they line up 1:1 with the marks.
-          const speakableSegs: { blockIndex: number; markName: string }[] = [];
+          const speakable: SectionMark[] = [];
           for (const entry of getSentences(doc, textWalker, nodeFilter, granularity)) {
-            if (isSpeakable(entry.range.toString())) {
-              speakableSegs.push({ blockIndex: entry.blockIndex, markName: entry.markName });
-            }
+            if (isSpeakable(entry.range.toString())) speakable.push(manifestMark(entry));
           }
           // Per-sentence language + preprocessed text: identical to what
           // playback synthesizes, so the computed cache keys match. A no-op
@@ -1412,12 +1414,12 @@ export class TTSController extends EventTarget {
           }
           // Pair speakable segments with marks in reading order; contiguous
           // ordinals so the manifest is exactly what gets recorded.
-          const n = Math.min(speakableSegs.length, marks.length);
+          const n = Math.min(speakable.length, marks.length);
           const out: DownloadableSentence[] = [];
           for (let i = 0; i < n; i++) {
             out.push({
               ordinal: i,
-              label: `${speakableSegs[i]!.blockIndex}:${speakableSegs[i]!.markName}`,
+              mark: speakable[i]!,
               lang: marks[i]!.language,
               text: marks[i]!.text,
             });
