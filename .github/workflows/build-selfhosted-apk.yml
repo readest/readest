@@ -1,0 +1,89 @@
+name: Build Self-Hosted APK (arm64)
+
+# Builds a debug APK for aarch64 phones with self-hosted mode compiled in.
+# Debug builds are signed with the debug keystore, so no release secrets are
+# needed — install with `adb install -r` or by opening the artifact on device.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/self-hosted-apk]
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+
+      - name: setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: setup node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          # The legacy `tools` package (part of the action's default) no longer
+          # exists in the SDK repository and makes sdkmanager fail.
+          packages: 'platform-tools'
+
+      - name: install NDK
+        run: sdkmanager "ndk;28.2.13676358"
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        with:
+          workspaces: apps/readest-app/src-tauri
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: copy pdfjs-dist and simplecc-dist to public directory
+        run: pnpm --filter @readest/readest-app setup-vendors
+
+      - name: create .env.local file for Next.js
+        run: |
+          printf 'NEXT_PUBLIC_APP_PLATFORM=tauri\nNEXT_PUBLIC_SELF_HOSTED=true\n' > .env.local
+          cp .env.local apps/readest-app/.env.local
+
+      - name: build debug APK (aarch64)
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+        run: |
+          cd apps/readest-app
+          # Only the customized files of gen/android are tracked — regenerate
+          # the gradle scaffolding, then restore the tracked customizations
+          # (same flow as the release workflow).
+          rm -rf src-tauri/gen/android
+          pnpm tauri android init
+          pnpm tauri icon ../../data/icons/readest-book.png
+          git checkout -- src-tauri/gen/android
+          pnpm tauri android build --debug --target aarch64
+
+      - name: upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Readest-SelfHosted-arm64-apk
+          path: apps/readest-app/src-tauri/gen/android/app/build/outputs/apk/**/*-debug.apk
+          if-no-files-found: error
+          retention-days: 30
