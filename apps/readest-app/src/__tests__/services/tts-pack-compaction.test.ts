@@ -1486,6 +1486,29 @@ describe('SqliteTTSCacheStore and a sentence a tag splits (#9176)', () => {
     expect((await store.getSectionStatuses()).get(1)?.packed).toBe(true);
   });
 
+  test('a part recorded without its audio while the pack is written is packed once stored', async () => {
+    await store.registerSectionMarks(1, toMarks(['m1', 'm2']));
+    await store.put('said', sentence(2));
+    await store.recordMarkKey(1, 0, 'said');
+    await store.put('next', sentence(3));
+    await store.recordMarkKey(1, 1, 'next');
+    const write = packFs.write.bind(packFs);
+    let recorded = false;
+    packFs.write = async (name, data) => {
+      if (!recorded) {
+        recorded = true;
+        await store.recordMarkKey(1, 0, 'said', ['yes']);
+      }
+      await write(name, data);
+    };
+    expect(await store.compact()).toBe(1);
+
+    await store.put('yes', sentence(1));
+    await store.recordMarkKey(1, 0, 'said', ['yes']);
+
+    expect(await store.compact()).toBe(1);
+  });
+
   test('recording the same parts again builds no new pack', async () => {
     await cacheSplitSection();
     expect(await store.compact()).toBe(1);

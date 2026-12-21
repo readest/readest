@@ -820,18 +820,29 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
 
   // Bring a section's packs in line with its manifest and keys, read in the
   // manifest queue so no write is half done (a record or a registration may
-  // have landed while a pack was written). Only for a manifest whose
-  // sentences all have audio, since no pack holds one that doesn't. The
-  // section's pack that holds its keys is current. Its others of this manifest, and outdated
-  // ones, are replaced when such a pack exists, and outdated otherwise.
+  // have landed while a pack was written). No pack holds a manifest with a
+  // sentence or part that has no audio: its packs are outdated. Otherwise the
+  // section's pack that holds its keys is current. Its others of this
+  // manifest, and outdated ones, are replaced when such a pack exists, and
+  // outdated otherwise.
   async #settlePacks(section: number): Promise<void> {
     await this.#writeManifest(async () => {
-      const manifest = await this.#db.select<DatabaseRow & { fingerprint: string }>(
-        `SELECT m.fingerprint FROM manifests m WHERE m.section = ? AND ${SECTION_COMPLETE}`,
+      const manifest = await this.#db.select<
+        DatabaseRow & { fingerprint: string; complete: number }
+      >(
+        `SELECT m.fingerprint, (${SECTION_COMPLETE}) AS complete
+           FROM manifests m WHERE m.section = ?`,
         [section],
       );
       if (!manifest.length) return;
       const fingerprint = manifest[0]!.fingerprint;
+      if (!manifest[0]!.complete) {
+        await this.#db.execute(
+          'UPDATE packs SET outdated = 1 WHERE section = ? AND fingerprint = ?',
+          [section, fingerprint],
+        );
+        return;
+      }
       const rows = await this.#sectionRows(section);
       const keys = md5(JSON.stringify(rows.map((row) => row.key)));
       await this.#db.execute(
