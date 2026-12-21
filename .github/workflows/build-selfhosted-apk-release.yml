@@ -1,0 +1,130 @@
+name: Build Self-Hosted APK (arm64, release)
+
+# Release-signed aarch64 APK with self-hosted mode compiled in. The keystore
+# comes from repository secrets, so successive builds share one signing identity
+# and install over each other. Symbols are stripped by the stripRelease*
+# Gradle hook in gen/android/app/build.gradle.kts.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/self-hosted-apk]
+    paths:
+      - .github/workflows/build-selfhosted-apk-release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+
+      - name: setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: setup node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          # The legacy `tools` package (part of the action's default) no longer
+          # exists in the SDK repository and makes sdkmanager fail.
+          packages: 'platform-tools'
+
+      - name: install NDK and build-tools
+        run: sdkmanager "ndk;28.2.13676358" "build-tools;36.0.0"
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        with:
+          workspaces: apps/readest-app/src-tauri
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: copy pdfjs-dist and simplecc-dist to public directory
+        run: pnpm --filter @readest/readest-app setup-vendors
+
+      - name: create .env.local file for Next.js
+        run: |
+          printf 'NEXT_PUBLIC_APP_PLATFORM=tauri\nNEXT_PUBLIC_SELF_HOSTED=true\n' > .env.local
+          cp .env.local apps/readest-app/.env.local
+
+      - name: build release APK (aarch64)
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+        run: |
+          cd apps/readest-app
+          # Only the customized files of gen/android are tracked — regenerate
+          # the gradle scaffolding, then restore the tracked customizations
+          # (same flow as the release workflow).
+          rm -rf src-tauri/gen/android
+          pnpm tauri android init
+          pnpm tauri icon ../../data/icons/readest-book.png
+          git checkout -- src-tauri/gen/android
+
+          # Signing must be wired up after the scaffolding is regenerated:
+          # `rm -rf src-tauri/gen/android` above would delete it. build.gradle.kts
+          # reads keystore.properties from the gradle root (gen/android) and
+          # resolves `storeFile` from the app module, so the keystore is written
+          # outside the repo tree with an absolute path.
+          pushd src-tauri/gen/android
+          printf 'keyAlias=%s\n' "${{ secrets.ANDROID_KEY_ALIAS }}" > keystore.properties
+          printf 'password=%s\n' "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> keystore.properties
+          printf '%s' "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/keystore.jks"
+          printf 'storeFile=%s\n' "$RUNNER_TEMP/keystore.jks" >> keystore.properties
+          popd
+          test -s "$RUNNER_TEMP/keystore.jks"
+
+          pnpm tauri android build --apk --target aarch64
+
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-release*.apk' | head -n 1)
+          test -n "$APK"
+          cp "$APK" "$RUNNER_TEMP/readest-release-arm64.apk"
+
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          echo "--- signature:"
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/readest-release-arm64.apk"
+          "$APKSIGNER" verify --verbose "$RUNNER_TEMP/readest-release-arm64.apk" | head -n 3
+
+          echo "--- payload:"
+          unzip -l "$RUNNER_TEMP/readest-release-arm64.apk" | grep -E 'lib/.*\.so'
+
+          # The Rust library must arrive stripped: .symtab/.strtab were 22MB of
+          # the download before the stripRelease* hook landed.
+          NDK_READELF="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          mkdir -p "$RUNNER_TEMP/apkx" && unzip -o -q "$RUNNER_TEMP/readest-release-arm64.apk" 'lib/*' -d "$RUNNER_TEMP/apkx"
+          if "$NDK_READELF" -S "$RUNNER_TEMP/apkx/lib/arm64-v8a/libreadestlib.so" | grep -q '\.symtab'; then
+            echo "::error::libreadestlib.so still carries .symtab (unstripped)"
+            exit 1
+          fi
+          echo "libreadestlib.so stripped OK"
+
+          echo "APK=$RUNNER_TEMP/readest-release-arm64.apk" >> "$GITHUB_ENV"
+
+      - name: upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Readest-SelfHosted-arm64-release-apk
+          path: ${{ env.APK }}
+          if-no-files-found: error
+          retention-days: 30
