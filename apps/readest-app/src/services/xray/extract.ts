@@ -372,11 +372,12 @@ const extract = async (
 };
 
 /**
- * What the AI finds in `passages`. `onTooLong` is told how many tokens of text
+ * Resolve a fallback again for each part of a split batch.
+ * `onTooLong` is told how many tokens of text
  * were asked about in a request whose reply broke or was cut off.
  */
 export const extractXRay = async (
-  translator: CustomTranslator,
+  translator: CustomTranslator | (() => CustomTranslator),
   passages: readonly XRayPassage[],
   known: readonly string[],
   input: XRayExtractInput,
@@ -388,7 +389,7 @@ export const extractXRay = async (
   const system = renderPrompt(XRAY_PROMPT, input);
   const request = (part: readonly XRayPassage[]) =>
     ask(
-      translator,
+      typeof translator === 'function' ? translator() : translator,
       system,
       JSON.stringify({ known, passages: part.map(({ text }) => text) }),
       signal,

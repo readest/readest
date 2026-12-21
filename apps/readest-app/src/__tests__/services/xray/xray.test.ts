@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   token: 'token' as string | null,
@@ -815,7 +815,7 @@ describe('updateXRay', () => {
     };
   });
 
-  it('retries only failed passages with the next enabled AI translator when allowed', async () => {
+  const openAlice = async () => {
     const bytes = readFileSync(resolve(__dirname, '../../fixtures/data/sample-alice.epub'));
     const file = new File([bytes], 'sample-alice.epub');
     const { book } = await new DocumentLoader(file).open();
@@ -834,40 +834,84 @@ describe('updateXRay', () => {
     const { settings, setContextTranslatorId, setContextOptions } =
       useCustomDictionaryStore.getState();
     setContextTranslatorId(primary.id);
-    try {
-      h.generateChatText.mockRejectedValue(new Error('offline'));
-      await updateXRay(BOOK);
-      expect(useXRayStore.getState().updates['hash']?.error).toBe('offline');
-      expect(h.generateChatText.mock.calls.every(([t]) => t.id === primary.id)).toBe(true);
-
-      setContextOptions({ xrayFallback: true });
-      h.generateChatText.mockClear();
-      h.generateChatText.mockResolvedValueOnce(reply()).mockImplementation(async (t) => {
-        if (t.id === primary.id) throw new Error('offline');
-        return reply();
-      });
-      await updateXRay(BOOK);
-      const [first, ...rest] = h.generateChatText.mock.calls;
-      expect(first![0].id).toBe(primary.id);
-      const sent = JSON.parse(first![1].prompt).passages as string[];
-      for (const [translator, { prompt }] of rest) {
-        if (translator.id === primary.id) continue;
-        expect(translator.id).toBe('next');
-        const passages = JSON.parse(prompt).passages as string[];
-        expect(estimateTokens(passages.join(''))).toBeLessThanOrEqual(1024);
-        sent.push(...passages);
-      }
-      const expected = (await collect(book, -1, h.location)).map((p) => p.text);
-      expect(sent).toEqual(expected);
-      expect(useXRayStore.getState().updates['hash']?.error).toBeUndefined();
-      expect(useCustomDictionaryStore.getState().settings.contextTranslatorId).toBe(primary.id);
-      h.generateChatText.mockClear();
-      await updateXRay(BOOK);
-      expect(h.generateChatText).not.toHaveBeenCalled();
-    } finally {
+    onTestFinished(async () => {
       useCustomDictionaryStore.setState({ settings });
       await book.destroy?.();
+    });
+    return { book, primary, setContextOptions };
+  };
+
+  it.each(['opt out', 'disable', 'delete'])('stops a split retry after %s', async (change) => {
+    const { primary, setContextOptions } = await openAlice();
+    setContextOptions({ xrayFallback: true });
+    const store = useCustomTranslatorStore.getState();
+    h.generateChatText.mockImplementation(async (t) => {
+      if (t.id === primary.id) throw new Error('offline');
+      if (change === 'opt out') setContextOptions({ xrayFallback: false });
+      if (change === 'disable') store.updateTranslator(t.id, { disabled: true });
+      if (change === 'delete') store.removeTranslator(t.id);
+      return reply();
+    });
+    await updateXRay(BOOK);
+    const retries = h.generateChatText.mock.calls.filter(([t]) => t.id !== primary.id);
+    expect(retries.map(([t]) => t.id)).toEqual(['next']);
+    expect(retries[0]![1].abortSignal.aborted).toBe(true);
+    expect(useXRayStore.getState().updates['hash']).toEqual({ running: false });
+    expect(await getBookXRay(BOOK)).toBeNull();
+  });
+
+  it('uses the renamed translator before and during a split retry', async () => {
+    const { setContextOptions } = await openAlice();
+    h.location = pageAt(4);
+    setContextOptions({ xrayFallback: true });
+    const { updateTranslator } = useCustomTranslatorStore.getState();
+    h.generateChatText
+      .mockImplementationOnce(async () => {
+        updateTranslator('next', { name: 'Renamed' });
+        throw new Error('offline');
+      })
+      .mockImplementationOnce(async () => {
+        updateTranslator('next', { name: 'Renamed again' });
+        return reply();
+      })
+      .mockResolvedValue(reply());
+    await updateXRay(BOOK);
+    const [, first, second] = h.generateChatText.mock.calls;
+    expect(first![0]).toMatchObject({ id: 'next', name: 'Renamed' });
+    expect(second![0]).toMatchObject({ id: 'next', name: 'Renamed again' });
+  });
+
+  it('retries only failed passages with the next enabled AI translator when allowed', async () => {
+    const { book, primary, setContextOptions } = await openAlice();
+    h.generateChatText.mockRejectedValue(new Error('offline'));
+    await updateXRay(BOOK);
+    expect(useXRayStore.getState().updates['hash']?.error).toBe('offline');
+    expect(h.generateChatText.mock.calls.every(([t]) => t.id === primary.id)).toBe(true);
+
+    setContextOptions({ xrayFallback: true });
+    h.generateChatText.mockClear();
+    h.generateChatText.mockResolvedValueOnce(reply()).mockImplementation(async (t) => {
+      if (t.id === primary.id) throw new Error('offline');
+      return reply();
+    });
+    await updateXRay(BOOK);
+    const [first, ...rest] = h.generateChatText.mock.calls;
+    expect(first![0].id).toBe(primary.id);
+    const sent = JSON.parse(first![1].prompt).passages as string[];
+    for (const [translator, { prompt }] of rest) {
+      if (translator.id === primary.id) continue;
+      expect(translator.id).toBe('next');
+      const passages = JSON.parse(prompt).passages as string[];
+      expect(estimateTokens(passages.join(''))).toBeLessThanOrEqual(1024);
+      sent.push(...passages);
     }
+    const expected = (await collect(book, -1, h.location)).map((p) => p.text);
+    expect(sent).toEqual(expected);
+    expect(useXRayStore.getState().updates['hash']?.error).toBeUndefined();
+    expect(useCustomDictionaryStore.getState().settings.contextTranslatorId).toBe(primary.id);
+    h.generateChatText.mockClear();
+    await updateXRay(BOOK);
+    expect(h.generateChatText).not.toHaveBeenCalled();
   });
 
   it('stays spoiler-free when the reader goes back, and never asks twice', async () => {

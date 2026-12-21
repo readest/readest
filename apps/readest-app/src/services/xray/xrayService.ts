@@ -12,7 +12,7 @@ import { prepareOnDevice } from '@/services/translators/custom/onDevice';
 import { resolveTargetLang } from '@/services/translators/utils';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
-import { getLLMTranslators } from '@/store/customTranslatorStore';
+import { getLLMTranslators, useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
@@ -53,12 +53,18 @@ const IN_FLIGHT = 4;
 const KNOWN_NAMES = 200;
 
 /** Continue from the selected translator, wrapping once. Cloud never participates. */
-const fallbacksFor = (translator: CustomTranslator) => {
-  if (!useCustomDictionaryStore.getState().settings.xrayFallback) return [];
-  const all = getLLMTranslators();
-  const index = all.indexOf(translator);
-  return index < 0 ? [] : [...all.slice(index + 1), ...all.slice(0, index)];
+const fallbacksFor = (id: string) => {
+  if (id === 'readest-cloud' || !useCustomDictionaryStore.getState().settings.xrayFallback)
+    return [];
+  const ids = getLLMTranslators().map((t) => t.id);
+  const index = ids.indexOf(id);
+  return index < 0 ? [] : [...ids.slice(index + 1), ...ids.slice(0, index)];
 };
+
+const getFallback = (id: string) =>
+  useCustomDictionaryStore.getState().settings.xrayFallback
+    ? getLLMTranslators().find((t) => t.id === id)
+    : undefined;
 
 /** Where the X-Ray ended, and the page, when reading on found it too far behind. */
 interface XRayBehind {
@@ -403,7 +409,7 @@ export const updateXRay = async (
     const appService = await environmentConfig.getAppService();
     const { translateTargetLang } = useReaderStore.getState().getViewSettings(bookKey) ?? {};
     const targetLang = resolveTargetLang(translateTargetLang, book) || getTargetLang();
-    const fallbacks = fallbacksFor(translator);
+    const fallbacks = fallbacksFor(translator.id);
     const input = {
       bookTitle: book.title,
       bookAuthor: book.author,
@@ -442,14 +448,11 @@ export const updateXRay = async (
       };
       return model;
     };
-    const canRetry = (provider: CustomTranslator) =>
-      useCustomDictionaryStore.getState().settings.xrayFallback &&
-      getLLMTranslators().includes(provider);
     const next = async (error: unknown) => {
       while (fallbacks.length) {
         signal.throwIfAborted();
-        const other = fallbacks.shift()!;
-        if (!canRetry(other)) continue;
+        const other = getFallback(fallbacks.shift()!);
+        if (!other) continue;
         try {
           return await prepare(other);
         } catch (err) {
@@ -476,22 +479,32 @@ export const updateXRay = async (
       tokens = 0;
       while (inFlight.length >= (current.onDevice ? 1 : IN_FLIGHT)) await inFlight.shift();
       const recent = [...known].slice(-KNOWN_NAMES);
-      const ask = () => {
-        if (current.provider !== translator && !canRetry(current.provider))
-          controller.abort(STOPPED);
-        return extractXRay(
-          current.provider,
-          passages,
-          recent,
-          input,
-          signal,
-          maxOutputTokens,
-          current.shorten,
-          current.tokens,
-        );
+      const ask = async ({ provider, shorten, tokens }: typeof current) => {
+        const args = [passages, recent, input, signal, maxOutputTokens, shorten, tokens] as const;
+        if (provider.id === translator.id) return extractXRay(provider, ...args);
+
+        // Stop an in-flight request too, including retries inside the SDK.
+        const check = () => {
+          const live = getFallback(provider.id);
+          if (!live) controller.abort(STOPPED);
+          return live;
+        };
+        const resolve = () => {
+          const live = check();
+          if (!live) throw STOPPED;
+          return live;
+        };
+        const offSettings = useCustomDictionaryStore.subscribe(check);
+        const offTranslators = useCustomTranslatorStore.subscribe(check);
+        try {
+          return await extractXRay(resolve, ...args);
+        } finally {
+          offSettings();
+          offTranslators();
+        }
       };
       let tried = current;
-      let extracted = ask();
+      let extracted = ask(tried);
       extracted.catch(() => {});
       // Saved in reading order, so that what is stored has no gaps; a failure
       // keeps the ones before it and stops the ones after.
@@ -507,7 +520,7 @@ export const updateXRay = async (
             signal.throwIfAborted();
             if (tried === current) current = await next(err);
             tried = current;
-            extracted = ask();
+            extracted = ask(tried);
           }
         }
         signal.throwIfAborted();
