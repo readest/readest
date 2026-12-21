@@ -52,6 +52,17 @@ it.each([
 ])('shares EPUB reads with a %s byte limit and keeps transferred slices independent', async (limit, requests) => {
   const bytes = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
   const book = new File([new Uint8Array(bytes)], 'alice.epub');
+  const { file, fetcher } = await openRemoteBook(book, limit);
+  const header = () => file.slice(0, 5).arrayBuffer();
+  const [first, second, hash] = await Promise.all([header(), header(), partialMD5(file)]);
+  structuredClone(first, { transfer: [first] });
+
+  expect(new Uint8Array(second)).toEqual(new Uint8Array(bytes.subarray(0, 5)));
+  expect(hash).toBe(await partialMD5(book));
+  expect(fetcher).toHaveBeenCalledTimes(requests);
+});
+
+async function openRemoteBook(book: File, limit: number) {
   const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
     const range = new Headers(init?.headers).get('Range');
     if (!range) return new Response(null, { headers: { 'Content-Length': String(book.size) } });
@@ -63,20 +74,29 @@ it.each([
     });
   });
   const file = await new RemoteFile(
-    'https://example.test/alice.epub',
+    `https://example.test/${book.name}`,
     book.name,
     '',
     0,
     fetcher,
   ).open();
   fetcher.mockClear();
-  const header = () => file.slice(0, 5).arrayBuffer();
-  const [first, second, hash] = await Promise.all([header(), header(), partialMD5(file)]);
-  structuredClone(first, { transfer: [first] });
+  return { file, fetcher };
+}
 
-  expect(new Uint8Array(second)).toEqual(new Uint8Array(bytes.subarray(0, 5)));
-  expect(hash).toBe(await partialMD5(book));
+it.each([
+  [Infinity, 3],
+  [64 * 1024, 42],
+])('streams the entire MOBI with a response limit of %s bytes', async (limit, requests) => {
+  const bytes = await readFile(new URL('../fixtures/data/sample-war-peace.mobi', import.meta.url));
+  const book = new File([new Uint8Array(bytes)], 'war-peace.mobi');
+  const { file, fetcher } = await openRemoteBook(book, limit);
+  const data = await new Response(file.stream()).arrayBuffer();
+  expect(Buffer.from(data).equals(bytes)).toBe(true);
   expect(fetcher).toHaveBeenCalledTimes(requests);
+
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 206 }));
+  await expect(file.stream().getReader().read()).rejects.toThrow('Unexpected end of file');
 });
 
 // RemoteFile.fromNativePath serves a local file through the `rangefile` custom
