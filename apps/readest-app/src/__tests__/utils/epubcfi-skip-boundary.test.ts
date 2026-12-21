@@ -53,27 +53,48 @@ const boundaries = (doc: Document): Record<string, Range> => {
   return { pageFromTable, atTableStart, pageToTable };
 };
 
+// Where a range's boundaries are, as the text of the page before each: the
+// same with and without a wrapper, and it tells a point at the table from one
+// at the start of the body, though both hold no text
+const place = (doc: Document, range: Range) => {
+  const before = (node: Node, offset: number) => {
+    const r = doc.createRange();
+    r.setStart(doc.body, 0);
+    r.setEnd(node, offset);
+    return r.toString();
+  };
+  return {
+    start: before(range.startContainer, range.startOffset),
+    end: before(range.endContainer, range.endOffset),
+    text: range.toString(),
+  };
+};
+
 const expected = Object.fromEntries(
   Object.entries(boundaries(PAGES['no wrapper']())).map(([key, range]) => [
     key,
-    { cfi: CFI.fromRange(range), text: range.toString() },
+    { cfi: CFI.fromRange(range), place: place(range.startContainer.ownerDocument!, range) },
   ]),
 );
 
 describe.each(Object.entries(PAGES))('a range boundary on a cfi-skip wrapper, %s', (_, make) => {
   it.each(Object.keys(expected))('%s is written and read back as without the wrapper', (key) => {
     const doc = make();
-    const cfi = CFI.fromRange(boundaries(doc)[key]!);
-    expect(cfi).toBe(expected[key]!.cfi);
-    expect(CFI.toRange(doc, CFI.parse(cfi))!.toString()).toBe(expected[key]!.text);
+    const range = boundaries(doc)[key]!;
+    // the range as built is where the baseline is
+    expect(place(doc, range)).toEqual(expected[key]!.place);
+    const cfi = CFI.fromRange(range);
+    expect.soft(cfi).toBe(expected[key]!.cfi);
+    expect(place(doc, CFI.toRange(doc, CFI.parse(cfi))!)).toEqual(expected[key]!.place);
   });
 });
 
 it('reads back the place before the table as text up to it', () => {
   // the baseline itself: a page from the table holds the table's text, one up
-  // to it holds the two paragraphs before it
-  expect(expected['pageFromTable']!.text).toBe('xxxyyy0123');
-  expect(expected['pageToTable']!.text.replace(/\s+/g, ' ').trim()).toBe(
-    'First paragraph Second paragraph',
-  );
+  // to it holds the two paragraphs before it, and the point at the table has
+  // them before it
+  const words = (text: string) => text.replace(/\s+/g, ' ').trim();
+  expect(expected['pageFromTable']!.place.text).toBe('xxxyyy0123');
+  expect(words(expected['pageToTable']!.place.text)).toBe('First paragraph Second paragraph');
+  expect(words(expected['atTableStart']!.place.start)).toBe('First paragraph Second paragraph');
 });
