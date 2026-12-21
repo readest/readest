@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises';
+import { setImmediate } from 'node:timers/promises';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NativeFile, RemoteFile } from '@/utils/file';
 import { partialMD5 } from '@/utils/md5';
@@ -7,10 +8,11 @@ import { partialMD5 } from '@/utils/md5';
 const openMock = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/plugin-fs', () => ({ open: openMock, SeekMode: { Start: 0 } }));
 
-it('shares native reads, keeps transferred slices independent and reads a range in full', async () => {
+it('releases the native metadata handle before sharing independent range reads', async () => {
   const bytes = new Uint8Array(
     await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url)),
   );
+  const closed = vi.fn();
   openMock.mockImplementation(async () => {
     let position = 0;
     return {
@@ -23,10 +25,14 @@ it('shares native reads, keeps transferred slices independent and reads a range 
         position += read;
         return read || null;
       },
-      close: async () => {},
+      close: async () => {
+        await setImmediate();
+        closed();
+      },
     };
   });
   const file = await new NativeFile('/books/alice.epub').open();
+  expect(closed).toHaveBeenCalledOnce();
   openMock.mockClear();
   const header = () => file.slice(0, 5).arrayBuffer();
   const [first, second, hash] = await Promise.all([header(), header(), partialMD5(file)]);
@@ -36,6 +42,8 @@ it('shares native reads, keeps transferred slices independent and reads a range 
   expect(new Uint8Array(second)).toEqual(bytes.subarray(0, 5));
   expect(hash).toBe(await partialMD5(new File([bytes], 'alice.epub')));
   expect(openMock).toHaveBeenCalledTimes(1);
+  await file.close();
+  expect(closed).toHaveBeenCalledTimes(2);
 });
 
 it.each([

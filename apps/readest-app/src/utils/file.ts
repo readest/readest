@@ -107,7 +107,6 @@ export async function readAndClose(file: File): Promise<ArrayBuffer> {
 }
 
 export class NativeFile extends File implements ClosableFile {
-  #handle: FileHandle | null = null;
   #fp: string;
   #name: string;
   #baseDir: BaseDirectory | null;
@@ -136,15 +135,12 @@ export class NativeFile extends File implements ClosableFile {
       await handle.close().catch(console.warn);
       throw error;
     }
-    this.#handle = handle;
+    // Slices and streams open their own handles. This one only reads metadata.
+    await handle.close();
     return this;
   }
 
   async close() {
-    if (this.#handle) {
-      await this.#handle.close();
-      this.#handle = null;
-    }
     this.#cache.clear();
   }
 
@@ -166,17 +162,6 @@ export class NativeFile extends File implements ClosableFile {
 
   getNativeLocation(): { path: string; baseDir: BaseDirectory | null } {
     return { path: this.#fp, baseDir: this.#baseDir };
-  }
-
-  async stat() {
-    return this.#handle?.stat();
-  }
-
-  async seek(offset: number, whence: SeekMode): Promise<number> {
-    if (!this.#handle) {
-      throw new Error('File handle is not open');
-    }
-    return this.#handle.seek(offset, whence);
   }
 
   // exclusive reading of the end: [start, end)
