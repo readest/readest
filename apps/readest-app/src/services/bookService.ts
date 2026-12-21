@@ -1540,11 +1540,14 @@ export async function openBookExport(fs: FileSystem, book: Book) {
 export async function exportBook(
   fs: FileSystem,
   book: Book,
-  app: Pick<AppService, 'resolveFilePath' | 'copyFile' | 'saveFile'>,
+  app: Pick<AppService, 'appPlatform' | 'isIOSApp' | 'resolveFilePath' | 'copyFile' | 'saveFile'>,
 ) {
   const { source, file, filename, mimeType } = await openBookExport(fs, book);
   const content = await file.arrayBuffer();
-  if (source.kind === 'url') return app.saveFile(filename, content, { mimeType });
+  // The native save dialog writes the bytes directly. Only iOS shares a file by path.
+  if (source.kind === 'url' || (app.appPlatform === 'tauri' && !app.isIOSApp)) {
+    return app.saveFile(filename, content, { mimeType });
+  }
   let filePath = await app.resolveFilePath(source.path, source.base);
   if (getFilename(filePath) !== filename) {
     await app.copyFile(source.path, source.base, filename, 'Temp');
