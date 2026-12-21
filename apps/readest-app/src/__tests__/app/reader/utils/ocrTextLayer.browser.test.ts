@@ -4,7 +4,7 @@ import { TesseractOcrEngine, type TesseractWorker } from '@/plugins/ocr/tesserac
 import { getTesseractLanguages } from '@/plugins/ocr/tesseractLanguages';
 import { getTextFromRange } from '@/utils/sel';
 
-it('fits recognised lines inside their box when the detected font is too large', () => {
+it('fits recognised lines even when a cached page loads in a hidden frame', async () => {
   const frame = document.createElement('iframe');
   frame.style.cssText = 'width:1000px;height:1000px;border:0';
   document.body.append(frame);
@@ -12,6 +12,8 @@ it('fits recognised lines inside their box when the detected font is too large',
     const doc = frame.contentDocument!;
     doc.body.style.cssText = 'margin:0;position:relative;width:1000px;height:1000px';
     for (const vertical of [true, false]) {
+      doc.body.style.letterSpacing = vertical ? '' : '0.25em';
+      frame.style.display = vertical ? 'block' : 'none';
       const layer = mountOcrTextLayer(doc, {
         pageIndex: 0,
         width: 1000,
@@ -29,8 +31,12 @@ it('fits recognised lines inside their box when the detected font is too large',
         ],
       });
       const block = layer!.firstElementChild as HTMLElement;
-      expect(block.scrollWidth).toBeLessThanOrEqual(block.clientWidth + 1);
-      expect(block.scrollHeight).toBeLessThanOrEqual(block.clientHeight + 1);
+      frame.style.display = 'block';
+      await vi.waitFor(() => {
+        expect(block.clientWidth).toBeGreaterThan(0);
+        expect(block.scrollWidth).toBeLessThanOrEqual(block.clientWidth + 1);
+        expect(block.scrollHeight).toBeLessThanOrEqual(block.clientHeight + 1);
+      });
       expect(block.textContent).toBe('ホントだな！？');
     }
   } finally {

@@ -106,7 +106,10 @@ describe('OcrSession', () => {
     expect(engine.recognize).not.toHaveBeenCalled();
 
     await session.setEnabled(true);
-    expect(doc.querySelector(OCR_TEXT_LAYER_SELECTOR)?.textContent).toBe('日本語');
+    const layer = doc.querySelector<HTMLElement>(OCR_TEXT_LAYER_SELECTOR)!;
+    expect(layer.textContent).toBe('日本語');
+    expect([layer.style.width, layer.style.height]).toEqual(['1200px', '1800px']);
+    expect(layer.querySelector('span')!.style.fontSize).toMatch(/px$/);
 
     await session.setEnabled(false);
     expect(doc.querySelector(OCR_TEXT_LAYER_SELECTOR)).toBeNull();
@@ -209,7 +212,8 @@ describe('OcrSession', () => {
       terminate: vi.fn(async () => undefined),
     };
     const onError = vi.fn();
-    const session = new OcrSession({ createEngine: () => engine, onError });
+    const options = { createEngine: () => engine, onError, comicPages: new Map() };
+    let session = new OcrSession(options);
 
     try {
       await session.processDocument(firstPage.doc, 3);
@@ -234,6 +238,14 @@ describe('OcrSession', () => {
       expect(selection.anchorNode).toBe(anchorNode);
 
       firstPage.iframe.contentWindow!.dispatchEvent(new Event('pagehide'));
+      await session.processDocument(secondPage.doc, 3);
+      expect(engine.recognize).toHaveBeenCalledOnce();
+      expect(secondPage.doc.querySelector(OCR_TEXT_LAYER_SELECTOR)?.textContent).toBe('日本語');
+
+      await session.terminate();
+      expect(secondPage.doc.querySelector(OCR_TEXT_LAYER_SELECTOR)).toBeNull();
+      session = new OcrSession(options);
+      await session.setEnabled(true);
       await session.processDocument(secondPage.doc, 3);
       expect(engine.recognize).toHaveBeenCalledOnce();
       expect(secondPage.doc.querySelector(OCR_TEXT_LAYER_SELECTOR)?.textContent).toBe('日本語');

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { OcrSession } from '@/app/reader/services/ocr/ocrSession';
+import type { OcrPageCache, OcrSession } from '@/app/reader/services/ocr/ocrSession';
 import type { BookDoc } from '@/libs/document';
 import type { OcrPage } from '@/services/plugins/ocr';
 import type { OcrEngineProgress } from '@/app/reader/services/ocr/ocrPluginEngine';
 import { getOcrTextLanguage, getTesseractLanguages } from '@/plugins/ocr/tesseractLanguages';
 
 interface UseOcrSessionOptions {
+  comicPages?: OcrPageCache;
   enabled: boolean;
   language?: string | readonly string[];
   mangaFallback?: boolean;
@@ -22,7 +23,14 @@ interface UseOcrSessionOptions {
 type ProcessDocument = (doc: Document, pageIndex: number) => Promise<OcrPage | null>;
 
 export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument => {
-  const { enabled, language, mangaFallback = false, mangaMode = false, renderPdfPage } = options;
+  const {
+    comicPages,
+    enabled,
+    language,
+    mangaFallback = false,
+    mangaMode = false,
+    renderPdfPage,
+  } = options;
   const latest = useRef(options);
   latest.current = options;
   const sessionRef = useRef<OcrSession | null>(null);
@@ -112,6 +120,7 @@ export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument =>
       .then(([{ OcrSession }, { OcrPluginEngine }]) => {
         if (closed) return;
         session = new OcrSession({
+          comicPages,
           pageCount: latest.current.pageCount,
           renderPdfPage,
           createEngine: () =>
@@ -143,7 +152,15 @@ export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument =>
       sessionRef.current = null;
       void session?.terminate();
     };
-  }, [languages, mangaMode, needed, processKnownDocuments, renderPdfPage, textLanguage]);
+  }, [
+    comicPages,
+    languages,
+    mangaMode,
+    needed,
+    processKnownDocuments,
+    renderPdfPage,
+    textLanguage,
+  ]);
 
   useEffect(() => {
     const session = sessionRef.current;

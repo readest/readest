@@ -139,6 +139,7 @@ import { useMiddleClickAutoscroll } from '../hooks/useMiddleClickAutoscroll';
 import { useAutoScroll } from '../hooks/useAutoScroll';
 import { useAutoScrollSpeedGesture } from '../hooks/useAutoScrollSpeedGesture';
 import { useOcrSession } from '../hooks/useOcrSession';
+import type { OcrPageCache } from '../services/ocr/ocrSession';
 import { useOcrProgress } from '../hooks/useOcrProgress';
 import { prioritizeCurrentDocument } from '../utils/ocrDocumentPriority';
 import { ParagraphControl } from './paragraph';
@@ -208,10 +209,11 @@ const pageInfoAt = ({ current, next, total }: PageInfo, atEnd: boolean): PageInf
 const FoliateViewer: React.FC<{
   bookKey: string;
   bookDoc: BookDoc;
+  comicPages?: OcrPageCache;
   config: BookConfig;
   gridInsets: Insets;
   contentInsets: Insets;
-}> = ({ bookKey, bookDoc, config, gridInsets, contentInsets: insets }) => {
+}> = ({ bookKey, bookDoc, comicPages, config, gridInsets, contentInsets: insets }) => {
   const _ = useTranslation();
   const searchParams = useSearchParams();
   const { appService, envConfig } = useEnv();
@@ -283,6 +285,7 @@ const FoliateViewer: React.FC<{
   );
 
   const processOcrDocument = useOcrSession({
+    comicPages,
     enabled: (bookFormat === 'CBZ' || bookFormat === 'PDF') && ocrEnabled,
     language: ocrLanguage || bookDoc.metadata.language,
     mangaFallback: bookFormat === 'CBZ' || (bookFormat === 'PDF' && bookDoc.dir === 'rtl'),

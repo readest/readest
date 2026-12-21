@@ -16,6 +16,7 @@ export interface OcrEngine {
 }
 
 interface OcrSessionOptions {
+  comicPages?: OcrPageCache;
   createEngine: () => OcrEngine;
   pageCount?: number;
   renderPdfPage?: BookDoc['getPageThumbnail'];
@@ -38,6 +39,8 @@ interface CachedOcrPage {
   // A PDF page is stable for this session. Never retain its canvas or frame.
   comic?: PageImage;
 }
+
+export type OcrPageCache = Map<number, CachedOcrPage>;
 
 interface PendingOcrPage {
   image: PageImage;
@@ -71,7 +74,7 @@ const getPageImage = (doc: Document): PageImage | null => {
 
 export class OcrSession {
   readonly #options: OcrSessionOptions;
-  readonly #pages = new Map<number, CachedOcrPage>();
+  readonly #pages: OcrPageCache;
   readonly #pending = new Map<number, PendingOcrPage>();
   readonly #documents = new Map<number, { doc: Document; detach: () => void }>();
   #terminated = false;
@@ -83,6 +86,7 @@ export class OcrSession {
 
   constructor(options: OcrSessionOptions) {
     this.#options = options;
+    this.#pages = options.comicPages ?? new Map();
   }
 
   async processDocument(
@@ -112,7 +116,9 @@ export class OcrSession {
         cachedPage.comic ? sameImage(cachedPage.comic, image) : typeof image.source !== 'string'
       ) {
         this.#cachePage(pageIndex, cachedPage);
-        if (!hasOcrTextLayer(doc, pageIndex)) mountOcrTextLayer(doc, cachedPage.page);
+        if (!hasOcrTextLayer(doc, pageIndex)) {
+          mountOcrTextLayer(doc, cachedPage.page, cachedPage.comic);
+        }
         if (priority) this.#options.onPageRecognized?.(cachedPage.page);
         return cachedPage.page;
       }
@@ -152,7 +158,7 @@ export class OcrSession {
 
   terminate(): Promise<void> {
     this.#terminated = true;
-    this.#pages.clear();
+    if (!this.#options.comicPages) this.#pages.clear();
     const stopped = this.#stop();
     for (const { detach } of this.#documents.values()) detach();
     this.#documents.clear();
@@ -235,11 +241,9 @@ export class OcrSession {
         page = await this.#readImage(task.image, pageIndex, signal);
         const doc = currentDocument();
         if (!doc) continue;
-        this.#cachePage(pageIndex, {
-          comic: typeof task.image.source === 'string' ? task.image : undefined,
-          page,
-        });
-        mountOcrTextLayer(doc, page);
+        const comic = typeof task.image.source === 'string' ? task.image : undefined;
+        this.#cachePage(pageIndex, { comic, page });
+        mountOcrTextLayer(doc, page, comic);
         this.#options.onPageRecognized?.(page);
       } catch (error) {
         if (currentDocument()) this.#options.onError?.(error, pageIndex);

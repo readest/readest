@@ -64,6 +64,7 @@ const createTextBlock = (
   page: OcrPage,
   block: OcrTextBlock,
   context: CanvasRenderingContext2D | null,
+  comicWidth?: number,
 ): HTMLSpanElement | null => {
   // Marks without a letter or digit are often part of the drawing.
   if (!hasOcrText(block)) return null;
@@ -97,7 +98,9 @@ const createTextBlock = (
     height: toRelativeUnit(height, page.height, '%'),
     cursor: vertical ? 'vertical-text' : 'text',
     fontFamily: OCR_FONT_FAMILY,
-    fontSize: toRelativeUnit(fontSize, page.width, 'vw'),
+    fontSize: comicWidth
+      ? `${(fontSize * comicWidth) / page.width}px`
+      : toRelativeUnit(fontSize, page.width, 'vw'),
     forcedColorAdjust: 'none',
     // A single line fills its box, centred on the printed one.
     lineHeight: String(lines.length === 1 ? across / fontSize : 1.1),
@@ -150,7 +153,11 @@ export const removeOcrTextLayer = (doc: Document): void => {
   }
 };
 
-export const mountOcrTextLayer = (doc: Document, page: OcrPage): HTMLDivElement | null => {
+export const mountOcrTextLayer = (
+  doc: Document,
+  page: OcrPage,
+  comic?: Pick<OcrPage, 'width' | 'height'>,
+): HTMLDivElement | null => {
   removeOcrTextLayer(doc);
   if (!Number.isFinite(page.width) || page.width <= 0) return null;
   if (!Number.isFinite(page.height) || page.height <= 0) return null;
@@ -171,6 +178,13 @@ export const mountOcrTextLayer = (doc: Document, page: OcrPage): HTMLDivElement 
     zIndex: '1',
   });
 
+  // An inline comic image leaves baseline space below it. Its viewport can
+  // also be narrower than the image, so fit the text to the image itself.
+  if (comic) {
+    layer.style.width = `${comic.width}px`;
+    layer.style.height = `${comic.height}px`;
+  }
+
   const style = doc.createElement('style');
   style.setAttribute('data-readest-ocr-style', '');
   style.textContent = OCR_TEXT_LAYER_STYLES;
@@ -181,7 +195,7 @@ export const mountOcrTextLayer = (doc: Document, page: OcrPage): HTMLDivElement 
     : null;
   if (context) context.font = `100px ${OCR_FONT_FAMILY}`;
   for (const block of page.blocks) {
-    const element = createTextBlock(doc, page, block, context);
+    const element = createTextBlock(doc, page, block, context, comic?.width);
     if (!element) continue;
     // Blocks of a scanned page are its lines, so a selection across them needs the space.
     if (layer.hasChildNodes()) layer.append(getOcrLineSeparator(page.language));
@@ -198,9 +212,11 @@ export const mountOcrTextLayer = (doc: Document, page: OcrPage): HTMLDivElement 
     }
   };
   doc.addEventListener('selectionchange', syncSelectedBlocks);
-  OCR_TEXT_LAYER_CLEANUPS.set(layer, () =>
-    doc.removeEventListener('selectionchange', syncSelectedBlocks),
-  );
+  let observer: ResizeObserver | undefined;
+  OCR_TEXT_LAYER_CLEANUPS.set(layer, () => {
+    observer?.disconnect();
+    doc.removeEventListener('selectionchange', syncSelectedBlocks);
+  });
   let selectedOnRelease = false;
   layer.addEventListener('pointerup', () => {
     const selection = doc.getSelection();
@@ -235,6 +251,16 @@ export const mountOcrTextLayer = (doc: Document, page: OcrPage): HTMLDivElement 
     selection.addRange(range);
   });
   doc.body.append(layer);
-  fitTextBlocks(layer);
+  // A cached page can arrive while Foliate still hides its frame.
+  if (!layer.clientWidth && typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(() => {
+      if (!layer.clientWidth) return;
+      observer?.disconnect();
+      fitTextBlocks(layer);
+    });
+    observer.observe(layer);
+  } else {
+    fitTextBlocks(layer);
+  }
   return layer;
 };

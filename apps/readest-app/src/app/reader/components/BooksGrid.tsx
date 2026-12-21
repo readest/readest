@@ -3,6 +3,7 @@ import dynamic from 'next/dynamic';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Insets } from '@/types/misc';
+import type { OcrPageCache } from '../services/ocr/ocrSession';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -186,6 +187,11 @@ const BookCellInner: React.FC<BookCellProps> = ({
   const bookData = getBookData(bookKey);
   const config = getConfig(bookKey);
   const { book, bookDoc } = bookData || {};
+  // A layout change can replace the viewer while the same comic stays open.
+  const comicPages = useMemo<OcrPageCache | undefined>(
+    () => (book?.format === 'CBZ' ? new Map() : undefined),
+    [book?.format, bookDoc, viewState?.ocrLanguage],
+  );
 
   // viewInsets/contentInsets stay stable while the user is just turning pages
   // (margins are unchanged) but update when a margin setting changes — even
@@ -263,6 +269,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
         <FoliateViewer
           key={viewerKey}
           bookKey={bookKey}
+          comicPages={comicPages}
           bookDoc={bookDoc}
           config={config}
           gridInsets={gridInsets}
