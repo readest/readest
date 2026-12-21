@@ -81,13 +81,19 @@ it('puts the words of a PDF line where the page draws them', async () => {
     }
     expect(doc.querySelector('.textLayer')!.textContent).toBe(LINE);
 
-    // A mark is still drawn as one shape for the line.
-    const range = doc.createRange();
-    range.setStart(rangeOf(doc, 'first').startContainer, 0);
-    range.setEnd(rangeOf(doc, 'third').endContainer, 'third'.length);
+    // A mark is still drawn as one shape for the line, also when it ends in a
+    // space, which WebKit gives a box of its own.
     const overlayer = new Overlayer(doc);
-    overlayer.add('outline', range, Overlayer.outline);
-    expect(overlayer.element.querySelectorAll('rect')).toHaveLength(1);
+    for (const [last, length] of [
+      ['third', 5],
+      ['first', 6],
+    ] as const) {
+      const range = doc.createRange();
+      range.setStart(rangeOf(doc, 'first').startContainer, 0);
+      range.setEnd(rangeOf(doc, last).endContainer, length);
+      overlayer.add('outline', range, Overlayer.outline);
+      expect(overlayer.element.querySelectorAll('rect'), `mark to "${last}"`).toHaveLength(1);
+    }
 
     // Positions are the same in the off-screen copy, which has plain lines.
     const copy = await book.sections[0]!.createDocument();
