@@ -413,9 +413,9 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
   // Listen for RSVP start events
   useEffect(() => {
     const handleRSVPStart = (event: CustomEvent) => {
-      const { bookKey: rsvpBookKey, selectionText } = event.detail;
+      const { bookKey: rsvpBookKey } = event.detail;
       if (bookKey !== rsvpBookKey) return;
-      return handleStart(selectionText);
+      return handleStart();
     };
 
     const handleRSVPStop = (event: CustomEvent) => {
@@ -760,116 +760,113 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
     }
   }, [ttsSyncStatus, _]);
 
-  const handleStart = useCallback(
-    async (selectionText?: string) => {
-      // RSVP can be started from the menu or the keyboard shortcut (#4473);
-      // ignore a repeat trigger while a session is already active so it does
-      // not re-open the start dialog over the running overlay.
-      if (controllerRef.current?.currentState.active) return;
+  const handleStart = useCallback(async () => {
+    // RSVP can be started from the menu or the keyboard shortcut (#4473);
+    // ignore a repeat trigger while a session is already active so it does
+    // not re-open the start dialog over the running overlay.
+    if (controllerRef.current?.currentState.active) return;
 
-      const view = getView(bookKey);
-      const bookData = getBookData(bookKey);
-      const progress = getProgress(bookKey);
+    const view = getView(bookKey);
+    const bookData = getBookData(bookKey);
+    const progress = getProgress(bookKey);
 
-      if (!view || !bookData || !bookData.book) {
-        eventDispatcher.dispatch('toast', {
-          message: _('Unable to start RSVP'),
-          type: 'error',
-        });
+    if (!view || !bookData || !bookData.book) {
+      eventDispatcher.dispatch('toast', {
+        message: _('Unable to start RSVP'),
+        type: 'error',
+      });
+      return;
+    }
+
+    if (bookData.book.format === 'PDF' && !(await pdfHasText(view))) {
+      eventDispatcher.dispatch('toast', {
+        message: _('This PDF has no text to read'),
+        type: 'info',
+      });
+      return;
+    }
+
+    // Remove any existing RSVP highlight when starting new session
+    removeRsvpHighlight();
+
+    const primaryLanguage = bookData.book.primaryLanguage;
+
+    // Create controller if not exists
+    if (!controllerRef.current) {
+      controllerRef.current = new RSVPController(view, bookKey, primaryLanguage);
+    } else {
+      controllerRef.current.setPrimaryLanguage(primaryLanguage);
+    }
+    // A restart can be in another section than the last session ended in.
+    rsvpSectionRef.current = view.renderer.primaryIndex;
+    rsvpChapterHrefRef.current = progress?.sectionHref ?? null;
+
+    const controller = controllerRef.current;
+
+    // Reuse a live TTS session: start externally-driven so the get-ready
+    // countdown is skipped and RSVP locks straight onto the spoken word (the
+    // engage-on-entry effect replays the current position). Set explicitly
+    // both ways so a session that ended since the last start re-enables the
+    // countdown. handleStart only runs when RSVP isn't already active.
+    const ttsSessionActive = ttsSessionActiveRef.current;
+    controller.setExternallyDriven(ttsSessionActive);
+
+    // For Chinese books, preload jieba-wasm so that the synchronous word
+    // extractor can use it. Done before requestStart() so the loader has
+    // the dialog's interaction time to fetch ~3.8MB of WASM.
+    if (primaryLanguage?.toLowerCase().startsWith('zh')) {
+      initJieba().catch((e) => {
+        console.warn('Failed to initialize jieba-wasm; falling back to Intl.Segmenter:', e);
+      });
+    }
+
+    // Seed localStorage from cloud-synced BookConfig so a fresh cross-device
+    // rsvpPosition can override a stale local entry. seedPosition guards against
+    // a corrupt synced pair (rsvpPosition.cfi in a different chapter than location).
+    const config = getConfig(bookKey);
+    const configPos = config?.rsvpPosition;
+    if (configPos) {
+      controller.seedPosition(configPos, config?.location ?? progress?.location ?? null);
+    }
+
+    // Set current CFI for position tracking
+    if (progress?.location) {
+      controller.setCurrentCfi(progress.location);
+    }
+
+    // Handle start choice event
+    const handleStartChoice = (e: Event) => {
+      const choice = (e as CustomEvent<RsvpStartChoice>).detail;
+      setStartChoice(choice);
+
+      // Reusing a live TTS session: don't prompt where to start — the
+      // engage-on-entry sync overrides the start position anyway, so begin
+      // immediately (externally driven, no countdown) and let RSVP lock onto
+      // the spoken word.
+      if (ttsSessionActive) {
+        controller.startFromCurrentPosition();
+        setIsActive(true);
         return;
       }
 
-      if (bookData.book.format === 'PDF' && !(await pdfHasText(view))) {
-        eventDispatcher.dispatch('toast', {
-          message: _('This PDF has no text to read'),
-          type: 'info',
-        });
-        return;
-      }
-
-      // Remove any existing RSVP highlight when starting new session
-      removeRsvpHighlight();
-
-      const primaryLanguage = bookData.book.primaryLanguage;
-
-      // Create controller if not exists
-      if (!controllerRef.current) {
-        controllerRef.current = new RSVPController(view, bookKey, primaryLanguage);
+      // If there's a saved position or selection, show dialog for user to choose
+      if (choice.hasSavedPosition || choice.hasSelection) {
+        setShowStartDialog(true);
       } else {
-        controllerRef.current.setPrimaryLanguage(primaryLanguage);
+        // No saved position or selection - start from current page position
+        controller.startFromCurrentPosition();
+        setIsActive(true);
       }
-      // A restart can be in another section than the last session ended in.
-      rsvpSectionRef.current = view.renderer.primaryIndex;
-      rsvpChapterHrefRef.current = progress?.sectionHref ?? null;
+    };
 
-      const controller = controllerRef.current;
+    controller.addEventListener('rsvp-start-choice', handleStartChoice);
+    controller.requestStart();
 
-      // Reuse a live TTS session: start externally-driven so the get-ready
-      // countdown is skipped and RSVP locks straight onto the spoken word (the
-      // engage-on-entry effect replays the current position). Set explicitly
-      // both ways so a session that ended since the last start re-enables the
-      // countdown. handleStart only runs when RSVP isn't already active.
-      const ttsSessionActive = ttsSessionActiveRef.current;
-      controller.setExternallyDriven(ttsSessionActive);
-
-      // For Chinese books, preload jieba-wasm so that the synchronous word
-      // extractor can use it. Done before requestStart() so the loader has
-      // the dialog's interaction time to fetch ~3.8MB of WASM.
-      if (primaryLanguage?.toLowerCase().startsWith('zh')) {
-        initJieba().catch((e) => {
-          console.warn('Failed to initialize jieba-wasm; falling back to Intl.Segmenter:', e);
-        });
-      }
-
-      // Seed localStorage from cloud-synced BookConfig so a fresh cross-device
-      // rsvpPosition can override a stale local entry. seedPosition guards against
-      // a corrupt synced pair (rsvpPosition.cfi in a different chapter than location).
-      const config = getConfig(bookKey);
-      const configPos = config?.rsvpPosition;
-      if (configPos) {
-        controller.seedPosition(configPos, config?.location ?? progress?.location ?? null);
-      }
-
-      // Set current CFI for position tracking
-      if (progress?.location) {
-        controller.setCurrentCfi(progress.location);
-      }
-
-      // Handle start choice event
-      const handleStartChoice = (e: Event) => {
-        const choice = (e as CustomEvent<RsvpStartChoice>).detail;
-        setStartChoice(choice);
-
-        // Reusing a live TTS session: don't prompt where to start — the
-        // engage-on-entry sync overrides the start position anyway, so begin
-        // immediately (externally driven, no countdown) and let RSVP lock onto
-        // the spoken word.
-        if (ttsSessionActive) {
-          controller.startFromCurrentPosition();
-          setIsActive(true);
-          return;
-        }
-
-        // If there's a saved position or selection, show dialog for user to choose
-        if (choice.hasSavedPosition || choice.hasSelection) {
-          setShowStartDialog(true);
-        } else {
-          // No saved position or selection - start from current page position
-          controller.startFromCurrentPosition();
-          setIsActive(true);
-        }
-      };
-
-      controller.addEventListener('rsvp-start-choice', handleStartChoice);
-      controller.requestStart(selectionText);
-
-      // Clean up listener after handling
-      setTimeout(() => {
-        controller.removeEventListener('rsvp-start-choice', handleStartChoice);
-      }, 100);
-    },
-    [_, bookKey, getBookData, getConfig, getProgress, getView, removeRsvpHighlight],
-  );
+    // Clean up listener after handling
+    setTimeout(() => {
+      controller.removeEventListener('rsvp-start-choice', handleStartChoice);
+    }, 100);
+  }, [_, bookKey, getBookData, getConfig, getProgress, getView, removeRsvpHighlight]);
 
   const handleStartDialogSelect = useCallback(
     (option: 'beginning' | 'saved' | 'current' | 'selection') => {
@@ -935,8 +932,8 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
           break;
         }
         case 'selection':
-          if (startChoice?.selectionText) {
-            controller.startFromSelection(startChoice.selectionText);
+          if (startChoice?.selectionRange) {
+            controller.startFromSelection(startChoice.selectionRange);
           }
           setIsActive(true);
           break;

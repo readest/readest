@@ -713,17 +713,24 @@ export class RSVPController extends EventTarget {
     this.emitStateChange();
   }
 
-  requestStart(selectionText?: string): void {
+  requestStart(): void {
     const savedPosition = this.loadPositionFromStorage();
     const hasSavedPosition = !!savedPosition?.cfi;
-    const hasSelection = !!selectionText && selectionText.trim().length > 0;
+    // Text selected in the section Speed Reading reads is a place to start from.
+    const renderer = this.view.renderer;
+    const doc = renderer.getContents?.().find((c) => c.index === renderer.primaryIndex)?.doc;
+    const selection = doc?.getSelection();
+    const selectionRange =
+      selection && !selection.isCollapsed ? selection.getRangeAt(0).cloneRange() : undefined;
+    const selectionText = selectionRange?.toString().trim();
 
     this.dispatchEvent(
       new CustomEvent('rsvp-start-choice', {
         detail: {
           hasSavedPosition,
-          hasSelection,
-          selectionText: selectionText?.trim(),
+          hasSelection: !!selectionText,
+          selectionText,
+          selectionRange,
         } as RsvpStartChoice,
       }),
     );
@@ -767,79 +774,13 @@ export class RSVPController extends EventTarget {
     this.start();
   }
 
-  startFromSelection(selectionText: string): void {
+  startFromSelection(range: Range): void {
     this.clearPositionFromStorage();
     const words = this.extractWordsWithRanges();
-    const selectionIndex = this.findWordIndexBySelection(words, selectionText);
-    this.pendingStartWordIndex = selectionIndex >= 0 ? selectionIndex : null;
+    // The word the selection starts in, or the next one if it starts between words.
+    const index = this.linearScanWord(words, range, this.view.renderer.primaryIndex, 0);
+    this.pendingStartWordIndex = index >= 0 ? index : null;
     this.start();
-  }
-
-  private findWordIndexBySelection(words: RsvpWord[], selectionText: string): number {
-    if (!selectionText || words.length === 0) return -1;
-
-    const cleanSelection = selectionText.trim();
-    if (!cleanSelection) return -1;
-
-    const hasCJK = containsCJK(cleanSelection);
-
-    if (hasCJK) {
-      const selectionLower = cleanSelection.toLowerCase();
-
-      for (let i = 0; i < words.length; i++) {
-        let continuousText = '';
-        for (let j = i; j < Math.min(i + 20, words.length); j++) {
-          continuousText += words[j]!.text;
-          if (continuousText.toLowerCase().includes(selectionLower)) {
-            return i;
-          }
-        }
-      }
-
-      const firstChars = cleanSelection.slice(0, Math.min(3, cleanSelection.length)).toLowerCase();
-      for (let i = 0; i < words.length; i++) {
-        if (words[i]!.text.toLowerCase().includes(firstChars)) {
-          return i;
-        }
-      }
-
-      return -1;
-    }
-
-    const cleanSelectionLower = cleanSelection.toLowerCase();
-    const selectionWords = cleanSelectionLower.split(/\s+/);
-    if (selectionWords.length === 0) return -1;
-
-    const firstSelectionWord = selectionWords[0]!;
-
-    for (let i = 0; i < words.length; i++) {
-      const word = words[i]!;
-      const cleanWord = word.text.toLowerCase().replace(/[^\w]/g, '');
-      const cleanFirstWord = firstSelectionWord.replace(/[^\w]/g, '');
-
-      if (
-        cleanWord === cleanFirstWord ||
-        cleanWord.includes(cleanFirstWord) ||
-        cleanFirstWord.includes(cleanWord)
-      ) {
-        if (selectionWords.length === 1) return i;
-
-        let matchCount = 1;
-        for (let j = 1; j < selectionWords.length && i + j < words.length; j++) {
-          const nextWord = words[i + j]!.text.toLowerCase().replace(/[^\w]/g, '');
-          const nextSelectionWord = selectionWords[j]!.replace(/[^\w]/g, '');
-          if (nextWord === nextSelectionWord || nextWord.includes(nextSelectionWord)) {
-            matchCount++;
-          } else {
-            break;
-          }
-        }
-
-        if (matchCount >= Math.ceil(selectionWords.length / 2)) return i;
-      }
-    }
-
-    return -1;
   }
 
   increaseSpeed(): void {
