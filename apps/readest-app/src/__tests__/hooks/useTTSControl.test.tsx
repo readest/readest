@@ -2116,7 +2116,15 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.renderer.containerPosition).toBe(1000 + 1010 - 500 - 90);
       });
 
-      it("scrolls on before the voice reaches the next page's first line", async () => {
+      // A fixed-layout page can be an SVG document, which has no body.
+      it.each([
+        ['', '<p>The next page.</p>', 'text/html'],
+        [
+          ' drawn as SVG',
+          '<svg xmlns="http://www.w3.org/2000/svg"><text>The next page.</text></svg>',
+          'image/svg+xml',
+        ],
+      ] as const)("scrolls on before the voice reaches the next page's first line%s", async (_, markup, type) => {
         const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
         // This page ends at 950 along the view: -1000 + 1500 drawn, from 500 - 50.
         (window.frameElement as HTMLElement).getBoundingClientRect = () =>
@@ -2125,8 +2133,7 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         const next = document.createElement('iframe');
         next.getBoundingClientRect = () => ({ x: 0, y: 510, width: 900, height: 1500 }) as DOMRect;
         Object.defineProperty(next, 'offsetHeight', { value: 1000 });
-        const nextDoc = document.implementation.createHTMLDocument();
-        nextDoc.body.innerHTML = '<p>The next page.</p>';
+        const nextDoc = new DOMParser().parseFromString(markup, type);
         Object.defineProperty(nextDoc, 'defaultView', { value: { frameElement: next } });
         mockView.renderer.getContents = () => [
           { index: 0, doc: document },
@@ -2149,7 +2156,6 @@ describe('useTTSControl handleHighlightMark cross-section navigation', () => {
         expect(mockView.renderer.containerPosition).toBe(1000 + 211);
       });
 
-      // A fixed-layout page can be an SVG document, which has no body.
       it('scrolls on before the voice reaches the next line of an SVG page', async () => {
         const handler = await setupAndCaptureHighlightHandler('tts-highlight-word');
         const svg = new DOMParser().parseFromString(

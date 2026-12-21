@@ -259,8 +259,9 @@ const lineAfter = (view: FoliateView, range: Range) => {
   if (!showsPagesAround(view)) return null;
   const contents = view.renderer.getContents();
   const index = contents.find(({ doc }) => doc === range.endContainer.ownerDocument)?.index;
-  const body = contents.find((x) => index !== undefined && x.index === index + 1)?.doc.body;
-  for (const text of body ? textFrom(body, 0) : []) {
+  const next = contents.find((x) => index !== undefined && x.index === index + 1)?.doc;
+  const root = next && (next.body ?? next.documentElement);
+  for (const text of root ? textFrom(root, 0) : []) {
     const rect = renderedRects(text)[0];
     if (rect) return spanAlongScroll(view, rect, pagePlacement(view, text));
   }
