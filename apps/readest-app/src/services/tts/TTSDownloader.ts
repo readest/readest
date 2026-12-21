@@ -21,7 +21,7 @@ export interface DownloadableSentence {
   mark: SectionMark;
   // What live playback synthesizes for the sentence, in order, with its
   // preprocessed text, so the computed cache keys are identical: usually one
-  // utterance, more when a tag splits the sentence. Playback records the last.
+  // utterance, more when a tag splits the sentence. Each part's key is recorded.
   parts: { lang: string; text: string }[];
 }
 
@@ -34,9 +34,9 @@ export interface SectionEnumerator {
 export interface CacheWarmer {
   registerSectionManifest(section: number, marks: SectionMark[]): void | Promise<void>;
   // Synthesize this sentence's parts into the cache (a hit is a no-op) and,
-  // once all are cached, record its key against the section manifest at the
-  // ordinal. Returns whether audio is now cached for it (false = offline miss
-  // / permanent failure).
+  // once all are cached, record their keys against the section manifest at
+  // the ordinal. Returns whether audio is now cached for it (false = offline
+  // miss / permanent failure).
   warmSentence(
     section: number,
     ordinal: number,

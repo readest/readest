@@ -116,11 +116,11 @@ describe('CachingProvider', () => {
     ]);
     expect(cached).toEqual(new Set([1]));
     expect(batched.recordMarkKeys).toHaveBeenCalledWith(7, [
-      { ordinal: 1, key: computeTTSCacheKey('fake', req('b')) },
+      { ordinal: 1, key: computeTTSCacheKey('fake', req('b')), leadKeys: [] },
     ]);
   });
 
-  test('a sentence split into parts is cached once every part is, under its last part', async () => {
+  test('a sentence split into parts is cached once every part is, with every part', async () => {
     const batched = Object.assign(store, {
       cachedKeys: vi.fn(async (keys: string[]) => new Set(keys.filter((k) => store.map.has(k)))),
       recordMarkKeys: vi.fn(async () => {}),
@@ -133,7 +133,11 @@ describe('CachingProvider', () => {
     ]);
     expect(cached).toEqual(new Set([0]));
     expect(batched.recordMarkKeys).toHaveBeenCalledWith(7, [
-      { ordinal: 0, key: computeTTSCacheKey('fake', req(', she said.')) },
+      {
+        ordinal: 0,
+        key: computeTTSCacheKey('fake', req(', she said.')),
+        leadKeys: [computeTTSCacheKey('fake', req('Yes'))],
+      },
     ]);
   });
 

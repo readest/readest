@@ -1,4 +1,4 @@
-import { TextChunk } from '../types';
+import type { TextChunk } from '../types';
 
 // same formula as toc.ts - 1500 chars = 1 page
 export const SIZE_PER_PAGE = 1500;
@@ -18,10 +18,11 @@ const DEFAULT_OPTIONS: ChunkingOptions = {
 export function extractTextFromDocument(doc: Document): string {
   const body = doc.body || doc.documentElement;
   if (!body) return '';
+  const excluded = 'script, style, noscript, nav, header, footer';
+  if (!body.querySelector(excluded)) return body.textContent?.trim() || '';
+
   const clone = body.cloneNode(true) as HTMLElement;
-  clone
-    .querySelectorAll('script, style, noscript, nav, header, footer')
-    .forEach((el) => el.remove());
+  clone.querySelectorAll(excluded).forEach((el) => el.remove());
   return clone.textContent?.trim() || '';
 }
 
@@ -43,7 +44,7 @@ function findBreakPoint(text: string, targetPos: number, searchRange = 50): numb
 }
 
 export function chunkSection(
-  doc: Document,
+  text: string,
   sectionIndex: number,
   chapterTitle: string,
   bookHash: string,
@@ -51,7 +52,6 @@ export function chunkSection(
   options?: Partial<ChunkingOptions>,
 ): TextChunk[] {
   const opts = { ...DEFAULT_OPTIONS, ...options };
-  const text = extractTextFromDocument(doc);
 
   if (!text || text.length < opts.minChunkSize) {
     return text

@@ -269,12 +269,20 @@ export class BookTTSCacheStore implements TTSCacheStore {
     this.#scheduleCompact();
   }
 
-  async recordMarkKey(section: number, ordinal: number, key: string): Promise<void> {
+  async recordMarkKey(
+    section: number,
+    ordinal: number,
+    key: string,
+    leadKeys?: string[],
+  ): Promise<void> {
     const opened = await this.#open();
-    await opened?.store.recordMarkKey(section, ordinal, key);
+    await opened?.store.recordMarkKey(section, ordinal, key, leadKeys);
   }
 
-  async recordMarkKeys(section: number, marks: { ordinal: number; key: string }[]): Promise<void> {
+  async recordMarkKeys(
+    section: number,
+    marks: { ordinal: number; key: string; leadKeys?: string[] }[],
+  ): Promise<void> {
     const opened = await this.#open();
     await opened?.store.recordMarkKeys(section, marks);
   }

@@ -41,6 +41,7 @@ import { getAIProvider } from '@/services/ai/providers';
 import { embed } from 'ai';
 import type { AISettings } from '@/services/ai/types';
 import { DEFAULT_AI_SETTINGS } from '@/services/ai/constants';
+import { AI_TIMEOUTS } from '@/services/ai/utils/retry';
 
 describe('OllamaProvider', () => {
   beforeEach(() => {
@@ -90,6 +91,42 @@ describe('OllamaProvider', () => {
 
     const result = await provider.healthCheck();
     expect(result).toBe(true);
+  });
+
+  test('healthCheck times out while reading the model list after headers arrive', async () => {
+    vi.useFakeTimers();
+    try {
+      mockFetch.mockImplementationOnce(async (_url: unknown, init?: RequestInit) => ({
+        ok: true,
+        json: () =>
+          new Promise((_, reject) =>
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+          ),
+      }));
+      const settled = vi.fn();
+      new OllamaProvider(DEFAULT_AI_SETTINGS).healthCheck().then(settled);
+      await vi.advanceTimersByTimeAsync(AI_TIMEOUTS.HEALTH_CHECK - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledWith(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test.each([
+    'isAvailable',
+    'healthCheck',
+  ] as const)('%s clears its timer on fetch failure', async (method) => {
+    vi.useFakeTimers();
+    try {
+      mockFetch.mockRejectedValueOnce(new Error('Connection refused'));
+      expect(await new OllamaProvider(DEFAULT_AI_SETTINGS)[method]()).toBe(false);
+      await vi.runAllTimersAsync();
+      expect((mockFetch.mock.calls[0]?.[1] as RequestInit).signal?.aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('healthCheck should return false if model not found', async () => {

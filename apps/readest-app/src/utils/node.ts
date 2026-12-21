@@ -54,3 +54,9 @@ export const createRejectFilter = ({
     return NodeFilter.FILTER_ACCEPT;
   };
 };
+
+/** The element a node sits in, past the wrapper each word of a PDF line can have. */
+export const getTextElement = (node: Node): Element | null => {
+  const element = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+  return element?.closest('foliate-word')?.parentElement ?? element;
+};

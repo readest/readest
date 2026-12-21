@@ -41,6 +41,29 @@ describe('showTransientHighlight', () => {
     expect(overlayer.remove).toHaveBeenCalledWith('transient-highlight');
   });
 
+  it('highlights the sentence of a PDF line whose words are in wrappers of their own', async () => {
+    vi.useFakeTimers();
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML =
+      '<span><foliate-word cfi-skip>Before. </foliate-word>' +
+      '<foliate-word cfi-skip>Professor </foliate-word>' +
+      '<foliate-word cfi-skip>Quirrell! </foliate-word></span>';
+    const range = doc.createRange();
+    range.selectNodeContents(doc.querySelector('foliate-word:last-child')!.firstChild!);
+    const overlayer = { add: vi.fn(), remove: vi.fn() };
+
+    await showTransientHighlight(
+      {
+        resolveNavigation: vi.fn(() => ({ index: 0, anchor: () => range })),
+        renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
+      } as never,
+      'epubcfi(/6/2!/4/2:1)',
+      offEink,
+    );
+
+    expect(overlayer.add.mock.calls[0]?.[1].toString()).toBe('Professor Quirrell!');
+  });
+
   it('highlights the footnote block when the href anchor resolves to an element', async () => {
     vi.useFakeTimers();
     const doc = document.implementation.createHTMLDocument();
