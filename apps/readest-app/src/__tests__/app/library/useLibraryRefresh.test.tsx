@@ -25,7 +25,7 @@ vi.mock('@/hooks/useBookOrbitLibrarySync', () => ({
   useBookOrbitLibrarySync: () => ({ checkBookOrbitLibrary: h.bookorbit }),
 }));
 vi.mock('@/hooks/usePullToRefresh', () => ({
-  usePullToRefresh: (_ref: unknown, ...stages: (() => Promise<void>)[]) => {
+  usePullToRefresh: (_scroller: unknown, ...stages: (() => Promise<void>)[]) => {
     h.stages = stages;
   },
 }));
@@ -59,7 +59,7 @@ afterEach(() => {
 for (const [stage, fullRefresh] of [false, true].entries()) {
   describe(`library refresh stage ${stage + 1}`, () => {
     const refresh = async () => {
-      renderHook(() => useLibraryRefresh({ current: null }, h.pull));
+      renderHook(() => useLibraryRefresh(null, h.pull));
       await act(() => h.stages[stage]!());
     };
 
@@ -159,7 +159,7 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
             finishOPDS = resolve;
           }),
       );
-      renderHook(() => useLibraryRefresh({ current: null }, h.pull));
+      renderHook(() => useLibraryRefresh(null, h.pull));
       let completed = false;
       const pending = h.stages[stage]!().then(() => {
         completed = true;
