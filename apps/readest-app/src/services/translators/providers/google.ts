@@ -5,16 +5,23 @@ import { bufferedTauriFetch } from '@/services/sync/providers/bufferedFetch';
 import { TranslationProvider } from '../types';
 
 /**
- * The unofficial endpoint behind the Google Translate widget. It needs no key,
- * but Google decides per caller whether the traffic looks automated and answers
- * HTTP 429 with "your computer or network may be sending automated queries"
- * when it does. Two things keep us on the right side of that:
+ * The unofficial endpoint behind Google's own translate clients. It needs no
+ * key, but Google decides per caller whether the traffic looks automated and
+ * answers HTTP 429 with "your computer or network may be sending automated
+ * queries" when it does. A few things keep us on the right side of that:
  *
+ * - we ask as the Chrome dictionary extension (`client=dict-chrome-ex`). Google
+ *   now refuses the widget's `client=gtx` after a few requests (#9057): Chrome
+ *   got a CORS-less 429 on its third, curl on its first, and the Android and
+ *   iOS apps failed with it. The same endpoint kept answering `dict-chrome-ex`
+ *   to Chrome, Firefox, curl and the Android app with the same JSON, inline
+ *   tags included. It answers an occasional request with a 500 page, so a
+ *   server error is retried once;
  * - the request goes out through the webview's own network stack, not the
- *   Tauri HTTP plugin. Google refuses the Rust client: measured on an Android
- *   device, `window.fetch` answered 200 five times in a row while `tauriFetch`
- *   answered 429 for the same URL in the same run, and the block on the Rust
- *   client outlasted a restart. The endpoint sends permissive CORS headers so
+ *   Tauri HTTP plugin. Google refused the Rust client with `gtx`: measured on
+ *   an Android device, `window.fetch` answered 200 five times in a row while
+ *   `tauriFetch` answered 429 for the same URL in the same run, and the block
+ *   on the Rust client outlasted a restart. The endpoint sends permissive CORS headers so
  *   the response is readable cross-origin, and `translate.googleapis.com` is
  *   already in the app's `connect-src` CSP, so this works on every platform.
  *   Only when the webview can't read an answer does the app try the plugin:
@@ -66,7 +73,7 @@ const fetchTranslation = async (url: string): Promise<Response> => {
 
 const buildUrl = (line: string, sourceLang: string, targetLang: string) => {
   const url = new URL(TRANSLATE_URL);
-  url.searchParams.append('client', 'gtx');
+  url.searchParams.append('client', 'dict-chrome-ex');
   // No `format=html` — adding it makes the endpoint strip inline tags instead
   // of keeping them on the semantically matching words.
   url.searchParams.append('dt', 't');
@@ -95,9 +102,11 @@ export const googleProvider: TranslationProvider = {
         return;
       }
 
-      const response = await withRequestLimit(() =>
-        fetchTranslation(buildUrl(line, sourceLang, targetLang)),
-      );
+      const url = buildUrl(line, sourceLang, targetLang);
+      const response = await withRequestLimit(async () => {
+        const first = await fetchTranslation(url);
+        return first.status >= 500 ? fetchTranslation(url) : first;
+      });
 
       if (!response.ok) {
         throw new Error(`Translation failed with status ${response.status}`);
