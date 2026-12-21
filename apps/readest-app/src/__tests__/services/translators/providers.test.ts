@@ -151,7 +151,7 @@ describe('googleProvider', () => {
     expect(mockFetch).toHaveBeenCalledTimes(24);
   });
 
-  it('goes through the webview stack even on Tauri, never the Rust HTTP plugin', async () => {
+  it('goes through the webview stack even on Tauri when it answers', async () => {
     // Google refuses the Tauri HTTP plugin's requests: measured on an Android
     // device, window.fetch answered 200 five times in a row while tauriFetch
     // answered 429 for the same URL in the same run, and the block on the Rust
@@ -169,6 +169,49 @@ describe('googleProvider', () => {
 
     expect(result).toEqual(['你好']);
     expect(mockFetch).toHaveBeenCalledOnce();
+    expect(vi.mocked(tauriFetch)).not.toHaveBeenCalled();
+  });
+
+  it('on Tauri, retries through the Rust HTTP plugin when the webview fetch fails (#9057)', async () => {
+    // Google's 429 page carries no CORS headers, so the webview can't read it
+    // and rejects with "Failed to fetch", as it does for a network error.
+    vi.mocked(isTauriAppPlatform).mockReturnValue(true);
+    mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.mocked(tauriFetch).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [[['Некоторые люди думали', 'Some people thought']]],
+    } as unknown as Response);
+
+    const { googleProvider } = await import('@/services/translators/providers/google');
+    await expect(googleProvider.translate(['Some people thought'], 'auto', 'ru')).resolves.toEqual([
+      'Некоторые люди думали',
+    ]);
+    expect(mockFetch).toHaveBeenCalledOnce();
+    expect(vi.mocked(tauriFetch)).toHaveBeenCalledOnce();
+    expect(String(vi.mocked(tauriFetch).mock.calls[0]![0])).toBe(
+      String(mockFetch.mock.calls[0]![0]),
+    );
+  });
+
+  it('on Tauri, reports the status the Rust HTTP plugin got instead of "Failed to fetch"', async () => {
+    vi.mocked(isTauriAppPlatform).mockReturnValue(true);
+    mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.mocked(tauriFetch).mockResolvedValue({ ok: false, status: 429 } as unknown as Response);
+
+    const { googleProvider } = await import('@/services/translators/providers/google');
+    await expect(googleProvider.translate(['Hello'], 'en', 'ru')).rejects.toThrow(
+      'Translation failed with status 429',
+    );
+  });
+
+  it('on the web, has no second route: the webview error stands', async () => {
+    mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const { googleProvider } = await import('@/services/translators/providers/google');
+    await expect(googleProvider.translate(['Hello'], 'en', 'ru')).rejects.toThrow(
+      'Failed to fetch',
+    );
     expect(vi.mocked(tauriFetch)).not.toHaveBeenCalled();
   });
 
