@@ -1193,5 +1193,14 @@ describe('RSVPController', () => {
       expect(controller.currentState.currentIndex).toBe(4);
       expect(startedAt(controller)).toBe('cat.');
     });
+
+    test('another start chosen while a selection start is on its way starts where chosen', () => {
+      const { controller, choice, renderer } = selectInNextChapter();
+      controller.startFromSelection(choice.selectionRange!);
+
+      renderer.primaryIndex = 1;
+      controller.startFromBeginning();
+      expect(controller.currentState.currentIndex).toBe(0);
+    });
   });
 });

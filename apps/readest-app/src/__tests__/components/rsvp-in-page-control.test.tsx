@@ -27,10 +27,16 @@ const h = vi.hoisted(() => ({
   goTo: vi.fn(),
   togglePlayPause: vi.fn(),
   startFromCurrentPosition: vi.fn(),
+  startFromSelection: vi.fn(),
+  start: vi.fn(),
+  viewGoTo: vi.fn(),
+  choice: {} as Record<string, unknown>,
+  dialog: null as { onSelect: (option: string) => void } | null,
   contents: [] as { index: number; doc: Document }[],
   sectionFractions: [] as number[],
   state: { active: false, playing: false, words: [] as unknown[], currentIndex: 0 },
   emit: (_type: string) => {},
+  fire: (_type: string, _detail: unknown) => {},
 }));
 
 vi.mock('@/app/reader/components/rsvp/RSVPOverlay', () => ({
@@ -45,7 +51,12 @@ vi.mock('@/app/reader/components/rsvp/RSVPInPage', () => ({
     return null;
   },
 }));
-vi.mock('@/app/reader/components/rsvp/RSVPStartDialog', () => ({ default: () => null }));
+vi.mock('@/app/reader/components/rsvp/RSVPStartDialog', () => ({
+  default: (props: { onSelect: (option: string) => void }) => {
+    h.dialog = props;
+    return null;
+  },
+}));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
 vi.mock('@/store/settingsStore', () => ({ useSettingsStore: () => ({ settings: {} }) }));
@@ -75,6 +86,7 @@ const view = {
     goTo: h.goTo,
     getContents: () => h.contents,
   },
+  goTo: h.viewGoTo,
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
   getCFI: vi.fn(() => null),
@@ -115,19 +127,17 @@ vi.mock('@/services/rsvp', () => ({
   // eslint-disable-next-line prefer-arrow-callback
   RSVPController: vi.fn(function RSVPControllerMock() {
     const listeners = new Map<string, EventListener[]>();
-    h.emit = (type) =>
-      (listeners.get(type) ?? []).forEach((l) => l(new CustomEvent(type, { detail: h.state })));
+    h.fire = (type, detail) =>
+      (listeners.get(type) ?? []).forEach((l) => l(new CustomEvent(type, { detail })));
+    h.emit = (type) => h.fire(type, h.state);
     return {
       seedPosition: vi.fn(),
       setPrimaryLanguage: vi.fn(),
       setCurrentCfi: vi.fn(),
-      requestStart: vi.fn(() => {
-        const event = new CustomEvent('rsvp-start-choice', {
-          detail: { hasSavedPosition: false, hasSelection: false },
-        });
-        (listeners.get('rsvp-start-choice') ?? []).forEach((l) => l(event));
-      }),
+      requestStart: vi.fn(() => h.fire('rsvp-start-choice', h.choice)),
       startFromCurrentPosition: h.startFromCurrentPosition,
+      startFromSelection: h.startFromSelection,
+      start: h.start,
       togglePlayPause: h.togglePlayPause,
       stop: vi.fn(),
       pause: h.pause,
@@ -175,6 +185,9 @@ beforeEach(() => {
   h.contents = [];
   h.sectionFractions = [];
   h.state = { active: false, playing: false, words: [], currentIndex: 0 };
+  h.choice = { hasSavedPosition: false, hasSelection: false };
+  h.dialog = null;
+  h.startFromSelection.mockReset();
 });
 
 const restart = async () => {
@@ -341,5 +354,34 @@ describe('RSVPControl and reading statistics (#8337)', () => {
       { bookKey: 'book-1', fraction: expect.closeTo(0.35), word: '2:2', text: 'Rabbit' },
       { bookKey: 'book-1' },
     ]);
+  });
+});
+
+describe('RSVPControl start from a selection (#9196)', () => {
+  const chooseSelection = async () => {
+    h.choice = { hasSavedPosition: false, hasSelection: true, selectionText: 'cat' };
+    h.choice['selectionRange'] = document.createRange();
+    await start();
+    await act(async () => h.dialog!.onSelect('selection'));
+  };
+
+  test('shows Speed Reading for a selection in this chapter, even if its start is deferred', async () => {
+    // start() retries while a remounting section has no body, so it isn't active yet.
+    await chooseSelection();
+    expect(h.startFromSelection).toHaveBeenCalledWith(h.choice['selectionRange']);
+    expect(h.overlay).not.toBeNull();
+  });
+
+  test('goes to the chapter of a selection elsewhere before showing Speed Reading', async () => {
+    h.startFromSelection.mockImplementation(() =>
+      h.fire('rsvp-navigate-to-resume', { cfi: 'epubcfi(/6/10!/4/2,/1:16,/1:19)' }),
+    );
+    await chooseSelection();
+    expect(h.viewGoTo).toHaveBeenCalledWith('epubcfi(/6/10!/4/2,/1:16,/1:19)');
+    expect(h.overlay).toBeNull();
+
+    await act(async () => new Promise((r) => setTimeout(r, 600)));
+    expect(h.start).toHaveBeenCalled();
+    expect(h.overlay).not.toBeNull();
   });
 });

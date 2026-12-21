@@ -749,12 +749,14 @@ export class RSVPController extends EventTarget {
   }
 
   startFromBeginning(): void {
+    this.pendingStartRange = null;
     this.clearPositionFromStorage();
     this.pendingStartWordIndex = null;
     this.start();
   }
 
   startFromSavedPosition(): void {
+    this.pendingStartRange = null;
     const savedPosition = this.loadPositionFromStorage();
     if (!savedPosition?.cfi) {
       this.start();
@@ -773,6 +775,7 @@ export class RSVPController extends EventTarget {
   }
 
   startFromCurrentPosition(): void {
+    this.pendingStartRange = null;
     this.clearPositionFromStorage();
     const words = this.extractWordsWithRanges();
 
