@@ -199,6 +199,20 @@ const CURRENT_PACK_PREDICATE = `(p.fingerprint = m.fingerprint OR p.fingerprint 
 // takes this fingerprint, which no manifest has, so eviction removes it.
 const REPLACED_PACK_FINGERPRINT = 'replaced';
 
+// The manifest m's sentences, and the parts before their last, all have audio.
+const SECTION_COMPLETE = `NOT EXISTS (
+    SELECT 1 FROM manifest_marks mm WHERE mm.section = m.section AND mm.key IS NULL)
+  AND NOT EXISTS (
+    SELECT 1 FROM manifest_marks mm
+      LEFT JOIN entries e ON e.key = mm.key
+     WHERE mm.section = m.section
+       AND (e.key IS NULL OR (e.audio IS NULL AND e.pack_id IS NULL)))
+  AND NOT EXISTS (
+    SELECT 1 FROM manifest_lead_keys lk
+      LEFT JOIN entries e ON e.key = lk.key
+     WHERE lk.section = m.section
+       AND (e.key IS NULL OR (e.audio IS NULL AND e.pack_id IS NULL)))`;
+
 // Every key a section's manifest records: each sentence's, and the parts
 // before the last of a sentence a tag splits.
 const SECTION_KEYS = `(SELECT section, key FROM manifest_marks
@@ -792,18 +806,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
         WHERE NOT EXISTS (
           SELECT 1 FROM packs p
            WHERE p.section = m.section AND p.fingerprint = m.fingerprint AND p.outdated = 0)
-          AND NOT EXISTS (
-          SELECT 1 FROM manifest_marks mm WHERE mm.section = m.section AND mm.key IS NULL)
-          AND NOT EXISTS (
-          SELECT 1 FROM manifest_marks mm
-            LEFT JOIN entries e ON e.key = mm.key
-           WHERE mm.section = m.section
-             AND (e.key IS NULL OR (e.audio IS NULL AND e.pack_id IS NULL)))
-          AND NOT EXISTS (
-          SELECT 1 FROM manifest_lead_keys lk
-            LEFT JOIN entries e ON e.key = lk.key
-           WHERE lk.section = m.section
-             AND (e.key IS NULL OR (e.audio IS NULL AND e.pack_id IS NULL)))`,
+          AND ${SECTION_COMPLETE}`,
     );
     let created = 0;
     for (const manifest of completable) {
@@ -817,13 +820,14 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
 
   // Bring a section's packs in line with its manifest and keys, read in the
   // manifest queue so no write is half done (a record or a registration may
-  // have landed while a pack was written). The section's pack that holds the
-  // keys is current. Its others of this manifest, and outdated ones, are
-  // replaced when such a pack exists, and outdated otherwise.
+  // have landed while a pack was written). Only for a manifest whose
+  // sentences all have audio, since no pack holds one that doesn't. The
+  // section's pack that holds its keys is current. Its others of this manifest, and outdated
+  // ones, are replaced when such a pack exists, and outdated otherwise.
   async #settlePacks(section: number): Promise<void> {
     await this.#writeManifest(async () => {
       const manifest = await this.#db.select<DatabaseRow & { fingerprint: string }>(
-        'SELECT fingerprint FROM manifests WHERE section = ?',
+        `SELECT m.fingerprint FROM manifests m WHERE m.section = ? AND ${SECTION_COMPLETE}`,
         [section],
       );
       if (!manifest.length) return;
