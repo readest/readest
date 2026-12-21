@@ -262,6 +262,38 @@ describe('RSVPInPage', () => {
     ]);
   });
 
+  test('holds a scrolled book still while the word is on screen', () => {
+    controller.words = makeWords(['One', 'two']);
+    const renderer = {
+      scrolled: true,
+      sideProp: 'height',
+      start: 0,
+      end: 500,
+      containerPosition: 1000,
+      hasAttribute: () => false,
+      getContents: () => [{ doc: document, index: 3, overlayer }],
+    };
+    h.view = { book: { rendition: { layout: 'reflowable' } }, renderer };
+    // The word is on the last line on screen, the one after it below.
+    const { getClientRects, getBoundingClientRect } = Range.prototype;
+    const rectOf = (range: Range) =>
+      ({ x: 40, y: `${range}` === 'One' ? 470 : 500, width: 50, height: 20 }) as DOMRect;
+    Range.prototype.getClientRects = function () {
+      return [rectOf(this)] as unknown as DOMRectList;
+    };
+    Range.prototype.getBoundingClientRect = function () {
+      return rectOf(this);
+    };
+    try {
+      mount();
+      expect(renderer.containerPosition).toBe(1000);
+      act(() => controller.moveTo([1]));
+      expect(renderer.containerPosition).toBeGreaterThan(1000);
+    } finally {
+      Object.assign(Range.prototype, { getClientRects, getBoundingClientRect });
+    }
+  });
+
   test('clears the highlight when it closes', () => {
     controller.words = makeWords(['One']);
     showFirstWords(controller.words, 1);
