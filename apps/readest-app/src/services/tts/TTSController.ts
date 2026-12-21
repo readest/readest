@@ -1181,12 +1181,14 @@ export class TTSController extends EventTarget {
     // it carries the display transforms and highlights anchor into it by
     // identity. Otherwise replay a fresh document through the same transform
     // pipeline so speech and highlight offsets match the displayed text.
-    // A PDF page the view has not drawn yet has an empty text layer, and would
-    // pass for a page with nothing to read: read its own copy instead.
+    // A PDF page the view has not drawn yet, or only in part (pdf.js adds its
+    // text a few lines at a time), would pass for a page with less to read:
+    // read its own copy until foliate marks the end of the text layer.
     const live = this.#getLiveSectionDoc(sectionIndex);
     const undrawn =
       this.view.book?.rendition?.layout === 'pre-paginated' &&
-      live?.querySelector('.textLayer:empty');
+      live?.querySelector('.textLayer') &&
+      !live.querySelector('.textLayer .endOfContent');
     const doc = (undrawn ? undefined : live) ?? (await this.#createSectionDoc(section));
     // A newer load has moved on: keep its text.
     if (this.#ttsSectionIndex !== sectionIndex) return true;

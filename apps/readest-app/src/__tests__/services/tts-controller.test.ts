@@ -2139,7 +2139,9 @@ describe('TTSController', () => {
     // A PDF page is a section whose text layer is read sentence by sentence:
     // the large step moves by page instead of repeating the sentence step.
     describe('in a PDF', () => {
-      const pdfPage = (text: string) => page(`<div class="textLayer"><span>${text}</span></div>`);
+      // Drawn as foliate draws it: the end marked once pdf.js has added all the text.
+      const pdfPage = (text: string) =>
+        page(`<div class="textLayer"><span>${text}</span><div class="endOfContent"></div></div>`);
 
       beforeEach(async () => {
         pages = [
@@ -2212,8 +2214,10 @@ describe('TTSController', () => {
       // On a slow device the view can show a page before pdf.js has drawn its text.
       describe('on a page the view has not drawn yet', () => {
         const undrawn = page('<div class="textLayer"></div>');
+        let shownThree: Document;
 
         beforeEach(() => {
+          shownThree = undrawn;
           const { sections } = mockView.book as unknown as {
             sections: { createDocument: unknown }[];
           };
@@ -2221,9 +2225,18 @@ describe('TTSController', () => {
           Object.assign(mockView.book, { rendition: { layout: 'pre-paginated' } });
           (mockView.renderer as unknown as Record<string, unknown>)['getContents'] = () => {
             const index = controller.getSectionIndex() ?? 0;
-            const doc = index === 2 ? undrawn : pages[index];
+            const doc = index === 2 ? shownThree : pages[index];
             return [{ doc, index, overlayer: { remove: vi.fn(), add: vi.fn() } }];
           };
+        });
+
+        // pdf.js adds a page's text a few lines at a time.
+        test('a page drawn in part is read whole from its own copy', async () => {
+          shownThree = page('<div class="textLayer"><span>Page three opens.</span></div>');
+          await controller.forward();
+          await controller.forward(true);
+          expect(controller.getSectionIndex()).toBe(2);
+          expect(mockView.tts!.getLastRange()?.toString()).toBe('Page three ends.');
         });
 
         test('the next page is read from its own copy, not stepped over', async () => {
