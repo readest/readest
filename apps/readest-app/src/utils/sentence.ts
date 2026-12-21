@@ -1,3 +1,5 @@
+import { getTextElement } from './node';
+
 export const SENTENCE_CONTAINER = 'p, li, blockquote, dd, dt, h1, h2, h3, h4, h5, h6';
 
 /**
@@ -6,15 +8,8 @@ export const SENTENCE_CONTAINER = 'p, li, blockquote, dd, dt, h1, h2, h3, h4, h5
  * range spans several blocks or segmentation finds no sentence.
  */
 export const getSentenceBounds = (range: Range) => {
-  const startElement =
-    range.startContainer.nodeType === 1
-      ? (range.startContainer as Element)
-      : range.startContainer.parentElement;
-  // Each word of a PDF line can have a wrapper of its own
-  const root =
-    startElement?.closest(SENTENCE_CONTAINER) ??
-    startElement?.closest('foliate-word')?.parentElement ??
-    startElement;
+  const startElement = getTextElement(range.startContainer);
+  const root = startElement?.closest(SENTENCE_CONTAINER) ?? startElement;
   if (!root?.contains(range.endContainer)) return null;
 
   const doc = root.ownerDocument;

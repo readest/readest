@@ -26,6 +26,7 @@ import {
 } from '@/services/rsvp';
 import { eventDispatcher } from '@/utils/event';
 import { buildRsvpTtsSpeakDetail } from './rsvpTts';
+import { getTextElement } from '@/utils/node';
 import { getBaseFontFamily } from '@/utils/style';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -200,9 +201,7 @@ const expandRangeToSentence = (range: Range, doc: Document): Range => {
   const sentenceRange = doc.createRange();
 
   // Get the text content around the range
-  const container = range.commonAncestorContainer;
-  const parentElement =
-    container.nodeType === Node.TEXT_NODE ? container.parentElement : (container as Element);
+  const parentElement = getTextElement(range.commonAncestorContainer);
 
   if (!parentElement) return range;
 
