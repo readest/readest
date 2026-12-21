@@ -44,8 +44,9 @@ it('selects only the word that starts a line of a rendered PDF page', async () =
     // The first word of lines that follow a line break.
     const words = [...doc.querySelectorAll('.textLayer .endOfLine')]
       .flatMap((end) => {
-        const text = end.nextElementSibling?.firstChild;
-        const word = text?.nodeType === Node.TEXT_NODE && /^[A-Za-z]{3,}\b/.exec(text.textContent!);
+        const line = end.nextElementSibling;
+        const text = line && doc.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode();
+        const word = text && /^[A-Za-z]{3,}\b/.exec(text.textContent!);
         if (!word) return [];
         const range = doc.createRange();
         range.setStart(text, 0);

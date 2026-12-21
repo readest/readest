@@ -10,7 +10,9 @@ export const getSentenceBounds = (range: Range) => {
     range.startContainer.nodeType === 1
       ? (range.startContainer as Element)
       : range.startContainer.parentElement;
-  const root = startElement?.closest(SENTENCE_CONTAINER) ?? startElement;
+  // The words of a PDF line can be in cfi-skip wrappers of their own
+  const root =
+    startElement?.closest(SENTENCE_CONTAINER) ?? startElement?.closest(':not([cfi-skip])');
   if (!root?.contains(range.endContainer)) return null;
 
   const doc = root.ownerDocument;

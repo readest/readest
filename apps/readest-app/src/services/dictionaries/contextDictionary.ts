@@ -70,7 +70,8 @@ const BLOCK_SELECTOR = 'p, li, blockquote, dd, dt, td, th, h1, h2, h3, h4, h5, h
 
 const blockOf = (node: Node): Element | null => {
   const element = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
-  return element?.closest(BLOCK_SELECTOR) ?? element;
+  // The words of a PDF line can be in cfi-skip wrappers of their own
+  return element?.closest(BLOCK_SELECTOR) ?? element?.closest(':not([cfi-skip])') ?? null;
 };
 
 const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();
