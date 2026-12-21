@@ -2792,7 +2792,7 @@ export class TTSController extends EventTarget {
     } catch (e) {
       // Nothing will be read: wait where reading was, as pause() does for an
       // engine that cannot pause, so the player shows Play and Play reads on.
-      if (step === this.#pageStep) {
+      if (step === this.#pageStep && this.state !== 'stopped') {
         this.state = 'stop-paused';
         this.#syncAudioKeepAlive();
       }

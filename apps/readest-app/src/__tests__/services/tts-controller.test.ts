@@ -2451,6 +2451,19 @@ describe('TTSController', () => {
           expect(stopKeepAlive).toHaveBeenCalled();
         });
 
+        test('Stop while a page that fails is loading stays stopped', async () => {
+          load = async (index) => {
+            await wait(5);
+            if (index === 2) throw new Error('no page');
+          };
+          controller.state = 'playing';
+          const step = controller.forward();
+          await wait(1);
+          await controller.stop();
+          await expect(step).rejects.toThrow('no page');
+          expect(controller.state).toBe('stopped');
+        });
+
         test('a page that never loads does not hold up the next step for good', async () => {
           vi.useFakeTimers();
           try {
