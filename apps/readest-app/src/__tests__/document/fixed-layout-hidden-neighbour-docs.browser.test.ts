@@ -88,15 +88,23 @@ it('trims the border of a preloaded JPEG page without resampling the comic', asy
       1115, 2079,
     ]);
 
-    // This part of the cover starts with a faint pixel at column 31. It
-    // touches the ink in the next strip only at a corner.
-    const crop = document.createElement('canvas');
-    crop.width = crop.height = 128;
-    crop.getContext('2d')!.drawImage(image, -138, -613);
-    image.src = crop.toDataURL();
-    await image.decode();
-    trimComicMargins(doc, book.sections[1]!.id);
+    const cover = image.cloneNode() as HTMLImageElement;
+    await cover.decode();
+    const trimRegion = async (x: number, y: number, width: number, height: number) => {
+      const crop = document.createElement('canvas');
+      crop.width = width;
+      crop.height = height;
+      crop.getContext('2d')!.drawImage(cover, -x, -y);
+      image.src = crop.toDataURL();
+      await image.decode();
+      trimComicMargins(doc, book.sections[1]!.id);
+    };
+    // Column 31 touches the ink in the next strip only at a corner.
+    await trimRegion(138, 613, 128, 128);
     expect(doc.body.style.left).toBe('-30px');
+    // Four connected grey pixels (244 and 245) start at row 16, above the dark ink.
+    await trimRegion(813, 1570, 32, 64);
+    expect(doc.body.style.top).toBe('-15px');
   } finally {
     await book.destroy?.();
   }

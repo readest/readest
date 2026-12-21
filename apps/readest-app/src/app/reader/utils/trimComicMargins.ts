@@ -3,8 +3,25 @@
 const STRIP = 32;
 const STROKE = 4;
 
-const hasTone = (pixels: Uint8ClampedArray, k: number) =>
-  pixels[k]! + pixels[k + 1]! + pixels[k + 2]! < 3 * 240;
+const hasTone = (pixels: Uint8ClampedArray, w: number, h: number, index: number) => {
+  const k = 4 * index;
+  const sum = pixels[k]! + pixels[k + 1]! + pixels[k + 2]!;
+  if (sum < 3 * 240) return true;
+  if (sum > 3 * 245) return false;
+
+  // Very pale strokes stand out against white paper. A scanner shadow
+  // along the edge can run for hundreds of pixels without that contrast.
+  const x = index % w;
+  const y = Math.floor(index / w);
+  let white = 0;
+  for (let row = Math.max(0, y - 1); row <= Math.min(h - 1, y + 1); row++) {
+    for (let col = Math.max(0, x - 1); col <= Math.min(w - 1, x + 1); col++) {
+      const p = 4 * (row * w + col);
+      if (pixels[p]! + pixels[p + 1]! + pixels[p + 2]! === 3 * 255 && ++white >= 3) return true;
+    }
+  }
+  return false;
+};
 
 // Follow touching pixels, including diagonals, until we reach dark ink or
 // span four pixels. Counting pixels alone would preserve a 2×2 JPEG speck.
@@ -27,7 +44,7 @@ const isJpegStroke = (pixels: Uint8ClampedArray, w: number, h: number, start: nu
     for (let row = Math.max(0, y - 1); row <= Math.min(h - 1, y + 1); row++) {
       for (let col = Math.max(0, x - 1); col <= Math.min(w - 1, x + 1); col++) {
         const next = row * w + col;
-        if (hasTone(pixels, 4 * next) && !group.includes(next)) group.push(next);
+        if (hasTone(pixels, w, h, next) && !group.includes(next)) group.push(next);
       }
     }
   }
@@ -46,25 +63,26 @@ export const trimComicMargins = (doc: Document, filename = '') => {
   const margin = (columns: boolean, reverse: boolean) => {
     const length = columns ? width : height;
     const span = columns ? height : width;
-    // Include enough of the next strip to recognize a stroke at the boundary.
-    const extent = jpeg ? STRIP + STROKE - 1 : STRIP;
+    // Allow one neighbour on either side of a stroke crossing the boundary.
+    const extent = jpeg ? STRIP + STROKE + 1 : STRIP;
     canvas.width = columns ? extent : width;
     canvas.height = columns ? height : extent;
     ctx.globalCompositeOperation = 'copy';
     for (let offset = 0; offset < length; offset += STRIP) {
-      const size = Math.min(extent, length - offset);
-      const start = reverse ? length - offset - size : offset;
+      const inset = jpeg && offset > 0 ? 1 : 0;
+      const size = Math.min(extent, length - offset + inset);
+      const start = reverse ? length - offset + inset - size : offset - inset;
       const w = columns ? size : width;
       const h = columns ? height : size;
       ctx.drawImage(image, columns ? start : 0, columns ? 0 : start, w, h, 0, 0, w, h);
       const pixels = ctx.getImageData(0, 0, w, h).data;
-      for (let i = 0; i < Math.min(size, STRIP); i++) {
-        const line = reverse ? size - 1 - i : i;
+      for (let i = 0; i < Math.min(size - inset, STRIP); i++) {
+        const line = reverse ? size - 1 - inset - i : inset + i;
         for (let j = 0; j < span; j++) {
           const index = columns ? j * w + line : line * w + j;
           const k = 4 * index;
           const ink = jpeg
-            ? hasTone(pixels, k) && isJpegStroke(pixels, w, h, index)
+            ? hasTone(pixels, w, h, index) && isJpegStroke(pixels, w, h, index)
             : Math.min(pixels[k]!, pixels[k + 1]!, pixels[k + 2]!) < 255;
           // Leave one pixel for antialiasing.
           if (ink || pixels[k + 3] !== 255) return Math.max(0, offset + i - 1);
