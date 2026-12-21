@@ -127,7 +127,7 @@ async function indexBookInternal(
         const text = extractTextFromDocument(doc);
         if (text.length < 100) continue;
         const sectionChunks = chunkSection(
-          doc,
+          text,
           i,
           getChapterTitle(toc, i),
           bookHash,
