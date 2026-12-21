@@ -1355,7 +1355,7 @@ export async function fetchBookDetails(
   const { file } = await loadBookContent(fs, book);
   let bookDoc: BookDoc | undefined;
   try {
-    bookDoc = (await new DocumentLoader(file).open()).book;
+    bookDoc = await openBookDoc(file, book.format);
     return bookDoc.metadata;
   } finally {
     try {
@@ -1366,6 +1366,11 @@ export async function fetchBookDetails(
       await f.close();
     }
   }
+}
+
+/** A book's file read as a document. An M4B has a reader of its own (#9153). */
+async function openBookDoc(file: File, format: BookFormat): Promise<BookDoc> {
+  return format === 'M4B' ? openM4bDocument(file) : (await new DocumentLoader(file).open()).book;
 }
 
 /** The cover embedded in a book, with an SVG cover converted to PNG. */
@@ -1388,7 +1393,7 @@ export async function extractBookCover(fs: FileSystem, book: Book): Promise<Blob
   const { file } = await loadBookContent(fs, book);
   let bookDoc: BookDoc | undefined;
   try {
-    ({ book: bookDoc } = await new DocumentLoader(file).open());
+    bookDoc = await openBookDoc(file, book.format);
     return bookDoc ? await getBookDocCover(bookDoc) : null;
   } finally {
     try {
@@ -1411,7 +1416,7 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
   const { file } = await loadBookContent(fs, book);
   let bookDoc: BookDoc | undefined;
   try {
-    ({ book: bookDoc } = await new DocumentLoader(file).open());
+    bookDoc = await openBookDoc(file, book.format);
     if (!bookDoc) return false;
 
     const kosyncFilename = book.metadata?.kosyncFilename;

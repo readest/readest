@@ -118,6 +118,32 @@ describe('importing an M4B into the library (#9153)', () => {
     expect(written).toContain(`${book?.hash}/Baby's Songbook - chapter parsing excerpt.m4b`);
   });
 
+  it('reads an M4B’s details, metadata and cover from its file', async () => {
+    const bytes = await readFile(
+      new URL('../fixtures/data/audiobook/chapters-nero.m4b', import.meta.url),
+    );
+    const file = new File([new Uint8Array(bytes)], 'Songbook.m4b');
+    const fs = service.getFs();
+    fs.exists.mockResolvedValue(true);
+    fs.openFile.mockResolvedValue(file);
+    const book = {
+      hash: 'm4b-hash',
+      format: 'M4B',
+      title: 'Songbook',
+      author: '',
+      metadata: { title: 'Old', author: '', language: '' },
+      createdAt: 0,
+      updatedAt: 0,
+    } as Book;
+
+    expect((await service.fetchBookDetails(book)).author).toBe('Walter Crane');
+    expect(await service.refreshBookMetadata(book)).toBe(true);
+    expect(book.metadata?.author).toBe('Walter Crane');
+    // The fixture has no embedded picture: no cover, rather than an error.
+    expect(await service.extractBookCover(book)).toBeNull();
+    expect(mockOpen).not.toHaveBeenCalled();
+  });
+
   // The parts of one audiobook often share their album and artist tags.
   it('keeps two recordings with the same tags as two books', async () => {
     const read = (name: string) =>
