@@ -3244,5 +3244,5 @@
   "Right Stick Down": "Jobb kar le",
   "Your latest changes could not be saved. Try again before closing?": "A legutóbbi módosításokat nem sikerült menteni. Megpróbálja újra a bezárás előtt?",
   "Retry with Other AI Translators": "Újrapróbálás más MI-fordítókkal",
-  "Shares book text. Charges may apply.": "Megosztja a könyv szövegét. Díjak merülhetnek fel."
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Az újrapróbálás elküldi a könyv szövegét a többi MI-fordítójának, amelyek ezért díjat számolhatnak fel."
 }

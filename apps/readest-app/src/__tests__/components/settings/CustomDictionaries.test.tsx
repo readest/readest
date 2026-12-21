@@ -673,4 +673,20 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
       xrayFallback: true,
     });
   });
+
+  // A row description is cut to one line, which hid the charges on a phone.
+  it('says what a retry shares outside the clamped row', () => {
+    useCustomTranslatorStore.setState({ translators: [llm('a')], loaded: true });
+    seedSettings(contextSettings);
+    const { unmount } = render(<CustomDictionaries onBack={() => {}} />);
+    expect(screen.queryAllByText(/book text/)).toEqual([]);
+    unmount();
+
+    useCustomTranslatorStore.setState({ translators: [llm('a'), llm('b')], loaded: true });
+    render(<CustomDictionaries onBack={() => {}} />);
+    const notices = screen.getAllByText(/book text.*charge/i);
+    expect(notices.map((notice) => notice.closest('.line-clamp-1'))).toEqual(
+      notices.map(() => null),
+    );
+  });
 });

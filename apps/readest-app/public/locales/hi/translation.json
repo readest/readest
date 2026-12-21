@@ -3244,5 +3244,5 @@
   "Right Stick Down": "दायाँ स्टिक नीचे",
   "Your latest changes could not be saved. Try again before closing?": "आपके नवीनतम बदलाव सहेजे नहीं जा सके। बंद करने से पहले फिर से कोशिश करें?",
   "Retry with Other AI Translators": "अन्य AI अनुवादकों के साथ पुनः प्रयास करें",
-  "Shares book text. Charges may apply.": "पुस्तक का पाठ साझा करता है। शुल्क लग सकता है।"
+  "Retrying sends book text to your other AI translators, which may charge for it.": "पुनः प्रयास करने पर पुस्तक का पाठ आपके अन्य AI अनुवादकों को भेजा जाता है, जो इसके लिए शुल्क ले सकते हैं।"
 }

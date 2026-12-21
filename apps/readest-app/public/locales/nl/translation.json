@@ -3244,5 +3244,5 @@
   "Right Stick Down": "Rechterstick omlaag",
   "Your latest changes could not be saved. Try again before closing?": "Je laatste wijzigingen konden niet worden opgeslagen. Opnieuw proberen voordat je sluit?",
   "Retry with Other AI Translators": "Opnieuw proberen met andere AI-vertalers",
-  "Shares book text. Charges may apply.": "Deelt boektekst. Er kunnen kosten in rekening worden gebracht."
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Bij een nieuwe poging wordt boektekst naar je andere AI-vertalers gestuurd, die daarvoor kosten kunnen rekenen."
 }

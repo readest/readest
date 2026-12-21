@@ -3244,5 +3244,5 @@
   "Right Stick Down": "O'ng stik pastga",
   "Your latest changes could not be saved. Try again before closing?": "So'nggi o'zgarishlarni saqlab bo'lmadi. Yopishdan oldin qayta urinib ko'rilsinmi?",
   "Retry with Other AI Translators": "Boshqa SI tarjimonlar bilan qayta urinish",
-  "Shares book text. Charges may apply.": "Kitob matnini ulashadi. To‘lov olinishi mumkin."
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Qayta urinishda kitob matni boshqa SI tarjimonlaringizga yuboriladi va ular buning uchun to‘lov olishi mumkin."
 }
