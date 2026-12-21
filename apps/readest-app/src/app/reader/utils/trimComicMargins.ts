@@ -14,19 +14,23 @@ export const trimComicMargins = (doc: Document, filename = '') => {
   const margin = (columns: boolean, reverse: boolean) => {
     const length = columns ? width : height;
     const span = columns ? height : width;
-    canvas.width = columns ? STRIP : width;
-    canvas.height = columns ? height : STRIP;
+    // Three extra lines let a four-pixel stroke cross a strip boundary.
+    const extent = jpeg ? STRIP + 3 : STRIP;
+    canvas.width = columns ? extent : width;
+    canvas.height = columns ? height : extent;
     ctx.globalCompositeOperation = 'copy';
     for (let offset = 0; offset < length; offset += STRIP) {
-      const size = Math.min(STRIP, length - offset);
+      const size = Math.min(extent, length - offset);
       const start = reverse ? length - offset - size : offset;
       const w = columns ? size : width;
       const h = columns ? height : size;
       ctx.drawImage(image, columns ? start : 0, columns ? 0 : start, w, h, 0, 0, w, h);
       const pixels = ctx.getImageData(0, 0, w, h).data;
-      for (let i = 0; i < size; i++) {
+      const step = (reverse ? -4 : 4) * (columns ? 1 : w);
+      const faint = (k: number) => pixels[k]! + pixels[k + 1]! + pixels[k + 2]! < 3 * 240;
+      for (let i = 0; i < Math.min(size, STRIP); i++) {
         const line = reverse ? size - 1 - i : i;
-        let faint = 0;
+        let run = 0;
         for (let j = 0; j < span; j++) {
           const k = 4 * (columns ? j * w + line : line * w + j);
           const r = pixels[k]!;
@@ -34,8 +38,14 @@ export const trimComicMargins = (doc: Document, filename = '') => {
           const b = pixels[k + 2]!;
           // JPEG edges can have a colour cast and near-white speckles. Keep
           // a faint stroke or a single darker dot, plus one pixel for antialiasing.
-          faint = r + g + b < 3 * 240 ? faint + 1 : 0;
-          if (pixels[k + 3] !== 255 || Math.min(r, g, b) < (jpeg ? 208 : 255) || faint >= 4) {
+          if (pixels[k + 3] !== 255 || Math.min(r, g, b) < (jpeg ? 208 : 255)) {
+            return Math.max(0, offset + i - 1);
+          }
+          run = jpeg && faint(k) ? run + 1 : 0;
+          if (
+            run >= 4 ||
+            (run && i + 3 < size && faint(k + step) && faint(k + 2 * step) && faint(k + 3 * step))
+          ) {
             return Math.max(0, offset + i - 1);
           }
         }

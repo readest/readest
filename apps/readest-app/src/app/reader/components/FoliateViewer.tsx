@@ -1141,6 +1141,9 @@ const FoliateViewer: React.FC<{
 
     const openBook = async () => {
       console.log('Opening book', bookKey);
+      // Rebuilding a comic's frames must not follow the opening link again.
+      const currentCfi =
+        bookData?.book?.format === 'CBZ' ? getView(bookKey)?.lastLocation?.cfi : undefined;
       await import('foliate-js/view.js');
       const view = wrappedFoliateView(document.createElement('foliate-view') as FoliateView);
       view.id = `foliate-view-${bookKey}`;
@@ -1343,9 +1346,9 @@ const FoliateViewer: React.FC<{
         searchParams?.get('ids') ?? window.location.pathname.split('/reader/')[1] ?? '';
       const primaryId = idsParam.split(BOOK_IDS_SEPARATOR).filter(Boolean)[0];
       const thisId = bookKey.split('-')[0];
-      const overrideLocation = cfiParam && primaryId === thisId ? cfiParam : null;
+      const overrideLocation = !currentCfi && cfiParam && primaryId === thisId ? cfiParam : null;
 
-      const lastLocation = overrideLocation ?? config.location;
+      const lastLocation = currentCfi ?? overrideLocation ?? config.location;
       if (lastLocation) {
         await view.init({ lastLocation });
       } else {
