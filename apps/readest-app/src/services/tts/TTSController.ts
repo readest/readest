@@ -31,7 +31,7 @@ import { NativeTTSClient } from './NativeTTSClient';
 import { EdgeTTSClient } from './EdgeTTSClient';
 import { BufferedTTSClient } from './BufferedTTSClient';
 import { createBookTTSCacheStore } from './providers/bookCacheStore';
-import { CachingProvider } from './providers/cache';
+import { CachingProvider, type SectionMark } from './providers/cache';
 import { ReadestVoiceProvider } from './providers/readest';
 import { OpenAICompatibleSpeechProvider } from './providers/openaiCompatible';
 import type { CustomTTSService } from '@/types/customTTS';
@@ -120,6 +120,25 @@ const isSpeakable = (text: string) => {
   const trimmed = text.trim();
   return trimmed.length > 0 && !/^[\p{P}\p{S}\s]+$/u.test(trimmed);
 };
+
+// A sentence's text without Word Lens glosses: only the view holds them, and a
+// download's copy of the section must give the same text.
+const bookText = (range: Range) => {
+  const root = range.commonAncestorContainer;
+  if (root.nodeType !== Node.ELEMENT_NODE || !(root as Element).querySelector('ruby.wl-gloss')) {
+    return range.toString();
+  }
+  const fragment = range.cloneContents();
+  for (const gloss of fragment.querySelectorAll('ruby.wl-gloss > rt')) gloss.remove();
+  return fragment.textContent ?? '';
+};
+
+// A sentence in its section's cache manifest. Listening and a chapter
+// download build it the same way, so they register the same manifest.
+const manifestMark = (s: { blockIndex: number; markName: string; range: Range }): SectionMark => ({
+  label: `${s.blockIndex}:${s.markName}`,
+  text: bookText(s.range),
+});
 
 const isSameRange = (a: Range, b: Range) =>
   a.startContainer.ownerDocument === b.startContainer.ownerDocument &&
@@ -1333,16 +1352,17 @@ export class TTSController extends EventTarget {
       spoken.push(s);
       return spoken.length - 1;
     });
-    this.ttsClient.registerSectionManifest?.(
+    const registered = this.ttsClient.registerSectionManifest?.(
       sectionIndex,
-      spoken.map((s) => `${s.blockIndex}:${s.markName}`),
+      spoken.map(manifestMark),
     );
     // Off the critical path: pull cached per-sentence durations (downloaded
     // or previously played audio) into the duration store, so a fully cached
     // chapter reports a fully measured timeline — without this the buffered
     // bar showed an "unbuffered" tail on downloaded chapters until every
-    // sentence had been replayed.
-    void this.#hydrateTimelineDurations(timeline, spoken, sectionIndex);
+    // sentence had been replayed. Read once the manifest is registered: until
+    // then a changed one still gives the old sentences' durations.
+    void this.#hydrateTimelineDurations(timeline, spoken, sectionIndex, registered);
     return timeline;
   }
 
@@ -1350,8 +1370,10 @@ export class TTSController extends EventTarget {
     timeline: SectionTimeline,
     sentences: TimelineSentence[],
     sectionIndex: number,
+    registered: void | Promise<void>,
   ): Promise<void> {
     try {
+      await registered;
       const durations = await this.ttsClient.getSectionDurations?.(sectionIndex);
       if (!durations?.size) return;
       // A section change or voice switch rebuilt the timeline meanwhile.
@@ -1404,11 +1426,9 @@ export class TTSController extends EventTarget {
           const supported = client.getGranularities();
           if (!supported.includes(granularity)) granularity = supported[0]!;
 
-          const speakable: string[] = [];
+          const speakable: SectionMark[] = [];
           for (const entry of getSentences(doc, textWalker, nodeFilter, granularity)) {
-            if (isSpeakable(entry.range.toString())) {
-              speakable.push(`${entry.blockIndex}:${entry.markName}`);
-            }
+            if (isSpeakable(entry.range.toString())) speakable.push(manifestMark(entry));
           }
           // Per-sentence language + preprocessed text: identical to what
           // playback synthesizes, so the computed cache keys match. A no-op
@@ -1432,9 +1452,10 @@ export class TTSController extends EventTarget {
           // The sentences with something to say, with contiguous ordinals so
           // the manifest is exactly what gets recorded.
           const out: DownloadableSentence[] = [];
-          for (const label of speakable) {
-            const sentenceParts = parts.get(label);
-            if (sentenceParts) out.push({ ordinal: out.length, label, parts: sentenceParts });
+          for (const sentence of speakable) {
+            const sentenceParts = parts.get(sentence.label);
+            if (sentenceParts)
+              out.push({ ordinal: out.length, mark: sentence, parts: sentenceParts });
           }
           return out;
         } catch (err) {

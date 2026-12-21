@@ -17,7 +17,7 @@ import {
   recordMeasuredDuration,
   recordProvisionalDuration,
 } from './ttsDuration';
-import { CachingProvider } from './providers/cache';
+import { CachingProvider, type SectionMark } from './providers/cache';
 import {
   SpeechProvider,
   SpeechSynthesisFatalError,
@@ -761,7 +761,7 @@ export class BufferedTTSClient implements TTSClient {
     this.#paragraphGapSec = sec;
   }
 
-  registerSectionManifest(section: number, marks: string[]): Promise<void> | void {
+  registerSectionManifest(section: number, marks: SectionMark[]): Promise<void> | void {
     if (this.provider instanceof CachingProvider) {
       return this.provider.registerSectionManifest(section, marks);
     }

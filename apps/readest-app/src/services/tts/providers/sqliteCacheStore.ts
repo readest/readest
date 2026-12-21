@@ -25,7 +25,7 @@
 import { md5 } from 'js-md5';
 import type { DatabaseService, DatabaseRow } from '@/types/database';
 import type { TTSWordBoundary } from '@/libs/edgeTTS';
-import type { TTSCacheEntry, TTSCacheStore } from './cache';
+import type { SectionMark, TTSCacheEntry, TTSCacheStore } from './cache';
 
 // Pack file IO, rooted at the book's packs directory. Injected because the
 // backends differ (tauri plugin-fs natively, OPFS on the web later) and so
@@ -368,13 +368,13 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     );
   }
 
-  // Ordered mark names for a section, from the timeline enumeration. An
-  // identical re-registration keeps the recorded keys; a changed list (voice
-  // or text changes reshape marks rarely; section edits do) keeps the keys of
-  // the marks it still has.
-  async registerSectionMarks(section: number, marks: string[]): Promise<void> {
+  // Ordered marks for a section, from the timeline enumeration. An identical
+  // list of labels keeps the recorded keys; a changed list (voice or text
+  // changes reshape marks rarely; section edits and a new way of splitting
+  // sentences do) keeps the keys of the marks it still has, text unchanged.
+  async registerSectionMarks(section: number, marks: SectionMark[]): Promise<void> {
     await this.#ensureSchema();
-    const fingerprint = md5(JSON.stringify(marks));
+    const fingerprint = md5(JSON.stringify(marks.map((mark) => mark.label)));
     const existing = await this.#db.select<DatabaseRow & { fingerprint: string }>(
       'SELECT fingerprint FROM manifests WHERE section = ?',
       [section],
@@ -385,13 +385,21 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       fingerprint,
       this.#now(),
     ]);
-    // A recorded key belongs to its mark, not its ordinal: when marks move
-    // (a list that dropped a "****" separator), each keeps its own key.
+    // A recorded key belongs to its mark, not its ordinal: when marks move (a
+    // list that dropped a "****" separator), each keeps its own key. But only
+    // while the label still names the same text: when sentences split
+    // differently, a label can name other text, and then it starts without a
+    // key. So a row's mark is its label with a hash of its text, without the
+    // whitespace the view and a download's copy differ on. Rows from before
+    // held the label alone, which matches none.
     const recorded = await this.#db.select<DatabaseRow & { mark: string; key: string }>(
       'SELECT mark, key FROM manifest_marks WHERE section = ? AND key IS NOT NULL',
       [section],
     );
     const keyOf = new Map(recorded.map((row) => [row.mark, row.key]));
+    const sentences = marks.map(
+      (mark) => `${mark.label} ${md5(mark.text.replace(/\s+/g, ' ').trim())}`,
+    );
     // Idempotent per row instead of DELETE-then-INSERT: two concurrent
     // registrations of the same section (live enumeration + a download, or a
     // re-run) would otherwise both delete and then collide on the
@@ -400,8 +408,8 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     // too); a trailing DELETE trims ordinals left over from a shorter new
     // manifest.
     // Many rows per statement: each is a round trip to the database worker.
-    for (let start = 0; start < marks.length; start += BATCH_ROWS) {
-      const batch = marks.slice(start, start + BATCH_ROWS);
+    for (let start = 0; start < sentences.length; start += BATCH_ROWS) {
+      const batch = sentences.slice(start, start + BATCH_ROWS);
       await this.#db.execute(
         `INSERT INTO manifest_marks (section, ordinal, mark, key)
          VALUES ${batch.map(() => '(?, ?, ?, ?)').join(', ')}

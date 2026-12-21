@@ -107,6 +107,7 @@ describe('TTSController chapter download', () => {
     return controller;
   };
 
+  const labelsOf = (marks: { label: string }[]) => marks.map(({ label }) => label);
   // [ordinal, texts] of every sentence warmed, in order.
   const warmedSentences = () =>
     warmed.mock.calls.map(([, ordinal, parts]) => [
@@ -128,7 +129,7 @@ describe('TTSController chapter download', () => {
     await controller.getTTSDownloader()!.download([0]);
 
     expect(registered.mock.calls.at(-1)![1]).toEqual(listened);
-    expect(listened).toEqual(['0:0', '0:1', '1:0']);
+    expect(labelsOf(listened)).toEqual(['0:0', '0:1', '1:0']);
     // Playback speaks the italic word and the rest of its sentence apart, both
     // under the sentence's mark, and records the last.
     expect(warmedSentences()).toEqual([
@@ -146,7 +147,7 @@ describe('TTSController chapter download', () => {
 
     await controller.getTTSDownloader()!.download([0]);
 
-    expect(registered.mock.calls.at(-1)![1]).toEqual(['0:1', '0:2']);
+    expect(labelsOf(registered.mock.calls.at(-1)![1])).toEqual(['0:1', '0:2']);
     expect(warmedSentences()).toEqual([
       [0, ['Hello everyone.']],
       [1, ['It rained.']],
@@ -160,7 +161,7 @@ describe('TTSController chapter download', () => {
 
     await controller.getTTSDownloader()!.download([0]);
 
-    expect(listened).toEqual(['0:0', '2:0']);
+    expect(labelsOf(listened)).toEqual(['0:0', '2:0']);
     expect(registered.mock.calls.at(-1)![1]).toEqual(listened);
   });
 });

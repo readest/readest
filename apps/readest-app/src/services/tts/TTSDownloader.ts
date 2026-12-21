@@ -11,12 +11,14 @@
 // produces). CacheWarmer is the client. This module owns only the ordering,
 // progress, and cancellation, so it is fully unit-testable with fakes.
 
+import type { SectionMark } from './providers/cache';
+
 export interface DownloadableSentence {
   // Position in the section, 1:1 with the live timeline enumeration.
   ordinal: number;
-  // `${blockIndex}:${markName}` — the manifest identity, must match the label
-  // ensureTimeline registers during live playback so the fingerprints agree.
-  label: string;
+  // The manifest mark, which must match the one ensureTimeline registers
+  // during live playback so the fingerprints agree.
+  mark: SectionMark;
   // What live playback synthesizes for the sentence, in order, with its
   // preprocessed text, so the computed cache keys are identical: usually one
   // utterance, more when a tag splits the sentence. Playback records the last.
@@ -30,7 +32,7 @@ export interface SectionEnumerator {
 }
 
 export interface CacheWarmer {
-  registerSectionManifest(section: number, labels: string[]): void | Promise<void>;
+  registerSectionManifest(section: number, marks: SectionMark[]): void | Promise<void>;
   // Synthesize this sentence's parts into the cache (a hit is a no-op) and,
   // once all are cached, record its key against the section manifest at the
   // ordinal. Returns whether audio is now cached for it (false = offline miss
@@ -105,7 +107,7 @@ export class TTSDownloader {
 
       await this.#warmer.registerSectionManifest(
         sectionIndex,
-        sentences.map((s) => s.label),
+        sentences.map((s) => s.mark),
       );
 
       // Progress counts sentences in the cache. Those already there (an

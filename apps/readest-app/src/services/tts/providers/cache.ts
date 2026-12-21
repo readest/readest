@@ -24,6 +24,13 @@ export interface TTSCacheEntry {
   durationMs?: number;
 }
 
+// A sentence in a section's manifest: its place (`${blockIndex}:${markName}`)
+// and its text.
+export interface SectionMark {
+  label: string;
+  text: string;
+}
+
 export interface TTSCacheStore {
   // Open the backing store ahead of the first lookup (no-op if it cannot yet).
   open?(): Promise<void>;
@@ -38,9 +45,9 @@ export interface TTSCacheStore {
     entry: TTSCacheEntry,
     meta?: { provider?: string; voice?: string },
   ): Promise<void>;
-  // Section manifest hooks (see the pack-compaction design): ordered mark
-  // labels per section, and the observed synthesis key per sentence ordinal.
-  registerSectionMarks?(section: number, marks: string[]): Promise<void>;
+  // Section manifest hooks (see the pack-compaction design): ordered marks
+  // per section, and the observed synthesis key per sentence ordinal.
+  registerSectionMarks?(section: number, marks: SectionMark[]): Promise<void>;
   recordMarkKey?(section: number, ordinal: number, key: string): Promise<void>;
   // recordMarkKey for many ordinals of a section at once.
   recordMarkKeys?(section: number, marks: { ordinal: number; key: string }[]): Promise<void>;
@@ -335,8 +342,8 @@ export class CachingProvider implements SpeechProvider {
     }
   }
 
-  // Ordered sentence labels for a section, from the timeline enumeration.
-  async registerSectionManifest(section: number, marks: string[]): Promise<void> {
+  // Ordered sentences of a section, from the timeline enumeration.
+  async registerSectionManifest(section: number, marks: SectionMark[]): Promise<void> {
     await this.#store.registerSectionMarks?.(section, marks).catch((err) => {
       console.warn('TTS cache manifest registration failed', err);
     });

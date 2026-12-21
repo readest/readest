@@ -10,7 +10,7 @@ import {
 
 const sentence = (ordinal: number, text: string): DownloadableSentence => ({
   ordinal,
-  label: `0:s${ordinal}`,
+  mark: { label: `0:s${ordinal}`, text },
   parts: [{ lang: 'en', text }],
 });
 
@@ -31,8 +31,8 @@ describe('TTSDownloader', () => {
       manifests: [],
       warmed: [],
       compacts: 0,
-      registerSectionManifest(section, labels) {
-        this.manifests.push({ section, labels });
+      registerSectionManifest(section, marks) {
+        this.manifests.push({ section, labels: marks.map((mark) => mark.label) });
       },
       warmSentence: vi.fn().mockImplementation(async (section, ordinal, [{ text }]) => {
         warmer.warmed.push({ section, ordinal, text });
