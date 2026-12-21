@@ -913,6 +913,7 @@ export async function importBook(
       existingBook.primaryLanguage = book.primaryLanguage;
       existingBook.metadata = book.metadata;
       existingBook.pageCount = book.pageCount;
+      if (book.duration) existingBook.duration = book.duration;
       existingBook.uploadedAt = null;
       existingBook.downloadedAt = Date.now();
     } else if (existingBook) {
@@ -928,6 +929,7 @@ export async function importBook(
       existingBook.primaryLanguage = book.primaryLanguage;
       existingBook.metadata = book.metadata;
       existingBook.pageCount = book.pageCount;
+      if (book.duration) existingBook.duration = book.duration;
       existingBook.metadataUpdatedAt = existingBook.updatedAt;
       existingBook.downloadedAt = Date.now();
     }

@@ -144,6 +144,20 @@ describe('importing an M4B into the library (#9153)', () => {
     expect(mockOpen).not.toHaveBeenCalled();
   });
 
+  it('updates the length when a replacement file is imported', async () => {
+    const bytes = await readFile(
+      new URL('../fixtures/data/audiobook/chapters-nero.m4b', import.meta.url),
+    );
+    const make = () => new File([new Uint8Array(bytes)], 'Songbook.m4b');
+    const first = await service.importBook(make(), []);
+    // The same file name and tags as a book whose recording was another length.
+    const books = [{ ...first!, hash: 'previous-recording', duration: 99 }];
+
+    const book = await service.importBook(make(), books);
+
+    expect(book?.duration).toBeCloseTo(10, 1);
+  });
+
   // The parts of one audiobook often share their album and artist tags.
   it('keeps two recordings with the same tags as two books', async () => {
     const read = (name: string) =>
