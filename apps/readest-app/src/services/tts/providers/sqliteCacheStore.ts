@@ -192,6 +192,11 @@ const IMPORTED_FINGERPRINT_PREFIX = 'imported-';
 // eviction protection so the convention cannot drift between queries.
 const CURRENT_PACK_PREDICATE = `(p.fingerprint = m.fingerprint OR p.fingerprint LIKE '${IMPORTED_FINGERPRINT_PREFIX}%')`;
 
+// A pack built before a sentence's earlier parts were recorded is set aside
+// under this fingerprint: no longer its section's, so compaction builds one
+// that holds them.
+const OUTDATED_PACK_FINGERPRINT = 'outdated';
+
 // Every key a section's manifest records: each sentence's, and the parts
 // before the last of a sentence a tag splits.
 const SECTION_KEYS = `(SELECT section, key FROM manifest_marks
@@ -525,6 +530,27 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
   ): Promise<void> {
     return this.#writeManifest(async () => {
       await this.#ensureSchema();
+      // A part with no row in its place is one the section's pack was built
+      // without, so checked before the parts are written. A synced pack needs
+      // no setting aside: compaction packs again when its keys differ.
+      const parts = marks.flatMap(({ ordinal, leadKeys = [] }) =>
+        leadKeys.map((_, part) => [ordinal, part]),
+      );
+      if (parts.length) {
+        await this.#db.execute(
+          `UPDATE packs SET fingerprint = ?
+            WHERE section = ?
+              AND fingerprint = (SELECT fingerprint FROM manifests WHERE section = ?)
+              AND EXISTS (
+                SELECT 1 FROM json_each(?) AS j
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM manifest_lead_keys lk
+                    WHERE lk.section = ?
+                      AND lk.ordinal = json_extract(j.value, '$[0]')
+                      AND lk.part = json_extract(j.value, '$[1]')))`,
+          [OUTDATED_PACK_FINGERPRINT, section, section, JSON.stringify(parts), section],
+        );
+      }
       await this.#writeLeadKeys(
         section,
         marks.map(({ ordinal, leadKeys = [] }) => ({ ordinal, leadKeys })),

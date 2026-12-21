@@ -1331,6 +1331,48 @@ describe('SqliteTTSCacheStore and a sentence a tag splits (#9176)', () => {
     expect(sidecar.entries.map((entry) => entry.key)).toEqual(['whole', 'next']);
   });
 
+  test("a pack built before a sentence's earlier parts were recorded is built again with them", async () => {
+    // A downloaded chapter, recorded and packed before earlier parts were
+    // recorded: the last part only.
+    await store.beginDownloadSections([1]);
+    await store.registerSectionMarks(1, toMarks(['m1', 'm2']));
+    await store.put('said', sentence(2));
+    await store.recordMarkKey(1, 0, 'said');
+    await store.put('next', sentence(3));
+    await store.recordMarkKey(1, 1, 'next');
+    expect(await store.compact()).toBe(1);
+
+    await store.put('yes', sentence(1));
+    await store.recordMarkKey(1, 0, 'said', ['yes']);
+    expect(await store.compact()).toBe(1);
+
+    const sidecars = await Promise.all(
+      (await packNames()).map((name) => packFs.readSidecar(packSidecarName(name))),
+    );
+    expect(sidecars.map((sidecar) => sidecar!.entries.map((entry) => entry.key))).toContainEqual([
+      'yes',
+      'said',
+      'next',
+    ]);
+    expect((await store.getSectionStatuses()).get(1)?.packed).toBe(true);
+    // The pack it replaces is no longer the chapter's, so it isn't kept.
+    const tight = storeOver(130);
+    await tight.put('other', sentence(9, 10));
+    const [kept] = await packNames();
+    const keptSidecar = (await packFs.readSidecar(packSidecarName(kept!)))!;
+    expect(keptSidecar.entries.map((entry) => entry.key)).toEqual(['yes', 'said', 'next']);
+  });
+
+  test('recording the same parts again builds no new pack', async () => {
+    await cacheSplitSection();
+    expect(await store.compact()).toBe(1);
+
+    await store.recordMarkKey(1, 0, 'said', ['yes']);
+
+    expect(await store.compact()).toBe(0);
+    expect(await packNames()).toHaveLength(1);
+  });
+
   test('Clear downloads removes every part of a chapter still downloading', async () => {
     await store.beginDownloadSections([1]);
     await cacheSplitSection();
