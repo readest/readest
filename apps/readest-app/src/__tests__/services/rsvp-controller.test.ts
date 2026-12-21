@@ -1132,7 +1132,9 @@ describe('RSVPController', () => {
     // Two loaded sections: Speed Reading reads the primary one, and the text is
     // selected in the next one, beside it on a two-page spread or below it when
     // scrolled.
-    function selectInNextChapter() {
+    // A huge chapter renders as chunks that share its section index, so the
+    // next document on screen can also be the same chapter's next chunk.
+    function selectInNextChapter(nextIndex = 1) {
       document.body.innerHTML = '<p>The boy went home.</p>';
       const frame = document.createElement('iframe');
       document.body.appendChild(frame);
@@ -1146,10 +1148,12 @@ describe('RSVPController', () => {
 
       const renderer = {
         primaryIndex: 0,
-        getContents: () => [
+        // The document Speed Reading reads is listed first.
+        contents: [
           { doc: document, index: 0 },
-          { doc: next, index: 1 },
+          { doc: next, index: nextIndex },
         ],
+        getContents: () => renderer.contents,
       };
       const getCFI = vi.fn().mockReturnValue('epubcfi(/6/4!/4/2,/1:16,/1:19)');
       const view = {
@@ -1191,6 +1195,23 @@ describe('RSVPController', () => {
       renderer.primaryIndex = 1;
       controller.start();
       expect(controller.currentState.currentIndex).toBe(4);
+      expect(startedAt(controller)).toBe('cat.');
+    });
+
+    test('goes to the next chunk of a huge chapter first when the selection is there', () => {
+      const { controller, choice, renderer, getCFI } = selectInNextChapter(0);
+      let navigatedTo: string | undefined;
+      controller.addEventListener('rsvp-navigate-to-resume', (e) => {
+        navigatedTo = (e as CustomEvent<{ cfi: string }>).detail.cfi;
+      });
+
+      controller.startFromSelection(choice.selectionRange!);
+      expect(navigatedTo).toBe('epubcfi(/6/4!/4/2,/1:16,/1:19)');
+      expect(getCFI).toHaveBeenCalledWith(0, choice.selectionRange);
+
+      // The view went there, so that chunk is now the one Speed Reading reads.
+      renderer.contents.reverse();
+      controller.start();
       expect(startedAt(controller)).toBe('cat.');
     });
 

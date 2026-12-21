@@ -792,11 +792,15 @@ export class RSVPController extends EventTarget {
   startFromSelection(range: Range): void {
     this.clearPositionFromStorage();
     this.pendingStartRange = range;
-    const section = this.view.renderer
-      .getContents?.()
-      .find(({ doc }) => doc === range.startContainer.ownerDocument)?.index;
-    if (section !== undefined && section !== this.view.renderer.primaryIndex) {
-      // Selected in the next chapter: go there first, as Resume does.
+    const { renderer } = this.view;
+    const contents = renderer.getContents?.() ?? [];
+    const doc = range.startContainer.ownerDocument;
+    const section = contents.find((c) => c.doc === doc)?.index;
+    // Speed Reading reads the first document listed for the primary section:
+    // a huge chapter renders as chunks that share its index.
+    const reading = contents.find((c) => c.index === renderer.primaryIndex)?.doc;
+    if (section !== undefined && doc !== reading) {
+      // Selected in the next chapter or chunk: go there first, as Resume does.
       const cfi = this.view.getCFI(section, range);
       this.dispatchEvent(new CustomEvent('rsvp-navigate-to-resume', { detail: { cfi } }));
       return;
