@@ -118,7 +118,7 @@ it('keeps a handle in the adjacent line of a rendered two-column PDF', async () 
     const spans = [...doc.querySelectorAll('.textLayer span')].filter((span) =>
       span.textContent?.trim(),
     );
-    const anchor = spans[4]!.firstChild!;
+    const anchor = doc.createTreeWalker(spans[4]!, NodeFilter.SHOW_TEXT).firstChild()!;
     const target = spans[5]!;
     const initial = doc.createRange();
     initial.selectNodeContents(anchor);
@@ -132,7 +132,7 @@ it('keeps a handle in the adjacent line of a rendered two-column PDF', async () 
       rect.left + rect.width / 2,
       rect.bottom + 1,
     )!;
-    expect(range.endContainer).toBe(target.firstChild);
+    expect(target.contains(range.endContainer)).toBe(true);
     expect(range.toString()).not.toContain('INTRODUCTION');
   } finally {
     book.destroy?.();
@@ -168,8 +168,8 @@ it('keeps the line breaks of a rendered PDF page at the end of their lines', asy
     const first = line('These guidelines');
     const last = line('6900 or email');
     const range = doc.createRange();
-    range.setStart(first.firstChild!, 0);
-    range.setEnd(last.firstChild!, last.firstChild!.textContent!.length);
+    range.setStart(first, 0);
+    range.setEnd(last, last.childNodes.length);
     const top = first.getBoundingClientRect();
     const bottom = last.getBoundingClientRect();
     for (const rect of range.getClientRects()) {
