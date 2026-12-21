@@ -384,10 +384,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const canPinDetails = useCanPinBookDetails();
   const viewSettings = settings.globalViewSettings;
   const demoBooks = useDemoBooks();
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const handleScrollerRef = useCallback((el: HTMLDivElement | null) => {
-    scrollRef.current = el;
-  }, []);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   // Tracks paths that failed to import in this session so auto-import does not
@@ -436,7 +433,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // Google Drive): keeps library.json current on import / delete / book-close,
   // parity with useBooksSync. No-op when no provider is enabled.
   useLibraryFileSync();
-  useLibraryRefresh(scrollRef, pullLibrary);
+  useLibraryRefresh(scroller, pullLibrary);
   useInboxDrainer();
   const { isDragging } = useDragDropImport();
   useShortcuts({
@@ -2221,7 +2218,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                   isSelectMode={isSelectMode}
                   isSelectAll={isSelectAll}
                   isSelectNone={isSelectNone}
-                  onScrollerRef={handleScrollerRef}
+                  onScrollerRef={setScroller}
                   handleImportBooks={setImportMenuAnchor}
                   handleBookUpload={handleBookUpload}
                   handleBookDownload={handleBookDownload}
