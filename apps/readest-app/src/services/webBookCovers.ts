@@ -1,5 +1,7 @@
 import type { Book } from '@/types/book';
 import { getCoverFilename } from '@/utils/book';
+import { createSerialRunner } from '@/utils/concurrency';
+import { getImageMimeType, getImageSize } from '@/utils/image';
 import { LRUCache } from '@/utils/lru';
 import { getInitializedAppService } from './environment';
 
@@ -8,13 +10,44 @@ import { getInitializedAppService } from './environment';
 type CoverBook = Pick<Book, 'hash' | 'coverHash'>;
 const covers = new LRUCache<string, Promise<File | null>>(96);
 
-export function readWebCover(book: CoverBook) {
+// Large scans alias when the browser samples them directly at shelf size.
+// Decode one at a time and keep the original for the full cover viewer.
+const resize = createSerialRunner();
+
+async function comicThumbnail(file: File) {
+  if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined')
+    return file;
+  const bytes = new Uint8Array(await file.slice(0, 16384).arrayBuffer());
+  if (getImageMimeType(bytes) !== 'image/jpeg') return file;
+  const size = getImageSize(bytes);
+  if (!size || Math.max(size.width, size.height) <= 512) return file;
+  return resize(async () => {
+    const bitmap = await createImageBitmap(file, {
+      ...(size.width > size.height ? { resizeWidth: 512 } : { resizeHeight: 512 }),
+      resizeQuality: 'high',
+    });
+    try {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('bitmaprenderer');
+      if (!context) return file;
+      context.transferFromImageBitmap(bitmap);
+      return new File([await canvas.convertToBlob()], file.name, { type: 'image/png' });
+    } finally {
+      bitmap.close();
+    }
+  });
+}
+
+export function readWebCover(book: CoverBook, thumbnail = false) {
   const service = getInitializedAppService();
   if (!book.hash || service?.appPlatform !== 'web') return;
-  const key = `${book.hash}:${book.coverHash ?? ''}`;
+  const key = `${book.hash}:${book.coverHash ?? ''}${thumbnail ? ':thumb' : ''}`;
   const cached = covers.get(key);
   if (cached) return cached;
-  const request = service.openFile(getCoverFilename(book), 'Books').catch(() => null);
+  const original = service.openFile(getCoverFilename(book), 'Books').catch(() => null);
+  const request = thumbnail
+    ? original.then((file) => file && comicThumbnail(file).catch(() => file))
+    : original;
   covers.set(key, request);
   void request.then((file) => {
     // A missing file can arrive later during sync.

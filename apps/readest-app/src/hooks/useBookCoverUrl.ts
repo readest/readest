@@ -8,6 +8,7 @@ export function useBookCoverUrl(book?: Book | null, target?: RefObject<Element |
   // the object, and must not blank and read again a cover that did not change.
   const hash = book?.hash;
   const coverHash = book?.coverHash;
+  const thumbnail = !!target && book?.format === 'CBZ';
   const key =
     book && !book.deletedAt && book.coverImageUrl === undefined
       ? `${hash}:${coverHash ?? ''}`
@@ -18,7 +19,7 @@ export function useBookCoverUrl(book?: Book | null, target?: RefObject<Element |
     let url: string | undefined;
     let active = true;
     const load = () => {
-      void readWebCover({ hash, coverHash })?.then((file) => {
+      void readWebCover({ hash, coverHash }, thumbnail)?.then((file) => {
         if (!active || !file) return;
         url = URL.createObjectURL(file);
         setLoaded({ key, url });
@@ -33,7 +34,7 @@ export function useBookCoverUrl(book?: Book | null, target?: RefObject<Element |
         setLoaded(undefined);
       }
     };
-  }, [key, hash, coverHash, target]);
+  }, [key, hash, coverHash, target, thumbnail]);
 
   return key && loaded?.key === key ? loaded.url : (book?.coverImageUrl ?? null);
 }
