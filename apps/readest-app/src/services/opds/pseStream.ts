@@ -1,5 +1,6 @@
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { isTauriAppPlatform } from '@/services/environment';
+import i18n from '@/i18n/i18n';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { useSettingsStore } from '@/store/settingsStore';
 import {
@@ -108,6 +109,24 @@ export const openPseStreamBook = async (
   pages?.attach(rawComicBook.sections, widePages?.known ?? []);
   const book = {
     ...rawComicBook,
+    createPageRetry(index: number) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent =
+        i18n.t('Retry') + ' · ' + i18n.t('Page {{number}}', { number: index + 1 });
+      Object.assign(button.style, {
+        minHeight: '44px',
+        minWidth: '44px',
+        padding: '0 1rem',
+        borderRadius: '8px',
+        font: 'inherit',
+        color: 'inherit',
+        background: 'var(--color-base-200, Canvas)',
+        border: '1px solid currentColor',
+        cursor: 'pointer',
+      });
+      return button;
+    },
     dir: 'auto',
     metadata: {
       ...(rawComicBook.metadata || {}),
