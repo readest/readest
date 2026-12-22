@@ -42,6 +42,7 @@ import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { ensurePassphraseUnlocked } from '@/services/sync/passphraseGate';
 import { isCredentialsSyncEnabled } from '@/services/sync/syncCategories';
 import { isSyncError } from '@/libs/errors';
+import { SeriesFollows } from './SeriesFollows';
 import { CatalogSearch } from './CatalogSearch';
 import { OPDSCatalog } from '@/types/opds';
 import { isLanAddress } from '@/utils/network';
@@ -730,7 +731,10 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         </div>
 
         {!inSubPage && catalogs.length > 0 && (
-          <CatalogSearch catalogs={catalogs} onOpen={handleOpenCatalog} />
+          <>
+            <CatalogSearch catalogs={catalogs} onOpen={handleOpenCatalog} />
+            <SeriesFollows catalogs={catalogs} onOpen={handleOpenCatalog} />
+          </>
         )}
         {catalogs.length === 0 ? (
           <div className='eink-bordered border-base-300 rounded-lg border-2 border-dashed p-12 text-center'>
