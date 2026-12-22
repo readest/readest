@@ -18,6 +18,7 @@ const h = vi.hoisted(() => {
     view,
     viewState,
     hoveredBookKey: null as string | null,
+    isSideBarPinned: false,
     footer: vi.fn(() => null),
     annotator: vi.fn(() => null),
     footnote: vi.fn(() => null),
@@ -26,7 +27,7 @@ const h = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: { isMobile: true } }) }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: (select: (state: { settings: { alwaysShowStatusBar: boolean } }) => unknown) =>
@@ -41,7 +42,10 @@ vi.mock('@/store/readerStore', () => ({
       getView: () => h.view,
     }),
 }));
-vi.mock('@/store/sidebarStore', () => ({ useSidebarStore: () => null }));
+vi.mock('@/store/sidebarStore', () => ({
+  useSidebarStore: (select: (state: Record<string, unknown>) => unknown) =>
+    select({ sideBarBookKey: null, isSideBarPinned: h.isSideBarPinned }),
+}));
 vi.mock('@/store/bookDataStore', () => {
   const data = { book: { title: 'Book', format: 'EPUB' }, bookDoc: { toc: [] } };
   const state = { getConfig: () => ({ location: 'cfi' }), getBookData: () => data };
@@ -81,6 +85,12 @@ const { useThemeStore } = await import('@/store/themeStore');
 const { default: BooksGrid } = await import('@/app/reader/components/BooksGrid');
 
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
+const drawingBarProps = () => {
+  const [props] = h.handwriting.mock.lastCall as unknown as [
+    { bookKey: string; gridInsets: Insets; buttonInsets?: Insets },
+  ];
+  return props;
+};
 const renderGrid = (bookKeys: string[]) => {
   render(<BooksGrid bookKeys={bookKeys} onCloseBook={vi.fn()} onGoToLibrary={vi.fn()} />);
   return bookKeys.map((key) => {
@@ -95,6 +105,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
   Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
   h.hoveredBookKey = null;
+  h.isSideBarPinned = false;
   h.footer.mockClear();
   useThemeStore.setState({ safeAreaInsets: none, navigationBarInsets: null });
 });
@@ -149,21 +160,43 @@ describe('BooksGrid with Android navigation buttons', () => {
     'right',
     'bottom',
   ] as const)('gives the drawing bar the buttons at the %s only while they show', (side) => {
-    const cutout = { ...none, left: 40 };
     const buttons = { ...none, [side]: 48 };
-    useThemeStore.setState({ safeAreaInsets: cutout, navigationBarInsets: buttons });
-    const insets = () => {
-      const [{ bookKey, gridInsets, buttonInsets }] = h.handwriting.mock.lastCall as unknown as [
-        { bookKey: string; gridInsets: Insets; buttonInsets?: Insets },
-      ];
-      return { bookKey, gridInsets, buttonInsets };
-    };
+    useThemeStore.setState({ navigationBarInsets: buttons });
     renderGrid(['a', 'b']);
-    expect(insets()).toEqual({ bookKey: 'b', gridInsets: none, buttonInsets: undefined });
+    expect(drawingBarProps()).toEqual({
+      bookKey: 'b',
+      gridInsets: none,
+      buttonInsets: undefined,
+    });
     cleanup();
     h.hoveredBookKey = 'a';
     renderGrid(['a', 'b']);
-    expect(insets()).toEqual({ bookKey: 'b', gridInsets: buttons, buttonInsets: buttons });
+    expect(drawingBarProps()).toEqual({
+      bookKey: 'b',
+      gridInsets: buttons,
+      buttonInsets: buttons,
+    });
+  });
+
+  // Raised, the lower book's drawing bar would lie over the icons of a toolbar
+  // that spans the screen for the upper one.
+  it.each([
+    ['stays put on an upright phone', 411, 914, false],
+    ['stays put on an upright tablet', 800, 1280, false],
+    ['moves on an upright tablet with the sidebar pinned', 800, 1280, true],
+  ])('the drawing bar %s', (_name, width, height, pinned) => {
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: height, configurable: true });
+    const buttons = { ...none, bottom: 48 };
+    useThemeStore.setState({ navigationBarInsets: buttons });
+    h.isSideBarPinned = pinned;
+    h.hoveredBookKey = 'a';
+    renderGrid(['a', 'b']);
+    expect(drawingBarProps()).toEqual({
+      bookKey: 'b',
+      gridInsets: pinned ? buttons : none,
+      buttonInsets: pinned ? buttons : undefined,
+    });
   });
 
   // Speed Reading fills the screen and hides the buttons: it needs the camera
