@@ -105,6 +105,26 @@ describe('ComicPreview (#9257)', () => {
     expect((config as { updatedAt: number }).updatedAt).toBeGreaterThan(1);
   });
 
+  it('still reads from the page when saving it fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    appService.saveBookConfig.mockRejectedValueOnce(new Error('disk full'));
+    await open();
+    fireEvent.click(screen.getByText('Read from Here'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith('epubcfi(/6/2)'));
+  });
+
+  it('opens nothing when it is closed while the page is being saved', async () => {
+    let saved = () => {};
+    appService.saveBookConfig.mockReturnValueOnce(new Promise((resolve) => (saved = resolve)));
+    const { unmount } = await open();
+    fireEvent.click(screen.getByText('Read from Here'));
+    await waitFor(() => expect(appService.saveBookConfig).toHaveBeenCalled());
+    unmount();
+    saved();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('takes Back before the dialog under it', async () => {
     const beneath = vi.fn(() => true);
     eventDispatcher.onSync('native-key-down', beneath);

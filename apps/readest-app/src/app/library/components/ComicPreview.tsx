@@ -125,13 +125,19 @@ export default function ComicPreview({
     const location = view.current?.getCFI(page);
     if (!location || !appService) return;
     const { settings } = useSettingsStore.getState();
-    const config = await appService.loadBookConfig(book, settings);
-    await appService.saveBookConfig(
-      book,
-      { ...config, location, progress: [page + 1, total], updatedAt: Date.now() },
-      settings,
-    );
-    onClose(location);
+    try {
+      const config = await appService.loadBookConfig(book, settings);
+      await appService.saveBookConfig(
+        book,
+        { ...config, location, progress: [page + 1, total], updatedAt: Date.now() },
+        settings,
+      );
+    } catch (error) {
+      // The reader saves again as pages turn, and asks if it can't.
+      console.warn('Failed to save the previewed page', error);
+    }
+    // The preview may have been closed meanwhile.
+    if (view.current) onClose(location);
   };
 
   return (
