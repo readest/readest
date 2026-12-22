@@ -683,7 +683,8 @@ chevron drawn *beside* the select looked like a button and did nothing).
 Escape in the open picker must close only the picker. `Dialog` listens for
 Escape on its `<dialog>` element natively, which runs before any React
 `onKeyDown` on the select, so `SettingsSelect` stops the key with a native
-listener while the picker is `:open`.
+listener while the picker is `:open`. `Dialog` also leaves that Escape to any
+other `<select>` inside it, such as a full-width list of titles.
 
 > **Why so many `!` overrides?** daisyui's `.select` and `.input` apply
 > `border-width: 1px` + `border-color` (base-content/20 at rest, `var(--color-base-content)` on

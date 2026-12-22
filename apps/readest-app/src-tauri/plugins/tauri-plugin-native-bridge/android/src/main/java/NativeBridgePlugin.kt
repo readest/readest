@@ -2780,6 +2780,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         val ret = JSObject()
         ret.put("isBoox", penController.isBooxDevice())
         ret.put("rawDrawing", penController.canRawDraw())
+        ret.put("nativeInk", penController.paintsInk())
         invoke.resolve(ret)
     }
 
