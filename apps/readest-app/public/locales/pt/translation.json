@@ -3325,6 +3325,8 @@
   "Your latest changes could not be saved. Try again before closing?": "Não foi possível guardar as últimas alterações. Tentar novamente antes de fechar?",
   "Retry with Other AI Translators": "Tentar novamente com outros tradutores de IA",
   "Retrying sends book text to your other AI translators, which may charge for it.": "Ao tentar novamente, o texto do livro é enviado para os seus outros tradutores de IA, que podem cobrar por isso.",
+  "Audio Downloads": "Downloads de áudio",
+  "No downloads": "Nenhum download",
   "Text recognition failed on page {{page}}": "Falha no reconhecimento de texto na página {{page}}",
   "Text recognition failed": "Falha no reconhecimento de texto",
   "Recognize Text": "Reconhecimento de texto",

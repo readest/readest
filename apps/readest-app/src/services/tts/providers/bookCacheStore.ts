@@ -161,13 +161,25 @@ export const createBookTTSCacheStore = (
   return new BookTTSCacheStore(appService, getBookHash, cacheConfig.budgetMB * 1024 * 1024);
 };
 
+type OpenCache = { db: DatabaseService; store: SqliteTTSCacheStore; canPack: boolean };
+
+// The reader and a library download can overlap. OPFS gives them one
+// exclusive handle, so only the last user can checkpoint and close it.
+type SharedCache = {
+  opening: Promise<OpenCache | null>;
+  users: Set<BookTTSCacheStore>;
+  closing?: Promise<void>;
+};
+const openCaches = new WeakMap<AppService, Map<string, SharedCache>>();
+
 export class BookTTSCacheStore implements TTSCacheStore {
   #appService: AppService;
   // The book key lands on the controller after construction (init()), so the
   // hash resolves lazily at first use.
   #getBookHash: () => string | null;
   #budgetBytes: number;
-  #opening: Promise<{ db: DatabaseService; store: SqliteTTSCacheStore } | null> | null = null;
+  #opening: Promise<OpenCache | null> | null = null;
+  #openedHash: string | null = null;
   #closing: Promise<void> | null = null;
   #compactTimer: ReturnType<typeof setTimeout> | null = null;
   readonly #importListeners = new Set<(keys: string[]) => void>();
@@ -189,8 +201,19 @@ export class BookTTSCacheStore implements TTSCacheStore {
       console.warn('TTS cache not opened: no book hash available yet');
       return Promise.resolve(null);
     }
+    this.#openedHash = bookHash;
+    const caches = openCaches.get(this.#appService) ?? new Map<string, SharedCache>();
+    openCaches.set(this.#appService, caches);
+    const cached = caches.get(bookHash);
+    if (cached && !cached.closing) {
+      cached.users.add(this);
+      this.#opening = cached.opening;
+      return this.#opening;
+    }
+    const users = new Set<BookTTSCacheStore>([this]);
     this.#opening = (async () => {
       try {
+        await cached?.closing;
         const dir = `tts-cache/${bookHash}`;
         await this.#appService.createDir(dir, 'Cache', true);
         let packFs: TTSPackFs | undefined;
@@ -206,7 +229,9 @@ export class BookTTSCacheStore implements TTSCacheStore {
         const store = new SqliteTTSCacheStore(db, { budgetBytes: this.#budgetBytes, packFs });
         // Before the pull below, so its imports reach the listeners.
         store.onImported((keys) => {
-          for (const listener of this.#importListeners) listener(keys);
+          for (const user of users) {
+            for (const listener of user.#importListeners) listener(keys);
+          }
         });
         // Reconcile the durable marker before a cross-book sweep. A crash can
         // occur between pinning SQLite rows and writing the marker; the next
@@ -226,12 +251,14 @@ export class BookTTSCacheStore implements TTSCacheStore {
         // compacted before sync was turned on. Fire-and-forget like all cache
         // housekeeping.
         this.#syncPacks(bookHash, store, 'both');
-        return { db, store };
+        return { db, store, canPack: !!packFs };
       } catch (err) {
+        if (caches.get(bookHash)?.users === users) caches.delete(bookHash);
         console.warn('TTS cache unavailable for this session', err);
         return null;
       }
     })();
+    caches.set(bookHash, { opening: this.#opening, users });
     return this.#opening;
   }
 
@@ -241,6 +268,12 @@ export class BookTTSCacheStore implements TTSCacheStore {
 
   async open(): Promise<void> {
     await this.#open();
+  }
+
+  // Playback can continue without a cache. A requested download needs
+  // both the database and storage for the completed chapter.
+  async canStoreDownloads(): Promise<boolean> {
+    return !!(await this.#open())?.canPack;
   }
 
   async get(key: string): Promise<TTSCacheEntry | null> {
@@ -549,23 +582,34 @@ export class BookTTSCacheStore implements TTSCacheStore {
       clearTimeout(this.#compactTimer);
       this.#compactTimer = null;
     }
-    const opening = this.#opening;
     this.#opening = null;
+    const bookHash = this.#openedHash;
+    if (!bookHash) return;
+    const caches = openCaches.get(this.#appService);
+    const cached = caches?.get(bookHash);
+    if (!cached?.users.delete(this) || cached.users.size) return;
+    cached.closing = this.#finishClose(bookHash, cached.opening);
+    try {
+      await cached.closing;
+    } finally {
+      if (caches?.get(bookHash) === cached) caches.delete(bookHash);
+    }
+  }
+
+  async #finishClose(bookHash: string, opening: Promise<OpenCache | null>) {
     const opened = await opening;
     if (!opened) return;
     try {
       // Session end is the natural compaction point: sections finished
       // during this session merge into packs before the database closes.
       const created = await opened.store.compact();
-      const bookHash = this.#getBookHash();
-      if (created > 0 && bookHash) this.#syncPacks(bookHash, opened.store, 'push');
+      if (created > 0) this.#syncPacks(bookHash, opened.store, 'push');
       await opened.store.flush();
     } catch (err) {
       console.warn('TTS cache close housekeeping failed', err);
     } finally {
       await opened.db.close();
-      const bookHash = this.#getBookHash();
-      if (bookHash) await touchTTSCacheMeta(this.#appService, bookHash);
+      await touchTTSCacheMeta(this.#appService, bookHash);
     }
   }
 }

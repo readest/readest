@@ -172,3 +172,14 @@ describe('SelectModeActions pack', () => {
     expect(getAction('Pack').className).toContain('btn-disabled');
   });
 });
+
+describe('SelectModeActions audio download', () => {
+  it('offers an Audio action that opens the library audio downloads', () => {
+    const onOfflineAudio = vi.fn();
+    render(
+      <SelectModeActions {...baseProps} onHeightChange={noop} onOfflineAudio={onOfflineAudio} />,
+    );
+    fireEvent.click(getAction('Audio'));
+    expect(onOfflineAudio).toHaveBeenCalledTimes(1);
+  });
+});

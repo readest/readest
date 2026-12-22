@@ -3246,6 +3246,8 @@
   "Your latest changes could not be saved. Try again before closing?": "आपके नवीनतम बदलाव सहेजे नहीं जा सके। बंद करने से पहले फिर से कोशिश करें?",
   "Retry with Other AI Translators": "अन्य AI अनुवादकों के साथ पुनः प्रयास करें",
   "Retrying sends book text to your other AI translators, which may charge for it.": "पुनः प्रयास करने पर पुस्तक का पाठ आपके अन्य AI अनुवादकों को भेजा जाता है, जो इसके लिए शुल्क ले सकते हैं।",
+  "Audio Downloads": "ऑडियो डाउनलोड",
+  "No downloads": "कोई डाउनलोड नहीं",
   "Text recognition failed on page {{page}}": "पृष्ठ {{page}} पर टेक्स्ट पहचान विफल रही",
   "Text recognition failed": "टेक्स्ट पहचान विफल रही",
   "Recognize Text": "टेक्स्ट पहचान",

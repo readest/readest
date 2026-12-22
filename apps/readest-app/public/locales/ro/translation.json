@@ -3325,6 +3325,8 @@
   "Your latest changes could not be saved. Try again before closing?": "Ultimele modificări nu au putut fi salvate. Încercați din nou înainte de închidere?",
   "Retry with Other AI Translators": "Reîncercați cu alți traducători AI",
   "Retrying sends book text to your other AI translators, which may charge for it.": "O nouă încercare trimite textul cărții către ceilalți traducători AI ai dvs., care pot percepe taxe pentru aceasta.",
+  "Audio Downloads": "Descărcări audio",
+  "No downloads": "Nicio descărcare",
   "Text recognition failed on page {{page}}": "Recunoașterea textului a eșuat la pagina {{page}}",
   "Text recognition failed": "Recunoașterea textului a eșuat",
   "Recognize Text": "Recunoașterea textului",

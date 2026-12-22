@@ -1,6 +1,21 @@
 import { availableTransformers } from './transformers';
 import { TransformContext } from './transformers/types';
 
+export const readerTransformers = [
+  'epubSwitch',
+  'style',
+  'punctuation',
+  'footnote',
+  'whitespace',
+  'blankLines',
+  'language',
+  'sanitizer',
+  'simplecc',
+  'nbsp',
+  'proofread',
+  'warichu',
+];
+
 export const transformContent = async (ctx: TransformContext): Promise<string> => {
   let transformed = ctx.content;
 

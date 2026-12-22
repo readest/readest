@@ -3246,6 +3246,8 @@
   "Your latest changes could not be saved. Try again before closing?": "ბოლო ცვლილებების შენახვა ვერ მოხერხდა. ვცადოთ ხელახლა დახურვამდე?",
   "Retry with Other AI Translators": "ხელახლა ცდა სხვა AI მთარგმნელებით",
   "Retrying sends book text to your other AI translators, which may charge for it.": "ხელახალი ცდისას წიგნის ტექსტი იგზავნება თქვენს სხვა AI მთარგმნელებთან, რომლებმაც შესაძლოა ამისთვის საფასური დაგაკისრონ.",
+  "Audio Downloads": "აუდიოს ჩამოტვირთვები",
+  "No downloads": "ჩამოტვირთვები არ არის",
   "Text recognition failed on page {{page}}": "ტექსტის ამოცნობა ვერ მოხერხდა გვერდზე {{page}}",
   "Text recognition failed": "ტექსტის ამოცნობა ვერ მოხერხდა",
   "Recognize Text": "ტექსტის ამოცნობა",

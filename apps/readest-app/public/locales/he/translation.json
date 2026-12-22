@@ -3325,6 +3325,8 @@
   "Your latest changes could not be saved. Try again before closing?": "לא ניתן היה לשמור את השינויים האחרונים. לנסות שוב לפני הסגירה?",
   "Retry with Other AI Translators": "נסה שוב עם מתרגמי בינה מלאכותית אחרים",
   "Retrying sends book text to your other AI translators, which may charge for it.": "ניסיון חוזר שולח את טקסט הספר למתרגמי הבינה המלאכותית האחרים שלכם, שעשויים לגבות על כך תשלום.",
+  "Audio Downloads": "הורדות שמע",
+  "No downloads": "אין הורדות",
   "Text recognition failed on page {{page}}": "זיהוי הטקסט נכשל בדף {{page}}",
   "Text recognition failed": "זיהוי הטקסט נכשל",
   "Recognize Text": "זיהוי טקסט",

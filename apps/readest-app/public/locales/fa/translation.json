@@ -3246,6 +3246,8 @@
   "Your latest changes could not be saved. Try again before closing?": "آخرین تغییرات شما ذخیره نشد. پیش از بستن دوباره تلاش شود؟",
   "Retry with Other AI Translators": "تلاش مجدد با مترجم‌های هوش مصنوعی دیگر",
   "Retrying sends book text to your other AI translators, which may charge for it.": "تلاش مجدد، متن کتاب را برای مترجم‌های هوش مصنوعی دیگر شما می‌فرستد که ممکن است برای آن هزینه دریافت کنند.",
+  "Audio Downloads": "دانلودهای صوتی",
+  "No downloads": "دانلودی وجود ندارد",
   "Text recognition failed on page {{page}}": "تشخیص متن در صفحه {{page}} ناموفق بود",
   "Text recognition failed": "تشخیص متن ناموفق بود",
   "Recognize Text": "تشخیص متن",

@@ -1,4 +1,4 @@
-import { Book } from '@/types/book';
+import type { Book, ViewSettings } from '@/types/book';
 import {
   code6392to6391,
   isSameLang,
@@ -157,6 +157,14 @@ export const resolveTargetLang = (targetLang?: string | null, book?: Book | null
   const code = normalizedLangCode(lang);
   const short = code6392to6391(code) || code;
   return short === 'zh' ? normalizeToFullLang(lang) : short;
+};
+
+export const getTTSTargetLang = (settings: ViewSettings | null, book?: Book | null) => {
+  if (!settings?.translationEnabled) return '';
+  if (settings.ttsReadAloudText === 'translated') {
+    return resolveTargetLang(settings.translateTargetLang, book) || getLocale();
+  }
+  return settings.ttsReadAloudText === 'source' ? book?.primaryLanguage || '' : '';
 };
 
 export const isTranslationAvailable = (book?: Book | null, translateTargetLang?: string | null) => {
