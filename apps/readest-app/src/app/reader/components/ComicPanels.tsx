@@ -41,9 +41,9 @@ export function ComicPanels({ source, initial, onClose }: Props) {
       ref={dialog}
       aria-label={_('Mark Panels')}
       onCancel={() => onClose()}
-      className='bg-base-100 text-base-content m-auto rounded-xl p-3 backdrop:bg-black/60'
+      className='bg-base-100 text-base-content eink-bordered eink:backdrop:bg-transparent m-auto rounded-xl p-3 backdrop:bg-black/50'
     >
-      <p className='pb-2 text-sm'>{_('Drag around each panel in reading order.')}</p>
+      <p className='pb-2 text-sm'>{_('Drag around each panel in reading order')}</p>
       <div
         className='relative mx-auto w-fit touch-none select-none'
         onPointerDown={(e) => {
@@ -99,7 +99,7 @@ export function ComicPanels({ source, initial, onClose }: Props) {
         <button className='btn btn-ghost min-h-11' onClick={() => onClose()}>
           {_('Cancel')}
         </button>
-        <button className='btn btn-primary min-h-11' onClick={() => onClose(panels)}>
+        <button className='btn btn-contrast min-h-11' onClick={() => onClose(panels)}>
           {_('Save')}
         </button>
       </div>
