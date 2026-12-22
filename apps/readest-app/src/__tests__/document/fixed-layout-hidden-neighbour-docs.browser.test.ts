@@ -2,7 +2,8 @@ import { afterEach, expect, it } from 'vitest';
 
 import 'foliate-js/fixed-layout.js';
 import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
-import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
+import { originalPageRect, withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
+import { getJpegMargins } from '@/app/reader/utils/jpegMargins';
 import { DocumentLoader } from '@/libs/document';
 import { applyFixedlayoutStyles } from '@/utils/style';
 import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
@@ -82,8 +83,16 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
   r.style.cssText = 'width: 390px; height: 844px';
   document.body.append(r);
   try {
-    await r.open(withTrimmedPDFMargins(book, r));
-    await r.goTo({ index: 3 });
+    // Keep just this pair so no other spread is preloading when we close.
+    const pair = {
+      ...book,
+      sections: book.sections.slice(3, 5),
+      getPageThumbnail: (index: number, size: number) => book.getPageThumbnail!(index + 3, size),
+    };
+    pair.sections[0]!.pageSpread = 'left';
+    pair.rendition!.spread = 'none';
+    await r.open(withTrimmedPDFMargins(pair, r));
+    await r.goTo({ index: 0 });
     const doc = r.getContents()[0]!.doc;
     const page = doc.querySelector('#canvas canvas')!.getBoundingClientRect();
     const text = doc.querySelector('.textLayer')!;
@@ -95,6 +104,45 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
     const layer = text.getBoundingClientRect();
     expect(Math.abs(layer.left - page.left)).toBeLessThan(1);
     expect(Math.abs(layer.top - page.top)).toBeLessThan(1);
+    const frame = doc.defaultView!.frameElement!;
+    const sheet = originalPageRect(frame);
+    const box = frame.getBoundingClientRect();
+    expect(Math.abs(sheet.left - box.left - page.left)).toBeLessThan(1);
+    expect(Math.abs(sheet.top - box.top - page.top)).toBeLessThan(1);
+    expect(Math.abs(sheet.width - page.width)).toBeLessThan(1);
+    expect(Math.abs(sheet.height - page.height)).toBeLessThan(1);
+
+    // Fade the first lines to light grey on white. Trimming must still
+    // stop there, even with darker text below them.
+    const source = doc.querySelector<HTMLCanvasElement>('#canvas canvas')!;
+    const copy = document.createElement('canvas');
+    copy.width = source.width;
+    copy.height = source.height;
+    const ctx = copy.getContext('2d')!;
+    ctx.drawImage(source, 0, 0);
+    ctx.fillStyle = 'rgb(255 255 255 / 97.25%)';
+    ctx.fillRect(0, 0, copy.width, copy.height / 3);
+    const jpeg = await new Promise<Blob>((resolve) =>
+      copy.toBlob((blob) => resolve(blob!), 'image/jpeg', 0.8),
+    );
+    const pale = await createImageBitmap(jpeg);
+    expect(getJpegMargins(pale)!.top).toBeLessThan(copy.height / 6);
+    pale.close();
+
+    // Ink across a spread uses one rectangle. Its pages must still
+    // meet at the original spine and share a vertical centre.
+    r.style.width = '1400px';
+    r.setAttribute('spread', 'auto');
+    await waitFor(
+      () => r.getContents().filter(({ doc }) => doc?.documentElement.clientWidth).length === 2,
+    );
+    const [left, right] = r
+      .getContents()
+      .map(({ doc }) => originalPageRect(doc.defaultView!.frameElement!))
+      .filter((rect) => rect.width)
+      .sort((a, b) => a.left - b.left);
+    expect(Math.abs(left!.right - right!.left)).toBeLessThan(3);
+    expect(Math.abs(left!.top - right!.top)).toBeLessThan(1);
   } finally {
     await book.destroy?.();
   }

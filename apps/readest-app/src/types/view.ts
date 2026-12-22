@@ -1,4 +1,4 @@
-import { BookDoc, TOCItem } from '@/libs/document';
+import { BookDoc, SectionItem, TOCItem } from '@/libs/document';
 import { BookNote, BookSearchConfig, BookSearchResult } from '@/types/book';
 import { TTSGranularity } from '@/services/tts';
 import { TTS } from 'foliate-js/tts.js';
@@ -16,6 +16,9 @@ export const NOTE_PREFIX = 'foliate-note:';
 type RangeAnchor = (doc: Document) => Range;
 
 export interface Renderer extends HTMLElement {
+  getSpreadOf?: (
+    section: SectionItem,
+  ) => { index: number; side: 'left' | 'right' | 'center' } | undefined;
   scrolled?: boolean;
   scrollLocked: boolean;
   size: number; // current page height

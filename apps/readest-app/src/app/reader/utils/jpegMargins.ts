@@ -1,12 +1,11 @@
 const STRIP = 32;
 const STROKE = 4;
-const PALEST_INK = 245;
 
 const hasTone = (pixels: Uint8ClampedArray, w: number, h: number, index: number) => {
   const k = 4 * index;
   const sum = pixels[k]! + pixels[k + 1]! + pixels[k + 2]!;
   if (sum < 3 * 240) return true;
-  if (sum > 3 * PALEST_INK) return false;
+  if (sum === 3 * 255) return false;
 
   // Very pale strokes stand out against white paper. A scanner shadow
   // along the edge can run for hundreds of pixels without that contrast.
@@ -36,11 +35,11 @@ const isPaleDot = (pixels: Uint8ClampedArray, w: number, h: number, x: number, y
   const tr = tone(x + 1, y);
   const bl = tone(x, y + 1);
   const br = tone(x + 1, y + 1);
-  if (Math.max(tl, tr, bl, br) > PALEST_INK) return false;
+  if (Math.max(tl, tr, bl, br) === 255) return false;
 
   const edge = (a: number, b: number, inside: number) => {
     const paper = (a + b) / 2;
-    return paper > PALEST_INK && paper - inside >= 8;
+    return paper > inside && paper > 245;
   };
   return (
     (x === 0 || edge(tone(x - 1, y), tone(x - 1, y + 1), (tl + bl) / 2)) &&
