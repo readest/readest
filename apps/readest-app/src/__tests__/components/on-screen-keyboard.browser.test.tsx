@@ -122,6 +122,19 @@ describe('OnScreenKeyboard', () => {
     await vi.waitFor(() => expect(colors()).toEqual([ink, paper]));
   });
 
+  it('types a pressed key before a tap elsewhere, and turns it back', async () => {
+    document.documentElement.dataset['eink'] = 'true';
+    const field = await open('20px');
+    const key = keyboard().querySelector<HTMLElement>('[data-key="h"]')!;
+    const down = { bubbles: true, cancelable: true };
+    key.dispatchEvent(new PointerEvent('pointerdown', down));
+    document.body.dispatchEvent(new PointerEvent('pointerdown', down));
+    expect(field.value).toBe('h');
+    await vi.waitFor(() => expect(key.dataset['pressed']).toBeUndefined());
+    await settle();
+    expect(field.value).toBe('h');
+  });
+
   it('leaves the page where it is while typing, once the field shows', async () => {
     const field = await open('660px');
     // as a form that scrolls its focused field into view does
