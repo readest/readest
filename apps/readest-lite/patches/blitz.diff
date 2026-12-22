@@ -6417,7 +6417,39 @@ diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-d
          stylo::LineHeight::Length(value) => parley::LineHeight::Absolute(value.0.px()),
      };
      let vertical_align = self::vertical_align(style);
-@@ -517,7 +524,7 @@
+@@ -457,7 +464,7 @@
+     let font_features = self::font_features(font_styles);
+ 
+     // Convert font family
+-    let families: Vec<_> = font_styles
++    let mut families: Vec<_> = font_styles
+         .font_family
+         .families
+         .list
+@@ -489,6 +496,22 @@
+             }
+         })
+         .collect();
++    let locale = parley::Language::parse(&font_styles._x_lang.0).ok();
++    // Generic families know no language and the script fallbacks are sans-serif, so `serif` is
++    // followed by the CJK serif for the text's language.
++    if families.contains(&parley::FontFamilyName::Generic(
++        parley::GenericFamily::Serif,
++    )) {
++        let cjk = match locale.as_ref().map(|l| (l.language(), l.script(), l.region())) {
++            Some(("ja", ..)) => "Noto Serif CJK JP",
++            Some(("ko", ..)) => "Noto Serif CJK KR",
++            Some(("zh", Some("Hant"), _) | ("zh", None, Some("TW" | "HK" | "MO"))) => {
++                "Noto Serif CJK TC"
++            }
++            _ => "Noto Serif CJK SC",
++        };
++        families.push(parley::FontFamilyName::Named(Cow::Borrowed(cjk)));
++    }
+ 
+     // Wrapping and breaking
+     let word_break = match itext_styles.word_break {
+@@ -517,13 +540,13 @@
      parley::TextStyle {
          // font_family: parley::FontFamily::Single(FontFamilyName::Generic(GenericFamily::SystemUi)),
          font_family: parley::FontFamily::List(Cow::Owned(families)),
@@ -6426,6 +6458,13 @@ diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-d
          font_width,
          font_style,
          font_weight,
+         font_variations: parley::FontVariations::List(Cow::Owned(font_variations)),
+         font_features: parley::FontFeatures::List(Cow::Owned(font_features)),
+-        locale: parley::Language::parse(&font_styles._x_lang.0).ok(),
++        locale,
+         line_height,
+         vertical_align,
+         word_spacing,
 diff -ruN blitz/packages/blitz-dom/src/traversal.rs blitz/packages/blitz-dom/src/traversal.rs
 --- blitz/packages/blitz-dom/src/traversal.rs
 +++ blitz/packages/blitz-dom/src/traversal.rs

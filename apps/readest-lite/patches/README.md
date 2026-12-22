@@ -127,6 +127,8 @@
   out with that box in the letter's place, so a floated one is a drop cap. Range rects of the
   letter's offsets are that box's when it is not inline. A block whose first line starts with
   `::before` content, or whose letter is in a descendant block, gets none.
+- `blitz-dom` stylo_to_parley: `serif` is followed by the Noto Serif CJK family for the text's
+  language, so a Japanese book in a serif font gets Japanese characters, in a serif face.
 - `blitz-dom` stylo_to_parley: text is shaped at the size Chromium on Linux gives FreeType, so
   lines break where Readest's do: floored to a hundredth of a pixel (Blink's font cache precision,
   `FontDescription::EffectiveFontSize`), then truncated to a 64th (Skia's `SkScalarToFDot6`).
