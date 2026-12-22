@@ -159,7 +159,27 @@ describe('layout with the navigation buttons', () => {
     expect(menuAt(beside).right).toBe(beside);
   });
 
-  it('pads the reader side panels on the edges the buttons cover', () => {
+  // Turning the phone resizes the window before Android moves the buttons.
+  it('fits an open image again when the buttons move', async () => {
+    await page.viewport(900, 412);
+    const canvas = document.createElement('canvas');
+    canvas.width = 2000;
+    canvas.height = 500;
+    render(
+      <ImageViewer
+        gridInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+        src={canvas.toDataURL()}
+        onClose={() => {}}
+      />,
+    );
+    const width = () => document.querySelector('.image-viewer img')!.getBoundingClientRect().width;
+    await vi.waitFor(() => expect(width()).toBe(900));
+    setBar('over', { right: 48 });
+    await vi.waitFor(() => expect(width()).toBe(852));
+  });
+
+  it('pads the reader side panels on the edges the buttons cover', async () => {
+    await page.viewport(900, 412);
     render(
       <>
         <div className='sidebar-container' />
@@ -180,6 +200,13 @@ describe('layout with the navigation buttons', () => {
     root.dir = 'rtl';
     expect(padding('sidebar')).toEqual(['0px', '0px', '0px']);
     expect(padding('notebook')).toEqual(['0px', '0px', '48px']);
+    // Below the sm breakpoint a panel is a sheet from edge to edge.
+    await page.viewport(412, 900);
+    for (const dir of ['ltr', 'rtl']) {
+      root.dir = dir;
+      expect(padding('sidebar')).toEqual(['0px', '0px', '48px']);
+      expect(padding('notebook')).toEqual(['0px', '0px', '48px']);
+    }
     delete root.dataset['navigationBar'];
     expect(padding('notebook')).toEqual(['0px', '0px', '0px']);
   });

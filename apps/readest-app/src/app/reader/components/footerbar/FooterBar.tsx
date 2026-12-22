@@ -276,9 +276,22 @@ const FooterBar: React.FC<FooterBarProps> = ({
 
   const forceMobileLayout = isForcedMobileLayout(appService?.isMobile, isIPhoneDuo);
 
+  const hasMobileLayout = forceMobileLayout || window.innerWidth < 640;
+  const position = getFooterBarPosition(hasMobileLayout, isSideBarPinned);
+
+  // A fixed bar spans the screen, so it meets Android's navigation buttons
+  // whichever book it is for.
+  const barInsets = useMemo(
+    () =>
+      navigationBarInsets && position === 'fixed'
+        ? { ...gridInsets, left: navigationBarInsets.left, right: navigationBarInsets.right }
+        : gridInsets,
+    [gridInsets, navigationBarInsets, position],
+  );
+
   const commonProps: FooterBarChildProps = {
     bookKey,
-    gridInsets,
+    gridInsets: barInsets,
     actionTab,
     progressValid,
     progressFraction,
@@ -287,9 +300,6 @@ const FooterBar: React.FC<FooterBarProps> = ({
     onSetActionTab: handleSetActionTab,
     onSpeakText: handleSpeakText,
   };
-
-  const hasMobileLayout = forceMobileLayout || window.innerWidth < 640;
-  const position = getFooterBarPosition(hasMobileLayout, isSideBarPinned);
 
   const needHorizontalScroll =
     (viewSettings?.vertical && viewSettings?.scrolled) ||

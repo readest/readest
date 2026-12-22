@@ -86,6 +86,7 @@ const renderFooter = (buttons: number | null) => {
   return {
     footer: footer.getBoundingClientRect().bottom,
     icons: Math.max(...icons.map((rect) => rect.bottom)),
+    iconsRight: Math.max(...icons.map((rect) => rect.right)),
   };
 };
 
@@ -104,6 +105,13 @@ describe('the reader footer with Android navigation buttons', () => {
     const upper = renderFooter(0);
     expect(upper.footer).toBe(900);
     expect(upper.icons).toBeLessThanOrEqual(900 - 48);
+  });
+
+  // A phone in landscape split screen: the bar spans the window, past its book.
+  it('clears them at a side, also for the book on the other side', async () => {
+    await page.viewport(600, 360);
+    useThemeStore.setState({ navigationBarInsets: { ...none, right: 120 } });
+    expect(renderFooter(0).iconsRight).toBeLessThanOrEqual(600 - 120);
   });
 
   it('ends at the bottom of a book the buttons do not reach', async () => {

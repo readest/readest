@@ -377,7 +377,7 @@
   }
 
   /* So do the side panels: the sidebar at the left, the notebook at the right,
-     swapped in an RTL UI. */
+     swapped in an RTL UI. On a narrow screen they reach both sides. */
   :root[data-navigation-bar='over'] :is(.sidebar-container, .notebook-container) {
     padding-bottom: var(--navigation-bar-bottom);
   }
@@ -390,6 +390,20 @@
   :root[data-navigation-bar='over']:not([dir='rtl']) .notebook-container,
   :root[data-navigation-bar='over'][dir='rtl'] .sidebar-container {
     padding-right: var(--navigation-bar-right);
+  }
+
+  @media (width < 640px) {
+    :root[data-navigation-bar='over'] :is(.sidebar-container, .notebook-container) {
+      padding-right: var(--navigation-bar-right);
+      padding-left: var(--navigation-bar-left);
+    }
+  }
+
+  /* What floats at the bottom of a book. Another book's toolbar can show the
+     buttons, so this follows them, not the book's own toolbar. */
+  :root[data-navigation-bar='over'] .clear-navigation-buttons {
+    margin: 0 var(--cell-navigation-bar-right, 0px) var(--cell-navigation-bar-bottom, 0px)
+      var(--cell-navigation-bar-left, 0px);
   }
 
   @media (width >= 640px) {

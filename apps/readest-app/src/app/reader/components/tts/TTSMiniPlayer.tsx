@@ -284,13 +284,19 @@ const TTSMiniPlayer = ({
       )}
       style={{
         bottom: `${bottomOffset}px`,
-        marginBottom: `${safeAreaMargin}px`,
+        // Another book's toolbar shows the navigation buttons over this book too.
+        marginBottom:
+          hasNavigationButtons && hoveredBookKey && !barVisible
+            ? `max(${safeAreaMargin}px, var(--cell-navigation-bar-bottom))`
+            : `${safeAreaMargin}px`,
         // iPhone Duo's status-bar strip reports as a large left/right inset
         // (#6307); clear it without losing the card's inset-x-4 margin. Width
         // auto so the card fits between the offsets in a book cell narrower
         // than max-w-md plus the strip (two books side by side). Android's
-        // navigation buttons take the same side of a phone in landscape (#9231).
-        ...(isIPhoneDuo || (hasNavigationButtons && (gridInsets.left || gridInsets.right))
+        // navigation buttons take the same side of a phone in landscape while a
+        // toolbar shows them (#9231).
+        ...(isIPhoneDuo ||
+        (hasNavigationButtons && hoveredBookKey && (gridInsets.left || gridInsets.right))
           ? {
               left: `${16 + gridInsets.left}px`,
               right: `${16 + gridInsets.right}px`,
