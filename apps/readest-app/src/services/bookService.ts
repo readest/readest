@@ -211,6 +211,23 @@ export function getWatchedFolderExtensions(
   return recorded?.length ? recorded : SUPPORTED_BOOK_EXTS.filter((ext) => ext !== 'rbooks');
 }
 
+/** The Import-from-Folder dialog's default "File size larger than" threshold. */
+const DEFAULT_WATCHED_FOLDER_MIN_SIZE_KB = 20;
+
+/**
+ * The size below which a watched folder's auto-import scans skip a file: the
+ * threshold chosen in the Import-from-Folder dialog when the folder was
+ * watched, or the dialog's default for a folder watched before those were
+ * recorded. `folder` is the path exactly as stored in
+ * `settings.autoImportFolders`.
+ */
+export function getWatchedFolderMinSizeBytes(
+  folder: string,
+  minSizesByFolder: Record<string, number> | undefined,
+): number {
+  return (minSizesByFolder?.[folder] ?? DEFAULT_WATCHED_FOLDER_MIN_SIZE_KB) * 1024;
+}
+
 /**
  * Whether a scanned file sits under a hidden (dot-prefixed) subdirectory of the
  * scanned folder, e.g. Resilio Sync's `.sync/Archive` or `.git` (issue #6425).
