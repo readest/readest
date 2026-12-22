@@ -24,15 +24,23 @@ type Disc = [number, number, number];
 // Spacing of the samples along a pen stroke's outline, in CSS px: close
 // enough that the outline never shows a facet on a curve.
 const STEP = 1.5;
+// Samples in one stroke, past which they are spaced further apart: hundreds of
+// page widths of ink. An imported file can hold a stroke of any length.
+const MAX_SAMPLES = 200_000;
+
+const lengthOf = ({ from, via, to }: Piece) =>
+  via
+    ? Math.hypot(via[0] - from[0], via[1] - from[1]) + Math.hypot(to[0] - via[0], to[1] - via[1])
+    : Math.hypot(to[0] - from[0], to[1] - from[1]);
 
 /** Discs along the stroke's curve, sized by the pressure interpolated there. */
 const discsAlong = (pieces: Piece[], radius: (p: number | undefined) => number): Disc[] => {
   const discs: Disc[] = [];
-  for (const { from, via, to } of pieces) {
-    const length = via
-      ? Math.hypot(via[0] - from[0], via[1] - from[1]) + Math.hypot(to[0] - via[0], to[1] - via[1])
-      : Math.hypot(to[0] - from[0], to[1] - from[1]);
-    const n = Math.max(1, Math.ceil(length / STEP));
+  const total = pieces.reduce((sum, piece) => sum + lengthOf(piece), 0);
+  const step = Math.max(STEP, total / MAX_SAMPLES);
+  for (const piece of pieces) {
+    const { from, via, to } = piece;
+    const n = Math.max(1, Math.ceil(lengthOf(piece) / step));
     for (let k = discs.length ? 1 : 0; k <= n; k++) {
       const t = k / n;
       const [x, y] = via
