@@ -15,8 +15,8 @@ const ABS_COMPANION_EBOOK_SCHEME = 'abs-ebook://';
 
 /**
  * True when `book` plays through the audiobook player rather than the reader:
- * an Audiobookshelf stream, or audio streamed from an OPDS catalog (#6224).
- * Neither has a local file.
+ * an Audiobookshelf stream, audio streamed from an OPDS catalog (#6224), or an
+ * M4B imported into the library (#9153). Only the M4B has a local file.
  */
 export const isAudiobook = (book: {
   format: Book['format'];
@@ -24,6 +24,7 @@ export const isAudiobook = (book: {
 }): boolean =>
   book.format === 'OPDSAUDIO' ||
   book.format === 'BOOKORBIT' ||
+  book.format === 'M4B' ||
   (book.format === 'ABS' && book.metadata?.absMediaType !== 'ebook');
 
 /** True when `book` is an ebook streamed from an Audiobookshelf server. */

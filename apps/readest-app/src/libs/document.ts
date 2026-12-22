@@ -79,6 +79,7 @@ export type BookMetadata = {
   author: string | Contributor;
   language: string | string[];
   editor?: string;
+  translator?: string;
   publisher?: string;
   published?: string;
   description?: string;
@@ -195,6 +196,7 @@ export const EXTS: Record<BookFormat, string> = {
   // Same for OPDS audio: the tracks are fetched from the catalog, never stored.
   OPDSAUDIO: 'opdsaudio',
   BOOKORBIT: 'bookorbit',
+  M4B: 'm4b',
 };
 
 export const MIMETYPES: Record<BookFormat, string[]> = {
@@ -217,6 +219,8 @@ export const MIMETYPES: Record<BookFormat, string[]> = {
   // never by looking a BookFormat up here.
   OPDSAUDIO: [],
   BOOKORBIT: [],
+  // Imported by its extension only: an OPDS audio/mp4 link streams instead.
+  M4B: [],
 };
 
 export interface DocumentLoaderOptions {
@@ -779,6 +783,15 @@ export class DocumentLoader {
             );
           } else {
             book = await makeComicBook(loader, this.file);
+          }
+          // Don't make extra range requests for streamed books.
+          if (this.nativeFilePath || !('url' in this.file)) {
+            const { comicThumbnail } = await import('@/app/reader/utils/pageThumbnails');
+            const { sections } = book;
+            Object.assign(book, {
+              getPageThumbnail: (index: number, size: number) =>
+                comicThumbnail(loader.loadBlob, sections[index]?.id, size),
+            });
           }
           format = 'CBZ';
         } else if (this.isFBZ()) {

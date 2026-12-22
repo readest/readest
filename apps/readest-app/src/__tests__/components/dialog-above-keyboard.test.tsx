@@ -11,8 +11,12 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (value: string) => value,
 }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
+const theme = vi.hoisted(() => ({
+  navigationBarInsets: null as { top: number; right: number; bottom: number; left: number } | null,
+}));
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({
+    navigationBarInsets: theme.navigationBarInsets,
     systemUIVisible: false,
     statusBarHeight: 0,
     safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
@@ -57,7 +61,11 @@ beforeEach(() => {
   viewport.height = LAYOUT_HEIGHT;
   viewport.offsetTop = 0;
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  theme.navigationBarInsets = null;
+  delete document.documentElement.dataset['navigationBar'];
+});
 
 describe('Dialog aboveKeyboard', () => {
   it('rests the sheet on the keyboard at once, without sliding there', () => {
@@ -72,6 +80,22 @@ describe('Dialog aboveKeyboard', () => {
     expect(sheet().style.bottom).toBe('337px');
     expect(sheet().style.transition).not.toMatch(/bottom/);
 
+    showKeyboard(0);
+    expect(sheet().style.bottom).toBe('0px');
+  });
+
+  // The dialog ends above Android's navigation buttons, which the keyboard's
+  // height includes.
+  it('leaves no gap over the keyboard when the navigation buttons show (#9231)', () => {
+    theme.navigationBarInsets = { top: 0, right: 0, bottom: 48, left: 0 };
+    document.documentElement.dataset['navigationBar'] = 'beside';
+    render(
+      <Dialog isOpen snapHeight={0.3} aboveKeyboard title='Note' onClose={vi.fn()}>
+        <textarea data-testid='note' />
+      </Dialog>,
+    );
+    showKeyboard(337);
+    expect(sheet().style.bottom).toBe('289px');
     showKeyboard(0);
     expect(sheet().style.bottom).toBe('0px');
   });

@@ -1,8 +1,10 @@
-export type PenBackend = 'boox' | 'pointer' | 'none';
+/** `native-ink` is pointer events with the pen's live stroke painted by the app, not the page. */
+export type PenBackend = 'boox' | 'native-ink' | 'pointer' | 'none';
 
 export interface CapabilityProbes {
   /** Null outside the Android app, where there is no native pen bridge. */
-  queryNative: (() => Promise<{ rawDrawing: boolean }>) | null;
+  queryNative: (() => Promise<{ rawDrawing: boolean; nativeInk?: boolean }>) | null;
+  isEink?: boolean;
   hasPointerEvents: boolean;
 }
 
@@ -12,7 +14,9 @@ export interface CapabilityProbes {
  */
 export const detectPenBackend = async (probes: CapabilityProbes): Promise<PenBackend> => {
   try {
-    if ((await probes.queryNative?.())?.rawDrawing) return 'boox';
+    const native = await probes.queryNative?.();
+    if (native?.rawDrawing) return 'boox';
+    if (native?.nativeInk && probes.isEink && probes.hasPointerEvents) return 'native-ink';
   } catch {
     // fall through to pointer events
   }

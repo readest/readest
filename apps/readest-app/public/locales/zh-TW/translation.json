@@ -1659,6 +1659,7 @@
   "Level": "等級",
   "CEFR level": "CEFR 等級",
   "Trim White Margins": "裁剪白邊",
+  "Split Wide Pages": "拆分寬頁",
   "Webtoon Mode": "條漫模式",
   "Image saved successfully": "圖片儲存成功",
   "Failed to save the image": "圖片儲存失敗",
@@ -3168,5 +3169,17 @@
   "Retry with Other AI Translators": "使用其他 AI 翻譯器重試",
   "Retrying sends book text to your other AI translators, which may charge for it.": "重試時會將書籍文字傳送給你的其他 AI 翻譯器，可能產生費用。",
   "Audio Downloads": "音訊下載",
-  "No downloads": "沒有下載"
+  "No downloads": "沒有下載",
+  "Shift": "大小寫切換",
+  "From Image Folder": "從圖片資料夾匯入",
+  "New Comic": "新漫畫",
+  "Reconnect Folder": "重新連線資料夾",
+  "No supported images found.": "找不到支援的圖片。",
+  "Some original pages are missing. Choose the complete folder.": "缺少部分原有頁面。請選擇完整的資料夾。",
+  "Download this comic before changing its pages.": "請先下載這本漫畫，再變更其頁面。",
+  "Search Catalogs": "搜索目錄",
+  "Search unavailable": "搜索無法使用",
+  "Private Preview": "私密預覽",
+  "The server can see your page requests.": "伺服器可以看到你的頁面請求。",
+  "Read from Here": "從此處開始閱讀"
 }

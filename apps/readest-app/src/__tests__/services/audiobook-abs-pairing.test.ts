@@ -227,6 +227,7 @@ describe('listPairableAbsBooks', () => {
     const library = [
       make({ hash: 'b', title: 'Zeta' }),
       make({ hash: 'epub', format: 'EPUB', filePath: '/books/x.epub', title: 'An EPUB' }),
+      make({ hash: 'm4b', format: 'M4B', filePath: undefined, title: 'An M4B' }),
       make({ hash: 'podcast', absMediaType: 'podcast', title: 'A Show' }),
       make({ hash: 'gone', deletedAt: 1, title: 'Deleted' }),
       make({ hash: 'orphan', filePath: makeAbsFilePath('missing', 'item9'), title: 'Orphan' }),

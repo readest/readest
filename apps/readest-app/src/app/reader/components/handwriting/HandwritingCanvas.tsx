@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 
 import { renderStrokes } from '@/services/handwriting/renderer';
 import type { PageRect } from '@/services/handwriting/coords';
-import { InkSheets, sheetEdges, type InkLayer } from '../../utils/inkSheets';
+import { InkSheets, isOnScreen, sheetEdges, type InkLayer } from '../../utils/inkSheets';
 
 interface HandwritingCanvasProps {
   /** Ink to draw, each layer normalized to its own rect in viewport coordinates. */
@@ -64,9 +64,7 @@ const HandwritingCanvas: React.FC<HandwritingCanvasProps> = ({
     if (!overlay) return;
     // A page off screen keeps its ink: none of it goes in the margins
     // beside the page on screen.
-    const shown = layers.filter(
-      ({ hosts }) => !hosts || hosts.some(({ visible }) => visible.width && visible.height),
-    );
+    const shown = layers.filter(isOnScreen);
     // Committed ink goes over the cell in the renderer's layer that moves with
     // the pages too, so a drag or a turn moves what shows beside them with its
     // page (#8644). The layer shows only beside the pages: all of it goes there,

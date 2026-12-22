@@ -1676,6 +1676,7 @@
   "Level": "Daraja",
   "CEFR level": "CEFR darajasi",
   "Trim White Margins": "Oq chetlarni qirqish",
+  "Split Wide Pages": "Keng sahifalarni boʻlish",
   "Webtoon Mode": "Webtoon rejimi",
   "Image saved successfully": "Rasm muvaffaqiyatli saqlandi",
   "Failed to save the image": "Rasmni saqlab bo'lmadi",
@@ -3247,5 +3248,17 @@
   "Retry with Other AI Translators": "Boshqa SI tarjimonlar bilan qayta urinish",
   "Retrying sends book text to your other AI translators, which may charge for it.": "Qayta urinishda kitob matni boshqa SI tarjimonlaringizga yuboriladi va ular buning uchun to‘lov olishi mumkin.",
   "Audio Downloads": "Audio yuklab olishlar",
-  "No downloads": "Yuklab olishlar yoʻq"
+  "No downloads": "Yuklab olishlar yoʻq",
+  "Shift": "Shift",
+  "From Image Folder": "Rasmlar jildidan",
+  "New Comic": "Yangi komiks",
+  "Reconnect Folder": "Jildni qayta ulash",
+  "No supported images found.": "Qo‘llab-quvvatlanadigan rasmlar topilmadi.",
+  "Some original pages are missing. Choose the complete folder.": "Ba’zi asl sahifalar yetishmayapti. To‘liq jildni tanlang.",
+  "Download this comic before changing its pages.": "Sahifalarini o‘zgartirishdan oldin bu komiksni yuklab oling.",
+  "Search Catalogs": "Kataloglardan qidirish",
+  "Search unavailable": "Qidiruv mavjud emas",
+  "Private Preview": "Shaxsiy ko‘rib chiqish",
+  "The server can see your page requests.": "Server siz so‘ragan sahifalarni ko‘ra oladi.",
+  "Read from Here": "Shu yerdan o‘qish"
 }

@@ -12,8 +12,11 @@ import {
   YOMITAN_PORTABLE_APPLICATION_ID,
   type YomitanHost,
 } from '@/plugins/yomitan/importer';
+import { configureZip } from '@/utils/zip';
 
 const createDictionary = async (termCount = 1): Promise<File> => {
+  // zip.js's own worker may never answer; the app doesn't use it either (#9321).
+  await configureZip();
   const writer = new ZipWriter(new BlobWriter('application/zip'));
   await writer.add(
     'index.json',

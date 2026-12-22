@@ -13,6 +13,7 @@ import { customThemeToTheme, themes } from '@/styles/themes';
 import { debounce } from '@/utils/debounce';
 import { nextThemeMode } from '@/utils/ambientLight';
 import Slider from '@/components/Slider';
+import { ANDROID_BOTTOM_INSET } from './utils';
 
 const SCREEN_BRIGHTNESS_LIMITS = {
   MIN: 0,
@@ -105,9 +106,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
     <div
       className={classes}
       style={{
-        bottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 64px)`
-          : bottomOffset,
+        bottom: appService?.isAndroidApp ? `calc(${ANDROID_BOTTOM_INSET} + 64px)` : bottomOffset,
         ...insetStyle,
       }}
     >

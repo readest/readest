@@ -54,7 +54,7 @@ const RANGE_HEADERS = ['Range', 'If-Range'];
 async function fetchFollowingRedirects(
   startUrl: string,
   init: { method: 'GET' | 'HEAD'; headers: Headers; signal: AbortSignal },
-): Promise<Response> {
+): Promise<{ response: Response; finalUrl: string }> {
   let currentUrl = startUrl;
   let headers = new Headers(init.headers);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -88,7 +88,7 @@ async function fetchFollowingRedirects(
       currentUrl = nextUrl.toString();
       continue;
     }
-    return response;
+    return { response, finalUrl: currentUrl };
   }
   throw new SsrfBlockedError('Too many redirects');
 }
@@ -163,7 +163,7 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
       if (value) headers.set(name, value);
     }
 
-    const response = await fetchFollowingRedirects(url, {
+    const { response, finalUrl } = await fetchFollowingRedirects(url, {
       method,
       headers,
       signal: controller.signal,
@@ -181,6 +181,7 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
     //    We set the right value below where we know it.
     //  - transfer-encoding / connection / keep-alive: hop-by-hop headers,
     //    must not cross the proxy boundary.
+    //  - x-final-url: ours to set, below.
     //  - etag / last-modified / accept-ranges / content-range, when the body
     //    was content-encoded: they describe the encoded bytes, so a client
     //    resuming the decoded body from them would corrupt the file.
@@ -191,6 +192,7 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
       'transfer-encoding',
       'connection',
       'keep-alive',
+      'x-final-url',
       ...(contentEncoding && contentEncoding !== 'identity'
         ? ['etag', 'last-modified', 'accept-ranges', 'content-range']
         : []),
@@ -286,6 +288,13 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
       h.set('Access-Control-Allow-Origin', '*');
       h.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
       h.set('Access-Control-Allow-Headers', 'Content-Type');
+      // A feed's relative links start from the path it was redirected to. After
+      // a move to another host or https alone they work as they are, and keep
+      // the address a downloaded book is recognised by.
+      if (new URL(finalUrl).pathname !== parsedUrl.pathname) {
+        h.set('X-Final-URL', finalUrl);
+        h.append('Access-Control-Expose-Headers', 'X-Final-URL');
+      }
       for (const [key, value] of Object.entries(extras)) {
         h.set(key, value);
       }
@@ -376,6 +385,7 @@ function isolateProxyResponse(response: NextResponse): NextResponse {
     'vary',
     'www-authenticate',
     'x-content-length',
+    'x-final-url',
     'access-control-allow-origin',
     'access-control-allow-methods',
     'access-control-allow-headers',
