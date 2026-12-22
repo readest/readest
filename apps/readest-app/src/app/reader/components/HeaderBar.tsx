@@ -82,7 +82,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const setHoveredBookKey = useReaderStore((s) => s.setHoveredBookKey);
   useBookViewState(bookKey);
   const firstPageShown = useFirstPageShown(bookKey);
-  const { isDarkMode, systemUIVisible, statusBarHeight, isIPhoneDuo } = useThemeStore();
+  const { isDarkMode, systemUIVisible, statusBarHeight, isIPhoneDuo, navigationBarInsets } =
+    useThemeStore();
   const isSideBarVisible = useSidebarStore((s) => s.isSideBarVisible);
   const getIsSideBarVisible = useSidebarStore((s) => s.getIsSideBarVisible);
   const isNotebookVisible = useNotebookStore((s) => s.isNotebookVisible);
@@ -288,7 +289,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
             : `${insets.top}px`,
           // iPhone Duo's status-bar strip reports as a large left/right inset
           // (#6307); clear it without losing the header's own ps-4/pr-4 padding.
-          ...getHorizontalInsetStyle(insets, isIPhoneDuo, 16),
+          // Android's navigation buttons take a side of a phone in landscape.
+          ...getHorizontalInsetStyle(insets, isIPhoneDuo || !!navigationBarInsets, 16),
         }}
         onFocus={() =>
           !appService?.isMobile && !isWindowFocusRestore() && setHoveredBookKey(bookKey)

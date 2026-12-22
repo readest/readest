@@ -43,6 +43,30 @@ style={{
 }}
 ```
 
+### Android Navigation Buttons
+
+A device that navigates with gestures never shows a navigation bar in the app. One that uses
+buttons (or a tablet's taskbar) shows them on every page, and in the reader together with the
+toolbars (#9231). `get_safe_area_insets` reports `navigationBar` only for such a device, and
+`useSafeAreaInsets` stores it as `themeStore.navigationBarInsets` (null everywhere else). It is
+kept out of `safeAreaInsets`, so showing the buttons never re-paginates the book. The buttons are
+at the bottom, or at the left or right of a phone in landscape; the plugin sends
+`navigation-bar-changed` when they move, since they move after the orientation event.
+
+`useTheme` marks the root element while they show and sets `--navigation-bar-right`, `-bottom` and
+`-left`; the rules are in `globals.css`:
+
+- **Pages** (`data-navigation-bar='beside'`): the body itself ends beside the buttons and contains
+  its fixed elements, so pages, dialogs and sheets need nothing. An element placed from viewport
+  coordinates (`getBoundingClientRect`, `clientX`) must subtract `--navigation-bar-left`.
+- **Reader** (`data-navigation-bar='over'`): the page keeps the whole screen. Dialogs, the side
+  panels, menus, popups, the drawing bar, the image and table viewers and the mobile footer
+  (`ANDROID_BOTTOM_INSET`) already stay clear. What floats at the bottom of a book takes the
+  `clear-navigation-buttons` class: another book's toolbar can show the buttons too. Anything
+  else that shows with the toolbars at an edge of its book adds `--cell-navigation-bar-right`,
+  `-bottom` or `-left`: `BooksGrid` sets them on each book, to 0 where the buttons do not reach
+  it.
+
 ### Horizontal Inset Rules (iPhone Duo only)
 
 Every horizontal-inset rule below is gated on `isIPhoneDuo` (`themeStore`), so no device

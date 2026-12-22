@@ -21,7 +21,7 @@ import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
-import { formatAuthors, formatDescription, formatSeries } from '@/utils/book';
+import { formatAuthors, formatDescription, formatSeries, printedNumber } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
 import { INDETERMINATE_PROGRESS } from '@/utils/transfer';
 import { getBookTags, showsReadingProgress } from '../utils/libraryUtils';
@@ -44,7 +44,7 @@ interface BookItemProps {
   showBookDetailsModal: (book: Book) => void;
   showTimeRemaining: boolean;
   /** Badged on the cover inside a series group, where the breadcrumb names the series. */
-  seriesIndex?: number;
+  seriesIndex?: number | string;
   /** Shown under the title when the shelf shows page counts. */
   pageCount?: number;
 }
@@ -94,7 +94,11 @@ const BookItem: React.FC<BookItemProps> = ({
   const fitInCell = mode === 'grid' && coverFit === 'fit' && !masonry;
   const bookitemMainStyle = fitCoverInGrid ? { aspectRatio: coverAspect! } : undefined;
 
-  const seriesText = formatSeries(book.metadata?.series, book.metadata?.seriesIndex);
+  const seriesText = formatSeries(
+    book.metadata?.series,
+    book.metadata?.seriesIndex,
+    printedNumber(book),
+  );
   // Synced rows may carry untrimmed or duplicate tags; show each tag once.
   const tags = getBookTags(book);
 
@@ -255,7 +259,7 @@ const BookItem: React.FC<BookItemProps> = ({
               </button>
             )}
           {seriesIndex !== undefined && (
-            <span className='eink-bordered bg-base-100/90 text-base-content absolute end-1 top-1 rounded-sm px-1 text-[10px] font-semibold leading-4 shadow-sm'>
+            <span className='eink-bordered bg-base-100/90 text-base-content absolute end-1 top-1 max-w-[90%] truncate rounded-sm px-1 text-[10px] font-semibold leading-4 shadow-sm'>
               #{seriesIndex}
             </span>
           )}

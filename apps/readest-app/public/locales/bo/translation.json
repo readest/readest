@@ -3168,5 +3168,12 @@
   "Retry with Other AI Translators": "AI སྒྱུར་བཅོས་ཆས་གཞན་གྱིས་བསྐྱར་ཚོད་",
   "Retrying sends book text to your other AI translators, which may charge for it.": "བསྐྱར་ཚོད་བྱས་ན་དཔེ་དེབ་ཀྱི་ཡི་གེ་ཁྱེད་ཀྱི་ AI སྒྱུར་བཅོས་ཆས་གཞན་དག་ལ་གཏོང་ཞིང་། དེ་དག་གིས་འགྲོ་གྲོན་བླང་སྲིད།",
   "Audio Downloads": "སྒྲ་ཕབ་ལེན།",
-  "No downloads": "ཕབ་ལེན་མེད།"
+  "No downloads": "ཕབ་ལེན་མེད།",
+  "Shift": "Shift",
+  "From Image Folder": "པར་གྱི་ཡིག་སྣོད་ནས།",
+  "New Comic": "རི་མོའི་སྒྲུང་དེབ་གསར་པ།",
+  "Reconnect Folder": "ཡིག་སྣོད་ཡང་བསྐྱར་འབྲེལ་མཐུད།",
+  "No supported images found.": "རྒྱབ་སྐྱོར་ཡོད་པའི་པར་མ་རྙེད།",
+  "Some original pages are missing. Choose the complete folder.": "ཐོག་མའི་ཤོག་ངོས་ཁ་ཤས་མི་འདུག ཡིག་སྣོད་ཆ་ཚང་བ་འདེམས་རོགས།",
+  "Download this comic before changing its pages.": "ཤོག་ངོས་བསྒྱུར་བཅོས་མ་བྱས་གོང་རི་མོའི་སྒྲུང་དེབ་འདི་ཕབ་ལེན་བྱོས།"
 }

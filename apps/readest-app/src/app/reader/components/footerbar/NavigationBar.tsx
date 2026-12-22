@@ -13,6 +13,7 @@ import { useSidebarStore } from '@/store/sidebarStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import Button from '@/components/Button';
 import { Insets } from '@/types/misc';
+import { ANDROID_BOTTOM_INSET } from './utils';
 
 interface NavigationBarProps {
   bookKey: string;
@@ -54,7 +55,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       )}
       style={{
         paddingBottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 16px)`
+          ? `calc(${ANDROID_BOTTOM_INSET} + 16px)`
           : navPadding,
         ...insetStyle,
       }}
