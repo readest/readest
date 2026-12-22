@@ -186,6 +186,29 @@ describe('CatalogSearch (#9251)', () => {
     expect(section('B').queryByRole('button', { name: 'View All' })).toBeNull();
   });
 
+  // The catalog browser sends a saved catalog's password to any link opened in it.
+  test('opens a result on another server without the saved catalog', async () => {
+    const link = (href: string) => `<link rel="subsection" type="${OPDS}" href="${href}"/>`;
+    serve('a', {
+      body: feed(
+        book('Yotsuba 1', link('https://other.example/series/1')) +
+          book('Yotsuba 2', link('/series/2')),
+      ),
+    });
+    renderSearch([catalog('a')]);
+    choose('A');
+    await submit();
+
+    fireEvent.click(await section('A').findByRole('button', { name: /Yotsuba 1/ }));
+    expect(onOpen).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: '', url: 'https://other.example/series/1' }),
+    );
+    fireEvent.click(section('A').getByRole('button', { name: /Yotsuba 2/ }));
+    expect(onOpen).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'a', url: 'https://a.example/series/2' }),
+    );
+  });
+
   test('drops the results of a catalog edited to another server', async () => {
     serve('a', { body: feed(book('Yotsuba 1')) });
     const { rerender } = renderSearch([catalog('a')]);

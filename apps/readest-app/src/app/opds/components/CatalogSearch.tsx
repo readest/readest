@@ -4,6 +4,7 @@ import { MdChevronRight, MdExpandMore } from 'react-icons/md';
 import type { OPDSCatalog, OPDSPublication, OPDSSearch } from '@/types/opds';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getOPDSLocalizedText } from '@/services/opds/metadata';
+import { isSameOrigin } from '../utils/opdsAuth';
 import {
   expandOPDSSearchTemplate,
   isSearchLink,
@@ -120,6 +121,11 @@ export function CatalogSearch({
       search(catalog, term.trim(), controller.signal).then(update, () => update(null));
     }
   };
+  // The browser sends a saved catalog's password to any address it is opened
+  // at, so an address on another server opens like one typed in.
+  const openResult = (catalog: OPDSCatalog, url: string) =>
+    onOpen({ ...catalog, url, id: isSameOrigin(catalog.url, url) ? catalog.id : '' });
+
   return (
     <details
       className='group eink-bordered border-base-300 mb-4 rounded-lg border px-3'
@@ -202,7 +208,7 @@ export function CatalogSearch({
               <button
                 key={i}
                 className='hover:bg-base-200 flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-start'
-                onClick={() => onOpen({ ...c, url: hit.url })}
+                onClick={() => openResult(c, hit.url)}
               >
                 <span className='break-words'>{hit.title}</span>
                 <span>{hit.language}</span>
@@ -211,7 +217,7 @@ export function CatalogSearch({
             {allURL && (
               <button
                 className='hover:bg-base-200 flex min-h-11 w-full items-center gap-1 rounded-lg px-2 text-start text-sm font-medium'
-                onClick={() => onOpen({ ...c, url: allURL })}
+                onClick={() => openResult(c, allURL)}
               >
                 {_('View All')}
                 <MdChevronRight aria-hidden='true' className='h-4 w-4 rtl:-scale-x-100' />
