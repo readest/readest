@@ -112,6 +112,8 @@ import ReadingStatsDialog from '@/components/stats/ReadingStatsDialog';
 import { VocabularyDialog } from '@/components/vocabulary/VocabularyDialog';
 import { KeyboardShortcutsHelp } from '@/components/KeyboardShortcutsHelp';
 import LocalSendManager from '@/components/localsend/LocalSendManager';
+import ComicPreview from './components/ComicPreview';
+import { useOpenBook } from './hooks/useOpenBook';
 import ComicFolder from './components/ComicFolder';
 import { BookDetails, BookDetailSidebar, type MetadataValueType } from '@/components/metadata';
 import { getDirFromUILanguage } from '@/utils/rtl';
@@ -1279,6 +1281,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     setBooksTransferProgress,
   );
 
+  const [preview, setPreview] = useState<Book>();
+  const { openBook } = useOpenBook({ setLoading, handleBookDownload });
+
   const handleBookDelete = (deleteAction: DeleteAction) => {
     return async (book: Book, syncBooks = true) => {
       const deletionMessages = {
@@ -2070,6 +2075,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   };
 
   const bookDetailProps = {
+    onPreview: setPreview,
     onClose: () => setShowDetailsBook(null),
     onTogglePin: canPinDetails ? handleToggleDetailsPin : undefined,
     // Pinned with none picked, the shelf's first book is shown: editing it picks it.
@@ -2305,6 +2311,18 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         panel={detailsPanel}
         {...bookDetailProps}
       />
+      {preview && (
+        <ComicPreview
+          book={preview}
+          onClose={(cfi) => {
+            setPreview(undefined);
+            if (cfi) {
+              setShowDetailsBook(null);
+              void openBook(preview, cfi);
+            }
+          }}
+        />
+      )}
       {isTransferQueueOpen && (
         <ModalPortal>
           <TransferQueuePanel />

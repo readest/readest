@@ -64,7 +64,7 @@ export default function NextComicChapter({ book }: { book: Book }) {
   return (
     <button
       type='button'
-      className='next-comic btn bg-base-100 eink-bordered absolute end-3 bottom-full mb-3 h-auto min-h-11 w-[calc(100%-1.5rem)] max-w-sm gap-3 px-4 py-3 text-start shadow-md motion-reduce:transition-none'
+      className='next-comic btn bg-base-100 eink-bordered absolute end-3 bottom-full mb-3 h-auto min-h-11 w-[calc(100%-1.5rem)] max-w-sm gap-3 py-3 ps-4 pe-2 text-start shadow-md motion-reduce:transition-none'
       disabled={loading}
       onClick={async ({ currentTarget }) => {
         if (gap && confirmed !== next.hash) return setConfirmed(next.hash);

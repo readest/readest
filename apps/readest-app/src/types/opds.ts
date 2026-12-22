@@ -99,6 +99,8 @@ export interface OPDSFeed {
   facets?: OPDSFacet[];
 }
 
+export type OPDSSeries = string | { name?: string | LanguageMap; position?: number };
+
 export interface OPDSPublication {
   metadata: {
     id?: string;
@@ -116,6 +118,7 @@ export interface OPDSPublication {
     language?: string | string[];
     identifier?: string;
     subject?: OPDSSubject[];
+    belongsTo?: { series?: OPDSSeries | OPDSSeries[] };
     rights?: string;
     [SYMBOL.CONTENT]?: OPDSContent;
   };
