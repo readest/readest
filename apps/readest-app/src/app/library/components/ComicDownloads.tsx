@@ -1,3 +1,4 @@
+import { MdOutlineFileDownload } from 'react-icons/md';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -156,6 +157,7 @@ export default function ComicDownloads({
           dialog.current?.showModal();
         }}
       >
+        <MdOutlineFileDownload className='size-5 shrink-0' aria-hidden />
         {_('Keep Offline')}
       </button>
       {createPortal(
@@ -166,7 +168,7 @@ export default function ComicDownloads({
           className='bg-base-100 text-base-content m-auto w-[min(95vw,31rem)] rounded-xl p-4 backdrop:bg-black/60'
         >
           <h2 className='font-semibold'>{books[0]?.metadata?.series}</h2>
-          <p>{edition}</p>
+          {edition && <p>{edition}</p>}
           <label className='my-2 flex items-center justify-between'>
             {_('Next unread chapters')}
             <select
