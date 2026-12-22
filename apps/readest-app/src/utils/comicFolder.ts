@@ -7,11 +7,13 @@ import { configureZip } from '@/utils/zip';
 // has, and two folders both named "Chapter 1" would become one comic.
 export const COMIC_FOLDER_ID_PREFIX = 'urn:readest:comic-folder-';
 
-// Only a folder explicitly reconnected during this import has a page map.
+// Only a folder reconnected to its comic is in here, with the new index of each old
+// page, or with nothing when the pages are the same.
 export const folderPages = new WeakMap<File, number[]>();
 
-/** Where a picked file sits inside the folder. */
-export const getPagePath = (file: File) => file.webkitRelativePath.split('/').slice(1).join('/');
+/** Where a picked file sits inside the folder, trimmed as zip.js trims entry names. */
+export const getPagePath = (file: File) =>
+  file.webkitRelativePath.split('/').slice(1).join('/').trim();
 
 const collator = new Intl.Collator([], { numeric: true });
 const comparePaths = (a: string, b: string) => {
@@ -24,12 +26,17 @@ const comparePaths = (a: string, b: string) => {
   return x.length - y.length;
 };
 
-/** The images of a picked folder, chosen and ordered as foliate-js's comic-book.js does. */
+/**
+ * The images of a picked folder, chosen and ordered as foliate-js's comic-book.js
+ * does, without those in hidden folders such as `.thumbnails`.
+ */
 export const getComicPages = (files: File[]) =>
   files
     .filter(
       (file) =>
-        !file.name.startsWith('.') &&
+        !getPagePath(file)
+          .split('/')
+          .some((name) => name.startsWith('.')) &&
         !getPagePath(file).startsWith('__MACOSX/') &&
         /\.(jpe?g|png|gif|bmp|webp|svg|jxl|avif)$/i.test(file.name),
     )
@@ -50,9 +57,10 @@ export async function packComicFolder(pages: File[], title: string, identifier: 
   }
   // A book is known by partialMD5, whose samples can all miss a page added late in
   // a long comic. This digest of every page is padded into the first sample.
-  const digests = await Promise.all(
-    pages.map(async (page) => [getPagePath(page), page.size, await partialMD5(page)]),
-  );
+  const digests: [string, number, string][] = [];
+  for (const page of pages) {
+    digests.push([getPagePath(page), page.size, await partialMD5(page)]);
+  }
   const digest = `<!--${' '.repeat(256)}${md5(JSON.stringify(digests))}-->`;
   const zip = new ZipWriter(new BlobWriter(), {
     level: 0,

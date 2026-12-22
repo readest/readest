@@ -902,6 +902,12 @@ export async function importBook(
       updatedAt: Date.now(),
     };
     setSeriesFromFile(book, originalFilename);
+    const comicPages = fileobj && folderPages.get(fileobj);
+    if (comicPages && existingBook) {
+      // Reconnecting changes the pages, not what Book Details says.
+      const { title, sourceTitle, author, primaryLanguage, metadata } = existingBook;
+      Object.assign(book, { title, sourceTitle, author, primaryLanguage, metadata });
+    }
     // update book metadata when reimporting the same book
     if (existingBook && metaHashMatch) {
       // MetaHash match (different file, same book): override metadata and hash.
@@ -1059,9 +1065,8 @@ export async function importBook(
       audiobookSourceHash?: string,
     ): Promise<Partial<BookConfig>> => {
       const config: Partial<BookConfig> = JSON.parse(configData);
-      const pages = fileobj && folderPages.get(fileobj);
-      if (pages && loadedBook) {
-        moveComicBookmarks(config, pages, loadedBook.sections.length);
+      if (comicPages && loadedBook) {
+        moveComicBookmarks(config, comicPages, loadedBook.sections.length);
         if (existingBook && config.progress) existingBook.progress = config.progress;
       }
       config.bookHash = hash;

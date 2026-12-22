@@ -152,9 +152,16 @@ afterEach(cleanup);
 describe('From Image Folder (#9245)', () => {
   it('opens the images as one comic in page order', async () => {
     const book = await importNew(
-      ['10.jpg', '2.jpg', 'notes.txt', '.hidden.jpg', '__MACOSX/2.jpg', 'extra/1.PNG'].map((name) =>
-        page(name),
-      ),
+      [
+        '10.jpg',
+        '2.jpg',
+        'notes.txt',
+        '.hidden.jpg',
+        '.thumbnails/1.jpg',
+        'extra/.sync/Archive/1.jpg',
+        '__MACOSX/2.jpg',
+        'extra/1.PNG',
+      ].map((name) => page(name)),
     );
 
     expect([...document.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
@@ -238,11 +245,70 @@ describe('From Image Folder (#9245)', () => {
     expect(await pageNames(book)).toEqual(['1.jpg', '3.jpg']);
     expect(readConfig(book).location).toBe(cfi(2));
   });
+
+  it('keeps the details edited in Book Details', async () => {
+    const book = await importNew([page('1.jpg'), page('3.jpg')]);
+    const edited = { title: 'Berserk, Ch. 1', author: 'Kentaro Miura' };
+    Object.assign(book, edited, { metadata: { ...book.metadata, ...edited, series: 'Berserk' } });
+
+    for (const names of [
+      ['1.jpg', '3.jpg'],
+      ['1.jpg', '2.jpg', '3.jpg'],
+    ]) {
+      await reconnect(
+        book,
+        names.map((name) => page(name)),
+      );
+      expect(live()).toEqual([book]);
+      expect(book).toMatchObject({ ...edited, pageCount: names.length });
+      expect(book.metadata).toMatchObject({ ...edited, series: 'Berserk' });
+    }
+  });
+
+  it('reconnects a comic that file sync brought from another device', async () => {
+    const folder = (...names: string[]) => names.map((name) => page(name, 1, ' Saga #12'));
+    const book = await importNew(folder('1.jpg', '3.jpg'));
+    const { hash } = book;
+    readTo(book, 2, 2);
+    // Trimmed on import, and file sync names it after the upload, which can't hold a #.
+    expect(book.sourceTitle).toBe('Saga #12');
+    book.sourceTitle = 'Saga _12';
+
+    await reconnect(book, folder('1.jpg', '3.jpg'));
+    expect(book.hash).toBe(hash);
+    await reconnect(book, folder('1.jpg', '2.jpg', '3.jpg'));
+    expect(live()).toEqual([book]);
+    expect(readConfig(book).location).toBe(cfi(3));
+  });
+
+  it('reads a page name that starts with a space as the archive stores it', async () => {
+    const book = await importNew([page(' cover.jpg'), page('1.jpg')]);
+    const listed = [...document.querySelectorAll('li')].map((li) => li.textContent);
+    expect(await pageNames(book)).toEqual(listed);
+
+    await reconnect(book, [page(' cover.jpg'), page('1.jpg'), page('2.jpg')]);
+    expect(await pageNames(book)).toHaveLength(3);
+  });
+
+  it('stays open on Escape while it imports', async () => {
+    let finish = (_imported: boolean) => {};
+    onImport.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    pick([page('1.jpg')]);
+    fireEvent.click(screen.getByRole('button', { name: /^Import · / }));
+    await waitFor(() => expect(onImport).toHaveBeenCalled());
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await act(async () => finish(false));
+    expect(screen.getByRole('alert').textContent).toBe('Failed to import book.');
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('the import menu', () => {
-  const renderMenu = (isMobileApp: boolean) => {
-    envMock.appService = { isMobileApp };
+  const renderMenu = (isMobile: boolean) => {
+    envMock.appService = { isMobile, isMobileApp: false };
     render(
       <ImportMenu
         onImportBooksFromFiles={vi.fn()}
@@ -272,7 +338,7 @@ describe('the import menu', () => {
     expect(click).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves it out of the mobile apps', () => {
+  it('leaves it out on phones and tablets, in a browser too', () => {
     renderMenu(true);
     const labels = screen.getAllByRole('menuitem').map((item) => item.textContent);
     expect(labels).not.toContain('From Image Folder');

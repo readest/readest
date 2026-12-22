@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Dialog from '@/components/Dialog';
+import { BoxedList, SettingsRow, SettingsSelect } from '@/components/settings/primitives';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { BookFileNotFoundError } from '@/services/errors';
@@ -15,6 +16,7 @@ import {
 import { eventDispatcher } from '@/utils/event';
 import type { ClosableFile } from '@/utils/file';
 import { partialMD5 } from '@/utils/md5';
+import { getBaseFilename } from '@/utils/path';
 
 interface ComicFolderProps {
   /** Hand the packed comic to the normal library import path; false keeps the dialog open. */
@@ -71,16 +73,21 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
       const comic = comics.find((book) => book.hash === reconnectHash);
       const archive = await packComicFolder(
         pages,
-        comic ? comic.sourceTitle || comic.title : folderName,
+        // The name it was first packed under. Titles get edited, and file sync renames
+        // the source, but the same pages must make the same file.
+        comic?.originalFilename ? getBaseFilename(comic.originalFilename) : folderName,
         comic?.metadata?.identifier ?? COMIC_FOLDER_ID_PREFIX + crypto.randomUUID(),
       );
-      // Unchanged pages make the same file, which needs no page map.
-      if (comic && (await partialMD5(archive)) !== comic.hash) {
-        const order = new Map(pages.map((page, index) => [getPagePath(page), index]));
-        const moved = (await loadPagePaths(comic)).map((path) => order.get(path) ?? -1);
-        if (moved.includes(-1)) {
-          setError(_('Some original pages are missing. Choose the complete folder.'));
-          return;
+      if (comic) {
+        let moved: number[] = [];
+        // Unchanged pages make the same file, which needs no page map.
+        if ((await partialMD5(archive)) !== comic.hash) {
+          const order = new Map(pages.map((page, index) => [getPagePath(page), index]));
+          moved = (await loadPagePaths(comic)).map((path) => order.get(path) ?? -1);
+          if (moved.includes(-1)) {
+            setError(_('Some original pages are missing. Choose the complete folder.'));
+            return;
+          }
         }
         folderPages.set(archive, moved);
       }
@@ -123,6 +130,8 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
       <Dialog
         isOpen={isOpen}
         onClose={close}
+        // Escape and Back keep the first onClose, but read the latest of this one.
+        onBack={close}
         title={_('From Image Folder')}
         // Size to content — same override as ImportPastedTextDialog.
         boxClassName='sm:w-[520px]! sm:max-w-[520px]! sm:h-auto! sm:max-h-[80vh]!'
@@ -130,23 +139,23 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
         <div className='flex flex-col gap-4 pb-6 pt-2'>
           {folderName && <p className='truncate text-sm font-medium'>{folderName}</p>}
           {pages.length > 0 && comics.length > 0 && (
-            <select
-              className='select eink-bordered border-base-200 w-full'
-              aria-label={_('Reconnect Folder')}
-              disabled={busy}
-              value={reconnectHash}
-              onChange={(e) => {
-                setReconnectHash(e.target.value);
-                setError('');
-              }}
-            >
-              <option value=''>{_('New Comic')}</option>
-              {comics.map((book) => (
-                <option key={book.hash} value={book.hash}>
-                  {_('Reconnect')} · {book.title}
-                </option>
-              ))}
-            </select>
+            <BoxedList>
+              <SettingsRow label={_('Reconnect Folder')}>
+                <SettingsSelect
+                  ariaLabel={_('Reconnect Folder')}
+                  disabled={busy}
+                  value={reconnectHash}
+                  onChange={(e) => {
+                    setReconnectHash(e.target.value);
+                    setError('');
+                  }}
+                  options={[
+                    { value: '', label: _('New Comic') },
+                    ...comics.map((book) => ({ value: book.hash, label: book.title })),
+                  ]}
+                />
+              </SettingsRow>
+            </BoxedList>
           )}
           {pages.length > 0 && (
             <ol className='max-h-[45dvh] list-inside list-decimal overflow-y-auto text-sm'>

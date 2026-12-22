@@ -87,8 +87,9 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
         Icon={<IoFileTray className='h-5 w-5' />}
         onClick={handleImportFromFiles}
       />
-      {/* The file picker of the mobile apps' webviews can't choose a folder. */}
-      {!appService?.isMobileApp && 'webkitdirectory' in HTMLInputElement.prototype && (
+      {/* Android's in-app file picker isn't set up for folders, and older phone browsers
+          name `webkitdirectory` but pick single files. */}
+      {!appService?.isMobile && 'webkitdirectory' in HTMLInputElement.prototype && (
         <MenuItem
           label={_('From Image Folder')}
           Icon={<MdMenuBook className='h-5 w-5' />}
