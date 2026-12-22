@@ -3257,5 +3257,8 @@
   "Some original pages are missing. Choose the complete folder.": "මුල් පිටු කිහිපයක් නැත. සම්පූර්ණ ෆෝල්ඩරය තෝරන්න.",
   "Download this comic before changing its pages.": "පිටු වෙනස් කිරීමට පෙර මෙම චිත්‍ර කතාව බාගන්න.",
   "Search Catalogs": "දත්තසමුදා තුළ සොයන්න",
-  "Search unavailable": "සෙවීම ලබා ගත නොහැක"
+  "Search unavailable": "සෙවීම ලබා ගත නොහැක",
+  "Private Preview": "පුද්ගලික පෙරදසුන",
+  "The server can see your page requests.": "ඔබ ඉල්ලන පිටු සේවාදායකයට දැකිය හැක.",
+  "Read from Here": "මෙතැන් සිට කියවන්න"
 }

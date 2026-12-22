@@ -3178,5 +3178,8 @@
   "Some original pages are missing. Choose the complete folder.": "缺少部分原有頁面。請選擇完整的資料夾。",
   "Download this comic before changing its pages.": "請先下載這本漫畫，再變更其頁面。",
   "Search Catalogs": "搜索目錄",
-  "Search unavailable": "搜索無法使用"
+  "Search unavailable": "搜索無法使用",
+  "Private Preview": "私密預覽",
+  "The server can see your page requests.": "伺服器可以看到你的頁面請求。",
+  "Read from Here": "從此處開始閱讀"
 }

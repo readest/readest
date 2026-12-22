@@ -3257,5 +3257,8 @@
   "Some original pages are missing. Choose the complete folder.": "Λείπουν ορισμένες από τις αρχικές σελίδες. Επιλέξτε τον πλήρη φάκελο.",
   "Download this comic before changing its pages.": "Κατεβάστε αυτό το κόμικ πριν αλλάξετε τις σελίδες του.",
   "Search Catalogs": "Αναζήτηση σε καταλόγους",
-  "Search unavailable": "Η αναζήτηση δεν είναι διαθέσιμη"
+  "Search unavailable": "Η αναζήτηση δεν είναι διαθέσιμη",
+  "Private Preview": "Ιδιωτική προεπισκόπηση",
+  "The server can see your page requests.": "Ο διακομιστής μπορεί να δει τις σελίδες που ζητάτε.",
+  "Read from Here": "Ανάγνωση από εδώ"
 }

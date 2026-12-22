@@ -3336,5 +3336,8 @@
   "Some original pages are missing. Choose the complete folder.": "Lipsesc unele pagini originale. Alege dosarul complet.",
   "Download this comic before changing its pages.": "Descarcă această bandă desenată înainte de a-i modifica paginile.",
   "Search Catalogs": "Căutare în cataloage",
-  "Search unavailable": "Căutarea nu este disponibilă"
+  "Search unavailable": "Căutarea nu este disponibilă",
+  "Private Preview": "Previzualizare privată",
+  "The server can see your page requests.": "Serverul poate vedea paginile pe care le ceri.",
+  "Read from Here": "Citește de aici"
 }

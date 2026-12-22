@@ -3257,5 +3257,8 @@
   "Some original pages are missing. Choose the complete folder.": "Özgün sayfaların bazıları eksik. Eksiksiz klasörü seçin.",
   "Download this comic before changing its pages.": "Sayfalarını değiştirmeden önce bu çizgi romanı indirin.",
   "Search Catalogs": "Kataloglarda Ara",
-  "Search unavailable": "Arama kullanılamıyor"
+  "Search unavailable": "Arama kullanılamıyor",
+  "Private Preview": "Gizli Önizleme",
+  "The server can see your page requests.": "Sunucu, istediğiniz sayfaları görebilir.",
+  "Read from Here": "Buradan Oku"
 }

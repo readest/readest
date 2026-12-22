@@ -3415,5 +3415,8 @@
   "Some original pages are missing. Choose the complete folder.": "Бракує деяких початкових сторінок. Виберіть повну папку.",
   "Download this comic before changing its pages.": "Завантажте цей комікс, перш ніж змінювати його сторінки.",
   "Search Catalogs": "Пошук у каталогах",
-  "Search unavailable": "Пошук недоступний"
+  "Search unavailable": "Пошук недоступний",
+  "Private Preview": "Приватний перегляд",
+  "The server can see your page requests.": "Сервер бачить, які сторінки ви запитуєте.",
+  "Read from Here": "Читати звідси"
 }

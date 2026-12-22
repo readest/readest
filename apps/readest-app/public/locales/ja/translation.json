@@ -3180,5 +3180,8 @@
   "Some original pages are missing. Choose the complete folder.": "元のページの一部が見つかりません。すべてのページが入ったフォルダを選択してください。",
   "Download this comic before changing its pages.": "ページを変更する前に、このコミックをダウンロードしてください。",
   "Search Catalogs": "カタログを検索",
-  "Search unavailable": "検索を利用できません"
+  "Search unavailable": "検索を利用できません",
+  "Private Preview": "プライベートプレビュー",
+  "The server can see your page requests.": "サーバーにはページのリクエストが見えます。",
+  "Read from Here": "ここから読む"
 }
