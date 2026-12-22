@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
@@ -74,7 +75,7 @@ export default function PDFStrip({
             if (stopped || !visible.has(el)) continue;
             release(el);
             const retry = document.createElement('button');
-            retry.className = 'btn min-h-11';
+            retry.className = 'btn btn-ghost eink-bordered min-h-11';
             retry.textContent = _('Retry');
             retry.onclick = () => {
               retry.remove();
@@ -140,7 +141,7 @@ export default function PDFStrip({
       <div className='flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'>
         <div className='flex flex-wrap items-center gap-2 px-2 py-1.5 text-sm'>
           <button
-            className='btn btn-ghost size-11'
+            className='btn btn-ghost btn-circle size-11'
             aria-label={_('Close')}
             onClick={() => onClose(pageRef.current)}
           >
@@ -157,7 +158,7 @@ export default function PDFStrip({
             {rtl ? _('Right to Left') : _('Left to Right')}
           </button>
           <button
-            className={'btn min-h-11 ' + (gap ? 'btn-active' : 'btn-ghost')}
+            className={clsx('btn btn-ghost min-h-11', gap && 'bg-base-300 eink-bordered')}
             aria-pressed={gap}
             onClick={() => setGap(!gap)}
           >
