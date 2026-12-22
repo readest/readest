@@ -29,7 +29,9 @@ import {
 import type { BookNav } from '@/services/nav';
 import { partialMD5, partialMD5FromBytes, md5 } from '@/utils/md5';
 import { getAppVersion } from '@/utils/version';
+import { parseComicFilename } from '@/utils/comicFilename';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
+import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
 import { BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
@@ -564,33 +566,21 @@ export interface ImportBookInternalOptions extends ImportBookOptions {
 // the first's copy, still partway, for a file an interrupted import left short.
 const bookFilesBeingWritten = new Set<string>();
 
-function setSeriesFromFile(book: Book) {
+/** Fill in the series the file names, or else the one in a comic's file name (#9239). */
+function setSeriesFromFile(book: Book, currentFilename?: string) {
   const metadata = book.metadata;
   if (!metadata) return;
-  const entries = metadata.belongsTo?.series;
-  const series = Array.isArray(entries) ? entries[0] : entries;
-  if (series) {
-    metadata.series = formatTitle(series.name);
-    metadata.seriesIndex = parseSeriesPosition(series.position);
-    if (series.total) metadata.seriesTotal = parseInt(series.total, 10);
-    return;
+  const filename = book.originalFilename ?? currentFilename;
+  if (book.format === 'CBZ' && filename && !metadata.belongsTo?.series) {
+    const series = parseComicFilename(filename);
+    if (series) metadata.belongsTo = { ...metadata.belongsTo, series };
   }
-  if (book.format !== 'CBZ' || metadata.series || !book.originalFilename) return;
-
-  // Keep the printed number from a chapter or volume filename when the archive has no series.
-  const stem = stripDuplicateMarker(book.originalFilename).replace(/\.[^.]+$/, '');
-  const match =
-    stem.match(
-      /^(.+?)[\s_-]+(?:v|vol|volume|c|ch|chapter)\.?\s*(\d+(?:\.\d+)?[a-z]?)(?=$|[\s_([.-])/i,
-    ) ??
-    stem.match(/^(.+?)第(\d+)[巻話]/u) ??
-    stem.match(/^(.+?)[\s_-]+(0\d{1,2})$/);
-  const name = match?.[1]?.trim();
-  const position = match?.[2];
-  if (!name || !position) return;
-  metadata.series = name;
-  metadata.seriesIndex = parseSeriesPosition(position);
-  metadata.belongsTo = { ...metadata.belongsTo, series: { name, position } };
+  const belongsTo = metadata.belongsTo?.series;
+  const series = Array.isArray(belongsTo) ? belongsTo[0] : belongsTo;
+  if (!series) return;
+  metadata.series = formatTitle(series.name);
+  metadata.seriesIndex = parseSeriesPosition(series.position);
+  if (series.total) metadata.seriesTotal = parseInt(series.total, 10);
 }
 
 /**
@@ -911,7 +901,13 @@ export async function importBook(
       downloadedAt: Date.now(),
       updatedAt: Date.now(),
     };
-    setSeriesFromFile(book);
+    setSeriesFromFile(book, originalFilename);
+    const comicPages = fileobj && folderPages.get(fileobj);
+    if (comicPages && existingBook) {
+      // Reconnecting changes the pages, not what Book Details says.
+      const { title, sourceTitle, author, primaryLanguage, metadata } = existingBook;
+      Object.assign(book, { title, sourceTitle, author, primaryLanguage, metadata });
+    }
     // update book metadata when reimporting the same book
     if (existingBook && metaHashMatch) {
       // MetaHash match (different file, same book): override metadata and hash.
@@ -1069,6 +1065,10 @@ export async function importBook(
       audiobookSourceHash?: string,
     ): Promise<Partial<BookConfig>> => {
       const config: Partial<BookConfig> = JSON.parse(configData);
+      if (comicPages && loadedBook) {
+        moveComicBookmarks(config, comicPages, loadedBook.sections.length);
+        if (existingBook && config.progress) existingBook.progress = config.progress;
+      }
       config.bookHash = hash;
       config.metaHash = metaHash;
       // The notes now belong to a new hash: push them all again, or peers that
@@ -1560,7 +1560,7 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     // Books imported before #6662 have no import-time page count; fill it in.
     book.pageCount = getBookDocPageCount(bookDoc, book.format);
 
-    setSeriesFromFile(book);
+    setSeriesFromFile(book, file.name);
 
     return true;
   } finally {

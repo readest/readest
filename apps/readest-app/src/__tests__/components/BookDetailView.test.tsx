@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { Book } from '@/types/book';
@@ -8,6 +8,7 @@ import { formatAuthors } from '@/utils/book';
 import { createBookGroups } from '@/app/library/utils/libraryUtils';
 import BookDetailView from '@/components/metadata/BookDetailView';
 import { DropdownProvider } from '@/context/DropdownContext';
+import { useSettingsStore } from '@/store/settingsStore';
 
 const mocks = vi.hoisted(() => ({
   toDataUrl: vi.fn(async (url: string) => `data:image/png;base64,${url}`),
@@ -483,5 +484,26 @@ describe('BookDetailView untrusted description', () => {
     expect(description.querySelector('img')?.hasAttribute('onerror')).toBe(false);
     expect(description.querySelector('a')?.hasAttribute('href')).toBe(false);
     expect(description.querySelector('iframe')).toBeNull();
+  });
+});
+
+describe('BookDetailView series index', () => {
+  const { settings } = useSettingsStore();
+  beforeEach(() => void (settings.metadataSeriesCollapsed = false));
+  afterEach(() => void (settings.metadataSeriesCollapsed = true));
+
+  it("shows a comic's printed number from the loaded metadata (#9239)", () => {
+    renderView({
+      book: makeBook({ format: 'CBZ' }),
+      metadata: {
+        title: 'Test Book',
+        author: 'Test Author',
+        language: 'en',
+        series: 'Ink Harbor',
+        seriesIndex: 12,
+        belongsTo: { series: { name: 'Ink Harbor', position: '12a' } },
+      },
+    });
+    expect(screen.getByText('Series Index').nextElementSibling!.textContent).toBe('12a');
   });
 });

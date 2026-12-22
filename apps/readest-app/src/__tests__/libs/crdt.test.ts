@@ -120,6 +120,32 @@ describe('HlcGenerator', () => {
     const gen2 = HlcGenerator.restore(snapshot, DEV_A, () => t);
     expect(hlcParse(gen2.next()).counter).toBe(2);
   });
+
+  describe('restore on a device clock far behind the saved one', () => {
+    const DAY = 24 * 60 * 60_000;
+    const NOW = 1_700_000_000_000;
+
+    test('drops a clock saved while the device clock ran ahead', () => {
+      const ahead = new HlcGenerator(DEV_A, () => NOW + DAY);
+      ahead.observe(hlcPack(NOW - 1000, 0, DEV_B));
+      ahead.next();
+      const gen = HlcGenerator.restore(ahead.serialize(), DEV_A, () => NOW);
+      expect(hlcParse(gen.next()).physicalMs).toBe(NOW);
+    });
+
+    // An e-ink tablet whose battery ran flat starts with an old date.
+    test('still stamps later than what it synced when the device clock is behind', () => {
+      const synced = hlcPack(NOW, 7, DEV_B);
+      const before = new HlcGenerator(DEV_A, () => NOW);
+      before.observe(synced);
+      const gen = HlcGenerator.restore(before.serialize(), DEV_A, () => NOW - 30 * DAY);
+      const edit = gen.next();
+      expect(hlcCompare(edit, synced)).toBe(1);
+      // And later than that edit after another start with the wrong date.
+      const again = HlcGenerator.restore(gen.serialize(), DEV_A, () => NOW - 30 * DAY);
+      expect(hlcCompare(again.next(), edit)).toBe(1);
+    });
+  });
 });
 
 describe('setField', () => {

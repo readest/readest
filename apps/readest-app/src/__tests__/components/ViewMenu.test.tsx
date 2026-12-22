@@ -33,6 +33,7 @@ const currentViewSettings = {
   paragraphMode: { enabled: false },
   zoomLevel: 100,
   contrast: 100,
+  lastContrast: undefined as number | undefined,
   zoomMode: 'fit-page',
   spreadMode: 'auto',
   keepCoverSpread: true,
@@ -458,6 +459,71 @@ describe('ViewMenu zoom after a resize', () => {
 
     fireEvent.click(screen.getByTitle('Zoom In'));
     expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 197.5);
+  });
+});
+
+describe('ViewMenu contrast comparison (#9248)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+    currentViewSettings.contrast = 150;
+    mockSaveViewSettings.mockImplementation(async (_env, _bookKey, key, value) => {
+      Object.assign(currentViewSettings, { [key]: value });
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockSaveViewSettings.mockReset().mockResolvedValue(undefined);
+    currentViewSettings.contrast = 100;
+    currentViewSettings.lastContrast = undefined;
+  });
+
+  const contrastButton = () =>
+    screen.getByRole('button', { name: /^\d+%$/, description: /Contrast/ });
+
+  it('switches between 100% and the last contrast', () => {
+    render(<ViewMenu bookKey='book-1' />);
+
+    fireEvent.click(contrastButton());
+    expect(contrastButton().textContent).toBe('100%');
+    expect(currentViewSettings.contrast).toBe(100);
+    expect(contrastButton().title).toBe('Contrast 150%');
+
+    fireEvent.click(contrastButton());
+    expect(contrastButton().textContent).toBe('150%');
+    expect(currentViewSettings.contrast).toBe(150);
+    expect(contrastButton().title).toBe('Reset Contrast');
+  });
+
+  it('brings the last contrast back after the menu was closed', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+    cleanup();
+
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+    expect(currentViewSettings.contrast).toBe(150);
+  });
+
+  it('steps from the contrast the page shows', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+
+    fireEvent.click(screen.getByTitle('Increase Contrast'));
+    expect(contrastButton().textContent).toBe('110%');
+    expect(currentViewSettings.contrast).toBe(110);
+  });
+
+  it('stays at 100% when the contrast was never changed', () => {
+    currentViewSettings.contrast = 100;
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+
+    expect(contrastButton().textContent).toBe('100%');
+    expect(contrastButton().title).toBe('Reset Contrast');
+    expect(mockSaveViewSettings).not.toHaveBeenCalled();
   });
 });
 

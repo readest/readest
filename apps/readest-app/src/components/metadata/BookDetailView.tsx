@@ -532,7 +532,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 <div className='overflow-hidden pe-1 text-end'>
                   <span className='font-bold'>{_('Series Index')}</span>
                   <p className='text-neutral-content text-sm'>
-                    {seriesLabel(book) ?? _('Unknown')}
+                    {seriesLabel({ ...book, metadata: metadata ?? undefined }) ?? _('Unknown')}
                   </p>
                 </div>
               </div>

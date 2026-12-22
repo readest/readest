@@ -272,6 +272,8 @@ it.each([
     expect(Math.abs(page.right - sheet.right)).toBeLessThan(1.5);
     expect(Math.abs(page.top - sheet.top)).toBeLessThan(1.5);
   } finally {
+    // Drain both neighbour reads here too, before closing the book (#9289).
+    await Promise.allSettled([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
     await book.destroy?.();
   }
 });

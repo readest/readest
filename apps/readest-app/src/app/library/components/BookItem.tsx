@@ -21,7 +21,7 @@ import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
-import { formatAuthors, formatDescription, formatSeries, comicSeries } from '@/utils/book';
+import { formatAuthors, formatDescription, formatSeries, printedNumber } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
 import { INDETERMINATE_PROGRESS } from '@/utils/transfer';
 import { getBookTags, showsReadingProgress } from '../utils/libraryUtils';
@@ -97,7 +97,7 @@ const BookItem: React.FC<BookItemProps> = ({
   const seriesText = formatSeries(
     book.metadata?.series,
     book.metadata?.seriesIndex,
-    comicSeries(book)?.position,
+    printedNumber(book),
   );
   // Synced rows may carry untrimmed or duplicate tags; show each tag once.
   const tags = getBookTags(book);

@@ -32,10 +32,12 @@ import {
   getCellCornerRadii,
   NO_CORNERS,
 } from '../utils/footerBand';
+import { isForcedMobileLayout } from '../utils/mobileLayout';
 import FoliateViewer from './FoliateViewer';
 import SectionInfo from './SectionInfo';
 import HeaderBar from './HeaderBar';
 import FooterBar from './footerbar/FooterBar';
+import { getFooterBarPosition } from './footerbar/position';
 import ProgressBar from './ProgressBar';
 import ReadingRuler from './ReadingRuler';
 import DoubleBorder from './DoubleBorder';
@@ -192,6 +194,19 @@ const BookCellInner: React.FC<BookCellProps> = ({
         : gridInsets,
     [gridInsets, buttonInsets, hoveredBookKey],
   );
+  // Another book's toolbar shows the buttons over this book's drawing bar too
+  // (#9294). A toolbar that spans the screen covers the bar as well: raised, the
+  // bar would lie over its icons.
+  const { appService } = useEnv();
+  const isSideBarPinned = useSidebarStore((s) => s.isSideBarPinned);
+  const hasMobileToolbar =
+    isForcedMobileLayout(appService?.isMobile, isIPhoneDuo) || window.innerWidth < 640;
+  const toolbarPosition = getFooterBarPosition(hasMobileToolbar, isSideBarPinned);
+  const liftDrawingBar = !!hoveredBookKey && toolbarPosition === 'absolute';
+  // It lies over whatever this book has at its bottom edge, which would take the
+  // taps meant for the toolbar (#9300): `in-data-under-toolbar:` puts it below.
+  const isUnderToolbar =
+    !!hoveredBookKey && hoveredBookKey !== bookKey && toolbarPosition === 'fixed';
   const chromeGridInsets = useMemo(
     () => getPageAreaInsets(chromeCellInsets, isSpread),
     [chromeCellInsets, isSpread],
@@ -252,6 +267,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
       // header and footer rendered as siblings of the viewer turn with the
       // page in both layers.
       data-view-transition-root=''
+      data-under-toolbar={isUnderToolbar || undefined}
       className={clsx(
         'relative h-full w-full overflow-hidden',
         appServiceHasRoundedWindow && 'rounded-window',
@@ -389,7 +405,11 @@ const BookCellInner: React.FC<BookCellProps> = ({
       {firstPageShown && (
         <>
           {/* After the page chrome so it can't paint over ink near the edges. */}
-          <HandwritingOverlay bookKey={bookKey} gridInsets={gridInsets} />
+          <HandwritingOverlay
+            bookKey={bookKey}
+            gridInsets={liftDrawingBar ? popupInsets : gridInsets}
+            buttonInsets={liftDrawingBar ? buttonInsets : undefined}
+          />
           <BookmarkPullDown bookKey={bookKey} ribbonHidden={!!hoveredBookKey} slideRef={slideRef} />
           <PageNavigationButtons bookKey={bookKey} isDropdownOpen={isDropdownOpen} />
           <JumpReturn bookKey={bookKey} gridInsets={gridInsets} />
