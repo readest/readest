@@ -108,6 +108,83 @@ describe('renderStrokes', () => {
     expect(ctx.lineTo).toHaveBeenLastCalledWith(500, 1000);
   });
 
+  describe('at a corner with long straight sides', () => {
+    // What is left of a stroke drawn along a ruler: its ends and its corners.
+    const right: InkStroke['points'] = [
+      [0.1, 0.1],
+      [0.5, 0.1],
+      [0.5, 0.4],
+    ];
+    const back: InkStroke['points'] = [
+      [0.1, 0.1],
+      [0.5, 0.1],
+      [0.2, 0.1],
+    ];
+    const pressed = (points: InkStroke['points']): InkStroke['points'] =>
+      points.map(([x, y]) => [x, y, 0.5]);
+
+    /** How near the path drawn comes to (500, 200), where the pen turned. */
+    const gap = ({ raw }: ReturnType<typeof fakeCtx>) => {
+      let nearest = Infinity;
+      let at = [0, 0];
+      const visit = (x: number, y: number) => {
+        nearest = Math.min(nearest, Math.hypot(x - 500, y - 200));
+      };
+      const steps = [raw.moveTo, raw.lineTo, raw.quadraticCurveTo]
+        .flatMap(({ mock }) =>
+          mock.calls.map((to: number[], i) => ({ to, order: mock.invocationCallOrder[i]! })),
+        )
+        .sort((a, b) => a.order - b.order);
+      for (const { to } of steps) {
+        const [cx, cy, x, y] = to.length === 4 ? to : [...to, ...to];
+        for (let t = 0; t <= 1 && to.length === 4; t += 0.01) {
+          const [a, b, c] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
+          visit(a * at[0]! + b * cx! + c * x!, a * at[1]! + b * cy! + c * y!);
+        }
+        visit(x!, y!);
+        at = [x!, y!];
+      }
+      return nearest;
+    };
+
+    it.each([
+      ['a right angle', right],
+      ['a turn straight back', back],
+    ])('draws %s where the pen turned', (_, points) => {
+      const pen = fakeCtx();
+      renderStrokes(pen.ctx, [mk('a', points)], rect);
+      expect(gap(pen)).toBeLessThan(2);
+
+      const marker = fakeCtx();
+      renderStrokes(marker.ctx, [{ ...mk('m', points), tool: 'marker' }], rect);
+      expect(gap(marker)).toBeLessThan(2);
+
+      // Traced 5 px to either side of its path.
+      const pressure = fakeCtx();
+      renderStrokes(pressure.ctx, [mk('p', pressed(points))], rect);
+      expect(gap(pressure)).toBeLessThan(5 + 2);
+    });
+
+    it('draws a pen that rested in the corner, too', () => {
+      const pen = fakeCtx();
+      renderStrokes(pen.ctx, [mk('a', [right[0]!, right[1]!, right[1]!, right[2]!])], rect);
+      expect(gap(pen)).toBeLessThan(2);
+    });
+  });
+
+  it('keeps a quick loop round when its samples are far apart', () => {
+    // Four loops a second, 100 px across, from a screen that reports 60 times.
+    const loop: InkStroke['points'] = Array.from({ length: 16 }, (_, i) => {
+      const a = (i / 15) * Math.PI * 2;
+      return [0.5 + 0.05 * Math.cos(a), 0.25 + 0.025 * Math.sin(a)];
+    });
+    const { ctx, calls } = fakeCtx();
+    renderStrokes(ctx, [mk('a', loop)], rect);
+    // Curves from end to end; only the last half segment is straight.
+    expect(calls.filter((c) => c === 'curve')).toHaveLength(14);
+    expect(calls.filter((c) => c === 'line').length).toBeLessThanOrEqual(2);
+  });
+
   it('fills a pressure stroke as one shape, so its edge is antialiased once', () => {
     const { ctx, calls } = fakeCtx();
     const arc: InkStroke['points'] = [
@@ -175,6 +252,23 @@ describe('renderStrokes', () => {
     );
     expect(radii.length).toBeGreaterThan(0);
     expect(radii.every((r) => r === 2.5)).toBe(true);
+  });
+
+  it('spaces the samples of a stroke far longer than any page further apart', () => {
+    const lines = (length: number) => {
+      const { ctx, calls } = fakeCtx();
+      const points: InkStroke['points'] = [
+        [0, 0.5, 0.5],
+        [length, 0.5, 0.5],
+      ];
+      renderStrokes(ctx, [mk('a', points)], rect);
+      return calls.filter((c) => c === 'line').length;
+    };
+    // A sample each 1.5 px, with a line on either side of the stroke.
+    expect(lines(0.3)).toBe(2 * 201);
+    expect(lines(30)).toBe(2 * 20001);
+    // An imported file can hold such a stroke; drawing it must not hang the page.
+    expect(lines(1000)).toBeLessThan(2 * 200_010);
   });
 
   it('draws a marker stroke translucent at its full width in one pass, ignoring pressure', () => {

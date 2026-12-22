@@ -53,16 +53,18 @@ const textBlock = (container: HTMLElement) =>
   container.querySelector('.book-item')!.lastElementChild as HTMLElement;
 
 // #8822: on a phone the grid card gives its title the line the two small
-// buttons used. The cloud state moves onto the cover as a badge; Upload,
-// Download and Book Details stay in long press and the select bar.
+// buttons used. The cloud state moves onto the cover as a badge that uploads or
+// downloads the book; Book Details stays in long press and the select bar.
 describe('a book card in a phone grid', () => {
-  it('shows the cloud state as a badge on the cover instead of buttons', async () => {
+  it('shows the cloud state as a badge on the cover instead of buttons under the title', async () => {
     await page.viewport(390, 844);
     const { container } = renderBook();
 
     expect(screen.queryByRole('button', { name: 'Show Book Details' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Upload Book' })).toBeNull();
-    const badge = screen.getByRole('img', { name: 'Only on this device' });
+    // One Upload Book: the badge, not a second button in the row.
+    const button = screen.getByRole('button', { name: 'Upload Book' });
+    expect(button.title).toBe('Only on this device');
+    const badge = button.querySelector('.book-cloud-badge')!;
     const cover = container.querySelector('.bookitem-main')!.getBoundingClientRect();
     const box = badge.getBoundingClientRect();
     expect(box.width).toBe(20);
@@ -74,8 +76,7 @@ describe('a book card in a phone grid', () => {
     await page.viewport(390, 844);
     renderBook({ uploadedAt: 1 });
 
-    expect(screen.getByRole('img', { name: 'Only in the cloud' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Download Book' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download Book' }).title).toBe('Only in the cloud');
   });
 
   it.each([
@@ -90,21 +91,21 @@ describe('a book card in a phone grid', () => {
     }
     renderBook(props);
 
-    expect(screen.queryByRole('img', { name: /^Only / })).toBeNull();
+    expect(screen.queryByTitle(/^Only /)).toBeNull();
   });
 
   it('leaves the corner to the selection mark in select mode', async () => {
     await page.viewport(390, 844);
     renderBook({}, true);
 
-    expect(screen.queryByRole('img', { name: 'Only on this device' })).toBeNull();
+    expect(screen.queryByTitle(/^Only /)).toBeNull();
   });
 
   it('keeps Cover Only free of the badge', async () => {
     await page.viewport(390, 844);
     renderBook({}, false, true);
 
-    expect(screen.queryByRole('img', { name: /^Only / })).toBeNull();
+    expect(screen.queryByTitle(/^Only /)).toBeNull();
   });
 
   // An Audiobookshelf ebook streams from its server: it is not only on this
@@ -118,7 +119,7 @@ describe('a book card in a phone grid', () => {
     await page.viewport(390, 844);
     renderBook(absEbook);
 
-    expect(screen.queryByRole('img', { name: /^Only / })).toBeNull();
+    expect(screen.queryByTitle(/^Only /)).toBeNull();
   });
 
   it("shows an unread Audiobookshelf ebook's offline pin", async () => {
@@ -233,7 +234,7 @@ describe('a book card in a phone grid', () => {
     renderBook();
 
     expect(screen.getByRole('button', { name: 'Show Book Details' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Upload Book' })).toBeTruthy();
-    expect(screen.queryByRole('img', { name: 'Only on this device' })).toBeNull();
+    const button = screen.getByRole('button', { name: 'Upload Book' });
+    expect(button.closest('.bookitem-main'), 'badge on the cover').toBeNull();
   });
 });

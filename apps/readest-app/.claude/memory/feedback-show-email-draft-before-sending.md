@@ -12,4 +12,4 @@ When the user says "Reply, <points>" for a Gmail thread, write the reply, show t
 
 **Why:** On 2026-11-09 I sent a reply to a school's question about student data while the user was asking to "show me the draft first". It went out before they could review it, and they wanted the tone changed. The core message should have been that data is generally kept across sessions, with the disk-pressure case as the exception.
 
-**How to apply:** Type the reply into the compose box (or show it in chat), stop, and send only after the user approves. Lead with the direct answer to the question asked, then give the caveats.
+**How to apply:** Type the reply into the compose box (or show it in chat), stop, and send only after the user approves. Lead with the direct answer to the question asked, then give the caveats. Sign-off: [[private-support-email-signoff]] (git-ignored, only on the owner's Mac; ask the owner if it isn't there). Before clicking Send on an approved draft, reopen the thread, because the owner may already have sent it.

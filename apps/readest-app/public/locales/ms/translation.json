@@ -3168,5 +3168,12 @@
   "Retry with Other AI Translators": "Cuba lagi dengan penterjemah AI lain",
   "Retrying sends book text to your other AI translators, which may charge for it.": "Mencuba lagi akan menghantar teks buku kepada penterjemah AI anda yang lain, yang mungkin mengenakan caj.",
   "Audio Downloads": "Muat Turun Audio",
-  "No downloads": "Tiada muat turun"
+  "No downloads": "Tiada muat turun",
+  "Shift": "Shift",
+  "From Image Folder": "Dari Folder Imej",
+  "New Comic": "Komik Baharu",
+  "Reconnect Folder": "Sambung Semula Folder",
+  "No supported images found.": "Tiada imej yang disokong ditemui.",
+  "Some original pages are missing. Choose the complete folder.": "Sesetengah halaman asal tiada. Pilih folder yang lengkap.",
+  "Download this comic before changing its pages.": "Muat turun komik ini sebelum menukar halamannya."
 }

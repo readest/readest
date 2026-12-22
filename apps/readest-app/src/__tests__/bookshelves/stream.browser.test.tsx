@@ -452,8 +452,8 @@ describe('mixed bookshelf stream in Chromium', () => {
       });
     });
   }
-  // A phone grid shows the cloud state on the cover and no buttons (#8822).
-  it('shows no book action buttons in an auto grid at 390px, only cover badges', async () => {
+  // A phone grid shows the cloud state on the cover and no other buttons (#8822).
+  it('shows no book action buttons in an auto grid at 390px, only 44px cover badges', async () => {
     await page.viewport(390, 900);
     const grid: ShelfSection = {
       definition: { ...createBookshelf('books', 'books'), layout: 'grid' },
@@ -471,13 +471,12 @@ describe('mixed bookshelf stream in Chromium', () => {
     );
     await waitFor(() => expect(container.querySelectorAll('.book-item').length).toBeGreaterThan(3));
     const items = [...container.querySelectorAll<HTMLElement>('.book-item')];
-    const visibleButtons = items.flatMap((item) =>
-      [...item.querySelectorAll<HTMLElement>('button')].filter((b) => b.checkVisibility()),
-    );
-    expect(visibleButtons).toEqual([]);
     for (const item of items) {
-      const badge = item.querySelector<HTMLElement>('.book-cloud-badge');
-      expect(badge?.checkVisibility(), item.textContent!).toBe(true);
+      const buttons = [...item.querySelectorAll('button')].filter((b) => b.checkVisibility());
+      expect(buttons.length, item.textContent!).toBe(1);
+      expect(buttons[0]!.querySelector('.book-cloud-badge')?.checkVisibility()).toBe(true);
+      const { width, height } = buttons[0]!.getBoundingClientRect();
+      expect([width, height]).toEqual([44, 44]);
     }
   });
   for (const width of [640, 768, 1440]) {

@@ -38,6 +38,7 @@ export const listPairableAbsBooks = (library: Book[]): Book[] =>
   library
     .filter(
       (book) =>
+        book.format === 'ABS' &&
         isAudiobook(book) &&
         !book.deletedAt &&
         book.absMediaType !== 'podcast' &&

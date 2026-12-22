@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { Book } from '@/types/book';
@@ -8,6 +8,7 @@ import { formatAuthors } from '@/utils/book';
 import { createBookGroups } from '@/app/library/utils/libraryUtils';
 import BookDetailView from '@/components/metadata/BookDetailView';
 import { DropdownProvider } from '@/context/DropdownContext';
+import { useSettingsStore } from '@/store/settingsStore';
 
 const mocks = vi.hoisted(() => ({
   toDataUrl: vi.fn(async (url: string) => `data:image/png;base64,${url}`),
@@ -167,6 +168,19 @@ describe('BookDetailView More menu (Goodreads + Share)', () => {
     expect(shareButton!.disabled).toBe(true);
     fireEvent.click(shareButton!);
     expect(onShare).not.toHaveBeenCalled();
+  });
+
+  it('offers no Upload or Share for an imported M4B (#9153)', () => {
+    const { container, queryByText, queryByTitle } = renderView({
+      book: makeBook({ format: 'M4B', uploadedAt: null }),
+      onUpload: vi.fn(),
+      onShare: vi.fn(),
+      shareEnabled: true,
+    });
+    openMore(container);
+    expect(queryByText('Search on Goodreads')).toBeTruthy();
+    expect(queryByText('Share Book')).toBeNull();
+    expect(queryByTitle('Upload to Cloud')).toBeNull();
   });
 
   it('keeps Export in the More menu and calls onExport when the file exists', () => {
@@ -470,5 +484,26 @@ describe('BookDetailView untrusted description', () => {
     expect(description.querySelector('img')?.hasAttribute('onerror')).toBe(false);
     expect(description.querySelector('a')?.hasAttribute('href')).toBe(false);
     expect(description.querySelector('iframe')).toBeNull();
+  });
+});
+
+describe('BookDetailView series index', () => {
+  const { settings } = useSettingsStore();
+  beforeEach(() => void (settings.metadataSeriesCollapsed = false));
+  afterEach(() => void (settings.metadataSeriesCollapsed = true));
+
+  it("shows a comic's printed number from the loaded metadata (#9239)", () => {
+    renderView({
+      book: makeBook({ format: 'CBZ' }),
+      metadata: {
+        title: 'Test Book',
+        author: 'Test Author',
+        language: 'en',
+        series: 'Ink Harbor',
+        seriesIndex: 12,
+        belongsTo: { series: { name: 'Ink Harbor', position: '12a' } },
+      },
+    });
+    expect(screen.getByText('Series Index').nextElementSibling!.textContent).toBe('12a');
   });
 });

@@ -56,4 +56,7 @@ export const setPageSize = (
     sheets.set(frame, { left: left / w, top: top / h, width: width / w, height: height / h });
 
   doc.documentElement.style.overflow = 'clip';
+  // Offset the page from the left edge in a right-to-left book too: in the flow,
+  // a page wider than its frame lines up with the right edge there.
+  doc.body.style.position = 'absolute';
 };

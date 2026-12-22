@@ -3247,5 +3247,12 @@
   "Retry with Other AI Translators": "تلاش مجدد با مترجم‌های هوش مصنوعی دیگر",
   "Retrying sends book text to your other AI translators, which may charge for it.": "تلاش مجدد، متن کتاب را برای مترجم‌های هوش مصنوعی دیگر شما می‌فرستد که ممکن است برای آن هزینه دریافت کنند.",
   "Audio Downloads": "دانلودهای صوتی",
-  "No downloads": "دانلودی وجود ندارد"
+  "No downloads": "دانلودی وجود ندارد",
+  "Shift": "شیفت",
+  "From Image Folder": "از پوشهٔ تصاویر",
+  "New Comic": "کمیک جدید",
+  "Reconnect Folder": "اتصال دوبارهٔ پوشه",
+  "No supported images found.": "هیچ تصویر پشتیبانی‌شده‌ای پیدا نشد.",
+  "Some original pages are missing. Choose the complete folder.": "برخی از صفحه‌های اصلی موجود نیستند. پوشهٔ کامل را انتخاب کنید.",
+  "Download this comic before changing its pages.": "پیش از تغییر صفحه‌های این کمیک، آن را دانلود کنید."
 }

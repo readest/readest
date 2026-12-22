@@ -66,7 +66,7 @@ export default function ComicReadingStatus({ books }: { books: Book[] }) {
     <>
       <button
         type='button'
-        className='btn btn-ghost eink-bordered min-h-11'
+        className='btn btn-ghost min-h-11'
         title={_('Reading status')}
         onClick={() => {
           setFrom(books[0]!.hash);
@@ -96,7 +96,7 @@ export default function ComicReadingStatus({ books }: { books: Book[] }) {
               <>
                 <select
                   aria-label={_('Reading status')}
-                  className='select min-h-11 w-full'
+                  className='select eink-bordered min-h-11 w-full'
                   value={status}
                   onChange={(e) => setUnread(e.target.value === 'unread')}
                 >
@@ -107,7 +107,7 @@ export default function ComicReadingStatus({ books }: { books: Book[] }) {
                   <label key={i} className='flex flex-col gap-1'>
                     {i ? _('To') : _('From')}
                     <select
-                      className='select min-h-11 w-full'
+                      className='select eink-bordered min-h-11 w-full'
                       value={hash}
                       onChange={(e) => (i ? setTo(e.target.value) : setFrom(e.target.value))}
                     >
@@ -123,7 +123,7 @@ export default function ComicReadingStatus({ books }: { books: Book[] }) {
             )}
             <button
               type='button'
-              className='btn bg-base-200 text-base-content hover:bg-base-300 eink-bordered min-h-11'
+              className='btn btn-contrast min-h-11 disabled:opacity-50'
               disabled={busy || (!undo.length && !range.length)}
               onClick={apply}
             >
