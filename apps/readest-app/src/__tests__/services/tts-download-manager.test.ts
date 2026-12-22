@@ -264,27 +264,32 @@ describe('TTSDownloadManager', () => {
     expect(useTTSDownloadStore.getState().items).toEqual({});
   });
 
-  test('chapters of a book the library cannot open fail, and the next book still runs', async () => {
+  test('the next book runs after a failed open and Retry reopens the failed book', async () => {
     const manager = new TTSDownloadManager();
     manager.queueChapter('alice', chapter('a', 0, 1));
     manager.queueChapter('hamlet', chapter('h', 0, 1));
+    const alice = makeController();
     const hamlet = makeController();
-    manager.resumeLibraryDownloads((hash) =>
-      hash === 'alice'
-        ? async () => {
-            throw new Error('Translation unavailable for library audio');
-          }
-        : async () => ({
-            controller: hamlet.controller,
-            close: async () => {},
-            speaker: { provider: 'Edge TTS', voice: { id: 'v', name: 'V', lang: 'en' } },
-          }),
-    );
+    let translated = true;
+    manager.resumeLibraryDownloads((hash) => async () => {
+      if (hash === 'alice' && translated)
+        throw new Error('Translation unavailable for library audio');
+      return {
+        controller: hash === 'alice' ? alice.controller : hamlet.controller,
+        close: async () => {},
+        speaker: { provider: 'Edge TTS', voice: { id: 'v', name: 'V', lang: 'en' } },
+      };
+    });
     await vi.waitFor(() => expect(hamlet.downloader.download).toHaveBeenCalledTimes(1));
     expect(useTTSDownloadStore.getState().itemForChapter('alice', 'a')).toMatchObject({
       status: 'failed',
       error: 'Translation unavailable for library audio',
     });
+
+    translated = false;
+    manager.queueChapter('alice', chapter('a', 0, 1));
+    await vi.waitFor(() => expect(alice.downloader.download).toHaveBeenCalledTimes(1));
+    expect(useTTSDownloadStore.getState().items).toEqual({});
   });
 
   test('restarting a book after a voice change reruns its active download with the new voice', async () => {

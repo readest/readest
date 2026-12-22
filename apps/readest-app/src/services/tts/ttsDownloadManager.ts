@@ -119,7 +119,6 @@ export class TTSDownloadManager {
     this.openLibraryBook(bookHash, open).then(
       ({ release }) => release(),
       (error: unknown) => {
-        this.#unopenable.add(bookHash);
         const store = useTTSDownloadStore.getState();
         for (const row of store.itemsForBook(bookHash)) {
           if (row.status !== 'pending') continue;
