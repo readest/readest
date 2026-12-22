@@ -1366,6 +1366,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     >
       {edition !== undefined && !isSelectMode && !contentSearch?.query.trim() && (
         <ComicSeriesBar
+          download={handleBookDownload}
           books={currentShelfBooks}
           onOpen={openBook}
           editions={editions}

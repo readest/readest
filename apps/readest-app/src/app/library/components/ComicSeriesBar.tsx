@@ -1,3 +1,4 @@
+import ComicDownloads, { type ComicDownload } from './ComicDownloads';
 import ComicReadingStatus from './ComicReadingStatus';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { Book } from '@/types/book';
@@ -5,13 +6,21 @@ import { chapterGap, seriesProgress } from '@/utils/comicSeries';
 
 interface Props {
   books: Book[];
+  download: ComicDownload;
   onOpen: (book: Book) => void;
   editions: string[];
   selected: string;
   onSelect: (edition: string) => void;
 }
 
-export default function ComicSeriesBar({ books, editions, selected, onSelect, onOpen }: Props) {
+export default function ComicSeriesBar({
+  books,
+  editions,
+  selected,
+  onSelect,
+  onOpen,
+  download,
+}: Props) {
   const _ = useTranslation();
   const { resume, offline } = seriesProgress(books);
   let earliest = '';
@@ -42,6 +51,12 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect, on
       ) : (
         <span>{selected}</span>
       )}
+      <ComicDownloads
+        key={JSON.stringify(['downloads', books[0]?.metadata?.series, selected])}
+        books={books}
+        edition={selected}
+        download={download}
+      />
       {earliest && (
         <span>
           {earliest}
