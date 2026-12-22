@@ -83,6 +83,7 @@ export function CatalogSearch({
   const _ = useTranslation();
   const [selected, setSelected] = useState<string[]>([]);
   const [results, setResults] = useState<Record<string, Hit[] | null | 'loading'>>({});
+  const [open, setOpen] = useState(false);
   const [term, setTerm] = useState('');
   const active = useRef<AbortController>(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -107,6 +108,7 @@ export function CatalogSearch({
     <details
       className='border-base-300 mb-4 rounded-lg border px-3'
       onToggle={(e) => {
+        setOpen(e.currentTarget.open);
         if (!e.currentTarget.open) reset();
       }}
     >
@@ -118,24 +120,27 @@ export function CatalogSearch({
         }}
         className='mb-3'
       >
-        {catalogs
-          .filter((c) => !c.disabled)
-          .map((c) => (
-            <label key={c.id} className='flex min-h-11 items-center gap-2'>
-              <input
-                className='checkbox checkbox-sm'
-                type='checkbox'
-                checked={selected.includes(c.id)}
-                onChange={(e) => {
-                  reset();
-                  setSelected(
-                    e.target.checked ? [...selected, c.id] : selected.filter((id) => id !== c.id),
-                  );
-                }}
-              />
-              {c.name}
-            </label>
-          ))}
+        {open &&
+          catalogs
+            .filter((c) => !c.disabled)
+            .map((c) => (
+              <label key={c.id} className='flex min-h-11 items-center gap-2'>
+                <input
+                  className='checkbox checkbox-sm'
+                  type='checkbox'
+                  checked={selected.includes(c.id)}
+                  onChange={(e) => {
+                    reset();
+                    setSelected(
+                      e.target.checked ? [...selected, c.id] : selected.filter((id) => id !== c.id),
+                    );
+                  }}
+                />
+                <span dir='auto' className='min-w-0 truncate'>
+                  {c.name}
+                </span>
+              </label>
+            ))}
         <div className='flex gap-2'>
           <input
             aria-label={_('Search')}
@@ -158,7 +163,9 @@ export function CatalogSearch({
         if (rows === undefined || c.disabled) return null;
         return (
           <section className='border-base-300 mb-3 border-t pt-3' key={c.id}>
-            <h3 className='font-semibold'>{c.name}</h3>
+            <h3 dir='auto' className='break-words font-semibold'>
+              {c.name}
+            </h3>
             <div role='status'>
               {rows === 'loading'
                 ? _('Searching...')
