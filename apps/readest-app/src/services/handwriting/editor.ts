@@ -206,12 +206,13 @@ export class HandwritingEditor {
     this.notify();
   }
 
-  /** Forgets what a page could redo, and on the pages that shared one of those edits. */
-  private dropRedo(state: PageState) {
-    const dropped = new Set(state.redo.map(({ step }) => step));
-    state.redo = [];
+  /** Forgets what a page could redo from an edit on, also where other pages shared it. */
+  private dropRedo(state: PageState, from = 0) {
+    const dropped = state.redo.map(({ step }) => step).filter((step) => step >= from);
+    state.redo = state.redo.filter(({ step }) => step < from);
     for (const other of this.pages.values()) {
-      if (other.redo.some(({ step }) => dropped.has(step))) this.dropRedo(other);
+      const shared = other.redo.map(({ step }) => step).filter((step) => dropped.includes(step));
+      if (shared.length) this.dropRedo(other, Math.min(...shared));
     }
   }
 

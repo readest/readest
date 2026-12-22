@@ -2,7 +2,7 @@ import { boundsOf } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
 import { touches, type Seg } from '@/services/handwriting/editor';
 import type { InkPoint } from '@/services/handwriting/model';
-import { isOnScreen, overlaps, type InkLayer, type PlacedStroke } from './inkSheets';
+import { isOnScreen, type InkLayer, type PlacedStroke } from './inkSheets';
 
 /** How close (CSS px) a tap must land to a stroke to select it. */
 const TAP_SLOP = 12;
@@ -21,14 +21,10 @@ const shownStrokes = (layers: InkLayer[]): PlacedStroke[] =>
       })),
   );
 
-/**
- * Ids of the strokes shown that a box holds or crosses, on whichever pages
- * they are. A box too small to be a drag is a tap, on the stroke there.
- */
-export const inkInBox = (layers: InkLayer[], box: PageRect): string[] => {
+/** Whether a box holds or crosses a stroke, or comes within `reach` of it. */
+const meets = (box: PageRect, stroke: PlacedStroke, reach = 0) => {
   const { left, top } = box;
   const [right, bottom] = [left + box.width, top + box.height];
-  const reach = Math.max(box.width, box.height) < TAP_SLOP ? TAP_SLOP : 0;
   const edges: Seg[] = [
     [left, top, right, top],
     [right, top, right, bottom],
@@ -36,8 +32,17 @@ export const inkInBox = (layers: InkLayer[], box: PageRect): string[] => {
     [left, bottom, left, top],
   ];
   const holds = ([x, y]: InkPoint) => x >= left && x <= right && y >= top && y <= bottom;
+  return stroke.points.some(holds) || touches(stroke, [stroke.points], edges, reach);
+};
+
+/**
+ * Ids of the strokes shown that a box holds or crosses, on whichever pages
+ * they are. A box too small to be a drag is a tap, on the stroke there.
+ */
+export const inkInBox = (layers: InkLayer[], box: PageRect): string[] => {
+  const reach = Math.max(box.width, box.height) < TAP_SLOP ? TAP_SLOP : 0;
   return shownStrokes(layers)
-    .filter((stroke) => stroke.points.some(holds) || touches(stroke, [stroke.points], edges, reach))
+    .filter((stroke) => meets(box, stroke, reach))
     .map(({ id }) => id);
 };
 
@@ -72,7 +77,7 @@ export const inkSelectionOf = (
 ): InkSelection | null => {
   if (!ids.length) return null;
   const strokes = shownStrokes(layers).filter(
-    (stroke) => ids.includes(stroke.id) && overlaps(inkBounds(stroke), cell),
+    (stroke) => ids.includes(stroke.id) && meets(cell, stroke),
   );
   if (!strokes.length) return null;
   const boxes = strokes.map(inkBounds);

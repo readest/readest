@@ -125,6 +125,21 @@ describe('inkSelectionOf', () => {
     });
   });
 
+  it('goes by the ink itself, not the space around it', () => {
+    const view = { left: 100, top: 300, width: 200, height: 200 };
+    const around = stroke('around', [
+      [0.1, 0.2],
+      [0.9, 0.2],
+      [0.9, 0.8],
+      [0.1, 0.8],
+      [0.1, 0.2],
+    ]);
+    // Its center is 1px out of view, the edge of its 4px disc 1px in.
+    const dot = stroke('dot', [[0.2475, 0.5]]);
+    const shown = [{ rect: first, strokes: [around, dot] }];
+    expect(inkSelectionOf(shown, ['around', 'dot'], view)!.ids).toEqual(['dot']);
+  });
+
   it('tells marker ink, and names no color when there are several', () => {
     expect(inkSelectionOf(layers, ['m'], cell)).toMatchObject({ marker: true, color: '#facc15' });
     const mixed = inkSelectionOf(layers, ['a', 'm'], cell);

@@ -305,6 +305,18 @@ describe('HandwritingEditor', () => {
       expect(colors(ed).flat()).not.toContain('#1f6feb');
     });
 
+    it('leave what came before them to redo on the other page', () => {
+      const ed = drawn();
+      ed.recolor(['a', 'c'], '#1f6feb');
+      ed.undo('1', '2');
+      ed.undo('2');
+      ed.addStroke('1', s('d', [[0.4, 0.4]]));
+      ed.redo('2');
+      expect(ids(ed)).toEqual([['a', 'b', 'd'], ['c']]);
+      ed.redo('2');
+      expect(colors(ed).flat()).not.toContain('#1f6feb');
+    });
+
     it('leave a later stroke on another page alone when undone', () => {
       const ed = drawn();
       ed.recolor(['a', 'c'], '#1f6feb');

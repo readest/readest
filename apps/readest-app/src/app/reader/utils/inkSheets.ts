@@ -62,7 +62,7 @@ const intersect = (a: PageRect, b: PageRect): PageRect => {
   };
 };
 
-export const overlaps = (a: PageRect, b: PageRect) =>
+const overlaps = (a: PageRect, b: PageRect) =>
   a.left < b.left + b.width &&
   a.left + a.width > b.left &&
   a.top < b.top + b.height &&
