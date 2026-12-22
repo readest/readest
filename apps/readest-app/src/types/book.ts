@@ -361,7 +361,7 @@ export interface BookStyle {
   useBookLayout: boolean;
 
   // fixed-layout specific
-  zoomMode: 'fit-page' | 'fit-width' | 'original-size' | 'custom';
+  zoomMode: 'fit-page' | 'fit-height' | 'fit-width' | 'original-size' | 'custom';
   spreadMode: 'auto' | 'none';
   keepCoverSpread: boolean;
   invertImgColorInDark: boolean;

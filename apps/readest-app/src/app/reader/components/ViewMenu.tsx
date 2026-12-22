@@ -12,7 +12,8 @@ import { IoMdExpand } from 'react-icons/io';
 import { IoShareOutline } from 'react-icons/io5';
 import { setReadingStatsDialogVisible } from '@/components/stats/ReadingStatsDialog';
 import { setVocabularyDialogVisible } from '@/components/vocabulary/VocabularyDialog';
-import { TbArrowAutofitWidth } from 'react-icons/tb';
+import { fitKey, seriesKey, savedFit, type Corner } from '../utils/comicFit';
+import { TbArrowAutofitHeight, TbArrowAutofitWidth } from 'react-icons/tb';
 import { TbColumns1, TbColumns2 } from 'react-icons/tb';
 import { TbCarouselVertical, TbCarouselHorizontal } from 'react-icons/tb';
 
@@ -83,6 +84,29 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const [zoomLevel, setZoomLevel] = useState(viewSettings!.zoomLevel!);
   const [contrast, setContrast] = useState(viewSettings!.contrast ?? 100);
   const [zoomMode, setZoomMode] = useState(viewSettings!.zoomMode!);
+  const fitBook = bookData.book?.format === 'CBZ' ? bookData.book : null;
+  const fitSeries = fitBook && seriesKey(fitBook);
+  const [corner, setCorner] = useState<Corner>(() => savedFit(fitBook)?.corner ?? 'center');
+  const [inherit, setInherit] = useState(
+    () =>
+      !!(
+        fitBook &&
+        fitSeries &&
+        localStorage.getItem(fitSeries) &&
+        !localStorage.getItem(fitKey(fitBook))
+      ),
+  );
+  const chooseFit = (zoom: typeof zoomMode, side: Corner) => {
+    if (fitBook) {
+      localStorage.setItem(fitKey(fitBook), JSON.stringify({ zoom, corner: side }));
+      setInherit(false);
+      setCorner(side);
+      const renderer = getView(bookKey)?.renderer;
+      if (renderer && !renderer.scrolled && !lockHorizontalPan)
+        renderer.panX = side === 'left' ? 0 : side === 'right' ? 1 : 0.5;
+    }
+    setZoomMode(zoom);
+  };
   const [spreadMode, setSpreadMode] = useState(viewSettings!.spreadMode!);
   // On iPhone Duo's inner display in landscape, book mode decides the spread.
   const duoOwnsSpread = useDuoPose() === 'inner-landscape';
@@ -476,7 +500,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               <div className='bg-base-300 mx-2 h-6 w-[1px]' />
               <button
                 title={_('Fit Page')}
-                onClick={setZoomMode.bind(null, 'fit-page')}
+                onClick={() => chooseFit('fit-page', corner)}
                 className={clsx(
                   'hover:bg-base-300 text-base-content rounded-full p-2',
                   zoomMode === 'fit-page' && 'bg-base-300/75',
@@ -486,7 +510,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               </button>
               <button
                 title={_('Fit Width')}
-                onClick={setZoomMode.bind(null, 'fit-width')}
+                onClick={() => chooseFit('fit-width', corner)}
                 className={clsx(
                   'hover:bg-base-300 text-base-content rounded-full p-2',
                   zoomMode === 'fit-width' && 'bg-base-300/75',
@@ -494,7 +518,51 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               >
                 <TbArrowAutofitWidth />
               </button>
+              {fitBook && (
+                <button
+                  title={_('Fit Height')}
+                  onClick={() => chooseFit('fit-height', corner)}
+                  className={clsx(
+                    'hover:bg-base-300 text-base-content grid size-11 shrink-0 place-items-center rounded-full',
+                    zoomMode === 'fit-height' && 'bg-base-300/75',
+                  )}
+                >
+                  <TbArrowAutofitHeight />
+                </button>
+              )}
             </div>
+            {fitBook && !isScrolledMode && (
+              <>
+                <label className='flex min-h-11 items-center justify-between gap-2 px-3'>
+                  {_('Start at')}
+                  <select
+                    className='select select-sm min-h-11 w-auto'
+                    disabled={lockHorizontalPan}
+                    value={corner}
+                    onChange={(e) => chooseFit(zoomMode, e.target.value as Corner)}
+                  >
+                    <option value='center'>{_('Center')}</option>
+                    <option value='left'>{_('Top Left')}</option>
+                    <option value='right'>{_('Top Right')}</option>
+                  </select>
+                </label>
+                {fitSeries && (
+                  <MenuItem
+                    label={_('Use Fit for Series')}
+                    buttonClass='min-h-11'
+                    toggled={inherit}
+                    onClick={() => {
+                      if (inherit) localStorage.removeItem(fitSeries);
+                      else {
+                        localStorage.setItem(fitSeries, JSON.stringify({ zoom: zoomMode, corner }));
+                        localStorage.removeItem(fitKey(fitBook));
+                      }
+                      setInherit(!inherit);
+                    }}
+                  />
+                )}
+              </>
+            )}
 
             <MenuItem
               label={_('Separate Cover Page')}
