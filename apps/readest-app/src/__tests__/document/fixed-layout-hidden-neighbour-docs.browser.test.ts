@@ -290,8 +290,6 @@ it('scrolls the view, not a trimmed page in its frame, to text out of view', asy
   try {
     await r.open(withTrimmedPDFMargins(book, r));
     await r.goTo({ index: 4 });
-    // Closing the book during a neighbouring page read can outlive its PDF.js range reader.
-    await waitFor(() => getFixedLayoutDocs(r).length >= 3);
     const { doc } = r.getContents()[0]!;
     const page = () => doc.querySelector('#canvas canvas')!.getBoundingClientRect();
     const { top } = page();
@@ -301,6 +299,8 @@ it('scrolls the view, not a trimmed page in its frame, to text out of view', asy
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(page().top).toBe(top);
     expect(r.scrollTop).toBeGreaterThan(0);
+    // Join the pending PDF renders on both sides before destroying their range reader.
+    await Promise.all([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
   } finally {
     await book.destroy?.();
   }
