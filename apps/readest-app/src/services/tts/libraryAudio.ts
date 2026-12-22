@@ -87,12 +87,17 @@ export const loadLibraryAudio = async (
       typeof declared === 'string' ? (SUPPORTED_LANGNAMES[declared] ?? declared) : declared;
     const metadata = { ...(book.metadata ?? source.metadata), language };
     const primaryLanguage = shortLanguageTag(book.primaryLanguage || getPrimaryLanguage(language));
+    // A PDF rarely declares a language, so the reader listens to its text.
+    const speechLanguage =
+      book.format === 'PDF'
+        ? getPDFSpeechLang(primaryLanguage, await samplePDFText(source))
+        : primaryLanguage;
     const targetLang = shortLanguageTag(
-      getTTSTargetLang(viewSettings, { ...book, primaryLanguage, metadata }),
+      getTTSTargetLang(viewSettings, { ...book, primaryLanguage: speechLanguage, metadata }),
     );
     // Only the live reader inserts translated passages. A language filter
     // on the original document would silently download the source instead.
-    if (targetLang && speechLangCode(targetLang) !== speechLangCode(primaryLanguage)) {
+    if (targetLang && speechLangCode(targetLang) !== speechLangCode(speechLanguage)) {
       throw new Error('Translation unavailable for library audio');
     }
     const context = {
@@ -129,11 +134,6 @@ export const loadLibraryAudio = async (
     controller.setSkipInlineAnnotations(viewSettings.ttsSkipInlineAnnotations ?? false);
     controller.setSkipEmbeddedTranslation(viewSettings.hideEmbeddedTranslation ?? false);
     controller.setCustomTTSServices(getEnabledCustomTTSServices);
-    // A PDF rarely declares a language, so the reader listens to its text.
-    const speechLanguage =
-      book.format === 'PDF'
-        ? getPDFSpeechLang(primaryLanguage, await samplePDFText(source))
-        : primaryLanguage;
     const speaker = await controller.initDownloads(speechLanguage);
     return { controller, speaker, close };
   } catch (error) {

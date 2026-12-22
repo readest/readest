@@ -157,7 +157,10 @@ test('keeps the displayed voice when the reader picks another voice', async () =
   expect(await controller.ttsEdgeClient.getVoiceIdFromLang('en-US')).toBe(speaker.voice.id);
 });
 
-test('reads the speech language of a PDF from its text, as the reader does', async () => {
+test.each([
+  'both',
+  'source',
+])('reads the speech language of a PDF from its text (%s)', async (mode) => {
   const open = DocumentLoader.prototype.open;
   vi.spyOn(DocumentLoader.prototype, 'open').mockImplementation(async function (
     this: DocumentLoader,
@@ -172,7 +175,7 @@ test('reads the speech language of a PDF from its text, as the reader does', asy
     }
     return result;
   });
-  const { controller, speaker } = await openAlice('both', 'fr', undefined, 'PDF');
+  const { controller, speaker } = await openAlice(mode, 'fr', undefined, 'PDF');
   expect(controller.ttsLang).toBe('zh');
   expect(speaker.voice.lang).toMatch(/^zh/);
 });
