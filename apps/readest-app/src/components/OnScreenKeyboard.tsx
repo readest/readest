@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { MdKeyboardHide, MdKeyboardReturn, MdLanguage, MdOutlineBackspace } from 'react-icons/md';
 import { PiArrowFatLineUpFill, PiArrowFatUp, PiArrowFatUpFill } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -206,16 +206,20 @@ const OnScreenKeyboard = () => {
         lift = undefined;
       }
       if (event.type === 'pointerdown') {
-        // this tap may move the focus to another field
-        typePressed?.();
         isOurs = host.contains(event.target as Node);
+        // This tap may move the focus to another field, or be on a key that changes with this.
+        if (typePressed) flushSync(typePressed);
       }
       // Enter may click the form's button itself: that click is the page's.
       if (!isOurs || (event.type === 'click' && !event.isTrusted)) return;
       event.preventDefault();
       event.stopPropagation();
       if (event.type !== 'pointerdown') return;
-      const button = (event.target as Element).closest<HTMLElement>('[data-key]');
+      const { clientX, clientY } = event as PointerEvent;
+      const target = event.target as Element;
+      const button = (
+        target.isConnected ? target : document.elementFromPoint(clientX, clientY)
+      )?.closest<HTMLElement>('[data-key]');
       const key = button?.dataset['key'];
       if (!button || !key) return;
       if (document.documentElement.dataset['eink'] === 'true') {

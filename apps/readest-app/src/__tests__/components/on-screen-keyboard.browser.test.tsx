@@ -135,6 +135,27 @@ describe('OnScreenKeyboard', () => {
     expect(field.value).toBe('h');
   });
 
+  it('types what is under the finger once the key before it is typed', async () => {
+    document.documentElement.dataset['eink'] = 'true';
+    const field = await open('20px');
+    const down = (name: string) => {
+      const key = keyboard().querySelector(`[data-key="${name}"]`)!;
+      const { x, y, width, height } = key.getBoundingClientRect();
+      const at = { clientX: x + width / 2, clientY: y + height / 2 };
+      key.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, ...at }),
+      );
+    };
+    down('Shift');
+    down('h');
+    await vi.waitFor(() => expect(field.value).toBe('H'));
+    down('Shift');
+    await vi.waitFor(() => expect(keyboard().querySelector('[data-key="E"]')).not.toBeNull());
+    down('E');
+    down('Y');
+    await vi.waitFor(() => expect(field.value).toBe('HEy'));
+  });
+
   it('leaves the page where it is while typing, once the field shows', async () => {
     const field = await open('660px');
     // as a form that scrolls its focused field into view does
