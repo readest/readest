@@ -572,8 +572,8 @@ export class TTSController extends EventTarget {
   // would replay the previous paragraph.
   async attachView(view: FoliateView, bindings: TTSViewBindings): Promise<void> {
     const epoch = ++this.#attachEpoch;
-    const oldTts = this.#getTts();
-    const sectionIndex = Math.max(this.#ttsSectionIndex, 0);
+    const readingIndex = this.#ttsSectionIndex;
+    const sectionIndex = Math.max(readingIndex, 0);
 
     // Prep (no controller state mutated): resolve the section document from
     // the new view, preferring its rendered primary content.
@@ -614,8 +614,12 @@ export class TTSController extends EventTarget {
 
     // A detach (new view closed) or a newer attach superseded this one.
     if (epoch !== this.#attachEpoch) return;
+    // Reading went on to another section during prep: attach to that one.
+    if (this.#ttsSectionIndex !== readingIndex) return this.attachView(view, bindings);
 
-    // Synchronous swap.
+    // Synchronous swap. While the section is still opening, the old text is
+    // the last section's and has no place in this one.
+    const oldTts = this.#ttsTextSectionIndex === sectionIndex ? this.#getTts() : null;
     this.view = view;
     this.bookKey = bindings.bookKey;
     this.preprocessCallback = bindings.preprocessCallback;
