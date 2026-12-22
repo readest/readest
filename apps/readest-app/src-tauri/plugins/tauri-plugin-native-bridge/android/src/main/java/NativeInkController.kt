@@ -85,6 +85,8 @@ private class InkLayer(private val webView: WebView) :
     /** What the layer shows ink in. */
     private val inked = RectF()
     private var pointer: Int? = null
+    private var strokes = 0L
+
     /** Points of the stroke painted so far. */
     private var count = 0
     private var x = 0f
@@ -92,9 +94,10 @@ private class InkLayer(private val webView: WebView) :
 
     /** Drops this copy of a finished stroke, once the page has drawn its own. */
     private val handOver = Runnable {
-        webView.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+        webView.postVisualStateCallback(strokes, object : WebView.VisualStateCallback() {
             override fun onComplete(requestId: Long) {
-                if (pointer == null) clear()
+                // A stroke begun since is still this layer's to show.
+                if (requestId == strokes) clear()
             }
         })
     }
@@ -129,6 +132,7 @@ private class InkLayer(private val webView: WebView) :
                 main.removeCallbacks(handOver)
                 webView.requestUnbufferedDispatch(event)
                 pointer = event.getPointerId(index)
+                strokes++
                 count = 0
                 draw(event, index)
             }

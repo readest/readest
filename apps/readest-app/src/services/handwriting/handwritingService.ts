@@ -78,6 +78,9 @@ const nextStrokeId = () => `s${Date.now().toString(36)}${(strokeCounter++).toStr
 export const nextInkSession = () =>
   `ink-${Date.now().toString(36)}${(strokeCounter++).toString(36)}`;
 
+/** Sessions reading the pen now. The native layer serves one page, so only a lone session uses it. */
+const attached = new Set<HandwritingService>();
+
 /**
  * Owns one page's live drawing session: picks BOOX raw drawing or the
  * generic pointer backend per detectPenBackend, and turns whichever
@@ -100,6 +103,8 @@ export class HandwritingService {
   private session: string | undefined;
   private options: HandwritingOptions;
   private backend: PenBackend | null = null;
+  /** Counts attaches and detaches, so a detach ends an attach still under way. */
+  private attachment = 0;
   private pointer = new PointerHandwritingBackend();
   private boox = new BooxHandwritingBackend();
   private live: InkPoint[] = [];
@@ -332,12 +337,16 @@ export class HandwritingService {
   }
 
   async attach(el: HTMLElement) {
-    this.backend = await detectPenBackend({
+    const attachment = ++this.attachment;
+    attached.add(this);
+    const backend = await detectPenBackend({
       queryNative:
         isTauriAppPlatform() && getOSPlatform() === 'android' ? () => queryPenCapabilities() : null,
       hasPointerEvents: typeof window !== 'undefined' && 'PointerEvent' in window,
       isEink: typeof window !== 'undefined' && !!window.__READEST_IS_EINK,
     });
+    if (attachment !== this.attachment) return;
+    this.backend = backend;
 
     const toPage = (x: number, y: number): InkPoint => {
       const p = screenToPage({ x, y }, this.rect, { clamp: true });
@@ -351,16 +360,29 @@ export class HandwritingService {
       this.pointer.onBatch((points, kind, erase) => this.onBatch(points, kind, erase));
       this.pointer.attach(el, toPage);
       if (this.backend !== 'native-ink') return;
+      if (attached.size > 1) {
+        for (const session of attached) await session.dropNativeInk();
+        return;
+      }
       try {
         await this.boox.start(this.rect, toPage, this.booxPen());
       } catch (err) {
         console.warn('Failed to start native ink:', err);
-        this.backend = 'pointer';
+        await this.dropNativeInk();
       }
     }
   }
 
+  /** Paint the pen's stroke in the page from now on. */
+  private async dropNativeInk() {
+    if (this.backend !== 'native-ink') return;
+    this.backend = 'pointer';
+    await this.boox.stop().catch(() => {});
+  }
+
   async detach() {
+    this.attachment++;
+    attached.delete(this);
     this.pointer.detach();
     if (this.backend === 'boox' || this.backend === 'native-ink') await this.boox.stop();
   }
