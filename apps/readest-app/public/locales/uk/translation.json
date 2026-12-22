@@ -3406,5 +3406,6 @@
   "Retry with Other AI Translators": "Повторити з іншими ШІ-перекладачами",
   "Retrying sends book text to your other AI translators, which may charge for it.": "Під час повторної спроби текст книги надсилається іншим вашим ШІ-перекладачам, які можуть стягувати за це плату.",
   "Audio Downloads": "Завантаження аудіо",
-  "No downloads": "Немає завантажень"
+  "No downloads": "Немає завантажень",
+  "Shift": "Shift"
 }

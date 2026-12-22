@@ -3171,5 +3171,6 @@
   "Retry with Other AI Translators": "他のAI翻訳サービスで再試行",
   "Retrying sends book text to your other AI translators, which may charge for it.": "再試行すると、本のテキストが他のAI翻訳サービスに送信され、料金が発生する場合があります。",
   "Audio Downloads": "音声のダウンロード",
-  "No downloads": "ダウンロードはありません"
+  "No downloads": "ダウンロードはありません",
+  "Shift": "シフト"
 }

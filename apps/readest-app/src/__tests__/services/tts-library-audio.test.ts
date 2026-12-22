@@ -157,15 +157,14 @@ test('keeps the displayed voice when the reader picks another voice', async () =
   expect(await controller.ttsEdgeClient.getVoiceIdFromLang('en-US')).toBe(speaker.voice.id);
 });
 
-test.each([
-  'both',
-  'source',
-])('reads the speech language of a PDF from its text (%s)', async (mode) => {
+const mockChinesePages = () => {
   const open = DocumentLoader.prototype.open;
   vi.spyOn(DocumentLoader.prototype, 'open').mockImplementation(async function (
     this: DocumentLoader,
   ) {
     const result = await open.call(this);
+    // A PDF that declares no language.
+    result.book.metadata.language = '';
     for (const section of result.book.sections) {
       section.createDocument = async () =>
         new DOMParser().parseFromString(
@@ -175,9 +174,23 @@ test.each([
     }
     return result;
   });
+};
+
+test.each([
+  'both',
+  'source',
+])('reads the speech language of a PDF from its text (%s)', async (mode) => {
+  mockChinesePages();
   const { controller, speaker } = await openAlice(mode, 'fr', undefined, 'PDF');
   expect(controller.ttsLang).toBe('zh');
   expect(speaker.voice.lang).toMatch(/^zh/);
+});
+
+test('downloads a PDF in the language set for the book, English included', async () => {
+  mockChinesePages();
+  const { controller, speaker } = await openAlice('source', 'fr', 'en', 'PDF');
+  expect(controller.ttsLang).toBe('en');
+  expect(speaker.voice.lang).toMatch(/^en/);
 });
 
 test('transforms a section whose manifest type is written in another case', async () => {

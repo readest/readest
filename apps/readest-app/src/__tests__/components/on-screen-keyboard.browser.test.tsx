@@ -1,0 +1,124 @@
+// With real layout and a real pointer: a key keeps the field focused, and the page moves up when
+// the keyboard would cover the field, fixed dialogs included.
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import '@/styles/globals.css';
+import OnScreenKeyboard from '@/components/OnScreenKeyboard';
+
+vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
+
+const keyboard = () => document.querySelector<HTMLElement>('.on-screen-keyboard')!;
+const settle = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+const onSave = vi.fn();
+const open = async (top: string) => {
+  await page.viewport(536, 724);
+  const view = render(
+    <>
+      <div style={{ height: '100vh' }}>
+        <div style={{ position: 'fixed', left: 0, right: 0, top }}>
+          <input data-testid='field' style={{ height: 40 }} />
+          <button type='button' style={{ display: 'block', height: 20 }} onClick={onSave}>
+            Save
+          </button>
+        </div>
+      </div>
+      <OnScreenKeyboard />
+    </>,
+  );
+  const field = view.getByTestId('field') as HTMLInputElement;
+  field.focus();
+  await settle();
+  return field;
+};
+
+afterEach(cleanup);
+
+describe('OnScreenKeyboard', () => {
+  it('types with taps on its keys, the field keeping focus', async () => {
+    const field = await open('20px');
+    for (const k of ['h', 'i']) {
+      await page.elementLocator(keyboard().querySelector(`[data-key="${k}"]`)!).click();
+    }
+    expect(field.value).toBe('hi');
+    expect(document.activeElement).toBe(field);
+    expect(document.body.style.transform).toBe('');
+  });
+
+  it('takes the whole of a tap that closes it, not what is under it', async () => {
+    const field = await open('20px');
+    const clicks: string[] = [];
+    const log = (e: Event) => clicks.push(e.type);
+    const types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
+    types.forEach((t) => document.addEventListener(t, log));
+    try {
+      await page.elementLocator(keyboard().querySelector('[data-key="Hide"]')!).click();
+      expect(keyboard()).toBeNull();
+      expect(clicks).toEqual([]);
+      expect(document.activeElement).toBe(field);
+      await page.elementLocator(field).click();
+      await settle();
+      expect(keyboard()).not.toBeNull();
+      expect(clicks).toEqual(types);
+    } finally {
+      types.forEach((t) => document.removeEventListener(t, log));
+    }
+  });
+
+  it('moves the page up to show a field it would cover and what is below, and back', async () => {
+    const field = await open('660px');
+    const shown = field.getBoundingClientRect();
+    const top = keyboard().getBoundingClientRect().top;
+    expect(Math.round(keyboard().getBoundingClientRect().bottom)).toBe(724);
+    expect(shown.top).toBeGreaterThan(0);
+    const save = document.querySelector('button:not([data-key])')!.getBoundingClientRect();
+    expect(save.bottom).toBeLessThanOrEqual(top);
+    // typed into in the same frame
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    field.blur();
+    await settle();
+    expect(field.getBoundingClientRect().top).toBe(660);
+  });
+
+  it('keeps the page still under a finger that presses a button, then moves it back', async () => {
+    const field = await open('660px');
+    const save = document.querySelector('button:not([data-key])')!;
+    // a finger stays down for some 100 ms, longer than it takes to move the page
+    await page.elementLocator(save).click({ delay: 100 });
+    expect(onSave).toHaveBeenCalledOnce();
+    await settle();
+    expect(keyboard()).toBeNull();
+    expect(field.getBoundingClientRect().top).toBe(660);
+  });
+
+  it('leaves the page where it is while typing, once the field shows', async () => {
+    const field = await open('660px');
+    // as a form that scrolls its focused field into view does
+    field.parentElement!.style.top = '415px';
+    await settle();
+    const { top } = field.getBoundingClientRect();
+    await page.elementLocator(keyboard().querySelector('[data-key="a"]')!).click();
+    await settle();
+    expect(field.value).toBe('a');
+    expect(field.getBoundingClientRect().top).toBe(top);
+  });
+
+  it('fits every row of every layout', async () => {
+    await open('20px');
+    for (let i = 0; i < 6; i++) {
+      for (const name of ['symbols', 'letters']) {
+        const box = keyboard().getBoundingClientRect();
+        const keys = [...keyboard().querySelectorAll('[data-key]')].map((k) =>
+          k.getBoundingClientRect(),
+        );
+        expect(Math.min(...keys.map((r) => r.width))).toBeGreaterThan(30);
+        expect(Math.min(...keys.map((r) => r.left))).toBeGreaterThanOrEqual(0);
+        expect(Math.max(...keys.map((r) => r.right))).toBeLessThanOrEqual(536);
+        expect(Math.max(...keys.map((r) => r.bottom))).toBeLessThanOrEqual(box.bottom);
+        await page.elementLocator(keyboard().querySelector(`[data-key="${name}"]`)!).click();
+      }
+      await page.elementLocator(keyboard().querySelector('[data-key="Language"]')!).click();
+    }
+  });
+});

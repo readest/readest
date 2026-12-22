@@ -97,6 +97,7 @@ const PageNavigationButtons: React.FC<PageNavigationButtonsProps> = ({
           isPageNavigationButtonsVisible ? 'top-1/2 opacity-100' : 'bottom-2 opacity-0',
           !isPageNavigationButtonsVisible ? 'pointer-events-none' : '',
         )}
+        style={{ marginLeft: 'var(--cell-navigation-bar-left, 0px)' }}
       >
         <button
           onClick={handleGoLeftSection}
@@ -149,6 +150,7 @@ const PageNavigationButtons: React.FC<PageNavigationButtonsProps> = ({
           isPageNavigationButtonsVisible ? 'top-1/2 opacity-100' : 'bottom-2 opacity-0',
           !isPageNavigationButtonsVisible ? 'pointer-events-none' : '',
         )}
+        style={{ marginRight: 'var(--cell-navigation-bar-right, 0px)' }}
       >
         <button
           onClick={handleGoRightPage}

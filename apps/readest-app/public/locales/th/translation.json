@@ -3169,5 +3169,6 @@
   "Retry with Other AI Translators": "ลองใหม่ด้วยตัวแปล AI อื่น",
   "Retrying sends book text to your other AI translators, which may charge for it.": "การลองใหม่จะส่งข้อความในหนังสือไปยังตัวแปล AI อื่นของคุณ ซึ่งอาจมีค่าใช้จ่าย",
   "Audio Downloads": "ดาวน์โหลดเสียง",
-  "No downloads": "ไม่มีการดาวน์โหลด"
+  "No downloads": "ไม่มีการดาวน์โหลด",
+  "Shift": "Shift"
 }

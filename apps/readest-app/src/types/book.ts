@@ -367,6 +367,7 @@ export interface BookStyle {
   invertImgColorInDark: boolean;
   transparentImageBackground: boolean;
   applyThemeToPDF: boolean;
+  trimPDFMargins: boolean;
   contrast: number;
 }
 
