@@ -241,3 +241,45 @@ describe('NativeTTSClient voice filtering', () => {
     expect(groups.flatMap((group) => group.voices)).toHaveLength(4);
   });
 });
+
+// ColorOS's TTS Accessibility Engine tags its Chinese voices `chn` (#9193),
+// and espeak-ng through speech-dispatcher tags Mandarin `cmn`.
+describe('NativeTTSClient Chinese voices tagged chn or cmn', () => {
+  const voices = [
+    { id: 'coloros-xiaoyan', name: 'Xiaoyan', lang: 'chn' },
+    { id: 'speechd:9:espeak-ngChinese (Mandarin)', name: 'Chinese (Mandarin)', lang: 'cmn' },
+    { id: 'speechd:9:espeak-ngPinyin', name: 'Pinyin', lang: 'cmn-LATN-PINYIN' },
+    { id: 'android-voice-en', name: 'Eddy', lang: 'en-US' },
+  ];
+
+  beforeEach(() => {
+    vi.mocked(invoke).mockResolvedValue({ voices: structuredClone(voices) });
+  });
+
+  test('offers them for a Chinese book', async () => {
+    const client = new NativeTTSClient();
+    client.initialized = true;
+    for (const lang of ['zh', 'zh-CN']) {
+      const groups = await client.getVoices(lang);
+      const ids = groups.flatMap((group) => group.voices.map((voice) => voice.id));
+      expect(ids.sort()).toEqual(
+        voices
+          .slice(0, 3)
+          .map((voice) => voice.id)
+          .sort(),
+      );
+      expect(groups[0]!.disabled).toBe(false);
+    }
+    expect(await client.getVoiceIdFromLang('zh')).not.toBe('');
+  });
+
+  test('lists them under Chinese, not a language of their own', async () => {
+    const client = new NativeTTSClient();
+    expect((await client.getAllVoices()).map((voice) => voice.lang)).toEqual([
+      'zh',
+      'zh',
+      'zh-LATN-PINYIN',
+      'en-US',
+    ]);
+  });
+});

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   clearCache,
+  getCacheKey,
   getCacheStats,
   getFromCache,
+  initCache,
   pruneCache,
   storeInCache,
 } from '@/services/translators/cache';
@@ -16,6 +18,40 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await clearCache();
+});
+
+test('startup loads the surviving translation with one scan of the store', async () => {
+  const pair = ['zh-Hant', 'zh-Hans', 'opencc'] as const;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 1);
+  await storeInCache('甄士隱夢幻識通靈', '甄士隐梦幻识通灵', ...pair);
+  clock.mockRestore();
+  // A translation from a previous session is on disk but not in memory.
+  const text = '冷子興演說榮國府';
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('TranslationCache');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  db.transaction('translations', 'readwrite')
+    .objectStore('translations')
+    .put({
+      key: getCacheKey(text, ...pair),
+      originalText: text,
+      translation: '冷子兴演说荣国府',
+      sourceLang: pair[0],
+      targetLang: pair[1],
+      provider: pair[2],
+      timestamp: Date.now(),
+    });
+  db.close();
+
+  const scan = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+  const stop = await initCache({ pruneOptions: { maxEntries: 1 } });
+  stop();
+  expect(scan).toHaveBeenCalledOnce();
+  expect((await getCacheStats()).memoryCacheEntries).toBe(1);
+  expect(await getFromCache(text, ...pair)).toBe('冷子兴演说荣国府');
+  expect(await getFromCache('甄士隱夢幻識通靈', ...pair)).toBeNull();
 });
 
 test('the newest translation survives when it fits the remaining cache budget', async () => {

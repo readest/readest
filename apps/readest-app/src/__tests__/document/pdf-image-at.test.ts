@@ -64,7 +64,7 @@ vi.mock('@pdfjs/pdf.min.mjs', () => {
         page._intentStates.set('display', { renderTasks: new Set([{ task }]), operatorList });
         return task;
       },
-      streamTextContent: vi.fn(async () => ({})),
+      streamTextContent: vi.fn(async () => new ReadableStream()),
       getAnnotations: vi.fn(async () => []),
     };
     return page;

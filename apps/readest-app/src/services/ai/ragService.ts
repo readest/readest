@@ -127,7 +127,7 @@ async function indexBookInternal(
         const text = extractTextFromDocument(doc);
         if (text.length < 100) continue;
         const sectionChunks = chunkSection(
-          doc,
+          text,
           i,
           getChapterTitle(toc, i),
           bookHash,
@@ -157,24 +157,31 @@ async function indexBookInternal(
           : settings.aiGatewayEmbeddingModel || 'text-embedding-3-small';
     aiLogger.embedding.start(embeddingModelName, allChunks.length);
 
-    const texts = allChunks.map((c) => c.text);
     try {
-      const { embeddings } = await withEmbeddingRetry(
-        (abortSignal) =>
-          embedMany({
-            model: provider.getEmbeddingModel(),
-            values: texts,
-            abortSignal,
-          }),
-        AI_TIMEOUTS.EMBEDDING_BATCH,
-        signal,
-      );
-
-      for (let i = 0; i < allChunks.length; i++) {
-        allChunks[i]!.embedding = embeddings[i];
+      const model = provider.getEmbeddingModel();
+      // Keep one HTTP request per signal. Ollama sends each input separately,
+      // while OpenRouter and AI Gateway accept Reedy's 16 inputs in one call.
+      const batchSize = settings.provider === 'ollama' ? 1 : 16;
+      let embedded = 0;
+      for (let start = 0; start < allChunks.length; start += batchSize) {
+        const batch = allChunks.slice(start, start + batchSize);
+        const values = batch.map((chunk) => chunk.text);
+        const { embeddings } = await withEmbeddingRetry(
+          (abortSignal) => embedMany({ model, values, abortSignal, maxRetries: 0 }),
+          AI_TIMEOUTS.EMBEDDING_BATCH,
+          signal,
+        );
+        for (let i = 0; i < batch.length; i++) {
+          batch[i]!.embedding = embeddings[i];
+        }
+        embedded += embeddings.length;
+        onProgress?.({
+          current: start + batch.length,
+          total: allChunks.length,
+          phase: 'embedding',
+        });
       }
-      onProgress?.({ current: allChunks.length, total: allChunks.length, phase: 'embedding' });
-      aiLogger.embedding.complete(embeddings.length, allChunks.length, embeddings[0]?.length || 0);
+      aiLogger.embedding.complete(embedded, allChunks.length, allChunks[0]!.embedding?.length || 0);
     } catch (e) {
       aiLogger.embedding.error('batch', (e as Error).message);
       throw e;

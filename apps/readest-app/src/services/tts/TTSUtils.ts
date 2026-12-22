@@ -79,6 +79,13 @@ export class TTSUtils {
     return voiceId ? { engine, voiceId } : null;
   }
 
+  // A system voice's language as the engine reports it, made comparable with a
+  // book's: Chrome on Android writes en_US (#7683), espeak-ng tags Mandarin
+  // `cmn`, and ColorOS's TTS Accessibility Engine tags Chinese `chn` (#9193).
+  static normalizeVoiceLang(lang: string): string {
+    return lang.replace(/_/g, '-').replace(/^(chn|cmn)(?=-|$)/i, 'zh');
+  }
+
   // A voice id is only unique within its engine, so a favorite is kept as
   // "engine:voiceId".
   static favoriteVoiceKey(engine: string, voiceId: string): string {

@@ -1,4 +1,3 @@
-import type { RefObject } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { useABSSync } from '@/hooks/useABSSync';
@@ -10,7 +9,7 @@ import { getActiveFileSyncBackends } from '@/services/sync/cloudSyncProvider';
 import { navigateToLogin } from '@/utils/nav';
 
 export function useLibraryRefresh(
-  scrollRef: RefObject<HTMLDivElement | null>,
+  scroller: HTMLDivElement | null,
   pullLibrary: (fullRefresh?: boolean, verbose?: boolean) => Promise<void>,
 ) {
   const { user } = useAuth();
@@ -38,7 +37,7 @@ export function useLibraryRefresh(
   };
 
   usePullToRefresh(
-    scrollRef,
+    scroller,
     () => refresh(false),
     () => refresh(true),
   );

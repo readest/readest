@@ -179,3 +179,44 @@ describe('WebSpeechClient Android locale voices', () => {
     expect(await client.getWebSpeechVoiceFromLang('en-US')).toBe(androidVoices[2]);
   });
 });
+
+// Chrome reads a voice's language from the system engine: espeak-ng tags
+// Mandarin `cmn`, and ColorOS's TTS Accessibility Engine `chn` (#9193).
+describe('WebSpeechClient Chinese voices tagged chn or cmn', () => {
+  const chineseVoices = [
+    makeVoice('Xiaoyan', 'chn'),
+    makeVoice('Chinese (Mandarin) espeak-ng', 'cmn'),
+    makeVoice('English United States', 'en-US'),
+  ];
+  let client: WebSpeechClient;
+
+  beforeEach(async () => {
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => chineseVoices,
+        cancel: vi.fn(),
+        pause: vi.fn(),
+        resume: vi.fn(),
+        speak: vi.fn(),
+      },
+      configurable: true,
+    });
+    client = new WebSpeechClient();
+    await client.init();
+  });
+
+  test('offers them for a Chinese book', async () => {
+    const groups = await client.getVoices('zh-CN');
+
+    expect(groups[0]!.disabled).toBe(false);
+    expect(groups[0]!.voices.map((voice) => voice.name).sort()).toEqual([
+      'Chinese (Mandarin) espeak-ng',
+      'Xiaoyan',
+    ]);
+    expect(await client.getWebSpeechVoiceFromLang('zh')).not.toBeNull();
+  });
+
+  test('lists them under Chinese, not a language of their own', async () => {
+    expect((await client.getAllVoices()).map((voice) => voice.lang)).toEqual(['zh', 'zh', 'en-US']);
+  });
+});
