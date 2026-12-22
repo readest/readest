@@ -1,3 +1,4 @@
+import { MdOutlineOfflinePin, MdOutlineFileDownload, MdChevronRight } from 'react-icons/md';
 import { useMemo, useState } from 'react';
 import { useBookTransferActions } from '@/app/library/hooks/useBookTransferActions';
 import { useRouter } from 'next/navigation';
@@ -9,20 +10,25 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { Book } from '@/types/book';
 import { compareComicChapters, seriesLabel } from '@/utils/book';
-import { chapterGap, comicEdition, comicOffline } from '@/utils/comicSeries';
+import { chapterGap, comicEditions, comicOffline } from '@/utils/comicSeries';
 
 const nextChapter = (book: Book, library: Book[]) => {
   if (seriesLabel(book) === undefined) return;
-  const edition = comicEdition(book);
+  const name = book.metadata?.series?.trim();
+  if (!name) return;
+  const series = library.filter(
+    (candidate) => candidate.format === 'CBZ' && candidate.metadata?.series?.trim() === name,
+  );
+  const editions = comicEditions(series);
+  const edition = editions.get(book.hash);
+  if (edition === undefined || (!edition && new Set(editions.values()).size > 1)) return;
   let next: Book | undefined;
   let duplicate = false;
-  for (const candidate of library) {
+  for (const candidate of series) {
     if (
-      candidate.format !== 'CBZ' ||
-      candidate.metadata?.series?.trim() !== book.metadata?.series?.trim() ||
       candidate.hash === book.hash ||
       seriesLabel(candidate) === undefined ||
-      comicEdition(candidate) !== edition ||
+      editions.get(candidate.hash) !== edition ||
       compareComicChapters(book, candidate) >= 0
     )
       continue;
@@ -53,10 +59,12 @@ export default function NextComicChapter({ book }: { book: Book }) {
   if (!next) return null;
 
   const gap = chapterGap(book, next);
+  const offline = comicOffline(next);
+  const Status = offline ? MdOutlineOfflinePin : MdOutlineFileDownload;
   return (
     <button
       type='button'
-      className='next-comic btn bg-base-100 eink-bordered absolute end-2 bottom-full min-h-11 max-w-[95%] shadow-sm'
+      className='next-comic btn bg-base-100 eink-bordered absolute end-3 bottom-full mb-3 h-auto min-h-11 w-[calc(100%-1.5rem)] max-w-sm gap-3 px-4 py-3 text-start shadow-md motion-reduce:transition-none'
       disabled={loading}
       onClick={async ({ currentTarget }) => {
         if (gap && confirmed !== next.hash) return setConfirmed(next.hash);
@@ -73,12 +81,19 @@ export default function NextComicChapter({ book }: { book: Book }) {
         }
       }}
     >
-      <span className='truncate'>
-        {gap && confirmed !== next.hash ? gap : _('Next Chapter')} · {next.title}
+      <span className='flex min-w-0 flex-1 flex-col gap-1'>
+        <span className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm leading-5'>
+          <span>{gap && confirmed !== next.hash ? gap : _('Next Chapter')}</span>
+          <span className='inline-flex items-center gap-1.5 font-normal'>
+            <Status className='size-[1.25em] shrink-0' aria-hidden />
+            {offline ? _('Available Offline') : _('Download')}
+          </span>
+        </span>
+        <span dir='auto' className='truncate text-base'>
+          {next.title}
+        </span>
       </span>
-      <span className='text-xs font-normal'>
-        {comicOffline(next) ? _('Available Offline') : _('Download')}
-      </span>
+      <MdChevronRight aria-hidden className='size-6 shrink-0 rtl:rotate-180' />
     </button>
   );
 }
