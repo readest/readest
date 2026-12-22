@@ -83,6 +83,8 @@ export class RSVPController extends EventTarget {
   private playbackTimer: ReturnType<typeof setTimeout> | null = null;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   private pendingStartWordIndex: number | null = null;
+  // A selection to start at, once its section is the one Speed Reading reads.
+  private pendingStartRange: Range | null = null;
   private countdown: number | null = null;
   // When the current run of playback began, for the warm-up ramp.
   private playbackStartTime: number | null = null;
@@ -575,7 +577,16 @@ export class RSVPController extends EventTarget {
 
     let startIndex = 0;
 
-    if (this.pendingStartWordIndex !== null && this.pendingStartWordIndex < words.length) {
+    if (this.pendingStartRange) {
+      // The word the selection starts in, or the next one if it starts between words.
+      startIndex = this.linearScanWord(
+        words,
+        this.pendingStartRange,
+        this.view.renderer.primaryIndex,
+        0,
+      );
+      this.pendingStartRange = null;
+    } else if (this.pendingStartWordIndex !== null && this.pendingStartWordIndex < words.length) {
       startIndex = this.pendingStartWordIndex;
       this.pendingStartWordIndex = null;
     } else {
@@ -716,12 +727,13 @@ export class RSVPController extends EventTarget {
   requestStart(): void {
     const savedPosition = this.loadPositionFromStorage();
     const hasSavedPosition = !!savedPosition?.cfi;
-    // Text selected in the section Speed Reading reads is a place to start from.
-    const renderer = this.view.renderer;
-    const doc = renderer.getContents?.().find((c) => c.index === renderer.primaryIndex)?.doc;
-    const selection = doc?.getSelection();
-    const selectionRange =
-      selection && !selection.isCollapsed ? selection.getRangeAt(0).cloneRange() : undefined;
+    // Text selected in a loaded section is a place to start from: the one Speed
+    // Reading reads, or the next one, beside it on a spread or below it when scrolled.
+    const selection = this.view.renderer
+      .getContents?.()
+      .map(({ doc }) => doc.getSelection())
+      .find((s) => s && !s.isCollapsed);
+    const selectionRange = selection?.getRangeAt(0).cloneRange();
     const selectionText = selectionRange?.toString().trim();
 
     this.dispatchEvent(
@@ -737,12 +749,14 @@ export class RSVPController extends EventTarget {
   }
 
   startFromBeginning(): void {
+    this.pendingStartRange = null;
     this.clearPositionFromStorage();
     this.pendingStartWordIndex = null;
     this.start();
   }
 
   startFromSavedPosition(): void {
+    this.pendingStartRange = null;
     const savedPosition = this.loadPositionFromStorage();
     if (!savedPosition?.cfi) {
       this.start();
@@ -761,6 +775,7 @@ export class RSVPController extends EventTarget {
   }
 
   startFromCurrentPosition(): void {
+    this.pendingStartRange = null;
     this.clearPositionFromStorage();
     const words = this.extractWordsWithRanges();
 
@@ -776,10 +791,20 @@ export class RSVPController extends EventTarget {
 
   startFromSelection(range: Range): void {
     this.clearPositionFromStorage();
-    const words = this.extractWordsWithRanges();
-    // The word the selection starts in, or the next one if it starts between words.
-    const index = this.linearScanWord(words, range, this.view.renderer.primaryIndex, 0);
-    this.pendingStartWordIndex = index >= 0 ? index : null;
+    this.pendingStartRange = range;
+    const { renderer } = this.view;
+    const contents = renderer.getContents?.() ?? [];
+    const doc = range.startContainer.ownerDocument;
+    const section = contents.find((c) => c.doc === doc)?.index;
+    // Speed Reading reads the first document listed for the primary section:
+    // a huge chapter renders as chunks that share its index.
+    const reading = contents.find((c) => c.index === renderer.primaryIndex)?.doc;
+    if (section !== undefined && doc !== reading) {
+      // Selected in the next chapter or chunk: go there first, as Resume does.
+      const cfi = this.view.getCFI(section, range);
+      this.dispatchEvent(new CustomEvent('rsvp-navigate-to-resume', { detail: { cfi } }));
+      return;
+    }
     this.start();
   }
 

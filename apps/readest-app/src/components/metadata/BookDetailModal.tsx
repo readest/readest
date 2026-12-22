@@ -322,7 +322,11 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const handleBookExport = async () => {
     setIsLoading(true);
     setTimeout(async () => {
-      const success = await appService?.exportBook(book);
+      // A book file that went missing after the details opened throws here.
+      const success = await appService?.exportBook(book).catch((error) => {
+        console.error('Failed to export the book:', error);
+        return false;
+      });
       setIsLoading(false);
       if (!isWebAppPlatform()) {
         eventDispatcher.dispatch('toast', {

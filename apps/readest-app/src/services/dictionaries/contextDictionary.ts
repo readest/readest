@@ -8,6 +8,7 @@
  */
 import type { CustomTranslator } from '@/types/translation';
 import { md5Fingerprint } from '@/utils/md5';
+import { getTextElement } from '@/utils/node';
 import { renderPrompt } from '@/services/translators/custom/prompts';
 import { onDeviceInputChars, prepareOnDevice } from '@/services/translators/custom/onDevice';
 import {
@@ -69,7 +70,7 @@ export interface ContextEntry {
 const BLOCK_SELECTOR = 'p, li, blockquote, dd, dt, td, th, h1, h2, h3, h4, h5, h6, pre, figcaption';
 
 const blockOf = (node: Node): Element | null => {
-  const element = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+  const element = getTextElement(node);
   return element?.closest(BLOCK_SELECTOR) ?? element;
 };
 

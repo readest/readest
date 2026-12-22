@@ -86,7 +86,7 @@ vi.mock('@pdfjs/pdf.min.mjs', () => {
   const makePage = () => ({
     getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
     render: () => ({ promise: bitmapRender, cancel: vi.fn() }),
-    streamTextContent: vi.fn(async () => ({})),
+    streamTextContent: vi.fn(async () => new ReadableStream()),
     getTextContent: vi.fn(async () => ({ items: [] })),
     getAnnotations: vi.fn(async () => []),
     cleanup: vi.fn(),

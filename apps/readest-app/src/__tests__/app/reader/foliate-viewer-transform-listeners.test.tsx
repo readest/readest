@@ -22,10 +22,11 @@ const { readerState, openGate, bookDataState, fontState } = vi.hoisted(() => {
     openGate: { pending: null as Promise<void> | null, started: false },
     readerState: {
       setProgress: vi.fn(),
+      getProgress: () => null,
       getViewState: () => ({}),
       getViewSettings: () => ({ writingMode: 'auto' }),
-      setView: () => {},
-      setViewInited: () => {},
+      setView: vi.fn(),
+      setViewInited: vi.fn(),
     },
   };
 });
@@ -69,6 +70,7 @@ vi.mock('@/types/view', () => ({
         await openGate.pending;
       },
       init: async () => {},
+      close: vi.fn(),
       goToFraction: async () => {},
       renderer: anyCall,
     });
@@ -168,10 +170,46 @@ it('leaves no transformTarget listeners when the reader closes while the book is
   const { live, props } = setup();
   const { unmount } = render(<FoliateViewer {...props} />);
   await waitFor(() => expect(openGate.started).toBe(true));
+  const stale = document.querySelector<HTMLElement & { close: () => void }>('foliate-view')!;
   unmount();
+  readerState.setView.mockClear();
+  readerState.setViewInited.mockClear();
   finishOpen();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(live.size).toBe(0);
+  expect(stale.close).toHaveBeenCalledOnce();
+  expect(readerState.setView).not.toHaveBeenCalled();
+  expect(readerState.setViewInited).not.toHaveBeenCalled();
+});
+
+// Trim White Margins remounts the viewer. Until the new view opens, the store
+// must not hand the closed view to page turns or to closing the book.
+it('leaves no closed view in the store while a trim toggle reopens a comic', async () => {
+  openGate.pending = null;
+  const store: { view: unknown; inited: boolean } = { view: null, inited: false };
+  readerState.getViewState = () => store;
+  readerState.setView.mockImplementation((_key: string, view: unknown) => {
+    store.view = view;
+  });
+  readerState.setViewInited.mockImplementation((_key: string, inited: boolean) => {
+    store.inited = inited;
+  });
+  try {
+    const { props } = setup();
+    bookDataState.bookData = { book: { format: 'CBZ' } };
+    const { rerender } = render(<FoliateViewer key='trim-off' {...props} />);
+    await waitFor(() => expect(store.inited).toBe(true));
+    const stale = store.view as { close: () => void };
+    openGate.pending = new Promise<void>(() => {});
+    rerender(<FoliateViewer key='trim-on' {...props} />);
+    await waitFor(() => expect(stale.close).toHaveBeenCalledOnce());
+    expect(store.view).not.toBe(stale);
+    expect(store.inited).toBe(false);
+  } finally {
+    readerState.getViewState = () => ({});
+    readerState.setView.mockReset();
+    readerState.setViewInited.mockReset();
+  }
 });
 
 // Manifest media types are hand-written; a section must not dodge the

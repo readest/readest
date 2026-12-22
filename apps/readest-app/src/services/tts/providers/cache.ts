@@ -46,11 +46,16 @@ export interface TTSCacheStore {
     meta?: { provider?: string; voice?: string },
   ): Promise<void>;
   // Section manifest hooks (see the pack-compaction design): ordered marks
-  // per section, and the observed synthesis key per sentence ordinal.
+  // per section, and the observed synthesis key per sentence ordinal. A
+  // sentence a tag splits is synthesized in parts: `key` is its last part's,
+  // `leadKeys` those of the parts before it.
   registerSectionMarks?(section: number, marks: SectionMark[]): Promise<void>;
-  recordMarkKey?(section: number, ordinal: number, key: string): Promise<void>;
+  recordMarkKey?(section: number, ordinal: number, key: string, leadKeys?: string[]): Promise<void>;
   // recordMarkKey for many ordinals of a section at once.
-  recordMarkKeys?(section: number, marks: { ordinal: number; key: string }[]): Promise<void>;
+  recordMarkKeys?(
+    section: number,
+    marks: { ordinal: number; key: string; leadKeys?: string[] }[],
+  ): Promise<void>;
   beginDownloadSections?(sections: number[]): Promise<void>;
   completeDownloadSections?(sections: number[]): Promise<void>;
   cancelDownloadSections?(sections: number[]): Promise<void>;
@@ -329,11 +334,11 @@ export class CachingProvider implements SpeechProvider {
     }));
     try {
       const stored = await this.#store.cachedKeys(keyed.flatMap(({ keys }) => keys));
-      // A sentence is cached once every part is, and recorded under its last
+      // A sentence is cached once every part is, and recorded with every
       // part's key, as playback records it.
       const hits = keyed
         .filter(({ keys }) => keys.length && keys.every((key) => stored.has(key)))
-        .map(({ ordinal, keys }) => ({ ordinal, key: keys.at(-1)! }));
+        .map(({ ordinal, keys }) => ({ ordinal, key: keys.at(-1)!, leadKeys: keys.slice(0, -1) }));
       if (hits.length) await this.#store.recordMarkKeys(section, hits);
       return new Set(hits.map(({ ordinal }) => ordinal));
     } catch {
@@ -349,14 +354,21 @@ export class CachingProvider implements SpeechProvider {
     });
   }
 
-  // The sentence at this ordinal audibly played from this synthesis request;
-  // record its cache key so the section can compact once fully covered.
-  async recordMark(section: number, ordinal: number, req: SpeechSynthesisRequest): Promise<void> {
+  // The sentence at this ordinal audibly played from these synthesis
+  // requests (several when a tag splits it); record their cache keys so the
+  // section can compact once fully covered.
+  async recordMark(
+    section: number,
+    ordinal: number,
+    reqs: SpeechSynthesisRequest[],
+  ): Promise<void> {
     if (this.#inner.cacheable === false) return;
-    const key = this.#key(req);
-    await this.#store.recordMarkKey?.(section, ordinal, key).catch((err) => {
-      console.warn('TTS cache mark recording failed', err);
-    });
+    const keys = reqs.map((req) => this.#key(req));
+    await this.#store
+      .recordMarkKey?.(section, ordinal, keys.at(-1)!, keys.slice(0, -1))
+      .catch((err) => {
+        console.warn('TTS cache mark recording failed', err);
+      });
   }
 
   async beginDownloadSections(sections: number[]): Promise<void> {

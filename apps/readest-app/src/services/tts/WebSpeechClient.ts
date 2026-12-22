@@ -81,9 +81,7 @@ type WebSpeechVoice = SpeechSynthesisVoice & {
 // a platform with no voices at all never fires the event.
 const WEB_SPEECH_VOICES_TIMEOUT_MS = 2000;
 
-// Chrome on Android reports voice locales with an underscore (en_US) instead
-// of the BCP 47 form (en-US) the rest of the app compares against.
-const voiceLang = (voice: SpeechSynthesisVoice) => voice.lang.replace(/_/g, '-');
+const voiceLang = (voice: SpeechSynthesisVoice) => TTSUtils.normalizeVoiceLang(voice.lang);
 
 export class WebSpeechClient implements TTSClient {
   name = 'web-speech';

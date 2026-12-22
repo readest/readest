@@ -107,7 +107,7 @@ interface ReaderStore {
     fraction: number,
   ) => void;
   getProgress: (key: string) => BookProgress | null;
-  setView: (key: string, view: FoliateView) => void;
+  setView: (key: string, view: FoliateView | null) => void;
   getView: (key: string | null) => FoliateView | null;
   getViews: () => FoliateView[];
   getViewsById: (id: string) => FoliateView[];

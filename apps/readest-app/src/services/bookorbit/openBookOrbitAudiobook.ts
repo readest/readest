@@ -95,8 +95,11 @@ const resolveStartAt = (serverPositionSec: number, book: Book, duration: number)
 export const openBookOrbitAudiobookSession = async (input: {
   appService: AppService;
   book: Book;
+  // False once the listener has left this book's player: the open then drops
+  // out instead of claiming the session (#9199).
+  isCurrent?: () => boolean;
 }): Promise<BookOrbitAudiobookSession | null> => {
-  const { appService, book } = input;
+  const { appService, book, isCurrent = () => true } = input;
   const bookId = parseBookOrbitAudioFilePath(book.filePath);
   if (bookId === null) return null;
 
@@ -179,6 +182,8 @@ export const openBookOrbitAudiobookSession = async (input: {
 
   const mimeByUrl = new Map(tracks.map((track) => [track.contentUrl, track.mimeType]));
   const streamUrl = await openBookOrbitMediaProxy(client);
+  // The listener left while the server answered (#9199).
+  if (!isCurrent()) return null;
   recordDuration(appService, book.hash, totalDuration);
   const saveProgress = makeProgressSaver(appService, book.hash, totalDuration);
 

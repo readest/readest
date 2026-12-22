@@ -261,7 +261,11 @@ const BookCellInner: React.FC<BookCellProps> = ({
       */}
       <div ref={slideRef} className='bg-base-100 absolute inset-0'>
         <FoliateViewer
-          key={viewerKey}
+          key={
+            viewSettings.trimComicMargins
+              ? `${viewerKey}-trim-${viewSettings.keepCoverSpread}`
+              : viewerKey
+          }
           bookKey={bookKey}
           bookDoc={bookDoc}
           config={config}

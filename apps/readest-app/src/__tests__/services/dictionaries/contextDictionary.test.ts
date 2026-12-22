@@ -82,6 +82,18 @@ describe('buildSelectionContext', () => {
     expect(context.before).toBe('along the');
     expect(context.after).toBe('until dusk.');
   });
+
+  it('takes the whole line of a PDF whose words are in wrappers of their own', () => {
+    document.body.innerHTML =
+      '<div class="textLayer"><span>The river ran fast.</span><span>' +
+      '<foliate-word cfi-skip>along </foliate-word>' +
+      '<foliate-word cfi-skip>the </foliate-word>' +
+      '<foliate-word cfi-skip>bank </foliate-word>' +
+      '<foliate-word cfi-skip>until</foliate-word></span></div>';
+    const context = buildSelectionContext(selectWord(document, 'bank'));
+    expect(context.before).toBe('The river ran fast. along the');
+    expect(context.after).toBe('until');
+  });
 });
 
 describe('parseContextEntry', () => {

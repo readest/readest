@@ -108,9 +108,11 @@ describe('PDF highlights stay within their line (#7853)', () => {
         expect(end?.className).toBe('endOfLine');
         expect(end?.textContent, 'the space Read Aloud added').toBe(' ');
       }
+      const firstText = doc.createTreeWalker(first, NodeFilter.SHOW_TEXT).firstChild()!;
+      const lastText = doc.createTreeWalker(last, NodeFilter.SHOW_TEXT).lastChild()!;
       const range = doc.createRange();
-      range.setStart(first.firstChild!, 0);
-      range.setEnd(last.firstChild!, last.firstChild!.textContent!.length);
+      range.setStart(firstText, 0);
+      range.setEnd(lastText, lastText.textContent!.length);
 
       const overlayer = new Overlayer(doc);
       doc.body.append(overlayer.element);

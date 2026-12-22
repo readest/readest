@@ -41,7 +41,7 @@ vi.mock('@pdfjs/pdf.min.mjs', () => {
       scale,
     }),
     render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
-    streamTextContent: () => ({}),
+    streamTextContent: () => new ReadableStream(),
     getTextContent: async () => ({ items: [] }),
     getAnnotations: async () => [],
     cleanup: () => {},

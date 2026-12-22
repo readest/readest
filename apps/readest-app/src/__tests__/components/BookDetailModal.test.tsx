@@ -27,6 +27,7 @@ const appSvc = {
   writeFile: vi.fn(async (_path: string, _base: string, _content: ArrayBuffer) => {}),
   resolveFilePath: vi.fn(async (path: string) => `/cache/${path}`),
   getImageURL: vi.fn(async (path: string) => `asset://${path}`),
+  exportBook: vi.fn(async (_book: Book) => true),
 };
 
 vi.mock('@/context/EnvContext', () => ({
@@ -113,7 +114,10 @@ vi.mock('@/components/DeleteConfirmAlert', () => ({
   ),
 }));
 vi.mock('@/components/metadata/SourceSelector', () => ({ __esModule: true, default: () => null }));
-vi.mock('@/components/Spinner', () => ({ __esModule: true, default: () => null }));
+vi.mock('@/components/Spinner', () => ({
+  __esModule: true,
+  default: ({ loading }: { loading: boolean }) => (loading ? <div data-testid='spinner' /> : null),
+}));
 
 settingsState.settings = baseSettings;
 afterEach(() => {
@@ -437,5 +441,33 @@ describe('Upload to Cloud', () => {
 
     expect(onUpload).toHaveBeenCalledOnce();
     expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+describe('Export Book', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('clears the loading overlay and reports a failed export when the book file is gone (#9183)', async () => {
+    appSvc.exportBook.mockRejectedValueOnce(new Error('Book file not found'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const toast = vi.spyOn(eventDispatcher, 'dispatch');
+    render(
+      <DropdownProvider>
+        <BookDetailModal book={makeBook()} isOpen onClose={vi.fn()} />
+      </DropdownProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'More Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export Book' }));
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('toast', {
+        type: 'error',
+        message: 'Failed to export the book.',
+      }),
+    );
+    expect(screen.queryByTestId('spinner')).toBeNull();
   });
 });

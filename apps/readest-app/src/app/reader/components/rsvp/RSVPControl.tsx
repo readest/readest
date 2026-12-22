@@ -26,6 +26,7 @@ import {
 } from '@/services/rsvp';
 import { eventDispatcher } from '@/utils/event';
 import { buildRsvpTtsSpeakDetail } from './rsvpTts';
+import { getTextElement } from '@/utils/node';
 import { getBaseFontFamily } from '@/utils/style';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -200,9 +201,7 @@ const expandRangeToSentence = (range: Range, doc: Document): Range => {
   const sentenceRange = doc.createRange();
 
   // Get the text content around the range
-  const container = range.commonAncestorContainer;
-  const parentElement =
-    container.nodeType === Node.TEXT_NODE ? container.parentElement : (container as Element);
+  const parentElement = getTextElement(range.commonAncestorContainer);
 
   if (!parentElement) return range;
 
@@ -931,12 +930,22 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
           setIsActive(true);
           break;
         }
-        case 'selection':
+        case 'selection': {
+          // Text selected in the next chapter goes there first, as Resume does,
+          // and the handler above shows Speed Reading once it has.
+          let elsewhere = false;
+          const onNavigate = (e: Event) => {
+            elsewhere = true;
+            handleNavigateToResume(e);
+          };
+          controller.addEventListener('rsvp-navigate-to-resume', onNavigate);
           if (startChoice?.selectionRange) {
             controller.startFromSelection(startChoice.selectionRange);
           }
-          setIsActive(true);
+          controller.removeEventListener('rsvp-navigate-to-resume', onNavigate);
+          if (!elsewhere) setIsActive(true);
           break;
+        }
       }
     },
     [bookKey, getProgress, getView, startChoice],

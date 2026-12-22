@@ -1,24 +1,23 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, test, expect, vi } from 'vitest';
-
-// mock the types module to avoid import issues
-vi.mock('../types', () => ({
-  TextChunk: {},
-}));
-
 import { extractTextFromDocument, chunkSection } from '@/services/ai/utils/chunker';
 
 describe('AI Chunker', () => {
+  const alice = readFileSync(resolve(__dirname, '../fixtures/data/sample-alice.txt'), 'utf8');
   const createDocument = (html: string): Document => {
     const parser = new DOMParser();
     return parser.parseFromString(`<!DOCTYPE html><html><body>${html}</body></html>`, 'text/html');
   };
 
   describe('extractTextFromDocument', () => {
-    test('should extract text from simple HTML', () => {
-      const doc = createDocument('<p>Hello world</p>');
-      const text = extractTextFromDocument(doc);
-      expect(text).toBe('Hello world');
+    test('reads a chapter without cloning it when there is nothing to remove', () => {
+      const passage = alice.slice(0, 1000);
+      const doc = createDocument(`<p>${passage}</p>`);
+      const clone = vi.spyOn(doc.body, 'cloneNode');
+      expect(extractTextFromDocument(doc)).toBe(passage.trim());
+      expect(clone).not.toHaveBeenCalled();
     });
 
     test('should remove script and style tags', () => {
@@ -33,6 +32,7 @@ describe('AI Chunker', () => {
       expect(text).toContain('More text');
       expect(text).not.toContain('console.log');
       expect(text).not.toContain('.hidden');
+      expect(doc.body.querySelector('script')).not.toBeNull();
     });
 
     test('should handle empty document', () => {
@@ -54,8 +54,7 @@ describe('AI Chunker', () => {
     const chapterTitle = 'Chapter 1';
 
     test('should create single chunk for short text', () => {
-      const doc = createDocument('<p>Short text that is less than max chunk size.</p>');
-      const chunks = chunkSection(doc, sectionIndex, chapterTitle, bookHash, 0);
+      const chunks = chunkSection(alice.slice(0, 80), sectionIndex, chapterTitle, bookHash, 0);
 
       expect(chunks.length).toBe(1);
       expect(chunks[0]!.id).toBe(`${bookHash}-${sectionIndex}-0`);
@@ -65,9 +64,7 @@ describe('AI Chunker', () => {
     });
 
     test('should split long text into multiple chunks', () => {
-      const longText = 'Lorem ipsum dolor sit amet. '.repeat(50);
-      const doc = createDocument(`<p>${longText}</p>`);
-      const chunks = chunkSection(doc, sectionIndex, chapterTitle, bookHash, 0);
+      const chunks = chunkSection(alice.slice(0, 1400), sectionIndex, chapterTitle, bookHash, 0);
 
       expect(chunks.length).toBeGreaterThan(1);
       chunks.forEach((chunk, i) => {
@@ -75,16 +72,13 @@ describe('AI Chunker', () => {
       });
     });
 
-    test('should return empty array for empty document', () => {
-      const doc = createDocument('');
-      const chunks = chunkSection(doc, sectionIndex, chapterTitle, bookHash, 0);
+    test('should return empty array for empty text', () => {
+      const chunks = chunkSection('', sectionIndex, chapterTitle, bookHash, 0);
       expect(chunks).toEqual([]);
     });
 
     test('should respect custom chunk options', () => {
-      const longText = 'Word '.repeat(100);
-      const doc = createDocument(`<p>${longText}</p>`);
-      const chunks = chunkSection(doc, sectionIndex, chapterTitle, bookHash, 0, {
+      const chunks = chunkSection(alice.slice(0, 500), sectionIndex, chapterTitle, bookHash, 0, {
         maxChunkSize: 100,
         minChunkSize: 20,
       });

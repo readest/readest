@@ -15,6 +15,7 @@ import {
   buildBookLookupIndex,
   collectKnownSourcePaths,
   getWatchedFolderExtensions,
+  getWatchedFolderMinSizeBytes,
   isInHiddenDir,
   normalizeFilePathForIndex,
   selectNewImportableFiles,
@@ -159,9 +160,6 @@ import TransferQueuePanel from './components/TransferQueuePanel';
 const SettingsDialog = dynamic(() => import('@/components/settings/SettingsDialog'), {
   ssr: false,
 });
-
-/** Skip tiny non-book artifacts during folder auto-scan (matches the manual import dialog default). */
-const AUTO_IMPORT_MIN_SIZE_BYTES = 20 * 1024;
 
 const IMPORT_CONCURRENCY = 4;
 // How often the library index is persisted during a long import (#5601). A
@@ -384,10 +382,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const canPinDetails = useCanPinBookDetails();
   const viewSettings = settings.globalViewSettings;
   const demoBooks = useDemoBooks();
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const handleScrollerRef = useCallback((el: HTMLDivElement | null) => {
-    scrollRef.current = el;
-  }, []);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   // Tracks paths that failed to import in this session so auto-import does not
@@ -436,7 +431,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // Google Drive): keeps library.json current on import / delete / book-close,
   // parity with useBooksSync. No-op when no provider is enabled.
   useLibraryFileSync();
-  useLibraryRefresh(scrollRef, pullLibrary);
+  useLibraryRefresh(scroller, pullLibrary);
   useInboxDrainer();
   const { isDragging } = useDragDropImport();
   useShortcuts({
@@ -1205,8 +1200,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     for (const key of autoImportFailedPathsRef.current) existingPaths.add(key);
     const newFiles: SelectedFile[] = [];
     // Read from the live store: the scan that follows a dialog import can run
-    // before this closure sees the formats that import just recorded.
-    const formatsByFolder = useSettingsStore.getState().settings.autoImportFolderFormats;
+    // before this closure sees the filters that import just recorded.
+    const { autoImportFolderFormats: formatsByFolder, autoImportFolderMinSizes: minSizesByFolder } =
+      useSettingsStore.getState().settings;
     for (const folder of folders) {
       try {
         const watchedExts = getWatchedFolderExtensions(folder, formatsByFolder);
@@ -1223,7 +1219,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           }));
         const fresh = selectNewImportableFiles(entries, {
           extensions: watchedExts,
-          minSizeBytes: AUTO_IMPORT_MIN_SIZE_BYTES,
+          minSizeBytes: getWatchedFolderMinSizeBytes(folder, minSizesByFolder),
           existingPaths,
           osPlatform,
         });
@@ -1726,17 +1722,19 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
    * `flatten` records the same import's "Folder Structure" pick so later scans
    * can group newly-found books exactly like this import did — it is tracked in
    * a parallel list because only flattened folders need an entry. `extensions`
-   * records the import's ticked formats, so later scans pick up only those;
-   * omitted, the folder keeps the formats it has. A no-op when the folder is
-   * already in the desired state. Errors are swallowed — the
-   * import itself still succeeds; we just won't watch (or stop watching) the
-   * folder until the next successful settings write.
+   * and `minSizeKB` record the import's ticked formats and "File size larger
+   * than" threshold, so later scans filter the same way; omitted, the folder
+   * keeps the ones it has. A no-op when the folder is already in the desired
+   * state. Errors are swallowed — the import itself still succeeds; we just
+   * won't watch (or stop watching) the folder until the next successful
+   * settings write.
    */
   const setAutoImportFolder = async (
     directory: string,
     enabled: boolean,
     flatten: boolean,
     extensions?: string[],
+    minSizeKB?: number,
   ): Promise<void> => {
     const target = normalizeRoot(directory);
     if (!target) return;
@@ -1755,7 +1753,17 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     else if (extensions) formats[folder] = extensions;
     const formatsChanged =
       formats[folder]?.join() !== liveSettings.autoImportFolderFormats?.[folder]?.join();
-    if (enabled === present && flattenWanted === flattenPresent && !formatsChanged) return;
+    const minSizes = { ...liveSettings.autoImportFolderMinSizes };
+    if (!enabled) delete minSizes[folder];
+    else if (minSizeKB !== undefined) minSizes[folder] = minSizeKB;
+    const minSizeChanged = minSizes[folder] !== liveSettings.autoImportFolderMinSizes?.[folder];
+    if (
+      enabled === present &&
+      flattenWanted === flattenPresent &&
+      !formatsChanged &&
+      !minSizeChanged
+    )
+      return;
     // Append only when the folder isn't listed yet: re-adding an existing entry
     // would move it to the end and shuffle the Watched Folders list under the
     // user's finger every time they flip a row's structure.
@@ -1771,6 +1779,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       autoImportFolders: next,
       autoImportFlattenFolders: nextFlatten,
       autoImportFolderFormats: formats,
+      autoImportFolderMinSizes: minSizes,
     };
     setSettings(nextSettings);
     try {
@@ -1841,6 +1850,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       result.autoImport,
       result.flatten,
       result.extensions,
+      result.minSizeKB,
     );
 
     // Re-grant scopes for the directory before scanning. This matters
@@ -2221,7 +2231,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                   isSelectMode={isSelectMode}
                   isSelectAll={isSelectAll}
                   isSelectNone={isSelectNone}
-                  onScrollerRef={handleScrollerRef}
+                  onScrollerRef={setScroller}
                   handleImportBooks={setImportMenuAnchor}
                   handleBookUpload={handleBookUpload}
                   handleBookDownload={handleBookDownload}

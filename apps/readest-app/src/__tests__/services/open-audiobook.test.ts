@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   getMe: vi.fn(async (): Promise<{ mediaProgress: ABSMediaProgress[] }> => ({ mediaProgress: [] })),
   syncerBegin: vi.fn(async () => 42),
   readLocalLastPlayedAt: vi.fn(() => 0),
-  syncerHooksResult: { onPause: vi.fn() },
+  syncerHooksResult: { onPause: vi.fn(), onEnd: vi.fn() },
   claim: vi.fn(),
   getSessionByHash: vi.fn(() => null as { bookKey: string; controller: unknown } | null),
   controllerCtor: vi.fn(),
@@ -184,6 +184,32 @@ describe('openAudiobookSession', () => {
 
     expect(result).not.toBeNull();
     expect(mocks.getItemExpanded).toHaveBeenCalledWith('item1');
+  });
+
+  // #9199: the listener left this book's player while it was opening, and may
+  // have started something else since; claiming now would stop it.
+  it('drops an open the listener has left, closing its server session', async () => {
+    const result = await openAudiobookSession({ appService, book, isCurrent: () => false });
+
+    expect(result).toBeNull();
+    expect(mocks.claim).not.toHaveBeenCalled();
+    // Closed without a position, so the listener's progress stays as it was.
+    await vi.waitFor(() => expect(mocks.syncerHooksResult.onEnd).toHaveBeenCalledWith(null));
+  });
+
+  // The media proxy can still be starting when the listener leaves.
+  it('drops an open the listener leaves while the media proxy starts', async () => {
+    let current = true;
+    mocks.getMediaProxyBase.mockImplementation(async () => {
+      current = false;
+      return null;
+    });
+
+    const result = await openAudiobookSession({ appService, book, isCurrent: () => current });
+
+    expect(result).toBeNull();
+    expect(mocks.claim).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(mocks.syncerHooksResult.onEnd).toHaveBeenCalledWith(null));
   });
 
   it('fetches the expanded item, resumes at the syncer position, and claims the session', async () => {
