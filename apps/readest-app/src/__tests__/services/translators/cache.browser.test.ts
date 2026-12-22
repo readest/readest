@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   clearCache,
   getCacheKey,
@@ -9,10 +9,13 @@ import {
   storeInCache,
 } from '@/services/translators/cache';
 
-// Startup can still be loading translations left by other browser tests.
-beforeAll(async () => {
-  // Queue a read behind that transaction before clearing the in-memory cache.
-  await getCacheStats(true);
+// Test files that ran earlier in the same browser share this database and can
+// leave translations in it. Importing cache.ts also starts a scan that loads
+// them into memory, and under load it can land after a clear has emptied
+// memory. A clear's write waits for that scan, so the second clear empties
+// memory once the scan is done.
+beforeEach(async () => {
+  await clearCache();
   await clearCache();
 });
 

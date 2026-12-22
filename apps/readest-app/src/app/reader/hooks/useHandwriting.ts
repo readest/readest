@@ -11,6 +11,7 @@ import { HandwritingService, nextInkSession } from '@/services/handwriting/handw
 import { inkSignature, loadInkEditor, withInkNotes } from '@/services/handwriting/persistence';
 import { fixedPageKey, sectionPageKey } from '@/services/handwriting/pageKey';
 import { createInkAnchoring } from '../utils/inkAnchoring';
+import { originalPageRect } from '../utils/pageMargins';
 import { inkHostOf, toRect, type InkLayer, type PlacedStroke } from '../utils/inkSheets';
 import { boundsOf } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
@@ -49,10 +50,9 @@ const pageFrames = (view: FoliateView | null): Element[] =>
  * relative to the page content.
  */
 const measureFixedPage = (view: FoliateView | null): PageRect | null => {
-  const rects = (view?.renderer.getContents() ?? []).flatMap(({ doc }) => {
-    const frame = doc?.defaultView?.frameElement;
-    return frame ? [frame.getBoundingClientRect()] : [];
-  });
+  const rects = pageFrames(view)
+    .map((frame) => originalPageRect(frame))
+    .filter((r) => r.width && r.height);
   if (rects.length === 0) return null;
   const left = Math.min(...rects.map((r) => r.left));
   const top = Math.min(...rects.map((r) => r.top));
@@ -113,6 +113,7 @@ export function useHandwriting(bookKey: string) {
   // the book and the pen off (nothing to place, no stroke to anchor) that work
   // and its re-renders are skipped.
   const needsAnchoring = enabled || editorRef.current!.pageKeys().length > 0;
+  const activeView = needsAnchoring ? getView(bookKey) : null;
   // The section picks the ink to show. The page within it matters only while ink
   // is placed or drawn: with none and the pen off, a turn within a section
   // re-renders nothing here.
@@ -219,7 +220,7 @@ export function useHandwriting(bookKey: string) {
     update();
     const ro = new ResizeObserver(update);
     ro.observe(cellEl);
-    const view = getView(bookKey);
+    const view = activeView;
     const renderer = view?.renderer;
     for (const frame of isFixedLayout ? pageFrames(view) : []) ro.observe(frame);
     renderer?.addEventListener('scroll', update);
@@ -240,7 +241,7 @@ export function useHandwriting(bookKey: string) {
       mo.disconnect();
       renderer?.removeEventListener('scroll', update);
     };
-  }, [cellEl, measure, isFixedLayout, getView, bookKey, location, sectionIndex, needsAnchoring]);
+  }, [cellEl, measure, isFixedLayout, activeView, location, sectionIndex, needsAnchoring]);
 
   /**
    * Every loaded page or section shows its ink, placed from its own frame or
@@ -268,7 +269,7 @@ export function useHandwriting(bookKey: string) {
       frames.add(frame);
       const hosts = inkHostOf(frame);
       if (isFixedLayout) {
-        return [{ strokes: [...strokes], rect: toRect(frame.getBoundingClientRect()), hosts }];
+        return [{ strokes: [...strokes], rect: toRect(originalPageRect(frame)), hosts }];
       }
       // A huge section is rendered as chunks, each a document of its own with
       // the text of a part of it: its ink lands in the one holding its text.
@@ -415,13 +416,14 @@ export function useHandwriting(bookKey: string) {
       for (const { doc, index } of view.renderer.getContents()) {
         const frame = doc?.defaultView?.frameElement;
         if (!frame || index === undefined) continue;
-        const rect = toRect(frame.getBoundingClientRect());
+        const rect = frame.getBoundingClientRect();
         const dx = Math.max(rect.left - cx, 0, cx - (rect.left + rect.width));
         const dy = Math.max(rect.top - cy, 0, cy - (rect.top + rect.height));
         const distance = Math.hypot(dx, dy);
         if (distance < bestDistance) {
           bestDistance = distance;
-          best = { index, rect };
+          // Route by the visible frame, then save in the original page.
+          best = { index, rect: isFixedLayout ? originalPageRect(frame, rect) : rect };
         }
       }
       if (!best) return null;

@@ -1,7 +1,10 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import 'foliate-js/fixed-layout.js';
+import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
 import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
+import { getImageMargins } from '@/app/reader/utils/imageMargins';
+import { DocumentLoader } from '@/libs/document';
 import { applyFixedlayoutStyles } from '@/utils/style';
 import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 import type { ViewSettings } from '@/types/book';
@@ -56,6 +59,76 @@ it('lists the hidden neighbour pages getContents leaves out', async () => {
 
   expect(renderer.getContents().map(({ doc }) => doc)).toEqual([loaded.get(1)]);
   expect(new Set(getFixedLayoutDocs(renderer))).toEqual(new Set(loaded.values()));
+});
+
+it('trims the border of a preloaded JPEG page without resampling the comic', async () => {
+  const url = new URL('../fixtures/data/sample-metadata.cbz', import.meta.url);
+  const file = new File([await (await fetch(url)).blob()], 'sample.cbz');
+  const { book } = await new DocumentLoader(file).open();
+  const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
+  renderer = r;
+  r.style.cssText = 'width: 300px; height: 500px';
+  const settings = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG } as ViewSettings;
+  r.addEventListener('load', (event) => {
+    const { doc, index } = (event as CustomEvent).detail;
+    trimComicMargins(doc, book, r, index);
+    applyFixedlayoutStyles(doc, settings, undefined, 'CBZ');
+  });
+  document.body.append(r);
+  try {
+    await r.open(book);
+    await r.goTo({ index: 0 });
+    await waitFor(() => getFixedLayoutDocs(r).length > 1);
+    await r.goTo({ index: 1 });
+    const doc = r.getContents()[0]!.doc;
+    // Faint JPEG noise starts before the text and the page number.
+    const image = doc.images[0]!;
+    const rect = image.getBoundingClientRect();
+    expect([rect.x, rect.y, rect.width, rect.height]).toEqual([-167, -60, 1448, 2200]);
+    expect([doc.documentElement.clientWidth, doc.documentElement.clientHeight]).toEqual([
+      1115, 2079,
+    ]);
+
+    const read = vi.spyOn(CanvasRenderingContext2D.prototype, 'getImageData');
+    try {
+      trimComicMargins(doc, book, r, 1);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+    }
+
+    const cover = image.cloneNode() as HTMLImageElement;
+    await cover.decode();
+    const trimRegion = async (x: number, y: number, w: number, h: number, opacity = 1) => {
+      const crop = document.createElement('canvas');
+      crop.width = w;
+      crop.height = h;
+      const ctx = crop.getContext('2d')!;
+      if (opacity < 1) {
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalAlpha = opacity;
+        ctx.drawImage(cover, x, y, w * 2, h * 2, 0, 0, w, h);
+      } else {
+        ctx.drawImage(cover, -x, -y);
+      }
+      image.src = opacity < 1 ? crop.toDataURL('image/jpeg', 0.9) : crop.toDataURL();
+      await image.decode();
+      return getImageMargins(image, 'jpeg');
+    };
+    // Column 31 touches the ink in the next strip only at a corner.
+    expect((await trimRegion(138, 613, 128, 128))?.left).toBe(30);
+    // Four connected grey pixels (244 and 245) start at row 16, above the dark ink.
+    expect((await trimRegion(813, 1570, 32, 64))?.top).toBe(15);
+    // A JPEG speck beside the type fits in the same 2×2 area as a small period.
+    expect((await trimRegion(1145, 481, 18, 18))?.left).toBe(2);
+    // In a faint half-size scan, keep the ellipsis before “that”.
+    for (const opacity of [0.15, 0.1]) {
+      expect((await trimRegion(1110, 1659, 45, 24, opacity))?.left).toBe(4);
+    }
+  } finally {
+    await book.destroy?.();
+  }
 });
 
 // An SVG page has no head for the fixed-layout styles to go in.

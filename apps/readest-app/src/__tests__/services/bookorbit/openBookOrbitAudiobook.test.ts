@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   clock: null as unknown,
   streamUrl: null as ((contentPath: string) => string) | null,
   library: [] as Array<Record<string, unknown>>,
+  claimed: 0,
   client: {
     getManifest: async () => ({ revision: 1, book: { title: 'T', authors: ['A'] } }),
     getPlaybackState: async () => null,
@@ -34,7 +35,12 @@ vi.mock('@/services/bookorbit/manifest', () => ({
   }),
 }));
 vi.mock('@/services/tts/TTSSessionManager', () => ({
-  ttsSessionManager: { getSessionByHash: () => null, claim: () => {} },
+  ttsSessionManager: {
+    getSessionByHash: () => null,
+    claim: () => {
+      h.claimed += 1;
+    },
+  },
 }));
 vi.mock('@/services/audiobook/AudiobookClock', () => ({
   BlobAudioClock: class {},
@@ -83,6 +89,18 @@ beforeEach(() => {
   h.library = [{ hash: 'h1', title: 'T', duration: 3600, progress: [1800, 3600] }];
   h.client.putPlaybackState.mockClear();
   h.streamUrl = null;
+  h.claimed = 0;
+});
+
+// #9199: the listener left this book's player while it was opening, and may
+// have started something else since; claiming now would stop it.
+describe('an open the listener has left', () => {
+  it('drops out without claiming the session', async () => {
+    const res = await openBookOrbitAudiobookSession({ appService, book, isCurrent: () => false });
+
+    expect(res).toBeNull();
+    expect(h.claimed).toBe(0);
+  });
 });
 
 describe('BookOrbit session end', () => {
