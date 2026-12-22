@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   source: {} as { dir?: string; sections: unknown[]; destroy: () => void },
   goTo: async (_index: number) => {},
   closeFile: vi.fn(),
+  parse: vi.fn(),
   closeView: vi.fn(),
   openStream: vi.fn(),
   views: [] as (HTMLElement & { opened?: { dir?: string } })[],
@@ -23,7 +24,7 @@ vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService }) }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
 vi.mock('@/libs/document', () => ({
   DocumentLoader: class {
-    open = async () => ({ book: h.source });
+    open = h.parse;
   },
 }));
 vi.mock('@/services/opds/pseStream', () => ({
@@ -69,6 +70,7 @@ beforeEach(() => {
   h.config = { updatedAt: 1, booknotes: ['kept'] };
   h.source = { sections: [{}, {}, {}], destroy: vi.fn() };
   h.goTo = async () => {};
+  h.parse.mockImplementation(async () => ({ book: h.source }));
   h.openStream.mockImplementation(async () => ({ book: h.source }));
   h.views.length = 0;
 });
@@ -180,6 +182,19 @@ describe('ComicPreview (#9257)', () => {
     expect(await screen.findByText('1 / 3')).toBeTruthy();
     expect(h.openStream).toHaveBeenCalledWith('pse://comic');
     expect(appService.loadBookContent).not.toHaveBeenCalled();
+  });
+
+  it('does not parse a file that arrives after closing', async () => {
+    let arrive = () => {};
+    appService.loadBookContent.mockReturnValueOnce(
+      new Promise((resolve) => (arrive = () => resolve({ file: { close: h.closeFile } }))),
+    );
+    const { unmount } = render(<ComicPreview book={comic} onClose={onClose} />);
+    await waitFor(() => expect(appService.loadBookContent).toHaveBeenCalled());
+    unmount();
+    arrive();
+    await waitFor(() => expect(h.closeFile).toHaveBeenCalledTimes(1));
+    expect(h.parse).not.toHaveBeenCalled();
   });
 
   it('releases the book when closed while its first page loads', async () => {

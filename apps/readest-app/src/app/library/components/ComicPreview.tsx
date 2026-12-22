@@ -74,6 +74,7 @@ export default function ComicPreview({
       } else {
         const { file } = await appService.loadBookContent(book);
         releases.push(() => (file as Partial<ClosableFile>).close?.());
+        if (disposed) return;
         source = (await new DocumentLoader(file).open()).book;
       }
       releases.push(() => source.destroy?.());
