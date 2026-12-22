@@ -85,7 +85,7 @@ export function moveComicBookmarks(config: Partial<BookConfig>, pages: number[],
     if (cfi === note.cfi) continue;
     note.cfi = cfi;
     if (note.page) note.page = (pages[note.page - 1] ?? note.page - 1) + 1;
-    // The copy synced earlier still names the old page, and wins nothing newer.
+    // Newer than the copy synced at the old page, or sync could bring that back.
     note.updatedAt = nextBooknoteStamp(note);
   }
   // The next open measures the added pages too.
