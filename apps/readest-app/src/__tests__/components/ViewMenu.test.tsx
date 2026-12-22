@@ -38,6 +38,7 @@ const currentViewSettings = {
   keepCoverSpread: true,
   invertImgColorInDark: false,
   applyThemeToPDF: false,
+  trimPDFMargins: false,
   vertical: false,
   writingMode: 'auto',
 };
@@ -367,6 +368,30 @@ describe('ViewMenu layout', () => {
       'hr',
       'Sign in to Sync',
     ]);
+  });
+});
+
+describe('ViewMenu Trim White Margins (#4021)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockBookData.book.format = 'PDF';
+  });
+
+  // Each format keeps its own setting: comics have one from before PDFs did.
+  it.each([
+    ['PDF', 'trimPDFMargins'],
+    ['CBZ', 'trimComicMargins'],
+  ])('turns it on for a %s', (format, key) => {
+    mockBookData.book.format = format;
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(screen.getByText('Trim White Margins'));
+    expect(mockSaveViewSettings).toHaveBeenCalledWith({}, 'book-1', key, true, true, false);
   });
 });
 

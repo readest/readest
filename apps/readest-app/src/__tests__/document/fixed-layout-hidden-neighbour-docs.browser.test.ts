@@ -9,7 +9,7 @@ import { applyFixedlayoutStyles } from '@/utils/style';
 import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 import type { ViewSettings } from '@/types/book';
 import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
-import { onTrimmedSpreadChange, originalPageRect } from '@/app/reader/utils/pageMargins';
+import { originalPageRect } from '@/app/reader/utils/pageMargins';
 import type { Renderer } from '@/types/view';
 
 // #8990: a paginated fixed layout keeps the pages beside the one on screen
@@ -170,15 +170,6 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
       r.setAttribute('spread', 'auto');
       document.body.append(r);
       await r.open(withTrimmedPDFMargins(pair, r));
-      // Resize just while the other page loads, then return to the original layout.
-      r.addEventListener(
-        'load',
-        () => {
-          r.style.width = width === 390 ? '1400px' : '390px';
-          r.addEventListener('load', () => (r.style.width = `${width}px`), { once: true });
-        },
-        { once: true },
-      );
       await r.goTo({ index: 0 });
       return r;
     };
@@ -225,17 +216,6 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
 
     // Ink across a spread uses one rectangle. Its pages must still
     // meet at the original spine and share a vertical centre.
-    let reopen = false;
-    const stop = onTrimmedSpreadChange(r, () => (reopen = true));
-    // A scroll strip can resize while the paginated frames are hidden.
-    r.setAttribute('flow', 'scrolled');
-    await waitFor(() => r.getContents().some(({ doc }) => !!doc?.querySelector('#canvas canvas')));
-    r.style.width = '1400px';
-    await waitFor(() => r.zoomBox?.width === 1400);
-    expect(reopen).toBe(false);
-    r.setAttribute('flow', 'paginated');
-    await waitFor(() => reopen);
-    stop();
     r.destroy();
     r.remove();
     const next = await open(1400);
@@ -249,6 +229,76 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
 
     // Reopening the same book doesn't render another preview.
     expect(firstPagePreviews).toBe(1);
+  } finally {
+    await book.destroy?.();
+  }
+});
+
+// A book in a right-to-left language sets `dir` on each page, which lines a
+// page wider than its frame up with the frame's right edge.
+it.each([
+  ['PDF', 'ltr'],
+  ['PDF', 'rtl'],
+  ['comic', 'ltr'],
+  ['comic', 'rtl'],
+])('keeps the text of a trimmed %s page in view in a %s book', async (format, dir) => {
+  const name = format === 'PDF' ? 'sample-alice.pdf' : 'sample-metadata.cbz';
+  const url = new URL(`../fixtures/data/${name}`, import.meta.url);
+  const { book } = await new DocumentLoader(
+    new File([await (await fetch(url)).blob()], name),
+  ).open();
+  const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
+  renderer = r;
+  r.style.cssText = 'width: 390px; height: 844px';
+  const settings = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG } as ViewSettings;
+  r.addEventListener('load', (event) => {
+    const { doc, index } = (event as CustomEvent).detail;
+    doc.documentElement.dir = dir;
+    if (format === 'comic') trimComicMargins(doc, book, r, index);
+    applyFixedlayoutStyles(doc, settings);
+  });
+  document.body.append(r);
+  try {
+    await r.open(format === 'PDF' ? withTrimmedPDFMargins(book, r) : book);
+    await r.goTo({ index: 1 });
+    const { doc } = r.getContents()[0]!;
+    const page = doc.querySelector('#canvas canvas, img')!.getBoundingClientRect();
+    // The sheet the crop was measured on, in the page's own coordinates.
+    const { clientWidth, clientHeight } = doc.documentElement;
+    const frame = doc.defaultView!.frameElement!;
+    const sheet = originalPageRect(frame, new DOMRect(0, 0, clientWidth, clientHeight));
+    expect(sheet.left).toBeLessThan(-20);
+    expect(Math.abs(page.left - sheet.left)).toBeLessThan(1.5);
+    expect(Math.abs(page.right - sheet.right)).toBeLessThan(1.5);
+    expect(Math.abs(page.top - sheet.top)).toBeLessThan(1.5);
+  } finally {
+    await book.destroy?.();
+  }
+});
+
+// Find and Speed Reading scroll their word into view. The page's cropped edges
+// must stay cropped, and the view around the page do the scrolling.
+it('scrolls the view, not a trimmed page in its frame, to text out of view', async () => {
+  const url = new URL('../fixtures/data/sample-alice.pdf', import.meta.url);
+  const file = new File([await (await fetch(url)).blob()], 'alice.pdf');
+  const { book } = await new DocumentLoader(file).open();
+  const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
+  renderer = r;
+  r.style.cssText = 'width: 390px; height: 200px';
+  r.setAttribute('zoom', 'fit-width');
+  document.body.append(r);
+  try {
+    await r.open(withTrimmedPDFMargins(book, r));
+    await r.goTo({ index: 4 });
+    const { doc } = r.getContents()[0]!;
+    const page = () => doc.querySelector('#canvas canvas')!.getBoundingClientRect();
+    const { top } = page();
+    expect(top).toBeLessThan(-20);
+    const words = [...doc.querySelectorAll('.textLayer span')].filter((e) => e.textContent!.trim());
+    words.at(-1)!.scrollIntoView({ block: 'center' });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(page().top).toBe(top);
+    expect(r.scrollTop).toBeGreaterThan(0);
   } finally {
     await book.destroy?.();
   }

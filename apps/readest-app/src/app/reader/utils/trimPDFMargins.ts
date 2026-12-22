@@ -44,15 +44,24 @@ const cropPage = (doc: Document, margins: Margins) => {
   const [left, w] = crop(width, margins.left, margins.right);
   const [top, h] = crop(height, margins.top, margins.bottom);
   setPageSize(doc, width, height, left, top, w, h);
-  // Move the canvas, selectable text and links together at every zoom.
   const scaled = (points: number) => `calc(${points}px * var(--total-scale-factor, 1))`;
+  // The body holds only what is shown. A page running past its frame would let
+  // Find and Speed Reading scroll the frame, bringing the margins back.
   Object.assign(doc.body.style, {
-    position: 'relative',
-    width: scaled(width),
-    height: scaled(height),
-    left: scaled(-left),
-    top: scaled(-top),
+    width: scaled(w),
+    height: scaled(h),
+    left: '0',
+    top: '0',
+    overflow: 'clip',
   });
+  // Move the canvas, selectable text and links together at every zoom.
+  // Placed from the left, as a layer wider than the body lines up with its right
+  // edge in a right-to-left book.
+  for (const layer of doc.body.children)
+    Object.assign((layer as HTMLElement).style, {
+      position: 'absolute',
+      inset: `${scaled(-top)} auto auto ${scaled(-left)}`,
+    });
 };
 
 export const withTrimmedPDFMargins = (book: BookDoc, view: FoliateView | Renderer) => {

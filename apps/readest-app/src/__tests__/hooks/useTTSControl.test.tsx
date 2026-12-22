@@ -113,11 +113,17 @@ const mockBookData = {
   book: { primaryLanguage: 'en', title: 'T', author: 'A', coverImageUrl: '' },
 };
 
+// What the store holds for the open book. A trim toggle swaps the view.
+const viewState = { inited: true, view: null as unknown };
+
 vi.mock('@/store/readerStore', () => {
   const store = {
+    get viewStates() {
+      return { 'book-1': viewState };
+    },
     hoveredBookKey: null,
     bookKeys: ['book-1'],
-    getView: () => mockView,
+    getView: () => viewState.view ?? mockView,
     getProgress: () => mockProgress,
     getViewSettings: () => mockViewSettings,
     setViewSettings: vi.fn(),
@@ -3400,6 +3406,53 @@ describe('useTTSControl background session lifecycle', () => {
       );
     } finally {
       mockView.isConnected = true;
+    }
+  });
+
+  // Trim White Margins opens a PDF in a new view under a reader that stays
+  // mounted, so nothing else tells Read Aloud to move over (#4021).
+  it('follows the book into a new view once its page is drawn', async () => {
+    const liveController = makeLiveController() as ReturnType<typeof makeLiveController> & {
+      view?: unknown;
+    };
+    liveController.attachView.mockImplementation(async (view: unknown) => {
+      liveController.view = view;
+    });
+    mockSessionManager.getSessionByHash.mockReturnValue({
+      bookHash: 'book',
+      bookKey: 'book-1',
+      controller: liveController,
+    });
+    const settle = () =>
+      act(async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+    const newViewEvents = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const newView = { ...mockView, ...newViewEvents };
+    try {
+      const { rerender } = render(<Harness />);
+      await settle();
+      expect(liveController.attachView).toHaveBeenCalledTimes(1);
+
+      Object.assign(viewState, { inited: false, view: newView });
+      rerender(<Harness />);
+      await settle();
+      expect(liveController.attachView).toHaveBeenCalledTimes(1);
+
+      viewState.inited = true;
+      rerender(<Harness />);
+      await settle();
+      expect(liveController.attachView).toHaveBeenCalledTimes(2);
+      expect(liveController.attachView).toHaveBeenLastCalledWith(
+        newView,
+        expect.objectContaining({ bookKey: 'book-1' }),
+      );
+      expect(newViewEvents.addEventListener).toHaveBeenCalledWith(
+        'create-overlay',
+        expect.any(Function),
+      );
+    } finally {
+      Object.assign(viewState, { inited: true, view: null });
     }
   });
 });
