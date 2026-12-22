@@ -42,6 +42,7 @@ import { nextThemeMode } from '@/utils/ambientLight';
 import { saveViewSettings } from '@/helpers/settings';
 import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
+import { splitKey } from '../utils/comicFocus';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
 
@@ -67,6 +68,8 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const bookData = useBookData(bookKey)!;
   const viewSettings = getViewSettings(bookKey)!;
   const viewState = getViewState(bookKey);
+  const halves = bookData.book?.format === 'CBZ' ? splitKey(bookData.book.hash) : '';
+  const [split, setSplit] = useState(() => !!halves && !!localStorage.getItem(halves));
 
   const { themeMode, setThemeMode } = useThemeStore();
   const [isScrolledMode, setScrolledMode] = useState(viewSettings!.scrolled);
@@ -550,6 +553,19 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
       {bookData.isFixedLayout ? (
         <>
+          {halves && !isScrolledMode && (
+            <MenuItem
+              label={_('Split Wide Pages')}
+              buttonClass='min-h-11'
+              toggled={split}
+              onClick={() => {
+                if (split) localStorage.removeItem(halves);
+                else localStorage.setItem(halves, 'first');
+                setSplit(!split);
+                getView(bookKey)?.dispatchEvent(new Event('comic-focus'));
+              }}
+            />
+          )}
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
           {bookData.book?.format === 'CBZ' && (
             <MenuItem

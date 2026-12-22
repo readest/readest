@@ -74,6 +74,7 @@ import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
 import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
+import { bindComicFocus } from '../utils/comicFocus';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
@@ -1109,6 +1110,7 @@ const FoliateViewer: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
+    let releaseFocus: (() => void) | undefined;
     let removeTransformListeners: (() => void) | undefined;
     let settling: ReturnType<typeof setTimeout> | undefined;
     const loadingTimer = setTimeout(() => setLoading(true), 200);
@@ -1146,6 +1148,7 @@ const FoliateViewer: React.FC<{
         return;
       }
       viewRef.current = view;
+      if (bookData?.book?.format === 'CBZ') releaseFocus = bindComicFocus(view, bookData.book.hash);
       setFoliateView(bookKey, view);
 
       const { book } = view;
@@ -1360,6 +1363,7 @@ const FoliateViewer: React.FC<{
       if (navSpinnerTimerRef.current) clearTimeout(navSpinnerTimerRef.current);
       if (librarySearchHighlightTimerRef.current)
         clearTimeout(librarySearchHighlightTimerRef.current);
+      releaseFocus?.();
       removeTransformListeners?.();
       // ReaderContent closes and removes the view on exit. A trim toggle
       // replaces just the renderer, leaving its book open. Until the new view
