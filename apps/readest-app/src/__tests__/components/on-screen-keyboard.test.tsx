@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OnScreenKeyboard from '@/components/OnScreenKeyboard';
+import NumberInput from '@/components/settings/NumberInput';
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 
@@ -158,6 +159,22 @@ describe('OnScreenKeyboard', () => {
     );
     tap('Enter');
     expect(submit).toHaveBeenCalledOnce();
+  });
+
+  it('applies a number setting on Enter, whose form has no button', () => {
+    const onChange = vi.fn();
+    const view = render(
+      <>
+        <NumberInput label='Font Size' value={16} min={1} max={120} onChange={onChange} />
+        <OnScreenKeyboard />
+      </>,
+    );
+    const field = view.container.querySelector('input')!;
+    act(() => field.focus());
+    field.setSelectionRange(0, 2);
+    tap('2', '4', 'Enter');
+    expect(field.value).toBe('24');
+    expect(onChange).toHaveBeenLastCalledWith(24);
   });
 
   it('gives Enter to the field first, as a keyboard does', () => {

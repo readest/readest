@@ -72,6 +72,8 @@ describe('OnScreenKeyboard', () => {
     expect(shown.top).toBeGreaterThan(0);
     const save = document.querySelector('button:not([data-key])')!.getBoundingClientRect();
     expect(save.bottom).toBeLessThanOrEqual(top);
+    // typed into in the same frame
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }));
     field.blur();
     await settle();
     expect(field.getBoundingClientRect().top).toBe(660);

@@ -50,7 +50,10 @@ export const pressKey = (field: TextField, key: 'Backspace' | 'Enter') => {
       const submit = field.form?.querySelector<HTMLButtonElement>(
         'button:not([type]), [type="submit"]',
       );
-      if (submit && !submit.disabled) submit.click();
+      // A browser submits a form without a button too (NumberInput's).
+      if (!submit)
+        field.form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      else if (!submit.disabled) submit.click();
     }
   }
   field.dispatchEvent(new KeyboardEvent('keyup', init));

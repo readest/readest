@@ -97,10 +97,15 @@ const OnScreenKeyboard = () => {
     };
     reveal();
     // a note's field grows as it fills
-    const handleInput = () => requestAnimationFrame(reveal);
+    let frame = 0;
+    const handleInput = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(reveal);
+    };
     field.addEventListener('input', handleInput);
     return () => {
       field.removeEventListener('input', handleInput);
+      cancelAnimationFrame(frame);
       style.transform = '';
     };
   }, [field]);
