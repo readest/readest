@@ -490,6 +490,20 @@ describe('useBookTransferActions deleting a book while it downloads (#9232)', ()
     expect(updateBook).toHaveBeenCalledWith(envConfig, book);
   });
 
+  it('keeps a change made to the entry while the book downloads', async () => {
+    const { book, run, updateBook } = start({ progress: [1, 100] });
+    downloadBook.mockImplementationOnce(async (downloaded) => {
+      useLibraryStore.getState().setLibrary([{ ...book, progress: [50, 100], updatedAt: 7000 }]);
+      stamp(downloaded);
+    });
+
+    expect(await run()).toBe(true);
+    expect(updateBook).toHaveBeenCalledWith(
+      envConfig,
+      expect.objectContaining({ progress: [50, 100], updatedAt: 7000, downloadedAt: 9000 }),
+    );
+  });
+
   it('does not report a failure for a deleted book', async () => {
     const { book, run, dispatch } = start({});
     downloadBook.mockImplementationOnce(async () => {

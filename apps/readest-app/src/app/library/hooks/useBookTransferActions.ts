@@ -159,17 +159,16 @@ export const useBookTransferActions = (
       // delete made on the library entry meanwhile (#9232).
       const before = { ...book };
       const downloaded = { ...book };
+      const getCurrent = () => useLibraryStore.getState().getBookByHash(book.hash) ?? book;
       const deletedMeanwhile = async () =>
-        discardDeletedDownload(
-          await envConfig.getAppService(),
-          before,
-          useLibraryStore.getState().getBookByHash(book.hash) ?? book,
-        );
+        discardDeletedDownload(await envConfig.getAppService(), before, getCurrent());
       const saveDownload = async () => {
-        book.downloadedAt = downloaded.downloadedAt;
-        book.coverDownloadedAt = downloaded.coverDownloadedAt;
-        book.updatedAt = Math.max(book.updatedAt, downloaded.updatedAt);
-        await updateBook(envConfig, book);
+        const { downloadedAt, coverDownloadedAt } = downloaded;
+        // The open book details read these off the entry they were given.
+        Object.assign(book, { downloadedAt, coverDownloadedAt });
+        const current = getCurrent();
+        const updatedAt = Math.max(current.updatedAt, downloaded.updatedAt);
+        await updateBook(envConfig, { ...current, downloadedAt, coverDownloadedAt, updatedAt });
       };
       // Without a BookOrbit account on this device (a book matched on another
       // device and synced here), or when its server fails, fall through to the

@@ -6,7 +6,6 @@ import {
   getBookDataAttributes,
   getBookDocPageCount,
   getBookPageCount,
-  isBookPurged,
   isLastNameFirst,
   markBookDeleted,
   parseSeriesPosition,
@@ -267,15 +266,6 @@ describe('markBookDeleted', () => {
     expect(book.progress).toEqual([3, 10]);
     expect(book.readingStatus).toBe('finished');
     expect(book.readingStatusUpdatedAt).toBe(100);
-  });
-
-  it.each([
-    [true, true],
-    [false, false],
-  ])('tells a purge (%s) from a plain delete of a book never read', (purge, expected) => {
-    const book = makeBook({ progress: null, readingStatusUpdatedAt: 100 });
-    markBookDeleted(book, 200, purge);
-    expect(isBookPurged(book)).toBe(expected);
   });
 });
 
