@@ -1,3 +1,4 @@
+import { eventDispatcher } from '@/utils/event';
 import clsx from 'clsx';
 import { MdContentPaste, MdLanguage, MdMenuBook, MdRssFeed } from 'react-icons/md';
 import { LuLibrary } from 'react-icons/lu';
@@ -81,6 +82,18 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
         Icon={<IoFileTray className='h-5 w-5' />}
         onClick={handleImportFromFiles}
       />
+      {typeof HTMLInputElement !== 'undefined' &&
+        'webkitdirectory' in HTMLInputElement.prototype && (
+          <MenuItem
+            label={_('From Image Folder')}
+            buttonClass='min-h-11'
+            Icon={<MdMenuBook className='h-5 w-5' />}
+            onClick={() => {
+              eventDispatcher.dispatch('pick-comic-folder');
+              setIsDropdownOpen?.(false);
+            }}
+          />
+        )}
       {onImportBooksFromDirectory && (
         <MenuItem
           label={_('From Directory')}

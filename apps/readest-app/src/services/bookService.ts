@@ -30,6 +30,7 @@ import type { BookNav } from '@/services/nav';
 import { partialMD5, partialMD5FromBytes, md5 } from '@/utils/md5';
 import { getAppVersion } from '@/utils/version';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
+import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
 import { BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
@@ -1049,6 +1050,8 @@ export async function importBook(
       audiobookSourceHash?: string,
     ): Promise<Partial<BookConfig>> => {
       const config: Partial<BookConfig> = JSON.parse(configData);
+      const pages = fileobj && folderPages.get(fileobj);
+      if (pages && loadedBook) moveComicBookmarks(config, pages, loadedBook.sections.length);
       config.bookHash = hash;
       config.metaHash = metaHash;
       // The notes now belong to a new hash: push them all again, or peers that
