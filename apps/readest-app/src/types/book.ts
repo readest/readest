@@ -272,7 +272,14 @@ export interface BooknoteGroup {
 
 export type WritingMode = 'auto' | 'horizontal-tb' | 'horizontal-rl' | 'vertical-rl';
 
+export type ComicPanel = { x: number; y: number; w: number; h: number };
 export interface BookLayout {
+  comicPanels?: {
+    enabled: boolean;
+    pages: Record<number, ComicPanel[]>;
+    page: number;
+    position: number;
+  };
   marginTopPx: number;
   marginBottomPx: number;
   marginLeftPx: number;

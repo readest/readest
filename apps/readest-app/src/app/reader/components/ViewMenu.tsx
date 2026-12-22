@@ -42,6 +42,7 @@ import { nextThemeMode } from '@/utils/ambientLight';
 import { saveViewSettings } from '@/helpers/settings';
 import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
+import { ComicPanels } from './ComicPanels';
 import { splitKey } from '../utils/comicFocus';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
@@ -69,6 +70,12 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const viewSettings = getViewSettings(bookKey)!;
   const viewState = getViewState(bookKey);
   const halves = bookData.book?.format === 'CBZ' ? splitKey(bookData.book.hash) : '';
+  const [editing, setEditing] = useState<{ page: number; source: string }>();
+  const guide = viewSettings.comicPanels;
+  const saveGuide = (value: NonNullable<typeof guide>) => {
+    saveViewSettings(envConfig, bookKey, 'comicPanels', value, true, false);
+    getView(bookKey)?.dispatchEvent(new Event('comic-focus'));
+  };
   const [split, setSplit] = useState(() => !!halves && !!localStorage.getItem(halves));
 
   const { themeMode, setThemeMode } = useThemeStore();
@@ -553,6 +560,49 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
       {bookData.isFixedLayout ? (
         <>
+          {halves && !isScrolledMode && (
+            <>
+              <MenuItem
+                buttonClass='min-h-11'
+                label={_('Mark Panels')}
+                onClick={() => {
+                  const renderer = getView(bookKey)?.renderer;
+                  const page = renderer?.primaryIndex;
+                  const source = renderer?.getContents().find((c) => c.index === page)?.doc
+                    ?.images[0]?.src;
+                  if (source && page != null) setEditing({ page, source });
+                }}
+              />
+              {editing && (
+                <ComicPanels
+                  source={editing.source}
+                  initial={guide?.pages[editing.page] ?? []}
+                  onClose={(panels) => {
+                    if (panels) {
+                      const pages = { ...guide?.pages };
+                      if (panels.length) pages[editing.page] = panels;
+                      else delete pages[editing.page];
+                      saveGuide({
+                        pages,
+                        enabled: !!Object.keys(pages).length,
+                        page: editing.page,
+                        position: 0,
+                      });
+                    }
+                    setEditing(undefined);
+                  }}
+                />
+              )}
+              {guide && Object.keys(guide.pages).length > 0 && (
+                <MenuItem
+                  buttonClass='min-h-11'
+                  label={_('Panel View')}
+                  toggled={guide.enabled}
+                  onClick={() => saveGuide({ ...guide, enabled: !guide.enabled })}
+                />
+              )}
+            </>
+          )}
           {halves && !isScrolledMode && (
             <MenuItem
               label={_('Split Wide Pages')}

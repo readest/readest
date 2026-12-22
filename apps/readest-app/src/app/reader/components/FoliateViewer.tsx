@@ -1148,7 +1148,8 @@ const FoliateViewer: React.FC<{
         return;
       }
       viewRef.current = view;
-      if (bookData?.book?.format === 'CBZ') releaseFocus = bindComicFocus(view, bookData.book.hash);
+      if (bookData?.book?.format === 'CBZ')
+        releaseFocus = bindComicFocus(view, bookData.book.hash, bookKey, envConfig, _);
       setFoliateView(bookKey, view);
 
       const { book } = view;
