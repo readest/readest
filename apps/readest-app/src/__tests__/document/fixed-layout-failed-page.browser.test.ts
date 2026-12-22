@@ -30,6 +30,8 @@ afterEach(() => {
 const mount = (flow: 'paginated' | 'scrolled', width = 1200) => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const down = new Set<number>();
+  // Requests for these pages stay unanswered until the promise resolves.
+  const held = new Map<number, Promise<void>>();
   const requests: number[] = Array(30).fill(0);
   renderer = document.createElement('foliate-fxl') as Renderer;
   renderer.style.width = `${width}px`;
@@ -43,12 +45,14 @@ const mount = (flow: 'paginated' | 'scrolled', width = 1200) => {
       linear: 'yes',
       load: async () => {
         requests[i]!++;
-        if (down.has(i)) throw new Error('offline');
+        const fails = down.has(i);
+        if (held.has(i)) await held.get(i);
+        if (fails) throw new Error('offline');
         return { src: 'srcdoc', data: PAGE_HTML };
       },
     })),
   });
-  return { r: renderer, down, requests };
+  return { r: renderer, down, held, requests };
 };
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 300));
@@ -111,12 +115,17 @@ describe('a fixed-layout page that fails to load', () => {
     await moved(r.goTo({ index: 3 }));
     await settled();
     await moved(r.next());
+    expect(shown(r)).toEqual([5]);
+    const before = requests[6]!;
+    await settled();
+    // Not while its spread stays on screen.
+    expect(requests[6]).toBe(before);
     await moved(r.next());
     await settled();
     expect(shown(r)).toEqual([7, 8]);
+    expect(requests[6]).toBe(before);
 
     down.clear();
-    const before = requests[6]!;
     await moved(r.prev());
     expect(shown(r)).toEqual([5, 6]);
     expect(requests[6]).toBe(before + 1);
@@ -133,14 +142,20 @@ describe('a fixed-layout page that fails to load', () => {
   });
 
   it('is asked for again by a turn that starts during its preload', async () => {
-    const { r, down, requests } = mount('paginated');
+    const { r, down, held, requests } = mount('paginated');
+    let drop = () => {};
+    held.set(5, new Promise((resolve) => (drop = resolve)));
     down.add(5);
     await moved(r.goTo({ index: 3 }));
-    // The preload has started and not failed yet.
-    await vi.waitFor(() => expect(requests[5]).toBe(1), { interval: 1 });
+    await vi.waitFor(() => expect(requests[5]).toBe(1));
     down.clear();
-    await moved(r.next());
+    held.clear();
+    // The turn waits for the preload, which fails only now.
+    const turn = moved(r.next());
+    drop();
+    await turn;
     expect(shown(r)).toEqual([5, 6]);
+    expect(requests[5]).toBe(2);
   });
 
   it('takes a page turn of its own on a phone', async () => {
@@ -164,12 +179,14 @@ describe('a fixed-layout page that fails to load', () => {
   });
 
   it('shows once scrolled mode has loaded it', async () => {
-    const { r, down } = mount('paginated');
+    const { r, down, requests } = mount('paginated');
     down.add(6);
-    await moved(r.goTo({ index: 5 }));
+    await moved(r.goTo({ index: 6 }));
     down.clear();
+    const before = requests[6]!;
     r.setAttribute('flow', 'scrolled');
     await settled();
+    expect(requests[6]).toBeGreaterThan(before);
     r.setAttribute('flow', 'paginated');
     await settled();
     expect(shown(r)).toEqual([5, 6]);
