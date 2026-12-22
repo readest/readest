@@ -864,13 +864,12 @@ describe('TransferManager', () => {
 
       expect(runFileBookDownload).toHaveBeenCalledWith(
         expect.objectContaining({ getAppService: expect.any(Function) }),
-        book,
+        expect.objectContaining({ hash: book.hash }),
         expect.any(Function),
         id,
       );
       expect(appService['downloadBook']).not.toHaveBeenCalled();
-      expect(updateBook).toHaveBeenCalledWith(book);
-      expect(book.downloadedAt).toBeTruthy();
+      expect(updateBook).toHaveBeenCalledWith({ ...book, downloadedAt: expect.any(Number) });
       expect(useTransferStore.getState().transfers[id]?.status).toBe('completed');
     });
 
@@ -903,7 +902,7 @@ describe('TransferManager', () => {
       expect(runFileBookDownload).toHaveBeenCalled();
       expect(appService['downloadBook']).toHaveBeenCalledTimes(readestEnabled ? 1 : 0);
       expect(updateBook).toHaveBeenCalledTimes(readestEnabled ? 1 : 0);
-      expect(!!book.downloadedAt).toBe(readestEnabled);
+      expect(!!updateBook.mock.lastCall?.[0].downloadedAt).toBe(readestEnabled);
       const transfer = useTransferStore.getState().transfers[id]!;
       if (readestEnabled) {
         expect(transfer.status).toBe('completed');
@@ -1104,10 +1103,71 @@ describe('TransferManager', () => {
         expect(savedBook().progress).toEqual([50, 100]);
         expect(savedBook()).toMatchObject({
           downloadedAt: expect.any(Number),
-          coverDownloadedAt: book.coverDownloadedAt,
+          coverDownloadedAt: expect.any(Number),
         });
         // The download doesn't stamp updatedAt, so the page turn's must survive.
         expect(savedBook().updatedAt).toBeGreaterThan(2000);
+      });
+
+      const downloadStatus = () =>
+        Object.values(useTransferStore.getState().transfers).find((t) => t.type === 'download')!
+          .status;
+      const deleteBook = async (purge = false) => {
+        const current = useLibraryStore.getState().library[0]!;
+        markBookDeleted(current, Date.now(), purge);
+        await useLibraryStore.getState().updateBook(envConfig, current);
+      };
+
+      test.each([
+        ['deleted', false, 'local'],
+        ['purged', true, 'purge'],
+      ])('a book %s during its download loses the file again (#9232)', async (_name, purge, action) => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['downloadBook'] as Mock).mockImplementation(async (b: Book) => {
+          await deleteBook(purge);
+          b.downloadedAt = b.coverDownloadedAt = Date.now();
+        });
+
+        transferManager.queueDownload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(useLibraryStore.getState().library[0]).toMatchObject({
+          deletedAt: expect.any(Number),
+          downloadedAt: null,
+          coverDownloadedAt: null,
+        });
+        expect(appService['deleteBook']).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ hash: 'h1' }),
+          action,
+        );
+        expect(downloadStatus()).toBe('cancelled');
+        expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
+      });
+
+      test('a download that fails after its book was deleted is not retried (#9232)', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['downloadBook'] as Mock).mockImplementation(async () => {
+          await deleteBook();
+          throw new Error('No such file or directory');
+        });
+
+        transferManager.queueDownload(book);
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(downloadStatus()).toBe('cancelled');
+        expect(appService['downloadBook']).toHaveBeenCalledTimes(1);
+      });
+
+      test('a book deleted while its download waits is never downloaded (#9232)', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        transferManager.pauseQueue();
+        transferManager.queueDownload(book);
+        await deleteBook();
+        transferManager.resumeQueue();
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(downloadStatus()).toBe('cancelled');
+        expect(appService['downloadBook']).not.toHaveBeenCalled();
       });
 
       test('a cloud delete keeps the new progress and saves what the delete set', async () => {

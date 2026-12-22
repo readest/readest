@@ -436,6 +436,12 @@ export const markBookDeleted = (book: Book, deletedAt: number, purge: boolean) =
   }
 };
 
+/** Whether markBookDeleted purged the book. A book never read has no progress either. */
+export const isBookPurged = (book: Book) =>
+  !!book.deletedAt &&
+  book.progress === null &&
+  (book.readingStatusUpdatedAt ?? 0) >= book.deletedAt;
+
 /**
  * The latest local edit on any of a book row's clocks. Group, metadata and
  * cover edits stamp only their own clock and leave `updatedAt` alone (#6414),

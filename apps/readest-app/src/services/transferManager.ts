@@ -13,6 +13,7 @@ import { createProgressThrottle, ProgressHandler, ProgressPayload } from '@/util
 import { eventDispatcher } from '@/utils/event';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { discardDeletedDownload } from '@/services/deletedDownload';
 import { getTransferMessages } from './transferMessages';
 
 const TRANSFER_QUEUE_KEY = 'readest_transfer_queue';
@@ -680,12 +681,31 @@ class TransferManager {
     }
     const before = { ...book };
 
-    if (book.format === 'ABS' && transfer.type === 'download') {
-      const { downloadAbsForOffline } = await import('@/services/audiobookshelf/offline');
-      await downloadAbsForOffline(this.appService!, book, progressHandler, abortController.signal);
-      if (abortController.signal.aborted) return;
-      book.absDownloadedAt = Date.now();
-      await this.saveTransferFields(before, book, ['absDownloadedAt']);
+    if (transfer.type === 'download') {
+      if (book.deletedAt) {
+        this.cancelTransfer(transfer.id);
+        return;
+      }
+      // As for an upload below, a copy keeps the download's stamps off a delete
+      // made on the library entry meanwhile.
+      const downloaded = { ...book };
+      let failure: unknown;
+      try {
+        await this.downloadBookFile(transfer, downloaded, progressHandler, abortController.signal);
+      } catch (error) {
+        failure = error;
+      }
+      const current = this.getLibrary!().find((b) => b.hash === book.hash) ?? book;
+      if (await discardDeletedDownload(this.appService!, before, current)) {
+        this.cancelTransfer(transfer.id);
+        return;
+      }
+      if (failure) throw failure;
+      await this.saveTransferFields(before, downloaded, [
+        'downloadedAt',
+        'coverDownloadedAt',
+        'absDownloadedAt',
+      ]);
       return;
     }
 
@@ -702,31 +722,45 @@ class TransferManager {
         'downloadedAt',
         'coverDownloadedAt',
       ]);
-    } else if (transfer.type === 'download') {
-      const settings = useSettingsStore.getState().settings;
-      let downloaded = false;
-      if (getActiveFileSyncBackends(settings).length > 0) {
-        const { runFileBookDownload } = await import('@/services/sync/file/runLibrarySync');
-        downloaded = await runFileBookDownload(
-          { getAppService: async () => this.appService! },
-          book,
-          progressHandler,
-          transfer.id,
-        );
-      }
-      if (!downloaded) {
-        if (!isReadestCloudStorageActive(settings)) {
-          throw new Error(_('Failed to download book: {{title}}', { title: book.title }));
-        }
-        useTransferStore.getState().setTransferProvider(transfer.id, 'readest');
-        await this.appService!.downloadBook(book, false, false, progressHandler);
-      }
-      book.downloadedAt = Date.now();
-      await this.saveTransferFields(before, book, ['downloadedAt', 'coverDownloadedAt']);
     } else if (transfer.type === 'delete') {
       await this.appService!.deleteBook(book, 'cloud');
       await this.saveTransferFields(before, book, ['uploadedAt']);
     }
+  }
+
+  private async downloadBookFile(
+    transfer: TransferItem,
+    book: Book,
+    progressHandler: (p: ProgressPayload) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (book.format === 'ABS') {
+      const { downloadAbsForOffline } = await import('@/services/audiobookshelf/offline');
+      await downloadAbsForOffline(this.appService!, book, progressHandler, signal);
+      if (signal.aborted) throw new Error('Download cancelled');
+      book.absDownloadedAt = Date.now();
+      return;
+    }
+
+    const settings = useSettingsStore.getState().settings;
+    let downloaded = false;
+    if (getActiveFileSyncBackends(settings).length > 0) {
+      const { runFileBookDownload } = await import('@/services/sync/file/runLibrarySync');
+      downloaded = await runFileBookDownload(
+        { getAppService: async () => this.appService! },
+        book,
+        progressHandler,
+        transfer.id,
+      );
+    }
+    if (!downloaded) {
+      if (!isReadestCloudStorageActive(settings)) {
+        throw new Error(this._!('Failed to download book: {{title}}', { title: book.title }));
+      }
+      useTransferStore.getState().setTransferProvider(transfer.id, 'readest');
+      await this.appService!.downloadBook(book, false, false, progressHandler);
+    }
+    book.downloadedAt = Date.now();
   }
 
   // The library entry may have changed while the transfer ran, e.g. by a page
