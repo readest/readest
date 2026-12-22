@@ -317,8 +317,9 @@ export interface ReadestConversionOptions {
  * whole-book text search that re-anchors the note to where the text lives now.
  * Bookmarks carry no text, so resolvability is the only test, and drawings are
  * judged the same way: their strokes hold anchors of their own, which moving
- * the note would not move. Entries that neither path can place are dropped and
- * counted in `unmatched`.
+ * the note would not move. A drawing whose own CFI is gone goes to its first
+ * stroke that isn't. Entries that no path can place are dropped and counted in
+ * `unmatched`.
  */
 export const convertAnnotationExportToBookNotes = async (
   payload: ReadestAnnotationExport,
@@ -379,6 +380,15 @@ export const convertAnnotationExportToBookNotes = async (
       ? page !== undefined && page < sections.length
       : page === undefined && (!anchor || !!sections[resolveCfi(bookDoc, anchor)?.index ?? -1]);
 
+  /** The first place among a drawing's strokes that is still there. */
+  const placeOfInk = async (ink: InkStroke[]): Promise<string | null> => {
+    for (const { page, anchor } of ink) {
+      if (page !== undefined) return sections[page]!.cfi ?? CFI.fake.fromIndex(page);
+      if (anchor && (await rangeFromCfi(anchor))) return anchor;
+    }
+    return null;
+  };
+
   const hasHiddenTags = new WeakMap<Document, boolean>();
   let matcher: SectionMatcher | null = null;
   /** First occurrence of `text` anywhere in the book, as a fresh CFI. */
@@ -433,6 +443,7 @@ export const convertAnnotationExportToBookNotes = async (
     const range = await rangeFromCfi(entry.cfi);
     const matchesText = !!range && !!expected && normalizeText(range.toString()) === expected;
 
+    let ink = entry.ink?.filter(isInBook);
     let cfi: string | null = null;
     let moved = false;
     if (matchesText || (!expected && range) || isOnPage(entry)) {
@@ -441,9 +452,14 @@ export const convertAnnotationExportToBookNotes = async (
     } else if (expected) {
       cfi = await searchForText(entry.text!);
       moved = !!cfi;
+    } else if (ink) {
+      // A drawing is listed at its first stroke. A stroke with no place of its
+      // own was on the page that is gone.
+      ink = ink.filter(({ page, anchor }) => page !== undefined || anchor);
+      cfi = await placeOfInk(ink);
+      moved = !!cfi;
     }
 
-    const ink = entry.ink?.filter(isInBook);
     if (!cfi || ink?.length === 0) {
       unmatched += 1;
       continue;
@@ -458,7 +474,7 @@ export const convertAnnotationExportToBookNotes = async (
       createdAt: entry.createdAt || Date.now(),
       updatedAt: entry.updatedAt || entry.createdAt || Date.now(),
     };
-    if (entry.text) note.text = entry.text;
+    if (entry.text && !(ink && moved)) note.text = entry.text;
     if (entry.style) note.style = entry.style;
     if (entry.color) note.color = entry.color;
     if (entry.global) note.global = true;

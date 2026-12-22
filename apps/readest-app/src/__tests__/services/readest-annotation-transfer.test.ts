@@ -552,7 +552,9 @@ describe('convertAnnotationExportToBookNotes', () => {
     });
 
     it('are left out when the book has no such page', async () => {
-      const result = await roundTrip([makeDrawing({ cfi: CFI.fake.fromIndex(9), text: '' })]);
+      const result = await roundTrip([
+        makeDrawing({ cfi: CFI.fake.fromIndex(9), text: '', ink: [makeStroke()] }),
+      ]);
 
       expect(result.notes).toEqual([]);
       expect(result.unmatched).toBe(1);
@@ -588,6 +590,32 @@ describe('convertAnnotationExportToBookNotes', () => {
       ]);
 
       expect(result.notes.map((n) => n.ink)).toEqual([[here]]);
+    });
+
+    it('keep the strokes that have a place when the first one lost its own', async () => {
+      const gone = 'epubcfi(/6/40!/4/2)';
+      const here = makeStroke({ id: 's2', anchor: cfiFor(0, CHAPTER_ONE, 'quick brown fox') });
+      const book = await roundTrip([
+        // The last stroke has no anchor: only the lost place said where it was.
+        makeDrawing({ cfi: gone, ink: [makeStroke({ anchor: gone }), here, makeStroke()] }),
+      ]);
+      expect(book.notes).toEqual([expect.objectContaining({ cfi: here.anchor, ink: [here] })]);
+      // It named the text at the lost place.
+      expect(book.notes[0]).not.toHaveProperty('text');
+      expect(book).toMatchObject({ reanchored: 1, unmatched: 0 });
+
+      const onPage = makeStroke({ id: 's2', page: 1 });
+      const pdf = await roundTrip(
+        [
+          makeDrawing({
+            cfi: CFI.fake.fromIndex(50),
+            text: '',
+            ink: [makeStroke({ page: 50 }), onPage],
+          }),
+        ],
+        makePdfDoc(),
+      );
+      expect(pdf.notes).toMatchObject([{ cfi: CFI.fake.fromIndex(1), ink: [onPage] }]);
     });
 
     it('do not cross between a PDF and a reflowable book', async () => {
