@@ -66,14 +66,14 @@ describe('bar beside selected ink', () => {
   const insets = { top: 44, right: 0, bottom: 34, left: 0 };
   // The dock's own height over the bottom inset.
   const dockTop = cell.height - insets.bottom - 52;
-  const show = async (rect: typeof cell, eink = false) => {
+  const show = async (rect: typeof cell, eink = false, gridInsets = insets) => {
     await page.viewport(cell.width, cell.height);
     h.isEink = eink;
     root.setAttribute('data-eink', String(eink));
     render(
       <HandwritingSelection
         cellRect={cell}
-        gridInsets={insets}
+        gridInsets={gridInsets}
         box={null}
         selection={{ ids: ['a'], rect, marker: false }}
         onSelectColor={noop}
@@ -96,6 +96,14 @@ describe('bar beside selected ink', () => {
     const bar = await show({ left: 0, top: 50, width: 40, height: 60 });
     expect(bar.top).toBeGreaterThanOrEqual(110);
     expect(bar.left).toBeGreaterThanOrEqual(0);
+  });
+
+  // Android's navigation buttons, or the notch of a phone in landscape.
+  it.each(['left', 'right'] as const)('stays clear of what covers the %s side', async (side) => {
+    const ink = { left: side === 'left' ? 0 : 350, top: 300, width: 40, height: 60 };
+    const bar = await show(ink, false, { ...insets, [side]: 48 });
+    expect(bar.left).toBeGreaterThanOrEqual(side === 'left' ? 48 : 0);
+    expect(bar.right).toBeLessThanOrEqual(cell.width - (side === 'right' ? 48 : 0));
   });
 
   it('stays clear of the notch when most of the ink is scrolled off the top', async () => {

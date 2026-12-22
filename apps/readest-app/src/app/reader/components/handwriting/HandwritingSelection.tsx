@@ -47,8 +47,11 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
     const x = shown.rect.left - cellRect.left + (shown.rect.width - offsetWidth) / 2;
     const above = shown.rect.top - cellRect.top - offsetHeight - GAP;
     const below = above + shown.rect.height + offsetHeight + GAP * 2;
-    const left = Math.round(Math.max(GAP, Math.min(x, cellRect.width - offsetWidth - GAP)));
-    // Over the ink, or under it near the top; never under the notch or the dock.
+    // Over the ink, or under it near the top; never under the notch, the dock or
+    // Android's navigation buttons.
+    const leftmost = gridInsets.left + GAP;
+    const rightmost = cellRect.width - gridInsets.right - offsetWidth - GAP;
+    const left = Math.round(Math.max(leftmost, Math.min(x, rightmost)));
     const highest = gridInsets.top + GAP;
     const lowest = cellRect.height - getDrawingDockClearance(gridInsets).bottom - offsetHeight;
     const beside = above >= highest ? above : below;
