@@ -1048,6 +1048,49 @@ describe('TransferManager', () => {
         });
       });
 
+      const uploadStatus = () =>
+        Object.values(useTransferStore.getState().transfers).find((t) => t.type === 'upload')!
+          .status;
+
+      test('a book deleted while its upload waits is never uploaded (#9229)', async () => {
+        const { book, appService } = await setup();
+        transferManager.pauseQueue();
+        transferManager.queueUpload(book);
+
+        transferManager.queueDelete(book, 1, true);
+        await vi.advanceTimersByTimeAsync(0);
+        transferManager.resumeQueue();
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(uploadStatus()).toBe('cancelled');
+        expect(appService['uploadBook']).not.toHaveBeenCalled();
+      });
+
+      test('a book deleted during its upload is not reported uploaded (#9229)', async () => {
+        const { book, appService } = await setup();
+        (appService['uploadBook'] as Mock).mockImplementation(async (b: Book) => {
+          const current = useLibraryStore.getState().library[0]!;
+          markBookDeleted(current, Date.now(), false);
+          await useLibraryStore.getState().updateBook(envConfig, current);
+          transferManager.queueDelete(current, 1, true);
+          finishUpload(b, Date.now());
+        });
+
+        transferManager.queueUpload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(uploadStatus()).toBe('cancelled');
+        expect(eventDispatcher.dispatch).not.toHaveBeenCalledWith(
+          'toast',
+          expect.objectContaining({ message: 'Book uploaded: Test Book' }),
+        );
+        // The queued cloud delete still finds the files the upload put there.
+        expect(appService['deleteBook']).toHaveBeenCalledWith(
+          expect.objectContaining({ uploadedAt: expect.any(Number) }),
+          'cloud',
+        );
+      });
+
       test('a download keeps the new progress and saves what the download set', async () => {
         const { book, appService } = await setup({ uploadedAt: 1000 });
         (appService['downloadBook'] as Mock).mockImplementation(async (b: Book) => {

@@ -18,6 +18,22 @@ const TOAST_EDGE_GAP = 16;
 // `sm:toast-end` is only active from Tailwind's `sm` breakpoint.
 const TOAST_SM_BREAKPOINT = 640;
 
+interface ToastDetail {
+  message: string;
+  type?: ToastType;
+  timeout?: number;
+}
+
+let nextPageToast: ToastDetail | null = null;
+
+/**
+ * Show a toast on the page being navigated to. Every page has its own `<Toast />`,
+ * so a `toast` event sent right before leaving is gone with the page it was on.
+ */
+export const showToastAfterNavigation = (detail: ToastDetail) => {
+  nextPageToast = detail;
+};
+
 export const Toast = () => {
   const { safeAreaInsets, isIPhoneDuo } = useThemeStore();
   const [toastMessage, setToastMessage] = useState('');
@@ -171,6 +187,10 @@ export const Toast = () => {
   useEffect(() => {
     eventDispatcher.on('toast', handleShowToast);
     eventDispatcher.on('toast-dismiss', handleDismissOwnedToast);
+    if (nextPageToast) {
+      handleShowToast(new CustomEvent('toast', { detail: nextPageToast }));
+      nextPageToast = null;
+    }
     return () => {
       eventDispatcher.off('toast', handleShowToast);
       eventDispatcher.off('toast-dismiss', handleDismissOwnedToast);

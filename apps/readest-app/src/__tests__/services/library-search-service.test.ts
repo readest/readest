@@ -101,6 +101,21 @@ const config: LibrarySearchConfig = {
 };
 
 describe('searchLibraryBooks', () => {
+  // An M4B has a local file, but no text to search (#9153).
+  it('skips an imported M4B without opening its file', async () => {
+    const m4b: Book = { ...makeBook('m4b', 'Songbook'), format: 'M4B' };
+    const service = makeService(new Map([['m4b', new File(['audio'], 'Songbook.m4b')]]));
+    const events = [];
+
+    for await (const event of searchLibraryBooks(service, [m4b], 'needle', { config })) {
+      events.push(event);
+    }
+
+    expect(events.map(({ type }) => type)).toEqual(['book-started', 'book-skipped', 'completed']);
+    expect(service.loadBookContent).not.toHaveBeenCalled();
+    expect(service.openDatabase).not.toHaveBeenCalled();
+  });
+
   it('streams results and progress, recovers per book, and stops cooperatively', async () => {
     const unavailable = makeBook('missing', 'Missing Book');
     const invalid = makeBook('invalid', 'Invalid Book');
