@@ -6417,7 +6417,42 @@ diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-d
          stylo::LineHeight::Length(value) => parley::LineHeight::Absolute(value.0.px()),
      };
      let vertical_align = self::vertical_align(style);
-@@ -517,7 +524,7 @@
+@@ -457,7 +464,7 @@
+     let font_features = self::font_features(font_styles);
+ 
+     // Convert font family
+-    let families: Vec<_> = font_styles
++    let mut families: Vec<_> = font_styles
+         .font_family
+         .families
+         .list
+@@ -489,6 +496,25 @@
+             }
+         })
+         .collect();
++    // Generic families know no language and the script fallbacks are sans-serif, so `serif` is
++    // followed by the CJK serif for the text's language.
++    if families.contains(&parley::FontFamilyName::Generic(
++        parley::GenericFamily::Serif,
++    )) {
++        let lang = &*font_styles._x_lang.0;
++        let cjk = match lang.get(..2) {
++            Some("ja") => "Noto Serif CJK JP",
++            Some("ko") => "Noto Serif CJK KR",
++            _ if ["zh-TW", "zh-HK", "zh-MO", "zh-Hant"]
++                .iter()
++                .any(|l| lang.starts_with(l)) =>
++            {
++                "Noto Serif CJK TC"
++            }
++            _ => "Noto Serif CJK SC",
++        };
++        families.push(parley::FontFamilyName::Named(Cow::Borrowed(cjk)));
++    }
+ 
+     // Wrapping and breaking
+     let word_break = match itext_styles.word_break {
+@@ -517,7 +543,7 @@
      parley::TextStyle {
          // font_family: parley::FontFamily::Single(FontFamilyName::Generic(GenericFamily::SystemUi)),
          font_family: parley::FontFamily::List(Cow::Owned(families)),

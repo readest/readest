@@ -47,7 +47,8 @@ builds one static armv7 binary; `KINDLE_FONTS=DIR scripts/deploy-kindle.sh BINAR
 with `kindle/` (the KUAL menu and `run.sh`) and the fonts in DIR as
 `/mnt/us/extensions/readest-lite`, over KOReader's SSH server. Start it from KUAL: Readest Lite.
 It is a full-screen window on the Kindle's X server at scale 2, in Readest's e-ink mode, with
-Readest's own on-screen keyboard (`READEST_LITE_NO_KEYBOARD`, set by the build). The library stays
+Readest's own on-screen keyboard (`READEST_LITE_NO_KEYBOARD`, set by the build). Chinese, Japanese
+and Korean are drawn in the Kindle's own fonts, read from `/usr/java/lib/fonts`. The library stays
 in `/mnt/us/readest-lite`, Import starts in `/mnt/us/documents`, the log is
 `/mnt/us/readest-lite/readest-lite.log`, and Readest's close button quits.
 
@@ -78,7 +79,7 @@ blitz-qjs-script, which takes blitz-dom without them, cargo builds blitz-dom wit
 | `BLITZ_QJS_PROFILE=FILE` | Sample the running JS stack (at most once a millisecond) into FILE |
 | `BLITZ_TAURI_QJS_CACHE=DIR\|off` | Local bytecode cache (default `$HOME/.cache/tauri-runtime-blitz/qjs`) |
 | `BLITZ_QJS_SHIPPED=off` | Ignore shipped `.qjsc` bytecode (for stacks with file and line) |
-| `BLITZ_FONTS=DIR` | Bundled fonts instead of fontconfig |
+| `BLITZ_FONTS=PATHS` | Bundled fonts instead of fontconfig: folders and files, separated by colons |
 | `BLITZ_TAURI_TRACE_FETCH`, `BLITZ_TAURI_TRACE_LOOP` | Trace IPC/fetch and slow event-loop turns to stderr |
 
 Timings go to stderr as JSON lines (`navigate`, `frame`, `tap`).
