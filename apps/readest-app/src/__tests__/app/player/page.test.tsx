@@ -309,6 +309,28 @@ describe('PlayerPage leaving an audiobook that is still opening', () => {
     expect(inputs[0]!.isCurrent?.()).toBe(false);
   });
 
+  it('says nothing when an M4B the listener has left fails to open', async () => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let fail: (error: Error) => void = () => {};
+    mocks.openM4bAudiobookSession.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    useLibraryStore.getState().setLibrary([{ ...book, format: 'M4B', filePath: undefined }]);
+
+    const { unmount } = render(<PlayerPage />);
+    await waitFor(() => expect(mocks.openM4bAudiobookSession).toHaveBeenCalled());
+    unmount();
+    fail(new Error('Book file not found'));
+
+    await waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(dispatch).not.toHaveBeenCalledWith('toast', expect.anything());
+    warn.mockRestore();
+    dispatch.mockRestore();
+  });
+
   it('says so when an imported M4B can no longer be opened (#9153)', async () => {
     const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
     mocks.openM4bAudiobookSession.mockRejectedValue(new Error('Book file not found'));

@@ -198,11 +198,13 @@ const PlayerRoute = () => {
                 // A file gone from the device: say so and go back to the
                 // library, as when a server can't be reached.
                 console.warn('Failed to open the M4B audiobook:', error);
-                eventDispatcher.dispatch('toast', {
-                  type: 'error',
-                  message: _('Failed to open the book file'),
-                  timeout: 5000,
-                });
+                if (isCurrent()) {
+                  eventDispatcher.dispatch('toast', {
+                    type: 'error',
+                    message: _('Failed to open the book file'),
+                    timeout: 5000,
+                  });
+                }
                 return null;
               }),
             };
