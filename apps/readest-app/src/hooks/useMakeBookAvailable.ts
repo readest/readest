@@ -66,8 +66,8 @@ export const useMakeBookAvailable = ({
       let available = false;
       const loadingTimeout = setTimeout(() => setLoading(true), 200);
       try {
+        // Saves the book itself, unless it was deleted meanwhile (#9232).
         available = await handleBookDownload(book, { queued: false });
-        await updateBook(envConfig, book);
       } finally {
         if (loadingTimeout) clearTimeout(loadingTimeout);
         setLoading(false);

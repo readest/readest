@@ -35,6 +35,7 @@ import type { SelectedFile } from '@/hooks/useFileSelector';
 
 import * as BookSvc from './bookService';
 import * as CloudSvc from './cloudService';
+import { recordPurge } from './deletedDownload';
 import * as DictSvc from './dictionaries/dictionaryService';
 import * as FontSvc from './fontService';
 import * as ImageSvc from './imageService';
@@ -447,6 +448,7 @@ export abstract class BaseAppService implements AppService {
       }
     };
     if (deleteAction === 'purge') {
+      recordPurge(book.hash);
       await ttsDownloadManager.purgeBook(book.hash, async () => {
         await ttsSessionManager.stopBook(book.hash, 'deleted');
         await CloudSvc.deleteBook(this.fs, book, deleteAction);

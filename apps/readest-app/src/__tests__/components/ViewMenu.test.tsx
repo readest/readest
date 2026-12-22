@@ -38,6 +38,7 @@ const currentViewSettings = {
   keepCoverSpread: true,
   invertImgColorInDark: false,
   applyThemeToPDF: false,
+  trimPDFMargins: false,
   vertical: false,
   writingMode: 'auto',
 };
@@ -338,6 +339,7 @@ describe('ViewMenu layout', () => {
     render(<ViewMenu bookKey='book-1' />);
     expect(screen.getByText('Paragraph Mode')).toBeTruthy();
     expect(screen.getByText('Speed Reading Mode')).toBeTruthy();
+    expect(screen.queryByText('Trim White Margins')).toBeNull();
   });
 
   it.each([
@@ -352,19 +354,44 @@ describe('ViewMenu layout', () => {
     expect(separateCoverButton?.disabled).toBe(true);
   });
 
-  it('groups the image colour toggles after Auto Scroll and Webtoon Mode on its own above sync', () => {
+  it('groups PDF margin trimming with the reading modes above sync', () => {
     render(<ViewMenu bookKey='book-1' />);
     const seq = menuSequence();
     const autoScroll = seq.indexOf('Auto Scroll');
-    expect(seq.slice(autoScroll, autoScroll + 6)).toEqual([
+    expect(seq.slice(autoScroll, autoScroll + 8)).toEqual([
       'Auto Scroll',
       'Apply Theme Colors',
       'hr',
       'Webtoon Mode',
+      'Trim White Margins',
       'Speed Reading Mode',
       'hr',
+      'Sign in to Sync',
     ]);
-    expect(seq[autoScroll + 6]).toBe('Sign in to Sync');
+  });
+});
+
+describe('ViewMenu Trim White Margins (#4021)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockBookData.book.format = 'PDF';
+  });
+
+  // Each format keeps its own setting: comics have one from before PDFs did.
+  it.each([
+    ['PDF', 'trimPDFMargins'],
+    ['CBZ', 'trimComicMargins'],
+  ])('turns it on for a %s', (format, key) => {
+    mockBookData.book.format = format;
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(screen.getByText('Trim White Margins'));
+    expect(mockSaveViewSettings).toHaveBeenCalledWith({}, 'book-1', key, true, true, false);
   });
 });
 

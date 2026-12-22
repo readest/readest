@@ -3,10 +3,12 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  appService: { hasSafeAreaInset: true, isIOSApp: true },
+  appService: { hasSafeAreaInset: true, isIOSApp: true, isAndroidApp: false },
+  pluginListeners: new Map<string, () => void>(),
   getInsets: vi.fn(),
   updateInsets: vi.fn(),
   updateCornerRadius: vi.fn(),
+  setNavigationBarInsets: vi.fn(),
   setIsIPhoneDuo: vi.fn(),
   setDuoFold: vi.fn(),
   recordHidden: vi.fn(),
@@ -22,6 +24,7 @@ vi.mock('@/store/themeStore', () => ({
     () => ({
       updateSafeAreaInsets: h.updateInsets,
       updateScreenCornerRadius: h.updateCornerRadius,
+      setNavigationBarInsets: h.setNavigationBarInsets,
       setIsIPhoneDuo: h.setIsIPhoneDuo,
       setDuoFold: h.setDuoFold,
       recordStatusBarHiddenInsets: h.recordHidden,
@@ -32,6 +35,12 @@ vi.mock('@/store/themeStore', () => ({
 }));
 vi.mock('@/utils/bridge', () => ({ getSafeAreaInsets: h.getInsets }));
 vi.mock('@/utils/misc', () => ({ getOSPlatform: () => 'ios' }));
+vi.mock('@tauri-apps/api/core', () => ({
+  addPluginListener: async (_plugin: string, event: string, listener: () => void) => {
+    h.pluginListeners.set(event, listener);
+    return { unregister: () => h.pluginListeners.delete(event) };
+  },
+}));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     onFocusChanged: (listener: typeof h.focus) => {
@@ -70,6 +79,47 @@ it('reports the rounded bottom corner radius from the native bridge', async () =
   const { unmount } = renderHook(() => useSafeAreaInsets());
   await waitFor(() => expect(h.updateCornerRadius).toHaveBeenLastCalledWith(45));
   unmount();
+});
+
+it('keeps the size of the navigation buttons apart from the safe area (#9231)', async () => {
+  const cutout = { top: 52, right: 0, bottom: 0, left: 0 };
+  h.getInsets.mockResolvedValue({ ...cutout, navigationBar: { right: 0, bottom: 47.6, left: 0 } });
+  const { unmount } = renderHook(() => useSafeAreaInsets());
+  await waitFor(() =>
+    expect(h.setNavigationBarInsets).toHaveBeenLastCalledWith({
+      top: 0,
+      right: 0,
+      bottom: 48,
+      left: 0,
+    }),
+  );
+  expect(h.updateInsets).toHaveBeenLastCalledWith(cutout);
+
+  // Switched to gesture navigation while the app was in the background.
+  h.getInsets.mockResolvedValue(cutout);
+  await act(async () => h.focus?.({ payload: true }));
+  expect(h.setNavigationBarInsets).toHaveBeenLastCalledWith(null);
+  unmount();
+});
+
+it('follows the navigation buttons to the other side of a flipped phone (#9231)', async () => {
+  h.appService = { hasSafeAreaInset: true, isIOSApp: false, isAndroidApp: true };
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+  h.getInsets.mockResolvedValue({ ...none, navigationBar: { right: 48, bottom: 0, left: 0 } });
+  const { unmount } = renderHook(() => useSafeAreaInsets());
+  await waitFor(() =>
+    expect(h.setNavigationBarInsets).toHaveBeenLastCalledWith({ ...none, right: 48 }),
+  );
+
+  // The orientation event comes before Android has moved them, so only its own
+  // report can bring the new side.
+  h.getInsets.mockResolvedValue({ ...none, navigationBar: { right: 0, bottom: 0, left: 48 } });
+  await act(async () => h.pluginListeners.get('navigation-bar-changed')?.());
+  expect(h.setNavigationBarInsets).toHaveBeenLastCalledWith({ ...none, left: 48 });
+
+  unmount();
+  await waitFor(() => expect(h.pluginListeners.size).toBe(0));
+  h.appService = { hasSafeAreaInset: true, isIOSApp: true, isAndroidApp: false };
 });
 
 it('records the insets the Duo reports with the status bar hidden (#6307)', async () => {

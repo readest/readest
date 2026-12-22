@@ -243,6 +243,23 @@ describe('PDF detail canvas (#7100)', () => {
     expect(detail!.width).toBe(SCREEN.width * dpr);
   });
 
+  it('covers the screen on a page with its margins cropped (#4021)', async () => {
+    vi.useFakeTimers();
+    const dpr = 3;
+    const { doc, scroll } = await setup({ dpr, userAgent: IPHONE_UA });
+    // The crop shifts the page 120 px left and 90 px up in its frame.
+    doc.querySelector('#canvas')!.getBoundingClientRect = () => new DOMRect(-120, -90, 0, 0);
+    await scroll({ x: 100, y: 400 });
+    const [, detail] = canvases(doc);
+    expect(parseFloat(boxOf(detail!).left)).toBe(220);
+    expect(parseFloat(boxOf(detail!).top)).toBe(490);
+    expect(detail!.width).toBe(SCREEN.width * dpr);
+    expect(detail!.height).toBe(SCREEN.height * dpr);
+    const viewport = renders[renders.length - 1]!;
+    expect(viewport.offsetX).toBeCloseTo(-220 * dpr, 6);
+    expect(viewport.offsetY).toBeCloseTo(-490 * dpr, 6);
+  });
+
   it('keeps the last detail until the next one is drawn', async () => {
     vi.useFakeTimers();
     const { doc, scroll } = await setup({ dpr: 3, userAgent: IPHONE_UA });
