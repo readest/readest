@@ -1,3 +1,4 @@
+import ComicReadingStatus from './ComicReadingStatus';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { Book } from '@/types/book';
 import { chapterGap, seriesProgress } from '@/utils/comicSeries';
@@ -54,6 +55,12 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect, on
         >
           {gaps.join(' · ')}
         </span>
+      )}
+      {books.length > 0 && (
+        <ComicReadingStatus
+          key={JSON.stringify([books[0]?.metadata?.series, selected])}
+          books={books}
+        />
       )}
       <div className='ms-auto flex min-w-0 max-w-full items-center gap-3'>
         {resume ? (
