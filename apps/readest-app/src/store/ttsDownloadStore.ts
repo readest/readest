@@ -38,6 +38,9 @@ export interface TTSDownloadItem {
 
 interface TTSDownloadState {
   items: Record<string, TTSDownloadItem>;
+  // The library's Audio Downloads panel.
+  managerOpen: boolean;
+  setManagerOpen: (open: boolean) => void;
 
   enqueue: (chapter: DownloadChapter, bookHash: string, priority?: number) => string;
   removeItem: (id: string) => void;
@@ -60,6 +63,8 @@ interface TTSDownloadState {
 
 export const useTTSDownloadStore = create<TTSDownloadState>((set, get) => ({
   items: {},
+  managerOpen: false,
+  setManagerOpen: (managerOpen) => set({ managerOpen }),
 
   enqueue: (chapter, bookHash, priority = 10) => {
     const id = `${bookHash}:${chapter.key}`;

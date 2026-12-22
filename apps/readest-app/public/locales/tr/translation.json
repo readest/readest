@@ -3245,5 +3245,7 @@
   "Right Stick Down": "Sağ çubuk aşağı",
   "Your latest changes could not be saved. Try again before closing?": "Son değişiklikleriniz kaydedilemedi. Kapatmadan önce yeniden denensin mi?",
   "Retry with Other AI Translators": "Diğer Yapay Zekâ Çevirmenleriyle yeniden dene",
-  "Retrying sends book text to your other AI translators, which may charge for it.": "Yeniden deneme, kitap metnini diğer yapay zekâ çevirmenlerinize gönderir; bunun için ücret alınabilir."
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Yeniden deneme, kitap metnini diğer yapay zekâ çevirmenlerinize gönderir; bunun için ücret alınabilir.",
+  "Audio Downloads": "Ses İndirmeleri",
+  "No downloads": "İndirme yok"
 }

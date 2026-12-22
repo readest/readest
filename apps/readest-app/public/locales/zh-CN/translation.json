@@ -3166,5 +3166,7 @@
   "Right Stick Down": "右摇杆下",
   "Your latest changes could not be saved. Try again before closing?": "最新更改未能保存。关闭前要重试吗？",
   "Retry with Other AI Translators": "使用其他 AI 翻译器重试",
-  "Retrying sends book text to your other AI translators, which may charge for it.": "重试时会将书籍文本发送给你的其他 AI 翻译器，可能产生费用。"
+  "Retrying sends book text to your other AI translators, which may charge for it.": "重试时会将书籍文本发送给你的其他 AI 翻译器，可能产生费用。",
+  "Audio Downloads": "音频下载",
+  "No downloads": "没有下载"
 }

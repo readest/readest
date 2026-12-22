@@ -3168,5 +3168,7 @@
   "Right Stick Down": "右スティック下",
   "Your latest changes could not be saved. Try again before closing?": "最新の変更を保存できませんでした。閉じる前にもう一度試しますか？",
   "Retry with Other AI Translators": "他のAI翻訳サービスで再試行",
-  "Retrying sends book text to your other AI translators, which may charge for it.": "再試行すると、本のテキストが他のAI翻訳サービスに送信され、料金が発生する場合があります。"
+  "Retrying sends book text to your other AI translators, which may charge for it.": "再試行すると、本のテキストが他のAI翻訳サービスに送信され、料金が発生する場合があります。",
+  "Audio Downloads": "音声のダウンロード",
+  "No downloads": "ダウンロードはありません"
 }

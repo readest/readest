@@ -101,8 +101,10 @@ import { useOpenBook } from '../hooks/useOpenBook';
 import LibrarySearchResults from './LibrarySearchResults';
 import { getTTSCacheConfig } from '@/services/tts/providers/bookCacheStore';
 import { isLibraryAudioAllowed, isLibraryAudioBook } from '@/services/tts/libraryAudio';
+import { useTTSDownloadStore } from '@/store/ttsDownloadStore';
 
 const LibraryAudioDialog = dynamic(() => import('./LibraryAudioDialog'));
+const AudioDownloadsDialog = dynamic(() => import('./AudioDownloadsDialog'));
 
 export interface ContentSearchRequest {
   query: string;
@@ -1007,6 +1009,8 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   }, [isSelectMode, selectedBooks, sortedBookshelfItems, filteredBooks]);
 
   const canDownloadAudio = isLibraryAudioAllowed(token);
+  const audioManagerOpen = useTTSDownloadStore((s) => s.managerOpen);
+  const setAudioManagerOpen = useTTSDownloadStore((s) => s.setManagerOpen);
 
   const openOfflineAudio = () => {
     handleSetSelectMode(false);
@@ -1444,6 +1448,22 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       {canDownloadAudio && audioBooks.length > 0 && (
         <ModalPortal>
           <LibraryAudioDialog books={audioBooks} onClose={() => setAudioBooks([])} />
+        </ModalPortal>
+      )}
+      {audioManagerOpen && (
+        <ModalPortal>
+          <AudioDownloadsDialog
+            onClose={() => setAudioManagerOpen(false)}
+            onOpenBook={
+              canDownloadAudio
+                ? (book) => {
+                    if (!isLibraryAudioBook(book)) return;
+                    setAudioManagerOpen(false);
+                    setAudioBooks([book]);
+                  }
+                : undefined
+            }
+          />
         </ModalPortal>
       )}
       {showGroupingModal && selectedBooks.length > 0 && (
