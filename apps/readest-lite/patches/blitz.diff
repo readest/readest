@@ -6426,23 +6426,20 @@ diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-d
          .font_family
          .families
          .list
-@@ -489,6 +496,25 @@
+@@ -489,6 +496,22 @@
              }
          })
          .collect();
++    let locale = parley::Language::parse(&font_styles._x_lang.0).ok();
 +    // Generic families know no language and the script fallbacks are sans-serif, so `serif` is
 +    // followed by the CJK serif for the text's language.
 +    if families.contains(&parley::FontFamilyName::Generic(
 +        parley::GenericFamily::Serif,
 +    )) {
-+        let lang = &*font_styles._x_lang.0;
-+        let cjk = match lang.get(..2) {
-+            Some("ja") => "Noto Serif CJK JP",
-+            Some("ko") => "Noto Serif CJK KR",
-+            _ if ["zh-TW", "zh-HK", "zh-MO", "zh-Hant"]
-+                .iter()
-+                .any(|l| lang.starts_with(l)) =>
-+            {
++        let cjk = match locale.as_ref().map(|l| (l.language(), l.script(), l.region())) {
++            Some(("ja", ..)) => "Noto Serif CJK JP",
++            Some(("ko", ..)) => "Noto Serif CJK KR",
++            Some(("zh", Some("Hant"), _) | ("zh", None, Some("TW" | "HK" | "MO"))) => {
 +                "Noto Serif CJK TC"
 +            }
 +            _ => "Noto Serif CJK SC",
@@ -6452,7 +6449,7 @@ diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-d
  
      // Wrapping and breaking
      let word_break = match itext_styles.word_break {
-@@ -517,7 +543,7 @@
+@@ -517,13 +540,13 @@
      parley::TextStyle {
          // font_family: parley::FontFamily::Single(FontFamilyName::Generic(GenericFamily::SystemUi)),
          font_family: parley::FontFamily::List(Cow::Owned(families)),
@@ -6461,6 +6458,13 @@ diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-d
          font_width,
          font_style,
          font_weight,
+         font_variations: parley::FontVariations::List(Cow::Owned(font_variations)),
+         font_features: parley::FontFeatures::List(Cow::Owned(font_features)),
+-        locale: parley::Language::parse(&font_styles._x_lang.0).ok(),
++        locale,
+         line_height,
+         vertical_align,
+         word_spacing,
 diff -ruN blitz/packages/blitz-dom/src/traversal.rs blitz/packages/blitz-dom/src/traversal.rs
 --- blitz/packages/blitz-dom/src/traversal.rs
 +++ blitz/packages/blitz-dom/src/traversal.rs

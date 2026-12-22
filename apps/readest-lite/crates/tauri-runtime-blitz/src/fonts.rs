@@ -275,6 +275,10 @@ mod tests {
             ("か", "ja", "sans-serif", 400, 150),
             ("か", "ja", "serif", 400, 160),
             ("가", "ko", "serif", 400, 170),
+            // tags are the same in any case
+            ("直", "zh-tw", "sans-serif", 400, 110),
+            ("直", "zh-tw", "serif", 400, 140),
+            ("直", "JA", "serif", 400, 160),
             // a book that names no language, or the wrong one
             ("直", "", "serif", 400, 120),
             ("直", "en", "sans-serif", 400, 100),
