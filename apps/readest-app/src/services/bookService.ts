@@ -1060,7 +1060,10 @@ export async function importBook(
     ): Promise<Partial<BookConfig>> => {
       const config: Partial<BookConfig> = JSON.parse(configData);
       const pages = fileobj && folderPages.get(fileobj);
-      if (pages && loadedBook) moveComicBookmarks(config, pages, loadedBook.sections.length);
+      if (pages && loadedBook) {
+        moveComicBookmarks(config, pages, loadedBook.sections.length);
+        if (existingBook && config.progress) existingBook.progress = config.progress;
+      }
       config.bookHash = hash;
       config.metaHash = metaHash;
       // The notes now belong to a new hash: push them all again, or peers that

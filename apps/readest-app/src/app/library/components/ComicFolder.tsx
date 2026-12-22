@@ -1,182 +1,188 @@
 import { useEffect, useRef, useState } from 'react';
-import { useTranslation } from '@/hooks/useTranslation';
+import Dialog from '@/components/Dialog';
 import { useEnv } from '@/context/EnvContext';
+import { useTranslation } from '@/hooks/useTranslation';
+import { BookFileNotFoundError } from '@/services/errors';
 import { useLibraryStore } from '@/store/libraryStore';
+import type { Book } from '@/types/book';
+import {
+  COMIC_FOLDER_ID_PREFIX,
+  folderPages,
+  getComicPages,
+  getPagePath,
+  packComicFolder,
+} from '@/utils/comicFolder';
 import { eventDispatcher } from '@/utils/event';
-import { folderPages } from '@/utils/comicFolder';
-import { configureZip } from '@/utils/zip';
 import type { ClosableFile } from '@/utils/file';
+import { partialMD5 } from '@/utils/md5';
 
-const path = (file: File) => file.webkitRelativePath.split('/').slice(1).join('/');
-const byName = new Intl.Collator([], { numeric: true });
-const compare = (a: File, b: File) => {
-  const x = path(a).split('/'),
-    y = path(b).split('/');
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const order = byName.compare(x[i]!, y[i]!);
-    if (order) return order;
-  }
-  return x.length - y.length;
-};
-const prefix = 'urn:readest:comic-folder:';
+interface ComicFolderProps {
+  /** Hand the packed comic to the normal library import path; false keeps the dialog open. */
+  onImport: (archive: File, isReconnect: boolean) => Promise<boolean>;
+}
 
-export default function ComicFolder() {
+/** Imports a folder of images as one comic, or updates the comic it was imported as (#9245). */
+export default function ComicFolder({ onImport }: ComicFolderProps) {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const input = useRef<HTMLInputElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [files, setFiles] = useState<File[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [pages, setPages] = useState<File[]>([]);
+  const [reconnectHash, setReconnectHash] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [reconnect, setReconnect] = useState('');
-  const title = files[0]?.webkitRelativePath.split('/')[0] ?? '';
-  const options = files.length
+
+  const folderName = pages[0]?.webkitRelativePath.split('/')[0] ?? '';
+  const comics = isOpen
     ? useLibraryStore
         .getState()
         .library.filter(
-          (b) =>
-            !b.deletedAt &&
-            b.format === 'CBZ' &&
-            typeof b.metadata?.identifier === 'string' &&
-            b.metadata.identifier.startsWith(prefix),
+          (book) =>
+            !book.deletedAt &&
+            book.format === 'CBZ' &&
+            book.metadata?.identifier?.startsWith(COMIC_FOLDER_ID_PREFIX),
         )
     : [];
+
   useEffect(() => {
-    const choose = () => input.current?.click();
-    eventDispatcher.on('pick-comic-folder', choose);
-    return () => eventDispatcher.off('pick-comic-folder', choose);
+    const pickFolder = () => inputRef.current?.click();
+    eventDispatcher.on('pick-comic-folder', pickFolder);
+    return () => eventDispatcher.off('pick-comic-folder', pickFolder);
   }, []);
-  const save = async () => {
-    if (!files.length || !appService || busy) return;
-    setBusy(true);
+
+  const loadPagePaths = async (book: Book) => {
+    const { DocumentLoader } = await import('@/libs/document');
+    const { file } = await appService!.loadBookContent(book);
     try {
-      const existing = options.find((b) => b.hash === reconnect);
-      const id = existing?.metadata?.identifier || prefix + crypto.randomUUID();
-      const name = existing?.sourceTitle || existing?.title || title;
-      let positions: number[] | undefined;
-      if (existing) {
-        const { DocumentLoader } = await import('@/libs/document');
-        const { file } = await appService.loadBookContent(existing);
-        try {
-          const { book } = await new DocumentLoader(file).open();
-          try {
-            const order = new Map(files.map((f, i) => [path(f), i]));
-            positions = book.sections.map((s) => order.get(s.id) ?? -1);
-            if (!positions.length || positions.includes(-1)) {
-              setError(_('Some original pages are missing. Choose the complete folder.'));
-              return;
-            }
-          } finally {
-            await book.destroy?.();
-          }
-        } finally {
-          await (file as ClosableFile).close?.();
+      const { book: bookDoc } = await new DocumentLoader(file).open();
+      const paths = bookDoc.sections.map((section) => section.id);
+      await bookDoc.destroy?.();
+      return paths;
+    } finally {
+      await (file as ClosableFile).close?.();
+    }
+  };
+
+  const importFolder = async () => {
+    if (busy || !pages.length) return;
+    setBusy(true);
+    setError('');
+    try {
+      const comic = comics.find((book) => book.hash === reconnectHash);
+      const archive = await packComicFolder(
+        pages,
+        comic ? comic.sourceTitle || comic.title : folderName,
+        comic?.metadata?.identifier ?? COMIC_FOLDER_ID_PREFIX + crypto.randomUUID(),
+      );
+      // Unchanged pages make the same file, which needs no page map.
+      if (comic && (await partialMD5(archive)) !== comic.hash) {
+        const order = new Map(pages.map((page, index) => [getPagePath(page), index]));
+        const moved = (await loadPagePaths(comic)).map((path) => order.get(path) ?? -1);
+        if (moved.includes(-1)) {
+          setError(_('Some original pages are missing. Choose the complete folder.'));
+          return;
         }
+        folderPages.set(archive, moved);
       }
-      await configureZip();
-      const { BlobReader, BlobWriter, ZipWriter, TextReader } = await import('@zip.js/zip.js');
-      const zip = new ZipWriter(new BlobWriter(), { level: 0 });
-      const xml = document.implementation.createDocument(null, 'ComicInfo');
-      for (const [tag, value] of Object.entries({ Title: name, Web: id })) {
-        const node = xml.createElement(tag);
-        node.textContent = String(value);
-        xml.documentElement.append(node);
-      }
-      await zip.add('ComicInfo.xml', new TextReader(new XMLSerializer().serializeToString(xml)), {
-        lastModDate: new Date(1980, 0, 1),
-      });
-      for (const file of files)
-        await zip.add(path(file), new BlobReader(file), {
-          lastModDate: new Date(file.lastModified),
-        });
-      const archive = new File([await zip.close()], name + '.cbz', {
-        type: 'application/vnd.comicbook+zip',
-      });
-      if (positions) folderPages.set(archive, positions);
-      await eventDispatcher.dispatch('import-book-files', { files: [{ file: archive }] });
-      dialog.current?.close();
-    } catch {
-      setError(_('Could not import this folder.'));
+      if (await onImport(archive, !!comic)) setIsOpen(false);
+      else setError(_('Failed to import book.'));
+    } catch (err) {
+      console.error('Failed to import the image folder:', err);
+      setError(
+        err instanceof BookFileNotFoundError
+          ? _('Download this comic before changing its pages.')
+          : _('Failed to import book.'),
+      );
     } finally {
       setBusy(false);
     }
   };
+
+  // Escape, the backdrop and swipe-to-dismiss must not drop a running import.
+  const close = () => {
+    if (!busy) setIsOpen(false);
+  };
+
   return (
     <>
       <input
         hidden
         type='file'
-        ref={input}
+        ref={inputRef}
         multiple
         {...{ webkitdirectory: '' }}
         onChange={(e) => {
-          const selected = Array.from(e.target.files ?? []).filter(
-            (f) =>
-              !f.name.startsWith('.') &&
-              !path(f).startsWith('__MACOSX/') &&
-              /\.(jpe?g|png|gif|bmp|webp|svg|jxl|avif)$/i.test(f.name),
-          );
-          setFiles(selected.sort(compare));
-          setError(selected.length ? '' : _('No supported images found.'));
-          setReconnect('');
+          const selected = getComicPages(Array.from(e.target.files ?? []));
           e.target.value = '';
-          dialog.current?.showModal();
+          setPages(selected);
+          setReconnectHash('');
+          setError(selected.length ? '' : _('No supported images found.'));
+          setIsOpen(true);
         }}
       />
-      <dialog
-        className='bg-base-100 text-base-content m-auto w-[min(92vw,30rem)] rounded-xl p-4 backdrop:bg-black/60'
-        aria-label={_('Comic Folder')}
-        ref={dialog}
-        onCancel={(e) => {
-          if (busy) e.preventDefault();
-        }}
-        onClose={() => setFiles([])}
+      <Dialog
+        isOpen={isOpen}
+        onClose={close}
+        title={_('From Image Folder')}
+        // Size to content — same override as ImportPastedTextDialog.
+        boxClassName='sm:w-[520px]! sm:max-w-[520px]! sm:h-auto! sm:max-h-[80vh]!'
       >
-        <h2 className='truncate font-bold'>{title}</h2>
-        {options.length > 0 && (
-          <select
-            className='select my-2 min-h-11 w-full'
-            aria-label={_('Reconnect Folder')}
-            disabled={busy}
-            value={reconnect}
-            onChange={(e) => {
-              setReconnect(e.target.value);
-              setError('');
-            }}
-          >
-            <option value=''>{_('New Comic')}</option>
-            {options.map((b) => (
-              <option key={b.hash} value={b.hash}>
-                {_('Reconnect')} · {b.title}
-              </option>
-            ))}
-          </select>
-        )}
-        <ol className='my-3 max-h-[45dvh] list-inside list-decimal overflow-y-auto text-sm'>
-          {files.map((file) => (
-            <li key={path(file)} className='truncate py-1' title={path(file)}>
-              {path(file)}
-            </li>
-          ))}
-        </ol>
-        {error && <p role='alert'>{error}</p>}
-        <div className='mt-2 flex items-center justify-end gap-2'>
-          <button
-            className='btn btn-ghost min-h-11'
-            disabled={busy}
-            onClick={() => dialog.current?.close()}
-          >
-            {_('Cancel')}
-          </button>
-          <button
-            className='btn btn-primary min-h-11'
-            disabled={busy || !files.length}
-            onClick={save}
-          >
-            {busy ? _('Importing...') : _('Import')} · {files.length}
-          </button>
+        <div className='flex flex-col gap-4 pb-6 pt-2'>
+          {folderName && <p className='truncate text-sm font-medium'>{folderName}</p>}
+          {pages.length > 0 && comics.length > 0 && (
+            <select
+              className='select eink-bordered border-base-200 w-full'
+              aria-label={_('Reconnect Folder')}
+              disabled={busy}
+              value={reconnectHash}
+              onChange={(e) => {
+                setReconnectHash(e.target.value);
+                setError('');
+              }}
+            >
+              <option value=''>{_('New Comic')}</option>
+              {comics.map((book) => (
+                <option key={book.hash} value={book.hash}>
+                  {_('Reconnect')} · {book.title}
+                </option>
+              ))}
+            </select>
+          )}
+          {pages.length > 0 && (
+            <ol className='max-h-[45dvh] list-inside list-decimal overflow-y-auto text-sm'>
+              {pages.map((page) => (
+                <li key={getPagePath(page)} className='truncate py-1' title={getPagePath(page)}>
+                  <bdi>{getPagePath(page)}</bdi>
+                </li>
+              ))}
+            </ol>
+          )}
+          {error && (
+            <p className='text-error text-sm leading-relaxed' role='alert'>
+              {error}
+            </p>
+          )}
+          <div className='flex justify-end gap-2 pt-1'>
+            <button
+              type='button'
+              className='btn btn-ghost btn-sm eink-bordered'
+              onClick={close}
+              disabled={busy}
+            >
+              {_('Cancel')}
+            </button>
+            <button
+              type='button'
+              className='btn btn-contrast btn-sm'
+              onClick={() => void importFolder()}
+              disabled={busy || !pages.length}
+            >
+              {busy && <span className='loading loading-spinner loading-xs' />}
+              {_('Import')} · {pages.length}
+            </button>
+          </div>
         </div>
-      </dialog>
+      </Dialog>
     </>
   );
 }

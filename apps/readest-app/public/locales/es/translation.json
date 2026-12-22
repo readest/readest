@@ -3327,5 +3327,11 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Al reintentar, se envía texto del libro a tus otros traductores de IA, que pueden cobrar por ello.",
   "Audio Downloads": "Descargas de audio",
   "No downloads": "No hay descargas",
-  "Shift": "Mayúsculas"
+  "Shift": "Mayúsculas",
+  "From Image Folder": "Desde carpeta de imágenes",
+  "New Comic": "Nuevo cómic",
+  "Reconnect Folder": "Volver a conectar la carpeta",
+  "No supported images found.": "No se encontraron imágenes compatibles.",
+  "Some original pages are missing. Choose the complete folder.": "Faltan algunas páginas originales. Elige la carpeta completa.",
+  "Download this comic before changing its pages.": "Descarga este cómic antes de cambiar sus páginas."
 }

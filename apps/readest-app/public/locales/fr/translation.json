@@ -3327,5 +3327,11 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Une nouvelle tentative envoie le texte du livre à vos autres traducteurs IA, qui peuvent la facturer.",
   "Audio Downloads": "Téléchargements audio",
   "No downloads": "Aucun téléchargement",
-  "Shift": "Majuscule"
+  "Shift": "Majuscule",
+  "From Image Folder": "Depuis un dossier d’images",
+  "New Comic": "Nouvelle BD",
+  "Reconnect Folder": "Reconnecter le dossier",
+  "No supported images found.": "Aucune image prise en charge trouvée.",
+  "Some original pages are missing. Choose the complete folder.": "Certaines pages d’origine sont manquantes. Choisissez le dossier complet.",
+  "Download this comic before changing its pages.": "Téléchargez cette BD avant de modifier ses pages."
 }

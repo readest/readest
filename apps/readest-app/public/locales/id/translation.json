@@ -3169,5 +3169,11 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Mencoba lagi akan mengirim teks buku ke penerjemah AI Anda yang lain, yang mungkin mengenakan biaya.",
   "Audio Downloads": "Unduhan Audio",
   "No downloads": "Tidak ada unduhan",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "From Image Folder": "Dari Folder Gambar",
+  "New Comic": "Komik Baru",
+  "Reconnect Folder": "Hubungkan Ulang Folder",
+  "No supported images found.": "Tidak ada gambar yang didukung.",
+  "Some original pages are missing. Choose the complete folder.": "Beberapa halaman asli tidak ada. Pilih folder yang lengkap.",
+  "Download this comic before changing its pages.": "Unduh komik ini sebelum mengubah halamannya."
 }

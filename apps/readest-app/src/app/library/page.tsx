@@ -1460,6 +1460,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     return importedCount > 0;
   };
 
+  const handleImportComicFolder = async (file: File, isReconnect: boolean) => {
+    setIsSelectMode(false);
+    // A reconnected comic stays in the group it is in.
+    const groupId = isReconnect ? undefined : getImportTargetGroupId();
+    const { importedCount } = await importBooks([{ file }], groupId);
+    return importedCount > 0;
+  };
+
   const handleImportBooksFromDirectory = async (dirPath?: string) => {
     if (!appService || !isTauriAppPlatform()) return;
 
@@ -2289,7 +2297,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           onOpenFeeds={handleShowFeeds}
         />
       )}
-      <ComicFolder />
+      <ComicFolder onImport={handleImportComicFolder} />
       <NowPlayingBar isSelectMode={isSelectMode} />
       <BookDetails
         book={showDetailsBook}
