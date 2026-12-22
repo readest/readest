@@ -362,6 +362,36 @@ describe('createChapterRegexps — Korean (ko)', () => {
     expect(titles).toEqual(['001. 재회', '002. 출발', '003']);
   });
 
+  it('should count a heading with spaces around its number in its series', () => {
+    const text = [
+      '제1장 시작',
+      '본문.',
+      '제2장 중간',
+      '본문.',
+      '제 3 장 고비',
+      '본문.',
+      '제4장 끝',
+      '본문.',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['제1장 시작', '제2장 중간', '제 3 장 고비', '제4장 끝']);
+  });
+
+  it('should keep English keyword headings in a book numbered without a unit', () => {
+    const text = [
+      'Prologue',
+      '비가 내렸다.',
+      '001. 재회',
+      '그는 웃었다.',
+      '002. 출발',
+      '길을 떠났다.',
+      'Epilogue: End',
+      '끝났다.',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['Prologue', '001. 재회', '002. 출발', 'Epilogue: End']);
+  });
+
   it('should keep a heading with two stray number lines on each side', () => {
     const text = [
       ['001. 재회', '그는 웃었다.', '3 명이 왔다', '10 년 후'],
@@ -510,6 +540,20 @@ describe('createChapterRegexps — Japanese (ja)', () => {
     ].join('\n');
     const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
     expect(titles).toEqual(['一', '二', '三']);
+  });
+
+  it('should read kanji digits without a unit by place', () => {
+    const text = [
+      '前書きの本文である。',
+      '第九章　旅',
+      '本文。',
+      '第一〇章　港',
+      '本文。',
+      '第一一章　海',
+      '本文。',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles.slice(-3)).toEqual(['第九章　旅', '第一〇章　港', '第一一章　海']);
   });
 
   it('should keep part headings numbered apart from the chapters', () => {

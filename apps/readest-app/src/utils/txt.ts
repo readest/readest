@@ -158,10 +158,14 @@ const KANJI_DIGITS: Record<string, number> = {
 };
 const KANJI_UNITS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 };
 
-// "12", "１２" or "十二" as 12.
+// "12", "１２", "十二" or "一二" as 12.
 const parseHeadingNumber = (text: string): number => {
   if (/^[0-9０-９]+$/.test(text)) {
     return Number(text.replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10)));
+  }
+  // Without 十, 百 or 千, each kanji digit is one place: 一〇 is 10.
+  if (![...text].some((char) => KANJI_UNITS[char])) {
+    return Number([...text].map((char) => KANJI_DIGITS[char]).join(''));
   }
   let total = 0;
   let digit = 0;
@@ -179,17 +183,17 @@ const parseHeadingNumber = (text: string): number => {
 
 // The number a Korean or Japanese heading counts by, and its series: the
 // characters right around the number, so "第…回" and "第…編" count apart, as
-// do "…화" and "…." headings.
+// do "…화" and "…." headings. A unit counts past spaces ("제 2 장"), a title
+// word doesn't ("001 재회").
 const headingSeries = (heading: string, language: string) => {
   if (KEYWORD_HEADING[language]?.test(heading)) return undefined;
   const match = /[0-9０-９]+|[〇零一二三四五六七八九十百千]+/.exec(heading);
   if (!match) return undefined;
   const before = heading.slice(0, match.index).trimEnd().slice(-1);
-  const after = heading.charAt(match.index + match[0].length);
-  return {
-    key: before + (/\p{L}/u.test(after) ? after : ''),
-    number: parseHeadingNumber(match[0]),
-  };
+  const after = /^(?:\p{L}|[ \t　]+[화장회편章話回節部巻幕編篇夜])/u.exec(
+    heading.slice(match.index + match[0].length),
+  );
+  return { key: before + (after?.[0].trim() ?? ''), number: parseHeadingNumber(match[0]) };
 };
 
 // A byte order mark names the encoding outright, so it is read before any
@@ -794,12 +798,14 @@ export class TxtToEpubConverter {
     // numbers, which also number lists in prose.
     const line = (headings: string[]) =>
       String.raw`(?=[^\r\n]{1,60}\r?(?:\n|$))(?![^\n]*(?:[^.\n]\.|。)[ \t　]*\r?(?:\n|$))(?:${headings.join('|')})(?=\r?\n|$)`;
+    // Tier 2 keeps English keyword headings ("Epilogue: End") too, on one line.
+    const englishKeywordLine = String.raw`(?:${prefaceKeywords.join('|')})(?:[ \t　:.\-–—][^\n\r]*)?`;
     const cjkHeadingRegexps = (tier1: string[], tier2: string[]) => [
       new RegExp(
         String.raw`(?:^|\n)[ \t　]*(${line(tier1)}|(?:${normalChapterPattern}|${prefacePattern})(?=\s|$))`,
         'gi',
       ),
-      new RegExp(String.raw`(?:^|\n)[ \t　]*(${line(tier2)})`, 'g'),
+      new RegExp(String.raw`(?:^|\n)[ \t　]*(${line([...tier2, englishKeywordLine])})`, 'gi'),
     ];
     const episodeHeading = String.raw`episode[ \t　]*\d{1,4}`;
     if (language === 'ko') {
