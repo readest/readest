@@ -566,9 +566,10 @@ export interface ImportBookInternalOptions extends ImportBookOptions {
 const bookFilesBeingWritten = new Set<string>();
 
 /** Fill in the series the file names, or else the one in a comic's file name (#9239). */
-function setSeriesFromFile(book: Book, filename?: string) {
+function setSeriesFromFile(book: Book, currentFilename?: string) {
   const metadata = book.metadata;
   if (!metadata) return;
+  const filename = book.originalFilename ?? currentFilename;
   if (book.format === 'CBZ' && filename && !metadata.belongsTo?.series) {
     const series = parseComicFilename(filename);
     if (series) metadata.belongsTo = { ...metadata.belongsTo, series };
@@ -1548,7 +1549,7 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     // Books imported before #6662 have no import-time page count; fill it in.
     book.pageCount = getBookDocPageCount(bookDoc, book.format);
 
-    setSeriesFromFile(book, book.originalFilename);
+    setSeriesFromFile(book, file.name);
 
     return true;
   } finally {

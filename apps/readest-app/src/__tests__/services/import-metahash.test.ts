@@ -1707,23 +1707,22 @@ describe('importBook PDF filename-aware dedup', () => {
       expect(book!.metadata).toMatchObject({ series: 'Ink Harbor', seriesIndex: 12 });
     });
 
-    it('reads the file imported again, not the name of an older row', async () => {
+    it.each([
+      ['the stored file name', 'Paper Moon 100.cbz', 100],
+      ['the file itself when an older row has no name', undefined, 7],
+    ])('reads %s on import and on Refresh Metadata', async (_label, originalFilename, index) => {
       openComic();
       const books = [(await importComic('Paper Moon 100.cbz'))!];
-      books[0]!.originalFilename = undefined;
-      const book = await importComic('Paper Moon 100.cbz', books);
-      expect(book!.metadata).toMatchObject({ series: 'Paper Moon', seriesIndex: 100 });
-    });
+      books[0]!.originalFilename = originalFilename;
 
-    it('fills them in on Refresh Metadata', async () => {
-      openComic();
-      const book = (await importComic('Paper Moon 100.cbz'))!;
-      book.metadata = { title: 'comic', author: '', language: 'en' };
+      const book = (await importComic('Paper Moon 007.cbz', books))!;
+      expect(book.metadata).toMatchObject({ series: 'Paper Moon', seriesIndex: index });
+
       const fs = service.getFs();
       fs.exists.mockResolvedValue(true);
-      fs.openFile.mockResolvedValue(new File(['comic'], 'comic.cbz'));
+      fs.openFile.mockResolvedValue(new File(['comic'], 'Paper Moon 007.cbz'));
       await refreshBookMetadata(fs as unknown as Parameters<typeof refreshBookMetadata>[0], book);
-      expect(book.metadata).toMatchObject({ series: 'Paper Moon', seriesIndex: 100 });
+      expect(book.metadata).toMatchObject({ series: 'Paper Moon', seriesIndex: index });
     });
   });
 

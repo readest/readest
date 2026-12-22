@@ -5,6 +5,7 @@ import { createBookSorter, createWithinGroupSorter } from '@/app/library/utils/l
 import type { Book } from '@/types/book';
 import { LibraryGroupByType, LibrarySortByType } from '@/types/settings';
 import { parseSeriesPosition, seriesLabel } from '@/utils/book';
+import { parseComicFilename } from '@/utils/comicFilename';
 
 const chapter = (position: string, volume?: string): Book => ({
   hash: `${volume}-${position}`,
@@ -61,6 +62,14 @@ describe.each(Object.entries(sorters))('comic chapters %s (#9239)', (_name, sort
       '#20',
       '#21',
     ]);
+  });
+
+  it('puts a whole volume before the chapters of the next one', () => {
+    const files = ['Saga v02 c01.cbz', 'Saga c030.cbz', 'Saga v01.cbz'].map((filename) => {
+      const { position, volume } = parseComicFilename(filename)!;
+      return chapter(position!, volume);
+    });
+    expect(order(...files)).toEqual(['v01 #01', 'v02 #01', '#030']);
   });
 
   it('puts issue -1 before issue 0', () => {

@@ -11,12 +11,14 @@ const parse = (filename: string) => {
 describe('parseComicFilename (#9239)', () => {
   it.each([
     // A volume or a chapter alone numbers the book.
-    ['Berserk v01 (2003) (Digital).cbz', 'Berserk', undefined, '01'],
-    ['Attack on Titan, Vol. 3.cbz', 'Attack on Titan', undefined, '3'],
+    ['Berserk v01 (2003) (Digital).cbz', 'Berserk', '01', '01'],
+    ['Attack on Titan, Vol. 3.cbz', 'Attack on Titan', '3', '3'],
+    ['Berserk v. 1.cbz', 'Berserk', '1', '1'],
+    ['Berserk c. 12.cbz', 'Berserk', undefined, '12'],
     ['One Piece - Chapter 1045.cbz', 'One Piece', undefined, '1045'],
     ['Naruto_ch012a.cbz', 'Naruto', undefined, '012a'],
     ['Saga #12 (2013).cbz', 'Saga', undefined, '12'],
-    ['よつばと！第3巻.cbz', 'よつばと！', undefined, '3'],
+    ['よつばと！第3巻.cbz', 'よつばと！', '3', '3'],
     ['よつばと！ 第1巻 第5話.cbz', 'よつばと！', '1', '5'],
     // With both, the chapter numbers the book and the volume orders it.
     ['Night Rail Vol. 1 Ch. 5.cbz', 'Night Rail', '1', '5'],

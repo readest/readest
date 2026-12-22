@@ -1,8 +1,9 @@
 import type { Collection } from './book';
 import { stripDuplicateMarker } from './path';
 
-const VOLUME = /(?:^|[\s_.-]+)(?:v\.?|vol(?:ume)?[\s._]*)(\d+(?:\.\d+)?[a-z]?)(?![a-z\d])/i;
-const CHAPTER = /(?:^|[\s_.-]+)(?:c\.?|ch(?:apter)?[\s._]*|#)(\d+(?:\.\d+)?[a-z]?)(?![a-z\d])/i;
+const VOLUME = /(?:^|[\s_.-]+)(?:v(?:\.\s*)?|vol(?:ume)?[\s._]*)(\d+(?:\.\d+)?[a-z]?)(?![a-z\d])/i;
+const CHAPTER =
+  /(?:^|[\s_.-]+)(?:c(?:\.\s*)?|ch(?:apter)?[\s._]*|#)(\d+(?:\.\d+)?[a-z]?)(?![a-z\d])/i;
 // A plain number counts from three digits on, zeros included: `Catch-22` is a
 // title. So are the years: `Blade Runner 2049`.
 const PLAIN = /[\s_-]+((?:0\d{1,3}|\d{3}|(?!19|20)\d{4})(?:\.\d+)?[a-z]?)$/i;
@@ -23,5 +24,5 @@ export const parseComicFilename = (filename: string): Collection | undefined => 
     .replace(/[\s_,:.-]+$/, '')
     .trim();
   if (!name) return;
-  return { name, position: number[1], ...(chapter && volume && { volume: volume[1] }) };
+  return { name, position: number[1], ...(volume && { volume: volume[1] }) };
 };
