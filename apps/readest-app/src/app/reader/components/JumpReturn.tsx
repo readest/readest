@@ -80,7 +80,7 @@ export default function JumpReturn({
     <div
       role='group'
       aria-label={_('Navigation History')}
-      className='pointer-events-none absolute z-20 flex justify-center px-4'
+      className='clear-navigation-buttons pointer-events-none absolute z-20 in-data-under-toolbar:z-0 flex justify-center px-4'
       style={{
         left: gridInsets.left,
         right: gridInsets.right,

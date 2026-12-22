@@ -9,6 +9,7 @@ import type {
 } from '@/types/book';
 import type { DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
+import { isAudiobook } from '@/utils/audiobook';
 import type { ClosableFile } from '@/utils/file';
 import { findContainsMatches } from '@/utils/containsSearch';
 import { findFuzzyMatches, MAX_FUZZY_QUERY_LENGTH } from '@/utils/fuzzySearch';
@@ -591,8 +592,11 @@ export async function* searchLibraryBooks(
 
       // Opening (and thereby creating) a search.db is not free, so probe
       // cheaply first: a book with neither a local file nor an existing index
-      // is skipped without touching the database layer at all.
-      const localSize = await appService.getBookFileSize(book).catch(() => null);
+      // is skipped without touching the database layer at all. So is an M4B:
+      // its file has no text.
+      const localSize = isAudiobook(book)
+        ? null
+        : await appService.getBookFileSize(book).catch(() => null);
       if (localSize == null) {
         const hasIndex = await appService
           .databaseExists(`${book.hash}/search.db`, 'Books')
