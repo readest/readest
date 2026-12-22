@@ -177,6 +177,23 @@ describe('renderStrokes', () => {
     expect(radii.every((r) => r === 2.5)).toBe(true);
   });
 
+  it('spaces the samples of a stroke far longer than any page further apart', () => {
+    const lines = (length: number) => {
+      const { ctx, calls } = fakeCtx();
+      const points: InkStroke['points'] = [
+        [0, 0.5, 0.5],
+        [length, 0.5, 0.5],
+      ];
+      renderStrokes(ctx, [mk('a', points)], rect);
+      return calls.filter((c) => c === 'line').length;
+    };
+    // A sample each 1.5 px, with a line on either side of the stroke.
+    expect(lines(0.3)).toBe(2 * 201);
+    expect(lines(30)).toBe(2 * 20001);
+    // An imported file can hold such a stroke; drawing it must not hang the page.
+    expect(lines(1000)).toBeLessThan(2 * 200_010);
+  });
+
   it('draws a marker stroke translucent at its full width in one pass, ignoring pressure', () => {
     const { ctx, calls, widths, alphas, raw } = fakeCtx();
     const marker: InkStroke = {
