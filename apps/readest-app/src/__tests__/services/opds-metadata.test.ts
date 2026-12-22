@@ -3,6 +3,7 @@ import type { Book } from '@/types/book';
 import type { OPDSPublication } from '@/types/opds';
 import { SYMBOL } from '@/types/opds';
 import { getOPDSBookMetadata, applyOPDSMetadata } from '@/services/opds/metadata';
+import { compareComicChapters, seriesLabel } from '@/utils/book';
 
 type PublicationMetadata = OPDSPublication['metadata'];
 
@@ -227,6 +228,26 @@ describe('applyOPDSMetadata', () => {
     const same = createBook();
     applyOPDSMetadata(same, { series: 'File Series' });
     expect(same.metadata?.seriesIndex).toBe(2);
+  });
+
+  it("orders and numbers comics by the feed's series, not the file's (#9301)", () => {
+    const comic = (volume: string, position: string): Book => {
+      const book = createBook();
+      const series = { name: 'File Series', volume, position };
+      return { ...book, format: 'CBZ', metadata: { ...book.metadata!, belongsTo: { series } } };
+    };
+    const first = comic('2', '1a');
+    const second = comic('1', '2');
+    applyOPDSMetadata(first, { series: 'Feed Series', seriesIndex: 1 });
+    applyOPDSMetadata(second, { series: 'Feed Series', seriesIndex: 2 });
+    expect(compareComicChapters(first, second)).toBeLessThan(0);
+    expect(seriesLabel(first)).toBe(1);
+
+    // The file's volume and printed number stay when the feed names its series.
+    const same = comic('2', '1a');
+    applyOPDSMetadata(same, { series: 'File Series', seriesIndex: 1 });
+    expect(seriesLabel(same)).toBe('1a');
+    expect(compareComicChapters(same, comic('1', '2'))).toBeGreaterThan(0);
   });
 
   it('derives primaryLanguage from an ISO 639-2/T feed code (#7649)', () => {

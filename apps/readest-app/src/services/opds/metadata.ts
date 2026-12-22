@@ -136,10 +136,11 @@ export const getOPDSBookMetadata = (publication: {
 export const applyOPDSMetadata = (book: Book, opdsMetadata: OPDSBookMetadata): void => {
   if (!Object.keys(opdsMetadata).length) return;
   const metadata = { ...book.metadata, ...opdsMetadata } as BookMetadata;
-  // The file's index and total belong to the file's series, not another one.
+  // The file's index, total and comic volume belong to its own series.
   if (opdsMetadata.series && opdsMetadata.series !== book.metadata?.series) {
     metadata.seriesIndex = opdsMetadata.seriesIndex;
     metadata.seriesTotal = undefined;
+    metadata.belongsTo = { ...metadata.belongsTo, series: undefined };
   }
   normalizeMetadataIsbn(metadata);
   book.metadata = metadata;
