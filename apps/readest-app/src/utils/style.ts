@@ -2677,10 +2677,7 @@ export const applyFixedlayoutStyles = (
       imgFilters.push(INVERTED_TEXT_LIFT_FILTER);
     }
   }
-  if (contrast !== 100) {
-    const amount = format === 'CBZ' ? `var(--comic-contrast, ${contrast}%)` : `${contrast}%`;
-    imgFilters.push(`contrast(${amount})`);
-  }
+  if (contrast !== 100) imgFilters.push(`contrast(${contrast}%)`);
   const imgFilter = imgFilters.length ? `filter: ${imgFilters.join(' ')};` : '';
   const darkMixBlendMode = bg === '#000000' ? 'luminosity' : 'overlay';
   const existingStyleId = 'fixed-layout-styles';

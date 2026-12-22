@@ -369,6 +369,8 @@ export interface BookStyle {
   applyThemeToPDF: boolean;
   trimPDFMargins: boolean;
   contrast: number;
+  // What tapping the contrast at 100% goes back to (#9248).
+  lastContrast?: number;
 }
 
 export interface BookFont {

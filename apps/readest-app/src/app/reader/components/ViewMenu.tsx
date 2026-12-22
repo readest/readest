@@ -44,7 +44,6 @@ import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
-import { previewOriginalContrast } from '../utils/fixedLayoutDocs';
 
 interface ViewMenuProps {
   bookKey: string;
@@ -83,7 +82,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     viewSettings?.paragraphMode?.enabled ?? false,
   );
   const [zoomLevel, setZoomLevel] = useState(viewSettings!.zoomLevel!);
-  const [compareOriginal, setCompareOriginal] = useState(false);
   const [contrast, setContrast] = useState(viewSettings!.contrast ?? 100);
   const [zoomMode, setZoomMode] = useState(viewSettings!.zoomMode!);
   const [spreadMode, setSpreadMode] = useState(viewSettings!.spreadMode!);
@@ -107,10 +105,19 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const zoomIn = () => setZoomLevel((prev) => Math.min(prev + ZOOM_STEP, MAX_ZOOM_LEVEL));
   const zoomOut = () => setZoomLevel((prev) => Math.max(prev - ZOOM_STEP, MIN_ZOOM_LEVEL));
   const resetZoom = () => setZoomLevel(100);
-  const displayedContrast = compareOriginal ? 100 : contrast;
-  const changeContrast = (value: number) => {
-    setCompareOriginal(false);
-    setContrast(Math.min(MAX_CONTRAST, Math.max(MIN_CONTRAST, value)));
+  const increaseContrast = () =>
+    setContrast((prev) => Math.min(prev + CONTRAST_STEP, MAX_CONTRAST));
+  const decreaseContrast = () =>
+    setContrast((prev) => Math.max(prev - CONTRAST_STEP, MIN_CONTRAST));
+  // Tapping the contrast compares the page with its original: 100% and back (#9248).
+  const { lastContrast } = viewSettings;
+  const toggleContrast = () => {
+    if (contrast === 100) {
+      setContrast(lastContrast ?? 100);
+    } else {
+      viewSettings.lastContrast = contrast;
+      setContrast(100);
+    }
   };
   const toggleScrolledMode = () => setScrolledMode(!isScrolledMode);
   const toggleWebtoonMode = () => setWebtoonMode(!webtoonMode);
@@ -280,13 +287,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   }, [zoomLevel]);
 
   useEffect(() => {
-    if (!compareOriginal) return;
-    const renderer = getView(bookKey)?.renderer;
-    if (!renderer) return;
-    return previewOriginalContrast(renderer);
-  }, [bookKey, compareOriginal, getView]);
-
-  useEffect(() => {
     if (contrast === viewSettings.contrast) return;
     saveViewSettings(envConfig, bookKey, 'contrast', contrast, true, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,7 +349,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       className={clsx(
         'view-menu dropdown-content dropdown-right no-triangle z-20 mt-1.5 border',
         'bgcolor-base-200 shadow-2xl',
-        bookData.isFixedLayout && '[&>div>button]:min-h-11',
       )}
       style={{ marginRight: appService?.isMobile || window.innerWidth < 640 ? '-36px' : 0 }}
       onCancel={() => setIsDropdownOpen?.(false)}
@@ -364,7 +363,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               title={_('Zoom Out')}
               onClick={zoomOut}
               className={clsx(
-                'hover:bg-base-300 text-base-content grid size-11 place-items-center rounded-full',
+                'hover:bg-base-300 text-base-content rounded-full p-2',
                 zoomLevel <= MIN_ZOOM_LEVEL && 'btn-disabled text-gray-400',
               )}
             >
@@ -373,7 +372,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
             <button
               title={_('Reset Zoom')}
               className={clsx(
-                'hover:bg-base-300 text-base-content h-11 w-[50%] rounded-md p-1 text-center',
+                'hover:bg-base-300 text-base-content h-8 min-h-8 w-[50%] rounded-md p-1 text-center',
               )}
               onClick={resetZoom}
             >
@@ -383,7 +382,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               title={_('Zoom In')}
               onClick={zoomIn}
               className={clsx(
-                'hover:bg-base-300 text-base-content grid size-11 place-items-center rounded-full',
+                'hover:bg-base-300 text-base-content rounded-full p-2',
                 zoomLevel >= MAX_ZOOM_LEVEL && 'btn-disabled text-gray-400',
               )}
             >
@@ -393,34 +392,38 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
           <div
             title={_('Contrast', { context: 'control' })}
-            className={clsx('flex items-center justify-between rounded-md')}
+            className={clsx('mt-2 flex items-center justify-between rounded-md')}
           >
             <button
               title={_('Decrease Contrast')}
-              onClick={() => changeContrast(displayedContrast - CONTRAST_STEP)}
+              onClick={decreaseContrast}
               className={clsx(
-                'hover:bg-base-300 text-base-content grid size-11 place-items-center rounded-full',
-                displayedContrast <= MIN_CONTRAST && 'btn-disabled text-gray-400',
+                'hover:bg-base-300 text-base-content rounded-full p-2',
+                contrast <= MIN_CONTRAST && 'btn-disabled text-gray-400',
               )}
             >
               <MdRemove />
             </button>
             <button
-              title={_('Reset Contrast')}
+              title={
+                contrast === 100 && lastContrast
+                  ? `${_('Contrast', { context: 'control' })} ${lastContrast}%`
+                  : _('Reset Contrast')
+              }
               className={clsx(
-                'hover:bg-base-300 text-base-content flex h-11 w-[50%] items-center justify-center gap-1 rounded-md p-1 text-center',
+                'hover:bg-base-300 text-base-content flex h-8 min-h-8 w-[50%] items-center justify-center gap-1 rounded-md p-1 text-center',
               )}
-              onClick={() => changeContrast(100)}
+              onClick={toggleContrast}
             >
               <MdContrast size={16} />
-              {Math.round(displayedContrast)}%
+              {Math.round(contrast)}%
             </button>
             <button
               title={_('Increase Contrast')}
-              onClick={() => changeContrast(displayedContrast + CONTRAST_STEP)}
+              onClick={increaseContrast}
               className={clsx(
-                'hover:bg-base-300 text-base-content grid size-11 place-items-center rounded-full',
-                displayedContrast >= MAX_CONTRAST && 'btn-disabled text-gray-400',
+                'hover:bg-base-300 text-base-content rounded-full p-2',
+                contrast >= MAX_CONTRAST && 'btn-disabled text-gray-400',
               )}
             >
               <MdAdd />
@@ -430,9 +433,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
           <>
             <div
               title={_('Zoom Mode')}
-              className={clsx(
-                'my-1 flex flex-wrap items-center justify-between rounded-md [&>button]:grid [&>button]:size-11 [&>button]:place-items-center',
-              )}
+              className={clsx('my-2 flex items-center justify-between rounded-md')}
             >
               <button
                 title={_('Single Page')}
@@ -486,7 +487,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               >
                 <TbCarouselHorizontal />
               </button>
-              <div className='bg-base-300 h-6 w-px min-[350px]:mx-2' />
+              <div className='bg-base-300 mx-2 h-6 w-[1px]' />
               <button
                 title={_('Fit Page')}
                 onClick={setZoomMode.bind(null, 'fit-page')}
@@ -509,15 +510,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               </button>
             </div>
 
-            {bookData.book?.format === 'CBZ' && (
-              <MenuItem
-                label={_('Original Contrast')}
-                buttonClass='min-h-11'
-                disabled={contrast === 100}
-                toggled={compareOriginal}
-                onClick={() => setCompareOriginal(!compareOriginal)}
-              />
-            )}
             <MenuItem
               label={_('Separate Cover Page')}
               Icon={keepCoverSpread ? MdCheck : undefined}
