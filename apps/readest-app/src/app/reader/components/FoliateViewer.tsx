@@ -78,6 +78,7 @@ import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
 import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
 import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
+import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { vocabularyLang } from '@/services/vocabulary/entry';
 import { initVocabularySync } from '@/services/vocabulary/vocabularySync';
@@ -1137,6 +1138,9 @@ const FoliateViewer: React.FC<{
 
     const openBook = async () => {
       console.log('Opening book', bookKey);
+      // Rebuilding a PDF's frames must not follow the opening link again.
+      const isPDF = bookData?.book?.format === 'PDF';
+      const currentCfi = isPDF ? viewState?.view?.lastLocation?.cfi : undefined;
       await import('foliate-js/view.js');
       const view = wrappedFoliateView(document.createElement('foliate-view') as FoliateView);
       view.id = `foliate-view-${bookKey}`;
@@ -1160,7 +1164,8 @@ const FoliateViewer: React.FC<{
         setCoverSpread(bookDoc, viewSettings.keepCoverSpread);
       }
 
-      await view.open(bookDoc);
+      const trimPDF = isPDF && viewSettings.trimPDFMargins;
+      await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view) : bookDoc);
       // make sure we can listen renderer events after opening book
       viewRef.current = view;
       setFoliateView(bookKey, view);
@@ -1339,9 +1344,9 @@ const FoliateViewer: React.FC<{
         searchParams?.get('ids') ?? window.location.pathname.split('/reader/')[1] ?? '';
       const primaryId = idsParam.split(BOOK_IDS_SEPARATOR).filter(Boolean)[0];
       const thisId = bookKey.split('-')[0];
-      const overrideLocation = cfiParam && primaryId === thisId ? cfiParam : null;
+      const overrideLocation = !currentCfi && cfiParam && primaryId === thisId ? cfiParam : null;
 
-      const lastLocation = overrideLocation ?? config.location;
+      const lastLocation = currentCfi ?? overrideLocation ?? config.location;
       if (lastLocation) {
         await view.init({ lastLocation });
       } else {

@@ -512,6 +512,7 @@ export const DEFAULT_BOOK_STYLE: BookStyle = {
   invertImgColorInDark: false,
   transparentImageBackground: false,
   applyThemeToPDF: false,
+  trimPDFMargins: false,
   contrast: 100,
 };
 

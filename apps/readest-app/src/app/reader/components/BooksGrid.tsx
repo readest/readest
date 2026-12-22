@@ -212,7 +212,10 @@ const BookCellInner: React.FC<BookCellProps> = ({
 
   if (!book || !config || !bookDoc || !viewSettings || !viewState) return null;
 
-  const viewerKey = viewState.viewerKey;
+  // The PDF renderer reads page sizes and the cover spread when it opens.
+  const viewerKey = viewSettings.trimPDFMargins
+    ? `${viewState.viewerKey}-trim-${viewSettings.keepCoverSpread}`
+    : viewState.viewerKey;
   const horizontalGapPercent = viewSettings.gapPercent;
   // The gap the renderer was given, widened over the fold on iPhone Duo.
   const columnGap = getSpreadColumnGap(

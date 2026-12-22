@@ -2,6 +2,8 @@ import { afterEach, expect, it } from 'vitest';
 
 import 'foliate-js/fixed-layout.js';
 import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
+import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
+import { DocumentLoader } from '@/libs/document';
 import { applyFixedlayoutStyles } from '@/utils/style';
 import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 import type { ViewSettings } from '@/types/book';
@@ -69,4 +71,31 @@ it('leaves out an SVG page, so restyling the others does not throw', async () =>
   expect(new Set(docs)).toEqual(new Set([loaded.get(1), loaded.get(2)]));
   const settings = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG } as ViewSettings;
   expect(() => docs.forEach((doc) => applyFixedlayoutStyles(doc, settings))).not.toThrow();
+});
+
+it('fits all four PDF margins while keeping the text over the enlarged page', async () => {
+  const url = new URL('../fixtures/data/sample-alice.pdf', import.meta.url);
+  const file = new File([await (await fetch(url)).blob()], 'alice.pdf');
+  const { book } = await new DocumentLoader(file).open();
+  const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
+  renderer = r;
+  r.style.cssText = 'width: 390px; height: 844px';
+  document.body.append(r);
+  try {
+    await r.open(withTrimmedPDFMargins(book, r));
+    await r.goTo({ index: 3 });
+    const doc = r.getContents()[0]!.doc;
+    const page = doc.querySelector('#canvas canvas')!.getBoundingClientRect();
+    const text = doc.querySelector('.textLayer')!;
+    expect(text.textContent).toContain('ignorant little girl');
+    expect(page.left).toBeLessThan(-50);
+    expect(page.top).toBeLessThan(-50);
+    expect(page.right).toBeGreaterThan(doc.documentElement.clientWidth + 50);
+    expect(page.bottom).toBeGreaterThan(doc.documentElement.clientHeight + 50);
+    const layer = text.getBoundingClientRect();
+    expect(Math.abs(layer.left - page.left)).toBeLessThan(1);
+    expect(Math.abs(layer.top - page.top)).toBeLessThan(1);
+  } finally {
+    await book.destroy?.();
+  }
 });
