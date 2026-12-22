@@ -1,3 +1,4 @@
+import { MdOutlineFormatListBulleted } from 'react-icons/md';
 import { useState } from 'react';
 import Dialog from '@/components/Dialog';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -152,6 +153,7 @@ export default function ComicProgressImport({
           setMatches([]);
         }}
       >
+        <MdOutlineFormatListBulleted className='size-5 shrink-0' aria-hidden />
         {_('Reading List')}
       </button>
       {open && (
@@ -195,7 +197,8 @@ export default function ComicProgressImport({
             </div>
             {rows.length > 0 && (
               <strong>
-                {local[0]?.series} · {edition}
+                {local[0]?.series}
+                {edition && ' · ' + edition}
               </strong>
             )}
             {rows.slice(offset, offset + 10).map((r, position) => {
