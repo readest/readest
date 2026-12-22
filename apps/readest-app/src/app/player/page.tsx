@@ -188,23 +188,29 @@ const PlayerRoute = () => {
         selection: selectionRef.current,
         promise: (async (): Promise<OpenResult> => {
           const activeAppService = appService ?? (await envConfig.getAppService());
-          // An OPDS audiobook has no ABS server behind it; its tracks come
-          // straight from the catalog's acquisition links (#6224).
-          // BookOrbit's own audiobook API carries chapters, byte ranges and a
-          // shared listening position; OPDS can express none of that (#6224).
           if (resolvedBook.format === 'M4B') {
             return {
               result: await openM4bAudiobookSession({
                 appService: activeAppService,
                 book: resolvedBook,
+                isCurrent,
               }).catch((error) => {
-                // A file gone from the device: back to the library, as when
-                // a server can't be reached.
+                // A file gone from the device: say so and go back to the
+                // library, as when a server can't be reached.
                 console.warn('Failed to open the M4B audiobook:', error);
+                eventDispatcher.dispatch('toast', {
+                  type: 'error',
+                  message: _('Failed to open the book file'),
+                  timeout: 5000,
+                });
                 return null;
               }),
             };
           }
+          // An OPDS audiobook has no ABS server behind it; its tracks come
+          // straight from the catalog's acquisition links (#6224).
+          // BookOrbit's own audiobook API carries chapters, byte ranges and a
+          // shared listening position; OPDS can express none of that (#6224).
           if (resolvedBook.format === 'BOOKORBIT') {
             try {
               return {

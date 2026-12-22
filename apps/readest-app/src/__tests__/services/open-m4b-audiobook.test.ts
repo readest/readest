@@ -46,6 +46,7 @@ vi.mock('@/services/environment', async (importOriginal) => {
 
 import { openM4bAudiobookSession } from '@/services/audiobook/openM4bAudiobook';
 import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
+import { NativeAudiobookClock } from '@/services/audiobook/NativeAudiobookClock';
 
 const book = {
   hash: 'm4b-hash',
@@ -124,6 +125,31 @@ describe('openM4bAudiobookSession (#9153)', () => {
     expect(source.resolveUrl(source.tracks[0]!.contentUrl)).toBe(
       'asset://localhost/data/Books/m4b-hash/Songbook.m4b',
     );
+  });
+
+  // The Linux WebView has no AAC decoder; the native player has (#7240).
+  it('plays through the native player from the file path on Linux', async () => {
+    mocks.isTauriAppPlatform.mockReturnValue(true);
+    mocks.getOSPlatform.mockReturnValue('linux');
+
+    await openM4bAudiobookSession({ appService: await makeAppService(), book });
+
+    expect(openedClock()).toBeInstanceOf(NativeAudiobookClock);
+    const source = openedSource();
+    expect(source.resolveUrl(source.tracks[0]!.contentUrl)).toBe(
+      '/data/Books/m4b-hash/Songbook.m4b',
+    );
+  });
+
+  // #9199: the listener left this book's player while it was opening, and may
+  // have started something else since; claiming now would stop it.
+  it('drops an open the listener has left without claiming the session', async () => {
+    const appService = await makeAppService();
+
+    const session = await openM4bAudiobookSession({ appService, book, isCurrent: () => false });
+
+    expect(session).toBeNull();
+    expect(mocks.claim).not.toHaveBeenCalled();
   });
 
   it('plays an M4B read in place from the user’s own file', async () => {

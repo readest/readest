@@ -1,9 +1,8 @@
 // Opens a playback session for an M4B imported into the library (#9153). The
 // file is on the device, so like an OPDS audiobook, progress is kept on the
-// book alone. Which clock plays it follows a downloaded Audiobookshelf book
-// (openAudiobook.ts): the native player on iOS and Android, the bytes in memory
-// where there is no seekable file URL (Linux and the web), the WebView element
-// elsewhere.
+// book alone. The native player plays it on iOS, Android and Linux (whose
+// WebView has no AAC decoder, #7240), the bytes in memory on the web, which has
+// no file URL, and the WebView element elsewhere.
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { AudiobookController, type AudiobookSource } from './AudiobookController';
 import { BlobAudioClock, HtmlAudioClock } from './AudiobookClock';
@@ -25,8 +24,11 @@ import { getOSPlatform, uniqueId } from '@/utils/misc';
 export const openM4bAudiobookSession = async (input: {
   appService: AppService;
   book: Book;
+  // False once the listener has left this book's player: the open then drops
+  // out instead of claiming the session (#9199).
+  isCurrent?: () => boolean;
 }): Promise<{ bookKey: string; controller: AudiobookController } | null> => {
-  const { appService, book } = input;
+  const { appService, book, isCurrent = () => true } = input;
   const existing = ttsSessionManager.getSessionByHash(book.hash);
   if (existing && existing.controller.kind === 'audiobook' && !existing.controller.terminated) {
     return { bookKey: existing.bookKey, controller: existing.controller as AudiobookController };
@@ -46,10 +48,12 @@ export const openM4bAudiobookSession = async (input: {
 
   const tauri = isTauriAppPlatform();
   const os = getOSPlatform();
-  const nativeClock = appService.isIOSApp || (tauri && os === 'android');
-  const blobClock = !nativeClock && (!tauri || os === 'linux');
+  const nativeClock = appService.isIOSApp || (tauri && (os === 'android' || os === 'linux'));
+  const blobClock = !tauri;
   const filePath = tauri ? await appService.resolveNativeBookFilePath(book) : book.hash;
   if (!filePath) throw new Error('The M4B file is not on this device');
+  // Nothing below waits, so the check holds at the claim.
+  if (!isCurrent()) return null;
 
   const source: AudiobookSource = {
     itemId: book.hash,

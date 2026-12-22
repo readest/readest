@@ -29,6 +29,7 @@ import type { ABSEpisode, ABSMediaProgress } from '@/types/audiobookshelf';
 const mocks = vi.hoisted(() => ({
   openAudiobookSession: vi.fn(),
   openBookOrbitAudiobookSession: vi.fn(),
+  openM4bAudiobookSession: vi.fn(),
   loadAbsEpisodes: vi.fn(),
   getSessionByHash: vi.fn(() => null as { bookKey: string; controller: unknown } | null),
   // A real listener set (not a mock fn) so tests can simulate the manager
@@ -77,6 +78,10 @@ vi.mock('@/services/audiobook/openAudiobook', () => ({
 
 vi.mock('@/services/bookorbit/openBookOrbitAudiobook', () => ({
   openBookOrbitAudiobookSession: mocks.openBookOrbitAudiobookSession,
+}));
+
+vi.mock('@/services/audiobook/openM4bAudiobook', () => ({
+  openM4bAudiobookSession: mocks.openM4bAudiobookSession,
 }));
 
 vi.mock('@/services/tts/TTSSessionManager', () => ({
@@ -285,6 +290,38 @@ describe('PlayerPage leaving an audiobook that is still opening', () => {
     unmount();
 
     expect(inputs[0]!.isCurrent?.()).toBe(false);
+  });
+
+  it('drops an imported M4B still opening once the listener leaves the player', async () => {
+    const inputs: Array<{ isCurrent?: () => boolean }> = [];
+    mocks.openM4bAudiobookSession.mockImplementation((input: { isCurrent?: () => boolean }) => {
+      inputs.push(input);
+      return new Promise(() => {});
+    });
+    useLibraryStore.getState().setLibrary([{ ...book, format: 'M4B', filePath: undefined }]);
+
+    const { unmount } = render(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    expect(inputs[0]!.isCurrent?.()).toBe(true);
+
+    unmount();
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+  });
+
+  it('says so when an imported M4B can no longer be opened (#9153)', async () => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    mocks.openM4bAudiobookSession.mockRejectedValue(new Error('Book file not found'));
+    useLibraryStore.getState().setLibrary([{ ...book, format: 'M4B', filePath: undefined }]);
+
+    render(<PlayerPage />);
+
+    await waitFor(() => expect(navigateToLibrary).toHaveBeenCalled());
+    expect(dispatch).toHaveBeenCalledWith(
+      'toast',
+      expect.objectContaining({ type: 'error', message: 'Failed to open the book file' }),
+    );
+    dispatch.mockRestore();
   });
 
   it('drops the open once the player switches to another book', async () => {
