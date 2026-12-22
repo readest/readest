@@ -169,6 +169,19 @@ describe('BookDetailView More menu (Goodreads + Share)', () => {
     expect(onShare).not.toHaveBeenCalled();
   });
 
+  it('offers no Upload or Share for an imported M4B (#9153)', () => {
+    const { container, queryByText, queryByTitle } = renderView({
+      book: makeBook({ format: 'M4B', uploadedAt: null }),
+      onUpload: vi.fn(),
+      onShare: vi.fn(),
+      shareEnabled: true,
+    });
+    openMore(container);
+    expect(queryByText('Search on Goodreads')).toBeTruthy();
+    expect(queryByText('Share Book')).toBeNull();
+    expect(queryByTitle('Upload to Cloud')).toBeNull();
+  });
+
   it('keeps Export in the More menu and calls onExport when the file exists', () => {
     const onExport = vi.fn();
     const { container, getByText } = renderView({ onExport, fileSize: 1024 });
