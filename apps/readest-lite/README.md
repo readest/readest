@@ -38,6 +38,10 @@ BLITZ_TAURI_WINDOW=1 cargo run --features window   # in a desktop window
 existing `apps/readest-app/out`. Use a scratch `HOME` for test runs: the app reads and writes
 Readest's data directories under it.
 
+It also writes the word lists of the on-screen Chinese and Japanese keyboards to `dist/keyboard/`
+(`scripts/keyboard-words.py`), from Android's Pinyin IME, McBopomofo and Mozc, fetched once at
+pinned versions into `words/` (about 110 MB, gitignored). Their licenses go in with them.
+
 After editing anything under `vendor/`, `scripts/vendor.sh diff` rewrites `patches/`.
 
 ### On a Kindle

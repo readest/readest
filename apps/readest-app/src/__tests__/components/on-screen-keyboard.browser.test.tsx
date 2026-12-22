@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '@/styles/globals.css';
 import OnScreenKeyboard from '@/components/OnScreenKeyboard';
+import { KEYBOARD_LAYOUTS } from '@/utils/keyboardLayouts';
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 
@@ -105,8 +106,12 @@ describe('OnScreenKeyboard', () => {
   });
 
   it('fits every row of every layout', async () => {
-    await open('20px');
-    for (let i = 0; i < 6; i++) {
+    const field = await open('660px');
+    const press = (key: string) =>
+      page.elementLocator(keyboard().querySelector(`[data-key="${key}"]`)!).click();
+    for (const lang of Object.keys(KEYBOARD_LAYOUTS)) {
+      await press('Language');
+      await press(`lang:${lang}`);
       for (const name of ['symbols', 'letters']) {
         const box = keyboard().getBoundingClientRect();
         const keys = [...keyboard().querySelectorAll('[data-key]')].map((k) =>
@@ -116,9 +121,13 @@ describe('OnScreenKeyboard', () => {
         expect(Math.min(...keys.map((r) => r.left))).toBeGreaterThanOrEqual(0);
         expect(Math.max(...keys.map((r) => r.right))).toBeLessThanOrEqual(536);
         expect(Math.max(...keys.map((r) => r.bottom))).toBeLessThanOrEqual(box.bottom);
-        await page.elementLocator(keyboard().querySelector(`[data-key="${name}"]`)!).click();
+        await press(name);
       }
-      await page.elementLocator(keyboard().querySelector('[data-key="Language"]')!).click();
+      // those with a row of words above the keys are taller
+      await settle();
+      expect(field.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        keyboard().getBoundingClientRect().top,
+      );
     }
   });
 });

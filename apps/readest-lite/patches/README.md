@@ -6,6 +6,8 @@
 
 ## blitz.diff (DioxusLabs/blitz f9d0e8c76, 0.3.0-beta.4)
 
+- `blitz-dom` mutator: an element whose children are all dropped at once is laid out and painted
+  again. `textContent = ''`, which is how React clears a text, left the old text on screen.
 - `Cargo.toml`: the workspace cut to the six packages Lite builds (`blitz-dom`, `blitz-html`,
   `blitz-paint`, `blitz-traits`, `stylo_taffy`, `debug_timer`).
 - `<input placeholder>` is laid out and painted (`blitz-dom` layout/construct, damage, node/text;
