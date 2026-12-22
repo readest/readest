@@ -87,6 +87,7 @@ declare global {
     __READEST_SINGLE_WINDOW?: boolean;
     __READEST_NO_BROWSER?: boolean;
     __READEST_NO_KEYBOARD?: boolean;
+    __READEST_NO_WINDOW_MANAGER?: boolean;
     __READEST_COVER_THUMBNAILS_ONLY?: boolean;
     __READEST_UPDATER_DISABLED?: boolean;
   }
@@ -679,6 +680,7 @@ export class NativeAppService extends BaseAppService {
   override isBrowserSupported = !window.__READEST_NO_BROWSER;
   // Set by Readest Lite's Kindle build.
   override hasKeyboard = !window.__READEST_NO_KEYBOARD;
+  override hasWindowManager = !window.__READEST_NO_WINDOW_MANAGER;
 
   private execDir?: string = undefined;
   private customRootDir?: string = undefined;

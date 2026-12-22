@@ -115,6 +115,8 @@ export CARGO_TARGET_DIR=$WORK/target   # off the host build's target/ lock
 
 # The Kindle has no keyboard for apps to use, so Readest shows its own (src-tauri/src/main.rs).
 export READEST_LITE_NO_KEYBOARD=1
+# Nor can its apps be minimized or maximized: they fill the screen.
+export READEST_LITE_NO_WINDOW_MANAGER=1
 
 # No default features: `system-fonts` is fontconfig, and Lite's fonts come from BLITZ_FONTS.
 cd "$LITE"

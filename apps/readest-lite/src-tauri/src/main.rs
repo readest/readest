@@ -241,6 +241,11 @@ fn main() {
             if option_env!("READEST_LITE_NO_KEYBOARD").is_some() {
                 script.push_str(" window.__READEST_NO_KEYBOARD = true;");
             }
+            // READEST_LITE_NO_WINDOW_MANAGER, also set for the Kindle, where an app fills the
+            // screen: Readest shows no minimize or maximize button.
+            if option_env!("READEST_LITE_NO_WINDOW_MANAGER").is_some() {
+                script.push_str(" window.__READEST_NO_WINDOW_MANAGER = true;");
+            }
             tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
                 .title("Readest Lite")
                 .inner_size(494.0, 659.0)
