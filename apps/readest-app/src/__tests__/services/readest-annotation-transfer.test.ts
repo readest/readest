@@ -511,6 +511,12 @@ describe('convertAnnotationExportToBookNotes', () => {
       return convertAnnotationExportToBookNotes(parseAnnotationExport(file)!, bookDoc);
     };
 
+    const makePdfDoc = () =>
+      ({
+        rendition: { layout: 'pre-paginated' },
+        sections: makeBookDoc().sections!.map(({ cfi: _cfi, ...section }) => section),
+      }) as unknown as BookDoc;
+
     it('come back from an exported file with their strokes', async () => {
       const drawing = makeDrawing({
         ink: [
@@ -525,13 +531,12 @@ describe('convertAnnotationExportToBookNotes', () => {
     });
 
     it('on a PDF page come back, though their CFI names only the page', async () => {
-      const sections = makeBookDoc().sections!.map(({ cfi: _cfi, ...section }) => section);
       const drawing = makeDrawing({
         cfi: CFI.fake.fromIndex(1),
         text: '',
         ink: [makeStroke({ page: 1 })],
       });
-      const result = await roundTrip([drawing], { sections } as unknown as BookDoc);
+      const result = await roundTrip([drawing], makePdfDoc());
 
       expect(result.unmatched).toBe(0);
       expect(result.notes[0]).toMatchObject({ cfi: drawing.cfi, ink: drawing.ink });
@@ -551,6 +556,57 @@ describe('convertAnnotationExportToBookNotes', () => {
 
       expect(result.notes).toEqual([]);
       expect(result.unmatched).toBe(1);
+    });
+
+    it('lose the strokes on pages a shorter copy of the PDF does not have', async () => {
+      // Kept, they would fail every save of ink drawn later.
+      const here = makeStroke({ page: 1 });
+      const beyond = makeStroke({ id: 's2', page: 50 });
+      const result = await roundTrip(
+        [
+          makeDrawing({ id: 'a', cfi: CFI.fake.fromIndex(1), text: '', ink: [here, beyond] }),
+          makeDrawing({ id: 'b', cfi: CFI.fake.fromIndex(1), text: '', ink: [beyond] }),
+        ],
+        makePdfDoc(),
+      );
+
+      expect(result.notes.map((n) => [n.id, n.ink])).toEqual([['a', [here]]]);
+      expect(result.unmatched).toBe(1);
+    });
+
+    it('lose the strokes whose anchor is not in the book', async () => {
+      // Kept, they would never show, and the next drawing would delete them.
+      const here = makeStroke({ anchor: cfiFor(0, CHAPTER_ONE, 'quick brown fox') });
+      const result = await roundTrip([
+        makeDrawing({
+          ink: [
+            here,
+            makeStroke({ id: 's2', anchor: 'garbage' }),
+            makeStroke({ id: 's3', anchor: 'epubcfi(/6/40!/4/2)' }),
+          ],
+        }),
+      ]);
+
+      expect(result.notes.map((n) => n.ink)).toEqual([[here]]);
+    });
+
+    it('do not cross between a PDF and a reflowable book', async () => {
+      const onPage = makeDrawing({
+        cfi: CFI.fake.fromIndex(1),
+        text: '',
+        ink: [makeStroke({ page: 1 })],
+      });
+
+      expect(await roundTrip([onPage])).toMatchObject({ notes: [], unmatched: 1 });
+      expect(await roundTrip([makeDrawing()], makePdfDoc())).toMatchObject({
+        notes: [],
+        unmatched: 1,
+      });
+    });
+
+    it('with no text under them come back to their section', async () => {
+      const drawing = makeDrawing({ cfi: CFI.fake.fromIndex(1), text: '', ink: [makeStroke()] });
+      expect((await roundTrip([drawing])).notes).toMatchObject([{ ink: drawing.ink }]);
     });
 
     it('drop strokes a hand-edited file broke, and a drawing left with none', () => {

@@ -126,7 +126,7 @@ const asString = (value: unknown): string | undefined =>
 
 /**
  * Far past any drawing, whose points are fractions of the page or offsets of
- * a few dozen line heights; drawing a line takes time for its length.
+ * a few dozen line heights, and still finite once scaled to pixels.
  */
 const MAX_INK_OFFSET = 1000;
 
@@ -368,6 +368,17 @@ export const convertAnnotationExportToBookNotes = async (
     return index >= 0 && index < sections.length;
   };
 
+  const fixedLayout = bookDoc.rendition?.layout === 'pre-paginated';
+  /**
+   * Whether a stroke has a place here: a page of a fixed-layout book, a section
+   * of a reflowable one. Any other would fail the save of the next drawing, or
+   * be deleted by it.
+   */
+  const isInBook = ({ page, anchor }: InkStroke): boolean =>
+    fixedLayout
+      ? page !== undefined && page < sections.length
+      : page === undefined && (!anchor || !!sections[resolveCfi(bookDoc, anchor)?.index ?? -1]);
+
   const hasHiddenTags = new WeakMap<Document, boolean>();
   let matcher: SectionMatcher | null = null;
   /** First occurrence of `text` anywhere in the book, as a fresh CFI. */
@@ -432,7 +443,8 @@ export const convertAnnotationExportToBookNotes = async (
       moved = !!cfi;
     }
 
-    if (!cfi) {
+    const ink = entry.ink?.filter(isInBook);
+    if (!cfi || ink?.length === 0) {
       unmatched += 1;
       continue;
     }
@@ -450,7 +462,7 @@ export const convertAnnotationExportToBookNotes = async (
     if (entry.style) note.style = entry.style;
     if (entry.color) note.color = entry.color;
     if (entry.global) note.global = true;
-    if (entry.ink) note.ink = entry.ink;
+    if (ink) note.ink = ink;
     // XPointers describe the *old* book's DOM; they're only still true when we
     // kept the original CFI.
     if (!moved) {
