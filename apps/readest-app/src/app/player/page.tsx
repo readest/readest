@@ -14,6 +14,7 @@ import {
   openOpdsAudiobookSession,
 } from '@/services/opds/openOpdsAudiobook';
 import { openBookOrbitAudiobookSession } from '@/services/bookorbit/openBookOrbitAudiobook';
+import { openM4bAudiobookSession } from '@/services/audiobook/openM4bAudiobook';
 import { BookOrbitAuthError } from '@/services/bookorbit/client';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { useEnv } from '@/context/EnvContext';
@@ -29,7 +30,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { isAudiobook } from '@/utils/audiobook';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
-import { Toast } from '@/components/Toast';
+import { showToastAfterNavigation, Toast } from '@/components/Toast';
 import Spinner from '@/components/Spinner';
 import PlayerView from './components/PlayerView';
 import PlayerHeader from './components/PlayerHeader';
@@ -187,6 +188,27 @@ const PlayerRoute = () => {
         selection: selectionRef.current,
         promise: (async (): Promise<OpenResult> => {
           const activeAppService = appService ?? (await envConfig.getAppService());
+          if (resolvedBook.format === 'M4B') {
+            return {
+              result: await openM4bAudiobookSession({
+                appService: activeAppService,
+                book: resolvedBook,
+                isCurrent,
+              }).catch((error) => {
+                // A file gone from the device: say so and go back to the
+                // library, as when a server can't be reached.
+                console.warn('Failed to open the M4B audiobook:', error);
+                if (isCurrent()) {
+                  showToastAfterNavigation({
+                    type: 'error',
+                    message: _('Failed to open the book file'),
+                    timeout: 5000,
+                  });
+                }
+                return null;
+              }),
+            };
+          }
           // An OPDS audiobook has no ABS server behind it; its tracks come
           // straight from the catalog's acquisition links (#6224).
           // BookOrbit's own audiobook API carries chapters, byte ranges and a
