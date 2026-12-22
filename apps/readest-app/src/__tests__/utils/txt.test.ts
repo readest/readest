@@ -392,6 +392,32 @@ describe('createChapterRegexps — Korean (ko)', () => {
     expect(titles).toEqual(['Prologue', '001. 재회', '002. 출발', 'Epilogue: End']);
   });
 
+  it('should keep parts of one chapter without a chapter one apart', () => {
+    const text = [
+      ['1화 재회', '본문.', '2화 출발', '본문.', '5화 귀환 (1)', '본문.', '5화 귀환 (2)', '본문.'],
+      ['남은 기회 3회', '본문.', '남은 기회 3회', '끝.'],
+    ]
+      .flat()
+      .join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['1화 재회', '2화 출발', '5화 귀환 (1)', '5화 귀환 (2)']);
+  });
+
+  it('should not take prose lines that share a number for parts', () => {
+    const text = [
+      '1화 재회',
+      '12화 만에 돌아왔다...',
+      '3장 남았다!',
+      '12화 만에 "돌아왔다."',
+      '2화 출발',
+      '본문.',
+      '3화 귀환',
+      '끝.',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['1화 재회', '2화 출발', '3화 귀환']);
+  });
+
   it('should keep a heading with two stray number lines on each side', () => {
     const text = [
       ['001. 재회', '그는 웃었다.', '3 명이 왔다', '10 년 후'],

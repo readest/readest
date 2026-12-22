@@ -542,24 +542,37 @@ export class TxtToEpubConverter {
    * judge by (issue #9222).
    */
   private keepHeadingsInSequence(matches: string[], language: string): string[] | undefined {
-    const numbered = new Set<number>();
+    const headings = new Map<number, { key: string; number: number; title: string }>();
     const series = new Map<string, { index: number; number: number }[]>();
     for (let i = 1; i < matches.length; i += 2) {
       const title = matches[i]!.trim();
       const heading = headingSeries(title, language);
       if (!heading) continue;
-      numbered.add(i);
+      headings.set(i, { ...heading, title });
       const list = series.get(heading.key) ?? [];
       list.push({ index: i, number: heading.number });
       series.set(heading.key, list);
     }
     const kept = new Set<number>();
+    // Parts of one chapter follow each other with their own titles ("5화
+    // (1)", "5화 (2)") and hold on their own. A status line repeated word for
+    // word ("남은 기회 3회") doesn't.
+    for (const [i, heading] of headings) {
+      const next = headings.get(i + 2);
+      if (
+        next?.key === heading.key &&
+        next.number === heading.number &&
+        next.title !== heading.title
+      ) {
+        kept.add(i).add(i + 2);
+      }
+    }
     let inSequence = false;
     for (const list of series.values()) {
-      // Parts share a number ("1회차 (1)", "1회차 (2)"), so a run of one number
-      // counts as one step. A run is in sequence when one of the three runs
-      // before it is one less or one of the three after it is one more, so
-      // two stray lines between headings can't hide one.
+      // Parts share a number, so a run of one number counts as one step. A
+      // run is in sequence when one of the three runs before it is one less
+      // or one of the three after it is one more, so two stray lines between
+      // headings can't hide one.
       const runs: { number: number; indices: number[] }[] = [];
       for (const heading of list) {
         const last = runs.at(-1);
@@ -582,7 +595,7 @@ export class TxtToEpubConverter {
     const result = [matches[0] ?? ''];
     for (let i = 1; i < matches.length; i += 2) {
       const content = matches[i + 1] ?? '';
-      if (kept.has(i) || !numbered.has(i)) result.push(matches[i]!, content);
+      if (kept.has(i) || !headings.has(i)) result.push(matches[i]!, content);
       else result[result.length - 1] += `\n${matches[i]}\n${content}`;
     }
     return result;
