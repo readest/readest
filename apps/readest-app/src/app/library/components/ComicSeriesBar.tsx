@@ -1,16 +1,18 @@
 import { useTranslation } from '@/hooks/useTranslation';
 import type { Book } from '@/types/book';
-import { chapterGap } from '@/utils/comicSeries';
+import { chapterGap, seriesProgress } from '@/utils/comicSeries';
 
 interface Props {
   books: Book[];
+  onOpen: (book: Book) => void;
   editions: string[];
   selected: string;
   onSelect: (edition: string) => void;
 }
 
-export default function ComicSeriesBar({ books, editions, selected, onSelect }: Props) {
+export default function ComicSeriesBar({ books, editions, selected, onSelect, onOpen }: Props) {
   const _ = useTranslation();
+  const { resume, offline } = seriesProgress(books);
   let earliest = '';
   let latest = '';
   const gaps: string[] = [];
@@ -53,6 +55,26 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect }: 
           {gaps.join(' · ')}
         </span>
       )}
+      <div className='ms-auto flex min-w-0 max-w-full items-center gap-3'>
+        {resume ? (
+          <>
+            <span className='shrink-0 text-xs'>
+              {_('Unread')} · {_('Available Offline')}: {offline}
+            </span>
+            <button
+              type='button'
+              className='btn btn-ghost eink-bordered min-h-11 min-w-0'
+              onClick={() => onOpen(resume)}
+            >
+              <span className='truncate'>
+                {_('Resume')} · {resume.title}
+              </span>
+            </button>
+          </>
+        ) : (
+          <span className='py-3'>{_('Caught up')}</span>
+        )}
+      </div>
     </div>
   );
 }
