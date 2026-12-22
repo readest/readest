@@ -81,6 +81,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     viewSettings?.paragraphMode?.enabled ?? false,
   );
   const [zoomLevel, setZoomLevel] = useState(viewSettings!.zoomLevel!);
+  const [compareOriginal, setCompareOriginal] = useState(false);
   const [contrast, setContrast] = useState(viewSettings!.contrast ?? 100);
   const [zoomMode, setZoomMode] = useState(viewSettings!.zoomMode!);
   const [spreadMode, setSpreadMode] = useState(viewSettings!.spreadMode!);
@@ -277,7 +278,17 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   }, [zoomLevel]);
 
   useEffect(() => {
+    if (!compareOriginal) return;
+    const pages = getView(bookKey)?.renderer.getContents() ?? [];
+    for (const { doc } of pages) doc.documentElement.style.setProperty('--comic-contrast', '100%');
+    return () => {
+      for (const { doc } of pages) doc.documentElement.style.removeProperty('--comic-contrast');
+    };
+  }, [bookKey, compareOriginal, getView]);
+
+  useEffect(() => {
     if (contrast === viewSettings.contrast) return;
+    setCompareOriginal(false);
     saveViewSettings(envConfig, bookKey, 'contrast', contrast, true, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contrast]);
@@ -416,6 +427,15 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
             </button>
           </div>
 
+          {bookData.book?.format === 'CBZ' && (
+            <MenuItem
+              label={_('Original')}
+              buttonClass='min-h-11'
+              disabled={contrast === 100}
+              toggled={compareOriginal}
+              onClick={() => setCompareOriginal(!compareOriginal)}
+            />
+          )}
           <>
             <div
               title={_('Zoom Mode')}
