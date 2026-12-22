@@ -27,7 +27,11 @@ const prebundled = [
 process.env.TZ = 'Asia/Tokyo';
 
 export default defineConfig({
-  plugins: [tsconfigPaths(), react()],
+  // Resolve app and extension imports without walking unrelated workspace output.
+  plugins: [
+    tsconfigPaths({ root: import.meta.dirname, projects: ['.', 'extensions/send-to-readest'] }),
+    react(),
+  ],
   resolve: {
     alias: {
       // The @pdfjs alias from tsconfig only resolves within the app's own
