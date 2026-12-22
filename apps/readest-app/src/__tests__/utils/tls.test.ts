@@ -36,10 +36,13 @@ describe('tlsFetch', () => {
     return fetch;
   };
 
-  it('leaves a verified request to the client, redirects included', async () => {
-    const fetch = respond(new Response('ok'));
+  it('checks the certificate on every hop of a request without the choice', async () => {
+    const fetch = respond(redirect(302, '/feed/'), new Response('ok'));
     await tlsFetch(fetch, 'https://books.lan/feed', { method: 'GET' }, false);
-    expect(fetch).toHaveBeenCalledWith('https://books.lan/feed', { method: 'GET' });
+    expect(fetch.mock.calls).toEqual([
+      ['https://books.lan/feed', { method: 'GET', maxRedirections: 0 }],
+      ['https://books.lan/feed/', { method: 'GET', maxRedirections: 0 }],
+    ]);
   });
 
   it('passes a web proxy path through, where the browser follows redirects itself', async () => {
@@ -68,8 +71,52 @@ describe('tlsFetch', () => {
     const [url, init] = fetch.mock.calls[1]!;
     expect(url).toBe('https://cdn.example.com/book.epub');
     expect(init.danger).toBeUndefined();
-    expect(init.maxRedirections).toBeUndefined();
     expect(init.headers).toEqual({ accept: '*/*' });
+  });
+
+  const secrets = { 'X-Api-Key': 'k', 'X-Auth-Key': 'md5', Authorization: 'Basic dTpw' };
+  const harmless = { Accept: '*/*', 'User-Agent': 'Readest', Origin: '', Range: 'bytes=0-1' };
+  const kept = { accept: '*/*', 'user-agent': 'Readest', origin: '', range: 'bytes=0-1' };
+
+  it.each([
+    ['another host', true, 'https://books.lan/get', 'https://cdn.example.com/get'],
+    ['another host, certificates checked', false, 'https://books.lan/get', 'https://cdn.lan/get'],
+    ['another port', true, 'https://books.lan/get', 'https://books.lan:8443/get'],
+    ['plain http', true, 'https://books.lan/get', 'http://books.lan/get'],
+  ])("keeps a server's custom headers from %s", async (_name, allowed, from, to) => {
+    const fetch = respond(redirect(302, to), new Response('ok'));
+    await tlsFetch(fetch, from, { headers: { ...secrets, ...harmless } }, allowed);
+    expect(fetch.mock.calls[1]![0]).toBe(to);
+    expect(fetch.mock.calls[1]![1].headers).toEqual(kept);
+  });
+
+  // KOSync signs in with custom headers, and a server often answers plain http
+  // with its own https address (#8888).
+  it.each([
+    true,
+    false,
+  ])('keeps custom headers when the same host upgrades to https (%s)', async (allowed) => {
+    const fetch = respond(redirect(301, 'https://sync.lan:5001/syncs'), new Response('ok'));
+    const headers = { 'X-Auth-User': 'u', 'X-Auth-Key': 'md5', Authorization: 'Basic dTpw' };
+    await tlsFetch(fetch, 'http://sync.lan:5000/syncs', { headers }, allowed);
+    expect(fetch.mock.calls[1]![1].headers).toEqual({ 'x-auth-user': 'u', 'x-auth-key': 'md5' });
+    expect(fetch.mock.calls[1]![1].danger).toBeUndefined();
+  });
+
+  it('keeps custom headers from a host that a later redirect leads to', async () => {
+    const fetch = respond(
+      redirect(301, 'https://books.lan/get'),
+      redirect(302, 'https://cdn.example.com/get'),
+      redirect(302, 'https://books.lan/back'),
+      new Response('ok'),
+    );
+    await tlsFetch(fetch, 'http://books.lan/get', { headers: { 'X-Api-Key': 'k' } }, true);
+    expect(fetch.mock.calls.map(([, init]) => new Headers(init.headers).get('x-api-key'))).toEqual([
+      'k',
+      'k',
+      null,
+      null,
+    ]);
   });
 
   it('turns a redirected POST into a GET unless the status keeps the method', async () => {
