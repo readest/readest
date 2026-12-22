@@ -24,6 +24,7 @@ vi.mock('@/utils/event', () => ({
 import { transferManager } from '@/services/transferManager';
 import { eventDispatcher } from '@/utils/event';
 import { readFlowState } from '@/services/sync/dataFlow/log';
+import { useLibraryStore } from '@/store/libraryStore';
 import type { Book } from '@/types/book';
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -948,6 +949,48 @@ describe('TransferManager', () => {
 
       const transfer = useTransferStore.getState().transfers[id];
       expect(transfer!.status).toBe('completed');
+    });
+
+    test.each([
+      ['upload', 'uploadBook', { uploadedAt: expect.any(Number) }],
+      ['download', 'downloadBook', { downloadedAt: expect.any(Number) }],
+      ['delete', 'deleteBook', { uploadedAt: null }],
+    ] as const)('keeps progress saved during a book %s (#9146)', async (type, method, changes) => {
+      useLibraryStore
+        .getState()
+        .setLibrary([makeBook({ hash: 'h1', progress: [1, 100], uploadedAt: 1000 })]);
+      let finish = () => {};
+      const appService = makeAppService();
+      appService[method] = vi.fn(
+        (book: Book) =>
+          new Promise<void>((resolve) => {
+            finish = () => {
+              if (type === 'delete') book.uploadedAt = null;
+              resolve();
+            };
+          }),
+      );
+      const updateBook = vi.fn().mockResolvedValue(undefined);
+      await transferManager.initialize(
+        appService as never,
+        () => useLibraryStore.getState().library,
+        updateBook,
+        translationFn,
+      );
+
+      const book = useLibraryStore.getState().library[0]!;
+      if (type === 'upload') transferManager.queueUpload(book);
+      else if (type === 'download') transferManager.queueDownload(book);
+      else transferManager.queueDelete(book);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(appService[method]).toHaveBeenCalled();
+      useLibraryStore.getState().updateBookProgress('h1', [50, 100], 'reading');
+      finish();
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(updateBook).toHaveBeenCalledWith(
+        expect.objectContaining({ progress: [50, 100], readingStatus: 'reading', ...changes }),
+      );
     });
 
     test('dispatches toast on success for non-background transfers', async () => {

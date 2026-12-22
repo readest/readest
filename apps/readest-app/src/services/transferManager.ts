@@ -674,20 +674,31 @@ class TransferManager {
     if (!book) {
       throw new Error(_('Book not found in library'));
     }
+    // A transfer can take minutes, and the reader saves progress meanwhile by
+    // replacing the entry (#9146). Save only the fields the transfer changed,
+    // onto the entry as it is when the transfer ends.
+    const before = { ...book };
+    const save = async () => {
+      const changes = Object.entries(book).filter(
+        ([key, value]) => before[key as keyof Book] !== value,
+      );
+      const current = this.getLibrary!().find((b) => b.hash === book.hash) ?? book;
+      await this.updateBook!({ ...current, ...Object.fromEntries(changes) });
+    };
 
     if (book.format === 'ABS' && transfer.type === 'download') {
       const { downloadAbsForOffline } = await import('@/services/audiobookshelf/offline');
       await downloadAbsForOffline(this.appService!, book, progressHandler, abortController.signal);
       if (abortController.signal.aborted) return;
       book.absDownloadedAt = Date.now();
-      await this.updateBook!(book);
+      await save();
       return;
     }
 
     if (transfer.type === 'upload') {
       await this.appService!.uploadBook(book, progressHandler);
       book.uploadedAt = Date.now();
-      await this.updateBook!(book);
+      await save();
     } else if (transfer.type === 'download') {
       const settings = useSettingsStore.getState().settings;
       let downloaded = false;
@@ -708,10 +719,10 @@ class TransferManager {
         await this.appService!.downloadBook(book, false, false, progressHandler);
       }
       book.downloadedAt = Date.now();
-      await this.updateBook!(book);
+      await save();
     } else if (transfer.type === 'delete') {
       await this.appService!.deleteBook(book, 'cloud');
-      await this.updateBook!(book);
+      await save();
     }
   }
 
