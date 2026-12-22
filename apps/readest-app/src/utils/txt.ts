@@ -135,6 +135,63 @@ const CJK_VOLUME_HEADING = new RegExp(
   `第[ 　]*[${CJK_NUMBER_CHARS}][ 　${CJK_NUMBER_CHARS}]*(卷|本|册|冊|部)`,
 );
 
+// Korean and Japanese headings that carry no number of their own.
+const KO_KEYWORD_HEADINGS = String.raw`프롤로그|에필로그|(?:외전|번외)편?|작가[ \t　]*후기`;
+const JA_KEYWORD_HEADINGS =
+  'プロローグ|エピローグ|序章|終章|幕間|間章|断章|閑話|番外編?|外伝|まえがき|はしがき|あとがき';
+const KEYWORD_HEADING: Record<string, RegExp> = {
+  ko: new RegExp(`^(?:${KO_KEYWORD_HEADINGS})`),
+  ja: new RegExp(`^(?:${JA_KEYWORD_HEADINGS})`),
+};
+const KANJI_DIGITS: Record<string, number> = {
+  〇: 0,
+  零: 0,
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+};
+const KANJI_UNITS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 };
+
+// "12", "１２" or "十二" as 12.
+const parseHeadingNumber = (text: string): number => {
+  if (/^[0-9０-９]+$/.test(text)) {
+    return Number(text.replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10)));
+  }
+  let total = 0;
+  let digit = 0;
+  for (const char of text) {
+    const unit = KANJI_UNITS[char];
+    if (unit) {
+      total += (digit || 1) * unit;
+      digit = 0;
+    } else {
+      digit = KANJI_DIGITS[char] ?? 0;
+    }
+  }
+  return total + digit;
+};
+
+// The number a Korean or Japanese heading counts by, and its series: the
+// characters right around the number, so "第…回" and "第…編" count apart, as
+// do "…화" and "…." headings.
+const headingSeries = (heading: string, language: string) => {
+  if (KEYWORD_HEADING[language]?.test(heading)) return undefined;
+  const match = /[0-9０-９]+|[〇零一二三四五六七八九十百千]+/.exec(heading);
+  if (!match) return undefined;
+  const before = heading.slice(0, match.index).trimEnd().slice(-1);
+  const after = heading.charAt(match.index + match[0].length);
+  return {
+    key: before + (/\p{L}/u.test(after) ? after : ''),
+    number: parseHeadingNumber(match[0]),
+  };
+};
+
 // A byte order mark names the encoding outright, so it is read before any
 // guessing. UTF-16 text that is mostly ASCII is also valid UTF-8 once the BOM
 // is skipped (every other byte is NUL), so the UTF-8 checks would claim it.
@@ -453,13 +510,78 @@ export class TxtToEpubConverter {
     if (!trimmedSegment) return { trimmedSegment, matches: [] };
 
     const chapterRegexps = this.createChapterRegexps(language);
+    const numberedInSequence = language === 'ko' || language === 'ja';
+    let unsequenced: string[] | undefined;
     for (const chapterRegex of chapterRegexps) {
       const tryMatches = trimmedSegment.split(chapterRegex);
-      if (this.isGoodMatches(tryMatches)) {
-        return { trimmedSegment, matches: this.joinAroundUndefined(tryMatches) };
-      }
+      if (!this.isGoodMatches(tryMatches)) continue;
+      const matches = this.joinAroundUndefined(tryMatches);
+      if (!numberedInSequence) return { trimmedSegment, matches };
+      // A later tier whose numbers run in sequence wins over an earlier one
+      // whose numbers don't ("남은 기회 3회" lines in a book headed "001").
+      const sequenced = this.keepHeadingsInSequence(matches, language);
+      if (sequenced && this.isGoodMatches(sequenced)) return { trimmedSegment, matches: sequenced };
+      if (unsequenced) continue;
+      unsequenced = matches;
+      // A segment that opens on a numbered heading is a chapter set apart on
+      // its own, so a numbered list in it doesn't count as a sequence.
+      if (!matches[0]?.trim() && headingSeries(matches[1]!.trim(), language)) break;
     }
-    return { trimmedSegment, matches: [] };
+    return { trimmedSegment, matches: unsequenced ?? [] };
+  }
+
+  /**
+   * Korean and Japanese chapters count up one by one, so a numbered heading
+   * with no heading of its series one apart near it is prose that looks like
+   * one ("3장 남았다!", "HP 100"): put it back into the text. Returns undefined
+   * when no two headings of a series run in sequence, which leaves nothing to
+   * judge by (issue #9222).
+   */
+  private keepHeadingsInSequence(matches: string[], language: string): string[] | undefined {
+    const numbered = new Set<number>();
+    const series = new Map<string, { index: number; number: number }[]>();
+    for (let i = 1; i < matches.length; i += 2) {
+      const title = matches[i]!.trim();
+      const heading = headingSeries(title, language);
+      if (!heading) continue;
+      numbered.add(i);
+      const list = series.get(heading.key) ?? [];
+      list.push({ index: i, number: heading.number });
+      series.set(heading.key, list);
+    }
+    const kept = new Set<number>();
+    let inSequence = false;
+    for (const list of series.values()) {
+      // Parts share a number ("1회차 (1)", "1회차 (2)"), so a run of one number
+      // counts as one step. A run is in sequence when one of the three runs
+      // before it is one less or one of the three after it is one more, so
+      // two stray lines between headings can't hide one.
+      const runs: { number: number; indices: number[] }[] = [];
+      for (const heading of list) {
+        const last = runs.at(-1);
+        if (last?.number === heading.number) last.indices.push(heading.index);
+        else runs.push({ number: heading.number, indices: [heading.index] });
+      }
+      runs.forEach((run, r) => {
+        const before = runs.slice(Math.max(0, r - 3), r);
+        const after = runs.slice(r + 1, r + 4);
+        if (
+          before.some((other) => other.number === run.number - 1) ||
+          after.some((other) => other.number === run.number + 1)
+        ) {
+          inSequence = true;
+          for (const index of run.indices) kept.add(index);
+        }
+      });
+    }
+    if (!inSequence) return undefined;
+    const result = [matches[0] ?? ''];
+    for (let i = 1; i < matches.length; i += 2) {
+      const content = matches[i + 1] ?? '';
+      if (kept.has(i) || !numbered.has(i)) result.push(matches[i]!, content);
+      else result[result.length - 1] += `\n${matches[i]}\n${content}`;
+    }
+    return result;
   }
 
   private extractChaptersFromSegment(
@@ -671,7 +793,7 @@ export class TxtToEpubConverter {
     // Tier 2, tried only when tier 1 doesn't split the text, holds bare
     // numbers, which also number lists in prose.
     const line = (headings: string[]) =>
-      String.raw`(?=[^\n]{1,60}(?:\n|$))(?![^\n]*(?:[^.\n]\.|。)\r?(?:\n|$))(?:${headings.join('|')})(?=\r?\n|$)`;
+      String.raw`(?=[^\r\n]{1,60}\r?(?:\n|$))(?![^\n]*(?:[^.\n]\.|。)[ \t　]*\r?(?:\n|$))(?:${headings.join('|')})(?=\r?\n|$)`;
     const cjkHeadingRegexps = (tier1: string[], tier2: string[]) => [
       new RegExp(
         String.raw`(?:^|\n)[ \t　]*(${line(tier1)}|(?:${normalChapterPattern}|${prefacePattern})(?=\s|$))`,
@@ -687,13 +809,16 @@ export class TxtToEpubConverter {
       const title = String.raw`(?:[ \t　.:\-–—)\]][^\n\r]*)?`;
       // Before the number, a book title, season or volume ("작품명 12화",
       // "1권 : 제1장"). Quotes, colons and brackets mark dialogue and game
-      // status windows ("남은 횟수: 3회", "레벨: 1") instead.
-      const prefix = String.raw`[^\n\r"'“”‘’「」『』:：\[\]【】]{1,30}?[ \t　]+`;
-      const special = String.raw`(?:프롤로그|에필로그|(?:외전|번외)편?|작가[ \t　]*후기)${title}`;
+      // status windows ("남은 횟수: 3회", "레벨: 1") instead, so a colon
+      // follows only a volume.
+      const prefixText = String.raw`[^\n\r"'“”‘’「」『』:：\[\]【】]`;
+      const prefix = String.raw`${prefixText}{1,30}?[ \t　]+`;
+      const volume = String.raw`${prefixText}{0,30}?\d{1,4}[ \t　]*(?:권|부)[ \t　]*[:：][ \t　]*`;
+      const special = `(?:${KO_KEYWORD_HEADINGS})${title}`;
       chapterRegexps.push(
         ...cjkHeadingRegexps(
           [
-            String.raw`(?:${prefix}(?:[:：][ \t　]*)?)?#?(?:제[ \t　]*)?\d{1,4}[ \t　]*(?:회차|화|장|회|편)${title}`,
+            String.raw`(?:${prefix}|${volume})?#?(?:제[ \t　]*)?\d{1,4}[ \t　]*(?:회차|화|장|회|편)${title}`,
             `${episodeHeading}${title}`,
             special,
           ],
@@ -713,7 +838,7 @@ export class TxtToEpubConverter {
       // bare "一", "二" or "一、午后の授業".
       const numeral = '[0-9０-９〇零一二三四五六七八九十百千]';
       const title = String.raw`(?:[ \t　.．:：・、,，「『（(【\-－―—~〜][^\n\r]*)?`;
-      const special = `(?:プロローグ|エピローグ|序章|終章|幕間|間章|断章|閑話|番外編?|外伝|まえがき|はしがき|あとがき)(?:${numeral}{1,6})?${title}`;
+      const special = `(?:${JA_KEYWORD_HEADINGS})(?:${numeral}{1,6})?${title}`;
       chapterRegexps.push(
         ...cjkHeadingRegexps(
           [

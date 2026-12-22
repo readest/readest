@@ -271,6 +271,7 @@ describe('createChapterRegexps — Korean (ko)', () => {
 
   it.each([
     '12화 만에 돌아온 그가 웃었다.',
+    '12화 만에 돌아온 그가 웃었다. ',
     '3장 남았다.',
     '2회 연속이었다.',
     '007 가방을 들었다.',
@@ -281,11 +282,19 @@ describe('createChapterRegexps — Korean (ko)', () => {
     // Game-novel status windows
     '남은 횟수: 3회',
     '[남은 횟수: 3회]',
+    '남은 횟수 : 3회',
     '레벨: 1',
     '힘: 10',
     `12화 ${'아주 긴 제목'.repeat(10)}`,
   ])('should not take "%s" as a heading', (line) => {
     expect(koHeading(line)).toBeUndefined();
+  });
+
+  it('should take a 60-character heading before a CRLF line ending', () => {
+    const line = `12화 ${'가'.repeat(56)}`;
+    const regex = getApi().createChapterRegexps('ko')[0]!;
+    const match = new RegExp(regex.source, regex.flags).exec(`본문\r\n${line}\r\n본문`);
+    expect(match?.[1]?.trim()).toBe(line);
   });
 
   it('should split a book on 화 headings and keep prose and lists in the body', () => {
@@ -320,6 +329,80 @@ describe('createChapterRegexps — Korean (ko)', () => {
     ].join('\n');
     const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
     expect(titles).toEqual(['001. 재회', '002. 출발', '003']);
+  });
+
+  it('should keep heading-like prose out of a book numbered in sequence', () => {
+    const text = [
+      '1화 재회',
+      '12화 만에 돌아왔다...',
+      '그는 웃었다.',
+      '2화 출발',
+      '3장 남았다!',
+      '정말 3회 연속이라니!',
+      '남은 횟수 : 3회',
+      '3화 귀환',
+      '끝났다.',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['1화 재회', '2화 출발', '3화 귀환']);
+  });
+
+  it('should keep status lines out of a book numbered without a unit', () => {
+    const text = [
+      '001. 재회',
+      'HP 100',
+      '레벨 1',
+      '그는 웃었다.',
+      '002. 출발',
+      '10 년 후',
+      '003',
+      '돌아왔다.',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['001. 재회', '002. 출발', '003']);
+  });
+
+  it('should keep a heading with two stray number lines on each side', () => {
+    const text = [
+      ['001. 재회', '그는 웃었다.', '3 명이 왔다', '10 년 후'],
+      ['002. 출발', '길을 떠났다.', '7 명이 왔다', '20 년 후'],
+      ['003. 귀환', '돌아왔다.', '5 명이 왔다', '30 년 후'],
+      ['004. 끝', '끝났다.'],
+    ]
+      .flat()
+      .join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['001. 재회', '002. 출발', '003. 귀환', '004. 끝']);
+  });
+
+  it('should find bare-number headings past headings with a unit that run in no sequence', () => {
+    const text = [
+      '프롤로그',
+      '비가 내렸다.',
+      '001. 재회',
+      '남은 기회 3회',
+      '그는 웃었다.',
+      '002. 출발',
+      '남은 기회 3회',
+      '길을 떠났다.',
+      '003. 귀환',
+      '에필로그',
+      '끝났다.',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['프롤로그', '001. 재회', '002. 출발', '003. 귀환', '에필로그']);
+  });
+
+  it('should keep the heading of a chapter that has a segment of its own', () => {
+    const text = [
+      '57화 재회',
+      '할 일은 두 가지였다.',
+      '1. 검을 든다',
+      '2. 앞으로 나간다',
+      '끝.',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['57화 재회']);
   });
 });
 
@@ -369,6 +452,7 @@ describe('createChapterRegexps — Japanese (ja)', () => {
 
   it.each([
     '第一に、彼は正しかった。',
+    '第1話、そして彼は笑った。　',
     '第一回目の会議は長引いた',
     '第二次世界大戦が始まった。',
     '第一の矢が放たれた',
@@ -426,6 +510,44 @@ describe('createChapterRegexps — Japanese (ja)', () => {
     ].join('\n');
     const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
     expect(titles).toEqual(['一', '二', '三']);
+  });
+
+  it('should keep part headings numbered apart from the chapters', () => {
+    const text = [
+      '第一編',
+      '第一回　アアラ怪しの人の挙動',
+      '　本文。',
+      '第二回　風変りな恋の初峯入',
+      '　本文。',
+      '第二編',
+      '第三回　言うに言われぬ胸の中',
+      '　本文。',
+      '第四回　胸算違い',
+      '　本文。',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual([
+      '第一編',
+      '第一回　アアラ怪しの人の挙動',
+      '第二回　風変りな恋の初峯入',
+      '第二編',
+      '第三回　言うに言われぬ胸の中',
+      '第四回　胸算違い',
+    ]);
+  });
+
+  it('should keep heading-like prose out of a book numbered in sequence', () => {
+    const text = [
+      '第1話　異世界へ',
+      '　その日、雨が降っていた。',
+      '第3話、読み返した！',
+      '第2話　出会い',
+      '　彼は笑った。',
+      '第3話　旅立ち',
+      '　そして物語は終わった。',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['第1話　異世界へ', '第2話　出会い', '第3話　旅立ち']);
   });
 });
 
