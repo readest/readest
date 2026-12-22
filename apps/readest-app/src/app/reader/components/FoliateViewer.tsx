@@ -74,7 +74,7 @@ import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
 import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
-import { bindComicFocus } from '../utils/comicFocus';
+import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
 import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
@@ -701,8 +701,13 @@ const FoliateViewer: React.FC<{
       });
 
       if (bookDoc.rendition?.layout === 'pre-paginated') {
-        if (renderer && bookData.book?.format === 'CBZ' && viewSettings.trimComicMargins) {
-          trimComicMargins(detail.doc, bookDoc, renderer, detail.index);
+        if (renderer && bookData.book?.format === 'CBZ') {
+          const crop = viewSettings.trimComicMargins
+            ? trimComicMargins(detail.doc, bookDoc, renderer, detail.index)
+            : undefined;
+          if (viewSettings.splitWidePages) {
+            splitWidePage(detail.doc, bookDoc, renderer, detail.index, crop);
+          }
         }
         const pageSettings = getPageViewSettings(viewSettings);
         applyFixedlayoutStyles(detail.doc, pageSettings, undefined, bookData.book?.format);
@@ -1111,7 +1116,6 @@ const FoliateViewer: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
-    let releaseFocus: (() => void) | undefined;
     let removeTransformListeners: (() => void) | undefined;
     let settling: ReturnType<typeof setTimeout> | undefined;
     const loadingTimer = setTimeout(() => setLoading(true), 200);
@@ -1150,7 +1154,9 @@ const FoliateViewer: React.FC<{
         return;
       }
       viewRef.current = view;
-      if (bookData?.book?.format === 'CBZ') releaseFocus = bindComicFocus(view, bookData.book.hash);
+      if (bookData?.book?.format === 'CBZ' && viewSettings.splitWidePages) {
+        bindSplitPages(view, bookData.book.hash);
+      }
       setFoliateView(bookKey, view);
 
       const { book } = view;
@@ -1365,7 +1371,6 @@ const FoliateViewer: React.FC<{
       if (navSpinnerTimerRef.current) clearTimeout(navSpinnerTimerRef.current);
       if (librarySearchHighlightTimerRef.current)
         clearTimeout(librarySearchHighlightTimerRef.current);
-      releaseFocus?.();
       removeTransformListeners?.();
       // ReaderContent closes and removes the view on exit. A trim toggle
       // replaces just the renderer, leaving its book open. Until the new view

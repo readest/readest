@@ -42,7 +42,6 @@ import { nextThemeMode } from '@/utils/ambientLight';
 import { saveViewSettings } from '@/helpers/settings';
 import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
-import { splitKey } from '../utils/comicFocus';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
 
@@ -69,8 +68,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const trimKey = bookData.book?.format === 'PDF' ? 'trimPDFMargins' : 'trimComicMargins';
   const viewSettings = getViewSettings(bookKey)!;
   const viewState = getViewState(bookKey);
-  const halves = bookData.book?.format === 'CBZ' ? splitKey(bookData.book.hash) : '';
-  const [split, setSplit] = useState(() => !!halves && !!localStorage.getItem(halves));
 
   const { themeMode, setThemeMode } = useThemeStore();
   const [isScrolledMode, setScrolledMode] = useState(viewSettings!.scrolled);
@@ -567,16 +564,14 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
       {bookData.isFixedLayout ? (
         <>
-          {halves && !isScrolledMode && (
+          {bookData.book?.format === 'CBZ' && !isScrolledMode && (
             <MenuItem
               label={_('Split Wide Pages')}
               buttonClass='min-h-11'
-              toggled={split}
+              toggled={viewSettings.splitWidePages}
               onClick={() => {
-                if (split) localStorage.removeItem(halves);
-                else localStorage.setItem(halves, 'first');
-                setSplit(!split);
-                getView(bookKey)?.dispatchEvent(new Event('comic-focus'));
+                const split = !viewSettings.splitWidePages;
+                saveViewSettings(envConfig, bookKey, 'splitWidePages', split, true, false);
               }}
             />
           )}

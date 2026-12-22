@@ -54,6 +54,11 @@ export class RetainedPageTurn extends NativePageTurn {
     const started = this.queue.then(async () => {
       try {
         if (this.dead || this.pageHost.isCaptureAllowed?.() === false) return false;
+        // The turn before this one landed on a comic page read by halves (#9233).
+        if (!this.supports(style)) {
+          await this.pageHost.navigate(forward);
+          return false;
+        }
         const ready = await this.renderer.beginPageTurn!(forward);
         if (this.dead) return false;
         if (this.pageHost.isCaptureAllowed?.() === false) {

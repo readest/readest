@@ -3169,5 +3169,6 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "重试时会将书籍文本发送给你的其他 AI 翻译器，可能产生费用。",
   "Audio Downloads": "音频下载",
   "No downloads": "没有下载",
-  "Shift": "大小写切换"
+  "Shift": "大小写切换",
+  "Split Wide Pages": "拆分宽页"
 }

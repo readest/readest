@@ -3248,5 +3248,6 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Az újrapróbálás elküldi a könyv szövegét a többi MI-fordítójának, amelyek ezért díjat számolhatnak fel.",
   "Audio Downloads": "Hangletöltések",
   "No downloads": "Nincsenek letöltések",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Split Wide Pages": "Széles oldalak kettéosztása"
 }

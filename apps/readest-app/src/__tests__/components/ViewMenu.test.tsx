@@ -396,6 +396,45 @@ describe('ViewMenu Trim White Margins (#4021)', () => {
   });
 });
 
+describe('ViewMenu Split Wide Pages (#9233)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+    mockBookData.book.format = 'CBZ';
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockBookData.book.format = 'PDF';
+    currentViewSettings.scrolled = false;
+  });
+
+  it('turns it on for a comic', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(screen.getByText('Split Wide Pages'));
+    expect(mockSaveViewSettings).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'splitWidePages',
+      true,
+      true,
+      false,
+    );
+  });
+
+  it('is left out for a PDF and in scrolled mode', () => {
+    mockBookData.book.format = 'PDF';
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Split Wide Pages')).toBeNull();
+    cleanup();
+    mockBookData.book.format = 'CBZ';
+    currentViewSettings.scrolled = true;
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Split Wide Pages')).toBeNull();
+  });
+});
+
 // #7575: in paginated mode Auto Scroll wipes each page in, down horizontal
 // lines and across vertical ones. Fixed-layout books keep it scrolled-only.
 describe('ViewMenu Auto Scroll in paginated mode (#7575)', () => {
