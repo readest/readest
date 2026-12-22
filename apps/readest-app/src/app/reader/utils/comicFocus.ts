@@ -18,7 +18,7 @@ export function bindComicFocus(view: FoliateView, hash: string) {
     frame.style.removeProperty('clip-path');
     frame = undefined;
   };
-  const fit = () => {
+  const fitFrame = () => {
     clear();
     const index = renderer.primaryIndex;
     if (renderer.scrolled || index < 0 || !localStorage.getItem(key)) return;
@@ -46,13 +46,13 @@ export function bindComicFocus(view: FoliateView, hash: string) {
   };
   const schedule = () => {
     cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(fit);
+    pending = requestAnimationFrame(fitFrame);
   };
   const step = (forward: boolean) => {
     if (!frame || previous !== renderer.primaryIndex || renderer.scrolled || second === forward)
       return false;
     second = forward;
-    fit();
+    fitFrame();
     return true;
   };
   const { next, prev, beginPageTurn } = renderer;
@@ -65,13 +65,13 @@ export function bindComicFocus(view: FoliateView, hash: string) {
   if (beginPageTurn)
     renderer.beginPageTurn = (forward) =>
       frame ? Promise.resolve(false) : beginPageTurn.call(renderer, forward);
-  const resize = new ResizeObserver(schedule);
-  resize.observe(renderer);
+  const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+  resize?.observe(renderer);
   renderer.addEventListener('relocate', schedule);
   view.addEventListener('comic-focus', schedule);
   return () => {
     cancelAnimationFrame(pending);
-    resize.disconnect();
+    resize?.disconnect();
     clear();
     renderer.next = next;
     renderer.prev = prev;
