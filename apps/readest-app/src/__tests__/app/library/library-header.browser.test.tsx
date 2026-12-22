@@ -245,6 +245,25 @@ describe('library search actions', () => {
     }
   }
   for (const dir of ['ltr', 'rtl']) {
+    it(`narrows the space around the Select Books icon on a phone in ${dir}`, async () => {
+      document.documentElement.dir = dir;
+      for (const width of [320, 390, 440]) {
+        await page.viewport(width, 900);
+        const { getByRole } = renderHeader();
+        const field = getByRole('textbox').getBoundingClientRect();
+        const iconOf = (name: string) =>
+          getByRole('button', { name }).querySelector('svg')!.getBoundingClientRect();
+        const plus = iconOf('Import Books');
+        const select = iconOf('Select Books');
+        const [before, after] =
+          dir === 'ltr'
+            ? [select.left - plus.right, field.right - select.right]
+            : [plus.left - select.right, select.left - field.left];
+        expect(before).toBeLessThanOrEqual(13);
+        expect(after).toBeLessThanOrEqual(10);
+        cleanup();
+      }
+    });
     it(`brings Select Books closer to Import on a phone in ${dir}`, async () => {
       document.documentElement.dir = dir;
       const distanceAt = async (width: number) => {

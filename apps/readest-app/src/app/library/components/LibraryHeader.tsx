@@ -253,7 +253,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   : searchQuery
                     ? 'pe-40 max-[361px]:pe-28'
                     : isPhone
-                      ? 'pe-26'
+                      ? 'pe-24'
                       : 'pe-32',
                 'bg-base-300/45 border-0',
                 'font-sans text-sm font-light',
@@ -291,7 +291,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           <div
             className={clsx(
               'text-base-content/50 absolute flex items-center gap-1',
-              searchTarget === 'text' ? 'end-14' : isPhone ? 'end-3' : 'end-7',
+              searchTarget === 'text' ? 'end-14' : isPhone ? 'end-1.5' : 'end-7',
             )}
           >
             {searchQuery && (
@@ -336,8 +336,8 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   aria-label={_('Select Books')}
                   title={_('Select Books')}
                   className={clsx(
-                    'touch-target focus-visible:ring-base-content/15 flex h-8 min-h-8 w-8 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2',
-                    isPhone ? 'ms-1' : 'ms-3',
+                    'touch-target focus-visible:ring-base-content/15 flex h-8 min-h-8 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2',
+                    isPhone ? 'ms-1 w-7.5' : 'ms-3 w-8',
                   )}
                 >
                   {isSelectMode ? (
