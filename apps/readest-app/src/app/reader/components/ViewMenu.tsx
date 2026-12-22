@@ -44,7 +44,7 @@ import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
-import { getFixedLayoutDocs } from '../utils/fixedLayoutDocs';
+import { previewOriginalContrast } from '../utils/fixedLayoutDocs';
 
 interface ViewMenuProps {
   bookKey: string;
@@ -282,16 +282,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     if (!compareOriginal) return;
     const renderer = getView(bookKey)?.renderer;
     if (!renderer) return;
-    const preview = (doc: Document) =>
-      doc.documentElement.style.setProperty('--comic-contrast', '100%');
-    const onLoad = (event: Event) => preview((event as CustomEvent<{ doc: Document }>).detail.doc);
-    renderer.addEventListener('load', onLoad);
-    getFixedLayoutDocs(renderer).forEach(preview);
-    return () => {
-      renderer.removeEventListener('load', onLoad);
-      for (const doc of getFixedLayoutDocs(renderer))
-        doc.documentElement.style.removeProperty('--comic-contrast');
-    };
+    return previewOriginalContrast(renderer);
   }, [bookKey, compareOriginal, getView]);
 
   useEffect(() => {

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import 'foliate-js/fixed-layout.js';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
-import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
+import { getFixedLayoutDocs, previewOriginalContrast } from '@/app/reader/utils/fixedLayoutDocs';
 import { getImageMargins } from '@/app/reader/utils/imageMargins';
 import { DocumentLoader } from '@/libs/document';
 import { applyFixedlayoutStyles } from '@/utils/style';
@@ -61,14 +61,14 @@ it('lists the hidden neighbour pages getContents leaves out', async () => {
   expect(new Set(getFixedLayoutDocs(renderer))).toEqual(new Set(loaded.values()));
 });
 
-it('trims the border of a preloaded JPEG page without resampling the comic', async () => {
+it('compares contrast and trims a preloaded comic page without resampling it', async () => {
   const url = new URL('../fixtures/data/sample-metadata.cbz', import.meta.url);
   const file = new File([await (await fetch(url)).blob()], 'sample.cbz');
   const { book } = await new DocumentLoader(file).open();
   const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
   renderer = r;
   r.style.cssText = 'width: 300px; height: 500px';
-  const settings = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG } as ViewSettings;
+  const settings = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG, contrast: 150 } as ViewSettings;
   r.addEventListener('load', (event) => {
     const { doc, index } = (event as CustomEvent).detail;
     trimComicMargins(doc, book, r, index);
@@ -79,8 +79,14 @@ it('trims the border of a preloaded JPEG page without resampling the comic', asy
     await r.open(book);
     await r.goTo({ index: 0 });
     await waitFor(() => getFixedLayoutDocs(r).length > 1);
+    const restore = previewOriginalContrast(r);
     await r.goTo({ index: 1 });
     const doc = r.getContents()[0]!.doc;
+    const filter = () => getComputedStyle(doc.images[0]!).filter;
+    expect(filter()).toBe('contrast(1)');
+    restore();
+    expect(filter()).toBe('contrast(1.5)');
+    expect(settings.contrast).toBe(150);
     // Faint JPEG noise starts before the text and the page number.
     const image = doc.images[0]!;
     const rect = image.getBoundingClientRect();
