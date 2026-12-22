@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: reference
   originSessionId: 32c14265-55a6-4fd1-91f6-08462bed77dd
-  modified: 2026-11-03T20:36:15.566Z
+  modified: 2026-12-18T10:37:45.609Z
 ---
 
 Computer use filters out `target/debug/Readest` (no bundle id), so it can't click or see the dev window.
@@ -20,4 +20,8 @@ Computer use filters out `target/debug/Readest` (no bundle id), so it can't clic
 - **Import from Folder without the native picker:** set `localStorage['readest:lastImportFolder']`, click Import Books → From Directory → OK. The path must be in fs_scope or readDirectory fails "forbidden path"; the executable dir (`target/debug`) is allowed at startup, so stage books in `target/debug/<dir>` and delete after.
 - **Shared target dir gotcha:** if a deleted worktree last built the local plugins, tauri-build panics "failed to read plugin permissions …/readest-pr-NNNN/…". Fix: `cargo clean -p <plugin>` for each dir in `src-tauri/plugins/`.
 
-Related: [[tts-voice-preview-library]]
+- **Real pointer events (2026-12-18, #8935, macOS 27):** a tiny swiftc CGEvent helper works (Accessibility already granted), but clicks must post to `.cgSessionEventTap`: with `.cghidEventTap` mouse moves arrive, mouseDown/Up never reach the WKWebView. Hover only reaches a window that is key: raise it first with System Events `perform action "AXRaise"` + `set frontmost`. The reader header's hover strip is `pointer-events-none` when the reader window is narrower than ~640px (mobile layout), so a narrow reader never shows its header on hover.
+- **Traffic-light frames without screenshots:** System Events `position of (first button of w whose subrole is "AXCloseButton")` minus the window position; y=-24 means hidden. For flicker checks, an AXUIElement poller (`kAXCloseButtonAttribute`, about 200 samples/s) logs every frame change during navigation. In full screen the buttons move to a separate toolbar window (AX shows none).
+- Two windows: `GET /session/{id}/window/handles` lists labels (`main`, `reader-0`); `POST /session/{id}/window {"handle":"reader-0"}` switches. `__TAURI_INTERNALS__.invoke` is non-writable, so IPC can't be hooked from JS.
+
+Related: [[tts-voice-preview-library]] [[library-fullscreen-exit-header-glitch]]

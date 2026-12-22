@@ -349,6 +349,9 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
     if (writingMode === viewSettings.writingMode) return;
     // global settings are not supported for writing mode
     const prevWritingMode = viewSettings.writingMode;
+    // The renderer reads the direction only as the book opens, and only the
+    // file says which one Default is.
+    const turnsAround = view?.book.dir === 'rtl' || writingMode === 'auto';
     if (writingMode.includes('vertical')) {
       viewSettings.vertical = true;
     } else {
@@ -368,7 +371,8 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
       }
       if (
         prevWritingMode !== writingMode &&
-        (['horizontal-rl', 'vertical-rl'].includes(writingMode) ||
+        (turnsAround ||
+          ['horizontal-rl', 'vertical-rl'].includes(writingMode) ||
           ['horizontal-rl', 'vertical-rl'].includes(prevWritingMode))
       ) {
         recreateViewer(envConfig, bookKey);

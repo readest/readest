@@ -550,3 +550,22 @@ fn a_label_has_its_control() {
     assert_eq!(doc.take_js_errors(), Vec::<String>::new());
     assert_eq!(doc.take_messages(), ["log: i s null"]);
 }
+
+// The on-screen keyboard turns a pressed key back with `delete key.dataset.pressed`, and foliate-js
+// and the reader end a page turn that way: in Lite the attribute stayed.
+#[test]
+fn deleting_from_a_dataset_removes_the_attribute() {
+    let html = "<!DOCTYPE html><html><body><p data-page-turn='x' data-a='1'></p></body></html>";
+    let mut doc = QjsDocument::from_html(html, DocumentConfig::default());
+    doc.eval(
+        "const p = document.querySelector('p');
+        console.log(delete p.dataset.pageTurn, p.hasAttribute('data-page-turn'), p.dataset.pageTurn, p.dataset.a);
+        console.log(delete p.dataset.missing);",
+        "test",
+    );
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+    assert_eq!(
+        doc.take_messages(),
+        ["log: true false undefined 1", "log: true"]
+    );
+}

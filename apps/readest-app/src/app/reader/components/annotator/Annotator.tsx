@@ -1849,6 +1849,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       timeout: 2000,
     });
     if (!appService?.isMobile) {
+      // The Notebook shows the book the sidebar is on.
+      useSidebarStore.getState().setSideBarBookKey(bookKey);
       setNotebookActiveTab('notes');
       setNotebookVisible(true);
     }

@@ -13,9 +13,10 @@ const PageThumbnail: React.FC<{
   bookHash: string;
   bookDoc: BookDoc;
   page: number;
+  visible: boolean;
   isCurrent: boolean;
   onClick: (page: number) => void;
-}> = ({ bookHash, bookDoc, page, isCurrent, onClick }) => {
+}> = ({ bookHash, bookDoc, page, visible, isCurrent, onClick }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const [url, setUrl] = useState(() => getCachedPageThumbnail(bookHash, page));
@@ -23,18 +24,18 @@ const PageThumbnail: React.FC<{
   const viewport = bookDoc.rendition.viewport;
 
   useEffect(() => {
-    if (url || !appService) return;
-    let cancelled = false;
+    if (!visible || url || !appService) return;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      loadPageThumbnail(appService, bookHash, bookDoc, page).then((loaded) => {
-        if (!cancelled) setUrl(loaded);
+      loadPageThumbnail(appService, bookHash, bookDoc, page, controller.signal).then((loaded) => {
+        if (!controller.signal.aborted) setUrl(loaded);
       });
     }, LOAD_DELAY_MS);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [appService, bookHash, bookDoc, page, url]);
+  }, [appService, bookHash, bookDoc, page, visible, url]);
 
   return (
     <button
@@ -92,12 +93,26 @@ export const PageThumbnailsRow: React.FC<{
   depth: number;
   pages: number[];
   columns: number;
+  comic?: boolean;
   currentPage?: number;
   onPageClick: (page: number) => void;
-}> = ({ bookKey, bookDoc, depth, pages, columns, currentPage, onPageClick }) => {
+}> = ({ bookKey, bookDoc, depth, pages, columns, comic, currentPage, onPageClick }) => {
   const bookHash = bookKey.split('-')[0]!;
+  // Virtuoso mounts extra rows above and below the viewport.
+  const row = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(!comic);
+  useEffect(() => {
+    if (!comic || !row.current) return;
+    // Crossings queue up while the page is busy; the last one is where the row is now.
+    const observer = new IntersectionObserver((entries) =>
+      setVisible(entries.at(-1)!.isIntersecting),
+    );
+    observer.observe(row.current);
+    return () => observer.disconnect();
+  }, [comic]);
   return (
     <div
+      ref={row}
       className='grid gap-1 pb-1 pe-4 sm:pe-2'
       style={{
         gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
@@ -110,6 +125,7 @@ export const PageThumbnailsRow: React.FC<{
           bookHash={bookHash}
           bookDoc={bookDoc}
           page={page}
+          visible={visible}
           isCurrent={page === currentPage}
           onClick={onPageClick}
         />

@@ -11,12 +11,13 @@ export const getScrollGapAttr = (webtoonMode: boolean): string => (webtoonMode ?
 export function applyComicStrip(renderer: HTMLElement, strip: ViewSettings['comicStrip']) {
   const root = renderer.shadowRoot;
   if (!root) return;
-  const sheet = root.querySelector('#comic-strip') ?? document.createElement('style');
-  sheet.id = 'comic-strip';
+  const current = root.querySelector('#comic-strip');
   if (!strip?.snap && !strip?.narrow) {
-    sheet.remove();
+    current?.remove();
     return;
   }
+  const sheet = current ?? document.createElement('style');
+  sheet.id = 'comic-strip';
   const vertical = ':host([flow="scrolled"]:not([scroll-direction="horizontal"]))';
   sheet.textContent = `
     ${vertical} {

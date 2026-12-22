@@ -33,11 +33,13 @@ const currentViewSettings = {
   paragraphMode: { enabled: false },
   zoomLevel: 100,
   contrast: 100,
+  lastContrast: undefined as number | undefined,
   zoomMode: 'fit-page',
   spreadMode: 'auto',
   keepCoverSpread: true,
   invertImgColorInDark: false,
   applyThemeToPDF: false,
+  trimPDFMargins: false,
   vertical: false,
   writingMode: 'auto',
 };
@@ -338,6 +340,7 @@ describe('ViewMenu layout', () => {
     render(<ViewMenu bookKey='book-1' />);
     expect(screen.getByText('Paragraph Mode')).toBeTruthy();
     expect(screen.getByText('Speed Reading Mode')).toBeTruthy();
+    expect(screen.queryByText('Trim White Margins')).toBeNull();
   });
 
   it.each([
@@ -352,19 +355,84 @@ describe('ViewMenu layout', () => {
     expect(separateCoverButton?.disabled).toBe(true);
   });
 
-  it('groups the image colour toggles after Auto Scroll and Webtoon Mode on its own above sync', () => {
+  it('groups PDF margin trimming with the reading modes above sync', () => {
     render(<ViewMenu bookKey='book-1' />);
     const seq = menuSequence();
     const autoScroll = seq.indexOf('Auto Scroll');
-    expect(seq.slice(autoScroll, autoScroll + 6)).toEqual([
+    expect(seq.slice(autoScroll, autoScroll + 8)).toEqual([
       'Auto Scroll',
       'Apply Theme Colors',
       'hr',
       'Webtoon Mode',
+      'Trim White Margins',
       'Speed Reading Mode',
       'hr',
+      'Sign in to Sync',
     ]);
-    expect(seq[autoScroll + 6]).toBe('Sign in to Sync');
+  });
+});
+
+describe('ViewMenu Trim White Margins (#4021)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockBookData.book.format = 'PDF';
+  });
+
+  // Each format keeps its own setting: comics have one from before PDFs did.
+  it.each([
+    ['PDF', 'trimPDFMargins'],
+    ['CBZ', 'trimComicMargins'],
+  ])('turns it on for a %s', (format, key) => {
+    mockBookData.book.format = format;
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(screen.getByText('Trim White Margins'));
+    expect(mockSaveViewSettings).toHaveBeenCalledWith({}, 'book-1', key, true, true, false);
+  });
+});
+
+describe('ViewMenu Split Wide Pages (#9233)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+    mockBookData.book.format = 'CBZ';
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockBookData.book.format = 'PDF';
+    currentViewSettings.scrolled = false;
+  });
+
+  it.each([true, false])('switches it for a comic (%s)', (split) => {
+    Object.assign(currentViewSettings, { splitWidePages: !split });
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(screen.getByText('Split Wide Pages'));
+    expect(mockSaveViewSettings).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'splitWidePages',
+      split,
+      true,
+      false,
+    );
+  });
+
+  it('is left out for a PDF and in scrolled mode', () => {
+    mockBookData.book.format = 'PDF';
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Split Wide Pages')).toBeNull();
+    cleanup();
+    mockBookData.book.format = 'CBZ';
+    currentViewSettings.scrolled = true;
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Split Wide Pages')).toBeNull();
   });
 });
 
@@ -431,6 +499,71 @@ describe('ViewMenu zoom after a resize', () => {
 
     fireEvent.click(screen.getByTitle('Zoom In'));
     expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 197.5);
+  });
+});
+
+describe('ViewMenu contrast comparison (#9248)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+    currentViewSettings.contrast = 150;
+    mockSaveViewSettings.mockImplementation(async (_env, _bookKey, key, value) => {
+      Object.assign(currentViewSettings, { [key]: value });
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockSaveViewSettings.mockReset().mockResolvedValue(undefined);
+    currentViewSettings.contrast = 100;
+    currentViewSettings.lastContrast = undefined;
+  });
+
+  const contrastButton = () =>
+    screen.getByRole('button', { name: /^\d+%$/, description: /Contrast/ });
+
+  it('switches between 100% and the last contrast', () => {
+    render(<ViewMenu bookKey='book-1' />);
+
+    fireEvent.click(contrastButton());
+    expect(contrastButton().textContent).toBe('100%');
+    expect(currentViewSettings.contrast).toBe(100);
+    expect(contrastButton().title).toBe('Contrast 150%');
+
+    fireEvent.click(contrastButton());
+    expect(contrastButton().textContent).toBe('150%');
+    expect(currentViewSettings.contrast).toBe(150);
+    expect(contrastButton().title).toBe('Reset Contrast');
+  });
+
+  it('brings the last contrast back after the menu was closed', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+    cleanup();
+
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+    expect(currentViewSettings.contrast).toBe(150);
+  });
+
+  it('steps from the contrast the page shows', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+
+    fireEvent.click(screen.getByTitle('Increase Contrast'));
+    expect(contrastButton().textContent).toBe('110%');
+    expect(currentViewSettings.contrast).toBe(110);
+  });
+
+  it('stays at 100% when the contrast was never changed', () => {
+    currentViewSettings.contrast = 100;
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+
+    expect(contrastButton().textContent).toBe('100%');
+    expect(contrastButton().title).toBe('Reset Contrast');
+    expect(mockSaveViewSettings).not.toHaveBeenCalled();
   });
 });
 

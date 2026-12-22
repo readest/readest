@@ -170,3 +170,21 @@ Moved from MEMORY.md to keep the index small. One line per memory; open the link
 - [#7567 login page reopened by Android back](auth-back-history-stack-7567.md) MERGED #7568
 - [#8045 iOS Copy menu hidden on app text](ios-system-menu-app-text-8045.md) MERGED #8050
 - [#6662 page count at import + Pages sort](import-page-count-6662.md) MERGED
+
+
+## Moved from the index 2026-12-16
+- [#7887 iOS web app top-edge blur: needs an opaque fixed/sticky box](ios-web-app-top-edge-blur-7887.md) MERGED #7888; /user + /hardcover unchecked
+- [iPhone Duo series + #7146 orientation lock](iphone-duo-6307-column-gap.md) MERGED
+- [#6989 iOS narration in place](narration-ios-file-window-6989.md) MERGED
+- [EPUB meta-cover href picked wrong cover](epub-meta-cover-href.md)
+- [Reading widget E-ink black-on-dark](reading-widget-eink-dark-mode.md)
+- [#6618 dictionary text unreadable in dark](dict-dark-mode-text-colors-6618.md)
+- [#6347 series index cover badge](series-index-badge-6347.md)
+- [#6607 Plans page dropped the book](plans-page-back-to-reader-6607.md)
+- [#6400 inverted image blank on Android](invert-image-blank-android-6400.md)
+- [#6568 iOS annotation cards expand on scroll](ios-touchstart-hover-annotation-expand-6568.md)
+- [#6433/#6457 media keys + desktop Now Playing](desktop-now-playing-6457.md)
+- [#6360 BookDrop own section](bookdrop-own-section-6360.md)
+- [#7364 narration staging OOM via Android JSON IPC](narration-stage-ipc-oom-7364.md) MERGED
+- [#6104 bookshelf clicks reopened the URL-launched book](deeplink-coldstart-hijacks-spawned-windows-6104.md)
+- [#5650 CDN 52x retry + metadata backfill](novel-import-transient-fetch-metadata-5650.md) MERGED
