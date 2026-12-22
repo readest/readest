@@ -115,6 +115,7 @@ export interface Collection {
   name: string;
   position?: string;
   total?: string;
+  volume?: string;
 }
 
 const formatLanguageMap = (x: string | LanguageMap, defaultLang = false): string => {
@@ -262,10 +263,38 @@ export const parseSeriesPosition = (position?: string | number): number | undefi
   return Number.isFinite(index) ? index : undefined;
 };
 
-export const formatSeries = (series?: string, seriesIndex?: number) => {
+export const comicSeries = (book: Book) => {
+  if (book.format !== 'CBZ') return;
+  const series = book.metadata?.belongsTo?.series;
+  return Array.isArray(series) ? series[0] : series;
+};
+
+export const seriesLabel = (book: Book) => {
+  const position = comicSeries(book)?.position;
+  return (
+    (typeof position === 'string' && position.trim()) || getSeriesIndex(book.metadata?.seriesIndex)
+  );
+};
+
+const chapterOrder = new Intl.Collator(undefined, { numeric: true });
+
+export const compareComicChapters = (a: Book, b: Book) => {
+  const left = comicSeries(a);
+  const right = comicSeries(b);
+  const volume = chapterOrder.compare(left?.volume ?? '', right?.volume ?? '');
+  if (volume) return volume;
+  // An edited index changes the order without replacing the printed number.
+  const first = getSeriesIndex(a.metadata?.seriesIndex) ?? Infinity;
+  const second = getSeriesIndex(b.metadata?.seriesIndex) ?? Infinity;
+  return first === second
+    ? chapterOrder.compare(left?.position ?? '', right?.position ?? '')
+    : first - second;
+};
+
+export const formatSeries = (series?: string, seriesIndex?: number, position?: string) => {
   const name = series?.trim();
   if (!name) return '';
-  const index = getSeriesIndex(seriesIndex);
+  const index = (typeof position === 'string' && position.trim()) || getSeriesIndex(seriesIndex);
   return index !== undefined ? `${name} #${index}` : name;
 };
 

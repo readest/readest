@@ -30,7 +30,7 @@ import {
   formatTitle,
   getBookPageCount,
   getContributorNames,
-  getSeriesIndex,
+  seriesLabel,
 } from '@/utils/book';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
@@ -527,7 +527,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 <div className='overflow-hidden pe-1 text-end'>
                   <span className='font-bold'>{_('Series Index')}</span>
                   <p className='text-neutral-content text-sm'>
-                    {getSeriesIndex(metadata?.seriesIndex) ?? _('Unknown')}
+                    {seriesLabel(book) ?? _('Unknown')}
                   </p>
                 </div>
               </div>
