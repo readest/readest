@@ -66,7 +66,7 @@ export default function ComicReadingStatus({ books }: { books: Book[] }) {
     <>
       <button
         type='button'
-        className='btn btn-ghost eink-bordered size-11'
+        className='btn btn-ghost eink-bordered min-h-11'
         title={_('Reading status')}
         onClick={() => {
           setFrom(books[0]!.hash);
@@ -75,7 +75,8 @@ export default function ComicReadingStatus({ books }: { books: Book[] }) {
           setOpen(true);
         }}
       >
-        <MdChecklist size={20} />
+        <MdChecklist aria-hidden className='size-5 shrink-0' />
+        {_('Reading status')}
       </button>
       {open && (
         <Dialog

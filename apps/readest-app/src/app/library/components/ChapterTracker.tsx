@@ -1,3 +1,4 @@
+import { MdOutlineSync } from 'react-icons/md';
 import { useEffect, useRef, useState } from 'react';
 import Dialog from '@/components/Dialog';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -108,6 +109,7 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
   return (
     <>
       <button className='btn btn-ghost min-h-11' onClick={() => setOpen(true)}>
+        <MdOutlineSync className='size-5 shrink-0' aria-hidden />
         {_('Track Chapters')}
         {error ? ' !' : ''}
       </button>
@@ -120,7 +122,8 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
         >
           <div className='flex flex-col gap-3 px-2 pb-3'>
             <p>
-              {books[0]?.metadata?.series} · {edition}
+              {books[0]?.metadata?.series}
+              {edition && ' · ' + edition}
             </p>
             {(!link || !confirmed) && (
               <>
