@@ -11,11 +11,13 @@ import { ReadestVoiceProvider } from '@/services/tts/providers/readest';
 import type { AppService } from '@/types/system';
 import type { Book } from '@/types/book';
 import { filterSSMLWithLang } from '@/utils/ssml';
+import { DocumentLoader } from '@/libs/document';
 
 const openAlice = async (
   ttsReadAloudText = 'both',
   translateTargetLang = 'fr',
   language?: string,
+  format?: string,
 ) => {
   const app = {
     resolveNativeBookFilePath: async () => undefined,
@@ -30,7 +32,7 @@ const openAlice = async (
     }),
   } as unknown as AppService;
   const saved = language && { primaryLanguage: language, metadata: { language } };
-  const audio = await openLibraryAudio(app, { hash: 'alice', ...saved } as Book, false);
+  const audio = await openLibraryAudio(app, { hash: 'alice', format, ...saved } as Book, false);
   onTestFinished(audio.release);
   return audio;
 };
@@ -153,4 +155,37 @@ test('keeps the displayed voice when the reader picks another voice', async () =
   expect(speaker.voice.id).toBe('en-US-AriaNeural');
   TTSUtils.setPreferredVoice('edge-tts', 'en', 'en-US-GuyNeural');
   expect(await controller.ttsEdgeClient.getVoiceIdFromLang('en-US')).toBe(speaker.voice.id);
+});
+
+test('reads the speech language of a PDF from its text, as the reader does', async () => {
+  const open = DocumentLoader.prototype.open;
+  vi.spyOn(DocumentLoader.prototype, 'open').mockImplementation(async function (
+    this: DocumentLoader,
+  ) {
+    const result = await open.call(this);
+    for (const section of result.book.sections) {
+      section.createDocument = async () =>
+        new DOMParser().parseFromString(
+          `<p>${'这是一本没有声明语言的中文书。'.repeat(10)}</p>`,
+          'text/html',
+        );
+    }
+    return result;
+  });
+  const { controller, speaker } = await openAlice('both', 'fr', undefined, 'PDF');
+  expect(controller.ttsLang).toBe('zh');
+  expect(speaker.voice.lang).toMatch(/^zh/);
+});
+
+test('transforms a section whose manifest type is written in another case', async () => {
+  const { controller } = await openAlice();
+  const { book } = controller.view;
+  const load = async (type: string) => {
+    const detail = { data: '<html><body><p>“Alice”  was  here</p></body></html>', type };
+    Object.defineProperty(detail, 'name', { value: book.sections[1]!.id });
+    book.transformTarget!.dispatchEvent(new CustomEvent('data', { detail }));
+    return { data: await detail.data, type: detail.type };
+  };
+  const reference = await load('application/xhtml+xml');
+  expect(await load('Application/XHTML+xml; charset=utf-8')).toEqual(reference);
 });

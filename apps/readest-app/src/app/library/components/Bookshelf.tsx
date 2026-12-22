@@ -27,7 +27,6 @@ import {
   navigateToReader,
   showReaderWindow,
 } from '@/utils/nav';
-import { getCustomizationPurchased, getUserProfilePlan, isTTSCacheAllowed } from '@/utils/access';
 import {
   bookshelfStreamKeys,
   canRemoveFromDeviceOnly,
@@ -100,9 +99,8 @@ import TaggingModal from './TaggingModal';
 import SetStatusAlert from './SetStatusAlert';
 import { useOpenBook } from '../hooks/useOpenBook';
 import LibrarySearchResults from './LibrarySearchResults';
-import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { getTTSCacheConfig } from '@/services/tts/providers/bookCacheStore';
-import { isAudiobook } from '@/utils/audiobook';
+import { isLibraryAudioAllowed, isLibraryAudioBook } from '@/services/tts/libraryAudio';
 
 const LibraryAudioDialog = dynamic(() => import('./LibraryAudioDialog'));
 
@@ -1005,23 +1003,10 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const audioSelection = useMemo(() => {
     if (!isSelectMode || !selectedBooks.length || !getTTSCacheConfig().enabled) return [];
     const ids = new Set(expandBookshelfSelection(selectedBooks, sortedBookshelfItems));
-    return filteredBooks.filter(
-      (book) =>
-        ids.has(book.hash) &&
-        !book.deletedAt &&
-        book.downloadedAt &&
-        !isFeedBook(book) &&
-        !isAudiobook(book) &&
-        book.format !== 'CBZ',
-    );
+    return filteredBooks.filter((book) => ids.has(book.hash) && isLibraryAudioBook(book));
   }, [isSelectMode, selectedBooks, sortedBookshelfItems, filteredBooks]);
 
-  const canDownloadAudio =
-    (audioSelection.length > 0 || audioBooks.length > 0) &&
-    isTTSCacheAllowed(
-      token ? getUserProfilePlan(token) : 'free',
-      !!token && getCustomizationPurchased(token),
-    );
+  const canDownloadAudio = isLibraryAudioAllowed(token);
 
   const openOfflineAudio = () => {
     handleSetSelectMode(false);
