@@ -3328,5 +3328,11 @@
   "Audio Downloads": "Download audio",
   "No downloads": "Nessun download",
   "Shift": "Maiuscole",
+  "From Image Folder": "Da cartella di immagini",
+  "New Comic": "Nuovo fumetto",
+  "Reconnect Folder": "Riconnetti cartella",
+  "No supported images found.": "Nessuna immagine supportata trovata.",
+  "Some original pages are missing. Choose the complete folder.": "Mancano alcune pagine originali. Scegli la cartella completa.",
+  "Download this comic before changing its pages.": "Scarica questo fumetto prima di modificarne le pagine.",
   "Split Wide Pages": "Dividi pagine larghe"
 }

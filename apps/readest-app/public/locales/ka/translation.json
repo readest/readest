@@ -3249,5 +3249,11 @@
   "Audio Downloads": "აუდიოს ჩამოტვირთვები",
   "No downloads": "ჩამოტვირთვები არ არის",
   "Shift": "Shift",
+  "From Image Folder": "სურათების საქაღალდიდან",
+  "New Comic": "ახალი კომიქსი",
+  "Reconnect Folder": "საქაღალდის ხელახლა დაკავშირება",
+  "No supported images found.": "მხარდაჭერილი სურათები ვერ მოიძებნა.",
+  "Some original pages are missing. Choose the complete folder.": "ზოგიერთი თავდაპირველი გვერდი აკლია. აირჩიეთ სრული საქაღალდე.",
+  "Download this comic before changing its pages.": "გვერდების შეცვლამდე ჩამოტვირთეთ ეს კომიქსი.",
   "Split Wide Pages": "განიერი გვერდების გაყოფა"
 }

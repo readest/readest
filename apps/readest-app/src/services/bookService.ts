@@ -31,6 +31,7 @@ import { partialMD5, partialMD5FromBytes, md5 } from '@/utils/md5';
 import { getAppVersion } from '@/utils/version';
 import { parseComicFilename } from '@/utils/comicFilename';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
+import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
 import { BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
@@ -901,6 +902,12 @@ export async function importBook(
       updatedAt: Date.now(),
     };
     setSeriesFromFile(book, originalFilename);
+    const comicPages = fileobj && folderPages.get(fileobj);
+    if (comicPages && existingBook) {
+      // Reconnecting changes the pages, not what Book Details says.
+      const { title, sourceTitle, author, primaryLanguage, metadata } = existingBook;
+      Object.assign(book, { title, sourceTitle, author, primaryLanguage, metadata });
+    }
     // update book metadata when reimporting the same book
     if (existingBook && metaHashMatch) {
       // MetaHash match (different file, same book): override metadata and hash.
@@ -1058,6 +1065,10 @@ export async function importBook(
       audiobookSourceHash?: string,
     ): Promise<Partial<BookConfig>> => {
       const config: Partial<BookConfig> = JSON.parse(configData);
+      if (comicPages && loadedBook) {
+        moveComicBookmarks(config, comicPages, loadedBook.sections.length);
+        if (existingBook && config.progress) existingBook.progress = config.progress;
+      }
       config.bookHash = hash;
       config.metaHash = metaHash;
       // The notes now belong to a new hash: push them all again, or peers that

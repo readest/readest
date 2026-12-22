@@ -3249,5 +3249,11 @@
   "Audio Downloads": "Ljudnedladdningar",
   "No downloads": "Inga nedladdningar",
   "Shift": "Skift",
+  "From Image Folder": "Från bildmapp",
+  "New Comic": "Ny serie",
+  "Reconnect Folder": "Anslut mappen igen",
+  "No supported images found.": "Inga bilder som stöds hittades.",
+  "Some original pages are missing. Choose the complete folder.": "Några av originalsidorna saknas. Välj hela mappen.",
+  "Download this comic before changing its pages.": "Ladda ner serien innan du ändrar dess sidor.",
   "Split Wide Pages": "Dela breda sidor"
 }

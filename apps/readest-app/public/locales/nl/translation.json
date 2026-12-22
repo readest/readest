@@ -3249,5 +3249,11 @@
   "Audio Downloads": "Audiodownloads",
   "No downloads": "Geen downloads",
   "Shift": "Shift",
+  "From Image Folder": "Vanuit afbeeldingenmap",
+  "New Comic": "Nieuwe strip",
+  "Reconnect Folder": "Map opnieuw verbinden",
+  "No supported images found.": "Geen ondersteunde afbeeldingen gevonden.",
+  "Some original pages are missing. Choose the complete folder.": "Sommige oorspronkelijke pagina’s ontbreken. Kies de volledige map.",
+  "Download this comic before changing its pages.": "Download deze strip voordat je de pagina’s wijzigt.",
   "Split Wide Pages": "Brede pagina's splitsen"
 }

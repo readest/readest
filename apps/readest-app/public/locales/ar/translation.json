@@ -3565,5 +3565,11 @@
   "Audio Downloads": "تنزيلات الصوت",
   "No downloads": "لا توجد تنزيلات",
   "Shift": "Shift",
+  "From Image Folder": "من مجلد صور",
+  "New Comic": "قصة مصورة جديدة",
+  "Reconnect Folder": "إعادة ربط المجلد",
+  "No supported images found.": "لم يتم العثور على صور مدعومة.",
+  "Some original pages are missing. Choose the complete folder.": "بعض الصفحات الأصلية مفقودة. اختر المجلد الكامل.",
+  "Download this comic before changing its pages.": "نزّل هذه القصة المصورة قبل تغيير صفحاتها.",
   "Split Wide Pages": "تقسيم الصفحات العريضة"
 }

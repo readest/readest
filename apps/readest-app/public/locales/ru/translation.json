@@ -3407,5 +3407,11 @@
   "Audio Downloads": "Загрузки аудио",
   "No downloads": "Нет загрузок",
   "Shift": "Shift",
+  "From Image Folder": "Из папки с изображениями",
+  "New Comic": "Новый комикс",
+  "Reconnect Folder": "Переподключить папку",
+  "No supported images found.": "Поддерживаемые изображения не найдены.",
+  "Some original pages are missing. Choose the complete folder.": "Не хватает некоторых исходных страниц. Выберите полную папку.",
+  "Download this comic before changing its pages.": "Скачайте этот комикс, прежде чем менять его страницы.",
   "Split Wide Pages": "Разделять широкие страницы"
 }

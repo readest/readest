@@ -3249,5 +3249,11 @@
   "Audio Downloads": "Audio yuklab olishlar",
   "No downloads": "Yuklab olishlar yoʻq",
   "Shift": "Shift",
+  "From Image Folder": "Rasmlar jildidan",
+  "New Comic": "Yangi komiks",
+  "Reconnect Folder": "Jildni qayta ulash",
+  "No supported images found.": "Qo‘llab-quvvatlanadigan rasmlar topilmadi.",
+  "Some original pages are missing. Choose the complete folder.": "Ba’zi asl sahifalar yetishmayapti. To‘liq jildni tanlang.",
+  "Download this comic before changing its pages.": "Sahifalarini o‘zgartirishdan oldin bu komiksni yuklab oling.",
   "Split Wide Pages": "Keng sahifalarni boʻlish"
 }
