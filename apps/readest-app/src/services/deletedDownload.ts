@@ -18,13 +18,9 @@ export const discardDeletedDownload = async (
     (!!before.downloadedAt && !current?.downloadedAt) ||
     (!!before.absDownloadedAt && !current?.absDownloadedAt);
   if (!deleted && !localCopyRemoved) return false;
-  // Of the deletes, only a purge clears the progress and moves the status clock.
-  const purged =
-    deleted &&
-    current?.progress === null &&
-    (current.readingStatusUpdatedAt ?? 0) > (before.readingStatusUpdatedAt ?? 0);
   try {
-    await appService.deleteBook({ ...(current ?? before) }, purged ? 'purge' : 'local');
+    // Enough after a purge too: that erased the rest before this file came back.
+    await appService.deleteBook({ ...(current ?? before) }, 'local');
   } catch (error) {
     console.warn('Failed to remove the download of a deleted book:', before.hash, error);
   }

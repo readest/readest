@@ -1119,9 +1119,9 @@ describe('TransferManager', () => {
       };
 
       test.each([
-        ['deleted', false, 'local'],
-        ['purged', true, 'purge'],
-      ])('a book %s during its download loses the file again (#9232)', async (_name, purge, action) => {
+        ['deleted', false],
+        ['purged', true],
+      ])('a book %s during its download loses the file again (#9232)', async (_name, purge) => {
         const { book, appService } = await setup({ uploadedAt: 1000 });
         (appService['downloadBook'] as Mock).mockImplementation(async (b: Book) => {
           await deleteBook(purge);
@@ -1138,7 +1138,7 @@ describe('TransferManager', () => {
         });
         expect(appService['deleteBook']).toHaveBeenCalledExactlyOnceWith(
           expect.objectContaining({ hash: 'h1' }),
-          action,
+          'local',
         );
         expect(downloadStatus()).toBe('cancelled');
         expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
