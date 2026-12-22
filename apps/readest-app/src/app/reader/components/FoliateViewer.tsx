@@ -558,6 +558,7 @@ const FoliateViewer: React.FC<{
         // changes what the book's vw/vh lengths resolve to.
         let landscape = isLandscapeBox(el);
         observer = new ResizeObserver(([entry]) => {
+          if (!el.isConnected) return;
           invalidateChapterScreens();
           if (entry && !getBookData(bookKey)?.isFixedLayout) {
             const { width, height } = entry.contentRect;

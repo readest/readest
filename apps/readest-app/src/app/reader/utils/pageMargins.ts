@@ -22,10 +22,20 @@ export const originalPageRect = (frame: Element, rect = frame.getBoundingClientR
 // Fixed layout shows Auto spreads one page at a time in a tall box.
 const singlePage = ({ width, height }: { width: number; height: number }) => height > width * 1.2;
 
-// The renderer caches the viewport of each page, including hidden neighbours.
+// Neighbours can finish loading during a resize. Crop them for the same
+// layout as the other cached frames until the renderer is replaced.
+const layouts = new WeakMap<Renderer, boolean>();
+const singlePageLayout = (renderer: Renderer) => {
+  const cached = layouts.get(renderer);
+  if (cached !== undefined) return cached;
+  const single = singlePage(renderer.getBoundingClientRect());
+  layouts.set(renderer, single);
+  return single;
+};
+
 // Refit only if the settled size changes which edges meet at the spine.
 export const onTrimmedSpreadChange = (renderer: Renderer, reopen: () => void) => {
-  const single = singlePage(renderer.getBoundingClientRect());
+  const single = singlePageLayout(renderer);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const resize = () => {
     clearTimeout(timer);
@@ -37,8 +47,10 @@ export const onTrimmedSpreadChange = (renderer: Renderer, reopen: () => void) =>
   renderer.addEventListener('zoom-box', resize);
   // Returning from a resized scroll strip restores the old frames at the same zoom box.
   renderer.addEventListener('relocate', resize);
+  resize(); // A page may already have loaded before the listener attached.
   return () => {
     clearTimeout(timer);
+    layouts.delete(renderer);
     renderer.removeEventListener('zoom-box', resize);
     renderer.removeEventListener('relocate', resize);
   };
@@ -48,7 +60,7 @@ export const onTrimmedSpreadChange = (renderer: Renderer, reopen: () => void) =>
 // and both pages vertically centred, even when their margins differ.
 export const pageMargins = (book: BookDoc, renderer: Renderer, index: number, edges: Margins) => {
   if (!edges || renderer.scrolled || renderer.getAttribute('spread') !== 'auto') return edges;
-  if (singlePage(renderer.getBoundingClientRect())) return edges;
+  if (singlePageLayout(renderer)) return edges;
   const spread = renderer.getSpreadOf?.(book.sections[index]!);
   if (!spread || spread.side === 'center') return edges;
   const next = (spread.side === 'left') !== (book.dir === 'rtl');

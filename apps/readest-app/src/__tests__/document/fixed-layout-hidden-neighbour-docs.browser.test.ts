@@ -170,6 +170,15 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
       r.setAttribute('spread', 'auto');
       document.body.append(r);
       await r.open(withTrimmedPDFMargins(pair, r));
+      // Resize just while the other page loads, then return to the original layout.
+      r.addEventListener(
+        'load',
+        () => {
+          r.style.width = width === 390 ? '1400px' : '390px';
+          r.addEventListener('load', () => (r.style.width = `${width}px`), { once: true });
+        },
+        { once: true },
+      );
       await r.goTo({ index: 0 });
       return r;
     };
@@ -209,6 +218,10 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
     const pale = await createImageBitmap(jpeg);
     expect(getImageMargins(pale, 'preview')!.top).toBeLessThan(copy.height / 6);
     pale.close();
+
+    await r.goTo({ index: 1 });
+    const other = r.getContents().find(({ index }) => index === 1)!.doc;
+    expect(other.querySelector('#canvas canvas')!.getBoundingClientRect().left).toBeLessThan(-50);
 
     // Ink across a spread uses one rectangle. Its pages must still
     // meet at the original spine and share a vertical centre.
