@@ -29,6 +29,7 @@ import {
 import type { BookNav } from '@/services/nav';
 import { partialMD5, partialMD5FromBytes, md5 } from '@/utils/md5';
 import { getAppVersion } from '@/utils/version';
+import { parseComicFilename } from '@/utils/comicFilename';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
 import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
 import { BookDoc, DocumentLoader } from '@/libs/document';
@@ -565,6 +566,23 @@ export interface ImportBookInternalOptions extends ImportBookOptions {
 // the first's copy, still partway, for a file an interrupted import left short.
 const bookFilesBeingWritten = new Set<string>();
 
+/** Fill in the series the file names, or else the one in a comic's file name (#9239). */
+function setSeriesFromFile(book: Book, currentFilename?: string) {
+  const metadata = book.metadata;
+  if (!metadata) return;
+  const filename = book.originalFilename ?? currentFilename;
+  if (book.format === 'CBZ' && filename && !metadata.belongsTo?.series) {
+    const series = parseComicFilename(filename);
+    if (series) metadata.belongsTo = { ...metadata.belongsTo, series };
+  }
+  const belongsTo = metadata.belongsTo?.series;
+  const series = Array.isArray(belongsTo) ? belongsTo[0] : belongsTo;
+  if (!series) return;
+  metadata.series = formatTitle(series.name);
+  metadata.seriesIndex = parseSeriesPosition(series.position);
+  if (series.total) metadata.seriesTotal = parseInt(series.total, 10);
+}
+
 /**
  * Import a book file (path, remote URL, content URI or in-memory File) into
  * the library, deduplicating against existing entries.
@@ -883,16 +901,7 @@ export async function importBook(
       downloadedAt: Date.now(),
       updatedAt: Date.now(),
     };
-    // update series info from metadata
-    if (book.metadata?.belongsTo?.series) {
-      const belongsTo = book.metadata.belongsTo.series;
-      const series = Array.isArray(belongsTo) ? belongsTo[0] : belongsTo;
-      if (series) {
-        book.metadata.series = formatTitle(series.name);
-        book.metadata.seriesIndex = parseSeriesPosition(series.position);
-        if (series.total) book.metadata.seriesTotal = parseInt(series.total, 10);
-      }
-    }
+    setSeriesFromFile(book, originalFilename);
     // update book metadata when reimporting the same book
     if (existingBook && metaHashMatch) {
       // MetaHash match (different file, same book): override metadata and hash.
@@ -1543,16 +1552,7 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     // Books imported before #6662 have no import-time page count; fill it in.
     book.pageCount = getBookDocPageCount(bookDoc, book.format);
 
-    // Update series info from metadata
-    if (book.metadata?.belongsTo?.series) {
-      const belongsTo = book.metadata.belongsTo.series;
-      const series = Array.isArray(belongsTo) ? belongsTo[0] : belongsTo;
-      if (series) {
-        book.metadata.series = formatTitle(series.name);
-        book.metadata.seriesIndex = parseSeriesPosition(series.position);
-        if (series.total) book.metadata.seriesTotal = parseInt(series.total, 10);
-      }
-    }
+    setSeriesFromFile(book, file.name);
 
     return true;
   } finally {
