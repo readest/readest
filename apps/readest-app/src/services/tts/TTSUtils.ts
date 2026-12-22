@@ -131,13 +131,16 @@ export class TTSUtils {
     const preferences: Record<string, string> = storedPreferences
       ? JSON.parse(storedPreferences)
       : {};
-    // Older versions stored both languages under fi. Only Edge's voice
-    // identifier tells us which language the saved choice belonged to.
-    if (preferences['edge-tts-fi']?.startsWith('fil-PH-')) {
-      preferences['edge-tts-tl'] ??= preferences['edge-tts-fi'];
-      delete preferences['edge-tts-fi'];
-      if (preferences['preferredClient-fi'] === this.EDGE_ENGINE) {
-        preferences['preferredClient-tl'] ??= this.EDGE_ENGINE;
+    // Older versions stored both languages under fi. A voice identifier that
+    // names its fil locale tells us the saved choice was Filipino.
+    for (const [key, voiceId] of Object.entries(preferences)) {
+      const engine = key.endsWith('-fi') ? key.slice(0, -3) : '';
+      if (!engine || engine === this.PREFERRED_CLIENT_KEY) continue;
+      if (!/(^|[^a-z])fil[-_]/i.test(voiceId)) continue;
+      preferences[`${engine}-tl`] ??= voiceId;
+      delete preferences[key];
+      if (preferences['preferredClient-fi'] === engine) {
+        preferences['preferredClient-tl'] ??= engine;
         delete preferences['preferredClient-fi'];
       }
     }

@@ -119,6 +119,26 @@ describe('TTSUtils', () => {
     });
   });
 
+  describe('Filipino choices older versions saved under fi', () => {
+    test.each([
+      ['custom-tts', 'svc:fil-PH-BlessicaNeural'],
+      ['native-tts', 'fil-ph-x-fie-local'],
+    ])('a %s Filipino voice moves to Tagalog with its engine', (engine, voiceId) => {
+      localStorage.setItem(
+        'ttsPreferredVoices',
+        JSON.stringify({
+          preferredClient: 'edge-tts',
+          'preferredClient-fi': engine,
+          [`${engine}-fi`]: voiceId,
+          'web-speech-fi': 'fi-FI-Satu',
+        }),
+      );
+      expect(TTSUtils.getDefaultVoice('fil-PH')).toEqual({ engine, voiceId });
+      expect(TTSUtils.getPreferredVoice('web-speech', 'fi')).toBe('fi-FI-Satu');
+      expect(TTSUtils.getPreferredClient('fi')).toBe('edge-tts');
+    });
+  });
+
   describe('setPreferredVoice / getPreferredVoice', () => {
     test('returns null when no voice set', () => {
       expect(TTSUtils.getPreferredVoice('edge', 'en')).toBeNull();
