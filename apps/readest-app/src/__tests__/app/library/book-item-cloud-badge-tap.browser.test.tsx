@@ -25,6 +25,7 @@ await import('@/styles/globals.css');
 
 const upload = vi.fn();
 const download = vi.fn();
+const showDetails = vi.fn();
 
 const localBook: Book = {
   hash: 'local-only',
@@ -53,7 +54,7 @@ const renderCard = (book: Book, mode: LibraryViewModeType = 'grid', width = 110)
         handleBookDownload={download}
         handleBookDelete={vi.fn()}
         handleSetSelectMode={vi.fn()}
-        handleShowDetailsBook={vi.fn()}
+        handleShowDetailsBook={showDetails}
         handleLibraryNavigation={vi.fn()}
         handleUpdateReadingStatus={vi.fn()}
         showTimeRemaining={false}
@@ -177,13 +178,23 @@ describe.each([
     expect(upload).toHaveBeenCalledExactlyOnceWith(localBook);
   });
 
-  it('opens the book with Enter on the card itself', async () => {
+  it.each(['{Enter}', ' '])('opens the book with "%s" on the card itself', async (key) => {
     renderIt();
     screen.getByRole('button', { name: 'Emma' }).focus();
-    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard(key);
     await settle();
 
     expect(openBook).toHaveBeenCalledExactlyOnceWith(localBook);
     expect(upload).not.toHaveBeenCalled();
   });
+});
+
+it.each(['{Enter}', ' '])('presses Show Book Details in a list row with "%s"', async (key) => {
+  renderCard(localBook, 'list', 390);
+  screen.getByRole('button', { name: 'Show Book Details' }).focus();
+  await userEvent.keyboard(key);
+  await settle();
+
+  expect(openBook, 'book opened').not.toHaveBeenCalled();
+  expect(showDetails).toHaveBeenCalledExactlyOnceWith(localBook);
 });
