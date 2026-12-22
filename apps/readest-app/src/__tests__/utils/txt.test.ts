@@ -343,8 +343,13 @@ describe('createChapterRegexps — Korean (ko)', () => {
       '3화 귀환',
       '끝났다.',
     ].join('\n');
-    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
-    expect(titles).toEqual(['1화 재회', '2화 출발', '3화 귀환']);
+    const chapters = extractChapters(text, detectLanguage(text));
+    expect(chapters.map((c) => c.title)).toEqual(['1화 재회', '2화 출발', '3화 귀환']);
+    // The lines put back go into the text of the chapter they sit in.
+    expect(chapters[0]!.content).toContain('<p>12화 만에 돌아왔다...</p><p>그는 웃었다.</p>');
+    expect(chapters[1]!.content).toContain(
+      '<p>3장 남았다!</p><p>정말 3회 연속이라니!</p><p>남은 횟수 : 3회</p>',
+    );
   });
 
   it('should keep status lines out of a book numbered without a unit', () => {
