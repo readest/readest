@@ -164,3 +164,18 @@ it('leaves an open search to show the contents', () => {
 
   expect(useSidebarStore.getState().isSearchBarVisible).toBe(false);
 });
+
+// Search results take the place of the bookmarks. The annotations tab has a
+// search of its own, which narrows the list its bar pages through.
+it.each([
+  ['bookmark', false],
+  ['annotation', true],
+] as const)('opens the list of the %s bar with the search open: %s', (type, isOpen) => {
+  useSidebarStore.setState({ isSearchBarVisible: true });
+  act(() => useSidebarStore.getState().setActiveBooknoteType('book-2', type));
+  const { result } = renderHook(() => useBooknotesNav('book-2', []));
+
+  act(() => result.current.handleShowResults());
+
+  expect(useSidebarStore.getState().isSearchBarVisible).toBe(isOpen);
+});
