@@ -431,8 +431,10 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       if (bookDoc.metadata.belongsTo?.series) {
         const belongsTo = bookDoc.metadata.belongsTo.series;
         const series = Array.isArray(belongsTo) ? belongsTo[0] : belongsTo;
-        if (series) {
-          book.metadata.series = book.metadata.series ?? formatTitle(series.name);
+        const seriesName = series && formatTitle(series.name);
+        // The file's index and total don't apply once the book is in another series
+        if (series && (book.metadata.series ?? seriesName) === seriesName) {
+          book.metadata.series = seriesName;
           book.metadata.seriesIndex =
             book.metadata.seriesIndex ?? parseSeriesPosition(series.position);
           book.metadata.seriesTotal =

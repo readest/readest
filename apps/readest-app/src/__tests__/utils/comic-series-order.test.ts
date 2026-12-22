@@ -6,6 +6,7 @@ import type { Book } from '@/types/book';
 import { LibraryGroupByType, LibrarySortByType } from '@/types/settings';
 import { parseSeriesPosition, seriesLabel } from '@/utils/book';
 import { parseComicFilename } from '@/utils/comicFilename';
+import { comicEditions } from '@/utils/comicSeries';
 
 const chapter = (position: string, volume?: string): Book => ({
   hash: `${volume}-${position}`,
@@ -113,4 +114,18 @@ describe('seriesLabel (#9239)', () => {
   it('keeps the numeric index for other formats', () => {
     expect(seriesLabel({ ...chapter('12.0'), format: 'EPUB' })).toBe(12);
   });
+});
+
+it('distinguishes translations without turning one missing credit into an edition', () => {
+  const first = chapter('1');
+  const second = chapter('2');
+  const uncredited = chapter('3');
+  first.metadata!.translator = 'Stephen Paul';
+  expect(new Set(comicEditions([first, uncredited]).values()).size).toBe(1);
+  second.metadata!.translator = 'Andy Nakatani';
+  expect([...comicEditions([first, second, uncredited]).values()]).toEqual([
+    'Stephen Paul',
+    'Andy Nakatani',
+    '',
+  ]);
 });

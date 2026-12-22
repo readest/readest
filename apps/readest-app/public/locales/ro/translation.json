@@ -1708,6 +1708,7 @@
   "Level": "Nivel",
   "CEFR level": "Nivel CEFR",
   "Trim White Margins": "Decupează marginile albe",
+  "Split Wide Pages": "Împarte paginile late",
   "Webtoon Mode": "Mod webtoon",
   "Image saved successfully": "Imagine salvată cu succes",
   "Failed to save the image": "Salvarea imaginii a eșuat",
@@ -3333,5 +3334,10 @@
   "Reconnect Folder": "Reconectează dosarul",
   "No supported images found.": "Nu s-au găsit imagini acceptate.",
   "Some original pages are missing. Choose the complete folder.": "Lipsesc unele pagini originale. Alege dosarul complet.",
-  "Download this comic before changing its pages.": "Descarcă această bandă desenată înainte de a-i modifica paginile."
+  "Download this comic before changing its pages.": "Descarcă această bandă desenată înainte de a-i modifica paginile.",
+  "Search Catalogs": "Căutare în cataloage",
+  "Search unavailable": "Căutarea nu este disponibilă",
+  "Private Preview": "Previzualizare privată",
+  "The server can see your page requests.": "Serverul poate vedea paginile pe care le ceri.",
+  "Read from Here": "Citește de aici"
 }

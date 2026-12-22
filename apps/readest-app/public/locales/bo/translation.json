@@ -1644,6 +1644,7 @@
   "Level": "རིམ་པ།",
   "CEFR level": "CEFR རིམ་པ།",
   "Trim White Margins": "མཐའ་དཀར་པོ་གཅོད་པ།",
+  "Split Wide Pages": "ཤོག་ངོས་ཞེང་ཆེན་བགོ་བ།",
   "Webtoon Mode": "Webtoon སྤྱོད་ཚུལ།",
   "Image saved successfully": "པར་རིས་ཉར་ཚགས་ལེགས་གྲུབ་བྱུང་",
   "Failed to save the image": "པར་རིས་ཉར་ཚགས་བྱས་མ་ཐུབ",
@@ -3175,5 +3176,10 @@
   "Reconnect Folder": "ཡིག་སྣོད་ཡང་བསྐྱར་འབྲེལ་མཐུད།",
   "No supported images found.": "རྒྱབ་སྐྱོར་ཡོད་པའི་པར་མ་རྙེད།",
   "Some original pages are missing. Choose the complete folder.": "ཐོག་མའི་ཤོག་ངོས་ཁ་ཤས་མི་འདུག ཡིག་སྣོད་ཆ་ཚང་བ་འདེམས་རོགས།",
-  "Download this comic before changing its pages.": "ཤོག་ངོས་བསྒྱུར་བཅོས་མ་བྱས་གོང་རི་མོའི་སྒྲུང་དེབ་འདི་ཕབ་ལེན་བྱོས།"
+  "Download this comic before changing its pages.": "ཤོག་ངོས་བསྒྱུར་བཅོས་མ་བྱས་གོང་རི་མོའི་སྒྲུང་དེབ་འདི་ཕབ་ལེན་བྱོས།",
+  "Search Catalogs": "དཀར་ཆག་ནང་འཚོལ་བཤེར།",
+  "Search unavailable": "འཚོལ་བཤེར་བྱེད་ཐབས་མེད།",
+  "Private Preview": "སྒེར་གྱི་སྔོན་ལྟ།",
+  "The server can see your page requests.": "ཞབས་ཞུ་ཆས་ཀྱིས་ཁྱེད་ཀྱིས་རེ་ཞུ་བྱས་པའི་ཤོག་ངོས་མཐོང་ཐུབ།",
+  "Read from Here": "འདི་ནས་ཀློག་པ།"
 }

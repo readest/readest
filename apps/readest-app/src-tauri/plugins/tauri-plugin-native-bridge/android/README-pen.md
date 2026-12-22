@@ -14,7 +14,10 @@ that repository and never link the SDK.
 
 The `pen` flavor dimension picks the implementation of `PenInputController`:
 
-- `genericPen` (default): `android/src/genericPen`, a no-op controller.
+- `genericPen` (default): `android/src/genericPen`, which uses
+  `NativeInkController`. On an e-ink screen it paints the stroke being drawn in
+  a layer over the WebView, straight from the touch events, so ink shows sooner.
+  The page still reads the pen and owns the ink. It needs no vendor SDK.
 - `booxPen`: `android/src/booxPen`, the only code that touches Onyx types.
 
 ## Building the BOOX flavor

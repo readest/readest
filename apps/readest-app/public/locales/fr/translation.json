@@ -1708,6 +1708,7 @@
   "Level": "Niveau",
   "CEFR level": "Niveau CEFR",
   "Trim White Margins": "Rogner les marges blanches",
+  "Split Wide Pages": "Diviser les pages larges",
   "Webtoon Mode": "Mode webtoon",
   "Image saved successfully": "Image enregistrée avec succès",
   "Failed to save the image": "Échec de l'enregistrement de l'image",
@@ -3333,5 +3334,10 @@
   "Reconnect Folder": "Reconnecter le dossier",
   "No supported images found.": "Aucune image prise en charge trouvée.",
   "Some original pages are missing. Choose the complete folder.": "Certaines pages d’origine sont manquantes. Choisissez le dossier complet.",
-  "Download this comic before changing its pages.": "Téléchargez cette BD avant de modifier ses pages."
+  "Download this comic before changing its pages.": "Téléchargez cette BD avant de modifier ses pages.",
+  "Search Catalogs": "Rechercher dans les catalogues",
+  "Search unavailable": "Recherche non disponible",
+  "Private Preview": "Aperçu privé",
+  "The server can see your page requests.": "Le serveur peut voir les pages que vous demandez.",
+  "Read from Here": "Lire à partir d’ici"
 }
