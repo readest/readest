@@ -66,13 +66,13 @@ describe('bar beside selected ink', () => {
   const insets = { top: 44, right: 0, bottom: 34, left: 0 };
   // The dock's own height over the bottom inset.
   const dockTop = cell.height - insets.bottom - 52;
-  const show = async (rect: typeof cell, eink = false, gridInsets = insets) => {
+  const show = async (rect: typeof cell, eink = false, gridInsets = insets, cellRect = cell) => {
     await page.viewport(cell.width, cell.height);
     h.isEink = eink;
     root.setAttribute('data-eink', String(eink));
     render(
       <HandwritingSelection
-        cellRect={cell}
+        cellRect={cellRect}
         gridInsets={gridInsets}
         box={null}
         selection={{ ids: ['a'], rect, marker: false }}
@@ -104,6 +104,26 @@ describe('bar beside selected ink', () => {
     const bar = await show(ink, false, { ...insets, [side]: 48 });
     expect(bar.left).toBeGreaterThanOrEqual(side === 'left' ? 48 : 0);
     expect(bar.right).toBeLessThanOrEqual(cell.width - (side === 'right' ? 48 : 0));
+  });
+
+  it('wraps where a split leaves a book narrower than it', async () => {
+    const rows = () =>
+      new Set(screen.getAllByRole('button').map((button) => rectOf(button).top)).size;
+    // The least share of a 1000px wide window, with ink at its right edge.
+    const ink = { left: 150, top: 300, width: 40, height: 60 };
+    const bar = await show(ink, false, insets, { ...cell, width: 200 });
+    expect(bar.left).toBeGreaterThanOrEqual(8);
+    expect(bar.right).toBeLessThanOrEqual(200 - 8);
+    expect(bar.bottom).toBeLessThanOrEqual(ink.top);
+    expect(rows()).toBe(2);
+    for (const button of screen.getAllByRole('button').map(rectOf)) {
+      expect(button.left).toBeGreaterThanOrEqual(bar.left);
+      expect(button.right).toBeLessThanOrEqual(bar.right);
+      expect(button.width).toBe(32);
+    }
+    cleanup();
+    await show({ ...ink, left: 340 });
+    expect(rows()).toBe(1);
   });
 
   it('stays clear of the notch when most of the ink is scrolled off the top', async () => {

@@ -81,16 +81,22 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
         <div
           ref={barRef}
           data-ink-exclude
-          className='eink-bordered bg-base-100 border-base-300/50 not-eink:shadow-md absolute z-30 flex items-center gap-2 rounded-2xl border px-3 py-1'
-          style={bar}
+          className='eink-bordered bg-base-100 border-base-300/50 not-eink:shadow-md absolute z-30 flex w-max flex-wrap items-center rounded-2xl border px-3 py-1'
+          // A split can leave the book narrower than the bar, which wraps then.
+          style={{
+            ...bar,
+            maxWidth: cellRect.width - gridInsets.left - gridInsets.right - GAP * 2,
+          }}
         >
           <InkColors marker={shown.marker} color={shown.color} onSelectColor={onSelectColor} />
-          <AnnotationToolButton
-            showTooltip
-            tooltipText={_('Delete')}
-            Icon={DeleteIcon}
-            onClick={onDelete}
-          />
+          <div className='not-first:ms-2'>
+            <AnnotationToolButton
+              showTooltip
+              tooltipText={_('Delete')}
+              Icon={DeleteIcon}
+              onClick={onDelete}
+            />
+          </div>
         </div>
       )}
     </>

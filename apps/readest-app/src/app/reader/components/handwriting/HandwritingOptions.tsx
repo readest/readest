@@ -25,7 +25,9 @@ const HandwritingOptions: React.FC<HandwritingOptionsProps> = ({
 
   return (
     <div className='flex flex-col gap-3'>
-      <InkColors marker={tool === 'marker'} color={color} onSelectColor={onSelectColor} />
+      <div className='flex items-center empty:hidden'>
+        <InkColors marker={tool === 'marker'} color={color} onSelectColor={onSelectColor} />
+      </div>
       <input
         type='range'
         aria-label={_('Pen Size')}

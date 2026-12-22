@@ -13,7 +13,7 @@ interface InkColorsProps {
   onSelectColor: (color: string) => void;
 }
 
-/** Swatches of the pen's or marker's colors. B&W e-ink has no colors to offer. */
+/** Swatches of the pen's or marker's colors, for a flex row. B&W e-ink has none to offer. */
 const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor }) => {
   const _ = useTranslation();
   const { settings } = useSettingsStore();
@@ -23,7 +23,7 @@ const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor }) =
   if (isEink && !isColorEink) return null;
 
   return (
-    <div className='flex items-center'>
+    <>
       {(marker ? MARKER_COLORS : HANDWRITING_COLORS).map((hex) => (
         <button
           key={hex}
@@ -41,7 +41,7 @@ const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor }) =
           </span>
         </button>
       ))}
-    </div>
+    </>
   );
 };
 
