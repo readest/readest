@@ -14,6 +14,7 @@ export function useBooknotesNav(bookKey: string, toc: TOCItem[]) {
   const getConfig = useBookDataStore((s) => s.getConfig);
   const {
     setSideBarVisible,
+    setSideBarBookKey,
     getBooknotesNavState,
     setActiveBooknoteType,
     setBooknoteResults,
@@ -118,8 +119,9 @@ export function useBooknotesNav(bookKey: string, toc: TOCItem[]) {
   );
 
   const handleShowResults = useCallback(() => {
+    setSideBarBookKey(bookKey);
     setSideBarVisible(true);
-  }, [setSideBarVisible]);
+  }, [bookKey, setSideBarBookKey, setSideBarVisible]);
 
   const handleClose = useCallback(() => {
     clearBooknotesNav(bookKey);

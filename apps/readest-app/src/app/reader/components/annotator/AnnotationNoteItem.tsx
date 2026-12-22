@@ -46,7 +46,7 @@ const AnnotationNoteItem: React.FC<AnnotationNoteItemProps> = ({
   const getConfig = useBookDataStore((s) => s.getConfig);
   const setConfig = useBookDataStore((s) => s.setConfig);
   const { setHoveredBookKey } = useReaderStore();
-  const { setSideBarVisible } = useSidebarStore();
+  const { setSideBarVisible, setSideBarBookKey } = useSidebarStore();
   const size16 = useResponsiveSize(16);
   // Same parser (and sanitizer) as the sidebar so a note previews identically
   // in both places (#5785); cached because the popup re-renders on every
@@ -65,6 +65,7 @@ const AnnotationNoteItem: React.FC<AnnotationNoteItemProps> = ({
     }
 
     setHoveredBookKey('');
+    setSideBarBookKey(bookKey);
     setSideBarVisible(true);
     const config = getConfig(bookKey);
     if (config?.viewSettings) {

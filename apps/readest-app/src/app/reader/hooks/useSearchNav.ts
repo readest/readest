@@ -7,7 +7,7 @@ import { flattenSearchResults } from '../components/sidebar/SearchResultsNav';
 
 export function useSearchNav(bookKey: string) {
   const getView = useReaderStore((s) => s.getView);
-  const { setSideBarVisible, setSearchBarVisible } = useSidebarStore();
+  const { setSideBarVisible, setSideBarBookKey, setSearchBarVisible } = useSidebarStore();
   const { getSearchNavState, setSearchResultIndex, clearSearch } = useSidebarStore();
 
   const searchNavState = getSearchNavState(bookKey);
@@ -78,8 +78,10 @@ export function useSearchNav(bookKey: string) {
   );
 
   const handleShowResults = useCallback(() => {
+    setSideBarBookKey(bookKey);
+    setSearchBarVisible(true);
     setSideBarVisible(true);
-  }, [setSideBarVisible]);
+  }, [bookKey, setSideBarBookKey, setSearchBarVisible, setSideBarVisible]);
 
   const handleCloseSearch = useCallback(() => {
     clearSearch(bookKey);
