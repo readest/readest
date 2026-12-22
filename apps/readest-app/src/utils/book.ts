@@ -115,6 +115,7 @@ export interface Collection {
   name: string;
   position?: string;
   total?: string;
+  volume?: string;
 }
 
 const formatLanguageMap = (x: string | LanguageMap, defaultLang = false): string => {
@@ -262,10 +263,43 @@ export const parseSeriesPosition = (position?: string | number): number | undefi
   return Number.isFinite(index) ? index : undefined;
 };
 
-export const formatSeries = (series?: string, seriesIndex?: number) => {
+const comicSeries = (book: Book) => {
+  if (book.format !== 'CBZ') return;
+  const series = book.metadata?.belongsTo?.series;
+  return Array.isArray(series) ? series[0] : series;
+};
+
+/** The number printed on a comic, such as `12a`, until its series index is edited. */
+export const printedNumber = (book: Book) => {
+  const position = comicSeries(book)?.position;
+  const edited = parseSeriesPosition(position) !== parseSeriesPosition(book.metadata?.seriesIndex);
+  return (!edited && typeof position === 'string' && position.trim()) || undefined;
+};
+
+export const seriesLabel = (book: Book) =>
+  printedNumber(book) ?? getSeriesIndex(book.metadata?.seriesIndex);
+
+const chapterOrder = new Intl.Collator(undefined, { numeric: true });
+
+export const compareComicChapters = (a: Book, b: Book, missingIndex = Infinity) => {
+  const left = comicSeries(a);
+  const right = comicSeries(b);
+  // Chapters not collected in a volume yet follow the volumes.
+  const volume =
+    Number(!left?.volume) - Number(!right?.volume) ||
+    chapterOrder.compare(left?.volume ?? '', right?.volume ?? '');
+  if (volume) return volume;
+  const first = parseSeriesPosition(a.metadata?.seriesIndex) ?? missingIndex;
+  const second = parseSeriesPosition(b.metadata?.seriesIndex) ?? missingIndex;
+  return first === second
+    ? chapterOrder.compare(left?.position ?? '', right?.position ?? '')
+    : first - second;
+};
+
+export const formatSeries = (series?: string, seriesIndex?: number, position?: string) => {
   const name = series?.trim();
   if (!name) return '';
-  const index = getSeriesIndex(seriesIndex);
+  const index = position ?? getSeriesIndex(seriesIndex);
   return index !== undefined ? `${name} #${index}` : name;
 };
 
