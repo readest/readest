@@ -19,6 +19,7 @@ vi.mock('@/services/audiobookshelf/offline', () => ({
 import { transferManager } from '@/services/transferManager';
 import { readFlowState } from '@/services/sync/dataFlow/log';
 import type { Book } from '@/types/book';
+import { markBookDeleted } from '@/utils/book';
 
 function makeBook(overrides: Partial<Book> = {}): Book {
   return {
@@ -136,7 +137,7 @@ describe('offline Audiobookshelf downloads (#6256)', () => {
 
     expect(downloadAbsForOfflineMock).toHaveBeenCalledWith(
       appService,
-      book,
+      expect.objectContaining({ hash: 'hash1' }),
       expect.any(Function),
       expect.any(AbortSignal),
     );
@@ -168,6 +169,27 @@ describe('offline Audiobookshelf downloads (#6256)', () => {
     expect(updateBook).toHaveBeenCalledWith(
       expect.objectContaining({ progress: [50, 100], absDownloadedAt: expect.any(Number) }),
     );
+  });
+
+  test('a book deleted during its offline download stays without one (#9232)', async () => {
+    const book = absBook({ absDownloadedAt: null });
+    const updateBook = vi.fn().mockResolvedValue(undefined);
+    downloadAbsForOfflineMock.mockImplementationOnce(async () => {
+      markBookDeleted(book, Date.now(), false);
+    });
+    const appService = makeAppService();
+    await transferManager.initialize(appService as never, () => [book], updateBook, translationFn);
+
+    const id = transferManager.queueAbsOfflineDownload(book)!;
+    await flushAsync();
+
+    expect(book.absDownloadedAt).toBeNull();
+    expect(updateBook).not.toHaveBeenCalled();
+    expect(appService['deleteBook']).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: 'hash1' }),
+      'local',
+    );
+    expect(useTransferStore.getState().transfers[id]!.status).toBe('cancelled');
   });
 
   test('counts the offline download under Audiobookshelf', async () => {
