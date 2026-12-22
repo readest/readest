@@ -170,6 +170,22 @@ describe('CatalogSearch (#9251)', () => {
     expect(await screen.findByText('No results found')).toBeTruthy();
   });
 
+  test('offers the full list in the catalog when it has more pages', async () => {
+    const next = `<link rel="next" type="${OPDS}" href="/search?q=yotsuba&amp;page=2"/>`;
+    serve('a', { body: feed(next + book('Yotsuba 1')) });
+    serve('b', { body: feed(book('Yotsuba 2')) });
+    renderSearch([catalog('a'), catalog('b')]);
+    choose('A', 'B');
+    await submit();
+
+    fireEvent.click(await section('A').findByRole('button', { name: 'View All' }));
+    expect(onOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'a', url: 'https://a.example/search?q=yotsuba' }),
+    );
+    expect(await section('B').findByRole('button', { name: /Yotsuba 2/ })).toBeTruthy();
+    expect(section('B').queryByRole('button', { name: 'View All' })).toBeNull();
+  });
+
   test('drops the results of a catalog edited to another server', async () => {
     serve('a', { body: feed(book('Yotsuba 1')) });
     const { rerender } = renderSearch([catalog('a')]);

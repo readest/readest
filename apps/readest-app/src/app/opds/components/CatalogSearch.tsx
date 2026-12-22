@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isOPDSCatalog } from 'foliate-js/opds.js';
-import { MdExpandMore } from 'react-icons/md';
+import { MdChevronRight, MdExpandMore } from 'react-icons/md';
 import type { OPDSCatalog, OPDSPublication, OPDSSearch } from '@/types/opds';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getOPDSLocalizedText } from '@/services/opds/metadata';
@@ -14,6 +14,8 @@ import {
 } from '../utils/opdsUtils';
 
 type Hit = { title: string; language?: string; url: string };
+/** `allURL` is the catalog's own list of results, when it has more pages. */
+type Results = { hits: Hit[]; allURL?: string };
 
 /** The feed or full entry a result links to. An alternate is often its web page instead. */
 const findDetailHref = ({ links }: OPDSPublication): string | undefined => {
@@ -27,8 +29,10 @@ const findDetailHref = ({ links }: OPDSPublication): string | undefined => {
 // new server's credentials.
 const resultKey = (catalog: OPDSCatalog) => `${catalog.id} ${catalog.url}`;
 
-async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal): Promise<Hit[]> {
-  const { fetchFeed, readFeed, requestCatalog } = await import('@/services/opds/feedChecker');
+async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal): Promise<Results> {
+  const { fetchFeed, getNextPageUrl, readFeed, requestCatalog } = await import(
+    '@/services/opds/feedChecker'
+  );
   const start = await fetchFeed(catalog.url, catalog, signal);
   const link = start?.feed.links?.find(isSearchLink);
   if (!start || !link?.href) throw new Error('No search link');
@@ -62,7 +66,7 @@ async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal):
   }
   const res = await requestCatalog(url, catalog, signal);
   // Some catalogs answer a search without matches with a 404.
-  if (res.status === 404) return [];
+  if (res.status === 404) return { hits: [] };
   const result = await readFeed(res, url, catalog, signal);
   if (!result) throw new Error('Search unavailable');
   const hits: Hit[] = [];
@@ -81,7 +85,7 @@ async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal):
       });
     }
   }
-  return hits;
+  return { hits, allURL: getNextPageUrl(result.feed) && url };
 }
 
 export function CatalogSearch({
@@ -93,7 +97,7 @@ export function CatalogSearch({
 }) {
   const _ = useTranslation();
   const [selected, setSelected] = useState<string[]>([]);
-  const [results, setResults] = useState<Record<string, Hit[] | null | 'loading'>>({});
+  const [results, setResults] = useState<Record<string, Results | null | 'loading'>>({});
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState('');
   const active = useRef<AbortController>(null);
@@ -108,7 +112,7 @@ export function CatalogSearch({
     active.current = controller;
     for (const catalog of catalogs) {
       if (!selected.includes(catalog.id) || catalog.disabled) continue;
-      const update = (value: Hit[] | null | 'loading') => {
+      const update = (value: Results | null | 'loading') => {
         if (!controller.signal.aborted)
           setResults((prev) => ({ ...prev, [resultKey(catalog)]: value }));
       };
@@ -177,33 +181,42 @@ export function CatalogSearch({
         </div>
       </form>
       {catalogs.map((c) => {
-        const rows = results[resultKey(c)];
-        if (rows === undefined || c.disabled) return null;
+        const found = results[resultKey(c)];
+        if (found === undefined || c.disabled) return null;
+        const { hits = [], allURL } = found && found !== 'loading' ? found : {};
         return (
           <section className='border-base-300 mb-3 border-t pt-3' key={c.id}>
             <h3 dir='auto' className='break-words font-semibold'>
               {c.name}
             </h3>
             <div role='status'>
-              {rows === 'loading'
+              {found === 'loading'
                 ? _('Searching...')
-                : !rows
+                : !found
                   ? _('Search unavailable')
-                  : !rows.length
+                  : !hits.length
                     ? _('No results found')
                     : null}
             </div>
-            {Array.isArray(rows) &&
-              rows.map((row, i) => (
-                <button
-                  key={i}
-                  className='hover:bg-base-200 flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-start'
-                  onClick={() => onOpen({ ...c, url: row.url })}
-                >
-                  <span className='break-words'>{row.title}</span>
-                  <span>{row.language}</span>
-                </button>
-              ))}
+            {hits.map((hit, i) => (
+              <button
+                key={i}
+                className='hover:bg-base-200 flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-start'
+                onClick={() => onOpen({ ...c, url: hit.url })}
+              >
+                <span className='break-words'>{hit.title}</span>
+                <span>{hit.language}</span>
+              </button>
+            ))}
+            {allURL && (
+              <button
+                className='hover:bg-base-200 flex min-h-11 w-full items-center gap-1 rounded-lg px-2 text-start text-sm font-medium'
+                onClick={() => onOpen({ ...c, url: allURL })}
+              >
+                {_('View All')}
+                <MdChevronRight aria-hidden='true' className='h-4 w-4 rtl:-scale-x-100' />
+              </button>
+            )}
           </section>
         );
       })}
