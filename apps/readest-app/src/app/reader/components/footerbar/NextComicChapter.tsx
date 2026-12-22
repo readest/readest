@@ -56,7 +56,7 @@ export default function NextComicChapter({ book }: { book: Book }) {
   return (
     <button
       type='button'
-      className='next-comic btn bg-base-100 eink-bordered absolute end-2 bottom-full mb-2 min-h-11 max-w-[95%] shadow-sm'
+      className='next-comic btn bg-base-100 eink-bordered absolute end-2 bottom-full min-h-11 max-w-[95%] shadow-sm'
       disabled={loading}
       onClick={async ({ currentTarget }) => {
         if (gap && confirmed !== next.hash) return setConfirmed(next.hash);
