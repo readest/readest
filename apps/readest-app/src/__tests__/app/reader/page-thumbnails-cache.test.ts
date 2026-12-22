@@ -75,4 +75,45 @@ describe('page thumbnail cache', () => {
     bookDoc.getPageThumbnail.mockRejectedValueOnce(new Error('destroyed'));
     expect(await loadPageThumbnail(makeAppService(), 'hash', bookDoc, 3)).toBeNull();
   });
+
+  describe('of rows that scroll away while waiting their turn', () => {
+    // Page 0 holds the render queue until released.
+    const holdQueue = (bookDoc: ReturnType<typeof makeBookDoc>) => {
+      let release!: () => void;
+      bookDoc.getPageThumbnail.mockImplementationOnce(
+        () => new Promise((resolve) => (release = () => resolve(null))),
+      );
+      const held = loadPageThumbnail(makeAppService(), 'hash', bookDoc, 0);
+      return async () => {
+        await vi.waitFor(() => expect(bookDoc.getPageThumbnail).toHaveBeenCalledTimes(1));
+        release();
+        await held;
+      };
+    };
+
+    it('skips a page no row waits for any more', async () => {
+      const bookDoc = makeBookDoc();
+      const release = holdQueue(bookDoc);
+      const gone = new AbortController();
+      const load = loadPageThumbnail(makeAppService(), 'hash', bookDoc, 1, gone.signal);
+      gone.abort();
+      await release();
+      expect(await load).toBeNull();
+      expect(bookDoc.getPageThumbnail).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders a page another row still waits for', async () => {
+      const bookDoc = makeBookDoc();
+      const release = holdQueue(bookDoc);
+      const gone = new AbortController();
+      const first = loadPageThumbnail(makeAppService(), 'hash', bookDoc, 1, gone.signal);
+      gone.abort();
+      const back = new AbortController();
+      const second = loadPageThumbnail(makeAppService(), 'hash', bookDoc, 1, back.signal);
+      await release();
+      expect(await second).toMatch(/^blob:/);
+      expect(await first).toBe(await second);
+      expect(bookDoc.getPageThumbnail).toHaveBeenCalledTimes(2);
+    });
+  });
 });
