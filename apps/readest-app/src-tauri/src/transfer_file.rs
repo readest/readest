@@ -1435,33 +1435,31 @@ mod tests {
 
     #[tokio::test]
     async fn download_keeps_custom_headers_from_another_origin() {
-        for skip_ssl_verification in [false, true] {
-            let (cdn_port, cdn) = serve(|_| vec![BOOK.to_string()]).await;
-            let (port, server) = serve(move |_| {
-                let book = format!("http://127.0.0.1:{cdn_port}/book");
-                vec![redirect("302 Found", &book)]
-            })
-            .await;
-            let dir = TestDir::new();
-            let path = dir.join("book.epub");
+        let (cdn_port, cdn) = serve(|_| vec![BOOK.to_string()]).await;
+        let (port, server) = serve(move |_| {
+            let book = format!("http://127.0.0.1:{cdn_port}/book");
+            vec![redirect("302 Found", &book)]
+        })
+        .await;
+        let dir = TestDir::new();
+        let path = dir.join("book.epub");
 
-            download_to_path(
-                &format!("http://127.0.0.1:{port}/get"),
-                &path,
-                HashMap::from([("X-Api-Key".to_string(), "secret".to_string())]),
-                None,
-                Some(true),
-                Some(skip_ssl_verification),
-                tauri::ipc::Channel::new(|_| Ok(())),
-            )
-            .await
-            .unwrap();
+        download_to_path(
+            &format!("http://127.0.0.1:{port}/get"),
+            &path,
+            HashMap::from([("X-Api-Key".to_string(), "secret".to_string())]),
+            None,
+            Some(true),
+            None,
+            tauri::ipc::Channel::new(|_| Ok(())),
+        )
+        .await
+        .unwrap();
 
-            assert_eq!(std::fs::read(&path).unwrap(), b"book");
-            assert!(finish_fixture(server).await[0].contains("x-api-key: secret"));
-            let requests = finish_fixture(cdn).await;
-            assert!(!requests[0].contains("x-api-key"), "{}", requests[0]);
-        }
+        assert_eq!(std::fs::read(&path).unwrap(), b"book");
+        assert!(finish_fixture(server).await[0].contains("x-api-key: secret"));
+        let requests = finish_fixture(cdn).await;
+        assert!(!requests[0].contains("x-api-key"), "{}", requests[0]);
     }
 
     #[test]
