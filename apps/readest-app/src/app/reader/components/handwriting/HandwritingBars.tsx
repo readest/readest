@@ -15,6 +15,7 @@ import { PiSelectionBold } from 'react-icons/pi';
 
 import type { IconType } from 'react-icons';
 
+import type { Insets } from '@/types/misc';
 import type { InkTool } from '@/services/handwriting/model';
 import { useTranslation } from '@/hooks/useTranslation';
 import AnnotationToolButton from '../annotator/AnnotationToolButton';
@@ -27,6 +28,10 @@ const TOOLS: { tool: InkTool; label: string; Icon: IconType }[] = [
 
 const BAR =
   'eink-bordered bg-base-100 border-base-300/50 absolute inset-x-0 z-30 flex items-center';
+
+// Phones have room for the ten buttons, and none between them. Half of a small
+// phone in landscape, less Android's navigation buttons, narrows them a little.
+const ROW = 'flex min-w-0 items-center @md:gap-2 [&>*]:min-w-0 [&_button]:max-w-full';
 
 interface HandwritingDockProps {
   erasing: boolean;
@@ -49,7 +54,9 @@ interface HandwritingDockProps {
   onSelectTool: (tool: InkTool) => void;
   /** Bottom safe-area inset, filled with the dock's own background. */
   bottomInset?: number;
-  /** The area the dock covers changed: its options opened or closed. */
+  /** What Android's navigation buttons cover at the sides while they show. */
+  buttonInsets?: Insets;
+  /** The area the dock covers changed: it moved, or its options opened or closed. */
   onLayoutChange?: () => void;
 }
 
@@ -72,13 +79,14 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
   tool,
   onSelectTool,
   bottomInset = 0,
+  buttonInsets,
   onLayoutChange,
 }) => {
   const _ = useTranslation();
   const [optionsOpen, setOptionsOpen] = useState(false);
   useEffect(() => {
     onLayoutChange?.();
-  }, [optionsOpen, onLayoutChange]);
+  }, [optionsOpen, bottomInset, buttonInsets, onLayoutChange]);
   const choose =
     <T,>(select: (value: T) => void) =>
     (value: T) => {
@@ -90,7 +98,7 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
     <div
       data-ink-exclude
       className={clsx(BAR, '@container bottom-0 box-content h-13 justify-between border-t')}
-      style={{ paddingBottom: bottomInset }}
+      style={{ paddingBottom: bottomInset, left: buttonInsets?.left, right: buttonInsets?.right }}
     >
       {optionsOpen && (
         <div
@@ -106,8 +114,7 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
           />
         </div>
       )}
-      {/* Phones have room for the ten buttons, and none between them. */}
-      <div className='flex items-center @md:ms-3 @md:gap-2'>
+      <div className={clsx(ROW, '@md:ms-3')}>
         {TOOLS.map(({ tool: value, label, Icon }) => {
           const active = !erasing && !selecting && tool === value;
           return (
@@ -171,7 +178,7 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
         />
       </div>
       {/* Pages turn by their on-screen side, like the reader's own buttons. */}
-      <div className='flex items-center @md:me-3 @md:gap-2' dir='ltr'>
+      <div className={clsx(ROW, '@md:me-3')} dir='ltr'>
         <AnnotationToolButton
           showTooltip
           tooltipText={_('Previous Page')}
