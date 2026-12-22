@@ -22,10 +22,10 @@ vi.mock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: (size: number) 
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ appService: { isMobile: true, hasSafeAreaInset: true } }),
 }));
+const reader = vi.hoisted(() => ({ hoveredBookKey: '' }));
 vi.mock('@/store/readerStore', async () => {
   const c = await import('@/services/constants');
-  const state = {
-    hoveredBookKey: '',
+  const state = Object.assign(reader, {
     bottomBarTab: '',
     setHoveredBookKey: () => {},
     getViewSettings: () => ({
@@ -33,7 +33,7 @@ vi.mock('@/store/readerStore', async () => {
       ...c.DEFAULT_BOOK_LAYOUT,
       ...c.DEFAULT_TTS_CONFIG,
     }),
-  };
+  });
   return { useReaderStore: () => state };
 });
 vi.mock('@/store/readerProgressStore', () => ({
@@ -57,9 +57,10 @@ const CARD_MAX = 448;
 const MARGIN = 16;
 const STRIP = 84;
 
-const renderCard = (width: number, height: number, gridInsets: Insets) => {
+const renderCard = (width: number, height: number, gridInsets: Insets, buttons = 0) => {
+  const cell = { '--cell-navigation-bar-bottom': `${buttons}px` } as React.CSSProperties;
   const { container } = render(
-    <div style={{ position: 'fixed', left: 0, top: 0, width, height }}>
+    <div style={{ position: 'fixed', left: 0, top: 0, width, height, ...cell }}>
       <TTSMiniPlayer
         bookKey='b1'
         isPlaying
@@ -127,6 +128,44 @@ describe('TTS mini player on the iPhone Duo inner display (951x669)', () => {
     const card = renderCard(951, 669, insets(STRIP, 0));
     expect(card.width).toBe(CARD_MAX);
     expect(card.left).toBeCloseTo((951 - CARD_MAX) / 2, 1);
+  });
+});
+
+describe('TTS mini player beside the Android navigation buttons (900x412)', () => {
+  beforeEach(async () => {
+    await page.viewport(900, 412);
+    useThemeStore.setState({ navigationBarInsets: insets(0, 48) });
+  });
+  afterEach(() => {
+    useThemeStore.setState({ navigationBarInsets: null });
+    reader.hoveredBookKey = '';
+  });
+
+  test('in the book cell next to them, it ends before them', () => {
+    reader.hoveredBookKey = 'other';
+    const card = renderCard(450, 412, insets(0, 48));
+    expect(card.left).toBe(MARGIN);
+    expect(card.right).toBe(450 - 48 - MARGIN);
+  });
+
+  test('it keeps its place while they are hidden', () => {
+    const card = renderCard(450, 412, insets(0, 48));
+    expect(card.width).toBe(CARD_MAX);
+    expect(card.left).toBeCloseTo((450 - CARD_MAX) / 2, 1);
+  });
+
+  test("it rises above them while another book's toolbar shows them", () => {
+    const resting = renderCard(450, 412, insets(0, 0)).bottom;
+    cleanup();
+    reader.hoveredBookKey = 'other';
+    expect(renderCard(450, 412, insets(0, 0), 48).bottom).toBe(resting - 48);
+  });
+
+  test('in the other cell it keeps its place', () => {
+    reader.hoveredBookKey = 'other';
+    const card = renderCard(450, 412, insets(0, 0));
+    expect(card.width).toBe(CARD_MAX);
+    expect(card.left).toBeCloseTo((450 - CARD_MAX) / 2, 1);
   });
 });
 
