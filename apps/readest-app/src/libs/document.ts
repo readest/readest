@@ -195,6 +195,7 @@ export const EXTS: Record<BookFormat, string> = {
   // Same for OPDS audio: the tracks are fetched from the catalog, never stored.
   OPDSAUDIO: 'opdsaudio',
   BOOKORBIT: 'bookorbit',
+  M4B: 'm4b',
 };
 
 export const MIMETYPES: Record<BookFormat, string[]> = {
@@ -217,6 +218,8 @@ export const MIMETYPES: Record<BookFormat, string[]> = {
   // never by looking a BookFormat up here.
   OPDSAUDIO: [],
   BOOKORBIT: [],
+  // Imported by its extension only: an OPDS audio/mp4 link streams instead.
+  M4B: [],
 };
 
 export interface DocumentLoaderOptions {

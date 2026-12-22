@@ -52,6 +52,10 @@ describe('audiobook helpers', () => {
       }),
     ).toBe(false);
   });
+
+  it('isAudiobook is true for an M4B imported into the library (#9153)', () => {
+    expect(isAudiobook({ format: 'M4B' })).toBe(true);
+  });
 });
 
 describe('splitLibraryOpenIds', () => {
