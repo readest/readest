@@ -3254,5 +3254,7 @@
   "Reconnect Folder": "Mappa újracsatlakoztatása",
   "No supported images found.": "Nem található támogatott kép.",
   "Some original pages are missing. Choose the complete folder.": "Néhány eredeti oldal hiányzik. Válaszd ki a teljes mappát.",
-  "Download this comic before changing its pages.": "Töltsd le ezt a képregényt, mielőtt módosítod az oldalait."
+  "Download this comic before changing its pages.": "Töltsd le ezt a képregényt, mielőtt módosítod az oldalait.",
+  "Search Catalogs": "Keresés a katalógusokban",
+  "Search unavailable": "A keresés nem elérhető"
 }

@@ -3570,5 +3570,7 @@
   "Reconnect Folder": "إعادة ربط المجلد",
   "No supported images found.": "لم يتم العثور على صور مدعومة.",
   "Some original pages are missing. Choose the complete folder.": "بعض الصفحات الأصلية مفقودة. اختر المجلد الكامل.",
-  "Download this comic before changing its pages.": "نزّل هذه القصة المصورة قبل تغيير صفحاتها."
+  "Download this comic before changing its pages.": "نزّل هذه القصة المصورة قبل تغيير صفحاتها.",
+  "Search Catalogs": "البحث في الكتالوجات",
+  "Search unavailable": "البحث غير متاح"
 }

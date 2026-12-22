@@ -3177,5 +3177,7 @@
   "Reconnect Folder": "フォルダを再接続",
   "No supported images found.": "対応する画像が見つかりませんでした。",
   "Some original pages are missing. Choose the complete folder.": "元のページの一部が見つかりません。すべてのページが入ったフォルダを選択してください。",
-  "Download this comic before changing its pages.": "ページを変更する前に、このコミックをダウンロードしてください。"
+  "Download this comic before changing its pages.": "ページを変更する前に、このコミックをダウンロードしてください。",
+  "Search Catalogs": "カタログを検索",
+  "Search unavailable": "検索を利用できません"
 }

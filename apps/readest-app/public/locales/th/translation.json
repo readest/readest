@@ -3175,5 +3175,7 @@
   "Reconnect Folder": "เชื่อมต่อโฟลเดอร์ใหม่",
   "No supported images found.": "ไม่พบรูปภาพที่รองรับ",
   "Some original pages are missing. Choose the complete folder.": "หน้าต้นฉบับบางหน้าหายไป เลือกโฟลเดอร์ที่มีครบทุกหน้า",
-  "Download this comic before changing its pages.": "ดาวน์โหลดการ์ตูนเรื่องนี้ก่อนเปลี่ยนหน้า"
+  "Download this comic before changing its pages.": "ดาวน์โหลดการ์ตูนเรื่องนี้ก่อนเปลี่ยนหน้า",
+  "Search Catalogs": "ค้นหาในแคตตาล็อก",
+  "Search unavailable": "การค้นหาไม่พร้อมใช้งาน"
 }

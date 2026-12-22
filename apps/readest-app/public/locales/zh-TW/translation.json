@@ -3175,5 +3175,7 @@
   "Reconnect Folder": "重新連線資料夾",
   "No supported images found.": "找不到支援的圖片。",
   "Some original pages are missing. Choose the complete folder.": "缺少部分原有頁面。請選擇完整的資料夾。",
-  "Download this comic before changing its pages.": "請先下載這本漫畫，再變更其頁面。"
+  "Download this comic before changing its pages.": "請先下載這本漫畫，再變更其頁面。",
+  "Search Catalogs": "搜索目錄",
+  "Search unavailable": "搜索無法使用"
 }
