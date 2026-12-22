@@ -6,6 +6,7 @@ import 'foliate-js/fixed-layout.js';
 import { type BookDoc, DocumentLoader } from '@/libs/document';
 import type { Renderer } from '@/types/view';
 import { trackWidePages } from '@/utils/spread';
+import { configureZip } from '@/utils/zip';
 
 // readest#9236: each comic page read kept its image until the app closed. A
 // page's image goes once no frame shows it and a dozen others were left since,
@@ -78,13 +79,13 @@ const settle = async () => {
 };
 
 const makeComic = async () => {
+  await configureZip();
+  // Encoded once: on a busy CI runner Chromium takes a second over each encode.
   const canvas = new OffscreenCanvas(60, 90);
-  const context = canvas.getContext('2d')!;
+  canvas.getContext('2d')!.fillRect(0, 0, 60, 90);
+  const page = await canvas.convertToBlob({ type: 'image/png' });
   const writer = new ZipWriter(new BlobWriter());
   for (let i = 0; i < PAGES; i++) {
-    context.fillStyle = `hsl(${i * 9} 80% 50%)`;
-    context.fillRect(0, 0, 60, 90);
-    const page = await canvas.convertToBlob({ type: 'image/png' });
     await writer.add(`${String(i).padStart(3, '0')}.png`, new BlobReader(page));
   }
   const { book } = await new DocumentLoader(new File([await writer.close()], 'comic.cbz')).open();

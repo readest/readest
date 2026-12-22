@@ -349,6 +349,28 @@ describe('opdsReq', () => {
     });
   });
 
+  describe('a proxied feed that was redirected', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it.each([
+      ['the address the proxy ended at', { 'X-Final-URL': 'https://x.org/opds/' }, '/opds/search'],
+      ['its own address without one', {}, '/search'],
+    ])('resolves links against %s', async (_name, headers: Record<string, string>, expected) => {
+      const fetchSpy = vi.fn(async (url: string) => {
+        const res = new Response('<feed/>', { headers });
+        Object.defineProperty(res, 'url', { value: `https://web.readest.com${url}` });
+        return res;
+      });
+      vi.stubGlobal('fetch', fetchSpy);
+      const { fetchWithAuth } = await import('@/app/opds/utils/opdsReq');
+      const { resolveURL } = await import('@/app/opds/utils/opdsUtils');
+
+      const res = await fetchWithAuth('https://x.org/opds', '', '', true);
+
+      expect(resolveURL('search', res.url)).toBe(`https://x.org${expected}`);
+    });
+  });
+
   describe('Origin header suppression on Tauri (#5698)', () => {
     // tauri-plugin-http appends the webview origin (`tauri://localhost`) as
     // the Origin header of every request unless the caller sets one.

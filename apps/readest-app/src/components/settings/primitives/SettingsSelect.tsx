@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { MdArrowDropDown } from 'react-icons/md';
+import { isPickerOpen } from '@/utils/picker';
 
 interface SettingsSelectOption {
   value: string;
@@ -14,16 +15,6 @@ interface SettingsSelectProps {
   disabled?: boolean;
   ariaLabel?: string;
 }
-
-// `:open` is unknown to engines without the in-page picker (WebKit), where
-// `matches` throws; their popup is OS-drawn and takes the keys itself.
-const isPickerOpen = (select: HTMLSelectElement) => {
-  try {
-    return select.matches(':open');
-  } catch {
-    return false;
-  }
-};
 
 /**
  * Chromeless trailing-edge select for use inside `<SettingsRow>` /
