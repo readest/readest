@@ -138,7 +138,7 @@ export default function PDFStrip({
       onKeyDown={(e) => e.stopPropagation()}
     >
       <div className='flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'>
-        <div className='flex flex-wrap items-center gap-2 px-2 text-sm'>
+        <div className='flex flex-wrap items-center gap-2 px-2 py-1.5 text-sm'>
           <button
             className='btn btn-ghost size-11'
             aria-label={_('Close')}
@@ -170,7 +170,7 @@ export default function PDFStrip({
           aria-label={_('Pages')}
           ref={list}
           className={
-            'relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [overflow-anchor:none] ' +
+            'relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain focus-visible:-outline-offset-2 [overflow-anchor:none] ' +
             (gap ? 'gap-2' : '')
           }
         >
@@ -181,7 +181,7 @@ export default function PDFStrip({
               role='group'
               aria-label={String(i + 1)}
               className={
-                'relative grid aspect-[3/4] w-full shrink-0 place-items-center overflow-hidden ' +
+                'relative -z-10 grid aspect-[3/4] w-full shrink-0 place-items-center overflow-hidden ' +
                 (rtl
                   ? '[&>img:first-child:not(:only-child)]:top-1/2 [&>img+img]:top-0'
                   : '[&>img+img]:top-1/2')
