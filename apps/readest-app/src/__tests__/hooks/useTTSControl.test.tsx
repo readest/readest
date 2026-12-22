@@ -3441,6 +3441,31 @@ describe('useTTSControl background session lifecycle', () => {
     }
   });
 
+  // The sleep timer, or Stop on the lock screen, can end the session while the
+  // book opens: a player for it would play nothing.
+  it('leaves a session alone that ended while the book was opening', async () => {
+    const liveController = makeLiveController();
+    mockSessionManager.adopt.mockClear();
+    mockSessionManager.getSessionByHash.mockReturnValue({
+      bookHash: 'book',
+      bookKey: 'book-1',
+      controller: liveController,
+    });
+    mockView.isConnected = false;
+    try {
+      render(<Harness />);
+      mockSessionManager.getSessionByHash.mockReturnValue(null);
+      mockView.isConnected = true;
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      });
+      expect(mockSessionManager.adopt).not.toHaveBeenCalled();
+      expect(liveController.attachView).not.toHaveBeenCalled();
+    } finally {
+      mockView.isConnected = true;
+    }
+  });
+
   // Trim White Margins opens a PDF in a new view under a reader that stays
   // mounted, so nothing else tells Read Aloud to move over (#4021).
   it('follows the book into a new view once its page is drawn', async () => {
