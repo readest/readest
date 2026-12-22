@@ -87,6 +87,8 @@ export const nextInkSession = () =>
 export class HandwritingService {
   private editor: HandwritingEditor;
   private page: string;
+  /** The page being read; `page` can be another one on screen, drawn on last. */
+  private pageRead: string;
   /** Other pages whose selected ink was changed since the last page turn; undo reaches them too. */
   private changedPages = new Set<string>();
   /** Binds reflowable strokes to their text; null for fixed layout. */
@@ -119,6 +121,7 @@ export class HandwritingService {
   ) {
     this.editor = editor;
     this.page = page;
+    this.pageRead = page;
     this.rect = rect;
     this.options = { ...DEFAULT_OPTIONS, ...options };
   }
@@ -298,6 +301,8 @@ export class HandwritingService {
 
   /** Retarget the session at a new page (page turn / section change). */
   setPage(page: string) {
+    if (page !== this.pageRead) this.changedPages.clear();
+    this.pageRead = page;
     if (page === this.page) return;
     // With no ink on either page and no stroke in progress the canvas stays
     // empty: no repaint (every turn of a PDF is a page change).
@@ -306,7 +311,6 @@ export class HandwritingService {
       this.editor.strokes(this.page).length > 0 ||
       this.editor.strokes(page).length > 0;
     this.page = page;
-    this.changedPages.clear();
     // An in-progress stroke belongs to the page it started on; drop it rather
     // than committing it to the page the reader just turned to.
     this.live = [];

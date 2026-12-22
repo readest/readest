@@ -23,7 +23,7 @@ const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor }) =
   if (isEink && !isColorEink) return null;
 
   return (
-    <div className='flex items-center gap-1.5'>
+    <div className='flex items-center'>
       {(marker ? MARKER_COLORS : HANDWRITING_COLORS).map((hex) => (
         <button
           key={hex}
@@ -31,10 +31,14 @@ const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor }) =
           aria-label={_('Ink Color')}
           aria-pressed={color === hex}
           onClick={() => onSelectColor(hex)}
-          style={{ width: swatchSize, height: swatchSize, backgroundColor: hex }}
-          className='flex shrink-0 items-center justify-center rounded-full p-0'
+          className='flex h-8 w-8 shrink-0 items-center justify-center p-0'
         >
-          {color === hex && <FaCheck size={checkSize} className='text-white' />}
+          <span
+            style={{ width: swatchSize, height: swatchSize, backgroundColor: hex }}
+            className='flex items-center justify-center rounded-full'
+          >
+            {color === hex && <FaCheck size={checkSize} className='text-white' />}
+          </span>
         </button>
       ))}
     </div>

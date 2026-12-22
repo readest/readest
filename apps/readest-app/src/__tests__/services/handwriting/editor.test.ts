@@ -294,6 +294,17 @@ describe('HandwritingEditor', () => {
       expect(ids(ed)).toEqual([['a', 'b', 'd'], []]);
     });
 
+    it('are not made again on one page after a new edit on the other', () => {
+      const ed = drawn();
+      ed.recolor(['a', 'c'], '#1f6feb');
+      ed.undo('1', '2');
+      ed.addStroke('1', s('d', [[0.4, 0.4]]));
+      ed.undo('1', '2');
+      ed.redo('1', '2');
+      expect(ids(ed)).toEqual([['a', 'b', 'd'], ['c']]);
+      expect(colors(ed).flat()).not.toContain('#1f6feb');
+    });
+
     it('leave a later stroke on another page alone when undone', () => {
       const ed = drawn();
       ed.recolor(['a', 'c'], '#1f6feb');

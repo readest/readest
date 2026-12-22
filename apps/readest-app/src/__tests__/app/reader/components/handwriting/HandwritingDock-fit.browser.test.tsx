@@ -98,6 +98,23 @@ describe('bar beside selected ink', () => {
     expect(bar.left).toBeGreaterThanOrEqual(0);
   });
 
+  it('stays clear of the notch when most of the ink is scrolled off the top', async () => {
+    const bar = await show({ left: 0, top: -100, width: 40, height: 110 });
+    expect(bar.top).toBeGreaterThanOrEqual(insets.top);
+  });
+
+  it('stays off the dock when most of the ink is scrolled off the bottom', async () => {
+    const bar = await show({ left: 0, top: 690, width: 40, height: 110 });
+    expect(bar.bottom).toBeLessThanOrEqual(dockTop);
+  });
+
+  it('gives each color and Delete at least 32px to tap', async () => {
+    await show({ left: 150, top: 300, width: 100, height: 60 });
+    const sizes = screen.getAllByRole('button').map(rectOf);
+    expect(sizes).toHaveLength(6);
+    expect(Math.min(...sizes.flatMap(({ width, height }) => [width, height]))).toBe(32);
+  });
+
   it('stays on screen and off the dock when the ink fills the page', async () => {
     const bar = await show({ left: -10, top: 0, width: 420, height: 700 });
     expect(bar.top).toBeGreaterThanOrEqual(insets.top);

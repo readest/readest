@@ -41,9 +41,20 @@ export const inkInBox = (layers: InkLayer[], box: PageRect): string[] => {
     .map(({ id }) => id);
 };
 
+/** What a stroke covers, its width included. */
+const inkBounds = ({ points, width }: PlacedStroke): PageRect => {
+  const box = boundsOf(points);
+  return {
+    left: box.left - width / 2,
+    top: box.top - width / 2,
+    width: box.width + width,
+    height: box.height + width,
+  };
+};
+
 /** Selected ink, where it shows now. */
 export interface InkSelection {
-  /** The strokes that show; a selected one can have moved to another screen. */
+  /** The strokes that show; a selected one can have moved to another screen or scrolled off. */
   ids: string[];
   /** In viewport coordinates. */
   rect: PageRect;
@@ -60,26 +71,19 @@ export const inkSelectionOf = (
   cell: PageRect,
 ): InkSelection | null => {
   if (!ids.length) return null;
-  const strokes = shownStrokes(layers).filter(({ id }) => ids.includes(id));
+  const strokes = shownStrokes(layers).filter(
+    (stroke) => ids.includes(stroke.id) && overlaps(inkBounds(stroke), cell),
+  );
   if (!strokes.length) return null;
-  const boxes = strokes.map(({ points, width }) => {
-    const { left, top, ...size } = boundsOf(points);
-    return [
-      left - width / 2,
-      top - width / 2,
-      left + size.width + width / 2,
-      top + size.height + width / 2,
-    ];
-  });
-  const left = Math.min(...boxes.map((b) => b[0]!));
-  const top = Math.min(...boxes.map((b) => b[1]!));
+  const boxes = strokes.map(inkBounds);
+  const left = Math.min(...boxes.map((b) => b.left));
+  const top = Math.min(...boxes.map((b) => b.top));
   const rect = {
     left,
     top,
-    width: Math.max(...boxes.map((b) => b[2]!)) - left,
-    height: Math.max(...boxes.map((b) => b[3]!)) - top,
+    width: Math.max(...boxes.map((b) => b.left + b.width)) - left,
+    height: Math.max(...boxes.map((b) => b.top + b.height)) - top,
   };
-  if (!overlaps(rect, cell)) return null;
   const { color } = strokes[0]!;
   return {
     ids: strokes.map(({ id }) => id),

@@ -501,6 +501,19 @@ describe('HandwritingService select mode', () => {
     expect(editor.strokes('pdf:2')).toEqual([]);
   });
 
+  it('forgets it too when the reader turns to the page last drawn on', () => {
+    const { editor, service, input } = setup();
+    service.remove(['a']);
+    service.setSelectMode(false);
+    service.setRouter(() => ({ page: 'pdf:2', rect, anchoring: null }));
+    input([[0.6, 0.6]]);
+    service.setPage('pdf:2');
+    service.undo();
+    service.undo();
+    expect(editor.strokes('pdf:2')).toEqual([]);
+    expect(editor.strokes('pdf:1')).toEqual([]);
+  });
+
   it('still erases with the eraser end of the pen', () => {
     const { editor, input } = setup();
     input([[0.2, 0.2]], 'end', true);

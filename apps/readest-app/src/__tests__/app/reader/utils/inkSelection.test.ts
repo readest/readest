@@ -116,6 +116,15 @@ describe('inkSelectionOf', () => {
     expect(inkSelectionOf(reflowed, ['a', 'moved'], cell)!.ids).toEqual(['a']);
   });
 
+  it('leaves out a stroke scrolled off the page', () => {
+    expect(inkSelectionOf(layers, ['a', 'b'], first)).toEqual({
+      ids: ['a'],
+      rect: { left: 98, top: 398, width: 104, height: 4 },
+      color: '#1a1a1a',
+      marker: false,
+    });
+  });
+
   it('tells marker ink, and names no color when there are several', () => {
     expect(inkSelectionOf(layers, ['m'], cell)).toMatchObject({ marker: true, color: '#facc15' });
     const mixed = inkSelectionOf(layers, ['a', 'm'], cell);

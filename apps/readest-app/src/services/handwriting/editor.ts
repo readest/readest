@@ -198,12 +198,21 @@ export class HandwritingEditor {
     for (const [page, strokes] of edits) {
       const state = this.pages.get(page) ?? { strokes: [], undo: [], redo: [], updatedAt: 0 };
       state.undo.push({ strokes: state.strokes, step });
-      state.redo = [];
+      this.dropRedo(state);
       state.strokes = strokes;
       state.updatedAt = Date.now();
       this.pages.set(page, state);
     }
     this.notify();
+  }
+
+  /** Forgets what a page could redo, and on the pages that shared one of those edits. */
+  private dropRedo(state: PageState) {
+    const dropped = new Set(state.redo.map(({ step }) => step));
+    state.redo = [];
+    for (const other of this.pages.values()) {
+      if (other.redo.some(({ step }) => dropped.has(step))) this.dropRedo(other);
+    }
   }
 
   private notify() {
