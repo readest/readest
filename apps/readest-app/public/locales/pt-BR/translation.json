@@ -3328,6 +3328,12 @@
   "Audio Downloads": "Downloads de áudio",
   "No downloads": "Nenhum download",
   "Shift": "Shift",
+  "From Image Folder": "Da pasta de imagens",
+  "New Comic": "Novo quadrinho",
+  "Reconnect Folder": "Reconectar pasta",
+  "No supported images found.": "Nenhuma imagem compatível encontrada.",
+  "Some original pages are missing. Choose the complete folder.": "Faltam algumas páginas originais. Escolha a pasta completa.",
+  "Download this comic before changing its pages.": "Baixe este quadrinho antes de alterar as páginas dele.",
   "Search Catalogs": "Buscar nos catálogos",
   "Search unavailable": "Busca indisponível"
 }

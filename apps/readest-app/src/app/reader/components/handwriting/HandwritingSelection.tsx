@@ -66,7 +66,7 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
   return (
     <>
       <div
-        className='border-primary eink:border-base-content pointer-events-none absolute z-20 border border-dashed'
+        className='border-primary eink:border-base-content pointer-events-none absolute z-20 in-data-under-toolbar:z-0 border border-dashed'
         style={{
           left: outline.left - cellRect.left,
           top: outline.top - cellRect.top,
@@ -81,7 +81,7 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
         <div
           ref={barRef}
           data-ink-exclude
-          className='eink-bordered bg-base-100 border-base-300/50 not-eink:shadow-md absolute z-30 flex w-max flex-wrap items-center rounded-2xl border px-3 py-1'
+          className='eink-bordered bg-base-100 border-base-300/50 not-eink:shadow-md absolute z-30 in-data-under-toolbar:z-0 flex w-max flex-wrap items-center rounded-2xl border px-3 py-1'
           // A split can leave the book narrower than the bar, which wraps then.
           style={{
             ...bar,
