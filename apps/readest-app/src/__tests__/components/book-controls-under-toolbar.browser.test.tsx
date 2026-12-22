@@ -13,6 +13,7 @@ import { page } from 'vitest/browser';
 import '@/styles/globals.css';
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
 import type { RSVPController } from '@/services/rsvp';
+import type { SystemSettings } from '@/types/settings';
 import { DEFAULT_BOOK_LAYOUT, DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 
 const { reader, view, progress, handwriting } = vi.hoisted(() => {
@@ -54,6 +55,7 @@ const { reader, view, progress, handwriting } = vi.hoisted(() => {
       attach: noop,
       detach: noop,
       setErasing: noop,
+      selection: null as unknown,
     },
   };
 });
@@ -79,6 +81,7 @@ vi.mock('@/hooks/useMedianPageDurationSecs', () => ({ useMedianPageDurationSecs:
 vi.mock('@/app/reader/hooks/useHandwriting', () => ({ useHandwriting: () => handwriting }));
 
 const { useVimFindStore } = await import('@/store/vimFindStore');
+const { useSettingsStore } = await import('@/store/settingsStore');
 const { default: JumpReturn } = await import('@/app/reader/components/JumpReturn');
 const { default: VimCommandLine } = await import('@/app/reader/components/VimCommandLine');
 const { default: ContentNavBar } = await import('@/app/reader/components/sidebar/ContentNavBar');
@@ -89,6 +92,13 @@ const { default: TTSMiniPlayer } = await import('@/app/reader/components/tts/TTS
 const { default: HandwritingOverlay } = await import(
   '@/app/reader/components/handwriting/HandwritingOverlay'
 );
+
+// Ink near the bottom of the page: its bar shows there, just above the drawing bar.
+const selection = {
+  ids: ['ink'],
+  rect: { left: 150, top: 280, width: 100, height: 30 },
+  marker: false,
+};
 
 const CELL = { width: 400, height: 380 };
 const insets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -116,6 +126,18 @@ const controls: Record<string, [ReactNode, string]> = {
   'the drawing bar': [
     <HandwritingOverlay key='c' bookKey='book' gridInsets={insets} />,
     '[aria-label="Eraser"]',
+  ],
+  'the bar beside selected ink': [
+    <HandwritingOverlay key='c' bookKey='book' gridInsets={insets} />,
+    '[aria-label="Delete"]',
+  ],
+  'the outline of selected ink': [
+    <div key='c'>
+      {/* It lets taps through, but would still be painted over the toolbar. */}
+      <style>{'.border-dashed { pointer-events: auto !important; }'}</style>
+      <HandwritingOverlay bookKey='book' gridInsets={insets} />
+    </div>,
+    '.border-dashed',
   ],
   'the Read Aloud player': [
     <TTSMiniPlayer
@@ -232,11 +254,15 @@ beforeEach(async () => {
     ...DEFAULT_VIEW_CONFIG,
     marginBottomPx: 44,
   });
+  useSettingsStore.setState({
+    settings: { globalViewSettings: { isEink: false, isColorEink: false } } as SystemSettings,
+  });
 });
 afterEach(cleanup);
 
 describe("a book under another book's toolbar", () => {
   it.each(Object.keys(controls))('keeps %s under it', (name) => {
+    handwriting.selection = name.endsWith('selected ink') ? selection : null;
     expect(hit(controls[name]!, true)).toEqual(['toolbar', 'the control']);
   });
 });
