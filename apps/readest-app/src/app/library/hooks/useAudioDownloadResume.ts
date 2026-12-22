@@ -11,9 +11,11 @@ import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
 import { useLibraryStore } from '@/store/libraryStore';
 
 // Audio chapters still queued when the app closed, or when their reader
-// closed, finish from the library.
-export const useAudioDownloadResume = (libraryLoaded: boolean) => {
+// closed, finish from the library. It waits for the library to load from disk:
+// a failed load leaves the store empty, and every queued book would look removed.
+export const useAudioDownloadResume = () => {
   const { appService } = useEnv();
+  const libraryLoaded = useLibraryStore((s) => s.libraryLoaded);
   const { user, token } = useAuth();
   const signedIn = !!user?.id;
   const allowed = isLibraryAudioAllowed(token) && getTTSCacheConfig().enabled;

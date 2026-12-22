@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { useAudioDownloadResume } from '@/app/library/hooks/useAudioDownloadResume';
 import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -27,9 +27,11 @@ test('the library finishes queued audio of books on this device and drops it for
       { hash: 'cloud', format: 'EPUB' },
       { hash: 'removed', format: 'EPUB', downloadedAt: 1, deletedAt: 2 },
     ] as Book[],
+    libraryLoaded: true,
   });
 
-  renderHook(() => useAudioDownloadResume(true));
+  renderHook(() => useAudioDownloadResume());
+  expect(resume).toHaveBeenCalled();
   const opener = resume.mock.lastCall![0]!;
   expect(opener('hamlet')).toBeTypeOf('function');
   expect(opener('cloud')).toBeNull();
@@ -37,4 +39,24 @@ test('the library finishes queued audio of books on this device and drops it for
   expect(opener('removed')).toBeNull();
   expect(opener('gone')).toBeNull();
   expect(remove.mock.calls).toEqual([['removed'], ['gone']]);
+});
+
+test('queued audio waits for the library to load from disk, so a failed load drops none of it', () => {
+  const resume = vi
+    .spyOn(ttsDownloadManager, 'resumeLibraryDownloads')
+    .mockImplementation(() => {});
+  // A failed library load releases the page with an empty, unloaded store.
+  useLibraryStore.setState({ library: [], libraryLoaded: false });
+
+  renderHook(() => useAudioDownloadResume());
+  expect(resume).not.toHaveBeenCalled();
+
+  act(() =>
+    useLibraryStore.setState({
+      library: [{ hash: 'hamlet', format: 'EPUB', downloadedAt: 1 }] as Book[],
+      libraryLoaded: true,
+    }),
+  );
+  expect(resume).toHaveBeenCalled();
+  expect(resume.mock.lastCall![0]!('hamlet')).toBeTypeOf('function');
 });
