@@ -299,9 +299,9 @@ it('scrolls the view, not a trimmed page in its frame, to text out of view', asy
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(page().top).toBe(top);
     expect(r.scrollTop).toBeGreaterThan(0);
-    // Join the pending PDF renders on both sides before destroying their range reader.
-    await Promise.all([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
   } finally {
+    // Drain both neighbour reads even if scrolling or one of the renders failed.
+    await Promise.allSettled([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
     await book.destroy?.();
   }
 });
