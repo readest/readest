@@ -1375,9 +1375,16 @@ const FoliateViewer: React.FC<{
         clearTimeout(librarySearchHighlightTimerRef.current);
       removeTransformListeners?.();
       // ReaderContent closes and removes the view on exit. A trim toggle
-      // replaces just the renderer, leaving its book open.
+      // replaces just the renderer, leaving its book open. Until the new view
+      // opens, the store holds none, as on a first open.
       const view = viewRef.current;
-      if (canTrim && view?.parentElement) view.close?.();
+      if (canTrim && view?.parentElement) {
+        if (getViewState(bookKey)?.view === view) {
+          setFoliateView(bookKey, null);
+          setViewInited(bookKey, false);
+        }
+        view.close?.();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
