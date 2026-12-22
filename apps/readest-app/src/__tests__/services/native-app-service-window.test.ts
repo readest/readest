@@ -436,3 +436,16 @@ describe('NativeAppService folder import', () => {
     expect(invokeMock).not.toHaveBeenCalledWith('allow_paths_in_scopes', expect.anything());
   });
 });
+
+describe('NativeAppService on a device without a keyboard', () => {
+  // Readest Lite's Kindle build: Readest shows its own on-screen keyboard there.
+  test('says no keyboard when the runtime has none', async () => {
+    expect((await loadServiceWithOS('linux')).hasKeyboard).toBe(true);
+    window.__READEST_NO_KEYBOARD = true;
+    try {
+      expect((await loadServiceWithOS('linux')).hasKeyboard).toBe(false);
+    } finally {
+      delete window.__READEST_NO_KEYBOARD;
+    }
+  });
+});

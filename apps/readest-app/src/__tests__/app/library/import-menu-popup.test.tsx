@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ImportMenuPopup, { getMenuPosition } from '@/app/library/components/ImportMenuPopup';
+import { useThemeStore } from '@/store/themeStore';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
@@ -89,6 +90,20 @@ describe('ImportMenuPopup', () => {
 
     expect(onImportPastedText).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('lands where it was placed when the page starts beside navigation buttons (#9231)', () => {
+    act(() =>
+      useThemeStore.getState().setNavigationBarInsets({ top: 0, right: 0, bottom: 0, left: 48 }),
+    );
+    vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(400, 200, 100, 140),
+    );
+    const { container } = renderPopup();
+    // Centered under the cover, at 450px on the screen, in a page that starts at 48px.
+    expect(container.querySelector<HTMLElement>('.w-max')!.style.left).toBe('402px');
+    vi.restoreAllMocks();
+    act(() => useThemeStore.getState().setNavigationBarInsets(null));
   });
 
   it('dismisses the popup when the backdrop is clicked', () => {

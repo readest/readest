@@ -42,7 +42,7 @@ export default function ComicSeriesBar({
     if (gap) gaps.push(gap);
   }
   return (
-    <div className='comic-series-bar border-base-300 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-sm motion-reduce:[&_.btn]:transition-none!'>
+    <div className='comic-series-bar border-base-300 eink:border-base-content flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-sm motion-reduce:[&_.btn]:transition-none!'>
       {(editions.length > 1 || earliest) && (
         <div className='flex min-w-0 flex-[1_1_16rem] items-center gap-2'>
           {editions.length > 1 && (
@@ -74,7 +74,7 @@ export default function ComicSeriesBar({
           <>
             <button
               type='button'
-              className='btn btn-primary text-base-100! eink-bordered h-11 min-w-0 flex-1 gap-2 px-2 sm:min-w-44 sm:flex-none sm:max-w-72'
+              className='btn btn-contrast h-11 min-w-0 flex-1 gap-2 px-2 sm:min-w-44 sm:flex-none sm:max-w-72'
               title={resume.title}
               aria-label={[_('Resume'), resume.title].join(' · ')}
               onClick={() => onOpen(resume)}
@@ -103,7 +103,7 @@ export default function ComicSeriesBar({
         )}
         <button
           type='button'
-          className='btn btn-ghost eink-bordered ms-auto size-11 shrink-0 p-0 aria-expanded:bg-base-200'
+          className='btn btn-ghost btn-circle eink-bordered ms-auto size-11 shrink-0 aria-expanded:bg-base-200'
           aria-expanded={expanded}
           aria-label={_('More actions')}
           title={_('More actions')}
@@ -121,7 +121,7 @@ export default function ComicSeriesBar({
         </span>
       )}
       <div hidden={!expanded} className='w-full'>
-        <div className='border-base-300 grid max-h-[35vh] grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-x-2 overflow-y-auto border-t pt-1 [&>button]:h-auto [&>button]:min-h-11 [&>button]:justify-start [&>button]:gap-2 [&>button]:px-2 [&>button]:text-start [&>button]:font-normal'>
+        <div className='border-base-300 eink:border-base-content grid max-h-[35vh] grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-x-2 overflow-y-auto border-t pt-1 [&>button]:h-auto [&>button]:min-h-11 [&>button]:justify-start [&>button]:gap-2 [&>button]:px-2 [&>button]:text-start [&>button]:font-normal'>
           <ComicReadingStatus
             key={JSON.stringify([books[0]?.metadata?.series, selected])}
             books={books}

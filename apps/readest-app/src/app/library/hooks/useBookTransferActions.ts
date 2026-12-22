@@ -4,6 +4,7 @@ import type { EnvConfigType } from '@/services/environment';
 import type { AppService } from '@/types/system';
 import { createProgressThrottle, toProgressPercent, type ProgressPayload } from '@/utils/transfer';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
 import { transferManager } from '@/services/transferManager';
@@ -14,6 +15,7 @@ import {
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { runFileBookDownload, runFileBookUpload } from '@/services/sync/file/runLibrarySync';
 import { recordFlow } from '@/services/sync/dataFlow/log';
+import { discardDeletedDownload, getPurgeCount } from '@/services/deletedDownload';
 import { downloadBookOrbitEbook, isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 
 /**
@@ -153,16 +155,36 @@ export const useBookTransferActions = (
   const handleBookDownload = useCallback(
     async (book: Book, downloadOptions: BookDownloadOptions = {}) => {
       const { redownload = false, queued = false, silent = false } = downloadOptions;
+      // Downloads stamp the book they are given: a copy keeps those stamps off a
+      // delete made on the library entry meanwhile (#9232).
+      const before = { ...book };
+      const downloaded = { ...book };
+      const purgesBefore = getPurgeCount(book.hash);
+      const getCurrent = () => useLibraryStore.getState().getBookByHash(book.hash);
+      // Only an entry that was there can be deleted meanwhile.
+      const listed = !!getCurrent();
+      const deletedMeanwhile = async () =>
+        listed &&
+        discardDeletedDownload(await envConfig.getAppService(), before, getCurrent(), purgesBefore);
+      const saveDownload = async () => {
+        const { downloadedAt, coverDownloadedAt } = downloaded;
+        // The open book details read these off the entry they were given.
+        Object.assign(book, { downloadedAt, coverDownloadedAt });
+        const current = getCurrent() ?? book;
+        const updatedAt = Math.max(current.updatedAt, downloaded.updatedAt);
+        await updateBook(envConfig, { ...current, downloadedAt, coverDownloadedAt, updatedAt });
+      };
       // Without a BookOrbit account on this device (a book matched on another
       // device and synced here), or when its server fails, fall through to the
       // cloud and file mirrors.
       if (isBookOrbitSyncedBook(book) && appService) {
         const tracker = trackProgress(book.hash);
         try {
-          const ok = await downloadBookOrbitEbook(appService, book);
+          const ok = await downloadBookOrbitEbook(appService, downloaded);
           tracker.done();
+          if (await deletedMeanwhile()) return false;
           if (ok) {
-            await updateBook(envConfig, book);
+            await saveDownload();
             if (!silent) {
               eventDispatcher.dispatch('toast', {
                 type: 'info',
@@ -174,6 +196,7 @@ export const useBookTransferActions = (
           }
         } catch {
           tracker.done();
+          if (await deletedMeanwhile()) return false;
           // A copy in Readest Cloud or a file mirror can still be fetched.
           if (!book.uploadedAt) {
             if (!silent) {
@@ -198,12 +221,13 @@ export const useBookTransferActions = (
         const tracker = trackProgress(book.hash);
         let ok = false;
         try {
-          ok = await runFileBookDownload(envConfig, book, tracker.onProgress);
+          ok = await runFileBookDownload(envConfig, downloaded, tracker.onProgress);
         } finally {
           tracker.done();
         }
+        if (await deletedMeanwhile()) return false;
         if (ok) {
-          await updateBook(envConfig, book);
+          await saveDownload();
           if (!silent) {
             eventDispatcher.dispatch('toast', {
               type: 'info',
@@ -229,10 +253,11 @@ export const useBookTransferActions = (
       if (redownload || !queued) {
         const tracker = trackProgress(book.hash);
         try {
-          await appService?.downloadBook(book, false, redownload, tracker.onProgress);
+          await appService?.downloadBook(downloaded, false, redownload, tracker.onProgress);
           recordFlow({ ...CLOUD_DOWNLOAD, bookTitle: book.title });
           tracker.done();
-          await updateBook(envConfig, book);
+          if (await deletedMeanwhile()) return false;
+          await saveDownload();
           if (!silent) {
             eventDispatcher.dispatch('toast', {
               type: 'info',
@@ -244,6 +269,10 @@ export const useBookTransferActions = (
           }
           return true;
         } catch (error) {
+          if (await deletedMeanwhile()) {
+            tracker.done();
+            return false;
+          }
           recordFlow({
             ...CLOUD_DOWNLOAD,
             bookTitle: book.title,

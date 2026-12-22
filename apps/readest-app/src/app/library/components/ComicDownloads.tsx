@@ -1,6 +1,13 @@
 import { MdOutlineFileDownload } from 'react-icons/md';
-import { useState, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, useEffect } from 'react';
+import Dialog from '@/components/Dialog';
+import ModalPortal from '@/components/ModalPortal';
+import {
+  BoxedList,
+  SettingsRow,
+  SettingsSelect,
+  SettingsSwitchRow,
+} from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getBookshelfField } from '@/services/bookshelves/fields';
 import { cloudCopy, receiptKey } from '@/services/comicCopies';
@@ -33,7 +40,6 @@ export default function ComicDownloads({
   download: ComicDownload;
 }) {
   const _ = useTranslation();
-  const dialog = useRef<HTMLDialogElement>(null);
   const key = 'comic-offline:' + JSON.stringify([books[0]?.metadata?.series, edition]);
   const [queue, setQueue] = useState(() => read(key));
   const [count, setCount] = useState(queue.keep || 3);
@@ -148,120 +154,119 @@ export default function ComicDownloads({
     };
   });
   if (!open && !jobs.length && !queue.keep && !missing(unread.length).length) return null;
+  const close = () => setOpen(false);
   return (
     <>
-      <button
-        className='btn btn-ghost min-h-11'
-        onClick={() => {
-          setOpen(true);
-          dialog.current?.showModal();
-        }}
-      >
+      <button className='btn btn-ghost min-h-11' onClick={() => setOpen(true)}>
         <MdOutlineFileDownload className='size-5 shrink-0' aria-hidden />
         {_('Keep Offline')}
       </button>
-      {createPortal(
-        <dialog
-          ref={dialog}
-          aria-label={_('Keep Offline')}
-          onClose={() => setOpen(false)}
-          className='bg-base-100 text-base-content m-auto w-[min(95vw,31rem)] rounded-xl p-4 backdrop:bg-black/60'
-        >
-          <h2 className='font-semibold'>{books[0]?.metadata?.series}</h2>
-          {edition && <p>{edition}</p>}
-          <label className='my-2 flex items-center justify-between'>
-            {_('Next unread chapters')}
-            <select
-              value={count}
-              className='select min-h-11 w-auto'
-              onChange={(e) => setCount(Number(e.target.value))}
-            >
-              {[1, 2, 3, 5, 10].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          {upcoming.map((b) => (
-            <p className='flex justify-between gap-2 py-1' key={b.hash}>
-              {b.title}
-              <span>{sizes[b.hash] ? formatBytes(sizes[b.hash]!) : _('Unknown')}</span>
-            </p>
-          ))}
-          <label className='flex min-h-11 items-center gap-2'>
-            <input
-              type='checkbox'
-              className='checkbox checkbox-sm'
-              checked={keep}
-              onChange={(e) => setKeep(e.target.checked)}
-            />
-            {_('Replenish as I read')}
-          </label>
-          {jobs.map((job, i) => (
-            <div
-              key={job.hash}
-              className='border-base-300 flex flex-wrap items-center gap-2 border-t py-1'
-            >
-              <span className='grow'>{books.find((b) => b.hash === job.hash)?.title}</span>
-              {active === job.hash ? (
-                _('Downloading...')
-              ) : (
-                <>
-                  {i > 0 && (
-                    <button
-                      className='btn btn-ghost min-h-11'
-                      onClick={() => {
-                        const order = jobs.slice();
-                        order.splice(i, 1);
-                        order.splice(i - 1, 0, job);
-                        save({ ...queue, jobs: order });
-                      }}
-                    >
-                      {_('Move Up')}
-                    </button>
-                  )}
-                  <button
-                    className='btn min-h-11'
-                    onClick={() =>
-                      edit(job.hash, { failed: false, paused: !job.failed && !job.paused })
-                    }
-                  >
-                    {job.failed ? _('Retry') : job.paused ? _('Resume') : _('Pause')}
-                  </button>
-                </>
+      {open && (
+        <ModalPortal showOverlay={false}>
+          <Dialog
+            isOpen
+            title={_('Keep Offline')}
+            onClose={close}
+            boxClassName='h-auto! max-h-[85%]! sm:w-[520px]!'
+          >
+            <div className='flex flex-col gap-3 px-2 pb-3'>
+              <div>
+                <h2 className='font-semibold'>{books[0]?.metadata?.series}</h2>
+                {edition && <p>{edition}</p>}
+              </div>
+              <BoxedList>
+                <SettingsRow label={_('Next unread chapters')}>
+                  <SettingsSelect
+                    ariaLabel={_('Next unread chapters')}
+                    value={String(count)}
+                    onChange={(e) => setCount(Number(e.target.value))}
+                    options={['1', '2', '3', '5', '10'].map((n) => ({ value: n, label: n }))}
+                  />
+                </SettingsRow>
+                <SettingsSwitchRow
+                  label={_('Replenish as I read')}
+                  checked={keep}
+                  onChange={() => setKeep(!keep)}
+                />
+              </BoxedList>
+              {upcoming.length > 0 && (
+                <div>
+                  {upcoming.map((b) => (
+                    <p className='flex justify-between gap-2 py-1' key={b.hash}>
+                      {b.title}
+                      <span>{sizes[b.hash] ? formatBytes(sizes[b.hash]!) : _('Unknown')}</span>
+                    </p>
+                  ))}
+                </div>
               )}
+              {jobs.length > 0 && (
+                <BoxedList>
+                  {jobs.map((job, i) => (
+                    <div key={job.hash} className='flex flex-wrap items-center gap-2 py-1 pe-2'>
+                      <span className='grow'>{books.find((b) => b.hash === job.hash)?.title}</span>
+                      {active === job.hash ? (
+                        _('Downloading...')
+                      ) : (
+                        <>
+                          {i > 0 && (
+                            <button
+                              className='btn btn-ghost min-h-11'
+                              onClick={() => {
+                                const order = jobs.slice();
+                                order.splice(i, 1);
+                                order.splice(i - 1, 0, job);
+                                save({ ...queue, jobs: order });
+                              }}
+                            >
+                              {_('Move Up')}
+                            </button>
+                          )}
+                          <button
+                            className='btn btn-ghost min-h-11'
+                            onClick={() =>
+                              edit(job.hash, { failed: false, paused: !job.failed && !job.paused })
+                            }
+                          >
+                            {job.failed ? _('Retry') : job.paused ? _('Resume') : _('Pause')}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </BoxedList>
+              )}
+              {blocked && (
+                <p role='status'>
+                  {blocked}{' '}
+                  <button className='btn btn-ghost min-h-11' onClick={() => setBlocked('')}>
+                    {_('Retry')}
+                  </button>
+                </p>
+              )}
+              <div className='flex justify-end gap-2'>
+                <button className='btn btn-ghost min-h-11' onClick={close}>
+                  {_('Close')}
+                </button>
+                <button
+                  className='btn btn-contrast min-h-11'
+                  onClick={() =>
+                    save({
+                      keep: keep ? count : 0,
+                      jobs: [
+                        ...jobs,
+                        ...upcoming
+                          .filter((b) => !jobs.some((j) => j.hash === b.hash))
+                          .map((b) => ({ hash: b.hash })),
+                      ],
+                    })
+                  }
+                >
+                  {_('Save')}
+                </button>
+              </div>
             </div>
-          ))}
-          {blocked && (
-            <p role='status'>
-              {blocked}{' '}
-              <button className='btn min-h-11' onClick={() => setBlocked('')}>
-                {_('Retry')}
-              </button>
-            </p>
-          )}
-          <div className='flex justify-end gap-2 pt-2'>
-            <button className='btn btn-ghost min-h-11' onClick={() => dialog.current?.close()}>
-              {_('Close')}
-            </button>
-            <button
-              className='btn btn-primary min-h-11'
-              onClick={() =>
-                save({
-                  keep: keep ? count : 0,
-                  jobs: [
-                    ...jobs,
-                    ...upcoming
-                      .filter((b) => !jobs.some((j) => j.hash === b.hash))
-                      .map((b) => ({ hash: b.hash })),
-                  ],
-                })
-              }
-            >
-              {_('Save')}
-            </button>
-          </div>
-        </dialog>,
-        document.body,
+          </Dialog>
+        </ModalPortal>
       )}
     </>
   );

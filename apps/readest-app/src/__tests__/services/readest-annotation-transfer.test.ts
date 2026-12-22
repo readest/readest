@@ -3,12 +3,14 @@ import * as CFI from 'foliate-js/epubcfi.js';
 
 import type { BookDoc } from '@/libs/document';
 import type { BooknoteGroup, BookNote } from '@/types/book';
+import type { InkStroke } from '@/services/handwriting/model';
 import {
   READEST_ANNOTATION_FORMAT,
   type ReadestAnnotationExport,
   buildAnnotationExport,
   convertAnnotationExportToBookNotes,
   parseAnnotationExport,
+  stringifyAnnotationExport,
 } from '@/services/annotation/providers/readest';
 
 const CHAPTER_ONE = `<html><body>
@@ -90,6 +92,29 @@ const makeNote = (overrides: Partial<BookNote> = {}): BookNote => ({
   note: '',
   createdAt: 1000,
   updatedAt: 1000,
+  ...overrides,
+});
+
+const makeStroke = (overrides: Partial<InkStroke> = {}): InkStroke => ({
+  id: 's1',
+  color: '#1f6feb',
+  width: 0.006,
+  points: [
+    [0.1, 0.2, 0.5],
+    [0.3, 0.4, 0.62],
+  ],
+  ...overrides,
+});
+
+const makeDrawing = (overrides: Partial<BookNote> = {}): BookNote => ({
+  id: 'ink-1',
+  type: 'ink',
+  cfi: cfiFor(0, CHAPTER_ONE, 'quick brown fox'),
+  text: 'quick brown fox',
+  note: '',
+  ink: [makeStroke({ anchor: cfiFor(0, CHAPTER_ONE, 'quick brown fox'), shape: 'flow' })],
+  createdAt: 1000,
+  updatedAt: 2000,
   ...overrides,
 });
 
@@ -184,6 +209,21 @@ describe('buildAnnotationExport', () => {
     });
 
     expect(payload.annotations.map((a) => a.id)).toEqual(['a']);
+  });
+});
+
+describe('stringifyAnnotationExport', () => {
+  it('writes each point of a drawing on one line and changes no value', () => {
+    const payload = buildAnnotationExport({
+      book: { title: 'Book', author: 'Author' },
+      groups: [makeGroup([makeDrawing(), makeNote({ text: 'see [\n  1,\n  2\n] and [ 1,  2 ]' })])],
+      exportedAt: 7000,
+    });
+    const json = stringifyAnnotationExport(payload);
+
+    expect(json).toMatch(/^ +\[ 0\.1, 0\.2, 0\.5 \],$/m);
+    expect(json).toContain('\n  "version": 1,\n');
+    expect(JSON.parse(json)).toEqual(payload);
   });
 });
 
@@ -457,6 +497,189 @@ describe('convertAnnotationExportToBookNotes', () => {
     expect(result.unmatched).toBe(0);
     expect(result.reanchored).toBe(0);
     expect(result.notes).toEqual(notes);
+  });
+
+  describe('drawings', () => {
+    const roundTrip = (notes: BookNote[], bookDoc: BookDoc = makeBookDoc()) => {
+      const file = JSON.stringify(
+        buildAnnotationExport({
+          book: { title: 'Book', author: 'Author', hash: 'abc', format: 'EPUB' },
+          groups: [makeGroup(notes)],
+          exportedAt: 7000,
+        }),
+      );
+      return convertAnnotationExportToBookNotes(parseAnnotationExport(file)!, bookDoc);
+    };
+
+    const makePdfDoc = () =>
+      ({
+        rendition: { layout: 'pre-paginated' },
+        sections: makeBookDoc().sections!.map(({ cfi: _cfi, ...section }) => section),
+      }) as unknown as BookDoc;
+
+    it('come back from an exported file with their strokes', async () => {
+      const drawing = makeDrawing({
+        ink: [
+          makeStroke({ anchor: cfiFor(0, CHAPTER_ONE, 'quick brown fox'), shape: 'flow' }),
+          makeStroke({ id: 's2', tool: 'marker', color: '#facc15', points: [[0.5, 0.5]] }),
+        ],
+      });
+      const result = await roundTrip([drawing]);
+
+      expect(result.unmatched).toBe(0);
+      expect(result.notes).toEqual([drawing]);
+    });
+
+    it('on a PDF page come back, though their CFI names only the page', async () => {
+      const drawing = makeDrawing({
+        cfi: CFI.fake.fromIndex(1),
+        text: '',
+        ink: [makeStroke({ page: 1 })],
+      });
+      const result = await roundTrip([drawing], makePdfDoc());
+
+      expect(result.unmatched).toBe(0);
+      expect(result.notes[0]).toMatchObject({ cfi: drawing.cfi, ink: drawing.ink });
+    });
+
+    it('stay where they were drawn when the text under them reads differently', async () => {
+      // Each stroke holds its own anchor, so moving the note alone would split them.
+      const drawing = makeDrawing({ text: 'memorable phrase' });
+      const result = await roundTrip([drawing]);
+
+      expect(result.reanchored).toBe(0);
+      expect(result.notes[0]!.cfi).toBe(drawing.cfi);
+    });
+
+    it('are left out when the book has no such page', async () => {
+      const result = await roundTrip([
+        makeDrawing({ cfi: CFI.fake.fromIndex(9), text: '', ink: [makeStroke()] }),
+      ]);
+
+      expect(result.notes).toEqual([]);
+      expect(result.unmatched).toBe(1);
+    });
+
+    it('lose the strokes on pages a shorter copy of the PDF does not have', async () => {
+      // Kept, they would fail every save of ink drawn later.
+      const here = makeStroke({ page: 1 });
+      const beyond = makeStroke({ id: 's2', page: 50 });
+      const result = await roundTrip(
+        [
+          makeDrawing({ id: 'a', cfi: CFI.fake.fromIndex(1), text: '', ink: [here, beyond] }),
+          makeDrawing({ id: 'b', cfi: CFI.fake.fromIndex(1), text: '', ink: [beyond] }),
+        ],
+        makePdfDoc(),
+      );
+
+      expect(result.notes.map((n) => [n.id, n.ink])).toEqual([['a', [here]]]);
+      expect(result.unmatched).toBe(1);
+    });
+
+    it('lose the strokes whose anchor is not in the book', async () => {
+      // Kept, they would never show, and the next drawing would delete them.
+      const here = makeStroke({ anchor: cfiFor(0, CHAPTER_ONE, 'quick brown fox') });
+      const result = await roundTrip([
+        makeDrawing({
+          ink: [
+            here,
+            makeStroke({ id: 's2', anchor: 'garbage' }),
+            makeStroke({ id: 's3', anchor: 'epubcfi(/6/40!/4/2)' }),
+          ],
+        }),
+      ]);
+
+      expect(result.notes.map((n) => n.ink)).toEqual([[here]]);
+    });
+
+    it('keep the strokes that have a place when the first one lost its own', async () => {
+      const gone = 'epubcfi(/6/40!/4/2)';
+      const here = makeStroke({ id: 's2', anchor: cfiFor(0, CHAPTER_ONE, 'quick brown fox') });
+      const book = await roundTrip([
+        // The last stroke has no anchor: only the lost place said where it was.
+        makeDrawing({ cfi: gone, ink: [makeStroke({ anchor: gone }), here, makeStroke()] }),
+      ]);
+      expect(book.notes).toEqual([expect.objectContaining({ cfi: here.anchor, ink: [here] })]);
+      // It named the text at the lost place.
+      expect(book.notes[0]).not.toHaveProperty('text');
+      expect(book).toMatchObject({ reanchored: 1, unmatched: 0 });
+
+      const onPage = makeStroke({ id: 's2', page: 1 });
+      const pdf = await roundTrip(
+        [
+          makeDrawing({
+            cfi: CFI.fake.fromIndex(50),
+            text: '',
+            ink: [makeStroke({ page: 50 }), onPage],
+          }),
+        ],
+        makePdfDoc(),
+      );
+      expect(pdf.notes).toMatchObject([{ cfi: CFI.fake.fromIndex(1), ink: [onPage] }]);
+    });
+
+    it('do not cross between a PDF and a reflowable book', async () => {
+      const onPage = makeDrawing({
+        cfi: CFI.fake.fromIndex(1),
+        text: '',
+        ink: [makeStroke({ page: 1 })],
+      });
+
+      expect(await roundTrip([onPage])).toMatchObject({ notes: [], unmatched: 1 });
+      expect(await roundTrip([makeDrawing()], makePdfDoc())).toMatchObject({
+        notes: [],
+        unmatched: 1,
+      });
+    });
+
+    it('with no text under them come back to their section', async () => {
+      const drawing = makeDrawing({ cfi: CFI.fake.fromIndex(1), text: '', ink: [makeStroke()] });
+      expect((await roundTrip([drawing])).notes).toMatchObject([{ ink: drawing.ink }]);
+    });
+
+    it('drop strokes a hand-edited file broke, and a drawing left with none', () => {
+      const good = makeStroke();
+      const entry = (id: string, ink: unknown) => ({ ...makeDrawing({ id }), ink });
+      const parsed = parseAnnotationExport(
+        JSON.stringify({
+          $format: READEST_ANNOTATION_FORMAT,
+          version: 1,
+          book: { title: 'Book', author: 'Author' },
+          annotations: [
+            entry('mixed', [good, null, { ...good, points: 'x' }, { ...good, points: [[1]] }]),
+            // A negative radius throws while drawing the page.
+            entry('negative', [
+              { ...good, width: -0.006 },
+              { ...good, points: [[0.1, 0.2, -1]] },
+            ]),
+            // A line this long is sampled until memory runs out.
+            entry('endless', [
+              {
+                ...good,
+                points: [
+                  [0, 0, 0.5],
+                  [1e308, 0, 0.5],
+                ],
+              },
+            ]),
+            // The next drawing on the book would delete these.
+            entry('nowhere', [
+              { ...good, page: 1.5 },
+              { ...good, page: -1 },
+              { ...good, anchor: 5 },
+            ]),
+            entry('placed', [makeStroke({ page: 0 }), makeStroke({ anchor: 'epubcfi(/6/4!/4)' })]),
+            entry('empty', []),
+            entry('missing', undefined),
+          ],
+        }),
+      );
+
+      expect(parsed?.annotations.map((a) => [a.id, a.ink])).toEqual([
+        ['mixed', [good]],
+        ['placed', [makeStroke({ page: 0 }), makeStroke({ anchor: 'epubcfi(/6/4!/4)' })]],
+      ]);
+    });
   });
 
   it('never emits per-install identity fields on imported notes', async () => {

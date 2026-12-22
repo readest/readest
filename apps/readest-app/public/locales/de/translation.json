@@ -3247,5 +3247,12 @@
   "Retry with Other AI Translators": "Mit anderen KI-Übersetzern erneut versuchen",
   "Retrying sends book text to your other AI translators, which may charge for it.": "Bei einem erneuten Versuch wird Buchtext an Ihre anderen KI-Übersetzer gesendet, die dafür Kosten berechnen können.",
   "Audio Downloads": "Audio-Downloads",
-  "No downloads": "Keine Downloads"
+  "No downloads": "Keine Downloads",
+  "Shift": "Umschalttaste",
+  "From Image Folder": "Aus Bilderordner",
+  "New Comic": "Neuer Comic",
+  "Reconnect Folder": "Ordner erneut verbinden",
+  "No supported images found.": "Keine unterstützten Bilder gefunden.",
+  "Some original pages are missing. Choose the complete folder.": "Einige der ursprünglichen Seiten fehlen. Wählen Sie den vollständigen Ordner.",
+  "Download this comic before changing its pages.": "Laden Sie diesen Comic herunter, bevor Sie seine Seiten ändern."
 }
