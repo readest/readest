@@ -51,7 +51,7 @@ import SwiftUI
 @main struct HostApp: App { var body: some Scene { WindowGroup { Text("driver host") } } }
 ```
 
-`DriverUITests/Driver.swift` polls `<dir>/cmd`. Line 1 is a sequence id, then one command per line; it acks the id and each result to `<dir>/ack`. Points are screen points. Commands: `tap x y`, `rawdrag x1 y1 x2 y2 dur hold [steps]` (use it for a swipe), `pinch ax ay bx by ax2 ay2 bx2 by2 dur hold [steps]`, `press x y secs`, `orient p|l|r`, `home`, `sleep s`, `quit`. This is the 2026-12-20 driver; `press`, `orient` and `home` were added back on 2026-12-23 from [[ios-sim-pwa-webclip-cli-recipe]] and only type-checked, not run.
+`DriverUITests/Driver.swift` polls `<dir>/cmd`. Line 1 is a sequence id, then one command per line; it acks the id and each result to `<dir>/ack`. Write the commands to a temporary file in `<dir>` and `mv` it to `cmd`: the loop reads an id only once, so a half-written file loses its commands. Points are screen points. Commands: `tap x y`, `rawdrag x1 y1 x2 y2 dur hold [steps]` (use it for a swipe), `pinch ax ay bx by ax2 ay2 bx2 by2 dur hold [steps]`, `press x y secs`, `orient p|l|r`, `home`, `sleep s`, `quit`. This is the 2026-12-20 driver; `press`, `orient` and `home` were added back on 2026-12-23 from [[ios-sim-pwa-webclip-cli-recipe]] and only type-checked, not run.
 
 ```swift
 import XCTest
