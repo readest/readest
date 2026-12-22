@@ -136,7 +136,11 @@ const TOCView: React.FC<{
   const viewSettings = getViewSettings(bookKey);
   const isEink = !!viewSettings?.isEink;
 
-  const comic = useBookDataStore((s) => s.getBookData(bookKey)?.book?.format === 'CBZ');
+  // An Audiobookshelf comic keeps ABS as its library format.
+  const comic = useBookDataStore((s) => {
+    const bookData = s.getBookData(bookKey);
+    return (bookData?.docFormat ?? bookData?.book?.format) === 'CBZ';
+  });
   const showThumbnails = !!bookDoc.getPageThumbnail && viewSettings?.showTOCThumbnails !== false;
   const totalPages = bookDoc.sections.length;
   const pageRanges = useMemo(

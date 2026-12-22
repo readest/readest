@@ -100,10 +100,13 @@ export const PageThumbnailsRow: React.FC<{
   const bookHash = bookKey.split('-')[0]!;
   // Virtuoso mounts extra rows above and below the viewport.
   const row = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(!comic || typeof IntersectionObserver === 'undefined');
+  const [visible, setVisible] = useState(!comic);
   useEffect(() => {
-    if (!comic || !row.current || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(!!entry?.isIntersecting));
+    if (!comic || !row.current) return;
+    // Crossings queue up while the page is busy; the last one is where the row is now.
+    const observer = new IntersectionObserver((entries) =>
+      setVisible(entries.at(-1)!.isIntersecting),
+    );
     observer.observe(row.current);
     return () => observer.disconnect();
   }, [comic]);
