@@ -118,7 +118,8 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     cfi: string | null;
   } | null>(null);
   const { user } = useAuth();
-  const isInitiating = useRef(false);
+  const chapter = searchParams?.get('chapter') ?? '';
+  const openedChapter = useRef<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [errorLoading, setErrorLoading] = useState(false);
   // A book whose document isn't in memory yet opens from its file, the long
@@ -144,9 +145,20 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   });
 
   useEffect(() => {
-    if (isInitiating.current) return;
-    isInitiating.current = true;
+    if (openedChapter.current === chapter) return;
+    const firstOpen = openedChapter.current === undefined;
+    openedChapter.current = chapter;
+    if (firstOpen) initializeBooks();
+    else
+      void runNotebookTransition(bookKeys, async () => {
+        await closeBooks(false);
+        if (openedChapter.current === chapter) initializeBooks();
+      });
+    // Only an explicit chapter navigation (including Back) replaces a mounted reader.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapter]);
 
+  const initializeBooks = () => {
     const pathname = window.location.pathname;
     const bookIds = ids || searchParams?.get('ids') || pathname.split('/reader/')[1] || '';
     const requestedIds = bookIds.split(BOOK_IDS_SEPARATOR).filter(Boolean);
@@ -198,8 +210,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
         if (index === 0) setSideBarBookKey(key);
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  };
 
   useEffect(() => {
     const handleManageAudiobook = (event: CustomEvent) => {

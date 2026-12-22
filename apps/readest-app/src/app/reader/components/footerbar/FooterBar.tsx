@@ -34,6 +34,8 @@ import DesktopFooterBar from './DesktopFooterBar';
 import { getFooterBarPosition, HORIZONTAL_SCROLLBAR_LIFT } from './position';
 import TTSControl from '../tts/TTSControl';
 
+const NextComicChapter = React.lazy(() => import('./NextComicChapter'));
+
 const FooterBar: React.FC<FooterBarProps> = ({
   bookKey,
   bookFormat,
@@ -49,6 +51,8 @@ const FooterBar: React.FC<FooterBarProps> = ({
   const getConfig = useBookDataStore((s) => s.getConfig);
   const setConfig = useBookDataStore((s) => s.setConfig);
   const isFixedLayout = useBookDataStore((s) => !!s.getBookData(bookKey)?.isFixedLayout);
+  const singleBook = useReaderStore((s) => s.bookKeys?.length === 1);
+  const book = useBookDataStore((s) => s.getBookData(bookKey)?.book);
   const sections = useBookDataStore((s) => s.getBookData(bookKey)?.bookDoc?.sections);
   // Selected, not whole stores: an opening book updates the reader store many times, and this
   // re-renders with its panels and buttons. It follows its book's view state (settings, the view).
@@ -356,6 +360,16 @@ const FooterBar: React.FC<FooterBarProps> = ({
       >
         {showTools && (
           <>
+            {isVisible &&
+              singleBook &&
+              book?.format === 'CBZ' &&
+              book.metadata?.series &&
+              shownSection &&
+              shownSection.current + 1 === shownSection.total && (
+                <React.Suspense fallback={null}>
+                  <NextComicChapter key={book.hash} book={book} />
+                </React.Suspense>
+              )}
             <MobileFooterBar {...commonProps} />
             <DesktopFooterBar {...commonProps} />
           </>
