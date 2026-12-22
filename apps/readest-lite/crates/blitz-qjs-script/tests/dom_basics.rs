@@ -564,5 +564,8 @@ fn deleting_from_a_dataset_removes_the_attribute() {
         "test",
     );
     assert_eq!(doc.take_js_errors(), Vec::<String>::new());
-    assert_eq!(doc.take_messages(), ["log: true false undefined 1", "log: true"]);
+    assert_eq!(
+        doc.take_messages(),
+        ["log: true false undefined 1", "log: true"]
+    );
 }
