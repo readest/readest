@@ -81,16 +81,18 @@ export default function NextComicChapter({ book }: { book: Book }) {
         }
       }}
     >
-      <span className='flex min-w-0 flex-1 flex-col gap-1'>
-        <span className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm leading-5'>
-          <span>{gap && confirmed !== next.hash ? gap : _('Next Chapter')}</span>
-          <span className='inline-flex items-center gap-1.5 font-normal'>
-            <Status className='size-[1.25em] shrink-0' aria-hidden />
-            {offline ? _('Available Offline') : _('Download')}
+      <span className='flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1'>
+        <span className='flex min-w-0 flex-[1_1_8rem] flex-col gap-1'>
+          <span className='text-sm leading-5'>
+            {gap && confirmed !== next.hash ? gap : _('Next Chapter')}
+          </span>
+          <span dir='auto' className='truncate text-base'>
+            {next.title}
           </span>
         </span>
-        <span dir='auto' className='truncate text-base'>
-          {next.title}
+        <span className='inline-flex items-center gap-1.5 text-sm leading-5 font-normal'>
+          <Status className='size-5 shrink-0' aria-hidden />
+          {offline ? _('Available Offline') : _('Download')}
         </span>
       </span>
       <MdChevronRight aria-hidden className='size-6 shrink-0 rtl:rotate-180' />
