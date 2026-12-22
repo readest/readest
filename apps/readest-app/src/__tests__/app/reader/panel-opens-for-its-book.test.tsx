@@ -152,3 +152,15 @@ it.each([
 
   expect(config.viewSettings.sideBarTab).toBe(tab);
 });
+
+// A search left open would show its results in place of the contents.
+it('leaves an open search to show the contents', () => {
+  useSidebarStore.setState({ isSearchBarVisible: true });
+  render(
+    <FooterBar bookKey='book-2' bookFormat='EPUB' isHoveredAnim={false} gridInsets={insets} />,
+  );
+
+  fireEvent.click(screen.getByLabelText('Table of Contents'));
+
+  expect(useSidebarStore.getState().isSearchBarVisible).toBe(false);
+});
