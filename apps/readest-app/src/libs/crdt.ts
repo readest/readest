@@ -2,6 +2,8 @@ import type { FieldEnvelope, FieldsObject, Hlc, ReplicaRow } from '@/types/repli
 
 const MAX_PHYSICAL_MS = 0xfffffffffffff;
 const MAX_COUNTER = 0xffffffff;
+// The server refuses stamps more than a minute from its own time.
+const MAX_SNAPSHOT_LEAD_MS = 60_000;
 
 export const hlcPack = (physicalMs: number, counter: number, deviceId: string): Hlc => {
   if (physicalMs < 0 || physicalMs > MAX_PHYSICAL_MS) {
@@ -54,6 +56,9 @@ export class HlcGenerator {
     now: () => number = Date.now,
   ): HlcGenerator {
     const gen = new HlcGenerator(deviceId, now);
+    // Saved while the device clock ran ahead, and the clock is right again:
+    // every stamp made from it would be refused until real time catches up.
+    if (snapshot.physicalMs - now() > MAX_SNAPSHOT_LEAD_MS) return gen;
     gen.physicalMs = snapshot.physicalMs;
     gen.counter = snapshot.counter;
     return gen;
