@@ -332,6 +332,26 @@ describe('PlayerPage leaving an audiobook that is still opening', () => {
 
     expect(inputs[0]!.isCurrent?.()).toBe(false);
   });
+
+  it('opens the book afresh when the player comes back to it from a podcast show', async () => {
+    const inputs = pendingOpens();
+    useLibraryStore.getState().setLibrary([book, { ...podcastBook, hash: 'h2' }]);
+    mocks.loadAbsEpisodes.mockResolvedValue({
+      episodes: [episode1],
+      progressByEpisodeId: new Map(),
+    });
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(screen.getByText('Episode One')).toBeTruthy());
+    mocks.id = 'h1';
+    rerender(<PlayerPage />);
+
+    await waitFor(() => expect(inputs).toHaveLength(2));
+    expect(inputs[1]!.isCurrent?.()).toBe(true);
+  });
 });
 
 describe('PlayerPage with a podcast show', () => {
