@@ -159,11 +159,13 @@ export const useBookTransferActions = (
       // delete made on the library entry meanwhile (#9232).
       const before = { ...book };
       const downloaded = { ...book };
+      const startedAt = Date.now();
       const getCurrent = () => useLibraryStore.getState().getBookByHash(book.hash);
       // Only an entry that was there can be deleted meanwhile.
       const listed = !!getCurrent();
       const deletedMeanwhile = async () =>
-        listed && discardDeletedDownload(await envConfig.getAppService(), before, getCurrent());
+        listed &&
+        discardDeletedDownload(await envConfig.getAppService(), before, getCurrent(), startedAt);
       const saveDownload = async () => {
         const { downloadedAt, coverDownloadedAt } = downloaded;
         // The open book details read these off the entry they were given.

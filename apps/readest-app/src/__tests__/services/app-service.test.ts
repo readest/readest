@@ -168,6 +168,7 @@ import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
 import { clearBookTTSDownloads } from '@/services/tts/providers/bookCacheStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { broadcastBookPurge } from '@/store/bookDataStore';
+import { discardDeletedDownload } from '@/services/deletedDownload';
 import { purgeBookXRay } from '@/services/xray/xrayService';
 import { deleteReedyBookData, ReedyDb } from '@/services/reedy/db/ReedyDb';
 import { BookIndexer } from '@/services/reedy/retrieval/BookIndexer';
@@ -782,6 +783,32 @@ describe('BaseAppService', () => {
 
     await service.deleteBook(book, 'purge');
     expect(broadcastBookPurge).toHaveBeenCalledWith('book-hash');
+  });
+
+  // A file mirror writes the cover and config.json after the book file.
+  describe('a download that ends after its book was deleted (#9232)', () => {
+    const before = { hash: 'late', title: 'Book' } as Parameters<TestAppService['deleteBook']>[0];
+    const deleted = { ...before, deletedAt: 5 };
+
+    test.each([
+      ['purged', deleted],
+      ['purged with the whole library', undefined],
+    ])('leaves nothing of a book %s', async (_name, current) => {
+      const startedAt = Date.now();
+      await service.deleteBook({ ...before }, 'purge');
+      vi.mocked(CloudSvc.deleteBook).mockClear();
+
+      expect(await discardDeletedDownload(service, before, current, startedAt)).toBe(true);
+      expect(vi.mocked(CloudSvc.deleteBook).mock.calls.map((call) => call[2])).toEqual(['purge']);
+    });
+
+    test('keeps the notes of a book purged before it was downloaded again', async () => {
+      await service.deleteBook({ ...before }, 'purge');
+      vi.mocked(CloudSvc.deleteBook).mockClear();
+
+      await discardDeletedDownload(service, before, deleted, Date.now() + 1);
+      expect(vi.mocked(CloudSvc.deleteBook).mock.calls.map((call) => call[2])).toEqual(['local']);
+    });
   });
 
   describe('deleteBook AI data', () => {

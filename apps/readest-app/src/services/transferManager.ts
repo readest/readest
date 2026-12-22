@@ -689,6 +689,7 @@ class TransferManager {
       // As for an upload below, a copy keeps the download's stamps off a delete
       // made on the library entry meanwhile.
       const downloaded = { ...book };
+      const startedAt = Date.now();
       let failure: unknown;
       try {
         await this.downloadBookFile(transfer, downloaded, progressHandler, abortController.signal);
@@ -696,7 +697,7 @@ class TransferManager {
         failure = error;
       }
       const current = this.getLibrary!().find((b) => b.hash === book.hash);
-      if (await discardDeletedDownload(this.appService!, before, current)) {
+      if (await discardDeletedDownload(this.appService!, before, current, startedAt)) {
         this.cancelTransfer(transfer.id);
         return;
       }

@@ -19,6 +19,7 @@ import {
   useBookDataStore,
 } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
+import { discardDeletedDownload } from '@/services/deletedDownload';
 import type { EnvConfigType } from '@/services/environment';
 import type { Book, BookConfig } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
@@ -70,6 +71,18 @@ describe('a book purged in another window', () => {
 
     await save('other');
     expect(saveBookConfig.mock.calls.map(([book]) => book.hash)).toEqual(['other']);
+  });
+
+  // Delete All Books in a reader window, while the library window downloads.
+  test('is erased again when its download ends here', async () => {
+    const deleteBook = vi.fn(async () => {});
+    const startedAt = Date.now();
+    await purge('shelved', { from: 'reader-1', to: 'main' });
+
+    const current = useLibraryStore.getState().getBookByHash('shelved');
+    const appService = { deleteBook } as unknown as AppService;
+    expect(await discardDeletedDownload(appService, row('shelved'), current, startedAt)).toBe(true);
+    expect(deleteBook).toHaveBeenCalledWith(expect.objectContaining({ hash: 'shelved' }), 'purge');
   });
 
   test('keeps its row where it was purged', async () => {
