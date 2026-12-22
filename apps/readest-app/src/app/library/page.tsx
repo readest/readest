@@ -2295,6 +2295,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         />
       )}
       <NowPlayingBar isSelectMode={isSelectMode} />
+      <BookDetails
+        book={showDetailsBook}
+        isPinned={isDetailsPinned}
+        panel={detailsPanel}
+        {...bookDetailProps}
+      />
       {preview && (
         <ComicPreview
           book={preview}
@@ -2307,12 +2313,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           }}
         />
       )}
-      <BookDetails
-        book={showDetailsBook}
-        isPinned={isDetailsPinned}
-        panel={detailsPanel}
-        {...bookDetailProps}
-      />
       {isTransferQueueOpen && (
         <ModalPortal>
           <TransferQueuePanel />

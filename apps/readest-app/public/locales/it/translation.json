@@ -3327,5 +3327,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Riprovando, il testo del libro viene inviato agli altri tuoi traduttori IA, che potrebbero addebitare un costo.",
   "Audio Downloads": "Download audio",
   "No downloads": "Nessun download",
-  "Shift": "Maiuscole"
+  "Shift": "Maiuscole",
+  "Private Preview": "Anteprima privata",
+  "The server can see your page requests.": "Il server può vedere le pagine che richiedi.",
+  "Read from Here": "Leggi da qui"
 }

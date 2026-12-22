@@ -3169,5 +3169,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "བསྐྱར་ཚོད་བྱས་ན་དཔེ་དེབ་ཀྱི་ཡི་གེ་ཁྱེད་ཀྱི་ AI སྒྱུར་བཅོས་ཆས་གཞན་དག་ལ་གཏོང་ཞིང་། དེ་དག་གིས་འགྲོ་གྲོན་བླང་སྲིད།",
   "Audio Downloads": "སྒྲ་ཕབ་ལེན།",
   "No downloads": "ཕབ་ལེན་མེད།",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Private Preview": "སྒེར་གྱི་སྔོན་ལྟ།",
+  "The server can see your page requests.": "ཞབས་ཞུ་ཆས་ཀྱིས་ཁྱེད་ཀྱིས་རེ་ཞུ་བྱས་པའི་ཤོག་ངོས་མཐོང་ཐུབ།",
+  "Read from Here": "འདི་ནས་ཀློག་པ།"
 }

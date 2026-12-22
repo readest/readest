@@ -3169,5 +3169,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Mencoba lagi akan mengirim teks buku ke penerjemah AI Anda yang lain, yang mungkin mengenakan biaya.",
   "Audio Downloads": "Unduhan Audio",
   "No downloads": "Tidak ada unduhan",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Private Preview": "Pratinjau Pribadi",
+  "The server can see your page requests.": "Server dapat melihat halaman yang Anda minta.",
+  "Read from Here": "Baca dari Sini"
 }

@@ -3248,5 +3248,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "ხელახალი ცდისას წიგნის ტექსტი იგზავნება თქვენს სხვა AI მთარგმნელებთან, რომლებმაც შესაძლოა ამისთვის საფასური დაგაკისრონ.",
   "Audio Downloads": "აუდიოს ჩამოტვირთვები",
   "No downloads": "ჩამოტვირთვები არ არის",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Private Preview": "პირადი გადახედვა",
+  "The server can see your page requests.": "სერვერი ხედავს, რომელ გვერდებს ითხოვთ.",
+  "Read from Here": "აქედან წაკითხვა"
 }

@@ -311,13 +311,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                   }
                 />
                 {onPreview && book.format === 'CBZ' && (hasLocalFile || book.url) && (
-                  <MenuItem
-                    noIcon
-                    transient
-                    buttonClass='min-h-11'
-                    label={_('Private Preview')}
-                    onClick={onPreview}
-                  />
+                  <MenuItem noIcon transient label={_('Private Preview')} onClick={onPreview} />
                 )}
                 {onRefreshMetadata && (
                   <MenuItem

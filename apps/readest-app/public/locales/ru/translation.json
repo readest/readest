@@ -3406,5 +3406,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "При повторной попытке текст книги отправляется другим вашим ИИ-переводчикам, которые могут взимать за это плату.",
   "Audio Downloads": "Загрузки аудио",
   "No downloads": "Нет загрузок",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Private Preview": "Приватный предпросмотр",
+  "The server can see your page requests.": "Сервер видит, какие страницы вы запрашиваете.",
+  "Read from Here": "Читать отсюда"
 }

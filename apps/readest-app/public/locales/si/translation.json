@@ -3248,5 +3248,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "නැවත උත්සාහ කිරීමේදී පොතේ පෙළ ඔබගේ අනෙකුත් AI පරිවර්තක වෙත යවන අතර, ඒවා ඒ සඳහා ගාස්තු අය කළ හැක.",
   "Audio Downloads": "ශ්‍රව්‍ය බාගැනීම්",
   "No downloads": "බාගැනීම් නැත",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Private Preview": "පුද්ගලික පෙරදසුන",
+  "The server can see your page requests.": "ඔබ ඉල්ලන පිටු සේවාදායකයට දැකිය හැක.",
+  "Read from Here": "මෙතැන් සිට කියවන්න"
 }

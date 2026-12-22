@@ -3169,5 +3169,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "การลองใหม่จะส่งข้อความในหนังสือไปยังตัวแปล AI อื่นของคุณ ซึ่งอาจมีค่าใช้จ่าย",
   "Audio Downloads": "ดาวน์โหลดเสียง",
   "No downloads": "ไม่มีการดาวน์โหลด",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Private Preview": "ดูตัวอย่างแบบส่วนตัว",
+  "The server can see your page requests.": "เซิร์ฟเวอร์มองเห็นหน้าที่คุณขอได้",
+  "Read from Here": "อ่านจากตรงนี้"
 }

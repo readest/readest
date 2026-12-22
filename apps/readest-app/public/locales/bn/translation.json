@@ -3248,5 +3248,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "পুনরায় চেষ্টা করলে বইয়ের লেখা আপনার অন্য AI অনুবাদকদের কাছে পাঠানো হয়, যারা এর জন্য চার্জ নিতে পারে।",
   "Audio Downloads": "অডিও ডাউনলোড",
   "No downloads": "কোনো ডাউনলোড নেই",
-  "Shift": "শিফট"
+  "Shift": "শিফট",
+  "Private Preview": "ব্যক্তিগত প্রিভিউ",
+  "The server can see your page requests.": "সার্ভার আপনার পৃষ্ঠার অনুরোধ দেখতে পারে।",
+  "Read from Here": "এখান থেকে পড়ুন"
 }

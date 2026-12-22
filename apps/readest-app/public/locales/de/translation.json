@@ -3248,5 +3248,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Bei einem erneuten Versuch wird Buchtext an Ihre anderen KI-Übersetzer gesendet, die dafür Kosten berechnen können.",
   "Audio Downloads": "Audio-Downloads",
   "No downloads": "Keine Downloads",
-  "Shift": "Umschalttaste"
+  "Shift": "Umschalttaste",
+  "Private Preview": "Private Vorschau",
+  "The server can see your page requests.": "Der Server kann deine Seitenabrufe sehen.",
+  "Read from Here": "Ab hier lesen"
 }

@@ -3248,5 +3248,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Ett nytt försök skickar boktext till dina andra AI-översättare, som kan ta betalt för det.",
   "Audio Downloads": "Ljudnedladdningar",
   "No downloads": "Inga nedladdningar",
-  "Shift": "Skift"
+  "Shift": "Skift",
+  "Private Preview": "Privat förhandsvisning",
+  "The server can see your page requests.": "Servern kan se vilka sidor du begär.",
+  "Read from Here": "Läs härifrån"
 }

@@ -3248,5 +3248,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Yeniden deneme, kitap metnini diğer yapay zekâ çevirmenlerinize gönderir; bunun için ücret alınabilir.",
   "Audio Downloads": "Ses İndirmeleri",
   "No downloads": "İndirme yok",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Private Preview": "Gizli Önizleme",
+  "The server can see your page requests.": "Sunucu, istediğiniz sayfaları görebilir.",
+  "Read from Here": "Buradan Oku"
 }

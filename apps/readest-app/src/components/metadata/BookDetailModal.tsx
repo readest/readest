@@ -419,7 +419,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
           onDelete={handleBookDelete ? handleDelete : undefined}
           onDeleteCloudBackup={handleBookDeleteCloudBackup ? handleDeleteCloudBackup : undefined}
           onDeleteLocalCopy={handleBookDeleteLocalCopy ? handleDeleteLocalCopy : undefined}
-          onPreview={onPreview ? () => onPreview(book) : undefined}
+          onPreview={onPreview ? () => onPreview(displayBook) : undefined}
           onDownload={handleBookDownload ? handleRedownload : undefined}
           onUpload={handleBookUpload ? handleReupload : undefined}
           onShare={handleShare}

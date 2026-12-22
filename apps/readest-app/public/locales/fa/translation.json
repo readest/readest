@@ -3248,5 +3248,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "تلاش مجدد، متن کتاب را برای مترجم‌های هوش مصنوعی دیگر شما می‌فرستد که ممکن است برای آن هزینه دریافت کنند.",
   "Audio Downloads": "دانلودهای صوتی",
   "No downloads": "دانلودی وجود ندارد",
-  "Shift": "شیفت"
+  "Shift": "شیفت",
+  "Private Preview": "پیش‌نمایش خصوصی",
+  "The server can see your page requests.": "سرور می‌تواند درخواست‌های صفحهٔ شما را ببیند.",
+  "Read from Here": "خواندن از اینجا"
 }

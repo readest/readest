@@ -3327,5 +3327,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "ניסיון חוזר שולח את טקסט הספר למתרגמי הבינה המלאכותית האחרים שלכם, שעשויים לגבות על כך תשלום.",
   "Audio Downloads": "הורדות שמע",
   "No downloads": "אין הורדות",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Private Preview": "תצוגה מקדימה פרטית",
+  "The server can see your page requests.": "השרת יכול לראות אילו עמודים ביקשת.",
+  "Read from Here": "קריאה מכאן"
 }

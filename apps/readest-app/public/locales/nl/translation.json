@@ -3248,5 +3248,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Bij een nieuwe poging wordt boektekst naar je andere AI-vertalers gestuurd, die daarvoor kosten kunnen rekenen.",
   "Audio Downloads": "Audiodownloads",
   "No downloads": "Geen downloads",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Private Preview": "Privévoorbeeld",
+  "The server can see your page requests.": "De server kan zien welke pagina’s je opvraagt.",
+  "Read from Here": "Vanaf hier lezen"
 }

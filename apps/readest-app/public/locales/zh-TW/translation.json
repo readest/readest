@@ -3169,5 +3169,8 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "重試時會將書籍文字傳送給你的其他 AI 翻譯器，可能產生費用。",
   "Audio Downloads": "音訊下載",
   "No downloads": "沒有下載",
-  "Shift": "大小寫切換"
+  "Shift": "大小寫切換",
+  "Private Preview": "私密預覽",
+  "The server can see your page requests.": "伺服器可以看到你的頁面請求。",
+  "Read from Here": "從此處開始閱讀"
 }
