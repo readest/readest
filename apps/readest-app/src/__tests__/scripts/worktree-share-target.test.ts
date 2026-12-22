@@ -42,13 +42,21 @@ const setup = () => {
   return { main, addWorktree };
 };
 
+/** Where the worktree's target dir links to, or null when it isn't a link. */
+const linkOf = (worktree: string, target: string) => {
+  const dir = path.join(worktree, target);
+  const isLink = fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink();
+  return isLink ? path.resolve(fs.readlinkSync(dir)) : null;
+};
+
 describe('shareCargoTargets', () => {
   it('shares both target dirs when the main checkout was never built', () => {
     const { main, addWorktree } = setup();
     const worktree = addWorktree('one');
     shareCargoTargets(worktree);
     for (const target of ['target', 'apps/readest-lite/target']) {
-      expect(fs.realpathSync(path.join(worktree, target))).toBe(path.join(main, target));
+      expect(linkOf(worktree, target)).toBe(path.join(main, target));
+      expect(fs.existsSync(path.join(main, target))).toBe(true);
     }
   });
 
@@ -57,9 +65,7 @@ describe('shareCargoTargets', () => {
     shareCargoTargets(addWorktree('one'));
     const second = addWorktree('two');
     shareCargoTargets(second);
-    expect(path.resolve(fs.readlinkSync(path.join(second, 'target')))).toBe(
-      path.join(main, 'target'),
-    );
+    expect(linkOf(second, 'target')).toBe(path.join(main, 'target'));
   });
 
   it('keeps a target dir the worktree already has', () => {
@@ -67,6 +73,6 @@ describe('shareCargoTargets', () => {
     const worktree = addWorktree('one');
     fs.mkdirSync(path.join(worktree, 'target'));
     shareCargoTargets(worktree);
-    expect(fs.lstatSync(path.join(worktree, 'target')).isSymbolicLink()).toBe(false);
+    expect(linkOf(worktree, 'target')).toBeNull();
   });
 });
