@@ -3247,5 +3247,14 @@
   "Retry with Other AI Translators": "වෙනත් AI පරිවර්තක සමඟ නැවත උත්සාහ කරන්න",
   "Retrying sends book text to your other AI translators, which may charge for it.": "නැවත උත්සාහ කිරීමේදී පොතේ පෙළ ඔබගේ අනෙකුත් AI පරිවර්තක වෙත යවන අතර, ඒවා ඒ සඳහා ගාස්තු අය කළ හැක.",
   "Audio Downloads": "ශ්‍රව්‍ය බාගැනීම්",
-  "No downloads": "බාගැනීම් නැත"
+  "No downloads": "බාගැනීම් නැත",
+  "Shift": "Shift",
+  "From Image Folder": "රූප ෆෝල්ඩරයෙන්",
+  "New Comic": "නව චිත්‍ර කතාව",
+  "Reconnect Folder": "ෆෝල්ඩරය නැවත සම්බන්ධ කරන්න",
+  "No supported images found.": "සහාය දක්වන රූප හමු නොවීය.",
+  "Some original pages are missing. Choose the complete folder.": "මුල් පිටු කිහිපයක් නැත. සම්පූර්ණ ෆෝල්ඩරය තෝරන්න.",
+  "Download this comic before changing its pages.": "පිටු වෙනස් කිරීමට පෙර මෙම චිත්‍ර කතාව බාගන්න.",
+  "Search Catalogs": "දත්තසමුදා තුළ සොයන්න",
+  "Search unavailable": "සෙවීම ලබා ගත නොහැක"
 }

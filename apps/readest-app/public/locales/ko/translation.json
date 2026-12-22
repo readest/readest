@@ -3168,5 +3168,14 @@
   "Retry with Other AI Translators": "다른 AI 번역기로 재시도",
   "Retrying sends book text to your other AI translators, which may charge for it.": "재시도하면 책 텍스트가 다른 AI 번역기로 전송되며, 요금이 부과될 수 있습니다.",
   "Audio Downloads": "오디오 다운로드",
-  "No downloads": "다운로드 없음"
+  "No downloads": "다운로드 없음",
+  "Shift": "시프트",
+  "From Image Folder": "이미지 폴더에서",
+  "New Comic": "새 만화",
+  "Reconnect Folder": "폴더 다시 연결",
+  "No supported images found.": "지원되는 이미지를 찾을 수 없습니다.",
+  "Some original pages are missing. Choose the complete folder.": "원래 페이지 중 일부가 없습니다. 모든 페이지가 있는 폴더를 선택하세요.",
+  "Download this comic before changing its pages.": "페이지를 변경하기 전에 이 만화를 다운로드하세요.",
+  "Search Catalogs": "카탈로그 검색",
+  "Search unavailable": "검색을 사용할 수 없습니다"
 }

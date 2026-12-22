@@ -3326,5 +3326,14 @@
   "Retry with Other AI Translators": "Reîncercați cu alți traducători AI",
   "Retrying sends book text to your other AI translators, which may charge for it.": "O nouă încercare trimite textul cărții către ceilalți traducători AI ai dvs., care pot percepe taxe pentru aceasta.",
   "Audio Downloads": "Descărcări audio",
-  "No downloads": "Nicio descărcare"
+  "No downloads": "Nicio descărcare",
+  "Shift": "Shift",
+  "From Image Folder": "Din dosarul cu imagini",
+  "New Comic": "Bandă desenată nouă",
+  "Reconnect Folder": "Reconectează dosarul",
+  "No supported images found.": "Nu s-au găsit imagini acceptate.",
+  "Some original pages are missing. Choose the complete folder.": "Lipsesc unele pagini originale. Alege dosarul complet.",
+  "Download this comic before changing its pages.": "Descarcă această bandă desenată înainte de a-i modifica paginile.",
+  "Search Catalogs": "Căutare în cataloage",
+  "Search unavailable": "Căutarea nu este disponibilă"
 }

@@ -13,7 +13,7 @@ import { REL } from '@/types/opds';
 import { isWebAppPlatform } from '@/services/environment';
 import { fetchWithAuth } from '@/app/opds/utils/opdsReq';
 import { resolveURL, looksLikeXMLContent, parseOPDSXML } from '@/app/opds/utils/opdsUtils';
-import { getOPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
+import { getOPDSCatalogAuth, isSameOrigin } from '@/app/opds/utils/opdsAuth';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
 import { pickAudioLinks } from './audiobook';
 import { getOPDSCoverHref } from './cover';
@@ -149,32 +149,47 @@ export function collectNewEntries(
   return items;
 }
 
+/**
+ * Request a catalog URL. A `signal` marks a search across catalogs: nobody
+ * chose the address it goes to, so the catalog's saved credentials stay on its
+ * own origin.
+ */
 export async function requestCatalog(url: string, catalog: OPDSCatalog, signal?: AbortSignal) {
-  if (signal) {
-    const dest = new URL(url);
-    if (dest.origin !== new URL(catalog.url).origin || dest.username || dest.password)
-      throw new Error('Unexpected catalog origin');
-  }
   const useProxy = isWebAppPlatform();
-  const { username, password, customHeaders } = getOPDSCatalogAuth(catalog, url);
+  const { username, password, customHeaders } = getOPDSCatalogAuth(
+    signal && !isSameOrigin(catalog.url, url) ? undefined : catalog,
+    url,
+  );
   return fetchWithAuth(
     url,
     username,
     password,
     useProxy,
-    signal ? { signal, redirect: 'error' } : {},
+    signal ? { signal } : {},
     customHeaders,
     allowsSelfSignedCertAt(catalog, url),
   );
 }
 
+/**
+ * Fetch and parse an OPDS feed URL.
+ */
 export async function fetchFeed(
   url: string,
   catalog: OPDSCatalog,
   signal?: AbortSignal,
   depth = 0,
 ): Promise<{ feed: OPDSFeed; baseURL: string } | null> {
-  const res = await requestCatalog(url, catalog, signal);
+  return readFeed(await requestCatalog(url, catalog, signal), url, catalog, signal, depth);
+}
+
+export async function readFeed(
+  res: Response,
+  url: string,
+  catalog: OPDSCatalog,
+  signal?: AbortSignal,
+  depth = 0,
+): Promise<{ feed: OPDSFeed; baseURL: string } | null> {
   if (!res.ok) {
     console.error(`OPDS sync: failed to fetch ${url}: ${res.status} ${res.statusText}`);
     return null;
@@ -200,7 +215,7 @@ export async function fetchFeed(
       : null;
     if (link?.getAttribute('href')) {
       const resolvedURL = resolveURL(link.getAttribute('href')!, responseURL);
-      if (depth >= 3) return null;
+      if (signal && depth >= 3) return null;
       return fetchFeed(resolvedURL, catalog, signal, depth + 1);
     }
   } else {

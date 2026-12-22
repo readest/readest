@@ -113,6 +113,9 @@ export PKG_CONFIG_LIBDIR_$TU=$PREFIX/lib/pkgconfig PKG_CONFIG_ALLOW_CROSS=1 PKG_
 export SYSTEM_DEPS_LINK=static
 export CARGO_TARGET_DIR=$WORK/target   # off the host build's target/ lock
 
+# The Kindle has no keyboard for apps to use, so Readest shows its own (src-tauri/src/main.rs).
+export READEST_LITE_NO_KEYBOARD=1
+
 # No default features: `system-fonts` is fontconfig, and Lite's fonts come from BLITZ_FONTS.
 cd "$LITE"
 # cargo doesn't see a rebuilt libcairo.a & co.: drop the old link so it is redone.

@@ -3247,5 +3247,14 @@
   "Retry with Other AI Translators": "Επανάληψη με άλλους μεταφραστές ΤΝ",
   "Retrying sends book text to your other AI translators, which may charge for it.": "Η επανάληψη στέλνει κείμενο του βιβλίου στους άλλους μεταφραστές ΤΝ σας, οι οποίοι ενδέχεται να χρεώσουν γι' αυτό.",
   "Audio Downloads": "Λήψεις ήχου",
-  "No downloads": "Δεν υπάρχουν λήψεις"
+  "No downloads": "Δεν υπάρχουν λήψεις",
+  "Shift": "Shift",
+  "From Image Folder": "Από φάκελο εικόνων",
+  "New Comic": "Νέο κόμικ",
+  "Reconnect Folder": "Επανασύνδεση φακέλου",
+  "No supported images found.": "Δεν βρέθηκαν υποστηριζόμενες εικόνες.",
+  "Some original pages are missing. Choose the complete folder.": "Λείπουν ορισμένες από τις αρχικές σελίδες. Επιλέξτε τον πλήρη φάκελο.",
+  "Download this comic before changing its pages.": "Κατεβάστε αυτό το κόμικ πριν αλλάξετε τις σελίδες του.",
+  "Search Catalogs": "Αναζήτηση σε καταλόγους",
+  "Search unavailable": "Η αναζήτηση δεν είναι διαθέσιμη"
 }

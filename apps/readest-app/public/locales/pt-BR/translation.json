@@ -3326,5 +3326,14 @@
   "Retry with Other AI Translators": "Tentar novamente com outros tradutores de IA",
   "Retrying sends book text to your other AI translators, which may charge for it.": "Ao tentar novamente, o texto do livro é enviado para seus outros tradutores de IA, que podem cobrar por isso.",
   "Audio Downloads": "Downloads de áudio",
-  "No downloads": "Nenhum download"
+  "No downloads": "Nenhum download",
+  "Shift": "Shift",
+  "From Image Folder": "Da pasta de imagens",
+  "New Comic": "Novo quadrinho",
+  "Reconnect Folder": "Reconectar pasta",
+  "No supported images found.": "Nenhuma imagem compatível encontrada.",
+  "Some original pages are missing. Choose the complete folder.": "Faltam algumas páginas originais. Escolha a pasta completa.",
+  "Download this comic before changing its pages.": "Baixe este quadrinho antes de alterar as páginas dele.",
+  "Search Catalogs": "Buscar nos catálogos",
+  "Search unavailable": "Busca indisponível"
 }

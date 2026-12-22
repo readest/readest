@@ -3247,5 +3247,14 @@
   "Retry with Other AI Translators": "अन्य AI अनुवादकों के साथ पुनः प्रयास करें",
   "Retrying sends book text to your other AI translators, which may charge for it.": "पुनः प्रयास करने पर पुस्तक का पाठ आपके अन्य AI अनुवादकों को भेजा जाता है, जो इसके लिए शुल्क ले सकते हैं।",
   "Audio Downloads": "ऑडियो डाउनलोड",
-  "No downloads": "कोई डाउनलोड नहीं"
+  "No downloads": "कोई डाउनलोड नहीं",
+  "Shift": "शिफ़्ट",
+  "From Image Folder": "इमेज फ़ोल्डर से",
+  "New Comic": "नई कॉमिक",
+  "Reconnect Folder": "फ़ोल्डर फिर से कनेक्ट करें",
+  "No supported images found.": "कोई समर्थित इमेज नहीं मिली।",
+  "Some original pages are missing. Choose the complete folder.": "कुछ मूल पेज नहीं मिले। पूरा फ़ोल्डर चुनें।",
+  "Download this comic before changing its pages.": "पेज बदलने से पहले यह कॉमिक डाउनलोड करें।",
+  "Search Catalogs": "कैटलॉग में खोजें",
+  "Search unavailable": "खोज उपलब्ध नहीं है"
 }

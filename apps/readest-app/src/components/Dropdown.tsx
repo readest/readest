@@ -10,6 +10,7 @@ import React, {
   useId,
 } from 'react';
 import { useDropdownContext } from '@/context/DropdownContext';
+import { useThemeStore } from '@/store/themeStore';
 import { eventDispatcher } from '@/utils/event';
 import { Overlay } from './Overlay';
 import MenuItem from './MenuItem';
@@ -89,23 +90,28 @@ const Dropdown: React.FC<DropdownProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const [isFocused, setIsFocused] = useState(false);
+  const navigationBarInsets = useThemeStore((s) => s.navigationBarInsets);
 
   // The menu stays CSS-anchored next to its toggle (screen readers and Tab
   // traverse it in DOM order), so a menu near a screen edge can stick out of
-  // the viewport (#5259). Measure the open menu and shift it back inside.
+  // the viewport (#5259). Measure the open menu and shift it back inside, clear
+  // of Android's navigation buttons at a side of a phone in landscape (#9231).
   useLayoutEffect(() => {
     if (!isOpen) return undefined;
     const content = detailsRef.current?.querySelector<HTMLElement>(':scope > :not(summary)');
     if (!content) return undefined;
+    const minLeft = MENU_VIEWPORT_PADDING + (navigationBarInsets?.left ?? 0);
     const clamp = () => {
+      const maxRight =
+        window.innerWidth - MENU_VIEWPORT_PADDING - (navigationBarInsets?.right ?? 0);
       content.style.transform = '';
       const rect = content.getBoundingClientRect();
       let dx = 0;
-      if (rect.right > window.innerWidth - MENU_VIEWPORT_PADDING) {
-        dx = window.innerWidth - MENU_VIEWPORT_PADDING - rect.right;
+      if (rect.right > maxRight) {
+        dx = maxRight - rect.right;
       }
-      if (rect.left + dx < MENU_VIEWPORT_PADDING) {
-        dx = MENU_VIEWPORT_PADDING - rect.left;
+      if (rect.left + dx < minLeft) {
+        dx = minLeft - rect.left;
       }
       if (dx !== 0) {
         content.style.transform = `translateX(${dx}px)`;
@@ -120,7 +126,7 @@ const Dropdown: React.FC<DropdownProps> = ({
       observer?.disconnect();
       content.style.transform = '';
     };
-  }, [isOpen]);
+  }, [isOpen, navigationBarInsets]);
 
   const setIsDropdownOpen = (open: boolean) => {
     if (disabled) return;

@@ -3247,5 +3247,14 @@
   "Retry with Other AI Translators": "Opnieuw proberen met andere AI-vertalers",
   "Retrying sends book text to your other AI translators, which may charge for it.": "Bij een nieuwe poging wordt boektekst naar je andere AI-vertalers gestuurd, die daarvoor kosten kunnen rekenen.",
   "Audio Downloads": "Audiodownloads",
-  "No downloads": "Geen downloads"
+  "No downloads": "Geen downloads",
+  "Shift": "Shift",
+  "From Image Folder": "Vanuit afbeeldingenmap",
+  "New Comic": "Nieuwe strip",
+  "Reconnect Folder": "Map opnieuw verbinden",
+  "No supported images found.": "Geen ondersteunde afbeeldingen gevonden.",
+  "Some original pages are missing. Choose the complete folder.": "Sommige oorspronkelijke pagina’s ontbreken. Kies de volledige map.",
+  "Download this comic before changing its pages.": "Download deze strip voordat je de pagina’s wijzigt.",
+  "Search Catalogs": "Catalogi doorzoeken",
+  "Search unavailable": "Zoeken niet beschikbaar"
 }

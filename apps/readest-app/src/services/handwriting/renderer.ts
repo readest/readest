@@ -11,10 +11,19 @@ const MARKER_OPACITY = 0.45;
 /** A point on the canvas, with its pressure when it has one. */
 type Sample = readonly [number, number, number | undefined];
 
-const midpoint = (a: Sample, b: Sample): Sample => [
-  (a[0] + b[0]) / 2,
-  (a[1] + b[1]) / 2,
-  a[2] === undefined || b[2] === undefined ? (a[2] ?? b[2]) : (a[2] + b[2]) / 2,
+// How far a stroke's curve may pass inside a sample, as a fraction of the page
+// width. A quick loop stays below it even at 60 samples a second, so it draws
+// round. Past it the sample is a corner between straight sides, of which only
+// the ends are stored.
+const MAX_CUT = 0.0015;
+
+const distance = (a: Sample, b: Sample) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+/** The sample a fraction `t` of the way from `a` to `b`. */
+const between = (a: Sample, b: Sample, t: number): Sample => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] === undefined || b[2] === undefined ? (a[2] ?? b[2]) : a[2] + (b[2] - a[2]) * t,
 ];
 
 type Piece = { from: Sample; via?: Sample; to: Sample };
@@ -24,15 +33,21 @@ type Disc = [number, number, number];
 // Spacing of the samples along a pen stroke's outline, in CSS px: close
 // enough that the outline never shows a facet on a curve.
 const STEP = 1.5;
+// Samples in one stroke, past which they are spaced further apart: hundreds of
+// page widths of ink. An imported file can hold a stroke of any length.
+const MAX_SAMPLES = 200_000;
+
+const lengthOf = ({ from, via, to }: Piece) =>
+  via ? distance(from, via) + distance(via, to) : distance(from, to);
 
 /** Discs along the stroke's curve, sized by the pressure interpolated there. */
 const discsAlong = (pieces: Piece[], radius: (p: number | undefined) => number): Disc[] => {
   const discs: Disc[] = [];
-  for (const { from, via, to } of pieces) {
-    const length = via
-      ? Math.hypot(via[0] - from[0], via[1] - from[1]) + Math.hypot(to[0] - via[0], to[1] - via[1])
-      : Math.hypot(to[0] - from[0], to[1] - from[1]);
-    const n = Math.max(1, Math.ceil(length / STEP));
+  const total = pieces.reduce((sum, piece) => sum + lengthOf(piece), 0);
+  const step = Math.max(STEP, total / MAX_SAMPLES);
+  for (const piece of pieces) {
+    const { from, via, to } = piece;
+    const n = Math.max(1, Math.ceil(lengthOf(piece) / step));
     for (let k = discs.length ? 1 : 0; k <= n; k++) {
       const t = k / n;
       const [x, y] = via
@@ -136,12 +151,29 @@ export const renderStrokes = (
 
     // A smooth curve through the samples: quadratic pieces from midpoint to
     // midpoint, each bending at a sample, so a simplified stroke draws as
-    // smoothly as the dense one did while it was being drawn.
+    // smoothly as the dense one did while it was being drawn. At a corner the
+    // piece starts and ends nearer the sample, and the sides stay straight.
     const pieces: Piece[] = [];
     let from: Sample = pts[0]!;
     for (let i = 1; i < pts.length - 1; i++) {
-      const to = midpoint(pts[i]!, pts[i + 1]!);
-      pieces.push({ from, via: pts[i]!, to });
+      const via = pts[i]!;
+      const mid = between(via, pts[i + 1]!, 0.5);
+      const before = distance(from, via);
+      const after = distance(via, mid);
+      // From 0 for straight on to 2 for straight back. NaN where the pen rested
+      // on the sample: that draws a sharp corner as it is, so nothing is cut.
+      const turn = Math.hypot(
+        (mid[0] - via[0]) / after - (via[0] - from[0]) / before,
+        (mid[1] - via[1]) / after - (via[1] - from[1]) / before,
+      );
+      const reach = (4 * MAX_CUT * rect.width) / turn;
+      if (before > reach) {
+        const start = between(via, from, reach / before);
+        pieces.push({ from, to: start });
+        from = start;
+      }
+      const to = after > reach ? between(via, mid, reach / after) : mid;
+      pieces.push({ from, via, to });
       from = to;
     }
     pieces.push({ from, to: pts[pts.length - 1]! });

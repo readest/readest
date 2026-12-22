@@ -3405,5 +3405,14 @@
   "Retry with Other AI Translators": "Повторить с другими ИИ-переводчиками",
   "Retrying sends book text to your other AI translators, which may charge for it.": "При повторной попытке текст книги отправляется другим вашим ИИ-переводчикам, которые могут взимать за это плату.",
   "Audio Downloads": "Загрузки аудио",
-  "No downloads": "Нет загрузок"
+  "No downloads": "Нет загрузок",
+  "Shift": "Shift",
+  "From Image Folder": "Из папки с изображениями",
+  "New Comic": "Новый комикс",
+  "Reconnect Folder": "Переподключить папку",
+  "No supported images found.": "Поддерживаемые изображения не найдены.",
+  "Some original pages are missing. Choose the complete folder.": "Не хватает некоторых исходных страниц. Выберите полную папку.",
+  "Download this comic before changing its pages.": "Скачайте этот комикс, прежде чем менять его страницы.",
+  "Search Catalogs": "Поиск по каталогам",
+  "Search unavailable": "Поиск недоступен"
 }

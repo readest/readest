@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { OPDSCatalog, OPDSSearch } from '@/types/opds';
+import { isOPDSCatalog } from 'foliate-js/opds.js';
+import { MdChevronRight, MdExpandMore } from 'react-icons/md';
+import type { OPDSCatalog, OPDSPublication, OPDSSearch } from '@/types/opds';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getOPDSLocalizedText } from '@/services/opds/metadata';
+import { isSameOrigin } from '../utils/opdsAuth';
 import {
   expandOPDSSearchTemplate,
   isSearchLink,
@@ -12,9 +15,25 @@ import {
 } from '../utils/opdsUtils';
 
 type Hit = { title: string; language?: string; url: string };
+/** `allURL` is the catalog's own list of results, when it has more pages. */
+type Results = { hits: Hit[]; allURL?: string };
 
-async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal): Promise<Hit[]> {
-  const { fetchFeed, requestCatalog } = await import('@/services/opds/feedChecker');
+/** The feed or full entry a result links to. An alternate is often its web page instead. */
+const findDetailHref = ({ links }: OPDSPublication): string | undefined => {
+  const find = (rel: string, untyped: boolean) =>
+    links?.find((l) => [l.rel].flat().includes(rel) && (l.type ? isOPDSCatalog(l.type) : untyped))
+      ?.href;
+  return find('subsection', true) ?? find('alternate', false);
+};
+
+// Editing a catalog keeps its id, and an old result would then open with the
+// new server's credentials.
+const resultKey = (catalog: OPDSCatalog) => `${catalog.id} ${catalog.url}`;
+
+async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal): Promise<Results> {
+  const { fetchFeed, getNextPageUrl, readFeed, requestCatalog } = await import(
+    '@/services/opds/feedChecker'
+  );
   const start = await fetchFeed(catalog.url, catalog, signal);
   const link = start?.feed.links?.find(isSearchLink);
   if (!start || !link?.href) throw new Error('No search link');
@@ -46,7 +65,10 @@ async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal):
   } else {
     url = resolveURL(expandOPDSSearchTemplate(link.href, query), start.baseURL);
   }
-  const result = await fetchFeed(url, catalog, signal);
+  const res = await requestCatalog(url, catalog, signal);
+  // Some catalogs answer a search without matches with a 404.
+  if (res.status === 404) return { hits: [] };
+  const result = await readFeed(res, url, catalog, signal);
   if (!result) throw new Error('Search unavailable');
   const hits: Hit[] = [];
   for (const group of [result.feed, ...(result.feed.groups ?? [])]) {
@@ -56,21 +78,15 @@ async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal):
     }
     for (const item of group.publications ?? []) {
       const { title, language } = item.metadata;
-      const detail = item.links?.find((l) => l.rel === 'alternate' || l.rel === 'subsection');
+      const detail = findDetailHref(item);
       hits.push({
         title: getOPDSLocalizedText(title) || catalog.name,
         language: Array.isArray(language) ? language.join(', ') : language,
-        url: detail?.href ? resolveURL(detail.href, result.baseURL) : url,
+        url: detail ? resolveURL(detail, result.baseURL) : url,
       });
     }
   }
-  return hits.filter((h) => {
-    try {
-      return new URL(h.url).origin === new URL(catalog.url).origin;
-    } catch {
-      return false;
-    }
-  });
+  return { hits, allURL: getNextPageUrl(result.feed) && url };
 }
 
 export function CatalogSearch({
@@ -82,7 +98,7 @@ export function CatalogSearch({
 }) {
   const _ = useTranslation();
   const [selected, setSelected] = useState<string[]>([]);
-  const [results, setResults] = useState<Record<string, Hit[] | null | 'loading'>>({});
+  const [results, setResults] = useState<Record<string, Results | null | 'loading'>>({});
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState('');
   const active = useRef<AbortController>(null);
@@ -97,22 +113,34 @@ export function CatalogSearch({
     active.current = controller;
     for (const catalog of catalogs) {
       if (!selected.includes(catalog.id) || catalog.disabled) continue;
-      const update = (value: Hit[] | null | 'loading') => {
-        if (!controller.signal.aborted) setResults((prev) => ({ ...prev, [catalog.id]: value }));
+      const update = (value: Results | null | 'loading') => {
+        if (!controller.signal.aborted)
+          setResults((prev) => ({ ...prev, [resultKey(catalog)]: value }));
       };
       update('loading');
       search(catalog, term.trim(), controller.signal).then(update, () => update(null));
     }
   };
+  // The browser sends a saved catalog's password to any address it is opened
+  // at, so an address on another server opens like one typed in.
+  const openResult = (catalog: OPDSCatalog, url: string) =>
+    onOpen({ ...catalog, url, id: isSameOrigin(catalog.url, url) ? catalog.id : '' });
+
   return (
     <details
-      className='border-base-300 mb-4 rounded-lg border px-3'
+      className='group eink-bordered border-base-300 mb-4 rounded-lg border px-3'
       onToggle={(e) => {
         setOpen(e.currentTarget.open);
         if (!e.currentTarget.open) reset();
       }}
     >
-      <summary className='cursor-pointer py-3 font-medium'>{_('Search Catalogs')}</summary>
+      <summary className='flex cursor-pointer list-none items-center justify-between gap-2 py-3 font-medium [&::-webkit-details-marker]:hidden'>
+        {_('Search Catalogs')}
+        <MdExpandMore
+          aria-hidden='true'
+          className='h-5 w-5 shrink-0 group-open:rotate-180 motion-safe:transition-transform'
+        />
+      </summary>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -146,46 +174,55 @@ export function CatalogSearch({
             aria-label={_('Search')}
             placeholder={_('Title, Author, Tag, etc...')}
             type='search'
-            className='input min-h-11 min-w-0 flex-1'
+            className='input eink-bordered min-h-11 min-w-0 flex-1'
             value={term}
             onChange={(e) => {
               reset();
               setTerm(e.target.value);
             }}
           />
-          <button className='btn btn-primary min-h-11' disabled={!term.trim() || !selected.length}>
+          <button className='btn btn-contrast min-h-11' disabled={!term.trim() || !selected.length}>
             {_('Search')}
           </button>
         </div>
       </form>
       {catalogs.map((c) => {
-        const rows = results[c.id];
-        if (rows === undefined || c.disabled) return null;
+        const found = results[resultKey(c)];
+        if (found === undefined || c.disabled) return null;
+        const { hits = [], allURL } = found && found !== 'loading' ? found : {};
         return (
           <section className='border-base-300 mb-3 border-t pt-3' key={c.id}>
             <h3 dir='auto' className='break-words font-semibold'>
               {c.name}
             </h3>
             <div role='status'>
-              {rows === 'loading'
+              {found === 'loading'
                 ? _('Searching...')
-                : !rows
+                : !found
                   ? _('Search unavailable')
-                  : !rows.length
+                  : !hits.length
                     ? _('No results found')
                     : null}
             </div>
-            {Array.isArray(rows) &&
-              rows.map((row, i) => (
-                <button
-                  key={i}
-                  className='hover:bg-base-200 flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-start'
-                  onClick={() => onOpen({ ...c, url: row.url })}
-                >
-                  <span className='break-words'>{row.title}</span>
-                  <span>{row.language}</span>
-                </button>
-              ))}
+            {hits.map((hit, i) => (
+              <button
+                key={i}
+                className='hover:bg-base-200 flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-start'
+                onClick={() => openResult(c, hit.url)}
+              >
+                <span className='break-words'>{hit.title}</span>
+                <span>{hit.language}</span>
+              </button>
+            ))}
+            {allURL && (
+              <button
+                className='hover:bg-base-200 flex min-h-11 w-full items-center gap-1 rounded-lg px-2 text-start text-sm font-medium'
+                onClick={() => openResult(c, allURL)}
+              >
+                {_('View All')}
+                <MdChevronRight aria-hidden='true' className='h-4 w-4 rtl:-scale-x-100' />
+              </button>
+            )}
           </section>
         );
       })}

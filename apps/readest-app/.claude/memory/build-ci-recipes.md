@@ -41,3 +41,22 @@ Moved from MEMORY.md to keep the index small. One line per memory; open the link
 - [Chrome verify recipe](browser-verify-readest-web-recipe.md) · [CI/PR delivery + push keepalive](ci-pr-delivery-and-push.md) fork pushes need SSH
 - [Next page-export check webpack-only](nextjs-page-export-webpack-only-check.md) MERGED #5336; `rm -rf .next` if lint trips
 - [arm64 APK 90MB->57MB](android-apk-size-strip-lto-6368.md) MERGED #6368 (8750c3104)…
+
+
+## Moved from the index 2026-12-16
+- [Next 16.4 enables Turbopack build cache](next-16-4-turbopack-build-cache-default.md)
+- [macOS narration gap capture](macos-narration-audio-capture-recipe.md)
+- [Leaf5C adb handwriting demo](leaf5c-adb-handwriting-demo.md)
+- [iOS 16 layout repro: Playwright 1.33 WebKit](ios16-safari-layout-repro-old-webkit.md)
+- [Drive the iOS sim WebView via iwdp](ios-sim-webview-drive-via-iwdp.md)
+- [iOS ad hoc build via ASC API](private-ios-ad-hoc-build-via-asc-api.md)
+- [iOS widget in the simulator: Tinted/Clear check](ios-widget-sim-verify-recipe.md) widget-only build + 0.12.16 sim app; AMFI rejects ad-hoc entitlements
+- [iOS widget on a sim Home Screen in ~2 min](ios-widget-sim-harness-recipe.md) harness + driver; reseed with --terminate-running-process
+- [KOReader push needs a matching plugin](koreader-push-needs-matching-plugin.md)
+- [Kindle KOReader e2e gotchas](koreader-kindle-e2e-gotchas.md)
+- [macOS deep-link test recipe](macos-deeplink-test-recipe.md)
+- [KOSync repro on dev-web: mock server](kosync-dev-web-mock-server-recipe.md)
+- [OPDS auto-download repro on dev-web](opds-autodownload-dev-web-recipe.md)
+- [Drive RSVP on dev-web with Playwright](rsvp-playwright-dev-web-recipe.md)
+- [E0463 tauri_macros on Xcode 27.1](rust-objcopy-misaligned-dylib-xcode27.md) rustup update stable
+- [PR gate startup_failure: pull_request_target blocked by default](pr-gate-pull-request-target-blocked.md) since 12-03; FIXED by policy 20437 (pr-gate.yml only)
