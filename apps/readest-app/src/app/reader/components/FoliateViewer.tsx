@@ -8,7 +8,7 @@ import {
   getPageProgressionRTL,
 } from '@/libs/document';
 import { BOOK_IDS_SEPARATOR, MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL } from '@/services/constants';
-import { BookConfig, PageInfo, ViewSettings } from '@/types/book';
+import { BookConfig, FIXED_LAYOUT_FORMATS, PageInfo, ViewSettings } from '@/types/book';
 import { FoliateView, wrappedFoliateView } from '@/types/view';
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
@@ -74,6 +74,7 @@ import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
 import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
+import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
 import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
@@ -245,7 +246,6 @@ const FoliateViewer: React.FC<{
 
   const viewRef = useRef<FoliateView | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const isViewCreated = useRef(false);
   const doubleClickDisabled = useRef(!!viewSettings?.disableDoubleClick);
   const [toastMessage, setToastMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -265,25 +265,6 @@ const FoliateViewer: React.FC<{
     bookKey,
     autoScroll.wipeCopyRef,
   );
-
-  // The book document outlives this view: bookDataStore keeps it for the next
-  // open, so listeners left on its transformTarget would keep the closed view,
-  // its iframes and their listeners alive, one more set per open (#6710).
-  const removeTransformListenersRef = useRef<(() => void) | null>(null);
-  const unmountedRef = useRef(false);
-
-  // A pending anti-flash timer must not fire setNavigating on an unmounted component.
-  useEffect(() => {
-    unmountedRef.current = false;
-    return () => {
-      unmountedRef.current = true;
-      removeTransformListenersRef.current?.();
-      if (navSpinnerTimerRef.current) clearTimeout(navSpinnerTimerRef.current);
-      if (librarySearchHighlightTimerRef.current) {
-        clearTimeout(librarySearchHighlightTimerRef.current);
-      }
-    };
-  }, []);
 
   useAutoFocus<HTMLDivElement>({ ref: containerRef });
 
@@ -731,6 +712,9 @@ const FoliateViewer: React.FC<{
       });
 
       if (bookDoc.rendition?.layout === 'pre-paginated') {
+        if (renderer && bookData.book?.format === 'CBZ' && viewSettings.trimComicMargins) {
+          trimComicMargins(detail.doc, bookDoc, renderer, detail.index);
+        }
         const pageSettings = getPageViewSettings(viewSettings);
         applyFixedlayoutStyles(detail.doc, pageSettings, undefined, bookData.book?.format);
         if (bookData.book?.format === 'PDF' && renderer) {
@@ -1129,15 +1113,23 @@ const FoliateViewer: React.FC<{
     onNavigateEnd: navigateEndHandler,
   });
 
-  useEffect(() => {
-    if (isViewCreated.current) return;
-    isViewCreated.current = true;
+  const canTrim = bookData?.book && FIXED_LAYOUT_FORMATS.has(bookData.book.format);
+  // Read it before the previous fixed layout viewer clears lastLocation.
+  const currentCfi =
+    canTrim && viewState?.view
+      ? (viewState.view.lastLocation?.cfi ?? getProgress(bookKey)?.location)
+      : undefined;
 
-    setTimeout(() => setLoading(true), 200);
+  useEffect(() => {
+    let cancelled = false;
+    let removeTransformListeners: (() => void) | undefined;
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    const loadingTimer = setTimeout(() => setLoading(true), 200);
 
     const openBook = async () => {
       console.log('Opening book', bookKey);
       await import('foliate-js/view.js');
+      if (cancelled) return;
       const view = wrappedFoliateView(document.createElement('foliate-view') as FoliateView);
       view.id = `foliate-view-${bookKey}`;
       containerRef.current?.appendChild(view);
@@ -1162,6 +1154,10 @@ const FoliateViewer: React.FC<{
 
       await view.open(bookDoc);
       // make sure we can listen renderer events after opening book
+      if (cancelled) {
+        view.close();
+        return;
+      }
       viewRef.current = view;
       setFoliateView(bookKey, view);
 
@@ -1225,13 +1221,12 @@ const FoliateViewer: React.FC<{
         );
         view.renderer.setPageCache?.(createPageCache(appService, bookRecord, fileStamp));
       }
-      removeTransformListenersRef.current = () => {
+      // The book document outlives this view (#6710).
+      removeTransformListeners = () => {
         book.transformTarget?.removeEventListener('load', handleTransformLoad);
         book.transformTarget?.removeEventListener('data', handleTransformData);
         book.setResourceCache?.(null);
       };
-      // The reader can close while view.open() is pending; its cleanup has run.
-      if (unmountedRef.current) removeTransformListenersRef.current();
       view.renderer.setStyles?.(getStyles(viewSettings, undefined, getLoadedFonts()));
       applyTranslationStyle(viewSettings);
 
@@ -1242,6 +1237,7 @@ const FoliateViewer: React.FC<{
       const screenOrientation = viewSettings.screenOrientation!;
       if (appService?.isMobileApp) {
         await lockScreenOrientation({ orientation: screenOrientation });
+        if (cancelled) return;
       }
       view.renderer.toggleAttribute('animated', animated && !eink);
       // Arms the foliate CursorAutohider — goes on the view element itself,
@@ -1277,8 +1273,8 @@ const FoliateViewer: React.FC<{
         // it with the view box it applies to once the view settles: a window
         // drag resizes it every frame. Listening before the zoom is restored:
         // a live layout holds it from the saved box at once.
-        let settling: ReturnType<typeof setTimeout> | undefined;
         view.renderer.addEventListener('zoom-box', () => {
+          if (cancelled) return;
           clearTimeout(settling);
           settling = setTimeout(() => {
             const { zoomBox, scaleFactor } = view.renderer;
@@ -1339,14 +1335,15 @@ const FoliateViewer: React.FC<{
         searchParams?.get('ids') ?? window.location.pathname.split('/reader/')[1] ?? '';
       const primaryId = idsParam.split(BOOK_IDS_SEPARATOR).filter(Boolean)[0];
       const thisId = bookKey.split('-')[0];
-      const overrideLocation = cfiParam && primaryId === thisId ? cfiParam : null;
+      const overrideLocation = !currentCfi && cfiParam && primaryId === thisId ? cfiParam : null;
 
-      const lastLocation = overrideLocation ?? config.location;
+      const lastLocation = currentCfi ?? overrideLocation ?? config.location;
       if (lastLocation) {
         await view.init({ lastLocation });
       } else {
         await view.goToFraction(0);
       }
+      if (cancelled) return;
       // The reader is showing a deep-link target, not the user's actual reading
       // position. Mark the view as a preview so progress writers (auto-save,
       // cloud sync, kosync) skip until the user takes a reading action. The
@@ -1358,15 +1355,37 @@ const FoliateViewer: React.FC<{
       }
       setViewInited(bookKey, true);
       if (overrideLocation && searchParams?.get('highlight') === 'search') {
-        librarySearchHighlightTimerRef.current = await showTransientHighlight(
+        const timer = await showTransientHighlight(
           view,
           overrideLocation,
           getViewSettings(bookKey),
         );
+        if (cancelled && timer) clearTimeout(timer);
+        else librarySearchHighlightTimerRef.current = timer;
       }
     };
 
     openBook();
+    return () => {
+      cancelled = true;
+      clearTimeout(loadingTimer);
+      clearTimeout(settling);
+      if (navSpinnerTimerRef.current) clearTimeout(navSpinnerTimerRef.current);
+      if (librarySearchHighlightTimerRef.current)
+        clearTimeout(librarySearchHighlightTimerRef.current);
+      removeTransformListeners?.();
+      // ReaderContent closes and removes the view on exit. A trim toggle
+      // replaces just the renderer, leaving its book open. Until the new view
+      // opens, the store holds none, as on a first open.
+      const view = viewRef.current;
+      if (canTrim && view?.parentElement) {
+        if (getViewState(bookKey)?.view === view) {
+          setFoliateView(bookKey, null);
+          setViewInited(bookKey, false);
+        }
+        view.close?.();
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
