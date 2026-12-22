@@ -1701,6 +1701,7 @@
   "Chapter progress": "章の進捗",
   "{{elapsed}} of {{total}}": "{{elapsed}} / {{total}}",
   "Decrease Contrast": "コントラストを下げる",
+  "Original Contrast": "元のコントラスト",
   "Reset Contrast": "コントラストをリセット",
   "Increase Contrast": "コントラストを上げる",
   "Push": "プッシュ",
