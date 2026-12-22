@@ -136,6 +136,20 @@ describe('OnScreenKeyboard', () => {
     }
   });
 
+  it('lets go of a held key when another finger lands elsewhere', () => {
+    vi.useFakeTimers();
+    try {
+      const field = open(<Field initial='abcdef' />);
+      fireEvent.pointerDown(key('Backspace'));
+      fireEvent.pointerDown(document.body);
+      fireEvent.pointerUp(document.body);
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(field.value).toBe('abcde');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps to the length the field allows', () => {
     const field = open(<Field initial='123' maxLength={4} />);
     field.setSelectionRange(3, 3);
