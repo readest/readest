@@ -6,7 +6,7 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 // input gestures. Tests run on the host in a plain node environment — the
 // "browser" under test is the app itself.
 export default defineConfig({
-  plugins: [tsconfigPaths()],
+  plugins: [tsconfigPaths({ projects: [import.meta.dirname] })],
   test: {
     environment: 'node',
     include: ['src/**/*.android.test.ts'],
