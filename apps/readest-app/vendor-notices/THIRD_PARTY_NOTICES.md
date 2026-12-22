@@ -4,7 +4,7 @@ Readest loads the following assets for local OCR.
 
 ## Runtime packages
 
-- `onnxruntime-web` 1.29.0 provides inference on the CPU with WebAssembly and on graphics cards with WebGPU. It is licensed under the [MIT License](LICENSE-MIT-ONNXRUNTIME.txt). Copyright Microsoft Corporation. Its complete upstream [third-party notices](ONNXRUNTIME-ThirdPartyNotices.txt) are included with the runtime assets.
+- `onnxruntime-web` 1.29.0 provides inference on the CPU with WebAssembly and on graphics cards with WebGPU. It is licensed under the [MIT License](LICENSE-MIT-ONNXRUNTIME.txt). Copyright Microsoft Corporation. The build includes the full [upstream notices](https://github.com/microsoft/onnxruntime/blob/v1.29.0/ThirdPartyNotices.txt) as `ONNXRUNTIME-ThirdPartyNotices.txt` alongside this file.
 - The PP-OCR line recognizer prepares its input and reads its output the way [`paddleocr`](https://github.com/x3zvawq/paddleocr.js) 1.2.0 does (MIT License).
 - `tesseract.js` 7.0.0 and `tesseract.js-core` 7.0.0 provide OCR. Both are licensed under the [Apache License 2.0](LICENSE-APACHE-2.0.txt). The setup script also copies each package's license beside its generated runtime files.
 - `@tesseract.js-data/<language>` 1.0.0 provides the pinned Tesseract traineddata files. The packages declare the [MIT License](LICENSE-MIT-TESSERACT-DATA.txt), are attributed to Balearica and contributors, and are sourced from [naptha/tessdata](https://github.com/naptha/tessdata).
