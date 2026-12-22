@@ -79,15 +79,13 @@ const settle = async () => {
 };
 
 const makeComic = async () => {
-  // zip.js's own worker may never answer; the app doesn't use it either (#9321).
   await configureZip();
+  // Encoded once: on a busy CI runner Chromium takes a second over each encode.
   const canvas = new OffscreenCanvas(60, 90);
-  const context = canvas.getContext('2d')!;
+  canvas.getContext('2d')!.fillRect(0, 0, 60, 90);
+  const page = await canvas.convertToBlob({ type: 'image/png' });
   const writer = new ZipWriter(new BlobWriter());
   for (let i = 0; i < PAGES; i++) {
-    context.fillStyle = `hsl(${i * 9} 80% 50%)`;
-    context.fillRect(0, 0, 60, 90);
-    const page = await canvas.convertToBlob({ type: 'image/png' });
     await writer.add(`${String(i).padStart(3, '0')}.png`, new BlobReader(page));
   }
   const { book } = await new DocumentLoader(new File([await writer.close()], 'comic.cbz')).open();
