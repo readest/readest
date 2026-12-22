@@ -39,11 +39,14 @@ export const hlcMax = (a: Hlc | null, b: Hlc | null): Hlc | null => {
 export interface HlcSnapshot {
   physicalMs: number;
   counter: number;
+  /** Newest stamp seen from the server. Older versions didn't save it. */
+  observed?: Hlc;
 }
 
 export class HlcGenerator {
   private physicalMs = 0;
   private counter = 0;
+  private observed?: Hlc;
 
   constructor(
     private readonly deviceId: string,
@@ -56,11 +59,16 @@ export class HlcGenerator {
     now: () => number = Date.now,
   ): HlcGenerator {
     const gen = new HlcGenerator(deviceId, now);
-    // Saved while the device clock ran ahead, and the clock is right again:
-    // every stamp made from it would be refused until real time catches up.
-    if (snapshot.physicalMs - now() > MAX_SNAPSHOT_LEAD_MS) return gen;
+    // Either the device clock ran ahead when this was saved, and every stamp
+    // made from it would be refused until real time catches up, or the clock
+    // is behind now. What the server sent is a safe start in both cases.
+    if (snapshot.physicalMs - now() > MAX_SNAPSHOT_LEAD_MS) {
+      if (snapshot.observed) gen.observe(snapshot.observed);
+      return gen;
+    }
     gen.physicalMs = snapshot.physicalMs;
     gen.counter = snapshot.counter;
+    gen.observed = snapshot.observed;
     return gen;
   }
 
@@ -81,6 +89,7 @@ export class HlcGenerator {
 
   observe(remote: Hlc): void {
     const { physicalMs: rMs, counter: rC } = hlcParse(remote);
+    this.observed = hlcMax(this.observed ?? null, remote) ?? remote;
     const wallMs = this.now();
     const newMs = Math.max(this.physicalMs, rMs, wallMs);
     if (newMs === this.physicalMs && newMs === rMs) {
@@ -97,7 +106,7 @@ export class HlcGenerator {
   }
 
   serialize(): HlcSnapshot {
-    return { physicalMs: this.physicalMs, counter: this.counter };
+    return { physicalMs: this.physicalMs, counter: this.counter, observed: this.observed };
   }
 }
 

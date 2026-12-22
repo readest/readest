@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   __resetReplicaSyncForTests,
   getReplicaSync,
@@ -7,7 +7,7 @@ import {
   isReplicaSyncReady,
 } from '@/services/sync/replicaSync';
 import { __resetSettledEventsForTests, eventDispatcher } from '@/utils/event';
-import { hlcCompare, hlcPack, removeReplica } from '@/libs/crdt';
+import { HlcGenerator, hlcCompare, hlcPack, mergeReplica, removeReplica } from '@/libs/crdt';
 import { SyncError } from '@/libs/errors';
 import { InMemoryHlcStore } from '@/libs/hlcStore';
 import { isReplicaRowAlive } from '@/libs/replicaInterpret';
@@ -173,17 +173,33 @@ describe('replicaSync singleton', () => {
 describe('changes the server used to refuse on a device with the right time', () => {
   const NOW = 1_700_000_000_000;
   let offline = false;
+  // Runs while a push is on its way, before the server checks it.
+  let onTheWay: (() => void) | null = null;
 
-  // The real server check, against a server whose time matches the device's.
+  // The real server check and merge rules, on a server whose time matches the
+  // device's.
   const setup = (hlcStore = new InMemoryHlcStore()) => {
     vi.useFakeTimers({ now: NOW });
     offline = false;
+    onTheWay = null;
     const landed: ReplicaRow[] = [];
+    const server = new Map<string, ReplicaRow>();
+    const store = (row: ReplicaRow) => {
+      const existing = server.get(row.replica_id);
+      server.set(row.replica_id, existing ? mergeReplica(existing, row) : row);
+    };
+    const pull = vi.fn(async (kind: string, since: Hlc | null) =>
+      [...server.values()].filter(
+        (r) => r.kind === kind && (!since || hlcCompare(r.updated_at_ts, since) > 0),
+      ),
+    );
     const push = vi.fn(async (rows: ReplicaRow[]) => {
       if (offline) throw new SyncError('SERVER', 'Network failure during push');
+      onTheWay?.();
       const result = validatePushBatch({ rows }, 'u1', Date.now());
       if (!result.ok) throw new SyncError(result.code, result.message, { status: result.status });
       landed.push(...rows);
+      rows.forEach(store);
       return rows;
     });
     const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
@@ -191,7 +207,7 @@ describe('changes the server used to refuse on a device with the right time', ()
       deviceId: 'dev-a',
       cursorStore: makeMemoryCursorStore(),
       hlcStore,
-      client: { ...makeFakeClient(), push } as never,
+      client: { push, pull } as never,
     });
     const makeRow = (overrides: Partial<ReplicaRow> = {}): ReplicaRow => {
       const t = ctx.hlc.next();
@@ -208,7 +224,7 @@ describe('changes the server used to refuse on a device with the right time', ()
         ...overrides,
       };
     };
-    return { ctx, landed, dispatch, makeRow };
+    return { ctx, landed, dispatch, makeRow, server, store, pull };
   };
 
   // The app goes to the background or offline before the push gets out.
@@ -267,6 +283,126 @@ describe('changes the server used to refuse on a device with the right time', ()
     // The server keeps the token only when it is strictly newer than the delete.
     expect(alive.reincarnation).toBe('token');
     expect(hlcCompare(alive.updated_at_ts, alive.deleted_at_ts!)).toBe(1);
+  });
+
+  // The new stamp is later than anything another device did while the change
+  // waited, so it must not decide a delete against a re-import.
+  describe('when another device changed the same item while the change waited', () => {
+    let other: HlcGenerator;
+    beforeEach(() => {
+      other = new HlcGenerator('dev-b', () => Date.now());
+    });
+    const otherRow = (overrides: Partial<ReplicaRow>): ReplicaRow => {
+      const t = other.next();
+      return {
+        user_id: 'u1',
+        kind: 'dictionary',
+        replica_id: 'd1',
+        fields_jsonb: {},
+        manifest_jsonb: null,
+        deleted_at_ts: null,
+        reincarnation: null,
+        updated_at_ts: t,
+        schema_version: 1,
+        ...overrides,
+      };
+    };
+    const otherDelete = () => {
+      const row = otherRow({});
+      return removeReplica(row, row.updated_at_ts);
+    };
+
+    test('an edit does not bring back an item deleted after it', async () => {
+      const { ctx, makeRow, server, store } = setup();
+      store(makeRow({ reincarnation: 'token' }));
+      ctx.manager.markDirty(makeRow({ reincarnation: 'token' }));
+      await waitUnsent(ctx, 5 * 60_000);
+      store(otherDelete());
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+
+      await ctx.manager.flush();
+
+      expect(isReplicaRowAlive(server.get('d1')!)).toBe(false);
+      expect(ctx.manager.pendingCount()).toBe(0);
+    });
+
+    test('a re-import still brings back an item deleted before it', async () => {
+      const { ctx, makeRow, server, store } = setup();
+      store(otherDelete());
+      vi.setSystemTime(Date.now() + 1000);
+      ctx.manager.markDirty(makeRow({ reincarnation: 'token' }));
+      await waitUnsent(ctx, 5 * 60_000);
+      // A field edit after the delete revives nothing, but moves the row stamp.
+      store(otherRow({ fields_jsonb: { name: { v: 'n', t: other.next(), s: 'dev-b' } } }));
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+
+      await ctx.manager.flush();
+
+      expect(isReplicaRowAlive(server.get('d1')!)).toBe(true);
+    });
+
+    test('a delete does not remove an item added again after it', async () => {
+      const { ctx, makeRow, server, store } = setup();
+      store(makeRow());
+      const row = makeRow({ fields_jsonb: {} });
+      ctx.manager.markDirty(removeReplica(row, row.updated_at_ts));
+      await waitUnsent(ctx, 5 * 60_000);
+      store(otherDelete());
+      store(otherRow({ reincarnation: 'token' }));
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+
+      await ctx.manager.flush();
+
+      expect(isReplicaRowAlive(server.get('d1')!)).toBe(true);
+      expect(ctx.manager.pendingCount()).toBe(0);
+    });
+
+    test('a delete still removes an item that was only edited after it', async () => {
+      const { ctx, makeRow, server, store } = setup();
+      store(makeRow());
+      const row = makeRow({ fields_jsonb: {} });
+      ctx.manager.markDirty(removeReplica(row, row.updated_at_ts));
+      await waitUnsent(ctx, 5 * 60_000);
+      store(otherRow({ fields_jsonb: { name: { v: 'n', t: other.next(), s: 'dev-b' } } }));
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+
+      await ctx.manager.flush();
+
+      expect(isReplicaRowAlive(server.get('d1')!)).toBe(false);
+    });
+
+    test('a failed look at the server keeps the delete queued and sends the rest', async () => {
+      const { ctx, landed, makeRow, pull } = setup();
+      const row = makeRow({ fields_jsonb: {} });
+      ctx.manager.markDirty(removeReplica(row, row.updated_at_ts));
+      ctx.manager.markDirty(makeRow({ replica_id: 'd2' }));
+      await waitUnsent(ctx, 5 * 60_000);
+      pull.mockRejectedValueOnce(new SyncError('UNKNOWN_KIND', 'unknown kind', { status: 422 }));
+
+      await ctx.manager.flush();
+      expect(landed.map((r) => r.replica_id)).toEqual(['d2']);
+
+      await ctx.manager.flush();
+      expect(landed.map((r) => r.replica_id)).toEqual(['d2', 'd1']);
+    });
+  });
+
+  test('a change whose push was held up on the way is sent again, without the clock error', async () => {
+    const { ctx, landed, dispatch, makeRow } = setup();
+    ctx.manager.markDirty(makeRow());
+    // The app was suspended between stamping the push and sending it.
+    onTheWay = () => {
+      onTheWay = null;
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+    };
+
+    await ctx.manager.flush();
+    expect(landed).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(dispatch).not.toHaveBeenCalledWith('toast', expect.anything());
+    expect(landed.map((r) => r.replica_id)).toEqual(['d1']);
+    expect(ctx.manager.pendingCount()).toBe(0);
   });
 
   test('a clock that once ran ahead no longer blocks sync after it is corrected', async () => {

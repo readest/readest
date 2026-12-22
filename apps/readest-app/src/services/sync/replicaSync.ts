@@ -1,21 +1,34 @@
 import { acknowledgeBookshelfOperation } from '@/services/bookshelves/journal';
-import { HlcGenerator, hlcMax, hlcParse } from '@/libs/crdt';
+import { HlcGenerator, hlcCompare, hlcMax } from '@/libs/crdt';
 import { LocalStorageHlcStore, type HlcSnapshotStore } from '@/libs/hlcStore';
 import { ReplicaSyncClient } from '@/libs/replicaSyncClient';
 import { eventDispatcher, markSettled, onSettled } from '@/utils/event';
 import i18n from '@/i18n/i18n';
-import { ReplicaSyncManager, type CursorStore } from './replicaSyncManager';
-import type { Hlc } from '@/types/replica';
+import { isStaleRow, ReplicaSyncManager, type CursorStore } from './replicaSyncManager';
+import type { ReplicaRow } from '@/types/replica';
 
 const REPLICA_SYNC_READY_EVENT = 'replica-sync-ready';
 
 const _ = (key: string) => i18n.t(key, { defaultValue: key });
 
-// Half the minute the server allows, so a slow request still arrives in time.
-const RESTAMP_AFTER_MS = 30_000;
-
-const isStale = (stamp: Hlc | null): boolean =>
-  stamp !== null && Date.now() - hlcParse(stamp).physicalMs > RESTAMP_AFTER_MS;
+/**
+ * The server settles a delete against a re-import by the row stamps. A new
+ * stamp would outrank what another device did while this change waited, so drop
+ * the delete or the revival that the original stamp would have lost.
+ */
+const settleAgainstServer = async (
+  row: ReplicaRow,
+  client: Pick<ReplicaSyncClient, 'pull'>,
+): Promise<ReplicaRow> => {
+  if (!row.deleted_at_ts && !row.reincarnation) return row;
+  const newer = (await client.pull(row.kind, row.updated_at_ts)).find(
+    (r) => r.replica_id === row.replica_id,
+  );
+  if (newer?.reincarnation) return { ...row, deleted_at_ts: null, reincarnation: null };
+  if (newer?.deleted_at_ts && hlcCompare(newer.deleted_at_ts, row.updated_at_ts) > 0)
+    return { ...row, reincarnation: null };
+  return row;
+};
 
 export interface ReplicaSyncInitOpts {
   deviceId: string;
@@ -82,13 +95,19 @@ export const initReplicaSync = (opts: ReplicaSyncInitOpts): ReplicaSyncContext =
     hlc,
     client,
     cursorStore: opts.cursorStore,
-    prepareRow: async (row) => {
+    prepareRow: async (queued) => {
+      let row = queued;
       if (row.kind === 'bookshelf') {
         const { getUserID } = await import('@/utils/access');
         const { isSyncCategoryEnabled } = await import('./syncCategories');
         if (!isSyncCategoryEnabled('bookshelf') || row.user_id !== (await getUserID())) return null;
-      } else if (!isStale(row.updated_at_ts) && !isStale(row.deleted_at_ts)) {
-        return row;
+      } else {
+        if (!isStaleRow(row)) return row;
+        try {
+          row = await settleAgainstServer(row, client);
+        } catch {
+          return null; // Stays queued for the next flush; the other rows still go.
+        }
       }
       // Fields keep their original stamps so LWW still orders by edit time, but
       // the server rejects a row whose row-level stamp is more than a minute
