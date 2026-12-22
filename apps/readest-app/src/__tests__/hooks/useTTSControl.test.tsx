@@ -113,11 +113,17 @@ const mockBookData = {
   book: { primaryLanguage: 'en', title: 'T', author: 'A', coverImageUrl: '' },
 };
 
+// What the store holds for the open book. A trim toggle swaps the view.
+const viewState = { inited: true, view: null as unknown };
+
 vi.mock('@/store/readerStore', () => {
   const store = {
+    get viewStates() {
+      return { 'book-1': viewState };
+    },
     hoveredBookKey: null,
     bookKeys: ['book-1'],
-    getView: () => mockView,
+    getView: () => viewState.view ?? mockView,
     getProgress: () => mockProgress,
     getViewSettings: () => mockViewSettings,
     setViewSettings: vi.fn(),
@@ -316,9 +322,9 @@ vi.mock('@/services/tts/TTSSessionManager', () => ({
 const mockDownloadManager = vi.hoisted(() => ({ restartBook: vi.fn() }));
 vi.mock('@/services/tts/ttsDownloadManager', () => ({ ttsDownloadManager: mockDownloadManager }));
 
-vi.mock('@/utils/ssml', () => ({
+vi.mock('@/utils/ssml', async (importOriginal) => ({
   genSSMLRaw: vi.fn((s: string) => `<speak>${s}</speak>`),
-  parseSSMLLang: vi.fn(() => 'en'),
+  parseSSMLLang: (await importOriginal<typeof import('@/utils/ssml')>()).parseSSMLLang,
 }));
 
 vi.mock('@/utils/throttle', () => ({
@@ -514,6 +520,52 @@ describe('useTTSControl with embedded translations hidden', () => {
       while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
       await started;
     });
+  });
+});
+
+describe('useTTSControl reading a PDF', () => {
+  const savedBook = mockBookData.book;
+  const savedContents = mockView.renderer.getContents;
+
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.textContent = '这一页的摘要是中文，文章的其余部分是英文。'.repeat(10);
+    mockView.renderer.getContents = () => [{ index: 0, doc }];
+  });
+  afterEach(() => {
+    cleanup();
+    mockBookData.book = savedBook;
+    mockView.renderer.getContents = savedContents;
+  });
+
+  const startedLang = async (language?: string) => {
+    mockBookData.book = { ...savedBook, format: 'PDF', metadata: { language } } as typeof savedBook;
+    render(<Harness />);
+    await act(async () => {
+      const started = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await started;
+    });
+    return (ttsControllerInstances[0] as { setLang: ReturnType<typeof vi.fn> }).setLang.mock
+      .calls[0]![0];
+  };
+
+  it('reads in the language of the page', async () => {
+    expect(await startedLang()).toBe('zh');
+  });
+
+  it('reads in the language set in Book Details, English included', async () => {
+    expect(await startedLang('en')).toBe('en');
+  });
+
+  it('keeps that language when it starts on a sentence in another script', async () => {
+    mockView.tts.start.mockReturnValueOnce(
+      '<speak xml:lang="en"><mark name="0"/>这一页的摘要是中文。</speak>',
+    );
+    expect(await startedLang('en')).toBe('en');
   });
 });
 
@@ -3400,6 +3452,110 @@ describe('useTTSControl background session lifecycle', () => {
       );
     } finally {
       mockView.isConnected = true;
+    }
+  });
+
+  // A PDF page's text comes with the drawn page. Attached before that, Read
+  // Aloud reads a document of its own, and its marks fit nothing on the page.
+  // Measuring a trimmed page holds the drawing back for longer (#4021).
+  it('waits for the page of a PDF to be drawn before adopting', async () => {
+    const liveController = makeLiveController();
+    mockSessionManager.getSessionByHash.mockReturnValue({
+      bookHash: 'book',
+      bookKey: 'book-1',
+      controller: liveController,
+    });
+    const book = mockBookData.book as { format?: string };
+    book.format = 'PDF';
+    viewState.inited = false;
+    try {
+      const { rerender } = render(<Harness />);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      });
+      expect(liveController.attachView).not.toHaveBeenCalled();
+
+      viewState.inited = true;
+      rerender(<Harness />);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      });
+      expect(liveController.attachView).toHaveBeenCalledTimes(1);
+    } finally {
+      delete book.format;
+      viewState.inited = true;
+    }
+  });
+
+  // The sleep timer, or Stop on the lock screen, can end the session while the
+  // book opens: a player for it would play nothing.
+  it('leaves a session alone that ended while the book was opening', async () => {
+    const liveController = makeLiveController();
+    mockSessionManager.adopt.mockClear();
+    mockSessionManager.getSessionByHash.mockReturnValue({
+      bookHash: 'book',
+      bookKey: 'book-1',
+      controller: liveController,
+    });
+    mockView.isConnected = false;
+    try {
+      render(<Harness />);
+      mockSessionManager.getSessionByHash.mockReturnValue(null);
+      mockView.isConnected = true;
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      });
+      expect(mockSessionManager.adopt).not.toHaveBeenCalled();
+      expect(liveController.attachView).not.toHaveBeenCalled();
+    } finally {
+      mockView.isConnected = true;
+    }
+  });
+
+  // Trim White Margins opens a PDF in a new view under a reader that stays
+  // mounted, so nothing else tells Read Aloud to move over (#4021).
+  it('follows the book into a new view once its page is drawn', async () => {
+    const liveController = makeLiveController() as ReturnType<typeof makeLiveController> & {
+      view?: unknown;
+    };
+    liveController.attachView.mockImplementation(async (view: unknown) => {
+      liveController.view = view;
+    });
+    mockSessionManager.getSessionByHash.mockReturnValue({
+      bookHash: 'book',
+      bookKey: 'book-1',
+      controller: liveController,
+    });
+    const settle = () =>
+      act(async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+    const newViewEvents = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const newView = { ...mockView, ...newViewEvents };
+    try {
+      const { rerender } = render(<Harness />);
+      await settle();
+      expect(liveController.attachView).toHaveBeenCalledTimes(1);
+
+      Object.assign(viewState, { inited: false, view: newView });
+      rerender(<Harness />);
+      await settle();
+      expect(liveController.attachView).toHaveBeenCalledTimes(1);
+
+      viewState.inited = true;
+      rerender(<Harness />);
+      await settle();
+      expect(liveController.attachView).toHaveBeenCalledTimes(2);
+      expect(liveController.attachView).toHaveBeenLastCalledWith(
+        newView,
+        expect.objectContaining({ bookKey: 'book-1' }),
+      );
+      expect(newViewEvents.addEventListener).toHaveBeenCalledWith(
+        'create-overlay',
+        expect.any(Function),
+      );
+    } finally {
+      Object.assign(viewState, { inited: true, view: null });
     }
   });
 });

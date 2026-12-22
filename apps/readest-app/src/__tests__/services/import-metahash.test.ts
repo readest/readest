@@ -1677,6 +1677,55 @@ describe('importBook PDF filename-aware dedup', () => {
     expect(book.metaHash).toBe('salted-import-hash');
   });
 
+  describe('comic series from the file name (#9239)', () => {
+    const openComic = (series?: { name: string; position: string }) =>
+      mockOpen.mockImplementation(async () => ({
+        format: 'CBZ',
+        book: {
+          metadata: { title: 'comic', author: '', language: 'en', belongsTo: series && { series } },
+          getCover: vi.fn().mockResolvedValue(null),
+        },
+      }));
+    const importComic = (name: string, books: Book[] = []) => {
+      mockPartialMD5.mockResolvedValue('comic-hash');
+      return service.importBook(new File(['comic'], name), books);
+    };
+
+    it('fills in the series, volume and chapter when the archive names none', async () => {
+      openComic();
+      const book = await importComic('Night Rail Vol. 1 Ch. 5.cbz');
+      expect(book!.metadata).toMatchObject({
+        series: 'Night Rail',
+        seriesIndex: 5,
+        belongsTo: { series: { name: 'Night Rail', volume: '1', position: '5' } },
+      });
+    });
+
+    it('keeps the series the archive names', async () => {
+      openComic({ name: 'Ink Harbor', position: '12a' });
+      const book = await importComic('Night Rail Vol. 1 Ch. 5.cbz');
+      expect(book!.metadata).toMatchObject({ series: 'Ink Harbor', seriesIndex: 12 });
+    });
+
+    it.each([
+      ['the stored file name', 'Paper Moon 100.cbz', 100],
+      ['the file itself when an older row has no name', undefined, 7],
+    ])('reads %s on import and on Refresh Metadata', async (_label, originalFilename, index) => {
+      openComic();
+      const books = [(await importComic('Paper Moon 100.cbz'))!];
+      books[0]!.originalFilename = originalFilename;
+
+      const book = (await importComic('Paper Moon 007.cbz', books))!;
+      expect(book.metadata).toMatchObject({ series: 'Paper Moon', seriesIndex: index });
+
+      const fs = service.getFs();
+      fs.exists.mockResolvedValue(true);
+      fs.openFile.mockResolvedValue(new File(['comic'], 'Paper Moon 007.cbz'));
+      await refreshBookMetadata(fs as unknown as Parameters<typeof refreshBookMetadata>[0], book);
+      expect(book.metadata).toMatchObject({ series: 'Paper Moon', seriesIndex: index });
+    });
+  });
+
   it("refreshBookMetadata keeps the book's own KOSync file name (#7864)", async () => {
     const book = makeBook({
       hash: 'epub-hash',

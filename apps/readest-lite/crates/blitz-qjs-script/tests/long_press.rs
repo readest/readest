@@ -159,6 +159,44 @@ fn a_finger_moved_after_a_long_press_selects_up_to_the_word_under_it() {
     );
 }
 
+// A page that cancels a touch as it starts takes it whole: no long press, as in Chromium. A key held
+// on Readest's on-screen keyboard selected its own letter.
+#[test]
+fn a_finger_the_page_took_as_it_landed_selects_nothing() {
+    for event in ["pointerdown", "touchstart"] {
+        let config = DocumentConfig {
+            viewport: Some(Viewport::new(400, 100, 1.0, ColorScheme::Light)),
+            ..DocumentConfig::default()
+        };
+        let mut doc = QjsDocument::from_html(
+            "<!DOCTYPE html><html><body style='margin: 0; font: 16px/20px Bullet'>◦◦◦</body></html>",
+            config,
+        );
+        doc.inner_mut().resolve(0.0);
+        doc.eval(
+            &format!(
+                "globalThis.Intl = {{ Segmenter: class {{
+                   segment(t) {{ return [{{ segment: t, index: 0, isWordLike: true }}]; }}
+                 }} }};
+                 for (const t of ['selectionchange', 'contextmenu'])
+                   document.addEventListener(t, () => console.log(t));
+                 window.addEventListener('{event}', (e) => e.preventDefault(), true);"
+            ),
+            "test",
+        );
+        doc.handle_ui_event(finger(8.0, 10.0, Some(true)));
+        std::thread::sleep(Duration::from_millis(600));
+        doc.run_due_timers();
+        doc.handle_ui_event(finger(8.0, 10.0, Some(false)));
+        assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+        assert_eq!(
+            doc.take_messages(),
+            Vec::<String>::new(),
+            "{event} canceled"
+        );
+    }
+}
+
 /// A long press on the middle word of a paragraph in a scroller (`in_frame`: in a frame sized to
 /// its content there, as foliate-js shows a section), then the finger moved 40px up: how far the
 /// scroller scrolled, and what is selected.
