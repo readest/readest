@@ -149,6 +149,27 @@ describe('offline Audiobookshelf downloads (#6256)', () => {
     expect(useTransferStore.getState().transfers[id!]!.status).toBe('completed');
   });
 
+  test('keeps progress saved while the offline download ran (#9146)', async () => {
+    let library = [absBook({ progress: [1, 100] })];
+    const updateBook = vi.fn().mockResolvedValue(undefined);
+    downloadAbsForOfflineMock.mockImplementationOnce(async () => {
+      library = [{ ...library[0]!, progress: [50, 100] }];
+    });
+    await transferManager.initialize(
+      makeAppService() as never,
+      () => library,
+      updateBook,
+      translationFn,
+    );
+
+    transferManager.queueAbsOfflineDownload(library[0]!);
+    await flushAsync();
+
+    expect(updateBook).toHaveBeenCalledWith(
+      expect.objectContaining({ progress: [50, 100], absDownloadedAt: expect.any(Number) }),
+    );
+  });
+
   test('counts the offline download under Audiobookshelf', async () => {
     localStorage.clear();
     const book = absBook();
