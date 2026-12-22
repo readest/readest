@@ -680,14 +680,20 @@ class TransferManager {
       await downloadAbsForOffline(this.appService!, book, progressHandler, abortController.signal);
       if (abortController.signal.aborted) return;
       book.absDownloadedAt = Date.now();
-      await this.updateBook!(book);
+      await this.saveTransferFields(book, ['absDownloadedAt']);
       return;
     }
 
     if (transfer.type === 'upload') {
       await this.appService!.uploadBook(book, progressHandler);
       book.uploadedAt = Date.now();
-      await this.updateBook!(book);
+      await this.saveTransferFields(book, [
+        'deletedAt',
+        'fileSyncDeletionRequestedAt',
+        'uploadedAt',
+        'downloadedAt',
+        'coverDownloadedAt',
+      ]);
     } else if (transfer.type === 'download') {
       const settings = useSettingsStore.getState().settings;
       let downloaded = false;
@@ -708,11 +714,20 @@ class TransferManager {
         await this.appService!.downloadBook(book, false, false, progressHandler);
       }
       book.downloadedAt = Date.now();
-      await this.updateBook!(book);
+      await this.saveTransferFields(book, ['downloadedAt', 'coverDownloadedAt']);
     } else if (transfer.type === 'delete') {
       await this.appService!.deleteBook(book, 'cloud');
-      await this.updateBook!(book);
+      await this.saveTransferFields(book, ['uploadedAt']);
     }
+  }
+
+  // The library entry may have been replaced while the transfer ran, e.g. by a
+  // page turn: save only what the transfer set, on top of the current entry (#9146).
+  private async saveTransferFields(book: Book, fields: (keyof Book)[]): Promise<void> {
+    const current = this.getLibrary!().find((b) => b.hash === book.hash) ?? book;
+    const changes = Object.fromEntries(fields.map((field) => [field, book[field]]));
+    const updatedAt = Math.max(current.updatedAt, book.updatedAt);
+    await this.updateBook!({ ...current, ...changes, updatedAt });
   }
 
   private async executeReplicaTransfer(
