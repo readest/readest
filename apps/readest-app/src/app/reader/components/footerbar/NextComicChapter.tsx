@@ -95,7 +95,7 @@ export default function NextComicChapter({ book }: { book: Book }) {
           {offline ? _('Available Offline') : _('Download')}
         </span>
       </span>
-      <MdChevronRight aria-hidden className='size-6 shrink-0 rtl:rotate-180' />
+      <MdChevronRight aria-hidden className='size-6 shrink-0 rtl:-scale-x-100' />
     </button>
   );
 }
