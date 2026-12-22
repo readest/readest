@@ -77,15 +77,15 @@ export default function ComicSeriesBar({
           books={books}
         />
       )}
-      <div className='ms-auto flex min-w-0 max-w-full items-center gap-3'>
+      <div className='ms-auto flex min-w-0 max-w-full flex-wrap items-center gap-x-3'>
         {resume ? (
           <>
-            <span className='shrink-0 text-xs'>
+            <span className='text-xs'>
               {_('Unread')} · {_('Available Offline')}: {offline}
             </span>
             <button
               type='button'
-              className='btn btn-ghost eink-bordered min-h-11 min-w-0'
+              className='btn btn-ghost eink-bordered min-h-11 min-w-0 max-w-full'
               onClick={() => onOpen(resume)}
             >
               <span className='truncate'>
