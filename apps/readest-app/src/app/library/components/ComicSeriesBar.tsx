@@ -1,3 +1,4 @@
+import ComicProgressImport from './ComicProgressImport';
 import ComicReadingStatus from './ComicReadingStatus';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { Book } from '@/types/book';
@@ -42,6 +43,11 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect, on
       ) : (
         <span>{selected}</span>
       )}
+      <ComicProgressImport
+        key={JSON.stringify(['progress', books[0]?.metadata?.series, selected])}
+        books={books}
+        edition={selected}
+      />
       {earliest && (
         <span>
           {earliest}
