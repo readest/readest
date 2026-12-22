@@ -35,10 +35,11 @@ const mocks = vi.hoisted(() => ({
   // firing 'session-changed' by just invoking every registered callback -
   // mirrors what ttsSessionManager.claim()/stopActive() do internally.
   sessionListeners: new Set<() => void>(),
+  id: 'h1',
 }));
 
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams('id=h1'),
+  useSearchParams: () => new URLSearchParams(`id=${mocks.id}`),
 }));
 
 vi.mock('@/hooks/useAppRouter', () => ({
@@ -241,12 +242,125 @@ describe('PlayerPage under React StrictMode', () => {
   });
 });
 
+// #9199: an open still in flight when the listener leaves its player would
+// claim the session later and stop whatever they chose since.
+describe('PlayerPage leaving an audiobook that is still opening', () => {
+  const pendingOpens = () => {
+    const inputs: Array<{ isCurrent?: () => boolean }> = [];
+    mocks.openAudiobookSession.mockImplementation((input: { isCurrent?: () => boolean }) => {
+      inputs.push(input);
+      return new Promise(() => {});
+    });
+    return inputs;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.id = 'h1';
+    mocks.getSessionByHash.mockReturnValue(null);
+    mocks.sessionListeners.clear();
+    useLibraryStore
+      .getState()
+      .setLibrary([book, { ...book, hash: 'h2', filePath: 'abs://srv1/item2' }]);
+  });
+
+  afterEach(() => {
+    cleanup();
+    mocks.id = 'h1';
+    useLibraryStore.getState().setLibrary([]);
+  });
+
+  it('drops the open once the listener leaves the player', async () => {
+    const inputs = pendingOpens();
+
+    const { unmount } = render(
+      <StrictMode>
+        <PlayerPage />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    // StrictMode's replay is not the listener leaving.
+    expect(inputs[0]!.isCurrent?.()).toBe(true);
+
+    unmount();
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+  });
+
+  it('drops the open once the player switches to another book', async () => {
+    const inputs = pendingOpens();
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(2));
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+    expect(inputs[1]!.isCurrent?.()).toBe(true);
+  });
+
+  it('keeps the first open dropped when the player switches away and back', async () => {
+    const inputs = pendingOpens();
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(2));
+    mocks.id = 'h1';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(3));
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+    expect(inputs[2]!.isCurrent?.()).toBe(true);
+  });
+
+  it('drops the open once the player switches to a podcast show', async () => {
+    const inputs = pendingOpens();
+    useLibraryStore.getState().setLibrary([book, { ...podcastBook, hash: 'h2' }]);
+    mocks.loadAbsEpisodes.mockResolvedValue({
+      episodes: [episode1],
+      progressByEpisodeId: new Map(),
+    });
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(screen.getByText('Episode One')).toBeTruthy());
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+  });
+
+  it('opens the book afresh when the player comes back to it from a podcast show', async () => {
+    const inputs = pendingOpens();
+    useLibraryStore.getState().setLibrary([book, { ...podcastBook, hash: 'h2' }]);
+    mocks.loadAbsEpisodes.mockResolvedValue({
+      episodes: [episode1],
+      progressByEpisodeId: new Map(),
+    });
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(screen.getByText('Episode One')).toBeTruthy());
+    mocks.id = 'h1';
+    rerender(<PlayerPage />);
+
+    await waitFor(() => expect(inputs).toHaveLength(2));
+    expect(inputs[1]!.isCurrent?.()).toBe(true);
+  });
+});
+
 describe('PlayerPage with a podcast show', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // clearAllMocks keeps queued mockResolvedValueOnce values; drop them so
     // one test's unconsumed episode fetch can't leak into the next.
     mocks.loadAbsEpisodes.mockReset();
+    mocks.id = 'h1';
     mocks.getSessionByHash.mockReturnValue(null);
     mocks.sessionListeners.clear();
     useLibraryStore.getState().setLibrary([podcastBook]);
@@ -311,6 +425,52 @@ describe('PlayerPage with a podcast show', () => {
       expect.objectContaining({ book: podcastBook, episodeId: 'ep1' }),
     );
     expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops an episode still opening once the listener leaves the player (#9199)', async () => {
+    mocks.loadAbsEpisodes.mockResolvedValue({
+      episodes: [episode1, episode2],
+      progressByEpisodeId: new Map(),
+    });
+    const inputs: Array<{ isCurrent?: () => boolean }> = [];
+    mocks.openAudiobookSession.mockImplementation((input: { isCurrent?: () => boolean }) => {
+      inputs.push(input);
+      return new Promise(() => {});
+    });
+
+    const { unmount } = render(<PlayerPage />);
+    await waitFor(() => expect(screen.getByText('Episode One')).toBeTruthy());
+    fireEvent.click(screen.getByText('Episode One'));
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    expect(inputs[0]!.isCurrent?.()).toBe(true);
+
+    unmount();
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+  });
+
+  it('drops an episode still opening once the player switches to another book (#9199)', async () => {
+    useLibraryStore.getState().setLibrary([podcastBook, { ...book, hash: 'h2' }]);
+    mocks.loadAbsEpisodes.mockResolvedValue({
+      episodes: [episode1, episode2],
+      progressByEpisodeId: new Map(),
+    });
+    const inputs: Array<{ isCurrent?: () => boolean }> = [];
+    mocks.openAudiobookSession.mockImplementation((input: { isCurrent?: () => boolean }) => {
+      inputs.push(input);
+      return new Promise(() => {});
+    });
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(screen.getByText('Episode One')).toBeTruthy());
+    fireEvent.click(screen.getByText('Episode One'));
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(2));
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+    expect(inputs[1]!.isCurrent?.()).toBe(true);
   });
 
   it('carries the previous rate onto a newly claimed episode controller when switching episodes', async () => {

@@ -82,8 +82,9 @@ const PlayerRoute = () => {
   // controller actually reports the tapped episode - kept a full render
   // apart from `setSession` on purpose (see that effect's comment).
   const [pendingEpisodeId, setPendingEpisodeId] = useState<string | null>(null);
-  // Caches the in-flight open by book hash rather than a bare boolean/ref
-  // flag. React StrictMode's dev-only effect -> cleanup -> effect replay
+  // Caches the in-flight open by book selection (see selectionRef) rather
+  // than a bare boolean/ref flag. React StrictMode's dev-only effect ->
+  // cleanup -> effect replay
   // keeps this ref alive across the cycle (unlike a real unmount), so a
   // boolean guard set before the first await and never cleared left the
   // replayed effect seeing "already opening" and returning early forever,
@@ -92,12 +93,34 @@ const PlayerRoute = () => {
   // spinner permanently. Caching the promise itself means the replay joins
   // the SAME open instead of either silently no-op'ing or racing a second,
   // independent claim for the same book.
-  const openingRef = useRef<{ hash: string; promise: Promise<OpenResult> } | null>(null);
+  const openingRef = useRef<{ selection: object | null; promise: Promise<OpenResult> } | null>(
+    null,
+  );
   // Same StrictMode-safe caching, for the podcast episode-list fetch.
   const episodesRef = useRef<{ hash: string; promise: Promise<EpisodesResult> } | null>(null);
+  // False once the listener leaves this route. An open still in flight then
+  // drops out instead of claiming the session, which would stop whatever
+  // they chose since (#9199). StrictMode's replay sets it back before any
+  // open gets that far.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  // A new object for each book this player is switched to (a launch link can
+  // switch it in place), kept through StrictMode's replay. An open started
+  // for an earlier one drops out the same way.
+  const selectionRef = useRef<{ id: string } | null>(null);
+  const isCurrentSelection = () => {
+    const selection = selectionRef.current;
+    return () => mountedRef.current && selectionRef.current === selection;
+  };
 
   useEffect(() => {
     if (!libraryLoaded) return;
+    if (selectionRef.current?.id !== id) selectionRef.current = { id };
     // Read fresh rather than subscribing: this effect must key ONLY on `id`
     // (see the `book` state comment above) or the same re-render storm that
     // caused the frozen-session bug this replaced would just move here.
@@ -158,9 +181,10 @@ const PlayerRoute = () => {
       };
     }
 
-    if (openingRef.current?.hash !== resolvedBook.hash) {
+    if (openingRef.current?.selection !== selectionRef.current) {
+      const isCurrent = isCurrentSelection();
       openingRef.current = {
-        hash: resolvedBook.hash,
+        selection: selectionRef.current,
         promise: (async (): Promise<OpenResult> => {
           const activeAppService = appService ?? (await envConfig.getAppService());
           // An OPDS audiobook has no ABS server behind it; its tracks come
@@ -173,6 +197,7 @@ const PlayerRoute = () => {
                 result: await openBookOrbitAudiobookSession({
                   appService: activeAppService,
                   book: resolvedBook,
+                  isCurrent,
                 }),
               };
             } catch (error) {
@@ -195,6 +220,7 @@ const PlayerRoute = () => {
                 result: await openOpdsAudiobookSession({
                   appService: activeAppService,
                   book: resolvedBook,
+                  isCurrent,
                 }),
               };
             } catch (error) {
@@ -224,6 +250,7 @@ const PlayerRoute = () => {
           const result = await openAudiobookSession({
             appService: activeAppService,
             book: resolvedBook,
+            isCurrent,
           });
           return { result };
         })(),
@@ -337,6 +364,7 @@ const PlayerRoute = () => {
           appService: activeAppService,
           book,
           episodeId: episode.id,
+          isCurrent: isCurrentSelection(),
         });
         if (!result) {
           // The claim failed (episode not found, connection error - both

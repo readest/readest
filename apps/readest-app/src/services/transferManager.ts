@@ -674,20 +674,30 @@ class TransferManager {
     if (!book) {
       throw new Error(_('Book not found in library'));
     }
+    const before = { ...book };
 
     if (book.format === 'ABS' && transfer.type === 'download') {
       const { downloadAbsForOffline } = await import('@/services/audiobookshelf/offline');
       await downloadAbsForOffline(this.appService!, book, progressHandler, abortController.signal);
       if (abortController.signal.aborted) return;
       book.absDownloadedAt = Date.now();
-      await this.updateBook!(book);
+      await this.saveTransferFields(before, book, ['absDownloadedAt']);
       return;
     }
 
     if (transfer.type === 'upload') {
-      await this.appService!.uploadBook(book, progressHandler);
-      book.uploadedAt = Date.now();
-      await this.updateBook!(book);
+      // uploadBook clears the tombstone on the book it is given: a copy keeps it
+      // from undoing a delete made on the library entry meanwhile.
+      const uploaded = { ...book };
+      await this.appService!.uploadBook(uploaded, progressHandler);
+      uploaded.uploadedAt = Date.now();
+      await this.saveTransferFields(before, uploaded, [
+        'deletedAt',
+        'fileSyncDeletionRequestedAt',
+        'uploadedAt',
+        'downloadedAt',
+        'coverDownloadedAt',
+      ]);
     } else if (transfer.type === 'download') {
       const settings = useSettingsStore.getState().settings;
       let downloaded = false;
@@ -708,11 +718,27 @@ class TransferManager {
         await this.appService!.downloadBook(book, false, false, progressHandler);
       }
       book.downloadedAt = Date.now();
-      await this.updateBook!(book);
+      await this.saveTransferFields(before, book, ['downloadedAt', 'coverDownloadedAt']);
     } else if (transfer.type === 'delete') {
       await this.appService!.deleteBook(book, 'cloud');
-      await this.updateBook!(book);
+      await this.saveTransferFields(before, book, ['uploadedAt']);
     }
+  }
+
+  // The library entry may have changed while the transfer ran, e.g. by a page
+  // turn or a delete: save only what the transfer set, on top of the current
+  // entry, and leave a field alone if something else changed it (#9146, #9229).
+  private async saveTransferFields(
+    before: Book,
+    after: Book,
+    fields: (keyof Book)[],
+  ): Promise<void> {
+    const current = this.getLibrary!().find((b) => b.hash === after.hash) ?? after;
+    const changes = Object.fromEntries(
+      fields.filter((f) => current[f] === before[f]).map((f) => [f, after[f]]),
+    );
+    const updatedAt = Math.max(current.updatedAt, after.updatedAt);
+    await this.updateBook!({ ...current, ...changes, updatedAt });
   }
 
   private async executeReplicaTransfer(

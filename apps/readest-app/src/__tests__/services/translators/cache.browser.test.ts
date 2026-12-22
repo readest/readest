@@ -10,8 +10,12 @@ import {
 } from '@/services/translators/cache';
 
 // Test files that ran earlier in the same browser share this database and can
-// leave translations in it.
+// leave translations in it. Importing cache.ts also starts a scan that loads
+// them into memory, and under load it can land after a clear has emptied
+// memory. A clear's write waits for that scan, so the second clear empties
+// memory once the scan is done.
 beforeEach(async () => {
+  await clearCache();
   await clearCache();
 });
 

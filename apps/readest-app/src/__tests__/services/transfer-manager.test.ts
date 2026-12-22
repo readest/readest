@@ -2,6 +2,7 @@
 import { describe, test, expect, beforeEach, afterEach, vi, type Mock } from 'vitest';
 import { useTransferStore, TransferItem } from '@/store/transferStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import type { SystemSettings } from '@/types/settings';
 import { setCachedUserPlan } from '@/services/sync/cloudSyncProvider';
 import { runFileBookDownload } from '@/services/sync/file/runLibrarySync';
@@ -25,6 +26,8 @@ import { transferManager } from '@/services/transferManager';
 import { eventDispatcher } from '@/utils/event';
 import { readFlowState } from '@/services/sync/dataFlow/log';
 import type { Book } from '@/types/book';
+import type { EnvConfigType } from '@/services/environment';
+import { markBookDeleted } from '@/utils/book';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 function makeBook(overrides: Partial<Book> = {}): Book {
@@ -948,6 +951,147 @@ describe('TransferManager', () => {
 
       const transfer = useTransferStore.getState().transfers[id];
       expect(transfer!.status).toBe('completed');
+    });
+
+    describe('reading the book during a transfer (#9146)', () => {
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = {
+        getAppService: async () => ({ saveLibraryBooks }),
+      } as unknown as EnvConfigType;
+      const turnPage = () =>
+        useLibraryStore.getState().updateBookProgress('h1', [50, 100], 'reading');
+      const savedBook = () => saveLibraryBooks.mock.lastCall![0][0] as Book;
+      // What cloudService.uploadBook sets on the book it is given.
+      const finishUpload = (b: Book, at: number) => {
+        b.deletedAt = null;
+        b.fileSyncDeletionRequestedAt = null;
+        b.updatedAt = b.uploadedAt = b.downloadedAt = b.coverDownloadedAt = at;
+      };
+
+      const setup = async (overrides: Partial<Book> = {}) => {
+        const book = makeBook({ hash: 'h1', progress: [1, 100], ...overrides });
+        useLibraryStore.getState().setLibrary([book]);
+        const appService = makeAppService();
+        await transferManager.initialize(
+          appService as never,
+          () => useLibraryStore.getState().library,
+          (b) => useLibraryStore.getState().updateBook(envConfig, b),
+          translationFn,
+        );
+        return { book, appService };
+      };
+
+      test('an upload keeps the new progress and saves what the upload set', async () => {
+        const { book, appService } = await setup({ deletedAt: 1500 });
+        const finishedAt = Date.now() + 1000;
+        (appService['uploadBook'] as Mock).mockImplementation(async (b: Book) => {
+          turnPage();
+          finishUpload(b, finishedAt);
+        });
+
+        transferManager.queueUpload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook().progress).toEqual([50, 100]);
+        expect(savedBook()).toMatchObject({
+          readingStatus: 'reading',
+          deletedAt: null,
+          fileSyncDeletionRequestedAt: null,
+          updatedAt: finishedAt,
+          uploadedAt: expect.any(Number),
+          downloadedAt: finishedAt,
+          coverDownloadedAt: finishedAt,
+        });
+      });
+
+      test.each([
+        ['after a page turn', true],
+        ['without a page turn', false],
+      ])('a book deleted during its upload stays deleted (%s) (#9229)', async (_name, turned) => {
+        const { book, appService } = await setup();
+        const deletedAt = Date.now();
+        (appService['uploadBook'] as Mock).mockImplementation(async (b: Book) => {
+          if (turned) turnPage();
+          const current = useLibraryStore.getState().library[0]!;
+          markBookDeleted(current, deletedAt, false);
+          await useLibraryStore.getState().updateBook(envConfig, current);
+          finishUpload(b, deletedAt + 1000);
+        });
+
+        transferManager.queueUpload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook()).toMatchObject({
+          deletedAt,
+          fileSyncDeletionRequestedAt: deletedAt,
+          downloadedAt: null,
+          coverDownloadedAt: null,
+          uploadedAt: expect.any(Number),
+        });
+      });
+
+      test('a local copy removed during an upload stays removed (#9229)', async () => {
+        const { book, appService } = await setup({ downloadedAt: 1000 });
+        (appService['uploadBook'] as Mock).mockImplementation(async (b: Book) => {
+          const current = useLibraryStore.getState().library[0]!;
+          current.downloadedAt = null;
+          await useLibraryStore.getState().updateBook(envConfig, current);
+          finishUpload(b, Date.now());
+        });
+
+        transferManager.queueUpload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook()).toMatchObject({
+          downloadedAt: null,
+          uploadedAt: expect.any(Number),
+        });
+      });
+
+      test('a download keeps the new progress and saves what the download set', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['downloadBook'] as Mock).mockImplementation(async (b: Book) => {
+          turnPage();
+          b.downloadedAt = b.coverDownloadedAt = Date.now();
+        });
+
+        transferManager.queueDownload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook().progress).toEqual([50, 100]);
+        expect(savedBook()).toMatchObject({
+          downloadedAt: expect.any(Number),
+          coverDownloadedAt: book.coverDownloadedAt,
+        });
+        // The download doesn't stamp updatedAt, so the page turn's must survive.
+        expect(savedBook().updatedAt).toBeGreaterThan(2000);
+      });
+
+      test('a cloud delete keeps the new progress and saves what the delete set', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['deleteBook'] as Mock).mockImplementation(async (b: Book) => {
+          turnPage();
+          b.uploadedAt = null;
+          b.updatedAt = Date.now() + 1000;
+        });
+
+        transferManager.queueDelete(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook().progress).toEqual([50, 100]);
+        expect(savedBook()).toMatchObject({ uploadedAt: null, updatedAt: book.updatedAt });
+      });
+
+      test('a cloud delete that stamps nothing keeps the page turn time', async () => {
+        const { book, appService } = await setup();
+        (appService['deleteBook'] as Mock).mockImplementation(async () => turnPage());
+
+        transferManager.queueDelete(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook().progress).toEqual([50, 100]);
+        expect(savedBook().updatedAt).toBeGreaterThan(2000);
+      });
     });
 
     test('dispatches toast on success for non-background transfers', async () => {

@@ -97,6 +97,17 @@ beforeEach(() => {
   h.durations = null;
 });
 
+// #9199: the listener left this book's player while it was opening, and may
+// have started something else since; claiming now would stop it.
+describe('an open the listener has left', () => {
+  it('drops out without claiming the session', async () => {
+    const res = await openOpdsAudiobookSession({ appService, book, isCurrent: () => false });
+
+    expect(res).toBeNull();
+    expect(h.claimed).toHaveLength(0);
+  });
+});
+
 describe('openOpdsAudiobookSession session reuse', () => {
   it('reuses a live session for the same book', async () => {
     const live = { kind: 'audiobook', terminated: false };
