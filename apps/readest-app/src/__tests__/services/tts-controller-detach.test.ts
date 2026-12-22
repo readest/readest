@@ -259,15 +259,12 @@ describe('TTSController detach/attach', () => {
   // The reopened view's sections, with section 0's text held back until released.
   const reopenWithSlowSection0 = () => {
     let release!: () => void;
-    const { view: newView } = makeView({
-      createDocument: () =>
-        new Promise<Document>((resolve) => {
-          release = () => resolve(makeSectionDoc('section 0'));
-        }),
-      rendered: false,
+    const section0 = new Promise<Document>((resolve) => {
+      release = () => resolve(makeSectionDoc('section 0'));
     });
+    const { view: newView } = makeView({ createDocument: () => section0, rendered: false });
     newView.book.sections![1]!.createDocument = async () => makeSectionDoc('section 1');
-    return { newView, release: () => release() };
+    return { newView, release };
   };
 
   test('a section change during attach prep attaches to the section now read (#9275)', async () => {
@@ -339,5 +336,19 @@ describe('TTSController detach/attach', () => {
     expect(controller.view).not.toBe(newView);
     const staleInstance = mockTtsInstances[1];
     if (staleInstance) expect(staleInstance.from).not.toHaveBeenCalled();
+  });
+
+  test('stopping Read Aloud during attach prep cancels the attach', async () => {
+    controller.detachView();
+    const { newView, release } = reopenWithSlowSection0();
+
+    const attaching = controller.attachView(newView, { bookKey: 'hash-stop' });
+    await flush();
+    await controller.shutdown();
+    release();
+    await attaching;
+
+    expect(newView.tts).toBeNull();
+    expect(controller.isViewAttached).toBe(false);
   });
 });

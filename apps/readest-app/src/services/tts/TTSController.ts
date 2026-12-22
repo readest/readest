@@ -3560,6 +3560,8 @@ export class TTSController extends EventTarget {
   }
 
   async shutdown() {
+    // An attach still preparing has nothing left to attach.
+    this.#attachEpoch++;
     stopAudioKeepAlive();
     await this.stop();
     // A controller replaced by a newer session leaves that session's text
