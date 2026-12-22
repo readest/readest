@@ -34,7 +34,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useCloudSyncStatus } from '@/hooks/useCloudSyncStatus';
 import { getStyles } from '@/utils/style';
 import { navigateToLogin } from '@/utils/nav';
-import { getScrollGapAttr } from '@/utils/webtoon';
+import { applyComicStrip, getScrollGapAttr } from '@/utils/webtoon';
 import { applyPageTurnAttributes } from '@/app/reader/hooks/useCapturedTurn';
 import { eventDispatcher } from '@/utils/event';
 import { getCurrentRendererLayout, useDuoPose } from '@/hooks/useDuoPose';
@@ -110,6 +110,13 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     setContrast((prev) => Math.max(prev - CONTRAST_STEP, MIN_CONTRAST));
   const resetContrast = () => setContrast(100);
   const toggleScrolledMode = () => setScrolledMode(!isScrolledMode);
+  const toggleStrip = (key: 'snap' | 'narrow') => {
+    const strip = { ...viewSettings.comicStrip, [key]: !viewSettings.comicStrip?.[key] };
+    const view = getView(bookKey);
+    if (view) applyComicStrip(view.renderer, strip);
+    saveViewSettings(envConfig, bookKey, 'comicStrip', strip, true, false);
+  };
+
   const toggleWebtoonMode = () => setWebtoonMode(!webtoonMode);
   const toggleLockHorizontalPan = () => setLockHorizontalPan(!lockHorizontalPan);
   const toggleParagraphMode = () => {
@@ -550,6 +557,24 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
       {bookData.isFixedLayout ? (
         <>
+          {bookData.book?.format === 'CBZ' &&
+            isScrolledMode &&
+            scrolledDirection === 'vertical' && (
+              <>
+                <MenuItem
+                  label={_('Snap to Each Page')}
+                  buttonClass='min-h-11'
+                  toggled={!!viewSettings.comicStrip?.snap}
+                  onClick={() => toggleStrip('snap')}
+                />
+                <MenuItem
+                  label={_('Limit Strip Width')}
+                  buttonClass='min-h-11'
+                  toggled={!!viewSettings.comicStrip?.narrow}
+                  onClick={() => toggleStrip('narrow')}
+                />
+              </>
+            )}
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
           {bookData.book?.format === 'CBZ' && (
             <MenuItem

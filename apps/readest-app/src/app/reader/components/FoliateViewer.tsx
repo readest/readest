@@ -133,7 +133,7 @@ import { getLocale } from '@/utils/misc';
 import { isMetered } from '@/utils/network';
 import { eventDispatcher } from '@/utils/event';
 import { isFontType } from '@/utils/font';
-import { getScrollGapAttr } from '@/utils/webtoon';
+import { applyComicStrip, getScrollGapAttr } from '@/utils/webtoon';
 import { observeDynamicResources } from '@/utils/dynamicResources';
 import { setCoverSpread } from '@/utils/spread';
 import { useMiddleClickAutoscroll } from '../hooks/useMiddleClickAutoscroll';
@@ -1302,6 +1302,8 @@ const FoliateViewer: React.FC<{
         if (config.zoomBox) view.renderer.zoomBox = config.zoomBox;
         view.renderer.setAttribute('scale-factor', viewSettings.zoomLevel);
         view.renderer.setAttribute('scroll-gap', getScrollGapAttr(viewSettings.webtoonMode));
+        if (bookData?.book?.format === 'CBZ')
+          applyComicStrip(view.renderer, viewSettings.comicStrip);
         view.renderer.toggleAttribute('lock-pan-x', !!viewSettings.lockHorizontalPan);
         if (viewSettings.lockHorizontalPan && config.panX !== undefined) {
           view.renderer.panX = config.panX;
