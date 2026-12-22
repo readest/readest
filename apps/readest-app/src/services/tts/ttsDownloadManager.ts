@@ -7,7 +7,8 @@
 //
 // Processing needs a controller from the reader or the library audio dialog.
 // Items for unattached books stay pending and resume the next time the book
-// is opened — which is also what makes the persisted queue survive restarts.
+// is opened, or when the library reopens it (resumeLibraryDownloads), which
+// is also what makes the persisted queue survive restarts.
 
 import type { TTSDownloadItem } from '@/store/ttsDownloadStore';
 import { useTTSDownloadStore } from '@/store/ttsDownloadStore';
@@ -28,11 +29,14 @@ interface PersistedQueueData {
   items: Record<string, TTSDownloadItem>;
 }
 
-interface LibraryBook {
+export interface LibraryBook {
   controller: TTSController;
   speaker: Awaited<ReturnType<TTSController['initDownloads']>>;
   close: () => Promise<void>;
 }
+
+// Opens a book for the library to download, or null when it can't now.
+type LibraryOpener = (bookHash: string) => (() => Promise<LibraryBook>) | null;
 
 interface ActiveDownload {
   id: string;
@@ -62,6 +66,11 @@ export class TTSDownloadManager {
   #voiceGenerations = new Map<string, number>();
   // Items waiting out their retry delay.
   #retryWaits = new Map<string, ReturnType<typeof setTimeout>>();
+  // Items that ran out of retries while the app was in the background, where
+  // the OS can cut connections off. They run again when it comes back.
+  #hiddenWaits = new Set<string>();
+  #libraryOpener: LibraryOpener | null = null;
+  #unopenable = new Set<string>();
   #isProcessing = false;
   #loaded = false;
 
@@ -75,6 +84,52 @@ export class TTSDownloadManager {
 
   detachController(bookHash: string): void {
     this.#controllers.delete(bookHash);
+  }
+
+  // Nothing else opens a book whose chapters are still queued after a
+  // relaunch, or after its reader closed: the library opens them one at a
+  // time and closes each when its chapters are done.
+  resumeLibraryDownloads(opener: LibraryOpener | null): void {
+    this.#libraryOpener = opener;
+    this.#unopenable.clear();
+    this.#ensureLoaded();
+    void this.processQueue();
+  }
+
+  #openNextLibraryBook(): void {
+    const opener = this.#libraryOpener;
+    if (!opener || this.#libraryBooks.size) return;
+    const item = Object.values(useTTSDownloadStore.getState().items)
+      .filter(
+        (item) =>
+          item.status === 'pending' &&
+          !this.#purges.has(item.bookHash) &&
+          !this.#controllers.has(item.bookHash) &&
+          !this.#unopenable.has(item.bookHash),
+      )
+      .sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt)[0];
+    if (!item) return;
+    const { bookHash } = item;
+    const open = opener(bookHash);
+    if (!open) {
+      this.#unopenable.add(bookHash);
+      this.#openNextLibraryBook();
+      return;
+    }
+    this.openLibraryBook(bookHash, open).then(
+      ({ release }) => release(),
+      (error: unknown) => {
+        this.#unopenable.add(bookHash);
+        const store = useTTSDownloadStore.getState();
+        for (const row of store.itemsForBook(bookHash)) {
+          if (row.status !== 'pending') continue;
+          this.#clearRetryWait(row.id);
+          store.setFailed(row.id, error instanceof Error ? error.message : String(error));
+        }
+        this.persist();
+        void this.processQueue();
+      },
+    );
   }
 
   // A library dialog can switch books or close before the last chapter
@@ -129,7 +184,10 @@ export class TTSDownloadManager {
     const closing = entry.book
       .close()
       .catch((error) => console.warn('Failed to close audio book', error))
-      .finally(() => this.#closingBooks.delete(bookHash));
+      .finally(() => {
+        this.#closingBooks.delete(bookHash);
+        void this.processQueue();
+      });
     this.#closingBooks.set(bookHash, closing);
   }
 
@@ -278,6 +336,7 @@ export class TTSDownloadManager {
     } finally {
       this.#isProcessing = false;
     }
+    this.#openNextLibraryBook();
   }
 
   #nextPendingItem(parkedBooks: Set<string>): TTSDownloadItem | undefined {
@@ -288,6 +347,7 @@ export class TTSDownloadManager {
           item.status === 'pending' &&
           !this.#purges.has(item.bookHash) &&
           !this.#retryWaits.has(item.id) &&
+          !this.#hiddenWaits.has(item.id) &&
           !parkedBooks.has(item.bookHash) &&
           (this.#controllers.has(item.bookHash) || this.#libraryBooks.get(item.bookHash)?.book),
       )
@@ -456,6 +516,11 @@ export class TTSDownloadManager {
   #fail(id: string, error: string, retryable: boolean): void {
     const store = useTTSDownloadStore.getState();
     const retries = store.items[id]?.retries ?? 0;
+    if (retryable && retries >= MAX_RETRIES && document.visibilityState === 'hidden') {
+      store.requeue(id);
+      this.#hiddenWaits.add(id);
+      return;
+    }
     if (!retryable || retries >= MAX_RETRIES) {
       store.setFailed(id, error);
       return;
@@ -474,6 +539,7 @@ export class TTSDownloadManager {
   #clearRetryWait(id: string): void {
     clearTimeout(this.#retryWaits.get(id));
     this.#retryWaits.delete(id);
+    this.#hiddenWaits.delete(id);
   }
 
   #cancelActive(active: ActiveDownload): Promise<void> {
@@ -501,6 +567,13 @@ export class TTSDownloadManager {
   #ensureLoaded(): void {
     if (this.#loaded) return;
     this.#loaded = true;
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || !this.#hiddenWaits.size) return;
+        this.#hiddenWaits.clear();
+        void this.processQueue();
+      });
+    }
     try {
       if (typeof localStorage === 'undefined') return;
       const stored = localStorage.getItem(QUEUE_KEY);
