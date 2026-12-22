@@ -24,6 +24,10 @@ export interface InkLayer {
   hosts?: InkHost[];
 }
 
+/** Whether a page the layer is on is on screen. */
+export const isOnScreen = ({ hosts }: InkLayer) =>
+  !hosts || hosts.some(({ visible }) => visible.width && visible.height);
+
 interface Sheet {
   canvas: HTMLCanvasElement;
   painted: string;
@@ -58,7 +62,7 @@ const intersect = (a: PageRect, b: PageRect): PageRect => {
   };
 };
 
-const overlaps = (a: PageRect, b: PageRect) =>
+export const overlaps = (a: PageRect, b: PageRect) =>
   a.left < b.left + b.width &&
   a.left + a.width > b.left &&
   a.top < b.top + b.height &&

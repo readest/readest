@@ -11,6 +11,7 @@ import {
   RiPencilLine,
   RiMarkPenLine,
 } from 'react-icons/ri';
+import { PiSelectionBold } from 'react-icons/pi';
 
 import type { IconType } from 'react-icons';
 
@@ -30,6 +31,8 @@ const BAR =
 interface HandwritingDockProps {
   erasing: boolean;
   onToggleErase: () => void;
+  selecting: boolean;
+  onToggleSelect: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onTurnLeft: () => void;
@@ -54,6 +57,8 @@ interface HandwritingDockProps {
 export const HandwritingDock: React.FC<HandwritingDockProps> = ({
   erasing,
   onToggleErase,
+  selecting,
+  onToggleSelect,
   onUndo,
   onRedo,
   onTurnLeft,
@@ -84,7 +89,7 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
   return (
     <div
       data-ink-exclude
-      className={clsx(BAR, 'bottom-0 box-content h-13 justify-between border-t px-3')}
+      className={clsx(BAR, '@container bottom-0 box-content h-13 justify-between border-t')}
       style={{ paddingBottom: bottomInset }}
     >
       {optionsOpen && (
@@ -101,9 +106,10 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
           />
         </div>
       )}
-      <div className='flex items-center gap-2'>
+      {/* Phones have room for the ten buttons, and none between them. */}
+      <div className='flex items-center @md:ms-3 @md:gap-2'>
         {TOOLS.map(({ tool: value, label, Icon }) => {
-          const active = !erasing && tool === value;
+          const active = !erasing && !selecting && tool === value;
           return (
             <button
               key={value}
@@ -143,6 +149,14 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
             onClick={onToggleErase}
           />
         </div>
+        <div className={clsx('rounded-md', selecting && 'bg-base-300 eink:border')}>
+          <AnnotationToolButton
+            showTooltip
+            tooltipText={_('Select')}
+            Icon={PiSelectionBold}
+            onClick={onToggleSelect}
+          />
+        </div>
         <AnnotationToolButton
           showTooltip
           tooltipText={_('Undo')}
@@ -157,7 +171,7 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
         />
       </div>
       {/* Pages turn by their on-screen side, like the reader's own buttons. */}
-      <div className='flex items-center gap-2' dir='ltr'>
+      <div className='flex items-center @md:me-3 @md:gap-2' dir='ltr'>
         <AnnotationToolButton
           showTooltip
           tooltipText={_('Previous Page')}

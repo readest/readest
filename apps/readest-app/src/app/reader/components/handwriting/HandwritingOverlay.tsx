@@ -7,6 +7,7 @@ import { useReaderStore } from '@/store/readerStore';
 import { useHandwriting } from '../../hooks/useHandwriting';
 import HandwritingCanvas from './HandwritingCanvas';
 import { HandwritingDock } from './HandwritingBars';
+import HandwritingSelection from './HandwritingSelection';
 
 interface HandwritingOverlayProps {
   bookKey: string;
@@ -84,11 +85,24 @@ const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({ bookKey, gridIn
         detach={hw.detach}
       />
       {hw.enabled && (
+        <HandwritingSelection
+          cellRect={hw.cellRect}
+          gridInsets={gridInsets}
+          box={hw.selectBox}
+          selection={hw.selection}
+          onSelectColor={hw.recolorSelected}
+          onDelete={hw.deleteSelected}
+          onLayoutChange={hw.refreshObstructions}
+        />
+      )}
+      {hw.enabled && (
         <HandwritingDock
           bottomInset={gridInsets.bottom}
           onLayoutChange={hw.refreshObstructions}
           erasing={hw.erasing}
           onToggleErase={() => hw.setErasing(!hw.erasing)}
+          selecting={hw.selecting}
+          onToggleSelect={() => hw.setSelecting(!hw.selecting)}
           onUndo={hw.undo}
           onRedo={hw.redo}
           onTurnLeft={() => hw.turnPage('left')}

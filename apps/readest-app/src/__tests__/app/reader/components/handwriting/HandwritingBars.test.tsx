@@ -49,6 +49,8 @@ describe('drawing bars', () => {
   const dockProps = () => ({
     erasing: false,
     onToggleErase: vi.fn(),
+    selecting: false,
+    onToggleSelect: vi.fn(),
     onUndo: vi.fn(),
     onRedo: vi.fn(),
     onTurnLeft: vi.fn(),
@@ -91,6 +93,21 @@ describe('drawing bars', () => {
     expect(screen.getByRole('button', { name: 'Eraser' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Marker' }));
     expect(props.onSelectTool).toHaveBeenCalledWith('marker');
+  });
+
+  it('selects ink with a tool of its own, in place of the pen', () => {
+    const props = dockProps();
+    render(<HandwritingDock {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    expect(props.onToggleSelect).toHaveBeenCalled();
+    cleanup();
+
+    render(<HandwritingDock {...props} selecting />);
+    expect(screen.getByRole('button', { name: 'Pen' }).getAttribute('aria-pressed')).toBe('false');
+    // The pen comes back on a tap instead of opening its options.
+    fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
+    expect(props.onSelectTool).toHaveBeenCalledWith('pen');
+    expect(screen.queryByRole('slider')).toBeNull();
   });
 
   it('opens the active tool options with its own palette', () => {

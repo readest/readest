@@ -35,6 +35,13 @@ vi.mock('@/app/reader/hooks/useHandwriting', () => ({
     tool: 'pen',
     selectTool: vi.fn(),
     saveDrawing: vi.fn(),
+    refreshObstructions: vi.fn(),
+    selecting: false,
+    setSelecting: vi.fn(),
+    selectBox: null,
+    selection: null,
+    recolorSelected: vi.fn(),
+    deleteSelected: vi.fn(),
   }),
 }));
 
