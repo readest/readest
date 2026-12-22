@@ -11,6 +11,7 @@ vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) =
 const keyboard = () => document.querySelector<HTMLElement>('.on-screen-keyboard')!;
 const settle = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
+const onSave = vi.fn();
 const open = async (top: string) => {
   await page.viewport(536, 724);
   const view = render(
@@ -18,7 +19,7 @@ const open = async (top: string) => {
       <div style={{ height: '100vh' }}>
         <div style={{ position: 'fixed', left: 0, right: 0, top }}>
           <input data-testid='field' style={{ height: 40 }} />
-          <button type='button' style={{ display: 'block', height: 20 }}>
+          <button type='button' style={{ display: 'block', height: 20 }} onClick={onSave}>
             Save
           </button>
         </div>
@@ -57,6 +58,7 @@ describe('OnScreenKeyboard', () => {
       expect(clicks).toEqual([]);
       expect(document.activeElement).toBe(field);
       await page.elementLocator(field).click();
+      await settle();
       expect(keyboard()).not.toBeNull();
       expect(clicks).toEqual(types);
     } finally {
@@ -76,6 +78,17 @@ describe('OnScreenKeyboard', () => {
     field.dispatchEvent(new InputEvent('input', { bubbles: true }));
     field.blur();
     await settle();
+    expect(field.getBoundingClientRect().top).toBe(660);
+  });
+
+  it('keeps the page still under a finger that presses a button, then moves it back', async () => {
+    const field = await open('660px');
+    const save = document.querySelector('button:not([data-key])')!;
+    // a finger stays down for some 100 ms, longer than it takes to move the page
+    await page.elementLocator(save).click({ delay: 100 });
+    expect(onSave).toHaveBeenCalledOnce();
+    await settle();
+    expect(keyboard()).toBeNull();
     expect(field.getBoundingClientRect().top).toBe(660);
   });
 

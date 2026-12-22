@@ -52,24 +52,55 @@ const OnScreenKeyboard = () => {
   }, [host]);
 
   useEffect(() => {
-    const show = (event: Event) => {
+    // Focus leaves the field as a finger lands on a button. Opening or closing moves the page, and
+    // the button from under the finger, so that waits until it has lifted and clicked.
+    let isPressed = false;
+    let pending: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const press = () => {
+      clearTimeout(timer);
+      isPressed = true;
+    };
+    const release = () => {
+      timer = setTimeout(() => {
+        isPressed = false;
+        pending?.();
+        pending = undefined;
+      });
+    };
+    const change = (next: () => void) => {
+      if (isPressed) pending = next;
+      else next();
+    };
+    const handleFocusIn = (event: Event) => {
       const target = asTextField(event.target);
       if (!target) return;
-      setField(target);
-      if (event.type === 'focusin') {
+      change(() => {
+        setField(target);
         setSymbols(startsWithDigits(target));
         setShift('off');
-      }
+      });
     };
-    const hide = () => setField(null);
-    document.addEventListener('focusin', show);
-    document.addEventListener('focusout', hide);
+    const handleFocusOut = () => change(() => setField(null));
     // A tap on the focused field brings back a keyboard its Hide key put away.
-    document.addEventListener('click', show, true);
+    const handleClick = (event: Event) => {
+      const target = asTextField(event.target);
+      if (target && !pending) change(() => setField(target));
+    };
+    window.addEventListener('pointerdown', press, true);
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    document.addEventListener('focusin', handleFocusIn);
+    document.addEventListener('focusout', handleFocusOut);
+    document.addEventListener('click', handleClick, true);
     return () => {
-      document.removeEventListener('focusin', show);
-      document.removeEventListener('focusout', hide);
-      document.removeEventListener('click', show, true);
+      clearTimeout(timer);
+      window.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+      document.removeEventListener('focusin', handleFocusIn);
+      document.removeEventListener('focusout', handleFocusOut);
+      document.removeEventListener('click', handleClick, true);
     };
   }, []);
 

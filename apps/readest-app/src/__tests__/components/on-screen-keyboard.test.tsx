@@ -252,12 +252,15 @@ describe('OnScreenKeyboard', () => {
     }
   });
 
-  it('hides without taking focus, and comes back on a tap on the field', () => {
+  it('hides without taking focus, and comes back on a tap on the field only', async () => {
     const field = open(<Field />);
     tap('Hide');
     expect(keyboard()).toBeNull();
     expect(document.activeElement).toBe(field);
-    fireEvent.pointerDown(field);
+    const lifted = () => act(() => new Promise<void>((done) => setTimeout(done)));
+    await lifted();
+    fireEvent.click(document.body);
+    expect(keyboard()).toBeNull();
     fireEvent.click(field);
     expect(keyboard()).not.toBeNull();
   });
