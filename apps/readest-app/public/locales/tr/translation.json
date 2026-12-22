@@ -1680,6 +1680,7 @@
   "Level": "Seviye",
   "CEFR level": "CEFR seviyesi",
   "Trim White Margins": "Beyaz kenarları kırp",
+  "Split Wide Pages": "Geniş sayfaları böl",
   "Webtoon Mode": "Webtoon modu",
   "Image saved successfully": "Görsel başarıyla kaydedildi",
   "Failed to save the image": "Görsel kaydedilemedi",
@@ -3255,5 +3256,6 @@
   "No supported images found.": "Desteklenen görsel bulunamadı.",
   "Some original pages are missing. Choose the complete folder.": "Özgün sayfaların bazıları eksik. Eksiksiz klasörü seçin.",
   "Download this comic before changing its pages.": "Sayfalarını değiştirmeden önce bu çizgi romanı indirin.",
-  "Split Wide Pages": "Geniş sayfaları böl"
+  "Search Catalogs": "Kataloglarda Ara",
+  "Search unavailable": "Arama kullanılamıyor"
 }

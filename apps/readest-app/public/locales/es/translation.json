@@ -1708,6 +1708,7 @@
   "Level": "Nivel",
   "CEFR level": "Nivel CEFR",
   "Trim White Margins": "Recortar márgenes blancos",
+  "Split Wide Pages": "Dividir páginas anchas",
   "Webtoon Mode": "Modo webtoon",
   "Image saved successfully": "Imagen guardada correctamente",
   "Failed to save the image": "No se pudo guardar la imagen",
@@ -3334,5 +3335,6 @@
   "No supported images found.": "No se encontraron imágenes compatibles.",
   "Some original pages are missing. Choose the complete folder.": "Faltan algunas páginas originales. Elige la carpeta completa.",
   "Download this comic before changing its pages.": "Descarga este cómic antes de cambiar sus páginas.",
-  "Split Wide Pages": "Dividir páginas anchas"
+  "Search Catalogs": "Buscar en catálogos",
+  "Search unavailable": "Búsqueda no disponible"
 }

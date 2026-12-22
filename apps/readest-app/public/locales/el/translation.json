@@ -1676,6 +1676,7 @@
   "Level": "Επίπεδο",
   "CEFR level": "Επίπεδο CEFR",
   "Trim White Margins": "Περικοπή λευκών περιθωρίων",
+  "Split Wide Pages": "Διαχωρισμός φαρδιών σελίδων",
   "Webtoon Mode": "Λειτουργία webtoon",
   "Image saved successfully": "Η εικόνα αποθηκεύτηκε με επιτυχία",
   "Failed to save the image": "Αποτυχία αποθήκευσης της εικόνας",
@@ -3255,5 +3256,6 @@
   "No supported images found.": "Δεν βρέθηκαν υποστηριζόμενες εικόνες.",
   "Some original pages are missing. Choose the complete folder.": "Λείπουν ορισμένες από τις αρχικές σελίδες. Επιλέξτε τον πλήρη φάκελο.",
   "Download this comic before changing its pages.": "Κατεβάστε αυτό το κόμικ πριν αλλάξετε τις σελίδες του.",
-  "Split Wide Pages": "Διαχωρισμός φαρδιών σελίδων"
+  "Search Catalogs": "Αναζήτηση σε καταλόγους",
+  "Search unavailable": "Η αναζήτηση δεν είναι διαθέσιμη"
 }

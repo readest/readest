@@ -1676,6 +1676,7 @@
   "Level": "මට්ටම",
   "CEFR level": "CEFR මට්ටම",
   "Trim White Margins": "සුදු මායිම් කපන්න",
+  "Split Wide Pages": "පළල් පිටු බෙදන්න",
   "Webtoon Mode": "Webtoon ආකාරය",
   "Image saved successfully": "රූපය සාර්ථකව සුරැකිණි",
   "Failed to save the image": "රූපය සුරැකීමට අසමත් විය",
@@ -3255,5 +3256,6 @@
   "No supported images found.": "සහාය දක්වන රූප හමු නොවීය.",
   "Some original pages are missing. Choose the complete folder.": "මුල් පිටු කිහිපයක් නැත. සම්පූර්ණ ෆෝල්ඩරය තෝරන්න.",
   "Download this comic before changing its pages.": "පිටු වෙනස් කිරීමට පෙර මෙම චිත්‍ර කතාව බාගන්න.",
-  "Split Wide Pages": "පළල් පිටු බෙදන්න"
+  "Search Catalogs": "දත්තසමුදා තුළ සොයන්න",
+  "Search unavailable": "සෙවීම ලබා ගත නොහැක"
 }

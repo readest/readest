@@ -1659,6 +1659,7 @@
   "Level": "级别",
   "CEFR level": "CEFR 级别",
   "Trim White Margins": "裁剪白边",
+  "Split Wide Pages": "拆分宽页",
   "Webtoon Mode": "条漫模式",
   "Image saved successfully": "图片保存成功",
   "Failed to save the image": "图片保存失败",
@@ -3176,5 +3177,6 @@
   "No supported images found.": "未找到支持的图片。",
   "Some original pages are missing. Choose the complete folder.": "缺少部分原有页面。请选择完整的文件夹。",
   "Download this comic before changing its pages.": "请先下载这本漫画，再更改其页面。",
-  "Split Wide Pages": "拆分宽页"
+  "Search Catalogs": "搜索目录",
+  "Search unavailable": "搜索不可用"
 }

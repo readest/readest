@@ -947,6 +947,7 @@
   "Separate Cover Page": "ცალკე ყდის გვერდი",
   "Right-to-Left Pages": "გვერდები მარჯვნიდან მარცხნივ",
   "Trim White Margins": "თეთრი მინდვრების მოჭრა",
+  "Split Wide Pages": "განიერი გვერდების გაყოფა",
   "Webtoon Mode": "Webtoon რეჟიმი",
   "Scrolled Mode": "გადაადგილების რეჟიმი",
   "Auto Scroll": "ავტომატური გადაადგილება",
@@ -3255,5 +3256,6 @@
   "No supported images found.": "მხარდაჭერილი სურათები ვერ მოიძებნა.",
   "Some original pages are missing. Choose the complete folder.": "ზოგიერთი თავდაპირველი გვერდი აკლია. აირჩიეთ სრული საქაღალდე.",
   "Download this comic before changing its pages.": "გვერდების შეცვლამდე ჩამოტვირთეთ ეს კომიქსი.",
-  "Split Wide Pages": "განიერი გვერდების გაყოფა"
+  "Search Catalogs": "ძებნა კატალოგებში",
+  "Search unavailable": "ძებნა მიუწვდომელია"
 }

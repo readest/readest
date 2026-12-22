@@ -1676,6 +1676,7 @@
   "Level": "स्तर",
   "CEFR level": "CEFR स्तर",
   "Trim White Margins": "सफ़ेद हाशिए काटें",
+  "Split Wide Pages": "चौड़े पृष्ठ विभाजित करें",
   "Webtoon Mode": "वेबटून मोड",
   "Image saved successfully": "छवि सफलतापूर्वक सहेजी गई",
   "Failed to save the image": "छवि सहेजने में विफल",
@@ -3255,5 +3256,6 @@
   "No supported images found.": "कोई समर्थित इमेज नहीं मिली।",
   "Some original pages are missing. Choose the complete folder.": "कुछ मूल पेज नहीं मिले। पूरा फ़ोल्डर चुनें।",
   "Download this comic before changing its pages.": "पेज बदलने से पहले यह कॉमिक डाउनलोड करें।",
-  "Split Wide Pages": "चौड़े पृष्ठ विभाजित करें"
+  "Search Catalogs": "कैटलॉग में खोजें",
+  "Search unavailable": "खोज उपलब्ध नहीं है"
 }

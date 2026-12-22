@@ -1644,6 +1644,7 @@
   "Level": "ระดับ",
   "CEFR level": "ระดับ CEFR",
   "Trim White Margins": "ตัดขอบสีขาว",
+  "Split Wide Pages": "แบ่งหน้ากว้าง",
   "Webtoon Mode": "โหมดเว็บตูน",
   "Image saved successfully": "บันทึกรูปภาพสำเร็จแล้ว",
   "Failed to save the image": "ไม่สามารถบันทึกรูปภาพได้",
@@ -3176,5 +3177,6 @@
   "No supported images found.": "ไม่พบรูปภาพที่รองรับ",
   "Some original pages are missing. Choose the complete folder.": "หน้าต้นฉบับบางหน้าหายไป เลือกโฟลเดอร์ที่มีครบทุกหน้า",
   "Download this comic before changing its pages.": "ดาวน์โหลดการ์ตูนเรื่องนี้ก่อนเปลี่ยนหน้า",
-  "Split Wide Pages": "แบ่งหน้ากว้าง"
+  "Search Catalogs": "ค้นหาในแคตตาล็อก",
+  "Search unavailable": "การค้นหาไม่พร้อมใช้งาน"
 }

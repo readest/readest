@@ -1740,6 +1740,7 @@
   "Level": "Уровень",
   "CEFR level": "Уровень CEFR",
   "Trim White Margins": "Обрезать белые поля",
+  "Split Wide Pages": "Разделять широкие страницы",
   "Webtoon Mode": "Режим вебтуна",
   "Image saved successfully": "Изображение успешно сохранено",
   "Failed to save the image": "Не удалось сохранить изображение",
@@ -3413,5 +3414,6 @@
   "No supported images found.": "Поддерживаемые изображения не найдены.",
   "Some original pages are missing. Choose the complete folder.": "Не хватает некоторых исходных страниц. Выберите полную папку.",
   "Download this comic before changing its pages.": "Скачайте этот комикс, прежде чем менять его страницы.",
-  "Split Wide Pages": "Разделять широкие страницы"
+  "Search Catalogs": "Поиск по каталогам",
+  "Search unavailable": "Поиск недоступен"
 }

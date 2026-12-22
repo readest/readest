@@ -1676,6 +1676,7 @@
   "Level": "Daraja",
   "CEFR level": "CEFR darajasi",
   "Trim White Margins": "Oq chetlarni qirqish",
+  "Split Wide Pages": "Keng sahifalarni boʻlish",
   "Webtoon Mode": "Webtoon rejimi",
   "Image saved successfully": "Rasm muvaffaqiyatli saqlandi",
   "Failed to save the image": "Rasmni saqlab bo'lmadi",
@@ -3255,5 +3256,6 @@
   "No supported images found.": "Qo‘llab-quvvatlanadigan rasmlar topilmadi.",
   "Some original pages are missing. Choose the complete folder.": "Ba’zi asl sahifalar yetishmayapti. To‘liq jildni tanlang.",
   "Download this comic before changing its pages.": "Sahifalarini o‘zgartirishdan oldin bu komiksni yuklab oling.",
-  "Split Wide Pages": "Keng sahifalarni boʻlish"
+  "Search Catalogs": "Kataloglardan qidirish",
+  "Search unavailable": "Qidiruv mavjud emas"
 }
