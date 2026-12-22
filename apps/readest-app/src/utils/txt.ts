@@ -135,13 +135,24 @@ const CJK_VOLUME_HEADING = new RegExp(
   `第[ 　]*[${CJK_NUMBER_CHARS}][ 　${CJK_NUMBER_CHARS}]*(卷|本|册|冊|部)`,
 );
 
+// English headings without a number of their own, in English rules and Korean or
+// Japanese books alike.
+const PREFACE_KEYWORDS = [
+  'Prologue',
+  'Epilogue',
+  'Introduction',
+  'Foreword',
+  'Preface',
+  'Afterword',
+];
+
 // Korean and Japanese headings that carry no number of their own.
 const KO_KEYWORD_HEADINGS = String.raw`프롤로그|에필로그|(?:외전|번외)편?|작가[ \t　]*후기`;
 const JA_KEYWORD_HEADINGS =
   'プロローグ|エピローグ|序章|終章|幕間|間章|断章|閑話|番外編?|外伝|まえがき|はしがき|あとがき';
 const KEYWORD_HEADING: Record<string, RegExp> = {
-  ko: new RegExp(`^(?:${KO_KEYWORD_HEADINGS})`),
-  ja: new RegExp(`^(?:${JA_KEYWORD_HEADINGS})`),
+  ko: new RegExp(`^(?:${KO_KEYWORD_HEADINGS}|${PREFACE_KEYWORDS.join('|')})`, 'i'),
+  ja: new RegExp(`^(?:${JA_KEYWORD_HEADINGS}|${PREFACE_KEYWORDS.join('|')})`, 'i'),
 };
 const KANJI_DIGITS: Record<string, number> = {
   〇: 0,
@@ -184,16 +195,16 @@ const parseHeadingNumber = (text: string): number => {
 // The number a Korean or Japanese heading counts by, and its series: the
 // characters right around the number, so "第…回" and "第…編" count apart, as
 // do "…화" and "…." headings. A unit counts past spaces ("제 2 장"), a title
-// word doesn't ("001 재회").
+// word doesn't, even one that starts like a unit ("001 재회", "003 화해").
 const headingSeries = (heading: string, language: string) => {
   if (KEYWORD_HEADING[language]?.test(heading)) return undefined;
   const match = /[0-9０-９]+|[〇零一二三四五六七八九十百千]+/.exec(heading);
   if (!match) return undefined;
   const before = heading.slice(0, match.index).trimEnd().slice(-1);
-  const after = /^(?:\p{L}|[ \t　]+[화장회편章話回節部巻幕編篇夜])/u.exec(
+  const after = /^(?:(\p{L})|[ \t　]+([화장회편章話回節部巻幕編篇夜])차?(?!\p{L}))/u.exec(
     heading.slice(match.index + match[0].length),
   );
-  return { key: before + (after?.[0].trim() ?? ''), number: parseHeadingNumber(match[0]) };
+  return { key: before + (after?.[1] ?? after?.[2] ?? ''), number: parseHeadingNumber(match[0]) };
 };
 
 // A byte order mark names the encoding outright, so it is read before any
@@ -778,14 +789,6 @@ export class TxtToEpubConverter {
     }
 
     const chapterKeywords = ['Chapter', 'Part', 'Section', 'Book', 'Volume', 'Act'];
-    const prefaceKeywords = [
-      'Prologue',
-      'Epilogue',
-      'Introduction',
-      'Foreword',
-      'Preface',
-      'Afterword',
-    ];
 
     const numberPattern = String.raw`(?:\d+|(?:[IVXLCDM]{2,}|V|X|L|C|D|M)\b)`;
     const dotNumberPattern = String.raw`\.\d{1,4}`;
@@ -798,9 +801,9 @@ export class TxtToEpubConverter {
       )
       .join('|');
 
-    const prefacePattern = prefaceKeywords
-      .map((k) => String.raw`${k}(?:[:.\-–—]?\s*${titlePattern})?`)
-      .join('|');
+    const prefacePattern = PREFACE_KEYWORDS.map(
+      (k) => String.raw`${k}(?:[:.\-–—]?\s*${titlePattern})?`,
+    ).join('|');
 
     const combinedPattern = String.raw`(?:^|\n)(${normalChapterPattern}|${prefacePattern})(?=\s|$)`;
     // A Korean or Japanese heading is a whole line of at most 60 characters
@@ -812,7 +815,7 @@ export class TxtToEpubConverter {
     const line = (headings: string[]) =>
       String.raw`(?=[^\r\n]{1,60}\r?(?:\n|$))(?![^\n]*(?:[^.\n]\.|。)[ \t　]*\r?(?:\n|$))(?:${headings.join('|')})(?=\r?\n|$)`;
     // Tier 2 keeps English keyword headings ("Epilogue: End") too, on one line.
-    const englishKeywordLine = String.raw`(?:${prefaceKeywords.join('|')})(?:[ \t　:.\-–—][^\n\r]*)?`;
+    const englishKeywordLine = String.raw`(?:${PREFACE_KEYWORDS.join('|')})(?:[ \t　:.\-–—][^\n\r]*)?`;
     const cjkHeadingRegexps = (tier1: string[], tier2: string[]) => [
       new RegExp(
         String.raw`(?:^|\n)[ \t　]*(${line(tier1)}|(?:${normalChapterPattern}|${prefacePattern})(?=\s|$))`,

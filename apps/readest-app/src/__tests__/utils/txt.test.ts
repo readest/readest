@@ -418,6 +418,29 @@ describe('createChapterRegexps — Korean (ko)', () => {
     expect(titles).toEqual(['1화 재회', '2화 출발', '3화 귀환']);
   });
 
+  it('should not take a title word for a unit after a bare number', () => {
+    const text = ['001 시작', '002 출발', '003 화해', '004 장미', '005 편지', '006 끝']
+      .flatMap((heading) => [heading, '본문.'])
+      .join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['001 시작', '002 출발', '003 화해', '004 장미', '005 편지', '006 끝']);
+  });
+
+  it('should keep a numbered English keyword heading', () => {
+    const text = [
+      '001 재회',
+      '본문.',
+      '002 출발',
+      '본문.',
+      '003 끝',
+      '본문.',
+      'Epilogue 2: End',
+      '끝났다.',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['001 재회', '002 출발', '003 끝', 'Epilogue 2: End']);
+  });
+
   it('should keep a heading with two stray number lines on each side', () => {
     const text = [
       ['001. 재회', '그는 웃었다.', '3 명이 왔다', '10 년 후'],
@@ -566,6 +589,14 @@ describe('createChapterRegexps — Japanese (ja)', () => {
     ].join('\n');
     const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
     expect(titles).toEqual(['一', '二', '三']);
+  });
+
+  it('should not take a title word for a unit after a bare kanji number', () => {
+    const text = ['一 旅立ち', '二 出会い', '三 夜明け', '四 別れ', '五 帰郷']
+      .flatMap((heading) => [heading, '本文。'])
+      .join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['一 旅立ち', '二 出会い', '三 夜明け', '四 別れ', '五 帰郷']);
   });
 
   it('should read kanji digits without a unit by place', () => {
