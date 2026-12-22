@@ -562,6 +562,16 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               }}
             />
           )}
+          {bookData.book?.format === 'PDF' && bookData.bookDoc?.getPageThumbnail && (
+            <MenuItem
+              label={_('Split Wide Pages')}
+              buttonClass='min-h-11'
+              onClick={() => {
+                setIsDropdownOpen?.(false);
+                eventDispatcher.dispatch('pdf-strip', { bookKey });
+              }}
+            />
+          )}
           {/* A PDF's text layer reads like any book's text (#8182). */}
           {bookData.book?.format === 'PDF' && (
             <MenuItem
