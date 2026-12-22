@@ -66,6 +66,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
   const isSideBarVisible = useSidebarStore((s) => s.isSideBarVisible);
   const isSideBarPinned = useSidebarStore((s) => s.isSideBarPinned);
   const setSideBarVisible = useSidebarStore((s) => s.setSideBarVisible);
+  const setSideBarBookKey = useSidebarStore((s) => s.setSideBarBookKey);
   const acquireBackKeyInterception = useDeviceControlStore((s) => s.acquireBackKeyInterception);
   const releaseBackKeyInterception = useDeviceControlStore((s) => s.releaseBackKeyInterception);
 
@@ -190,9 +191,11 @@ const FooterBar: React.FC<FooterBarProps> = ({
         if (config?.viewSettings) {
           setConfig(bookKey, { viewSettings: { ...config.viewSettings, sideBarTab: 'toc' } });
         }
+        setSideBarBookKey(bookKey);
         setSideBarVisible(true);
       } else if (tab === 'note') {
         setHoveredBookKey('');
+        setSideBarBookKey(bookKey);
         setSideBarVisible(true);
         if (config?.viewSettings) {
           setConfig(bookKey, {
@@ -209,6 +212,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
       setConfig,
       setBottomBarTab,
       setSideBarVisible,
+      setSideBarBookKey,
       setHoveredBookKey,
       handleSpeakText,
     ],

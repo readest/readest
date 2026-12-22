@@ -8,13 +8,20 @@ DATA=/mnt/us/readest-lite
 mkdir -p "$DATA/tmp"
 SIZE=$(sed -n '1s/^U:\([0-9]*x[0-9]*\).*/\1/p' /sys/class/graphics/fb0/modes)
 
+# Chinese, Japanese and Korean text is drawn in the Kindle's own fonts.
+FONTS=$EXT/fonts
+for f in /usr/java/lib/fonts/STHeiti* /usr/java/lib/fonts/STSong* /usr/java/lib/fonts/TBGothic* \
+	/usr/java/lib/fonts/TBMincho* /usr/java/lib/fonts/NotoSansKR* /usr/java/lib/fonts/NotoSerifKR*; do
+	[ -f "$f" ] && FONTS=$FONTS:$f
+done
+
 # No screensaver while Lite is open; on exit, put back what the reader had (the ~ds command, say).
 SAVER=$(lipc-get-prop com.lab126.powerd preventScreenSaver 2>/dev/null)
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 2>/dev/null
 HOME="$DATA" TMPDIR="$DATA/tmp" DISPLAY=:0 \
 	BLITZ_TAURI_WINDOW=1 BLITZ_TAURI_SIZE="${SIZE:-1072x1448}" BLITZ_TAURI_SCALE="${READEST_LITE_SCALE:-2}" \
 	BLITZ_TAURI_WM_NAME='L:A_N:application_ID:com.bilingify.readest-lite_PC:N_O:U' \
-	BLITZ_FONTS="$EXT/fonts" READEST_LITE_DOCUMENTS=/mnt/us/documents READEST_LITE_EINK=1 READEST_LITE_DEVICE=Kindle \
+	BLITZ_FONTS="$FONTS" READEST_LITE_DOCUMENTS=/mnt/us/documents READEST_LITE_EINK=1 READEST_LITE_DEVICE=Kindle \
 	"$EXT/bin/readest-lite" "$@" > "$DATA/readest-lite.log" 2>&1
 lipc-set-prop com.lab126.powerd preventScreenSaver "${SAVER:-0}" 2>/dev/null
 # the window under Lite (KUAL's, say) does not repaint by itself: show Home
