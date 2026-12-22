@@ -6,6 +6,8 @@ import { DropdownProvider } from '@/context/DropdownContext';
 import Menu from '@/components/Menu';
 import LibraryHeader from '@/app/library/components/LibraryHeader';
 import { DEFAULT_BOOK_SEARCH_CONFIG } from '@/services/constants';
+import { useLibraryStore } from '@/store/libraryStore';
+import type { Book } from '@/types/book';
 import { addLibrarySearchHistory } from '@/app/library/utils/searchHistory';
 
 const platform = vi.hoisted(() => ({ trafficLightVisible: false }));
@@ -44,6 +46,7 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-eink');
   document.documentElement.removeAttribute('data-theme');
   localStorage.clear();
+  useLibraryStore.setState({ currentBookshelf: [] });
 });
 
 const renderHeader = (
@@ -121,6 +124,36 @@ describe('library search history layout', () => {
           expect(getByRole('button', { name: 'Dune' })).toBeTruthy();
         });
       }
+    }
+  }
+});
+
+describe('library search book count', () => {
+  for (const width of [360, 375, 390, 393, 402, 420, 430, 440, 466]) {
+    for (const dir of ['ltr', 'rtl']) {
+      it(`shows the whole number beside the field buttons at ${width}px in ${dir}`, async () => {
+        await page.viewport(width, 900);
+        document.documentElement.dir = dir;
+        useLibraryStore.setState({
+          currentBookshelf: Array.from({ length: 128 }, () => ({}) as Book),
+        });
+        const { getByRole } = renderHeader();
+        const input = getByRole('textbox') as HTMLInputElement;
+        expect(input.placeholder).toContain('128');
+        const style = getComputedStyle(input);
+        const start = Number.parseFloat(style.paddingInlineStart);
+        const end = Number.parseFloat(style.paddingInlineEnd);
+        const context = document.createElement('canvas').getContext('2d')!;
+        context.font = style.font;
+        // The placeholder may end in an ellipsis, but never inside the number.
+        expect(context.measureText('Search in 128…').width).toBeLessThanOrEqual(
+          input.clientWidth - start - end,
+        );
+        const field = input.getBoundingClientRect();
+        const plus = getByRole('button', { name: 'Import Books' }).getBoundingClientRect();
+        if (dir === 'ltr') expect(field.right - end).toBeLessThanOrEqual(plus.left);
+        else expect(field.left + end).toBeGreaterThanOrEqual(plus.right);
+      });
     }
   }
 });

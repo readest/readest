@@ -89,6 +89,8 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   const { safeAreaInsets: insets, isIPhoneDuo } = useThemeStore();
   const isRtl = getDirFromUILanguage() === 'rtl';
   const isPhone = useMediaQuery({ maxWidth: 480 });
+  // Too narrow for the book count beside the field buttons.
+  const isExtraNarrow = useMediaQuery({ maxWidth: 359 });
 
   useShortcuts({
     onToggleSelectMode,
@@ -232,7 +234,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 }
               }}
               placeholder={
-                isPhone
+                isExtraNarrow
                   ? _('Search...')
                   : searchTarget === 'text'
                     ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
@@ -251,7 +253,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   : searchQuery
                     ? 'pe-40 max-[361px]:pe-28'
                     : isPhone
-                      ? 'pe-30'
+                      ? 'pe-26'
                       : 'pe-32',
                 'bg-base-300/45 border-0',
                 'font-sans text-sm font-light',
@@ -289,7 +291,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           <div
             className={clsx(
               'text-base-content/50 absolute flex items-center gap-1',
-              searchTarget === 'text' ? 'end-14' : 'end-7',
+              searchTarget === 'text' ? 'end-14' : isPhone ? 'end-3' : 'end-7',
             )}
           >
             {searchQuery && (
