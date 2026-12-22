@@ -44,6 +44,7 @@ import { saveViewSettings } from '@/helpers/settings';
 import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
 import MenuItem from '@/components/MenuItem';
+import Select from '@/components/Select';
 import Menu from '@/components/Menu';
 
 interface ViewMenuProps {
@@ -547,19 +548,21 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
             </div>
             {fitBook && !isScrolledMode && (
               <>
-                <label className='flex min-h-11 items-center justify-between gap-2 px-3'>
+                <div className='flex min-h-11 items-center justify-between gap-2 ps-3'>
                   {_('Start at')}
-                  <select
-                    className='select select-sm min-h-11 w-auto'
+                  <Select
+                    ariaLabel={_('Start at')}
+                    className='min-h-11 focus-visible:ring-2 focus-visible:ring-base-content/15'
                     disabled={lockHorizontalPan}
                     value={corner}
                     onChange={(e) => chooseFit(zoomMode, e.target.value as Corner)}
-                  >
-                    <option value='center'>{_('Center')}</option>
-                    <option value='left'>{_('Top Left')}</option>
-                    <option value='right'>{_('Top Right')}</option>
-                  </select>
-                </label>
+                    options={[
+                      { value: 'center', label: _('Center') },
+                      { value: 'left', label: _('Top Left') },
+                      { value: 'right', label: _('Top Right') },
+                    ]}
+                  />
+                </div>
                 {fitSeries && (
                   <MenuItem
                     label={_('Use Fit for Series')}
