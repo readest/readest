@@ -89,6 +89,7 @@ export abstract class BaseAppService implements AppService {
   storefrontRegionCode: string | null = null;
   isOnlineCatalogsAccessible = true;
   isBrowserSupported = true;
+  hasKeyboard = true;
 
   protected CURRENT_MIGRATION_VERSION = 20260706;
 
