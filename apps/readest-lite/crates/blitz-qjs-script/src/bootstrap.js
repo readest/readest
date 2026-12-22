@@ -1195,6 +1195,10 @@
             el.setAttribute('data-' + kebab(String(k)), v);
             return true;
           },
+          deleteProperty: (_, k) => {
+            el.removeAttribute('data-' + kebab(String(k)));
+            return true;
+          },
         },
       );
     }
