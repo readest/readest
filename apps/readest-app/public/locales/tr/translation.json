@@ -3248,5 +3248,11 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Yeniden deneme, kitap metnini diğer yapay zekâ çevirmenlerinize gönderir; bunun için ücret alınabilir.",
   "Audio Downloads": "Ses İndirmeleri",
   "No downloads": "İndirme yok",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "From Image Folder": "Görsel klasöründen",
+  "New Comic": "Yeni çizgi roman",
+  "Reconnect Folder": "Klasörü yeniden bağla",
+  "No supported images found.": "Desteklenen görsel bulunamadı.",
+  "Some original pages are missing. Choose the complete folder.": "Özgün sayfaların bazıları eksik. Eksiksiz klasörü seçin.",
+  "Download this comic before changing its pages.": "Sayfalarını değiştirmeden önce bu çizgi romanı indirin."
 }

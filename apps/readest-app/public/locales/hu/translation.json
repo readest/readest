@@ -3248,5 +3248,11 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Az újrapróbálás elküldi a könyv szövegét a többi MI-fordítójának, amelyek ezért díjat számolhatnak fel.",
   "Audio Downloads": "Hangletöltések",
   "No downloads": "Nincsenek letöltések",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "From Image Folder": "Képmappából",
+  "New Comic": "Új képregény",
+  "Reconnect Folder": "Mappa újracsatlakoztatása",
+  "No supported images found.": "Nem található támogatott kép.",
+  "Some original pages are missing. Choose the complete folder.": "Néhány eredeti oldal hiányzik. Válaszd ki a teljes mappát.",
+  "Download this comic before changing its pages.": "Töltsd le ezt a képregényt, mielőtt módosítod az oldalait."
 }
