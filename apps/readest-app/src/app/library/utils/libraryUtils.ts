@@ -1461,10 +1461,18 @@ export const getBookContextMenuItemIds = (
   if (!isFeedBook(book)) {
     if (book.uploadedAt && !book.downloadedAt) ids.push('download');
     // A BookOrbit book stays out of cloud storage: the server holds the file.
-    if (!book.uploadedAt && book.downloadedAt && !isBookOrbitSyncedBook(book)) ids.push('upload');
+    // So does an imported M4B, until syncing audio is decided (#8770).
+    if (
+      !book.uploadedAt &&
+      book.downloadedAt &&
+      !isBookOrbitSyncedBook(book) &&
+      !isAudiobook(book)
+    ) {
+      ids.push('upload');
+    }
     // Share is offered for any local-or-uploaded book; the dialog uploads first
     // if the book hasn't been pushed yet.
-    if (book.downloadedAt || book.uploadedAt) ids.push('share');
+    if ((book.downloadedAt || book.uploadedAt) && !isAudiobook(book)) ids.push('share');
     // LocalSend needs the file on this device; cloud-only books are excluded.
     if (opts?.localSend && (book.downloadedAt || book.filePath)) ids.push('sendNearby');
   }

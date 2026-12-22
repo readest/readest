@@ -39,11 +39,13 @@ const FooterBar: React.FC<FooterBarProps> = ({
   bookFormat,
   isHoveredAnim,
   gridInsets,
+  overlayInsets = gridInsets,
 }) => {
   const _ = useTranslation();
   const isUiRtl = getDirFromUILanguage() === 'rtl';
   const { appService } = useEnv();
   const isIPhoneDuo = useThemeStore((s) => s.isIPhoneDuo);
+  const navigationBarInsets = useThemeStore((s) => s.navigationBarInsets);
   // The book's config and progress change on every page turn and progress
   // save; the footer shows neither, and its callbacks read them when they run.
   const getConfig = useBookDataStore((s) => s.getConfig);
@@ -274,9 +276,22 @@ const FooterBar: React.FC<FooterBarProps> = ({
 
   const forceMobileLayout = isForcedMobileLayout(appService?.isMobile, isIPhoneDuo);
 
+  const hasMobileLayout = forceMobileLayout || window.innerWidth < 640;
+  const position = getFooterBarPosition(hasMobileLayout, isSideBarPinned);
+
+  // A fixed bar spans the screen, so it meets Android's navigation buttons
+  // whichever book it is for.
+  const barInsets = useMemo(
+    () =>
+      navigationBarInsets && position === 'fixed'
+        ? { ...gridInsets, left: navigationBarInsets.left, right: navigationBarInsets.right }
+        : gridInsets,
+    [gridInsets, navigationBarInsets, position],
+  );
+
   const commonProps: FooterBarChildProps = {
     bookKey,
-    gridInsets,
+    gridInsets: barInsets,
     actionTab,
     progressValid,
     progressFraction,
@@ -295,7 +310,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
     !forceMobileLayout && 'sm:h-[52px] sm:bg-base-100 not-eink:sm:border-none',
     'not-eink:border-base-300/50 eink:border-base-content border-t',
     'transition-[opacity,transform] duration-300',
-    getFooterBarPosition(forceMobileLayout || window.innerWidth < 640, isSideBarPinned),
+    position,
     appService?.hasRoundedWindow &&
       (isUiRtl ? 'rounded-window-bottom-left' : 'rounded-window-bottom-right'),
     !isSideBarVisible &&
@@ -349,6 +364,20 @@ const FooterBar: React.FC<FooterBarProps> = ({
         role='contentinfo'
         aria-label={_('Footer Bar')}
         className={containerClasses}
+        // Android's navigation buttons (#9231): the desktop row, on a tablet in
+        // landscape, sits above them. The mobile layout reaches behind them and
+        // pads its rows; a fixed one meets them whichever book it is for.
+        style={
+          !navigationBarInsets
+            ? undefined
+            : !hasMobileLayout
+              ? { marginBottom: 'var(--cell-navigation-bar-bottom)' }
+              : position === 'fixed'
+                ? ({
+                    '--cell-navigation-bar-bottom': `${navigationBarInsets.bottom}px`,
+                  } as React.CSSProperties)
+                : undefined
+        }
         onFocus={() =>
           !appService?.isMobile && !isWindowFocusRestore() && setHoveredBookKey(bookKey)
         }
@@ -366,7 +395,7 @@ const FooterBar: React.FC<FooterBarProps> = ({
       )}
 
       <TTSControl bookKey={bookKey} gridInsets={gridInsets} />
-      <RSVPControl bookKey={bookKey} gridInsets={gridInsets} />
+      <RSVPControl bookKey={bookKey} gridInsets={overlayInsets} />
     </>
   );
 };

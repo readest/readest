@@ -65,6 +65,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     useReaderStore();
   const config = useBookConfig(bookKey)!;
   const bookData = useBookData(bookKey)!;
+  const trimKey = bookData.book?.format === 'PDF' ? 'trimPDFMargins' : 'trimComicMargins';
   const viewSettings = getViewSettings(bookKey)!;
   const viewState = getViewState(bookKey);
 
@@ -551,14 +552,14 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       {bookData.isFixedLayout ? (
         <>
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
-          {bookData.book?.format === 'CBZ' && (
+          {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') && (
             <MenuItem
               label={_('Trim White Margins')}
               buttonClass='min-h-11'
-              toggled={!!viewSettings.trimComicMargins}
+              toggled={!!viewSettings[trimKey]}
               onClick={() => {
-                const trim = !viewSettings.trimComicMargins;
-                saveViewSettings(envConfig, bookKey, 'trimComicMargins', trim, true, false);
+                const trim = !viewSettings[trimKey];
+                saveViewSettings(envConfig, bookKey, trimKey, trim, true, false);
               }}
             />
           )}

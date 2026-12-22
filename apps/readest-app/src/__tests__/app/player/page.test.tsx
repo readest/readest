@@ -29,6 +29,7 @@ import type { ABSEpisode, ABSMediaProgress } from '@/types/audiobookshelf';
 const mocks = vi.hoisted(() => ({
   openAudiobookSession: vi.fn(),
   openBookOrbitAudiobookSession: vi.fn(),
+  openM4bAudiobookSession: vi.fn(),
   loadAbsEpisodes: vi.fn(),
   getSessionByHash: vi.fn(() => null as { bookKey: string; controller: unknown } | null),
   // A real listener set (not a mock fn) so tests can simulate the manager
@@ -79,6 +80,10 @@ vi.mock('@/services/bookorbit/openBookOrbitAudiobook', () => ({
   openBookOrbitAudiobookSession: mocks.openBookOrbitAudiobookSession,
 }));
 
+vi.mock('@/services/audiobook/openM4bAudiobook', () => ({
+  openM4bAudiobookSession: mocks.openM4bAudiobookSession,
+}));
+
 vi.mock('@/services/tts/TTSSessionManager', () => ({
   ttsSessionManager: {
     getSessionByHash: mocks.getSessionByHash,
@@ -96,7 +101,10 @@ vi.mock('@/utils/nav', () => ({
   navigateToReader: vi.fn(),
 }));
 
-vi.mock('@/components/Toast', () => ({ Toast: () => null }));
+vi.mock('@/components/Toast', () => ({
+  Toast: () => null,
+  showToastAfterNavigation: vi.fn(),
+}));
 vi.mock('@/components/Spinner', () => ({
   default: ({ loading }: { loading: boolean }) => (loading ? <div data-testid='spinner' /> : null),
 }));
@@ -132,6 +140,7 @@ vi.mock('@/app/player/components/PlayerView', () => ({
 // reproduce - a static "always the same object" mock is why this path went
 // unexercised the first time around.
 import { useLibraryStore } from '@/store/libraryStore';
+import { showToastAfterNavigation } from '@/components/Toast';
 import { navigateToLibrary } from '@/utils/nav';
 import { eventDispatcher } from '@/utils/event';
 import { BookOrbitAuthError } from '@/services/bookorbit/client';
@@ -285,6 +294,55 @@ describe('PlayerPage leaving an audiobook that is still opening', () => {
     unmount();
 
     expect(inputs[0]!.isCurrent?.()).toBe(false);
+  });
+
+  it('drops an imported M4B still opening once the listener leaves the player', async () => {
+    const inputs: Array<{ isCurrent?: () => boolean }> = [];
+    mocks.openM4bAudiobookSession.mockImplementation((input: { isCurrent?: () => boolean }) => {
+      inputs.push(input);
+      return new Promise(() => {});
+    });
+    useLibraryStore.getState().setLibrary([{ ...book, format: 'M4B', filePath: undefined }]);
+
+    const { unmount } = render(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    expect(inputs[0]!.isCurrent?.()).toBe(true);
+
+    unmount();
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+  });
+
+  it('says nothing when an M4B the listener has left fails to open', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let fail: (error: Error) => void = () => {};
+    mocks.openM4bAudiobookSession.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    useLibraryStore.getState().setLibrary([{ ...book, format: 'M4B', filePath: undefined }]);
+
+    const { unmount } = render(<PlayerPage />);
+    await waitFor(() => expect(mocks.openM4bAudiobookSession).toHaveBeenCalled());
+    unmount();
+    fail(new Error('Book file not found'));
+
+    await waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(showToastAfterNavigation).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('says so when an imported M4B can no longer be opened (#9153)', async () => {
+    mocks.openM4bAudiobookSession.mockRejectedValue(new Error('Book file not found'));
+    useLibraryStore.getState().setLibrary([{ ...book, format: 'M4B', filePath: undefined }]);
+
+    render(<PlayerPage />);
+
+    await waitFor(() => expect(navigateToLibrary).toHaveBeenCalled());
+    expect(showToastAfterNavigation).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error', message: 'Failed to open the book file' }),
+    );
   });
 
   it('drops the open once the player switches to another book', async () => {

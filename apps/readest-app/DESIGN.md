@@ -793,9 +793,10 @@ rounded-window page frame (`.window-border`, `z-99` in `globals.css`), then laye
 | `120` | Modal / command palette | `ModalPortal`, `CommandPalette` |
 | `130` | Toast / alert | `Alert` |
 | `200` | Security lock screen | `AppLockScreen` |
+| `205` | On-screen keyboard, where the device has none (types the lock screen's PIN too) | `OnScreenKeyboard` |
 | `210` | Windows 10 client-area window frame | `.window-outline`, `globals.css` |
 
-`210` is the one layer above the overlays rather than between them: it stands in for the
+`210` sits above every other layer rather than between them: it stands in for the
 OS's non-client window edge, which no page content ever covered, so it has to survive the
 lock screen covering the window.
 

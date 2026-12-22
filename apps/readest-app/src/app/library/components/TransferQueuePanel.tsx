@@ -26,6 +26,7 @@ import {
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { isAudiobook } from '@/utils/audiobook';
 import {
   TransferItem,
   TransferStatus,
@@ -218,10 +219,15 @@ const TransferQueuePanel: React.FC = () => {
   const uploadAllowed = readestStorageActive && isSyncCategoryEnabled('book');
 
   // Feed books are fileless (#5307): sweeping them into "Upload All" only fills
-  // the queue with transfers that can never resolve a source.
+  // the queue with transfers that can never resolve a source. The queue refuses
+  // an imported M4B (#9153).
   const booksToUpload = getVisibleLibrary().filter(
     (book) =>
-      book.downloadedAt && !book.uploadedAt && !isFeedBook(book) && !isBookOrbitSyncedBook(book),
+      book.downloadedAt &&
+      !book.uploadedAt &&
+      !isFeedBook(book) &&
+      !isBookOrbitSyncedBook(book) &&
+      !isAudiobook(book),
   );
   const downloadAllowed = readestStorageActive || getActiveFileSyncBackends(settings).length > 0;
   const booksToDownload = downloadAllowed

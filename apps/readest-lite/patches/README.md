@@ -321,6 +321,8 @@
   than Chromium's touch slop (15px from where it landed, not 2px), and the page gets no
   `touchmove` until then, as Chromium sends none inside the slop. A tap whose finger shifted a few
   pixels lost its click, and foliate-js's paginator took it for a swipe.
+  Nor do those moves drag the end of a text field's selection to the finger: a number typed over
+  the one that focus had selected was put into it.
 - `blitz-dom` assets/default.css: an inline `<svg>` has `overflow: hidden`, as in the UA
   stylesheets of Chromium and Firefox, so as a flex item its automatic minimum size is 0 and it
   shrinks into a smaller button. The sheet's default namespace is XHTML, so the rule names the SVG
