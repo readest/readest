@@ -91,7 +91,7 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect, on
         )}
         <button
           type='button'
-          className='btn btn-ghost eink-bordered ms-auto size-11 shrink-0 p-0 aria-expanded:bg-base-200'
+          className='btn btn-ghost btn-circle eink-bordered ms-auto size-11 shrink-0 aria-expanded:bg-base-200'
           aria-expanded={expanded}
           aria-label={_('More actions')}
           title={_('More actions')}
@@ -109,7 +109,7 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect, on
         </span>
       )}
       <div hidden={!expanded} className='w-full'>
-        <div className='border-base-300 grid max-h-[35vh] grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-x-2 overflow-y-auto border-t pt-1 [&>button]:h-auto [&>button]:min-h-11 [&>button]:justify-start [&>button]:gap-2 [&>button]:px-2 [&>button]:text-start [&>button]:font-normal'>
+        <div className='border-base-300 eink:border-base-content grid max-h-[35vh] grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-x-2 overflow-y-auto border-t pt-1 [&>button]:h-auto [&>button]:min-h-11 [&>button]:justify-start [&>button]:gap-2 [&>button]:px-2 [&>button]:text-start [&>button]:font-normal'>
           <ComicReadingStatus
             key={JSON.stringify([books[0]?.metadata?.series, selected])}
             books={books}
