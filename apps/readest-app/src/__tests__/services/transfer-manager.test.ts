@@ -27,6 +27,7 @@ import { eventDispatcher } from '@/utils/event';
 import { readFlowState } from '@/services/sync/dataFlow/log';
 import type { Book } from '@/types/book';
 import type { EnvConfigType } from '@/services/environment';
+import { recordPurge } from '@/services/deletedDownload';
 import { markBookDeleted } from '@/utils/book';
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -1142,6 +1143,22 @@ describe('TransferManager', () => {
         );
         expect(downloadStatus()).toBe('cancelled');
         expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
+      });
+
+      test('a clock set back does not make an old purge count again (#9232)', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['downloadBook'] as Mock).mockImplementation(() => deleteBook());
+        recordPurge('h1');
+        await vi.advanceTimersByTimeAsync(1000);
+        vi.setSystemTime(Date.now() - 3_600_000);
+
+        transferManager.queueDownload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(appService['deleteBook']).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ hash: 'h1' }),
+          'local',
+        );
       });
 
       test('Delete All Books during a download leaves no file behind (#9232)', async () => {

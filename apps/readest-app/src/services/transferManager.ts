@@ -13,7 +13,7 @@ import { createProgressThrottle, ProgressHandler, ProgressPayload } from '@/util
 import { eventDispatcher } from '@/utils/event';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
-import { discardDeletedDownload } from '@/services/deletedDownload';
+import { discardDeletedDownload, getPurgeCount } from '@/services/deletedDownload';
 import { getTransferMessages } from './transferMessages';
 
 const TRANSFER_QUEUE_KEY = 'readest_transfer_queue';
@@ -689,7 +689,7 @@ class TransferManager {
       // As for an upload below, a copy keeps the download's stamps off a delete
       // made on the library entry meanwhile.
       const downloaded = { ...book };
-      const startedAt = Date.now();
+      const purgesBefore = getPurgeCount(book.hash);
       let failure: unknown;
       try {
         await this.downloadBookFile(transfer, downloaded, progressHandler, abortController.signal);
@@ -697,7 +697,7 @@ class TransferManager {
         failure = error;
       }
       const current = this.getLibrary!().find((b) => b.hash === book.hash);
-      if (await discardDeletedDownload(this.appService!, before, current, startedAt)) {
+      if (await discardDeletedDownload(this.appService!, before, current, purgesBefore)) {
         this.cancelTransfer(transfer.id);
         return;
       }

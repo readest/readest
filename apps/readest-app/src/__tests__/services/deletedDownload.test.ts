@@ -6,7 +6,7 @@ import { markBookDeleted } from '@/utils/book';
 
 const deleteBook = vi.fn(async (_book: Book, _action: string) => {});
 const discard = (before: Book, current: Book) =>
-  discardDeletedDownload({ deleteBook } as unknown as AppService, before, current, Date.now());
+  discardDeletedDownload({ deleteBook } as unknown as AppService, before, current, 0);
 
 // A purge would erase the notes and settings that a plain delete keeps. The
 // entry can't tell them apart: a book never read has no progress either, and

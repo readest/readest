@@ -15,7 +15,7 @@ import {
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { runFileBookDownload, runFileBookUpload } from '@/services/sync/file/runLibrarySync';
 import { recordFlow } from '@/services/sync/dataFlow/log';
-import { discardDeletedDownload } from '@/services/deletedDownload';
+import { discardDeletedDownload, getPurgeCount } from '@/services/deletedDownload';
 import { downloadBookOrbitEbook, isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 
 /**
@@ -159,13 +159,13 @@ export const useBookTransferActions = (
       // delete made on the library entry meanwhile (#9232).
       const before = { ...book };
       const downloaded = { ...book };
-      const startedAt = Date.now();
+      const purgesBefore = getPurgeCount(book.hash);
       const getCurrent = () => useLibraryStore.getState().getBookByHash(book.hash);
       // Only an entry that was there can be deleted meanwhile.
       const listed = !!getCurrent();
       const deletedMeanwhile = async () =>
         listed &&
-        discardDeletedDownload(await envConfig.getAppService(), before, getCurrent(), startedAt);
+        discardDeletedDownload(await envConfig.getAppService(), before, getCurrent(), purgesBefore);
       const saveDownload = async () => {
         const { downloadedAt, coverDownloadedAt } = downloaded;
         // The open book details read these off the entry they were given.

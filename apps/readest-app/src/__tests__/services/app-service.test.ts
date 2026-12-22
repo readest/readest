@@ -168,7 +168,7 @@ import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
 import { clearBookTTSDownloads } from '@/services/tts/providers/bookCacheStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { broadcastBookPurge } from '@/store/bookDataStore';
-import { discardDeletedDownload } from '@/services/deletedDownload';
+import { discardDeletedDownload, getPurgeCount } from '@/services/deletedDownload';
 import { purgeBookXRay } from '@/services/xray/xrayService';
 import { deleteReedyBookData, ReedyDb } from '@/services/reedy/db/ReedyDb';
 import { BookIndexer } from '@/services/reedy/retrieval/BookIndexer';
@@ -794,11 +794,11 @@ describe('BaseAppService', () => {
       ['purged', deleted],
       ['purged with the whole library', undefined],
     ])('leaves nothing of a book %s', async (_name, current) => {
-      const startedAt = Date.now();
+      const purgesBefore = getPurgeCount('late');
       await service.deleteBook({ ...before }, 'purge');
       vi.mocked(CloudSvc.deleteBook).mockClear();
 
-      expect(await discardDeletedDownload(service, before, current, startedAt)).toBe(true);
+      expect(await discardDeletedDownload(service, before, current, purgesBefore)).toBe(true);
       expect(vi.mocked(CloudSvc.deleteBook).mock.calls.map((call) => call[2])).toEqual(['purge']);
     });
 
@@ -806,7 +806,7 @@ describe('BaseAppService', () => {
       await service.deleteBook({ ...before }, 'purge');
       vi.mocked(CloudSvc.deleteBook).mockClear();
 
-      await discardDeletedDownload(service, before, deleted, Date.now() + 1);
+      await discardDeletedDownload(service, before, deleted, getPurgeCount('late'));
       expect(vi.mocked(CloudSvc.deleteBook).mock.calls.map((call) => call[2])).toEqual(['local']);
     });
   });
