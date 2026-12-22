@@ -96,10 +96,12 @@ export default function ComicPreview({
         const { doc } = (event as CustomEvent<{ doc: Document }>).detail;
         doc.addEventListener('keydown', (e) => handleKeyDown.current(e));
       });
-      // foliate logs a page it can't load and resolves to nothing.
-      const shown: unknown = await reader.goTo(0);
-      if (!shown) throw new Error('The first page did not load');
+      await reader.goTo(0);
       if (disposed) return;
+      // foliate only logs a page it can't load, and leaves it empty.
+      if (!reader.renderer.getContents().some(({ index }) => index === 0)) {
+        throw new Error('The first page did not load');
+      }
       view.current = reader;
       setTotal(source.sections.length);
     };

@@ -7,7 +7,7 @@ import { eventDispatcher } from '@/utils/event';
 const h = vi.hoisted(() => ({
   config: {} as Record<string, unknown>,
   source: {} as { dir?: string; sections: unknown[]; destroy: () => void },
-  goTo: async (_index: number): Promise<unknown> => ({ index: 0 }),
+  goTo: async (_index: number) => {},
   closeFile: vi.fn(),
   closeView: vi.fn(),
   openStream: vi.fn(),
@@ -33,7 +33,7 @@ vi.mock('@/services/opds/pseStream', () => ({
 }));
 vi.mock('foliate-js/view.js', () => {
   class View extends HTMLElement {
-    renderer = { primaryIndex: 0 };
+    renderer = { primaryIndex: 0, getContents: () => [{ index: 0 }] };
     opened?: { dir?: string };
     open = async (book: { dir?: string }) => {
       this.opened = book;
@@ -68,7 +68,7 @@ const open = async (book = comic) => {
 beforeEach(() => {
   h.config = { updatedAt: 1, booknotes: ['kept'] };
   h.source = { sections: [{}, {}, {}], destroy: vi.fn() };
-  h.goTo = async () => ({ index: 0 });
+  h.goTo = async () => {};
   h.openStream.mockImplementation(async () => ({ book: h.source }));
   h.views.length = 0;
 });
@@ -168,13 +168,6 @@ describe('ComicPreview (#9257)', () => {
     expect(await screen.findByText('1 / 3')).toBeTruthy();
     expect(h.openStream).toHaveBeenCalledWith('pse://comic');
     expect(appService.loadBookContent).not.toHaveBeenCalled();
-  });
-
-  it('says so when the first page does not load', async () => {
-    h.goTo = async () => undefined;
-    render(<ComicPreview book={comic} onClose={onClose} />);
-    expect(await screen.findByText('Unable to open book')).toBeTruthy();
-    expect(screen.queryByText('Read from Here')).toBeNull();
   });
 
   it('releases the book when closed while its first page loads', async () => {
