@@ -466,6 +466,18 @@ describe('useBookTransferActions deleting a book while it downloads (#9232)', ()
 
   it.each(
     sources,
+  )('removes the file %s wrote for a book no longer in the library', async (_name, over, arrange) => {
+    const { run, dispatch, updateBook } = start(over);
+    arrange(() => useLibraryStore.getState().setLibrary([]));
+
+    expect(await run()).toBe(false);
+    expect(deleteBook).toHaveBeenCalledWith(expect.objectContaining({ hash: 'book-1' }), 'local');
+    expect(updateBook).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each(
+    sources,
   )('removes the file %s wrote for a removed local copy', async (_name, over, arrange) => {
     const { book, run, updateBook } = start({ ...over, downloadedAt: 2000 });
     arrange(() => {

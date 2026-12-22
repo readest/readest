@@ -1144,6 +1144,24 @@ describe('TransferManager', () => {
         expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
       });
 
+      test('Delete All Books during a download leaves no file behind (#9232)', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['downloadBook'] as Mock).mockImplementation(async (b: Book) => {
+          useLibraryStore.getState().setLibrary([]);
+          b.downloadedAt = Date.now();
+        });
+
+        transferManager.queueDownload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(appService['deleteBook']).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ hash: 'h1' }),
+          'local',
+        );
+        expect(downloadStatus()).toBe('cancelled');
+        expect(useLibraryStore.getState().library).toEqual([]);
+      });
+
       test('a download that fails after its book was deleted is not retried (#9232)', async () => {
         const { book, appService } = await setup({ uploadedAt: 1000 });
         (appService['downloadBook'] as Mock).mockImplementation(async () => {

@@ -695,7 +695,7 @@ class TransferManager {
       } catch (error) {
         failure = error;
       }
-      const current = this.getLibrary!().find((b) => b.hash === book.hash) ?? book;
+      const current = this.getLibrary!().find((b) => b.hash === book.hash);
       if (await discardDeletedDownload(this.appService!, before, current)) {
         this.cancelTransfer(transfer.id);
         return;
