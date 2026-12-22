@@ -28,12 +28,20 @@ export function bindComicFocus(
   let second = false;
   let frame: HTMLElement | undefined;
   let pending = 0;
+  let observed: HTMLElement | undefined;
+  const observe = (box?: HTMLElement) => {
+    if (observed === box) return;
+    if (observed) resize?.unobserve(observed);
+    observed = box;
+    if (box) resize?.observe(box);
+  };
   const clear = () => {
     if (!frame) return;
     frame.style.removeProperty('scale');
     frame.style.removeProperty('translate');
     frame.style.removeProperty('clip-path');
     frame = undefined;
+    if (beginPageTurn) renderer.beginPageTurn = beginPageTurn;
   };
   const fitFrame = () => {
     clear();
@@ -41,12 +49,15 @@ export function bindComicFocus(
     const state = guide();
     guided = !!state?.enabled && !!state.pages[index]?.length;
     if (renderer.scrolled || index < 0 || (!guided && !localStorage.getItem(key))) {
-      previous = index;
+      observe();
+      previous = -1;
+      second = false;
       live.textContent = '';
       return;
     }
     const current = renderer.getContents().find((c) => c.index === index);
     const box = current?.doc?.defaultView?.frameElement?.parentElement;
+    observe(box ?? undefined);
     const element = current?.doc?.defaultView?.frameElement;
     if (box && element && guided && state && box.clientWidth && renderer.clientHeight) {
       const panels = state.pages[index]!;
@@ -79,6 +90,7 @@ export function bindComicFocus(
       box.style.scale = String(zoom);
       box.style.translate = x + 'px ' + y + 'px';
       frame = box;
+      if (beginPageTurn) renderer.beginPageTurn = undefined;
       previous = index;
       if (state.page !== index || position !== state.position)
         saveViewSettings(
@@ -122,12 +134,14 @@ export function bindComicFocus(
     box.style.translate = x + ((right ? -1 : 1) * rect.width * zoom) / 4 + 'px ' + y + 'px';
     box.style.clipPath = right ? 'inset(0 0 0 50%)' : 'inset(0 50% 0 0)';
     frame = box;
+    if (beginPageTurn) renderer.beginPageTurn = undefined;
   };
   const schedule = () => {
     cancelAnimationFrame(pending);
     pending = requestAnimationFrame(fitFrame);
   };
   const step = (forward: boolean) => {
+    if (previous !== renderer.primaryIndex) fitFrame();
     if (!frame || previous !== renderer.primaryIndex || renderer.scrolled) return false;
     if (guided) {
       const state = guide();
@@ -143,6 +157,8 @@ export function bindComicFocus(
     fitFrame();
     return true;
   };
+  // Retained turns move a whole page. While focused, let the captured
+  // turn path use next and prev so it can move within the same page.
   const { next, prev, beginPageTurn } = renderer;
   renderer.next = async (...args) => {
     if (!step(true)) await next.apply(renderer, args);
@@ -150,12 +166,10 @@ export function bindComicFocus(
   renderer.prev = async (...args) => {
     if (!step(false)) await prev.apply(renderer, args);
   };
-  if (beginPageTurn)
-    renderer.beginPageTurn = (forward) =>
-      frame ? Promise.resolve(false) : beginPageTurn.call(renderer, forward);
   const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
   resize?.observe(renderer);
   renderer.addEventListener('relocate', schedule);
+  schedule();
   view.addEventListener('comic-focus', schedule);
   return () => {
     cancelAnimationFrame(pending);
