@@ -150,7 +150,10 @@ const TableViewer: React.FC<TableViewerProps> = ({ gridInsets, html, isDarkMode,
 
     e.preventDefault();
 
-    const delta = e.deltaY > 0 ? -ZOOM_SPEED : ZOOM_SPEED;
+    // A touchpad pinch comes as many steps of a few pixels, a wheel notch as one
+    // of 100 pixels, or of some lines or a page.
+    const steps = e.deltaMode ? e.deltaY : e.deltaY / 10;
+    const delta = -ZOOM_SPEED * Math.max(-1, Math.min(1, steps));
     const newScale = Math.min(Math.max(scaleRef.current + delta, MIN_SCALE), MAX_SCALE);
     zoomAt(newScale, { x: e.clientX, y: e.clientY });
   };

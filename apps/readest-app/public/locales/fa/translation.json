@@ -1675,6 +1675,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "یک راهنمای کوتاه به زبان مادری‌تان بالای واژه‌های دشوار نشان می‌دهد. واژه‌های بالاتر از سطح شما راهنما می‌گیرند.",
   "Level": "سطح",
   "CEFR level": "سطح CEFR",
+  "Trim White Margins": "برش حاشیه‌های سفید",
   "Webtoon Mode": "حالت وب‌تون",
   "Image saved successfully": "تصویر با موفقیت ذخیره شد",
   "Failed to save the image": "ذخیره تصویر ناموفق بود",
@@ -3242,5 +3243,7 @@
   "Right Stick Right": "آنالوگ راست راست",
   "Right Stick Up": "آنالوگ راست بالا",
   "Right Stick Down": "آنالوگ راست پایین",
-  "Your latest changes could not be saved. Try again before closing?": "آخرین تغییرات شما ذخیره نشد. پیش از بستن دوباره تلاش شود؟"
+  "Your latest changes could not be saved. Try again before closing?": "آخرین تغییرات شما ذخیره نشد. پیش از بستن دوباره تلاش شود؟",
+  "Retry with Other AI Translators": "تلاش مجدد با مترجم‌های هوش مصنوعی دیگر",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "تلاش مجدد، متن کتاب را برای مترجم‌های هوش مصنوعی دیگر شما می‌فرستد که ممکن است برای آن هزینه دریافت کنند."
 }

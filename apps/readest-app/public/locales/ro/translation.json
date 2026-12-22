@@ -1707,6 +1707,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "Afișează un scurt indiciu în limba ta maternă deasupra cuvintelor dificile. Cuvintele peste nivelul tău primesc un indiciu.",
   "Level": "Nivel",
   "CEFR level": "Nivel CEFR",
+  "Trim White Margins": "Decupează marginile albe",
   "Webtoon Mode": "Mod webtoon",
   "Image saved successfully": "Imagine salvată cu succes",
   "Failed to save the image": "Salvarea imaginii a eșuat",
@@ -3321,5 +3322,7 @@
   "Right Stick Right": "Stick dreapta dreapta",
   "Right Stick Up": "Stick dreapta sus",
   "Right Stick Down": "Stick dreapta jos",
-  "Your latest changes could not be saved. Try again before closing?": "Ultimele modificări nu au putut fi salvate. Încercați din nou înainte de închidere?"
+  "Your latest changes could not be saved. Try again before closing?": "Ultimele modificări nu au putut fi salvate. Încercați din nou înainte de închidere?",
+  "Retry with Other AI Translators": "Reîncercați cu alți traducători AI",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "O nouă încercare trimite textul cărții către ceilalți traducători AI ai dvs., care pot percepe taxe pentru aceasta."
 }

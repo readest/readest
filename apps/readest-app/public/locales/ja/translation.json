@@ -1645,6 +1645,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "難しい単語の上に母語の短いヒントを表示します。設定したレベルを超える単語にヒントが表示されます。",
   "Level": "レベル",
   "CEFR level": "CEFRレベル",
+  "Trim White Margins": "白い余白をカット",
   "Webtoon Mode": "Webtoonモード",
   "Image saved successfully": "画像を保存しました",
   "Failed to save the image": "画像を保存できませんでした",
@@ -3165,5 +3166,7 @@
   "Right Stick Right": "右スティック右",
   "Right Stick Up": "右スティック上",
   "Right Stick Down": "右スティック下",
-  "Your latest changes could not be saved. Try again before closing?": "最新の変更を保存できませんでした。閉じる前にもう一度試しますか？"
+  "Your latest changes could not be saved. Try again before closing?": "最新の変更を保存できませんでした。閉じる前にもう一度試しますか？",
+  "Retry with Other AI Translators": "他のAI翻訳サービスで再試行",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "再試行すると、本のテキストが他のAI翻訳サービスに送信され、料金が発生する場合があります。"
 }

@@ -42,8 +42,13 @@ describe('NodeAppService', () => {
       filter: ({ name }) =>
         name === 'OEBPS/Fonts/pronunciation.ttf' || name === 'OEBPS/Images/cover1.jpg',
     });
-    const font = new File([assets['OEBPS/Fonts/pronunciation.ttf']!], 'pronunciation.ttf');
-    const image = new File([assets['OEBPS/Images/cover1.jpg']!], 'cover1.jpg');
+    const font = Object.assign(
+      new File([assets['OEBPS/Fonts/pronunciation.ttf']!], 'pronunciation.ttf'),
+      { close: vi.fn() },
+    );
+    const image = Object.assign(new File([assets['OEBPS/Images/cover1.jpg']!], 'cover1.jpg'), {
+      close: vi.fn(),
+    });
     const file = await getBookFile('sample-alice.epub');
     const open = vi.spyOn(nodeFileSystem, 'openFile');
     onTestFinished(() => open.mockRestore());
@@ -58,6 +63,14 @@ describe('NodeAppService', () => {
       computeFontContentId(await partialMD5(font), font.size, font.name),
     );
     expect(texture?.contentId).toBe(computeTextureContentId(customHash, image.size, image.name));
+    expect(font.close).not.toHaveBeenCalled();
+    expect(image.close).not.toHaveBeenCalled();
+
+    open.mockResolvedValueOnce(font).mockResolvedValueOnce(image);
+    expect((await service.importFont(font.name))?.contentId).toBe(face?.contentId);
+    expect((await service.importImage(image.name))?.contentId).toBe(texture?.contentId);
+    expect(font.close).toHaveBeenCalledOnce();
+    expect(image.close).toHaveBeenCalledOnce();
 
     await service.writeFile(getCoverFilename(book), 'Books', await image.arrayBuffer());
     await service.importBook(file, [book]);

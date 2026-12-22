@@ -1675,6 +1675,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "අසීරු වචන මත ඔබේ මව් භාෂාවෙන් කෙටි ඉඟියක් පෙන්වයි. ඔබේ මට්ටමට වඩා ඉහළ වචනවලට ඉඟියක් ලැබේ.",
   "Level": "මට්ටම",
   "CEFR level": "CEFR මට්ටම",
+  "Trim White Margins": "සුදු මායිම් කපන්න",
   "Webtoon Mode": "Webtoon ආකාරය",
   "Image saved successfully": "රූපය සාර්ථකව සුරැකිණි",
   "Failed to save the image": "රූපය සුරැකීමට අසමත් විය",
@@ -3242,5 +3243,7 @@
   "Right Stick Right": "දකුණු ස්ටික් දකුණට",
   "Right Stick Up": "දකුණු ස්ටික් ඉහළට",
   "Right Stick Down": "දකුණු ස්ටික් පහළට",
-  "Your latest changes could not be saved. Try again before closing?": "ඔබගේ නවතම වෙනස්කම් සුරැකීමට නොහැකි විය. වැසීමට පෙර නැවත උත්සාහ කරන්නද?"
+  "Your latest changes could not be saved. Try again before closing?": "ඔබගේ නවතම වෙනස්කම් සුරැකීමට නොහැකි විය. වැසීමට පෙර නැවත උත්සාහ කරන්නද?",
+  "Retry with Other AI Translators": "වෙනත් AI පරිවර්තක සමඟ නැවත උත්සාහ කරන්න",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "නැවත උත්සාහ කිරීමේදී පොතේ පෙළ ඔබගේ අනෙකුත් AI පරිවර්තක වෙත යවන අතර, ඒවා ඒ සඳහා ගාස්තු අය කළ හැක."
 }

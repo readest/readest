@@ -1643,6 +1643,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "Menunjukkan petunjuk ringkas dalam bahasa ibunda anda di atas perkataan sukar. Perkataan melebihi tahap anda akan mendapat petunjuk.",
   "Level": "Tahap",
   "CEFR level": "Tahap CEFR",
+  "Trim White Margins": "Pangkas jidar putih",
   "Webtoon Mode": "Mode webtoon",
   "Image saved successfully": "Imej berjaya disimpan",
   "Failed to save the image": "Gagal menyimpan imej",
@@ -3163,5 +3164,7 @@
   "Right Stick Right": "Kayu bedik kanan kanan",
   "Right Stick Up": "Kayu bedik kanan atas",
   "Right Stick Down": "Kayu bedik kanan bawah",
-  "Your latest changes could not be saved. Try again before closing?": "Perubahan terkini anda tidak dapat disimpan. Cuba lagi sebelum menutup?"
+  "Your latest changes could not be saved. Try again before closing?": "Perubahan terkini anda tidak dapat disimpan. Cuba lagi sebelum menutup?",
+  "Retry with Other AI Translators": "Cuba lagi dengan penterjemah AI lain",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Mencuba lagi akan menghantar teks buku kepada penterjemah AI anda yang lain, yang mungkin mengenakan caj."
 }

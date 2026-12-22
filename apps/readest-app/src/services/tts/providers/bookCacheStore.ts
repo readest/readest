@@ -15,7 +15,7 @@ import type { BookDataListings } from '@/services/sync/bookData/engine';
 import type { BookDataDestination } from '@/services/sync/bookData/types';
 import type { DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
-import type { TTSCacheEntry, TTSCacheStore } from './cache';
+import type { SectionMark, TTSCacheEntry, TTSCacheStore } from './cache';
 import { sweepTTSCaches, touchTTSCacheMeta } from './cacheSweep';
 import { createOpfsPackFs } from './opfsPackFs';
 import { SqliteTTSCacheStore, TTSPackFs } from './sqliteCacheStore';
@@ -262,19 +262,27 @@ export class BookTTSCacheStore implements TTSCacheStore {
     await opened?.store.put(key, entry, meta);
   }
 
-  async registerSectionMarks(section: number, marks: string[]): Promise<void> {
+  async registerSectionMarks(section: number, marks: SectionMark[]): Promise<void> {
     const opened = await this.#open();
     if (!opened) return;
     await opened.store.registerSectionMarks(section, marks);
     this.#scheduleCompact();
   }
 
-  async recordMarkKey(section: number, ordinal: number, key: string): Promise<void> {
+  async recordMarkKey(
+    section: number,
+    ordinal: number,
+    key: string,
+    leadKeys?: string[],
+  ): Promise<void> {
     const opened = await this.#open();
-    await opened?.store.recordMarkKey(section, ordinal, key);
+    await opened?.store.recordMarkKey(section, ordinal, key, leadKeys);
   }
 
-  async recordMarkKeys(section: number, marks: { ordinal: number; key: string }[]): Promise<void> {
+  async recordMarkKeys(
+    section: number,
+    marks: { ordinal: number; key: string; leadKeys?: string[] }[],
+  ): Promise<void> {
     const opened = await this.#open();
     await opened?.store.recordMarkKeys(section, marks);
   }

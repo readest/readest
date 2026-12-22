@@ -1,6 +1,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RSVPController } from '@/services/rsvp/RSVPController';
 import { FoliateView } from '@/types/view';
+import { RsvpStartChoice } from '@/services/rsvp/types';
 
 const POSITION_KEY = 'readest_rsvp_pos_test';
 
@@ -1041,6 +1042,186 @@ describe('RSVPController', () => {
 
       // Before the fix this was null (instanceof Range failed cross-realm).
       expect(resolved).toBe(crossRealmRange);
+    });
+  });
+
+  describe('start from a text selection', () => {
+    // Real DOM ranges: the start word is found by where the selection is in the
+    // section, not by matching its text.
+    function selectIn(html: string, text: string, from: number, to: number) {
+      document.body.innerHTML = html;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node && !node.textContent!.includes(text)) node = walker.nextNode();
+      const start = node!.textContent!.indexOf(text);
+      const range = document.createRange();
+      range.setStart(node!, start + from);
+      range.setEnd(node!, start + to);
+      document.getSelection()!.removeAllRanges();
+      document.getSelection()!.addRange(range);
+
+      const view = {
+        renderer: {
+          primaryIndex: 0,
+          getContents: vi.fn().mockReturnValue([{ doc: document, index: 0 }]),
+        },
+        book: { toc: [] },
+        language: { isCJK: false },
+        tts: null,
+        getCFI: vi.fn().mockReturnValue('epubcfi(/6/2!/4/2/1:0)'),
+        resolveCFI: vi.fn().mockReturnValue(null),
+      } as unknown as FoliateView;
+      const controller = new RSVPController(view, 'selection-book-abc123');
+      let choice: RsvpStartChoice | undefined;
+      controller.addEventListener('rsvp-start-choice', (e) => {
+        choice = (e as CustomEvent<RsvpStartChoice>).detail;
+      });
+      controller.requestStart();
+      return { controller, choice: choice! };
+    }
+
+    const startedAt = (controller: RSVPController) =>
+      controller.currentState.words[controller.currentState.currentIndex]!.text;
+
+    afterEach(() => {
+      document.getSelection()?.removeAllRanges();
+      document.body.innerHTML = '';
+    });
+
+    test('offers to start from the text selected in the book', () => {
+      const { choice } = selectIn('<p>The boy went home.</p>', 'went home', 0, 9);
+      expect(choice.hasSelection).toBe(true);
+      expect(choice.selectionText).toBe('went home');
+    });
+
+    test('does not offer a selection when none is made', () => {
+      const { choice } = selectIn('<p>The boy went home.</p>', 'went', 0, 0);
+      expect(choice.hasSelection).toBe(false);
+    });
+
+    test('starts at a selected Arabic word, not the first word of the section', () => {
+      const { controller, choice } = selectIn(
+        '<p>ذهب الولد إلى المدرسة صباحا.</p>',
+        'المدرسة',
+        0,
+        7,
+      );
+      controller.startFromSelection(choice.selectionRange!);
+      expect(controller.currentState.currentIndex).toBe(3);
+      expect(startedAt(controller)).toBe('المدرسة');
+    });
+
+    test('starts at the selected occurrence of a repeated word', () => {
+      const { controller, choice } = selectIn(
+        '<p>The dog saw <em>the</em> cat chase the dog.</p>',
+        'chase the dog',
+        6,
+        13,
+      );
+      controller.startFromSelection(choice.selectionRange!);
+      expect(controller.currentState.currentIndex).toBe(6);
+      expect(startedAt(controller)).toBe('the');
+    });
+
+    test('starts at the word a selection begins inside', () => {
+      const { controller, choice } = selectIn('<p>The boy went home.</p>', 'boy went', 1, 8);
+      controller.startFromSelection(choice.selectionRange!);
+      expect(startedAt(controller)).toBe('boy');
+    });
+
+    // Two loaded sections: Speed Reading reads the primary one, and the text is
+    // selected in the next one, beside it on a two-page spread or below it when
+    // scrolled.
+    // A huge chapter renders as chunks that share its section index, so the
+    // next document on screen can also be the same chapter's next chunk.
+    function selectInNextChapter(nextIndex = 1) {
+      document.body.innerHTML = '<p>The boy went home.</p>';
+      const frame = document.createElement('iframe');
+      document.body.appendChild(frame);
+      const next = frame.contentDocument!;
+      next.body.innerHTML = '<p>The dog saw the cat.</p>';
+      const text = next.querySelector('p')!.firstChild!;
+      const range = next.createRange();
+      range.setStart(text, 16);
+      range.setEnd(text, 19);
+      next.getSelection()!.addRange(range);
+
+      const renderer = {
+        primaryIndex: 0,
+        // The document Speed Reading reads is listed first.
+        contents: [
+          { doc: document, index: 0 },
+          { doc: next, index: nextIndex },
+        ],
+        getContents: () => renderer.contents,
+      };
+      const getCFI = vi.fn().mockReturnValue('epubcfi(/6/4!/4/2,/1:16,/1:19)');
+      const view = {
+        renderer,
+        book: { toc: [] },
+        language: { isCJK: false },
+        tts: null,
+        getCFI,
+        resolveCFI: vi.fn().mockReturnValue(null),
+      } as unknown as FoliateView;
+      const controller = new RSVPController(view, 'selection-book-abc123');
+      let choice: RsvpStartChoice | undefined;
+      controller.addEventListener('rsvp-start-choice', (e) => {
+        choice = (e as CustomEvent<RsvpStartChoice>).detail;
+      });
+      controller.requestStart();
+      return { controller, choice: choice!, renderer, getCFI };
+    }
+
+    test('offers to start from text selected in the next loaded chapter', () => {
+      const { choice } = selectInNextChapter();
+      expect(choice.hasSelection).toBe(true);
+      expect(choice.selectionText).toBe('cat');
+    });
+
+    test('goes to the next chapter first, then starts at the word selected there', () => {
+      const { controller, choice, renderer, getCFI } = selectInNextChapter();
+      let navigatedTo: string | undefined;
+      controller.addEventListener('rsvp-navigate-to-resume', (e) => {
+        navigatedTo = (e as CustomEvent<{ cfi: string }>).detail.cfi;
+      });
+
+      controller.startFromSelection(choice.selectionRange!);
+      expect(navigatedTo).toBe('epubcfi(/6/4!/4/2,/1:16,/1:19)');
+      expect(getCFI).toHaveBeenCalledWith(1, choice.selectionRange);
+      expect(controller.currentState.active).toBe(false);
+
+      // The view went there, so that chapter is now the one Speed Reading reads.
+      renderer.primaryIndex = 1;
+      controller.start();
+      expect(controller.currentState.currentIndex).toBe(4);
+      expect(startedAt(controller)).toBe('cat.');
+    });
+
+    test('goes to the next chunk of a huge chapter first when the selection is there', () => {
+      const { controller, choice, renderer, getCFI } = selectInNextChapter(0);
+      let navigatedTo: string | undefined;
+      controller.addEventListener('rsvp-navigate-to-resume', (e) => {
+        navigatedTo = (e as CustomEvent<{ cfi: string }>).detail.cfi;
+      });
+
+      controller.startFromSelection(choice.selectionRange!);
+      expect(navigatedTo).toBe('epubcfi(/6/4!/4/2,/1:16,/1:19)');
+      expect(getCFI).toHaveBeenCalledWith(0, choice.selectionRange);
+
+      // The view went there, so that chunk is now the one Speed Reading reads.
+      renderer.contents.reverse();
+      controller.start();
+      expect(startedAt(controller)).toBe('cat.');
+    });
+
+    test('another start chosen while a selection start is on its way starts where chosen', () => {
+      const { controller, choice, renderer } = selectInNextChapter();
+      controller.startFromSelection(choice.selectionRange!);
+
+      renderer.primaryIndex = 1;
+      controller.startFromBeginning();
+      expect(controller.currentState.currentIndex).toBe(0);
     });
   });
 });

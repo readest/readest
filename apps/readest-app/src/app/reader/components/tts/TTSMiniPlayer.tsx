@@ -99,6 +99,8 @@ type TTSMiniPlayerProps = {
   // by audiobook chapter, with the glyphs and labels of an audio player
   // (#5863).
   audioTransport: boolean;
+  // A PDF: the large step moves by page.
+  stepsByPage?: boolean;
   timeoutTimestamp: number;
   chapterRemainingSec: number | null;
   gridInsets: Insets;
@@ -136,6 +138,7 @@ const TTSMiniPlayer = ({
   visible,
   hasTimeline,
   audioTransport,
+  stepsByPage,
   timeoutTimestamp,
   chapterRemainingSec,
   gridInsets,
@@ -454,7 +457,9 @@ const TTSMiniPlayer = ({
                   ? _('Back {{count}} Seconds', { count: skipInterval })
                   : audioTransport
                     ? _('Previous Chapter')
-                    : _('Previous Paragraph')
+                    : stepsByPage
+                      ? _('Previous Page')
+                      : _('Previous Paragraph')
               }
               onClick={() => (skipInterval ? onSeekRelative(-skipInterval) : onBackward(false))}
             >
@@ -519,7 +524,9 @@ const TTSMiniPlayer = ({
                   ? _('Forward {{count}} Seconds', { count: skipInterval })
                   : audioTransport
                     ? _('Next Chapter')
-                    : _('Next Paragraph')
+                    : stepsByPage
+                      ? _('Next Page')
+                      : _('Next Paragraph')
               }
               onClick={() => (skipInterval ? onSeekRelative(skipInterval) : onForward(false))}
             >

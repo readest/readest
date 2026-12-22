@@ -1,6 +1,7 @@
 import { emit, listen } from '@tauri-apps/api/event';
 import environmentConfig, { isTauriAppPlatform } from '@/services/environment';
 import type { AppService } from '@/types/system';
+import { withTimeout } from './utils/retry';
 
 type IndexBackend = 'legacy' | 'reedy';
 type IndexJob = { backend: IndexBackend; controller: AbortController; done: Promise<unknown> };
@@ -22,13 +23,16 @@ export const checkBookIndexAbort = (signal?: AbortSignal): void => {
 export async function withRequestSignal<T>(
   signal: AbortSignal | undefined,
   request: (signal: AbortSignal) => Promise<T>,
+  timeoutMs?: number,
 ): Promise<T> {
   const controller = new AbortController();
   const relayAbort = () => controller.abort();
   if (signal?.aborted) relayAbort();
   else signal?.addEventListener('abort', relayAbort, { once: true });
   try {
-    return await request(controller.signal);
+    const pending = request(controller.signal);
+    if (timeoutMs === undefined) return await pending;
+    return await withTimeout(pending, timeoutMs, undefined, relayAbort);
   } finally {
     signal?.removeEventListener('abort', relayAbort);
   }

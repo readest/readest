@@ -1675,6 +1675,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "Visar en kort ledtråd på ditt modersmål ovanför svåra ord. Ord över din nivå får en ledtråd.",
   "Level": "Nivå",
   "CEFR level": "CEFR-nivå",
+  "Trim White Margins": "Beskär vita marginaler",
   "Webtoon Mode": "Webtoon-läge",
   "Image saved successfully": "Bilden har sparats",
   "Failed to save the image": "Det gick inte att spara bilden",
@@ -3242,5 +3243,7 @@
   "Right Stick Right": "Höger spak höger",
   "Right Stick Up": "Höger spak upp",
   "Right Stick Down": "Höger spak ner",
-  "Your latest changes could not be saved. Try again before closing?": "Dina senaste ändringar kunde inte sparas. Försöka igen innan du stänger?"
+  "Your latest changes could not be saved. Try again before closing?": "Dina senaste ändringar kunde inte sparas. Försöka igen innan du stänger?",
+  "Retry with Other AI Translators": "Försök igen med andra AI-översättare",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Ett nytt försök skickar boktext till dina andra AI-översättare, som kan ta betalt för det."
 }

@@ -1675,6 +1675,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "Toont een korte hint in je moedertaal boven moeilijke woorden. Woorden boven jouw niveau krijgen een hint.",
   "Level": "Niveau",
   "CEFR level": "CEFR-niveau",
+  "Trim White Margins": "Witte marges bijsnijden",
   "Webtoon Mode": "Webtoon-modus",
   "Image saved successfully": "Afbeelding succesvol opgeslagen",
   "Failed to save the image": "Kan de afbeelding niet opslaan",
@@ -3242,5 +3243,7 @@
   "Right Stick Right": "Rechterstick rechts",
   "Right Stick Up": "Rechterstick omhoog",
   "Right Stick Down": "Rechterstick omlaag",
-  "Your latest changes could not be saved. Try again before closing?": "Je laatste wijzigingen konden niet worden opgeslagen. Opnieuw proberen voordat je sluit?"
+  "Your latest changes could not be saved. Try again before closing?": "Je laatste wijzigingen konden niet worden opgeslagen. Opnieuw proberen voordat je sluit?",
+  "Retry with Other AI Translators": "Opnieuw proberen met andere AI-vertalers",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Bij een nieuwe poging wordt boektekst naar je andere AI-vertalers gestuurd, die daarvoor kosten kunnen rekenen."
 }

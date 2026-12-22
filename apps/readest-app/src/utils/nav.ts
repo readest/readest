@@ -46,6 +46,8 @@ const createReaderWindow = async (appService: AppService, url: string) => {
     scrollBarStyle: (appService.osPlatform === 'windows'
       ? 'fluentOverlay'
       : 'default') as unknown as ScrollBarStyle,
+    // WebView2 drops touchpad pinches without it, see windows/zoom_guard.js.
+    zoomHotkeysEnabled: appService.osPlatform === 'windows',
   });
   win.once('tauri://created', () => {
     pendingLabels.delete(newLabel);
@@ -104,6 +106,7 @@ export const ensureMainLibraryWindow = async (appService: AppService) => {
     scrollBarStyle: (appService.osPlatform === 'windows'
       ? 'fluentOverlay'
       : 'default') as unknown as ScrollBarStyle,
+    zoomHotkeysEnabled: appService.osPlatform === 'windows',
   });
   win.once('tauri://error', (e) => {
     console.error('error recreating main window', e);

@@ -1643,6 +1643,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "ཚིག་དཀའ་མོའི་སྟེང་དུ་རང་གི་སྐད་ཡིག་ཐོག་ནས་བརྡ་སྟོན་ཐུང་ངུ་ཞིག་སྟོན། ཁྱེད་ཀྱི་རིམ་པ་ལས་མཐོ་བའི་ཚིག་ལ་བརྡ་སྟོན་ཐོབ།",
   "Level": "རིམ་པ།",
   "CEFR level": "CEFR རིམ་པ།",
+  "Trim White Margins": "མཐའ་དཀར་པོ་གཅོད་པ།",
   "Webtoon Mode": "Webtoon སྤྱོད་ཚུལ།",
   "Image saved successfully": "པར་རིས་ཉར་ཚགས་ལེགས་གྲུབ་བྱུང་",
   "Failed to save the image": "པར་རིས་ཉར་ཚགས་བྱས་མ་ཐུབ",
@@ -3163,5 +3164,7 @@
   "Right Stick Right": "གཡས་སྒུལ་ཤིང་གཡས།",
   "Right Stick Up": "གཡས་སྒུལ་ཤིང་ཡར།",
   "Right Stick Down": "གཡས་སྒུལ་ཤིང་མར།",
-  "Your latest changes could not be saved. Try again before closing?": "ཁྱེད་ཀྱི་བཟོ་བཅོས་གསར་ཤོས་ཉར་ཚགས་བྱེད་ཐུབ་མ་སོང་། ཁ་མ་བརྒྱབ་གོང་ཡང་བསྐྱར་ཚོད་ལྟ་བྱེད་དམ།"
+  "Your latest changes could not be saved. Try again before closing?": "ཁྱེད་ཀྱི་བཟོ་བཅོས་གསར་ཤོས་ཉར་ཚགས་བྱེད་ཐུབ་མ་སོང་། ཁ་མ་བརྒྱབ་གོང་ཡང་བསྐྱར་ཚོད་ལྟ་བྱེད་དམ།",
+  "Retry with Other AI Translators": "AI སྒྱུར་བཅོས་ཆས་གཞན་གྱིས་བསྐྱར་ཚོད་",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "བསྐྱར་ཚོད་བྱས་ན་དཔེ་དེབ་ཀྱི་ཡི་གེ་ཁྱེད་ཀྱི་ AI སྒྱུར་བཅོས་ཆས་གཞན་དག་ལ་གཏོང་ཞིང་། དེ་དག་གིས་འགྲོ་གྲོན་བླང་སྲིད།"
 }

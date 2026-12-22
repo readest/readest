@@ -1679,6 +1679,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "Zor kelimelerin üzerinde ana dilinizde kısa bir ipucu gösterir. Seviyenizin üzerindeki kelimeler ipucu alır.",
   "Level": "Seviye",
   "CEFR level": "CEFR seviyesi",
+  "Trim White Margins": "Beyaz kenarları kırp",
   "Webtoon Mode": "Webtoon modu",
   "Image saved successfully": "Görsel başarıyla kaydedildi",
   "Failed to save the image": "Görsel kaydedilemedi",
@@ -3242,5 +3243,7 @@
   "Right Stick Right": "Sağ çubuk sağa",
   "Right Stick Up": "Sağ çubuk yukarı",
   "Right Stick Down": "Sağ çubuk aşağı",
-  "Your latest changes could not be saved. Try again before closing?": "Son değişiklikleriniz kaydedilemedi. Kapatmadan önce yeniden denensin mi?"
+  "Your latest changes could not be saved. Try again before closing?": "Son değişiklikleriniz kaydedilemedi. Kapatmadan önce yeniden denensin mi?",
+  "Retry with Other AI Translators": "Diğer Yapay Zekâ Çevirmenleriyle yeniden dene",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Yeniden deneme, kitap metnini diğer yapay zekâ çevirmenlerinize gönderir; bunun için ücret alınabilir."
 }

@@ -1675,6 +1675,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "कठिन शब्दों के ऊपर आपकी मातृभाषा में एक छोटा संकेत दिखाता है। आपके स्तर से ऊपर के शब्दों को संकेत मिलता है।",
   "Level": "स्तर",
   "CEFR level": "CEFR स्तर",
+  "Trim White Margins": "सफ़ेद हाशिए काटें",
   "Webtoon Mode": "वेबटून मोड",
   "Image saved successfully": "छवि सफलतापूर्वक सहेजी गई",
   "Failed to save the image": "छवि सहेजने में विफल",
@@ -3242,5 +3243,7 @@
   "Right Stick Right": "दायाँ स्टिक दाएँ",
   "Right Stick Up": "दायाँ स्टिक ऊपर",
   "Right Stick Down": "दायाँ स्टिक नीचे",
-  "Your latest changes could not be saved. Try again before closing?": "आपके नवीनतम बदलाव सहेजे नहीं जा सके। बंद करने से पहले फिर से कोशिश करें?"
+  "Your latest changes could not be saved. Try again before closing?": "आपके नवीनतम बदलाव सहेजे नहीं जा सके। बंद करने से पहले फिर से कोशिश करें?",
+  "Retry with Other AI Translators": "अन्य AI अनुवादकों के साथ पुनः प्रयास करें",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "पुनः प्रयास करने पर पुस्तक का पाठ आपके अन्य AI अनुवादकों को भेजा जाता है, जो इसके लिए शुल्क ले सकते हैं।"
 }

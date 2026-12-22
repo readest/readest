@@ -515,6 +515,26 @@ describe('showReaderWindow', async () => {
   });
 });
 
+// WebView2 drops touchpad pinches unless its zoom is on. Elsewhere the option
+// adds Ctrl+Plus and Ctrl+Minus zoom to the app (#9107).
+describe('touchpad pinches', () => {
+  test.each([
+    ['windows', true],
+    ['macos', false],
+    ['linux', false],
+  ])('reach the windows opened on %s: %s', async (osPlatform, enabled) => {
+    const appService = makeAppService(osPlatform === 'macos');
+    appService['osPlatform'] = osPlatform;
+    WebviewWindowCtor.getByLabel.mockResolvedValue(null);
+
+    await showReaderWindow(appService as never, ['book1']);
+    await ensureMainLibraryWindow(appService as never);
+
+    const options = vi.mocked(WebviewWindow).mock.calls.map(([, options]) => options!);
+    expect(options.map((o) => o.zoomHotkeysEnabled)).toEqual([enabled, enabled]);
+  });
+});
+
 describe('showLibraryWindow', async () => {
   test('creates a new WebviewWindow with file params', async () => {
     const appService = makeAppService();

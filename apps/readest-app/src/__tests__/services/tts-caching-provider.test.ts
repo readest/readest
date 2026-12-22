@@ -111,12 +111,33 @@ describe('CachingProvider', () => {
     });
     await provider.synthesize(req('b'), signal());
     const cached = await provider.cachedSentences(7, [
-      { ordinal: 0, req: req('a') },
-      { ordinal: 1, req: req('b') },
+      { ordinal: 0, reqs: [req('a')] },
+      { ordinal: 1, reqs: [req('b')] },
     ]);
     expect(cached).toEqual(new Set([1]));
     expect(batched.recordMarkKeys).toHaveBeenCalledWith(7, [
-      { ordinal: 1, key: computeTTSCacheKey('fake', req('b')) },
+      { ordinal: 1, key: computeTTSCacheKey('fake', req('b')), leadKeys: [] },
+    ]);
+  });
+
+  test('a sentence split into parts is cached once every part is, with every part', async () => {
+    const batched = Object.assign(store, {
+      cachedKeys: vi.fn(async (keys: string[]) => new Set(keys.filter((k) => store.map.has(k)))),
+      recordMarkKeys: vi.fn(async () => {}),
+    });
+    await provider.synthesize(req('Yes'), signal());
+    await provider.synthesize(req(', she said.'), signal());
+    const cached = await provider.cachedSentences(7, [
+      { ordinal: 0, reqs: [req('Yes'), req(', she said.')] },
+      { ordinal: 1, reqs: [req('Yes'), req('not yet')] },
+    ]);
+    expect(cached).toEqual(new Set([0]));
+    expect(batched.recordMarkKeys).toHaveBeenCalledWith(7, [
+      {
+        ordinal: 0,
+        key: computeTTSCacheKey('fake', req(', she said.')),
+        leadKeys: [computeTTSCacheKey('fake', req('Yes'))],
+      },
     ]);
   });
 

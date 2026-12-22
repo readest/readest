@@ -1707,6 +1707,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "מציג רמז קצר בשפת האם שלך מעל מילים קשות. מילים מעל הרמה שלך מקבלות רמז.",
   "Level": "רמה",
   "CEFR level": "רמת CEFR",
+  "Trim White Margins": "חיתוך שוליים לבנים",
   "Webtoon Mode": "מצב ובטון",
   "Image saved successfully": "התמונה נשמרה בהצלחה",
   "Failed to save the image": "שמירת התמונה נכשלה",
@@ -3321,5 +3322,7 @@
   "Right Stick Right": "סטיק ימני ימינה",
   "Right Stick Up": "סטיק ימני למעלה",
   "Right Stick Down": "סטיק ימני למטה",
-  "Your latest changes could not be saved. Try again before closing?": "לא ניתן היה לשמור את השינויים האחרונים. לנסות שוב לפני הסגירה?"
+  "Your latest changes could not be saved. Try again before closing?": "לא ניתן היה לשמור את השינויים האחרונים. לנסות שוב לפני הסגירה?",
+  "Retry with Other AI Translators": "נסה שוב עם מתרגמי בינה מלאכותית אחרים",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "ניסיון חוזר שולח את טקסט הספר למתרגמי הבינה המלאכותית האחרים שלכם, שעשויים לגבות על כך תשלום."
 }

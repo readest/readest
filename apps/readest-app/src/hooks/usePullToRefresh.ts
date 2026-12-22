@@ -20,14 +20,19 @@ function getWrappers(el: HTMLElement): HTMLElement[] {
   return Array.from(el.querySelectorAll<HTMLElement>('.transform-wrapper'));
 }
 
+// Takes the scroller element itself, held in state by the caller, not a ref:
+// an effect keyed on `ref.current` can miss the element for good. The library
+// scroller is Virtuoso's, set after the page's effects ran; React can throw
+// away the next page render when no state changed, dropping its effects, and
+// later renders then see the same deps and never run them.
 export const usePullToRefresh = (
-  ref: React.RefObject<HTMLDivElement | null>,
+  scroller: HTMLDivElement | null,
   onTriggerStage1: () => Promise<void> | void,
   onTriggerStage2?: () => Promise<void> | void,
 ) => {
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    if (!scroller) return;
+    const el: HTMLDivElement = scroller;
 
     const appr = createApprFunction(DAMPING_MAX, DAMPING_K);
     let isLoading = false;
@@ -43,8 +48,7 @@ export const usePullToRefresh = (
     el.addEventListener('touchstart', handleTouchStart, { passive: true });
 
     function handleTouchStart(startEvent: TouchEvent) {
-      const el = ref.current;
-      if (!el || el.closest('[data-dragging="true"]')) return;
+      if (el.closest('[data-dragging="true"]')) return;
 
       const atTop = el.scrollTop <= 0;
       const atBottom = el.scrollTop >= el.scrollHeight - el.clientHeight - 1;
@@ -60,9 +64,9 @@ export const usePullToRefresh = (
       el.addEventListener('touchcancel', handleTouchCancel);
 
       function detachGesture() {
-        el!.removeEventListener('touchmove', handleTouchMove);
-        el!.removeEventListener('touchend', handleTouchEnd);
-        el!.removeEventListener('touchcancel', handleTouchCancel);
+        el.removeEventListener('touchmove', handleTouchMove);
+        el.removeEventListener('touchend', handleTouchEnd);
+        el.removeEventListener('touchcancel', handleTouchCancel);
       }
 
       // The browser can cancel a touch (a system gesture, a native scroll
@@ -70,16 +74,14 @@ export const usePullToRefresh = (
       // the gesture without refreshing.
       function handleTouchCancel() {
         detachGesture();
-        hideLoadingSpinner(el!.parentNode as HTMLDivElement);
-        for (const wrapper of nativeBounce ? [] : getWrappers(el!)) {
+        hideLoadingSpinner(el.parentNode as HTMLDivElement);
+        for (const wrapper of nativeBounce ? [] : getWrappers(el)) {
           wrapper.style.transition = SNAP_BACK_TRANSITION;
           wrapper.style.transform = 'translateY(0)';
         }
       }
 
       function handleTouchMove(moveEvent: TouchEvent) {
-        const el = ref.current;
-        if (!el) return;
         if (el.closest('[data-dragging="true"]')) {
           handleTouchCancel();
           return;
@@ -173,8 +175,6 @@ export const usePullToRefresh = (
       }
 
       async function handleTouchEnd(endEvent: TouchEvent) {
-        const el = ref.current;
-        if (!el) return;
         if (el.closest('[data-dragging="true"]')) {
           handleTouchCancel();
           return;
@@ -295,9 +295,6 @@ export const usePullToRefresh = (
       }
 
       function onTransitionEnd() {
-        const el = ref.current;
-        if (!el) return;
-
         el.style.transition = '';
         el.removeEventListener('transitionend', onTransitionEnd);
       }
@@ -307,5 +304,5 @@ export const usePullToRefresh = (
       el.removeEventListener('touchstart', handleTouchStart);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ref.current]);
+  }, [scroller]);
 };

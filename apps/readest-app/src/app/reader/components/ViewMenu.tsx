@@ -551,6 +551,17 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       {bookData.isFixedLayout ? (
         <>
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
+          {bookData.book?.format === 'CBZ' && (
+            <MenuItem
+              label={_('Trim White Margins')}
+              buttonClass='min-h-11'
+              toggled={!!viewSettings.trimComicMargins}
+              onClick={() => {
+                const trim = !viewSettings.trimComicMargins;
+                saveViewSettings(envConfig, bookKey, 'trimComicMargins', trim, true, false);
+              }}
+            />
+          )}
           {/* A PDF's text layer reads like any book's text (#8182). */}
           {bookData.book?.format === 'PDF' && (
             <MenuItem

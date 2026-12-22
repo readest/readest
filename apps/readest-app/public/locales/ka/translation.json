@@ -946,6 +946,7 @@
   "Fit Width": "სიგანეზე მორგება",
   "Separate Cover Page": "ცალკე ყდის გვერდი",
   "Right-to-Left Pages": "გვერდები მარჯვნიდან მარცხნივ",
+  "Trim White Margins": "თეთრი მინდვრების მოჭრა",
   "Webtoon Mode": "Webtoon რეჟიმი",
   "Scrolled Mode": "გადაადგილების რეჟიმი",
   "Auto Scroll": "ავტომატური გადაადგილება",
@@ -3242,5 +3243,7 @@
   "Right Stick Right": "მარჯვენა სტიკი მარჯვნივ",
   "Right Stick Up": "მარჯვენა სტიკი ზემოთ",
   "Right Stick Down": "მარჯვენა სტიკი ქვემოთ",
-  "Your latest changes could not be saved. Try again before closing?": "ბოლო ცვლილებების შენახვა ვერ მოხერხდა. ვცადოთ ხელახლა დახურვამდე?"
+  "Your latest changes could not be saved. Try again before closing?": "ბოლო ცვლილებების შენახვა ვერ მოხერხდა. ვცადოთ ხელახლა დახურვამდე?",
+  "Retry with Other AI Translators": "ხელახლა ცდა სხვა AI მთარგმნელებით",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "ხელახალი ცდისას წიგნის ტექსტი იგზავნება თქვენს სხვა AI მთარგმნელებთან, რომლებმაც შესაძლოა ამისთვის საფასური დაგაკისრონ."
 }

@@ -1707,6 +1707,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "Muestra una breve pista en tu idioma nativo encima de las palabras difíciles. Las palabras por encima de tu nivel reciben una pista.",
   "Level": "Nivel",
   "CEFR level": "Nivel CEFR",
+  "Trim White Margins": "Recortar márgenes blancos",
   "Webtoon Mode": "Modo webtoon",
   "Image saved successfully": "Imagen guardada correctamente",
   "Failed to save the image": "No se pudo guardar la imagen",
@@ -3321,5 +3322,7 @@
   "Right Stick Right": "Stick derecho derecha",
   "Right Stick Up": "Stick derecho arriba",
   "Right Stick Down": "Stick derecho abajo",
-  "Your latest changes could not be saved. Try again before closing?": "No se pudieron guardar los últimos cambios. ¿Intentarlo de nuevo antes de cerrar?"
+  "Your latest changes could not be saved. Try again before closing?": "No se pudieron guardar los últimos cambios. ¿Intentarlo de nuevo antes de cerrar?",
+  "Retry with Other AI Translators": "Reintentar con otros traductores de IA",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Al reintentar, se envía texto del libro a tus otros traductores de IA, que pueden cobrar por ello."
 }

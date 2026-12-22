@@ -52,12 +52,19 @@ export async function withRetry<T>(
 /**
  * wraps a promise with a timeout
  */
-export function withTimeout<T>(promise: Promise<T>, ms: number, message?: string): Promise<T> {
+export function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  message?: string,
+  onTimeout?: () => void,
+): Promise<T> {
   return Promise.race([
     promise,
     new Promise<never>((_, reject) => {
       const id = setTimeout(() => {
+        // Settle the race with a retryable timeout before aborting the transport.
         reject(new Error(message || `Timeout after ${ms}ms`));
+        onTimeout?.();
       }, ms);
       // cleanup timeout if promise resolves first
       promise.then(
@@ -66,17 +73,6 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, message?: string
       );
     }),
   ]);
-}
-
-/**
- * combines retry and timeout
- */
-export async function withRetryAndTimeout<T>(
-  fn: () => Promise<T>,
-  timeoutMs: number,
-  retryOptions: Partial<RetryOptions> = {},
-): Promise<T> {
-  return withRetry(() => withTimeout(fn(), timeoutMs), retryOptions);
 }
 
 // timeout constants for different operations

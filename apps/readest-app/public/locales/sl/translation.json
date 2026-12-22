@@ -1739,6 +1739,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "Prikaže kratek namig v tvojem maternem jeziku nad težkimi besedami. Besede nad tvojo ravnjo dobijo namig.",
   "Level": "Raven",
   "CEFR level": "Raven CEFR",
+  "Trim White Margins": "Obreži bele robove",
   "Webtoon Mode": "Tryb webtoon",
   "Image saved successfully": "Slika je bila uspešno shranjena",
   "Failed to save the image": "Slike ni bilo mogoče shraniti",
@@ -3400,5 +3401,7 @@
   "Right Stick Right": "Desna palica desno",
   "Right Stick Up": "Desna palica gor",
   "Right Stick Down": "Desna palica dol",
-  "Your latest changes could not be saved. Try again before closing?": "Zadnjih sprememb ni bilo mogoče shraniti. Poskusiti znova pred zapiranjem?"
+  "Your latest changes could not be saved. Try again before closing?": "Zadnjih sprememb ni bilo mogoče shraniti. Poskusiti znova pred zapiranjem?",
+  "Retry with Other AI Translators": "Poskusi znova z drugimi prevajalniki UI",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Ponovni poskus pošlje besedilo knjige vašim drugim prevajalnikom UI, ki ga morda zaračunajo."
 }

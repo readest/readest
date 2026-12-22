@@ -14,7 +14,9 @@
 //   independently) while the pack as a whole stays a playable MP3.
 //
 // Manifests carry ordered MARK NAMES from the section timeline enumeration;
-// the client records the ACTUAL synthesis key per mark as it speaks. That
+// the client records the ACTUAL synthesis key per mark as it speaks (and, for
+// a sentence a tag splits into several utterances, the keys of the parts
+// before its last, in manifest_lead_keys). That
 // keeps the cache purely content-addressed with zero text/lang re-derivation:
 // if enumeration and synthesis ever disagree, the section simply never packs
 // (a missed optimization, never wrong audio).
@@ -25,7 +27,7 @@
 import { md5 } from 'js-md5';
 import type { DatabaseService, DatabaseRow } from '@/types/database';
 import type { TTSWordBoundary } from '@/libs/edgeTTS';
-import type { TTSCacheEntry, TTSCacheStore } from './cache';
+import type { SectionMark, TTSCacheEntry, TTSCacheStore } from './cache';
 
 // Pack file IO, rooted at the book's packs directory. Injected because the
 // backends differ (tauri plugin-fs natively, OPFS on the web later) and so
@@ -151,6 +153,7 @@ const SCHEMA = [
     section          INTEGER NOT NULL,
     fingerprint      TEXT NOT NULL,
     keys_fingerprint TEXT,
+    outdated         INTEGER NOT NULL DEFAULT 0,
     path             TEXT NOT NULL,
     size             INTEGER NOT NULL,
     created_at       INTEGER NOT NULL,
@@ -162,6 +165,16 @@ const SCHEMA = [
     pinned  INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE INDEX IF NOT EXISTS idx_manifest_marks_key ON manifest_marks(key)`,
+  // The keys of a split sentence's parts before its last, recorded with the
+  // last part's key in manifest_marks: the section's download holds them too.
+  `CREATE TABLE IF NOT EXISTS manifest_lead_keys (
+    section INTEGER NOT NULL,
+    ordinal INTEGER NOT NULL,
+    part    INTEGER NOT NULL,
+    key     TEXT NOT NULL,
+    PRIMARY KEY (section, ordinal, part)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_manifest_lead_keys_key ON manifest_lead_keys(key)`,
   `CREATE INDEX IF NOT EXISTS idx_packs_section ON packs(section)`,
 ];
 
@@ -180,6 +193,42 @@ const IMPORTED_FINGERPRINT_PREFIX = 'imported-';
 // eviction protection so the convention cannot drift between queries.
 const CURRENT_PACK_PREDICATE = `(p.fingerprint = m.fingerprint OR p.fingerprint LIKE '${IMPORTED_FINGERPRINT_PREFIX}%')`;
 
+// A pack built before a sentence's earlier parts were recorded is marked
+// outdated: still its section's, so it stays protected and counts as packed,
+// but compaction builds one that holds them. Once that exists, the old pack
+// takes this fingerprint, which no manifest has, so eviction removes it.
+const REPLACED_PACK_FINGERPRINT = 'replaced';
+
+// The manifest m's sentences, and the parts before their last, all have audio.
+const SECTION_COMPLETE = `NOT EXISTS (
+    SELECT 1 FROM manifest_marks mm WHERE mm.section = m.section AND mm.key IS NULL)
+  AND NOT EXISTS (
+    SELECT 1 FROM manifest_marks mm
+      LEFT JOIN entries e ON e.key = mm.key
+     WHERE mm.section = m.section
+       AND (e.key IS NULL OR (e.audio IS NULL AND e.pack_id IS NULL)))
+  AND NOT EXISTS (
+    SELECT 1 FROM manifest_lead_keys lk
+      LEFT JOIN entries e ON e.key = lk.key
+     WHERE lk.section = m.section
+       AND (e.key IS NULL OR (e.audio IS NULL AND e.pack_id IS NULL)))`;
+
+// Every key a section's manifest records: each sentence's, and the parts
+// before the last of a sentence a tag splits.
+const SECTION_KEYS = `(SELECT section, key FROM manifest_marks
+                       UNION ALL SELECT section, key FROM manifest_lead_keys)`;
+
+type PackRow = DatabaseRow & {
+  ordinal: number;
+  key: string;
+  boundaries: string;
+  duration_ms: number | null;
+  pack_id: number | null;
+  pack_offset: number | null;
+  pack_length: number | null;
+  pack_path: string | null;
+};
+
 export class SqliteTTSCacheStore implements TTSCacheStore {
   #db: DatabaseService;
   #budgetBytes: number;
@@ -188,6 +237,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
   #packFs: TTSPackFs | null;
   #ready: Promise<void> | null = null;
   #compaction: Promise<number> = Promise.resolve(0);
+  #manifestWrites: Promise<void> = Promise.resolve();
   #pendingTouches = new Map<string, number>();
   #pendingPackTouches = new Map<number, number>();
 
@@ -207,6 +257,9 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
         // Additive migration for databases created before pack portability.
         await this.#db
           .execute('ALTER TABLE packs ADD COLUMN keys_fingerprint TEXT')
+          .catch(() => {});
+        await this.#db
+          .execute('ALTER TABLE packs ADD COLUMN outdated INTEGER NOT NULL DEFAULT 0')
           .catch(() => {});
         // PR-build compatibility: the first queue draft represented completed
         // pins as active=0 and had no independent completed flag.
@@ -368,13 +421,25 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     );
   }
 
-  // Ordered mark names for a section, from the timeline enumeration. An
-  // identical re-registration keeps the recorded keys; a changed list (voice
-  // or text changes reshape marks rarely; section edits do) keeps the keys of
-  // the marks it still has.
-  async registerSectionMarks(section: number, marks: string[]): Promise<void> {
+  // Ordered marks for a section, from the timeline enumeration. An identical
+  // list of labels keeps the recorded keys; a changed list (voice or text
+  // changes reshape marks rarely; section edits and a new way of splitting
+  // sentences do) keeps the keys of the marks it still has, text unchanged.
+  registerSectionMarks(section: number, marks: SectionMark[]): Promise<void> {
+    return this.#writeManifest(() => this.#registerSectionMarks(section, marks));
+  }
+
+  // Manifest writes run one at a time: a sentence's key and the keys of the
+  // parts before its last take several statements, which must not interleave.
+  #writeManifest(write: () => Promise<void>): Promise<void> {
+    const run = this.#manifestWrites.catch(() => {}).then(write);
+    this.#manifestWrites = run;
+    return run;
+  }
+
+  async #registerSectionMarks(section: number, marks: SectionMark[]): Promise<void> {
     await this.#ensureSchema();
-    const fingerprint = md5(JSON.stringify(marks));
+    const fingerprint = md5(JSON.stringify(marks.map((mark) => mark.label)));
     const existing = await this.#db.select<DatabaseRow & { fingerprint: string }>(
       'SELECT fingerprint FROM manifests WHERE section = ?',
       [section],
@@ -385,13 +450,33 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       fingerprint,
       this.#now(),
     ]);
-    // A recorded key belongs to its mark, not its ordinal: when marks move
-    // (a list that dropped a "****" separator), each keeps its own key.
+    // A recorded key belongs to its mark, not its ordinal: when marks move (a
+    // list that dropped a "****" separator), each keeps its own key. But only
+    // while the label still names the same text: when sentences split
+    // differently, a label can name other text, and then it starts without a
+    // key. So a row's mark is its label with a hash of its text, without the
+    // whitespace the view and a download's copy differ on. Rows from before
+    // held the label alone, which matches none.
     const recorded = await this.#db.select<DatabaseRow & { mark: string; key: string }>(
       'SELECT mark, key FROM manifest_marks WHERE section = ? AND key IS NOT NULL',
       [section],
     );
     const keyOf = new Map(recorded.map((row) => [row.mark, row.key]));
+    // A split sentence's earlier parts go where its key goes.
+    const leadKeysOf = new Map<string, string[]>();
+    const leads = await this.#db.select<DatabaseRow & { mark: string; key: string }>(
+      `SELECT mm.mark, lk.key FROM manifest_lead_keys lk
+         JOIN manifest_marks mm ON mm.section = lk.section AND mm.ordinal = lk.ordinal
+        WHERE lk.section = ? AND mm.key IS NOT NULL
+        ORDER BY lk.ordinal ASC, lk.part ASC`,
+      [section],
+    );
+    for (const row of leads) {
+      leadKeysOf.set(row.mark, [...(leadKeysOf.get(row.mark) ?? []), row.key]);
+    }
+    const sentences = marks.map(
+      (mark) => `${mark.label} ${md5(mark.text.replace(/\s+/g, ' ').trim())}`,
+    );
     // Idempotent per row instead of DELETE-then-INSERT: two concurrent
     // registrations of the same section (live enumeration + a download, or a
     // re-run) would otherwise both delete and then collide on the
@@ -400,51 +485,122 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     // too); a trailing DELETE trims ordinals left over from a shorter new
     // manifest.
     // Many rows per statement: each is a round trip to the database worker.
-    for (let start = 0; start < marks.length; start += BATCH_ROWS) {
-      const batch = marks.slice(start, start + BATCH_ROWS);
+    await this.#writeLeadKeys(
+      section,
+      sentences.map((mark, ordinal) => ({ ordinal, leadKeys: leadKeysOf.get(mark) ?? [] })),
+      async () => {
+        for (let start = 0; start < sentences.length; start += BATCH_ROWS) {
+          const batch = sentences.slice(start, start + BATCH_ROWS);
+          await this.#db.execute(
+            `INSERT INTO manifest_marks (section, ordinal, mark, key)
+             VALUES ${batch.map(() => '(?, ?, ?, ?)').join(', ')}
+             ON CONFLICT(section, ordinal) DO UPDATE SET
+               key = CASE WHEN manifest_marks.mark = excluded.mark
+                          THEN manifest_marks.key ELSE excluded.key END,
+               mark = excluded.mark`,
+            batch.flatMap((mark, i) => [section, start + i, mark, keyOf.get(mark) ?? null]),
+          );
+        }
+      },
+    );
+    for (const table of ['manifest_marks', 'manifest_lead_keys']) {
+      await this.#db.execute(`DELETE FROM ${table} WHERE section = ? AND ordinal >= ?`, [
+        section,
+        marks.length,
+      ]);
+    }
+  }
+
+  // Write sentences' keys (writeKeys) with the keys of the parts before their
+  // last: those parts first and the ones a sentence no longer has after, so
+  // compaction, which runs alongside, never finds a key without its parts.
+  async #writeLeadKeys(
+    section: number,
+    sentences: { ordinal: number; leadKeys: string[] }[],
+    writeKeys: () => Promise<void>,
+  ): Promise<void> {
+    const rows = sentences.flatMap(({ ordinal, leadKeys }) =>
+      leadKeys.map((key, part) => [section, ordinal, part, key]),
+    );
+    for (let start = 0; start < rows.length; start += BATCH_ROWS) {
+      const batch = rows.slice(start, start + BATCH_ROWS);
       await this.#db.execute(
-        `INSERT INTO manifest_marks (section, ordinal, mark, key)
-         VALUES ${batch.map(() => '(?, ?, ?, ?)').join(', ')}
-         ON CONFLICT(section, ordinal) DO UPDATE SET
-           key = CASE WHEN manifest_marks.mark = excluded.mark
-                      THEN manifest_marks.key ELSE excluded.key END,
-           mark = excluded.mark`,
-        batch.flatMap((mark, i) => [section, start + i, mark, keyOf.get(mark) ?? null]),
+        `INSERT OR REPLACE INTO manifest_lead_keys (section, ordinal, part, key)
+         VALUES ${batch.map(() => '(?, ?, ?, ?)').join(', ')}`,
+        batch.flat(),
       );
     }
-    await this.#db.execute('DELETE FROM manifest_marks WHERE section = ? AND ordinal >= ?', [
-      section,
-      marks.length,
-    ]);
+    await writeKeys();
+    // One statement however many sentences: [ordinal, parts before its last]
+    // pairs ride in as one JSON array. Ordinals not listed keep their rows.
+    await this.#db.execute(
+      `DELETE FROM manifest_lead_keys
+        WHERE section = ?
+          AND part >= (SELECT json_extract(j.value, '$[1]') FROM json_each(?) AS j
+                        WHERE json_extract(j.value, '$[0]') = manifest_lead_keys.ordinal)`,
+      [
+        section,
+        JSON.stringify(sentences.map(({ ordinal, leadKeys }) => [ordinal, leadKeys.length])),
+      ],
+    );
   }
 
   // The client observed the sentence at this ordinal actually synthesizing
   // under this cache key. Ordinal-keyed: mark names restart per block, but
-  // the timeline enumeration ordinal is unique within the section.
-  async recordMarkKey(section: number, ordinal: number, key: string): Promise<void> {
-    await this.#ensureSchema();
-    await this.#db.execute('UPDATE manifest_marks SET key = ? WHERE section = ? AND ordinal = ?', [
-      key,
-      section,
-      ordinal,
-    ]);
+  // the timeline enumeration ordinal is unique within the section. A
+  // sentence a tag splits synthesizes in parts: `key` is its last part's,
+  // `leadKeys` those of the parts before it, in order.
+  recordMarkKey(section: number, ordinal: number, key: string, leadKeys: string[] = []) {
+    return this.recordMarkKeys(section, [{ ordinal, key, leadKeys }]);
   }
   // recordMarkKey for many ordinals of a section, in a few statements.
-  async recordMarkKeys(section: number, marks: { ordinal: number; key: string }[]): Promise<void> {
-    await this.#ensureSchema();
-    for (let start = 0; start < marks.length; start += BATCH_ROWS) {
-      const batch = marks.slice(start, start + BATCH_ROWS);
-      await this.#db.execute(
-        `UPDATE manifest_marks
-            SET key = CASE ordinal ${batch.map(() => 'WHEN ? THEN ?').join(' ')} END
-          WHERE section = ? AND ordinal IN (${batch.map(() => '?').join(', ')})`,
-        [
-          ...batch.flatMap(({ ordinal, key }) => [ordinal, key]),
-          section,
-          ...batch.map(({ ordinal }) => ordinal),
-        ],
+  recordMarkKeys(
+    section: number,
+    marks: { ordinal: number; key: string; leadKeys?: string[] }[],
+  ): Promise<void> {
+    return this.#writeManifest(async () => {
+      await this.#ensureSchema();
+      // A part with no row in its place is one the section's pack was built
+      // without, so checked before the parts are written. A synced pack needs
+      // no mark: compaction packs again when its keys differ.
+      const parts = marks.flatMap(({ ordinal, leadKeys = [] }) =>
+        leadKeys.map((_, part) => [ordinal, part]),
       );
-    }
+      if (parts.length) {
+        await this.#db.execute(
+          `UPDATE packs SET outdated = 1
+            WHERE section = ?
+              AND fingerprint = (SELECT fingerprint FROM manifests WHERE section = ?)
+              AND EXISTS (
+                SELECT 1 FROM json_each(?) AS j
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM manifest_lead_keys lk
+                    WHERE lk.section = ?
+                      AND lk.ordinal = json_extract(j.value, '$[0]')
+                      AND lk.part = json_extract(j.value, '$[1]')))`,
+          [section, section, JSON.stringify(parts), section],
+        );
+      }
+      await this.#writeLeadKeys(
+        section,
+        marks.map(({ ordinal, leadKeys = [] }) => ({ ordinal, leadKeys })),
+        async () => {
+          for (let start = 0; start < marks.length; start += BATCH_ROWS) {
+            const batch = marks.slice(start, start + BATCH_ROWS);
+            await this.#db.execute(
+              `UPDATE manifest_marks
+                  SET key = CASE ordinal ${batch.map(() => 'WHEN ? THEN ?').join(' ')} END
+                WHERE section = ? AND ordinal IN (${batch.map(() => '?').join(', ')})`,
+              [
+                ...batch.flatMap(({ ordinal, key }) => [ordinal, key]),
+                section,
+                ...batch.map(({ ordinal }) => ordinal),
+              ],
+            );
+          }
+        },
+      );
+    });
   }
 
   // Explicit downloads are durable user data, not disposable warm-cache
@@ -553,7 +709,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     ).map((row) => row.section);
     const clearedKeys = (
       await this.#db.select<DatabaseRow & { key: string }>(
-        `SELECT DISTINCT mm.key FROM manifest_marks mm
+        `SELECT DISTINCT mm.key FROM ${SECTION_KEYS} mm
            JOIN pinned_sections ps ON ps.section = mm.section
           WHERE mm.key IS NOT NULL AND (ps.active > 0 OR ps.pinned = 1)`,
       )
@@ -570,7 +726,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       );
       await this.#db.execute(
         `DELETE FROM entries WHERE pack_id IS NULL AND key IN (
-           SELECT mm.key FROM manifest_marks mm
+           SELECT mm.key FROM ${SECTION_KEYS} mm
              JOIN pinned_sections ps ON ps.section = mm.section
             WHERE mm.key IS NOT NULL AND (ps.active > 0 OR ps.pinned = 1)
          )`,
@@ -584,10 +740,12 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       // manifest so the podcast sheet offers them as not downloaded even
       // when a shared entry row survives in a warm section's pack.
       if (clearedSections.length) {
-        await this.#db.execute(
-          `DELETE FROM manifest_marks WHERE section IN (${sectionPlaceholders})`,
-          clearedSections,
-        );
+        for (const table of ['manifest_marks', 'manifest_lead_keys']) {
+          await this.#db.execute(
+            `DELETE FROM ${table} WHERE section IN (${sectionPlaceholders})`,
+            clearedSections,
+          );
+        }
         await this.#db.execute(
           `DELETE FROM manifests WHERE section IN (${sectionPlaceholders})`,
           clearedSections,
@@ -604,6 +762,9 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
             WHERE key IN (SELECT j.value FROM json_each(?) AS j)
               AND NOT EXISTS (
                 SELECT 1 FROM manifest_marks mm WHERE mm.key = entries.key
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM manifest_lead_keys lk WHERE lk.key = entries.key
               )`,
           [JSON.stringify(clearedKeys)],
         );
@@ -644,64 +805,119 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       `SELECT m.section, m.fingerprint FROM manifests m
         WHERE NOT EXISTS (
           SELECT 1 FROM packs p
-           WHERE p.section = m.section AND p.fingerprint = m.fingerprint)
-          AND NOT EXISTS (
-          SELECT 1 FROM manifest_marks mm WHERE mm.section = m.section AND mm.key IS NULL)
-          AND NOT EXISTS (
-          SELECT 1 FROM manifest_marks mm
-            LEFT JOIN entries e ON e.key = mm.key
-           WHERE mm.section = m.section
-             AND (e.key IS NULL OR (e.audio IS NULL AND e.pack_id IS NULL)))`,
+           WHERE p.section = m.section AND p.fingerprint = m.fingerprint AND p.outdated = 0)
+          AND ${SECTION_COMPLETE}`,
     );
     let created = 0;
     for (const manifest of completable) {
-      if (await this.#packSection(manifest.section, manifest.fingerprint)) created++;
+      if (await this.#packSection(manifest.section, manifest.fingerprint)) {
+        await this.#settlePacks(manifest.section);
+        created++;
+      }
     }
     return created;
   }
 
-  async #packSection(section: number, fingerprint: string): Promise<boolean> {
-    // A synced pack of these very sentences is already here (stored under an
-    // imported fingerprint, so the query above cannot see it): reading the
-    // audio back only to find the pack name taken would repeat every run.
-    const markKeys = await this.#db.select<DatabaseRow & { key: string }>(
-      'SELECT key FROM manifest_marks WHERE section = ? ORDER BY ordinal ASC',
-      [section],
-    );
-    const covered = await this.#db.select<DatabaseRow & { id: number }>(
-      'SELECT id FROM packs WHERE keys_fingerprint = ?',
-      [md5(JSON.stringify(markKeys.map((row) => row.key)))],
-    );
-    if (covered.length) return false;
-
-    // List the section without its audio. Audio is never read a section per
-    // query: the database bridge returns a BLOB as one JSON number per byte
-    // (~30x its size in memory), and a long chapter in one query took the
-    // Android app past 5 GB.
-    const rows = await this.#db.select<
-      DatabaseRow & {
-        key: string;
-        boundaries: string;
-        duration_ms: number | null;
-        pack_id: number | null;
-        pack_offset: number | null;
-        pack_length: number | null;
-        pack_path: string | null;
+  // Bring a section's packs in line with its manifest and keys, read in the
+  // manifest queue so no write is half done (a record or a registration may
+  // have landed while a pack was written). No pack holds a manifest with a
+  // sentence or part that has no audio: its packs are outdated. Otherwise the
+  // section's pack that holds its keys is current. Its others of this
+  // manifest, and outdated ones, are replaced when such a pack exists, and
+  // outdated otherwise.
+  async #settlePacks(section: number): Promise<void> {
+    await this.#writeManifest(async () => {
+      const manifest = await this.#db.select<
+        DatabaseRow & { fingerprint: string; complete: number }
+      >(
+        `SELECT m.fingerprint, (${SECTION_COMPLETE}) AS complete
+           FROM manifests m WHERE m.section = ?`,
+        [section],
+      );
+      if (!manifest.length) return;
+      const fingerprint = manifest[0]!.fingerprint;
+      if (!manifest[0]!.complete) {
+        await this.#db.execute(
+          'UPDATE packs SET outdated = 1 WHERE section = ? AND fingerprint = ?',
+          [section, fingerprint],
+        );
+        return;
       }
-    >(
-      `SELECT mm.key, e.boundaries, e.duration_ms,
-              e.pack_id, e.pack_offset, e.pack_length, p.path AS pack_path
-         FROM manifest_marks mm
-         JOIN entries e ON e.key = mm.key
-         LEFT JOIN packs p ON p.id = e.pack_id
-        WHERE mm.section = ? ORDER BY mm.ordinal ASC`,
-      [section],
-    );
+      const rows = await this.#sectionRows(section);
+      const keys = md5(JSON.stringify(rows.map((row) => row.key)));
+      await this.#db.execute(
+        `UPDATE packs SET outdated = 0, fingerprint = CASE
+           WHEN fingerprint LIKE '${IMPORTED_FINGERPRINT_PREFIX}%' THEN fingerprint ELSE ? END
+          WHERE section = ? AND keys_fingerprint = ?`,
+        [fingerprint, section, keys],
+      );
+      const held = await this.#db.select<DatabaseRow & { id: number }>(
+        'SELECT id FROM packs WHERE section = ? AND keys_fingerprint = ? LIMIT 1',
+        [section, keys],
+      );
+      await this.#db.execute(
+        held.length
+          ? `UPDATE packs SET fingerprint = '${REPLACED_PACK_FINGERPRINT}', outdated = 0
+              WHERE section = ? AND (fingerprint = ? OR outdated = 1) AND keys_fingerprint IS NOT ?`
+          : `UPDATE packs SET outdated = 1
+              WHERE section = ? AND (fingerprint = ? OR outdated = 1) AND keys_fingerprint IS NOT ?`,
+        [section, fingerprint, keys],
+      );
+    });
+  }
+
+  // The section's sentences without their audio, in reading order: each
+  // sentence's earlier parts, then its last. Audio is never read a section
+  // per query: the database bridge returns a BLOB as one JSON number per byte
+  // (~30x its size in memory), and a long chapter in one query took the
+  // Android app past 5 GB.
+  async #sectionRows(section: number): Promise<PackRow[]> {
+    const listed = (table: string, order: string) =>
+      this.#db.select<PackRow>(
+        `SELECT t.ordinal, t.key, e.boundaries, e.duration_ms,
+                e.pack_id, e.pack_offset, e.pack_length, p.path AS pack_path
+           FROM ${table} t
+           JOIN entries e ON e.key = t.key
+           LEFT JOIN packs p ON p.id = e.pack_id
+          WHERE t.section = ? ORDER BY ${order}`,
+        [section],
+      );
+    const lastParts = await listed('manifest_marks', 't.ordinal ASC');
+    const leadParts = await listed('manifest_lead_keys', 't.ordinal ASC, t.part ASC');
+    const rows: PackRow[] = [];
+    let lead = 0;
+    for (const row of lastParts) {
+      while (leadParts[lead] && leadParts[lead]!.ordinal < row.ordinal) lead++;
+      while (leadParts[lead]?.ordinal === row.ordinal) rows.push(leadParts[lead++]!);
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  async #packSection(section: number, fingerprint: string): Promise<boolean> {
+    const rows = await this.#sectionRows(section);
     // Pack identity is the hash of the ordered KEYS, not the mark names:
     // keys encode provider/voice/pitch/text, so two devices reading the same
     // section with different voices produce different pack names. That is
     // what makes packs safe to sync: same name always means same bytes.
     const keysFingerprint = md5(JSON.stringify(rows.map((row) => row.key)));
+    // A synced pack of these very sentences is already here (stored under an
+    // imported fingerprint, so the query above cannot see it): reading the
+    // audio back only to find the pack name taken would repeat every run.
+    const covered = await this.#db.select<DatabaseRow & { id: number }>(
+      'SELECT id FROM packs WHERE keys_fingerprint = ?',
+      [keysFingerprint],
+    );
+    if (covered.length) {
+      // Some pack already holds these keys: the section's own may need
+      // settling (an outdated one that holds them again, or ones it replaces).
+      const unsettled = await this.#db.select<DatabaseRow & { id: number }>(
+        'SELECT id FROM packs WHERE section = ? AND (outdated = 1 OR fingerprint = ?) LIMIT 1',
+        [section, REPLACED_PACK_FINGERPRINT],
+      );
+      if (unsettled.length) await this.#settlePacks(section);
+      return false;
+    }
     // The pack holds every row in reading order, so a repeated sentence
     // appears at each of its positions (the pack doubles as a playable
     // section MP3), while the entry row points at the first occurrence.
@@ -1228,6 +1444,11 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
                   JOIN pinned_sections ps ON ps.section = mm.section
                  WHERE mm.key = entries.key AND (ps.active > 0 OR ps.pinned = 1)
               )
+              AND NOT EXISTS (
+                SELECT 1 FROM manifest_lead_keys lk
+                  JOIN pinned_sections ps ON ps.section = lk.section
+                 WHERE lk.key = entries.key AND (ps.active > 0 OR ps.pinned = 1)
+              )
             ORDER BY accessed_at ASC LIMIT 1`,
           [replacingKey],
         )
@@ -1308,7 +1529,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
                  ORDER BY (CASE WHEN ps.pinned = 1 THEN 0 ELSE 1 END),
                           p.created_at, p.id
                ) AS rn
-          FROM manifest_marks mm
+          FROM ${SECTION_KEYS} mm
           JOIN packs p ON p.section = mm.section
           JOIN manifests m ON m.section = p.section AND ${CURRENT_PACK_PREDICATE}
           LEFT JOIN pinned_sections ps ON ps.section = p.section

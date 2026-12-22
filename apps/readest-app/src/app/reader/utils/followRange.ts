@@ -218,9 +218,60 @@ export const glideToPage = ({ renderer }: FoliateView, doc: Document) => {
   );
 };
 
-// Scroll once the text reaches an edge of the view. Measured, not compared
-// with the last relocate's visible range: a scroll relocates only after a
-// debounce, and a word spoken meanwhile must not scroll again.
+// The text after a point in its document, a text node at a time. A
+// fixed-layout page can be an SVG document, which has no body.
+function* textFrom(container: Node, offset: number) {
+  const doc = container.ownerDocument!;
+  const walker = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT);
+  let node: Node | null =
+    container.nodeType === Node.TEXT_NODE ? container : (container.childNodes[offset] ?? null);
+  if (node) {
+    walker.currentNode = node;
+  } else {
+    // Past the container's last child: the text after its last descendant.
+    walker.currentNode = container;
+    while (walker.currentNode.lastChild) walker.currentNode = walker.currentNode.lastChild;
+    node = walker.nextNode();
+  }
+  for (; node; node = walker.nextNode()) {
+    if (node.nodeType !== Node.TEXT_NODE) continue;
+    const text = doc.createRange();
+    text.selectNodeContents(node);
+    if (node === container) text.setStart(node, offset);
+    yield text;
+  }
+}
+
+// The first line after the range's last one, of the text read after it: the
+// rest of its document or, at a fixed-layout page's end, the next page. None
+// when that text goes on higher up, in the next column.
+const lineAfter = (view: FoliateView, range: Range) => {
+  const last = renderedRects(range).at(-1);
+  if (!last) return null;
+  for (const text of textFrom(range.endContainer, range.endOffset)) {
+    for (const rect of renderedRects(text)) {
+      // Higher up by a line or more: furigana sits right on top of its line.
+      if (rect.y + rect.height <= last.y - last.height) return null;
+      if (rect.y + rect.height / 2 > last.y + last.height)
+        return spanAlongScroll(view, rect, pagePlacement(view, range));
+    }
+  }
+  if (!showsPagesAround(view)) return null;
+  const contents = view.renderer.getContents();
+  const index = contents.find(({ doc }) => doc === range.endContainer.ownerDocument)?.index;
+  const next = contents.find((x) => index !== undefined && x.index === index + 1)?.doc;
+  const root = next && (next.body ?? next.documentElement);
+  for (const text of root ? textFrom(root, 0) : []) {
+    const rect = renderedRects(text)[0];
+    if (rect) return spanAlongScroll(view, rect, pagePlacement(view, text));
+  }
+  return null;
+};
+
+// Scroll once the text reaches an edge of the view, or the line read after it
+// is below the view, so it shows before the voice gets there. Measured, not
+// compared with the last relocate's visible range: a scroll relocates only
+// after a debounce, and a word spoken meanwhile must not scroll again.
 //
 // `jump`: Read Aloud has just moved the view itself (to the page it moves on
 // to, or back to the voice), with no glide and often before the screen shows
@@ -233,12 +284,16 @@ export const glideToPage = ({ renderer }: FoliateView, doc: Document) => {
 // top: placed by it, the view would go there until the first word brings it
 // back. While a line of it is on screen the view holds still; otherwise it is
 // placed by its lines from the first one down.
+//
+// `readsOn`: Read Aloud reads the text after the range next. Not while an A-B
+// repeat goes back from its end to its start: the view follows as it did before.
 export const followInScrolledView = (
   view: FoliateView,
   range: Range,
   viewSettings: ViewSettings,
   jump = false,
   wordsFollow = false,
+  readsOn = false,
 ) => {
   const { start, end } = view.renderer;
   // Mid-glide, text is judged where the glide leaves the view, as the jump did.
@@ -278,9 +333,8 @@ export const followInScrolledView = (
   const goesUp = fromFirst.length < lines.length;
   if (goesUp && lines.some(({ from, to }) => from >= top && to <= bottom)) return;
   const outOfView = rangeBottom > bottom || rangeTop < top;
-  if (!outOfView) return;
   if (!placesScrolledFollow(view)) {
-    view.renderer.scrollToAnchor?.(range);
+    if (outOfView) view.renderer.scrollToAnchor?.(range);
     return;
   }
   // At most halfway down, or in a short view the text would stay below it.
@@ -293,10 +347,12 @@ export const followInScrolledView = (
   // foliate names the page under the middle of the view as the one shown.
   // Past it, the voice's page reads as left behind: Read Aloud offers "Back to
   // Read Aloud" and stops following. A pixel short, as scroll positions round.
-  scrollFollowTo(
-    view.renderer,
-    view.renderer.containerPosition +
-      Math.min(rangeTop - start - context, pageEnd - start - (end - start) / 2 - 1),
-    jump,
-  );
+  const shift = Math.min(rangeTop - start - context, pageEnd - start - (end - start) / 2 - 1);
+  if (!outOfView) {
+    // The line read next, below the view: the view moves on before the voice
+    // gets there, if that brings it on screen.
+    const next = readsOn && lineAfter(view, range);
+    if (!next || next.to <= bottom || next.to > bottom - ahead + shift) return;
+  }
+  scrollFollowTo(view.renderer, view.renderer.containerPosition + shift, jump);
 };

@@ -1675,6 +1675,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "Qiyin so‘zlar ustida ona tilingizda qisqa maslahat ko‘rsatadi. Darajangizdan yuqori so‘zlarga maslahat beriladi.",
   "Level": "Daraja",
   "CEFR level": "CEFR darajasi",
+  "Trim White Margins": "Oq chetlarni qirqish",
   "Webtoon Mode": "Webtoon rejimi",
   "Image saved successfully": "Rasm muvaffaqiyatli saqlandi",
   "Failed to save the image": "Rasmni saqlab bo'lmadi",
@@ -3242,5 +3243,7 @@
   "Right Stick Right": "O'ng stik o'ngga",
   "Right Stick Up": "O'ng stik yuqoriga",
   "Right Stick Down": "O'ng stik pastga",
-  "Your latest changes could not be saved. Try again before closing?": "So'nggi o'zgarishlarni saqlab bo'lmadi. Yopishdan oldin qayta urinib ko'rilsinmi?"
+  "Your latest changes could not be saved. Try again before closing?": "So'nggi o'zgarishlarni saqlab bo'lmadi. Yopishdan oldin qayta urinib ko'rilsinmi?",
+  "Retry with Other AI Translators": "Boshqa SI tarjimonlar bilan qayta urinish",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Qayta urinishda kitob matni boshqa SI tarjimonlaringizga yuboriladi va ular buning uchun to‘lov olishi mumkin."
 }

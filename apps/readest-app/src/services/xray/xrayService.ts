@@ -12,6 +12,7 @@ import { prepareOnDevice } from '@/services/translators/custom/onDevice';
 import { resolveTargetLang } from '@/services/translators/utils';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+import { getLLMTranslators, useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
@@ -50,6 +51,20 @@ const AUTO_UPDATE_TOKENS = 10 * BATCH_TOKENS;
 const IN_FLIGHT = 4;
 /** Names already in the X-Ray to send with it, the latest ones. */
 const KNOWN_NAMES = 200;
+
+/** Continue from the selected translator, wrapping once. Cloud never participates. */
+const fallbacksFor = (id: string) => {
+  if (id === 'readest-cloud' || !useCustomDictionaryStore.getState().settings.xrayFallback)
+    return [];
+  const ids = getLLMTranslators().map((t) => t.id);
+  const index = ids.indexOf(id);
+  return index < 0 ? [] : [...ids.slice(index + 1), ...ids.slice(0, index)];
+};
+
+const getFallback = (id: string) =>
+  useCustomDictionaryStore.getState().settings.xrayFallback
+    ? getLLMTranslators().find((t) => t.id === id)
+    : undefined;
 
 /** Where the X-Ray ended, and the page, when reading on found it too far behind. */
 interface XRayBehind {
@@ -394,13 +409,7 @@ export const updateXRay = async (
     const appService = await environmentConfig.getAppService();
     const { translateTargetLang } = useReaderStore.getState().getViewSettings(bookKey) ?? {};
     const targetLang = resolveTargetLang(translateTargetLang, book) || getTargetLang();
-    const onDevice = translator.type === 'apple-intelligence';
-    const limitKey = `${translator.baseUrl}\n${translator.model}`;
-    let batchTokens = Math.min(
-      // A quarter of the model's window: the prompt and the reply need room too.
-      onDevice ? (await prepareOnDevice(targetLang)).contextSize / 4 : BATCH_TOKENS,
-      batchLimits.get(limitKey) ?? Infinity,
-    );
+    const fallbacks = fallbacksFor(translator.id);
     const input = {
       bookTitle: book.title,
       bookAuthor: book.author,
@@ -414,17 +423,44 @@ export const updateXRay = async (
         getXRayEnd(appService, bookHash),
         getSeriesXRay(bookKey),
       ]);
-    const shorten = (tooLong: number) => {
-      // The last batch before the page can be short: one of half a batch or
-      // less that breaks is no sign that a batch is too long.
-      if (tooLong <= batchTokens / 2) return;
-      batchTokens = Math.min(
-        batchTokens,
-        Math.max(MIN_TOKENS, tooLong / 2),
-        batchLimits.get(limitKey) ?? Infinity,
-      );
-      batchLimits.set(limitKey, batchTokens);
+    const prepare = async (provider: CustomTranslator) => {
+      const onDevice = provider.type === 'apple-intelligence';
+      const key = `${provider.baseUrl}\n${provider.model}`;
+      let limit = BATCH_TOKENS;
+      if (onDevice) {
+        // A quarter of the model's window: the prompt and the reply need room too.
+        limit = (await prepareOnDevice(targetLang)).contextSize / 4;
+      }
+      const model = {
+        provider,
+        onDevice,
+        get tokens() {
+          return Math.min(limit, batchLimits.get(key) ?? Infinity);
+        },
+        shorten(tooLong: number) {
+          // A short last batch before the page says little about the limit.
+          const budget = model.tokens;
+          if (tooLong <= budget / 2) return;
+          batchLimits.set(key, Math.min(budget, Math.max(MIN_TOKENS, tooLong / 2)));
+        },
+      };
+      return model;
     };
+    const next = async (error: unknown) => {
+      while (fallbacks.length) {
+        signal.throwIfAborted();
+        const other = getFallback(fallbacks.shift()!);
+        if (!other) continue;
+        try {
+          return await prepare(other);
+        } catch (err) {
+          // The on-device model may not support this language.
+          error = err;
+        }
+      }
+      throw error;
+    };
+    let current = await prepare(translator).catch(next);
     // The book's own names last, so they are the latest, those of earlier books too.
     const known = new Set(earlier?.entities.map(({ name }) => name));
     for (const name of names) {
@@ -439,21 +475,56 @@ export const updateXRay = async (
       const passages = batch;
       batch = [];
       tokens = 0;
-      if (inFlight.length === (onDevice ? 1 : IN_FLIGHT)) await inFlight.shift();
+      while (inFlight.length >= (current.onDevice ? 1 : IN_FLIGHT)) await inFlight.shift();
       const recent = [...known].slice(-KNOWN_NAMES);
+      const previous = saved;
+      // Keep the primary limit for this batch's own halves. The next batch and
+      // every fallback request use the latest limit for their model.
+      let tried = current.provider.id === translator.id ? { ...current } : current;
+      const check = () => {
+        const live = getFallback(tried.provider.id);
+        if (!live) controller.abort(STOPPED);
+        return live;
+      };
+      let unsubscribe: (() => void) | undefined;
+      const resolve = async () => {
+        if (tried.provider.id === translator.id) return tried;
+        // Also stop requests already in flight, including retries inside the SDK.
+        if (!unsubscribe) {
+          const offSettings = useCustomDictionaryStore.subscribe(check);
+          const offTranslators = useCustomTranslatorStore.subscribe(check);
+          unsubscribe = () => {
+            offSettings();
+            offTranslators();
+          };
+        }
+        for (;;) {
+          const live = check();
+          if (!live) throw STOPPED;
+          if (live === tried.provider) return tried;
+          const updated = await prepare(live);
+          if (tried === current) current = updated;
+          tried = updated;
+        }
+      };
+      const retry = async (error: unknown) => {
+        // If several batches failed together, the first picks the next translator.
+        await previous;
+        signal.throwIfAborted();
+        if (tried.provider.id === current.provider.id) current = await next(error);
+        tried = current;
+      };
       const extracted = extractXRay(
-        translator,
+        { resolve, retry },
         passages,
         recent,
         input,
         signal,
         maxOutputTokens,
-        shorten,
-      );
+      ).finally(() => unsubscribe?.());
       extracted.catch(() => {});
-      // Saved in reading order, so that what is stored has no gaps; a failure
-      // keeps the ones before it and stops the ones after.
-      saved = saved.then(async () => {
+      // Save in reading order, only once every part of the batch succeeded.
+      saved = previous.then(async () => {
         const data = await extracted;
         signal.throwIfAborted();
         const last = passages.at(-1)!;
@@ -474,7 +545,7 @@ export const updateXRay = async (
       for await (const passage of passages) {
         signal.throwIfAborted();
         const size = estimateTokens(passage.text);
-        if (batch.length && tokens + size > batchTokens) await flush();
+        if (batch.length && tokens + size > current.tokens) await flush();
         batch.push(passage);
         tokens += size;
         last = passage.position;

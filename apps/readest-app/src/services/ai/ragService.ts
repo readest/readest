@@ -2,7 +2,7 @@ import { embed, embedMany } from 'ai';
 import { checkBookIndexAbort, runBookIndex, withRequestSignal } from './bookIndexJobs';
 import { aiStore } from './storage/aiStore';
 import { chunkSection, extractTextFromDocument } from './utils/chunker';
-import { withRetryAndTimeout, AI_TIMEOUTS, AI_RETRY_CONFIGS } from './utils/retry';
+import { withRetry, AI_TIMEOUTS, AI_RETRY_CONFIGS } from './utils/retry';
 import { getAIProvider } from './providers';
 import { aiLogger } from './logger';
 import type { AISettings, TextChunk, ScoredChunk, EmbeddingProgress, BookIndexMeta } from './types';
@@ -55,6 +55,20 @@ function getChapterTitle(toc: TOCItem[] | undefined, sectionIndex: number): stri
     if (toc[i]!.id <= sectionIndex) return toc[i]!.label;
   }
   return toc[0]?.label || `Section ${sectionIndex + 1}`;
+}
+
+function withEmbeddingRetry<T>(
+  request: (abortSignal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<T> {
+  return withRetry(
+    () => {
+      checkBookIndexAbort(signal);
+      return withRequestSignal(signal, request, timeoutMs);
+    },
+    { ...AI_RETRY_CONFIGS.EMBEDDING, signal },
+  );
 }
 
 export async function indexBook(
@@ -113,7 +127,7 @@ async function indexBookInternal(
         const text = extractTextFromDocument(doc);
         if (text.length < 100) continue;
         const sectionChunks = chunkSection(
-          doc,
+          text,
           i,
           getChapterTitle(toc, i),
           bookHash,
@@ -143,28 +157,31 @@ async function indexBookInternal(
           : settings.aiGatewayEmbeddingModel || 'text-embedding-3-small';
     aiLogger.embedding.start(embeddingModelName, allChunks.length);
 
-    const texts = allChunks.map((c) => c.text);
     try {
-      const { embeddings } = await withRetryAndTimeout(
-        () => {
-          checkBookIndexAbort(signal);
-          return withRequestSignal(signal, (abortSignal) =>
-            embedMany({
-              model: provider.getEmbeddingModel(),
-              values: texts,
-              abortSignal,
-            }),
-          );
-        },
-        AI_TIMEOUTS.EMBEDDING_BATCH,
-        { ...AI_RETRY_CONFIGS.EMBEDDING, signal },
-      );
-
-      for (let i = 0; i < allChunks.length; i++) {
-        allChunks[i]!.embedding = embeddings[i];
+      const model = provider.getEmbeddingModel();
+      // Keep one HTTP request per signal. Ollama sends each input separately,
+      // while OpenRouter and AI Gateway accept Reedy's 16 inputs in one call.
+      const batchSize = settings.provider === 'ollama' ? 1 : 16;
+      let embedded = 0;
+      for (let start = 0; start < allChunks.length; start += batchSize) {
+        const batch = allChunks.slice(start, start + batchSize);
+        const values = batch.map((chunk) => chunk.text);
+        const { embeddings } = await withEmbeddingRetry(
+          (abortSignal) => embedMany({ model, values, abortSignal, maxRetries: 0 }),
+          AI_TIMEOUTS.EMBEDDING_BATCH,
+          signal,
+        );
+        for (let i = 0; i < batch.length; i++) {
+          batch[i]!.embedding = embeddings[i];
+        }
+        embedded += embeddings.length;
+        onProgress?.({
+          current: start + batch.length,
+          total: allChunks.length,
+          phase: 'embedding',
+        });
       }
-      onProgress?.({ current: allChunks.length, total: allChunks.length, phase: 'embedding' });
-      aiLogger.embedding.complete(embeddings.length, allChunks.length, embeddings[0]?.length || 0);
+      aiLogger.embedding.complete(embedded, allChunks.length, allChunks[0]!.embedding?.length || 0);
     } catch (e) {
       aiLogger.embedding.error('batch', (e as Error).message);
       throw e;
@@ -214,14 +231,14 @@ export async function hybridSearch(
 
   try {
     // use AI SDK embed with provider's embedding model
-    const { embedding } = await withRetryAndTimeout(
-      () =>
+    const { embedding } = await withEmbeddingRetry(
+      (abortSignal) =>
         embed({
           model: provider.getEmbeddingModel(),
           value: query,
+          abortSignal,
         }),
       AI_TIMEOUTS.EMBEDDING_SINGLE,
-      AI_RETRY_CONFIGS.EMBEDDING,
     );
     queryEmbedding = embedding;
   } catch {

@@ -1739,6 +1739,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "Показывает короткую подсказку на вашем родном языке над сложными словами. Слова выше вашего уровня получают подсказку.",
   "Level": "Уровень",
   "CEFR level": "Уровень CEFR",
+  "Trim White Margins": "Обрезать белые поля",
   "Webtoon Mode": "Режим вебтуна",
   "Image saved successfully": "Изображение успешно сохранено",
   "Failed to save the image": "Не удалось сохранить изображение",
@@ -3400,5 +3401,7 @@
   "Right Stick Right": "Правый стик вправо",
   "Right Stick Up": "Правый стик вверх",
   "Right Stick Down": "Правый стик вниз",
-  "Your latest changes could not be saved. Try again before closing?": "Не удалось сохранить последние изменения. Повторить попытку перед закрытием?"
+  "Your latest changes could not be saved. Try again before closing?": "Не удалось сохранить последние изменения. Повторить попытку перед закрытием?",
+  "Retry with Other AI Translators": "Повторить с другими ИИ-переводчиками",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "При повторной попытке текст книги отправляется другим вашим ИИ-переводчикам, которые могут взимать за это плату."
 }

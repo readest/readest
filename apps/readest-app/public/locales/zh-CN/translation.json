@@ -1658,6 +1658,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "在生词上方显示一条母语简短提示。高于你水平的单词会显示提示。",
   "Level": "级别",
   "CEFR level": "CEFR 级别",
+  "Trim White Margins": "裁剪白边",
   "Webtoon Mode": "条漫模式",
   "Image saved successfully": "图片保存成功",
   "Failed to save the image": "图片保存失败",
@@ -3163,5 +3164,7 @@
   "Right Stick Right": "右摇杆右",
   "Right Stick Up": "右摇杆上",
   "Right Stick Down": "右摇杆下",
-  "Your latest changes could not be saved. Try again before closing?": "最新更改未能保存。关闭前要重试吗？"
+  "Your latest changes could not be saved. Try again before closing?": "最新更改未能保存。关闭前要重试吗？",
+  "Retry with Other AI Translators": "使用其他 AI 翻译器重试",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "重试时会将书籍文本发送给你的其他 AI 翻译器，可能产生费用。"
 }

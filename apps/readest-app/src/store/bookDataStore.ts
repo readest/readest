@@ -87,6 +87,8 @@ export interface BookData {
   bookDoc: BookDoc | null;
   /* Format the document parsed as; differs from book.format for streamed stubs */
   docFormat?: BookFormat;
+  /* The file an EPUB opened from, for what its opens keep (AppService.getBookFileStamp) */
+  fileStamp?: string | null;
   isFixedLayout: boolean;
 }
 

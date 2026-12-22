@@ -45,4 +45,5 @@ export interface RsvpStartChoice {
   hasSavedPosition: boolean;
   hasSelection: boolean;
   selectionText?: string;
+  selectionRange?: Range;
 }

@@ -84,6 +84,9 @@ declare global {
   interface Window {
     __READEST_IS_EINK?: boolean;
     __READEST_IS_APPIMAGE?: boolean;
+    __READEST_SINGLE_WINDOW?: boolean;
+    __READEST_NO_BROWSER?: boolean;
+    __READEST_COVER_THUMBNAILS_ONLY?: boolean;
     __READEST_UPDATER_DISABLED?: boolean;
   }
 }
@@ -630,7 +633,10 @@ export class NativeAppService extends BaseAppService {
   override isAppImage = Boolean(window.__READEST_IS_APPIMAGE);
   override isEink = Boolean(window.__READEST_IS_EINK);
   override hasTrafficLight = OS_TYPE === 'macos';
-  override hasWindow = !(OS_TYPE === 'ios' || OS_TYPE === 'android');
+  // Readest Lite (one window, no second webview) sets __READEST_SINGLE_WINDOW: books open in
+  // that window, as on mobile.
+  override hasWindow =
+    !(OS_TYPE === 'ios' || OS_TYPE === 'android') && !window.__READEST_SINGLE_WINDOW;
   override hasWindowBar = !(OS_TYPE === 'ios' || OS_TYPE === 'android');
   override hasContextMenu = !(OS_TYPE === 'ios' || OS_TYPE === 'android');
   // No desktop platform draws a rounded, transparent window anymore: the Linux
@@ -657,6 +663,9 @@ export class NativeAppService extends BaseAppService {
   // Keep the macOS App Store restriction separate from that iOS path.
   override canReadExternalDir = OS_TYPE === 'ios' || DIST_CHANNEL !== 'appstore';
   override supportsCoverThumbnailOptimization = true;
+  // Readest Lite's engine keeps every image it decodes at full size, and a library of synced
+  // covers ran a Kindle out of memory: there covers wait for their thumbnails.
+  override coverThumbnailsOnly = Boolean(window.__READEST_COVER_THUMBNAILS_ONLY);
   // WKWebView ignores `CanvasRenderingContext2D.filter`, so the Apple
   // platforms stay gated; Windows, Android and Linux are all Chromium.
   override supportsCanvasContext2DFilter = OS_TYPE !== 'ios' && OS_TYPE !== 'macos';
@@ -665,6 +674,8 @@ export class NativeAppService extends BaseAppService {
   override distChannel = DIST_CHANNEL;
   override storefrontRegionCode: string | null = null;
   override isOnlineCatalogsAccessible = true;
+  // Readest Lite on a Kindle has no browser to open (`__READEST_NO_BROWSER`).
+  override isBrowserSupported = !window.__READEST_NO_BROWSER;
 
   private execDir?: string = undefined;
   private customRootDir?: string = undefined;

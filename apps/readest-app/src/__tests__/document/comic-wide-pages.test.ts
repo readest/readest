@@ -97,6 +97,17 @@ it.each([
   expect(slices.mock.calls.length).toBeLessThanOrEqual(2);
 });
 
+it('keeps an SVG comic page decodable when reading the cover directly', async () => {
+  const comic = readFileSync(new URL('../fixtures/data/sample-metadata.cbz', import.meta.url));
+  const data = Buffer.from(unzipSync(comic)['0000_cover.jpeg']!).toString('base64');
+  const svg = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/jpeg;base64,${data}"/></svg>`,
+  );
+  const file = await makeCbz([['cover.SVG', svg, 0]]);
+  const { book } = await new DocumentLoader(file).open();
+  expect((await book.getCover())?.type).toBe('image/svg+xml');
+});
+
 describe('CBZ double-page spreads (#6210)', () => {
   afterEach(() => {
     vi.mocked(isTauriAppPlatform).mockReturnValue(false);

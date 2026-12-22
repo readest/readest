@@ -1675,6 +1675,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "Rövid anyanyelvi tippet jelenít meg a nehéz szavak fölött. A szintednél nehezebb szavak kapnak tippet.",
   "Level": "Szint",
   "CEFR level": "CEFR-szint",
+  "Trim White Margins": "Fehér margók levágása",
   "Webtoon Mode": "Webtoon mód",
   "Image saved successfully": "A kép sikeresen mentve",
   "Failed to save the image": "Nem sikerült menteni a képet",
@@ -3242,5 +3243,7 @@
   "Right Stick Right": "Jobb kar jobbra",
   "Right Stick Up": "Jobb kar fel",
   "Right Stick Down": "Jobb kar le",
-  "Your latest changes could not be saved. Try again before closing?": "A legutóbbi módosításokat nem sikerült menteni. Megpróbálja újra a bezárás előtt?"
+  "Your latest changes could not be saved. Try again before closing?": "A legutóbbi módosításokat nem sikerült menteni. Megpróbálja újra a bezárás előtt?",
+  "Retry with Other AI Translators": "Újrapróbálás más MI-fordítókkal",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Az újrapróbálás elküldi a könyv szövegét a többi MI-fordítójának, amelyek ezért díjat számolhatnak fel."
 }

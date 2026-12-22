@@ -1803,6 +1803,7 @@
   "Show a short native-language hint above difficult words. Words above your level get a hint.": "أظهر تلميحًا قصيرًا بلغتك الأم فوق الكلمات الصعبة. الكلمات التي تفوق مستواك تحصل على تلميح.",
   "Level": "المستوى",
   "CEFR level": "مستوى CEFR",
+  "Trim White Margins": "قص الهوامش البيضاء",
   "Webtoon Mode": "وضع الويبتون",
   "Image saved successfully": "تم حفظ الصورة بنجاح",
   "Failed to save the image": "فشل حفظ الصورة",
@@ -3558,5 +3559,7 @@
   "Right Stick Right": "العصا اليمنى لليمين",
   "Right Stick Up": "العصا اليمنى لأعلى",
   "Right Stick Down": "العصا اليمنى لأسفل",
-  "Your latest changes could not be saved. Try again before closing?": "تعذّر حفظ أحدث تغييراتك. هل تريد المحاولة مرة أخرى قبل الإغلاق؟"
+  "Your latest changes could not be saved. Try again before closing?": "تعذّر حفظ أحدث تغييراتك. هل تريد المحاولة مرة أخرى قبل الإغلاق؟",
+  "Retry with Other AI Translators": "إعادة المحاولة باستخدام مترجمي ذكاء اصطناعي آخرين",
+  "Retrying sends book text to your other AI translators, which may charge for it.": "تؤدي إعادة المحاولة إلى إرسال نص الكتاب إلى مترجمي الذكاء الاصطناعي الآخرين لديك، وقد يفرضون رسومًا على ذلك."
 }
