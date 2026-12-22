@@ -26,7 +26,7 @@ const TOOLS: { tool: InkTool; label: string; Icon: IconType }[] = [
 ];
 
 const BAR =
-  'eink-bordered bg-base-100 border-base-300/50 absolute inset-x-0 z-30 flex items-center';
+  'eink-bordered bg-base-100 border-base-300/50 absolute inset-x-0 z-30 in-data-under-toolbar:z-0 flex items-center';
 
 interface HandwritingDockProps {
   erasing: boolean;
