@@ -3327,5 +3327,7 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Al reintentar, se envía texto del libro a tus otros traductores de IA, que pueden cobrar por ello.",
   "Audio Downloads": "Descargas de audio",
   "No downloads": "No hay descargas",
-  "Shift": "Mayúsculas"
+  "Shift": "Mayúsculas",
+  "Search Catalogs": "Buscar en catálogos",
+  "Search unavailable": "Búsqueda no disponible"
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { OPDSCatalog, OPDSSearch } from '@/types/opds';
+import { isOPDSCatalog } from 'foliate-js/opds.js';
+import { MdExpandMore } from 'react-icons/md';
+import type { OPDSCatalog, OPDSPublication, OPDSSearch } from '@/types/opds';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getOPDSLocalizedText } from '@/services/opds/metadata';
 import {
@@ -13,8 +15,20 @@ import {
 
 type Hit = { title: string; language?: string; url: string };
 
+/** The feed or full entry a result links to. An alternate is often its web page instead. */
+const findDetailHref = ({ links }: OPDSPublication): string | undefined => {
+  const find = (rel: string, untyped: boolean) =>
+    links?.find((l) => [l.rel].flat().includes(rel) && (l.type ? isOPDSCatalog(l.type) : untyped))
+      ?.href;
+  return find('subsection', true) ?? find('alternate', false);
+};
+
+// Editing a catalog keeps its id, and an old result would then open with the
+// new server's credentials.
+const resultKey = (catalog: OPDSCatalog) => `${catalog.id} ${catalog.url}`;
+
 async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal): Promise<Hit[]> {
-  const { fetchFeed, requestCatalog } = await import('@/services/opds/feedChecker');
+  const { fetchFeed, readFeed, requestCatalog } = await import('@/services/opds/feedChecker');
   const start = await fetchFeed(catalog.url, catalog, signal);
   const link = start?.feed.links?.find(isSearchLink);
   if (!start || !link?.href) throw new Error('No search link');
@@ -46,7 +60,10 @@ async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal):
   } else {
     url = resolveURL(expandOPDSSearchTemplate(link.href, query), start.baseURL);
   }
-  const result = await fetchFeed(url, catalog, signal);
+  const res = await requestCatalog(url, catalog, signal);
+  // Some catalogs answer a search without matches with a 404.
+  if (res.status === 404) return [];
+  const result = await readFeed(res, url, catalog, signal);
   if (!result) throw new Error('Search unavailable');
   const hits: Hit[] = [];
   for (const group of [result.feed, ...(result.feed.groups ?? [])]) {
@@ -56,21 +73,15 @@ async function search(catalog: OPDSCatalog, query: string, signal: AbortSignal):
     }
     for (const item of group.publications ?? []) {
       const { title, language } = item.metadata;
-      const detail = item.links?.find((l) => l.rel === 'alternate' || l.rel === 'subsection');
+      const detail = findDetailHref(item);
       hits.push({
         title: getOPDSLocalizedText(title) || catalog.name,
         language: Array.isArray(language) ? language.join(', ') : language,
-        url: detail?.href ? resolveURL(detail.href, result.baseURL) : url,
+        url: detail ? resolveURL(detail, result.baseURL) : url,
       });
     }
   }
-  return hits.filter((h) => {
-    try {
-      return new URL(h.url).origin === new URL(catalog.url).origin;
-    } catch {
-      return false;
-    }
-  });
+  return hits;
 }
 
 export function CatalogSearch({
@@ -98,7 +109,8 @@ export function CatalogSearch({
     for (const catalog of catalogs) {
       if (!selected.includes(catalog.id) || catalog.disabled) continue;
       const update = (value: Hit[] | null | 'loading') => {
-        if (!controller.signal.aborted) setResults((prev) => ({ ...prev, [catalog.id]: value }));
+        if (!controller.signal.aborted)
+          setResults((prev) => ({ ...prev, [resultKey(catalog)]: value }));
       };
       update('loading');
       search(catalog, term.trim(), controller.signal).then(update, () => update(null));
@@ -106,13 +118,19 @@ export function CatalogSearch({
   };
   return (
     <details
-      className='border-base-300 mb-4 rounded-lg border px-3'
+      className='group eink-bordered border-base-300 mb-4 rounded-lg border px-3'
       onToggle={(e) => {
         setOpen(e.currentTarget.open);
         if (!e.currentTarget.open) reset();
       }}
     >
-      <summary className='cursor-pointer py-3 font-medium'>{_('Search Catalogs')}</summary>
+      <summary className='flex cursor-pointer list-none items-center justify-between gap-2 py-3 font-medium [&::-webkit-details-marker]:hidden'>
+        {_('Search Catalogs')}
+        <MdExpandMore
+          aria-hidden='true'
+          className='h-5 w-5 shrink-0 group-open:rotate-180 motion-safe:transition-transform'
+        />
+      </summary>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -146,20 +164,20 @@ export function CatalogSearch({
             aria-label={_('Search')}
             placeholder={_('Title, Author, Tag, etc...')}
             type='search'
-            className='input min-h-11 min-w-0 flex-1'
+            className='input eink-bordered min-h-11 min-w-0 flex-1'
             value={term}
             onChange={(e) => {
               reset();
               setTerm(e.target.value);
             }}
           />
-          <button className='btn btn-primary min-h-11' disabled={!term.trim() || !selected.length}>
+          <button className='btn btn-contrast min-h-11' disabled={!term.trim() || !selected.length}>
             {_('Search')}
           </button>
         </div>
       </form>
       {catalogs.map((c) => {
-        const rows = results[c.id];
+        const rows = results[resultKey(c)];
         if (rows === undefined || c.disabled) return null;
         return (
           <section className='border-base-300 mb-3 border-t pt-3' key={c.id}>

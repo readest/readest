@@ -3406,5 +3406,7 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Ponovni poskus pošlje besedilo knjige vašim drugim prevajalnikom UI, ki ga morda zaračunajo.",
   "Audio Downloads": "Prenosi zvoka",
   "No downloads": "Ni prenosov",
-  "Shift": "Dvigalka"
+  "Shift": "Dvigalka",
+  "Search Catalogs": "Iskanje po katalogih",
+  "Search unavailable": "Iskanje ni na voljo"
 }

@@ -3248,5 +3248,7 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Η επανάληψη στέλνει κείμενο του βιβλίου στους άλλους μεταφραστές ΤΝ σας, οι οποίοι ενδέχεται να χρεώσουν γι' αυτό.",
   "Audio Downloads": "Λήψεις ήχου",
   "No downloads": "Δεν υπάρχουν λήψεις",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Search Catalogs": "Αναζήτηση σε καταλόγους",
+  "Search unavailable": "Η αναζήτηση δεν είναι διαθέσιμη"
 }

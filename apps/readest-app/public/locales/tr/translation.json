@@ -3248,5 +3248,7 @@
   "Retrying sends book text to your other AI translators, which may charge for it.": "Yeniden deneme, kitap metnini diğer yapay zekâ çevirmenlerinize gönderir; bunun için ücret alınabilir.",
   "Audio Downloads": "Ses İndirmeleri",
   "No downloads": "İndirme yok",
-  "Shift": "Shift"
+  "Shift": "Shift",
+  "Search Catalogs": "Kataloglarda Ara",
+  "Search unavailable": "Arama kullanılamıyor"
 }
