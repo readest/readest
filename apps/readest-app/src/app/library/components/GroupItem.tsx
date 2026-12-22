@@ -6,6 +6,8 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { BooksGroup } from '@/types/book';
 import { LibraryViewModeType, LibraryCoverFitType } from '@/types/settings';
+import { seriesCoverPath } from '@/services/comicSeriesCover';
+import { md5Fingerprint } from '@/utils/md5';
 import BookCover from '@/components/BookCover';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getDirFromUILanguage } from '@/utils/rtl';
@@ -35,6 +37,29 @@ const GroupItem: React.FC<GroupItemProps> = ({
   // groups carry user-authored text that must never be translated.
   const groupLabel = group.localized ? _(group.displayName) : group.displayName;
   const { settings } = useSettingsStore();
+  const coverPath =
+    group.id === md5Fingerprint('series:' + group.name) ? seriesCoverPath(group.name) : '';
+  const [custom, setCustom] = useState<{ path: string; url: string }>();
+  const cover = custom?.path === coverPath ? custom.url : undefined;
+  useEffect(() => {
+    if (!appService || !coverPath || !localStorage.getItem(coverPath)) return;
+    let live = true;
+    let url: string | undefined;
+    appService
+      .readFile(coverPath, 'Data', 'binary')
+      .then((bytes) => {
+        if (!live) return;
+        url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+        setCustom({ path: coverPath, url });
+      })
+      .catch(() => {
+        if (live) setCustom(undefined);
+      });
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [appService, coverPath]);
   const iconSize15 = useResponsiveSize(15);
   // The start arrow sits on the right in an RTL UI; name each by its side.
   const isRtl = getDirFromUILanguage() === 'rtl';
@@ -146,7 +171,14 @@ const GroupItem: React.FC<GroupItemProps> = ({
             }
             onScroll={mode === 'list' ? handleScroll : undefined}
           >
-            {group.books.slice(0, mode === 'grid' ? 4 : undefined).map((book) => (
+            {cover && (
+              <img
+                src={cover}
+                alt=''
+                className='col-span-2 row-span-2 h-full w-full object-contain'
+              />
+            )}
+            {(cover ? [] : group.books.slice(0, mode === 'grid' ? 4 : undefined)).map((book) => (
               <div
                 key={book.hash}
                 className={clsx(

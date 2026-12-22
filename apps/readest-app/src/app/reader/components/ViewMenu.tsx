@@ -44,6 +44,7 @@ import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
+import { saveSeriesCover, seriesCoverPath } from '@/services/comicSeriesCover';
 
 interface ViewMenuProps {
   bookKey: string;
@@ -74,6 +75,35 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     viewSettings!.scrolledDirection ?? 'vertical',
   );
   const [webtoonMode, setWebtoonMode] = useState(viewSettings!.webtoonMode ?? false);
+  const comic = bookData.book;
+  const series = comic?.metadata?.series?.trim();
+  const cover = comic?.format === 'CBZ' && !comic.url && series ? seriesCoverPath(series) : '';
+  const [hasCover, setHasCover] = useState(() => !!cover && !!localStorage.getItem(cover));
+  const changeCover = async (reset: boolean) => {
+    if (!appService || !cover) return;
+    try {
+      if (reset) {
+        if (await appService.exists(cover, 'Data')) await appService.deleteFile(cover, 'Data');
+        localStorage.removeItem(cover);
+      } else {
+        const index = getProgress(bookKey)?.section.current;
+        const frame = getView(bookKey)
+          ?.renderer.getContents()
+          .find((item) => item.index === index);
+        const page = frame?.doc.images[0];
+        if (!page) throw new Error('No comic page');
+        await saveSeriesCover(appService, cover, page);
+      }
+      setHasCover(!reset);
+      eventDispatcher.dispatch('toast', {
+        message: reset ? _('Series cover reset') : _('Series cover saved'),
+        type: 'success',
+      });
+      setIsDropdownOpen?.(false);
+    } catch {
+      eventDispatcher.dispatch('toast', { message: _('Failed to save'), type: 'error' });
+    }
+  };
   const [lockHorizontalPan, setLockHorizontalPan] = useState(
     viewSettings!.lockHorizontalPan ?? false,
   );
@@ -560,6 +590,20 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
                 const trim = !viewSettings.trimComicMargins;
                 saveViewSettings(envConfig, bookKey, 'trimComicMargins', trim, true, false);
               }}
+            />
+          )}
+          {cover && (
+            <MenuItem
+              label={_('Use Page as Series Cover')}
+              buttonClass='min-h-11'
+              onClick={() => changeCover(false)}
+            />
+          )}
+          {cover && hasCover && (
+            <MenuItem
+              label={_('Reset Series Cover')}
+              buttonClass='min-h-11'
+              onClick={() => changeCover(true)}
             />
           )}
           {/* A PDF's text layer reads like any book's text (#8182). */}
