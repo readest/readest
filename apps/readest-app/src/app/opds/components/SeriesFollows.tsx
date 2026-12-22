@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { md5 } from 'js-md5';
+import { MdExpandMore } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { OPDSCatalog } from '@/types/opds';
 import { getOPDSLocalizedText } from '@/services/opds/metadata';
@@ -92,7 +93,7 @@ function Series({ catalog, onOpen }: { catalog: OPDSCatalog; onOpen: () => void 
         </button>
         {!follow && (
           <button
-            className='btn btn-sm min-h-11'
+            className='btn btn-ghost btn-sm min-h-11'
             onClick={() => {
               save({ known: [], updates: [], paused: false });
               void refresh();
@@ -128,19 +129,19 @@ function Series({ catalog, onOpen }: { catalog: OPDSCatalog; onOpen: () => void 
           <div className='flex flex-wrap gap-1'>
             {follow.updates.length > 0 && (
               <button
-                className='btn btn-sm min-h-11'
+                className='btn btn-ghost btn-sm min-h-11'
                 onClick={() => save({ ...follow, updates: [] })}
               >
                 {_('Dismiss')}
               </button>
             )}
             {!follow.paused && (
-              <button className='btn btn-sm min-h-11' disabled={busy} onClick={refresh}>
+              <button className='btn btn-ghost btn-sm min-h-11' disabled={busy} onClick={refresh}>
                 {_('Refresh')}
               </button>
             )}
             <button
-              className='btn btn-sm min-h-11'
+              className='btn btn-ghost btn-sm min-h-11'
               onClick={() => {
                 stop({ ...follow, paused: !follow.paused });
                 if (follow.paused) void refresh();
@@ -148,7 +149,7 @@ function Series({ catalog, onOpen }: { catalog: OPDSCatalog; onOpen: () => void 
             >
               {follow.paused ? _('Resume') : _('Pause')}
             </button>
-            <button className='btn btn-sm btn-ghost min-h-11' onClick={() => stop()}>
+            <button className='btn btn-ghost btn-sm min-h-11' onClick={() => stop()}>
               {_('Unfollow')}
             </button>
           </div>
@@ -169,10 +170,16 @@ export function SeriesFollows({
   const [open, setOpen] = useState(false);
   return (
     <details
-      className='border-base-300 mb-4 rounded-lg border px-3'
+      className='group eink-bordered border-base-300 mb-4 rounded-lg border px-3'
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary className='cursor-pointer py-3 font-medium'>{_('Chapter Updates')}</summary>
+      <summary className='flex cursor-pointer list-none items-center justify-between gap-2 py-3 font-medium [&::-webkit-details-marker]:hidden'>
+        {_('Chapter Updates')}
+        <MdExpandMore
+          aria-hidden='true'
+          className='h-5 w-5 shrink-0 group-open:rotate-180 motion-safe:transition-transform'
+        />
+      </summary>
       {open &&
         catalogs
           .filter((c) => !c.disabled)
