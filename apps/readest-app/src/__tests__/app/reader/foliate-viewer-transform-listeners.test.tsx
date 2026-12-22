@@ -24,8 +24,8 @@ const { readerState, openGate, bookDataState, fontState } = vi.hoisted(() => {
       setProgress: vi.fn(),
       getViewState: () => ({}),
       getViewSettings: () => ({ writingMode: 'auto' }),
-      setView: () => {},
-      setViewInited: () => {},
+      setView: vi.fn(),
+      setViewInited: vi.fn(),
     },
   };
 });
@@ -69,6 +69,7 @@ vi.mock('@/types/view', () => ({
         await openGate.pending;
       },
       init: async () => {},
+      close: vi.fn(),
       goToFraction: async () => {},
       renderer: anyCall,
     });
@@ -168,10 +169,16 @@ it('leaves no transformTarget listeners when the reader closes while the book is
   const { live, props } = setup();
   const { unmount } = render(<FoliateViewer {...props} />);
   await waitFor(() => expect(openGate.started).toBe(true));
+  const stale = document.querySelector<HTMLElement & { close: () => void }>('foliate-view')!;
   unmount();
+  readerState.setView.mockClear();
+  readerState.setViewInited.mockClear();
   finishOpen();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(live.size).toBe(0);
+  expect(stale.close).toHaveBeenCalledOnce();
+  expect(readerState.setView).not.toHaveBeenCalled();
+  expect(readerState.setViewInited).not.toHaveBeenCalled();
 });
 
 // Manifest media types are hand-written; a section must not dodge the

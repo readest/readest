@@ -1,8 +1,9 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import 'foliate-js/fixed-layout.js';
-import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
+import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
+import { getImageMargins } from '@/app/reader/utils/imageMargins';
 import { DocumentLoader } from '@/libs/document';
 import { applyFixedlayoutStyles } from '@/utils/style';
 import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
@@ -70,7 +71,7 @@ it('trims the border of a preloaded JPEG page without resampling the comic', asy
   const settings = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG } as ViewSettings;
   r.addEventListener('load', (event) => {
     const { doc, index } = (event as CustomEvent).detail;
-    trimComicMargins(doc, book.sections[index]?.id);
+    trimComicMargins(doc, book, r, index);
     applyFixedlayoutStyles(doc, settings, undefined, 'CBZ');
   });
   document.body.append(r);
@@ -87,6 +88,14 @@ it('trims the border of a preloaded JPEG page without resampling the comic', asy
     expect([doc.documentElement.clientWidth, doc.documentElement.clientHeight]).toEqual([
       1115, 2079,
     ]);
+
+    const read = vi.spyOn(CanvasRenderingContext2D.prototype, 'getImageData');
+    try {
+      trimComicMargins(doc, book, r, 1);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+    }
 
     const cover = image.cloneNode() as HTMLImageElement;
     await cover.decode();
@@ -105,22 +114,17 @@ it('trims the border of a preloaded JPEG page without resampling the comic', asy
       }
       image.src = opacity < 1 ? crop.toDataURL('image/jpeg', 0.9) : crop.toDataURL();
       await image.decode();
-      doc.body.style.left = '';
-      trimComicMargins(doc, book.sections[1]!.id);
+      return getImageMargins(image, 'jpeg');
     };
     // Column 31 touches the ink in the next strip only at a corner.
-    await trimRegion(138, 613, 128, 128);
-    expect(doc.body.style.left).toBe('-30px');
+    expect((await trimRegion(138, 613, 128, 128))?.left).toBe(30);
     // Four connected grey pixels (244 and 245) start at row 16, above the dark ink.
-    await trimRegion(813, 1570, 32, 64);
-    expect(doc.body.style.top).toBe('-15px');
+    expect((await trimRegion(813, 1570, 32, 64))?.top).toBe(15);
     // A JPEG speck beside the type fits in the same 2×2 area as a small period.
-    await trimRegion(1145, 481, 18, 18);
-    expect(doc.body.style.left).toBe('-2px');
+    expect((await trimRegion(1145, 481, 18, 18))?.left).toBe(2);
     // In a faint half-size scan, keep the ellipsis before “that”.
     for (const opacity of [0.15, 0.1]) {
-      await trimRegion(1110, 1659, 45, 24, opacity);
-      expect(doc.body.style.left).toBe('-4px');
+      expect((await trimRegion(1110, 1659, 45, 24, opacity))?.left).toBe(4);
     }
   } finally {
     await book.destroy?.();
