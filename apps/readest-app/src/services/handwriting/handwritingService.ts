@@ -129,7 +129,13 @@ export class HandwritingService {
   /** The in-progress stroke; committed ink is painted in the pages it is on. */
   liveStrokes(): InkStroke[] {
     if (this.live.length === 0 || this.liveErase || this.selecting) return [];
+    if (this.paintedNatively()) return [];
     return [this.liveStroke()];
+  }
+
+  /** The stroke under the pen shows in the app's own layer, over the page. */
+  private paintedNatively() {
+    return this.backend === 'native-ink' && this.pointer.penDown;
   }
 
   setRouter(router: ((windowPoints: InkPoint[]) => InkTarget | null) | null) {
@@ -216,7 +222,7 @@ export class HandwritingService {
 
   /** The BOOX pen takes its region and pen at start time only. */
   private restartBoox() {
-    if (this.backend !== 'boox') return;
+    if (this.backend !== 'boox' && this.backend !== 'native-ink') return;
     void this.boox
       .update(this.rect, this.booxPen())
       .catch((err) => console.warn('Failed to update BOOX pen:', err));
@@ -330,6 +336,7 @@ export class HandwritingService {
       queryNative:
         isTauriAppPlatform() && getOSPlatform() === 'android' ? () => queryPenCapabilities() : null,
       hasPointerEvents: typeof window !== 'undefined' && 'PointerEvent' in window,
+      isEink: typeof window !== 'undefined' && !!window.__READEST_IS_EINK,
     });
 
     const toPage = (x: number, y: number): InkPoint => {
@@ -340,15 +347,22 @@ export class HandwritingService {
     if (this.backend === 'boox') {
       this.boox.onBatch((points, kind, erase) => this.onBatch(points, kind, erase));
       await this.boox.start(this.rect, toPage, this.booxPen());
-    } else if (this.backend === 'pointer') {
+    } else if (this.backend !== 'none') {
       this.pointer.onBatch((points, kind, erase) => this.onBatch(points, kind, erase));
       this.pointer.attach(el, toPage);
+      if (this.backend !== 'native-ink') return;
+      try {
+        await this.boox.start(this.rect, toPage, this.booxPen());
+      } catch (err) {
+        console.warn('Failed to start native ink:', err);
+        this.backend = 'pointer';
+      }
     }
   }
 
   async detach() {
     this.pointer.detach();
-    if (this.backend === 'boox') await this.boox.stop();
+    if (this.backend === 'boox' || this.backend === 'native-ink') await this.boox.stop();
   }
 
   setEraseMode(erase: boolean) {
@@ -483,7 +497,7 @@ export class HandwritingService {
         points: roundPoints(pinned?.points ?? target.points),
       });
       this.live = [];
-    }
+    } else if (this.paintedNatively()) return;
     this.onRender?.();
   }
 
