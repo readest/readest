@@ -1,12 +1,15 @@
 import { useCallback, useMemo } from 'react';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useBookDataStore } from '@/store/bookDataStore';
 import { useBookProgressValue } from '@/store/readerProgressStore';
 import { createCfiLocationMatcher } from '@/utils/cfi';
 import { flattenSearchResults } from '../components/sidebar/SearchResultsNav';
 
 export function useSearchNav(bookKey: string) {
   const getView = useReaderStore((s) => s.getView);
+  const getConfig = useBookDataStore((s) => s.getConfig);
+  const setConfig = useBookDataStore((s) => s.setConfig);
   const { setSideBarVisible, setSideBarBookKey, setSearchBarVisible } = useSidebarStore();
   const { getSearchNavState, setSearchResultIndex, clearSearch } = useSidebarStore();
 
@@ -78,10 +81,15 @@ export function useSearchNav(bookKey: string) {
   );
 
   const handleShowResults = useCallback(() => {
+    const viewSettings = getConfig(bookKey)?.viewSettings;
+    // The annotations tab has a search of its own, which would show instead.
+    if (viewSettings?.sideBarTab === 'annotations') {
+      setConfig(bookKey, { viewSettings: { ...viewSettings, sideBarTab: 'toc' } });
+    }
     setSideBarBookKey(bookKey);
     setSearchBarVisible(true);
     setSideBarVisible(true);
-  }, [bookKey, setSideBarBookKey, setSearchBarVisible, setSideBarVisible]);
+  }, [bookKey, getConfig, setConfig, setSideBarBookKey, setSearchBarVisible, setSideBarVisible]);
 
   const handleCloseSearch = useCallback(() => {
     clearSearch(bookKey);

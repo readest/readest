@@ -19,7 +19,8 @@ import type { BookNote } from '@/types/book';
 
 dayjs.extend(relativeTime);
 
-const { reader } = vi.hoisted(() => ({
+const { config, reader } = vi.hoisted(() => ({
+  config: { booknotes: [], viewSettings: { sideBarTab: 'toc' } },
   reader: {
     viewStates: {},
     hoveredBookKey: 'book-2',
@@ -43,8 +44,8 @@ vi.mock('@/store/readerStore', () => ({
 }));
 vi.mock('@/store/bookDataStore', () => {
   const state = {
-    getConfig: () => ({ booknotes: [] }),
-    setConfig: () => {},
+    getConfig: () => config,
+    setConfig: (_key: string, partial: Partial<typeof config>) => Object.assign(config, partial),
     getBookData: () => null,
   };
   return bookDataStoreHooks((select?: (store: typeof state) => unknown) =>
@@ -67,6 +68,7 @@ const note = {
 
 beforeEach(() => {
   useSidebarStore.setState({ sideBarBookKey: 'book-1', isSideBarVisible: false });
+  config.viewSettings = { sideBarTab: 'toc' };
 });
 afterEach(cleanup);
 
@@ -127,4 +129,26 @@ it('shows the search results after the panel was used for another book', () => {
   act(() => result.current.handleShowResults());
 
   expect(useSidebarStore.getState().isSearchBarVisible).toBe(true);
+});
+
+// The annotations tab has a search of its own, which would show in their place.
+it('leaves the annotations tab to show the search results', () => {
+  config.viewSettings = { sideBarTab: 'annotations' };
+  const { result } = renderHook(() => useSearchNav('book-2'));
+
+  act(() => result.current.handleShowResults());
+
+  expect(config.viewSettings.sideBarTab).toBe('toc');
+});
+
+it.each([
+  ['annotation', 'annotations'],
+  ['bookmark', 'bookmarks'],
+] as const)('shows the tab the %s bar pages through', (type, tab) => {
+  act(() => useSidebarStore.getState().setActiveBooknoteType('book-2', type));
+  const { result } = renderHook(() => useBooknotesNav('book-2', []));
+
+  act(() => result.current.handleShowResults());
+
+  expect(config.viewSettings.sideBarTab).toBe(tab);
 });

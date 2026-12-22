@@ -12,6 +12,7 @@ import { TOCItem } from '@/libs/document';
 export function useBooknotesNav(bookKey: string, toc: TOCItem[]) {
   const getView = useReaderStore((s) => s.getView);
   const getConfig = useBookDataStore((s) => s.getConfig);
+  const setConfig = useBookDataStore((s) => s.setConfig);
   const {
     setSideBarVisible,
     setSideBarBookKey,
@@ -119,9 +120,14 @@ export function useBooknotesNav(bookKey: string, toc: TOCItem[]) {
   );
 
   const handleShowResults = useCallback(() => {
+    const viewSettings = getConfig(bookKey)?.viewSettings;
+    if (viewSettings) {
+      const sideBarTab = activeBooknoteType === 'bookmark' ? 'bookmarks' : 'annotations';
+      setConfig(bookKey, { viewSettings: { ...viewSettings, sideBarTab } });
+    }
     setSideBarBookKey(bookKey);
     setSideBarVisible(true);
-  }, [bookKey, setSideBarBookKey, setSideBarVisible]);
+  }, [bookKey, activeBooknoteType, getConfig, setConfig, setSideBarBookKey, setSideBarVisible]);
 
   const handleClose = useCallback(() => {
     clearBooknotesNav(bookKey);
