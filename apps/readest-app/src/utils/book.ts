@@ -263,29 +263,34 @@ export const parseSeriesPosition = (position?: string | number): number | undefi
   return Number.isFinite(index) ? index : undefined;
 };
 
-export const comicSeries = (book: Book) => {
+const comicSeries = (book: Book) => {
   if (book.format !== 'CBZ') return;
   const series = book.metadata?.belongsTo?.series;
   return Array.isArray(series) ? series[0] : series;
 };
 
-export const seriesLabel = (book: Book) => {
+/** The number printed on a comic, such as `12a`, until its series index is edited. */
+export const printedNumber = (book: Book) => {
   const position = comicSeries(book)?.position;
-  return (
-    (typeof position === 'string' && position.trim()) || getSeriesIndex(book.metadata?.seriesIndex)
-  );
+  const edited = parseSeriesPosition(position) !== parseSeriesPosition(book.metadata?.seriesIndex);
+  return (!edited && typeof position === 'string' && position.trim()) || undefined;
 };
+
+export const seriesLabel = (book: Book) =>
+  printedNumber(book) ?? getSeriesIndex(book.metadata?.seriesIndex);
 
 const chapterOrder = new Intl.Collator(undefined, { numeric: true });
 
-export const compareComicChapters = (a: Book, b: Book) => {
+export const compareComicChapters = (a: Book, b: Book, missingIndex = Infinity) => {
   const left = comicSeries(a);
   const right = comicSeries(b);
-  const volume = chapterOrder.compare(left?.volume ?? '', right?.volume ?? '');
+  // Chapters not collected in a volume yet follow the volumes.
+  const volume =
+    Number(!left?.volume) - Number(!right?.volume) ||
+    chapterOrder.compare(left?.volume ?? '', right?.volume ?? '');
   if (volume) return volume;
-  // An edited index changes the order without replacing the printed number.
-  const first = getSeriesIndex(a.metadata?.seriesIndex) ?? Infinity;
-  const second = getSeriesIndex(b.metadata?.seriesIndex) ?? Infinity;
+  const first = parseSeriesPosition(a.metadata?.seriesIndex) ?? missingIndex;
+  const second = parseSeriesPosition(b.metadata?.seriesIndex) ?? missingIndex;
   return first === second
     ? chapterOrder.compare(left?.position ?? '', right?.position ?? '')
     : first - second;
@@ -294,7 +299,7 @@ export const compareComicChapters = (a: Book, b: Book) => {
 export const formatSeries = (series?: string, seriesIndex?: number, position?: string) => {
   const name = series?.trim();
   if (!name) return '';
-  const index = (typeof position === 'string' && position.trim()) || getSeriesIndex(seriesIndex);
+  const index = position ?? getSeriesIndex(seriesIndex);
   return index !== undefined ? `${name} #${index}` : name;
 };
 

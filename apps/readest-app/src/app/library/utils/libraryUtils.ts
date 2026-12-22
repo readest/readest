@@ -663,7 +663,9 @@ const compareBookByKey = (
       const bSeries = b.metadata?.series || '';
       const bySeries = aSeries.localeCompare(bSeries, uiLanguage || navigator.language);
       if (bySeries !== 0) return bySeries;
-      if (aSeries && (a.format === 'CBZ' || b.format === 'CBZ')) return compareComicChapters(a, b);
+      if (aSeries && (a.format === 'CBZ' || b.format === 'CBZ')) {
+        return compareComicChapters(a, b, 0);
+      }
       return (a.metadata?.seriesIndex || 0) - (b.metadata?.seriesIndex || 0);
     }
     case LibrarySortByType.Published: {
