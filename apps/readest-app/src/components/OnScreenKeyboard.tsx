@@ -33,6 +33,9 @@ const startsWithDigits = (field: TextField | null) =>
 // 'ß'.toUpperCase() is 'SS'
 const upper = (letter: string) => (letter === 'ß' ? 'ẞ' : letter.toUpperCase());
 
+/** Calls back once what has changed so far is on screen. */
+const afterPaint = (callback: () => void) => requestAnimationFrame(() => setTimeout(callback));
+
 /**
  * Readest's own keyboard, for a device that has none (`appService.hasKeyboard`). It shows while a
  * text field has focus, and types into that field.
@@ -173,17 +176,44 @@ const OnScreenKeyboard = () => {
   useEffect(() => {
     let isOurs = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let lift: (() => void) | undefined;
+    // In e-ink mode a key is ink while pressed (globals.css), as the Kindle's own are. The ink, the
+    // letter and the key turning back are drawn one after the other: Lite draws all that changes at
+    // once as one box, and one around both the key and the field takes a Kindle 0.3 s.
+    const pressInInk = (button: HTMLElement, key: string, id: string) => {
+      let waitsFor = 2; // the letter drawn, the finger lifted
+      const release = () => {
+        waitsFor -= 1;
+        // the key may be pressed again by now
+        if (!waitsFor && button.dataset['pressed'] === id) delete button.dataset['pressed'];
+      };
+      button.dataset['pressed'] = id;
+      lift = release;
+      afterPaint(() => {
+        pressRef.current(key);
+        afterPaint(release);
+      });
+    };
     const handleTap = (event: Event) => {
       if (event.type === 'pointerdown') isOurs = host.contains(event.target as Node);
       // Enter may click the form's button itself: that click is the page's.
       if (!isOurs || (event.type === 'click' && !event.isTrusted)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (['pointerdown', 'pointerup', 'pointercancel'].includes(event.type)) clearTimeout(timer);
+      if (['pointerdown', 'pointerup', 'pointercancel'].includes(event.type)) {
+        clearTimeout(timer);
+        lift?.();
+        lift = undefined;
+      }
       if (event.type !== 'pointerdown') return;
-      const key = (event.target as Element).closest<HTMLElement>('[data-key]')?.dataset['key'];
-      if (!key) return;
-      pressRef.current(key);
+      const button = (event.target as Element).closest<HTMLElement>('[data-key]');
+      const key = button?.dataset['key'];
+      if (!button || !key) return;
+      if (document.documentElement.dataset['eink'] === 'true') {
+        pressInInk(button, key, String(event.timeStamp));
+      } else {
+        pressRef.current(key);
+      }
       if (key !== 'Backspace') return;
       const repeat = () => {
         pressRef.current(key);

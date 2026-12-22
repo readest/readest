@@ -33,7 +33,10 @@ const open = async (top: string) => {
   return field;
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  delete document.documentElement.dataset['eink'];
+});
 
 describe('OnScreenKeyboard', () => {
   it('types with taps on its keys, the field keeping focus', async () => {
@@ -90,6 +93,33 @@ describe('OnScreenKeyboard', () => {
     await settle();
     expect(keyboard()).toBeNull();
     expect(field.getBoundingClientRect().top).toBe(660);
+  });
+
+  it('turns a key to ink while pressed in e-ink mode, and draws that before the letter', async () => {
+    document.documentElement.dataset['eink'] = 'true';
+    const field = await open('20px');
+    const key = keyboard().querySelector('[data-key="h"]')!;
+    const colors = () => {
+      const { color, backgroundColor } = getComputedStyle(key);
+      return [color, backgroundColor];
+    };
+    const finger = (type: string) =>
+      key.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true }));
+    const [ink, paper] = colors();
+    finger('pointerdown');
+    expect([colors(), field.value]).toEqual([[paper, ink], '']);
+    await vi.waitFor(() => expect(field.value).toBe('h'));
+    await settle();
+    expect(colors()).toEqual([paper, ink]);
+    finger('pointerup');
+    await vi.waitFor(() => expect(colors()).toEqual([ink, paper]));
+
+    // lifted before its letter is drawn
+    finger('pointerdown');
+    finger('pointerup');
+    expect(colors()).toEqual([paper, ink]);
+    await vi.waitFor(() => expect(field.value).toBe('hh'));
+    await vi.waitFor(() => expect(colors()).toEqual([ink, paper]));
   });
 
   it('leaves the page where it is while typing, once the field shows', async () => {
