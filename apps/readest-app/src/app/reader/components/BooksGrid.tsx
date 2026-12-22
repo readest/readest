@@ -439,6 +439,7 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
 
   const {
     safeAreaInsets: screenInsets,
+    navigationBarInsets,
     statusBarHiddenInsets,
     statusBarShownInsets,
     isIPhoneDuo,
@@ -503,7 +504,8 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
   // gridInsets props stay reference-equal across renders.
   // On iPhone Duo the toolbars keep the insets seen with the status bar shown:
   // the strip shows and hides with them, and its live inset lands a moment
-  // after each, which would move them on every toggle.
+  // after each, which would move them on every toggle. On Android their sides
+  // clear the navigation buttons, which a phone in landscape has at one side.
   const chromeScreenInsets = useMemo(
     () =>
       isIPhoneDuo && !alwaysShowStatusBar && screenInsets
@@ -513,9 +515,18 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
             window.innerWidth,
             window.innerHeight,
           )
-        : screenInsets,
+        : screenInsets && navigationBarInsets
+          ? { ...screenInsets, left: navigationBarInsets.left, right: navigationBarInsets.right }
+          : screenInsets,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [screenInsets, statusBarShownInsets, isIPhoneDuo, alwaysShowStatusBar, aspectRatio],
+    [
+      screenInsets,
+      navigationBarInsets,
+      statusBarShownInsets,
+      isIPhoneDuo,
+      alwaysShowStatusBar,
+      aspectRatio,
+    ],
   );
   const perBookChromeInsets = useMemo<Insets[]>(
     () => getPerBookInsets(bookKeys, chromeScreenInsets, aspectRatio, uiRtl),

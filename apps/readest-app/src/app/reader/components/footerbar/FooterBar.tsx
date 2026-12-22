@@ -349,6 +349,13 @@ const FooterBar: React.FC<FooterBarProps> = ({
         role='contentinfo'
         aria-label={_('Footer Bar')}
         className={containerClasses}
+        // The mobile layout reaches behind Android's navigation buttons and pads
+        // its rows; the desktop row, on a tablet in landscape, sits above them.
+        style={
+          forceMobileLayout || window.innerWidth < 640
+            ? undefined
+            : { marginBottom: 'var(--navigation-bar-bottom, 0px)' }
+        }
         onFocus={() =>
           !appService?.isMobile && !isWindowFocusRestore() && setHoveredBookKey(bookKey)
         }

@@ -27,6 +27,10 @@ export default function JumpReturn({
   // An open phone toolbar panel rises over the spot this control takes; the
   // progress panel has its own Go Back and Go Forward.
   const panelOpen = useReaderStore((s) => s.hoveredBookKey === bookKey && !!s.bottomBarTab);
+  // The toolbar stands on Android's navigation buttons, which show with it.
+  const toolbarLift = useReaderStore((s) =>
+    s.hoveredBookKey === bookKey ? 'var(--navigation-bar-bottom, 0px)' : '0px',
+  );
   const [jump, setJump] = useState<JumpReturnState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -84,7 +88,7 @@ export default function JumpReturn({
       style={{
         left: gridInsets.left,
         right: gridInsets.right,
-        bottom: gridInsets.bottom / 4 + Math.max(footer, player) + 56,
+        bottom: `calc(${gridInsets.bottom / 4 + Math.max(footer, player) + 56}px + ${toolbarLift})`,
       }}
     >
       <div className='bg-base-200 eink-bordered pointer-events-auto flex min-w-0 items-center rounded-xl shadow-lg'>
