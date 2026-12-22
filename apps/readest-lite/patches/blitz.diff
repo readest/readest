@@ -1861,7 +1861,17 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
                          doc.drag_mode = DragMode::Panning(PanState {
                              target,
                              last_x: event.screen_x(),
-@@ -408,6 +432,8 @@
+@@ -335,7 +359,8 @@
+ 
+     let final_layout = el.layout_data().final_layout;
+     if let SpecialElementData::TextInput(ref mut text_input_data) = el.special_data {
+-        if buttons == MouseEventButtons::None {
++        // A finger within the touch slop still taps: only a drag moves the selection's end.
++        if buttons == MouseEventButtons::None || (event.is_finger() && !doc.touch_left_slop) {
+             return changed;
+         }
+ 
+@@ -408,6 +433,8 @@
      // Update mousedown tracking for next click and selection drag detection
      doc.last_mousedown_time = Some(Instant::now());
      doc.mousedown_position = taffy::Point { x, y };
@@ -1870,7 +1880,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
      doc.drag_mode = DragMode::None;
      doc.scroll_animation = ScrollAnimationState::None;
  
-@@ -499,13 +525,20 @@
+@@ -499,13 +526,20 @@
      match click_target {
          ClickTarget::Disabled => (),
          ClickTarget::SelectableText => {
@@ -1893,7 +1903,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
          }
          ClickTarget::TextInput {
              content_box_offset,
-@@ -553,6 +586,41 @@
+@@ -553,6 +587,41 @@
      }
  }
  
@@ -1935,7 +1945,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
  pub(crate) fn handle_pointerup<F: FnMut(DomEvent)>(
      doc: &mut BaseDocument,
      target: NodeId,
-@@ -598,6 +666,14 @@
+@@ -598,6 +667,14 @@
          }
      }
  
@@ -1950,7 +1960,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
      // Dispatch a click event
      if do_click && event.button == MouseEventButton::Main {
          dispatch_event(DomEvent::new(target, DomEventData::Click(event.clone())));
-@@ -804,6 +880,11 @@
+@@ -804,6 +881,11 @@
                  _ => {}
              }
  
