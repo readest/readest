@@ -148,7 +148,7 @@ export class RetainedPageTurn extends NativePageTurn {
   override invalidatePreparedCapture() {
     if (this.pageHost.isCaptureAllowed?.() === false) {
       this.renderer.cancelPageTurn?.();
-      if (this.push) this.push.ready = false;
+      if (this.push) Object.assign(this.push, { ready: false, navigates: false });
     }
     super.invalidatePreparedCapture();
   }
