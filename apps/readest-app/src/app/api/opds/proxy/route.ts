@@ -293,7 +293,7 @@ async function handleRequest(request: NextRequest, method: 'GET' | 'HEAD') {
       // the address a downloaded book is recognised by.
       if (new URL(finalUrl).pathname !== parsedUrl.pathname) {
         h.set('X-Final-URL', finalUrl);
-        h.set('Access-Control-Expose-Headers', 'X-Final-URL');
+        h.append('Access-Control-Expose-Headers', 'X-Final-URL');
       }
       for (const [key, value] of Object.entries(extras)) {
         h.set(key, value);

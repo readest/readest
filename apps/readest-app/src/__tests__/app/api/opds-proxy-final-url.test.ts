@@ -69,4 +69,9 @@ describe('OPDS proxy redirects', () => {
     const moved = await load(['/opds/'], claimed);
     expect(moved.headers.get('X-Final-URL')).toBe('http://calibre.lan/opds/');
   });
+
+  it('keeps the headers the server exposes', async () => {
+    const res = await load(['/opds/'], { 'Access-Control-Expose-Headers': 'ETag' });
+    expect(res.headers.get('Access-Control-Expose-Headers')).toBe('ETag, X-Final-URL');
+  });
 });
