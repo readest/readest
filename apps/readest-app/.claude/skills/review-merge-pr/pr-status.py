@@ -8,6 +8,9 @@ being computed), 1 ACTION (the reasons are listed), 2 a failed read, which is
 never a pass. --wait polls every minute while WAITING (default up to 90
 minutes) and prints only the first result that isn't.
 
+Only readest/readest has a CI gate and CodeRabbit. On another repo, such as
+readest/foliate-js, READY doesn't wait for them: the checks run locally decide.
+
 It reads metadata only (state, checks, statuses, thread authors), never a
 PR's text, so it is safe to run on anyone's PR.
 """
@@ -19,6 +22,7 @@ import time
 
 RED = {"failure", "cancelled", "timed_out", "startup_failure", "stale"}
 TRUSTED_ASSOC = {"OWNER", "MEMBER"}
+GATED_REPO = "readest/readest"
 THREADS = """
 query($o: String!, $r: String!, $n: Int!) {
   repository(owner: $o, name: $r) {
@@ -141,9 +145,11 @@ def status(repo, n, me):
             approval.append(f"{w['name']} (run {w['id']})")
         elif w["status"] != "completed":
             pending.append(f"workflow {w['name']}")
-    if not others and not approval:
+    if repo != GATED_REPO:
+        notes.append("no CI gate or CodeRabbit on this repo: READY says nothing about the code, run the checks locally")
+    elif not others and not approval:
         waiting.append("no check runs on the head yet")
-    elif repo == "readest/readest" and "CI gate" not in {r["name"] for r in others} and not approval:
+    elif "CI gate" not in {r["name"] for r in others} and not approval:
         waiting.append("the PR checks workflow hasn't started (no CI gate run)")
     if pending:
         waiting.append(f"running: {', '.join(sorted(set(pending)))}")
@@ -156,7 +162,8 @@ def status(repo, n, me):
     lines.append(f"checks: {len(green)} green, {len(pending)} running, {len(red)} red")
 
     if not rabbit:
-        waiting.append("no CodeRabbit check on the head yet")
+        if repo == GATED_REPO:
+            waiting.append("no CodeRabbit check on the head yet")
     else:
         r = rabbit[0]
         title = (r.get("output") or {}).get("title") or ""
@@ -202,7 +209,7 @@ def main():
         print(__doc__, file=sys.stderr)
         sys.exit(2)
     n = int(args[0])
-    repo = args[args.index("--repo") + 1] if "--repo" in args else "readest/readest"
+    repo = args[args.index("--repo") + 1] if "--repo" in args else GATED_REPO
     wait = "--wait" in args
     minutes = 90
     if wait and args.index("--wait") + 1 < len(args) and args[args.index("--wait") + 1].isdigit():

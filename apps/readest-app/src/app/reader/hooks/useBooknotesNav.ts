@@ -12,8 +12,11 @@ import { TOCItem } from '@/libs/document';
 export function useBooknotesNav(bookKey: string, toc: TOCItem[]) {
   const getView = useReaderStore((s) => s.getView);
   const getConfig = useBookDataStore((s) => s.getConfig);
+  const setConfig = useBookDataStore((s) => s.setConfig);
   const {
     setSideBarVisible,
+    setSideBarBookKey,
+    setSearchBarVisible,
     getBooknotesNavState,
     setActiveBooknoteType,
     setBooknoteResults,
@@ -118,8 +121,26 @@ export function useBooknotesNav(bookKey: string, toc: TOCItem[]) {
   );
 
   const handleShowResults = useCallback(() => {
+    const isBookmarks = activeBooknoteType === 'bookmark';
+    const viewSettings = getConfig(bookKey)?.viewSettings;
+    if (viewSettings) {
+      const sideBarTab = isBookmarks ? 'bookmarks' : 'annotations';
+      setConfig(bookKey, { viewSettings: { ...viewSettings, sideBarTab } });
+    }
+    // Search results would show in place of the bookmarks. The annotations tab
+    // has a search of its own, which narrows the list this bar pages through.
+    if (isBookmarks) setSearchBarVisible(false);
+    setSideBarBookKey(bookKey);
     setSideBarVisible(true);
-  }, [setSideBarVisible]);
+  }, [
+    bookKey,
+    activeBooknoteType,
+    getConfig,
+    setConfig,
+    setSearchBarVisible,
+    setSideBarBookKey,
+    setSideBarVisible,
+  ]);
 
   const handleClose = useCallback(() => {
     clearBooknotesNav(bookKey);

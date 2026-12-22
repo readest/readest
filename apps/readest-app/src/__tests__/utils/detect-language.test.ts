@@ -309,6 +309,44 @@ describe('getPDFSpeechLang', () => {
     expect(getPDFSpeechLang('en', 'Hasta la vista, baby. I will be back.')).toBe('en');
     expect(getPDFSpeechLang(undefined, '')).toBe('en');
   });
+
+  it('keeps a language set for the book, English included', () => {
+    expect(getPDFSpeechLang('en', turkishPage, true)).toBe('en');
+    expect(getPDFSpeechLang(undefined, turkishPage, true)).toBe('tr');
+  });
+
+  // The top of a journal page: the abstract in Chinese, then the article.
+  const chineseAbstract =
+    '摘要：本研究考察了六个国家的居民如何看待命运，以及这种看法与年龄和教育程度之间的关系。'.repeat(
+      12,
+    );
+  const englishBody =
+    'People who live through a disaster rarely ask for help, and many believe it was fate. '.repeat(
+      28,
+    );
+
+  it('reads an English page that opens with a Chinese abstract in English', () => {
+    expect(detectLanguage(chineseAbstract + englishBody)).toBe('zh');
+    expect(getPDFSpeechLang('en', chineseAbstract + englishBody)).toBe('en');
+  });
+
+  it('reads a Chinese page that opens with an English abstract in Chinese', () => {
+    const englishAbstract = englishBody.slice(0, 700);
+    expect(getPDFSpeechLang('en', englishAbstract + chineseAbstract.repeat(2))).toBe('zh');
+  });
+
+  it('does not count links as text', () => {
+    const links = 'https://www.example.com/news/articles/12/index.html?ref=home&lang=cn '.repeat(
+      12,
+    );
+    expect(getPDFSpeechLang('en', chineseAbstract.slice(0, 120) + links)).toBe('zh');
+  });
+
+  it('reads a page with little text by its script', () => {
+    expect(getPDFSpeechLang('en', '红楼梦 曹雪芹')).toBe('zh');
+    const link = 'https://www.example.com/books/123.html';
+    expect(getPDFSpeechLang('en', `红楼梦 曹雪芹 ${link}`)).toBe('zh');
+  });
 });
 
 describe('detectLanguage - URLs and hashed file names (#7435)', () => {

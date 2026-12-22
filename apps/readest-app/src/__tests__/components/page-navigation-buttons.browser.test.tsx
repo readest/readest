@@ -124,6 +124,26 @@ describe('PageNavigationButtons hit areas', () => {
     }
   });
 
+  it('stands clear of the Android navigation buttons at the side of its book', () => {
+    mockPlatform.showPaginationButtons = true;
+    mockPlatform.hoveredBookKey = 'book';
+    const edges = (style: Record<string, string>) => {
+      const { unmount } = render(
+        <div style={{ position: 'fixed', inset: 0, ...style }}>
+          <PageNavigationButtons bookKey='book' isDropdownOpen={false} />
+        </div>,
+      );
+      const [left, right] = ['Previous Section', 'Next Section'].map((name) =>
+        screen.getByRole('button', { name }).getBoundingClientRect(),
+      );
+      unmount();
+      return [left!.left, window.innerWidth - right!.right];
+    };
+    expect(edges({})).toEqual([8, 8]);
+    expect(edges({ '--cell-navigation-bar-right': '48px' })).toEqual([8, 56]);
+    expect(edges({ '--cell-navigation-bar-left': '48px' })).toEqual([56, 8]);
+  });
+
   it('keeps the four visible controls large and distinctly labelled', () => {
     mockPlatform.showPaginationButtons = true;
     mockPlatform.hoveredBookKey = 'book';

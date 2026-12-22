@@ -425,3 +425,106 @@ describe('HandwritingService cancelled input', () => {
     expect(editor.strokes('pdf:1')[0]!.points).toEqual([[0.1, 0.1, 0.8]]);
   });
 });
+
+describe('HandwritingService select mode', () => {
+  const setup = () => {
+    const editor = new HandwritingEditor();
+    editor.addStroke('pdf:1', { id: 'a', color: '#000', width: 0.004, points: [[0.2, 0.2]] });
+    const service = new HandwritingService(editor, 'pdf:1', rect);
+    const boxes = vi.fn();
+    service.onSelect(boxes);
+    service.setSelectMode(true);
+    const input = (points: InkPoint[], kind = 'end', erase = false) =>
+      (service as unknown as { onBatch: (p: InkPoint[], k: string, e: boolean) => void }).onBatch(
+        points,
+        kind,
+        erase,
+      );
+    return { editor, service, boxes, input };
+  };
+
+  it('drags a box from where the pen came down to where it is, drawing nothing', () => {
+    const { editor, service, boxes, input } = setup();
+    input([[0.6, 0.5]], 'move');
+    input(
+      [
+        [0.05, 0.05],
+        [0.1, 0.25],
+      ],
+      'move',
+    );
+    const box = { left: 40, top: 200, width: 200, height: 200 };
+    expect(service.selectBox()).toEqual(box);
+    expect(service.liveStrokes()).toEqual([]);
+    expect(boxes).not.toHaveBeenCalled();
+    input([]);
+    expect(boxes.mock.calls).toEqual([[box]]);
+    expect(service.selectBox()).toBeNull();
+    expect(editor.strokes('pdf:1')).toHaveLength(1);
+  });
+
+  it('selects nothing when a palm cancels the box', () => {
+    const { service, boxes, input } = setup();
+    input([[0.7, 0.7]], 'move');
+    input([], 'cancel');
+    expect(service.selectBox()).toBeNull();
+    expect(boxes).not.toHaveBeenCalled();
+  });
+
+  it('undoes a change on another page than the one being read', () => {
+    const { editor, service } = setup();
+    editor.addStroke('pdf:2', { id: 'c', color: '#000', width: 0.004, points: [[0.2, 0.2]] });
+    service.remove(['c']);
+    expect(editor.strokes('pdf:2')).toEqual([]);
+    service.undo();
+    expect(editor.strokes('pdf:2')).toHaveLength(1);
+    expect(editor.strokes('pdf:1')).toHaveLength(1);
+  });
+
+  it('keeps drawing and tapping on the page being read after such a change', () => {
+    const { editor, service, input } = setup();
+    editor.addStroke('pdf:2', { id: 'c', color: '#000', width: 0.004, points: [[0.2, 0.2]] });
+    service.recolor(['c'], '#1f6feb');
+    expect(service.hitTest(rect.left + 0.2 * rect.width, rect.top + 0.2 * rect.height)).toBe(true);
+    service.setSelectMode(false);
+    input([[0.6, 0.6]]);
+    expect(editor.strokes('pdf:1')).toHaveLength(2);
+    expect(editor.strokes('pdf:2')).toHaveLength(1);
+  });
+
+  it('forgets a change on another page once the reader turns the page', () => {
+    const { editor, service } = setup();
+    editor.addStroke('pdf:2', { id: 'c', color: '#000', width: 0.004, points: [[0.2, 0.2]] });
+    service.remove(['c']);
+    service.setPage('pdf:3');
+    service.undo();
+    expect(editor.strokes('pdf:2')).toEqual([]);
+  });
+
+  it('forgets it too when the reader turns to the page last drawn on', () => {
+    const { editor, service, input } = setup();
+    service.remove(['a']);
+    service.setSelectMode(false);
+    service.setRouter(() => ({ page: 'pdf:2', rect, anchoring: null }));
+    input([[0.6, 0.6]]);
+    service.setPage('pdf:2');
+    service.undo();
+    service.undo();
+    expect(editor.strokes('pdf:2')).toEqual([]);
+    expect(editor.strokes('pdf:1')).toEqual([]);
+  });
+
+  it('still erases with the eraser end of the pen', () => {
+    const { editor, input } = setup();
+    input([[0.2, 0.2]], 'end', true);
+    expect(editor.strokes('pdf:1')).toEqual([]);
+  });
+
+  it('has the BOOX pen paint nothing', () => {
+    const { service } = setup();
+    const pen = () => (service as unknown as { booxPen: () => { erasing: boolean } }).booxPen();
+    expect(pen().erasing).toBe(true);
+    service.setSelectMode(false);
+    expect(pen().erasing).toBe(false);
+  });
+});
