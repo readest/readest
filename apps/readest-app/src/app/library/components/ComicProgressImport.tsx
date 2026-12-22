@@ -167,7 +167,7 @@ export default function ComicProgressImport({
           <div className='flex min-w-0 flex-col gap-3 px-2 pb-3'>
             <div className='flex flex-wrap gap-2'>
               <button
-                className='btn min-h-11'
+                className='btn btn-ghost min-h-11'
                 disabled={busy}
                 onClick={() =>
                   appService
@@ -179,7 +179,7 @@ export default function ComicProgressImport({
               >
                 {_('Export')}
               </button>
-              <label className='btn relative min-h-11 focus-within:outline'>
+              <label className='btn btn-ghost relative min-h-11 focus-within:ring-2 focus-within:ring-base-content/15'>
                 {_('Import')}
                 <input
                   disabled={busy}
@@ -207,12 +207,12 @@ export default function ComicProgressImport({
               return (
                 <label
                   key={i}
-                  className='grid min-w-0 items-center gap-2 border-t py-2 text-sm sm:grid-cols-2'
+                  className='border-base-300 eink:border-base-content grid min-w-0 items-center gap-2 border-t py-2 text-sm sm:grid-cols-2'
                 >
                   <span className='break-words'>
                     {label(r)} · {r.finished ? _('Finished') : r.page + ' / ' + r.total}
                   </span>
-                  <span className='select relative h-auto min-h-11 w-full min-w-0 whitespace-normal break-words py-2 pe-8 focus-within:outline'>
+                  <span className='select eink-bordered relative h-auto min-h-11 w-full min-w-0 whitespace-normal break-words py-2 pe-8 focus-within:ring-2 focus-within:ring-base-content/15'>
                     {target
                       ? [seriesLabel(target), target.title].filter(Boolean).join(' · ')
                       : _('Skip')}
@@ -241,7 +241,7 @@ export default function ComicProgressImport({
             {rows.length > 10 && (
               <div className='flex items-center justify-between'>
                 <button
-                  className='btn min-h-11'
+                  className='btn btn-ghost min-h-11'
                   disabled={!offset}
                   onClick={() => setOffset(offset - 10)}
                 >
@@ -249,7 +249,7 @@ export default function ComicProgressImport({
                 </button>
                 {offset + 1} / {rows.length}
                 <button
-                  className='btn min-h-11'
+                  className='btn btn-ghost min-h-11'
                   disabled={offset + 10 >= rows.length}
                   onClick={() => setOffset(offset + 10)}
                 >
@@ -259,7 +259,7 @@ export default function ComicProgressImport({
             )}
             {rows.length > 0 && (
               <button
-                className='btn btn-primary min-h-11'
+                className='btn btn-contrast min-h-11 disabled:opacity-50'
                 disabled={busy || !ready}
                 onClick={apply}
               >
