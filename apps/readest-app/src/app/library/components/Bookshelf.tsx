@@ -73,6 +73,8 @@ import {
 import { presentBookshelf } from '@/services/bookshelves/presentation';
 import type { BookshelfDefinition } from '@/types/bookshelf';
 import { resolveBookshelfLayout, viewModeLayout } from '@/services/bookshelves/definitions';
+import ComicSeriesBar from './ComicSeriesBar';
+import { comicEdition } from '@/utils/comicSeries';
 import BookshelfStream, { type ShelfSection } from './BookshelfStream';
 import { eventDispatcher } from '@/utils/event';
 import { getLocalBookFilename } from '@/utils/book';
@@ -356,13 +358,35 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   );
   // Searching book contents inside an opened group stays inside that group,
   // read from the same shelf the group was opened from.
-  const contentSearchBooks = useMemo(() => {
+  const groupBooks = useMemo(() => {
     if (!groupId) return visibleBooks;
     const shelfBooks = unscopedGroup
       ? visibleBooks
       : (results.find((r) => r.definition.id === activeShelfId)?.books ?? []);
     return resolveCurrentShelfBooks(shelfBooks, groupBy, groupId, manualGroupName);
   }, [visibleBooks, results, groupId, unscopedGroup, activeShelfId, groupBy, manualGroupName]);
+  const editions = useMemo(
+    () =>
+      showSeriesIndex && groupBooks.length && groupBooks.every((book) => book.format === 'CBZ')
+        ? [...new Set(groupBooks.map(comicEdition))].sort()
+        : [],
+    [groupBooks, showSeriesIndex],
+  );
+  const editionKey = 'comic-edition:' + groupId;
+  const [choice, setChoice] = useState<{ key: string; value: string }>();
+  const preferred =
+    choice?.key === editionKey
+      ? choice.value
+      : editions.length > 1 && localStorage.getItem(editionKey);
+  const edition =
+    typeof preferred === 'string' && editions.includes(preferred) ? preferred : editions[0];
+  const contentSearchBooks = useMemo(
+    () =>
+      editions.length > 1
+        ? groupBooks.filter((book) => comicEdition(book) === edition)
+        : groupBooks,
+    [groupBooks, edition, editions],
+  );
   const sections = useMemo<ShelfSection[]>(() => {
     // Search is a flat view of every eligible library book, independent of all shelves.
     if (queryTerm)
@@ -413,7 +437,11 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           definition,
           hideHeading: definition.id === 'default',
           items: presentBookshelf(
-            { ...result, definition },
+            {
+              ...result,
+              definition,
+              books: editions.length > 1 ? contentSearchBooks : result.books,
+            },
             { libraryGroupBy: globalGroupBy },
             uiLanguage,
             pageDurations,
@@ -426,6 +454,8 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       .filter((section) => section.items.length > 0);
   }, [
     results,
+    contentSearchBooks,
+    editions,
     queryTerm,
     filteredBooks,
     defaultShelf,
@@ -1334,6 +1364,17 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       aria-label={_('Bookshelf')}
       className='bookshelf flex min-h-0 grow flex-col focus:outline-hidden'
     >
+      {edition !== undefined && !isSelectMode && !contentSearch?.query.trim() && (
+        <ComicSeriesBar
+          books={currentShelfBooks}
+          editions={editions}
+          selected={edition}
+          onSelect={(value) => {
+            setChoice({ key: editionKey, value });
+            localStorage.setItem(editionKey, value);
+          }}
+        />
+      )}
       {!contentSearch?.query.trim() && queryTerm && (
         <div className='flex shrink-0 justify-center px-4 pb-2'>
           <button
