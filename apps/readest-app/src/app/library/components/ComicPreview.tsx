@@ -123,9 +123,11 @@ export default function ComicPreview({
 
   // The reader takes a CFI it is opened at for a passing look and saves nothing
   // until a page is turned, so the place chosen here is saved first.
+  const saving = useRef(false);
   const readFromHere = async () => {
     const location = view.current?.getCFI(page);
-    if (!location || !appService) return;
+    if (!location || !appService || saving.current) return;
+    saving.current = true;
     const { settings } = useSettingsStore.getState();
     try {
       const config = await appService.loadBookConfig(book, settings);

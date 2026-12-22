@@ -125,6 +125,18 @@ describe('ComicPreview (#9257)', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('opens the reader once for two clicks while the page is being saved', async () => {
+    let saved = () => {};
+    appService.saveBookConfig.mockReturnValueOnce(new Promise((resolve) => (saved = resolve)));
+    await open();
+    fireEvent.click(screen.getByText('Read from Here'));
+    fireEvent.click(screen.getByText('Read from Here'));
+    await waitFor(() => expect(appService.saveBookConfig).toHaveBeenCalled());
+    saved();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('takes Back before the dialog under it', async () => {
     const beneath = vi.fn(() => true);
     eventDispatcher.onSync('native-key-down', beneath);
