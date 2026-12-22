@@ -119,6 +119,17 @@ describe('Split Wide Pages (#9233)', () => {
     expect(r.scrollWidth).toBe(780);
   });
 
+  it('shows whole pages in scrolled mode and the same half after it', async () => {
+    const r = await openComic('ltr');
+    await r.goTo({ index: 1 });
+    await r.next();
+    r.setAttribute('flow', 'scrolled');
+    await expect.poll(() => r.getContents().some(({ index }) => index === 1)).toBe(true);
+    expect(shown(r)).toBe('2');
+    r.setAttribute('flow', 'paginated');
+    await expect.poll(() => shown(r)).toBe('2 right');
+  });
+
   // The native page curl keeps pages by this key, and a retained turn moves a whole page.
   it('names each half and turns it without a retained page turn', async () => {
     const r = await openComic('ltr');

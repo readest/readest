@@ -69,7 +69,10 @@ describe('retained page-turn controller', () => {
   });
   // A comic's wide page read by halves has no retained turn (#9233), and the
   // swipe after the one landing on it can be waiting already.
-  it('navigates when the turn before it lands on a page without retained turns', async () => {
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('turns a split page when a waiting swipe is released (commit: %s)', async (commit, turns) => {
     let settle!: () => void;
     api.endPageTurn.mockImplementationOnce(async () => {
       await new Promise<void>((resolve) => {
@@ -81,12 +84,15 @@ describe('retained page-turn controller', () => {
     await controller.beginDrag(true, false, 'push');
     const landing = controller.endDrag(true);
     const next = controller.beginDrag(true, false, 'push');
-    void controller.endDrag(true);
     await vi.waitFor(() => expect(settle).toBeDefined());
     settle();
     await landing;
-    expect(await next).toBe(false);
-    expect(navigate).toHaveBeenCalledExactlyOnceWith(true);
+    await next;
+    // The finger is still down.
+    expect(navigate).not.toHaveBeenCalled();
+    await controller.endDrag(commit);
+    expect(navigate.mock.calls).toEqual(Array(turns).fill([true]));
+    expect(controller.active).toBe(false);
   });
   it('buffers a quick release until the incoming view is ready', async () => {
     let ready!: (value: boolean) => void;
