@@ -76,16 +76,16 @@ export const useBrightnessGesture = (
   };
 
   useEffect(() => {
-    // The first render after a trim toggle still sees the old renderer.
-    // Capturing it outside this effect keeps it in the touch listeners too.
-    const active = latestRef.current.renderer;
-    if (!active) return;
+    if (!renderer) return;
     if (brightnessGestureEnabled) {
-      active.setAttribute(TURN_GESTURE_LEFT_INSET_ATTRIBUTE, String(BRIGHTNESS_GESTURE_EDGE_RATIO));
+      renderer.setAttribute(
+        TURN_GESTURE_LEFT_INSET_ATTRIBUTE,
+        String(BRIGHTNESS_GESTURE_EDGE_RATIO),
+      );
     } else {
-      active.removeAttribute(TURN_GESTURE_LEFT_INSET_ATTRIBUTE);
+      renderer.removeAttribute(TURN_GESTURE_LEFT_INSET_ATTRIBUTE);
     }
-    return () => active.removeAttribute(TURN_GESTURE_LEFT_INSET_ATTRIBUTE);
+    return () => renderer.removeAttribute(TURN_GESTURE_LEFT_INSET_ATTRIBUTE);
   }, [renderer, brightnessGestureEnabled]);
 
   // Per-gesture state.
