@@ -29,7 +29,7 @@ export default function JumpReturn({
   const panelOpen = useReaderStore((s) => s.hoveredBookKey === bookKey && !!s.bottomBarTab);
   // The toolbar stands on Android's navigation buttons, which show with it.
   const toolbarLift = useReaderStore((s) =>
-    s.hoveredBookKey === bookKey ? 'var(--navigation-bar-bottom, 0px)' : '0px',
+    s.hoveredBookKey === bookKey ? 'var(--cell-navigation-bar-bottom, 0px)' : '0px',
   );
   const [jump, setJump] = useState<JumpReturnState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

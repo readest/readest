@@ -128,7 +128,9 @@ const VimCommandLine: React.FC<VimCommandLineProps> = ({ bookKey, gridInsets }) 
 
   // Sit above the footer bar (h-[52px]) while the reader chrome is shown, so
   // the line that says the search is live never disappears behind it.
-  const footerOffset = hoveredBookKey === bookKey ? 52 : 0;
+  // The footer itself stands on Android's navigation buttons.
+  const footerOffset =
+    hoveredBookKey === bookKey ? 'calc(52px + var(--cell-navigation-bar-bottom, 0px))' : '0px';
 
   const count =
     index >= 0 ? `[${index + 1}/${matches.length}${searching ? '+' : ''}]` : searching ? '…' : '';
@@ -139,7 +141,7 @@ const VimCommandLine: React.FC<VimCommandLineProps> = ({ bookKey, gridInsets }) 
       style={{
         left: gridInsets.left,
         right: gridInsets.right,
-        bottom: gridInsets.bottom * 0.33 + footerOffset,
+        bottom: `calc(${gridInsets.bottom * 0.33}px + ${footerOffset})`,
       }}
     >
       <span>/</span>

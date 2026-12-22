@@ -99,8 +99,11 @@ interface BookCellProps {
   // The cell's insets for the toolbar chrome that shows with the status bar:
   // on iPhone Duo those recorded with the status bar shown, elsewhere the live
   // ones. gridInsets are the reading page's (see getReadingScreenInsets). The
-  // same as gridInsets except on iPhone Duo.
+  // same as gridInsets except on iPhone Duo, and beside Android's navigation
+  // buttons.
   chromeInsets: Insets;
+  // What Android's navigation buttons cover of this cell, if the device has any.
+  buttonInsets?: Insets;
   // Both of the cell's side edges are screen edges (a full-width cell).
   spansWidth: boolean;
   screenInsets: Insets;
@@ -120,6 +123,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
   bookKey,
   gridInsets: cellInsets,
   chromeInsets: chromeCellInsets,
+  buttonInsets,
   spansWidth,
   screenInsets,
   cornerRadii,
@@ -175,6 +179,19 @@ const BookCellInner: React.FC<BookCellProps> = ({
     !!rendererLayout &&
     isRendererSpread(viewSettings, rendererLayout, duoPose, isFixedLayout, pageWidth);
   const gridInsets = useMemo(() => getPageAreaInsets(cellInsets, isSpread), [cellInsets, isSpread]);
+  // A popup can open while the toolbars show the navigation buttons.
+  const popupInsets = useMemo(
+    () =>
+      buttonInsets && hoveredBookKey
+        ? {
+            top: gridInsets.top,
+            right: Math.max(gridInsets.right, buttonInsets.right),
+            bottom: Math.max(gridInsets.bottom, buttonInsets.bottom),
+            left: Math.max(gridInsets.left, buttonInsets.left),
+          }
+        : gridInsets,
+    [gridInsets, buttonInsets, hoveredBookKey],
+  );
   const chromeGridInsets = useMemo(
     () => getPageAreaInsets(chromeCellInsets, isSpread),
     [chromeCellInsets, isSpread],
@@ -239,6 +256,15 @@ const BookCellInner: React.FC<BookCellProps> = ({
         'relative h-full w-full overflow-hidden',
         appServiceHasRoundedWindow && 'rounded-window',
       )}
+      // For what shows with the toolbars at an edge of this book (#9231).
+      style={
+        buttonInsets &&
+        ({
+          '--cell-navigation-bar-right': `${buttonInsets.right}px`,
+          '--cell-navigation-bar-bottom': `${buttonInsets.bottom}px`,
+          '--cell-navigation-bar-left': `${buttonInsets.left}px`,
+        } as React.CSSProperties)
+      }
     >
       <HeaderBar
         bookKey={bookKey}
@@ -370,12 +396,12 @@ const BookCellInner: React.FC<BookCellProps> = ({
           <SearchResultsNav bookKey={bookKey} gridInsets={gridInsets} />
           <VimCommandLine bookKey={bookKey} gridInsets={gridInsets} />
           <BooknotesNav bookKey={bookKey} gridInsets={gridInsets} toc={bookDoc.toc || []} />
-          <FootnotePopup bookKey={bookKey} bookDoc={bookDoc} gridInsets={gridInsets} />
+          <FootnotePopup bookKey={bookKey} bookDoc={bookDoc} gridInsets={popupInsets} />
           {/* After FootnotePopup so the lookup popups stack above the footnote
           popup (and its dismiss overlay) when the user selects text inside it.
           The selection toolbar no longer rides on this order — it has its own
           z-[43] band, above the footnote popup's z-[42] (#6145). */}
-          <Annotator bookKey={bookKey} contentInsets={contentInsets} gridInsets={gridInsets} />
+          <Annotator bookKey={bookKey} contentInsets={contentInsets} gridInsets={popupInsets} />
         </>
       )}
       <FooterBar
@@ -383,6 +409,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
         bookFormat={book.format}
         isHoveredAnim={false}
         gridInsets={chromeGridInsets}
+        overlayInsets={isIPhoneDuo ? chromeGridInsets : gridInsets}
       />
       {firstPageShown && <ReadingStatsTracker bookKey={bookKey} />}
     </div>
@@ -535,6 +562,10 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
     // orientation change still busts the cache.
     [bookKeys, chromeScreenInsets, aspectRatio, uiRtl],
   );
+  const perBookButtonInsets = useMemo<Insets[]>(
+    () => getPerBookInsets(bookKeys, navigationBarInsets, aspectRatio, uiRtl),
+    [bookKeys, navigationBarInsets, aspectRatio, uiRtl],
+  );
   // On iPhone Duo the reading page keeps the top and side insets seen with the
   // status bar hidden, so showing the toolbar (and with it the status strip) does not
   // re-paginate. Elsewhere there is no record to apply: the page and the chrome
@@ -611,6 +642,7 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
           bookKey={bookKey}
           gridInsets={perBookGridInsets[index]!}
           chromeInsets={perBookChromeInsets[index]!}
+          buttonInsets={perBookButtonInsets[index]}
           spansWidth={cellSpansWidth(index, bookKeys.length, aspectRatio)}
           screenInsets={chromeScreenInsets ?? screenInsets}
           cornerRadii={perBookCornerRadii[index] ?? NO_CORNERS}

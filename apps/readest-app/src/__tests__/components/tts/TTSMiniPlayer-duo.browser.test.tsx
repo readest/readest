@@ -130,6 +130,26 @@ describe('TTS mini player on the iPhone Duo inner display (951x669)', () => {
   });
 });
 
+describe('TTS mini player beside the Android navigation buttons (900x412)', () => {
+  beforeEach(async () => {
+    await page.viewport(900, 412);
+    useThemeStore.setState({ navigationBarInsets: insets(0, 48) });
+  });
+  afterEach(() => useThemeStore.setState({ navigationBarInsets: null }));
+
+  test('in the book cell next to them, it ends before them', () => {
+    const card = renderCard(450, 412, insets(0, 48));
+    expect(card.left).toBe(MARGIN);
+    expect(card.right).toBe(450 - 48 - MARGIN);
+  });
+
+  test('in the other cell it keeps its place', () => {
+    const card = renderCard(450, 412, insets(0, 0));
+    expect(card.width).toBe(CARD_MAX);
+    expect(card.left).toBeCloseTo((450 - CARD_MAX) / 2, 1);
+  });
+});
+
 describe('TTS mini player below the sm breakpoint', () => {
   test('on the Duo cover display (466x678) it spans from the strip to the margin', async () => {
     await page.viewport(466, 678);

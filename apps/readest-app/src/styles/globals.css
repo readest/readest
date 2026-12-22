@@ -353,11 +353,12 @@
     contain: layout;
   }
 
-  :root[data-navigation-bar='beside'] .full-height {
+  :root[data-navigation-bar='beside'] :is(.full-height, .h-screen) {
     height: calc(100vh - var(--navigation-bar-bottom)) !important;
   }
 
-  /* Over the reader they get a solid strip, and its dialogs stay clear of it. */
+  /* Over the reader they get a solid strip, and its dialogs and viewers stay
+     clear of it. */
   :root[data-navigation-bar='over'] body::after {
     content: '';
     position: fixed;
@@ -369,7 +370,7 @@
     pointer-events: none;
   }
 
-  :root[data-navigation-bar='over'] .modal {
+  :root[data-navigation-bar='over'] :is(.modal, .image-viewer, .table-viewer) {
     inset: 0 var(--navigation-bar-right) var(--navigation-bar-bottom) var(--navigation-bar-left);
     width: auto;
     height: auto;
@@ -389,6 +390,13 @@
   :root[data-navigation-bar='over']:not([dir='rtl']) .notebook-container,
   :root[data-navigation-bar='over'][dir='rtl'] .sidebar-container {
     padding-right: var(--navigation-bar-right);
+  }
+
+  @media (width >= 640px) {
+    :root[data-navigation-bar='over'] .sm\:toast-end {
+      margin-right: var(--navigation-bar-right);
+      margin-left: var(--navigation-bar-left);
+    }
   }
 
   foliate-view {

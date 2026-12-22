@@ -60,8 +60,10 @@ at the bottom, or at the left or right of a phone in landscape; the plugin sends
   its fixed elements, so pages, dialogs and sheets need nothing. An element placed from viewport
   coordinates (`getBoundingClientRect`, `clientX`) must subtract `--navigation-bar-left`.
 - **Reader** (`data-navigation-bar='over'`): the page keeps the whole screen. Dialogs, the side
-  panels and the mobile footer (`ANDROID_BOTTOM_INSET`) already stay clear; anything else that
-  shows with the toolbars at a screen edge adds the variable for that edge.
+  panels, menus, popups, the image and table viewers and the mobile footer
+  (`ANDROID_BOTTOM_INSET`) already stay clear. Anything else that shows with the toolbars at an
+  edge of its book adds `--cell-navigation-bar-right`, `-bottom` or `-left`: `BooksGrid` sets
+  them on each book, to 0 where the buttons do not reach it.
 
 ### Horizontal Inset Rules (iPhone Duo only)
 

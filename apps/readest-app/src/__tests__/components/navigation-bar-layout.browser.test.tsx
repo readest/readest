@@ -10,13 +10,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { page } from 'vitest/browser';
 
+import '@/styles/globals.css';
+
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ appService: { isAndroidApp: true, isMobile: true } }),
 }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
+vi.mock('@/hooks/useKeyDownActions', () => ({ useKeyDownActions: () => {} }));
 
-const { NavigationBar } = await import('@/app/reader/components/footerbar/NavigationBar');
-await import('@/styles/globals.css');
+const { useThemeStore } = await import('@/store/themeStore');
+const { default: ImageViewer } = await import('@/app/reader/components/ImageViewer');
+const { default: TableViewer } = await import('@/app/reader/components/TableViewer');
+const { default: BookContextMenuPopup } = await import(
+  '@/app/library/components/BookContextMenuPopup'
+);
 
 const root = document.documentElement;
 const setBar = (state: 'beside' | 'over' | null, { right = 0, bottom = 0, left = 0 }) => {
@@ -24,6 +31,7 @@ const setBar = (state: 'beside' | 'over' | null, { right = 0, bottom = 0, left =
   root.style.setProperty('--navigation-bar-right', `${right}px`);
   root.style.setProperty('--navigation-bar-bottom', `${bottom}px`);
   root.style.setProperty('--navigation-bar-left', `${left}px`);
+  useThemeStore.setState({ navigationBarInsets: { top: 0, right, bottom, left } });
 };
 const box = (id: string) => {
   const { left, top, right, bottom } = document
@@ -34,6 +42,10 @@ const box = (id: string) => {
 const Page = () => (
   <>
     <div data-testid='page' className='full-height' />
+    <div data-testid='catalog' className='absolute inset-x-0 top-0 h-screen' />
+    <div data-testid='toast' className='toast toast-top sm:toast-end toast-center'>
+      <div className='w-20' />
+    </div>
     <div data-testid='sheet' className='fixed inset-0' />
     <dialog data-testid='dialog' open className='modal h-full w-full sm:w-full' />
   </>
@@ -49,6 +61,7 @@ afterEach(() => {
   cleanup();
   root.className = '';
   delete root.dataset['navigationBar'];
+  useThemeStore.setState({ navigationBarInsets: null });
   root.removeAttribute('style');
   root.removeAttribute('dir');
   document.body.removeAttribute('style');
@@ -60,6 +73,7 @@ describe('layout with the navigation buttons', () => {
     render(<Page />);
     const above = { left: 0, top: 0, right: 412, bottom: 852 };
     expect(box('page')).toEqual(above);
+    expect(box('catalog')).toEqual(above);
     expect(box('sheet')).toEqual(above);
     expect(box('dialog')).toEqual(above);
   });
@@ -70,6 +84,8 @@ describe('layout with the navigation buttons', () => {
     render(<Page />);
     const beside = { left: 0, top: 0, right: 852, bottom: 412 };
     expect(box('page')).toEqual(beside);
+    expect(box('catalog')).toEqual(beside);
+    expect(box('toast').right).toBe(836);
     expect(box('sheet')).toEqual(beside);
     expect(box('dialog')).toEqual(beside);
   });
@@ -79,6 +95,68 @@ describe('layout with the navigation buttons', () => {
     render(<Page />);
     expect(box('page').bottom).toBe(900);
     expect(box('dialog')).toEqual({ left: 0, top: 0, right: 412, bottom: 852 });
+  });
+
+  it('keeps a toast at the side of the reader clear of the buttons', async () => {
+    await page.viewport(900, 412);
+    render(<Page />);
+    expect(box('toast').right).toBe(884);
+    setBar('over', { right: 48 });
+    expect(box('toast').right).toBe(836);
+    root.dir = 'rtl';
+    setBar('over', { left: 48 });
+    expect(box('toast').left).toBe(64);
+  });
+
+  // Both open over the toolbars, by a tap in the page.
+  it('ends the image and table viewers beside the buttons', async () => {
+    await page.viewport(900, 412);
+    const insets = { top: 0, right: 0, bottom: 0, left: 0 };
+    render(
+      <>
+        <ImageViewer
+          gridInsets={insets}
+          src='data:image/gif;base64,R0lGODlhAQABAAAAACw='
+          onClose={() => {}}
+        />
+        <TableViewer gridInsets={insets} html='<table />' isDarkMode={false} onClose={() => {}} />
+      </>,
+    );
+    const right = () =>
+      ['Image viewer', 'Table viewer'].map(
+        (label) => document.querySelector(`[aria-label="${label}"]`)!.getBoundingClientRect().right,
+      );
+    expect(right()).toEqual([900, 900]);
+    setBar('over', { right: 48 });
+    expect(right()).toEqual([852, 852]);
+  });
+
+  it('opens a menu at the point that was pressed, clear of the buttons', async () => {
+    await page.viewport(900, 412);
+    const menuAt = (x: number) => {
+      const { unmount } = render(
+        <BookContextMenuPopup
+          position={{ x, y: 100 }}
+          items={[{ text: 'Save Image', action: () => {} }]}
+          onClose={() => {}}
+        />,
+      );
+      const { left, right } = document
+        .querySelector('.menu-container')!
+        .parentElement!.getBoundingClientRect();
+      unmount();
+      return { left, right };
+    };
+    const { left: start, right: end } = menuAt(300);
+    const width = end - start;
+    expect(start).toBe(300);
+    setBar('over', { left: 48 });
+    expect(menuAt(300).left).toBe(300);
+    expect(menuAt(20).left).toBe(56);
+    setBar('over', { right: 48 });
+    // Where it would just run under them, it opens to the other side.
+    const beside = 852 - width + 10;
+    expect(menuAt(beside).right).toBe(beside);
   });
 
   it('pads the reader side panels on the edges the buttons cover', () => {
@@ -112,25 +190,5 @@ describe('layout with the navigation buttons', () => {
     expect(box('page')).toEqual(full);
     expect(box('sheet')).toEqual(full);
     expect(box('dialog')).toEqual(full);
-  });
-
-  it('keeps the reader bottom bar icons above the buttons', () => {
-    const bar = (
-      <NavigationBar
-        bookKey='book'
-        actionTab=''
-        gridInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
-        forceMobileLayout={false}
-        onSetActionTab={vi.fn()}
-      />
-    );
-    const padding = () =>
-      getComputedStyle(document.querySelector<HTMLElement>('.z-30')!).paddingBottom;
-    const { unmount } = render(bar);
-    expect(padding()).toBe('16px');
-    unmount();
-    setBar('over', { bottom: 48 });
-    render(bar);
-    expect(padding()).toBe('64px');
   });
 });

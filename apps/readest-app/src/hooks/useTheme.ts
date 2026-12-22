@@ -128,8 +128,9 @@ export const useTheme = ({
         }
       });
     },
+    // The native side can only show the navigation buttons once it knows them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [appService, isDarkMode, systemUIVisible],
+    [appService, isDarkMode, systemUIVisible, !!navigationBarInsets],
   );
 
   useEffect(() => {
