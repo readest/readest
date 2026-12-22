@@ -1,6 +1,7 @@
 import { MdOutlineSync } from 'react-icons/md';
 import { useEffect, useRef, useState } from 'react';
 import Dialog from '@/components/Dialog';
+import { BoxedList, SettingsSwitchRow } from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
 import { finishedThrough, lookup, report, type Link } from '@/services/chapterTracker';
 import type { Book } from '@/types/book';
@@ -130,7 +131,7 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
                 <label>
                   {_('Manga ID')}
                   <input
-                    className='input min-h-11 w-full'
+                    className='input eink-bordered min-h-11 w-full'
                     type='number'
                     min='1'
                     value={id}
@@ -141,7 +142,7 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
                 <label>
                   {_('Access token for this session')}
                   <input
-                    className='input min-h-11 w-full'
+                    className='input eink-bordered min-h-11 w-full'
                     type='password'
                     autoComplete='off'
                     value={token}
@@ -150,7 +151,7 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
                   />
                 </label>
                 <button
-                  className='btn min-h-11'
+                  className='btn btn-contrast min-h-11 disabled:opacity-50'
                   disabled={
                     !online || busy || !token || !Number.isSafeInteger(Number(id)) || Number(id) < 1
                   }
@@ -171,26 +172,24 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
                 <p>
                   {_('Only consecutive finished chapters count. Extras and rereads are skipped.')}
                 </p>
-                <label className='flex min-h-11 items-center gap-2'>
-                  <input
-                    className='checkbox checkbox-sm'
-                    type='checkbox'
+                <BoxedList>
+                  <SettingsSwitchRow
+                    label={_('Automatically send chapter progress to AniList')}
                     checked={link.auto}
                     disabled={busy || !token || !confirmed}
-                    onChange={(e) => remember({ ...link, auto: e.target.checked })}
+                    onChange={() => remember({ ...link, auto: !link.auto })}
                   />
-                  {_('Automatically send chapter progress to AniList')}
-                </label>
+                </BoxedList>
                 {target > link.progress && (
                   <button
-                    className='btn btn-primary min-h-11'
+                    className='btn btn-contrast min-h-11 disabled:opacity-50'
                     disabled={!online || busy || !token || !confirmed}
                     onClick={() => void send(false)}
                   >
                     {_('Send Chapter')} {target}
                   </button>
                 )}
-                <button className='btn min-h-11' onClick={disconnect}>
+                <button className='btn btn-ghost min-h-11' onClick={disconnect}>
                   {_('Disconnect')}
                 </button>
               </>
