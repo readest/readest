@@ -23,6 +23,9 @@ export const originalPageRect = (frame: Element, rect = frame.getBoundingClientR
 // and both pages vertically centred, even when their margins differ.
 export const pageMargins = (book: BookDoc, renderer: Renderer, index: number, edges: Margins) => {
   if (!edges || renderer.scrolled || renderer.getAttribute('spread') !== 'auto') return edges;
+  // Fixed layout shows a portrait box one page at a time.
+  const { width, height } = renderer.getBoundingClientRect();
+  if (height > width * 1.2) return edges;
   const spread = renderer.getSpreadOf?.(book.sections[index]!);
   if (!spread || spread.side === 'center') return edges;
   const next = (spread.side === 'left') !== (book.dir === 'rtl');
