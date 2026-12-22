@@ -3409,6 +3409,38 @@ describe('useTTSControl background session lifecycle', () => {
     }
   });
 
+  // A PDF page's text comes with the drawn page. Attached before that, Read
+  // Aloud reads a document of its own, and its marks fit nothing on the page.
+  // Measuring a trimmed page holds the drawing back for longer (#4021).
+  it('waits for the page of a PDF to be drawn before adopting', async () => {
+    const liveController = makeLiveController();
+    mockSessionManager.getSessionByHash.mockReturnValue({
+      bookHash: 'book',
+      bookKey: 'book-1',
+      controller: liveController,
+    });
+    const book = mockBookData.book as { format?: string };
+    book.format = 'PDF';
+    viewState.inited = false;
+    try {
+      const { rerender } = render(<Harness />);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      });
+      expect(liveController.attachView).not.toHaveBeenCalled();
+
+      viewState.inited = true;
+      rerender(<Harness />);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      });
+      expect(liveController.attachView).toHaveBeenCalledTimes(1);
+    } finally {
+      delete book.format;
+      viewState.inited = true;
+    }
+  });
+
   // Trim White Margins opens a PDF in a new view under a reader that stays
   // mounted, so nothing else tells Read Aloud to move over (#4021).
   it('follows the book into a new view once its page is drawn', async () => {
