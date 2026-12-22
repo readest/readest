@@ -410,14 +410,15 @@ describe('ViewMenu Split Wide Pages (#9233)', () => {
     currentViewSettings.scrolled = false;
   });
 
-  it('turns it on for a comic', () => {
+  it.each([true, false])('switches it for a comic (%s)', (split) => {
+    Object.assign(currentViewSettings, { splitWidePages: !split });
     render(<ViewMenu bookKey='book-1' />);
     fireEvent.click(screen.getByText('Split Wide Pages'));
     expect(mockSaveViewSettings).toHaveBeenCalledWith(
       {},
       'book-1',
       'splitWidePages',
-      true,
+      split,
       true,
       false,
     );
