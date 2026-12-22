@@ -261,9 +261,10 @@ export const getPDFSpeechLang = (
     return primaryLang!;
   }
   const text = pageText.replace(/\s+/g, ' ').trim();
+  const prose = stripLanguageNoise(text);
   return text.length >= 100
-    ? detectLanguage(keepMainScript(stripLanguageNoise(text)))
-    : inferLangFromScript(text, 'en');
+    ? detectLanguage(keepMainScript(prose))
+    : inferLangFromScript(prose, 'en');
 };
 
 export const getLanguageInfo = (lang: string) => {

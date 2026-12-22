@@ -344,6 +344,8 @@ describe('getPDFSpeechLang', () => {
 
   it('reads a page with little text by its script', () => {
     expect(getPDFSpeechLang('en', '红楼梦 曹雪芹')).toBe('zh');
+    const link = 'https://www.example.com/books/123.html';
+    expect(getPDFSpeechLang('en', `红楼梦 曹雪芹 ${link}`)).toBe('zh');
   });
 });
 
