@@ -14,11 +14,29 @@ const covers = new LRUCache<string, Promise<File | null>>(96);
 // Decode one at a time and keep the original for the full cover viewer.
 const resize = createSerialRunner();
 
+// An animated PNG must declare acTL before the first image data chunk.
+// Leave the original alone if the header does not fit in the sample.
+function isStaticCover(bytes: Uint8Array) {
+  const type = getImageMimeType(bytes);
+  if (type === 'image/webp') {
+    const chunk = String.fromCharCode(...bytes.subarray(12, 16));
+    return chunk !== 'VP8X' || (bytes.length >= 30 && !(bytes[20]! & 2));
+  }
+  if (type !== 'image/png') return type === 'image/jpeg';
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let i = 8; i + 8 <= bytes.length; i += view.getUint32(i) + 12) {
+    const chunk = String.fromCharCode(...bytes.subarray(i + 4, i + 8));
+    if (chunk === 'acTL') return false;
+    if (chunk === 'IDAT') return true;
+  }
+  return false;
+}
+
 async function comicThumbnail(file: File) {
   if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined')
     return file;
   const bytes = new Uint8Array(await file.slice(0, 16384).arrayBuffer());
-  if (getImageMimeType(bytes) !== 'image/jpeg') return file;
+  if (!isStaticCover(bytes)) return file;
   const size = getImageSize(bytes);
   if (!size || Math.max(size.width, size.height) <= 512) return file;
   return resize(async () => {
@@ -27,6 +45,7 @@ async function comicThumbnail(file: File) {
       resizeQuality: 'high',
     });
     try {
+      if (Math.max(bitmap.width, bitmap.height) > 512) return file;
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
       const context = canvas.getContext('bitmaprenderer');
       if (!context) return file;
