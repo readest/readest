@@ -26,6 +26,7 @@ import { tauriSetWindowTitle } from '@/utils/window';
 import { useContentInsets } from '../hooks/useContentInsets';
 import { useFirstPageShown } from '../hooks/useFirstPageShown';
 import { usePageOverflow } from '../hooks/usePageOverflow';
+import { onTrimmedSpreadChange } from '../utils/pageMargins';
 import {
   type BottomCornerRadii,
   footerReservesBand,
@@ -210,11 +211,22 @@ const BookCellInner: React.FC<BookCellProps> = ({
     [bookKey, setDropdownOpenForBook],
   );
 
+  const trim =
+    book?.format === 'PDF'
+      ? viewSettings?.trimPDFMargins
+      : book?.format === 'CBZ' && viewSettings?.trimComicMargins;
+  const [spreadKey, setSpreadKey] = useState(0);
+  const trimRenderer =
+    trim && rendererLayout?.spreadMode === 'auto' ? viewState?.view?.renderer : null;
+  useEffect(() => {
+    if (!trimRenderer) return;
+    return onTrimmedSpreadChange(trimRenderer, () => setSpreadKey((key) => key + 1));
+  }, [trimRenderer]);
+
   if (!book || !config || !bookDoc || !viewSettings || !viewState) return null;
 
-  // The PDF renderer reads page sizes and the cover spread when it opens.
-  const viewerKey = viewSettings.trimPDFMargins
-    ? `${viewState.viewerKey}-trim-${viewSettings.keepCoverSpread}`
+  const viewerKey = trim
+    ? `${viewState.viewerKey}-trim-${viewSettings.keepCoverSpread}-${spreadKey}`
     : viewState.viewerKey;
   const horizontalGapPercent = viewSettings.gapPercent;
   // The gap the renderer was given, widened over the fold on iPhone Duo.

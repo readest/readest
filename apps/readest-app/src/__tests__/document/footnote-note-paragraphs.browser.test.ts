@@ -26,6 +26,14 @@ const TEXT_WITH_NOTES = `
   <p>Text four.</p>
 `;
 
+// Notes set before the paragraphs that cite them, as side notes are.
+const NOTES_BEFORE_TEXT = `
+  <p class="note" id="fn_1"><sup><a href="#ft_1">1</a></sup> Note one.</p>
+  <p>Text one<sup><a id="ft_1" href="#fn_1">1</a></sup>.</p>
+  <p class="note" id="fn_2"><sup><a href="#ft_2">2</a></sup> Note two.</p>
+  <p>Text two<sup><a id="ft_2" href="#fn_2">2</a></sup>.</p>
+`;
+
 const CONTAINER_NOTES = `
   <div class="note" id="fn_1"><p><a href="#ft_1">1</a> Note one.</p><p>Its end.</p></div>
   <p>Text between.</p>
@@ -113,6 +121,10 @@ describe('Footnote popup for a note marked on its first paragraph (#9052, browse
     expect(textOf(await openNote('fn_1', TEXT_WITH_NOTES))).toBe('1 Note one.');
     popup?.remove();
     expect(textOf(await openNote('fn_2', TEXT_WITH_NOTES))).toBe('2 Note two.');
+  });
+
+  it('leaves out the text that cites a note set before it', async () => {
+    expect(textOf(await openNote('fn_1', NOTES_BEFORE_TEXT))).toBe('1 Note one.');
   });
 
   it('shows a note container alone', async () => {

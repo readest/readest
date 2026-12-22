@@ -19,10 +19,36 @@ export const originalPageRect = (frame: Element, rect = frame.getBoundingClientR
   );
 };
 
+// Fixed layout shows Auto spreads one page at a time in a tall box.
+const singlePage = ({ width, height }: { width: number; height: number }) => height > width * 1.2;
+
+// The renderer caches the viewport of each page, including hidden neighbours.
+// Refit only if the settled size changes which edges meet at the spine.
+export const onTrimmedSpreadChange = (renderer: Renderer, reopen: () => void) => {
+  const single = singlePage(renderer.getBoundingClientRect());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const resize = () => {
+    clearTimeout(timer);
+    if (renderer.scrolled || !renderer.zoomBox || singlePage(renderer.zoomBox) === single) return;
+    timer = setTimeout(() => {
+      if (!renderer.scrolled && renderer.getAttribute('spread') === 'auto') reopen();
+    }, 200);
+  };
+  renderer.addEventListener('zoom-box', resize);
+  // Returning from a resized scroll strip restores the old frames at the same zoom box.
+  renderer.addEventListener('relocate', resize);
+  return () => {
+    clearTimeout(timer);
+    renderer.removeEventListener('zoom-box', resize);
+    renderer.removeEventListener('relocate', resize);
+  };
+};
+
 // A spread shares one ink rectangle. Keep the inside edges together
 // and both pages vertically centred, even when their margins differ.
 export const pageMargins = (book: BookDoc, renderer: Renderer, index: number, edges: Margins) => {
   if (!edges || renderer.scrolled || renderer.getAttribute('spread') !== 'auto') return edges;
+  if (singlePage(renderer.getBoundingClientRect())) return edges;
   const spread = renderer.getSpreadOf?.(book.sections[index]!);
   if (!spread || spread.side === 'center') return edges;
   const next = (spread.side === 'left') !== (book.dir === 'rtl');

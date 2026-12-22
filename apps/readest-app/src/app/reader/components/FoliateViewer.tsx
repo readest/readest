@@ -74,11 +74,12 @@ import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
 import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
+import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
+import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
 import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
 import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
-import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { vocabularyLang } from '@/services/vocabulary/entry';
 import { initVocabularySync } from '@/services/vocabulary/vocabularySync';
@@ -712,6 +713,9 @@ const FoliateViewer: React.FC<{
       });
 
       if (bookDoc.rendition?.layout === 'pre-paginated') {
+        if (renderer && bookData.book?.format === 'CBZ' && viewSettings.trimComicMargins) {
+          trimComicMargins(detail.doc, bookDoc, renderer, detail.index);
+        }
         const pageSettings = getPageViewSettings(viewSettings);
         applyFixedlayoutStyles(detail.doc, pageSettings, undefined, bookData.book?.format);
         if (bookData.book?.format === 'PDF' && renderer) {
@@ -1373,9 +1377,16 @@ const FoliateViewer: React.FC<{
         clearTimeout(librarySearchHighlightTimerRef.current);
       removeTransformListeners?.();
       // ReaderContent closes and removes the view on exit. A trim toggle
-      // replaces just the renderer, leaving its book open.
+      // replaces just the renderer, leaving its book open. Until the new view
+      // opens, the store holds none, as on a first open.
       const view = viewRef.current;
-      if (canTrim && view?.parentElement) view.close?.();
+      if (canTrim && view?.parentElement) {
+        if (getViewState(bookKey)?.view === view) {
+          setFoliateView(bookKey, null);
+          setViewInited(bookKey, false);
+        }
+        view.close?.();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

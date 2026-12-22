@@ -597,6 +597,15 @@ export interface SystemSettings {
    * {@link autoImportFolders}.
    */
   autoImportFolderFormats?: Record<string, string[]>;
+  /**
+   * The "File size larger than" threshold (KB) chosen when each of
+   * {@link autoImportFolders} was imported, keyed by the folder's path as
+   * stored there. Auto-import skips smaller files; a folder watched before this
+   * map existed has no entry and falls back to the dialog's default threshold.
+   * Device-local, and excluded from cloud settings backups alongside
+   * {@link autoImportFolders}.
+   */
+  autoImportFolderMinSizes?: Record<string, number>;
 
   keepLogin: boolean;
   alwaysOnTop: boolean;
