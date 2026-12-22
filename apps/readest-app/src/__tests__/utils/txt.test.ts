@@ -221,6 +221,215 @@ describe('createChapterRegexps — Chinese (zh) second regex', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Korean chapter regexes (issue #9222)
+// ---------------------------------------------------------------------------
+/** The line the first matching regex for `language` takes as a heading, in fallback order. */
+const takenHeading = (language: string, line: string) => {
+  for (const regex of getApi().createChapterRegexps(language)) {
+    const match = new RegExp(regex.source, regex.flags).exec(`本文\n${line}\n本文`);
+    if (match) return match[1]?.trim();
+  }
+  return undefined;
+};
+
+describe('createChapterRegexps — Korean (ko)', () => {
+  const koHeading = (line: string) => takenHeading('ko', line);
+
+  it.each([
+    '1화',
+    '12화 재회',
+    '12화. 재회',
+    '12화 - 재회',
+    '001화',
+    '#001화. 재회',
+    '1장',
+    '제1장 재회',
+    '제 1 장',
+    '1회차 (1)',
+    '작품명 12화',
+    '시즌1 12화',
+    '1권 : 제1장 재회',
+    '외전 3화',
+    '001',
+    '001. 재회',
+    '#001. 재회',
+    '1',
+    '1. 재회',
+    '-1- 재회',
+    '작품명 001',
+    '프롤로그',
+    '에필로그',
+    '외전',
+    '번외',
+    '번외편',
+    '작가 후기',
+    'Episode 1. 재회',
+    'Chapter 12. 12화 재회',
+  ])('should take "%s" as a heading', (line) => {
+    expect(koHeading(line)).toBe(line);
+  });
+
+  it.each([
+    '12화 만에 돌아온 그가 웃었다.',
+    '3장 남았다.',
+    '2회 연속이었다.',
+    '007 가방을 들었다.',
+    '2024. 3. 1.',
+    '2024. 3. 1',
+    '1회용 컵을 버렸다',
+    '“이제 3화 남았네”',
+    // Game-novel status windows
+    '남은 횟수: 3회',
+    '[남은 횟수: 3회]',
+    '레벨: 1',
+    '힘: 10',
+    `12화 ${'아주 긴 제목'.repeat(10)}`,
+  ])('should not take "%s" as a heading', (line) => {
+    expect(koHeading(line)).toBeUndefined();
+  });
+
+  it('should split a book on 화 headings and keep prose and lists in the body', () => {
+    const text = [
+      '작품 소개',
+      '1화 재회',
+      '12화 만에 돌아온 그가 웃었다.',
+      '할 일은 두 가지였다.',
+      '1. 검을 든다',
+      '2. 앞으로 나간다',
+      '2화. 출발',
+      '3장 남았다.',
+      '2회 연속이었다.',
+      '3화 - 귀환',
+      '007 가방을 들었다.',
+      '2024. 3. 1.',
+      '에필로그',
+      '그렇게 끝이 났다.',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['작품 소개', '1화 재회', '2화. 출발', '3화 - 귀환', '에필로그']);
+  });
+
+  it('should split a book numbered without a unit', () => {
+    const text = [
+      '001. 재회',
+      '그는 웃었다.',
+      '002. 출발',
+      '길을 떠났다.',
+      '003',
+      '돌아왔다.',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['001. 재회', '002. 출발', '003']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Japanese chapter regexes
+// ---------------------------------------------------------------------------
+describe('createChapterRegexps — Japanese (ja)', () => {
+  const jaHeading = (line: string) => takenHeading('ja', line);
+
+  it.each([
+    '第一章',
+    '第1章',
+    '第１話',
+    '第 1 話',
+    '第1話　異世界へ',
+    '第1話「出会い」',
+    '第十二章 終わりの始まり',
+    '第一回　アアラ怪しの人の挙動',
+    '第一夜',
+    '第一部',
+    '第三巻',
+    '第一の手記',
+    '1話',
+    '１話　旅立ち',
+    'プロローグ',
+    'エピローグ',
+    '序章',
+    '終章　別れ',
+    '幕間',
+    '閑話　休日',
+    '閑話1',
+    '番外編',
+    'あとがき',
+    'はしがき',
+    'Chapter 1: Start',
+    'Episode 1',
+    '一',
+    '十二',
+    '1',
+    '１　旅立ち',
+    '一、午后の授業',
+    '（一）',
+    '【1】 旅立ち',
+  ])('should take "%s" as a heading', (line) => {
+    expect(jaHeading(line)).toBe(line);
+  });
+
+  it.each([
+    '第一に、彼は正しかった。',
+    '第一回目の会議は長引いた',
+    '第二次世界大戦が始まった。',
+    '第一の矢が放たれた',
+    '1話分の原稿を書いた。',
+    '一人で帰った',
+    '一、二、三と数えた',
+    '十年が過ぎた。',
+    '2024.3.1',
+    '閑話休題。',
+    'あとがきを書いた。',
+    '「第1話を読んだ？」',
+    `第1話　${'とても長い題名'.repeat(10)}`,
+  ])('should not take "%s" as a heading', (line) => {
+    expect(jaHeading(line)).toBeUndefined();
+  });
+
+  it('should split a web novel on 話 headings and keep prose and lists in the body', () => {
+    const text = [
+      'プロローグ',
+      '　その日、雨が降っていた。',
+      '第1話　異世界へ',
+      '　第一に、彼は正しかった。',
+      '　やることは二つあった。',
+      '1. 剣を持つ',
+      '2. 前に進む',
+      '第2話「出会い」',
+      '　第二次世界大戦が始まった。',
+      '「第1話を読んだ？」',
+      '閑話　休日',
+      '　一人で帰った。',
+      'エピローグ',
+      '　そして物語は終わった。',
+      'あとがき',
+      '　ありがとうございました。',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual([
+      'プロローグ',
+      '第1話　異世界へ',
+      '第2話「出会い」',
+      '閑話　休日',
+      'エピローグ',
+      'あとがき',
+    ]);
+  });
+
+  it('should split a novel on bare kanji numerals', () => {
+    const text = [
+      '一',
+      '　吾輩は猫である。名前はまだ無い。',
+      '二',
+      '　吾輩は新年来多少有名になったので、猫ながら少し鼻が高く感ぜらるるのはありがたい。',
+      '三',
+      '　三毛子は死ぬ。黒は相手にならず、いささか寂寞の感はあるが。',
+    ].join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['一', '二', '三']);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // English chapter regex — matching tests
 // ---------------------------------------------------------------------------
 describe('createChapterRegexps — English (en) regex matching', () => {
@@ -627,10 +836,9 @@ describe('createChapterRegexps — structure', () => {
     expect(api.createChapterRegexps('en').length).toBe(2);
   });
 
-  it('should produce two regexps for any non-zh language', () => {
+  it('should produce two regexps for languages without their own rules', () => {
     const api = getApi();
     expect(api.createChapterRegexps('fr').length).toBe(2);
-    expect(api.createChapterRegexps('ja').length).toBe(2);
     expect(api.createChapterRegexps('de').length).toBe(2);
   });
 

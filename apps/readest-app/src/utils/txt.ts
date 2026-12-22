@@ -664,7 +664,77 @@ export class TxtToEpubConverter {
       .join('|');
 
     const combinedPattern = String.raw`(?:^|\n)(${normalChapterPattern}|${prefacePattern})(?=\s|$)`;
-    chapterRegexps.push(new RegExp(combinedPattern, 'gi'));
+    // A Korean or Japanese heading is a whole line of at most 60 characters
+    // that doesn't end like a sentence (a single "." or "。"), so prose such as
+    // "12화 만에 돌아온 그가 웃었다." or "3장 남았다." stays in the body. Tier 1
+    // holds the headings with a unit or keyword, plus the English headings.
+    // Tier 2, tried only when tier 1 doesn't split the text, holds bare
+    // numbers, which also number lists in prose.
+    const line = (headings: string[]) =>
+      String.raw`(?=[^\n]{1,60}(?:\n|$))(?![^\n]*(?:[^.\n]\.|。)\r?(?:\n|$))(?:${headings.join('|')})(?=\r?\n|$)`;
+    const cjkHeadingRegexps = (tier1: string[], tier2: string[]) => [
+      new RegExp(
+        String.raw`(?:^|\n)[ \t　]*(${line(tier1)}|(?:${normalChapterPattern}|${prefacePattern})(?=\s|$))`,
+        'gi',
+      ),
+      new RegExp(String.raw`(?:^|\n)[ \t　]*(${line(tier2)})`, 'g'),
+    ];
+    const episodeHeading = String.raw`episode[ \t　]*\d{1,4}`;
+    if (language === 'ko') {
+      // Korean web novels head episodes "12화 재회", "제1장", "001. 재회" or
+      // "프롤로그" (issue #9222).
+      // An optional title after a separator: "12화. 재회", "1회차 (1)".
+      const title = String.raw`(?:[ \t　.:\-–—)\]][^\n\r]*)?`;
+      // Before the number, a book title, season or volume ("작품명 12화",
+      // "1권 : 제1장"). Quotes, colons and brackets mark dialogue and game
+      // status windows ("남은 횟수: 3회", "레벨: 1") instead.
+      const prefix = String.raw`[^\n\r"'“”‘’「」『』:：\[\]【】]{1,30}?[ \t　]+`;
+      const special = String.raw`(?:프롤로그|에필로그|(?:외전|번외)편?|작가[ \t　]*후기)${title}`;
+      chapterRegexps.push(
+        ...cjkHeadingRegexps(
+          [
+            String.raw`(?:${prefix}(?:[:：][ \t　]*)?)?#?(?:제[ \t　]*)?\d{1,4}[ \t　]*(?:회차|화|장|회|편)${title}`,
+            `${episodeHeading}${title}`,
+            special,
+          ],
+          // A bare number's title can't start with a digit, so "2024. 3. 1"
+          // stays a date.
+          [
+            String.raw`#?\d{1,4}(?:[ \t　.:)\]]+(?![ \t　.:)\]\d])[^\n\r]*)?`,
+            String.raw`-[ \t　]*\d{1,4}[ \t　]*-${title}`,
+            String.raw`(?![\d#-])${prefix}\d{1,4}`,
+            special,
+          ],
+        ),
+      );
+    } else if (language === 'ja') {
+      // Japanese novels head chapters "第一章", "第1話　異世界へ", "１話",
+      // "プロローグ" or "閑話　休日", and older ones number sections with a
+      // bare "一", "二" or "一、午后の授業".
+      const numeral = '[0-9０-９〇零一二三四五六七八九十百千]';
+      const title = String.raw`(?:[ \t　.．:：・、,，「『（(【\-－―—~〜][^\n\r]*)?`;
+      const special = `(?:プロローグ|エピローグ|序章|終章|幕間|間章|断章|閑話|番外編?|外伝|まえがき|はしがき|あとがき)(?:${numeral}{1,6})?${title}`;
+      chapterRegexps.push(
+        ...cjkHeadingRegexps(
+          [
+            String.raw`(?:第[ \t　]*${numeral}{1,6}|[0-9０-９]{1,4})[ \t　]*(?:章|話|回|節|部|巻|幕|編|篇|夜)${title}`,
+            // "第一の手記": a short noun after の, so "第一の矢が放たれた" is prose.
+            String.raw`第${numeral}{1,6}の[^\n\r]{1,4}`,
+            `${episodeHeading}${title}`,
+            special,
+          ],
+          // A bare number's title can't start with a numeral, so "一、二、三と
+          // 数えた" stays prose.
+          [
+            String.raw`${numeral}{1,6}(?:[ \t　.．:：、,，)）]+(?![ \t　.．:：、,，)）]|${numeral})[^\n\r]*)?`,
+            `[（(【［]${numeral}{1,6}[）)】］]${title}`,
+            special,
+          ],
+        ),
+      );
+    } else {
+      chapterRegexps.push(new RegExp(combinedPattern, 'gi'));
+    }
 
     // Second-tier: bare numbered headings like "1.1The Elements" or "1Building Data"
     // Dotted numbers (1.1, 1.2.3) allow an optional space before the title.
