@@ -179,7 +179,8 @@ const BookCellInner: React.FC<BookCellProps> = ({
     !!rendererLayout &&
     isRendererSpread(viewSettings, rendererLayout, duoPose, isFixedLayout, pageWidth);
   const gridInsets = useMemo(() => getPageAreaInsets(cellInsets, isSpread), [cellInsets, isSpread]);
-  // A popup can open while the toolbars show the navigation buttons.
+  // Popups and the drawing bar can be up while the toolbars, also another
+  // book's, show the navigation buttons.
   const popupInsets = useMemo(
     () =>
       buttonInsets && hoveredBookKey
@@ -389,7 +390,11 @@ const BookCellInner: React.FC<BookCellProps> = ({
       {firstPageShown && (
         <>
           {/* After the page chrome so it can't paint over ink near the edges. */}
-          <HandwritingOverlay bookKey={bookKey} gridInsets={gridInsets} />
+          <HandwritingOverlay
+            bookKey={bookKey}
+            gridInsets={popupInsets}
+            buttonInsets={hoveredBookKey ? buttonInsets : undefined}
+          />
           <BookmarkPullDown bookKey={bookKey} ribbonHidden={!!hoveredBookKey} slideRef={slideRef} />
           <PageNavigationButtons bookKey={bookKey} isDropdownOpen={isDropdownOpen} />
           <JumpReturn bookKey={bookKey} gridInsets={gridInsets} />

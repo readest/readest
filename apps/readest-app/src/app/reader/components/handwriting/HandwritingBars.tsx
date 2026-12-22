@@ -14,6 +14,7 @@ import {
 
 import type { IconType } from 'react-icons';
 
+import type { Insets } from '@/types/misc';
 import type { InkTool } from '@/services/handwriting/model';
 import { useTranslation } from '@/hooks/useTranslation';
 import AnnotationToolButton from '../annotator/AnnotationToolButton';
@@ -46,7 +47,9 @@ interface HandwritingDockProps {
   onSelectTool: (tool: InkTool) => void;
   /** Bottom safe-area inset, filled with the dock's own background. */
   bottomInset?: number;
-  /** The area the dock covers changed: its options opened or closed. */
+  /** What Android's navigation buttons cover at the sides while they show. */
+  buttonInsets?: Insets;
+  /** The area the dock covers changed: it moved, or its options opened or closed. */
   onLayoutChange?: () => void;
 }
 
@@ -67,13 +70,14 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
   tool,
   onSelectTool,
   bottomInset = 0,
+  buttonInsets,
   onLayoutChange,
 }) => {
   const _ = useTranslation();
   const [optionsOpen, setOptionsOpen] = useState(false);
   useEffect(() => {
     onLayoutChange?.();
-  }, [optionsOpen, onLayoutChange]);
+  }, [optionsOpen, bottomInset, buttonInsets, onLayoutChange]);
   const choose =
     <T,>(select: (value: T) => void) =>
     (value: T) => {
@@ -84,8 +88,8 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
   return (
     <div
       data-ink-exclude
-      className={clsx(BAR, 'bottom-0 box-content h-13 justify-between border-t px-3')}
-      style={{ paddingBottom: bottomInset }}
+      className={clsx(BAR, '@container bottom-0 box-content h-13 justify-between border-t px-3')}
+      style={{ paddingBottom: bottomInset, left: buttonInsets?.left, right: buttonInsets?.right }}
     >
       {optionsOpen && (
         <div
@@ -101,7 +105,8 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
           />
         </div>
       )}
-      <div className='flex items-center gap-2'>
+      {/* Beside the buttons, half of a phone in landscape has no room for the gaps. */}
+      <div className='flex items-center gap-2 @max-[344px]:gap-0'>
         {TOOLS.map(({ tool: value, label, Icon }) => {
           const active = !erasing && tool === value;
           return (
@@ -157,7 +162,7 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
         />
       </div>
       {/* Pages turn by their on-screen side, like the reader's own buttons. */}
-      <div className='flex items-center gap-2' dir='ltr'>
+      <div className='flex items-center gap-2 @max-[344px]:gap-0' dir='ltr'>
         <AnnotationToolButton
           showTooltip
           tooltipText={_('Previous Page')}

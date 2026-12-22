@@ -21,6 +21,7 @@ const h = vi.hoisted(() => {
     footer: vi.fn(() => null),
     annotator: vi.fn(() => null),
     footnote: vi.fn(() => null),
+    handwriting: vi.fn(() => null),
     stub: { default: () => null },
   };
 });
@@ -55,9 +56,11 @@ vi.mock('@/app/reader/hooks/usePageOverflow', () => ({ usePageOverflow: () => fa
 vi.doMock('@/app/reader/components/footerbar/FooterBar', () => ({ default: h.footer }));
 vi.doMock('@/app/reader/components/annotator/Annotator', () => ({ default: h.annotator }));
 vi.doMock('@/app/reader/components/FootnotePopup', () => ({ default: h.footnote }));
+vi.doMock('@/app/reader/components/handwriting/HandwritingOverlay', () => ({
+  default: h.handwriting,
+}));
 for (const path of [
   '@/app/reader/components/HeaderBar',
-  '@/app/reader/components/handwriting/HandwritingOverlay',
   '@/app/reader/components/SectionInfo',
   '@/app/reader/components/HintInfo',
   '@/app/reader/components/sidebar/SearchResultsNav',
@@ -139,6 +142,28 @@ describe('BooksGrid with Android navigation buttons', () => {
     renderGrid(['a']);
     const clear = { ...cutout, right: 48 };
     expect(popupInsets()).toEqual([clear, clear]);
+  });
+
+  // Another book's toolbar shows the buttons while this one is drawn in (#9294).
+  it.each([
+    'right',
+    'bottom',
+  ] as const)('gives the drawing bar the buttons at the %s only while they show', (side) => {
+    const cutout = { ...none, left: 40 };
+    const buttons = { ...none, [side]: 48 };
+    useThemeStore.setState({ safeAreaInsets: cutout, navigationBarInsets: buttons });
+    const insets = () => {
+      const [{ bookKey, gridInsets, buttonInsets }] = h.handwriting.mock.lastCall as unknown as [
+        { bookKey: string; gridInsets: Insets; buttonInsets?: Insets },
+      ];
+      return { bookKey, gridInsets, buttonInsets };
+    };
+    renderGrid(['a', 'b']);
+    expect(insets()).toEqual({ bookKey: 'b', gridInsets: none, buttonInsets: undefined });
+    cleanup();
+    h.hoveredBookKey = 'a';
+    renderGrid(['a', 'b']);
+    expect(insets()).toEqual({ bookKey: 'b', gridInsets: buttons, buttonInsets: buttons });
   });
 
   // Speed Reading fills the screen and hides the buttons: it needs the camera
