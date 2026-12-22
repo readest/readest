@@ -8,12 +8,13 @@ import {
   HighlightColor,
   HighlightStyle,
 } from '@/types/book';
+import type { InkStroke } from '@/services/handwriting/model';
 
 /** Magic marker so an import can tell our own file from any other JSON. */
 export const READEST_ANNOTATION_FORMAT = 'readest-annotations';
 export const READEST_ANNOTATION_VERSION = 1;
 
-const BOOK_NOTE_TYPES: BookNoteType[] = ['annotation', 'bookmark', 'excerpt'];
+const BOOK_NOTE_TYPES: BookNoteType[] = ['annotation', 'bookmark', 'excerpt', 'ink'];
 
 /**
  * One exported annotation. Field names mirror {@link BookNote} so the file
@@ -31,6 +32,8 @@ export interface ReadestAnnotationEntry {
   global?: boolean;
   xpointer0?: string;
   xpointer1?: string;
+  /** Strokes of a drawing (`ink`), each holding its own anchor or page. */
+  ink?: InkStroke[];
   createdAt: number;
   updatedAt: number;
 }
@@ -88,6 +91,7 @@ export const buildAnnotationExport = ({
       if (note.global) entry.global = true;
       if (note.xpointer0) entry.xpointer0 = note.xpointer0;
       if (note.xpointer1) entry.xpointer1 = note.xpointer1;
+      if (note.ink) entry.ink = note.ink;
       annotations.push(entry);
     }
   }
@@ -104,11 +108,30 @@ export const buildAnnotationExport = ({
   return payload;
 };
 
+/**
+ * The payload as indented JSON, with each point of a drawing on one line: a
+ * line per number makes a page of handwriting tens of thousands of lines.
+ * Strings hold no raw newline, so only arrays of numbers match.
+ */
+export const stringifyAnnotationExport = (payload: ReadestAnnotationExport): string =>
+  JSON.stringify(payload, null, 2).replace(/\[\n[-\d.,\s]+\]/g, (numbers) =>
+    numbers.replace(/\s+/g, ' '),
+  );
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const asString = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined;
+
+const isInkStroke = (value: unknown): value is InkStroke =>
+  isRecord(value) &&
+  !!asString(value['id']) &&
+  !!asString(value['color']) &&
+  Number.isFinite(value['width']) &&
+  Array.isArray(value['points']) &&
+  value['points'].length > 0 &&
+  value['points'].every((p) => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite));
 
 const parseEntry = (value: unknown): ReadestAnnotationEntry | null => {
   if (!isRecord(value)) return null;
@@ -136,6 +159,11 @@ const parseEntry = (value: unknown): ReadestAnnotationEntry | null => {
   if (value['global'] === true) entry.global = true;
   if (xpointer0) entry.xpointer0 = xpointer0;
   if (xpointer1) entry.xpointer1 = xpointer1;
+  if (type === 'ink') {
+    const strokes = value['ink'];
+    entry.ink = Array.isArray(strokes) ? strokes.filter(isInkStroke) : [];
+    if (!entry.ink.length) return null;
+  }
   return entry;
 };
 
@@ -267,8 +295,10 @@ export interface ReadestConversionOptions {
  * For each entry with text we require the stored CFI to resolve *and* the text
  * it covers to equal the exported text; anything else falls through to a
  * whole-book text search that re-anchors the note to where the text lives now.
- * Bookmarks carry no text, so resolvability is the only test. Entries that
- * neither path can place are dropped and counted in `unmatched`.
+ * Bookmarks carry no text, so resolvability is the only test, and drawings are
+ * judged the same way: their strokes hold anchors of their own, which moving
+ * the note would not move. Entries that neither path can place are dropped and
+ * counted in `unmatched`.
  */
 export const convertAnnotationExportToBookNotes = async (
   payload: ReadestAnnotationExport,
@@ -309,6 +339,13 @@ export const convertAnnotationExportToBookNotes = async (
     } catch {
       return null;
     }
+  };
+
+  /** A drawing on a page, not on text: its CFI names a section and no range. */
+  const isOnPage = (entry: ReadestAnnotationEntry): boolean => {
+    if (entry.type !== 'ink' || entry.cfi.includes('!')) return false;
+    const index = resolveCfi(bookDoc, entry.cfi)?.index ?? -1;
+    return index >= 0 && index < sections.length;
   };
 
   const hasHiddenTags = new WeakMap<Document, boolean>();
@@ -359,15 +396,16 @@ export const convertAnnotationExportToBookNotes = async (
     // collapsed point covering no text at all. Comparing it would drop or
     // relocate perfectly good bookmarks, so a bookmark is judged purely on
     // whether its CFI still resolves.
-    const expected = entry.type !== 'bookmark' && entry.text ? normalizeText(entry.text) : '';
+    const assertsText = entry.type !== 'bookmark' && entry.type !== 'ink';
+    const expected = assertsText && entry.text ? normalizeText(entry.text) : '';
 
     const range = await rangeFromCfi(entry.cfi);
     const matchesText = !!range && !!expected && normalizeText(range.toString()) === expected;
 
     let cfi: string | null = null;
     let moved = false;
-    if (matchesText || (!expected && range)) {
-      // Exact hit, or a bookmark whose CFI still lands somewhere valid.
+    if (matchesText || (!expected && range) || isOnPage(entry)) {
+      // Exact hit, or a bookmark or drawing whose CFI still lands somewhere valid.
       cfi = entry.cfi;
     } else if (expected) {
       cfi = await searchForText(entry.text!);
@@ -392,6 +430,7 @@ export const convertAnnotationExportToBookNotes = async (
     if (entry.style) note.style = entry.style;
     if (entry.color) note.color = entry.color;
     if (entry.global) note.global = true;
+    if (entry.ink) note.ink = entry.ink;
     // XPointers describe the *old* book's DOM; they're only still true when we
     // kept the original CFI.
     if (!moved) {
