@@ -1,5 +1,5 @@
 import { MAX_PUSH_BATCH } from '@/types/replica';
-import { HlcGenerator, hlcCompare, hlcMax, mergeFields } from '@/libs/crdt';
+import { HlcGenerator, hlcCompare, hlcMax, hlcParse, mergeFields } from '@/libs/crdt';
 import { isSyncError } from '@/libs/errors';
 import type { FieldsObject, Hlc, ReplicaRow } from '@/types/replica';
 import type { ReplicaSyncClient } from '@/libs/replicaSyncClient';
@@ -21,6 +21,15 @@ const isIsolatableError = (err: unknown): boolean =>
   isUnknownKindError(err) ||
   isRowRejection(err) ||
   (isSyncError(err) && err.code === 'SERVER' && err.context.status !== undefined);
+
+// Half the minute the server allows, so a slow request still arrives in time.
+const RESTAMP_AFTER_MS = 30_000;
+
+/** The row waited so long that the server may refuse its stamps as too old. */
+export const isStaleRow = (row: ReplicaRow): boolean =>
+  [row.updated_at_ts, row.deleted_at_ts].some(
+    (stamp) => stamp !== null && Date.now() - hlcParse(stamp).physicalMs > RESTAMP_AFTER_MS,
+  );
 
 export interface CursorStore {
   get(kind: string): Hlc | null;
@@ -187,9 +196,16 @@ export class ReplicaSyncManager {
     const pushed: number[] = [];
     let deferred: unknown = null;
     let clockSkewed = false;
-    const reject = (err: unknown, row: ReplicaRow) => {
-      this.rejectedRows.add(row);
-      if (isSyncError(err) && err.code === 'CLOCK_SKEW') clockSkewed = true;
+    const reject = (err: unknown, i: number) => {
+      const skewed = isSyncError(err) && err.code === 'CLOCK_SKEW';
+      // Stamped in time, then held up on the way (the app was suspended): the
+      // device clock isn't to blame, and the next flush stamps the row again.
+      if (skewed && this.opts.prepareRow && isStaleRow(snapshot[i]!)) {
+        this.scheduleDebouncedFlush();
+        return;
+      }
+      this.rejectedRows.add(queued[i]!);
+      if (skewed) clockSkewed = true;
     };
     try {
       await this.opts.client.push(snapshot);
@@ -224,7 +240,7 @@ export class ReplicaSyncManager {
             continue;
           }
           if (indexes.length === 1) {
-            if (isRowRejection(kindErr)) reject(kindErr, queued[indexes[0]!]!);
+            if (isRowRejection(kindErr)) reject(kindErr, indexes[0]!);
             else deferred ??= kindErr;
             continue;
           }
@@ -235,7 +251,7 @@ export class ReplicaSyncManager {
             pushed.push(i);
           } catch (rowErr) {
             if (isUnknownKindError(rowErr)) this.unsupportedKinds.add(kind);
-            else if (isRowRejection(rowErr)) reject(rowErr, queued[i]!);
+            else if (isRowRejection(rowErr)) reject(rowErr, i);
             else deferred ??= rowErr;
           }
         }

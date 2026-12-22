@@ -3247,5 +3247,12 @@
   "Retry with Other AI Translators": "பிற AI மொழிபெயர்ப்பாளர்களுடன் மீண்டும் முயற்சிக்கவும்",
   "Retrying sends book text to your other AI translators, which may charge for it.": "மீண்டும் முயற்சிக்கும்போது, புத்தக உரை உங்கள் பிற AI மொழிபெயர்ப்பாளர்களுக்கு அனுப்பப்படும்; அவை கட்டணம் விதிக்கலாம்.",
   "Audio Downloads": "ஆடியோ பதிவிறக்கங்கள்",
-  "No downloads": "பதிவிறக்கங்கள் இல்லை"
+  "No downloads": "பதிவிறக்கங்கள் இல்லை",
+  "Shift": "ஷிஃப்ட்",
+  "From Image Folder": "படக் கோப்புறையிலிருந்து",
+  "New Comic": "புதிய காமிக்",
+  "Reconnect Folder": "கோப்புறையை மீண்டும் இணைக்கவும்",
+  "No supported images found.": "ஆதரிக்கப்படும் படங்கள் எதுவும் கிடைக்கவில்லை.",
+  "Some original pages are missing. Choose the complete folder.": "சில அசல் பக்கங்கள் இல்லை. முழுமையான கோப்புறையைத் தேர்ந்தெடுக்கவும்.",
+  "Download this comic before changing its pages.": "பக்கங்களை மாற்றும் முன் இந்தக் காமிக்கைப் பதிவிறக்கவும்."
 }

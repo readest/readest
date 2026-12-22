@@ -280,7 +280,7 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
   return (
     <div
       className={clsx(
-        'absolute bottom-6 left-1/2 z-50 -translate-x-1/2',
+        'absolute bottom-6 left-1/2 z-50 in-data-under-toolbar:z-0 -translate-x-1/2',
         'transition-[opacity,filter,transform] duration-200 ease-out',
         isVisible
           ? 'pointer-events-auto translate-y-0 scale-100 opacity-100 blur-0'

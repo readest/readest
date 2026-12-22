@@ -8,6 +8,8 @@ import { DocumentLoader } from '@/libs/document';
 import { applyFixedlayoutStyles } from '@/utils/style';
 import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 import type { ViewSettings } from '@/types/book';
+import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
+import { originalPageRect } from '@/app/reader/utils/pageMargins';
 import type { Renderer } from '@/types/view';
 
 // #8990: a paginated fixed layout keeps the pages beside the one on screen
@@ -142,4 +144,166 @@ it('leaves out an SVG page, so restyling the others does not throw', async () =>
   expect(new Set(docs)).toEqual(new Set([loaded.get(1), loaded.get(2)]));
   const settings = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG } as ViewSettings;
   expect(() => docs.forEach((doc) => applyFixedlayoutStyles(doc, settings))).not.toThrow();
+});
+
+it('fits all four PDF margins while keeping the text over the enlarged page', async () => {
+  const url = new URL('../fixtures/data/sample-alice.pdf', import.meta.url);
+  const file = new File([await (await fetch(url)).blob()], 'alice.pdf');
+  const { book } = await new DocumentLoader(file).open();
+  try {
+    // Keep just this pair so no other spread is preloading when we close.
+    let firstPagePreviews = 0;
+    const pair = {
+      ...book,
+      sections: book.sections.slice(3, 5),
+      getPageThumbnail: (index: number, size: number) => {
+        if (index === 0) firstPagePreviews++;
+        return book.getPageThumbnail!(index + 3, size);
+      },
+    };
+    pair.sections[0]!.pageSpread = 'left';
+    pair.rendition!.spread = 'auto';
+    const open = async (width: number) => {
+      const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
+      renderer = r;
+      r.style.cssText = `width: ${width}px; height: 844px`;
+      r.setAttribute('spread', 'auto');
+      document.body.append(r);
+      await r.open(withTrimmedPDFMargins(pair, r));
+      await r.goTo({ index: 0 });
+      return r;
+    };
+    const r = await open(390);
+    const doc = r.getContents()[0]!.doc;
+    const page = doc.querySelector('#canvas canvas')!.getBoundingClientRect();
+    const text = doc.querySelector('.textLayer')!;
+    expect(text.textContent).toContain('ignorant little girl');
+    expect(page.left).toBeLessThan(-50);
+    expect(page.top).toBeLessThan(-50);
+    expect(page.right).toBeGreaterThan(doc.documentElement.clientWidth + 50);
+    expect(page.bottom).toBeGreaterThan(doc.documentElement.clientHeight + 50);
+    const layer = text.getBoundingClientRect();
+    expect(Math.abs(layer.left - page.left)).toBeLessThan(1);
+    expect(Math.abs(layer.top - page.top)).toBeLessThan(1);
+    const frame = doc.defaultView!.frameElement!;
+    const sheet = originalPageRect(frame);
+    const box = frame.getBoundingClientRect();
+    expect(Math.abs(sheet.left - box.left - page.left)).toBeLessThan(1);
+    expect(Math.abs(sheet.top - box.top - page.top)).toBeLessThan(1);
+    expect(Math.abs(sheet.width - page.width)).toBeLessThan(1);
+    expect(Math.abs(sheet.height - page.height)).toBeLessThan(1);
+
+    // Fade the first lines to light grey on white. Trimming must still
+    // stop there, even with darker text below them.
+    const source = doc.querySelector<HTMLCanvasElement>('#canvas canvas')!;
+    const copy = document.createElement('canvas');
+    copy.width = source.width;
+    copy.height = source.height;
+    const ctx = copy.getContext('2d')!;
+    ctx.drawImage(source, 0, 0);
+    ctx.fillStyle = 'rgb(255 255 255 / 97.25%)';
+    ctx.fillRect(0, 0, copy.width, copy.height / 3);
+    const jpeg = await new Promise<Blob>((resolve) =>
+      copy.toBlob((blob) => resolve(blob!), 'image/jpeg', 0.8),
+    );
+    const pale = await createImageBitmap(jpeg);
+    expect(getImageMargins(pale, 'preview')!.top).toBeLessThan(copy.height / 6);
+    pale.close();
+
+    await r.goTo({ index: 1 });
+    const other = r.getContents().find(({ index }) => index === 1)!.doc;
+    expect(other.querySelector('#canvas canvas')!.getBoundingClientRect().left).toBeLessThan(-50);
+
+    // Ink across a spread uses one rectangle. Its pages must still
+    // meet at the original spine and share a vertical centre.
+    r.destroy();
+    r.remove();
+    const next = await open(1400);
+    const [left, right] = next
+      .getContents()
+      .map(({ doc }) => originalPageRect(doc.defaultView!.frameElement!))
+      .filter((rect) => rect.width)
+      .sort((a, b) => a.left - b.left);
+    expect(Math.abs(left!.right - right!.left)).toBeLessThan(3);
+    expect(Math.abs(left!.top - right!.top)).toBeLessThan(1);
+
+    // Reopening the same book doesn't render another preview.
+    expect(firstPagePreviews).toBe(1);
+  } finally {
+    await book.destroy?.();
+  }
+});
+
+// A book in a right-to-left language sets `dir` on each page, which lines a
+// page wider than its frame up with the frame's right edge.
+it.each([
+  ['PDF', 'ltr'],
+  ['PDF', 'rtl'],
+  ['comic', 'ltr'],
+  ['comic', 'rtl'],
+])('keeps the text of a trimmed %s page in view in a %s book', async (format, dir) => {
+  const name = format === 'PDF' ? 'sample-alice.pdf' : 'sample-metadata.cbz';
+  const url = new URL(`../fixtures/data/${name}`, import.meta.url);
+  const { book } = await new DocumentLoader(
+    new File([await (await fetch(url)).blob()], name),
+  ).open();
+  const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
+  renderer = r;
+  r.style.cssText = 'width: 390px; height: 844px';
+  const settings = { ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG } as ViewSettings;
+  r.addEventListener('load', (event) => {
+    const { doc, index } = (event as CustomEvent).detail;
+    doc.documentElement.dir = dir;
+    if (format === 'comic') trimComicMargins(doc, book, r, index);
+    applyFixedlayoutStyles(doc, settings);
+  });
+  document.body.append(r);
+  try {
+    await r.open(format === 'PDF' ? withTrimmedPDFMargins(book, r) : book);
+    await r.goTo({ index: 1 });
+    const { doc } = r.getContents()[0]!;
+    const page = doc.querySelector('#canvas canvas, img')!.getBoundingClientRect();
+    // The sheet the crop was measured on, in the page's own coordinates.
+    const { clientWidth, clientHeight } = doc.documentElement;
+    const frame = doc.defaultView!.frameElement!;
+    const sheet = originalPageRect(frame, new DOMRect(0, 0, clientWidth, clientHeight));
+    expect(sheet.left).toBeLessThan(-20);
+    expect(Math.abs(page.left - sheet.left)).toBeLessThan(1.5);
+    expect(Math.abs(page.right - sheet.right)).toBeLessThan(1.5);
+    expect(Math.abs(page.top - sheet.top)).toBeLessThan(1.5);
+  } finally {
+    // Drain both neighbour reads here too, before closing the book (#9289).
+    await Promise.allSettled([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
+    await book.destroy?.();
+  }
+});
+
+// Find and Speed Reading scroll their word into view. The page's cropped edges
+// must stay cropped, and the view around the page do the scrolling.
+it('scrolls the view, not a trimmed page in its frame, to text out of view', async () => {
+  const url = new URL('../fixtures/data/sample-alice.pdf', import.meta.url);
+  const file = new File([await (await fetch(url)).blob()], 'alice.pdf');
+  const { book } = await new DocumentLoader(file).open();
+  const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
+  renderer = r;
+  r.style.cssText = 'width: 390px; height: 200px';
+  r.setAttribute('zoom', 'fit-width');
+  document.body.append(r);
+  try {
+    await r.open(withTrimmedPDFMargins(book, r));
+    await r.goTo({ index: 4 });
+    const { doc } = r.getContents()[0]!;
+    const page = () => doc.querySelector('#canvas canvas')!.getBoundingClientRect();
+    const { top } = page();
+    expect(top).toBeLessThan(-20);
+    const words = [...doc.querySelectorAll('.textLayer span')].filter((e) => e.textContent!.trim());
+    words.at(-1)!.scrollIntoView({ block: 'center' });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(page().top).toBe(top);
+    expect(r.scrollTop).toBeGreaterThan(0);
+  } finally {
+    // Drain both neighbour reads even if scrolling or one of the renders failed.
+    await Promise.allSettled([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
+    await book.destroy?.();
+  }
 });
