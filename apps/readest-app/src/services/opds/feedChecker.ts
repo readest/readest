@@ -149,24 +149,32 @@ export function collectNewEntries(
   return items;
 }
 
-/**
- * Fetch and parse an OPDS feed URL.
- */
-async function fetchFeed(
-  url: string,
-  catalog: OPDSCatalog,
-): Promise<{ feed: OPDSFeed; baseURL: string } | null> {
+export async function requestCatalog(url: string, catalog: OPDSCatalog, signal?: AbortSignal) {
+  if (signal) {
+    const dest = new URL(url);
+    if (dest.origin !== new URL(catalog.url).origin || dest.username || dest.password)
+      throw new Error('Unexpected catalog origin');
+  }
   const useProxy = isWebAppPlatform();
   const { username, password, customHeaders } = getOPDSCatalogAuth(catalog, url);
-  const res = await fetchWithAuth(
+  return fetchWithAuth(
     url,
     username,
     password,
     useProxy,
-    {},
+    signal ? { signal, redirect: 'error' } : {},
     customHeaders,
     allowsSelfSignedCertAt(catalog, url),
   );
+}
+
+export async function fetchFeed(
+  url: string,
+  catalog: OPDSCatalog,
+  signal?: AbortSignal,
+  depth = 0,
+): Promise<{ feed: OPDSFeed; baseURL: string } | null> {
+  const res = await requestCatalog(url, catalog, signal);
   if (!res.ok) {
     console.error(`OPDS sync: failed to fetch ${url}: ${res.status} ${res.statusText}`);
     return null;
@@ -192,7 +200,8 @@ async function fetchFeed(
       : null;
     if (link?.getAttribute('href')) {
       const resolvedURL = resolveURL(link.getAttribute('href')!, responseURL);
-      return fetchFeed(resolvedURL, catalog);
+      if (depth >= 3) return null;
+      return fetchFeed(resolvedURL, catalog, signal, depth + 1);
     }
   } else {
     try {
