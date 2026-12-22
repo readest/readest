@@ -10,8 +10,7 @@ import { useDropdownContext } from '@/context/DropdownContext';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatBytes } from '@/utils/book';
-import { DAILY_QUOTA_EXCEEDED } from '@/services/tts/providers/types';
-import DownloadBadge from './DownloadBadge';
+import DownloadBadge, { queueRowText } from './DownloadBadge';
 import type { UseTTSDownloadsResult } from '@/app/reader/hooks/useTTSDownloads';
 
 interface TTSChaptersViewProps {
@@ -128,19 +127,12 @@ const TTSChaptersView: React.FC<TTSChaptersViewProps> = ({
             activeSectionIndex >= chapter.startSection &&
             activeSectionIndex < chapter.endSection;
           const subtitle =
-            item?.status === 'in_progress'
-              ? _('Downloading {{done}}/{{total}}', { done: item.done, total: item.total })
-              : item?.status === 'pending'
-                ? _('Waiting…')
-                : item?.status === 'failed'
-                  ? item.error === DAILY_QUOTA_EXCEEDED
-                    ? _('Quota Exceeded')
-                    : _('Download failed')
-                  : status === 'complete'
-                    ? _('Downloaded')
-                    : status === 'partial'
-                      ? _('Partly downloaded')
-                      : null;
+            queueRowText(_, item) ??
+            (status === 'complete'
+              ? _('Downloaded')
+              : status === 'partial'
+                ? _('Partly downloaded')
+                : null);
 
           return (
             <div

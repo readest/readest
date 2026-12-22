@@ -48,12 +48,6 @@ vi.mock('@/services/cloudService', () => ({
   downloadReplicaFileFromCloud: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('@/services/tts/ttsDownloadManager', () => ({
-  ttsDownloadManager: {
-    removeBook: vi.fn(),
-  },
-}));
-
 vi.mock('@/services/tts/providers/bookCacheStore', () => ({
   clearBookTTSDownloads: vi.fn().mockResolvedValue(undefined),
 }));
@@ -272,6 +266,7 @@ describe('BaseAppService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(ttsDownloadManager, 'removeBook').mockResolvedValue();
     mockFs = createMockFs();
     service = new TestAppService(mockFs);
     vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -1032,6 +1027,9 @@ describe('BaseAppService', () => {
       await vi.waitFor(() => expect(ttsSessionManager.stopBook).toHaveBeenCalled());
       expect(ttsSessionManager.stopBook).toHaveBeenCalledWith('book-hash', 'deleted');
       expect(CloudSvc.deleteBook).not.toHaveBeenCalled();
+      const open = vi.fn();
+      await expect(ttsDownloadManager.openLibraryBook(book.hash, open)).rejects.toThrow();
+      expect(open).not.toHaveBeenCalled();
 
       finishSessionStop();
       await deletion;

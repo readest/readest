@@ -3245,5 +3245,7 @@
   "Right Stick Down": "Höger spak ner",
   "Your latest changes could not be saved. Try again before closing?": "Dina senaste ändringar kunde inte sparas. Försöka igen innan du stänger?",
   "Retry with Other AI Translators": "Försök igen med andra AI-översättare",
-  "Retrying sends book text to your other AI translators, which may charge for it.": "Ett nytt försök skickar boktext till dina andra AI-översättare, som kan ta betalt för det."
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Ett nytt försök skickar boktext till dina andra AI-översättare, som kan ta betalt för det.",
+  "Audio Downloads": "Ljudnedladdningar",
+  "No downloads": "Inga nedladdningar"
 }

@@ -3166,5 +3166,7 @@
   "Right Stick Down": "Cần phải xuống",
   "Your latest changes could not be saved. Try again before closing?": "Không thể lưu các thay đổi mới nhất của bạn. Thử lại trước khi đóng?",
   "Retry with Other AI Translators": "Thử lại với trình dịch AI khác",
-  "Retrying sends book text to your other AI translators, which may charge for it.": "Khi thử lại, văn bản sách được gửi đến các trình dịch AI khác của bạn, và có thể phát sinh phí."
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Khi thử lại, văn bản sách được gửi đến các trình dịch AI khác của bạn, và có thể phát sinh phí.",
+  "Audio Downloads": "Tải xuống âm thanh",
+  "No downloads": "Không có bản tải xuống"
 }

@@ -104,6 +104,13 @@ export const normalizedLangCode = (lang: string | null | undefined): string => {
   return lang.split('-')[0]!.toLowerCase();
 };
 
+// A book can declare Tagalog (tl) while the browser and Edge voices use
+// Filipino (fil). Match them for speech without changing the book's tag.
+export const speechLangCode = (lang: string): string => {
+  const code = normalizedLangCode(lang);
+  return code === 'fil' ? 'tl' : code;
+};
+
 export const isSameLang = (lang1?: string | null, lang2?: string | null): boolean => {
   if (!lang1 || !lang2) return false;
   const normalizedLang1 = normalizedLangCode(lang1);

@@ -178,6 +178,18 @@ describe('BookTTSCacheStore', () => {
     expect(openDatabase).not.toHaveBeenCalled();
   });
 
+  test('opening Hamlet during a library download keeps the audio readable after dismissal', async () => {
+    const hamlet = () => 'f48a9d0221d0d3237f6a0a376bcee71f';
+    const library = new BookTTSCacheStore(appService, hamlet, 1024 * 1024);
+    const reader = new BookTTSCacheStore(appService, hamlet, 1024 * 1024);
+    await Promise.all([library.open(), reader.open()]);
+    expect(openDatabase).toHaveBeenCalledTimes(1);
+    await library.put('Hamlet', entry());
+    await library.close();
+    expect(await reader.get('Hamlet')).not.toBeNull();
+    await reader.close();
+  });
+
   test('opens the per-book database lazily and round-trips entries', async () => {
     const store = new BookTTSCacheStore(appService, () => 'hash123', 1024 * 1024);
     await store.put('k', entry(), { provider: 'edge-tts', voice: 'v1' });
@@ -643,6 +655,7 @@ describe('BookTTSCacheStore', () => {
   test('an open failure degrades to a no-op cache', async () => {
     openDatabase.mockRejectedValue(new Error('locked'));
     const store = new BookTTSCacheStore(appService, () => 'hash123', 1024 * 1024);
+    await expect(store.canStoreDownloads()).resolves.toBe(false);
     await expect(store.put('k', entry())).resolves.toBeUndefined();
     await expect(store.get('k')).resolves.toBeNull();
   });

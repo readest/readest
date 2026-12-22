@@ -13,6 +13,7 @@ import {
 } from 'react-icons/md';
 import { IoShareSocialOutline } from 'react-icons/io5';
 import { LuFolderPlus } from 'react-icons/lu';
+import { TbMusicDown } from 'react-icons/tb';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useTranslation } from '@/hooks/useTranslation';
 import { isMd5 } from '@/utils/md5';
@@ -36,6 +37,8 @@ interface SelectModeActionsProps {
   onStatus: () => void;
   // Queues every cloud-only book in the selection, groups included (#5244).
   onDownload: () => void;
+  onOfflineAudio?: () => void;
+  audioPremium?: boolean;
   // The macOS / iPad share popover is anchored to the selected book's
   // cover (located via its data-book-hash attribute), not to this
   // button — the user's visual focus is on the cover they just tapped.
@@ -66,6 +69,8 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
   onDetails,
   onStatus,
   onDownload,
+  onOfflineAudio,
+  audioPremium,
   onSend,
   sendNearbyEnabled = false,
   onSendNearby,
@@ -177,6 +182,16 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           <MdOutlineCloudDownload />
           <div>{_('Download')}</div>
         </button>
+        {onOfflineAudio && (
+          <button
+            onClick={onOfflineAudio}
+            className='flex flex-col items-center justify-center gap-1'
+          >
+            <TbMusicDown />
+            <div>{_('Audio')}</div>
+            {audioPremium && <span className='badge badge-sm'>{_('Premium')}</span>}
+          </button>
+        )}
         {sendEnabled && (
           <button
             onClick={onSend}

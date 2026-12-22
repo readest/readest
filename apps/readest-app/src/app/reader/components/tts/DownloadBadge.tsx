@@ -10,6 +10,21 @@ import clsx from 'clsx';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import type { ChapterDownloadStatus } from '@/services/tts/downloadChapters';
+import { DAILY_QUOTA_EXCEEDED } from '@/services/tts/providers/types';
+import type { TTSDownloadItem } from '@/store/ttsDownloadStore';
+import type { TranslationFunc } from '@/hooks/useTranslation';
+
+// What a queued chapter is doing, under its label.
+export const queueRowText = (_: TranslationFunc, item: TTSDownloadItem | undefined) =>
+  item?.status === 'in_progress'
+    ? _('Downloading {{done}}/{{total}}', { done: item.done, total: item.total })
+    : item?.status === 'pending'
+      ? _('Waiting…')
+      : item?.status === 'failed'
+        ? item.error === DAILY_QUOTA_EXCEEDED
+          ? _('Quota Exceeded')
+          : _('Download failed')
+        : null;
 
 interface DownloadBadgeProps {
   // Cache status of the chapter (how much audio is on device).

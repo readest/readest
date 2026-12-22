@@ -440,11 +440,14 @@ describe('custom TTS services', () => {
     expect(controller.ttsClient).toBe(custom());
   });
 
-  test('a service without a voice for the book language yields to the default engine', async () => {
-    h.customVoices = [CUSTOM_VOICES[1]!];
+  test.each<[string, TTSVoice]>([
+    ['en-GB', CUSTOM_VOICES[1]!],
+    ['tl', { id: 'svc:fil-PH-BlessicaNeural', name: 'Blessica', lang: 'fil-PH' }],
+  ])('keeps a custom voice for %s and falls back for Japanese', async (lang, voice) => {
+    h.customVoices = [voice];
     await controller.init();
-    await controller.setVoice('kok:af_heart', 'en-US');
-    await controller.setLang('en-GB');
+    await controller.setVoice(voice.id, voice.lang);
+    await controller.setLang(lang);
     expect(controller.ttsClient).toBe(custom());
     await controller.setLang('ja');
     expect(controller.ttsClient.name).toBe('edge-tts');
