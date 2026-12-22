@@ -11,7 +11,6 @@ const h = vi.hoisted(() => ({
   streamUrl: null as ((contentPath: string) => string) | null,
   library: [] as Array<Record<string, unknown>>,
   claimed: 0,
-  current: true,
   client: {
     getManifest: async () => ({ revision: 1, book: { title: 'T', authors: ['A'] } }),
     getPlaybackState: async () => null,
@@ -41,7 +40,6 @@ vi.mock('@/services/tts/TTSSessionManager', () => ({
     claim: () => {
       h.claimed += 1;
     },
-    beginOpen: () => () => h.current,
   },
 }));
 vi.mock('@/services/audiobook/AudiobookClock', () => ({
@@ -92,16 +90,13 @@ beforeEach(() => {
   h.client.putPlaybackState.mockClear();
   h.streamUrl = null;
   h.claimed = 0;
-  h.current = true;
 });
 
-// #9199: the listener left while this book was opening and has started
-// something else since; claiming now would stop it.
-describe('an open the listener has moved on from', () => {
+// #9199: the listener left this book's player while it was opening, and may
+// have started something else since; claiming now would stop it.
+describe('an open the listener has left', () => {
   it('drops out without claiming the session', async () => {
-    h.current = false;
-
-    const res = await openBookOrbitAudiobookSession({ appService, book });
+    const res = await openBookOrbitAudiobookSession({ appService, book, isCurrent: () => false });
 
     expect(res).toBeNull();
     expect(h.claimed).toBe(0);

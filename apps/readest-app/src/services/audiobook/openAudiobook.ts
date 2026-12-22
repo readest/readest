@@ -100,17 +100,17 @@ export const openAudiobookSession = async (input: {
   appService: AppService;
   book: Book;
   episodeId?: string;
+  // False once the listener has left this book's player: the open then drops
+  // out instead of claiming the session (#9199).
+  isCurrent?: () => boolean;
 }): Promise<{ bookKey: string; controller: AudiobookController } | null> => {
-  const { appService, book } = input;
+  const { appService, book, isCurrent = () => true } = input;
   const episodeId = input.episodeId || undefined;
 
   if (book.absMediaType === 'podcast' && !episodeId) {
     return null;
   }
 
-  // Taken before reusing a live session too: going back to the book that is
-  // playing is a newer choice than an open still in flight (#9199).
-  const isCurrent = ttsSessionManager.beginOpen();
   const existing = ttsSessionManager.getSessionByHash(book.hash);
   if (existing && existing.controller.kind === 'audiobook') {
     const controller = existing.controller as AudiobookController;
@@ -212,9 +212,9 @@ export const openAudiobookSession = async (input: {
     // whose native clock takes the direct URL. A downloaded book plays from
     // local files, never the proxy.
     const proxyBase = offline ? null : await getMediaProxyBase();
-    // The listener moved on while the server or the proxy answered (#9199).
+    // The listener left while the server or the proxy answered (#9199).
     // Close the listening session without a position, as an end before
-    // playback does. Nothing below waits, so the claim stays current.
+    // playback does. Nothing below waits, so the check holds at the claim.
     if (!isCurrent()) {
       void begin.then(() => syncer.hooks().onEnd?.(null)).catch(() => {});
       return null;

@@ -435,23 +435,6 @@ describe('TTSSessionManager', () => {
     expect(finished).toBe(true);
   });
 
-  // #9199: an audiobook still opening must not claim the slot once the
-  // listener has moved on, or its claim stops what they chose since.
-  test('an open is current until a newer open starts', () => {
-    const first = manager.beginOpen();
-    expect(first()).toBe(true);
-    const second = manager.beginOpen();
-    expect(first()).toBe(false);
-    expect(second()).toBe(true);
-  });
-
-  test('an open is no longer current once a session is claimed', () => {
-    const open = manager.beginOpen();
-    claim('hashB-r1');
-    expect(open()).toBe(false);
-    expect(manager.beginOpen()()).toBe(true);
-  });
-
   test('never orphans a stats recorder when the same session is re-claimed', () => {
     claim();
     // The recorder owns a heartbeat interval; an orphan would keep writing.

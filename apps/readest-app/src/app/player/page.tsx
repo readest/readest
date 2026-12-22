@@ -95,6 +95,17 @@ const PlayerRoute = () => {
   const openingRef = useRef<{ hash: string; promise: Promise<OpenResult> } | null>(null);
   // Same StrictMode-safe caching, for the podcast episode-list fetch.
   const episodesRef = useRef<{ hash: string; promise: Promise<EpisodesResult> } | null>(null);
+  // False once the listener leaves this route. An open still in flight then
+  // drops out instead of claiming the session, which would stop whatever
+  // they chose since (#9199). StrictMode's replay sets it back before any
+  // open gets that far.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!libraryLoaded) return;
@@ -159,6 +170,9 @@ const PlayerRoute = () => {
     }
 
     if (openingRef.current?.hash !== resolvedBook.hash) {
+      const hash = resolvedBook.hash;
+      // Also dropped once the player switches to another book.
+      const isCurrent = () => mountedRef.current && openingRef.current?.hash === hash;
       openingRef.current = {
         hash: resolvedBook.hash,
         promise: (async (): Promise<OpenResult> => {
@@ -173,6 +187,7 @@ const PlayerRoute = () => {
                 result: await openBookOrbitAudiobookSession({
                   appService: activeAppService,
                   book: resolvedBook,
+                  isCurrent,
                 }),
               };
             } catch (error) {
@@ -195,6 +210,7 @@ const PlayerRoute = () => {
                 result: await openOpdsAudiobookSession({
                   appService: activeAppService,
                   book: resolvedBook,
+                  isCurrent,
                 }),
               };
             } catch (error) {
@@ -224,6 +240,7 @@ const PlayerRoute = () => {
           const result = await openAudiobookSession({
             appService: activeAppService,
             book: resolvedBook,
+            isCurrent,
           });
           return { result };
         })(),
@@ -337,6 +354,7 @@ const PlayerRoute = () => {
           appService: activeAppService,
           book,
           episodeId: episode.id,
+          isCurrent: () => mountedRef.current,
         });
         if (!result) {
           // The claim failed (episode not found, connection error - both
