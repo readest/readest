@@ -290,6 +290,8 @@ it('scrolls the view, not a trimmed page in its frame, to text out of view', asy
   try {
     await r.open(withTrimmedPDFMargins(book, r));
     await r.goTo({ index: 4 });
+    // Closing the book during a neighbouring page read can outlive its PDF.js range reader.
+    await waitFor(() => getFixedLayoutDocs(r).length >= 3);
     const { doc } = r.getContents()[0]!;
     const page = () => doc.querySelector('#canvas canvas')!.getBoundingClientRect();
     const { top } = page();
