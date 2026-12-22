@@ -299,6 +299,39 @@ describe('PlayerPage leaving an audiobook that is still opening', () => {
     expect(inputs[0]!.isCurrent?.()).toBe(false);
     expect(inputs[1]!.isCurrent?.()).toBe(true);
   });
+
+  it('keeps the first open dropped when the player switches away and back', async () => {
+    const inputs = pendingOpens();
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(2));
+    mocks.id = 'h1';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(3));
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+    expect(inputs[2]!.isCurrent?.()).toBe(true);
+  });
+
+  it('drops the open once the player switches to a podcast show', async () => {
+    const inputs = pendingOpens();
+    useLibraryStore.getState().setLibrary([book, { ...podcastBook, hash: 'h2' }]);
+    mocks.loadAbsEpisodes.mockResolvedValue({
+      episodes: [episode1],
+      progressByEpisodeId: new Map(),
+    });
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(screen.getByText('Episode One')).toBeTruthy());
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+  });
 });
 
 describe('PlayerPage with a podcast show', () => {
@@ -307,6 +340,7 @@ describe('PlayerPage with a podcast show', () => {
     // clearAllMocks keeps queued mockResolvedValueOnce values; drop them so
     // one test's unconsumed episode fetch can't leak into the next.
     mocks.loadAbsEpisodes.mockReset();
+    mocks.id = 'h1';
     mocks.getSessionByHash.mockReturnValue(null);
     mocks.sessionListeners.clear();
     useLibraryStore.getState().setLibrary([podcastBook]);
@@ -393,6 +427,30 @@ describe('PlayerPage with a podcast show', () => {
     unmount();
 
     expect(inputs[0]!.isCurrent?.()).toBe(false);
+  });
+
+  it('drops an episode still opening once the player switches to another book (#9199)', async () => {
+    useLibraryStore.getState().setLibrary([podcastBook, { ...book, hash: 'h2' }]);
+    mocks.loadAbsEpisodes.mockResolvedValue({
+      episodes: [episode1, episode2],
+      progressByEpisodeId: new Map(),
+    });
+    const inputs: Array<{ isCurrent?: () => boolean }> = [];
+    mocks.openAudiobookSession.mockImplementation((input: { isCurrent?: () => boolean }) => {
+      inputs.push(input);
+      return new Promise(() => {});
+    });
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(screen.getByText('Episode One')).toBeTruthy());
+    fireEvent.click(screen.getByText('Episode One'));
+    await waitFor(() => expect(inputs).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(inputs).toHaveLength(2));
+
+    expect(inputs[0]!.isCurrent?.()).toBe(false);
+    expect(inputs[1]!.isCurrent?.()).toBe(true);
   });
 
   it('carries the previous rate onto a newly claimed episode controller when switching episodes', async () => {

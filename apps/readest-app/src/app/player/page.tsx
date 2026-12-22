@@ -106,9 +106,18 @@ const PlayerRoute = () => {
       mountedRef.current = false;
     };
   }, []);
+  // A new object for each book this player is switched to (a launch link can
+  // switch it in place), kept through StrictMode's replay. An open started
+  // for an earlier one drops out the same way.
+  const selectionRef = useRef<{ id: string } | null>(null);
+  const isCurrentSelection = () => {
+    const selection = selectionRef.current;
+    return () => mountedRef.current && selectionRef.current === selection;
+  };
 
   useEffect(() => {
     if (!libraryLoaded) return;
+    if (selectionRef.current?.id !== id) selectionRef.current = { id };
     // Read fresh rather than subscribing: this effect must key ONLY on `id`
     // (see the `book` state comment above) or the same re-render storm that
     // caused the frozen-session bug this replaced would just move here.
@@ -170,9 +179,7 @@ const PlayerRoute = () => {
     }
 
     if (openingRef.current?.hash !== resolvedBook.hash) {
-      const hash = resolvedBook.hash;
-      // Also dropped once the player switches to another book.
-      const isCurrent = () => mountedRef.current && openingRef.current?.hash === hash;
+      const isCurrent = isCurrentSelection();
       openingRef.current = {
         hash: resolvedBook.hash,
         promise: (async (): Promise<OpenResult> => {
@@ -354,7 +361,7 @@ const PlayerRoute = () => {
           appService: activeAppService,
           book,
           episodeId: episode.id,
-          isCurrent: () => mountedRef.current,
+          isCurrent: isCurrentSelection(),
         });
         if (!result) {
           // The claim failed (episode not found, connection error - both
