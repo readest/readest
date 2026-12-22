@@ -75,6 +75,7 @@ import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
 import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
+import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
 import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
@@ -1139,7 +1140,8 @@ const FoliateViewer: React.FC<{
         setCoverSpread(bookDoc, viewSettings.keepCoverSpread);
       }
 
-      await view.open(bookDoc);
+      const trimPDF = bookData?.book?.format === 'PDF' && viewSettings.trimPDFMargins;
+      await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view) : bookDoc);
       // make sure we can listen renderer events after opening book
       if (cancelled) {
         view.close();
