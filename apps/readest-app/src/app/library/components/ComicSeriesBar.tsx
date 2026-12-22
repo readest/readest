@@ -21,9 +21,10 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect }: 
     const gap = i && chapterGap(books[i - 1]!, book);
     if (gap) gaps.push(gap);
   }
+  if (editions.length < 2 && !earliest && !gaps.length) return null;
   return (
     <div className='comic-series-bar border-base-300 flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-1 text-sm'>
-      {editions.length > 1 ? (
+      {editions.length > 1 && (
         <select
           className='select select-bordered h-11 w-auto max-w-full'
           aria-label={_('Edition')}
@@ -32,12 +33,10 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect }: 
         >
           {editions.map((edition) => (
             <option key={edition} value={edition}>
-              {edition || _('Unknown')}
+              {edition === 'Books' || edition === 'Chapters' ? _(edition) : edition || _('Unknown')}
             </option>
           ))}
         </select>
-      ) : (
-        <span>{selected}</span>
       )}
       {earliest && (
         <span>
