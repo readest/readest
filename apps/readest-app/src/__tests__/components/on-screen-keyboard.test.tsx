@@ -317,6 +317,25 @@ describe('Korean', () => {
     expect(field.value).toBe('');
   });
 
+  it('starts a new syllable where the caret moved to, after the same one too', () => {
+    localStorage.setItem('onScreenKeyboardLang', 'ko');
+    const field = open(<Field initial='가 ' />);
+    tap('ㄱ', 'ㅏ');
+    expect(field.value).toBe('가 가');
+    field.setSelectionRange(1, 1);
+    tap('ㄴ');
+    expect(field.value).toBe('가ㄴ 가');
+  });
+
+  it('offers only Latin letters for a number setting', () => {
+    localStorage.setItem('onScreenKeyboardLang', 'zh-CN');
+    open(<Field type='text' inputMode='decimal' initial='16' />);
+    tap('letters');
+    expect(keyboard()!.lang).toBe('en');
+    tap('Language');
+    expect(() => key('lang:zh-CN')).toThrow();
+  });
+
   it('starts a new syllable where the cursor was moved to', () => {
     const field = open(<Field />);
     tap('ㄱ', 'ㅏ');

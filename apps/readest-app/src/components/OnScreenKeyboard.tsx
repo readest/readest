@@ -63,7 +63,7 @@ const langName = (lang: string) => TRANSLATED_LANGS[lang as keyof typeof TRANSLA
 const startsWithDigits = (field: TextField | null) =>
   !!field?.matches('[type="number"], [inputmode="numeric"], [inputmode="decimal"]');
 const takesLatinOnly = (field: TextField | null) =>
-  !!field?.matches('[type="password"], [type="email"], [type="url"], [type="number"]');
+  startsWithDigits(field) || !!field?.matches('[type="password"], [type="email"], [type="url"]');
 
 /**
  * Readest's own keyboard, for a device that has none (`appService.hasKeyboard`). It shows while a
@@ -79,6 +79,7 @@ const OnScreenKeyboard = () => {
   const [shift, setShift] = useState<'off' | 'once' | 'locked'>('off');
   // The letters no word has been chosen for yet; in Korean, those of the syllable before the caret.
   const [typed, setTyped] = useState('');
+  const syllableEnd = useRef(0);
   const [firstShown, setFirstShown] = useState(0);
   const [words, setWords] = useState<{ lang: string; list: WordList }>();
   const keepTyped = useCallback((letters: string) => {
@@ -229,10 +230,15 @@ const OnScreenKeyboard = () => {
     const isChoosing = !!signs && !!typed;
     const [first] = candidates;
     // the caret may have moved since the last letter
-    const isAtCaret = lang === 'ko' && textBeforeCaret(field).endsWith(composeHangul(typed));
+    const before = textBeforeCaret(field);
+    const isAtCaret =
+      lang === 'ko' &&
+      before.length === syllableEnd.current &&
+      before.endsWith(composeHangul(typed));
     const syllable = isAtCaret ? typed : '';
     const typeSyllable = (letters: string) => {
       typeText(field, composeHangul(letters), composeHangul(syllable).length);
+      syllableEnd.current = textBeforeCaret(field).length;
       keepTyped(splitHangul(letters).at(-1) ?? '');
     };
     if (key === 'Shift') {
