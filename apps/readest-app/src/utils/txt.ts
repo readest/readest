@@ -810,8 +810,9 @@ export class TxtToEpubConverter {
     // that doesn't end like a sentence (a single "." or "。"), so prose such as
     // "12화 만에 돌아온 그가 웃었다." or "3장 남았다." stays in the body. Tier 1
     // holds the headings with a unit or keyword, plus the English headings.
-    // Tier 2, tried only when tier 1 doesn't split the text, holds bare
-    // numbers, which also number lists in prose.
+    // Tier 2 holds bare numbers, which also number lists in prose. It is
+    // tried when tier 1 doesn't split the text, or when tier 1's numbers run
+    // in no sequence and tier 2's do (see matchHeadings).
     const line = (headings: string[]) =>
       String.raw`(?=[^\r\n]{1,60}\r?(?:\n|$))(?![^\n]*(?:[^.\n]\.|。)[ \t　]*\r?(?:\n|$))(?:${headings.join('|')})(?=\r?\n|$)`;
     // Tier 2 keeps English keyword headings ("Epilogue: End") too, on one line.

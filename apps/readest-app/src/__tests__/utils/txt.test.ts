@@ -599,6 +599,14 @@ describe('createChapterRegexps — Japanese (ja)', () => {
     expect(titles).toEqual(['一 旅立ち', '二 出会い', '三 夜明け', '四 別れ', '五 帰郷']);
   });
 
+  it('should find bare kanji headings past keyword headings', () => {
+    const text = ['プロローグ', '一', '二', '三', 'あとがき']
+      .flatMap((heading) => [heading, '本文。'])
+      .join('\n');
+    const titles = extractChapters(text, detectLanguage(text)).map((c) => c.title);
+    expect(titles).toEqual(['プロローグ', '一', '二', '三', 'あとがき']);
+  });
+
   it('should read kanji digits without a unit by place', () => {
     const text = [
       '前書きの本文である。',
