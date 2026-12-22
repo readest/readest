@@ -71,6 +71,12 @@ pnpm worktree:new 3837              # Checkout PR #3837 with push access to fork
 
 A PR worktree is the PR head with `origin/main` merged in, never rebased, so `git push` to the fork is a fast-forward and every check runs on the tree that will land. If the PR conflicts with main, setup stops the merge and says so; resolve it with `git merge origin/main` before pushing.
 
+Every worktree's cargo `target` (and `apps/readest-lite/target`) is a symlink to the main checkout's, to save disk space. Cargo can't tell the same crate in two worktrees apart and may reuse the other branch's build. After switching worktrees, touch the Rust sources from the root of the one you are about to build or test. `git ls-files` is not enough: it skips submodules and Readest Lite's generated `vendor/`.
+
+```bash
+find . \( -name node_modules -o -name target \) -prune -o -name '*.rs' -exec touch {} +
+```
+
 ## Agent Workspace
 
 Project-related agent context lives under `.agents/`, which is a symlink to `.claude/`. Treat `.agents/` as the canonical path when looking for or updating local agent material:

@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { BlobReader, BlobWriter, ZipWriter } from '@zip.js/zip.js';
 
 import { DocumentLoader } from '@/libs/document';
+import { configureZip } from '@/utils/zip';
 
 const drawPage = (width: number, height: number, color: string) => {
   const canvas = new OffscreenCanvas(width, height);
@@ -12,6 +13,8 @@ const drawPage = (width: number, height: number, color: string) => {
 };
 
 const makeComic = async () => {
+  // zip.js's own worker may never answer; the app doesn't use it either (#9321).
+  await configureZip();
   const writer = new ZipWriter(new BlobWriter());
   await writer.add('1.png', new BlobReader(await drawPage(600, 1200, 'red')));
   await writer.add('2.png', new BlobReader(await drawPage(100, 50, 'blue')));

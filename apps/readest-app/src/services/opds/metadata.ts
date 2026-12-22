@@ -4,7 +4,13 @@ import type { OPDSPublication, OPDSSubject } from '@/types/opds';
 import { SYMBOL } from '@/types/opds';
 import { getOPDSDescriptionHtml } from '@/app/opds/utils/opdsContent';
 import { formatContributorName } from '@/app/opds/utils/opdsUtils';
-import { formatAuthors, formatTitle, getPrimaryLanguage, type LanguageMap } from '@/utils/book';
+import {
+  formatAuthors,
+  formatTitle,
+  getPrimaryLanguage,
+  parseSeriesPosition,
+  type LanguageMap,
+} from '@/utils/book';
 import { getLocale } from '@/utils/misc';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
 
@@ -94,6 +100,14 @@ export const getOPDSBookMetadata = (publication: {
   const subjects = subjectNames(meta.subject);
   if (subjects.length) result.subject = subjects;
 
+  const series = [meta.belongsTo?.series].flat()[0];
+  const [seriesName] = personNames(series);
+  if (seriesName) {
+    result.series = seriesName;
+    const index = typeof series === 'object' ? parseSeriesPosition(series.position) : undefined;
+    if (index !== undefined) result.seriesIndex = index;
+  }
+
   // Same precedence as PublicationView: the typed Atom <content>/<summary>
   // first, then the OPDS 2.0 plain description; sanitized because BookDetailView
   // renders the description as HTML.
@@ -106,7 +120,7 @@ export const getOPDSBookMetadata = (publication: {
 
 /**
  * Merge the metadata an OPDS entry advertises into an imported book: per
- * field, the feed wins and the file fills the rest (series, custom columns,
+ * field, the feed wins and the file fills the rest (custom columns,
  * an ISBN the feed does not repeat). Denormalized fields (title, author,
  * primaryLanguage) are re-derived only when the feed provided their source,
  * so "Download Again" cannot reset a user-edited title with a feed that says
@@ -122,6 +136,12 @@ export const getOPDSBookMetadata = (publication: {
 export const applyOPDSMetadata = (book: Book, opdsMetadata: OPDSBookMetadata): void => {
   if (!Object.keys(opdsMetadata).length) return;
   const metadata = { ...book.metadata, ...opdsMetadata } as BookMetadata;
+  // The file's index, total and comic volume belong to its own series.
+  if (opdsMetadata.series && opdsMetadata.series !== book.metadata?.series) {
+    metadata.seriesIndex = opdsMetadata.seriesIndex;
+    metadata.seriesTotal = undefined;
+    metadata.belongsTo = { ...metadata.belongsTo, series: undefined };
+  }
   normalizeMetadataIsbn(metadata);
   book.metadata = metadata;
   if (opdsMetadata.language) {
