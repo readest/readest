@@ -13,6 +13,15 @@ export type BooxPen = Omit<StartRawDrawingRequest, keyof PageRect>;
 
 export type BooxBatchListener = (points: InkPoint[], kind: 'move' | 'end', erase: boolean) => void;
 
+/** Settles once the starts sent so far have run. */
+let starting: Promise<unknown> = Promise.resolve();
+
+const sendStart = (request: StartRawDrawingRequest) => {
+  const started = startRawDrawing(request);
+  starting = Promise.allSettled([starting, started]).then(() => {});
+  return started;
+};
+
 /**
  * BOOX raw-drawing backend. The SDK paints the stroke on the e-ink panel
  * while the pen moves, then hands the whole stroke over on pen-up; region,
@@ -44,14 +53,14 @@ export class BooxHandwritingBackend {
       this.unlisten = () => void handle.unregister();
     }
     // Not the arguments: the pen may have changed while the listener registered.
-    await startRawDrawing(this.request);
+    await sendStart(this.request);
   }
 
   /** Re-issue the session with a new region or pen; a no-op when stopped. */
   async update(region: PageRect, pen: BooxPen) {
     if (!this.request) return;
     this.request = { ...region, ...pen };
-    if (this.unlisten) await startRawDrawing(this.request);
+    if (this.unlisten) await sendStart(this.request);
   }
 
   async stop() {
@@ -59,6 +68,10 @@ export class BooxHandwritingBackend {
     this.unlisten = null;
     this.toPage = null;
     this.request = null;
+    // The device can run two commands sent together out of order.
+    await starting;
+    // Started again meanwhile.
+    if (this.request) return;
     await stopRawDrawing();
   }
 

@@ -2,6 +2,7 @@ import { execSync, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { mergeMainIntoPr } from './worktree-merge-main';
+import { shareCargoTargets } from './worktree-share-target';
 
 // Submodules skipped during worktree setup (shared via symlinks or pre-built)
 const SKIPPED_SUBMODULES = [
@@ -232,13 +233,9 @@ if (envFiles.length > 0) {
   }
 }
 
-// Symlink target so the worktree shares the Rust build cache
-const srcTarget = path.join(repoRoot, 'target');
-const dstTarget = path.join(worktreePath, 'target');
-if (fs.existsSync(srcTarget) && !fs.existsSync(dstTarget)) {
-  console.error('\n--- Symlinking src-tauri/target ---');
-  fs.symlinkSync(srcTarget, dstTarget, 'junction');
-}
+// Symlink the cargo target dirs so the worktree shares the Rust build cache
+console.error('\n--- Symlinking cargo target dirs ---');
+shareCargoTargets(worktreePath);
 
 // Initialize Tauri Android gen directory (needs platform-specific paths regenerated)
 const genDir = path.join(dstAppDir, 'src-tauri', 'gen');

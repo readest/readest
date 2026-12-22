@@ -782,6 +782,8 @@ export async function icloudEnsureDownloaded(
 export interface QueryPenCapabilitiesResponse {
   isBoox: boolean;
   rawDrawing: boolean;
+  /** The app can paint the pen's live stroke over the page (Android). */
+  nativeInk: boolean;
 }
 
 export async function queryPenCapabilities(): Promise<QueryPenCapabilitiesResponse> {

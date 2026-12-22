@@ -5,6 +5,20 @@ import { pageMargins, setPageSize, type Margins } from './pageMargins';
 
 const measured = new WeakMap<SectionItem, Margins>();
 
+/** The part of a comic page's image to show, in image pixels. */
+export type Crop = { left: number; top: number; width: number; height: number };
+
+export const cropComicPage = (doc: Document, { left, top, width: w, height: h }: Crop) => {
+  const { naturalWidth: width, naturalHeight: height } = doc.images[0]!;
+  setPageSize(doc, width, height, left, top, w, h);
+  Object.assign(doc.body.style, {
+    width: `${width}px`,
+    height: `${height}px`,
+    left: `-${left}px`,
+    top: `-${top}px`,
+  });
+};
+
 export const trimComicMargins = (
   doc: Document,
   book: BookDoc,
@@ -22,12 +36,9 @@ export const trimComicMargins = (
   const margins = pageMargins(book, renderer, index, edges);
   if (!margins) return;
   const { left, top, right, bottom } = margins;
-  const { naturalWidth: width, naturalHeight: height } = image;
-  setPageSize(doc, width, height, left, top, width - left - right, height - top - bottom);
-  Object.assign(doc.body.style, {
-    width: `${width}px`,
-    height: `${height}px`,
-    left: `-${left}px`,
-    top: `-${top}px`,
-  });
+  const { naturalWidth, naturalHeight } = image;
+  const width = naturalWidth - left - right;
+  const crop: Crop = { left, top, width, height: naturalHeight - top - bottom };
+  cropComicPage(doc, crop);
+  return crop;
 };

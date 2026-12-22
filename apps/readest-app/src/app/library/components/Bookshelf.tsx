@@ -1497,12 +1497,12 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         />
       )}
       {canDownloadAudio && audioBooks.length > 0 && (
-        <ModalPortal>
+        <ModalPortal showOverlay={false}>
           <LibraryAudioDialog books={audioBooks} onClose={() => setAudioBooks([])} />
         </ModalPortal>
       )}
       {audioManagerOpen && (
-        <ModalPortal>
+        <ModalPortal showOverlay={false}>
           <AudioDownloadsDialog
             onClose={() => setAudioManagerOpen(false)}
             onOpenBook={
