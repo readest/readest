@@ -1,6 +1,7 @@
 import { MdOutlineDeleteSweep } from 'react-icons/md';
-import { useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
+import Dialog from '@/components/Dialog';
+import ModalPortal from '@/components/ModalPortal';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { receiptKey, verifyCloudCopy } from '@/services/comicCopies';
@@ -38,12 +39,24 @@ export default function FinishedCopies({
 }) {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const ref = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  // Closing the dialog stops the checks and removals still to come.
+  const live = useRef(false);
   const [rows, setRows] = useState<Copy[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const candidates = books.filter(downloadedCopy);
+  const close = () => {
+    live.current = false;
+    setOpen(false);
+  };
+  useEffect(
+    () => () => {
+      live.current = false;
+    },
+    [],
+  );
   const chosen = rows.filter((row) => selected.includes(row.book.hash));
   const verify = async (book: Book) => {
     if (!navigator.onLine || isMetered() || !downloadedCopy(book)) return;
@@ -68,10 +81,11 @@ export default function FinishedCopies({
     setRows([]);
     setMessage('');
     setBusy(true);
-    ref.current?.showModal();
+    live.current = true;
+    setOpen(true);
     const copies: Copy[] = [];
     for (const book of candidates) {
-      if (!ref.current?.open) break;
+      if (!live.current) break;
       const copy = await verify(book).catch(() => undefined);
       if (copy) copies.push(copy);
     }
@@ -83,9 +97,9 @@ export default function FinishedCopies({
     setBusy(true);
     let failed = false;
     for (const row of chosen) {
-      if (!ref.current?.open) break;
+      if (!live.current) break;
       const copy = await verify(row.book).catch(() => undefined);
-      if (!ref.current?.open) break;
+      if (!live.current) break;
       if (
         !copy ||
         copy.size !== row.size ||
@@ -100,7 +114,7 @@ export default function FinishedCopies({
     setSelected([]);
     setBusy(false);
     if (failed) setMessage(_('Some copies could not be verified or removed.'));
-    else ref.current?.close();
+    else close();
   };
   return (
     <>
@@ -110,57 +124,60 @@ export default function FinishedCopies({
           {_('Review Finished Copies')}
         </button>
       )}
-      {createPortal(
-        <dialog
-          ref={ref}
-          aria-label={_('Review Finished Copies')}
-          className='bg-base-100 text-base-content m-auto w-[min(95vw,30rem)] rounded-xl p-4 backdrop:bg-black/60'
-        >
-          <h2 className='font-semibold'>{_('Remove from Device Only')}</h2>
-          <p className='py-2'>{_('Reading progress, notes and bookmarks stay in your library.')}</p>
-          {rows.map(({ book, size }) => (
-            <div className='flex items-center gap-2' key={book.hash}>
-              <label className='flex min-h-11 grow items-center gap-2'>
-                <input
-                  type='checkbox'
-                  disabled={busy}
-                  className='checkbox checkbox-sm'
-                  checked={selected.includes(book.hash)}
-                  onChange={(e) =>
-                    setSelected(
-                      e.target.checked
-                        ? [...selected, book.hash]
-                        : selected.filter((h) => h !== book.hash),
-                    )
-                  }
-                />
-                {book.title} · {formatBytes(size)}
-              </label>
-              <button
-                disabled={busy}
-                className='btn btn-ghost min-h-11'
-                onClick={() => {
-                  localStorage.removeItem(receiptKey(book));
-                  setRows(rows.filter((r) => r.book.hash !== book.hash));
-                }}
-              >
-                {_('Keep on Device')}
-              </button>
+      {open && (
+        <ModalPortal showOverlay={false}>
+          <Dialog
+            isOpen
+            title={_('Remove from Device Only')}
+            onClose={close}
+            boxClassName='h-auto! max-h-[85%]! sm:w-[520px]!'
+          >
+            <div className='flex flex-col gap-3 px-2 pb-3'>
+              <p>{_('Reading progress, notes and bookmarks stay in your library')}</p>
+              {rows.map(({ book, size }) => (
+                <div className='flex items-center gap-2' key={book.hash}>
+                  <label className='flex min-h-11 grow items-center gap-2'>
+                    <input
+                      type='checkbox'
+                      disabled={busy}
+                      className='checkbox checkbox-sm'
+                      checked={selected.includes(book.hash)}
+                      onChange={(e) =>
+                        setSelected(
+                          e.target.checked
+                            ? [...selected, book.hash]
+                            : selected.filter((h) => h !== book.hash),
+                        )
+                      }
+                    />
+                    {book.title} · {formatBytes(size)}
+                  </label>
+                  <button
+                    disabled={busy}
+                    className='btn btn-ghost min-h-11'
+                    onClick={() => {
+                      localStorage.removeItem(receiptKey(book));
+                      setRows(rows.filter((r) => r.book.hash !== book.hash));
+                    }}
+                  >
+                    {_('Keep on Device')}
+                  </button>
+                </div>
+              ))}
+              <p role='status'>{busy ? _('Checking…') : message}</p>
+              <div className='flex flex-wrap justify-end gap-2'>
+                <button className='btn btn-ghost min-h-11' onClick={close}>
+                  {_('Close')}
+                </button>
+                {!!chosen.length && (
+                  <button disabled={busy} className='btn btn-error min-h-11' onClick={remove}>
+                    {_('Remove')} · {formatBytes(chosen.reduce((sum, r) => sum + r.size, 0))}
+                  </button>
+                )}
+              </div>
             </div>
-          ))}
-          <p role='status'>{busy ? _('Checking…') : message}</p>
-          <div className='flex flex-wrap justify-end gap-2 pt-3'>
-            <button className='btn min-h-11' onClick={() => ref.current?.close()}>
-              {_('Close')}
-            </button>
-            {!!chosen.length && (
-              <button disabled={busy} className='btn btn-error min-h-11' onClick={remove}>
-                {_('Remove')} · {formatBytes(chosen.reduce((sum, r) => sum + r.size, 0))}
-              </button>
-            )}
-          </div>
-        </dialog>,
-        document.body,
+          </Dialog>
+        </ModalPortal>
       )}
     </>
   );
