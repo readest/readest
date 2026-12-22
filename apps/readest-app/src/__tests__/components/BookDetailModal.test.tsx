@@ -471,3 +471,26 @@ describe('Export Book', () => {
     expect(screen.queryByTestId('spinner')).toBeNull();
   });
 });
+
+it('previews the book as it was last edited, not as it was opened (#9257)', async () => {
+  const onPreview = vi.fn();
+  render(
+    <DropdownProvider>
+      <BookDetailModal
+        book={{ ...makeBook(), format: 'CBZ' }}
+        isOpen
+        onClose={vi.fn()}
+        onPreview={onPreview}
+        handleBookMetadataUpdate={vi.fn()}
+      />
+    </DropdownProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'More Actions' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Refresh Metadata' }));
+  await screen.findByText('Title from file');
+  if (!screen.queryByRole('menuitem', { name: 'Private Preview' })) {
+    fireEvent.click(screen.getByRole('button', { name: 'More Actions' }));
+  }
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private Preview' }));
+  expect(onPreview.mock.calls[0]![0].title).toBe('Title from file');
+});

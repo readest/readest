@@ -137,7 +137,14 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
         boxClassName='sm:w-[520px]! sm:max-w-[520px]! sm:h-auto! sm:max-h-[80vh]!'
       >
         <div className='flex flex-col gap-4 pb-6 pt-2'>
-          {folderName && <p className='truncate text-sm font-medium'>{folderName}</p>}
+          {folderName && (
+            <p
+              dir='auto'
+              className='truncate text-sm font-medium [text-align:-webkit-match-parent] [text-align:match-parent]'
+            >
+              {folderName}
+            </p>
+          )}
           {pages.length > 0 && comics.length > 0 && (
             <BoxedList>
               <SettingsRow label={_('Reconnect Folder')}>
@@ -160,8 +167,11 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
           {pages.length > 0 && (
             <ol className='max-h-[45dvh] list-inside list-decimal overflow-y-auto text-sm'>
               {pages.map((page) => (
-                <li key={getPagePath(page)} className='truncate py-1' title={getPagePath(page)}>
-                  <bdi>{getPagePath(page)}</bdi>
+                <li key={getPagePath(page)} className='py-1' title={getPagePath(page)}>
+                  {/* Cut in its own box, so a name ends in the ellipsis in either direction. */}
+                  <bdi className='inline-block max-w-[calc(100%-2.5rem)] truncate align-bottom'>
+                    {getPagePath(page)}
+                  </bdi>
                 </li>
               ))}
             </ol>

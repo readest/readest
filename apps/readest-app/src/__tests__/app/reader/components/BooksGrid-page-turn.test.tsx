@@ -16,7 +16,13 @@ const h = vi.hoisted(() => {
     renderer: { columnCount: 1 },
     history: new EventTarget(),
   });
-  const viewSettings = { columnGapPx: 24, gapPercent: 5, showHeader: true, showFooter: true };
+  const viewSettings = {
+    columnGapPx: 24,
+    gapPercent: 5,
+    showHeader: true,
+    showFooter: true,
+    splitWidePages: false,
+  };
   const viewState = { viewSettings, viewerKey: 'v1', inited: true, view };
   const counted = (name: keyof typeof renders) => ({
     default: () => {
@@ -25,7 +31,7 @@ const h = vi.hoisted(() => {
     },
   });
   const stub = { default: () => null };
-  return { renders, columnGaps, view, viewState, counted, stub };
+  return { renders, columnGaps, view, viewState, counted, stub, viewerMounts: vi.fn() };
 });
 
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
@@ -73,7 +79,15 @@ vi.mock('@/app/reader/components/HintInfo', () => ({
 vi.mock('@/app/reader/components/sidebar/SearchResultsNav', () => h.stub);
 vi.mock('@/app/reader/components/sidebar/BooknotesNav', () => h.stub);
 vi.mock('@/app/reader/components/VimCommandLine', () => h.stub);
-vi.mock('@/app/reader/components/FoliateViewer', () => h.stub);
+vi.mock('@/app/reader/components/FoliateViewer', async () => {
+  const { useEffect } = await import('react');
+  return {
+    default: () => {
+      useEffect(() => h.viewerMounts(), []);
+      return null;
+    },
+  };
+});
 vi.mock('@/app/reader/components/PageNavigationButtons', () => h.stub);
 vi.mock('@/app/reader/components/footerbar/FooterBar', () => h.stub);
 vi.mock('@/app/reader/components/ProgressBar', () => h.stub);
@@ -104,8 +118,10 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const renderGrid = () =>
-  render(<BooksGrid bookKeys={['book-1']} onCloseBook={vi.fn()} onGoToLibrary={vi.fn()} />);
+const grid = () => (
+  <BooksGrid bookKeys={['book-1']} onCloseBook={vi.fn()} onGoToLibrary={vi.fn()} />
+);
+const renderGrid = () => render(grid());
 
 describe('BooksGrid on a page turn', () => {
   it('does not re-render the page chrome for a turn within a section', () => {
@@ -140,5 +156,23 @@ describe('BooksGrid on a page turn', () => {
     turnTo(1, 'Chapter 1', 20);
 
     expect(h.columnGaps.at(-1)).toBe(24);
+  });
+});
+
+// Pages are split as they load, so the switch has to load them again (#9233).
+describe('BooksGrid on Split Wide Pages', () => {
+  it('opens the pages again when it is switched on and when it is switched off', () => {
+    h.viewerMounts.mockClear();
+    const { rerender } = renderGrid();
+    rerender(grid());
+    expect(h.viewerMounts).toHaveBeenCalledTimes(1);
+
+    h.viewState.viewSettings.splitWidePages = true;
+    rerender(grid());
+    expect(h.viewerMounts).toHaveBeenCalledTimes(2);
+
+    h.viewState.viewSettings.splitWidePages = false;
+    rerender(grid());
+    expect(h.viewerMounts).toHaveBeenCalledTimes(3);
   });
 });

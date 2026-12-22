@@ -116,7 +116,6 @@ export interface Collection {
   position?: string;
   total?: string;
   volume?: string;
-  translator?: string;
 }
 
 const formatLanguageMap = (x: string | LanguageMap, defaultLang = false): string => {

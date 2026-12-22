@@ -17,7 +17,7 @@ export const comicEditions = (books: Book[]) => {
   const fields = books.map((book) => [
     releaseKind(book),
     formatLanguage(book.metadata?.language),
-    comicSeries(book)?.translator?.trim(),
+    book.metadata?.translator?.trim(),
     formatPublisher(book.metadata?.publisher || '').trim(),
   ]);
   const distinct = fields[0]?.map((_, i) => {

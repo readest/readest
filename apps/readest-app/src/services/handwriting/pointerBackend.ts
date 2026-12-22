@@ -39,6 +39,11 @@ export class PointerHandwritingBackend {
     this.gestureListener = listener;
   }
 
+  /** Whether a pen, not a finger or a mouse, is drawing. */
+  get penDown() {
+    return this.activePointerType === 'pen';
+  }
+
   attach(el: HTMLElement, toPage: (x: number, y: number) => InkPoint) {
     this.detach();
     this.el = el;
