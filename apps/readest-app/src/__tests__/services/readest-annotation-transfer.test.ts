@@ -563,13 +563,38 @@ describe('convertAnnotationExportToBookNotes', () => {
           book: { title: 'Book', author: 'Author' },
           annotations: [
             entry('mixed', [good, null, { ...good, points: 'x' }, { ...good, points: [[1]] }]),
+            // A negative radius throws while drawing the page.
+            entry('negative', [
+              { ...good, width: -0.006 },
+              { ...good, points: [[0.1, 0.2, -1]] },
+            ]),
+            // A line this long is sampled until memory runs out.
+            entry('endless', [
+              {
+                ...good,
+                points: [
+                  [0, 0, 0.5],
+                  [1e308, 0, 0.5],
+                ],
+              },
+            ]),
+            // The next drawing on the book would delete these.
+            entry('nowhere', [
+              { ...good, page: 1.5 },
+              { ...good, page: -1 },
+              { ...good, anchor: 5 },
+            ]),
+            entry('placed', [makeStroke({ page: 0 }), makeStroke({ anchor: 'epubcfi(/6/4!/4)' })]),
             entry('empty', []),
             entry('missing', undefined),
           ],
         }),
       );
 
-      expect(parsed?.annotations.map((a) => [a.id, a.ink])).toEqual([['mixed', [good]]]);
+      expect(parsed?.annotations.map((a) => [a.id, a.ink])).toEqual([
+        ['mixed', [good]],
+        ['placed', [makeStroke({ page: 0 }), makeStroke({ anchor: 'epubcfi(/6/4!/4)' })]],
+      ]);
     });
   });
 

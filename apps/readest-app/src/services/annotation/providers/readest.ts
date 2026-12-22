@@ -124,14 +124,34 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const asString = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined;
 
-const isInkStroke = (value: unknown): value is InkStroke =>
-  isRecord(value) &&
-  !!asString(value['id']) &&
-  !!asString(value['color']) &&
-  Number.isFinite(value['width']) &&
-  Array.isArray(value['points']) &&
-  value['points'].length > 0 &&
-  value['points'].every((p) => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite));
+/**
+ * Far past any drawing, whose points are fractions of the page or offsets of
+ * a few dozen line heights; drawing a line takes time for its length.
+ */
+const MAX_INK_OFFSET = 1000;
+
+const isInkPoint = (value: unknown): boolean => {
+  if (!Array.isArray(value) || value.length < 2 || !value.every(Number.isFinite)) return false;
+  const [x, y, pressure = 0] = value;
+  return Math.max(Math.abs(x), Math.abs(y)) <= MAX_INK_OFFSET && pressure >= 0 && pressure <= 1;
+};
+
+const isInkStroke = (value: unknown): value is InkStroke => {
+  if (!isRecord(value)) return false;
+  const { id, color, width, anchor, page, points } = value;
+  return (
+    !!asString(id) &&
+    !!asString(color) &&
+    typeof width === 'number' &&
+    width > 0 &&
+    width <= 1 &&
+    (anchor === undefined || !!asString(anchor)) &&
+    (page === undefined || (Number.isInteger(page) && Number(page) >= 0)) &&
+    Array.isArray(points) &&
+    points.length > 0 &&
+    points.every(isInkPoint)
+  );
+};
 
 const parseEntry = (value: unknown): ReadestAnnotationEntry | null => {
   if (!isRecord(value)) return null;
