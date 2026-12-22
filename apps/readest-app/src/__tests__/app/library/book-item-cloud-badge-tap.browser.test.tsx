@@ -20,6 +20,7 @@ vi.mock('@/app/library/hooks/useOpenBook', () => ({ useOpenBook: () => ({ openBo
 vi.mock('@/components/BookCover', () => ({ default: () => null }));
 
 const { default: BookshelfItem } = await import('@/app/library/components/BookshelfItem');
+const { default: RecentShelf } = await import('@/app/library/components/RecentShelf');
 await import('@/styles/globals.css');
 
 const upload = vi.fn();
@@ -58,6 +59,26 @@ const renderCard = (book: Book, mode: LibraryViewModeType = 'grid', width = 110)
         showTimeRemaining={false}
       />
     </div>,
+  );
+
+const renderRecent = (book: Book) =>
+  render(
+    <RecentShelf
+      books={[book]}
+      coverFit='crop'
+      autoColumns
+      fixedColumns={3}
+      isSelectMode={false}
+      selectedBooks={new Set()}
+      onOpenBook={openBook}
+      toggleSelection={vi.fn()}
+      handleSetSelectMode={vi.fn()}
+      handleBookUpload={upload}
+      handleBookDownload={download}
+      showBookDetailsModal={vi.fn()}
+      showTimeRemaining={false}
+      transferProgress={{}}
+    />,
   );
 
 const cover = () => document.querySelector<HTMLElement>('.bookitem-main')!;
@@ -136,5 +157,33 @@ describe('the cloud button in a phone list row', () => {
 
     expect(openBook, 'book opened').not.toHaveBeenCalled();
     expect(upload).toHaveBeenCalledExactlyOnceWith(localBook);
+  });
+});
+
+// The card opens its book on Enter and Space, and used to take those keys from
+// the buttons inside it too.
+describe.each([
+  ['a phone grid card', () => renderCard(localBook)],
+  ['a phone list row', () => renderCard(localBook, 'list', 390)],
+  ['a recently read card', () => renderRecent(localBook)],
+])('the keyboard on %s', (_label, renderIt) => {
+  it.each(['{Enter}', ' '])('presses the focused cloud button with "%s"', async (key) => {
+    renderIt();
+    screen.getByRole('button', { name: 'Upload Book' }).focus();
+    await userEvent.keyboard(key);
+    await settle();
+
+    expect(openBook, 'book opened').not.toHaveBeenCalled();
+    expect(upload).toHaveBeenCalledExactlyOnceWith(localBook);
+  });
+
+  it('opens the book with Enter on the card itself', async () => {
+    renderIt();
+    screen.getByRole('button', { name: 'Emma' }).focus();
+    await userEvent.keyboard('{Enter}');
+    await settle();
+
+    expect(openBook).toHaveBeenCalledExactlyOnceWith(localBook);
+    expect(upload).not.toHaveBeenCalled();
   });
 });
