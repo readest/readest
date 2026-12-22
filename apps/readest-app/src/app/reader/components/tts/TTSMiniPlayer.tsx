@@ -277,7 +277,7 @@ const TTSMiniPlayer = ({
         // The Paragraph Mode overlay covers the window, sidebar included, and
         // centers its paragraph and bar there (#4474); center the card on the
         // window too, not on the book cell a pinned sidebar pushes aside.
-        viewSettings?.paragraphMode?.enabled ? 'fixed' : 'absolute',
+        viewSettings?.paragraphMode?.enabled ? 'fixed' : 'absolute in-data-under-toolbar:z-0',
         'z-40 inset-x-4 sm:inset-x-0 sm:mx-auto sm:w-full sm:max-w-md',
         'transition-[bottom,opacity] duration-300',
         visible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0',

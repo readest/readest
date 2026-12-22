@@ -214,3 +214,28 @@ describe('BooksGrid with Android navigation buttons', () => {
     );
   });
 });
+
+// A toolbar that spans the screen lies over the bottom of the other books, with
+// or without navigation buttons (#9300).
+describe('BooksGrid with a toolbar across the screen', () => {
+  const booksUnderToolbar = (bookKeys: string[]) => {
+    renderGrid(bookKeys);
+    return bookKeys.filter((key) =>
+      document.getElementById(`gridcell-${key}`)!.hasAttribute('data-under-toolbar'),
+    );
+  };
+
+  it.each([
+    ['the other book on an upright phone', 411, 914, false, 'a', ['b']],
+    ['the other book on an upright tablet', 800, 1280, false, 'b', ['a']],
+    ['no book while no toolbar shows', 411, 914, false, null, []],
+    ['no book beside a pinned sidebar', 800, 1280, true, 'a', []],
+    ['no book on a phone in landscape', 914, 411, false, 'a', []],
+  ])('puts %s under it', (_name, width, height, pinned, hovered, under) => {
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: height, configurable: true });
+    h.isSideBarPinned = pinned;
+    h.hoveredBookKey = hovered;
+    expect(booksUnderToolbar(['a', 'b'])).toEqual(under);
+  });
+});

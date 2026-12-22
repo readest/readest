@@ -807,6 +807,12 @@ This bites only on mobile — desktop traps `SettingsDialog` inside the `z-99`
 The ordering is locked by `src/__tests__/styles/zIndexScale.test.ts`; update both
 together.
 
+Inside the reader, a phone or upright tablet's toolbar spans the screen (`z-10`), so with
+several books open it also lies over the bottom of the others. Whatever takes that edge of a
+book (page number, drawing bar, Read Aloud player, floating controls) adds
+`in-data-under-toolbar:z-0`, or it takes the taps meant for the toolbar (#9300). `BooksGrid`
+sets the attribute on each book the toolbar covers.
+
 ---
 
 ### 7. Motion + a11y
