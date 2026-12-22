@@ -6,6 +6,7 @@ import 'foliate-js/fixed-layout.js';
 import { type BookDoc, DocumentLoader } from '@/libs/document';
 import type { Renderer } from '@/types/view';
 import { trackWidePages } from '@/utils/spread';
+import { configureZip } from '@/utils/zip';
 
 // readest#9236: each comic page read kept its image until the app closed. A
 // page's image goes once no frame shows it and a dozen others were left since,
@@ -78,6 +79,8 @@ const settle = async () => {
 };
 
 const makeComic = async () => {
+  // zip.js's own worker may never answer; the app doesn't use it either (#9321).
+  await configureZip();
   const canvas = new OffscreenCanvas(60, 90);
   const context = canvas.getContext('2d')!;
   const writer = new ZipWriter(new BlobWriter());
