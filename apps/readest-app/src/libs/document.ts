@@ -780,6 +780,15 @@ export class DocumentLoader {
           } else {
             book = await makeComicBook(loader, this.file);
           }
+          // Don't make extra range requests for streamed books.
+          if (this.nativeFilePath || !('url' in this.file)) {
+            const { comicThumbnail } = await import('@/app/reader/utils/pageThumbnails');
+            const { sections } = book;
+            Object.assign(book, {
+              getPageThumbnail: (index: number, size: number) =>
+                comicThumbnail(loader.loadBlob, sections[index]?.id, size),
+            });
+          }
           format = 'CBZ';
         } else if (this.isFBZ()) {
           const entry = entries.find((entry) => entry.filename.endsWith(`.${EXTS.FB2}`));
