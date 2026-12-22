@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   setConfig: vi.fn(),
   setHoveredBookKey: vi.fn(),
   setSideBarVisible: vi.fn(),
+  setSideBarBookKey: vi.fn(),
   saveConfig: vi.fn(),
   booknotes: [] as BookNote[],
   updateBooknotes: vi.fn((_key: string, booknotes: BookNote[]) => {
@@ -46,7 +47,10 @@ vi.mock('@/store/readerStore', () => ({
 }));
 
 vi.mock('@/store/sidebarStore', () => ({
-  useSidebarStore: () => ({ setSideBarVisible: h.setSideBarVisible }),
+  useSidebarStore: () => ({
+    setSideBarVisible: h.setSideBarVisible,
+    setSideBarBookKey: h.setSideBarBookKey,
+  }),
 }));
 
 vi.mock('@/hooks/useResponsiveSize', () => ({

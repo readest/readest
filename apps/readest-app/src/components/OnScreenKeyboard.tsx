@@ -1,15 +1,41 @@
 import clsx from 'clsx';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { MdKeyboardHide, MdKeyboardReturn, MdLanguage, MdOutlineBackspace } from 'react-icons/md';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import {
+  MdChevronRight,
+  MdKeyboardHide,
+  MdKeyboardReturn,
+  MdLanguage,
+  MdOutlineBackspace,
+} from 'react-icons/md';
 import { PiArrowFatLineUpFill, PiArrowFatUp, PiArrowFatUpFill } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
 import { TRANSLATED_LANGS } from '@/services/constants';
-import { KEYBOARD_LAYOUTS, SYMBOL_ROWS } from '@/utils/keyboardLayouts';
-import { getUserLang } from '@/utils/misc';
-import { asTextField, pressKey, type TextField, typeText } from '@/utils/textField';
+import { composeHangul, splitHangul } from '@/utils/hangul';
+import { getCandidates, toKana, WordList } from '@/utils/inputMethods';
+import { KEYBOARD_LAYOUTS, SYMBOL_ROWS, shiftRow, WORD_LANGS } from '@/utils/keyboardLayouts';
+import { getTargetLang } from '@/utils/misc';
+import {
+  asTextField,
+  pressKey,
+  type TextField,
+  textBeforeCaret,
+  typeText,
+} from '@/utils/textField';
 
-const HEIGHT = 260;
+const KEYS_HEIGHT = 260;
+const WORDS_HEIGHT = 56;
+const WORD_FONT_PX = 18;
+const WORD_PADDING_PX = 24;
+const MORE_WIDTH = 44;
 const FIELD_MARGIN = 12;
 const LANG_KEY = 'onScreenKeyboardLang';
 const REPEAT_DELAY_MS = 500;
@@ -27,11 +53,20 @@ const TAP_EVENTS = [
 ];
 
 const LANGS = Object.keys(KEYBOARD_LAYOUTS);
+const LATIN_LANGS = LANGS.filter((lang) => lang !== 'ko' && !(lang in WORD_LANGS));
+const LANGS_PER_ROW = 4;
+const CHINESE: Record<string, string> = { 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' };
 const SHIFT_ICONS = { off: PiArrowFatUp, once: PiArrowFatUpFill, locked: PiArrowFatLineUpFill };
+/** The key back to the letters, where these aren't Latin. */
+const LETTERS_LABELS: Record<string, string> = { ko: '가', ja: 'あ', 'zh-CN': '拼', 'zh-TW': 'ㄅ' };
+const langName = (lang: string) => TRANSLATED_LANGS[lang as keyof typeof TRANSLATED_LANGS];
 const startsWithDigits = (field: TextField | null) =>
   !!field?.matches('[type="number"], [inputmode="numeric"], [inputmode="decimal"]');
-// 'ß'.toUpperCase() is 'SS'
-const upper = (letter: string) => (letter === 'ß' ? 'ẞ' : letter.toUpperCase());
+const takesLatinOnly = (field: TextField | null) =>
+  startsWithDigits(field) || !!field?.matches('[type="password"], [type="email"], [type="url"]');
+
+/** Calls back once what has changed so far is on screen. */
+const afterPaint = (callback: () => void) => requestAnimationFrame(() => setTimeout(callback));
 
 /**
  * Readest's own keyboard, for a device that has none (`appService.hasKeyboard`). It shows while a
@@ -41,8 +76,19 @@ const OnScreenKeyboard = () => {
   const _ = useTranslation();
   const [field, setField] = useState(() => asTextField(document.activeElement));
   const [chosenLang, setChosenLang] = useState(() => localStorage.getItem(LANG_KEY));
-  const [symbols, setSymbols] = useState(() => startsWithDigits(field));
+  const [page, setPage] = useState<'letters' | 'symbols' | 'languages'>(() =>
+    startsWithDigits(field) ? 'symbols' : 'letters',
+  );
   const [shift, setShift] = useState<'off' | 'once' | 'locked'>('off');
+  // The letters no word has been chosen for yet; in Korean, those of the syllable before the caret.
+  const [typed, setTyped] = useState('');
+  const syllableEnd = useRef(0);
+  const [firstShown, setFirstShown] = useState(0);
+  const [words, setWords] = useState<{ lang: string; list: WordList }>();
+  const keepTyped = useCallback((letters: string) => {
+    setTyped(letters);
+    setFirstShown(0);
+  }, []);
   // Beside the body, which moves up. (React puts a portal into <html> itself in the body.)
   const [host] = useState(() => document.createElement('div'));
 
@@ -77,8 +123,9 @@ const OnScreenKeyboard = () => {
       if (!target) return;
       change(() => {
         setField(target);
-        setSymbols(startsWithDigits(target));
+        setPage(startsWithDigits(target) ? 'symbols' : 'letters');
         setShift('off');
+        keepTyped('');
       });
     };
     const handleFocusOut = () => change(() => setField(null));
@@ -102,7 +149,7 @@ const OnScreenKeyboard = () => {
       document.removeEventListener('focusout', handleFocusOut);
       document.removeEventListener('click', handleClick, true);
     };
-  }, []);
+  }, [keepTyped]);
 
   useEffect(() => {
     if (!field) return;
@@ -114,6 +161,33 @@ const OnScreenKeyboard = () => {
     return () => observer.disconnect();
   }, [field]);
 
+  const langs = takesLatinOnly(field) ? LATIN_LANGS : LANGS;
+  const uiLang = getTargetLang();
+  const wantedLang = chosenLang ?? CHINESE[uiLang] ?? uiLang;
+  const lang = langs.includes(wantedLang) ? wantedLang : 'en';
+  const signs = WORD_LANGS[lang];
+  const height = signs ? KEYS_HEIGHT + WORDS_HEIGHT : KEYS_HEIGHT;
+
+  const neededWords = field && signs ? lang : words?.lang;
+  useEffect(() => {
+    if (!neededWords || neededWords === words?.lang) return;
+    let isStale = false;
+    void fetch(`/keyboard/${neededWords}.txt`)
+      .then((response) => response.text())
+      .then((text) => {
+        if (!isStale) setWords({ lang: neededWords, list: new WordList(text) });
+      });
+    return () => {
+      isStale = true;
+    };
+  }, [neededWords, words]);
+
+  const candidates = useMemo(() => {
+    if (!signs) return [];
+    if (!typed) return Array.from(signs, (text) => ({ text, length: 0 }));
+    return words?.lang === lang ? getCandidates(lang, typed, words.list) : [];
+  }, [lang, signs, typed, words]);
+
   // While the keyboard would cover the field, move the whole page up by its height, so that the
   // buttons below the field show too, or by less to keep the field on screen.
   useLayoutEffect(() => {
@@ -122,8 +196,8 @@ const OnScreenKeyboard = () => {
     let moved = 0;
     const reveal = () => {
       const { top, bottom } = field.getBoundingClientRect();
-      if (bottom <= window.innerHeight - HEIGHT) return;
-      moved = Math.max(0, Math.min(top + moved - FIELD_MARGIN, HEIGHT));
+      if (bottom <= window.innerHeight - height) return;
+      moved = Math.max(0, Math.min(top + moved - FIELD_MARGIN, height));
       style.transform = `translateY(${-moved}px)`;
     };
     reveal();
@@ -139,28 +213,83 @@ const OnScreenKeyboard = () => {
       cancelAnimationFrame(frame);
       style.transform = '';
     };
-  }, [field]);
+  }, [field, height]);
 
-  const wantedLang = chosenLang ?? getUserLang();
-  const lang = LANGS.includes(wantedLang) ? wantedLang : 'en';
+  const layout = KEYBOARD_LAYOUTS[lang]!;
+
+  /** How many of the words from `firstShown` on fit in their row. */
+  const countShown = () => {
+    let width = window.innerWidth - MORE_WIDTH;
+    const past = candidates.slice(firstShown).findIndex(({ text }) => {
+      width -= text.length * WORD_FONT_PX + WORD_PADDING_PX;
+      return width < 0;
+    });
+    return past < 0 ? candidates.length - firstShown : Math.max(1, past);
+  };
+  const shown = candidates.slice(firstShown, firstShown + countShown());
 
   const press = (key: string) => {
     if (!field) return;
+    const isChoosing = !!signs && !!typed;
+    const [first] = candidates;
+    // the caret may have moved since the last letter
+    const before = textBeforeCaret(field);
+    const isAtCaret =
+      lang === 'ko' &&
+      before.length === syllableEnd.current &&
+      before.endsWith(composeHangul(typed));
+    const syllable = isAtCaret ? typed : '';
+    const typeSyllable = (letters: string) => {
+      typeText(field, composeHangul(letters), composeHangul(syllable).length);
+      syllableEnd.current = textBeforeCaret(field).length;
+      keepTyped(splitHangul(letters).at(-1) ?? '');
+    };
     if (key === 'Shift') {
       setShift(shift === 'off' ? 'once' : shift === 'once' ? 'locked' : 'off');
     } else if (key === 'symbols' || key === 'letters') {
-      setSymbols(key === 'symbols');
+      setPage(key);
     } else if (key === 'Language') {
-      const next = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]!;
+      setPage(page === 'languages' ? 'letters' : 'languages');
+    } else if (key.startsWith('lang:')) {
+      const next = key.slice('lang:'.length);
       setChosenLang(next);
-      setSymbols(false);
+      setPage('letters');
+      keepTyped('');
       localStorage.setItem(LANG_KEY, next);
     } else if (key === 'Hide') {
       setField(null);
+      keepTyped('');
+    } else if (key === 'More') {
+      const next = firstShown + shown.length;
+      setFirstShown(next < candidates.length ? next : 0);
+    } else if (key.startsWith('word:')) {
+      const { text, length } = candidates[Number(key.slice('word:'.length))]!;
+      typeText(field, text);
+      keepTyped(typed.slice(length));
+    } else if (isChoosing && key === 'Backspace') {
+      keepTyped(typed.slice(0, -1));
+    } else if (isChoosing && (key === 'Enter' || (key === ' ' && !first))) {
+      typeText(field, lang === 'ja' ? typed.replace(/n$/, 'ん') : typed);
+      keepTyped('');
+    } else if (isChoosing && key === ' ') {
+      typeText(field, first!.text);
+      keepTyped(typed.slice(first!.length));
+    } else if (signs && layout.some((row) => row.includes(key))) {
+      keepTyped(lang === 'ja' ? toKana(typed + key) : typed + key);
+    } else if (syllable && key === 'Backspace') {
+      typeSyllable(syllable.slice(0, -1));
     } else if (key === 'Backspace' || key === 'Enter') {
+      keepTyped('');
       pressKey(field, key);
     } else {
-      typeText(field, key);
+      if (lang === 'ko' && layout.some((row) => row.includes(key) || shiftRow(row).includes(key))) {
+        typeSyllable(syllable + key);
+      } else {
+        // what no word was chosen for goes in as its likeliest words
+        const words = isChoosing ? (first?.text ?? '') + typed.slice(first?.length ?? 0) : '';
+        typeText(field, words + key);
+        keepTyped('');
+      }
       if (shift === 'once') setShift('off');
     }
   };
@@ -173,17 +302,57 @@ const OnScreenKeyboard = () => {
   useEffect(() => {
     let isOurs = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let lift: (() => void) | undefined;
+    let typePressed: (() => void) | undefined;
+    // In e-ink mode a key is ink while pressed (globals.css), as the Kindle's own are. The ink, the
+    // letter and the key turning back are drawn one after the other: Lite draws all that changes at
+    // once as one box, and one around both the key and the field takes a Kindle 0.3 s.
+    const pressInInk = (button: HTMLElement, key: string, id: string) => {
+      let waitsFor = 2; // the letter drawn, the finger lifted
+      const release = () => {
+        waitsFor -= 1;
+        // the key may be pressed again by now
+        if (!waitsFor && button.dataset['pressed'] === id) delete button.dataset['pressed'];
+      };
+      button.dataset['pressed'] = id;
+      lift = release;
+      const type = () => {
+        if (typePressed !== type) return;
+        typePressed = undefined;
+        pressRef.current(key);
+        afterPaint(release);
+      };
+      typePressed = type;
+      afterPaint(type);
+    };
     const handleTap = (event: Event) => {
-      if (event.type === 'pointerdown') isOurs = host.contains(event.target as Node);
+      if (['pointerdown', 'pointerup', 'pointercancel'].includes(event.type)) {
+        clearTimeout(timer);
+        lift?.();
+        lift = undefined;
+      }
+      if (event.type === 'pointerdown') {
+        isOurs = host.contains(event.target as Node);
+        // This tap may move the focus to another field, or be on a key that changes with this.
+        if (typePressed) flushSync(typePressed);
+      }
       // Enter may click the form's button itself: that click is the page's.
       if (!isOurs || (event.type === 'click' && !event.isTrusted)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (['pointerdown', 'pointerup', 'pointercancel'].includes(event.type)) clearTimeout(timer);
       if (event.type !== 'pointerdown') return;
-      const key = (event.target as Element).closest<HTMLElement>('[data-key]')?.dataset['key'];
-      if (!key) return;
-      pressRef.current(key);
+      const { clientX, clientY } = event as PointerEvent;
+      const target = event.target as Element;
+      const button = (
+        target.isConnected ? target : document.elementFromPoint(clientX, clientY)
+      )?.closest<HTMLElement>('[data-key]');
+      const key = button?.dataset['key'];
+      if (!button || !key) return;
+      if (document.documentElement.dataset['eink'] === 'true') {
+        pressInInk(button, key, String(event.timeStamp));
+      } else {
+        pressRef.current(key);
+      }
       if (key !== 'Backspace') return;
       const repeat = () => {
         pressRef.current(key);
@@ -201,12 +370,12 @@ const OnScreenKeyboard = () => {
 
   if (!field) return null;
 
-  const layout = KEYBOARD_LAYOUTS[lang]!;
-  const rows = symbols
-    ? SYMBOL_ROWS
-    : layout.map((row) => (shift === 'off' ? row : Array.from(row, upper).join('')));
+  const rows =
+    page === 'symbols' ? SYMBOL_ROWS : layout.map((row) => (shift === 'off' ? row : shiftRow(row)));
+  const hasShift = page === 'letters' && layout.some((row) => shiftRow(row) !== row);
   // Every letter key is as wide as those of the longest row, but for a row of accents above.
   const columns = Math.max(...rows.slice(-3).map((row) => row.length));
+  const [comma, period] = signs ?? ',.';
 
   const ShiftIcon = SHIFT_ICONS[shift];
 
@@ -236,31 +405,73 @@ const OnScreenKeyboard = () => {
         'flex touch-none flex-col gap-1 border-t p-1 select-none',
         'bg-base-300 eink:bg-base-100 eink:border-base-content',
       )}
-      style={{ height: HEIGHT }}
+      lang={lang}
+      style={{ height }}
     >
-      {rows.map((row, i) => (
-        <div key={i} className='flex min-h-0 flex-1 justify-center gap-1'>
-          {i === rows.length - 1 &&
-            !symbols &&
-            renderKey('Shift', <ShiftIcon size={22} />, 'grow basis-[12%]', _('Shift'))}
-          {Array.from(row, (key) => renderKey(key, key, 'shrink'))}
-          {i === rows.length - 1 &&
-            renderKey(
-              'Backspace',
-              <MdOutlineBackspace size={22} />,
-              'grow basis-[12%]',
-              _('Delete'),
+      {signs && (
+        <div className='flex shrink-0 flex-col' style={{ height: WORDS_HEIGHT }}>
+          <div className='h-4 truncate px-2 text-xs leading-4'>{typed}</div>
+          <div className='flex min-h-0 flex-1'>
+            <div className='flex min-w-0 flex-1'>
+              {shown.map(({ text }, i) => (
+                <button
+                  key={text}
+                  type='button'
+                  tabIndex={-1}
+                  data-key={`word:${firstShown + i}`}
+                  className='truncate px-3 text-lg'
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            {shown.length < candidates.length && (
+              <button
+                type='button'
+                tabIndex={-1}
+                data-key='More'
+                aria-label={_('More')}
+                className='flex items-center justify-center'
+                style={{ width: MORE_WIDTH }}
+              >
+                <MdChevronRight size={24} />
+              </button>
             )}
+          </div>
         </div>
-      ))}
+      )}
+      {page === 'languages' &&
+        Array.from({ length: Math.ceil(langs.length / LANGS_PER_ROW) }, (_row, i) => (
+          <div key={i} className='flex min-h-0 flex-1 gap-1'>
+            {langs
+              .slice(i * LANGS_PER_ROW, (i + 1) * LANGS_PER_ROW)
+              .map((l) => renderKey(`lang:${l}`, langName(l), 'basis-1/4 text-base'))}
+          </div>
+        ))}
+      {page !== 'languages' &&
+        rows.map((row, i) => (
+          <div key={i} className='flex min-h-0 flex-1 justify-center gap-1'>
+            {i === rows.length - 1 &&
+              hasShift &&
+              renderKey('Shift', <ShiftIcon size={22} />, 'grow basis-[12%]', _('Shift'))}
+            {Array.from(row, (key) => renderKey(key, key, 'shrink'))}
+            {i === rows.length - 1 &&
+              renderKey(
+                'Backspace',
+                <MdOutlineBackspace size={22} />,
+                'grow basis-[12%]',
+                _('Delete'),
+              )}
+          </div>
+        ))}
       <div className='flex min-h-0 flex-1 gap-1'>
-        {symbols
-          ? renderKey('letters', 'ABC', 'basis-[13%]')
-          : renderKey('symbols', '?123', 'basis-[13%]')}
+        {page === 'letters'
+          ? renderKey('symbols', '?123', 'basis-[13%]')
+          : renderKey('letters', LETTERS_LABELS[lang] ?? 'ABC', 'basis-[13%]')}
         {renderKey('Language', <MdLanguage size={22} />, 'basis-[9%]', _('Language'))}
-        {renderKey(',', ',', 'shrink')}
-        {renderKey(' ', TRANSLATED_LANGS[lang as keyof typeof TRANSLATED_LANGS], 'grow text-sm')}
-        {renderKey('.', '.', 'shrink')}
+        {renderKey(comma!, comma, 'shrink')}
+        {renderKey(' ', langName(lang), 'grow text-sm')}
+        {renderKey(period!, period, 'shrink')}
         {renderKey('Hide', <MdKeyboardHide size={22} />, 'basis-[9%]', _('Hide'))}
         {renderKey('Enter', <MdKeyboardReturn size={22} />, 'basis-[13%]', _('Enter'))}
       </div>

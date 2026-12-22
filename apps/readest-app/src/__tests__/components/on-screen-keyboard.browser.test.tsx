@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '@/styles/globals.css';
 import OnScreenKeyboard from '@/components/OnScreenKeyboard';
+import { KEYBOARD_LAYOUTS } from '@/utils/keyboardLayouts';
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 
@@ -33,7 +34,10 @@ const open = async (top: string) => {
   return field;
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  delete document.documentElement.dataset['eink'];
+});
 
 describe('OnScreenKeyboard', () => {
   it('types with taps on its keys, the field keeping focus', async () => {
@@ -92,6 +96,67 @@ describe('OnScreenKeyboard', () => {
     expect(field.getBoundingClientRect().top).toBe(660);
   });
 
+  it('turns a key to ink while pressed in e-ink mode, and draws that before the letter', async () => {
+    document.documentElement.dataset['eink'] = 'true';
+    const field = await open('20px');
+    const key = keyboard().querySelector('[data-key="h"]')!;
+    const colors = () => {
+      const { color, backgroundColor } = getComputedStyle(key);
+      return [color, backgroundColor];
+    };
+    const finger = (type: string) =>
+      key.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true }));
+    const [ink, paper] = colors();
+    finger('pointerdown');
+    expect([colors(), field.value]).toEqual([[paper, ink], '']);
+    await vi.waitFor(() => expect(field.value).toBe('h'));
+    await settle();
+    expect(colors()).toEqual([paper, ink]);
+    finger('pointerup');
+    await vi.waitFor(() => expect(colors()).toEqual([ink, paper]));
+
+    // lifted before its letter is drawn
+    finger('pointerdown');
+    finger('pointerup');
+    expect(colors()).toEqual([paper, ink]);
+    await vi.waitFor(() => expect(field.value).toBe('hh'));
+    await vi.waitFor(() => expect(colors()).toEqual([ink, paper]));
+  });
+
+  it('types a pressed key before a tap elsewhere, and turns it back', async () => {
+    document.documentElement.dataset['eink'] = 'true';
+    const field = await open('20px');
+    const key = keyboard().querySelector<HTMLElement>('[data-key="h"]')!;
+    const down = { bubbles: true, cancelable: true };
+    key.dispatchEvent(new PointerEvent('pointerdown', down));
+    document.body.dispatchEvent(new PointerEvent('pointerdown', down));
+    expect(field.value).toBe('h');
+    await vi.waitFor(() => expect(key.dataset['pressed']).toBeUndefined());
+    await settle();
+    expect(field.value).toBe('h');
+  });
+
+  it('types what is under the finger once the key before it is typed', async () => {
+    document.documentElement.dataset['eink'] = 'true';
+    const field = await open('20px');
+    const down = (name: string) => {
+      const key = keyboard().querySelector(`[data-key="${name}"]`)!;
+      const { x, y, width, height } = key.getBoundingClientRect();
+      const at = { clientX: x + width / 2, clientY: y + height / 2 };
+      key.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, ...at }),
+      );
+    };
+    down('Shift');
+    down('h');
+    await vi.waitFor(() => expect(field.value).toBe('H'));
+    down('Shift');
+    await vi.waitFor(() => expect(keyboard().querySelector('[data-key="E"]')).not.toBeNull());
+    down('E');
+    down('Y');
+    await vi.waitFor(() => expect(field.value).toBe('HEy'));
+  });
+
   it('leaves the page where it is while typing, once the field shows', async () => {
     const field = await open('660px');
     // as a form that scrolls its focused field into view does
@@ -105,8 +170,12 @@ describe('OnScreenKeyboard', () => {
   });
 
   it('fits every row of every layout', async () => {
-    await open('20px');
-    for (let i = 0; i < 6; i++) {
+    const field = await open('660px');
+    const press = (key: string) =>
+      page.elementLocator(keyboard().querySelector(`[data-key="${key}"]`)!).click();
+    for (const lang of Object.keys(KEYBOARD_LAYOUTS)) {
+      await press('Language');
+      await press(`lang:${lang}`);
       for (const name of ['symbols', 'letters']) {
         const box = keyboard().getBoundingClientRect();
         const keys = [...keyboard().querySelectorAll('[data-key]')].map((k) =>
@@ -116,9 +185,13 @@ describe('OnScreenKeyboard', () => {
         expect(Math.min(...keys.map((r) => r.left))).toBeGreaterThanOrEqual(0);
         expect(Math.max(...keys.map((r) => r.right))).toBeLessThanOrEqual(536);
         expect(Math.max(...keys.map((r) => r.bottom))).toBeLessThanOrEqual(box.bottom);
-        await page.elementLocator(keyboard().querySelector(`[data-key="${name}"]`)!).click();
+        await press(name);
       }
-      await page.elementLocator(keyboard().querySelector('[data-key="Language"]')!).click();
+      // those with a row of words above the keys are taller
+      await settle();
+      expect(field.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        keyboard().getBoundingClientRect().top,
+      );
     }
   });
 });

@@ -29,8 +29,13 @@ const selection = (field: TextField): [number, number] => [
   field.selectionEnd ?? field.value.length,
 ];
 
-export const typeText = (field: TextField, text: string) =>
-  edit(field, ...selection(field), text, 'insertText');
+/** Types `text` in place of the selection and of the `replaced` characters before it. */
+export const typeText = (field: TextField, text: string, replaced = 0) => {
+  const [start, end] = selection(field);
+  edit(field, start - replaced, end, text, 'insertText');
+};
+
+export const textBeforeCaret = (field: TextField) => field.value.slice(0, selection(field)[0]);
 
 /**
  * Presses Backspace or Enter in `field`: its listeners see the key first, then it does what a
