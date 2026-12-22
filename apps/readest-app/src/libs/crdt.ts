@@ -62,7 +62,8 @@ export class HlcGenerator {
     // Either the device clock ran ahead when this was saved, and every stamp
     // made from it would be refused until real time catches up, or the clock
     // is behind now. What the server sent is a safe start in both cases.
-    if (snapshot.physicalMs - now() > MAX_SNAPSHOT_LEAD_MS) {
+    const observedMs = snapshot.observed ? hlcParse(snapshot.observed).physicalMs : 0;
+    if (snapshot.physicalMs - Math.max(now(), observedMs) > MAX_SNAPSHOT_LEAD_MS) {
       if (snapshot.observed) gen.observe(snapshot.observed);
       return gen;
     }

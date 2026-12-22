@@ -139,10 +139,11 @@ describe('HlcGenerator', () => {
       const before = new HlcGenerator(DEV_A, () => NOW);
       before.observe(synced);
       const gen = HlcGenerator.restore(before.serialize(), DEV_A, () => NOW - 30 * DAY);
-      expect(hlcCompare(gen.next(), synced)).toBe(1);
-      // And again after another start with the wrong date.
+      const edit = gen.next();
+      expect(hlcCompare(edit, synced)).toBe(1);
+      // And later than that edit after another start with the wrong date.
       const again = HlcGenerator.restore(gen.serialize(), DEV_A, () => NOW - 30 * DAY);
-      expect(hlcCompare(again.next(), synced)).toBe(1);
+      expect(hlcCompare(again.next(), edit)).toBe(1);
     });
   });
 });

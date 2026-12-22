@@ -21,7 +21,7 @@ const settleAgainstServer = async (
   client: Pick<ReplicaSyncClient, 'pull'>,
 ): Promise<ReplicaRow> => {
   if (!row.deleted_at_ts && !row.reincarnation) return row;
-  const newer = (await client.pull(row.kind, row.updated_at_ts)).find(
+  const newer = (await client.pull(row.kind, row.deleted_at_ts ?? row.updated_at_ts)).find(
     (r) => r.replica_id === row.replica_id,
   );
   if (newer?.reincarnation) return { ...row, deleted_at_ts: null, reincarnation: null };

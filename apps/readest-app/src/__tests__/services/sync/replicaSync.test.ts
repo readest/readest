@@ -357,6 +357,24 @@ describe('changes the server used to refuse on a device with the right time', ()
       expect(ctx.manager.pendingCount()).toBe(0);
     });
 
+    // An upload that ends after the delete can still publish the item's files.
+    test('a delete with a later change in its row does not remove an item added again between them', async () => {
+      const { ctx, makeRow, server, store } = setup();
+      store(makeRow());
+      const row = makeRow({ fields_jsonb: {} });
+      ctx.manager.markDirty(removeReplica(row, row.updated_at_ts));
+      vi.setSystemTime(Date.now() + 1000);
+      store(otherDelete());
+      store(otherRow({ reincarnation: 'token' }));
+      vi.setSystemTime(Date.now() + 1000);
+      ctx.manager.markDirty(makeRow());
+      await waitUnsent(ctx, 5 * 60_000);
+
+      await ctx.manager.flush();
+
+      expect(isReplicaRowAlive(server.get('d1')!)).toBe(true);
+    });
+
     test('a delete still removes an item that was only edited after it', async () => {
       const { ctx, makeRow, server, store } = setup();
       store(makeRow());
