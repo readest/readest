@@ -11,6 +11,7 @@ import {
   RiPencilLine,
   RiMarkPenLine,
 } from 'react-icons/ri';
+import { PiSelectionAll, PiSelectionAllFill } from 'react-icons/pi';
 
 import type { IconType } from 'react-icons';
 
@@ -28,9 +29,15 @@ const TOOLS: { tool: InkTool; label: string; Icon: IconType }[] = [
 const BAR =
   'eink-bordered bg-base-100 border-base-300/50 absolute inset-x-0 z-30 in-data-under-toolbar:z-0 flex items-center';
 
+// Phones have room for the ten buttons, and none between them. Half of a small
+// phone in landscape, less Android's navigation buttons, narrows them a little.
+const ROW = 'flex min-w-0 items-center @md:gap-2 [&>*]:min-w-0 [&_button]:max-w-full';
+
 interface HandwritingDockProps {
   erasing: boolean;
   onToggleErase: () => void;
+  selecting: boolean;
+  onToggleSelect: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onTurnLeft: () => void;
@@ -57,6 +64,8 @@ interface HandwritingDockProps {
 export const HandwritingDock: React.FC<HandwritingDockProps> = ({
   erasing,
   onToggleErase,
+  selecting,
+  onToggleSelect,
   onUndo,
   onRedo,
   onTurnLeft,
@@ -88,7 +97,7 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
   return (
     <div
       data-ink-exclude
-      className={clsx(BAR, '@container bottom-0 box-content h-13 justify-between border-t px-3')}
+      className={clsx(BAR, '@container bottom-0 box-content h-13 justify-between border-t')}
       style={{ paddingBottom: bottomInset, left: buttonInsets?.left, right: buttonInsets?.right }}
     >
       {optionsOpen && (
@@ -105,10 +114,9 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
           />
         </div>
       )}
-      {/* Beside the buttons, half of a phone in landscape has no room for the gaps. */}
-      <div className='flex items-center gap-2 @max-[344px]:gap-0'>
+      <div className={clsx(ROW, '@md:ms-3')}>
         {TOOLS.map(({ tool: value, label, Icon }) => {
-          const active = !erasing && tool === value;
+          const active = !erasing && !selecting && tool === value;
           return (
             <button
               key={value}
@@ -140,14 +148,20 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
             </button>
           );
         })}
-        <div className={clsx('rounded-md', erasing && 'bg-base-300 eink:border')}>
-          <AnnotationToolButton
-            showTooltip
-            tooltipText={_('Eraser')}
-            Icon={RiEraserLine}
-            onClick={onToggleErase}
-          />
-        </div>
+        <AnnotationToolButton
+          showTooltip
+          tooltipText={_('Eraser')}
+          active={erasing}
+          Icon={RiEraserLine}
+          onClick={onToggleErase}
+        />
+        <AnnotationToolButton
+          showTooltip
+          tooltipText={_('Select')}
+          active={selecting}
+          Icon={selecting ? PiSelectionAllFill : PiSelectionAll}
+          onClick={onToggleSelect}
+        />
         <AnnotationToolButton
           showTooltip
           tooltipText={_('Undo')}
@@ -162,7 +176,7 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
         />
       </div>
       {/* Pages turn by their on-screen side, like the reader's own buttons. */}
-      <div className='flex items-center gap-2 @max-[344px]:gap-0' dir='ltr'>
+      <div className={clsx(ROW, '@md:me-3')} dir='ltr'>
         <AnnotationToolButton
           showTooltip
           tooltipText={_('Previous Page')}

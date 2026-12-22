@@ -30,6 +30,12 @@ vi.mock('@/app/reader/hooks/useHandwriting', () => {
     attach: noop,
     detach: noop,
     setErasing: noop,
+    selecting: false,
+    selectBox: null,
+    selection: null,
+    setSelecting: noop,
+    recolorSelected: noop,
+    deleteSelected: noop,
   };
   return { useHandwriting: () => handwriting };
 });
