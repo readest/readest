@@ -8,7 +8,7 @@ import {
   getPageProgressionRTL,
 } from '@/libs/document';
 import { BOOK_IDS_SEPARATOR, MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL } from '@/services/constants';
-import { BookConfig, PageInfo, ViewSettings } from '@/types/book';
+import { BookConfig, FIXED_LAYOUT_FORMATS, PageInfo, ViewSettings } from '@/types/book';
 import { FoliateView, wrappedFoliateView } from '@/types/view';
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
@@ -1110,10 +1110,10 @@ const FoliateViewer: React.FC<{
     onNavigateEnd: navigateEndHandler,
   });
 
-  // Read it before the previous PDF viewer's cleanup clears lastLocation.
-  const isPDF = bookData?.book?.format === 'PDF';
+  const canTrim = bookData?.book && FIXED_LAYOUT_FORMATS.has(bookData.book.format);
+  // Read it before the previous fixed layout viewer clears lastLocation.
   const currentCfi =
-    isPDF && viewState?.view
+    canTrim && viewState?.view
       ? (viewState.view.lastLocation?.cfi ?? getProgress(bookKey)?.location)
       : undefined;
 
@@ -1149,13 +1149,13 @@ const FoliateViewer: React.FC<{
         setCoverSpread(bookDoc, viewSettings.keepCoverSpread);
       }
 
-      const trimPDF = isPDF && viewSettings.trimPDFMargins;
+      const trimPDF = bookData?.book?.format === 'PDF' && viewSettings.trimPDFMargins;
       await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view) : bookDoc);
+      // make sure we can listen renderer events after opening book
       if (cancelled) {
         view.close();
         return;
       }
-      // make sure we can listen renderer events after opening book
       viewRef.current = view;
       setFoliateView(bookKey, view);
 
@@ -1373,9 +1373,9 @@ const FoliateViewer: React.FC<{
         clearTimeout(librarySearchHighlightTimerRef.current);
       removeTransformListeners?.();
       // ReaderContent closes and removes the view on exit. A trim toggle
-      // replaces just the PDF renderer, leaving its book open.
+      // replaces just the renderer, leaving its book open.
       const view = viewRef.current;
-      if (isPDF && view?.parentElement) view.close?.();
+      if (canTrim && view?.parentElement) view.close?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

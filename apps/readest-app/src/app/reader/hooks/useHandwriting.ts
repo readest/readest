@@ -11,7 +11,7 @@ import { HandwritingService, nextInkSession } from '@/services/handwriting/handw
 import { inkSignature, loadInkEditor, withInkNotes } from '@/services/handwriting/persistence';
 import { fixedPageKey, sectionPageKey } from '@/services/handwriting/pageKey';
 import { createInkAnchoring } from '../utils/inkAnchoring';
-import { originalPageRect } from '../utils/trimPDFMargins';
+import { originalPageRect } from '../utils/pageMargins';
 import { inkHostOf, toRect, type InkLayer, type PlacedStroke } from '../utils/inkSheets';
 import { boundsOf } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';

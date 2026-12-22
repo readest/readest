@@ -2,12 +2,13 @@ import { afterEach, expect, it } from 'vitest';
 
 import 'foliate-js/fixed-layout.js';
 import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
-import { originalPageRect, withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
-import { getJpegMargins } from '@/app/reader/utils/jpegMargins';
+import { getImageMargins } from '@/app/reader/utils/imageMargins';
 import { DocumentLoader } from '@/libs/document';
 import { applyFixedlayoutStyles } from '@/utils/style';
 import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 import type { ViewSettings } from '@/types/book';
+import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
+import { originalPageRect } from '@/app/reader/utils/pageMargins';
 import type { Renderer } from '@/types/view';
 
 // #8990: a paginated fixed layout keeps the pages beside the one on screen
@@ -84,10 +85,14 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
   document.body.append(r);
   try {
     // Keep just this pair so no other spread is preloading when we close.
+    let firstPagePreviews = 0;
     const pair = {
       ...book,
       sections: book.sections.slice(3, 5),
-      getPageThumbnail: (index: number, size: number) => book.getPageThumbnail!(index + 3, size),
+      getPageThumbnail: (index: number, size: number) => {
+        if (index === 0) firstPagePreviews++;
+        return book.getPageThumbnail!(index + 3, size);
+      },
     };
     pair.sections[0]!.pageSpread = 'left';
     pair.rendition!.spread = 'none';
@@ -126,7 +131,7 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
       copy.toBlob((blob) => resolve(blob!), 'image/jpeg', 0.8),
     );
     const pale = await createImageBitmap(jpeg);
-    expect(getJpegMargins(pale)!.top).toBeLessThan(copy.height / 6);
+    expect(getImageMargins(pale, 'preview')!.top).toBeLessThan(copy.height / 6);
     pale.close();
 
     // Ink across a spread uses one rectangle. Its pages must still
@@ -143,6 +148,11 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
       .sort((a, b) => a.left - b.left);
     expect(Math.abs(left!.right - right!.left)).toBeLessThan(3);
     expect(Math.abs(left!.top - right!.top)).toBeLessThan(1);
+
+    // Toggling the setting creates a new renderer for the same book.
+    const next = document.createElement('foliate-fxl') as unknown as Renderer;
+    await withTrimmedPDFMargins(pair, next).sections[0]!.load();
+    expect(firstPagePreviews).toBe(1);
   } finally {
     await book.destroy?.();
   }

@@ -1,11 +1,14 @@
+// Read narrow strips at native resolution. Downsampling can hide a single
+// punctuation mark, and a second full-size bitmap is costly on long pages.
 const STRIP = 32;
 const STROKE = 4;
 
-const hasTone = (pixels: Uint8ClampedArray, w: number, h: number, index: number) => {
+const hasTone = (strip: ImageData, index: number, preview: boolean) => {
+  const { data: pixels, width: w, height: h } = strip;
   const k = 4 * index;
   const sum = pixels[k]! + pixels[k + 1]! + pixels[k + 2]!;
   if (sum < 3 * 240) return true;
-  if (sum === 3 * 255) return false;
+  if (preview ? sum === 765 : sum > 3 * 245) return false;
 
   // Very pale strokes stand out against white paper. A scanner shadow
   // along the edge can run for hundreds of pixels without that contrast.
@@ -28,18 +31,19 @@ const darkestChannel = (pixels: Uint8ClampedArray, index: number) => {
 
 // JPEG compression can fade half a period into the paper. Check the
 // contrast of the whole 2×2 dot against each bordering pair of pixels.
-const isPaleDot = (pixels: Uint8ClampedArray, w: number, h: number, x: number, y: number) => {
+const isPaleDot = (strip: ImageData, x: number, y: number, preview: boolean) => {
+  const { data: pixels, width: w, height: h } = strip;
   if (x < 0 || y < 0 || x + 1 >= w || y + 1 >= h) return false;
   const tone = (col: number, row: number) => darkestChannel(pixels, row * w + col);
   const tl = tone(x, y);
   const tr = tone(x + 1, y);
   const bl = tone(x, y + 1);
   const br = tone(x + 1, y + 1);
-  if (Math.max(tl, tr, bl, br) === 255) return false;
+  if (Math.max(tl, tr, bl, br) > (preview ? 254 : 245)) return false;
 
   const edge = (a: number, b: number, inside: number) => {
     const paper = (a + b) / 2;
-    return paper > inside && paper > 245;
+    return paper > 245 && (preview ? paper > inside : paper - inside >= 8);
   };
   return (
     (x === 0 || edge(tone(x - 1, y), tone(x - 1, y + 1), (tl + bl) / 2)) &&
@@ -50,7 +54,8 @@ const isPaleDot = (pixels: Uint8ClampedArray, w: number, h: number, x: number, y
 };
 
 // Follow touching pixels, including diagonals.
-const isJpegStroke = (pixels: Uint8ClampedArray, w: number, h: number, start: number) => {
+const isJpegStroke = (strip: ImageData, start: number, preview: boolean) => {
+  const { data: pixels, width: w, height: h } = strip;
   const group = [start];
   let darkest = 255;
   let left = w;
@@ -70,7 +75,7 @@ const isJpegStroke = (pixels: Uint8ClampedArray, w: number, h: number, start: nu
     for (let row = Math.max(0, y - 1); row <= Math.min(h - 1, y + 1); row++) {
       for (let col = Math.max(0, x - 1); col <= Math.min(w - 1, x + 1); col++) {
         const next = row * w + col;
-        if (hasTone(pixels, w, h, next) && !group.includes(next)) group.push(next);
+        if (hasTone(strip, next, preview) && !group.includes(next)) group.push(next);
       }
     }
   }
@@ -80,7 +85,7 @@ const isJpegStroke = (pixels: Uint8ClampedArray, w: number, h: number, start: nu
     // Try only 2×2 squares containing the entire group.
     for (let y = bottom - 1; y <= top; y++) {
       for (let x = right - 1; x <= left; x++) {
-        if (isPaleDot(pixels, w, h, x, y)) return true;
+        if (isPaleDot(strip, x, y, preview)) return true;
       }
     }
     return false;
@@ -94,9 +99,16 @@ const isJpegStroke = (pixels: Uint8ClampedArray, w: number, h: number, start: nu
   return core >= 3;
 };
 
-// Read small strips so a page preview never needs a second full bitmap.
-export const getJpegMargins = (image: ImageBitmap) => {
-  const { width, height } = image;
+// A preview may contain very pale type on clean paper. Native JPEG scans
+// need stronger contrast to separate punctuation from compression speckles.
+export const getImageMargins = (
+  image: ImageBitmap | HTMLImageElement,
+  mode: 'exact' | 'jpeg' | 'preview',
+) => {
+  const width = 'naturalWidth' in image ? image.naturalWidth : image.width;
+  const height = 'naturalHeight' in image ? image.naturalHeight : image.height;
+  const jpeg = mode !== 'exact';
+  const preview = mode === 'preview';
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return;
@@ -105,26 +117,31 @@ export const getJpegMargins = (image: ImageBitmap) => {
     const length = columns ? width : height;
     const span = columns ? height : width;
     // Keep a dot and the paper beside it when a strip cuts through it.
-    const extent = STRIP + STROKE + 2;
+    const extent = jpeg ? STRIP + STROKE + 2 : STRIP;
     canvas.width = columns ? extent : width;
     canvas.height = columns ? height : extent;
     ctx.globalCompositeOperation = 'copy';
     for (let offset = 0; offset < length; offset += STRIP) {
-      const inset = offset > 0 ? 2 : 0;
+      const inset = jpeg && offset > 0 ? 2 : 0;
       const size = Math.min(extent, length - offset + inset);
       const start = reverse ? length - offset + inset - size : offset - inset;
       const w = columns ? size : width;
       const h = columns ? height : size;
       ctx.drawImage(image, columns ? start : 0, columns ? 0 : start, w, h, 0, 0, w, h);
-      const pixels = ctx.getImageData(0, 0, w, h).data;
+      const strip = ctx.getImageData(0, 0, w, h);
+      const rgba = new Uint32Array(strip.data.buffer);
       for (let i = 0; i < Math.min(size - inset, STRIP); i++) {
         const line = reverse ? size - 1 - inset - i : inset + i;
         for (let j = 0; j < span; j++) {
           const index = columns ? j * w + line : line * w + j;
-          const k = 4 * index;
-          const ink = hasTone(pixels, w, h, index) && isJpegStroke(pixels, w, h, index);
-          // Leave one pixel for antialiasing.
-          if (ink || pixels[k + 3] !== 255) return Math.max(0, offset + i - 1);
+          // Opaque white is all ones in either byte order.
+          if (rgba[index] === 0xffffffff) continue;
+          if (
+            !jpeg ||
+            strip.data[index * 4 + 3] !== 255 ||
+            (hasTone(strip, index, preview) && isJpegStroke(strip, index, preview))
+          )
+            return Math.max(0, offset + i - 1);
         }
       }
     }
@@ -133,12 +150,13 @@ export const getJpegMargins = (image: ImageBitmap) => {
 
   try {
     const top = margin(false, false);
-    if (top === height) return;
+    if (top === height) return null;
     const bottom = margin(false, true);
     const left = margin(true, false);
-    if (left === width) return;
+    if (left === width || top + bottom >= height) return null;
     const right = margin(true, true);
-    if (!top && !bottom && !left && !right) return;
+    if (left + right >= width || !(top || bottom || left || right)) return null;
+
     return { top, bottom, left, right };
   } catch {
     // A WebView may deny pixel reads or reject a canvas larger than its limit.

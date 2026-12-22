@@ -1,25 +1,14 @@
 import type { BookDoc, SectionItem } from '@/libs/document';
 import type { FoliateView, Renderer } from '@/types/view';
-import { getJpegMargins } from './jpegMargins';
+import { getImageMargins } from './imageMargins';
+import { pageMargins, setPageSize, type Margins } from './pageMargins';
 
 const LONG_EDGE = 1536;
-type Margins = ReturnType<typeof getJpegMargins>;
 type PDFSection = SectionItem & { load: () => Promise<unknown> };
 
-// Handwriting is saved relative to the original sheet. Ratios also track
-// the live CSS transform during a pinch, before PDF.js renders again.
-const sheets = new WeakMap<Element, { left: number; top: number; width: number; height: number }>();
-
-export const originalPageRect = (frame: Element, rect = frame.getBoundingClientRect()) => {
-  const sheet = sheets.get(frame);
-  if (!sheet || !rect.width || !rect.height) return rect;
-  return new DOMRect(
-    rect.left - sheet.left * rect.width,
-    rect.top - sheet.top * rect.height,
-    sheet.width * rect.width,
-    sheet.height * rect.height,
-  );
-};
+// A section outlives a viewer but not the book. Share pending renders and
+// remember blank pages too. A failed preview can be tried on the next load.
+const previews = new WeakMap<SectionItem, Promise<Margins>>();
 
 const measurePage = async (book: BookDoc, index: number) => {
   // The PDF frame is still empty at load. Use an unthemed preview, then
@@ -28,7 +17,7 @@ const measurePage = async (book: BookDoc, index: number) => {
   if (!blob) return;
   const image = await createImageBitmap(blob);
   try {
-    return getJpegMargins(image);
+    return getImageMargins(image, 'preview');
   } finally {
     image.close();
   }
@@ -54,14 +43,9 @@ const cropPage = (doc: Document, margins: Margins) => {
   };
   const [left, w] = crop(width, margins.left, margins.right);
   const [top, h] = crop(height, margins.top, margins.bottom);
-  viewport.content = `width=${w},height=${h}`;
-  const frame = doc.defaultView?.frameElement;
-  if (frame)
-    sheets.set(frame, { left: left / w, top: top / h, width: width / w, height: height / h });
-
+  setPageSize(doc, width, height, left, top, w, h);
   // Move the canvas, selectable text and links together at every zoom.
   const scaled = (points: number) => `calc(${points}px * var(--total-scale-factor, 1))`;
-  doc.documentElement.style.overflow = 'clip';
   Object.assign(doc.body.style, {
     position: 'relative',
     width: scaled(width),
@@ -71,42 +55,27 @@ const cropPage = (doc: Document, margins: Margins) => {
   });
 };
 
-export const withTrimmedPDFMargins = (book: BookDoc, view: FoliateView | Renderer): BookDoc => {
-  const margins = new Map<number, Margins>();
-  // Foliate reads the viewport synchronously after load, including for
-  // preloaded neighbours. Keep this view's measurements off the shared book.
+export const withTrimmedPDFMargins = (book: BookDoc, view: FoliateView | Renderer) => {
+  const sections = book.sections.map((section, index) => ({
+    ...section,
+    margins: undefined as Margins,
+    async load() {
+      const page = await (section as PDFSection).load();
+      let preview = previews.get(section);
+      if (!preview) {
+        preview = measurePage(book, index).catch(() => undefined);
+        previews.set(section, preview);
+      }
+      this.margins = await preview;
+      if (this.margins === undefined && previews.get(section) === preview) previews.delete(section);
+      return page;
+    },
+  }));
+  const trimmed = { ...book, sections };
   view.addEventListener('load', (event) => {
     const { doc, index } = (event as CustomEvent).detail;
-    const edges = margins.get(index);
-    if (!edges) return;
     const renderer = 'renderer' in view ? view.renderer : view;
-    // Both pages of a spread share one ink coordinate system. Trim the
-    // outside of the pair, keeping the spine and both vertical centres.
-    if (!renderer.scrolled && renderer.getAttribute('spread') !== 'none') {
-      const spread = renderer.getSpreadOf?.(sections[index]!);
-      if (spread && spread.side !== 'center') {
-        const next = (spread.side === 'left') !== (book.dir === 'rtl');
-        const other = sections[index + (next ? 1 : -1)];
-        if (other && renderer.getSpreadOf?.(other)?.index === spread.index) {
-          const inset = Math.min(edges.top, edges.bottom);
-          const inside = spread.side === 'left' ? 'right' : 'left';
-          return cropPage(doc, { ...edges, [inside]: 0, top: inset, bottom: inset });
-        }
-      }
-    }
-    cropPage(doc, edges);
+    cropPage(doc, pageMargins(trimmed, renderer, index, sections[index]?.margins));
   });
-  const sections = book.sections.map((section, index) => {
-    let measured: Promise<Margins> | undefined;
-    return {
-      ...section,
-      load: async () => {
-        const page = await (section as PDFSection).load();
-        measured ??= measurePage(book, index).catch(() => undefined);
-        margins.set(index, await measured);
-        return page;
-      },
-    };
-  });
-  return { ...book, sections };
+  return trimmed;
 };
