@@ -564,6 +564,17 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
       {bookData.isFixedLayout ? (
         <>
+          {bookData.book?.format === 'CBZ' && !isScrolledMode && (
+            <MenuItem
+              label={_('Split Wide Pages')}
+              buttonClass='min-h-11'
+              toggled={viewSettings.splitWidePages}
+              onClick={() => {
+                const split = !viewSettings.splitWidePages;
+                saveViewSettings(envConfig, bookKey, 'splitWidePages', split, true, false);
+              }}
+            />
+          )}
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
           {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') && (
             <MenuItem

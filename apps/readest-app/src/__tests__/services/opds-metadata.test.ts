@@ -3,6 +3,7 @@ import type { Book } from '@/types/book';
 import type { OPDSPublication } from '@/types/opds';
 import { SYMBOL } from '@/types/opds';
 import { getOPDSBookMetadata, applyOPDSMetadata } from '@/services/opds/metadata';
+import { compareComicChapters, seriesLabel } from '@/utils/book';
 
 type PublicationMetadata = OPDSPublication['metadata'];
 
@@ -131,6 +132,26 @@ describe('getOPDSBookMetadata', () => {
     expect(contentField.description).toContain('<p>from content</p>');
   });
 
+  it('maps the series and its index (#9301)', () => {
+    const seriesOf = (series: unknown) =>
+      getOPDSBookMetadata({ metadata: { belongsTo: { series } } as PublicationMetadata });
+    expect(seriesOf({ name: 'Feed Series', position: 2.5 })).toEqual({
+      series: 'Feed Series',
+      seriesIndex: 2.5,
+    });
+    // A prequel numbered 0 keeps its number.
+    expect(seriesOf({ name: 'Feed Series', position: 0 }).seriesIndex).toBe(0);
+    // OPDS 2.0 also allows a list, a plain name and a language map.
+    expect(seriesOf([{ name: 'First', position: 1 }, { name: 'Second' }])).toEqual({
+      series: 'First',
+      seriesIndex: 1,
+    });
+    expect(seriesOf('Plain Series')).toEqual({ series: 'Plain Series' });
+    expect(seriesOf({ name: { en: 'Mapped Series' } })).toEqual({ series: 'Mapped Series' });
+    expect(seriesOf({ name: ' ', position: 3 })).toEqual({});
+    expect(seriesOf([])).toEqual({});
+  });
+
   it('passes a language list through', () => {
     const result = getOPDSBookMetadata({ metadata: { language: ['de', 'en'] } });
     expect(result.language).toEqual(['de', 'en']);
@@ -188,6 +209,45 @@ describe('applyOPDSMetadata', () => {
     expect(book.primaryLanguage).toBe('fr');
     expect(book.author).toContain('Jane Doe');
     expect(book.author).toContain('John Smith');
+  });
+
+  it("replaces the file's series with the one the feed names (#9301)", () => {
+    const book = createBook();
+    applyOPDSMetadata(book, { series: 'Feed Series', seriesIndex: 5 });
+    expect(book.metadata).toMatchObject({ series: 'Feed Series', seriesIndex: 5 });
+  });
+
+  it("does not number the feed's series with the file's index for another one (#9301)", () => {
+    const other = createBook();
+    other.metadata!.seriesTotal = 7;
+    applyOPDSMetadata(other, { series: 'Feed Series' });
+    expect(other.metadata?.series).toBe('Feed Series');
+    expect(other.metadata?.seriesIndex).toBeUndefined();
+    expect(other.metadata?.seriesTotal).toBeUndefined();
+
+    const same = createBook();
+    applyOPDSMetadata(same, { series: 'File Series' });
+    expect(same.metadata?.seriesIndex).toBe(2);
+  });
+
+  it("orders and numbers comics by the feed's series, not the file's (#9301)", () => {
+    const comic = (volume: string, position: string): Book => {
+      const book = createBook();
+      const series = { name: 'File Series', volume, position };
+      return { ...book, format: 'CBZ', metadata: { ...book.metadata!, belongsTo: { series } } };
+    };
+    const first = comic('2', '1a');
+    const second = comic('1', '2');
+    applyOPDSMetadata(first, { series: 'Feed Series', seriesIndex: 1 });
+    applyOPDSMetadata(second, { series: 'Feed Series', seriesIndex: 2 });
+    expect(compareComicChapters(first, second)).toBeLessThan(0);
+    expect(seriesLabel(first)).toBe(1);
+
+    // The file's volume and printed number stay when the feed names its series.
+    const same = comic('2', '1a');
+    applyOPDSMetadata(same, { series: 'File Series', seriesIndex: 1 });
+    expect(seriesLabel(same)).toBe('1a');
+    expect(compareComicChapters(same, comic('1', '2'))).toBeGreaterThan(0);
   });
 
   it('derives primaryLanguage from an ISO 639-2/T feed code (#7649)', () => {

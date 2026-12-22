@@ -79,6 +79,9 @@ export default function PDFStrip({
             retry.textContent = _('Retry');
             retry.onclick = () => {
               retry.remove();
+              // A draw already in progress has passed this page. Requeue it at the end.
+              visible.delete(el);
+              visible.add(el);
               void draw();
             };
             el.append(retry);

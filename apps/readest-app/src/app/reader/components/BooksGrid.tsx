@@ -325,9 +325,9 @@ const BookCellInner: React.FC<BookCellProps> = ({
         )}
         <FoliateViewer
           key={
-            viewSettings.trimComicMargins || viewSettings.trimPDFMargins
+            (viewSettings.trimComicMargins || viewSettings.trimPDFMargins
               ? `${viewerKey}-trim-${viewSettings.keepCoverSpread}`
-              : viewerKey
+              : viewerKey) + (viewSettings.splitWidePages ? '-split' : '')
           }
           bookKey={bookKey}
           bookDoc={bookDoc}

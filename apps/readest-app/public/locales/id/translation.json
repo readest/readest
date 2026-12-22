@@ -1644,6 +1644,7 @@
   "Level": "Level",
   "CEFR level": "Level CEFR",
   "Trim White Margins": "Pangkas margin putih",
+  "Split Wide Pages": "Bagi halaman lebar",
   "Webtoon Mode": "Mode webtoon",
   "Image saved successfully": "Gambar berhasil disimpan",
   "Failed to save the image": "Gagal menyimpan gambar",
@@ -3175,5 +3176,10 @@
   "Reconnect Folder": "Hubungkan Ulang Folder",
   "No supported images found.": "Tidak ada gambar yang didukung.",
   "Some original pages are missing. Choose the complete folder.": "Beberapa halaman asli tidak ada. Pilih folder yang lengkap.",
-  "Download this comic before changing its pages.": "Unduh komik ini sebelum mengubah halamannya."
+  "Download this comic before changing its pages.": "Unduh komik ini sebelum mengubah halamannya.",
+  "Search Catalogs": "Cari di Katalog",
+  "Search unavailable": "Pencarian tidak tersedia",
+  "Private Preview": "Pratinjau Pribadi",
+  "The server can see your page requests.": "Server dapat melihat halaman yang Anda minta.",
+  "Read from Here": "Baca dari Sini"
 }

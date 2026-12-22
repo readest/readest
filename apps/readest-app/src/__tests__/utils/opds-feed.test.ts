@@ -400,4 +400,49 @@ describe('OPDS feed parsing', () => {
       expect(publishedOf('')).toBeUndefined();
     });
   });
+
+  describe('series of an entry (#9301)', () => {
+    const entryWith = (fields: string) =>
+      getPublication(
+        parseXML(`<?xml version="1.0" encoding="UTF-8"?>
+<entry xmlns="http://www.w3.org/2005/Atom" xmlns:dcterms="http://purl.org/dc/terms/"
+    xmlns:calibre="http://calibre.kovidgoyal.net/2009/metadata">
+  <title>Example Book</title>
+  ${fields}
+  <link rel="http://opds-spec.org/acquisition" href="/opds/download/7/epub/" type="application/epub+zip"/>
+</entry>`).documentElement,
+      ) as OPDSPublication;
+
+    it("reads calibre's series and index (Calibre-Web NextGen)", () => {
+      const publication = entryWith(`<calibre:series>Example &amp; Series</calibre:series>
+        <calibre:series_index>2.50</calibre:series_index>
+        <dcterms:isPartOf>Generic Name</dcterms:isPartOf>`);
+      expect(publication.metadata.belongsTo).toEqual({
+        series: { name: 'Example & Series', position: 2.5 },
+      });
+    });
+
+    it('falls back to the name in dcterms:isPartOf', () => {
+      const publication = entryWith('<dcterms:isPartOf> Example Series </dcterms:isPartOf>');
+      expect(publication.metadata.belongsTo).toEqual({ series: { name: 'Example Series' } });
+    });
+
+    it.each([
+      'https://example.com/books/series/3',
+      '/index.php/apps/books/series/3',
+      'urn:uuid:7c3e',
+    ])('does not take the link %s in dcterms:isPartOf for a name', (link) => {
+      const publication = entryWith(`<dcterms:isPartOf>${link}</dcterms:isPartOf>`);
+      expect(publication.metadata.belongsTo).toBeUndefined();
+    });
+
+    it('has no series when the entry names none', () => {
+      expect(entryWith('').metadata.belongsTo).toBeUndefined();
+      expect(
+        entryWith(
+          '<calibre:series> </calibre:series><calibre:series_index>1</calibre:series_index>',
+        ).metadata.belongsTo,
+      ).toBeUndefined();
+    });
+  });
 });
