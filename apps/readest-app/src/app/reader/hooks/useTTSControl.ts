@@ -28,6 +28,7 @@ import { genSSMLRaw, parseSSMLLang } from '@/utils/ssml';
 import { throttle } from '@/utils/throttle';
 import { isCfiInLocation, startInNextText } from '@/utils/cfi';
 import { getLocale } from '@/utils/misc';
+import { isBookLanguageSet } from '@/utils/book';
 import { getPDFSpeechLang } from '@/utils/lang';
 import { estimateTTSTime } from '@/utils/ttsTime';
 import { pageAxisOffset, pageBreakFraction } from '@/utils/ttsPageFollow';
@@ -1279,6 +1280,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             ? getPDFSpeechLang(
                 bookData.book.primaryLanguage,
                 speechSection?.doc.body?.textContent || '',
+                isBookLanguageSet(bookData.book, bookData.bookDoc?.metadata.language),
               )
             : bookData.book.primaryLanguage;
         ttsController.sentenceTint = !viewSettings.isEink;

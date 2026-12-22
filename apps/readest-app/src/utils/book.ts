@@ -315,6 +315,21 @@ export const getPrimaryLanguage = (lang: string | string[] | undefined) => {
   return 'en';
 };
 
+/**
+ * True when the book has a language its file doesn't declare: one the reader
+ * entered in Book Details, or one from a catalog.
+ */
+export const isBookLanguageSet = (
+  book: Pick<Book, 'metadata'>,
+  fileLanguage: string | string[] | undefined,
+): boolean => {
+  const language = book.metadata?.language;
+  return (
+    isValidLang(Array.isArray(language) ? language[0] : language) &&
+    String(language) !== String(fileLanguage)
+  );
+};
+
 /** The languages a book declares, when it declares more than one. */
 export const getBookLanguages = (book?: Book | null): string[] => {
   const languages = book?.metadata?.language;

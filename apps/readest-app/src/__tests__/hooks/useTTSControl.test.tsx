@@ -324,7 +324,7 @@ vi.mock('@/services/tts/ttsDownloadManager', () => ({ ttsDownloadManager: mockDo
 
 vi.mock('@/utils/ssml', () => ({
   genSSMLRaw: vi.fn((s: string) => `<speak>${s}</speak>`),
-  parseSSMLLang: vi.fn(() => 'en'),
+  parseSSMLLang: (_ssml: string, primaryLang?: string) => primaryLang || 'en',
 }));
 
 vi.mock('@/utils/throttle', () => ({
@@ -520,6 +520,45 @@ describe('useTTSControl with embedded translations hidden', () => {
       while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
       await started;
     });
+  });
+});
+
+describe('useTTSControl reading a PDF', () => {
+  const savedBook = mockBookData.book;
+  const savedContents = mockView.renderer.getContents;
+
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.textContent = '这一页的摘要是中文，文章的其余部分是英文。'.repeat(10);
+    mockView.renderer.getContents = () => [{ index: 0, doc }];
+  });
+  afterEach(() => {
+    cleanup();
+    mockBookData.book = savedBook;
+    mockView.renderer.getContents = savedContents;
+  });
+
+  const startedLang = async (language?: string) => {
+    mockBookData.book = { ...savedBook, format: 'PDF', metadata: { language } } as typeof savedBook;
+    render(<Harness />);
+    await act(async () => {
+      const started = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await started;
+    });
+    return (ttsControllerInstances[0] as { setLang: ReturnType<typeof vi.fn> }).setLang.mock
+      .calls[0]![0];
+  };
+
+  it('reads in the language of the page', async () => {
+    expect(await startedLang()).toBe('zh');
+  });
+
+  it('reads in the language set in Book Details, English included', async () => {
+    expect(await startedLang('en')).toBe('en');
   });
 });
 
