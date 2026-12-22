@@ -1,13 +1,19 @@
 import type { InkPage, InkPoint, InkStroke } from './model';
 
+/** A page's strokes before or after an edit; an edit over several pages is one step. */
+interface Snapshot {
+  strokes: InkStroke[];
+  step: number;
+}
+
 interface PageState {
   strokes: InkStroke[];
-  undo: InkStroke[][];
-  redo: InkStroke[][];
+  undo: Snapshot[];
+  redo: Snapshot[];
   updatedAt: number;
 }
 
-type Seg = [number, number, number, number];
+export type Seg = [number, number, number, number];
 
 const ccw = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) =>
   (cy - ay) * (bx - ax) > (by - ay) * (cx - ax);
@@ -49,7 +55,12 @@ export type PlaceStroke = (stroke: InkStroke) => InkPoint[][] | null;
 const asStored: PlaceStroke = (stroke) => [stroke.points];
 
 /** Whether a path (eraser sweep or tap) comes within `radius` of the placed stroke. */
-const touches = (stroke: InkStroke, placed: InkPoint[][], pathSegs: Seg[], radius: number) => {
+export const touches = (
+  stroke: InkStroke,
+  placed: InkPoint[][],
+  pathSegs: Seg[],
+  radius: number,
+) => {
   const reach = radius + stroke.width / 2;
   return placed.some((points) => {
     const strokeSegs = segments(points);
@@ -65,6 +76,7 @@ const touches = (stroke: InkStroke, placed: InkPoint[][], pathSegs: Seg[], radiu
 export class HandwritingEditor {
   private pages = new Map<string, PageState>();
   private listeners = new Set<() => void>();
+  private step = 0;
 
   constructor(pages?: Record<string, InkPage>) {
     for (const [key, page] of Object.entries(pages ?? {})) {
@@ -88,7 +100,7 @@ export class HandwritingEditor {
 
   addStroke(page: string, stroke: InkStroke) {
     if (stroke.points.length === 0) return;
-    this.commit(page, [...this.strokes(page), stroke]);
+    this.commit(new Map([[page, [...this.strokes(page), stroke]]]));
   }
 
   /** Removes every stroke touched by the eraser path; returns how many. */
@@ -106,7 +118,7 @@ export class HandwritingEditor {
       return !placed || !touches(stroke, placed, eraserSegs, radius);
     });
     const removed = current.length - kept.length;
-    if (removed > 0) this.commit(page, kept);
+    if (removed > 0) this.commit(new Map([[page, kept]]));
     return removed;
   }
 
@@ -119,38 +131,89 @@ export class HandwritingEditor {
     });
   }
 
+  /** Gives strokes a color, on whichever pages they are; returns the pages changed. */
+  recolor(ids: readonly string[], color: string): string[] {
+    return this.edit((stroke) =>
+      ids.includes(stroke.id) && stroke.color !== color ? { ...stroke, color } : stroke,
+    );
+  }
+
+  /** Removes strokes, on whichever pages they are; returns the pages changed. */
+  remove(ids: readonly string[]): string[] {
+    return this.edit((stroke) => (ids.includes(stroke.id) ? null : stroke));
+  }
+
+  /** One undo step over every page it changes; null removes a stroke. */
+  private edit(change: (stroke: InkStroke) => InkStroke | null): string[] {
+    const edits = new Map<string, InkStroke[]>();
+    for (const page of this.pageKeys()) {
+      const strokes = this.strokes(page);
+      const next = strokes.flatMap((stroke) => change(stroke) ?? []);
+      if (next.length !== strokes.length || next.some((stroke, i) => stroke !== strokes[i])) {
+        edits.set(page, next);
+      }
+    }
+    if (edits.size) this.commit(edits);
+    return [...edits.keys()];
+  }
+
   clear(page: string) {
-    if (this.strokes(page).length > 0) this.commit(page, []);
+    if (this.strokes(page).length > 0) this.commit(new Map([[page, []]]));
   }
 
-  undo(page: string) {
-    const state = this.pages.get(page);
-    const prev = state?.undo.pop();
-    if (!state || !prev) return;
-    state.redo.push(state.strokes);
-    state.strokes = prev;
-    state.updatedAt = Date.now();
+  /** Takes back the last edit of these pages, and what the same edit did on others. */
+  undo(...pages: string[]) {
+    this.revert(this.lastEdit(pages), 'undo', 'redo');
+  }
+
+  redo(...pages: string[]) {
+    const step = Math.min(...this.steps(pages, 'redo'));
+    // What was undone before a newer edit is gone.
+    if (step > this.lastEdit(pages)) this.revert(step, 'redo', 'undo');
+  }
+
+  /** The step each page would take back, or make again, next. */
+  private steps(pages: string[], stack: 'undo' | 'redo') {
+    return pages.flatMap((page) => this.pages.get(page)?.[stack].at(-1)?.step ?? []);
+  }
+
+  private lastEdit(pages: string[]) {
+    return Math.max(...this.steps(pages, 'undo'));
+  }
+
+  private revert(step: number, from: 'undo' | 'redo', to: 'undo' | 'redo') {
+    const states = [...this.pages.values()].filter((state) => state[from].at(-1)?.step === step);
+    if (!states.length) return;
+    for (const state of states) {
+      const { strokes } = state[from].pop()!;
+      state[to].push({ strokes: state.strokes, step });
+      state.strokes = strokes;
+      state.updatedAt = Date.now();
+    }
     this.notify();
   }
 
-  redo(page: string) {
-    const state = this.pages.get(page);
-    const next = state?.redo.pop();
-    if (!state || !next) return;
-    state.undo.push(state.strokes);
-    state.strokes = next;
-    state.updatedAt = Date.now();
+  private commit(edits: Map<string, InkStroke[]>) {
+    const step = ++this.step;
+    for (const [page, strokes] of edits) {
+      const state = this.pages.get(page) ?? { strokes: [], undo: [], redo: [], updatedAt: 0 };
+      state.undo.push({ strokes: state.strokes, step });
+      this.dropRedo(state);
+      state.strokes = strokes;
+      state.updatedAt = Date.now();
+      this.pages.set(page, state);
+    }
     this.notify();
   }
 
-  private commit(page: string, strokes: InkStroke[]) {
-    const state = this.pages.get(page) ?? { strokes: [], undo: [], redo: [], updatedAt: 0 };
-    state.undo.push(state.strokes);
-    state.redo = [];
-    state.strokes = strokes;
-    state.updatedAt = Date.now();
-    this.pages.set(page, state);
-    this.notify();
+  /** Forgets what a page could redo from an edit on, also where other pages shared it. */
+  private dropRedo(state: PageState, from = 0) {
+    const dropped = state.redo.map(({ step }) => step).filter((step) => step >= from);
+    state.redo = state.redo.filter(({ step }) => step < from);
+    for (const other of this.pages.values()) {
+      const shared = other.redo.map(({ step }) => step).filter((step) => dropped.includes(step));
+      if (shared.length) this.dropRedo(other, Math.min(...shared));
+    }
   }
 
   private notify() {

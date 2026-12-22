@@ -1,18 +1,34 @@
-//! Bundled fonts instead of fontconfig: `bundled(DIR)` registers every .ttf/.otf/.ttc in DIR.
+//! Bundled fonts instead of fontconfig: `bundled(PATHS)` registers every .ttf/.otf/.ttc in PATHS,
+//! folders and files separated by colons.
 //! Files are memory-mapped (registering only parses each face's name table, so a 20 MB CJK
 //! collection costs a few pages); `BLITZ_FONTS_READ=1` reads them whole instead, for comparison.
 //!
 //! Generic families by file name: `*Mono*` monospace, `*Serif*` serif, the rest sans-serif. Files
-//! with `CJK` in the name are not primary: their families come second in sans-serif/serif and are
-//! the script fallback for Han, kana, Hangul and Bopomofo, ordered JP, SC, TC, HK, KR (KR first
-//! for Hangul). Every other script falls back to every face, sans first. No per-locale fallbacks.
+//! with `CJK` in the name are not primary: their families are the script fallback for Han, kana,
+//! Hangul and Bopomofo, sans first, those drawn for the text's language before the others. Blitz
+//! asks for the serif one after `serif` (stylo_to_parley.rs). The Kindle's own CJK faces are
+//! registered as Noto's (`KINDLE_CJK`). Every other script falls back to every face, sans first.
 
 use std::sync::Arc;
 
 use fontique::{
-    Blob, Collection, CollectionOptions, FamilyId, GenericFamily as G, Script, ScriptExt,
-    SourceCache,
+    Blob, Collection, CollectionOptions, FamilyId, FontInfoOverride, FontWeight,
+    GenericFamily as G, Script, ScriptExt, SourceCache,
 };
+
+/// The Kindle's Chinese, Japanese and Korean faces by the start of their file names, and the Noto
+/// family each stands in for. Their own names don't do: the two weights of STSong call themselves
+/// two families, both of regular weight.
+const KINDLE_CJK: [(&str, &str); 8] = [
+    ("STHeitiTC", "Noto Sans CJK TC"),
+    ("STHeiti", "Noto Sans CJK SC"),
+    ("STSongTC", "Noto Serif CJK TC"),
+    ("STSong", "Noto Serif CJK SC"),
+    ("TBGothic", "Noto Sans CJK JP"),
+    ("TBMincho", "Noto Serif CJK JP"),
+    ("NotoSansKR", "Noto Sans CJK KR"),
+    ("NotoSerifKR", "Noto Serif CJK KR"),
+];
 
 fn push(to: &mut Vec<FamilyId>, ids: &[FamilyId]) {
     for id in ids {
@@ -22,7 +38,7 @@ fn push(to: &mut Vec<FamilyId>, ids: &[FamilyId]) {
     }
 }
 
-pub fn bundled(dir: &str) -> blitz_dom::FontContext {
+pub fn bundled(paths: &str) -> blitz_dom::FontContext {
     let read = std::env::var("BLITZ_FONTS_READ").is_ok_and(|v| v == "1");
     let mut collection = Collection::new(CollectionOptions {
         shared: false,
@@ -31,13 +47,21 @@ pub fn bundled(dir: &str) -> blitz_dom::FontContext {
     collection.register_fonts(Blob::new(Arc::new(blitz_dom::BULLET_FONT) as _), None);
     let (mut sans, mut serif, mut mono) = (Vec::new(), Vec::new(), Vec::new());
     let (mut cjk_sans, mut cjk_serif) = (Vec::new(), Vec::new());
-    let mut files: Vec<_> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| Some(e.ok()?.path()))
-        .collect();
+    let mut files = Vec::new();
+    for path in std::env::split_paths(paths) {
+        if path.is_dir() {
+            files.extend(
+                std::fs::read_dir(path)
+                    .unwrap()
+                    .filter_map(|e| Some(e.ok()?.path())),
+            );
+        } else {
+            files.push(path);
+        }
+    }
     files.sort();
     for f in files {
-        let name = f.file_name().unwrap().to_string_lossy().to_string();
+        let mut name = f.file_name().unwrap().to_string_lossy().to_string();
         if !(name.ends_with(".ttf") || name.ends_with(".otf") || name.ends_with(".ttc")) {
             continue;
         }
@@ -48,11 +72,24 @@ pub fn bundled(dir: &str) -> blitz_dom::FontContext {
             // SAFETY: the font files are not modified while the app runs.
             Blob::new(Arc::new(unsafe { memmap2::Mmap::map(&file).unwrap() }))
         };
+        let kindle = KINDLE_CJK.iter().find(|(start, _)| name.starts_with(start));
+        let info = kindle.map(|(_, family)| FontInfoOverride {
+            family_name: Some(family),
+            weight: Some(if name.contains("Bold") || name.contains("Black") {
+                FontWeight::BOLD
+            } else {
+                FontWeight::NORMAL
+            }),
+            ..FontInfoOverride::default()
+        });
         let ids: Vec<FamilyId> = collection
-            .register_fonts(blob, None)
+            .register_fonts(blob, info)
             .into_iter()
             .map(|(id, _)| id)
             .collect();
+        if let Some((_, family)) = kindle {
+            name = family.to_string();
+        }
         // A CJK collection holds Mono families too ("Noto Sans Mono CJK JP"); keep those out of
         // the fallbacks.
         let (plain, monos): (Vec<_>, Vec<_>) = ids.iter().partition(|&&id| {
@@ -78,7 +115,7 @@ pub fn bundled(dir: &str) -> blitz_dom::FontContext {
             push(&mut sans, &ids);
         }
     }
-    let rank = |c: &mut Collection, ids: &mut Vec<FamilyId>, order: &[&str]| {
+    let rank = |c: &mut Collection, ids: &[FamilyId], order: &[&str]| -> Vec<FamilyId> {
         let key = |c: &mut Collection, id: FamilyId| {
             let n = c.family_name(id).unwrap_or_default().to_owned();
             order
@@ -88,20 +125,8 @@ pub fn bundled(dir: &str) -> blitz_dom::FontContext {
         };
         let mut keyed: Vec<_> = ids.iter().map(|&id| (key(c, id), id)).collect();
         keyed.sort_by_key(|k| k.0);
-        *ids = keyed.into_iter().map(|k| k.1).collect();
+        keyed.into_iter().map(|k| k.1).collect()
     };
-    let ja = ["JP", "SC", "TC", "HK", "KR"];
-    let ko = ["KR", "JP", "SC", "TC", "HK"];
-    rank(&mut collection, &mut cjk_sans, &ja);
-    rank(&mut collection, &mut cjk_serif, &ja);
-    // The first CJK family of each kind joins the generic lists, so serif text keeps a serif face
-    // for its CJK characters.
-    if let Some(&id) = cjk_sans.first() {
-        push(&mut sans, &[id]);
-    }
-    if let Some(&id) = cjk_serif.first() {
-        push(&mut serif, &[id]);
-    }
     for g in [G::Serif, G::UiSerif] {
         collection.set_generic_families(g, serif.iter().copied());
     }
@@ -131,12 +156,29 @@ pub fn bundled(dir: &str) -> blitz_dom::FontContext {
     for &(script, _) in Script::all_samples() {
         collection.set_fallbacks(script, any.iter().copied());
     }
-    for s in [b"Hani", b"Hira", b"Kana", b"Bopo"] {
-        collection.set_fallbacks(Script::from_bytes(*s), fallback.iter().copied());
+    // Han is drawn differently for each language. Chinese comes first for text that names none:
+    // the Japanese and Korean faces lack many of its characters.
+    let zh = ["SC", "TC", "HK", "JP", "KR"];
+    let tw = ["TC", "HK", "SC", "JP", "KR"];
+    let hk = ["HK", "TC", "SC", "JP", "KR"];
+    let ja = ["JP", "SC", "TC", "HK", "KR"];
+    let ko = ["KR", "JP", "SC", "TC", "HK"];
+    for (script, lang, order) in [
+        (b"Hani", "zh-CN", zh),
+        (b"Hani", "zh-SG", zh),
+        (b"Hani", "zh-TW", tw),
+        (b"Hani", "zh-HK", hk),
+        (b"Hani", "zh-MO", hk),
+        (b"Hani", "ja", ja),
+        (b"Hani", "ko", ko),
+        (b"Bopo", "", tw),
+        (b"Hira", "", ja),
+        (b"Kana", "", ja),
+        (b"Hang", "", ko),
+    ] {
+        let families = rank(&mut collection, &fallback, &order);
+        collection.set_fallbacks((Script::from_bytes(*script), lang), families.into_iter());
     }
-    let mut korean = fallback.clone();
-    rank(&mut collection, &mut korean, &ko);
-    collection.set_fallbacks(Script::from_bytes(*b"Hang"), korean.iter().copied());
     blitz_dom::FontContext {
         collection,
         source_cache: SourceCache::new_shared(),
@@ -191,6 +233,85 @@ mod tests {
             [true, true],
             "{widths:?}: Hebrew in serif as in DejaVu Sans, Latin in serif as in DejaVu Serif"
         );
+    }
+
+    // The Kindle's own Chinese, Japanese and Korean faces. The fixtures are named as they are, inside
+    // and out (the bold STSong calls itself another family, of regular weight). A character is as
+    // wide as its face says, a different width in each.
+    #[test]
+    fn cjk_text_takes_the_kindles_face_for_its_language() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/kindle");
+        let own = [
+            "STHeitiMedium",
+            "STHeitiTC",
+            "STSongBold",
+            "STSongMedium",
+            "STSongTC",
+            "TBGothicMed_213",
+            "TBMinchoMedium_213",
+            "NotoSerifKR-Medium",
+        ];
+        let fonts = ["DejaVuSans", "DejaVuSerif"].iter().chain(&own);
+        let paths = fonts
+            .map(|f| format!("{dir}/{f}.ttf"))
+            .collect::<Vec<_>>()
+            .join(":");
+        let config = DocumentConfig {
+            viewport: Some(Viewport::new(400, 900, 1.0, ColorScheme::Light)),
+            font_ctx: Some(super::bundled(&paths)),
+            ..DocumentConfig::default()
+        };
+        let cases = [
+            ("a", "ja", "sans-serif", 400, 30),
+            ("a", "ja", "serif", 400, 35),
+            ("直", "zh-CN", "sans-serif", 400, 100),
+            ("直", "zh", "serif", 400, 120),
+            ("直", "zh-CN", "serif", 700, 130),
+            ("直", "zh-TW", "sans-serif", 400, 110),
+            ("直", "zh-Hant", "serif", 400, 140),
+            ("直", "zh-HK", "serif", 400, 140),
+            ("直", "ja", "sans-serif", 400, 150),
+            ("直", "ja-JP", "serif", 400, 160),
+            ("か", "ja", "sans-serif", 400, 150),
+            ("か", "ja", "serif", 400, 160),
+            ("가", "ko", "serif", 400, 170),
+            // tags are the same in any case
+            ("直", "zh-tw", "sans-serif", 400, 110),
+            ("直", "zh-tw", "serif", 400, 140),
+            ("直", "JA", "serif", 400, 160),
+            // a book that names no language, or the wrong one
+            ("直", "", "serif", 400, 120),
+            ("直", "en", "sans-serif", 400, 100),
+            ("가", "en", "sans-serif", 400, 170),
+        ];
+        let spans: String = cases
+            .iter()
+            .map(|(text, lang, family, weight, _)| {
+                format!(
+                    "<div><span lang='{lang}' style='display: inline-block; font-family: {family}; font-weight: {weight}'>{text}</span></div>"
+                )
+            })
+            .collect();
+        let html = format!(
+            "<!DOCTYPE html><html><body style='margin: 0; font-size: 100px'>{spans}</body></html>"
+        );
+        let mut doc = QjsDocument::from_html(&html, config);
+        doc.inner_mut().resolve(0.0);
+        doc.eval(
+            "console.log([...document.querySelectorAll('span')].map((s) => s.getBoundingClientRect().width).join(' '))",
+            "measure",
+        );
+        let widths = doc.take_messages()[0]
+            .strip_prefix("log: ")
+            .unwrap()
+            .to_owned();
+        let drawn: Vec<_> = widths
+            .split(' ')
+            .map(|w| w.parse::<i32>().unwrap())
+            .collect();
+        for (case, width) in cases.iter().zip(&drawn) {
+            assert_eq!(case.4, *width, "{case:?}; all: {drawn:?}");
+        }
     }
 
     // At a device scale of 2, Chromium sizes text in device pixels, so the size it gives FreeType

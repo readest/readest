@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { PiSelectionAll, PiSelectionAllFill } from 'react-icons/pi';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HandwritingDock } from '@/app/reader/components/handwriting/HandwritingBars';
@@ -49,6 +51,8 @@ describe('drawing bars', () => {
   const dockProps = () => ({
     erasing: false,
     onToggleErase: vi.fn(),
+    selecting: false,
+    onToggleSelect: vi.fn(),
     onUndo: vi.fn(),
     onRedo: vi.fn(),
     onTurnLeft: vi.fn(),
@@ -91,6 +95,33 @@ describe('drawing bars', () => {
     expect(screen.getByRole('button', { name: 'Eraser' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Marker' }));
     expect(props.onSelectTool).toHaveBeenCalledWith('marker');
+  });
+
+  it('selects ink with a tool of its own, in place of the pen', () => {
+    const props = dockProps();
+    render(<HandwritingDock {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    expect(props.onToggleSelect).toHaveBeenCalled();
+    cleanup();
+
+    render(<HandwritingDock {...props} selecting />);
+    expect(screen.getByRole('button', { name: 'Pen' }).getAttribute('aria-pressed')).toBe('false');
+    // The pen comes back on a tap instead of opening its options.
+    fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
+    expect(props.onSelectTool).toHaveBeenCalledWith('pen');
+    expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it('shows whether Select is on in its icon, as the library does', () => {
+    const icon = (selecting: boolean) => {
+      render(<HandwritingDock {...dockProps()} selecting={selecting} />);
+      const button = screen.getByRole('button', { name: 'Select' });
+      const found = [button.getAttribute('aria-pressed'), button.innerHTML];
+      cleanup();
+      return found;
+    };
+    expect(icon(false)).toEqual(['false', renderToStaticMarkup(<PiSelectionAll />)]);
+    expect(icon(true)).toEqual(['true', renderToStaticMarkup(<PiSelectionAllFill />)]);
   });
 
   it('opens the active tool options with its own palette', () => {

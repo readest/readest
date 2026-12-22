@@ -306,7 +306,7 @@ const TableViewer: React.FC<TableViewerProps> = ({ gridInsets, html, isDarkMode,
       tabIndex={-1}
       role='button'
       aria-label={_('Table viewer')}
-      className='fixed inset-0 z-50 flex items-center justify-center outline-hidden'
+      className='table-viewer fixed inset-0 z-50 flex items-center justify-center outline-hidden'
       // Two fingers zoom the table, not the window.
       style={{ touchAction: 'pan-x pan-y' }}
       onKeyDown={handleKeyDown}

@@ -254,6 +254,18 @@ describe('PDF getImageAt (#6558)', () => {
     expect(doc.getImageAt!(560.5, 1456)).toBeNull();
   });
 
+  it('finds it where a page with its margins cropped shows it (#4021)', async () => {
+    operatorList = PHOTO;
+    const doc = await renderWith();
+    // The crop shifts the page 40 px left and 80 px up in its frame.
+    doc.querySelector('#canvas')!.getBoundingClientRect = () => new DOMRect(-40, -80, 600, 800);
+    // The photo is at x 50..250, y 600..700 on the page.
+    expect(doc.getImageAt!(15, 525)).toEqual(expect.any(Function));
+    expect(doc.getImageAt!(205, 615)).toEqual(expect.any(Function));
+    expect(doc.getImageAt!(215, 570)).toBeNull();
+    expect(doc.getImageAt!(100, 650)).toBeNull();
+  });
+
   it('covers a page-sized scan too', async () => {
     operatorList = {
       fnArray: [OPS.transform, OPS.paintImageXObject],

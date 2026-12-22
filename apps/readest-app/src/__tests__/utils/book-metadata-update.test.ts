@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { getBookWithUpdatedMetadata } from '@/utils/book';
+import { getBookWithUpdatedMetadata, isBookLanguageSet } from '@/utils/book';
 import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
 
@@ -107,5 +107,28 @@ describe('getBookWithUpdatedMetadata', () => {
     expect(updated.tags).not.toBe(tags);
     expect(cleared.tags).toEqual([]);
     expect(book.tags).toEqual(['Old']);
+  });
+});
+
+describe('isBookLanguageSet', () => {
+  const bookIn = (language?: string | string[]) =>
+    ({ metadata: { ...makeBook().metadata!, language } }) as Book;
+
+  it('is true for a language the file does not declare', () => {
+    expect(isBookLanguageSet(bookIn('en'), undefined)).toBe(true);
+    expect(isBookLanguageSet(bookIn('tr'), 'en-US')).toBe(true);
+  });
+
+  it('is false for the language read from the file', () => {
+    expect(isBookLanguageSet(bookIn('en-US'), 'en-US')).toBe(false);
+    expect(isBookLanguageSet(bookIn(['en', 'fr']), ['en', 'fr'])).toBe(false);
+  });
+
+  it('is false without a usable language', () => {
+    expect(isBookLanguageSet(bookIn(undefined), undefined)).toBe(false);
+    expect(isBookLanguageSet(bookIn(''), 'de')).toBe(false);
+    // The reader rewrites the file's `English` to `en`; the book keeps the name.
+    expect(isBookLanguageSet(bookIn('English'), 'en')).toBe(false);
+    expect(isBookLanguageSet({}, 'en')).toBe(false);
   });
 });

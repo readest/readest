@@ -119,7 +119,7 @@ export const BookshelfDragDrop = ({
     Object.assign(node.style, {
       position: 'fixed',
       top: `${rect.top}px`,
-      left: `${rect.left}px`,
+      left: `calc(${rect.left}px - var(--navigation-bar-left, 0px))`,
       width: `${rect.width}px`,
       height: `${rect.height}px`,
       margin: '0',
@@ -430,6 +430,9 @@ export const BookshelfDragDrop = ({
             : null
         }
         zIndex={80}
+        // Placed in viewport coordinates, but the page starts beside Android's
+        // navigation buttons where they are at the left (#9231).
+        style={{ marginLeft: 'calc(-1 * var(--navigation-bar-left, 0px))' }}
       >
         {active && (
           <div
