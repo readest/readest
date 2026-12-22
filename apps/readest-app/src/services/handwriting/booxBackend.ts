@@ -18,7 +18,7 @@ let starting: Promise<unknown> = Promise.resolve();
 
 const sendStart = (request: StartRawDrawingRequest) => {
   const started = startRawDrawing(request);
-  starting = Promise.allSettled([starting, started]);
+  starting = Promise.allSettled([starting, started]).then(() => {});
   return started;
 };
 
