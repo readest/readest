@@ -7,13 +7,13 @@ import {
   MdInfoOutline,
   MdCheckCircleOutline,
   MdOutlineCloudDownload,
-  MdHeadphones,
   MdWifiTethering,
   MdLabelOutline,
   MdOutlineArchive,
 } from 'react-icons/md';
 import { IoShareSocialOutline } from 'react-icons/io5';
 import { LuFolderPlus } from 'react-icons/lu';
+import { TbMusicDown } from 'react-icons/tb';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useTranslation } from '@/hooks/useTranslation';
 import { isMd5 } from '@/utils/md5';
@@ -185,10 +185,10 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
         {onOfflineAudio && (
           <button
             onClick={onOfflineAudio}
-            className='flex min-h-11 min-w-11 flex-col items-center justify-center gap-1'
+            className='flex flex-col items-center justify-center gap-1'
           >
-            <MdHeadphones />
-            <div>{_('Offline Audio')}</div>
+            <TbMusicDown />
+            <div>{_('Audio')}</div>
             {audioPremium && <span className='badge badge-sm'>{_('Premium')}</span>}
           </button>
         )}
