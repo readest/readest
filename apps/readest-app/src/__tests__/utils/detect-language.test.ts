@@ -334,6 +334,17 @@ describe('getPDFSpeechLang', () => {
     const englishAbstract = englishBody.slice(0, 700);
     expect(getPDFSpeechLang('en', englishAbstract + chineseAbstract.repeat(2))).toBe('zh');
   });
+
+  it('does not count links as text', () => {
+    const links = 'https://www.example.com/news/articles/12/index.html?ref=home&lang=cn '.repeat(
+      12,
+    );
+    expect(getPDFSpeechLang('en', chineseAbstract.slice(0, 120) + links)).toBe('zh');
+  });
+
+  it('reads a page with little text by its script', () => {
+    expect(getPDFSpeechLang('en', '红楼梦 曹雪芹')).toBe('zh');
+  });
 });
 
 describe('detectLanguage - URLs and hashed file names (#7435)', () => {

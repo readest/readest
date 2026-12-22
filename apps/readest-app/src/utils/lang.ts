@@ -224,9 +224,9 @@ export const detectLanguage = (content: string): string => {
 
 // Keep the text of the script that carries the page. detectLanguage samples only
 // the top of its text, and a journal page can open with an abstract in another
-// script. The sentences left out still get a voice of their own language from
-// inferLangFromScript. Two CJK characters count as one word. A page with no CJK
-// or Hebrew is returned as it is.
+// script. On an English page, the sentences left out still get a voice of their
+// own language from inferLangFromScript. Two CJK characters count as one word. A
+// page with no CJK or Hebrew is returned as it is.
 const keepMainScript = (text: string): string => {
   const latinWords = countMatches(text, /\p{Script=Latin}+/gu);
   const otherWords =
@@ -245,7 +245,8 @@ const keepMainScript = (text: string): string => {
 
 // A PDF rarely declares a language, and its text layer is always tagged `en`, so
 // Read Aloud picks the voice from the page being read. Short pages (a cover, a
-// heading) are left alone: too little text to tell English from its neighbours.
+// heading) go by their script alone: too little text to tell English from its
+// neighbours.
 // English is what an undeclared language falls back to, so it only counts when
 // it was set for the book (`isLanguageSet`, see isBookLanguageSet).
 export const getPDFSpeechLang = (
@@ -260,7 +261,9 @@ export const getPDFSpeechLang = (
     return primaryLang!;
   }
   const text = pageText.replace(/\s+/g, ' ').trim();
-  return text.length >= 100 ? detectLanguage(keepMainScript(text)) : 'en';
+  return text.length >= 100
+    ? detectLanguage(keepMainScript(stripLanguageNoise(text)))
+    : inferLangFromScript(text, 'en');
 };
 
 export const getLanguageInfo = (lang: string) => {

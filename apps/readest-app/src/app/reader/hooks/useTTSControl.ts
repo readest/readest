@@ -1275,14 +1275,14 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           return;
         }
         const speechSection = view.renderer.getContents().find((x) => x.index === ttsFromIndex);
-        const primaryLang =
-          bookData.book.format === 'PDF'
-            ? getPDFSpeechLang(
-                bookData.book.primaryLanguage,
-                speechSection?.doc.body?.textContent || '',
-                isBookLanguageSet(bookData.book, bookData.bookDoc?.metadata.language),
-              )
-            : bookData.book.primaryLanguage;
+        const isPDF = bookData.book.format === 'PDF';
+        const primaryLang = isPDF
+          ? getPDFSpeechLang(
+              bookData.book.primaryLanguage,
+              speechSection?.doc.body?.textContent || '',
+              isBookLanguageSet(bookData.book, bookData.bookDoc?.metadata.language),
+            )
+          : bookData.book.primaryLanguage;
         ttsController.sentenceTint = !viewSettings.isEink;
         // Registered at mount: read the theme as it is now.
         const theme = useThemeStore.getState();
@@ -1312,7 +1312,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
                 ? ttsController.startFromRange(ttsFromRange)
                 : view.tts?.start();
         if (ssml) {
-          const lang = parseSSMLLang(ssml, primaryLang) || 'en';
+          // The sentence a PDF starts on can be in another script than its page.
+          const lang = parseSSMLLang(isPDF && !speakSelection ? '' : ssml, primaryLang) || 'en';
           setIsPlaying(true);
           emitPlaybackState('playing');
           setTtsLang(lang);

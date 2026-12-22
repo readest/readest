@@ -322,9 +322,9 @@ vi.mock('@/services/tts/TTSSessionManager', () => ({
 const mockDownloadManager = vi.hoisted(() => ({ restartBook: vi.fn() }));
 vi.mock('@/services/tts/ttsDownloadManager', () => ({ ttsDownloadManager: mockDownloadManager }));
 
-vi.mock('@/utils/ssml', () => ({
+vi.mock('@/utils/ssml', async (importOriginal) => ({
   genSSMLRaw: vi.fn((s: string) => `<speak>${s}</speak>`),
-  parseSSMLLang: (_ssml: string, primaryLang?: string) => primaryLang || 'en',
+  parseSSMLLang: (await importOriginal<typeof import('@/utils/ssml')>()).parseSSMLLang,
 }));
 
 vi.mock('@/utils/throttle', () => ({
@@ -558,6 +558,13 @@ describe('useTTSControl reading a PDF', () => {
   });
 
   it('reads in the language set in Book Details, English included', async () => {
+    expect(await startedLang('en')).toBe('en');
+  });
+
+  it('keeps that language when it starts on a sentence in another script', async () => {
+    mockView.tts.start.mockReturnValueOnce(
+      '<speak xml:lang="en"><mark name="0"/>这一页的摘要是中文。</speak>',
+    );
     expect(await startedLang('en')).toBe('en');
   });
 });
