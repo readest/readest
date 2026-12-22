@@ -107,10 +107,30 @@ describe('openM4bAudiobookSession (#9153)', () => {
     expect(mocks.claim).toHaveBeenCalledOnce();
   });
 
-  it('plays from memory on the web, which has no file URL', async () => {
+  it('plays from a blob URL on the web, which has no file URL', async () => {
     await openM4bAudiobookSession({ appService: await makeAppService(), book });
 
     expect(openedClock()).toBeInstanceOf(BlobAudioClock);
+  });
+
+  // The web's file is backed by disk; a long audiobook is hundreds of MB.
+  it('hands the web player the file without reading it into memory', async () => {
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:m4b');
+    const appService = await makeAppService();
+    await openM4bAudiobookSession({ appService, book });
+    const { file } = await appService.loadBookContent(book);
+    const read = vi.spyOn(file, 'arrayBuffer');
+
+    const clock = openedClock() as BlobAudioClock;
+    void clock.load('m4b-hash', 0).catch(() => {});
+    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledOnce());
+
+    const blob = createObjectURL.mock.calls[0]![0] as Blob;
+    expect(blob.type).toBe('audio/mp4');
+    expect(blob.size).toBe(file.size);
+    expect(read).not.toHaveBeenCalled();
+    clock.destroy();
+    createObjectURL.mockRestore();
   });
 
   it('plays through the WebView from an asset URL on macOS', async () => {

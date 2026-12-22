@@ -1,8 +1,8 @@
 // Opens a playback session for an M4B imported into the library (#9153). The
 // file is on the device, so like an OPDS audiobook, progress is kept on the
 // book alone. The native player plays it on iOS, Android and Linux (whose
-// WebView has no AAC decoder, #7240), the bytes in memory on the web, which has
-// no file URL, and the WebView element elsewhere.
+// WebView has no AAC decoder, #7240), a blob URL on the web, which has no file
+// URL, and the WebView element elsewhere.
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { AudiobookController, type AudiobookSource } from './AudiobookController';
 import { BlobAudioClock, HtmlAudioClock } from './AudiobookClock';
@@ -84,7 +84,7 @@ export const openM4bAudiobookSession = async (input: {
     ? new NativeAudiobookClock({ queuesNext: appService.isIOSApp })
     : blobClock
       ? new BlobAudioClock(() =>
-          withBookFile(async (file) => new Blob([await file.arrayBuffer()], { type: 'audio/mp4' })),
+          withBookFile(async (file) => new Blob([file], { type: 'audio/mp4' })),
         )
       : new HtmlAudioClock();
   const controller = new AudiobookController(source, clock, {
