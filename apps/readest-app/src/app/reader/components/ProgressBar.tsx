@@ -370,7 +370,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
       // UI, inheriting <html dir> drew "3 / 5" as "5 / 3".
       dir='ltr'
       className={clsx(
-        'progressinfo pointer-events-none absolute bottom-0 z-10 flex items-center justify-between font-sans',
+        'progressinfo pointer-events-none absolute bottom-0 z-10 in-data-under-toolbar:z-0 flex items-center justify-between font-sans',
         isEink ? 'font-normal' : 'font-extralight',
         // The blend keeps the info legible over an unthemed fixed-layout page,
         // but it composites the whole container as a group -- with the pills on

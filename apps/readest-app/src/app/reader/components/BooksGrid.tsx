@@ -201,8 +201,12 @@ const BookCellInner: React.FC<BookCellProps> = ({
   const isSideBarPinned = useSidebarStore((s) => s.isSideBarPinned);
   const hasMobileToolbar =
     isForcedMobileLayout(appService?.isMobile, isIPhoneDuo) || window.innerWidth < 640;
-  const liftDrawingBar =
-    !!hoveredBookKey && getFooterBarPosition(hasMobileToolbar, isSideBarPinned) === 'absolute';
+  const toolbarPosition = getFooterBarPosition(hasMobileToolbar, isSideBarPinned);
+  const liftDrawingBar = !!hoveredBookKey && toolbarPosition === 'absolute';
+  // It lies over whatever this book has at its bottom edge, which would take the
+  // taps meant for the toolbar (#9300): `in-data-under-toolbar:` puts it below.
+  const isUnderToolbar =
+    !!hoveredBookKey && hoveredBookKey !== bookKey && toolbarPosition === 'fixed';
   const chromeGridInsets = useMemo(
     () => getPageAreaInsets(chromeCellInsets, isSpread),
     [chromeCellInsets, isSpread],
@@ -263,6 +267,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
       // header and footer rendered as siblings of the viewer turn with the
       // page in both layers.
       data-view-transition-root=''
+      data-under-toolbar={isUnderToolbar || undefined}
       className={clsx(
         'relative h-full w-full overflow-hidden',
         appServiceHasRoundedWindow && 'rounded-window',

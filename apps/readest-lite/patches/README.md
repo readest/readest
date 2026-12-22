@@ -6,6 +6,8 @@
 
 ## blitz.diff (DioxusLabs/blitz f9d0e8c76, 0.3.0-beta.4)
 
+- `blitz-dom` mutator: an element whose children are all dropped at once is laid out and painted
+  again. `textContent = ''`, which is how React clears a text, left the old text on screen.
 - `Cargo.toml`: the workspace cut to the six packages Lite builds (`blitz-dom`, `blitz-html`,
   `blitz-paint`, `blitz-traits`, `stylo_taffy`, `debug_timer`).
 - `<input placeholder>` is laid out and painted (`blitz-dom` layout/construct, damage, node/text;
@@ -127,6 +129,8 @@
   out with that box in the letter's place, so a floated one is a drop cap. Range rects of the
   letter's offsets are that box's when it is not inline. A block whose first line starts with
   `::before` content, or whose letter is in a descendant block, gets none.
+- `blitz-dom` stylo_to_parley: `serif` is followed by the Noto Serif CJK family for the text's
+  language, so a Japanese book in a serif font gets Japanese characters, in a serif face.
 - `blitz-dom` stylo_to_parley: text is shaped at the size Chromium on Linux gives FreeType, so
   lines break where Readest's do: floored to a hundredth of a pixel (Blink's font cache precision,
   `FontDescription::EffectiveFontSize`), then truncated to a 64th (Skia's `SkScalarToFDot6`).
