@@ -74,7 +74,7 @@ import { presentBookshelf } from '@/services/bookshelves/presentation';
 import type { BookshelfDefinition } from '@/types/bookshelf';
 import { resolveBookshelfLayout, viewModeLayout } from '@/services/bookshelves/definitions';
 import ComicSeriesBar from './ComicSeriesBar';
-import { comicEdition } from '@/utils/comicSeries';
+import { comicEditions } from '@/utils/comicSeries';
 import BookshelfStream, { type ShelfSection } from './BookshelfStream';
 import { eventDispatcher } from '@/utils/event';
 import { getLocalBookFilename } from '@/utils/book';
@@ -365,12 +365,19 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       : (results.find((r) => r.definition.id === activeShelfId)?.books ?? []);
     return resolveCurrentShelfBooks(shelfBooks, groupBy, groupId, manualGroupName);
   }, [visibleBooks, results, groupId, unscopedGroup, activeShelfId, groupBy, manualGroupName]);
-  const editions = useMemo(
+  const editionByBook = useMemo(
     () =>
       showSeriesIndex && groupBooks.length && groupBooks.every((book) => book.format === 'CBZ')
-        ? [...new Set(groupBooks.map(comicEdition))].sort()
-        : [],
+        ? comicEditions(groupBooks)
+        : undefined,
     [groupBooks, showSeriesIndex],
+  );
+  const editions = useMemo(
+    () =>
+      [...new Set(editionByBook?.values())].sort(
+        (a, b) => Number(!a) - Number(!b) || a.localeCompare(b),
+      ),
+    [editionByBook],
   );
   const editionKey = 'comic-edition:' + groupId;
   const [choice, setChoice] = useState<{ key: string; value: string }>();
@@ -383,9 +390,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const contentSearchBooks = useMemo(
     () =>
       editions.length > 1
-        ? groupBooks.filter((book) => comicEdition(book) === edition)
+        ? groupBooks.filter((book) => editionByBook?.get(book.hash) === edition)
         : groupBooks,
-    [groupBooks, edition, editions],
+    [groupBooks, edition, editions, editionByBook],
   );
   const sections = useMemo<ShelfSection[]>(() => {
     // Search is a flat view of every eligible library book, independent of all shelves.

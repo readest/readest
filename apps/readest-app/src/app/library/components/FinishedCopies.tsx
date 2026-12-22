@@ -1,3 +1,4 @@
+import { MdOutlineDeleteSweep } from 'react-icons/md';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEnv } from '@/context/EnvContext';
@@ -105,6 +106,7 @@ export default function FinishedCopies({
     <>
       {candidates.length > 0 && (
         <button className='btn btn-ghost min-h-11' disabled={busy} onClick={review}>
+          <MdOutlineDeleteSweep className='size-5 shrink-0' aria-hidden />
           {_('Review Finished Copies')}
         </button>
       )}
