@@ -275,6 +275,7 @@ export type WritingMode = 'auto' | 'horizontal-tb' | 'horizontal-rl' | 'vertical
 export type ComicPanel = { x: number; y: number; w: number; h: number };
 export interface BookLayout {
   comicPanels?: {
+    revision: number;
     enabled: boolean;
     pages: Record<number, ComicPanel[]>;
     page: number;
@@ -301,6 +302,8 @@ export interface BookLayout {
   scrolledDirection: 'vertical' | 'horizontal';
   webtoonMode: boolean;
   trimComicMargins: boolean;
+  /* Comics only: show a wide page one half at a time (#9233). */
+  splitWidePages: boolean;
   /* Fixed-layout only: freeze the horizontal pan offset of a zoomed page so it
      can't drift sideways out of alignment while scrolling (#5976). */
   lockHorizontalPan: boolean;

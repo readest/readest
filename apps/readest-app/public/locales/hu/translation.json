@@ -1676,6 +1676,7 @@
   "Level": "Szint",
   "CEFR level": "CEFR-szint",
   "Trim White Margins": "Fehér margók levágása",
+  "Split Wide Pages": "Széles oldalak kettéosztása",
   "Webtoon Mode": "Webtoon mód",
   "Image saved successfully": "A kép sikeresen mentve",
   "Failed to save the image": "Nem sikerült menteni a képet",
@@ -3254,5 +3255,10 @@
   "Reconnect Folder": "Mappa újracsatlakoztatása",
   "No supported images found.": "Nem található támogatott kép.",
   "Some original pages are missing. Choose the complete folder.": "Néhány eredeti oldal hiányzik. Válaszd ki a teljes mappát.",
-  "Download this comic before changing its pages.": "Töltsd le ezt a képregényt, mielőtt módosítod az oldalait."
+  "Download this comic before changing its pages.": "Töltsd le ezt a képregényt, mielőtt módosítod az oldalait.",
+  "Search Catalogs": "Keresés a katalógusokban",
+  "Search unavailable": "A keresés nem elérhető",
+  "Private Preview": "Privát előnézet",
+  "The server can see your page requests.": "A szerver látja, mely oldalakat kéred le.",
+  "Read from Here": "Olvasás innen"
 }

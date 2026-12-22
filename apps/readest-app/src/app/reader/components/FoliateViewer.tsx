@@ -74,7 +74,8 @@ import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
 import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
-import { bindComicFocus } from '../utils/comicFocus';
+import { saveViewSettings } from '@/helpers/settings';
+import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
 import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
@@ -249,6 +250,7 @@ const FoliateViewer: React.FC<{
   const viewRef = useRef<FoliateView | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const doubleClickDisabled = useRef(!!viewSettings?.disableDoubleClick);
+  const [panelLabel, setPanelLabel] = useState('');
   const [toastMessage, setToastMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [navigating, setNavigating] = useState(false);
@@ -701,8 +703,15 @@ const FoliateViewer: React.FC<{
       });
 
       if (bookDoc.rendition?.layout === 'pre-paginated') {
-        if (renderer && bookData.book?.format === 'CBZ' && viewSettings.trimComicMargins) {
-          trimComicMargins(detail.doc, bookDoc, renderer, detail.index);
+        if (renderer && bookData.book?.format === 'CBZ') {
+          const crop = viewSettings.trimComicMargins
+            ? trimComicMargins(detail.doc, bookDoc, renderer, detail.index)
+            : undefined;
+          const guide = viewSettings.comicPanels;
+          const panels = guide?.enabled ? guide.pages[detail.index] : undefined;
+          if (viewSettings.splitWidePages || panels?.length) {
+            splitWidePage(detail.doc, bookDoc, renderer, detail.index, crop, panels);
+          }
         }
         const pageSettings = getPageViewSettings(viewSettings);
         applyFixedlayoutStyles(detail.doc, pageSettings, undefined, bookData.book?.format);
@@ -1111,7 +1120,6 @@ const FoliateViewer: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
-    let releaseFocus: (() => void) | undefined;
     let removeTransformListeners: (() => void) | undefined;
     let settling: ReturnType<typeof setTimeout> | undefined;
     const loadingTimer = setTimeout(() => setLoading(true), 200);
@@ -1150,8 +1158,31 @@ const FoliateViewer: React.FC<{
         return;
       }
       viewRef.current = view;
-      if (bookData?.book?.format === 'CBZ')
-        releaseFocus = bindComicFocus(view, bookData.book.hash, bookKey, envConfig, _);
+      const guide = viewSettings.comicPanels;
+      if (bookData?.book?.format === 'CBZ' && (viewSettings.splitWidePages || guide?.enabled)) {
+        bindSplitPages(view, bookData.book.hash, guide, (page, position, count) => {
+          if (!count) return setPanelLabel('');
+          const current = getViewSettings(bookKey)?.comicPanels;
+          if (!current?.enabled) return;
+          if (current.page !== page || current.position !== position) {
+            void saveViewSettings(
+              envConfig,
+              bookKey,
+              'comicPanels',
+              { ...current, page, position },
+              true,
+              false,
+            );
+          }
+          setPanelLabel(
+            [
+              bookDoc.sections[page]?.id?.split('/').at(-2) || bookData.book?.title,
+              _('Page {{number}}', { number: page + 1 }),
+              _('Panel {{n}} of {{count}}', { n: position + 1, count }),
+            ].join(', '),
+          );
+        });
+      }
       setFoliateView(bookKey, view);
 
       const { book } = view;
@@ -1366,7 +1397,6 @@ const FoliateViewer: React.FC<{
       if (navSpinnerTimerRef.current) clearTimeout(navSpinnerTimerRef.current);
       if (librarySearchHighlightTimerRef.current)
         clearTimeout(librarySearchHighlightTimerRef.current);
-      releaseFocus?.();
       removeTransformListeners?.();
       // ReaderContent closes and removes the view on exit. A trim toggle
       // replaces just the renderer, leaving its book open. Until the new view
@@ -1808,6 +1838,11 @@ const FoliateViewer: React.FC<{
 
   return (
     <>
+      {viewSettings?.comicPanels?.enabled && (
+        <span role='status' className='sr-only'>
+          {panelLabel}
+        </span>
+      )}
       <ImageContextMenu bookKey={bookKey} />
       {selectedImage && (
         <ImageViewer
