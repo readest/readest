@@ -1,6 +1,8 @@
+import * as CFI from 'foliate-js/epubcfi.js';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { TTSController } from '@/services/tts/TTSController';
 import { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
+import { parseSSMLMarks } from '@/utils/ssml';
 import { FoliateView } from '@/types/view';
 
 // The look-ahead that preloads upcoming paragraphs steps the live foliate TTS
@@ -162,4 +164,38 @@ describe('TTSController look-ahead keeps the sentence being read (#6850)', () =>
 
     expect(tts.getLastRange()?.toString().trim()).toBe('One.');
   });
+});
+
+test('reopening before the next paragraph is marked reads on instead of restarting (#9298)', async () => {
+  const html = '<p>One. Two.</p><p>Three.</p><p>Four.</p>';
+  const { controller } = await startOn(html);
+  const preparing = Promise.withResolvers<void>();
+  const proceed = Promise.withResolvers<void>();
+  controller.preprocessCallback = async (ssml) => {
+    preparing.resolve();
+    await proceed.promise;
+    return ssml;
+  };
+
+  // The text has moved to Three, but its first mark has not reached the voice.
+  controller.state = 'playing';
+  await controller.forward(false, true);
+  await preparing.promise;
+  controller.detachView();
+  const reopened = makeView(html);
+  reopened.getCFI = (_index, range) => CFI.fromRange(range!);
+  reopened.resolveCFI = (cfi) => ({ index: 0, anchor: (doc) => CFI.toRange(doc, CFI.parse(cfi))! });
+  await controller.attachView(reopened, { bookKey: 'reopened' });
+
+  const spoken: string[] = [];
+  vi.mocked(controller.ttsClient.speak).mockImplementation(
+    async function* (ssml, _signal, preload) {
+      if (preload) return;
+      spoken.push(parseSSMLMarks(ssml).plainText);
+      if (spoken.length === 1) yield { code: 'end' };
+    },
+  );
+  proceed.resolve();
+  await vi.waitFor(() => expect(spoken).toHaveLength(2));
+  expect(spoken).toEqual(['Three.', 'Four.']);
 });

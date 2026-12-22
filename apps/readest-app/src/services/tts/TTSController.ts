@@ -639,13 +639,7 @@ export class TTSController extends EventTarget {
         // and the next reopen had no seed and restarted the chapter (#7882).
         // Put the sentence back; reapplyCurrentHighlight below draws it.
         // Narration's from() keeps its own mark.
-        const mark = ssml && !narration ? parseSSMLMarks(ssml).marks[0] : undefined;
-        if (mark) {
-          this.#suppressMarkHighlight = true;
-          const range = newTts.setMark(mark.name);
-          this.#suppressMarkHighlight = false;
-          if (range) this.#lastSetMark = { name: mark.name, range };
-        }
+        if (ssml && !narration) this.#seedFirstMark(newTts, ssml);
       } catch (err) {
         console.warn('[TTS] attachView re-seed failed', err);
       }
@@ -2082,12 +2076,28 @@ export class TTSController extends EventTarget {
     return await this.#initTTSForSection(prevIndex);
   }
 
+  #seedFirstMark(tts: ViewTTS, ssml: string) {
+    const mark = this.#parseMarks(ssml).marks[0];
+    if (!mark) return;
+    this.#suppressMarkHighlight = true;
+    try {
+      const range = tts.setMark(mark.name);
+      if (range) this.#lastSetMark = { name: mark.name, range };
+    } finally {
+      this.#suppressMarkHighlight = false;
+    }
+  }
+
   async #handleNavigationWithSSML(
     ssml: string | undefined,
     isPlaying: boolean,
     isAutoAdvance = false,
   ) {
     if (isPlaying) {
+      // Stepping a paragraph clears its mark. Give attachView a place to carry
+      // over while the voice hands off and the new text is prepared (#9298).
+      const tts = this.#getTts();
+      if (tts && ssml && !tts.getLastRange()) this.#seedFirstMark(tts, ssml);
       this.#speak(ssml, false, isAutoAdvance);
     } else {
       if (ssml) {
