@@ -44,6 +44,7 @@ import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
+import { getFixedLayoutDocs } from '../utils/fixedLayoutDocs';
 
 interface ViewMenuProps {
   bookKey: string;
@@ -279,10 +280,17 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
   useEffect(() => {
     if (!compareOriginal) return;
-    const pages = getView(bookKey)?.renderer.getContents() ?? [];
-    for (const { doc } of pages) doc.documentElement.style.setProperty('--comic-contrast', '100%');
+    const renderer = getView(bookKey)?.renderer;
+    if (!renderer) return;
+    const preview = (doc: Document) =>
+      doc.documentElement.style.setProperty('--comic-contrast', '100%');
+    const onLoad = (event: Event) => preview((event as CustomEvent<{ doc: Document }>).detail.doc);
+    renderer.addEventListener('load', onLoad);
+    getFixedLayoutDocs(renderer).forEach(preview);
     return () => {
-      for (const { doc } of pages) doc.documentElement.style.removeProperty('--comic-contrast');
+      renderer.removeEventListener('load', onLoad);
+      for (const doc of getFixedLayoutDocs(renderer))
+        doc.documentElement.style.removeProperty('--comic-contrast');
     };
   }, [bookKey, compareOriginal, getView]);
 
@@ -349,6 +357,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       className={clsx(
         'view-menu dropdown-content dropdown-right no-triangle z-20 mt-1.5 border',
         'bgcolor-base-200 shadow-2xl',
+        bookData.isFixedLayout && '[&>div>button]:min-h-11',
       )}
       style={{ marginRight: appService?.isMobile || window.innerWidth < 640 ? '-36px' : 0 }}
       onCancel={() => setIsDropdownOpen?.(false)}
@@ -363,7 +372,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               title={_('Zoom Out')}
               onClick={zoomOut}
               className={clsx(
-                'hover:bg-base-300 text-base-content rounded-full p-2',
+                'hover:bg-base-300 text-base-content grid size-11 place-items-center rounded-full',
                 zoomLevel <= MIN_ZOOM_LEVEL && 'btn-disabled text-gray-400',
               )}
             >
@@ -372,7 +381,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
             <button
               title={_('Reset Zoom')}
               className={clsx(
-                'hover:bg-base-300 text-base-content h-8 min-h-8 w-[50%] rounded-md p-1 text-center',
+                'hover:bg-base-300 text-base-content h-11 w-[50%] rounded-md p-1 text-center',
               )}
               onClick={resetZoom}
             >
@@ -382,7 +391,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               title={_('Zoom In')}
               onClick={zoomIn}
               className={clsx(
-                'hover:bg-base-300 text-base-content rounded-full p-2',
+                'hover:bg-base-300 text-base-content grid size-11 place-items-center rounded-full',
                 zoomLevel >= MAX_ZOOM_LEVEL && 'btn-disabled text-gray-400',
               )}
             >
@@ -429,7 +438,9 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
           <>
             <div
               title={_('Zoom Mode')}
-              className={clsx('my-2 flex items-center justify-between rounded-md')}
+              className={clsx(
+                'my-1 flex flex-wrap items-center justify-between rounded-md [&>button]:grid [&>button]:size-11 [&>button]:place-items-center',
+              )}
             >
               <button
                 title={_('Single Page')}
@@ -483,7 +494,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               >
                 <TbCarouselHorizontal />
               </button>
-              <div className='bg-base-300 mx-2 h-6 w-[1px]' />
+              <div className='bg-base-300 h-6 w-px min-[350px]:mx-2' />
               <button
                 title={_('Fit Page')}
                 onClick={setZoomMode.bind(null, 'fit-page')}
