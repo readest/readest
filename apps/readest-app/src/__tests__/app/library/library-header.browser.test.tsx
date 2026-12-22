@@ -130,25 +130,32 @@ describe('library search history layout', () => {
 
 describe('library search book count', () => {
   for (const width of [360, 375, 390, 393, 402, 420, 430, 440, 466]) {
-    for (const dir of ['ltr', 'rtl']) {
-      it(`shows the whole number beside the field buttons at ${width}px in ${dir}`, async () => {
+    for (const [dir, target] of [
+      ['ltr', 'books'],
+      ['rtl', 'books'],
+      ['ltr', 'text'],
+      ['rtl', 'text'],
+    ] as const) {
+      it(`shows the whole number for ${target} search at ${width}px in ${dir}`, async () => {
         await page.viewport(width, 900);
         document.documentElement.dir = dir;
         useLibraryStore.setState({
           currentBookshelf: Array.from({ length: 128 }, () => ({}) as Book),
         });
-        const { getByRole } = renderHeader();
+        const { getByRole } = renderHeader('', target);
         const input = getByRole('textbox') as HTMLInputElement;
-        expect(input.placeholder).toContain('128');
+        const upToNumber = input.placeholder.slice(0, input.placeholder.indexOf('128') + 3);
+        expect(upToNumber).toContain('128');
         const style = getComputedStyle(input);
         const start = Number.parseFloat(style.paddingInlineStart);
         const end = Number.parseFloat(style.paddingInlineEnd);
         const context = document.createElement('canvas').getContext('2d')!;
         context.font = style.font;
         // The placeholder may end in an ellipsis, but never inside the number.
-        expect(context.measureText('Search in 128…').width).toBeLessThanOrEqual(
+        expect(context.measureText(`${upToNumber}…`).width).toBeLessThanOrEqual(
           input.clientWidth - start - end,
         );
+        if (target === 'text') return;
         const field = input.getBoundingClientRect();
         const plus = getByRole('button', { name: 'Import Books' }).getBoundingClientRect();
         if (dir === 'ltr') expect(field.right - end).toBeLessThanOrEqual(plus.left);

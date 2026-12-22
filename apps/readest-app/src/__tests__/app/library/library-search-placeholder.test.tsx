@@ -77,6 +77,13 @@ describe('Library search placeholder', () => {
     expect(getByRole('textbox').getAttribute('placeholder')).toBe('Search in 6 Book(s)...');
   });
 
+  it('says it searches contents on wider screens', () => {
+    const { getByRole } = renderHeader('text');
+    expect(getByRole('textbox').getAttribute('placeholder')).toBe(
+      'Search contents in 6 Book(s)...',
+    );
+  });
+
   // Recent iPhones, 375 (13 mini) to 466 (iPhone Duo's cover); 360 is common on Android.
   it.each([
     360, 375, 390, 393, 402, 420, 430, 440, 466,
@@ -87,7 +94,7 @@ describe('Library search placeholder', () => {
     );
     cleanup();
     expect(renderHeader('text').getByRole('textbox').getAttribute('placeholder')).toBe(
-      'Search contents in 6 Book(s)...',
+      'Search in 6 Book(s)...',
     );
   });
 

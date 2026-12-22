@@ -236,7 +236,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
               placeholder={
                 isExtraNarrow
                   ? _('Search...')
-                  : searchTarget === 'text'
+                  : searchTarget === 'text' && !isPhone
                     ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
                     : currentBooksCount > 1
                       ? _('Search in {{count}} Book(s)...', {
