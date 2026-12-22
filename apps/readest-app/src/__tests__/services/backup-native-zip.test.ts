@@ -377,6 +377,22 @@ describe('restoreFromBackupZip on Tauri', () => {
     );
   });
 
+  // A paired recording sits under the book's own folder, and an M4B is a book
+  // format of its own now (#9153).
+  it('imports an orphan ebook, not the M4B paired with it', async () => {
+    mocks.entries = [
+      entry('library.json', '[]'),
+      entry(`${ORPHAN_HASH}/audiobook/1-x-book.m4b`),
+      entry(`${ORPHAN_HASH}/book.epub`),
+    ];
+
+    await restoreFromBackupZip(appService, new Blob(), undefined, 'content://picked/zip');
+
+    expect(importBook.mock.calls.map(([path]) => path)).toEqual([
+      `/data/Books/${ORPHAN_HASH}/book.epub`,
+    ]);
+  });
+
   it('imports an orphan whose library row is soft-deleted', async () => {
     const withDeletedOrphan = {
       ...appService,

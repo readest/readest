@@ -22,6 +22,8 @@ const h = vi.hoisted(() => ({
   isFixedLayout: false,
   foliate: {} as Record<string, (event: Event) => void>,
   sizeCalls: 0,
+  setNotebookVisible: vi.fn(),
+  setSideBarBookKey: vi.fn(),
 }));
 
 const settings = {
@@ -125,7 +127,7 @@ vi.mock('@/store/readerProgressStore', () => ({
 
 vi.mock('@/store/notebookStore', () => ({
   useNotebookStore: () => ({
-    setNotebookVisible: vi.fn(),
+    setNotebookVisible: h.setNotebookVisible,
     setNotebookActiveTab: vi.fn(),
     setNotebookNewAnnotation: vi.fn(),
     setNotebookNewHighlightIds: vi.fn(),
@@ -133,7 +135,9 @@ vi.mock('@/store/notebookStore', () => ({
 }));
 
 vi.mock('@/store/sidebarStore', () => ({
-  useSidebarStore: () => ({ clearBooknotesNav: vi.fn(), isSideBarVisible: false }),
+  useSidebarStore: Object.assign(() => ({ clearBooknotesNav: vi.fn(), isSideBarVisible: false }), {
+    getState: () => ({ setSideBarBookKey: h.setSideBarBookKey }),
+  }),
 }));
 
 vi.mock('@/store/customDictionaryStore', () => ({
@@ -407,6 +411,21 @@ describe('Annotator popup shortcuts', () => {
     expect(h.writeTextToClipboard).toHaveBeenCalledWith(
       'Getting short-term measures right is frustratingly complex.',
     );
+  });
+
+  // The Notebook shows the book the sidebar is on, which can be the other one of
+  // two open books (#9309).
+  test('opens the Notebook of the book a passage is copied from', async () => {
+    h.viewSettings.copyToNotebook = true;
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await selectMainViewText('A passage.');
+
+    await act(async () => {
+      h.actions?.['onCopySelection']?.();
+    });
+
+    expect(h.setNotebookVisible).toHaveBeenCalledWith(true);
+    expect(h.setSideBarBookKey).toHaveBeenCalledWith('book-1');
   });
 
   test('stores copied excerpts without inserting them into the Notebook editor', async () => {

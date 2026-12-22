@@ -13,6 +13,7 @@ interface MenuProps {
 const Menu: React.FC<MenuProps> = ({ children, className, style, onCancel }) => {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const insets = useThemeStore((state) => state.safeAreaInsets);
+  const buttons = useThemeStore((state) => state.navigationBarInsets);
 
   useKeyDownActions({ onCancel, elementRef: menuRef });
 
@@ -26,7 +27,7 @@ const Menu: React.FC<MenuProps> = ({ children, className, style, onCancel }) => 
       )}
       style={
         {
-          '--menu-inset-y': `${(insets?.top ?? 0) + (insets?.bottom ?? 0)}px`,
+          '--menu-inset-y': `${(insets?.top ?? 0) + (insets?.bottom ?? 0) + (buttons?.bottom ?? 0)}px`,
           ...style,
         } as React.CSSProperties
       }

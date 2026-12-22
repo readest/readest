@@ -340,6 +340,79 @@
     height: 100vh !important;
   }
 
+  /* Android's navigation buttons (#9231), set by useTheme. A page is laid out
+     beside them: `contain` makes the body the box of its fixed dialogs, sheets
+     and popups too. */
+  :root[data-navigation-bar='beside'] {
+    background: var(--navigation-bar-color);
+  }
+
+  :root[data-navigation-bar='beside'] body {
+    position: fixed;
+    inset: 0 var(--navigation-bar-right) var(--navigation-bar-bottom) var(--navigation-bar-left);
+    contain: layout;
+  }
+
+  :root[data-navigation-bar='beside'] :is(.full-height, .h-screen) {
+    height: calc(100vh - var(--navigation-bar-bottom)) !important;
+  }
+
+  /* Over the reader they get a solid strip, and its dialogs and viewers stay
+     clear of it. */
+  :root[data-navigation-bar='over'] body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    border: 0 solid var(--navigation-bar-color);
+    border-width: 0 var(--navigation-bar-right) var(--navigation-bar-bottom)
+      var(--navigation-bar-left);
+    pointer-events: none;
+  }
+
+  :root[data-navigation-bar='over'] :is(.modal, .image-viewer, .table-viewer) {
+    inset: 0 var(--navigation-bar-right) var(--navigation-bar-bottom) var(--navigation-bar-left);
+    width: auto;
+    height: auto;
+  }
+
+  /* So do the side panels: the sidebar at the left, the notebook at the right,
+     swapped in an RTL UI. On a narrow screen they reach both sides. */
+  :root[data-navigation-bar='over'] :is(.sidebar-container, .notebook-container) {
+    padding-bottom: var(--navigation-bar-bottom);
+  }
+
+  :root[data-navigation-bar='over']:not([dir='rtl']) .sidebar-container,
+  :root[data-navigation-bar='over'][dir='rtl'] .notebook-container {
+    padding-left: var(--navigation-bar-left);
+  }
+
+  :root[data-navigation-bar='over']:not([dir='rtl']) .notebook-container,
+  :root[data-navigation-bar='over'][dir='rtl'] .sidebar-container {
+    padding-right: var(--navigation-bar-right);
+  }
+
+  @media (width < 640px) {
+    :root[data-navigation-bar='over'] :is(.sidebar-container, .notebook-container) {
+      padding-right: var(--navigation-bar-right);
+      padding-left: var(--navigation-bar-left);
+    }
+  }
+
+  /* What floats at the bottom of a book. Another book's toolbar can show the
+     buttons, so this follows them, not the book's own toolbar. */
+  :root[data-navigation-bar='over'] .clear-navigation-buttons {
+    margin: 0 var(--cell-navigation-bar-right, 0px) var(--cell-navigation-bar-bottom, 0px)
+      var(--cell-navigation-bar-left, 0px);
+  }
+
+  @media (width >= 640px) {
+    :root[data-navigation-bar='over'] .sm\:toast-end {
+      margin-right: var(--navigation-bar-right);
+      margin-left: var(--navigation-bar-left);
+    }
+  }
+
   foliate-view {
     display: block;
     width: 100%;
@@ -1046,6 +1119,11 @@
     border-width: 1px !important;
     border-color: var(--color-base-content) !important;
     background-color: var(--color-base-100) !important;
+  }
+
+  [data-eink='true'] .on-screen-keyboard [data-pressed] {
+    background-color: var(--color-base-content) !important;
+    color: var(--color-base-100) !important;
   }
 
   /* daisyUI paints the `.progress` track as `color-mix(in oklab, currentColor

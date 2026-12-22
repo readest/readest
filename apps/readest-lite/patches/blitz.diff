@@ -1861,7 +1861,17 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
                          doc.drag_mode = DragMode::Panning(PanState {
                              target,
                              last_x: event.screen_x(),
-@@ -408,6 +432,8 @@
+@@ -335,7 +359,8 @@
+ 
+     let final_layout = el.layout_data().final_layout;
+     if let SpecialElementData::TextInput(ref mut text_input_data) = el.special_data {
+-        if buttons == MouseEventButtons::None {
++        // A finger within the touch slop still taps: only a drag moves the selection's end.
++        if buttons == MouseEventButtons::None || (event.is_finger() && !doc.touch_left_slop) {
+             return changed;
+         }
+ 
+@@ -408,6 +433,8 @@
      // Update mousedown tracking for next click and selection drag detection
      doc.last_mousedown_time = Some(Instant::now());
      doc.mousedown_position = taffy::Point { x, y };
@@ -1870,7 +1880,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
      doc.drag_mode = DragMode::None;
      doc.scroll_animation = ScrollAnimationState::None;
  
-@@ -499,13 +525,20 @@
+@@ -499,13 +526,20 @@
      match click_target {
          ClickTarget::Disabled => (),
          ClickTarget::SelectableText => {
@@ -1893,7 +1903,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
          }
          ClickTarget::TextInput {
              content_box_offset,
-@@ -553,6 +586,41 @@
+@@ -553,6 +587,41 @@
      }
  }
  
@@ -1935,7 +1945,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
  pub(crate) fn handle_pointerup<F: FnMut(DomEvent)>(
      doc: &mut BaseDocument,
      target: NodeId,
-@@ -598,6 +666,14 @@
+@@ -598,6 +667,14 @@
          }
      }
  
@@ -1950,7 +1960,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
      // Dispatch a click event
      if do_click && event.button == MouseEventButton::Main {
          dispatch_event(DomEvent::new(target, DomEventData::Click(event.clone())));
-@@ -804,6 +880,11 @@
+@@ -804,6 +881,11 @@
                  _ => {}
              }
  
@@ -4686,7 +4696,17 @@ diff -ruN blitz/packages/blitz-dom/src/mutator.rs blitz/packages/blitz-dom/src/m
      }
  
      pub fn set_sub_document(&mut self, node_id: NodeId, sub_document: Box<dyn Document>) {
-@@ -710,6 +747,7 @@
+@@ -671,6 +708,9 @@
+         let parent_is_in_doc = parent.flags.is_in_document();
+         let children = mem::take(&mut parent.children);
+         self.mutations_occurred |= parent_is_in_doc && !children.is_empty();
++        if !children.is_empty() {
++            parent.insert_damage(ALL_DAMAGE);
++        }
+ 
+         if parent_is_in_doc {
+             self.restyle_for_child_list_change(node_id, 0..0);
+@@ -710,6 +750,7 @@
                  *attr,
                  local_name!("type")
                      | local_name!("value")
@@ -4694,7 +4714,7 @@ diff -ruN blitz/packages/blitz-dom/src/mutator.rs blitz/packages/blitz-dom/src/m
                      | local_name!("checked")
                      | local_name!("width")
                      | local_name!("height")
-@@ -723,8 +761,9 @@
+@@ -723,8 +764,9 @@
                      | local_name!("srcdoc")
                      | local_name!("span")
              );
@@ -4706,7 +4726,7 @@ diff -ruN blitz/packages/blitz-dom/src/mutator.rs blitz/packages/blitz-dom/src/m
              && node.data.is_element_with_tag_name(&local_name!("table"));
          if let Some(mut data) = node.try_stylo_element_data_mut().and_then(|s| s.get_mut()) {
              data.hint |= if is_style {
-@@ -744,6 +783,7 @@
+@@ -744,6 +786,7 @@
          }
          // Mark ancestors dirty so the style traversal visits this subtree.
          node.mark_ancestors_dirty();
@@ -4714,7 +4734,7 @@ diff -ruN blitz/packages/blitz-dom/src/mutator.rs blitz/packages/blitz-dom/src/m
      }
  
      /// Restyle an in-document element whose child list changed, `changed` being the position
-@@ -751,6 +791,8 @@
+@@ -751,6 +794,8 @@
      /// children are styled by the traversal regardless; the element and its other children
      /// only need restyling where its selector flags record a selector that depends on them.
      fn restyle_for_child_list_change(&mut self, parent_id: NodeId, changed: Range<usize>) {
@@ -4723,7 +4743,7 @@ diff -ruN blitz/packages/blitz-dom/src/mutator.rs blitz/packages/blitz-dom/src/m
          let parent = &self.doc.nodes[parent_id];
          let flags = parent.selector_flags().get();
          let mut hint = RestyleHint::empty();
-@@ -1174,7 +1216,17 @@
+@@ -1174,7 +1219,17 @@
          let mut ops = mem::take(&mut self.eager_op_queue);
          for op in ops.drain(0..) {
              match op {
@@ -4742,7 +4762,7 @@ diff -ruN blitz/packages/blitz-dom/src/mutator.rs blitz/packages/blitz-dom/src/m
                  SpecialOp::LoadIframe(node_id) => self.load_iframe(node_id),
                  SpecialOp::LoadStylesheet(node_id) => self.load_linked_stylesheet(node_id),
                  SpecialOp::UnloadStylesheet(node_id) => self.unload_stylesheet(node_id),
-@@ -1338,10 +1390,37 @@
+@@ -1338,10 +1393,37 @@
              "style" => {
                  self.style_nodes.insert(node_id);
              }
@@ -4780,7 +4800,7 @@ diff -ruN blitz/packages/blitz-dom/src/mutator.rs blitz/packages/blitz-dom/src/m
      fn load_linked_stylesheet(&mut self, target_id: NodeId) {
          let node = &self.doc.nodes[target_id];
  
-@@ -1420,6 +1499,10 @@
+@@ -1420,6 +1502,10 @@
      }
  
      fn load_image(&mut self, target_id: NodeId) {
@@ -4791,7 +4811,7 @@ diff -ruN blitz/packages/blitz-dom/src/mutator.rs blitz/packages/blitz-dom/src/m
          let node = &self.doc.nodes[target_id];
          if let Some(raw_src) = node.attr(local_name!("src")) {
              if !raw_src.is_empty()
-@@ -1436,6 +1519,7 @@
+@@ -1436,6 +1522,7 @@
                          SpecialElementData::Image(Box::new(cached_image.clone()));
                      node.clear_layout_cache();
                      node.insert_damage(ALL_DAMAGE);
@@ -4799,7 +4819,7 @@ diff -ruN blitz/packages/blitz-dom/src/mutator.rs blitz/packages/blitz-dom/src/m
                      return;
                  }
  
-@@ -1465,6 +1549,9 @@
+@@ -1465,6 +1552,9 @@
                          ImageHandler::new(ImageType::Image),
                      ),
                  );
@@ -4809,7 +4829,7 @@ diff -ruN blitz/packages/blitz-dom/src/mutator.rs blitz/packages/blitz-dom/src/m
              }
          }
      }
-@@ -3084,3 +3171,14 @@
+@@ -3084,3 +3174,14 @@
          );
      }
  }
@@ -6407,7 +6427,39 @@ diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-d
          stylo::LineHeight::Length(value) => parley::LineHeight::Absolute(value.0.px()),
      };
      let vertical_align = self::vertical_align(style);
-@@ -517,7 +524,7 @@
+@@ -457,7 +464,7 @@
+     let font_features = self::font_features(font_styles);
+ 
+     // Convert font family
+-    let families: Vec<_> = font_styles
++    let mut families: Vec<_> = font_styles
+         .font_family
+         .families
+         .list
+@@ -489,6 +496,22 @@
+             }
+         })
+         .collect();
++    let locale = parley::Language::parse(&font_styles._x_lang.0).ok();
++    // Generic families know no language and the script fallbacks are sans-serif, so `serif` is
++    // followed by the CJK serif for the text's language.
++    if families.contains(&parley::FontFamilyName::Generic(
++        parley::GenericFamily::Serif,
++    )) {
++        let cjk = match locale.as_ref().map(|l| (l.language(), l.script(), l.region())) {
++            Some(("ja", ..)) => "Noto Serif CJK JP",
++            Some(("ko", ..)) => "Noto Serif CJK KR",
++            Some(("zh", Some("Hant"), _) | ("zh", None, Some("TW" | "HK" | "MO"))) => {
++                "Noto Serif CJK TC"
++            }
++            _ => "Noto Serif CJK SC",
++        };
++        families.push(parley::FontFamilyName::Named(Cow::Borrowed(cjk)));
++    }
+ 
+     // Wrapping and breaking
+     let word_break = match itext_styles.word_break {
+@@ -517,13 +540,13 @@
      parley::TextStyle {
          // font_family: parley::FontFamily::Single(FontFamilyName::Generic(GenericFamily::SystemUi)),
          font_family: parley::FontFamily::List(Cow::Owned(families)),
@@ -6416,6 +6468,13 @@ diff -ruN blitz/packages/blitz-dom/src/stylo_to_parley.rs blitz/packages/blitz-d
          font_width,
          font_style,
          font_weight,
+         font_variations: parley::FontVariations::List(Cow::Owned(font_variations)),
+         font_features: parley::FontFeatures::List(Cow::Owned(font_features)),
+-        locale: parley::Language::parse(&font_styles._x_lang.0).ok(),
++        locale,
+         line_height,
+         vertical_align,
+         word_spacing,
 diff -ruN blitz/packages/blitz-dom/src/traversal.rs blitz/packages/blitz-dom/src/traversal.rs
 --- blitz/packages/blitz-dom/src/traversal.rs
 +++ blitz/packages/blitz-dom/src/traversal.rs

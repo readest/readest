@@ -30,7 +30,7 @@ global value). When touching highlight compositing, ask "is the page behind this
 actually dark?", never "is the app in dark mode?". B&W e-ink keeps its
 `difference` mask ahead of both branches.
 
-Apple platforms never showed it, see
-[[platform-compat-fixes]] on mix-blend-mode not crossing the iframe boundary in
-WebKit. Related: [[eink-highlight-difference-mask-5667]],
+Apple platforms were said never to show it because blending doesn't cross the
+iframe in WebKit. That is wrong as a rule: it does until the chapter is
+composited, see [[webkit-drops-overlay-blend-when-composited]]. Related: [[eink-highlight-difference-mask-5667]],
 [[annotator-reader-fixes]].

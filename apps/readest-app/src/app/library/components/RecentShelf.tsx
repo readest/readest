@@ -101,7 +101,8 @@ const RecentSlide: React.FC<RecentSlideProps> = ({
   });
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
+    // A key on a button inside the card (cloud, details) presses that button.
+    if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
       e.preventDefault();
       handleActivate(true);
     }

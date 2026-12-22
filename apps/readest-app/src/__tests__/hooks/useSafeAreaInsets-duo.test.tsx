@@ -19,6 +19,7 @@ vi.mock('@/store/themeStore', () => ({
     () => ({
       updateSafeAreaInsets: h.updateInsets,
       updateScreenCornerRadius: h.updateCornerRadius,
+      setNavigationBarInsets: vi.fn(),
       setIsIPhoneDuo: h.setIsIPhoneDuo,
       setDuoFold: h.setDuoFold,
       recordStatusBarHiddenInsets: () => {},
