@@ -25,7 +25,7 @@ Headless checks without computer use:
 
 Still worked 2026-12-18 (#8928, same SDK/runtime gap): ~15 min first build with `CARGO_TARGET_DIR=<scratch>`, ~5 min for a Swift-only rebuild. The options server (write the addr to `$TMPDIR/com.bilingify.readest-server-addr`, which equals `getconf DARWIN_USER_TEMP_DIR`; save and restore the old file, a device `tauri ios build` writes it too):
 ```js
-const { WebSocketServer } = require('<repo>/node_modules/.pnpm/ws@8.21.0/node_modules/ws');
+const { WebSocketServer } = require('<repo>/apps/readest-app/node_modules/ws');
 const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 }, () =>
   require('fs').writeFileSync(process.argv[2], `127.0.0.1:${wss.address().port}`));
 wss.on('connection', (ws) => ws.on('message', (d) => { const r = JSON.parse(String(d));

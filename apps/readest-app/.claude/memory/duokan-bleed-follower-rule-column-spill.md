@@ -41,7 +41,7 @@ the sides when it shares the bleed's exact selector text and scope.
 **Proof it's narrow: stylesheet corpus diff.** Unzip every `.css` from
 `~/Documents/books/**/*.epub` (632 unique sheets / 267 books), write a temp
 vitest file importing `transformStylesheet` from `@/utils/style` and from a temp
-copy of main's `style.ts` (`git show HEAD:…/style.ts > src/utils/style-main-tmp.ts`),
+copy of main's `style.ts` (`git show "$(git merge-base HEAD origin/main)":…/style.ts > src/utils/style-main-tmp.ts`; not `HEAD`, which already has the change once it is committed),
 compare outputs split on `}` with whitespace normalized, over 2 widths × vertical
 on/off. Result: 2528 transforms, only this book's follower rule changed. Delete
 both temp files after. Reusable for any `transformStylesheet` change.

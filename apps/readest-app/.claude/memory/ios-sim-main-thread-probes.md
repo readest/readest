@@ -1,6 +1,6 @@
 ---
 name: ios-sim-main-thread-probes
-description: Two iOS-sim Safari probes: does a touch scroll wait for JS (block the main thread, raw-drag, screenshot), and what a store write costs (time to a MessageChannel message, never setTimeout)
+description: "Two iOS-sim Safari probes: does a touch scroll wait for JS (block the main thread, raw-drag, screenshot), and what a store write costs (time to a MessageChannel message, never setTimeout)"
 metadata:
   type: reference
 ---
