@@ -30,7 +30,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { isAudiobook } from '@/utils/audiobook';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
-import { Toast } from '@/components/Toast';
+import { showToastAfterNavigation, Toast } from '@/components/Toast';
 import Spinner from '@/components/Spinner';
 import PlayerView from './components/PlayerView';
 import PlayerHeader from './components/PlayerHeader';
@@ -199,7 +199,7 @@ const PlayerRoute = () => {
                 // library, as when a server can't be reached.
                 console.warn('Failed to open the M4B audiobook:', error);
                 if (isCurrent()) {
-                  eventDispatcher.dispatch('toast', {
+                  showToastAfterNavigation({
                     type: 'error',
                     message: _('Failed to open the book file'),
                     timeout: 5000,

@@ -101,7 +101,10 @@ vi.mock('@/utils/nav', () => ({
   navigateToReader: vi.fn(),
 }));
 
-vi.mock('@/components/Toast', () => ({ Toast: () => null }));
+vi.mock('@/components/Toast', () => ({
+  Toast: () => null,
+  showToastAfterNavigation: vi.fn(),
+}));
 vi.mock('@/components/Spinner', () => ({
   default: ({ loading }: { loading: boolean }) => (loading ? <div data-testid='spinner' /> : null),
 }));
@@ -137,6 +140,7 @@ vi.mock('@/app/player/components/PlayerView', () => ({
 // reproduce - a static "always the same object" mock is why this path went
 // unexercised the first time around.
 import { useLibraryStore } from '@/store/libraryStore';
+import { showToastAfterNavigation } from '@/components/Toast';
 import { navigateToLibrary } from '@/utils/nav';
 import { eventDispatcher } from '@/utils/event';
 import { BookOrbitAuthError } from '@/services/bookorbit/client';
@@ -310,7 +314,6 @@ describe('PlayerPage leaving an audiobook that is still opening', () => {
   });
 
   it('says nothing when an M4B the listener has left fails to open', async () => {
-    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     let fail: (error: Error) => void = () => {};
     mocks.openM4bAudiobookSession.mockReturnValue(
@@ -326,24 +329,20 @@ describe('PlayerPage leaving an audiobook that is still opening', () => {
     fail(new Error('Book file not found'));
 
     await waitFor(() => expect(warn).toHaveBeenCalled());
-    expect(dispatch).not.toHaveBeenCalledWith('toast', expect.anything());
+    expect(showToastAfterNavigation).not.toHaveBeenCalled();
     warn.mockRestore();
-    dispatch.mockRestore();
   });
 
   it('says so when an imported M4B can no longer be opened (#9153)', async () => {
-    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
     mocks.openM4bAudiobookSession.mockRejectedValue(new Error('Book file not found'));
     useLibraryStore.getState().setLibrary([{ ...book, format: 'M4B', filePath: undefined }]);
 
     render(<PlayerPage />);
 
     await waitFor(() => expect(navigateToLibrary).toHaveBeenCalled());
-    expect(dispatch).toHaveBeenCalledWith(
-      'toast',
+    expect(showToastAfterNavigation).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'error', message: 'Failed to open the book file' }),
     );
-    dispatch.mockRestore();
   });
 
   it('drops the open once the player switches to another book', async () => {
