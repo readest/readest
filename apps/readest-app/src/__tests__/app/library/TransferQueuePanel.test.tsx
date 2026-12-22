@@ -68,6 +68,14 @@ describe('TransferQueuePanel Upload All', () => {
     expect(screen.queryByLabelText('Upload All')).not.toBeNull();
   });
 
+  // The queue refuses its audio, so the button would do nothing (#9153).
+  it('is hidden when only an imported M4B is left to upload', () => {
+    withSettings();
+    useLibraryStore.setState({ getVisibleLibrary: () => [{ ...localOnlyBook, format: 'M4B' }] });
+    render(<TransferQueuePanel />);
+    expect(screen.queryByLabelText('Upload All')).toBeNull();
+  });
+
   // Uploads made with Books sync off never get a `books` row, so no other
   // device could list them.
   it('is hidden while Books sync is off', () => {

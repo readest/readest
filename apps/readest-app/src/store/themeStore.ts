@@ -70,6 +70,10 @@ interface ThemeState {
   statusBarHeight: number;
   systemUIAlwaysHidden: boolean;
   safeAreaInsets: Insets | null;
+  // The edges Android's navigation buttons cover while shown, null with gesture
+  // navigation and off Android. Kept out of safeAreaInsets, which lays out the
+  // book page: showing the buttons must not reflow it (#9231).
+  navigationBarInsets: Insets | null;
   // iPhone Duo: top and side insets seen with the status bar hidden, per window
   // size; the reading page keeps them while the toolbar shows the status bar
   // (see getReadingScreenInsets).
@@ -110,6 +114,7 @@ interface ThemeState {
   recordStatusBarHiddenInsets: (insets: Insets) => void;
   recordStatusBarShownInsets: (insets: Insets) => void;
   updateScreenCornerRadius: (radius: number) => void;
+  setNavigationBarInsets: (insets: Insets | null) => void;
   setIsIPhoneDuo: (isIPhoneDuo: boolean) => void;
   setDuoFold: (fold: DuoFoldState | null) => void;
 }
@@ -362,6 +367,7 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     statusBarHeight: 24,
     systemUIAlwaysHidden: false,
     safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    navigationBarInsets: null,
     statusBarHiddenInsets: null,
     statusBarShownInsets: null,
     screenCornerRadius: 0,
@@ -494,6 +500,12 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     },
     updateScreenCornerRadius: (radius) => {
       if (get().screenCornerRadius !== radius) set({ screenCornerRadius: radius });
+    },
+    setNavigationBarInsets: (insets) => {
+      // Refetched on every focus: keep the reference while nothing changed.
+      if (JSON.stringify(get().navigationBarInsets) !== JSON.stringify(insets)) {
+        set({ navigationBarInsets: insets });
+      }
     },
     setIsIPhoneDuo: (isIPhoneDuo) => {
       if (get().isIPhoneDuo !== isIPhoneDuo) set({ isIPhoneDuo });

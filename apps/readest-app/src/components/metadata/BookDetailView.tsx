@@ -223,12 +223,17 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 <MdOutlineCloudDownload className='fill-base-content' />
               </button>
             )}
-            {/* A feed book is fileless — there is nothing to push (#5307). */}
-            {book.downloadedAt && !isFeedBook(book) && !isBookOrbitSyncedBook(book) && onUpload && (
-              <button onClick={onUpload} title={_('Upload to Cloud')}>
-                <MdOutlineCloudUpload className='fill-base-content' />
-              </button>
-            )}
+            {/* A feed book is fileless — there is nothing to push (#5307). An
+                imported M4B stays on the device (#9153). */}
+            {book.downloadedAt &&
+              !isFeedBook(book) &&
+              !isBookOrbitSyncedBook(book) &&
+              book.format !== 'M4B' &&
+              onUpload && (
+                <button onClick={onUpload} title={_('Upload to Cloud')}>
+                  <MdOutlineCloudUpload className='fill-base-content' />
+                </button>
+              )}
             {onDownloadOffline && !book.absDownloadedAt && (
               <button
                 onClick={onDownloadOffline}
@@ -321,7 +326,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                     onClick={onRefreshCover}
                   />
                 )}
-                {onShare && (
+                {onShare && book.format !== 'M4B' && (
                   <MenuItem
                     noIcon
                     transient

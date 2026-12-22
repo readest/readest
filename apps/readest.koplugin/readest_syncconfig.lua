@@ -28,8 +28,8 @@ local function normalizeIdentifier(identifier)
 end
 
 -- Formats whose metadata often doesn't tell files apart, so the hash is
--- salted with the base filename: PDF (#5411) and HTML (#7313).
-local FILENAME_SALTED = { pdf = true, html = true, htm = true, xhtml = true, xhtm = true, mhtml = true, mht = true }
+-- salted with the base filename: PDF (#5411), HTML (#7313) and M4B (#9153).
+local FILENAME_SALTED = { pdf = true, html = true, htm = true, xhtml = true, xhtm = true, mhtml = true, mht = true, m4b = true }
 
 local function normalizeAuthor(author)
     author = author:gsub("^%s*(.-)%s*$", "%1")

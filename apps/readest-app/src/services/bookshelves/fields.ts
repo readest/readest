@@ -28,8 +28,10 @@ export const textList = (value: unknown): string[] => {
 };
 const date = (value: string | undefined) =>
   value && Number.isFinite(Date.parse(value)) ? Date.parse(value) : undefined;
+/** Audiobooks played from a server: their filePath is no local file. */
+const STREAMING_FORMATS = ['ABS', 'OPDSAUDIO', 'BOOKORBIT'];
 /** Formats whose books play through the audiobook player rather than the reader. */
-const AUDIO_FORMATS = ['ABS', 'OPDSAUDIO', 'BOOKORBIT'];
+const AUDIO_FORMATS = [...STREAMING_FORMATS, 'M4B'];
 // Both copies matter: a metadata edit or a synced row can leave only one of them
 // (see src/utils/audiobook.ts), and reading just one misfiles podcasts as audiobooks.
 const absMediaType = (b: Book) => b.absMediaType ?? b.metadata?.absMediaType;
@@ -172,7 +174,7 @@ export const BOOKSHELF_FIELDS: BookshelfField[] = [
     read: (b) =>
       b.downloadedAt || b.absDownloadedAt
         ? 'local'
-        : AUDIO_FORMATS.includes(b.format)
+        : STREAMING_FORMATS.includes(b.format)
           ? 'streaming'
           : b.uploadedAt
             ? 'cloud'
@@ -203,7 +205,7 @@ export const BOOKSHELF_FIELDS: BookshelfField[] = [
       const local = !!(
         b.downloadedAt ||
         b.absDownloadedAt ||
-        (b.filePath && !AUDIO_FORMATS.includes(b.format))
+        (b.filePath && !STREAMING_FORMATS.includes(b.format))
       );
       if (!b.uploadedAt) return local ? 'localOnly' : undefined;
       return local ? 'downloaded' : 'cloudOnly';

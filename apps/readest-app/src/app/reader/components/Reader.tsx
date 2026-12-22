@@ -64,9 +64,11 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   const { libraryLoaded } = useLibrary();
   const hoveredBookKey = useReaderStore((s) => s.hoveredBookKey);
   const isRoundedWindow = useThemeStore((s) => s.isRoundedWindow);
+  const hasNavigationButtons = useThemeStore((s) => !!s.navigationBarInsets);
 
   const { onUpdateInsets } = useTheme({
     systemUIVisible: settings.alwaysShowStatusBar,
+    navigationBarVisible: !!hoveredBookKey,
     appThemeColor: 'base-100',
     themeScope: 'reader',
   });
@@ -140,7 +142,11 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
       useThemeStore.getState();
     const systemUIVisible = !!hoveredBookKey || settings.alwaysShowStatusBar;
     const visible = !!(systemUIVisible && !systemUIAlwaysHidden);
-    setSystemUIVisibility({ visible, darkMode: isDarkMode }).then(() => {
+    setSystemUIVisibility({
+      visible,
+      navigationBarVisible: !!hoveredBookKey,
+      darkMode: isDarkMode,
+    }).then(() => {
       // iPhone Duo's status bar carries a side inset of its own (its strip):
       // re-read it so the toolbar chrome clears the strip. Other devices never
       // re-read here.
@@ -152,7 +158,7 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
       dismissSystemUI();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hoveredBookKey]);
+  }, [hoveredBookKey, hasNavigationButtons]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
 
