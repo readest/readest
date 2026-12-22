@@ -64,7 +64,7 @@ const BookContextMenuPopup: React.FC<BookContextMenuPopupProps> = ({
   items,
   onClose,
 }) => {
-  const { safeAreaInsets: insets } = useThemeStore();
+  const { safeAreaInsets: insets, navigationBarInsets: buttons } = useThemeStore();
   const menuRef = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<{ left: number; top: number } | null>(null);
 
@@ -76,16 +76,18 @@ const BookContextMenuPopup: React.FC<BookContextMenuPopupProps> = ({
         position,
         { width, height },
         {
-          left: VIEWPORT_PADDING + (insets?.left ?? 0),
+          left: VIEWPORT_PADDING + (insets?.left ?? 0) + (buttons?.left ?? 0),
           top: VIEWPORT_PADDING + (insets?.top ?? 0),
-          right: window.innerWidth - VIEWPORT_PADDING - (insets?.right ?? 0),
-          bottom: window.innerHeight - VIEWPORT_PADDING - (insets?.bottom ?? 0),
+          right:
+            window.innerWidth - VIEWPORT_PADDING - (insets?.right ?? 0) - (buttons?.right ?? 0),
+          bottom:
+            window.innerHeight - VIEWPORT_PADDING - (insets?.bottom ?? 0) - (buttons?.bottom ?? 0),
         },
         getComputedStyle(menuRef.current).direction === 'rtl',
       ),
     );
     menuRef.current.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-  }, [position, insets]);
+  }, [position, insets, buttons]);
 
   return (
     <ModalPortal showOverlay={false}>

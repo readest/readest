@@ -52,6 +52,13 @@ describe('series index badge on library grid covers (#6347)', () => {
     expect(screen.queryByText('The Expanse #2')).toBeNull();
   });
 
+  it("names a comic's printed number in the list row (#9239)", () => {
+    const series = { name: 'The Expanse', position: '12a' };
+    const metadata = { ...book.metadata!, seriesIndex: 12, belongsTo: { series } };
+    render(<BookItem {...props} book={{ ...book, format: 'CBZ', metadata }} mode='list' />);
+    expect(screen.getByText('The Expanse #12a')).toBeTruthy();
+  });
+
   it('shows no badge without a series index', () => {
     render(<BookItem {...props} book={book} mode='grid' />);
     expect(screen.queryByText('#2')).toBeNull();

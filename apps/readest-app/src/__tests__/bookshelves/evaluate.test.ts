@@ -8,7 +8,7 @@ import {
   bookshelfName,
 } from '@/services/bookshelves/definitions';
 import { evaluateBookshelves, matchBookshelfFilter } from '@/services/bookshelves/evaluate';
-import { discoverBookshelfFields } from '@/services/bookshelves/fields';
+import { BOOKSHELF_FIELDS, discoverBookshelfFields } from '@/services/bookshelves/fields';
 
 const book = (hash: string, tags: string[] = []): Book => ({
   hash,
@@ -471,6 +471,20 @@ describe('bookshelf evaluation', () => {
         defaults.map((s) => ({ ...s, enabled: false })),
       )[0]!.definition.id,
     ).toBe('default');
+  });
+});
+
+describe('an imported M4B audiobook (#9153)', () => {
+  const read = (id: string, m4b: Book) => BOOKSHELF_FIELDS.find((f) => f.id === id)!.read(m4b);
+
+  it('is an audiobook stored on the device', () => {
+    // Read in place: only filePath says the file is here.
+    const m4b: Book = { ...book('m4b'), format: 'M4B', filePath: '/audio/Songbook.m4b' };
+
+    expect(read('audio', m4b)).toBe(true);
+    expect(read('mediaType', m4b)).toBe('audiobook');
+    expect(read('availability', m4b)).toBe('local');
+    expect(read('downloadStatus', m4b)).toBe('localOnly');
   });
 });
 
