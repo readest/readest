@@ -803,8 +803,10 @@ async function restoreLibraryEntries(
     const existingBook = currentBooksMap.get(hash);
     if (existingBook && !existingBook.deletedAt) continue;
     const orphanEntries = fileEntries.filter((e) => e.filename.startsWith(`${hash}/`));
-    // Find the book file by extension
+    // Find the book file by extension, right under the hash dir: a recording
+    // paired with the book is in a folder below it.
     const bookEntry = orphanEntries.find((e) => {
+      if (e.filename.lastIndexOf('/') !== hash.length) return false;
       const ext = e.filename.split('.').pop()?.toLowerCase() ?? '';
       return BOOK_EXTS.has(ext);
     });

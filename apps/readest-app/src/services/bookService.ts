@@ -50,6 +50,7 @@ import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
 import { BookFileNotFoundError } from './errors';
+import { openM4bDocument } from './audiobook/m4bDocument';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import {
   isBookFileContentSource,
@@ -61,12 +62,14 @@ import {
  * Formats whose metaHash is salted with the import filename, because their
  * metadata often doesn't tell files apart: PDF boilerplate like "PowerPoint
  * Presentation" (issue #5411), and HTML chapters a web-novel downloader saves
- * one per file under the book's title and author (issue #7313). A library row
- * no longer knows its import filename, so the salted hash is never recomputed.
+ * one per file under the book's title and author (issue #7313), and the parts
+ * of an M4B audiobook, which share its album and artist tags (#9153). A library
+ * row no longer knows its import filename, so the salted hash is never
+ * recomputed.
  * Keep in sync with FILENAME_SALTED in readest.koplugin/readest_syncconfig.lua.
  */
 function isFilenameSalted(format: Book['format']) {
-  return format === 'PDF' || format === 'HTML';
+  return format === 'PDF' || format === 'HTML' || format === 'M4B';
 }
 
 /**
@@ -764,6 +767,9 @@ export async function importBook(
         if (nativeBookDoc && nativeFormat) {
           loadedBook = nativeBookDoc;
           format = nativeFormat;
+        } else if (/\.m4b$/i.test(filename)) {
+          loadedBook = await openM4bDocument(fileobj);
+          format = 'M4B';
         } else {
           ({ book: loadedBook, format } = await new DocumentLoader(fileobj).open());
         }
@@ -866,6 +872,8 @@ export async function importBook(
       // property of the file, so it is re-derived on every (re)import rather
       // than synced as user data.
       hasNarration: (await hasEmbeddedNarration(loadedBook)) || undefined,
+      // The library card shows an audiobook's length, not pages (#9153).
+      ...(format === 'M4B' ? { duration: loadedBook.media?.duration } : {}),
       pageCount: getBookDocPageCount(loadedBook, format),
       metadata: loadedBook.metadata,
       createdAt: existingBook ? existingBook.createdAt : Date.now(),
@@ -923,6 +931,7 @@ export async function importBook(
       existingBook.primaryLanguage = book.primaryLanguage;
       existingBook.metadata = book.metadata;
       existingBook.pageCount = book.pageCount;
+      if (book.duration) existingBook.duration = book.duration;
       existingBook.uploadedAt = null;
       existingBook.downloadedAt = Date.now();
     } else if (existingBook) {
@@ -938,6 +947,7 @@ export async function importBook(
       existingBook.primaryLanguage = book.primaryLanguage;
       existingBook.metadata = book.metadata;
       existingBook.pageCount = book.pageCount;
+      if (book.duration) existingBook.duration = book.duration;
       existingBook.metadataUpdatedAt = existingBook.updatedAt;
       existingBook.downloadedAt = Date.now();
     }
@@ -1452,7 +1462,7 @@ export async function fetchBookDetails(
   const { file } = await loadBookContent(fs, book);
   let bookDoc: BookDoc | undefined;
   try {
-    bookDoc = (await new DocumentLoader(file).open()).book;
+    bookDoc = await openBookDoc(file, book.format);
     return bookDoc.metadata;
   } finally {
     try {
@@ -1463,6 +1473,11 @@ export async function fetchBookDetails(
       await f.close();
     }
   }
+}
+
+/** A book's file read as a document. An M4B has a reader of its own (#9153). */
+async function openBookDoc(file: File, format: BookFormat): Promise<BookDoc> {
+  return format === 'M4B' ? openM4bDocument(file) : (await new DocumentLoader(file).open()).book;
 }
 
 /** The cover embedded in a book, with an SVG cover converted to PNG. */
@@ -1485,7 +1500,7 @@ export async function extractBookCover(fs: FileSystem, book: Book): Promise<Blob
   const { file } = await loadBookContent(fs, book);
   let bookDoc: BookDoc | undefined;
   try {
-    ({ book: bookDoc } = await new DocumentLoader(file).open());
+    bookDoc = await openBookDoc(file, book.format);
     return bookDoc ? await getBookDocCover(bookDoc) : null;
   } finally {
     try {
@@ -1508,7 +1523,7 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
   const { file } = await loadBookContent(fs, book);
   let bookDoc: BookDoc | undefined;
   try {
-    ({ book: bookDoc } = await new DocumentLoader(file).open());
+    bookDoc = await openBookDoc(file, book.format);
     if (!bookDoc) return false;
 
     const kosyncFilename = book.metadata?.kosyncFilename;
