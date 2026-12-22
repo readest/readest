@@ -3170,6 +3170,12 @@
   "Audio Downloads": "音频下载",
   "No downloads": "没有下载",
   "Shift": "大小写切换",
+  "From Image Folder": "从图片文件夹导入",
+  "New Comic": "新漫画",
+  "Reconnect Folder": "重新连接文件夹",
+  "No supported images found.": "未找到支持的图片。",
+  "Some original pages are missing. Choose the complete folder.": "缺少部分原有页面。请选择完整的文件夹。",
+  "Download this comic before changing its pages.": "请先下载这本漫画，再更改其页面。",
   "Private Preview": "私密预览",
   "The server can see your page requests.": "服务器可以看到你的页面请求。",
   "Read from Here": "从此处开始阅读"

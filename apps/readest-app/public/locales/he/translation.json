@@ -3328,6 +3328,12 @@
   "Audio Downloads": "הורדות שמע",
   "No downloads": "אין הורדות",
   "Shift": "Shift",
+  "From Image Folder": "מתיקיית תמונות",
+  "New Comic": "קומיקס חדש",
+  "Reconnect Folder": "חיבור מחדש של התיקייה",
+  "No supported images found.": "לא נמצאו תמונות נתמכות.",
+  "Some original pages are missing. Choose the complete folder.": "חלק מהעמודים המקוריים חסרים. יש לבחור את התיקייה המלאה.",
+  "Download this comic before changing its pages.": "יש להוריד את הקומיקס לפני שינוי העמודים שלו.",
   "Private Preview": "תצוגה מקדימה פרטית",
   "The server can see your page requests.": "השרת יכול לראות אילו עמודים ביקשת.",
   "Read from Here": "קריאה מכאן"

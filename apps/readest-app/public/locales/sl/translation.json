@@ -3407,6 +3407,12 @@
   "Audio Downloads": "Prenosi zvoka",
   "No downloads": "Ni prenosov",
   "Shift": "Dvigalka",
+  "From Image Folder": "Iz mape s slikami",
+  "New Comic": "Nov strip",
+  "Reconnect Folder": "Znova poveži mapo",
+  "No supported images found.": "Ni podprtih slik.",
+  "Some original pages are missing. Choose the complete folder.": "Nekatere izvirne strani manjkajo. Izberite celotno mapo.",
+  "Download this comic before changing its pages.": "Prenesite ta strip, preden spremenite njegove strani.",
   "Private Preview": "Zasebni predogled",
   "The server can see your page requests.": "Strežnik lahko vidi, katere strani zahtevate.",
   "Read from Here": "Beri od tukaj"

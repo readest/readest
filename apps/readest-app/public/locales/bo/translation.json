@@ -3170,6 +3170,12 @@
   "Audio Downloads": "སྒྲ་ཕབ་ལེན།",
   "No downloads": "ཕབ་ལེན་མེད།",
   "Shift": "Shift",
+  "From Image Folder": "པར་གྱི་ཡིག་སྣོད་ནས།",
+  "New Comic": "རི་མོའི་སྒྲུང་དེབ་གསར་པ།",
+  "Reconnect Folder": "ཡིག་སྣོད་ཡང་བསྐྱར་འབྲེལ་མཐུད།",
+  "No supported images found.": "རྒྱབ་སྐྱོར་ཡོད་པའི་པར་མ་རྙེད།",
+  "Some original pages are missing. Choose the complete folder.": "ཐོག་མའི་ཤོག་ངོས་ཁ་ཤས་མི་འདུག ཡིག་སྣོད་ཆ་ཚང་བ་འདེམས་རོགས།",
+  "Download this comic before changing its pages.": "ཤོག་ངོས་བསྒྱུར་བཅོས་མ་བྱས་གོང་རི་མོའི་སྒྲུང་དེབ་འདི་ཕབ་ལེན་བྱོས།",
   "Private Preview": "སྒེར་གྱི་སྔོན་ལྟ།",
   "The server can see your page requests.": "ཞབས་ཞུ་ཆས་ཀྱིས་ཁྱེད་ཀྱིས་རེ་ཞུ་བྱས་པའི་ཤོག་ངོས་མཐོང་ཐུབ།",
   "Read from Here": "འདི་ནས་ཀློག་པ།"

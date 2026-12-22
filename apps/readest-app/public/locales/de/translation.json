@@ -3249,6 +3249,12 @@
   "Audio Downloads": "Audio-Downloads",
   "No downloads": "Keine Downloads",
   "Shift": "Umschalttaste",
+  "From Image Folder": "Aus Bilderordner",
+  "New Comic": "Neuer Comic",
+  "Reconnect Folder": "Ordner erneut verbinden",
+  "No supported images found.": "Keine unterstützten Bilder gefunden.",
+  "Some original pages are missing. Choose the complete folder.": "Einige der ursprünglichen Seiten fehlen. Wählen Sie den vollständigen Ordner.",
+  "Download this comic before changing its pages.": "Laden Sie diesen Comic herunter, bevor Sie seine Seiten ändern.",
   "Private Preview": "Private Vorschau",
   "The server can see your page requests.": "Der Server kann deine Seitenabrufe sehen.",
   "Read from Here": "Ab hier lesen"

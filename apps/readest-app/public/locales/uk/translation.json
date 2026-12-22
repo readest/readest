@@ -3407,6 +3407,12 @@
   "Audio Downloads": "Завантаження аудіо",
   "No downloads": "Немає завантажень",
   "Shift": "Shift",
+  "From Image Folder": "З папки зображень",
+  "New Comic": "Новий комікс",
+  "Reconnect Folder": "Під’єднати папку повторно",
+  "No supported images found.": "Підтримуваних зображень не знайдено.",
+  "Some original pages are missing. Choose the complete folder.": "Бракує деяких початкових сторінок. Виберіть повну папку.",
+  "Download this comic before changing its pages.": "Завантажте цей комікс, перш ніж змінювати його сторінки.",
   "Private Preview": "Приватний перегляд",
   "The server can see your page requests.": "Сервер бачить, які сторінки ви запитуєте.",
   "Read from Here": "Читати звідси"

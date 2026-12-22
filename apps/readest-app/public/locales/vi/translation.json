@@ -3170,6 +3170,12 @@
   "Audio Downloads": "Tải xuống âm thanh",
   "No downloads": "Không có bản tải xuống",
   "Shift": "Shift",
+  "From Image Folder": "Từ thư mục ảnh",
+  "New Comic": "Truyện tranh mới",
+  "Reconnect Folder": "Kết nối lại thư mục",
+  "No supported images found.": "Không tìm thấy ảnh được hỗ trợ.",
+  "Some original pages are missing. Choose the complete folder.": "Thiếu một số trang gốc. Hãy chọn thư mục đầy đủ.",
+  "Download this comic before changing its pages.": "Hãy tải truyện tranh này xuống trước khi thay đổi các trang.",
   "Private Preview": "Xem trước riêng tư",
   "The server can see your page requests.": "Máy chủ có thể thấy các trang bạn yêu cầu.",
   "Read from Here": "Đọc từ đây"
