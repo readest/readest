@@ -56,6 +56,7 @@ interface BookDetailViewProps {
   onDelete?: () => void;
   onDeleteCloudBackup?: () => void;
   onDeleteLocalCopy?: () => void;
+  onPreview?: () => void;
   onDownload?: () => void;
   onUpload?: () => void;
   onShare?: () => void;
@@ -78,6 +79,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
   onDelete,
   onDeleteCloudBackup,
   onDeleteLocalCopy,
+  onPreview,
   onDownload,
   onUpload,
   onShare,
@@ -308,6 +310,15 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                     openExternalUrl(getGoodreadsSearchUrl(getBookGoodreadsQuery(book)))
                   }
                 />
+                {onPreview && book.format === 'CBZ' && (hasLocalFile || book.url) && (
+                  <MenuItem
+                    noIcon
+                    transient
+                    buttonClass='min-h-11'
+                    label={_('Private Preview')}
+                    onClick={onPreview}
+                  />
+                )}
                 {onRefreshMetadata && (
                   <MenuItem
                     noIcon
