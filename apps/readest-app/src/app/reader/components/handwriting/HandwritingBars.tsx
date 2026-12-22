@@ -11,7 +11,7 @@ import {
   RiPencilLine,
   RiMarkPenLine,
 } from 'react-icons/ri';
-import { PiSelectionBold } from 'react-icons/pi';
+import { PiSelectionAll, PiSelectionAllFill } from 'react-icons/pi';
 
 import type { IconType } from 'react-icons';
 
@@ -148,22 +148,20 @@ export const HandwritingDock: React.FC<HandwritingDockProps> = ({
             </button>
           );
         })}
-        <div className={clsx('rounded-md', erasing && 'bg-base-300 eink:border')}>
-          <AnnotationToolButton
-            showTooltip
-            tooltipText={_('Eraser')}
-            Icon={RiEraserLine}
-            onClick={onToggleErase}
-          />
-        </div>
-        <div className={clsx('rounded-md', selecting && 'bg-base-300 eink:border')}>
-          <AnnotationToolButton
-            showTooltip
-            tooltipText={_('Select')}
-            Icon={PiSelectionBold}
-            onClick={onToggleSelect}
-          />
-        </div>
+        <AnnotationToolButton
+          showTooltip
+          tooltipText={_('Eraser')}
+          active={erasing}
+          Icon={RiEraserLine}
+          onClick={onToggleErase}
+        />
+        <AnnotationToolButton
+          showTooltip
+          tooltipText={_('Select')}
+          active={selecting}
+          Icon={selecting ? PiSelectionAllFill : PiSelectionAll}
+          onClick={onToggleSelect}
+        />
         <AnnotationToolButton
           showTooltip
           tooltipText={_('Undo')}

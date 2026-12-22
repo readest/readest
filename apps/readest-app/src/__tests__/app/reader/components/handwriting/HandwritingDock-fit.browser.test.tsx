@@ -61,6 +61,51 @@ describe('drawing dock on a phone', () => {
   }
 });
 
+describe('drawing dock as its tools turn on and off', () => {
+  it.each([
+    [false, 'ltr'],
+    [true, 'ltr'],
+    [true, 'rtl'],
+  ])('keeps every button in place, e-ink %s, %s', async (eink, direction) => {
+    await page.viewport(674, 896);
+    root.setAttribute('data-eink', String(eink));
+    root.setAttribute('dir', direction);
+    const placed = (on: { erasing?: boolean; selecting?: boolean }) => {
+      render(
+        <HandwritingDock
+          erasing={false}
+          onToggleErase={noop}
+          selecting={false}
+          onToggleSelect={noop}
+          onUndo={noop}
+          onRedo={noop}
+          onTurnLeft={noop}
+          onTurnRight={noop}
+          penColor='#1a1a1a'
+          penWidth={0.006}
+          onSelectColor={noop}
+          onSelectWidth={noop}
+          onSave={noop}
+          onClose={noop}
+          tool='pen'
+          onSelectTool={noop}
+          {...on}
+        />,
+      );
+      const buttons = screen.getAllByRole('button').map((button) => {
+        const { left, top, width, height } = rectOf(button);
+        return [button.getAttribute('aria-label'), left, top, width, height];
+      });
+      cleanup();
+      return buttons;
+    };
+    const drawing = placed({});
+    expect(drawing).toHaveLength(10);
+    expect(placed({ selecting: true })).toEqual(drawing);
+    expect(placed({ erasing: true })).toEqual(drawing);
+  });
+});
+
 describe('bar beside selected ink', () => {
   const cell = { left: 0, top: 0, width: 390, height: 700 };
   const insets = { top: 44, right: 0, bottom: 34, left: 0 };
