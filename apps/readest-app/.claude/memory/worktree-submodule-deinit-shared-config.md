@@ -39,3 +39,5 @@ restored all six: `git submodule status | awk '/^-/{print $2}' | while read -r p
 (zsh won't word-split `for p in $paths`). Never `--init --recursive` or `deinit` inside a worktree; if a
 stray submodule checkout dirties `git status`, `git -C <path> checkout <pin>` it
 instead. See [[ios-worktree-device-build-gotchas]], [[feedback-stash-shared-across-worktrees]].
+
+Seen again 2026-12-11: `pnpm worktree:rm` (scripts/worktree-rm.ts deinits every managed submodule in the worktree) left 6 main-checkout submodules showing `-` (turso, webview-upgrade, foliate-js, js-mdict, qcms, tauri). Diff `git submodule status` before and after, then run `git submodule init <paths>` in the main checkout. The script bug is UNFIXED.

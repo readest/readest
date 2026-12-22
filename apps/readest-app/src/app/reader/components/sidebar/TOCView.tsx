@@ -72,11 +72,32 @@ const buildTOCListItems = (
   expandedItems: Set<string>,
   pageRanges: Map<TOCItem, PageRange> | undefined,
   totalPages: number,
-  thumbnailsPerRow?: number,
-): TOCListItem[] =>
-  !toc.length && pageRanges
-    ? buildPageThumbnailRows({ start: 0, end: totalPages }, 0, thumbnailsPerRow)
-    : flattenTOC(toc, expandedItems, pageRanges, thumbnailsPerRow);
+  comic: boolean,
+  perRow?: number,
+): TOCListItem[] => {
+  if (comic && pageRanges) {
+    // A comic has a TOC entry for every image. Replace those leaves with
+    // preview rows, keeping each folder's disclosure and page destination.
+    const rows: TOCListItem[] = [];
+    let start = 0;
+    for (const [index, item] of toc.entries()) {
+      if (!item.subitems?.length) continue;
+      const end = item.index + item.subitems.length;
+      rows.push(...buildPageThumbnailRows({ start, end: item.index }, 0, perRow));
+      const isExpanded = expandedItems.has(getItemIdentifier(item));
+      rows.push({ item, index, depth: 0, isExpanded });
+      if (isExpanded) {
+        rows.push(...buildPageThumbnailRows({ start: item.index, end }, 1, perRow));
+      }
+      start = end;
+    }
+    rows.push(...buildPageThumbnailRows({ start, end: totalPages }, 0, perRow));
+    return rows;
+  }
+  return !toc.length && pageRanges
+    ? buildPageThumbnailRows({ start: 0, end: totalPages }, 0, perRow)
+    : flattenTOC(toc, expandedItems, pageRanges, perRow);
+};
 
 const setsHaveSameContents = (a: Set<string>, b: Set<string>): boolean => {
   if (a.size !== b.size) return false;
@@ -89,12 +110,13 @@ const getInitialScrollTarget = (
   progress: BookProgress | null | undefined,
   pageRanges: Map<TOCItem, PageRange> | undefined,
   totalPages: number,
+  comic: boolean,
 ): { index: number; expanded: Set<string> } => {
   const href = progress?.sectionHref;
   const expanded = computeExpandedSet(toc, href);
   if (!progress) return { index: 0, expanded };
   const rows = buildTOCDisplayItems(
-    buildTOCListItems(toc, expanded, pageRanges, totalPages),
+    buildTOCListItems(toc, expanded, pageRanges, totalPages, comic),
     href ?? null,
     progress.page,
   );
@@ -114,18 +136,21 @@ const TOCView: React.FC<{
   const viewSettings = getViewSettings(bookKey);
   const isEink = !!viewSettings?.isEink;
 
-  // Fixed-layout formats that can render pages (PDF) unfold page thumbnails
-  // under each TOC item, unless the reader turned them off for this book.
+  // An Audiobookshelf comic keeps ABS as its library format.
+  const comic = useBookDataStore((s) => {
+    const bookData = s.getBookData(bookKey);
+    return (bookData?.docFormat ?? bookData?.book?.format) === 'CBZ';
+  });
   const showThumbnails = !!bookDoc.getPageThumbnail && viewSettings?.showTOCThumbnails !== false;
   const totalPages = bookDoc.sections.length;
   const pageRanges = useMemo(
-    () => (showThumbnails ? computeTOCPageRanges(toc, totalPages) : undefined),
-    [showThumbnails, toc, totalPages],
+    () => (showThumbnails ? computeTOCPageRanges(comic ? [] : toc, totalPages) : undefined),
+    [showThumbnails, comic, toc, totalPages],
   );
   const currentPage = pageRanges ? progress?.section?.current : undefined;
 
   const [initialScrollTarget] = useState(() =>
-    getInitialScrollTarget(toc, progress, pageRanges, totalPages),
+    getInitialScrollTarget(toc, progress, pageRanges, totalPages, comic),
   );
   const [expandedItems, setExpandedItems] = useState<Set<string>>(initialScrollTarget.expanded);
   const [containerHeight, setContainerHeight] = useState(400);
@@ -262,8 +287,8 @@ const TOCView: React.FC<{
 
   const activeHref = progress?.sectionHref ?? null;
   const flatItems = useMemo(
-    () => buildTOCListItems(toc, expandedItems, pageRanges, totalPages, thumbnailsPerRow),
-    [toc, expandedItems, pageRanges, totalPages, thumbnailsPerRow],
+    () => buildTOCListItems(toc, expandedItems, pageRanges, totalPages, comic, thumbnailsPerRow),
+    [toc, expandedItems, pageRanges, totalPages, comic, thumbnailsPerRow],
   );
   // With Stable Page Numbers off, items and the current position count the
   // screen pages the footer shows.
@@ -497,6 +522,7 @@ const TOCView: React.FC<{
                     depth={row.depth}
                     pages={row.pages}
                     columns={thumbnailsPerRow}
+                    comic={comic}
                     currentPage={currentPage}
                     onPageClick={handlePageClick}
                   />

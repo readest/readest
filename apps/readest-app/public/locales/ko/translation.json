@@ -3168,5 +3168,6 @@
   "Retry with Other AI Translators": "다른 AI 번역기로 재시도",
   "Retrying sends book text to your other AI translators, which may charge for it.": "재시도하면 책 텍스트가 다른 AI 번역기로 전송되며, 요금이 부과될 수 있습니다.",
   "Audio Downloads": "오디오 다운로드",
-  "No downloads": "다운로드 없음"
+  "No downloads": "다운로드 없음",
+  "Shift": "시프트"
 }

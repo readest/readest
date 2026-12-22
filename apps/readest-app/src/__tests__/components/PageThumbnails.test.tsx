@@ -18,7 +18,7 @@ vi.mock('@/app/reader/utils/pageThumbnails', () => ({
 
 const bookDoc = { rendition: {} } as unknown as BookDoc;
 
-const renderRow = () =>
+const renderRow = (comic = false) =>
   render(
     <PageThumbnailsRow
       bookKey='hash-1'
@@ -26,6 +26,7 @@ const renderRow = () =>
       depth={0}
       pages={[4]}
       columns={3}
+      comic={comic}
       onPageClick={() => {}}
     />,
   );
@@ -33,6 +34,7 @@ const renderRow = () =>
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -57,6 +59,64 @@ describe('PageThumbnail', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
+    expect(pageThumbnails.loadPageThumbnail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PageThumbnailsRow of a comic', () => {
+  // Delivers the crossings queued since the last callback, oldest first.
+  let cross: (...isIntersecting: boolean[]) => void = () => {};
+
+  const renderComicRow = () => {
+    vi.useFakeTimers();
+    vi.mocked(pageThumbnails.getCachedPageThumbnail).mockReturnValueOnce(null);
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          cross = (...states) =>
+            act(() => callback(states.map((isIntersecting) => ({ isIntersecting }))));
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    return renderRow(true);
+  };
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('loads a thumbnail only once its row is on screen', async () => {
+    renderComicRow();
+    cross(false);
+    await wait(1000);
+    expect(pageThumbnails.loadPageThumbnail).not.toHaveBeenCalled();
+
+    cross(true);
+    await wait(200);
+    expect(pageThumbnails.loadPageThumbnail).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up a thumbnail whose row scrolls away', async () => {
+    renderComicRow();
+    cross(true);
+    await wait(50);
+    cross(false);
+    await wait(1000);
+    expect(pageThumbnails.loadPageThumbnail).not.toHaveBeenCalled();
+
+    vi.mocked(pageThumbnails.loadPageThumbnail).mockReturnValueOnce(new Promise(() => {}));
+    cross(true);
+    await wait(200);
+    const signal = vi.mocked(pageThumbnails.loadPageThumbnail).mock.calls[0]![4]!;
+    expect(signal.aborted).toBe(false);
+    cross(false);
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('goes by the last crossing when several arrive together', async () => {
+    renderComicRow();
+    cross(false, true);
+    await wait(200);
     expect(pageThumbnails.loadPageThumbnail).toHaveBeenCalledTimes(1);
   });
 });

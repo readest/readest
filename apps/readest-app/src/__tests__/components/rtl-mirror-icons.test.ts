@@ -74,6 +74,8 @@ const EXEMPT: Record<string, string> = {
   'app/reader/components/sidebar/ContentNavBar.tsx': 'book page direction',
   // The system-font sub-list opens to the physical left.
   'components/settings/FontDropDown.tsx': 'physical submenu side',
+  // The keyboard is laid out left to right in every UI, so its next words are on the right.
+  'components/OnScreenKeyboard.tsx': 'always left to right',
   // Inside the reader panels, whose `dir` follows the book. `rtl:` also matches
   // under any `dir="rtl"` ancestor, so it would mirror against the layout.
   'app/reader/components/sidebar/Header.tsx': 'reads the UI direction in a book-dir panel',
