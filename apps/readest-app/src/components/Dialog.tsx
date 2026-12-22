@@ -12,6 +12,7 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { impactFeedback } from '@tauri-apps/plugin-haptics';
 import { eventDispatcher } from '@/utils/event';
 import { getHorizontalInsetStyle } from '@/utils/insets';
+import { isPickerOpen } from '@/utils/picker';
 import { focusEnd, hasTabStopAhead } from '@/utils/tabFocus';
 import { Overlay } from './Overlay';
 
@@ -97,7 +98,8 @@ const Dialog: React.FC<DialogProps> = ({
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const { systemUIVisible, statusBarHeight, safeAreaInsets, isIPhoneDuo } = useThemeStore();
+  const { systemUIVisible, statusBarHeight, safeAreaInsets, isIPhoneDuo, navigationBarInsets } =
+    useThemeStore();
   const { acquireBackKeyInterception, releaseBackKeyInterception } = useDeviceControlStore();
   const [isFullHeightInMobile, setIsFullHeightInMobile] = useState(!snapHeight);
   // A mobile sheet sized by its content (a confirmation) rests at the bottom,
@@ -131,7 +133,10 @@ const Dialog: React.FC<DialogProps> = ({
     // after it left the caret under the keyboard long enough for Android to
     // pan the whole window, and pan it back once the sheet caught up.
     const update = () => {
-      const inset = document.documentElement.clientHeight - vv.height;
+      const root = document.documentElement;
+      // While Android's navigation buttons show, the dialog already ends above them.
+      const buttons = root.dataset['navigationBar'] ? (navigationBarInsets?.bottom ?? 0) : 0;
+      const inset = root.clientHeight - vv.height - buttons;
       setKeyboardInset(inset > 1 ? inset : 0);
       // Should the webview itself have panned the page up to reveal the
       // caret, resting on the keyboard reveals it anyway; take the pan back.
@@ -145,7 +150,7 @@ const Dialog: React.FC<DialogProps> = ({
       vv.removeEventListener('scroll', update);
       setKeyboardInset(0);
     };
-  }, [isOpen, aboveKeyboard]);
+  }, [isOpen, aboveKeyboard, navigationBarInsets]);
 
   // Callers gate the body on the same flag they pass as `isOpen`
   // (`<Dialog isOpen={open}>{open && <Body />}</Dialog>`), so the body would
@@ -240,7 +245,9 @@ const Dialog: React.FC<DialogProps> = ({
       }
     } else {
       if (event.key === 'Escape') {
-        (onBackRef.current ?? onClose)();
+        // Escape in an open <select> closes its list, not the dialog around it.
+        const select = event.target instanceof Element && event.target.closest('select');
+        if (!select || !isPickerOpen(select)) (onBackRef.current ?? onClose)();
       } else if (event.key === 'Tab') {
         keepTabInside(event);
       }

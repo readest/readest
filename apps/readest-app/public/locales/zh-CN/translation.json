@@ -1659,6 +1659,7 @@
   "Level": "级别",
   "CEFR level": "CEFR 级别",
   "Trim White Margins": "裁剪白边",
+  "Split Wide Pages": "拆分宽页",
   "Webtoon Mode": "条漫模式",
   "Image saved successfully": "图片保存成功",
   "Failed to save the image": "图片保存失败",
@@ -3168,5 +3169,17 @@
   "Retry with Other AI Translators": "使用其他 AI 翻译器重试",
   "Retrying sends book text to your other AI translators, which may charge for it.": "重试时会将书籍文本发送给你的其他 AI 翻译器，可能产生费用。",
   "Audio Downloads": "音频下载",
-  "No downloads": "没有下载"
+  "No downloads": "没有下载",
+  "Shift": "大小写切换",
+  "From Image Folder": "从图片文件夹导入",
+  "New Comic": "新漫画",
+  "Reconnect Folder": "重新连接文件夹",
+  "No supported images found.": "未找到支持的图片。",
+  "Some original pages are missing. Choose the complete folder.": "缺少部分原有页面。请选择完整的文件夹。",
+  "Download this comic before changing its pages.": "请先下载这本漫画，再更改其页面。",
+  "Search Catalogs": "搜索目录",
+  "Search unavailable": "搜索不可用",
+  "Private Preview": "私密预览",
+  "The server can see your page requests.": "服务器可以看到你的页面请求。",
+  "Read from Here": "从此处开始阅读"
 }

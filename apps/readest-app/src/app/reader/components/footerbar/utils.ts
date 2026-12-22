@@ -1,5 +1,13 @@
 import React from 'react';
 
+/**
+ * What the mobile footer keeps clear at the bottom on Android. With navigation
+ * buttons (#9231) that is what they cover of its book: not every WebView reports
+ * them in env(), and env() is the screen's, whichever book the footer is in.
+ */
+export const ANDROID_BOTTOM_INSET =
+  'var(--cell-navigation-bar-bottom, env(safe-area-inset-bottom))';
+
 export const getNavigationIcon = (
   rtl: boolean | undefined,
   prevIcon: React.ReactNode,

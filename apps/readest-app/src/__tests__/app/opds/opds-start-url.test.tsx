@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+// A result of a search across catalogs opens a saved catalog at the result's
+// own feed (#9251). Home still goes to the start of the catalog.
+const HOME = 'https://books.example/opds';
+const RESULT = 'https://books.example/opds/series/1';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  useSearchParams: () => new URLSearchParams({ url: RESULT, id: 'cat-1' }),
+}));
+const appService = { hasRoundedWindow: false };
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ appService, envConfig: { getAppService: async () => appService } }),
+}));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
+vi.mock('@/hooks/useTheme', () => ({ useTheme: () => {} }));
+vi.mock('@/hooks/useTransferQueue', () => ({
+  useTransferQueue: () => {},
+  useTransferManager: () => {},
+}));
+vi.mock('@/hooks/useKeyDownActions', () => ({ useKeyDownActions: () => {} }));
+vi.mock('@/store/themeStore', () => ({
+  useThemeStore: () => ({ safeAreaInsets: null, isRoundedWindow: false, isIPhoneDuo: false }),
+}));
+vi.mock('@/app/opds/components/FeedView', () => ({ FeedView: () => <div>feed loaded</div> }));
+vi.mock('@/app/opds/components/Navigation', () => ({
+  Navigation: ({ onGoStart }: { onGoStart: () => void }) => (
+    <button onClick={onGoStart}>Home</button>
+  ),
+}));
+vi.mock('@/app/opds/utils/opdsReq', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/app/opds/utils/opdsReq')>()),
+  fetchWithAuth: vi.fn(async (url: string) => {
+    const res = new Response(
+      '<feed xmlns="http://www.w3.org/2005/Atom"><title>Feed</title><id>urn:feed</id></feed>',
+    );
+    Object.defineProperty(res, 'url', { value: url });
+    return res;
+  }),
+}));
+
+const { default: BrowserPage } = await import('@/app/opds/page');
+const { fetchWithAuth } = await import('@/app/opds/utils/opdsReq');
+const { useLibraryStore } = await import('@/store/libraryStore');
+const { useSettingsStore } = await import('@/store/settingsStore');
+
+afterEach(cleanup);
+
+it('goes Home to the start of the saved catalog from a search result (#9251)', async () => {
+  useLibraryStore.getState().setLibrary([]);
+  const { settings, setSettings } = useSettingsStore.getState();
+  setSettings({ ...settings, opdsCatalogs: [{ id: 'cat-1', name: 'Books', url: HOME }] });
+  render(<BrowserPage />);
+  await screen.findByText('feed loaded');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+  await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(fetchWithAuth).mock.calls.map(([url]) => url)).toEqual([RESULT, HOME]);
+});

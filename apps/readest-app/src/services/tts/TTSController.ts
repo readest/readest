@@ -329,6 +329,9 @@ export class TTSController extends EventTarget {
   // The mark dispatchSpeakMark last set on the live TTS, so a look-ahead that
   // steps the TTS can put the sentence being read back (#6850).
   #lastSetMark: { name: string; range: Range } | null = null;
+  // The text source whose current paragraph was handed to the voice, marked yet
+  // or not. A source not read from yet has no paragraph to carry over.
+  #enteredTts: ViewTTS | null = null;
   // True while the current chunk is highlighted word-by-word, with the most
   // recently highlighted word range. Lets re-highlights (e.g. on page relocate)
   // re-apply the word instead of redrawing the whole sentence over it.
@@ -572,8 +575,8 @@ export class TTSController extends EventTarget {
   // would replay the previous paragraph.
   async attachView(view: FoliateView, bindings: TTSViewBindings): Promise<void> {
     const epoch = ++this.#attachEpoch;
-    const oldTts = this.#getTts();
-    const sectionIndex = Math.max(this.#ttsSectionIndex, 0);
+    const readingIndex = this.#ttsSectionIndex;
+    const sectionIndex = Math.max(readingIndex, 0);
 
     // Prep (no controller state mutated): resolve the section document from
     // the new view, preferring its rendered primary content.
@@ -614,14 +617,21 @@ export class TTSController extends EventTarget {
 
     // A detach (new view closed) or a newer attach superseded this one.
     if (epoch !== this.#attachEpoch) return;
+    // Reading went on to another section during prep: attach to that one.
+    if (this.#ttsSectionIndex !== readingIndex) return this.attachView(view, bindings);
 
-    // Synchronous swap.
+    // Synchronous swap. While the section is still opening, the old text is
+    // the last section's and has no place in this one.
+    const oldTts = this.#ttsTextSectionIndex === sectionIndex ? this.#getTts() : null;
     this.view = view;
     this.bookKey = bindings.bookKey;
     this.preprocessCallback = bindings.preprocessCallback;
     this.onSectionChange = bindings.onSectionChange;
     this.#attached = true;
-    const lastRange = oldTts?.getLastRange?.();
+    const markedRange = oldTts?.getLastRange?.();
+    const lastRange =
+      markedRange ??
+      (oldTts && oldTts === this.#enteredTts ? this.#unmarkedTextStart(oldTts) : undefined);
     if (lastRange) {
       try {
         // Re-derive the seed NOW: CFIs are valid from the old (content
@@ -635,13 +645,15 @@ export class TTSController extends EventTarget {
         // and the next reopen had no seed and restarted the chapter (#7882).
         // Put the sentence back; reapplyCurrentHighlight below draws it.
         // Narration's from() keeps its own mark.
-        const mark = ssml && !narration ? parseSSMLMarks(ssml).marks[0] : undefined;
+        // Text the voice hasn't started on stays unmarked: its mark turns the page.
+        const mark = ssml && markedRange && !narration ? parseSSMLMarks(ssml).marks[0] : undefined;
         if (mark) {
           this.#suppressMarkHighlight = true;
           const range = newTts.setMark(mark.name);
           this.#suppressMarkHighlight = false;
           if (range) this.#lastSetMark = { name: mark.name, range };
         }
+        if (ssml) this.#enteredTts = newTts;
       } catch (err) {
         console.warn('[TTS] attachView re-seed failed', err);
       }
@@ -666,6 +678,19 @@ export class TTSController extends EventTarget {
     this.#currentSentenceIndex = -1;
     this.reapplyCurrentHighlight();
     this.redispatchPosition();
+  }
+
+  // Moving to a paragraph clears the last mark, and its first sentence is marked
+  // only once the voice is handed over and the text prepared. The start of that
+  // paragraph, for a view swapped in between (#9298). Only for a source being
+  // replaced: this marks it.
+  #unmarkedTextStart(tts: ViewTTS): Range | undefined {
+    const name = tts.resume()?.match(/<mark\b[^>]*\bname="([^"]+)"/)?.[1];
+    if (!name) return undefined;
+    this.#suppressMarkHighlight = true;
+    const range = tts.setMark(name);
+    this.#suppressMarkHighlight = false;
+    return range;
   }
 
   async init() {
@@ -2361,6 +2386,7 @@ export class TTSController extends EventTarget {
   }
 
   async #speak(ssml: string | undefined | Promise<string>, oneTime = false, isAutoAdvance = false) {
+    if (ssml && !oneTime) this.#enteredTts = this.#getTts();
     // A handover, not a stop: this clears the previous utterance so the next one
     // can start. Recorded narration stays rolling through it, because the next
     // utterance is the same recording playing on.
@@ -3556,6 +3582,8 @@ export class TTSController extends EventTarget {
   }
 
   async shutdown() {
+    // An attach still preparing has nothing left to attach.
+    this.#attachEpoch++;
     stopAudioKeepAlive();
     await this.stop();
     // A controller replaced by a newer session leaves that session's text

@@ -1740,6 +1740,7 @@
   "Level": "Рівень",
   "CEFR level": "Рівень CEFR",
   "Trim White Margins": "Обрізати білі поля",
+  "Split Wide Pages": "Розділяти широкі сторінки",
   "Webtoon Mode": "Режим вебтуна",
   "Image saved successfully": "Зображення успішно збережено",
   "Failed to save the image": "Не вдалося зберегти зображення",
@@ -3405,5 +3406,17 @@
   "Retry with Other AI Translators": "Повторити з іншими ШІ-перекладачами",
   "Retrying sends book text to your other AI translators, which may charge for it.": "Під час повторної спроби текст книги надсилається іншим вашим ШІ-перекладачам, які можуть стягувати за це плату.",
   "Audio Downloads": "Завантаження аудіо",
-  "No downloads": "Немає завантажень"
+  "No downloads": "Немає завантажень",
+  "Shift": "Shift",
+  "From Image Folder": "З папки зображень",
+  "New Comic": "Новий комікс",
+  "Reconnect Folder": "Під’єднати папку повторно",
+  "No supported images found.": "Підтримуваних зображень не знайдено.",
+  "Some original pages are missing. Choose the complete folder.": "Бракує деяких початкових сторінок. Виберіть повну папку.",
+  "Download this comic before changing its pages.": "Завантажте цей комікс, перш ніж змінювати його сторінки.",
+  "Search Catalogs": "Пошук у каталогах",
+  "Search unavailable": "Пошук недоступний",
+  "Private Preview": "Приватний перегляд",
+  "The server can see your page requests.": "Сервер бачить, які сторінки ви запитуєте.",
+  "Read from Here": "Читати звідси"
 }

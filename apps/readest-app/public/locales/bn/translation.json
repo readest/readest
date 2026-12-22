@@ -1676,6 +1676,7 @@
   "Level": "স্তর",
   "CEFR level": "CEFR স্তর",
   "Trim White Margins": "সাদা প্রান্ত ছাঁটুন",
+  "Split Wide Pages": "চওড়া পৃষ্ঠা ভাগ করুন",
   "Webtoon Mode": "ওয়েবটুন মোড",
   "Image saved successfully": "ছবি সফলভাবে সংরক্ষিত হয়েছে",
   "Failed to save the image": "ছবি সংরক্ষণ করা যায়নি",
@@ -3247,5 +3248,17 @@
   "Retry with Other AI Translators": "অন্য AI অনুবাদক দিয়ে পুনরায় চেষ্টা করুন",
   "Retrying sends book text to your other AI translators, which may charge for it.": "পুনরায় চেষ্টা করলে বইয়ের লেখা আপনার অন্য AI অনুবাদকদের কাছে পাঠানো হয়, যারা এর জন্য চার্জ নিতে পারে।",
   "Audio Downloads": "অডিও ডাউনলোড",
-  "No downloads": "কোনো ডাউনলোড নেই"
+  "No downloads": "কোনো ডাউনলোড নেই",
+  "Shift": "শিফট",
+  "From Image Folder": "ছবির ফোল্ডার থেকে",
+  "New Comic": "নতুন কমিক",
+  "Reconnect Folder": "ফোল্ডার পুনরায় সংযোগ করুন",
+  "No supported images found.": "সমর্থিত কোনো ছবি পাওয়া যায়নি।",
+  "Some original pages are missing. Choose the complete folder.": "কিছু মূল পৃষ্ঠা নেই। সম্পূর্ণ ফোল্ডারটি বেছে নিন।",
+  "Download this comic before changing its pages.": "পৃষ্ঠা পরিবর্তনের আগে এই কমিকটি ডাউনলোড করুন।",
+  "Search Catalogs": "ক্যাটালগে খুঁজুন",
+  "Search unavailable": "অনুসন্ধান উপলব্ধ নয়",
+  "Private Preview": "ব্যক্তিগত প্রিভিউ",
+  "The server can see your page requests.": "সার্ভার আপনার পৃষ্ঠার অনুরোধ দেখতে পারে।",
+  "Read from Here": "এখান থেকে পড়ুন"
 }

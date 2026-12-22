@@ -7,10 +7,13 @@ import { useReaderStore } from '@/store/readerStore';
 import { useHandwriting } from '../../hooks/useHandwriting';
 import HandwritingCanvas from './HandwritingCanvas';
 import { HandwritingDock } from './HandwritingBars';
+import HandwritingSelection from './HandwritingSelection';
 
 interface HandwritingOverlayProps {
   bookKey: string;
   gridInsets: Insets;
+  /** What Android's navigation buttons cover of the book, while they show. */
+  buttonInsets?: Insets;
 }
 
 /**
@@ -18,7 +21,11 @@ interface HandwritingOverlayProps {
  * (started from the header's pen button, or by tapping existing ink) it takes
  * pen input and swaps the reader's header and footer for its own bars.
  */
-const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({ bookKey, gridInsets }) => {
+const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({
+  bookKey,
+  gridInsets,
+  buttonInsets,
+}) => {
   const _ = useTranslation();
   const hw = useHandwriting(bookKey);
   const { visible, editable, enabled, setEnabled, setErasing, hitTest } = hw;
@@ -84,11 +91,25 @@ const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({ bookKey, gridIn
         detach={hw.detach}
       />
       {hw.enabled && (
+        <HandwritingSelection
+          cellRect={hw.cellRect}
+          gridInsets={gridInsets}
+          box={hw.selectBox}
+          selection={hw.selection}
+          onSelectColor={hw.recolorSelected}
+          onDelete={hw.deleteSelected}
+          onLayoutChange={hw.refreshObstructions}
+        />
+      )}
+      {hw.enabled && (
         <HandwritingDock
           bottomInset={gridInsets.bottom}
+          buttonInsets={buttonInsets}
           onLayoutChange={hw.refreshObstructions}
           erasing={hw.erasing}
           onToggleErase={() => hw.setErasing(!hw.erasing)}
+          selecting={hw.selecting}
+          onToggleSelect={() => hw.setSelecting(!hw.selecting)}
           onUndo={hw.undo}
           onRedo={hw.redo}
           onTurnLeft={() => hw.turnPage('left')}
