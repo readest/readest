@@ -66,6 +66,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     useReaderStore();
   const config = useBookConfig(bookKey)!;
   const bookData = useBookData(bookKey)!;
+  const trimKey = bookData.book?.format === 'PDF' ? 'trimPDFMargins' : 'trimComicMargins';
   const viewSettings = getViewSettings(bookKey)!;
   const viewState = getViewState(bookKey);
   const halves = bookData.book?.format === 'CBZ' ? splitKey(bookData.book.hash) : '';
@@ -111,7 +112,16 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     setContrast((prev) => Math.min(prev + CONTRAST_STEP, MAX_CONTRAST));
   const decreaseContrast = () =>
     setContrast((prev) => Math.max(prev - CONTRAST_STEP, MIN_CONTRAST));
-  const resetContrast = () => setContrast(100);
+  // Tapping the contrast compares the page with its original: 100% and back (#9248).
+  const { lastContrast } = viewSettings;
+  const toggleContrast = () => {
+    if (contrast === 100) {
+      setContrast(lastContrast ?? 100);
+    } else {
+      viewSettings.lastContrast = contrast;
+      setContrast(100);
+    }
+  };
   const toggleScrolledMode = () => setScrolledMode(!isScrolledMode);
   const toggleWebtoonMode = () => setWebtoonMode(!webtoonMode);
   const toggleLockHorizontalPan = () => setLockHorizontalPan(!lockHorizontalPan);
@@ -398,11 +408,15 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               <MdRemove />
             </button>
             <button
-              title={_('Reset Contrast')}
+              title={
+                contrast === 100 && lastContrast
+                  ? `${_('Contrast', { context: 'control' })} ${lastContrast}%`
+                  : _('Reset Contrast')
+              }
               className={clsx(
                 'hover:bg-base-300 text-base-content flex h-8 min-h-8 w-[50%] items-center justify-center gap-1 rounded-md p-1 text-center',
               )}
-              onClick={resetContrast}
+              onClick={toggleContrast}
             >
               <MdContrast size={16} />
               {Math.round(contrast)}%
@@ -567,14 +581,14 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
             />
           )}
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
-          {bookData.book?.format === 'CBZ' && (
+          {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') && (
             <MenuItem
               label={_('Trim White Margins')}
               buttonClass='min-h-11'
-              toggled={!!viewSettings.trimComicMargins}
+              toggled={!!viewSettings[trimKey]}
               onClick={() => {
-                const trim = !viewSettings.trimComicMargins;
-                saveViewSettings(envConfig, bookKey, 'trimComicMargins', trim, true, false);
+                const trim = !viewSettings[trimKey];
+                saveViewSettings(envConfig, bookKey, trimKey, trim, true, false);
               }}
             />
           )}

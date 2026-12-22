@@ -12,7 +12,7 @@ import type { AppService } from '@/types/system';
 import type { FoliateView } from '@/types/view';
 import { getCustomizationPurchased, getUserProfilePlan, isTTSCacheAllowed } from '@/utils/access';
 import { isAudiobook } from '@/utils/audiobook';
-import { getPrimaryLanguage } from '@/utils/book';
+import { getPrimaryLanguage, isBookLanguageSet } from '@/utils/book';
 import { code6392to6391, getPDFSpeechLang, speechLangCode } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { TTSController } from './TTSController';
@@ -90,7 +90,11 @@ export const loadLibraryAudio = async (
     // A PDF rarely declares a language, so the reader listens to its text.
     const speechLanguage =
       book.format === 'PDF'
-        ? getPDFSpeechLang(primaryLanguage, await samplePDFText(source))
+        ? getPDFSpeechLang(
+            primaryLanguage,
+            await samplePDFText(source),
+            isBookLanguageSet(book, source.metadata?.language),
+          )
         : primaryLanguage;
     const targetLang = shortLanguageTag(
       getTTSTargetLang(viewSettings, { ...book, primaryLanguage: speechLanguage, metadata }),

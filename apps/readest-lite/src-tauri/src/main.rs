@@ -236,6 +236,11 @@ fn main() {
                 let ua = format!("Mozilla/5.0 (Linux; Readest Lite; {device}) Blitz QuickJS");
                 script.push_str(&format!(" navigator.userAgent = {};", serde_json::to_string(&ua)?));
             }
+            // READEST_LITE_NO_KEYBOARD, set when building for the Kindle, which has no keyboard for
+            // apps to use: Readest shows its own (`__READEST_NO_KEYBOARD`).
+            if option_env!("READEST_LITE_NO_KEYBOARD").is_some() {
+                script.push_str(" window.__READEST_NO_KEYBOARD = true;");
+            }
             tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
                 .title("Readest Lite")
                 .inner_size(494.0, 659.0)

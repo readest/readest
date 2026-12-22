@@ -43,7 +43,7 @@ interface ImportMenuPopupProps
 }
 
 const ImportMenuPopup: React.FC<ImportMenuPopupProps> = ({ anchor, onClose, ...menuProps }) => {
-  const { safeAreaInsets: insets } = useThemeStore();
+  const { safeAreaInsets: insets, navigationBarInsets: buttons } = useThemeStore();
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
 
@@ -55,14 +55,16 @@ const ImportMenuPopup: React.FC<ImportMenuPopupProps> = ({ anchor, onClose, ...m
         anchor.getBoundingClientRect(),
         { width, height },
         {
-          left: VIEWPORT_PADDING + (insets?.left ?? 0),
+          left: VIEWPORT_PADDING + (insets?.left ?? 0) + (buttons?.left ?? 0),
           top: VIEWPORT_PADDING + (insets?.top ?? 0),
-          right: window.innerWidth - VIEWPORT_PADDING - (insets?.right ?? 0),
-          bottom: window.innerHeight - VIEWPORT_PADDING - (insets?.bottom ?? 0),
+          right:
+            window.innerWidth - VIEWPORT_PADDING - (insets?.right ?? 0) - (buttons?.right ?? 0),
+          bottom:
+            window.innerHeight - VIEWPORT_PADDING - (insets?.bottom ?? 0) - (buttons?.bottom ?? 0),
         },
       ),
     );
-  }, [anchor, insets]);
+  }, [anchor, insets, buttons]);
 
   return (
     <>
@@ -70,7 +72,12 @@ const ImportMenuPopup: React.FC<ImportMenuPopupProps> = ({ anchor, onClose, ...m
       <div
         ref={menuRef}
         className={clsx('fixed z-50 w-max', !position && 'invisible')}
-        style={{ left: position?.left ?? 0, top: position?.top ?? 0 }}
+        style={{
+          // The page starts beside Android's navigation buttons, where they are
+          // at the left, and the menu is placed in it.
+          left: (position?.left ?? 0) - (buttons?.left ?? 0),
+          top: position?.top ?? 0,
+        }}
       >
         <ImportMenu
           menuClassName='no-triangle mt-0!'

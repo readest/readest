@@ -138,14 +138,20 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
   useEffect(() => mountDarkMonochromeFilter(document, themeCode.fg), [themeCode.fg]);
 
   // A cached image can already be decoded before the load event would fire, and
-  // rotating the device or resizing the window changes the fit size.
+  // rotating the device or resizing the window changes the fit size. So do
+  // Android's navigation buttons, which move some time after a rotation (#9231).
   useEffect(() => {
     setPixelPerfectScale(null);
     setFitSize(null);
     setRenderScale(1);
     measureFit();
     window.addEventListener('resize', measureFit);
-    return () => window.removeEventListener('resize', measureFit);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measureFit) : null;
+    if (containerRef.current) observer?.observe(containerRef.current);
+    return () => {
+      window.removeEventListener('resize', measureFit);
+      observer?.disconnect();
+    };
   }, [src, measureFit]);
 
   // Commit a settled zoom into the layout size (see the `fitSize` note). The
@@ -664,7 +670,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
         tabIndex={-1}
         role='button'
         aria-label={_('Image viewer')}
-        className='no-context-menu fixed inset-0 z-50 flex items-center justify-center outline-hidden'
+        className='image-viewer no-context-menu fixed inset-0 z-50 flex items-center justify-center outline-hidden'
         onKeyDown={handleKeyDown}
         onWheel={handleWheel}
         onTouchMove={onTouchMove}

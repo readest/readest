@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import HandwritingOverlay from '@/app/reader/components/handwriting/HandwritingOverlay';
@@ -9,6 +9,9 @@ const h = vi.hoisted(() => ({
   layers: [] as { strokes: unknown[]; rect: unknown }[],
   setHoveredBookKey: vi.fn(),
   setErasing: vi.fn(),
+  selection: null as object | null,
+  recolorSelected: vi.fn(),
+  deleteSelected: vi.fn(),
 }));
 
 vi.mock('@/app/reader/hooks/useHandwriting', () => ({
@@ -35,10 +38,23 @@ vi.mock('@/app/reader/hooks/useHandwriting', () => ({
     tool: 'pen',
     selectTool: vi.fn(),
     saveDrawing: vi.fn(),
+    refreshObstructions: vi.fn(),
+    selecting: false,
+    setSelecting: vi.fn(),
+    selectBox: null,
+    selection: h.selection,
+    recolorSelected: h.recolorSelected,
+    deleteSelected: h.deleteSelected,
   }),
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
+
+vi.mock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: (size: number) => size }));
+
+vi.mock('@/store/settingsStore', () => ({
+  useSettingsStore: () => ({ settings: { globalViewSettings: { isEink: false } } }),
+}));
 
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({ setHoveredBookKey: h.setHoveredBookKey }),
@@ -51,6 +67,7 @@ vi.mock('@/app/reader/components/handwriting/HandwritingBars', () => ({
 afterEach(() => {
   cleanup();
   h.layers = [];
+  h.selection = null;
   h.setHoveredBookKey.mockClear();
   h.setErasing.mockClear();
 });
@@ -58,6 +75,17 @@ afterEach(() => {
 const insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 describe('HandwritingOverlay', () => {
+  it('recolors and deletes the selected ink from the bar beside it', () => {
+    h.enabled = true;
+    const rect = { left: 100, top: 300, width: 100, height: 60 };
+    h.selection = { ids: ['a'], rect, color: '#1a1a1a', marker: false };
+    render(<HandwritingOverlay bookKey='book-1' gridInsets={insets} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ink Color' })[1]!);
+    expect(h.recolorSelected).toHaveBeenCalledWith('#1f6feb');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(h.deleteSelected).toHaveBeenCalled();
+  });
+
   it('hides the header and footer when drawing starts, so they cannot cover the toolbar', () => {
     h.enabled = true;
     render(<HandwritingOverlay bookKey='book-1' gridInsets={insets} />);

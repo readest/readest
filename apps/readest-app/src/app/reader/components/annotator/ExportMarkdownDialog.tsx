@@ -14,7 +14,10 @@ import {
   NoteExportConfig,
   NoteExportFormat,
 } from '@/types/book';
-import { buildAnnotationExport } from '@/services/annotation/providers/readest';
+import {
+  buildAnnotationExport,
+  stringifyAnnotationExport,
+} from '@/services/annotation/providers/readest';
 import { getAnnotationContexts } from '@/services/annotation/context';
 import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';
 import { saveViewSettings } from '@/helpers/settings';
@@ -279,7 +282,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
     let output = '';
 
     if (exportConfig.exportFormat === 'json') {
-      return JSON.stringify(
+      return stringifyAnnotationExport(
         buildAnnotationExport({
           book: {
             title: bookTitle,
@@ -293,8 +296,6 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
           location,
           exportedAt: Date.now(),
         }),
-        null,
-        2,
       );
     }
 
