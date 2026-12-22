@@ -69,7 +69,6 @@ export abstract class BaseAppService implements AppService {
   hasTrafficLight = false;
   hasWindow = false;
   hasWindowBar = false;
-  hasWindowManager = true;
   hasContextMenu = false;
   hasRoundedWindow = false;
   hasSafeAreaInset = false;

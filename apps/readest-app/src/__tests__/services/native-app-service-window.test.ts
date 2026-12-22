@@ -448,15 +448,4 @@ describe('NativeAppService on a device without a keyboard', () => {
       delete window.__READEST_NO_KEYBOARD;
     }
   });
-
-  // Also Lite's Kindle build: an app fills the screen, with nothing to minimize it to.
-  test('says no window manager when the runtime has none', async () => {
-    expect((await loadServiceWithOS('linux')).hasWindowManager).toBe(true);
-    window.__READEST_NO_WINDOW_MANAGER = true;
-    try {
-      expect((await loadServiceWithOS('linux')).hasWindowManager).toBe(false);
-    } finally {
-      delete window.__READEST_NO_WINDOW_MANAGER;
-    }
-  });
 });

@@ -8,13 +8,13 @@ import WindowButtons from '@/components/WindowButtons';
 const startDragging = vi.fn().mockResolvedValue(undefined);
 const startPointerWindowMove = vi.fn().mockResolvedValue(undefined);
 let hasWindowBar = false;
-let hasWindowManager = true;
+let isSingleWindow = false;
 let pointerWindowControls = false;
 let windowState = { maximized: false, fullscreen: false };
 let onWindowResized: (() => void) | undefined;
 
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: { hasWindowBar, hasWindowManager } }),
+  useEnv: () => ({ appService: { hasWindowBar, hasWindow: hasWindowBar && !isSingleWindow } }),
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({
@@ -76,7 +76,7 @@ describe('WindowButtons', () => {
     cleanup();
     vi.clearAllMocks();
     hasWindowBar = false;
-    hasWindowManager = true;
+    isSingleWindow = false;
     pointerWindowControls = false;
     windowState = { maximized: false, fullscreen: false };
   });
@@ -101,7 +101,7 @@ describe('WindowButtons', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('offers only to close where the system has no windows (Readest Lite on a Kindle)', async () => {
+  it('offers only to close the one window of Readest Lite, which fills a Kindle', async () => {
     const labels = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'));
     hasWindowBar = true;
     const { unmount } = render(<WindowButtons />);
@@ -109,7 +109,7 @@ describe('WindowButtons', () => {
     expect(labels()).toEqual(['Minimize', 'Maximize or Restore', 'Close']);
     unmount();
 
-    hasWindowManager = false;
+    isSingleWindow = true;
     render(<WindowButtons />);
     expect(labels()).toEqual(['Close']);
   });

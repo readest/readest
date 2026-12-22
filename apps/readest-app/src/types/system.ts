@@ -116,8 +116,6 @@ export interface AppService {
   hasTrafficLight: boolean;
   hasWindow: boolean;
   hasWindowBar: boolean;
-  /** False where an app always fills the screen: its window can be closed, not minimized or maximized. */
-  hasWindowManager: boolean;
   hasContextMenu: boolean;
   hasRoundedWindow: boolean;
   hasSafeAreaInset: boolean;
