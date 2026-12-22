@@ -109,8 +109,11 @@ const makeProgressSaver = (appService: AppService, bookHash: string, duration: n
 export const openOpdsAudiobookSession = async (input: {
   appService: AppService;
   book: Book;
+  // False once the listener has left this book's player: the open then drops
+  // out instead of claiming the session (#9199).
+  isCurrent?: () => boolean;
 }): Promise<OpdsAudiobookSession | null> => {
-  const { appService, book } = input;
+  const { appService, book, isCurrent = () => true } = input;
   const data = parseOpdsAudioFilePath(book.filePath);
   if (!data || data.tracks.length === 0) return null;
 
@@ -175,6 +178,8 @@ export const openOpdsAudiobookSession = async (input: {
     startAt: readLocalPosition(book, totalDuration),
   };
 
+  // The listener left while the catalog answered (#9199).
+  if (!isCurrent()) return null;
   recordDuration(appService, book.hash, totalDuration);
   const saveProgress = makeProgressSaver(appService, book.hash, totalDuration);
 
