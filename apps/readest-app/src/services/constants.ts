@@ -449,6 +449,7 @@ export const DEFAULT_BOOK_LAYOUT: BookLayout = {
   scrolledDirection: 'vertical',
   webtoonMode: false,
   trimComicMargins: false,
+  splitWidePages: false,
   lockHorizontalPan: false,
   noContinuousScroll: false,
   disableClick: false,

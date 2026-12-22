@@ -42,12 +42,28 @@ type TlsAwareFetch = (url: string, init: RequestInit & ClientOptions) => Promise
 const MAX_REDIRECTS = 10;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
+// All that another server needs. Anything else can be a secret: a custom header
+// the user set for the first one, or the key KOSync signs in with.
+const SHARED_HEADERS = ['accept', 'content-type', 'if-range', 'origin', 'range', 'user-agent'];
+
+/** The headers a request keeps when it is redirected to another origin. */
+const redirectedHeaders = (headers: HeadersInit | undefined, from: URL, to: URL) => {
+  // The same server on its https address, which can be on another port.
+  const isHttpsUpgrade =
+    from.protocol === 'http:' && to.protocol === 'https:' && from.hostname === to.hostname;
+  return Object.fromEntries(
+    [...new Headers(headers)].filter(([name]) =>
+      isHttpsUpgrade ? !CREDENTIAL_HEADERS.includes(name) : SHARED_HEADERS.includes(name),
+    ),
+  );
+};
 
 /**
- * Fetches `url` under a server's certificate choice. An accepted self-signed
- * certificate covers the request's own origin only, so redirects are followed
- * here hop by hop: a hop to another origin is verified and sent without
- * credentials, as the HTTP client does for any cross-host redirect.
+ * Fetches `url` under a server's certificate choice. Redirects are followed
+ * here hop by hop, because the HTTP client would send a server's custom headers
+ * to any host it is redirected to. From the first hop to another origin on, the
+ * certificate is verified, as an accepted self-signed one covers the request's
+ * own origin only.
  */
 export const tlsFetch = async (
   fetch: TlsAwareFetch,
@@ -55,16 +71,16 @@ export const tlsFetch = async (
   init: RequestInit,
   allowSelfSigned: boolean,
 ): Promise<Response> => {
-  if (!allowSelfSigned) return fetch(url, init);
-  const start = url;
+  let relaxed = allowSelfSigned;
   let request = init;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const res = await fetch(url, { ...request, ...tlsFetchOptions(true), maxRedirections: 0 });
+    const res = await fetch(url, { ...request, ...tlsFetchOptions(relaxed), maxRedirections: 0 });
     if (!REDIRECT_STATUSES.has(res.status)) return res;
     const location = res.headers.get('Location');
     if (!location) return res;
     await res.body?.cancel();
-    url = new URL(location, url).href;
+    const from = new URL(url);
+    const to = new URL(location, from);
     // As the HTTP client does: a 303 makes anything but HEAD a GET, a 301 or
     // 302 only a POST. A KOSync PUT sent as a GET gets a 404 (#8888).
     if (
@@ -72,11 +88,11 @@ export const tlsFetch = async (
     ) {
       request = { ...request, method: 'GET', body: undefined };
     }
-    if (new URL(url).origin !== new URL(start).origin) {
-      const headers = Object.fromEntries(new Headers(request.headers));
-      for (const name of CREDENTIAL_HEADERS) delete headers[name];
-      return fetch(url, { ...request, headers });
+    if (to.origin !== from.origin) {
+      relaxed = false;
+      request = { ...request, headers: redirectedHeaders(request.headers, from, to) };
     }
+    url = to.href;
   }
   throw new Error('Too many redirects');
 };

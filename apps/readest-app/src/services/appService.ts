@@ -89,6 +89,7 @@ export abstract class BaseAppService implements AppService {
   storefrontRegionCode: string | null = null;
   isOnlineCatalogsAccessible = true;
   isBrowserSupported = true;
+  hasKeyboard = true;
 
   protected CURRENT_MIGRATION_VERSION = 20260706;
 
@@ -417,7 +418,11 @@ export abstract class BaseAppService implements AppService {
   ): Promise<Book | null> {
     return BookSvc.importBook(this.fs, file, books, {
       saveBookConfig: this.saveBookConfig.bind(this),
-      generateCoverImageUrl: this.generateCoverImageUrl.bind(this),
+      // As on library reload, let the web shelf request a thumbnail before decoding a large scan.
+      generateCoverImageUrl: async (book) =>
+        this.appPlatform === 'web' && book.format === 'CBZ' && !options.transient
+          ? undefined
+          : this.generateCoverImageUrl(book),
       // Pass the host platform through so the in-place fast path and the
       // lookup index can normalize source paths consistently on
       // case-insensitive filesystems (macOS / iOS / Windows).

@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { zipSync } from 'fflate';
 import { cdp } from 'vitest/browser';
+import environmentConfig from '@/services/environment';
+import { readWebCover } from '@/services/webBookCovers';
 import { WebAppService } from '@/services/webAppService';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -80,6 +82,22 @@ describe('WebAppService', () => {
 
   describe('book files in OPFS (#8367)', () => {
     afterEach(() => vi.restoreAllMocks());
+
+    it('shows a shelf thumbnail immediately after import and keeps the full comic cover', async () => {
+      const web = await environmentConfig.getAppService();
+      const book = (await web.importBook(await getBookFile('sample-metadata.cbz'), []))!;
+      expect(book.coverImageUrl).toBeUndefined();
+
+      const size = async (thumbnail: boolean) => {
+        const cover = await readWebCover(book, thumbnail);
+        const bitmap = await createImageBitmap(cover!);
+        const edge = Math.max(bitmap.width, bitmap.height);
+        bitmap.close();
+        return edge;
+      };
+      expect(await size(true)).toBe(512);
+      expect(await size(false)).toBeGreaterThan(512);
+    });
 
     it('reopens a comic saved under its filename without scanning the folder', async ({
       onTestFinished,

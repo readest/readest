@@ -33,6 +33,7 @@ const currentViewSettings = {
   paragraphMode: { enabled: false },
   zoomLevel: 100,
   contrast: 100,
+  lastContrast: undefined as number | undefined,
   zoomMode: 'fit-page',
   spreadMode: 'auto',
   keepCoverSpread: true,
@@ -395,6 +396,46 @@ describe('ViewMenu Trim White Margins (#4021)', () => {
   });
 });
 
+describe('ViewMenu Split Wide Pages (#9233)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+    mockBookData.book.format = 'CBZ';
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockBookData.book.format = 'PDF';
+    currentViewSettings.scrolled = false;
+  });
+
+  it.each([true, false])('switches it for a comic (%s)', (split) => {
+    Object.assign(currentViewSettings, { splitWidePages: !split });
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(screen.getByText('Split Wide Pages'));
+    expect(mockSaveViewSettings).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'splitWidePages',
+      split,
+      true,
+      false,
+    );
+  });
+
+  it('is left out for a PDF and in scrolled mode', () => {
+    mockBookData.book.format = 'PDF';
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Split Wide Pages')).toBeNull();
+    cleanup();
+    mockBookData.book.format = 'CBZ';
+    currentViewSettings.scrolled = true;
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Split Wide Pages')).toBeNull();
+  });
+});
+
 // #7575: in paginated mode Auto Scroll wipes each page in, down horizontal
 // lines and across vertical ones. Fixed-layout books keep it scrolled-only.
 describe('ViewMenu Auto Scroll in paginated mode (#7575)', () => {
@@ -458,6 +499,71 @@ describe('ViewMenu zoom after a resize', () => {
 
     fireEvent.click(screen.getByTitle('Zoom In'));
     expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 197.5);
+  });
+});
+
+describe('ViewMenu contrast comparison (#9248)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+    currentViewSettings.contrast = 150;
+    mockSaveViewSettings.mockImplementation(async (_env, _bookKey, key, value) => {
+      Object.assign(currentViewSettings, { [key]: value });
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockSaveViewSettings.mockReset().mockResolvedValue(undefined);
+    currentViewSettings.contrast = 100;
+    currentViewSettings.lastContrast = undefined;
+  });
+
+  const contrastButton = () =>
+    screen.getByRole('button', { name: /^\d+%$/, description: /Contrast/ });
+
+  it('switches between 100% and the last contrast', () => {
+    render(<ViewMenu bookKey='book-1' />);
+
+    fireEvent.click(contrastButton());
+    expect(contrastButton().textContent).toBe('100%');
+    expect(currentViewSettings.contrast).toBe(100);
+    expect(contrastButton().title).toBe('Contrast 150%');
+
+    fireEvent.click(contrastButton());
+    expect(contrastButton().textContent).toBe('150%');
+    expect(currentViewSettings.contrast).toBe(150);
+    expect(contrastButton().title).toBe('Reset Contrast');
+  });
+
+  it('brings the last contrast back after the menu was closed', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+    cleanup();
+
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+    expect(currentViewSettings.contrast).toBe(150);
+  });
+
+  it('steps from the contrast the page shows', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+
+    fireEvent.click(screen.getByTitle('Increase Contrast'));
+    expect(contrastButton().textContent).toBe('110%');
+    expect(currentViewSettings.contrast).toBe(110);
+  });
+
+  it('stays at 100% when the contrast was never changed', () => {
+    currentViewSettings.contrast = 100;
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(contrastButton());
+
+    expect(contrastButton().textContent).toBe('100%');
+    expect(contrastButton().title).toBe('Reset Contrast');
+    expect(mockSaveViewSettings).not.toHaveBeenCalled();
   });
 });
 

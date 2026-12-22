@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { HlcGenerator } from '@/libs/crdt';
+import { HlcGenerator, hlcParse } from '@/libs/crdt';
+import { HLC_LOCAL_STORAGE_KEY } from '@/libs/hlcStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { EnvConfigType } from '@/services/environment';
 import type { SystemSettings } from '@/types/settings';
@@ -377,7 +378,7 @@ describe('bookshelf persistence and sync integration', () => {
     }
     expect(readPendingBookshelves()).toEqual([]);
     expect(Object.keys(useSettingsStore.getState().settings.bookshelves?.rows || {})).toEqual([]);
-    expect(localStorage.length).toBe(1); // Only the logical clock remains.
+    expect(localStorage.length).toBe(0);
   });
 
   it('keeps legacy anonymous deletions when creation provenance is unknown', async () => {
@@ -467,6 +468,45 @@ describe('bookshelf persistence and sync integration', () => {
     expect(mocks.markDirty).toHaveBeenCalledWith(original);
     expect(readPendingBookshelves()[0]!.updated_at_ts).toBe(original.updated_at_ts);
   });
+  it('keeps a shelf stamped in the future out of the clock every other change uses', async () => {
+    mocks.connected = true;
+    const edit = (name: string) => updateBookshelf(env, 'default', (shelf) => ({ ...shelf, name }));
+    const named = () =>
+      readBookshelves(useSettingsStore.getState().settings).find((s) => s.id === 'default')?.name;
+    // Edited while the device clock ran a day ahead, which is right again now.
+    const ahead = new HlcGenerator('device', () => Date.now() + 24 * 60 * 60_000).next();
+    useSettingsStore.setState({
+      settings: {
+        ...useSettingsStore.getState().settings,
+        bookshelves: {
+          rows: {
+            default: {
+              user_id: 'account',
+              kind: 'bookshelf',
+              replica_id: 'default',
+              fields_jsonb: {
+                definition: { v: createBookshelf('Ahead', 'default'), t: ahead, s: 'device' },
+              },
+              updated_at_ts: ahead,
+              deleted_at_ts: null,
+              manifest_jsonb: null,
+              reincarnation: null,
+              schema_version: 1,
+            },
+          },
+        },
+      },
+    });
+
+    await edit('First');
+    await edit('Second');
+
+    expect(named()).toBe('Second');
+    expect(hlcParse(hlc.next()).physicalMs).toBeLessThan(Date.now() + 60_000);
+    const saved = JSON.parse(localStorage.getItem(HLC_LOCAL_STORAGE_KEY) ?? '{"physicalMs":0}');
+    expect(saved.physicalMs).toBeLessThan(Date.now() + 60_000);
+  });
+
   it('persists a draft once per autosave', async () => {
     const base = readBookshelves(useSettingsStore.getState().settings);
     mocks.connected = true;
