@@ -265,6 +265,10 @@ class TransferManager {
 
     const store = useTransferStore.getState();
 
+    // A deleted book's upload would only fail or report a book that's gone (#9229).
+    const upload = store.getTransferByBookHash(book.hash, 'upload');
+    if (upload) this.cancelTransfer(upload.id);
+
     const existing = store.getTransferByBookHash(book.hash, 'delete');
     if (existing) {
       return existing.id;

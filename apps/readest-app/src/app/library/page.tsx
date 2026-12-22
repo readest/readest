@@ -125,6 +125,7 @@ import { BackupWindow } from './components/BackupWindow';
 import { CacheManagerWindow } from './components/CacheManagerWindow';
 import { useDragDropImport } from './hooks/useDragDropImport';
 import { useTransferManager } from '@/hooks/useTransferQueue';
+import { useAudioDownloadResume } from './hooks/useAudioDownloadResume';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { Toast } from '@/components/Toast';
 import {
@@ -425,6 +426,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   useClipUrlIngress();
   useWebBrowserDownloads();
   useTransferManager(libraryLoaded);
+  useAudioDownloadResume();
 
   const { pullLibrary, pushLibrary } = useBooksSync();
   // Library-scoped auto-sync for the active third-party cloud provider (WebDAV /

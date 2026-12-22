@@ -1,4 +1,5 @@
 import { EDGE_RETIRED_VOICES } from '@/libs/edgeTTSRetiredVoices';
+import { speechLangCode } from '@/utils/lang';
 import { MULTILINGUAL_LANG, TTSVoice } from './types';
 
 export class TTSUtils {
@@ -14,7 +15,7 @@ export class TTSUtils {
 
   private static normalizeLanguage(language: string): string {
     if (!language) return 'n/a';
-    return language.toLowerCase().slice(0, 2);
+    return speechLangCode(language).slice(0, 2);
   }
 
   // The engine is remembered globally, and per language when one is given: a
@@ -130,6 +131,19 @@ export class TTSUtils {
     const preferences: Record<string, string> = storedPreferences
       ? JSON.parse(storedPreferences)
       : {};
+    // Older versions stored both languages under fi. A voice identifier that
+    // names its fil locale tells us the saved choice was Filipino.
+    for (const [key, voiceId] of Object.entries(preferences)) {
+      const engine = key.endsWith('-fi') ? key.slice(0, -3) : '';
+      if (!engine || engine === this.PREFERRED_CLIENT_KEY) continue;
+      if (!/(^|[^a-z])fil[-_]/i.test(voiceId)) continue;
+      preferences[`${engine}-tl`] ??= voiceId;
+      delete preferences[key];
+      if (preferences['preferredClient-fi'] === engine) {
+        preferences['preferredClient-tl'] ??= engine;
+        delete preferences['preferredClient-fi'];
+      }
+    }
     for (const [key, value] of Object.entries(preferences)) {
       if (key.startsWith(`${this.EDGE_ENGINE}-`)) preferences[key] = this.upgradeEdgeVoiceId(value);
     }

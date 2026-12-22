@@ -110,7 +110,7 @@ import { getLockedPanX } from '../utils/lockedPan';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { isTauriAppPlatform } from '@/services/environment';
 import { TransformContext } from '@/services/transformers/types';
-import { transformContent } from '@/services/transformService';
+import { readerTransformers, transformContent } from '@/services/transformService';
 import { createPageCache } from '@/services/pageCache';
 import { createResourceCache } from '@/services/resourceCache';
 import {
@@ -618,20 +618,7 @@ const FoliateViewer: React.FC<{
               content: data,
               sectionHref: detail.name,
               sectionCfi: section?.cfi,
-              transformers: [
-                'epubSwitch',
-                'style',
-                'punctuation',
-                'footnote',
-                'whitespace',
-                'blankLines',
-                'language',
-                'sanitizer',
-                'simplecc',
-                'nbsp',
-                'proofread',
-                'warichu',
-              ],
+              transformers: readerTransformers,
             };
             return Promise.resolve(transformContent(ctx));
           }

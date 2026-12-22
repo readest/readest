@@ -1,5 +1,11 @@
 import { TTSMark } from '@/services/tts/types';
-import { code6392to6391, inferLangFromScript, isSameLang, isValidLang } from './lang';
+import {
+  code6392to6391,
+  inferLangFromScript,
+  isSameLang,
+  isValidLang,
+  speechLangCode,
+} from './lang';
 
 const cleanTextContent = (text: string) =>
   text.replace(/\r\n/g, '  ').replace(/\r/g, ' ').replace(/\n/g, ' ').trimStart();
@@ -240,13 +246,11 @@ export const filterSSMLWithLang = (
 ): string => {
   const mainLang = parseSSMLLang(ssml, primaryLang);
 
-  // Normalize target language
-  const normalizedTarget = code6392to6391(targetLang.toLowerCase()) || targetLang.toLowerCase();
+  const filterCode = (lang: string) => speechLangCode(code6392to6391(lang.toLowerCase()) || lang);
+  const target = filterCode(targetLang);
+  const matchesTarget = (lang: string) => filterCode(lang) === target;
 
-  const matchesTarget = (lang: string) =>
-    isSameLang(code6392to6391(lang.toLowerCase()) || lang.toLowerCase(), normalizedTarget);
-
-  if (isSameLang(normalizedTarget, mainLang)) {
+  if (speechLangCode(mainLang) === target) {
     return removeLanguageBlocks(ssml, matchesTarget);
   }
 

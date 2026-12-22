@@ -3,6 +3,7 @@ import LibraryImportButton from './LibraryImportButton';
 import clsx from 'clsx';
 import { MdManageSearch } from 'react-icons/md';
 import { useRouter, useSearchParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PiPlus } from 'react-icons/pi';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
@@ -19,7 +20,13 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useMedianPageDurationsSecs } from '@/hooks/useMedianPageDurationSecs';
 import { useBookshelfDate } from '@/hooks/useBookshelfDate';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
-import { navigateToLibrary, navigateToReader, showReaderWindow } from '@/utils/nav';
+import {
+  navigateToLibrary,
+  navigateToLogin,
+  navigateToProfile,
+  navigateToReader,
+  showReaderWindow,
+} from '@/utils/nav';
 import {
   bookshelfStreamKeys,
   canRemoveFromDeviceOnly,
@@ -92,6 +99,12 @@ import TaggingModal from './TaggingModal';
 import SetStatusAlert from './SetStatusAlert';
 import { useOpenBook } from '../hooks/useOpenBook';
 import LibrarySearchResults from './LibrarySearchResults';
+import { getTTSCacheConfig } from '@/services/tts/providers/bookCacheStore';
+import { isLibraryAudioAllowed, isLibraryAudioBook } from '@/services/tts/libraryAudio';
+import { useTTSDownloadStore } from '@/store/ttsDownloadStore';
+
+const LibraryAudioDialog = dynamic(() => import('./LibraryAudioDialog'));
+const AudioDownloadsDialog = dynamic(() => import('./AudioDownloadsDialog'));
 
 export interface ContentSearchRequest {
   query: string;
@@ -890,8 +903,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     };
   }, []);
 
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const [shareDialogBook, setShareDialogBook] = useState<Book | null>(null);
+  const [audioBooks, setAudioBooks] = useState<Book[]>([]);
 
   useEffect(() => {
     const handleShareIntent = (event: CustomEvent) => {
@@ -973,7 +987,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     [onScrollerRef],
   );
 
-  const selectedBooks = getSelectedBooks();
+  const selectedBooks = useMemo(() => Array.from(selectedBookSet), [selectedBookSet]);
 
   // Bulk download (#5244): a selected group stands in for every book it shows,
   // which is how a 300-book folder gets onto a new device in one action. Only
@@ -987,6 +1001,23 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     isSelectMode && isTauriAppPlatform()
       ? selectAbsOfflineBooks(selectedBooks, sortedBookshelfItems, filteredBooks)
       : [];
+
+  const audioSelection = useMemo(() => {
+    if (!isSelectMode || !selectedBooks.length || !getTTSCacheConfig().enabled) return [];
+    const ids = new Set(expandBookshelfSelection(selectedBooks, sortedBookshelfItems));
+    return filteredBooks.filter((book) => ids.has(book.hash) && isLibraryAudioBook(book));
+  }, [isSelectMode, selectedBooks, sortedBookshelfItems, filteredBooks]);
+
+  const canDownloadAudio = isLibraryAudioAllowed(token);
+  const audioManagerOpen = useTTSDownloadStore((s) => s.managerOpen);
+  const setAudioManagerOpen = useTTSDownloadStore((s) => s.setManagerOpen);
+
+  const openOfflineAudio = () => {
+    handleSetSelectMode(false);
+    if (canDownloadAudio) setAudioBooks(audioSelection);
+    else if (user) navigateToProfile(router);
+    else navigateToLogin(router);
+  };
 
   const downloadSelectedBooks = async () => {
     const books = downloadableBooks;
@@ -1406,11 +1437,34 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           onDetails={openBookDetails}
           onStatus={showStatusSelection}
           onDownload={downloadSelectedBooks}
+          onOfflineAudio={audioSelection.length ? openOfflineAudio : undefined}
+          audioPremium={!canDownloadAudio}
           onSend={sendSelectedBook}
           onPack={handlePackSelectedBooks}
           onDelete={deleteSelectedBooks}
           onCancel={() => handleSetSelectMode(false)}
         />
+      )}
+      {canDownloadAudio && audioBooks.length > 0 && (
+        <ModalPortal>
+          <LibraryAudioDialog books={audioBooks} onClose={() => setAudioBooks([])} />
+        </ModalPortal>
+      )}
+      {audioManagerOpen && (
+        <ModalPortal>
+          <AudioDownloadsDialog
+            onClose={() => setAudioManagerOpen(false)}
+            onOpenBook={
+              canDownloadAudio
+                ? (book) => {
+                    if (!isLibraryAudioBook(book)) return;
+                    setAudioManagerOpen(false);
+                    setAudioBooks([book]);
+                  }
+                : undefined
+            }
+          />
+        </ModalPortal>
       )}
       {showGroupingModal && selectedBooks.length > 0 && (
         <ModalPortal>

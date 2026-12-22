@@ -44,7 +44,7 @@ import { TTSClient } from './TTSClient';
 import { startAudioKeepAlive, stopAudioKeepAlive } from './WebAudioPlayer';
 import { releaseUnblockAudio, unblockAudio } from './ttsMediaBridge';
 import { getOSPlatform } from '@/utils/misc';
-import { isSameLang, isValidLang } from '@/utils/lang';
+import { isValidLang, speechLangCode } from '@/utils/lang';
 import { normalizeLyricText } from '@/utils/ttsLyrics';
 import {
   computeWordOffsets,
@@ -394,6 +394,8 @@ export class TTSController extends EventTarget {
 
   options: TTSHighlightOptions = { style: 'highlight', color: 'gray' };
 
+  readonly #cacheStore: ReturnType<typeof createBookTTSCacheStore>;
+
   constructor(
     appService: AppService | null,
     view: FoliateView,
@@ -410,6 +412,7 @@ export class TTSController extends EventTarget {
       appService,
       () => this.bookKey?.split('-')[0] || null,
     );
+    this.#cacheStore = cacheStore;
     this.ttsEdgeClient = new EdgeTTSClient(this, appService, cacheStore);
     this.#readestProvider = new ReadestVoiceProvider(this);
     this.ttsReadestClient = new BufferedTTSClient(
@@ -1435,6 +1438,47 @@ export class TTSController extends EventTarget {
     return this.ttsEdgeClient;
   }
 
+  // Library downloads need only the remembered synthetic voice, never a
+  // playback session, media overlay, or the system speech engine.
+  async initDownloads(lang: string) {
+    const preferred = TTSUtils.getPreferredClient(lang);
+    const storage = this.#cacheStore?.canStoreDownloads();
+    this.ttsLang = lang;
+    for (const client of [this.ttsReadestClient, this.ttsCustomClient, this.ttsEdgeClient]) {
+      if (client !== this.ttsEdgeClient && client.name !== preferred) continue;
+      const [available, initialized] = await Promise.all([
+        storage,
+        withinEngineTimeout(client.init(), false),
+      ]);
+      if (!available) break;
+      if (!initialized) continue;
+      client.setPrimaryLang(lang);
+      const voice = await client.selectDownloadVoice(this.ttsTargetLang || lang);
+      if (!voice) continue;
+      this.ttsClient = client;
+      return { provider: client.providerLabel, voice };
+    }
+    throw new Error('Audio downloads unavailable');
+  }
+
+  // A quick dismissal can race the initial status read. A closed OPFS
+  // handle cannot serve the remaining queries in that read.
+  #downloadQueries = new Set<Promise<unknown>>();
+
+  async #trackQuery<T>(query: Promise<T>) {
+    this.#downloadQueries.add(query);
+    try {
+      return await query;
+    } finally {
+      this.#downloadQueries.delete(query);
+    }
+  }
+
+  async closeDownloads() {
+    await Promise.allSettled(this.#downloadQueries);
+    await this.#downloadClient().closeProvider();
+  }
+
   canDownload(): boolean {
     return this.#downloadClient().canDownload();
   }
@@ -1507,11 +1551,11 @@ export class TTSController extends EventTarget {
 
   // Per-section download status keyed by section index, for the podcast UI.
   async getSectionCacheStatuses() {
-    return this.#downloadClient().getSectionCacheStatuses();
+    return this.#trackQuery(this.#downloadClient().getSectionCacheStatuses());
   }
 
   async getCacheBytes() {
-    return this.#downloadClient().getCacheBytes();
+    return this.#trackQuery(this.#downloadClient().getCacheBytes());
   }
 
   async beginDownloadSections(sections: number[]) {
@@ -1527,7 +1571,7 @@ export class TTSController extends EventTarget {
   }
 
   async clearDownloads() {
-    await this.#downloadClient().clearDownloads();
+    await this.#trackQuery(this.#downloadClient().clearDownloads());
   }
 
   // Whether the active client can ever produce a timeline — it needs a real
@@ -2965,11 +3009,14 @@ export class TTSController extends EventTarget {
     // language it has no voice for, the default engine reads instead, and the
     // choice stays remembered for books it can read.
     // Custom services likewise, unless a voice of theirs reads any language.
-    const speaks = (voices: TTSVoice[]) =>
-      voices.some(
+    const speaks = (voices: TTSVoice[]) => {
+      const code = speechLangCode(lang);
+      return voices.some(
         (voice) =>
-          !voice.disabled && (voice.lang === MULTILINGUAL_LANG || isSameLang(voice.lang, lang)),
+          !voice.disabled &&
+          (voice.lang === MULTILINGUAL_LANG || (!!code && speechLangCode(voice.lang) === code)),
       );
+    };
     if (
       (this.ttsClient === this.ttsReadestClient && !speaks(this.ttsReadestVoices)) ||
       (this.ttsClient === this.ttsCustomClient && !speaks(this.ttsCustomVoices))

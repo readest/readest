@@ -3245,5 +3245,7 @@
   "Right Stick Down": "Rechter Stick runter",
   "Your latest changes could not be saved. Try again before closing?": "Die letzten Änderungen konnten nicht gespeichert werden. Vor dem Schließen erneut versuchen?",
   "Retry with Other AI Translators": "Mit anderen KI-Übersetzern erneut versuchen",
-  "Retrying sends book text to your other AI translators, which may charge for it.": "Bei einem erneuten Versuch wird Buchtext an Ihre anderen KI-Übersetzer gesendet, die dafür Kosten berechnen können."
+  "Retrying sends book text to your other AI translators, which may charge for it.": "Bei einem erneuten Versuch wird Buchtext an Ihre anderen KI-Übersetzer gesendet, die dafür Kosten berechnen können.",
+  "Audio Downloads": "Audio-Downloads",
+  "No downloads": "Keine Downloads"
 }
