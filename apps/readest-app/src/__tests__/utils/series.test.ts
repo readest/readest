@@ -201,6 +201,10 @@ describe('seriesProgress', () => {
     const library = [book(5), three, two, one];
     expect(nextInSeries(one, library)).toBe(two);
     expect(nextInSeries(two, library)).toBe(three);
+
+    const [text, volume, chapter] = [book(2), comic('v03'), comic('v04 c010')];
+    expect(nextInSeries(text, [chapter, volume, text])).toBe(volume);
+    expect(nextInSeries(volume, [chapter, volume, text])).toBe(chapter);
   });
 
   it('goes on from the volumes to the chapters after them', () => {
