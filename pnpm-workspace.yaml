@@ -35,6 +35,9 @@ packageExtensions:
 
 overrides:
   deepmerge-ts: '>=8.0.1 <9'
+  es-toolkit: '>=1.53.1 <2'
+  'parse5@7': '>=8.1.1 <9'
+  'parse5@8': '>=8.1.1 <9'
   'nanoid@3': '>=3.3.18 <4'
   'nanoid@5': '>=5.1.16 <6'
   '@puppeteer/browsers': '3.2.1'

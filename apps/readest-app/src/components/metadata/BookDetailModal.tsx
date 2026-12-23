@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { Book } from '@/types/book';
 import { getBookWithUpdatedMetadata } from '@/utils/book';
+import { markMetadataEdits } from '@/utils/metadataEdits';
 import { BookMetadata } from '@/libs/document';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
@@ -121,6 +122,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
     showSourceSelection,
     availableSources,
     handleFieldChange,
+    handleFieldReset,
     handleToggleFieldLock,
     handleLockAll,
     handleUnlockAll,
@@ -204,16 +206,17 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   };
 
   const handleSaveMetadata = () => {
-    if (editedMeta && handleBookMetadataUpdate) {
+    if (editedMeta && bookMeta && handleBookMetadataUpdate) {
       // The edit field keeps empty segments while typing; drop them and
       // dedupe on save.
       const savedTags = [...new Set(editedTags.map((tag) => tag.trim()).filter(Boolean))];
-      setBookMeta({ ...editedMeta });
+      const savedMeta = markMetadataEdits(bookMeta, editedMeta);
+      setBookMeta({ ...savedMeta });
       setBookTags(savedTags);
       // Capture the updated book before handleBookMetadataUpdate clears the
-      // temporary cover fields on editedMeta, so the view refreshes its cover.
-      setDisplayBook(getBookWithUpdatedMetadata(displayBook, editedMeta, savedTags));
-      handleBookMetadataUpdate(book, editedMeta, savedTags);
+      // temporary cover fields on savedMeta, so the view refreshes its cover.
+      setDisplayBook(getBookWithUpdatedMetadata(displayBook, { ...savedMeta }, savedTags));
+      handleBookMetadataUpdate(book, savedMeta, savedTags);
       setEditMode(false);
     }
   };
@@ -393,6 +396,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
           fieldErrors={fieldErrors}
           searchLoading={searchLoading}
           onFieldChange={handleFieldChange}
+          onFieldReset={handleFieldReset}
           onToggleFieldLock={handleToggleFieldLock}
           onAutoRetrieve={handleAutoRetrieve}
           onLockAll={handleLockAll}
