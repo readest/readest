@@ -53,7 +53,8 @@ export const chapterGap = (a: Book, b: Book) => {
   if (comicSeries(a)?.volume !== comicSeries(b)?.volume) return;
   const from = String(seriesLabel(a));
   const to = String(seriesLabel(b));
-  if (!/^\d+$/.test(from) || !/^\d+$/.test(to)) return;
+  const numeric = /^\d+(?:\.\d+)?$/;
+  if (!numeric.test(from) || !numeric.test(to)) return;
   return Number(to) - Number(from) > 1 ? `#${from} … #${to}?` : undefined;
 };
 
