@@ -12,7 +12,11 @@ const h = vi.hoisted(() => ({
   durations: null as number[] | null,
   library: [] as Array<Record<string, unknown>>,
   clockOptions: undefined as unknown,
-  hooks: null as { onEnd?: (position: number | null) => void } | null,
+  hooks: null as {
+    onSeek?: (position: number) => void;
+    onPause?: (position: number) => void;
+    onEnd?: (position: number | null) => void;
+  } | null,
 }));
 
 vi.mock('@/services/tts/TTSSessionManager', () => ({
@@ -213,6 +217,29 @@ describe('session end', () => {
     h.hooks!.onEnd!(15);
 
     expect(h.library[0]!['readingStatus']).toBeUndefined();
+  });
+
+  // The saved position is rounded; 19.6 s of a 20 s book is not the end.
+  it('does not mark the book finished just short of the end', async () => {
+    h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
+    await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
+
+    h.hooks!.onPause!(19.6);
+
+    expect(h.library[0]!['readingStatus']).toBeUndefined();
+  });
+
+  // Marked unread from the library while the session is still open at the end:
+  // the session's last save must not mark it finished again.
+  it('keeps a status the listener changed after the book was finished', async () => {
+    h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
+    await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
+    h.hooks!.onSeek!(20);
+    h.library = [{ ...h.library[0]!, readingStatus: 'unread' }];
+
+    h.hooks!.onEnd!(20);
+
+    expect(h.library[0]!['readingStatus']).toBe('unread');
   });
 });
 
