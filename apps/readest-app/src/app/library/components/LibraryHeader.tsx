@@ -89,6 +89,8 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   const { safeAreaInsets: insets, isIPhoneDuo } = useThemeStore();
   const isRtl = getDirFromUILanguage() === 'rtl';
   const isPhone = useMediaQuery({ maxWidth: 480 });
+  // Too narrow for the book count beside the field buttons.
+  const isExtraNarrow = useMediaQuery({ maxWidth: 359 });
 
   useShortcuts({
     onToggleSelectMode,
@@ -232,9 +234,9 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 }
               }}
               placeholder={
-                isPhone
+                isExtraNarrow
                   ? _('Search...')
-                  : searchTarget === 'text'
+                  : searchTarget === 'text' && !isPhone
                     ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
                     : currentBooksCount > 1
                       ? _('Search in {{count}} Book(s)...', {
@@ -251,7 +253,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   : searchQuery
                     ? 'pe-40 max-[361px]:pe-28'
                     : isPhone
-                      ? 'pe-30'
+                      ? 'pe-24'
                       : 'pe-32',
                 'bg-base-300/45 border-0',
                 'font-sans text-sm font-light',
@@ -289,7 +291,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           <div
             className={clsx(
               'text-base-content/50 absolute flex items-center gap-1',
-              searchTarget === 'text' ? 'end-14' : 'end-7',
+              searchTarget === 'text' ? 'end-14' : isPhone ? 'end-1.5' : 'end-7',
             )}
           >
             {searchQuery && (
@@ -334,8 +336,8 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   aria-label={_('Select Books')}
                   title={_('Select Books')}
                   className={clsx(
-                    'touch-target focus-visible:ring-base-content/15 flex h-8 min-h-8 w-8 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2',
-                    isPhone ? 'ms-1' : 'ms-3',
+                    'touch-target focus-visible:ring-base-content/15 flex h-8 min-h-8 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2',
+                    isPhone ? 'ms-1 w-7.5' : 'ms-3 w-8',
                   )}
                 >
                   {isSelectMode ? (
