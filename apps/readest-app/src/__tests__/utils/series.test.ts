@@ -42,7 +42,11 @@ const comic = (name: string, overrides: Partial<Book> = {}) => {
   });
 };
 const inLanguage = (language: string) => ({ metadata: { title: '', author: '', language } });
-const finished = (updatedAt: number) => ({ readingStatus: 'finished' as const, updatedAt });
+const finished = (updatedAt: number) => ({
+  readingStatus: 'finished' as const,
+  updatedAt,
+  readingStatusUpdatedAt: updatedAt,
+});
 const reading = (updatedAt: number) => ({ progress: [5, 10] as [number, number], updatedAt });
 
 const continueWith = (books: Book[]) => seriesProgress(books).upcoming[0]?.title;
@@ -70,6 +74,17 @@ describe('seriesProgress', () => {
     expect(continueWith([book(1, finished(9)), book(2, finished(2)), book(3, reading(3))])).toBe(
       '#3',
     );
+  });
+
+  it('is not moved back when a finished book is uploaded later', () => {
+    const uploaded = { ...finished(9), readingStatusUpdatedAt: 1 };
+    expect(continueWith([book(1, uploaded), book(2), book(3, reading(3))])).toBe('#3');
+  });
+
+  it('puts a finished book without a date before what was read since', () => {
+    const undated = { ...finished(9), readingStatusUpdatedAt: undefined };
+    expect(continueWith([book(1, undated), book(2), book(3, reading(3))])).toBe('#3');
+    expect(continueWith([book(1, undated), book(2, undated), book(3)])).toBe('#3');
   });
 
   it('continues after the last of several books marked as finished together', () => {
@@ -134,6 +149,58 @@ describe('seriesProgress', () => {
       'v02c003',
     );
     expect(continueWith([comic('v01', finished(1)), comic('v01c001'), comic('v02')])).toBe('v02');
+  });
+
+  it('goes on from the volumes to later chapters, also when it has the ones inside them', () => {
+    const books = [
+      ...[comic('v01', finished(1)), comic('v02', finished(2))],
+      ...[comic('v01 c001'), comic('v02 c009'), comic('v03 c015')],
+    ];
+    expect(seriesProgress(books).upcoming.map((b) => b.title)).toEqual(['v03 c015']);
+    expect(seriesProgress(books)).toMatchObject({ finished: 2, total: 3 });
+    // The same release is counted while that chapter is read, and after it.
+    const later = [...books.slice(0, 4), comic('v03 c015', reading(3))];
+    expect(seriesProgress(later)).toMatchObject({ finished: 2, total: 3 });
+    expect(continueWith([...books.slice(0, 4), comic('v03 c015', finished(3))])).toBeUndefined();
+    // Someone who read the chapters stays with them.
+    const chapters = [comic('v01 c001', finished(1)), comic('v01 c002', finished(2))];
+    const byChapter = [comic('v01'), ...chapters, comic('v02 c009', reading(3))];
+    expect(seriesProgress(byChapter)).toMatchObject({ finished: 2, total: 3 });
+  });
+
+  it('keeps the chapters of a volume that is not there', () => {
+    const books = [comic('v01', finished(1)), comic('v02 c009'), comic('v03')];
+    expect(continueWith(books)).toBe('v02 c009');
+    expect(seriesProgress(books).total).toBe(3);
+  });
+
+  it('keeps a comic apart from the novel of the same name and numbers', () => {
+    const novels = [book(1, finished(1)), book(2), book(3)];
+    const comics = [comic('c001', finished(2)), comic('c002'), comic('c003'), comic('c004')];
+    expect(seriesProgress([...novels, ...comics])).toMatchObject({ finished: 1, total: 4 });
+    expect(continueWith([...novels, ...comics])).toBe('c002');
+    expect(continueWith([book(1, finished(3)), ...novels.slice(1), ...comics])).toBe('#2');
+    // One series kept partly in each format is still one series.
+    expect(continueWith([book(1), book(2, finished(1)), comic('c003')])).toBe('c003');
+  });
+
+  it('goes by number where one series is part comic files, part other books', () => {
+    const [one, two, three, four] = [book(1), book(2), comic('v03'), book(4)];
+    expect(continueWith([one, two, three, four])).toBe('#1');
+    expect(nextInSeries(two, [one, two, three, four])).toBe(three);
+    expect(nextInSeries(three, [one, two, three, four])).toBe(four);
+
+    const [first, second, after] = [comic('c012a'), comic('c012b'), book(13)];
+    expect(nextInSeries(first, [first, second, after])).toBe(second);
+    expect(nextInSeries(second, [first, second, after])).toBe(after);
+  });
+
+  it('keeps chapters in their volumes, also next to other books', () => {
+    const names = ['v01c001', 'v01c002', 'v02c001'];
+    const [one, two, three] = names.map((name) => comic(name)) as [Book, Book, Book];
+    const library = [book(5), three, two, one];
+    expect(nextInSeries(one, library)).toBe(two);
+    expect(nextInSeries(two, library)).toBe(three);
   });
 
   it('goes on from the volumes to the chapters after them', () => {
@@ -204,5 +271,17 @@ describe('missingBetween', () => {
     expect(missingBetween(comic('v01'), comic('v03'))).toEqual([2, 2]);
     expect(missingBetween(comic('v01c005'), comic('v02c009'))).toBeUndefined();
     expect(missingBetween(comic('v02'), comic('c015'))).toBeUndefined();
+    expect(missingBetween(comic('v03c001'), comic('v04'))).toBeUndefined();
+    expect(missingBetween(comic('v03c001'), comic('v05'))).toEqual([4, 4]);
+    expect(missingBetween(comic('v00c005'), comic('v02'))).toEqual([1, 1]);
+    const edited = comic('v03');
+    edited.metadata!.seriesIndex = 8;
+    expect(missingBetween(edited, comic('v10'))).toEqual([9, 9]);
+  });
+
+  it('counts from a comic file to another kind of book, but not from inside a volume', () => {
+    expect(missingBetween(comic('v03'), book(5))).toEqual([4, 4]);
+    expect(missingBetween(book(1), comic('v03'))).toEqual([2, 2]);
+    expect(missingBetween(comic('v01c002'), book(5))).toBeUndefined();
   });
 });
