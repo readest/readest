@@ -39,9 +39,10 @@ async function savedThumbnail(service: AppService, hash: string, cover: File) {
   // setting hands back noise from a canvas.
   if (navigator.userAgent.includes('Firefox/')) return cover;
   // Named by the cover's content: while a sync or an edit replaces the file, the
-  // book's cover hash can belong to the other one.
+  // book's cover hash can belong to the other one. The hash only samples the
+  // file, and two covers can differ in between: the size tells those apart.
   const folder = `cover-thumbnails/${hash}`;
-  const path = `${folder}/${await partialMD5(cover)}.jpg`;
+  const path = `${folder}/${await partialMD5(cover)}-${cover.size}.jpg`;
   const saved = await service.openFile(path, 'Cache').catch(() => null);
   if (saved) return saved;
   const thumbnail = await comicThumbnail(cover);

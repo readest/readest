@@ -2,12 +2,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const openFile = vi.fn(async () => new File(['cover'], 'cover.png'));
+// No scaled cover is saved yet.
+const openSaved = vi.fn(async (_: string) => Promise.reject(new Error('File not found')));
 vi.mock('@/services/environment', () => ({
   getInitializedAppService: () => ({
     appPlatform: 'web',
-    // No scaled cover is saved yet.
-    openFile: (_: string, base: string) =>
-      base === 'Cache' ? Promise.reject(new Error('File not found')) : openFile(),
+    openFile: (path: string, base: string) => (base === 'Cache' ? openSaved(path) : openFile()),
   }),
 }));
 
@@ -49,6 +49,19 @@ describe('readWebCover', () => {
     await readWebCover({ hash: 'f1', coverHash: 'c1', coverImageUrl: 'blob:new' }, true);
 
     expect(openFile).toHaveBeenCalledTimes(2);
+  });
+
+  test('a cover that differs past the bytes its hash samples is not taken for the saved one', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1 }));
+    openSaved.mockClear();
+    // partialMD5 reads nothing from 2048 to 4096.
+    openFile.mockResolvedValueOnce(new File(['a'.repeat(3000)], 'cover.png'));
+    await readWebCover({ hash: 'h1', coverImageUrl: 'blob:old' }, true);
+    openFile.mockResolvedValueOnce(new File(['a'.repeat(3000), 'edited'], 'cover.png'));
+    await readWebCover({ hash: 'h1', coverImageUrl: 'blob:new' }, true);
+
+    const [saved, edited] = openSaved.mock.calls.map(([path]) => path);
+    expect(edited).not.toBe(saved);
   });
 
   test('Firefox and a cover that cannot be decoded keep the original', async () => {
