@@ -40,10 +40,11 @@ const stackHalves = (
   const total = 2 * height + gap;
   setPageSize(doc, size, parts);
   stacks.set(doc, (height + gap) / total);
+  // Fit Page fits and stops at each half. PDF.js draws the page and places its
+  // text and links that way.
+  (doc as Document & { pageParts?: typeof parts }).pageParts = parts;
 
   if (isPDFPage(doc)) {
-    // PDF.js draws the page and places its text and links that way.
-    (doc as Document & { pageParts?: typeof parts }).pageParts = parts;
     setPDFBodySize(doc, width, total);
   } else {
     Object.assign(doc.body.style, {

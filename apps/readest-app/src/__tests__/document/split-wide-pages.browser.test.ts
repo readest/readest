@@ -1,5 +1,6 @@
 import { unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { isRendered } from '@/app/reader/utils/followRange';
 import { originalPageRect, originalPageRects } from '@/app/reader/utils/pageMargins';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
@@ -245,6 +246,102 @@ describe('Split Wide Pages in vertical scrolling (#2611)', () => {
     expect(height).toBeCloseTo(2 * 754 * scale + 8, 0);
     expect((images[1]!.top - images[0]!.bottom) * scale).toBeCloseTo(8, 0);
     expect(r.getContents().filter(({ index }) => index === 1)).toHaveLength(1);
+  });
+
+  describe('with Fit Page', () => {
+    // On a narrow view the halves fill the width, on a wide one the height.
+    const cases = [
+      ['comic', 390],
+      ['comic', 700],
+      ['pdf', 390],
+      ['pdf', 700],
+    ] as const;
+
+    const openAt = async (kind: string, width: number, index: number) => {
+      const r = await (kind === 'pdf' ? openPDF : openComic)('ltr', 'scrolled');
+      r.setAttribute('scroll-zoom', 'fit-page');
+      view!.style.width = `${width}px`;
+      await r.goTo({ index });
+      await settle(r);
+      return r;
+    };
+    /** Waits until the strip stands still, and for a page that has yet to load. */
+    const settle = async (r: FoliateView['renderer']) => {
+      let last = -1;
+      for (let tries = 0; tries < 15 && (last !== r.scrollTop || !whole(r)); tries++) {
+        last = r.scrollTop;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    };
+    /** The pages and halves shown whole, and as large as they fit. */
+    const whole = (r: FoliateView['renderer']) => {
+      const view = r.getBoundingClientRect();
+      return r
+        .getContents()
+        .flatMap(({ doc, index }) => {
+          const frame = doc.defaultView!.frameElement!;
+          const { width } = frame.getBoundingClientRect();
+          return originalPageRects(frame).map(({ top, height }, i, { length }) => {
+            const isWhole = top > view.top - 1 && top + height < view.bottom + 1;
+            const fits = Math.abs(width - view.width) < 1 || Math.abs(height - view.height) < 1;
+            return isWhole && fits ? `${index! + 1}${length > 1 ? 'ab'[i] : ''}` : '';
+          });
+        })
+        .join('');
+    };
+
+    it.each(cases)('fits and stops at one half at a time (%s, %i px wide)', async (kind, width) => {
+      const r = await openAt(kind, width, 0);
+      const read = [whole(r)];
+      for (const turn of ['next', 'next', 'next', 'prev', 'prev'] as const) {
+        await r[turn]();
+        await settle(r);
+        read.push(whole(r));
+      }
+      expect(read).toEqual(['1', '2a', '2b', '3', '2b', '2a']);
+
+      r.dispatchEvent(new WheelEvent('wheel', { deltaY: 80, bubbles: true, cancelable: true }));
+      await settle(r);
+      expect(whole(r)).toBe('2b');
+      r.scrollTop -= 20;
+      await settle(r);
+      expect(whole(r)).toBe('2b');
+    });
+
+    it.each(cases)(
+      'swipes to the next half, near or far (%s, %i px wide)',
+      async (kind, width) => {
+        const r = await openAt(kind, width, 1);
+        const swipe = async (from: number, to: number) => {
+          let [x, y] = [width / 2, 0];
+          for (let w: Window = window; w !== w.parent; w = w.parent) {
+            const rect = w.frameElement!.getBoundingClientRect();
+            const scale = rect.width / (w.frameElement as HTMLElement).offsetWidth || 1;
+            [x, y] = [rect.left + x * scale, rect.top + y * scale];
+          }
+          const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
+            cdp().send('Input.dispatchTouchEvent', {
+              type,
+              touchPoints: at === undefined ? [] : [{ x, y: y + at }],
+            });
+          await touch('touchStart', from);
+          for (let i = 1; i <= 8; i++) await touch('touchMove', from + ((to - from) * i) / 8);
+          await touch('touchEnd');
+          await settle(r);
+          return whole(r);
+        };
+        const read = [];
+        for (const [bottom, top] of [
+          [600, 100],
+          [450, 250],
+        ] as const) {
+          read.push(await swipe(bottom, top), await swipe(bottom, top));
+          read.push(await swipe(top, bottom), await swipe(top, bottom));
+        }
+        expect(read).toEqual(['2b', '3', '2b', '2a', '2b', '3', '2b', '2a']);
+      },
+      30000,
+    );
   });
 
   it('leaves tall pages and horizontal scrolling alone', async () => {
