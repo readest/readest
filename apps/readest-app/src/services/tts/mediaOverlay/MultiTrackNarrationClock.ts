@@ -80,8 +80,8 @@ export class MultiTrackNarrationClock implements NarrationClock {
     return this.#userPaused;
   }
 
-  get loading(): boolean {
-    return this.#pending !== null;
+  get sentTo(): number {
+    return this.#target;
   }
 
   addEventListener(type: ClockEvent, fn: () => void): void {

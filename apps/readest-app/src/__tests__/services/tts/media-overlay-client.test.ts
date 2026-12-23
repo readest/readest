@@ -1791,6 +1791,31 @@ describe('MediaOverlayClient transient stream retry', () => {
     expect(loadTrack.mock.calls).toEqual([['/tracks/t1'], ['/tracks/t2']]);
   });
 
+  // The iOS player takes the track before any of it has arrived.
+  test('waits for the next track when it is slow to start', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 0, 30));
+    const resolveTracks = vi.fn(async () => [
+      { url: 'https://stream.example/t1.m4a', startOffset: 0, duration: 10 },
+      { url: 'https://stream.example/t2.m4a', startOffset: 10, duration: 20 },
+    ]);
+    client.attachSource({ streaming: true, loadBlob: vi.fn(), resolveTracks });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().advanceTo(10);
+    audio().fireEnded();
+    audio().currentTime = 0;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(audio().src).toBe('https://stream.example/t2.m4a');
+    expect(resolveTracks).toHaveBeenCalledTimes(1);
+
+    audio().advanceTo(1);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(resolveTracks).toHaveBeenCalledTimes(2);
+  });
+
   test('a stream that starts on its last try gets no new ones at the same spot', async () => {
     vi.useFakeTimers();
     await setup();

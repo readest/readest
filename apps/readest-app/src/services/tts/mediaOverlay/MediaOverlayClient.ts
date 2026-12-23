@@ -696,9 +696,8 @@ export class MediaOverlayClient implements TTSClient {
         const stalled =
           this.#source?.streaming &&
           !this.#paused &&
-          !audio.loading &&
           time === lastTime &&
-          Math.abs(time - this.#sentTo) > SEEK_TOLERANCE_SEC;
+          Math.abs(time - (audio.sentTo ?? this.#sentTo)) > SEEK_TOLERANCE_SEC;
         stalledPolls = stalled ? stalledPolls + 1 : 0;
         lastTime = time;
         if (stalledPolls * CLOCK_POLL_MS >= STREAM_STALL_MS) finish('error');
