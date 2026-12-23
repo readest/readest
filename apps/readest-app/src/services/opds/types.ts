@@ -1,5 +1,5 @@
 import type { Book } from '@/types/book';
-import type { OPDSBookMetadata } from './metadata';
+import type { OPDSBookMetadata } from '@/libs/document';
 
 // --- Constants ---
 

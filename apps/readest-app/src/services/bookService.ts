@@ -39,6 +39,7 @@ import { isAudiobook } from '@/utils/audiobook';
 import { tryNativeParseEpub } from '@/utils/tauriEpubBridge';
 import { tryNativeParseMobi } from '@/utils/tauriMobiBridge';
 import { tryNativeParsePdf } from '@/utils/tauriPdfBridge';
+import { mergeOPDSMetadata } from './opds/metadata';
 import { isPseStreamFileName, openPseStreamBook, parsePseStreamFileName } from './opds/pseStream';
 import {
   DEFAULT_BOOK_SEARCH_CONFIG,
@@ -1534,7 +1535,8 @@ export async function extractBookCover(fs: FileSystem, book: Book): Promise<Blob
 }
 
 /**
- * Refresh metadata for a single book by re-opening and re-parsing its file.
+ * Refresh metadata for a single book by re-opening and re-parsing its file, and
+ * merging what its OPDS catalog said at the download over it.
  * Updates series info, language, page count, and other metadata fields without modifying
  * user-edited titles or reading progress.
  * Returns true if the metadata was successfully refreshed.
@@ -1546,21 +1548,24 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     bookDoc = await openBookDoc(file, book.format);
     if (!bookDoc) return false;
 
-    const kosyncFilename = book.metadata?.kosyncFilename;
+    const { kosyncFilename, opds } = book.metadata ?? {};
     book.metadata = { ...bookDoc.metadata, ...(kosyncFilename && { kosyncFilename }) };
+    normalizeMetadataIsbn(book.metadata);
     // A filename-salted metaHash can't be reproduced after import (the
     // original filename is lost), so keep the value stamped at import time.
     if (!isFilenameSalted(book.format) || !book.metaHash) {
       book.metaHash = getMetadataHash(bookDoc.metadata);
     }
-    const primaryLanguage = getPrimaryLanguage(bookDoc.metadata.language);
+    setSeriesFromFile(book, file.name);
+    // A catalog's values win over the file's, as they did at the download.
+    if (opds) book.metadata = mergeOPDSMetadata(book.metadata, opds);
+
+    const primaryLanguage = getPrimaryLanguage(book.metadata.language);
     if (primaryLanguage) {
       book.primaryLanguage = primaryLanguage;
     }
     // Books imported before #6662 have no import-time page count; fill it in.
     book.pageCount = getBookDocPageCount(bookDoc, book.format);
-
-    setSeriesFromFile(book, file.name);
 
     return true;
   } finally {
