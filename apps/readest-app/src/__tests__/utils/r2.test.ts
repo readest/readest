@@ -112,4 +112,18 @@ describe('r2Storage keys (#8342)', () => {
     const params = [...new URL(url).searchParams.keys()];
     expect(params.filter((name) => !name.startsWith('X-Amz-'))).toEqual([]);
   });
+
+  it.each([
+    ['user/Readest/Books/h/a ', 'user/Readest/Books/h/a '],
+    ['user/Readest/Books/h/a #1.epub', 'user/Readest/Books/h/a '],
+  ])('uploads, reads and deletes the same object for %j', async (key, stored) => {
+    sent.push(new Request(await r2Storage.getDownloadSignedUrl(BUCKET, key, 600)));
+    await r2Storage.putObject(BUCKET, key, 'hello', 'text/plain');
+    await r2Storage.headObject(BUCKET, key);
+    await r2Storage.deleteObject(BUCKET, key);
+    await r2Storage.copyObject(BUCKET, 'user/src.epub', key);
+    for (const request of sent) {
+      expect(await readByR2(request)).toEqual({ key: stored, accepted: true });
+    }
+  });
 });
