@@ -1312,6 +1312,8 @@ const FoliateViewer: React.FC<{
         registerSpeedListeners(view.renderer);
         view.renderer.setAttribute('zoom', viewSettings.zoomMode);
         view.renderer.setAttribute('scroll-zoom', viewSettings.scrolledZoomMode);
+        // Read Aloud goes on in a view that replaces the last one.
+        view.renderer.toggleAttribute('free-scroll', !!getViewState(bookKey)?.ttsEnabled);
         view.renderer.setAttribute('spread', rendererLayout.spreadMode);
         // The saved zoom holds its glyph size from the box it was saved in.
         // Handed over after the zoom mode and spread and right before the
