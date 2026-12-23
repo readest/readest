@@ -34,6 +34,7 @@ import { isTauriAppPlatform } from '@/services/environment';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getOPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
 import { id3TagSize, parseMp3Duration } from '@/utils/mp3Duration';
+import { getAudioFormat } from '@/services/opds/formats';
 import { allowsSelfSignedCert, tlsFetch } from '@/utils/tls';
 import type { CustomHeaders } from '@/utils/customHeaders';
 
@@ -332,13 +333,19 @@ export const probeAudioDuration = (url: string): Promise<number> =>
  */
 export const probeAudioDurations = async (
   urls: string[],
-  sources?: { href: string; auth: OpdsAudioAuth }[],
+  sources?: { href: string; auth: OpdsAudioAuth; mimeType?: string }[],
 ): Promise<number[]> => {
   const durations: number[] = [];
   for (let i = 0; i < urls.length; i++) {
     // Cheap path first: a few KB off the catalog rather than the whole track.
+    // It reads the bytes as MP3, so it is kept to tracks that may be MP3: in
+    // a WAV or M4B, samples can look like an MP3 frame header (#9299).
     const source = sources?.[i];
-    const fromHead = source ? await probeAudioDurationFromHead(source.href, source.auth) : NaN;
+    const format = source ? getAudioFormat({ href: source.href, type: source.mimeType }) : '';
+    const fromHead =
+      source && (format === '' || format === 'mp3')
+        ? await probeAudioDurationFromHead(source.href, source.auth)
+        : NaN;
     if (Number.isFinite(fromHead) && fromHead > 0) {
       durations.push(fromHead);
       continue;
