@@ -3090,6 +3090,9 @@ export class TTSController extends EventTarget {
     this.ttsRate = rate;
     this.#sectionTimeline?.setRate(rate);
     await this.ttsClient.setRate(this.ttsRate);
+    if (!this.terminated) {
+      this.dispatchEvent(new CustomEvent('tts-rate-change', { detail: { rate } }));
+    }
   }
 
   async getVoices(lang: string) {
@@ -3148,6 +3151,9 @@ export class TTSController extends EventTarget {
       if (wantsNarration) await this.ttsMediaOverlayClient.init();
       this.ttsClient = wantsNarration ? this.ttsMediaOverlayClient : this.ttsWebClient;
       await this.#rebuildTextSource();
+      // Re-dispatch after swapping ttsClient so the media session refreshes
+      // skip intervals (e.g. switching into/out of a paired audiobook while paused).
+      this.dispatchEvent(new CustomEvent('tts-state-change', { detail: { state: this.state } }));
     }
     if (wantsNarration) {
       await this.ttsMediaOverlayClient.setRate(this.ttsRate);

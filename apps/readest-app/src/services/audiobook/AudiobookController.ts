@@ -273,6 +273,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
 
   async setRate(rate: number): Promise<void> {
     this.#clock.playbackRate = rate;
+    if (!this.#terminated) {
+      this.dispatchEvent(new CustomEvent('tts-rate-change', { detail: { rate } }));
+    }
   }
 
   async seekToTime(seconds: number): Promise<void> {

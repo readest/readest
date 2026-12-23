@@ -14,6 +14,9 @@ export interface PlaybackState {
   playing: boolean;
   position?: number; // in milliseconds
   duration?: number; // in milliseconds
+  playbackRate?: number;
+  skipBackwardSec?: number;
+  skipForwardSec?: number;
   canHighlightPassage?: boolean;
   // Android: Play and Pause may act on the native playout player directly,
   // for a WebView frozen in the background (#8141). Omitted = unchanged.
@@ -356,10 +359,11 @@ export class IOSCompositeMediaSession extends TauriMediaSession {
       const duration = (state.duration ?? 0) / 1000;
       if (duration > 0) {
         const position = Math.min(Math.max((state.position ?? 0) / 1000, 0), duration);
+        const rate = state.playbackRate && state.playbackRate > 0 ? state.playbackRate : 1;
         this.web.setPositionState?.({
           duration,
           position,
-          playbackRate: state.playing ? 1 : 0,
+          playbackRate: state.playing ? rate : 0,
         });
       }
     } catch {
