@@ -142,12 +142,15 @@ describe('a vertical book under Override Book Layout (#9387)', () => {
     const ruby = '<ruby>漢<rp>(</rp><rt>かん</rt><rp>)</rp></ruby>';
     const style = render(
       BOOK_CSS,
-      `<div id="plain">字</div><div id="ruby">字${ruby}</div>`,
+      `<div id="plain">字</div><div id="ruby">字${ruby}</div>
+       <blockquote id="quote">字${ruby}</blockquote>`,
       VERTICAL,
     );
     expect(style('#plain').lineHeight).toBe('32px');
     expect(style('#ruby').lineHeight).toBe('32px');
     expect(style('#ruby').marginRight).toBe('8px');
+    expect(style('#quote').lineHeight).toBe('32px');
+    expect(style('#quote').marginRight).toBe('8px');
   });
 
   test('leaves a footnote popup without the paragraph margin', () => {

@@ -1017,7 +1017,7 @@ const getParagraphLayoutStyles = (
   /* Some converted books use an inline-only <blockquote> for every paragraph
      (#6656); under override it is spaced like a <p>, while a quote wrapping
      block content keeps its indent. */
-  p${overrideLayout ? `, blockquote:not(:has(*:not(${INLINE_FORMATTING_SELECTOR})))` : ''} {
+  p${overrideLayout ? `, blockquote:not(:has(*:not(${inlineSelector})))` : ''} {
     ${vertical ? `margin-left: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${vertical ? `margin-right: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${vertical ? `margin-top: unset ${overrideLine};` : ''}
