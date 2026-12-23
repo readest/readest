@@ -10,21 +10,39 @@ let paginator: Renderer;
 const urls: string[] = [];
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const LINES = [9, 14, 11, 17, 8, 40, 12, 10];
+const STYLE =
+  'body{margin:0}p{margin:0;font-size:20px;line-height:33px}h1{margin:0;font-size:60px;line-height:90px}' +
+  'img{display:block}img[alt$=float]{float:right}div{display:flow-root}';
 
-const open = async (mode: string) => {
+const picture = (name: string, height = 150) =>
+  `<img alt="${name}" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='150' height='${height}'/>">`;
+
+const CHAPTERS = [9, 14, 11, 17, 8, 40, 12, 10].map((count, i) => {
+  const lines = Array.from({ length: count }, (_, k) => `<p>${i}.${k}</p>`);
+  lines.splice(count / 2, 0, picture(`${i}.img`));
+  lines.splice(count / 4, 0, picture(`${i}.float`));
+  const chapter = `<h1>${i}.h</h1>${lines.join('')}`;
+  return i % 2 ? `<div>${chapter}</div>` : chapter;
+});
+
+// Pictures taller than half a screen with a line at their foot. Most boxes in it are pictures.
+const TALL_PICTURES = Array.from(
+  { length: 8 },
+  (_, i) =>
+    `<div style="margin-top:180px">${picture('float', 440)}<p style="padding-top:407px">${i}.p</p></div>`,
+).join('');
+
+let chapters: string[];
+
+const open = async (mode: string, book: string[]) => {
+  chapters = book;
   paginator = document.createElement('foliate-paginator') as Renderer;
   Object.assign(paginator.style, { position: 'absolute', inset: '0', width: '700px' });
   paginator.style.height = '610px';
   paginator.setAttribute('flow', 'scrolled');
   document.body.append(paginator);
-  const sections = LINES.map((count, i) => {
-    const picture = (name: string) =>
-      `<img alt="${i}.${name}" class="${name}" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='150' height='150'/>">`;
-    const lines = Array.from({ length: count }, (_, k) => `<p>${i}.${k}</p>`);
-    lines.splice(count / 2, 0, picture('img'));
-    lines.splice(count / 4, 0, picture('float'));
-    const html = `<!doctype html><style>html{writing-mode:${mode}}body{margin:0}p{margin:0;font-size:20px;line-height:33px}h1{margin:0;font-size:60px;line-height:90px}img{display:block}.float{float:right}</style><h1>${i}.h</h1>${lines.join('')}`;
+  const sections = chapters.map((chapter, i) => {
+    const html = `<!doctype html><style>html{writing-mode:${mode}}${STYLE}</style>${chapter}`;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     urls.push(url);
     return { id: `${i}`, linear: 'yes', size: html.length, load: async () => url };
@@ -34,6 +52,8 @@ const open = async (mode: string) => {
   await paginator.goTo({ index: 0, anchor: 0 });
   await pause(800);
 };
+
+const nameOf = (el: Element) => el.textContent || el.getAttribute('alt')!;
 
 /** What shows whole now. */
 const wholeLines = () => {
@@ -50,7 +70,7 @@ const wholeLines = () => {
         frame.top + r.bottom <= view.bottom + 1 &&
         frame.left + r.left >= view.left - 1 &&
         frame.left + r.right <= view.right + 1;
-      return isWhole ? [el.textContent || el.getAttribute('alt')!] : [];
+      return isWhole ? [nameOf(el)] : [];
     });
   });
 };
@@ -73,9 +93,10 @@ const turnThrough = async (side: 'down' | 'up', mode: string) => {
     wholeLines().forEach((line) => seen.add(line));
     if (`${paginator.primaryIndex} ${paginator.start}` === from) break;
   }
-  return LINES.flatMap((count, i) =>
-    ['h', 'img', 'float', ...Array(count).keys()].map((k) => `${i}.${k}`),
-  ).filter((line) => !seen.has(line));
+  const book = new DOMParser().parseFromString(chapters.join(''), 'text/html');
+  return Array.from(book.querySelectorAll('h1,p,img'), nameOf).filter(
+    (name) => name !== 'float' && !seen.has(name),
+  );
 };
 
 beforeAll(async () => {
@@ -94,8 +115,14 @@ describe('turning a scrolled book a screen at a time', () => {
     'vertical-rl',
     'vertical-lr',
   ])('shows all of it whole both ways in %s', async (mode) => {
-    await open(mode);
+    await open(mode, CHAPTERS);
     expect(await turnThrough('down', mode), 'on').toEqual([]);
     expect(await turnThrough('up', mode), 'back').toEqual([]);
+  }, 40000);
+
+  it('keeps lines whole beside pictures taller than half a screen', async () => {
+    await open('horizontal-tb', [TALL_PICTURES]);
+    expect(await turnThrough('down', 'horizontal-tb'), 'on').toEqual([]);
+    expect(await turnThrough('up', 'horizontal-tb'), 'back').toEqual([]);
   }, 40000);
 });

@@ -132,17 +132,22 @@ const snapScrolledDistanceToLines = (
       if (section.end < 0 || section.start > size) return [];
       const range = doc.createRange();
       range.selectNodeContents(doc.body);
-      return Array.from(range.getClientRects())
+      // A range gives the text and the outermost boxes only, not a picture in a wrapper.
+      const pictures = Array.from(doc.querySelectorAll('img, svg'), (el) =>
+        el.getBoundingClientRect(),
+      );
+      return [...Array.from(range.getClientRects()), ...pictures]
         .filter((r) => r.width > 2 && r.height > 2)
         .map((r) => place(r, frame));
     });
     if (rects.length < 2) return distance;
     const thickness = (r: { start: number; end: number }) => r.end - r.start;
     const thicknesses = rects.map(thickness).sort((a, b) => a - b);
-    const maxLine = (thicknesses[Math.floor(thicknesses.length / 2)] ?? 0) * 1.8;
+    // Where most boxes are pictures, the median is one too: a row is never over half a page.
+    const maxLine = Math.min(thicknesses[Math.floor(thicknesses.length / 2)]! * 1.8, size / 2);
     const lines = rects.filter((r) => thickness(r) <= maxLine);
     // A thicker box is a row too where it holds no lines (a heading, a picture with or without text
-    // beside it), up to half a page. Only those at the edge matter.
+    // beside it). Only those at the edge matter.
     const edge = forward ? size : 0;
     const blocks = rects.filter(
       (r) =>
@@ -165,14 +170,12 @@ const snapScrolledDistanceToLines = (
       snapped = next.start;
     } else {
       // The furthest end of the rows not fully visible at the start -> the new view's end.
-      const cut = rows.filter((r) => r.start < -1);
+      const cut = rows.filter((r) => r.start < -1 && r.end > 0);
       if (!cut.length) return distance;
       snapped = size - Math.max(...cut.map((r) => r.end));
     }
     // Past one page would skip what lies between, such as the rest of a tall picture.
-    snapped = Math.min(snapped, distance);
-    // Guard against degenerate snaps.
-    return snapped > size * 0.4 ? snapped : distance;
+    return Math.min(snapped, distance);
   } catch {
     return distance;
   }
