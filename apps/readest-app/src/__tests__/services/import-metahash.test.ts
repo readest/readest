@@ -2219,11 +2219,18 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
       }
     });
 
-    it('does not take over a book that was only renamed to the title of the new file', async () => {
+    it.each([
+      ['', (book: Book, title: string) => edit(book, { title })],
+      [
+        ' before edits were recorded',
+        (book: Book, title: string) => {
+          book.metadata = { ...book.metadata!, title };
+        },
+      ],
+    ])('does not take over a book that was only renamed to the title of the new file%s', async (_label, rename) => {
       const other = { ...NEW_METADATA, title: 'A Completely Different Fic' };
-      const rename = (book: Book) => edit(book, { title: other.title });
       for (const useIndex of [false, true]) {
-        const { book, books } = await importedThen(rename);
+        const { book, books } = await importedThen((book) => rename(book, other.title));
         expect(await importUpdate(books, useIndex, other)).not.toBe(book);
         expect(live(books)).toHaveLength(2);
       }
@@ -2262,6 +2269,23 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
         expect(await importUpdate(books, useIndex, other)).not.toBe(book);
         expect(live(books)).toHaveLength(2);
       }
+    });
+
+    it('keeps both books when one batch brings the shown title and the title in the file', async () => {
+      const { book, books } = await importedThen((book) => {
+        book.metadata = { ...book.metadata!, title: 'Circus 2' };
+      });
+      const lookupIndex = buildBookLookupIndex(books);
+      const add = (title: string, uuid: string) => {
+        mockPartialMD5.mockResolvedValue(`hash-${uuid}`);
+        setupMockBookDoc({ ...metadataWithUuid(uuid), title });
+        return service.importBook(new File(['fic'], 'fic.epub'), books, { lookupIndex });
+      };
+      const other = await add('Circus 2', '1b0e0f9c-3d0c-4d0e-9c55-0d5f0a6f1c11');
+      expect(other).not.toBe(book);
+      expect(await add(AO3_TITLE, '2c1f1a0d-4e1d-4e1f-8d66-1e6a1b7a2d22')).toBe(book);
+      expect(await add('Circus 2', '3d2a2b1e-5f2e-4f2a-9e77-2f7b2c8b3e33')).toBe(other);
+      expect(live(books)).toHaveLength(2);
     });
   });
 
