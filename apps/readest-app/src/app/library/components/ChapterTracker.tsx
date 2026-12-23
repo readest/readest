@@ -1,9 +1,17 @@
-import { MdExpandMore, MdOutlineSync } from 'react-icons/md';
-import { useEffect, useRef, useState } from 'react';
+import { MdExpandMore, MdOutlineSync, MdOutlineSyncProblem } from 'react-icons/md';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import Dialog from '@/components/Dialog';
 import { BoxedList, SettingsSwitchRow } from '@/components/settings/primitives';
+import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
-import { finishedThrough, lookup, report, type Link } from '@/services/chapterTracker';
+import {
+  AniListUnavailable,
+  finishedThrough,
+  lookup,
+  ProgressReset,
+  report,
+  type Link,
+} from '@/services/chapterTracker';
 import type { Book } from '@/types/book';
 
 const sessions = new Map<string, string>();
@@ -16,18 +24,24 @@ function saved(key: string): Link | undefined {
 }
 export default function ChapterTracker({ books, edition }: { books: Book[]; edition: string }) {
   const _ = useTranslation();
-  const series = books[0]?.metadata?.series;
+  const { appService } = useEnv();
+  const series = books[0]?.metadata?.series?.trim();
   const key = 'comic-tracker:' + JSON.stringify([series, edition]);
   const [link, setLink] = useState(() => saved(key));
   const [token, setToken] = useState(() => sessions.get(key) ?? '');
   const [id, setId] = useState(link ? String(link.media) : '');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ message: string; chapter?: number; retry?: boolean }>();
   const [online, setOnline] = useState(navigator.onLine);
   const [confirmed, setConfirmed] = useState(() => sessions.has(key));
   const active = useRef<AbortController | null>(null);
-  const target = link ? finishedThrough(books, link.progress) : 0;
+  const progress = link?.progress;
+  const { target, unknown, skip } = useMemo(
+    () => (progress === undefined ? { target: 0 } : finishedThrough(books, progress)),
+    [books, progress],
+  );
+  const review = unknown !== undefined || !!skip;
   const remember = (value: Link) => {
     localStorage.setItem(key, JSON.stringify(value));
     sessions.set(key, token);
@@ -42,13 +56,13 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
     setLink(undefined);
     setConfirmed(false);
     setToken('');
-    setError('');
+    setFailure(undefined);
     setBusy(false);
   };
   useEffect(() => {
     const update = () => {
       setOnline(navigator.onLine);
-      if (navigator.onLine) setError('');
+      if (navigator.onLine) setFailure((last) => (last?.chapter !== undefined ? undefined : last));
     };
     const sync = (e: StorageEvent) => {
       if (e.key !== key && e.key !== null) return;
@@ -60,6 +74,7 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
       const current = saved(key);
       setLink(current);
       setId(current ? String(current.media) : '');
+      setFailure(undefined);
       setBusy(false);
     };
     window.addEventListener('online', update);
@@ -73,29 +88,58 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
       window.removeEventListener('storage', sync);
     };
   }, [key]);
-  const send = async (check: boolean) => {
+  const send = async (check: boolean, retry = false) => {
     if (active.current || !token || !online) return;
     const task = new AbortController();
     active.current = task;
     setBusy(true);
-    setError('');
-    const timeout = window.setTimeout(() => {
-      task.abort();
-      if (active.current === task) setError(_('Request timed out'));
-    }, 15000);
+    setFailure(undefined);
+    let timeout: number | undefined;
     try {
+      if (!check && review) {
+        const question = [
+          unknown !== undefined &&
+            _('Count “{{file}}” as chapter {{chapter}} on AniList?', {
+              file: unknown,
+              chapter: target,
+            }),
+          skip &&
+            _('Skip “{{extra}}” and update AniList to chapter {{chapter}}?', {
+              extra: skip.join(', '),
+              chapter: target,
+            }),
+        ]
+          .filter(Boolean)
+          .join('\n');
+        if (!(await appService?.ask(question)) || task.signal.aborted) return;
+      }
+      timeout = window.setTimeout(() => task.abort(), 15000);
       if (check) {
-        const found = await lookup(token, Number(id), task.signal);
-        if (task.signal.aborted) return;
-        if (link && (link.viewer !== found.viewer || link.entry !== found.entry)) throw Error();
-        setConfirmed(true);
-        setLink(found);
+        const found = await lookup(token, Number(id), task.signal, link);
+        if (!task.signal.aborted) remember(found);
       } else if (link && target > link.progress) {
         const progress = await report(token, link, target, task.signal);
         if (!task.signal.aborted) remember({ ...link, progress });
       }
-    } catch {
-      if (!task.signal.aborted) setError(_('Check your token and current reading list.'));
+    } catch (error) {
+      if (active.current !== task) return;
+      if (error instanceof ProgressReset) {
+        setFailure({
+          message: _('AniList progress is lower than before. Disconnect to link again.'),
+        });
+      } else if (
+        task.signal.aborted ||
+        error instanceof AniListUnavailable ||
+        error instanceof TypeError
+      ) {
+        setFailure({
+          message: _('AniList is unavailable. Try again.'),
+          chapter: target,
+          retry: !retry,
+        });
+      } else {
+        setFailure({ message: _('Check your token and current reading list.') });
+      }
     } finally {
       clearTimeout(timeout);
       if (active.current === task) {
@@ -104,20 +148,34 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
       }
     }
   };
+  const sendAutomatically = useEffectEvent((retry: boolean) => void send(false, retry));
   useEffect(() => {
-    if (confirmed && link?.auto && online && !busy && !error && target > link.progress)
-      void send(false);
-  });
+    if (!confirmed || !link?.auto || !online || busy || review || target <= link.progress) return;
+    if (!failure || (failure.chapter !== undefined && failure.chapter < target)) {
+      sendAutomatically(false);
+      return;
+    }
+    if (failure.retry) {
+      // Recheck the list before retrying, in case only the response was lost.
+      const timer = window.setTimeout(() => sendAutomatically(true), 3000);
+      return () => clearTimeout(timer);
+    }
+    return;
+  }, [confirmed, link, online, busy, review, target, failure]);
   return (
     <div className='shrink-0 last:-me-3'>
       <button
         type='button'
         className='btn btn-ghost btn-circle h-11 min-h-11 w-11 motion-reduce:transition-none'
         aria-label={_('Track Chapters')}
-        title={error || _('Track Chapters')}
+        title={failure?.message || _('Track Chapters')}
         onClick={() => setOpen(true)}
       >
-        <MdOutlineSync className={error ? 'text-error size-6' : 'size-6'} aria-hidden />
+        {failure || (review && link?.auto) ? (
+          <MdOutlineSyncProblem className='size-6' aria-hidden />
+        ) : (
+          <MdOutlineSync className='size-6' aria-hidden />
+        )}
       </button>
       {open && (
         <Dialog
@@ -179,7 +237,9 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
                     <MdExpandMore className='size-5 shrink-0 group-open:rotate-180' aria-hidden />
                   </summary>
                   <p className='text-sm'>
-                    {_('Only consecutive finished chapters count. Extras and rereads are skipped.')}
+                    {_(
+                      'Only consecutive finished chapters count. Review extras before skipping them. Rereads never count twice.',
+                    )}
                   </p>
                 </details>
                 <BoxedList>
@@ -196,7 +256,9 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
                     disabled={!online || busy || !token || !confirmed}
                     onClick={() => void send(false)}
                   >
-                    {_('Update to chapter {{chapter}}', { chapter: target })}
+                    {review
+                      ? _('Review chapter {{chapter}}', { chapter: target })
+                      : _('Update to chapter {{chapter}}', { chapter: target })}
                   </button>
                 )}
                 <button className='btn btn-ghost min-h-11' onClick={disconnect}>
@@ -204,7 +266,7 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
                 </button>
               </>
             )}
-            <p role='status'>{!online ? _('Offline') : busy ? _('Checking…') : error}</p>
+            <p role='status'>{!online ? _('Offline') : busy ? _('Checking…') : failure?.message}</p>
           </div>
         </Dialog>
       )}

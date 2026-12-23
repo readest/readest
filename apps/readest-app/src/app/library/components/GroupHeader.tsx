@@ -56,6 +56,7 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({
   );
   const next = progress?.upcoming[0];
   const number = next && seriesLabel(next);
+  const edition = formatLanguage(progress?.language);
   const chapters = useMemo(
     () =>
       progress?.release.filter(
@@ -134,9 +135,9 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({
           </div>
           {chapters && chapters.length > 0 && (
             <ChapterTracker
-              key={JSON.stringify([groupName, progress.language])}
+              key={JSON.stringify([groupName.trim(), edition])}
               books={chapters}
-              edition={formatLanguage(progress.language)}
+              edition={edition}
             />
           )}
           {books && onRemoveCopies && (
