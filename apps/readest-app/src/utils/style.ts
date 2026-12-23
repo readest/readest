@@ -897,6 +897,8 @@ const getPageLayoutStyles = (
 // and the book's own paragraph formatting takes over.
 const CJK_LANGS = ['zh', 'ja', 'ko'];
 const CJK_LANG_SELECTOR = CJK_LANGS.map((lang) => `:lang(${lang})`).join(', ');
+const RUBY_INLINE_TAGS = ['ruby', 'rt', 'rp', 'rb', 'rtc'] as const;
+const PARAGRAPH_INLINE_SELECTOR = `${INLINE_FORMATTING_SELECTOR}, ${RUBY_INLINE_TAGS.join(', ')}`;
 const getParagraphLayoutStyles = (
   overrideLayout: boolean,
   paragraphMargin: number,
@@ -944,11 +946,11 @@ const getParagraphLayoutStyles = (
      a11y skip link — must use a tag from that list, or the enclosing div drops
      this whole rule and reverts to the book's default line spacing, indent and
      hyphenation. */
-  p, blockquote, dd, div:not(:has(*:not(${INLINE_FORMATTING_SELECTOR}))) {
+  p, blockquote, dd, div:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR}))) {
     line-height: ${lineSpacing} ${overrideLayout ? '!important' : ''};
     word-spacing: ${wordSpacing}px ${overrideLayout ? '!important' : ''};
     letter-spacing: ${letterSpacing}px ${overrideLayout ? '!important' : ''};
-    text-indent: ${textIndent}em ${overrideLayout ? '!important' : ''};
+    text-indent: ${textIndent}em ${overrideLayout && !vertical ? '!important' : ''};
     -webkit-hyphens: ${hyphenate ? 'auto' : 'manual'} ${overrideLayout ? '!important' : ''};
     hyphens: ${hyphenate ? 'auto' : 'manual'} ${overrideLayout ? '!important' : ''};
     -webkit-hyphenate-limit-before: 3;
@@ -976,7 +978,7 @@ const getParagraphLayoutStyles = (
   }
   p.aligned-left, blockquote.aligned-left,
   dd.aligned-left, div.aligned-left {
-    ${justify && overrideLayout ? 'text-align: justify !important;' : ''}
+    ${!vertical && justify && overrideLayout ? 'text-align: justify !important;' : ''}
   }
   p.aligned-right, blockquote.aligned-right,
   dd.aligned-right, div.aligned-right {
@@ -1003,17 +1005,17 @@ const getParagraphLayoutStyles = (
   /* Some converted books use an inline-only <blockquote> for every paragraph
      (#6656); under override it is spaced like a <p>, while a quote wrapping
      block content keeps its indent. */
-  p${overrideLayout ? `, blockquote:not(:has(*:not(${INLINE_FORMATTING_SELECTOR})))` : ''} {
+  p${overrideLayout ? `, blockquote:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR})))` : ''} {
     ${vertical ? `margin-left: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${vertical ? `margin-right: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
-    ${vertical ? `margin-top: unset ${overrideLayout ? '!important' : ''};` : ''}
-    ${vertical ? `margin-bottom: unset ${overrideLayout ? '!important' : ''};` : ''}
+    ${vertical ? 'margin-top: unset;' : ''}
+    ${vertical ? 'margin-bottom: unset;' : ''}
     ${!vertical ? `margin-top: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-bottom: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-left: unset ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-right: unset ${overrideLayout ? '!important' : ''};` : ''}
   }
-  div {
+  div:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR}))) {
     ${vertical && overrideLayout ? `margin-left: ${paragraphMargin}em !important;` : ''}
     ${vertical && overrideLayout ? `margin-right: ${paragraphMargin}em !important;` : ''}
     ${!vertical && overrideLayout ? `margin-top: ${paragraphMargin}em !important;` : ''}

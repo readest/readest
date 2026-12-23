@@ -1254,3 +1254,103 @@ describe('link hit area in link-dense sections', () => {
     expect(css).not.toMatch(/(^|\n)\s*a\s*\{\s*position: relative !important;/);
   });
 });
+
+describe('vertical-rl Override Book Layout typography preservation (#9387)', () => {
+  const theme = makeThemeCode();
+
+  it('does not force !important on text-indent or vertical inline margins when vertical and overrideLayout are true', () => {
+    const verticalCss = getStyles(
+      makeViewSettings({
+        vertical: true,
+        overrideLayout: true,
+        textIndent: 0,
+        paragraphMargin: 0.6,
+      }),
+      theme,
+    );
+    expect(verticalCss).toMatch(/text-indent:\s*0em\s*;/);
+    expect(verticalCss).not.toMatch(/text-indent:\s*0em\s*!important/);
+    expect(verticalCss).toMatch(/margin-top:\s*unset\s*;/);
+    expect(verticalCss).not.toMatch(/margin-top:\s*unset\s*!important/);
+    expect(verticalCss).toMatch(/margin-bottom:\s*unset\s*;/);
+    expect(verticalCss).not.toMatch(/margin-bottom:\s*unset\s*!important/);
+    expect(verticalCss).toContain('margin-left: 0.6em !important');
+    expect(verticalCss).toContain('margin-right: 0.6em !important');
+
+    const horizontalCss = getStyles(
+      makeViewSettings({
+        vertical: false,
+        overrideLayout: true,
+        textIndent: 0,
+        paragraphMargin: 0.6,
+      }),
+      theme,
+    );
+    expect(horizontalCss).toContain('text-indent: 0em !important');
+    expect(horizontalCss).toContain('margin-left: unset !important');
+    expect(horizontalCss).toContain('margin-right: unset !important');
+  });
+
+  it('does not override .aligned-left to justify when vertical is true', () => {
+    const verticalCss = getStyles(
+      makeViewSettings({ vertical: true, fullJustification: true, overrideLayout: true }),
+      theme,
+    );
+    const verticalAlignedLeft = verticalCss.match(
+      /p\.aligned-left,\s*blockquote\.aligned-left,\s*dd\.aligned-left,\s*div\.aligned-left\s*\{([^}]*)\}/,
+    );
+    expect(verticalAlignedLeft).not.toBeNull();
+    expect(verticalAlignedLeft![1]).not.toContain('text-align: justify');
+
+    const horizontalCss = getStyles(
+      makeViewSettings({ vertical: false, fullJustification: true, overrideLayout: true }),
+      theme,
+    );
+    const horizontalAlignedLeft = horizontalCss.match(
+      /p\.aligned-left,\s*blockquote\.aligned-left,\s*dd\.aligned-left,\s*div\.aligned-left\s*\{([^}]*)\}/,
+    );
+    expect(horizontalAlignedLeft).not.toBeNull();
+    expect(horizontalAlignedLeft![1]).toContain('text-align: justify !important');
+  });
+
+  it('scopes div paragraph margins to inline-only divs instead of bare div wrappers', () => {
+    const verticalCss = getStyles(
+      makeViewSettings({ vertical: true, overrideLayout: true, paragraphMargin: 0.8 }),
+      theme,
+    );
+    expect(verticalCss).not.toMatch(/(^|\n)\s*div\s*\{[^}]*margin-left:\s*0\.8em\s*!important/);
+    expect(verticalCss).toMatch(
+      /div:not\(:has\(\*:not\([^)]+\)\)\)\s*\{[^}]*margin-left:\s*0\.8em\s*!important/,
+    );
+
+    const horizontalCss = getStyles(
+      makeViewSettings({ vertical: false, overrideLayout: true, paragraphMargin: 0.8 }),
+      theme,
+    );
+    expect(horizontalCss).not.toMatch(/(^|\n)\s*div\s*\{[^}]*margin-top:\s*0\.8em\s*!important/);
+    expect(horizontalCss).toMatch(
+      /div:not\(:has\(\*:not\([^)]+\)\)\)\s*\{[^}]*margin-top:\s*0\.8em\s*!important/,
+    );
+  });
+
+  it('includes ruby elements in inline-only div and blockquote paragraph selectors', () => {
+    const css = getStyles(
+      makeViewSettings({ vertical: true, overrideLayout: true, paragraphMargin: 0.8 }),
+      theme,
+    );
+    const divSelectors = [...css.matchAll(/div:not\(:has\(\*:not\(([^)]+)\)\)\)/g)].map(
+      (m) => m[1],
+    );
+    expect(divSelectors.length).toBeGreaterThanOrEqual(2);
+    for (const tags of divSelectors) {
+      for (const rubyTag of ['ruby', 'rt', 'rp', 'rb', 'rtc']) {
+        expect(tags).toContain(rubyTag);
+      }
+    }
+    const blockquoteSelector = css.match(/blockquote:not\(:has\(\*:not\(([^)]+)\)\)\)/);
+    expect(blockquoteSelector).not.toBeNull();
+    for (const rubyTag of ['ruby', 'rt', 'rp', 'rb', 'rtc']) {
+      expect(blockquoteSelector![1]).toContain(rubyTag);
+    }
+  });
+});
