@@ -652,12 +652,13 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
   const barsAtSeam = isStacked && barsShown;
   // Side by side, a bar's buttons can reach the seam: the divider goes below the
   // bars (z-10) and stays as wide between them (#9306).
-  const isUnderBars = !isStacked && barsShown;
+  const isUnderBars = bookKeys.length === 2 && !isStacked && barsShown;
   const appServiceHasRoundedWindow = !!appService?.hasRoundedWindow;
 
   return (
     <div
       ref={gridRef}
+      data-divider-under-bars={isUnderBars || undefined}
       className={clsx('books-grid bg-base-100 relative grid h-full grow')}
       style={gridStyle}
       role='main'

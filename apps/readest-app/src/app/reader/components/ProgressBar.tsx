@@ -383,7 +383,12 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
         bookData?.isFixedLayout && !isEink && !pillClass && !isChromeStyled(viewSettings)
           ? 'text-white/75 mix-blend-difference'
           : 'text-base-content',
-        isVertical ? 'writing-vertical-rl leading-tight' : 'w-full',
+        // A vertical book's column is down its left edge, the seam when it is the
+        // right one of two: it stays below the divider, which goes below the
+        // toolbars while they show (#9306).
+        isVertical
+          ? 'in-data-divider-under-bars:z-[9] writing-vertical-rl leading-tight'
+          : 'w-full',
         hidden && !belowPages && 'invisible',
       )}
       aria-label={[

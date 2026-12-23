@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 
+import type { BookProgress } from '@/types/book';
 import type { FoliateView } from '@/types/view';
 import '@/styles/globals.css';
 
@@ -23,7 +24,6 @@ vi.mock('@/app/reader/hooks/useSpatialNavigation', () => ({ useSpatialNavigation
 vi.mock('@/app/reader/components/FoliateViewer', () => h.stub);
 vi.mock('@/app/reader/components/HeaderBar', () => h.stub);
 vi.mock('@/app/reader/components/SectionInfo', () => h.stub);
-vi.mock('@/app/reader/components/ProgressBar', () => h.stub);
 vi.mock('@/app/reader/components/rsvp', () => ({ RSVPControl: () => null }));
 vi.mock('@/app/reader/components/tts/TTSControl', () => h.stub);
 vi.mock('@/app/reader/components/footerbar/MobileFooterBar', () => h.stub);
@@ -31,6 +31,7 @@ vi.mock('@/app/reader/components/footerbar/PageJumpInput', () => h.stub);
 
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
+import { clearBookProgress, setBookProgress } from '@/store/readerProgressStore';
 import { useThemeStore } from '@/store/themeStore';
 import { DEFAULT_BOOK_LAYOUT, DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 import BooksGrid from '@/app/reader/components/BooksGrid';
@@ -40,24 +41,30 @@ const bookKeys = ['a-1', 'b-1'];
 const view = Object.assign(new EventTarget(), {
   renderer: Object.assign(new EventTarget(), { columnCount: 1, getContents: () => [] }),
   history: Object.assign(new EventTarget(), { canGoBack: false, canGoForward: false }),
+  getSectionFractions: () => [],
 }) as unknown as FoliateView;
 
 const initial = { reader: useReaderStore.getState(), books: useBookDataStore.getState() };
 
 const divider = () => screen.getByRole('slider', { name: 'Resize Books' });
 
-/** What takes a tap at each of nine points across the button. */
-const hitsAcross = (button: Element) => {
-  const { left, top, width, height } = button.getBoundingClientRect();
+/** What takes a tap at each of nine points across the element. */
+const hitsAcross = (element: Element) => {
+  const { left, top, width, height } = element.getBoundingClientRect();
   return Array.from({ length: 9 }, (_, i) => {
     const hit = document.elementFromPoint(left + ((i + 0.5) * width) / 9, top + height / 2);
-    if (button.contains(hit)) return 'button';
-    return divider().contains(hit) ? 'divider' : `${hit?.className}`;
+    if (divider().contains(hit)) return 'divider';
+    return hit?.closest('button') ? 'button' : `${hit?.className}`;
   });
 };
 
-const renderBooks = (hoveredBookKey: string | null) => {
-  const viewSettings = { ...DEFAULT_BOOK_LAYOUT, ...DEFAULT_BOOK_STYLE, ...DEFAULT_VIEW_CONFIG };
+const renderBooks = (hoveredBookKey: string | null, vertical = false, keys = bookKeys) => {
+  const viewSettings = {
+    ...DEFAULT_BOOK_LAYOUT,
+    ...DEFAULT_BOOK_STYLE,
+    ...DEFAULT_VIEW_CONFIG,
+    vertical,
+  };
   const viewState = { viewSettings, view, inited: true, viewerKey: 'v' };
   useReaderStore.setState({
     hoveredBookKey,
@@ -65,7 +72,7 @@ const renderBooks = (hoveredBookKey: string | null) => {
   } as unknown as Partial<ReturnType<typeof useReaderStore.getState>>);
   render(
     <div className='flex h-screen'>
-      <BooksGrid bookKeys={bookKeys} onCloseBook={vi.fn()} onGoToLibrary={vi.fn()} />
+      <BooksGrid bookKeys={keys} onCloseBook={vi.fn()} onGoToLibrary={vi.fn()} />
     </div>,
   );
 };
@@ -78,10 +85,17 @@ beforeEach(async () => {
     getBookData: () => data,
     getConfig: () => ({ location: 'cfi' }),
   } as unknown as Partial<ReturnType<typeof useBookDataStore.getState>>);
+  const progress = {
+    section: { current: 2, total: 5 },
+    pageinfo: { current: 2, total: 5 },
+    timeinfo: { section: 0, total: 0 },
+  } as unknown as BookProgress;
+  bookKeys.forEach((key) => setBookProgress(key, progress));
 });
 
 afterEach(() => {
   cleanup();
+  bookKeys.forEach(clearBookProgress);
   document.documentElement.dir = '';
   act(() => {
     useReaderStore.setState(initial.reader, true);
@@ -113,15 +127,29 @@ describe('the divider between two books side by side (#9306)', () => {
     }
   });
 
-  it('keeps its full width to drag, with or without a toolbar', () => {
-    for (const hovered of [null, 'a-1']) {
-      renderBooks(hovered);
-      const { left, top, width, height } = divider().getBoundingClientRect();
-      expect(width).toBe(32);
-      for (const x of [left + 1, left + width - 1]) {
-        expect(divider().contains(document.elementFromPoint(x, top + height / 2))).toBe(true);
-      }
+  // A vertical book's page info is a column down its left edge, at the seam.
+  it.each([
+    ['horizontal', false],
+    ['vertical', true],
+  ])('keeps its full width to drag, with or without a toolbar (%s text)', (_, vertical) => {
+    for (const hovered of [null, ...bookKeys]) {
+      renderBooks(hovered, vertical);
+      expect(divider().getBoundingClientRect().width).toBe(32);
+      expect(hitsAcross(divider())).toEqual(Array(9).fill('divider'));
       cleanup();
     }
+  });
+
+  it('lowers the page info of a vertical book only with the divider', () => {
+    const zIndex = (hovered: string | null, keys = bookKeys) => {
+      renderBooks(hovered, true, keys);
+      const info = document.querySelector(`#gridcell-${keys.at(-1)} .progressinfo`)!;
+      const value = getComputedStyle(info).zIndex;
+      cleanup();
+      return value;
+    };
+    expect(zIndex('b-1')).toBe('9');
+    expect(zIndex(null)).toBe('10');
+    expect(zIndex('b-1', ['b-1'])).toBe('10');
   });
 });
