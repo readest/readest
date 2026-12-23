@@ -545,6 +545,7 @@
   "Auto Spread": "انتشار تلقائي",
   "Fit Page": "تناسب الصفحة",
   "Fit Width": "تناسب العرض",
+  "Fit Height": "تناسب الارتفاع",
   "Failed to select directory": "فشل في اختيار الدليل",
   "The new data directory must be different from the current one.": "يجب أن يكون دليل البيانات الجديد مختلفًا عن الدليل الحالي.",
   "Migration failed: {{error}}": "فشل في الترحيل: {{error}}",

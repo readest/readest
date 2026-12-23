@@ -530,6 +530,7 @@
   "Auto Spread": "Tự động trải rộng",
   "Fit Page": "Vừa trang",
   "Fit Width": "Vừa chiều rộng",
+  "Fit Height": "Vừa chiều cao",
   "Failed to select directory": "Không thể chọn thư mục",
   "The new data directory must be different from the current one.": "Thư mục dữ liệu mới phải khác với thư mục hiện tại.",
   "Migration failed: {{error}}": "Di chuyển không thành công: {{error}}",

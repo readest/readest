@@ -135,7 +135,6 @@ import { getLocale } from '@/utils/misc';
 import { isMetered } from '@/utils/network';
 import { eventDispatcher } from '@/utils/event';
 import { isFontType } from '@/utils/font';
-import { bindComicPan, savedFit } from '../utils/comicFit';
 import { getScrollGapAttr } from '@/utils/webtoon';
 import { observeDynamicResources } from '@/utils/dynamicResources';
 import { setCoverSpread } from '@/utils/spread';
@@ -1117,7 +1116,6 @@ const FoliateViewer: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
-    let unbindPan: (() => void) | undefined;
     let removeTransformListeners: (() => void) | undefined;
     let settling: ReturnType<typeof setTimeout> | undefined;
     const loadingTimer = setTimeout(() => setLoading(true), 200);
@@ -1305,11 +1303,6 @@ const FoliateViewer: React.FC<{
         // The edge swipes work over those pages too (#9042).
         registerBrightnessListeners(view.renderer);
         registerSpeedListeners(view.renderer);
-        if (bookData?.book?.format === 'CBZ') {
-          const fit = savedFit(bookData.book);
-          if (fit) viewSettings.zoomMode = fit.zoom;
-          unbindPan = bindComicPan(view.renderer, bookData.book);
-        }
         view.renderer.setAttribute('zoom', viewSettings.zoomMode);
         view.renderer.setAttribute('spread', rendererLayout.spreadMode);
         // The saved zoom holds its glyph size from the box it was saved in.
@@ -1378,7 +1371,6 @@ const FoliateViewer: React.FC<{
       if (navSpinnerTimerRef.current) clearTimeout(navSpinnerTimerRef.current);
       if (librarySearchHighlightTimerRef.current)
         clearTimeout(librarySearchHighlightTimerRef.current);
-      unbindPan?.();
       removeTransformListeners?.();
       // ReaderContent closes and removes the view on exit. A trim toggle
       // replaces just the renderer, leaving its book open. Until the new view

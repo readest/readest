@@ -6,8 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import ja from '../../../public/locales/ja/translation.json';
 
-import { savedFit } from '@/app/reader/utils/comicFit';
-import type { Book } from '@/types/book';
 import ViewMenu from '@/app/reader/components/ViewMenu';
 
 const mockView = {
@@ -323,29 +321,6 @@ describe('ViewMenu layout', () => {
     cleanup();
   });
 
-  it('keeps the volume fit and the series default when detaching a comic', () => {
-    const book = { format: 'CBZ', hash: 'v1', metadata: { series: 'Vinland Saga' } } as Book;
-    const previous = mockBookData.book;
-    mockBookData.book = book;
-    try {
-      render(<ViewMenu bookKey='book-1' />);
-      fireEvent.change(screen.getByLabelText('Start at'), { target: { value: 'right' } });
-      fireEvent.click(screen.getByTitle('Fit Height'));
-      const toggle = screen.getByText('Use Fit for Series');
-      fireEvent.click(toggle);
-      fireEvent.click(toggle);
-      const fit = { zoom: 'fit-height', corner: 'right' };
-      expect(savedFit(book)).toEqual(fit);
-      fireEvent.click(screen.getByTitle('Fit Width'));
-      expect(savedFit({ ...book, hash: 'v2' })).toEqual(fit);
-      expect(savedFit(book)?.zoom).toBe('fit-width');
-    } finally {
-      mockBookData.book = previous;
-      currentViewSettings.zoomMode = 'fit-page';
-      localStorage.clear();
-    }
-  });
-
   it('drops Paragraph and Speed Reading modes for fixed-layout books', () => {
     mockBookData.book.format = 'CBZ';
     render(<ViewMenu bookKey='book-1' />);
@@ -524,6 +499,40 @@ describe('ViewMenu zoom after a resize', () => {
 
     fireEvent.click(screen.getByTitle('Zoom In'));
     expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 197.5);
+  });
+});
+
+describe('ViewMenu Fit Height (#9246)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+  });
+
+  afterEach(() => {
+    cleanup();
+    currentViewSettings.zoomMode = 'fit-page';
+    currentViewSettings.scrolled = false;
+  });
+
+  it('fits the page to the height and keeps the choice with the book', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(screen.getByTitle('Fit Height'));
+    expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('zoom', 'fit-height');
+    expect(mockSaveViewSettings).toHaveBeenCalledWith(
+      expect.anything(),
+      'book-1',
+      'zoomMode',
+      'fit-height',
+      true,
+      false,
+    );
+  });
+
+  it('is left out while scrolling, where a page is never fitted to the height', () => {
+    currentViewSettings.scrolled = true;
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByTitle('Fit Height')).toBeNull();
   });
 });
 

@@ -1,7 +1,5 @@
 import { unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
-import { bindComicPan } from '@/app/reader/utils/comicFit';
-import type { Book } from '@/types/book';
 import { originalPageRect } from '@/app/reader/utils/pageMargins';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
 import { DocumentLoader } from '@/libs/document';
@@ -63,26 +61,6 @@ const shown = (r: FoliateView['renderer']) => {
   expect(width).toBe(image.width / 2);
   return `${page} ${image.left === 0 ? 'left' : image.right === width ? 'right' : image.left}`;
 };
-
-it('keeps a manual pan when returning to a centered comic page', async () => {
-  const r = await openComic('ltr');
-  const unbind = bindComicPan(r, { format: 'CBZ', hash: HASH } as Book);
-  try {
-    await r.goTo({ index: 0 });
-    r.setAttribute('zoom', 'fit-height');
-    const moved = new Promise<void>((resolve) =>
-      r.addEventListener('scroll', () => resolve(), { once: true }),
-    );
-    r.panX = 0.8;
-    await moved;
-    expect(r.panX).toBeCloseTo(0.8, 1);
-    await r.goTo({ index: 2 });
-    await r.goTo({ index: 0 });
-    expect(r.panX).toBeCloseTo(0.8, 1);
-  } finally {
-    unbind();
-  }
-});
 
 describe('Split Wide Pages (#9233)', () => {
   it.each([

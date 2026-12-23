@@ -539,6 +539,7 @@
   "Auto Spread": "Automatyczne Rozprzestrzenianie",
   "Fit Page": "Dopasuj Stronę",
   "Fit Width": "Dopasuj Szerokość",
+  "Fit Height": "Dopasuj Wysokość",
   "Failed to select directory": "Nie udało się wybrać katalogu",
   "The new data directory must be different from the current one.": "Nowy katalog danych musi różnić się od obecnego.",
   "Migration failed: {{error}}": "Migracja nie powiodła się: {{error}}",

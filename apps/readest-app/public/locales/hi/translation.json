@@ -533,6 +533,7 @@
   "Auto Spread": "स्वचालित फैलाव",
   "Fit Page": "पृष्ठ में फिट करें",
   "Fit Width": "चौड़ाई में फिट करें",
+  "Fit Height": "ऊँचाई में फिट करें",
   "Failed to select directory": "निर्देशिका का चयन करने में विफल",
   "The new data directory must be different from the current one.": "नया डेटा निर्देशिका वर्तमान से भिन्न होना चाहिए।",
   "Migration failed: {{error}}": "माइग्रेशन विफल: {{error}}",

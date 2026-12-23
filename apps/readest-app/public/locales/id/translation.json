@@ -530,6 +530,7 @@
   "Auto Spread": "Penyebaran Otomatis",
   "Fit Page": "Sesuaikan Halaman",
   "Fit Width": "Sesuaikan Lebar",
+  "Fit Height": "Sesuaikan Tinggi",
   "Failed to select directory": "Gagal memilih direktori",
   "The new data directory must be different from the current one.": "Direktori data baru harus berbeda dari yang saat ini.",
   "Migration failed: {{error}}": "Migrasi gagal: {{error}}",

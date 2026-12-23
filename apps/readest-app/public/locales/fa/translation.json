@@ -533,6 +533,7 @@
   "Auto Spread": "گسترش خودکار",
   "Fit Page": "تناسب صفحه",
   "Fit Width": "تناسب با عرض",
+  "Fit Height": "تناسب با ارتفاع",
   "Failed to select directory": "انتخاب مسیر ناموفق بود",
   "The new data directory must be different from the current one.": "مسیر داده‌ی جدید باید با مسیر فعلی متفاوت باشد.",
   "Migration failed: {{error}}": "انتقال ناموفق بود: {{error}}",
