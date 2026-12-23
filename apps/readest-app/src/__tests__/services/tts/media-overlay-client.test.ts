@@ -1291,6 +1291,25 @@ describe('MediaOverlayClient transient stream retry', () => {
     vi.useRealTimers();
   });
 
+  // A streaming source that can go down, or fail its first few loads.
+  const attachStream = ({ failures = 0 } = {}) => {
+    const stream = {
+      down: false,
+      resolveUrl: vi.fn(async () => {
+        if (stream.down || failures-- > 0) throw new Error('offline');
+        return 'https://stream.example/ch1.m4b';
+      }),
+    };
+    client.attachSource({
+      streaming: true,
+      loadBlob: async () => {
+        throw new Error('offline');
+      },
+      resolveUrl: stream.resolveUrl,
+    });
+    return stream;
+  };
+
   test('retries mid-stream errors on a streaming source and resumes at the interrupted position', async () => {
     vi.useFakeTimers();
     await setup();
@@ -1428,13 +1447,13 @@ describe('MediaOverlayClient transient stream retry', () => {
     await client.pause();
     await vi.advanceTimersByTimeAsync(1_500);
 
-    // Reloaded clock must stay paused until resume() is called.
-    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    // The reload is held for resume() too: the outage may outlast the pause.
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
     expect(audio().paused).toBe(true);
-    expect(audio().playCalls).toBe(0);
 
     await client.resume();
     await vi.advanceTimersByTimeAsync(0);
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
     expect(audio().paused).toBe(false);
     expect(audio().playCalls).toBe(1);
 
@@ -1482,5 +1501,142 @@ describe('MediaOverlayClient transient stream retry', () => {
 
     audio().advanceTo(20);
     expect((await waiting).value).toMatchObject({ code: 'end' });
+  });
+
+  test('retries a stream that is down when playback starts, from the requested position', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream({ failures: 1 });
+
+    client.setNextChunkPosition(0.4);
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const first = iter.next();
+    await vi.advanceTimersByTimeAsync(1_500);
+
+    expect((await first).value).toMatchObject({ code: 'boundary', mark: '0' });
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    expect(audio().seeks).toEqual([0.4]);
+  });
+
+  test('a pause that outlasts the outage leaves Play able to go on', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const stream = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    stream.down = true;
+    audio().advanceTo(0.5);
+    audio().fireError();
+    await vi.advanceTimersByTimeAsync(0);
+    await client.pause();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    stream.down = false;
+    await client.resume();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(audio().paused).toBe(false);
+    expect(audio().currentTime).toBe(0.5);
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+
+  test('reports the interrupted position while the stream is down', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 100, 700));
+    attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    audio().advanceTo(400);
+    audio().fireError();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(client.getChunkPosition()).toBe(300);
+    expect(client.getChunkProgress()).toBe(0.5);
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    audio().advanceTo(460);
+    expect(client.getChunkPosition()).toBe(360);
+    audio().advanceTo(700);
+    expect((await waiting).value).toMatchObject({ code: 'end' });
+  });
+
+  test('each drop in a long clip gets its own retries once playback has moved on', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 0, 3600));
+    attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    for (let drop = 1; drop <= 6; drop++) {
+      audio().advanceTo(drop * 300);
+      audio().fireError();
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(audio().currentTime).toBe(drop * 300);
+      expect(audio().paused).toBe(false);
+    }
+    audio().advanceTo(3600);
+    expect((await waiting).value).toMatchObject({ code: 'end' });
+  });
+
+  test('stops retrying a stream that fails at the same spot each time', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 0, 3600));
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const failed = iter.next();
+    for (const delay of [1_500, 3_000, 5_000, 0]) {
+      audio().advanceTo(300);
+      audio().fireError();
+      await vi.advanceTimersByTimeAsync(delay);
+    }
+    expect((await failed).value).toMatchObject({ code: 'error' });
+    expect(resolveUrl).toHaveBeenCalledTimes(4);
+  });
+
+  test('reports a local play() aborted by anything but a pause', async () => {
+    await setup();
+    const play = vi
+      .spyOn(FakeAudio.prototype, 'play')
+      .mockRejectedValueOnce(new DOMException('interrupted by a new load request', 'AbortError'));
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const first = await iter.next();
+    play.mockRestore();
+    expect(first.value).toMatchObject({ code: 'error' });
+  });
+
+  test('a pause while the reloaded stream buffers waits for Play', async () => {
+    vi.useFakeTimers();
+    await setup();
+    attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    audio().advanceTo(0.5);
+    audio().fireError();
+
+    // A browser rejects a play() still buffering with AbortError on pause().
+    const play = vi.spyOn(FakeAudio.prototype, 'play').mockImplementationOnce(async () => {
+      await client.pause();
+      throw new DOMException('interrupted by a call to pause()', 'AbortError');
+    });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(audio().paused).toBe(true);
+
+    await client.resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(play).toHaveBeenCalledTimes(2);
+    play.mockRestore();
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
   });
 });
