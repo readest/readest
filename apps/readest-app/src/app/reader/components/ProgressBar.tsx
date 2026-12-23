@@ -372,6 +372,9 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
       dir='ltr'
       className={clsx(
         'progressinfo pointer-events-none absolute bottom-0 z-10 in-data-under-toolbar:z-0 flex items-center justify-between font-sans',
+        // Stays below the divider between two books, which goes below the toolbars
+        // while they show (#9306).
+        'in-data-divider-under-bars:z-[9]',
         isEink ? 'font-normal' : 'font-extralight',
         // The blend keeps the info legible over an unthemed fixed-layout page,
         // but it composites the whole container as a group -- with the pills on
@@ -383,12 +386,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
         bookData?.isFixedLayout && !isEink && !pillClass && !isChromeStyled(viewSettings)
           ? 'text-white/75 mix-blend-difference'
           : 'text-base-content',
-        // A vertical book's column is down its left edge, the seam when it is the
-        // right one of two: it stays below the divider, which goes below the
-        // toolbars while they show (#9306).
-        isVertical
-          ? 'in-data-divider-under-bars:z-[9] writing-vertical-rl leading-tight'
-          : 'w-full',
+        isVertical ? 'writing-vertical-rl leading-tight' : 'w-full',
         hidden && !belowPages && 'invisible',
       )}
       aria-label={[

@@ -49,10 +49,10 @@ const initial = { reader: useReaderStore.getState(), books: useBookDataStore.get
 const divider = () => screen.getByRole('slider', { name: 'Resize Books' });
 
 /** What takes a tap at each of nine points across the element. */
-const hitsAcross = (element: Element) => {
+const hitsAcross = (element: Element, y?: number) => {
   const { left, top, width, height } = element.getBoundingClientRect();
   return Array.from({ length: 9 }, (_, i) => {
-    const hit = document.elementFromPoint(left + ((i + 0.5) * width) / 9, top + height / 2);
+    const hit = document.elementFromPoint(left + ((i + 0.5) * width) / 9, y ?? top + height / 2);
     if (divider().contains(hit)) return 'divider';
     return hit?.closest('button') ? 'button' : `${hit?.className}`;
   });
@@ -64,6 +64,9 @@ const renderBooks = (hoveredBookKey: string | null, vertical = false, keys = boo
     ...DEFAULT_BOOK_STYLE,
     ...DEFAULT_VIEW_CONFIG,
     vertical,
+    // With these margins a horizontal book's page info reaches above the toolbar
+    // and up to the seam.
+    ...(!vertical && { marginBottomPx: 100, marginLeftPx: 0, marginRightPx: 0, gapPercent: 0 }),
   };
   const viewState = { viewSettings, view, inited: true, viewerKey: 'v' };
   useReaderStore.setState({
@@ -136,13 +139,14 @@ describe('the divider between two books side by side (#9306)', () => {
       renderBooks(hovered, vertical);
       expect(divider().getBoundingClientRect().width).toBe(32);
       expect(hitsAcross(divider())).toEqual(Array(9).fill('divider'));
+      expect(hitsAcross(divider(), window.innerHeight - 80)).toEqual(Array(9).fill('divider'));
       cleanup();
     }
   });
 
-  it('lowers the page info of a vertical book only with the divider', () => {
+  it('lowers the page info only with the divider', () => {
     const zIndex = (hovered: string | null, keys = bookKeys) => {
-      renderBooks(hovered, true, keys);
+      renderBooks(hovered, false, keys);
       const info = document.querySelector(`#gridcell-${keys.at(-1)} .progressinfo`)!;
       const value = getComputedStyle(info).zIndex;
       cleanup();
