@@ -63,10 +63,10 @@ const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 // How long a streaming response body may go without delivering a chunk before
 // failing as stalled. Long tracks remain unrestricted as long as bytes keep
 // arriving.
+#[cfg(not(test))]
 const STREAM_READ_TIMEOUT: Duration = Duration::from_secs(30);
-// TCP keepalive probe interval so silently dropped upstream connections are
-// detected instead of hanging playback indefinitely.
-const TCP_KEEPALIVE: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const STREAM_READ_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// How the proxy may reach one upstream origin.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -253,7 +253,9 @@ impl Clients {
                 .danger_accept_invalid_hostnames(accept_invalid)
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(10))
-                .tcp_keepalive(TCP_KEEPALIVE)
+                // Ending a stalled stream must close its connection. HTTP/2
+                // would keep the dead one and send the player's retry on it.
+                .http1_only()
                 .build()
                 .map_err(|e| format!("media proxy: client: {e}"))
         };
@@ -1058,11 +1060,6 @@ mod tests {
         assert!(ranged.bytes().await.unwrap().is_empty());
     }
 
-    #[test]
-    fn clients_build_with_keepalive_and_timeouts() {
-        assert!(Clients::new().is_ok());
-    }
-
     #[tokio::test]
     async fn head_returns_headers_without_body_for_file_window() {
         let (url, _, _) = spawn_file_proxy("head").await;
@@ -1099,6 +1096,64 @@ mod tests {
         assert_eq!(oob.status(), 200);
         assert_eq!(oob.headers()[CONTENT_LENGTH], "500");
         assert!(oob.bytes().await.unwrap().is_empty());
+    }
+
+    /// Answers every request with `len` as the body length but sends only
+    /// `sent` bytes of it, then holds the connection open in silence.
+    async fn spawn_partial_upstream(len: usize, sent: usize) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let _ = stream.read(&mut [0; 4096]).await;
+                    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {len}\r\n\r\n");
+                    let _ = stream.write_all(head.as_bytes()).await;
+                    let _ = stream.write_all(&vec![7; sent]).await;
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                });
+            }
+        });
+        format!("http://127.0.0.1:{port}/api/items/i1/file/2?token={TOKEN}")
+    }
+
+    #[tokio::test]
+    async fn ends_a_response_whose_upstream_stalls_mid_body() {
+        let track_url = spawn_partial_upstream(TRACK_LEN, 100).await;
+        let base = spawn_proxy(&[origin_of(&track_url)]).await;
+
+        let res = test_client()
+            .get(proxied(&base, &track_url))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 200);
+
+        let body = tokio::time::timeout(STREAM_READ_TIMEOUT * 5, res.bytes())
+            .await
+            .expect("the stalled response was never ended");
+        assert!(body.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_player_that_stops_reading_is_not_a_stall() {
+        // Far more than the socket buffers hold, so the proxy has to wait for
+        // the reader, as it does while playback is paused.
+        const LEN: usize = 64 * 1024 * 1024;
+        let track_url = spawn_partial_upstream(LEN, LEN).await;
+        let base = spawn_proxy(&[origin_of(&track_url)]).await;
+
+        let mut res = test_client()
+            .get(proxied(&base, &track_url))
+            .send()
+            .await
+            .unwrap();
+        let first = res.chunk().await.unwrap().unwrap().len();
+        tokio::time::sleep(STREAM_READ_TIMEOUT * 2).await;
+
+        assert_eq!(first + res.bytes().await.unwrap().len(), LEN);
     }
 
     #[tokio::test]
