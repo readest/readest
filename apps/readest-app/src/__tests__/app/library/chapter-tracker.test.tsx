@@ -70,13 +70,24 @@ it('remembers a checked series, asks before skipping an extra and forgets it on 
   await screen.findByText('5 chapters on AniList');
   view.unmount();
 
-  const reopened = open(books.slice(1));
+  // A preview or preload reaching the last page is not a finished chapter.
+  const reopened = open([{ ...books[1]!, progress: [23, 23], readingStatus: 'unread' }]);
   expect(screen.getByText('5 chapters on AniList')).toBeTruthy();
+  expect(screen.queryByText('Update to chapter 6')).toBeNull();
+  reopened.rerender(<ChapterTracker books={books.slice(1)} edition='English' />);
+  const toggle = screen.getByRole('checkbox') as HTMLInputElement;
+  ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await act(async () => void fireEvent.click(toggle));
+  expect(ask).toHaveBeenCalledWith(expect.stringContaining('chapter 6'));
+  expect(toggle.checked).toBe(false);
+  expect(updates).toEqual([]);
+
   // An extra arrives during the automatic check for chapter 6.
   const check = Promise.withResolvers<void>();
   pending = check.promise;
-  fireEvent.click(screen.getByRole('checkbox'));
-  await screen.findByText('Checking…');
+  await act(async () => void fireEvent.click(toggle));
+  expect(toggle.checked).toBe(true);
+  expect(screen.getByText('Checking…')).toBeTruthy();
   reopened.rerender(<ChapterTracker books={books} edition='English' />);
   await act(async () => check.resolve());
   expect(updates).toEqual([]);

@@ -93,15 +93,34 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
       window.removeEventListener('storage', sync);
     };
   }, [key]);
-  const send = async (check: boolean, retry = false) => {
-    if (active.current || !token || !online) return;
+  const run = async (action: 'check' | 'enable' | 'send', retry = false) => {
+    if (active.current || !token || (!online && action !== 'enable')) return;
     const task = new AbortController();
     active.current = task;
     setBusy(true);
     setFailure(undefined);
     let timeout: number | undefined;
     try {
-      if (!check && review) {
+      if (action === 'enable') {
+        if (!link) return;
+        const question = review
+          ? _('Send progress to AniList automatically? Chapter {{chapter}} still needs review.', {
+              chapter: target,
+            })
+          : target > link.progress
+            ? _('Send chapter {{chapter}} and future progress to AniList automatically?', {
+                chapter: target,
+              })
+            : _('Send future progress to AniList automatically?');
+        if (
+          (await appService?.ask(question)) &&
+          !task.signal.aborted &&
+          preview === latestPreview.current
+        )
+          remember({ ...link, auto: true });
+        return;
+      }
+      if (action === 'send' && review) {
         const question = [
           unknown !== undefined &&
             _('Count “{{file}}” as chapter {{chapter}} on AniList?', {
@@ -122,7 +141,8 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
       const found = await lookup(token, link?.media ?? Number(id), task.signal, link);
       if (task.signal.aborted) return;
       // A library sync can add an extra without changing the chapter number.
-      if (!check && target > found.progress && preview === latestPreview.current) {
+      // AniList has no conditional write. Another device can still advance between lookup and save.
+      if (action === 'send' && target > found.progress && preview === latestPreview.current) {
         found.progress = await report(token, found, target, task.signal);
       }
       if (!task.signal.aborted) remember(found);
@@ -153,7 +173,7 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
       }
     }
   };
-  const sendAutomatically = useEffectEvent((retry: boolean) => void send(false, retry));
+  const sendAutomatically = useEffectEvent((retry: boolean) => void run('send', retry));
   useEffect(() => {
     if (!confirmed || !link?.auto || !online || busy || review || target <= link.progress) return;
     if (!failure || (failure.chapter !== undefined && failure.chapter < target)) {
@@ -223,7 +243,7 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
                   disabled={
                     !online || busy || !token || !Number.isSafeInteger(Number(id)) || Number(id) < 1
                   }
-                  onClick={() => void send(true)}
+                  onClick={() => void run('check')}
                 >
                   {_('Check reading list')}
                 </button>
@@ -252,14 +272,16 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
                     label={_('Send progress automatically')}
                     checked={link.auto}
                     disabled={busy || !token || !confirmed}
-                    onChange={() => remember({ ...link, auto: !link.auto })}
+                    onChange={() =>
+                      link.auto ? remember({ ...link, auto: false }) : void run('enable')
+                    }
                   />
                 </BoxedList>
                 {target > link.progress && (
                   <button
                     className='btn btn-contrast min-h-11 disabled:opacity-50'
                     disabled={!online || busy || !token || !confirmed}
-                    onClick={() => void send(false)}
+                    onClick={() => void run('send')}
                   >
                     {review
                       ? _('Review chapter {{chapter}}', { chapter: target })
