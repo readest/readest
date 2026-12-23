@@ -507,6 +507,40 @@ describe('ViewMenu zoom after a resize', () => {
   });
 });
 
+describe('ViewMenu Fit Height (#9246)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+  });
+
+  afterEach(() => {
+    cleanup();
+    currentViewSettings.zoomMode = 'fit-page';
+    currentViewSettings.scrolled = false;
+  });
+
+  it('fits the page to the height and keeps the choice with the book', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(screen.getByTitle('Fit Height'));
+    expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('zoom', 'fit-height');
+    expect(mockSaveViewSettings).toHaveBeenCalledWith(
+      expect.anything(),
+      'book-1',
+      'zoomMode',
+      'fit-height',
+      true,
+      false,
+    );
+  });
+
+  it('is left out while scrolling, where a page is never fitted to the height', () => {
+    currentViewSettings.scrolled = true;
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByTitle('Fit Height')).toBeNull();
+  });
+});
+
 describe('ViewMenu contrast comparison (#9248)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
