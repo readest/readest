@@ -916,6 +916,30 @@ describe('Media Overlays edge cases (#9381)', () => {
     expect(resumed).not.toContain('name="0"');
   });
 
+  test('attachView keeps the place of a paused voice change, not the mark of the voice before it', async () => {
+    const doc = makeDoc();
+    const controller = new TTSController(null, makeView([true], [doc]));
+    controller.useNarration = false;
+    await controller.init();
+    await controller.initViewTTS(0);
+    // The synthesized voice counts its marks within a paragraph: its second
+    // sentence is here in the narrator's first.
+    const reading = doc.createRange();
+    reading.selectNodeContents(doc.querySelector('#s1')!);
+    const synthesized = controller.view.tts!;
+    vi.mocked(synthesized.setMark).mockReturnValue(reading);
+    vi.mocked(synthesized.getLastRange).mockReturnValue(reading);
+    controller.dispatchSpeakMark({ offset: 0, name: '1', text: 'narrated', language: 'en' });
+    await controller.setVoice(MEDIA_OVERLAY_VOICE_ID, 'en');
+    expect(controller.view.tts!.resume()).toContain('name="0"');
+    controller.detachView();
+
+    const reopened = makeView([true]);
+    await controller.attachView(reopened, { bookKey: 'b1' });
+
+    expect(reopened.tts!.resume()).toContain('name="0"');
+  });
+
   test('clears Hide Text Ahead mask when transitioning across an unnarrated section', async () => {
     const view = makeView([true, false, true]);
     const remove = vi.fn();

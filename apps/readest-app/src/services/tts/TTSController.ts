@@ -630,9 +630,11 @@ export class TTSController extends EventTarget {
     this.onSectionChange = bindings.onSectionChange;
     this.#attached = true;
     const markedRange = oldTts?.getLastRange?.();
+    // Read from the text itself: #lastSetMark can still be another section's, or
+    // the voice's before this one, whose marks are named the same.
     const oldMarkName =
-      markedRange && this.#lastSetMark && this.#ttsTextSectionIndex === sectionIndex
-        ? this.#lastSetMark.name
+      markedRange && oldTts instanceof MediaOverlayTTS
+        ? parseSSMLMarks(oldTts.resume()!).marks[0]?.name
         : undefined;
     const lastRange =
       markedRange ??
