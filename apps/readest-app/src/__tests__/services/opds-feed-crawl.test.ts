@@ -125,6 +125,19 @@ describe('checkFeedForNewItems directory crawl (#4272)', () => {
     expect(ramonaItem.baseURL).toBe(RAMONA_URL);
   });
 
+  // Only a search across catalogs gives up on a long chain of pages (#9251).
+  it('follows web pages to the feed however many there are', async () => {
+    const page = (n: number) => `https://files.example.com/page/${n}`;
+    const html = (href: string) =>
+      `<html><head><link type="application/atom+xml;profile=opds-catalog" href="${href}"/></head></html>`;
+    feeds[BASE] = html(page(1));
+    for (const n of [1, 2, 3]) feeds[page(n)] = html(page(n + 1));
+    feeds[page(4)] = feedXML('Kids', bookEntry('urn:uuid:rosie', 'Rosie.epub', '/rosie.epub'));
+
+    const items = await checkFeedForNewItems(makeCatalog(), emptyState());
+    expect(items.map((i) => i.entryId)).toEqual(['urn:uuid:rosie']);
+  });
+
   // The catalog's certificate choice covers its own origin only: a sub-feed
   // it links to on another host is fetched with certificate checks.
   it("applies the catalog's certificate choice to its own origin only", async () => {

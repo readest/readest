@@ -24,6 +24,10 @@ export interface InkLayer {
   hosts?: InkHost[];
 }
 
+/** Whether a page the layer is on is on screen. */
+export const isOnScreen = ({ hosts }: InkLayer) =>
+  !hosts || hosts.some(({ visible }) => visible.width && visible.height);
+
 interface Sheet {
   canvas: HTMLCanvasElement;
   painted: string;

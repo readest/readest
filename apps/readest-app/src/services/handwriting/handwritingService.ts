@@ -78,6 +78,9 @@ const nextStrokeId = () => `s${Date.now().toString(36)}${(strokeCounter++).toStr
 export const nextInkSession = () =>
   `ink-${Date.now().toString(36)}${(strokeCounter++).toString(36)}`;
 
+/** Sessions reading the pen now. The native layer serves one page, so only a lone session uses it. */
+const attached = new Set<HandwritingService>();
+
 /**
  * Owns one page's live drawing session: picks BOOX raw drawing or the
  * generic pointer backend per detectPenBackend, and turns whichever
@@ -87,6 +90,10 @@ export const nextInkSession = () =>
 export class HandwritingService {
   private editor: HandwritingEditor;
   private page: string;
+  /** The page being read; `page` can be another one on screen, drawn on last. */
+  private pageRead: string;
+  /** Other pages whose selected ink was changed since the last page turn; undo reaches them too. */
+  private changedPages = new Set<string>();
   /** Binds reflowable strokes to their text; null for fixed layout. */
   private anchoring: InkAnchoring | null = null;
   private lastPin: { anchor: string; at: number; bounds: Bounds } | null = null;
@@ -96,10 +103,15 @@ export class HandwritingService {
   private session: string | undefined;
   private options: HandwritingOptions;
   private backend: PenBackend | null = null;
+  /** Counts attaches and detaches, so a detach ends an attach still under way. */
+  private attachment = 0;
   private pointer = new PointerHandwritingBackend();
   private boox = new BooxHandwritingBackend();
   private live: InkPoint[] = [];
   private liveErase = false;
+  /** Select mode: the pen drags a box, whose two corners are the live points. */
+  private selecting = false;
+  private selectListener: ((box: PageRect) => void) | null = null;
   /** Last eraser sample, so consecutive batches erase along a connected path. */
   private eraseTail: InkPoint | null = null;
   private rect: PageRect;
@@ -114,14 +126,21 @@ export class HandwritingService {
   ) {
     this.editor = editor;
     this.page = page;
+    this.pageRead = page;
     this.rect = rect;
     this.options = { ...DEFAULT_OPTIONS, ...options };
   }
 
   /** The in-progress stroke; committed ink is painted in the pages it is on. */
   liveStrokes(): InkStroke[] {
-    if (this.live.length === 0 || this.liveErase) return [];
+    if (this.live.length === 0 || this.liveErase || this.selecting) return [];
+    if (this.paintedNatively()) return [];
     return [this.liveStroke()];
+  }
+
+  /** The stroke under the pen shows in the app's own layer, over the page. */
+  private paintedNatively() {
+    return this.backend === 'native-ink' && this.pointer.penDown;
   }
 
   setRouter(router: ((windowPoints: InkPoint[]) => InkTarget | null) | null) {
@@ -200,14 +219,15 @@ export class HandwritingService {
       strokeWidth: this.strokeWidth() * this.rect.width,
       strokeColor: this.options.color,
       marker: this.options.tool === 'marker',
-      erasing: this.liveErase,
+      // The box isn't ink: the native pen reports its path and paints nothing.
+      erasing: this.liveErase || this.selecting,
       excludes: this.obstructions(),
     };
   }
 
   /** The BOOX pen takes its region and pen at start time only. */
   private restartBoox() {
-    if (this.backend !== 'boox') return;
+    if (this.backend !== 'boox' && this.backend !== 'native-ink') return;
     void this.boox
       .update(this.rect, this.booxPen())
       .catch((err) => console.warn('Failed to update BOOX pen:', err));
@@ -292,6 +312,8 @@ export class HandwritingService {
 
   /** Retarget the session at a new page (page turn / section change). */
   setPage(page: string) {
+    if (page !== this.pageRead) this.changedPages.clear();
+    this.pageRead = page;
     if (page === this.page) return;
     // With no ink on either page and no stroke in progress the canvas stays
     // empty: no repaint (every turn of a PDF is a page change).
@@ -315,11 +337,16 @@ export class HandwritingService {
   }
 
   async attach(el: HTMLElement) {
-    this.backend = await detectPenBackend({
+    const attachment = ++this.attachment;
+    attached.add(this);
+    const backend = await detectPenBackend({
       queryNative:
         isTauriAppPlatform() && getOSPlatform() === 'android' ? () => queryPenCapabilities() : null,
       hasPointerEvents: typeof window !== 'undefined' && 'PointerEvent' in window,
+      isEink: typeof window !== 'undefined' && !!window.__READEST_IS_EINK,
     });
+    if (attachment !== this.attachment) return;
+    this.backend = backend;
 
     const toPage = (x: number, y: number): InkPoint => {
       const p = screenToPage({ x, y }, this.rect, { clamp: true });
@@ -329,15 +356,35 @@ export class HandwritingService {
     if (this.backend === 'boox') {
       this.boox.onBatch((points, kind, erase) => this.onBatch(points, kind, erase));
       await this.boox.start(this.rect, toPage, this.booxPen());
-    } else if (this.backend === 'pointer') {
+    } else if (this.backend !== 'none') {
       this.pointer.onBatch((points, kind, erase) => this.onBatch(points, kind, erase));
       this.pointer.attach(el, toPage);
+      if (this.backend !== 'native-ink') return;
+      if (attached.size > 1) {
+        for (const session of attached) await session.dropNativeInk();
+        return;
+      }
+      try {
+        await this.boox.start(this.rect, toPage, this.booxPen());
+      } catch (err) {
+        console.warn('Failed to start native ink:', err);
+        await this.dropNativeInk();
+      }
     }
   }
 
+  /** Paint the pen's stroke in the page from now on. */
+  private async dropNativeInk() {
+    if (this.backend !== 'native-ink') return;
+    this.backend = 'pointer';
+    await this.boox.stop().catch(() => {});
+  }
+
   async detach() {
+    this.attachment++;
+    attached.delete(this);
     this.pointer.detach();
-    if (this.backend === 'boox') await this.boox.stop();
+    if (this.backend === 'boox' || this.backend === 'native-ink') await this.boox.stop();
   }
 
   setEraseMode(erase: boolean) {
@@ -346,13 +393,53 @@ export class HandwritingService {
     this.restartBoox();
   }
 
+  /** Turn the box select on or off. */
+  setSelectMode(selecting: boolean) {
+    if (selecting === this.selecting) return;
+    this.selecting = selecting;
+    this.live = [];
+    this.restartBoox();
+    this.onRender?.();
+  }
+
+  /** The box being dragged, in viewport coordinates. */
+  selectBox(): PageRect | null {
+    if (!this.selecting || !this.live.length) return null;
+    const [left, top, right, bottom] = boundsOf(this.live);
+    const { rect } = this;
+    return {
+      left: rect.left + left * rect.width,
+      top: rect.top + top * rect.height,
+      width: (right - left) * rect.width,
+      height: (bottom - top) * rect.height,
+    };
+  }
+
+  /** Called with the box, in viewport coordinates, when its drag ends; a tap's has no size. */
+  onSelect(listener: (box: PageRect) => void) {
+    this.selectListener = listener;
+  }
+
+  recolor(ids: readonly string[], color: string) {
+    this.edited(this.editor.recolor(ids, color));
+  }
+
+  remove(ids: readonly string[]) {
+    this.edited(this.editor.remove(ids));
+  }
+
+  private edited(pages: string[]) {
+    for (const page of pages) this.changedPages.add(page);
+    this.onRender?.();
+  }
+
   undo() {
-    this.editor.undo(this.page);
+    this.editor.undo(this.page, ...this.changedPages);
     this.onRender?.();
   }
 
   redo() {
-    this.editor.redo(this.page);
+    this.editor.redo(this.page, ...this.changedPages);
     this.onRender?.();
   }
 
@@ -412,6 +499,10 @@ export class HandwritingService {
       this.onRender?.();
       return;
     }
+    if (this.selecting) {
+      this.onSelectBatch(points, kind);
+      return;
+    }
     this.live.push(...points);
     if (kind === 'end' && this.live.length) {
       const target = this.targetOf(simplifyPoints(this.live));
@@ -428,6 +519,18 @@ export class HandwritingService {
         points: roundPoints(pinned?.points ?? target.points),
       });
       this.live = [];
+    } else if (this.paintedNatively()) return;
+    this.onRender?.();
+  }
+
+  /** The box runs from where the pen came down to where it is. */
+  private onSelectBatch(points: InkPoint[], kind: PointerBatchKind) {
+    const path = [...this.live, ...points];
+    this.live = path.length ? [path[0]!, path[path.length - 1]!] : [];
+    if (kind === 'end') {
+      const box = this.selectBox();
+      this.live = [];
+      if (box) this.selectListener?.(box);
     }
     this.onRender?.();
   }

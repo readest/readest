@@ -10,6 +10,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { saveViewSettings } from '@/helpers/settings';
 import Slider from '@/components/Slider';
+import { ANDROID_BOTTOM_INSET } from './utils';
 
 const FONT_SIZE_LIMITS = {
   MIN: 8,
@@ -132,9 +133,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
     <div
       className={classes}
       style={{
-        bottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 64px)`
-          : bottomOffset,
+        bottom: appService?.isAndroidApp ? `calc(${ANDROID_BOTTOM_INSET} + 64px)` : bottomOffset,
         ...insetStyle,
       }}
     >

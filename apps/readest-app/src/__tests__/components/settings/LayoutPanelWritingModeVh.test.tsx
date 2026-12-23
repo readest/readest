@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, fireEvent, waitFor } from '@testing-library/react';
 
 import {
@@ -44,13 +44,15 @@ doc.documentElement.style.setProperty(
 const view = {
   clientWidth: 1200,
   clientHeight: 800,
-  book: {},
+  book: {} as { dir?: string },
   renderer: {
     setStyles: vi.fn(),
     setAttribute: vi.fn(),
     getContents: () => [{ doc, index: 0 }],
   },
 };
+
+const recreateViewer = vi.hoisted(() => vi.fn());
 
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig: {}, appService: { isMobileApp: false } }),
@@ -63,7 +65,7 @@ vi.mock('@/store/readerStore', () => ({
     getViewSettings: () => viewSettings,
     getGridInsets: () => null,
     setViewSettings: vi.fn(),
-    recreateViewer: vi.fn(),
+    recreateViewer,
   }),
 }));
 vi.mock('@/store/bookDataStore', () => ({ useBookDataStore: () => ({ getBookData: () => null }) }));
@@ -73,6 +75,12 @@ vi.mock('@/store/settingsStore', () => ({
 vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn(() => Promise.resolve()) }));
 
 import LayoutPanel from '@/components/settings/LayoutPanel';
+
+beforeEach(() => {
+  viewSettings.writingMode = 'auto';
+  view.book = {};
+  vi.clearAllMocks();
+});
 
 afterEach(() => {
   cleanup();
@@ -90,5 +98,22 @@ describe('LayoutPanel writing mode', () => {
     await waitFor(() =>
       expect(doc.documentElement.style.getPropertyValue('--readest-vh')).toBe('8px'),
     );
+  });
+
+  // The renderer reads the book's direction only as it opens, so a manga or a
+  // vertical novel kept its right to left pages until it was reopened (#9237).
+  it.each([
+    ['auto', 'rtl', 'Horizontal Direction', 1],
+    // Only the file says which direction Default is.
+    ['horizontal-tb', 'ltr', 'Default', 1],
+    ['auto', undefined, 'Horizontal Direction', 0],
+  ] as const)('from %s in a %s book, %s reopens it %i times', async (mode, dir, pick, times) => {
+    viewSettings.writingMode = mode;
+    view.book.dir = dir;
+    const { getByTitle } = render(<LayoutPanel bookKey='book-1' onRegisterReset={() => {}} />);
+    fireEvent.click(getByTitle(pick));
+    await waitFor(() => expect(view.renderer.setStyles).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(recreateViewer).toHaveBeenCalledTimes(times);
   });
 });

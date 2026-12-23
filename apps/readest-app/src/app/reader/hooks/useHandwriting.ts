@@ -13,6 +13,7 @@ import { fixedPageKey, sectionPageKey } from '@/services/handwriting/pageKey';
 import { createInkAnchoring } from '../utils/inkAnchoring';
 import { originalPageRect } from '../utils/pageMargins';
 import { inkHostOf, toRect, type InkLayer, type PlacedStroke } from '../utils/inkSheets';
+import { inkInBox, inkSelectionOf } from '../utils/inkSelection';
 import { boundsOf } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
 import type { InkStroke, InkTool } from '@/services/handwriting/model';
@@ -98,7 +99,13 @@ export function useHandwriting(bookKey: string) {
     (on: boolean) => setDrawingEnabled(bookKey, on),
     [bookKey, setDrawingEnabled],
   );
-  const [erasing, setErasing] = useState(false);
+  const [mode, setMode] = useState<'draw' | 'erase' | 'select'>('draw');
+  const erasing = mode === 'erase';
+  const selecting = mode === 'select';
+  const setErasing = useCallback((on: boolean) => setMode(on ? 'erase' : 'draw'), []);
+  const setSelecting = useCallback((on: boolean) => setMode(on ? 'select' : 'draw'), []);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const committedRef = useRef<InkLayer[]>([]);
 
   const loadEditor = useCallback(() => {
     const booknotes = getConfig(bookKey)?.booknotes;
@@ -443,7 +450,10 @@ export function useHandwriting(bookKey: string) {
 
   useEffect(() => {
     serviceRef.current?.setEraseMode(erasing);
-  }, [erasing]);
+    serviceRef.current?.setSelectMode(selecting);
+    serviceRef.current?.onSelect((box) => setSelectedIds(inkInBox(committedRef.current, box)));
+    setSelectedIds([]);
+  }, [erasing, selecting]);
 
   const refreshObstructions = useCallback(() => serviceRef.current?.refreshObstructions(), []);
 
@@ -474,10 +484,11 @@ export function useHandwriting(bookKey: string) {
       setErasing(false);
       saveReadSettings({ handwritingTool: next });
     },
-    [saveReadSettings],
+    [saveReadSettings, setErasing],
   );
 
   const committed = committedLayers();
+  committedRef.current = committed;
   const layers: InkLayer[] = [
     ...committed,
     { strokes: serviceRef.current?.liveStrokes() ?? [], rect: pageRect },
@@ -488,6 +499,8 @@ export function useHandwriting(bookKey: string) {
   const outer = outerLayer
     ? { element: outerLayer, rect: toRect(outerLayer.getBoundingClientRect()) }
     : null;
+
+  const selection = inkSelectionOf(committed, selectedIds, cellRect);
 
   return {
     layers,
@@ -507,6 +520,15 @@ export function useHandwriting(bookKey: string) {
     reload,
     erasing,
     setErasing,
+    selecting,
+    setSelecting,
+    selectBox: serviceRef.current?.selectBox() ?? null,
+    selection,
+    recolorSelected: (color: string) => serviceRef.current?.recolor(selection?.ids ?? [], color),
+    deleteSelected: () => {
+      serviceRef.current?.remove(selection?.ids ?? []);
+      setSelectedIds([]);
+    },
     penColor,
     penWidth,
     selectPenColor,

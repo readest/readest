@@ -7,6 +7,7 @@ import { AppService } from '@/types/system';
 import { Book, BookConfig, BookFormat, BookNote } from '@/types/book';
 import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
 import { BookDoc } from '@/libs/document';
+import { recordPurge } from '@/services/deletedDownload';
 import { useLibraryStore } from './libraryStore';
 
 // Throttle library.json writes triggered by per-book saveConfig.
@@ -302,6 +303,7 @@ if (isTauriAppPlatform() && typeof window !== 'undefined') {
     const { bookHash, sourceLabel } = payload;
     // The window that purged the book still has its tombstone to save.
     if (sourceLabel === getCurrentWindow().label) return;
+    recordPurge(bookHash);
     const { getBookByHash } = useLibraryStore.getState();
     const book = getBookByHash(bookHash) ?? deletedWhileReading.get(bookHash);
     if (book) letGoOfDeletedBook({ ...book, progress: null, deletedAt: Date.now() });

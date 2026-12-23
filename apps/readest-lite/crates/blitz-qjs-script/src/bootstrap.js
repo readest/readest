@@ -1195,6 +1195,10 @@
             el.setAttribute('data-' + kebab(String(k)), v);
             return true;
           },
+          deleteProperty: (_, k) => {
+            el.removeAttribute('data-' + kebab(String(k)));
+            return true;
+          },
         },
       );
     }
@@ -4106,6 +4110,12 @@
       ev.isTrusted = true;
       anyCalled = false;
       dispatch(path, ev);
+      // A touch cancelled as it starts is the page's: no long press. (No touchstart follows a
+      // cancelled pointerdown here.)
+      if (press && ev.defaultPrevented && (type === 'pointerdown' || type === 'touchstart')) {
+        clearTimeout(press.timer);
+        press = null;
+      }
       if (p) dragRange(type, init, path[0]);
       if (type === 'pointerup' || type === 'pointercancel') captures.delete(ev.pointerId);
       // A form whose `submit` script cancelled isn't sent.
