@@ -1905,6 +1905,25 @@ describe('importBook PDF filename-aware dedup', () => {
     });
   });
 
+  it('refreshBookMetadata names a file with no title after the file, as the import does', async () => {
+    mockOpen.mockImplementation(async () => ({
+      book: { metadata: { ...PDF_METADATA, title: '' }, getCover: vi.fn().mockResolvedValue(null) },
+      format: 'EPUB',
+    }));
+    mockPartialMD5.mockResolvedValue('untitled-hash');
+    const book = (await service.importBook(new File(['epub'], 'My File.epub'), []))!;
+    expect(book.metadata?.title).toBe('My File');
+    const { metaHash } = book;
+
+    const fs = service.getFs();
+    fs.exists.mockResolvedValue(true);
+    fs.openFile.mockResolvedValue(new File(['epub'], 'My File.epub'));
+    await refreshBookMetadata(fs as unknown as Parameters<typeof refreshBookMetadata>[0], book);
+
+    expect(book.metadata?.title).toBe('My File');
+    expect(book.metaHash).toBe(metaHash);
+  });
+
   it("refreshBookMetadata keeps the ISBN in the file's identifier, as the import does", async () => {
     const metadata = { ...PDF_METADATA, identifier: 'urn:isbn:9780316769488' };
     mockOpen.mockImplementation(async () => ({
