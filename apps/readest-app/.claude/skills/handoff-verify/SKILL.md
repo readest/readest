@@ -45,10 +45,14 @@ A change can need both. Send each session its own brief.
 
 1. **Have a PR.** A draft is enough. The other session checks out by PR number,
    so every commit under test must be pushed. If there is no PR and you weren't
-   asked to push, ask first.
-2. **Pick the session.** In `collie walky who`, take the one row whose NAME is
-   `apple-verify` or `linux-verify`. If there isn't exactly one, ask the user
-   which address to use. Don't guess.
+   asked to push, ask first. A merged PR has no branch left to check out: give
+   the merge commit, and tell the session to test a new branch from main,
+   `pnpm worktree:new verify/<PR>`.
+2. **Pick the session.** In `collie walky who --all`, take the one row whose NAME
+   is `apple-verify` or `linux-verify`. If there isn't exactly one, ask the user
+   which address to use. Don't guess. The two sessions are in different
+   workspaces, so the brief needs `--outside`. The user allowed that for these
+   two sessions and no other.
 3. **Copy any test file over.** The MACHINE in that row is also its ssh name:
    `ssh <machine> mkdir -p handoffs/<PR>`, then
    `scp <file> <machine>:handoffs/<PR>/`. Never put a user's book or its title
@@ -60,7 +64,7 @@ A change can need both. Send each session its own brief.
    Don't poll, and don't send the brief twice.
 
 ```bash
-collie walky send <address> --subject "verify PR 1234 on iOS" <<'BRIEF'
+collie walky send --outside <address> --subject "verify PR 1234 on iOS" <<'BRIEF'
 Follow the handoff-verify skill, "Running the checks". If you don't have it, git fetch and
 read apps/readest-app/.claude/skills/handoff-verify/SKILL.md from origin/main.
 Reply with collie walky reply.
@@ -166,7 +170,7 @@ cd apps/readest-app          # the commands below run from here
 
 | Target | Command | Before you run it |
 | --- | --- | --- |
-| Simulator | `pnpm dev-ios-sim` | Boot exactly one: `xcrun simctl boot <udid>`. It installs on `booted`. |
+| Simulator | `pnpm dev-ios-sim`, then `xcrun simctl launch booted com.bilingify.readest` | Boot exactly one, and wait for it: `xcrun simctl bootstatus <udid> -b`. The build is installed on `booted`. |
 | Real iPhone or iPad | The two commands below | Needs a signing identity, and the device trusted. Ask the user to keep it unlocked: a locked one refuses to launch the app. |
 | macOS app | `pnpm dev-macos` | Opens the app on the user's own library: use a separate `HOME` and a test bundle identifier. |
 | macOS Rust | `pnpm test:rust`, `pnpm clippy:check` | Only a Mac compiles `src-tauri/src/macos/`. |
@@ -180,6 +184,7 @@ ideviceinstaller -u <udid> install src-tauri/gen/apple/build/arm64/Readest.ipa
 ```
 
 Screenshots: `xcrun simctl io booted screenshot <file>`, or `idevicescreenshot`.
+If the page is still blank, wait a few seconds and take another.
 
 ### On Linux
 
@@ -236,7 +241,8 @@ another session's app.
 | Symptom | Cause |
 | --- | --- |
 | `held: draft present` | The other session has unsent text in its prompt box. Collie delivers the message once that is sent or cleared. Tell the user, and don't send it again. |
-| The other session isn't in `collie walky who`, or shows `unreachable` | Its machine is asleep or offline. Ask the user to wake it. |
+| `not sent: outside your space` | The two workspaces have different names. For `apple-verify` and `linux-verify` only, send with `--outside`. |
+| The other session isn't in `collie walky who --all`, or shows `unreachable` | Its machine is asleep or offline. Ask the user to wake it. |
 | "nothing accepted a connection", on the Mac | The route to the Linux machine is down. `collie crew status` on the Mac shows the address it calls. |
 | "there is no route to this address", on the Mac | macOS blocks Collie from the local network. The user allows it in System Settings → Privacy & Security → Local Network. A Collie update can bring this back. |
 
