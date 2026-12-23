@@ -1138,6 +1138,10 @@
   "End of this section. Continue to the next.": "Fim desta secção. Continuar para a próxima.",
   "Auto-download": "Download automático",
   "Auto-download new items": "Baixar novos itens automaticamente",
+  "New books": "Novos livros",
+  "{{count}} new_one": "{{count}} novo",
+  "{{count}} new_many": "{{count}} novos",
+  "{{count}} new_other": "{{count}} novos",
   "Automatically download new publications when the app syncs": "Baixe automaticamente novas publicações quando o aplicativo sincroniza",
   "{{count}} new item(s) downloaded from OPDS_one": "{{count}} novo item baixado do OPDS",
   "{{count}} new item(s) downloaded from OPDS_many": "{{count}} novos itens baixados do OPDS",
@@ -3339,9 +3343,5 @@
   "Search unavailable": "Busca não disponível",
   "Private Preview": "Pré-visualização privada",
   "The server can see your page requests.": "O servidor consegue ver as páginas que pede.",
-  "Read from Here": "Ler a partir daqui",
-  "New books": "Novos livros",
-  "{{count}} new_one": "{{count}} novo",
-  "{{count}} new_many": "{{count}} novos",
-  "{{count}} new_other": "{{count}} novos"
+  "Read from Here": "Ler a partir daqui"
 }

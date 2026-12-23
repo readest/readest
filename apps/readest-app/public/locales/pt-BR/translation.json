@@ -299,6 +299,10 @@
   "Description (optional)": "Descrição (opcional)",
   "A brief description of this catalog": "Uma breve descrição deste catálogo",
   "Auto-download new items": "Baixar novos itens automaticamente",
+  "New books": "Novos livros",
+  "{{count}} new_one": "{{count}} novo",
+  "{{count}} new_many": "{{count}} novos",
+  "{{count}} new_other": "{{count}} novos",
   "Automatically download new publications when the app syncs": "Baixe automaticamente novas publicações quando o aplicativo sincronizar",
   "Validating...": "Validando...",
   "Save Changes": "Salvar alterações",
@@ -3339,9 +3343,5 @@
   "Search unavailable": "Busca indisponível",
   "Private Preview": "Prévia privada",
   "The server can see your page requests.": "O servidor pode ver as páginas que você solicita.",
-  "Read from Here": "Ler a partir daqui",
-  "New books": "Novos livros",
-  "{{count}} new_one": "{{count}} novo",
-  "{{count}} new_many": "{{count}} novos",
-  "{{count}} new_other": "{{count}} novos"
+  "Read from Here": "Ler a partir daqui"
 }

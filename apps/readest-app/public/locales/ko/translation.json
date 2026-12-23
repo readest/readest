@@ -1112,6 +1112,8 @@
   "End of this section. Continue to the next.": "이 섹션의 끝입니다. 다음으로 계속하세요.",
   "Auto-download": "자동 다운로드",
   "Auto-download new items": "새 항목 자동 다운로드",
+  "New books": "새 도서",
+  "{{count}} new_other": "신규 {{count}}",
   "Automatically download new publications when the app syncs": "앱 동기화 시 새 출판물 자동 다운로드",
   "{{count}} new item(s) downloaded from OPDS_other": "OPDS에서 {{count}}개의 새 항목이 다운로드됨",
   "Failed to sync {{count}} OPDS catalog(s)_other": "OPDS 카탈로그 {{count}}개 동기화 실패",
@@ -3181,7 +3183,5 @@
   "Search unavailable": "검색을 사용할 수 없습니다",
   "Private Preview": "비공개 미리보기",
   "The server can see your page requests.": "서버에서 페이지 요청을 볼 수 있습니다.",
-  "Read from Here": "여기부터 읽기",
-  "New books": "새 도서",
-  "{{count}} new_other": "신규 {{count}}"
+  "Read from Here": "여기부터 읽기"
 }

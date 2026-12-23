@@ -1129,6 +1129,9 @@
   "End of this section. Continue to the next.": "Bu bölümün sonu. Sonrakine devam edin.",
   "Auto-download": "Otomatik indirme",
   "Auto-download new items": "Yeni öğeleri otomatik indir",
+  "New books": "Yeni kitaplar",
+  "{{count}} new_one": "{{count}} yeni",
+  "{{count}} new_other": "{{count}} yeni",
   "Automatically download new publications when the app syncs": "Uygulama eşitlendiğinde yeni yayınları otomatik olarak indir",
   "{{count}} new item(s) downloaded from OPDS_one": "OPDSden {{count}} yeni öğe indirildi",
   "{{count}} new item(s) downloaded from OPDS_other": "OPDSden {{count}} yeni öğe indirildi",
@@ -3260,8 +3263,5 @@
   "Search unavailable": "Arama kullanılamıyor",
   "Private Preview": "Gizli Önizleme",
   "The server can see your page requests.": "Sunucu, istediğiniz sayfaları görebilir.",
-  "Read from Here": "Buradan Oku",
-  "New books": "Yeni kitaplar",
-  "{{count}} new_one": "{{count}} yeni",
-  "{{count}} new_other": "{{count}} yeni"
+  "Read from Here": "Buradan Oku"
 }

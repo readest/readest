@@ -1151,6 +1151,11 @@
   "End of this section. Continue to the next.": "Кінець цього розділу. Продовжте до наступного.",
   "Auto-download": "Автозавантаження",
   "Auto-download new items": "Автоматично завантажувати нові елементи",
+  "New books": "Нові книги",
+  "{{count}} new_one": "{{count}} нова",
+  "{{count}} new_few": "{{count}} нові",
+  "{{count}} new_many": "{{count}} нових",
+  "{{count}} new_other": "{{count}} нових",
   "Automatically download new publications when the app syncs": "Автоматично завантажувати нові публікації під час синхронізації застосунку",
   "{{count}} new item(s) downloaded from OPDS_one": "Завантажено {{count}} новий елемент з OPDS",
   "{{count}} new item(s) downloaded from OPDS_few": "Завантажено {{count}} нових елементи з OPDS",
@@ -3418,10 +3423,5 @@
   "Search unavailable": "Пошук недоступний",
   "Private Preview": "Приватний перегляд",
   "The server can see your page requests.": "Сервер бачить, які сторінки ви запитуєте.",
-  "Read from Here": "Читати звідси",
-  "New books": "Нові книги",
-  "{{count}} new_one": "{{count}} нова",
-  "{{count}} new_few": "{{count}} нові",
-  "{{count}} new_many": "{{count}} нових",
-  "{{count}} new_other": "{{count}} нових"
+  "Read from Here": "Читати звідси"
 }

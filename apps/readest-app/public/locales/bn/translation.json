@@ -1125,6 +1125,9 @@
   "End of this section. Continue to the next.": "এই বিভাগের শেষ। পরবর্তী বিভাগে চালিয়ে যান।",
   "Auto-download": "স্বয়ংক্রিয় ডাউনলোড",
   "Auto-download new items": "নতুন আইটেম স্বয়ংক্রিয়ভাবে ডাউনলোড করুন",
+  "New books": "নতুন বই",
+  "{{count}} new_one": "{{count}}টি নতুন",
+  "{{count}} new_other": "{{count}}টি নতুন",
   "Automatically download new publications when the app syncs": "অ্যাপ সিঙ্ক হওয়ার সময় নতুন প্রকাশনা স্বয়ংক্রিয়ভাবে ডাউনলোড করুন",
   "{{count}} new item(s) downloaded from OPDS_one": "OPDS থেকে {{count}}টি নতুন আইটেম ডাউনলোড হয়েছে",
   "{{count}} new item(s) downloaded from OPDS_other": "OPDS থেকে {{count}}টি নতুন আইটেম ডাউনলোড হয়েছে",
@@ -3260,8 +3263,5 @@
   "Search unavailable": "অনুসন্ধান উপলব্ধ নয়",
   "Private Preview": "ব্যক্তিগত প্রিভিউ",
   "The server can see your page requests.": "সার্ভার আপনার পৃষ্ঠার অনুরোধ দেখতে পারে।",
-  "Read from Here": "এখান থেকে পড়ুন",
-  "New books": "নতুন বই",
-  "{{count}} new_one": "{{count}}টি নতুন",
-  "{{count}} new_other": "{{count}}টি নতুন"
+  "Read from Here": "এখান থেকে পড়ুন"
 }

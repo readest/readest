@@ -447,6 +447,9 @@
   "Description (optional)": "აღწერა (არასავალდებულო)",
   "A brief description of this catalog": "ამ კატალოგის მოკლე აღწერა",
   "Auto-download new items": "ახალი ერთეულების ავტომატური ჩამოტვირთვა",
+  "New books": "ახალი წიგნები",
+  "{{count}} new_one": "{{count}} ახალი",
+  "{{count}} new_other": "{{count}} ახალი",
   "Automatically download new publications when the app syncs": "ავტომატურად ჩამოტვირთე ახალი პუბლიკაციები აპლიკაციის სინქრონიზაციისას",
   "Validating...": "მიმდინარეობს შემოწმება...",
   "Save Changes": "ცვლილებების შენახვა",
@@ -3260,8 +3263,5 @@
   "Search unavailable": "ძებნა მიუწვდომელია",
   "Private Preview": "პირადი გადახედვა",
   "The server can see your page requests.": "სერვერი ხედავს, რომელ გვერდებს ითხოვთ.",
-  "Read from Here": "აქედან წაკითხვა",
-  "New books": "ახალი წიგნები",
-  "{{count}} new_one": "{{count}} ახალი",
-  "{{count}} new_other": "{{count}} ახალი"
+  "Read from Here": "აქედან წაკითხვა"
 }

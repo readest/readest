@@ -1125,6 +1125,9 @@
   "End of this section. Continue to the next.": "මෙම කොටසේ අවසානයයි. ඊළඟ කොටසට ඉදිරියට යන්න.",
   "Auto-download": "ස්වයංක්‍රීය බාගත කිරීම",
   "Auto-download new items": "නව අයිතම ස්වයංක්‍රීයව බාගත කරන්න",
+  "New books": "නව පොත්",
+  "{{count}} new_one": "නව {{count}}",
+  "{{count}} new_other": "නව {{count}}",
   "Automatically download new publications when the app syncs": "යෙදුම සමමුහුර්ත වන විට නව ප්‍රකාශන ස්වයංක්‍රීයව බාගත කරන්න",
   "{{count}} new item(s) downloaded from OPDS_one": "OPDS වෙතින් නව අයිතමයක් බාගත කරන ලදී",
   "{{count}} new item(s) downloaded from OPDS_other": "OPDS වෙතින් නව අයිතම {{count}}ක් බාගත කරන ලදී",
@@ -3260,8 +3263,5 @@
   "Search unavailable": "සෙවීම ලබා ගත නොහැක",
   "Private Preview": "පුද්ගලික පෙරදසුන",
   "The server can see your page requests.": "ඔබ ඉල්ලන පිටු සේවාදායකයට දැකිය හැක.",
-  "Read from Here": "මෙතැන් සිට කියවන්න",
-  "New books": "නව පොත්",
-  "{{count}} new_one": "නව {{count}}",
-  "{{count}} new_other": "නව {{count}}"
+  "Read from Here": "මෙතැන් සිට කියවන්න"
 }

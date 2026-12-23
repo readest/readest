@@ -1125,6 +1125,9 @@
   "End of this section. Continue to the next.": "پایان این بخش. به بخش بعدی ادامه دهید.",
   "Auto-download": "دانلود خودکار",
   "Auto-download new items": "دانلود خودکار موارد جدید",
+  "New books": "کتاب‌های جدید",
+  "{{count}} new_one": "{{count}} جدید",
+  "{{count}} new_other": "{{count}} جدید",
   "Automatically download new publications when the app syncs": "دانلود خودکار انتشارات جدید هنگام همگام‌سازی برنامه",
   "{{count}} new item(s) downloaded from OPDS_one": "{{count}} مورد جدید از OPDS دانلود شد",
   "{{count}} new item(s) downloaded from OPDS_other": "{{count}} مورد جدید از OPDS دانلود شدند",
@@ -3260,8 +3263,5 @@
   "Search unavailable": "جستجو در دسترس نیست",
   "Private Preview": "پیش‌نمایش خصوصی",
   "The server can see your page requests.": "سرور می‌تواند درخواست‌های صفحهٔ شما را ببیند.",
-  "Read from Here": "خواندن از اینجا",
-  "New books": "کتاب‌های جدید",
-  "{{count}} new_one": "{{count}} جدید",
-  "{{count}} new_other": "{{count}} جدید"
+  "Read from Here": "خواندن از اینجا"
 }

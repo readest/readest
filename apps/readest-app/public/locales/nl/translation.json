@@ -1125,6 +1125,9 @@
   "End of this section. Continue to the next.": "Einde van deze sectie. Ga verder naar de volgende.",
   "Auto-download": "Automatisch downloaden",
   "Auto-download new items": "Nieuwe items automatisch downloaden",
+  "New books": "Nieuwe boeken",
+  "{{count}} new_one": "{{count}} nieuw",
+  "{{count}} new_other": "{{count}} nieuw",
   "Automatically download new publications when the app syncs": "Download automatisch nieuwe publicaties wanneer de app synchroniseert",
   "{{count}} new item(s) downloaded from OPDS_one": "{{count}} nieuw item gedownload van OPDS",
   "{{count}} new item(s) downloaded from OPDS_other": "{{count}} nieuwe items gedownload van OPDS",
@@ -3260,8 +3263,5 @@
   "Search unavailable": "Zoeken niet beschikbaar",
   "Private Preview": "Privévoorbeeld",
   "The server can see your page requests.": "De server kan zien welke pagina’s je opvraagt.",
-  "Read from Here": "Vanaf hier lezen",
-  "New books": "Nieuwe boeken",
-  "{{count}} new_one": "{{count}} nieuw",
-  "{{count}} new_other": "{{count}} nieuw"
+  "Read from Here": "Vanaf hier lezen"
 }
