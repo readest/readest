@@ -92,6 +92,7 @@ export const recordDuration = (
 
 export const makeProgressSaver = (appService: AppService, bookHash: string, duration: number) => {
   let lastPersistAt = 0;
+  let reachedEnd = false;
   return (positionSec: number, force: boolean): void => {
     const { library, setLibrary } = useLibraryStore.getState();
     const idx = library.findIndex((b) => b.hash === bookHash);
@@ -102,8 +103,10 @@ export const makeProgressSaver = (appService: AppService, bookHash: string, dura
     // same way the reader's progress saves do for regular books.
     const newLibrary = library.slice();
     const updated: Book = { ...library[idx]!, progress, updatedAt: now };
-    // Played to the end: finished, as an ebook is at 100% (#9435).
-    const finished = progress[0] >= progress[1] && updated.readingStatus !== 'finished';
+    // Played to the end: finished, as an ebook is at 100% (#9435). Only once
+    // per session, so a status changed since then is kept.
+    const finished = !reachedEnd && positionSec >= duration && updated.readingStatus !== 'finished';
+    if (positionSec >= duration) reachedEnd = true;
     newLibrary[idx] = finished ? withReadingStatus(updated, 'finished') : updated;
     setLibrary(newLibrary);
 
