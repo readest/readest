@@ -193,6 +193,27 @@ describe('session end', () => {
 
     expect(h.library[0]!['progress']).toEqual([15, 20]);
   });
+
+  // #9435: an ebook is marked finished at 100%; an audiobook played to the end
+  // should be too.
+  it('marks the book finished when it plays to the end', async () => {
+    h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
+    await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
+
+    h.hooks!.onEnd!(20);
+
+    expect(h.library[0]!['readingStatus']).toBe('finished');
+    expect(h.library[0]!['readingStatusUpdatedAt']).toBeTypeOf('number');
+  });
+
+  it('leaves the status alone when the session stops before the end', async () => {
+    h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
+    await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
+
+    h.hooks!.onEnd!(15);
+
+    expect(h.library[0]!['readingStatus']).toBeUndefined();
+  });
 });
 
 // Dropping an unprobeable track closes the gap and shifts every later track
