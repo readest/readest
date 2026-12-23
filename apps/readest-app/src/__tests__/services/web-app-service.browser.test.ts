@@ -135,11 +135,15 @@ describe('WebAppService', () => {
       decode.mockRestore();
 
       // The file changes before the book's cover hash does, as in an edit or a sync.
-      const before = await saved();
+      const [before] = await saved();
       await web.writeFile(getCoverFilename(book), 'Books', (await scan('blue')).buffer);
       expect(await red()).toBe(false);
-      await expect.poll(saved).not.toEqual(before);
-      expect(await saved()).toHaveLength(1);
+      await expect
+        .poll(async () => {
+          const paths = await saved();
+          return paths.length === 1 && paths[0] !== before;
+        })
+        .toBe(true);
 
       await web.deleteBook(book, 'purge');
       expect(await saved()).toEqual([]);
