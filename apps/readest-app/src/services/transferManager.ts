@@ -240,6 +240,8 @@ class TransferManager {
         store.clearAutomatic(existing.id);
         this.persistQueue();
       }
+      // One held back on mobile data may start now.
+      if (existing.status === 'pending') this.processQueue();
       return existing.id;
     }
 

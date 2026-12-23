@@ -542,6 +542,19 @@ describe('automatic downloads (#9253)', () => {
     expect(useTransferStore.getState().transfers['a']!.status).toBe('pending');
   });
 
+  test('start when asked for again on Wi-Fi after waiting on mobile data', async () => {
+    const connection = { type: 'cellular' };
+    vi.stubGlobal('navigator', { connection });
+    const appService = makeAppService();
+    await initManager(appService, library);
+    transferManager.queueDownload(library[0]!, undefined, true, true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(downloaded(appService)).toEqual([]);
+    connection.type = 'wifi';
+    transferManager.queueDownload(library[0]!, undefined, true, true);
+    await vi.waitFor(() => expect(downloaded(appService)).toEqual(['a']));
+  });
+
   test('go when they are not wanted any more, and leave bulk downloads alone', async () => {
     await initManager(makeAppService(), library);
     transferManager.pauseQueue();
