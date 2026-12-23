@@ -1407,4 +1407,80 @@ describe('MediaOverlayClient transient stream retry', () => {
     expect((await failed).value).toMatchObject({ code: 'error' });
     expect(book.loadBlob).toHaveBeenCalledTimes(1);
   });
+
+  test('preserves pause intent during retry backoff and waits for resume before playing', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const resolveUrl = vi.fn(async () => 'https://stream.example/ch1.m4b');
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      resolveUrl,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    audio().advanceTo(0.5);
+    audio().fireError();
+
+    await vi.advanceTimersByTimeAsync(0);
+    await client.pause();
+    await vi.advanceTimersByTimeAsync(1_500);
+
+    // Reloaded clock must stay paused until resume() is called.
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    expect(audio().paused).toBe(true);
+    expect(audio().playCalls).toBe(0);
+
+    await client.resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio().paused).toBe(false);
+    expect(audio().playCalls).toBe(1);
+
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+
+  test('resumes at the failed track transition offset instead of adding the prior track time', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 0, 30));
+    let track2Loads = 0;
+    const loadTrack = vi.fn(async (path: string) => {
+      if (path === '/tracks/t2' && ++track2Loads === 1) {
+        throw new Error('transient network error');
+      }
+      return new Blob([new Uint8Array(8)], { type: 'audio/mpeg' });
+    });
+    const resolveTracks = vi.fn(async () => [
+      { url: '/tracks/t1', startOffset: 0, duration: 10 },
+      { url: '/tracks/t2', startOffset: 10, duration: 20 },
+    ]);
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => {
+        throw new Error('unused');
+      }),
+      resolveTracks,
+      loadTrack,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+
+    // Track 1 ends at 10s, triggering transition to track 2 (which fails once).
+    audio().advanceTo(10);
+    audio().fireEnded();
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(resolveTracks).toHaveBeenCalledTimes(2);
+    expect(loadTrack).toHaveBeenLastCalledWith('/tracks/t2');
+    // Seek target on track 2 must be offset 0 (global 10s), not offset 10 (global 20s).
+    expect(audio().currentTime).toBe(0);
+    expect(audio().paused).toBe(false);
+
+    audio().advanceTo(20);
+    expect((await waiting).value).toMatchObject({ code: 'end' });
+  });
 });

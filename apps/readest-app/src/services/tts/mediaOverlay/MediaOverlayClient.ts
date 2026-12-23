@@ -205,6 +205,8 @@ export class MediaOverlayClient implements TTSClient {
   // must join the recording where it is rather than seek.
   #loopedBack = false;
   #handoverTimer: ReturnType<typeof setTimeout> | null = null;
+  #paused = false;
+  #resumeWaiters = new Set<() => void>();
   #rate = 1;
   #lang = 'en';
 
@@ -498,6 +500,37 @@ export class MediaOverlayClient implements TTSClient {
     }
   }
 
+  #wakeResumeWaiters(): void {
+    for (const fn of [...this.#resumeWaiters]) fn();
+    this.#resumeWaiters.clear();
+  }
+
+  // Wait until resume() clears #paused (or playback is aborted) so pausing
+  // while #audio is torn down during retry backoff does not auto-resume.
+  async #waitWhilePaused(signal: AbortSignal, playbackSignal: AbortSignal): Promise<boolean> {
+    while (this.#paused) {
+      if (signal.aborted || playbackSignal.aborted) return false;
+      const resumed = await new Promise<boolean>((resolve) => {
+        let done = false;
+        const finish = (ok: boolean) => {
+          if (done) return;
+          done = true;
+          this.#resumeWaiters.delete(onResume);
+          signal.removeEventListener('abort', onAbort);
+          playbackSignal.removeEventListener('abort', onAbort);
+          resolve(ok);
+        };
+        const onResume = () => finish(true);
+        const onAbort = () => finish(false);
+        this.#resumeWaiters.add(onResume);
+        signal.addEventListener('abort', onAbort, { once: true });
+        playbackSignal.addEventListener('abort', onAbort, { once: true });
+      });
+      if (!resumed) return false;
+    }
+    return !signal.aborted && !playbackSignal.aborted;
+  }
+
   async #waitForRetry(
     delayMs: number,
     signal: AbortSignal,
@@ -528,6 +561,8 @@ export class MediaOverlayClient implements TTSClient {
   // TTS engine takes the shared iOS playout AVPlayer (Edge abort): otherwise
   // speak() reuses a dead session and plays silence after switching back.
   invalidatePlayback(): void {
+    this.#paused = false;
+    this.#wakeResumeWaiters();
     this.#playback.abort();
     this.#playback = new AbortController();
     this.#cancelHandover();
@@ -710,6 +745,8 @@ export class MediaOverlayClient implements TTSClient {
       return;
     }
 
+    this.#paused = false;
+    this.#wakeResumeWaiters();
     const runs = toRuns(pars);
     const loopedBack = this.#loopedBack;
     this.#loopedBack = false;
@@ -787,6 +824,10 @@ export class MediaOverlayClient implements TTSClient {
             !(alreadyRolling || ranPastWhileStalled || loopingNatively)
           ) {
             await seekClock(loaded, requestedPosition ?? first.clipBegin);
+          }
+          if (!(await this.#waitWhilePaused(signal, playbackSignal))) {
+            loaded.pause();
+            return;
           }
           await loaded.play();
           audio = loaded;
@@ -868,6 +909,10 @@ export class MediaOverlayClient implements TTSClient {
                 this.#cancelHandover();
                 await setClockRate(reloaded, this.#rate);
                 await seekClock(reloaded, resumeAt);
+                if (!(await this.#waitWhilePaused(signal, playbackSignal))) {
+                  reloaded.pause();
+                  return;
+                }
                 await reloaded.play();
                 recovered = reloaded;
                 break;
@@ -918,21 +963,28 @@ export class MediaOverlayClient implements TTSClient {
   }
 
   async pause(): Promise<boolean> {
+    this.#paused = true;
     this.#cancelHandover();
     this.#audio?.pause();
     return true;
   }
 
   async resume(): Promise<boolean> {
+    this.#paused = false;
+    const hadWaiters = this.#resumeWaiters.size > 0;
+    this.#wakeResumeWaiters();
     // A position is queued for the next utterance (a picked line paused while
     // it loaded): that utterance seeks there and plays. Playing now would sound
-    // where the element was first.
-    if (this.#nextChunkPosition !== null) return true;
+    // where the element was first. If recovery is waiting to resume, let it
+    // call play() once.
+    if (hadWaiters || this.#nextChunkPosition !== null) return true;
     await this.#audio?.play().catch(() => undefined);
     return true;
   }
 
   async stop(handover = false): Promise<void> {
+    this.#paused = false;
+    this.#wakeResumeWaiters();
     this.#currentPar = null;
     // The controller hands over once more just before speak consumes the
     // queued offset. Only an explicit stop should discard that offset.
@@ -1067,6 +1119,8 @@ export class MediaOverlayClient implements TTSClient {
   }
 
   async shutdown(): Promise<void> {
+    this.#paused = false;
+    this.#wakeResumeWaiters();
     this.#playback.abort();
     this.#playback = new AbortController();
     this.#leaveLoadBehind();

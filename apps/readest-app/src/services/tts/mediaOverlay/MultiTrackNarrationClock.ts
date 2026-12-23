@@ -149,7 +149,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
 
   async #load(index: number, offset: number): Promise<void> {
     const track = this.#tracks[index]!;
-    this.#loads += 1;
+    const loads = ++this.#loads;
     this.#index = index;
     this.#target = track.startOffset + offset;
     const pending = (async () => {
@@ -163,6 +163,11 @@ export class MultiTrackNarrationClock implements NarrationClock {
     this.#pending = pending;
     try {
       await pending;
+    } catch (error) {
+      // Keep reporting #target (the failed transition position) instead of
+      // adding the new track's startOffset to the previous track's currentTime.
+      if (this.#loads === loads) this.#index = -1;
+      throw error;
     } finally {
       if (this.#pending === pending) this.#pending = null;
     }
