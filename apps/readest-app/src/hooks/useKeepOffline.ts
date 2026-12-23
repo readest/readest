@@ -42,26 +42,24 @@ export const useKeepOffline = (enabled: boolean) => {
       ? getMissingBooks(state.library, keepOffline)
           .map((book) => book.hash)
           .join()
-      : '',
+      : undefined,
   );
 
   useEffect(() => {
-    if (!missing) return;
+    if (missing === undefined) return;
     let active = true;
     const download = async () => {
       await transferManager.waitUntilReady();
       if (!active) return;
-      const { transfers, getTransferByBookHash, removeTransfer } = useTransferStore.getState();
-      const downloads = Object.values(transfers).filter((t) => t.type === 'download');
-      for (const hash of missing.split(',')) {
-        if (isMetered()) {
-          const waiting = getTransferByBookHash(hash, 'download');
-          if (waiting?.isBackground && waiting.status === 'pending') removeTransfer(waiting.id);
-          continue;
-        }
+      const wanted = missing && !isMetered() ? missing.split(',') : [];
+      transferManager.dropAutomaticDownloads(wanted);
+      const downloads = Object.values(useTransferStore.getState().transfers).filter(
+        (transfer) => transfer.type === 'download',
+      );
+      for (const hash of wanted) {
         if (downloads.some((t) => t.bookHash === hash && t.status === 'cancelled')) continue;
         const book = useLibraryStore.getState().getBookByHash(hash);
-        if (book) transferManager.queueDownload(book, undefined, true);
+        if (book) transferManager.queueDownload(book, undefined, true, true);
       }
     };
     void download();

@@ -98,6 +98,18 @@ describe('SeriesOffline', () => {
     expect(screen.queryByRole('combobox', { name: 'Keep next unread' })).toBeNull();
   });
 
+  it('leaves audio kept offline from a media server alone', () => {
+    const audio = book(1, { ...finished, format: 'ABS', uploadedAt: null, downloadedAt: null });
+    render(
+      <SeriesOffline
+        series='Harbour'
+        books={[{ ...audio, absDownloadedAt: 1 }]}
+        onRemoveCopies={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Offline' })).toBeNull();
+  });
+
   it('is left out when no book of the series is saved anywhere else', () => {
     render(
       <SeriesOffline

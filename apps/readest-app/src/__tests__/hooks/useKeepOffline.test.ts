@@ -10,6 +10,7 @@ import type { SystemSettings } from '@/types/settings';
 const queue = vi.hoisted(() => ({
   waitUntilReady: vi.fn(async () => {}),
   queueDownload: vi.fn(),
+  dropAutomaticDownloads: vi.fn(),
 }));
 vi.mock('@/services/transferManager', () => ({ transferManager: queue }));
 
@@ -40,7 +41,7 @@ const connection = Object.assign(new EventTarget(), { type: 'wifi' });
 
 describe('useKeepOffline', () => {
   beforeEach(() => {
-    queue.queueDownload.mockClear();
+    vi.clearAllMocks();
     useTransferStore.setState({ transfers: {} });
     connection.type = 'wifi';
     vi.stubGlobal('navigator', { connection });
@@ -55,7 +56,7 @@ describe('useKeepOffline', () => {
     setLibrary([1, 2, 3, 4, 5, 6].map((n) => book(n, n === 1 ? finished : n === 2 ? reading : {})));
     await act(async () => void renderHook(() => useKeepOffline(true)));
     expect(queued()).toEqual(['Harbour-2', 'Harbour-3', 'Harbour-4']);
-    expect(queue.queueDownload).toHaveBeenLastCalledWith(expect.anything(), undefined, true);
+    expect(queue.queueDownload).toHaveBeenLastCalledWith(expect.anything(), undefined, true, true);
   });
 
   it('downloads one more when a book is finished', async () => {
@@ -124,20 +125,27 @@ describe('useKeepOffline', () => {
     expect(queued()).toEqual([]);
   });
 
-  it('takes what still waits off the queue on mobile data', async () => {
-    keep({ Harbour: 3 });
-    setLibrary([book(1), book(2), book(3)]);
+  it('takes what still waits off the queue on mobile data, and once turned off', async () => {
+    keep({ Harbour: 1 });
+    setLibrary([book(1), book(2)]);
     await act(async () => void renderHook(() => useKeepOffline(true)));
-    const { addTransfer, setTransferStatus } = useTransferStore.getState();
-    setTransferStatus(addTransfer('Harbour-1', '#1', 'download', 10, true), 'in_progress');
-    addTransfer('Harbour-2', '#2', 'download', 10, true);
-    // Asked for by hand.
-    addTransfer('Harbour-3', '#3', 'download', 1);
-
+    expect(queue.dropAutomaticDownloads).toHaveBeenLastCalledWith(['Harbour-1']);
     connection.type = 'cellular';
     await act(async () => void connection.dispatchEvent(new Event('change')));
-    const left = Object.values(useTransferStore.getState().transfers).map((t) => t.bookHash);
-    expect(left).toEqual(['Harbour-1', 'Harbour-3']);
+    expect(queue.dropAutomaticDownloads).toHaveBeenLastCalledWith([]);
+
+    connection.type = 'wifi';
+    await act(async () => void connection.dispatchEvent(new Event('change')));
+    expect(queue.dropAutomaticDownloads).toHaveBeenLastCalledWith(['Harbour-1']);
+    await act(async () => keep());
+    expect(queue.dropAutomaticDownloads).toHaveBeenLastCalledWith([]);
+  });
+
+  it('leaves the queue to the library while that does it', async () => {
+    keep({ Harbour: 1 });
+    setLibrary([book(1)]);
+    await act(async () => void renderHook(() => useKeepOffline(false)));
+    expect(queue.dropAutomaticDownloads).not.toHaveBeenCalled();
   });
 
   it('waits on mobile data until the connection changes', async () => {

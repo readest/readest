@@ -49,6 +49,8 @@ export interface TransferItem {
   completedAt?: number;
   priority: number; // Lower = higher priority
   isBackground: boolean;
+  /** Nobody asked for it (Keep next unread): it waits while on mobile data. */
+  isAutomatic?: boolean;
 }
 
 interface TransferState {
@@ -68,6 +70,7 @@ interface TransferState {
     type: TransferType,
     priority?: number,
     isBackground?: boolean,
+    isAutomatic?: boolean,
   ) => string;
   addReplicaTransfer: (
     replicaKind: string,
@@ -202,7 +205,7 @@ export const useTransferStore = create<TransferState>((set, get) => ({
 
   setIsTransferQueueOpen: (isOpen) => set({ isTransferQueueOpen: isOpen }),
 
-  addTransfer: (bookHash, bookTitle, type, priority = 10, isBackground = false) => {
+  addTransfer: (bookHash, bookTitle, type, priority = 10, isBackground = false, isAutomatic) => {
     const id = generateTransferId();
     const transfer: TransferItem = {
       id,
@@ -220,6 +223,7 @@ export const useTransferStore = create<TransferState>((set, get) => ({
       createdAt: Date.now(),
       priority,
       isBackground,
+      isAutomatic,
     };
 
     set((state) => ({
@@ -398,6 +402,7 @@ export const useTransferStore = create<TransferState>((set, get) => ({
             transferSpeed: 0,
             error: undefined,
             cancelReason: undefined,
+            isAutomatic: undefined,
             startedAt: undefined,
             completedAt: undefined,
           },

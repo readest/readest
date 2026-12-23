@@ -28,7 +28,8 @@ export default function SeriesOffline({ series, books, onRemoveCopies }: SeriesO
   const [size, setSize] = useState(0);
   const status = getBookshelfField('status')!;
   const finished = books.filter(
-    (book) => status.read(book) === 'finished' && canRemoveFromDeviceOnly(book),
+    (book) =>
+      status.read(book) === 'finished' && !!book.downloadedAt && canRemoveFromDeviceOnly(book),
   );
   const finishedHashes = finished.map((book) => book.hash).join();
 
