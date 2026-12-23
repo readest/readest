@@ -35,6 +35,7 @@ vi.mock('@/libs/storage', () => ({
 import { BaseAppService } from '@/services/appService';
 import { WebAppService } from '@/services/webAppService';
 import { buildBookLookupIndex, refreshBookMetadata } from '@/services/bookService';
+import { applyOPDSMetadata } from '@/services/opds/metadata';
 
 // Concrete test subclass of BaseAppService with mocked fs
 class TestAppService extends BaseAppService {
@@ -1742,6 +1743,129 @@ describe('importBook PDF filename-aware dedup', () => {
     await refreshBookMetadata(fs as unknown as Parameters<typeof refreshBookMetadata>[0], book);
 
     expect(book.metadata?.kosyncFilename).toBe('Author - Title.epub');
+  });
+
+  describe("Refresh Metadata on a catalog's book", () => {
+    const FILE_METADATA = {
+      title: 'File Title',
+      author: 'File Author',
+      language: 'en',
+      publisher: 'File Press',
+      subject: ['File Subject'],
+      identifier: 'urn:isbn:9780316769488',
+      belongsTo: { series: { name: 'File Series', position: '9', total: '12' } },
+    };
+    const openFile = (metadata = FILE_METADATA) =>
+      mockOpen.mockImplementation(async () => ({
+        format: 'EPUB',
+        book: { metadata: structuredClone(metadata), getCover: vi.fn().mockResolvedValue(null) },
+      }));
+    const refresh = async (book: Book) => {
+      const fs = service.getFs();
+      fs.exists.mockResolvedValue(true);
+      fs.openFile.mockResolvedValue(new File(['epub'], 'Test Book.epub'));
+      await refreshBookMetadata(fs as unknown as Parameters<typeof refreshBookMetadata>[0], book);
+    };
+    const importFile = async (books: Book[] = []) => {
+      mockPartialMD5.mockResolvedValue('catalog-hash');
+      return (await service.importBook(new File(['epub'], 'Test Book.epub'), books))!;
+    };
+    // The library is stored and synced as JSON.
+    const reload = (book: Book): Book => JSON.parse(JSON.stringify(book));
+
+    it('merges the feed and the file again, as the download did', async () => {
+      openFile();
+      const downloaded = await importFile();
+      applyOPDSMetadata(downloaded, {
+        title: 'Feed Title',
+        language: 'fr',
+        subject: ['Feed Subject'],
+        series: 'Feed Series',
+        identifier: 'urn:uuid:feed-entry',
+      });
+
+      const book = reload(downloaded);
+      book.title = 'My Title';
+      await refresh(book);
+      await refresh(book);
+
+      expect(book.metadata).toMatchObject({
+        title: 'Feed Title',
+        author: 'File Author',
+        publisher: 'File Press',
+        subject: ['Feed Subject'],
+        series: 'Feed Series',
+        isbn: '9780316769488',
+      });
+      expect(reload(book).metadata).toEqual(reload(downloaded).metadata);
+      expect(book.primaryLanguage).toBe('fr');
+      expect(book.metaHash).toBe(downloaded.metaHash);
+      expect(book.title).toBe('My Title');
+    });
+
+    it("keeps the feed's series over the one in a comic's file name", async () => {
+      mockOpen.mockImplementation(async () => ({
+        format: 'CBZ',
+        book: {
+          metadata: { title: 'comic', author: '', language: 'en' },
+          getCover: vi.fn().mockResolvedValue(null),
+        },
+      }));
+      mockPartialMD5.mockResolvedValue('comic-hash');
+      const book = (await service.importBook(new File(['comic'], 'Night Rail 005.cbz'), []))!;
+      expect(book.metadata).toMatchObject({ series: 'Night Rail', seriesIndex: 5 });
+      applyOPDSMetadata(book, { series: 'Feed Series', seriesIndex: 2 });
+
+      await refresh(book);
+
+      expect(book.metadata).toMatchObject({ series: 'Feed Series', seriesIndex: 2 });
+      expect(book.metadata?.belongsTo?.series).toBeUndefined();
+    });
+
+    it("picks up the file's changes in the fields the feed does not send", async () => {
+      openFile();
+      const book = await importFile();
+      applyOPDSMetadata(book, { subject: ['Feed Subject'] });
+
+      openFile({ ...FILE_METADATA, publisher: 'New Press', subject: ['New Subject'] });
+      await refresh(book);
+
+      expect(book.metadata).toMatchObject({
+        publisher: 'New Press',
+        subject: ['Feed Subject'],
+        series: 'File Series',
+        seriesIndex: 9,
+      });
+    });
+
+    it('forgets the feed once the book is imported again from a file', async () => {
+      openFile();
+      const books = [await importFile()];
+      applyOPDSMetadata(books[0]!, { series: 'Feed Series' });
+
+      const book = await importFile(books);
+      await refresh(book);
+
+      expect(book.metadata).toMatchObject({ series: 'File Series', seriesIndex: 9 });
+    });
+  });
+
+  it("refreshBookMetadata keeps the ISBN in the file's identifier, as the import does", async () => {
+    const metadata = { ...PDF_METADATA, identifier: 'urn:isbn:9780316769488' };
+    mockOpen.mockImplementation(async () => ({
+      book: { metadata: { ...metadata }, getCover: vi.fn().mockResolvedValue(null) },
+      format: 'EPUB',
+    }));
+    mockPartialMD5.mockResolvedValue('isbn-hash');
+    const book = (await service.importBook(new File(['epub'], 'Test Book.epub'), []))!;
+    expect(book.metadata?.isbn).toBe('9780316769488');
+
+    const fs = service.getFs();
+    fs.exists.mockResolvedValue(true);
+    fs.openFile.mockResolvedValue(new File(['epub'], 'Test Book.epub'));
+    await refreshBookMetadata(fs as unknown as Parameters<typeof refreshBookMetadata>[0], book);
+
+    expect(book.metadata?.isbn).toBe('9780316769488');
   });
 
   it('refreshBookMetadata preserves the salted metaHash for PDFs', async () => {
