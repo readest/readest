@@ -4183,17 +4183,26 @@ describe('TTSController', () => {
           { color: 'gray', vertical: true, writingMode: 'vertical-rl' },
         );
 
-        let cfiStep = 0;
-        mockView.getCFI = vi.fn(() => `epubcfi(/6/2!/4/2/1:${cfiStep++ * 5})`);
-        overlayer.add.mockClear();
+        const cfiA = 'epubcfi(/6/2!/4/2/1:0)';
+        const cfiB = 'epubcfi(/6/2!/4/2/1:9)';
+        mockView.resolveCFI = vi.fn((cfi: string) => ({
+          index: 0,
+          anchor: () => {
+            const word = range.cloneRange();
+            word.setStart(range.startContainer, cfi === cfiA ? 0 : 9);
+            word.setEnd(range.startContainer, cfi === cfiA ? 8 : 13);
+            return word;
+          },
+        })) as unknown as FoliateView['resolveCFI'];
+        mockView.getCFI = vi.fn(() => cfiA);
         expect(controller.toggleLoopPoint()).toBe('a');
+        overlayer.add.mockClear();
+        mockView.getCFI = vi.fn(() => cfiB);
         expect(controller.toggleLoopPoint()).toBe('ab');
-        expect(overlayer.add).toHaveBeenCalledWith(
-          'tts-loop',
-          expect.any(Range),
-          expect.any(Function),
-          { color: 'gray', vertical: true, writingMode: 'vertical-rl' },
-        );
+        const [key, tinted, , options] = overlayer.add.mock.calls.at(-1)!;
+        expect(key).toBe('tts-loop');
+        expect(String(tinted)).toBe('Vertical read');
+        expect(options).toEqual({ color: 'gray', vertical: true, writingMode: 'vertical-rl' });
       } finally {
         spy.mockRestore();
       }
