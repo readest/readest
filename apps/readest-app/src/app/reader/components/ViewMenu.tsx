@@ -564,17 +564,18 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
       {bookData.isFixedLayout ? (
         <>
-          {bookData.book?.format === 'CBZ' && !isScrolledMode && (
-            <MenuItem
-              label={_('Split Wide Pages')}
-              buttonClass='min-h-11'
-              toggled={viewSettings.splitWidePages}
-              onClick={() => {
-                const split = !viewSettings.splitWidePages;
-                saveViewSettings(envConfig, bookKey, 'splitWidePages', split, true, false);
-              }}
-            />
-          )}
+          {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') &&
+            !(isScrolledMode && scrolledDirection === 'horizontal') && (
+              <MenuItem
+                label={_('Split Wide Pages')}
+                buttonClass='min-h-11'
+                toggled={viewSettings.splitWidePages}
+                onClick={() => {
+                  const split = !viewSettings.splitWidePages;
+                  saveViewSettings(envConfig, bookKey, 'splitWidePages', split, true, false);
+                }}
+              />
+            )}
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
           {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') && (
             <MenuItem
@@ -584,16 +585,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               onClick={() => {
                 const trim = !viewSettings[trimKey];
                 saveViewSettings(envConfig, bookKey, trimKey, trim, true, false);
-              }}
-            />
-          )}
-          {bookData.book?.format === 'PDF' && bookData.bookDoc?.getPageThumbnail && (
-            <MenuItem
-              label={_('Split Wide Pages')}
-              buttonClass='min-h-11'
-              onClick={() => {
-                setIsDropdownOpen?.(false);
-                eventDispatcher.dispatch('pdf-strip', { bookKey });
               }}
             />
           )}

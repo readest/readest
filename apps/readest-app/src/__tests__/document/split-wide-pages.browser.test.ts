@@ -1,6 +1,7 @@
 import { unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
-import { originalPageRect } from '@/app/reader/utils/pageMargins';
+import { isRendered } from '@/app/reader/utils/followRange';
+import { originalPageRect, originalPageRects } from '@/app/reader/utils/pageMargins';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
 import { DocumentLoader } from '@/libs/document';
 import type { FoliateView } from '@/types/view';
@@ -31,9 +32,40 @@ const makeComic = async () => {
   return new File([new Uint8Array(zipSync(files))], 'spread.cbz');
 };
 
-const openComic = async (dir: string) => {
+/** Three pages, the middle one a scan of two in blue and red, with a line and a link on each. */
+const makePDF = () => {
+  const half = (x: number, color: string, side: string) =>
+    `${color} rg ${x} 0 200 300 re f 0 g BT /F1 12 Tf ${x + 20} 200 Td (Text ${side}) Tj ET`;
+  const spread = `${half(0, '0 0 1', 'left')} ${half(200, '1 0 0', 'right')}`;
+  const page = (width: number, rest: string) =>
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} 300] /Resources << /Font << /F1 7 0 R >> >> ${rest} >>`;
+  const link = (x: number) =>
+    `<< /Type /Annot /Subtype /Link /Rect [${x} 100 ${x + 60} 120] /Border [0 0 0] /Dest [5 0 R /Fit] >>`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',
+    page(200, ''),
+    page(400, `/Contents 6 0 R /Annots [${link(20)} ${link(220)}]`),
+    page(200, ''),
+    `<< /Length ${spread.length} >>\nstream\n${spread}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.7\n';
+  const offsets = objects.map((object, i) => {
+    const offset = pdf.length;
+    pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new File([pdf], 'spread.pdf', { type: 'application/pdf' });
+};
+
+const openBook = async (file: File, dir: string, flow = 'paginated') => {
   await import('foliate-js/view.js');
-  const { book } = await new DocumentLoader(await makeComic()).open();
+  const { book } = await new DocumentLoader(file).open();
   book.dir = dir;
   const v = document.createElement('foliate-view') as FoliateView;
   view = v;
@@ -41,6 +73,7 @@ const openComic = async (dir: string) => {
   document.body.append(v);
   await v.open(book);
   v.renderer.setAttribute('spread', 'none');
+  v.renderer.setAttribute('flow', flow);
   v.addEventListener('load', (event) => {
     const { doc, index } = (event as CustomEvent).detail;
     splitWidePage(doc, book, v.renderer, index);
@@ -48,6 +81,8 @@ const openComic = async (dir: string) => {
   bindSplitPages(v, HASH);
   return v.renderer;
 };
+const openComic = async (dir: string, flow?: string) => openBook(await makeComic(), dir, flow);
+const openPDF = (dir: string, flow?: string) => openBook(makePDF(), dir, flow);
 
 const shownPage = (r: FoliateView['renderer']) =>
   r.getContents().find(({ index }) => index === r.primaryIndex)!.doc;
@@ -60,6 +95,15 @@ const shown = (r: FoliateView['renderer']) => {
   if (width === image.width) return `${page}`;
   expect(width).toBe(image.width / 2);
   return `${page} ${image.left === 0 ? 'left' : image.right === width ? 'right' : image.left}`;
+};
+
+/** The part of a stacked page at the top of the view. */
+const atTop = (r: FoliateView['renderer']) => {
+  const doc = r.getContents().find(({ index }) => index === r.primaryIndex)?.doc;
+  if (doc?.images.length !== 2) return '';
+  const frame = doc.defaultView!.frameElement!.getBoundingClientRect();
+  const y = r.getBoundingClientRect().top + 1 - frame.top;
+  return `${r.primaryIndex + 1} ${y < frame.height / 2 - 1 ? 'left' : 'right'}`;
 };
 
 describe('Split Wide Pages (#9233)', () => {
@@ -119,13 +163,12 @@ describe('Split Wide Pages (#9233)', () => {
     expect(r.scrollWidth).toBe(780);
   });
 
-  it('shows whole pages in scrolled mode and the same half after it', async () => {
+  it('stacks the halves in scrolled mode and stays on the half it was on', async () => {
     const r = await openComic('ltr');
     await r.goTo({ index: 1 });
     await r.next();
     r.setAttribute('flow', 'scrolled');
-    await expect.poll(() => r.getContents().some(({ index }) => index === 1)).toBe(true);
-    expect(shown(r)).toBe('2');
+    await expect.poll(() => atTop(r)).toBe('2 right');
     r.setAttribute('flow', 'paginated');
     await expect.poll(() => shown(r)).toBe('2 right');
   });
@@ -146,5 +189,222 @@ describe('Split Wide Pages (#9233)', () => {
     await r.next();
     expect(shown(r)).toBe('3');
     expect(r.beginPageTurn).toBeDefined();
+  });
+});
+
+const frameRect = (r: FoliateView['renderer']) =>
+  shownPage(r).defaultView!.frameElement!.getBoundingClientRect();
+
+const loaded = async (r: FoliateView['renderer'], index: number) => {
+  await expect
+    .poll(() => r.getContents().find((page) => page.index === index)?.doc.readyState)
+    .toBe('complete');
+};
+
+/** The color of the page canvas at a point of the page document, as "r,g,b". */
+const colorAt = (doc: Document, x: number, y: number) => {
+  const canvas = doc.querySelector<HTMLCanvasElement>('#canvas canvas')!;
+  const box = canvas.getBoundingClientRect();
+  const at = [(x - box.left) / box.width, (y - box.top) / box.height];
+  if (at.some((n) => n < 0 || n >= 1)) return 'none';
+  const pixel = canvas
+    .getContext('2d')!
+    .getImageData(at[0]! * canvas.width, at[1]! * canvas.height, 1, 1).data;
+  return pixel.slice(0, 3).join();
+};
+const BLUE = '0,0,255';
+const RED = '255,0,0';
+
+const spanOf = (doc: Document, side: string) =>
+  [...doc.querySelectorAll('.textLayer span')].find((s) => s.textContent === `Text ${side}`)!;
+const linkOf = (doc: Document, i: number) =>
+  doc.querySelectorAll('.annotationLayer .linkAnnotation')[i]!;
+
+const pdfPage = async (r: FoliateView['renderer']) => {
+  await expect.poll(() => spanOf(shownPage(r), 'right')).toBeTruthy();
+  await expect.poll(() => linkOf(shownPage(r), 1)).toBeTruthy();
+  await expect.poll(() => colorAt(shownPage(r), 5, 5)).not.toBe('none');
+  return shownPage(r);
+};
+
+describe('Split Wide Pages in vertical scrolling (#2611)', () => {
+  it.each([
+    ['ltr', 0, -584],
+    ['rtl', -584, 0],
+  ])('stacks the halves of a comic page in reading order (%s)', async (dir, first, second) => {
+    const r = await openComic(dir, 'scrolled');
+    await r.goTo({ index: 1 });
+    await loaded(r, 1);
+    const doc = shownPage(r);
+    const images = [...doc.images].map((image) => image.getBoundingClientRect());
+    expect(images.map(({ left }) => left)).toEqual([first, second]);
+    // As wide as the view, with the space between two pages between them.
+    const { width, height } = frameRect(r);
+    expect(width).toBe(390);
+    const scale = 390 / 584;
+    expect(height).toBeCloseTo(2 * 754 * scale + 8, 0);
+    expect((images[1]!.top - images[0]!.bottom) * scale).toBeCloseTo(8, 0);
+    expect(r.getContents().filter(({ index }) => index === 1)).toHaveLength(1);
+  });
+
+  it('leaves tall pages and horizontal scrolling alone', async () => {
+    const r = await openComic('ltr', 'scrolled');
+    await r.goTo({ index: 2 });
+    await loaded(r, 2);
+    expect(shownPage(r).images).toHaveLength(1);
+    expect(frameRect(r).height).toBeCloseTo((754 * 390) / 584, 0);
+    view!.close();
+    view!.remove();
+    const across = await openComic('ltr');
+    across.setAttribute('scroll-direction', 'horizontal');
+    across.setAttribute('flow', 'scrolled');
+    await across.goTo({ index: 1 });
+    await loaded(across, 1);
+    expect(shownPage(across).images).toHaveLength(1);
+    expect(shownPage(across).defaultView!.innerWidth).toBe(1168);
+  });
+
+  it('reopens on the half it was left on', async () => {
+    let r = await openComic('ltr', 'scrolled');
+    await r.goTo({ index: 1 });
+    await loaded(r, 1);
+    r.scrollTop += frameRect(r).height / 2 + 10;
+    await expect.poll(() => localStorage.getItem(`comic-half:${HASH}`)).toBe('1');
+    view!.close();
+    view!.remove();
+    r = await openComic('ltr', 'scrolled');
+    await r.goTo({ index: 1 });
+    await expect.poll(() => atTop(r)).toBe('2 right');
+  });
+
+  it('keeps handwriting of each half on that half', async () => {
+    const r = await openComic('ltr', 'scrolled');
+    await r.goTo({ index: 1 });
+    await loaded(r, 1);
+    const frame = shownPage(r).defaultView!.frameElement!;
+    const { left, top, width, height } = frame.getBoundingClientRect();
+    const [first, second] = originalPageRects(frame);
+    expect(first!.left).toBeCloseTo(left);
+    expect(first!.top).toBeCloseTo(top);
+    expect(first!.width).toBeCloseTo(width * 2);
+    expect(second!.left).toBeCloseTo(left - width);
+    expect(second!.bottom).toBeCloseTo(top + height);
+    expect(originalPageRect(frame, undefined, top + 10).left).toBeCloseTo(first!.left);
+    expect(originalPageRect(frame, undefined, top + height - 10).left).toBeCloseTo(second!.left);
+  });
+
+  it.each([
+    ['ltr', 'left', BLUE, RED],
+    ['rtl', 'right', RED, BLUE],
+  ])('stacks the halves of a PDF page with their text and links (%s)', async (dir, first, a, b) => {
+    const r = await openPDF(dir, 'scrolled');
+    await r.goTo({ index: 1 });
+    await loaded(r, 1);
+    const doc = await pdfPage(r);
+    const { innerWidth: w, innerHeight: h } = doc.defaultView!;
+    expect(h / w).toBeGreaterThan(3);
+    expect([colorAt(doc, w / 2, h * 0.1), colorAt(doc, w / 2, h * 0.9)]).toEqual([a, b]);
+    // Nothing is drawn on the space between them.
+    expect(getComputedStyle(doc.body).clipPath).toContain('polygon');
+
+    const other = first === 'left' ? 'right' : 'left';
+    const place = (el: Element) => {
+      const { left, top, height } = el.getBoundingClientRect();
+      return { x: left / w, half: top + height / 2 < h / 2 ? 'top' : 'bottom' };
+    };
+    for (const [side, half] of [
+      [first, 'top'],
+      [other, 'bottom'],
+    ] as const) {
+      expect(place(spanOf(doc, side))).toEqual({ x: expect.closeTo(0.1, 1), half });
+      expect(place(linkOf(doc, side === 'left' ? 0 : 1))).toEqual({
+        x: expect.closeTo(0.1, 1),
+        half,
+      });
+    }
+    // The text keeps its order, so highlights made on the whole page stay on their words.
+    expect(doc.querySelector('.textLayer')!.textContent).toMatch(/Text left\s*Text right/);
+  });
+
+  it('draws a split PDF page with no more pixels than the whole page at that size', async () => {
+    const r = await openPDF('ltr', 'scrolled');
+    await r.goTo({ index: 1 });
+    await loaded(r, 1);
+    const { width, height } = (await pdfPage(r)).querySelector('canvas')!;
+    // Twice as wide as a half, and 3:4.
+    const page = 2 * frameRect(r).width * devicePixelRatio;
+    expect((width * height) / (page * page * 0.75)).toBeLessThan(1.05);
+    expect(shownPage(r).querySelectorAll('canvas')).toHaveLength(1);
+  });
+});
+
+describe('Split Wide Pages of a PDF in paged reading (#2611)', () => {
+  it.each([
+    ['ltr', 'left', 'right', BLUE, RED],
+    ['rtl', 'right', 'left', RED, BLUE],
+  ])('turns through both halves with their text and links (%s)', async (dir, first, second, a, b) => {
+    const r = await openPDF(dir);
+    await r.goTo({ index: 0 });
+    await r.next();
+    expect(r.primaryIndex).toBe(1);
+    const doc = await pdfPage(r);
+    const { innerWidth: w, innerHeight: h } = doc.defaultView!;
+    expect(w / h).toBeCloseTo(200 / 300);
+    const isShown = (el: Element) => {
+      const { left, right } = el.getBoundingClientRect();
+      return left >= 0 && right <= w;
+    };
+    const check = (side: string, other: string, color: string) => {
+      expect(colorAt(doc, w / 2, h / 2)).toBe(color);
+      expect([isShown(spanOf(doc, side)), isShown(spanOf(doc, other))]).toEqual([true, false]);
+      expect(isShown(linkOf(doc, side === 'left' ? 0 : 1))).toBe(true);
+    };
+    check(first, second, a);
+    await r.next();
+    expect(r.primaryIndex).toBe(1);
+    check(second, first, b);
+    await r.next();
+    expect(r.primaryIndex).toBe(2);
+    await r.prev();
+    expect(r.primaryIndex).toBe(1);
+    check(second, first, b);
+  });
+
+  it.each(['paginated', 'scrolled'])('goes to the half that has the text (%s)', async (flow) => {
+    const r = await openPDF('ltr', flow);
+    await r.goTo({ index: 0 });
+    const anchor = (doc: Document) => {
+      const range = doc.createRange();
+      const span = spanOf(doc, 'right');
+      if (span) range.selectNodeContents(span);
+      return range;
+    };
+    await r.goTo({ index: 1, anchor });
+    const inView = () => {
+      const { left, top } = spanOf(shownPage(r), 'right').getBoundingClientRect();
+      const frame = frameRect(r);
+      const y = frame.top + top - r.getBoundingClientRect().top;
+      return left > 0 && left < frame.width && y > 0 && y < r.clientHeight;
+    };
+    expect(r.primaryIndex).toBe(1);
+    expect(inView()).toBe(true);
+  });
+
+  it.each([
+    ['ltr', 'left', 'right'],
+    ['rtl', 'right', 'left'],
+  ])('follows Read Aloud to the other half and back (%s)', async (dir, first, second) => {
+    const r = await openPDF(dir);
+    await r.goTo({ index: 1 });
+    const doc = await pdfPage(r);
+    for (const side of [second, first]) {
+      const range = doc.createRange();
+      range.selectNodeContents(spanOf(doc, side));
+      // Read Aloud holds still for text the page hides.
+      expect(isRendered(range)).toBe(true);
+      r.scrollToAnchor!(range);
+      const { left, right } = range.getBoundingClientRect();
+      expect([left >= 0, right <= doc.defaultView!.innerWidth]).toEqual([true, true]);
+    }
   });
 });

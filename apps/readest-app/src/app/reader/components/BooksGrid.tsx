@@ -2,7 +2,6 @@ import clsx from 'clsx';
 import dynamic from 'next/dynamic';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { eventDispatcher } from '@/utils/event';
 import type { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
@@ -53,7 +52,6 @@ const HandwritingOverlay = dynamic(() => import('./handwriting/HandwritingOverla
   ssr: false,
 });
 const PageNavigationButtons = dynamic(() => import('./PageNavigationButtons'), { ssr: false });
-const PDFStrip = dynamic(() => import('./PDFStrip'), { ssr: false });
 const JumpReturn = dynamic(() => import('./JumpReturn'), { ssr: false });
 const BookmarkPullDown = dynamic(() => import('./BookmarkPullDown'), { ssr: false });
 const Annotator = dynamic(() => import('./annotator/Annotator'), { ssr: false });
@@ -235,15 +233,6 @@ const BookCellInner: React.FC<BookCellProps> = ({
 
   // The page content (viewer + its header/footer chrome) that the pull-down
   // bookmark gesture slides as one block.
-  const [strip, setStrip] = useState<number>();
-  useEffect(() => {
-    const show = (event: CustomEvent) => {
-      if (event.detail.bookKey === bookKey)
-        setStrip(Math.max(0, getView(bookKey)?.renderer.primaryIndex ?? 0));
-    };
-    eventDispatcher.on('pdf-strip', show);
-    return () => eventDispatcher.off('pdf-strip', show);
-  }, [bookKey, getView]);
   const slideRef = useRef<HTMLDivElement | null>(null);
 
   // Stable callback so HeaderBar doesn't see a new prop reference per
@@ -313,21 +302,12 @@ const BookCellInner: React.FC<BookCellProps> = ({
         the transformed group, so the drag is luminance-invariant.
       */}
       <div ref={slideRef} className='bg-base-100 absolute inset-0'>
-        {strip !== undefined && (
-          <PDFStrip
-            book={bookDoc}
-            start={strip}
-            onClose={(index) => {
-              setStrip(undefined);
-              if (index !== strip) void getView(bookKey)?.renderer.goTo({ index });
-            }}
-          />
-        )}
         <FoliateViewer
           key={
             (viewSettings.trimComicMargins || viewSettings.trimPDFMargins
               ? `${viewerKey}-trim-${viewSettings.keepCoverSpread}`
-              : viewerKey) + (viewSettings.splitWidePages ? '-split' : '')
+              : viewerKey) +
+            (viewSettings.splitWidePages ? `-split-${!!viewSettings.webtoonMode}` : '')
           }
           bookKey={bookKey}
           bookDoc={bookDoc}
