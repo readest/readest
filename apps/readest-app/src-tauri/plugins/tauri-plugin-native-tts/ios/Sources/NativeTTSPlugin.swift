@@ -1130,8 +1130,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
         return .success
       }
       keepAliveLog.log("pauseCommand")
-      // An explicit Pause cancels any pending interruption resume.
-      self.interruptionForwarded = false
+      // The driver's Pause cancels an interruption's pending resume.
+      if self.coldReadAloud != nil { self.interruptionForwarded = false }
       self.triggerMediaSession("media-session-pause")
       return .success
     }
@@ -1146,7 +1146,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
         return .success
       }
       keepAliveLog.log("toggleCommand")
-      if self.isPlaybackActive { self.interruptionForwarded = false }
+      if self.coldReadAloud?.isPlaying == true { self.interruptionForwarded = false }
       self.triggerMediaSession("media-session-toggle")
       return .success
     }
