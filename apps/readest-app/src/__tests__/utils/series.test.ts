@@ -184,6 +184,13 @@ describe('seriesProgress', () => {
     expect(continueWith([book(1), book(2, finished(1)), comic('c003')])).toBe('c003');
   });
 
+  it('goes by number where one series is part comic files, part other books', () => {
+    const [one, two, three, four] = [book(1), book(2), comic('v03'), book(4)];
+    expect(continueWith([one, two, three, four])).toBe('#1');
+    expect(nextInSeries(two, [one, two, three, four])).toBe(three);
+    expect(nextInSeries(three, [one, two, three, four])).toBe(four);
+  });
+
   it('goes on from the volumes to the chapters after them', () => {
     const books = [comic('v01'), comic('v02', finished(1)), comic('c015'), comic('c016')];
     expect(continueWith(books)).toBe('c015');
@@ -252,5 +259,7 @@ describe('missingBetween', () => {
     expect(missingBetween(comic('v01'), comic('v03'))).toEqual([2, 2]);
     expect(missingBetween(comic('v01c005'), comic('v02c009'))).toBeUndefined();
     expect(missingBetween(comic('v02'), comic('c015'))).toBeUndefined();
+    expect(missingBetween(comic('v03c001'), comic('v04'))).toBeUndefined();
+    expect(missingBetween(comic('v03c001'), comic('v05'))).toEqual([4, 4]);
   });
 });
