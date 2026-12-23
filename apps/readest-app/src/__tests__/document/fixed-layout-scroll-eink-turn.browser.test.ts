@@ -46,8 +46,8 @@ const mount = async (attributes: Record<string, string>) => {
 };
 
 /** How far the strip has gone at each step it takes, until it stands still. */
-const steps = async (turn: () => unknown) => {
-  const at = () => Math.round(renderer.scrollTop + renderer.scrollLeft);
+const steps = async (axis: 'scrollTop' | 'scrollLeft', turn: () => unknown) => {
+  const at = () => Math.round(renderer[axis]);
   const start = at();
   const seen: number[] = [];
   let last = performance.now();
@@ -57,18 +57,18 @@ const steps = async (turn: () => unknown) => {
   };
   renderer.addEventListener('scroll', note);
   turn();
-  while (performance.now() - last < 300) await pause(30);
+  while (!seen.length || performance.now() - last < 300) await pause(30);
   renderer.removeEventListener('scroll', note);
   return seen;
 };
 
-const turns = async (attributes: Record<string, string>) => {
+const turns = async (axis: 'scrollTop' | 'scrollLeft', attributes: Record<string, string>) => {
   await mount(attributes);
   const all = [
-    await steps(() => renderer.next(280)),
-    await steps(() => renderer.prev(280)),
-    await steps(() => renderer.nextSection()),
-    await steps(() => renderer.prevSection()),
+    await steps(axis, () => renderer.next(280)),
+    await steps(axis, () => renderer.prev(280)),
+    await steps(axis, () => renderer.nextSection()),
+    await steps(axis, () => renderer.prevSection()),
   ];
   renderer.destroy();
   renderer.remove();
@@ -77,14 +77,14 @@ const turns = async (attributes: Record<string, string>) => {
 
 describe('turning a scrolled fixed-layout book on e-ink', () => {
   it.each([
-    ['Fit Width', { 'scroll-zoom': 'fit-width' }],
-    ['Fit Page', { 'scroll-zoom': 'fit-page' }],
-    ['horizontal scrolling', { 'scroll-direction': 'horizontal' }],
-  ])('goes in one step where other screens scroll smoothly, in %s', async (_name, attributes) => {
-    const smooth = await turns(attributes);
+    ['Fit Width', 'scrollTop', { 'scroll-zoom': 'fit-width' }],
+    ['Fit Page', 'scrollTop', { 'scroll-zoom': 'fit-page' }],
+    ['horizontal scrolling', 'scrollLeft', { 'scroll-direction': 'horizontal' }],
+  ] as const)('goes in one step where other screens scroll smoothly, in %s', async (_name, axis, attributes) => {
+    const smooth = await turns(axis, attributes);
     for (const seen of smooth) expect(seen.length).toBeGreaterThan(5);
 
-    const eink = await turns({ ...attributes, eink: '' });
+    const eink = await turns(axis, { ...attributes, eink: '' });
     expect(eink).toEqual(smooth.map((seen) => [seen.at(-1)]));
   });
 });
