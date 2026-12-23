@@ -1,10 +1,10 @@
 import { useTranslation } from '@/hooks/useTranslation';
 import type { Book } from '@/types/book';
-import { chapterGap } from '@/utils/comicSeries';
+import { chapterGap, type ComicEdition } from '@/utils/comicSeries';
 
 interface Props {
   books: Book[];
-  editions: string[];
+  editions: ComicEdition[];
   selected: string;
   onSelect: (edition: string) => void;
 }
@@ -32,8 +32,17 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect }: 
           onChange={(event) => onSelect(event.target.value)}
         >
           {editions.map((edition) => (
-            <option key={edition} value={edition}>
-              {edition === 'Books' || edition === 'Chapters' ? _(edition) : edition || _('Unknown')}
+            <option key={edition.hash} value={edition.hash}>
+              {[
+                edition.kind === 'Books'
+                  ? _('Books')
+                  : edition.kind === 'Chapters'
+                    ? _('Chapters')
+                    : edition.kind && _('Unknown'),
+                ...edition.details.map((part) => part || _('Unknown')),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </option>
           ))}
         </select>
