@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { BOOKORBIT_PAIRED_FILE_ID, buildBookOrbitPairing } from '@/services/bookorbit/pairing';
+import {
+  BOOKORBIT_PAIRED_FILE_ID,
+  buildBookOrbitPairing,
+  hasValidBookOrbitPairingDuration,
+  isInvalidBookOrbitPairing,
+} from '@/services/bookorbit/pairing';
 import { MANIFEST_SCHEMA, SUPPORTED_SCHEMA_VERSION } from '@/services/bookorbit/manifest';
 import type { BookOrbitManifest } from '@/services/bookorbit/manifest';
 
@@ -135,5 +140,46 @@ describe('buildBookOrbitPairing chapter identity', () => {
     );
     expect(paired.chapters[0]!.label).toBe(manifest.chapters[0]!.title);
     expect(paired.chapters[0]!.start).toBe(manifest.chapters[0]!.startMs / 1000);
+  });
+});
+
+describe('BookOrbit pairing duration validation', () => {
+  it('accepts a pairing with positive file and track durations', () => {
+    const valid = buildBookOrbitPairing(manifest, ['c1', 'c2']);
+    expect(hasValidBookOrbitPairingDuration(valid)).toBe(true);
+    expect(isInvalidBookOrbitPairing(valid)).toBe(false);
+  });
+
+  it('flags BookOrbit pairings whose assets report 0s or missing duration metadata', () => {
+    const zeroManifest: BookOrbitManifest = {
+      ...manifest,
+      assets: manifest.assets.map((asset) => ({ ...asset, durationMs: 0 })),
+    };
+    const zeroPairing = buildBookOrbitPairing(zeroManifest, ['c1', 'c2']);
+    expect(hasValidBookOrbitPairingDuration(zeroPairing)).toBe(false);
+    expect(isInvalidBookOrbitPairing(zeroPairing)).toBe(true);
+
+    const missingManifest: BookOrbitManifest = {
+      ...manifest,
+      assets: manifest.assets.map((asset) => ({
+        ...asset,
+        durationMs: undefined as unknown as number,
+      })),
+    };
+    const missingPairing = buildBookOrbitPairing(missingManifest, ['c1', 'c2']);
+    expect(hasValidBookOrbitPairingDuration(missingPairing)).toBe(false);
+    expect(isInvalidBookOrbitPairing(missingPairing)).toBe(true);
+  });
+
+  it('does not flag non-BookOrbit pairings as invalid BookOrbit pairings', () => {
+    const nonBookOrbit = {
+      version: 1 as const,
+      files: [],
+      chapters: [],
+      mappings: [],
+      createdAt: 1,
+    };
+    expect(isInvalidBookOrbitPairing(nonBookOrbit)).toBe(false);
+    expect(isInvalidBookOrbitPairing(undefined)).toBe(false);
   });
 });
