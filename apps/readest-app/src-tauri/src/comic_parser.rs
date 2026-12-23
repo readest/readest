@@ -12,6 +12,7 @@ use std::fs::File;
 use std::io::{Read, Seek};
 
 use imagesize::ImageError;
+use zip::read::{ArchiveOffset, Config};
 use zip::ZipArchive;
 
 // A page is read a step at a time until its size parses: a JPEG keeps the size
@@ -28,14 +29,22 @@ pub async fn get_comic_page_sizes(
     // Off the IPC dispatch thread, like the other parsers.
     tauri::async_runtime::spawn_blocking(move || {
         let file = File::open(&file_path).map_err(|e| format!("open failed: {e}"))?;
-        let mut zip = ZipArchive::new(file).map_err(|e| format!("zip open failed: {e}"))?;
-        Ok(page_sizes(&mut zip))
+        page_sizes(file).map_err(|e| format!("zip open failed: {e}"))
     })
     .await
     .map_err(|e| format!("join error: {e}"))?
 }
 
-fn page_sizes<R: Read + Seek>(zip: &mut ZipArchive<R>) -> HashMap<String, [usize; 2]> {
+fn page_sizes(mut file: impl Read + Seek) -> zip::result::ZipResult<HashMap<String, [usize; 2]>> {
+    // Offset detection scans the entire comic. Try the recorded directory
+    // position first, keeping detection for ZIPs with prepended data.
+    let config = Config {
+        archive_offset: ArchiveOffset::Known(0),
+    };
+    let mut zip = match ZipArchive::with_config(config, &mut file) {
+        Ok(zip) => zip,
+        Err(_) => ZipArchive::new(&mut file)?,
+    };
     let mut sizes = HashMap::new();
     for i in 0..zip.len() {
         // Encrypted entries fail here; they stay unmeasured.
@@ -52,7 +61,7 @@ fn page_sizes<R: Read + Seek>(zip: &mut ZipArchive<R>) -> HashMap<String, [usize
             sizes.insert(name, size);
         }
     }
-    sizes
+    Ok(sizes)
 }
 
 fn read_image_size(reader: impl Read) -> Option<[usize; 2]> {
@@ -76,7 +85,7 @@ fn read_image_size(reader: impl Read) -> Option<[usize; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Cursor, Write};
+    use std::io::{Cursor, SeekFrom, Write};
     use zip::write::SimpleFileOptions;
     use zip::CompressionMethod;
 
@@ -103,7 +112,7 @@ mod tests {
         data
     }
 
-    fn archive(entries: &[(&str, Vec<u8>, CompressionMethod)]) -> ZipArchive<Cursor<Vec<u8>>> {
+    fn archive(entries: &[(&str, Vec<u8>, CompressionMethod)]) -> Cursor<Vec<u8>> {
         let mut buf = Vec::new();
         {
             let mut w = zip::ZipWriter::new(Cursor::new(&mut buf));
@@ -117,12 +126,43 @@ mod tests {
             }
             w.finish().unwrap();
         }
-        ZipArchive::new(Cursor::new(buf)).unwrap()
+        Cursor::new(buf)
+    }
+
+    #[test]
+    fn measures_without_reading_the_whole_comic() {
+        struct Counted<'a>(Cursor<&'a [u8]>, usize);
+        impl Read for Counted<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let n = self.0.read(buf)?;
+                self.1 += n;
+                Ok(n)
+            }
+        }
+        impl Seek for Counted<'_> {
+            fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+                self.0.seek(pos)
+            }
+        }
+
+        let data = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../src/__tests__/fixtures/data/sample-metadata.cbz"
+        ))
+        .unwrap();
+        let mut file = Counted(Cursor::new(&data), 0);
+        let sizes = page_sizes(&mut file).unwrap();
+        assert_eq!(sizes.len(), 7);
+        assert_eq!(sizes["0000_cover.jpeg"], [1448, 2200]);
+        assert!(file.1 < data.len());
+
+        let prefixed = [b"prefix".as_slice(), &data].concat();
+        assert_eq!(page_sizes(Cursor::new(prefixed)).unwrap(), sizes);
     }
 
     #[test]
     fn measures_each_image_from_its_header() {
-        let mut zip = archive(&[
+        let zip = archive(&[
             ("01.png", png(1200, 1829), CompressionMethod::Stored),
             // Size marker past the first read step.
             (
@@ -136,7 +176,7 @@ mod tests {
                 CompressionMethod::Deflated,
             ),
         ]);
-        let sizes = page_sizes(&mut zip);
+        let sizes = page_sizes(zip).unwrap();
         assert_eq!(sizes.len(), 2);
         assert_eq!(sizes["01.png"], [1200, 1829]);
         assert_eq!(sizes["02.jpg"], [2200, 1673]);
@@ -146,7 +186,7 @@ mod tests {
     fn leaves_out_an_image_cut_short_before_its_size() {
         let mut data = jpeg(2200, 1673, 40_000);
         data.truncate(30_000);
-        let mut zip = archive(&[("01.jpg", data, CompressionMethod::Deflated)]);
-        assert!(page_sizes(&mut zip).is_empty());
+        let zip = archive(&[("01.jpg", data, CompressionMethod::Deflated)]);
+        assert!(page_sizes(zip).unwrap().is_empty());
     }
 }
