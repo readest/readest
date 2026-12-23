@@ -98,9 +98,23 @@ it('remembers a checked series, asks before skipping an extra and forgets it on 
   fireEvent.click(screen.getByText('Review chapter 6'));
   await screen.findByText('6 chapters on AniList');
   expect(updates).toEqual([6]);
+
+  const key = 'comic-tracker:' + JSON.stringify([series, 'English']);
+  const link = JSON.parse(localStorage.getItem(key)!);
+  const sync = (change: { progress?: number; viewer?: number }) => {
+    localStorage.setItem(key, JSON.stringify({ ...link, ...change }));
+    fireEvent(window, new StorageEvent('storage', { key }));
+  };
+  sync({ progress: 7 });
+  expect(screen.getByText('7 chapters on AniList')).toBeTruthy();
+  expect(screen.queryByLabelText(/Access token/)).toBeNull();
+  expect(toggle.disabled).toBe(false);
+  sync({ viewer: 2 });
+  expect((screen.getByLabelText(/Access token/) as HTMLInputElement).value).toBe('');
+  expect(toggle.disabled).toBe(true);
   fireEvent.click(screen.getByText('Disconnect'));
   reopened.unmount();
   open();
-  expect(screen.queryByText('6 chapters on AniList')).toBeNull();
+  expect(screen.queryByText(/chapters on AniList/)).toBeNull();
   expect((screen.getByLabelText(/Access token/) as HTMLInputElement).value).toBe('');
 });

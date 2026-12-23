@@ -14,7 +14,17 @@ import {
 } from '@/services/chapterTracker';
 import type { Book } from '@/types/book';
 
-const sessions = new Map<string, string>();
+const sessions = new Map<string, { link: Link; token: string }>();
+
+function sessionToken(key: string, current?: Link) {
+  const session = sessions.get(key);
+  if (!session || !current) return '';
+  const { viewer, media, entry } = session.link;
+  return current.viewer === viewer && current.media === media && current.entry === entry
+    ? session.token
+    : '';
+}
+
 function saved(key: string): Link | undefined {
   try {
     return JSON.parse(localStorage.getItem(key) || 'null') ?? undefined;
@@ -28,13 +38,13 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
   const series = books[0]?.metadata?.series?.trim();
   const key = 'comic-tracker:' + JSON.stringify([series, edition]);
   const [link, setLink] = useState(() => saved(key));
-  const [token, setToken] = useState(() => sessions.get(key) ?? '');
+  const [token, setToken] = useState(() => sessionToken(key, link));
   const [id, setId] = useState(link ? String(link.media) : '');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ message: string; chapter?: number; retry?: boolean }>();
   const [online, setOnline] = useState(navigator.onLine);
-  const [confirmed, setConfirmed] = useState(() => sessions.has(key));
+  const [confirmed, setConfirmed] = useState(!!token);
   const active = useRef<AbortController | null>(null);
   const progress = link?.progress;
   const { target, unknown, skip } = useMemo(
@@ -49,7 +59,7 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
   }, [preview]);
   const remember = (value: Link) => {
     localStorage.setItem(key, JSON.stringify(value));
-    sessions.set(key, token);
+    sessions.set(key, { link: value, token });
     setConfirmed(true);
     setLink(value);
   };
@@ -73,10 +83,12 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
       if (e.key !== key && e.key !== null) return;
       active.current?.abort();
       active.current = null;
-      sessions.delete(key);
-      setToken('');
-      setConfirmed(false);
       const current = saved(key);
+      if (!sessionToken(key, current)) {
+        sessions.delete(key);
+        setToken('');
+        setConfirmed(false);
+      }
       setLink(current);
       setId(current ? String(current.media) : '');
       setFailure(undefined);
