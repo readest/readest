@@ -128,8 +128,8 @@ export type BookMetadata = {
   // values are merged into the fields above; Refresh Metadata reads the file
   // again and merges these over it.
   opds?: OPDSBookMetadata;
-  // The file's own getStableMetadataHash, which can't be computed from the
-  // fields above once the catalog's values are merged into them.
+  // The file's own getStableMetadataHash, saved by Refresh Metadata and when a
+  // catalog's values are merged in: the fields above may not give it after that.
   stableHash?: string;
   // The fields edited in Book Details, each with the value the edit replaced
   // (null for none). Refresh Metadata keeps the edits and updates these

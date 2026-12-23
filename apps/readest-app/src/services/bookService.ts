@@ -101,13 +101,13 @@ function getStableBookHashes(book: Book) {
   if (!hasVolatileIdentifiers(book.format) || !metadata) return [];
   if (metadata.stableHash) return [metadata.stableHash];
   const source = { ...metadata, ...metadata.original } as BookMetadata;
-  const titles = [source.title];
+  const hashes = [getStableMetadataHash(source)];
   // An edit older than `original` left the file's title only in `sourceTitle`.
-  // Otherwise that can be a title the file had before Refresh Metadata.
-  if (sourceTitle && getMetadataHash(source) !== book.metaHash) titles.push(sourceTitle);
-  return [...new Set(titles)]
-    .map((title) => getStableMetadataHash({ ...source, title }))
-    .filter((hash) => hash !== undefined);
+  // It can also be a title the file had before Refresh Metadata, so it counts
+  // only when it gives the hash the file had.
+  const file = { ...source, title: sourceTitle ?? '' };
+  if (getMetadataHash(file) === book.metaHash) hashes.push(getStableMetadataHash(file));
+  return [...new Set(hashes)].filter((hash) => hash !== undefined);
 }
 
 export function buildBookLookupIndex(books: Book[], osPlatform?: OsPlatform): BookLookupIndex {
@@ -1570,7 +1570,13 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     }
     const previous = book.metadata;
     const { kosyncFilename, opds } = previous ?? {};
-    book.metadata = { ...bookDoc.metadata, ...(kosyncFilename && { kosyncFilename }) };
+    // Book Details saves the metadata alone, without the new metaHash.
+    const stableHash = getStableMetadataHash(bookDoc.metadata);
+    book.metadata = {
+      ...bookDoc.metadata,
+      ...(kosyncFilename && { kosyncFilename }),
+      ...(stableHash && { stableHash }),
+    };
     normalizeMetadataIsbn(book.metadata);
     // A filename-salted metaHash can't be reproduced after import (the
     // original filename is lost), so keep the value stamped at import time.

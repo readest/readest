@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Book } from '@/types/book';
 import type { BookMetadata } from '@/libs/document';
-import { formatTitle, getMetadataHash } from '@/utils/book';
+import { formatTitle, getBookWithUpdatedMetadata, getMetadataHash } from '@/utils/book';
 import { transformBookFromDB, transformBookToDB } from '@/utils/transform';
 
 const mockOpen = vi.hoisted(() => vi.fn());
@@ -2229,14 +2229,37 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
       }
     });
 
-    it('does not take over a book by the title its file had before a refresh', async () => {
+    it.each([
+      ['the library', refresh],
+      [
+        'Book Details, which saves the metadata alone',
+        async (book: Book) => {
+          const refreshed = { ...book };
+          await refresh(refreshed);
+          Object.assign(book, getBookWithUpdatedMetadata(book, { ...refreshed.metadata! }));
+        },
+      ],
+    ])('does not take over a book by the title its file had before a refresh from %s', async (_label, refreshFrom) => {
       const retitle = async (book: Book) => {
         setupMockBookDoc({ ...OLD_METADATA, title: 'The Final Title' });
-        await refresh(book);
+        await refreshFrom(book);
       };
       for (const useIndex of [false, true]) {
         const { book, books } = await importedThen(retitle);
+        expect(book.metadata!.title).toBe('The Final Title');
         expect(await importUpdate(books, useIndex)).not.toBe(book);
+        expect(live(books)).toHaveLength(2);
+      }
+    });
+
+    it("does not pair the file's title with an author edited before edits were recorded", async () => {
+      const other = { ...NEW_METADATA, author: 'Another Author' };
+      const editBoth = (book: Book) => {
+        book.metadata = { ...book.metadata!, title: 'Circus 2', author: other.author };
+      };
+      for (const useIndex of [false, true]) {
+        const { book, books } = await importedThen(editBoth);
+        expect(await importUpdate(books, useIndex, other)).not.toBe(book);
         expect(live(books)).toHaveLength(2);
       }
     });
