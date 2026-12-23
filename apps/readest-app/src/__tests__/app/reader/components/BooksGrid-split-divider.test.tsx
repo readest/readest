@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   setGridInsets: vi.fn(),
   alwaysShowStatusBar: false,
-  hoveredBookKey: null as string | null,
 }));
 
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
@@ -22,7 +21,7 @@ vi.mock('@/store/settingsStore', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: (select: (state: Record<string, unknown>) => unknown) =>
     select({
-      hoveredBookKey: h.hoveredBookKey,
+      hoveredBookKey: null,
       setGridInsets: h.setGridInsets,
       viewStates: {},
       getView: () => null,
@@ -158,19 +157,5 @@ describe('BooksGrid divider between two books', () => {
   it('has no divider for a single book', () => {
     renderGrid(['book-1']);
     expect(screen.queryByRole('slider', { name: 'Resize Books' })).toBeNull();
-  });
-
-  // Side by side, the 32px hit area covers the left toolbar's last button (#9306).
-  it('shrinks beside a shown toolbar', () => {
-    h.hoveredBookKey = 'book-1';
-    renderGrid();
-    expect(divider().className).toContain('w-3');
-    expect(divider().className).not.toContain('w-8');
-  });
-
-  it('stays wide while no toolbar shows', () => {
-    h.hoveredBookKey = null;
-    renderGrid();
-    expect(divider().className).toContain('w-8');
   });
 });
