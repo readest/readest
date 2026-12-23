@@ -5,6 +5,7 @@ export type TTSPlaybackInfo = {
   position: number;
   duration: number;
   measuredFraction: number;
+  exact?: boolean;
 };
 
 // Suppress poll updates briefly after a seek so the optimistic thumb never
@@ -40,6 +41,7 @@ export const usePlaybackInfo = ({ bookKey, isEink, onGetPlaybackInfo }: UsePlayb
     }
     let position = next.position;
     if (
+      !next.exact &&
       position < lastPositionRef.current &&
       lastPositionRef.current - position < MONOTONIC_SLACK_SEC
     ) {
