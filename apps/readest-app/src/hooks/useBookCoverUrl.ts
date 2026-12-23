@@ -3,15 +3,23 @@ import type { Book } from '@/types/book';
 import { readWebCover } from '@/services/webBookCovers';
 import { observeCoverForThumbnail } from '@/services/coverThumbnailService';
 
-// Large scans are decoded a few at a time, in shelf order. A fast scroll takes
-// the covers it passes out again, so the ones on screen don't wait for them.
+// Large scans are decoded a few at a time, the ones on screen first. A fast
+// scroll unmounts the covers it passes, which takes them out, but a group's
+// strip in the list keeps them.
 const MAX_DECODES = 3;
-const waiting = new Set<() => Promise<void>>();
+const waiting = new Map<() => Promise<void>, Element>();
 let decodes = 0;
 
+const isOnScreen = (tile: Element) => {
+  const { top, right, bottom, left } = tile.getBoundingClientRect();
+  return bottom > 0 && right > 0 && top < window.innerHeight && left < window.innerWidth;
+};
+
 function decodeNext() {
-  const [load] = waiting;
-  if (!load || decodes >= MAX_DECODES) return;
+  if (decodes >= MAX_DECODES) return;
+  const next = [...waiting].find(([, tile]) => isOnScreen(tile)) ?? [...waiting][0];
+  if (!next) return;
+  const [load] = next;
   waiting.delete(load);
   decodes++;
   void load().finally(() => {
@@ -46,12 +54,13 @@ export function useBookCoverUrl(book?: Book | null, target?: RefObject<Element |
       url = URL.createObjectURL(file);
       setLoaded({ key, url });
     };
+    const tile = target?.current;
     const request = () => {
-      if (!thumbnail) return void load();
-      waiting.add(load);
+      if (!thumbnail || !tile) return void load();
+      waiting.set(load, tile);
       decodeNext();
     };
-    const stop = target?.current ? observeCoverForThumbnail(target.current, request) : request();
+    const stop = tile ? observeCoverForThumbnail(tile, request) : request();
     return () => {
       active = false;
       waiting.delete(load);

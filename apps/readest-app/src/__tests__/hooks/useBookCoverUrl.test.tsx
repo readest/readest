@@ -115,4 +115,27 @@ describe('useBookCoverUrl', () => {
     expect(decoded).toEqual(['c1', 'c2', 'c3', 'c6']);
     finish.forEach((resolve) => resolve(new File(['cover'], 'cover.jpg')));
   });
+
+  test('a comic on screen is decoded before one that scrolled away but stayed mounted', async () => {
+    const decoded: string[] = [];
+    const finish: ((file: File) => void)[] = [];
+    readWebCover.mockImplementation((({ hash }: Book) => {
+      decoded.push(hash);
+      return new Promise<File>((resolve) => finish.push(resolve));
+    }) as unknown as typeof readWebCover);
+    // A group's strip in the list keeps the covers a swipe has passed.
+    const tile = (hash: string, left: number) => {
+      const target = { current: document.createElement('div') };
+      target.current.getBoundingClientRect = () => new DOMRect(left, 0, 80, 120);
+      return renderHook(() => useBookCoverUrl({ ...book, hash, format: 'CBZ' }, target));
+    };
+    const tiles = [tile('s1', 0), tile('s2', 0), tile('s3', 0), tile('s4', -400), tile('s5', 10)];
+    expect(decoded).toEqual(['s1', 's2', 's3']);
+
+    finish[0]!(new File(['cover'], 'cover.jpg'));
+    await waitFor(() => expect(tiles[0]!.result.current).toBe('blob:cover-1'));
+
+    expect(decoded).toEqual(['s1', 's2', 's3', 's5']);
+    finish.forEach((resolve) => resolve(new File(['cover'], 'cover.jpg')));
+  });
 });
