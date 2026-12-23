@@ -3,6 +3,8 @@ export { checkFeedForNewItems, getAcquisitionLink, getEntryId } from './feedChec
 export {
   loadSubscriptionState,
   saveSubscriptionState,
+  markEntriesSeen,
+  forgetSeenEntries,
   deleteSubscriptionState,
 } from './subscriptionState';
 export type { PendingItem, OPDSSubscriptionState, FailedEntry, SyncResult } from './types';

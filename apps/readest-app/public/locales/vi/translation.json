@@ -1123,6 +1123,8 @@
   "End of this section. Continue to the next.": "Kết thúc phần này. Tiếp tục đến phần tiếp theo.",
   "Auto-download": "Tự động tải xuống",
   "Auto-download new items": "Tự động tải xuống mục mới",
+  "New books": "Sách mới",
+  "{{count}} new_other": "{{count}} mới",
   "Automatically download new publications when the app syncs": "Tự động tải xuống các ấn phẩm mới khi ứng dụng đồng bộ hóa",
   "{{count}} new item(s) downloaded from OPDS_other": "Đã tải xuống {{count}} mục mới từ OPDS",
   "Failed to sync {{count}} OPDS catalog(s)_other": "Không thể đồng bộ {{count}} danh mục OPDS",

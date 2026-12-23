@@ -1123,6 +1123,8 @@
   "End of this section. Continue to the next.": "Akhir bahagian ini. Teruskan ke bahagian seterusnya.",
   "Auto-download": "Muat turun automatik",
   "Auto-download new items": "Muat turun item baharu secara automatik",
+  "New books": "Buku baharu",
+  "{{count}} new_other": "{{count}} baharu",
   "Automatically download new publications when the app syncs": "Muat turun penerbitan baharu secara automatik apabila apl disegerakkan",
   "{{count}} new item(s) downloaded from OPDS_other": "{{count}} item baharu dimuat turun dari OPDS",
   "Failed to sync {{count}} OPDS catalog(s)_other": "Gagal menyegerak {{count}} katalog OPDS",

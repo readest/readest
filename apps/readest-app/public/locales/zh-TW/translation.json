@@ -1138,6 +1138,8 @@
   "End of this section. Continue to the next.": "本節結束。繼續到下一節。",
   "Auto-download": "自動下載",
   "Auto-download new items": "自動下載新項目",
+  "New books": "新書",
+  "{{count}} new_other": "{{count}} 本新書",
   "Automatically download new publications when the app syncs": "應用同步時自動下載新出版物",
   "{{count}} new item(s) downloaded from OPDS_other": "已從 OPDS 下載 {{count}} 個新項目",
   "Failed to sync {{count}} OPDS catalog(s)_other": "同步 {{count}} 個 OPDS 目錄失敗",

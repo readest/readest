@@ -30,6 +30,7 @@ const mockView = {
   goToFraction: vi.fn(),
   renderer: {
     scrolled: false,
+    size: 600,
     setAttribute: vi.fn(),
   },
   history: {
@@ -211,6 +212,7 @@ describe('useBookShortcuts', () => {
     shortcutState.actions = null;
     currentViewSettings.readingRulerEnabled = true;
     currentViewSettings.scrolled = false;
+    mockView.renderer.scrolled = false;
     currentViewSettings.writingMode = 'horizontal-tb';
     currentViewSettings.vertical = false;
     currentViewSettings.rtl = false;
@@ -293,6 +295,19 @@ describe('useBookShortcuts', () => {
     shortcutState.actions?.['onGoNext']?.();
 
     expect(mockView.next).toHaveBeenCalledWith(72, { discrete: true });
+  });
+
+  it('turns a whole screen in Scrolled Mode on Page Down and Page Up', () => {
+    currentViewSettings.readingRulerEnabled = false;
+    currentViewSettings.scrolled = true;
+    mockView.renderer.scrolled = true;
+
+    render(<Harness />);
+    shortcutState.actions?.['onGoNext']?.();
+    shortcutState.actions?.['onGoPrev']?.();
+
+    expect(mockView.next).toHaveBeenCalledWith(600, { discrete: true });
+    expect(mockView.prev).toHaveBeenCalledWith(600, { discrete: true });
   });
 
   it('jumps to the start of the book on Home, ignoring the reading ruler (#5660)', () => {
