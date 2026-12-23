@@ -889,6 +889,7 @@ export class TTSController extends EventTarget {
   // for every other book.
   #absStream(source: PairedAudiobookAbsSource) {
     return {
+      streaming: true,
       resolveTracks: async () => {
         const [{ absNarrationTracks }, { getMediaProxyBase }] = await Promise.all([
           import('@/services/audiobook/absPairing'),
@@ -908,6 +909,7 @@ export class TTSController extends EventTarget {
   // fetches each track natively and the composite plays it from a blob.
   #bookOrbitStream(source: PairedAudiobookBookOrbitSource) {
     return {
+      streaming: true,
       resolveTracks: async () =>
         (await import('@/services/bookorbit/narration')).bookOrbitNarrationTracks(source),
       loadTrack: async (path: string) =>
