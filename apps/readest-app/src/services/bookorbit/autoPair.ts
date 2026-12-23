@@ -9,12 +9,22 @@
 // Everything here is best effort: the import that triggered it must succeed
 // whether or not the pairing does.
 import { allowsSelfSignedCert } from '@/utils/tls';
-import type { Book, BookConfig } from '@/types/book';
+import type { AudiobookChapterMapping, Book, BookConfig, PairedAudiobook } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 import { matchBookOrbitAudiobook } from './audiobookId';
 import { BookOrbitClient } from './client';
 import type { BookOrbitManifest } from './manifest';
-import { buildBookOrbitPairing } from './pairing';
+import {
+  buildBookOrbitPairing,
+  hasValidBookOrbitPairingDuration,
+  isInvalidBookOrbitPairing,
+} from './pairing';
+
+interface EbookChapterIds {
+  topLevel: string[];
+  /** With sub-sections, which only a pairing made by hand maps. */
+  all: string[];
+}
 
 export interface AutoPairDeps {
   book: Book;
@@ -22,7 +32,7 @@ export interface AutoPairDeps {
   bookId: number;
   loadManifest: (bookId: number) => Promise<BookOrbitManifest>;
   /** Ebook chapter ids in reading order, from the imported file's TOC. */
-  loadTocChapterIds: (book: Book) => Promise<string[]>;
+  loadTocChapterIds: (book: Book) => Promise<EbookChapterIds>;
   appService: {
     loadBookConfig: (book: Book, settings: SystemSettings) => Promise<BookConfig>;
     saveBookConfig: (book: Book, config: BookConfig, settings?: SystemSettings) => Promise<void>;
@@ -30,19 +40,33 @@ export interface AutoPairDeps {
   settings: SystemSettings;
 }
 
+const mapsAnyOf = (mappings: AudiobookChapterMapping[], ebookChapterIds: string[]): boolean =>
+  mappings.some(({ ebookChapterId }) => ebookChapterIds.includes(ebookChapterId));
+
+// The user may have adjusted the mappings by hand, and a re-import must not
+// throw that away. Only a BookOrbit pairing is ever replaced: one saved without
+// durations, or one carried over from a replaced EPUB whose chapters are not in
+// this one.
+const mustKeep = (saved: PairedAudiobook, ebookChapterIds: string[]): boolean =>
+  saved.source?.kind !== 'bookorbit' ||
+  (hasValidBookOrbitPairingDuration(saved) && mapsAnyOf(saved.mappings, ebookChapterIds));
+
 /** True when a pairing was written, false when it was skipped for any reason. */
-export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<boolean> => {
+export const autoPairBookOrbitAudiobook = async (
+  deps: AutoPairDeps,
+  repairOnly = false,
+): Promise<boolean> => {
   const { book, bookId, loadManifest, loadTocChapterIds, appService, settings } = deps;
   try {
     const config = await appService.loadBookConfig(book, settings);
-    // Never overwrite a pairing already there: the user may have adjusted the
-    // mappings by hand, and a re-import must not throw that away.
-    if (config.audiobook) return false;
+    if (config.audiobook && config.audiobook.source?.kind !== 'bookorbit') return false;
+    if (repairOnly && !isInvalidBookOrbitPairing(config.audiobook)) return false;
 
-    const ebookChapterIds = await loadTocChapterIds(book);
+    const { topLevel: ebookChapterIds, all: allChapterIds } = await loadTocChapterIds(book);
     // With no TOC there is nothing to map the narration against; pairing the
     // audio to an empty list would produce an association that cannot narrate.
     if (ebookChapterIds.length === 0) return false;
+    if (config.audiobook && mustKeep(config.audiobook, allChapterIds)) return false;
 
     const manifest = await loadManifest(bookId);
     const audiobook = buildBookOrbitPairing(manifest, ebookChapterIds);
@@ -52,14 +76,34 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
     // (progress, notes) are not overwritten by the pre-manifest snapshot, and
     // preserve config.updatedAt so local-only pairing never advances LWW.
     const latest = await appService.loadBookConfig(book, settings);
-    if (latest.audiobook) return false;
+    const saved = latest.audiobook;
+    // Unpaired meanwhile.
+    if (config.audiobook && !saved) return false;
+    if (saved) {
+      if (mustKeep(saved, allChapterIds) || !hasValidBookOrbitPairingDuration(audiobook)) {
+        return false;
+      }
+      // The same recording keeps its chapter ids, so the saved mappings still apply.
+      const audioIds = new Set(audiobook.chapters.map(({ id }) => id));
+      const mappings = saved.mappings.filter(({ audioChapterId }) => audioIds.has(audioChapterId));
+      if (mapsAnyOf(mappings, allChapterIds) || audiobook.mappings.length === 0) {
+        audiobook.mappings = mappings;
+      }
+    } else if (!(audiobook.files[0]!.duration > 0)) {
+      // Nothing can play until the server knows the durations. Saved unmapped,
+      // Read Aloud keeps its voice and a later library sync asks again.
+      audiobook.mappings = [];
+    }
 
     await appService.saveBookConfig(
       book,
       {
         ...latest,
         audiobook,
-        viewSettings: { ...latest.viewSettings, ttsUseNarration: true },
+        // Replacing a pairing keeps the voice chosen for the book since.
+        viewSettings: saved
+          ? latest.viewSettings
+          : { ...latest.viewSettings, ttsUseNarration: true },
       } as BookConfig,
       settings,
     );
@@ -68,6 +112,16 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
     console.warn('[BookOrbit] auto-pairing the audiobook failed:', error);
     return false;
   }
+};
+
+/**
+ * Repairs a pairing saved without durations. The library sync retries it every
+ * few minutes, so the server is asked before the ebook is opened for its TOC.
+ */
+export const refreshBookOrbitPairing = async (deps: AutoPairDeps): Promise<boolean> => {
+  const manifest = await deps.loadManifest(deps.bookId);
+  if (!hasValidBookOrbitPairingDuration(buildBookOrbitPairing(manifest, []))) return false;
+  return autoPairBookOrbitAudiobook({ ...deps, loadManifest: async () => manifest }, true);
 };
 
 /**
@@ -84,7 +138,7 @@ export const loadEbookChapterIds = async (
     resolveNativeBookFilePath: (book: Book) => Promise<string | null>;
   },
   book: Book,
-): Promise<string[]> => {
+): Promise<EbookChapterIds> => {
   const [content, nativeFilePath] = await Promise.all([
     appService.loadBookContent(book),
     appService.resolveNativeBookFilePath(book),
@@ -92,14 +146,15 @@ export const loadEbookChapterIds = async (
   const closeFile = () => (content.file as { close?: () => Promise<void> }).close?.();
   try {
     const { DocumentLoader } = await import('@/libs/document');
-    const { collectTopLevelChapterIds } = await import('./pairing');
+    const { collectAllChapterIds, collectTopLevelChapterIds } = await import('./pairing');
     const { book: bookDoc } = await new DocumentLoader(content.file, {
       nativeFilePath: nativeFilePath ?? undefined,
     }).open();
     try {
       // Top level only: the wizard's flattening pulls a story's sub-sections in as
       // chapters of their own, which never correspond to audio chapters.
-      return collectTopLevelChapterIds(bookDoc?.toc ?? []);
+      const toc = bookDoc?.toc ?? [];
+      return { topLevel: collectTopLevelChapterIds(toc), all: collectAllChapterIds(toc) };
     } finally {
       // A PDF's pdf.js worker outlives GC (#5387).
       await bookDoc?.destroy?.();
