@@ -1107,12 +1107,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         // `externalLibraryFolders` and incorrectly fall back to copy
         // mode. Pulling the latest snapshot from zustand fixes this.
         const liveSettings = useSettingsStore.getState().settings;
-        const added: Book[] = [];
+        const retired: Book[] = [];
         const book = await ingestFile(
           {
             file,
-            books: added,
+            books: library,
             lookupIndex,
+            retired,
             groupId: resolvedGroupId,
             groupName: resolvedGroupName,
           },
@@ -1120,7 +1121,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         );
         if (!book) return null;
         successfulImports.push(book.title);
-        return [...added, book];
+        return [...retired, book];
       } catch (error) {
         const filename = typeof file === 'string' ? file : file.name;
         if (typeof file === 'string') failedPaths.push(file);

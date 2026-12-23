@@ -105,8 +105,8 @@ describe('useClipUrlIngress share-extension pending saves', () => {
     const replaced = { ...book, hash: 'old', deletedAt: 1 };
     vi.mocked(ingestFile)
       .mockReset()
-      .mockImplementation(async ({ books }) => {
-        books.push(replaced);
+      .mockImplementation(async ({ retired }) => {
+        retired?.push(replaced);
         return book;
       });
     invokeMock.mockResolvedValue({ html: 'A note' });

@@ -118,8 +118,8 @@ describe('useWebBrowserDownloads', () => {
   it('saves the deletion of the copy a newer file replaced', async () => {
     const book = { hash: 'new', title: 'Dune' };
     const replaced = { hash: 'old', title: 'Dune', deletedAt: 1 };
-    ingestMock.mockImplementation(async ({ books }) => {
-      books.push(replaced);
+    ingestMock.mockImplementation(async ({ retired }) => {
+      retired?.push(replaced);
       return book;
     });
     const handler = await mountAndGetHandler();

@@ -165,8 +165,8 @@ describe('useInboxDrainer', () => {
     useLibraryStore.setState({ library: [], updateBooks });
     const book = { hash: 'new', title: 'Dune' } as Book;
     const replaced = { ...book, hash: 'old', deletedAt: 1 };
-    vi.mocked(ingestFile).mockImplementationOnce(async ({ books }) => {
-      books.push(replaced);
+    vi.mocked(ingestFile).mockImplementationOnce(async ({ retired }) => {
+      retired?.push(replaced);
       return book;
     });
     renderHook(() => useInboxDrainer());

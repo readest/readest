@@ -140,17 +140,20 @@ describe('LocalSendManager data flow when receiving', () => {
 
   it('saves the deletion of the copy a newer file replaced', async () => {
     const updateBooks = vi.fn();
-    useLibraryStore.setState({ library: [], updateBooks });
+    const library: Book[] = [];
+    useLibraryStore.setState({ library, updateBooks });
     const book = { hash: 'new', title: 'Dune' } as Book;
     const replaced = { ...book, hash: 'old', deletedAt: 1 };
-    vi.mocked(ingestFile).mockImplementation(async ({ books }) => {
-      books.push(replaced);
+    vi.mocked(ingestFile).mockImplementation(async ({ retired }) => {
+      retired?.push(replaced);
       return book;
     });
 
     await receive();
 
     expect(updateBooks).toHaveBeenCalledWith(expect.anything(), [replaced, book]);
+    // The upload it queues looks the new book up in the store before then.
+    expect(vi.mocked(ingestFile).mock.calls[0]![0].books).toBe(library);
   });
 
   it('records the error message, without an Error prefix', async () => {

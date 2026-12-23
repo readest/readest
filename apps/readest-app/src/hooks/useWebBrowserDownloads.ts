@@ -16,6 +16,7 @@ import {
 } from '@/services/webBrowser/webBrowser';
 import { eventDispatcher } from '@/utils/event';
 import { useTranslation } from './useTranslation';
+import type { Book } from '@/types/book';
 
 /**
  * Imports files downloaded inside the in-app web browser (#5775) and
@@ -57,14 +58,13 @@ export function useWebBrowserDownloads() {
           : [];
         for (const file of extracted.length ? extracted : [download.path]) {
           const { library } = useLibraryStore.getState();
-          const books = [...library];
+          const retired: Book[] = [];
           const book = await ingestFile(
-            { file, books, groupId, groupName },
+            { file, books: library, retired, groupId, groupName },
             { appService, settings, isLoggedIn: !!user },
           );
           if (!book) throw new Error(_('Import produced no book'));
-          const rows = [...books.slice(library.length), book];
-          await useLibraryStore.getState().updateBooks(envConfig, rows);
+          await useLibraryStore.getState().updateBooks(envConfig, [...retired, book]);
           await setWebBrowserStatus({ state: 'added', filename, bookHash: book.hash });
           eventDispatcher.dispatch('toast', {
             type: 'success',

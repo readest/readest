@@ -14,6 +14,7 @@ import { createTextBookFile } from '@/utils/txt';
 import { parseAnnotationDeepLink, parseDeviceLinkDeepLink } from '@/utils/deeplink';
 import { parseShareDeepLink } from '@/utils/share';
 import { useTranslation } from './useTranslation';
+import type { Book } from '@/types/book';
 
 interface ClipOptions {
   groupId?: string;
@@ -112,9 +113,9 @@ export function useClipUrlIngress() {
       if (!appService) return;
       const { library } = useLibraryStore.getState();
       const { settings } = useSettingsStore.getState();
-      const books = [...library];
+      const retired: Book[] = [];
       const ingested = await ingestFile(
-        { file, books, forceUpload: true },
+        { file, books: library, retired, forceUpload: true },
         { appService, settings, isLoggedIn: !!user },
       );
       if (!ingested) {
@@ -127,8 +128,7 @@ export function useClipUrlIngress() {
         ingested.updatedAt = Date.now();
         ingested.groupUpdatedAt = ingested.updatedAt;
       }
-      const rows = [...books.slice(library.length), ingested];
-      await useLibraryStore.getState().updateBooks(envConfig, rows);
+      await useLibraryStore.getState().updateBooks(envConfig, [...retired, ingested]);
       eventDispatcher.dispatch('toast', {
         type: 'success',
         message: _('Saved “{{title}}” to your library.', {

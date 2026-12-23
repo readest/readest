@@ -16,6 +16,7 @@ import {
 } from '@/services/send/conversion/conversionWorker';
 import { pageNavigateHeaders } from '@/services/send/conversion/httpHeaders';
 import { browserFetch } from '@/services/webBrowser/browserFetch';
+import type { Book } from '@/types/book';
 import type { DBSendInboxItem } from '@/types/sendRecords';
 
 // Each pass costs an auth check plus the claim RPC on Supabase, even with an
@@ -136,11 +137,12 @@ export function useInboxDrainer(): void {
 
       const importItem = async (file: File, item: DBSendInboxItem): Promise<void> => {
         const { library } = useLibraryStore.getState();
-        const books = [...library];
+        const retired: Book[] = [];
         const book = await ingestFile(
           {
             file,
-            books,
+            books: library,
+            retired,
             subjectTag: item.subject_tag ?? undefined,
             forceUpload: true,
           },
@@ -148,8 +150,7 @@ export function useInboxDrainer(): void {
         );
         if (!book) throw new Error('Import produced no book');
         // updateBooks persists the library; useBooksSync then pushes it.
-        const rows = [...books.slice(library.length), book];
-        await useLibraryStore.getState().updateBooks(envConfig, rows);
+        await useLibraryStore.getState().updateBooks(envConfig, [...retired, book]);
       };
 
       const { processed, failed } = await drainInbox(
