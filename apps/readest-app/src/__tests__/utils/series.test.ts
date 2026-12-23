@@ -72,6 +72,11 @@ describe('seriesProgress', () => {
     );
   });
 
+  it('is not moved back when a finished book is uploaded later', () => {
+    const uploaded = { ...finished(9), readingStatusUpdatedAt: 1 };
+    expect(continueWith([book(1, uploaded), book(2), book(3, reading(3))])).toBe('#3');
+  });
+
   it('continues after the last of several books marked as finished together', () => {
     expect(
       continueWith([book(3), book(2, finished(5)), book(1, finished(5)), book(0, reading(1))]),
@@ -151,6 +156,12 @@ describe('seriesProgress', () => {
     const chapters = [comic('v01 c001', finished(1)), comic('v01 c002', finished(2))];
     const byChapter = [comic('v01'), ...chapters, comic('v02 c009', reading(3))];
     expect(seriesProgress(byChapter)).toMatchObject({ finished: 2, total: 3 });
+  });
+
+  it('keeps the chapters of a volume that is not there', () => {
+    const books = [comic('v01', finished(1)), comic('v02 c009'), comic('v03')];
+    expect(continueWith(books)).toBe('v02 c009');
+    expect(seriesProgress(books).total).toBe(3);
   });
 
   it('keeps a comic apart from the novel of the same name and numbers', () => {

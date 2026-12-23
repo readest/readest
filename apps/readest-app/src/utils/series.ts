@@ -56,8 +56,13 @@ const otherReleases = (book: Book, books: Book[]): Set<Book> => {
   const firstLoose = Math.min(
     ...chapters.filter((c) => volumeOf(c) === undefined).map(seriesNumber),
   );
-  const lastVolume = Math.max(...volumes.map(seriesNumber));
-  const inside = chapters.filter((c) => (volumeOf(c) ?? firstLoose) <= lastVolume);
+  const volumeNumbers = volumes.map(seriesNumber);
+  // Which volume a loose chapter is in isn't known: the first one stands for all.
+  const looseInside = firstLoose <= Math.max(...volumeNumbers);
+  const inside = chapters.filter((c) => {
+    const volume = volumeOf(c);
+    return volume === undefined ? looseInside : volumeNumbers.includes(volume);
+  });
   if (!inside.length) return new Set();
   const readInside = inside.filter(isFinished).length > volumes.filter(isFinished).length;
   const byChapter = inside.includes(book) || (!volumes.includes(book) && readInside);
@@ -103,6 +108,10 @@ export const nextInSeries = (book: Book, library: Book[]): Book | undefined => {
   return next && isNumbered(next) ? next : undefined;
 };
 
+/** When a book was last read. An upload moves `updatedAt` of a finished one. */
+const lastRead = (book: Book) =>
+  (isFinished(book) && book.readingStatusUpdatedAt) || book.updatedAt;
+
 /**
  * How far a series has been read. `upcoming` starts with the book to continue
  * with; both it and the counts cover only the release that was read last.
@@ -112,7 +121,7 @@ export const seriesProgress = (books: Book[]) => {
   let last: Book | undefined;
   for (const book of series) {
     if (status.read(book) !== 'reading' && !isFinished(book)) continue;
-    if (!last || book.updatedAt >= last.updatedAt) last = book;
+    if (!last || lastRead(book) >= lastRead(last)) last = book;
   }
   const from = last ?? series[0];
   if (!from) return { finished: 0, total: 0, upcoming: [], started: false };
