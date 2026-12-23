@@ -32,7 +32,7 @@ import { getAppVersion } from '@/utils/version';
 import { parseComicFilename } from '@/utils/comicFilename';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
 import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
-import { BookDoc, DocumentLoader } from '@/libs/document';
+import { type BookMetadata, BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
 import { isAudiobook } from '@/utils/audiobook';
@@ -91,12 +91,20 @@ function hasVolatileIdentifiers(format: Book['format']) {
 }
 
 /**
- * Import-time fallback key for a book already in the library, or undefined when
- * its `metaHash` is already stable across re-exports (issue #5959).
+ * Import-time fallback keys for a book already in the library, none when its
+ * `metaHash` is already stable across re-exports (issue #5959). Like the key of
+ * the file being imported, they come from the book's file, not from the title
+ * or author a catalog or the user gave it.
  */
-function getStableBookHash(book: Book) {
-  if (!hasVolatileIdentifiers(book.format) || !book.metadata) return undefined;
-  return getStableMetadataHash(book.metadata);
+function getStableBookHashes(book: Book) {
+  const { metadata, sourceTitle } = book;
+  if (!hasVolatileIdentifiers(book.format) || !metadata) return [];
+  if (metadata.stableHash) return [metadata.stableHash];
+  const source = { ...metadata, ...metadata.original } as BookMetadata;
+  // An edit older than `original` left the file's title only in `sourceTitle`.
+  return [...new Set([source.title, sourceTitle || source.title])]
+    .map((title) => getStableMetadataHash({ ...source, title }))
+    .filter((hash) => hash !== undefined);
 }
 
 export function buildBookLookupIndex(books: Book[], osPlatform?: OsPlatform): BookLookupIndex {
@@ -113,8 +121,7 @@ export function buildBookLookupIndex(books: Book[], osPlatform?: OsPlatform): Bo
       else byMetaKey.set(key, [book]);
     }
     if (!book.deletedAt) {
-      const stableHash = getStableBookHash(book);
-      if (stableHash) {
+      for (const stableHash of getStableBookHashes(book)) {
         const key = `${stableHash}:${book.format}`;
         const list = byStableKey.get(key);
         if (list) list.push(book);
@@ -485,7 +492,8 @@ export async function mergeBooks(
     : books.filter(
         (b) =>
           b.format === book.format &&
-          (b.metaHash === book.metaHash || (!!stableHash && getStableBookHash(b) === stableHash)),
+          (b.metaHash === book.metaHash ||
+            (!!stableHash && getStableBookHashes(b).includes(stableHash))),
       );
   const duplicates = [...new Set(candidates)].filter((b) => !b.deletedAt && b !== book);
   if (duplicates.length === 0) return undefined;
@@ -856,7 +864,10 @@ export async function importBook(
           firstMatch = lookupIndex
             ? (lookupIndex.byStableKey.get(stableKey) ?? []).find((b) => !b.deletedAt)
             : books.find(
-                (b) => !b.deletedAt && b.format === format && getStableBookHash(b) === stableHash,
+                (b) =>
+                  !b.deletedAt &&
+                  b.format === format &&
+                  getStableBookHashes(b).includes(stableHash),
               );
         }
         if (firstMatch) {

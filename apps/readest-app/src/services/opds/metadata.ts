@@ -8,6 +8,7 @@ import {
   formatAuthors,
   formatTitle,
   getPrimaryLanguage,
+  getStableMetadataHash,
   parseSeriesPosition,
   type LanguageMap,
 } from '@/utils/book';
@@ -121,6 +122,8 @@ export const mergeOPDSMetadata = (
   opds: OPDSBookMetadata,
 ): BookMetadata => {
   const metadata = { ...fileMetadata, ...opds, opds } as BookMetadata;
+  const stableHash = fileMetadata && getStableMetadataHash(fileMetadata);
+  if (stableHash) metadata.stableHash = stableHash;
   // The file's index, total and comic volume belong to its own series.
   if (opds.series && opds.series !== fileMetadata?.series) {
     metadata.seriesIndex = opds.seriesIndex;
