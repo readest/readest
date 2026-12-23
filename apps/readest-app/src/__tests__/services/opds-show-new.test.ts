@@ -131,6 +131,20 @@ describe('Show new books of a catalog (#9252)', () => {
     expect(await newEntries()).toEqual([]);
   });
 
+  it('starts over when the address of the catalog changes', async () => {
+    await check(show);
+    const url = 'https://comics.example.com/opds/series/13';
+    feeds[url] = feedXML([7, 8]);
+
+    // Changed on another device, or while a check of the old one was running.
+    await check({ ...show, url });
+    expect(await newEntries()).toEqual([]);
+
+    feeds[url] = feedXML([7, 8, 9]);
+    await check({ ...show, url });
+    expect(await newEntries()).toEqual(['urn:harbour:9']);
+  });
+
   it('changes nothing when the server is down', async () => {
     feeds = {};
     expect((await check(show)).errors).toHaveLength(1);

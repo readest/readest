@@ -412,8 +412,9 @@ async function syncCatalog(
 
 /**
  * Show (#9252): count the entries the reader hasn't seen and download nothing.
- * The first check takes what the feed holds as seen. Seen entries stay out of
- * `knownEntryIds`, the downloaded ones, so Download still gets them later.
+ * The first check of an address takes what the feed holds as seen. Seen entries
+ * stay out of `knownEntryIds`, the downloaded ones, so Download still gets them
+ * later.
  */
 async function countNewEntries(catalog: OPDSCatalog, appService: AppService): Promise<void> {
   const items = await checkFeedForNewItems(catalog, emptyState(catalog.id), true);
@@ -421,11 +422,13 @@ async function countNewEntries(catalog: OPDSCatalog, appService: AppService): Pr
   const state = await loadSubscriptionState(appService, catalog.id);
   const ids = items.map((item) => item.entryId);
   const inFeed = new Set(ids);
-  const seen = new Set([...(state.seenEntryIds ?? ids), ...state.knownEntryIds]);
+  const seenHere = state.seenURL === catalog.url ? state.seenEntryIds : undefined;
+  const seen = new Set([...(seenHere ?? ids), ...state.knownEntryIds]);
   await saveSubscriptionState(appService, {
     ...state,
     lastCheckedAt: Date.now(),
     newEntryIds: ids.filter((id) => !seen.has(id)),
+    seenURL: catalog.url,
     // Only the entries gone from the feed are bounded: one still in it would
     // count as new again.
     seenEntryIds: [
