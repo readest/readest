@@ -10,6 +10,7 @@ import { watchSwipes } from '@/utils/swipePaging';
 const EPUB_URL = new URL('../../fixtures/data/sample-alice.epub', import.meta.url).href;
 
 let book: BookDoc;
+let viewer: HTMLElement; // around the book, with its margins
 let paginator: Renderer;
 const unwatch: (() => void)[] = [];
 
@@ -40,14 +41,13 @@ const swipe = async (dx: number, dy: number, from: [number, number] = [250, 300]
 };
 
 const open = async (settings: Partial<ViewSettings>, css = '') => {
+  viewer = document.createElement('div');
   paginator = document.createElement('foliate-paginator') as Renderer;
-  Object.assign(paginator.style, {
-    position: 'absolute',
-    inset: '0',
-    width: '500px',
-    height: '600px',
-  });
-  document.body.append(paginator);
+  for (const el of [viewer, paginator]) {
+    Object.assign(el.style, { position: 'absolute', inset: '0', width: '500px', height: '600px' });
+  }
+  viewer.append(paginator);
+  document.body.append(viewer);
   const view = {
     book,
     renderer: paginator,
@@ -56,7 +56,7 @@ const open = async (settings: Partial<ViewSettings>, css = '') => {
   } as unknown as FoliateView;
   const claim = (...args: [Element, number, number]) =>
     claimScrolledBook(view, { isEink: true, ...settings } as ViewSettings, ...args);
-  unwatch.push(watchSwipes(paginator, claim));
+  unwatch.push(watchSwipes(viewer, claim));
   paginator.addEventListener('load', (e) => {
     const { doc } = (e as CustomEvent<{ doc: Document }>).detail;
     unwatch.push(watchSwipes(doc.defaultView!, claim));
@@ -94,7 +94,7 @@ beforeAll(async () => {
 afterEach(() => {
   unwatch.splice(0).forEach((stop) => stop());
   paginator.destroy();
-  paginator.remove();
+  viewer.remove();
 });
 
 describe('swiping a scrolled book in e-ink mode', () => {
@@ -149,11 +149,38 @@ describe('swiping a scrolled book in e-ink mode', () => {
     expect((await swipe(0, -100))[0]! - start).toBeGreaterThan(50);
   });
 
+  it('follows the finger with Swipe to Paginate off', async () => {
+    await open({ disableSwipe: true });
+    const start = paginator.containerPosition;
+    expect((await swipe(0, -100))[0]! - start).toBeGreaterThan(50);
+  });
+
   it('follows the finger while text is selected', async () => {
     await open({});
     const start = paginator.containerPosition;
     const { doc } = paginator.getContents().find((c) => c.index === paginator.primaryIndex)!;
     doc.getSelection()!.selectAllChildren(doc.body);
     expect((await swipe(0, -100))[0]! - start).toBeGreaterThan(50);
+  });
+
+  it('turns no page from the margin while text is selected', async () => {
+    await open({});
+    Object.assign(paginator.style, { top: '60px', height: '540px' });
+    await settle();
+    const margin: [number, number] = [250, 20];
+    const start = paginator.containerPosition;
+    const [, on] = await swipe(0, -100, margin);
+    expect(on! - start).toBeGreaterThan(paginator.size - 60);
+    const { doc } = paginator.getContents().find((c) => c.index === paginator.primaryIndex)!;
+    doc.getSelection()!.selectAllChildren(doc.body);
+    expect(await swipe(0, -100, margin)).toEqual([on, on]);
+  });
+
+  it('leaves a swipe to an element of the book that takes touches itself', async () => {
+    await open({});
+    const { doc } = paginator.getContents().find((c) => c.index === paginator.primaryIndex)!;
+    doc.body.style.touchAction = 'none';
+    const start = paginator.containerPosition;
+    expect(await swipe(0, -100)).toEqual([start, start]);
   });
 });

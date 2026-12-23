@@ -11,9 +11,15 @@ export const claimScrolledBook = (
   dx: number,
   dy: number,
 ): TurnPage | undefined => {
-  if (!view || !viewSettings?.isEink || !view.renderer.scrolled) return;
+  if (!view || !viewSettings?.isEink || viewSettings.disableSwipe || !view.renderer.scrolled)
+    return;
   // The finger may be on its way to select more.
-  if (target.ownerDocument.getSelection()?.isCollapsed === false) return;
+  const pages = view.renderer.getContents();
+  if (pages.some(({ doc }) => doc.getSelection()?.isCollapsed === false)) return;
+  // Something in the book may use the drag itself.
+  for (let el: Element | null = target; el; el = el.parentElement) {
+    if (getComputedStyle(el).touchAction === 'none') return;
+  }
   const inner = claimScroller(target, dx, dy);
   if (inner) return inner;
   const isSideways =
