@@ -32,7 +32,7 @@ import { getAppVersion } from '@/utils/version';
 import { parseComicFilename } from '@/utils/comicFilename';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
 import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
-import { type BookMetadata, BookDoc, DocumentLoader } from '@/libs/document';
+import { BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
 import { isAudiobook } from '@/utils/audiobook';
@@ -52,7 +52,7 @@ import { ClosableFile, readAndClose } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
-import { keepMetadataEdits } from '@/utils/metadataEdits';
+import { getSourceMetadata, keepMetadataEdits } from '@/utils/metadataEdits';
 import { BookFileNotFoundError } from './errors';
 import { openM4bDocument } from './audiobook/m4bDocument';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
@@ -100,7 +100,7 @@ function getStableBookHash(book: Book) {
   const { metadata, sourceTitle } = book;
   if (!hasVolatileIdentifiers(book.format) || !metadata) return undefined;
   if (metadata.stableHash) return metadata.stableHash;
-  const source = { ...metadata, ...metadata.original } as BookMetadata;
+  const source = getSourceMetadata(metadata);
   // An edit older than `original` left the file's title only in `sourceTitle`.
   // That can also be a title the file had before Refresh Metadata, so it is
   // used only when it gives the file's metaHash.
@@ -918,6 +918,13 @@ export async function importBook(
       // Reconnecting changes the pages, not what Book Details says.
       const { title, sourceTitle, author, primaryLanguage, metadata } = existingBook;
       Object.assign(book, { title, sourceTitle, author, primaryLanguage, metadata });
+    } else if (metaHashMatch && existingBook?.metadata?.original) {
+      // A newer version of the file updates only what the user didn't edit.
+      const metadata = keepMetadataEdits(existingBook.metadata, book.metadata!);
+      book.metadata = metadata;
+      book.primaryLanguage = getPrimaryLanguage(metadata.language);
+      if (format !== 'PDF') book.title = formatTitle(metadata.title);
+      book.author = formatAuthors(metadata.author, book.primaryLanguage);
     }
     // update book metadata when reimporting the same book
     if (existingBook && metaHashMatch) {

@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Book } from '@/types/book';
 import type { BookMetadata } from '@/libs/document';
-import { formatTitle, getBookWithUpdatedMetadata, getMetadataHash } from '@/utils/book';
+import {
+  formatAuthors,
+  formatTitle,
+  getBookWithUpdatedMetadata,
+  getMetadataHash,
+} from '@/utils/book';
 import { transformBookFromDB, transformBookToDB } from '@/utils/transform';
 
 const mockOpen = vi.hoisted(() => vi.fn());
@@ -2174,6 +2179,7 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
     const edit = (book: Book, changes: Partial<BookMetadata>) => {
       book.metadata = markMetadataEdits(book.metadata!, { ...book.metadata!, ...changes });
       book.title = formatTitle(book.metadata.title);
+      book.author = formatAuthors(book.metadata.author);
     };
     const refresh = async (book: Book) => {
       const fs = service.getFs();
@@ -2217,6 +2223,45 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
         expect(await importUpdate(books, useIndex)).toBe(book);
         expect(live(books)).toHaveLength(1);
       }
+    });
+
+    it('keeps the edits when a newer export updates the book', async () => {
+      const mine = { title: 'Circus 2', author: 'Kicster Ash', series: 'Circus', seriesIndex: 2 };
+      const { book, books } = await importedThen((b) => edit(b, mine));
+      await importUpdate(books, true, { ...NEW_METADATA, language: 'fr' });
+
+      expect(book).toMatchObject({
+        hash: 'new-file-hash',
+        title: 'Circus 2',
+        author: 'Kicster Ash',
+      });
+      expect(book).toMatchObject({ sourceTitle: AO3_TITLE, primaryLanguage: 'fr' });
+      expect(book.metadata).toMatchObject({ ...mine, language: 'fr' });
+      expect(book.metadata!.original).toMatchObject({ title: AO3_TITLE, author: 'KicsterAsh' });
+    });
+
+    it('keeps the edits when the newer export is downloaded from the catalog', async () => {
+      const mine = { title: 'Circus 2', description: 'My notes' };
+      const { book, books } = await importedThen((b) => {
+        applyOPDSMetadata(b, feed);
+        edit(b, mine);
+      });
+      await importUpdate(books, true);
+      applyOPDSMetadata(book, { ...feed, title: 'Circus, Part Two', subject: ['Fair'] });
+
+      expect(book).toMatchObject({ title: 'Circus 2', author: 'Ash, Kicster' });
+      expect(book.metadata).toMatchObject({ ...mine, subject: ['Fair'] });
+      // What a reset puts back: the catalog's title, and no description.
+      expect(book.metadata!.original).toEqual({ title: 'Circus, Part Two', description: null });
+      expect(await importUpdate(books, true)).toBe(book);
+    });
+
+    it('drops the edits when the same file is imported again', async () => {
+      const { book, books } = await importedThen((b) => edit(b, { title: 'Circus 2' }));
+      mockPartialMD5.mockResolvedValue('old-file-hash');
+      expect(await service.importBook(new File(['fic'], 'fic.epub'), books)).toBe(book);
+      expect(book.title).toBe(AO3_TITLE);
+      expect(book.metadata).toEqual(OLD_METADATA);
     });
 
     it.each([
