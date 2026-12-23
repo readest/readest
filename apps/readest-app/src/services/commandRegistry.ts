@@ -682,7 +682,7 @@ const languagePanelItems = [
   {
     id: 'settings.language.customTranslators',
     labelKey: _('Custom Translators'),
-    keywords: ['translation', 'custom', 'api key', 'openai', 'deepseek', 'ollama', 'deepl', 'llm'],
+    keywords: ['translation', 'custom', 'api key', 'deepl', 'prompt', 'llm'],
     section: 'Translation',
   },
   {
@@ -766,6 +766,16 @@ const aiPanelItems = [
     labelKey: _('OpenRouter Model'),
     keywords: ['openrouter', 'model', 'claude', 'gpt', 'llama', 'deepseek'],
     section: 'OpenRouter',
+  },
+];
+
+// integrations panel items
+const integrationsPanelItems = [
+  {
+    id: 'settings.integrations.aiServices',
+    labelKey: _('AI Services'),
+    keywords: ['ai', 'llm', 'api key', 'openai', 'deepseek', 'ollama', 'x-ray', 'translation'],
+    section: 'AI',
   },
 ];
 
@@ -918,6 +928,11 @@ export const buildCommandRegistry = (options: CommandRegistryOptions): CommandIt
   // add tts panel items
   for (const def of ttsPanelItems) {
     items.push(createSettingsItem(def, 'TTS'));
+  }
+
+  // add integrations panel items
+  for (const def of integrationsPanelItems) {
+    items.push(createSettingsItem(def, 'Integrations'));
   }
 
   // add custom panel items
