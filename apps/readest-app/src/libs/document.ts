@@ -124,6 +124,19 @@ export type BookMetadata = {
   bookOrbitSource?: string;
   bookOrbitFileHash?: string;
   bookOrbitHasAudiobook?: boolean;
+  // What the OPDS catalog said about the book when it was downloaded. Its
+  // values are merged into the fields above; Refresh Metadata reads the file
+  // again and merges these over it.
+  opds?: OPDSBookMetadata;
+};
+
+/**
+ * BookMetadata subset an OPDS entry can provide. Mirrors MarkdownMetadata's
+ * widening of `author`: a feed with several <author> entries stays a list of
+ * names (formatAuthors handles both shapes).
+ */
+export type OPDSBookMetadata = Omit<Partial<BookMetadata>, 'author' | 'opds'> & {
+  author?: string | string[];
 };
 
 export type BookMediaSource =
