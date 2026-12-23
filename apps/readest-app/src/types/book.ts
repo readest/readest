@@ -364,6 +364,8 @@ export interface BookStyle {
 
   // fixed-layout specific
   zoomMode: 'fit-page' | 'fit-width' | 'fit-height' | 'original-size' | 'custom';
+  // The fit in vertical scrolling, which `zoomMode` never applied to (#9247).
+  scrolledZoomMode: 'fit-page' | 'fit-width';
   spreadMode: 'auto' | 'none';
   keepCoverSpread: boolean;
   invertImgColorInDark: boolean;
