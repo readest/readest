@@ -242,4 +242,68 @@ describe('BookOrbitClient library endpoints', () => {
       pagination: { page: 1, size: 100 },
     });
   });
+
+  it('rejects an empty page before reaching the server-reported total', async () => {
+    const client = new BookOrbitClient(
+      { ...server, apiKey: 'bok_key', password: '' },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          items: Array.from({ length: 100 }, (_, i) => ({ id: i + 1, title: `B${i + 1}` })),
+          total: 120,
+          page: 0,
+          size: 100,
+        }),
+      )
+      .mockResolvedValueOnce(json({ items: [], total: 120, page: 1, size: 100 }));
+
+    await expect(client.getLibraryBooks(1)).rejects.toThrow(/empty page 1 \(100\/120\)/);
+
+    fetchMock.mockResolvedValueOnce(json({ items: [], total: 50, page: 0, size: 100 }));
+    await expect(client.getLibraryBooks(1)).rejects.toThrow(/empty page 0 \(0\/50\)/);
+  });
+
+  it('rejects an empty page even when the follow-up page omits total', async () => {
+    const client = new BookOrbitClient(
+      { ...server, apiKey: 'bok_key', password: '' },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          items: Array.from({ length: 100 }, (_, i) => ({ id: i + 1, title: `B${i + 1}` })),
+          total: 120,
+          page: 0,
+          size: 100,
+        }),
+      )
+      .mockResolvedValueOnce(json({ items: [], page: 1, size: 100 }));
+
+    await expect(client.getLibraryBooks(1)).rejects.toThrow(/empty page 1 \(100\/120\)/);
+  });
+
+  it('allows an empty page when the library is empty or the server omits total', async () => {
+    const client = new BookOrbitClient(
+      { ...server, apiKey: 'bok_key', password: '' },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    fetchMock.mockResolvedValueOnce(json({ items: [], total: 0, page: 0, size: 100 }));
+    expect(await client.getLibraryBooks(1)).toEqual([]);
+
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          items: Array.from({ length: 2 }, (_, i) => ({ id: i + 1, title: `B${i + 1}` })),
+          page: 0,
+          size: 2,
+        }),
+      )
+      .mockResolvedValueOnce(json({ items: [], page: 1, size: 2 }));
+    expect((await client.getLibraryBooks(1, 2)).map((b) => b.id)).toEqual([1, 2]);
+  });
 });
