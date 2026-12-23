@@ -6,6 +6,8 @@ import { DropdownProvider } from '@/context/DropdownContext';
 import Menu from '@/components/Menu';
 import LibraryHeader from '@/app/library/components/LibraryHeader';
 import { DEFAULT_BOOK_SEARCH_CONFIG } from '@/services/constants';
+import { useLibraryStore } from '@/store/libraryStore';
+import type { Book } from '@/types/book';
 import { addLibrarySearchHistory } from '@/app/library/utils/searchHistory';
 
 const platform = vi.hoisted(() => ({ trafficLightVisible: false }));
@@ -44,6 +46,7 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-eink');
   document.documentElement.removeAttribute('data-theme');
   localStorage.clear();
+  useLibraryStore.setState({ currentBookshelf: [] });
 });
 
 const renderHeader = (
@@ -121,6 +124,43 @@ describe('library search history layout', () => {
           expect(getByRole('button', { name: 'Dune' })).toBeTruthy();
         });
       }
+    }
+  }
+});
+
+describe('library search book count', () => {
+  for (const width of [360, 375, 390, 393, 402, 420, 430, 440, 466]) {
+    for (const [dir, target] of [
+      ['ltr', 'books'],
+      ['rtl', 'books'],
+      ['ltr', 'text'],
+      ['rtl', 'text'],
+    ] as const) {
+      it(`shows the whole number for ${target} search at ${width}px in ${dir}`, async () => {
+        await page.viewport(width, 900);
+        document.documentElement.dir = dir;
+        useLibraryStore.setState({
+          currentBookshelf: Array.from({ length: 128 }, () => ({}) as Book),
+        });
+        const { getByRole } = renderHeader('', target);
+        const input = getByRole('textbox') as HTMLInputElement;
+        const upToNumber = input.placeholder.slice(0, input.placeholder.indexOf('128') + 3);
+        expect(upToNumber).toContain('128');
+        const style = getComputedStyle(input);
+        const start = Number.parseFloat(style.paddingInlineStart);
+        const end = Number.parseFloat(style.paddingInlineEnd);
+        const context = document.createElement('canvas').getContext('2d')!;
+        context.font = style.font;
+        // The placeholder may end in an ellipsis, but never inside the number.
+        expect(context.measureText(`${upToNumber}…`).width).toBeLessThanOrEqual(
+          input.clientWidth - start - end,
+        );
+        if (target === 'text') return;
+        const field = input.getBoundingClientRect();
+        const plus = getByRole('button', { name: 'Import Books' }).getBoundingClientRect();
+        if (dir === 'ltr') expect(field.right - end).toBeLessThanOrEqual(plus.left);
+        else expect(field.left + end).toBeGreaterThanOrEqual(plus.right);
+      });
     }
   }
 });
@@ -212,6 +252,25 @@ describe('library search actions', () => {
     }
   }
   for (const dir of ['ltr', 'rtl']) {
+    it(`narrows the space around the Select Books icon on a phone in ${dir}`, async () => {
+      document.documentElement.dir = dir;
+      for (const width of [320, 390, 440]) {
+        await page.viewport(width, 900);
+        const { getByRole } = renderHeader();
+        const field = getByRole('textbox').getBoundingClientRect();
+        const iconOf = (name: string) =>
+          getByRole('button', { name }).querySelector('svg')!.getBoundingClientRect();
+        const plus = iconOf('Import Books');
+        const select = iconOf('Select Books');
+        const [before, after] =
+          dir === 'ltr'
+            ? [select.left - plus.right, field.right - select.right]
+            : [plus.left - select.right, select.left - field.left];
+        expect(before).toBeLessThanOrEqual(13);
+        expect(after).toBeLessThanOrEqual(10);
+        cleanup();
+      }
+    });
     it(`brings Select Books closer to Import on a phone in ${dir}`, async () => {
       document.documentElement.dir = dir;
       const distanceAt = async (width: number) => {
