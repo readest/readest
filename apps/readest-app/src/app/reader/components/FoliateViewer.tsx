@@ -76,7 +76,7 @@ import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
-import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
+import { getPDFPage, withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
 import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
@@ -701,10 +701,14 @@ const FoliateViewer: React.FC<{
       });
 
       if (bookDoc.rendition?.layout === 'pre-paginated') {
-        if (renderer && bookData.book?.format === 'CBZ') {
-          const crop = viewSettings.trimComicMargins
-            ? trimComicMargins(detail.doc, bookDoc, renderer, detail.index)
-            : undefined;
+        const format = bookData.book?.format;
+        if (renderer && (format === 'CBZ' || format === 'PDF')) {
+          const crop =
+            format === 'PDF'
+              ? getPDFPage(detail.doc)?.crop
+              : viewSettings.trimComicMargins
+                ? trimComicMargins(detail.doc, bookDoc, renderer, detail.index)
+                : undefined;
           if (viewSettings.splitWidePages) {
             splitWidePage(detail.doc, bookDoc, renderer, detail.index, crop);
           }
@@ -985,6 +989,13 @@ const FoliateViewer: React.FC<{
   const touchHandlers = useTouchEvent(bookKey);
   const autoscrollAnchor = useMiddleClickAutoscroll(bookKey, viewRef, containerRef);
 
+  // Fit Page in vertical scrolling stops at every page (#9247), but not while
+  // something else than the reader's hand moves the strip.
+  const freeScroll = autoScroll.active || !!autoscrollAnchor || !!viewState?.ttsEnabled;
+  useEffect(() => {
+    viewRef.current?.renderer.toggleAttribute('free-scroll', freeScroll);
+  }, [freeScroll]);
+
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   // How the page drew that image (its filter and the plate behind its
   // transparent area), so the viewer can match the page instead of showing the
@@ -1154,8 +1165,9 @@ const FoliateViewer: React.FC<{
         return;
       }
       viewRef.current = view;
-      if (bookData?.book?.format === 'CBZ' && viewSettings.splitWidePages) {
-        bindSplitPages(view, bookData.book.hash);
+      const { format, hash } = bookData?.book ?? {};
+      if (hash && (format === 'CBZ' || format === 'PDF') && viewSettings.splitWidePages) {
+        bindSplitPages(view, hash);
       }
       setFoliateView(bookKey, view);
 
@@ -1304,6 +1316,9 @@ const FoliateViewer: React.FC<{
         registerBrightnessListeners(view.renderer);
         registerSpeedListeners(view.renderer);
         view.renderer.setAttribute('zoom', viewSettings.zoomMode);
+        view.renderer.setAttribute('scroll-zoom', viewSettings.scrolledZoomMode);
+        // Read Aloud goes on in a view that replaces the last one.
+        view.renderer.toggleAttribute('free-scroll', !!getViewState(bookKey)?.ttsEnabled);
         view.renderer.setAttribute('spread', rendererLayout.spreadMode);
         // The saved zoom holds its glyph size from the box it was saved in.
         // Handed over after the zoom mode and spread and right before the

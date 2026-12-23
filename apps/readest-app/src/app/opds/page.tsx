@@ -1277,6 +1277,7 @@ export default function BrowserPage() {
         : undefined,
       customHeaders: customHeadersRef.current,
       autoDownload: catalog?.autoDownload || false,
+      showNew: catalog?.showNew,
       redownloadUpdated: catalog?.redownloadUpdated,
       allowSelfSignedCert: allowsSelfSignedCert(certOwnerRef.current),
     });

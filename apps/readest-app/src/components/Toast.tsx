@@ -16,11 +16,20 @@ const TOAST_GAP = 16;
 const TOAST_EDGE_GAP = 16;
 // `sm:toast-end` is only active from Tailwind's `sm` breakpoint.
 const TOAST_SM_BREAKPOINT = 640;
+// Long enough to read the message and reach the action.
+const TOAST_ACTION_TIMEOUT = 8000;
+
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 
 interface ToastDetail {
   message: string;
   type?: ToastType;
   timeout?: number;
+  /** A button, such as Undo. The toast then shows at the bottom, for 8 seconds. */
+  action?: ToastAction;
 }
 
 let nextPageToast: ToastDetail | null = null;
@@ -38,6 +47,8 @@ export const Toast = () => {
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState<ToastType>('info');
   const [toastTimeout, setToastTimeout] = useState(5000);
+  const [toastAction, setToastAction] = useState<ToastAction>();
+  const [isActionFocused, setIsActionFocused] = useState(false);
   const [messageClass, setMessageClass] = useState('');
   const [isVisible, setIsVisible] = useState(false);
   const toastDismissTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -105,23 +116,35 @@ export const Toast = () => {
 
   useEffect(() => {
     if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
-    if (toastMessage) {
-      const timeout = setTimeout(() => {
-        setIsVisible(false);
-        setTimeout(() => setToastMessage(''), 300);
-      }, toastTimeout);
+    if (toastMessage && !isActionFocused) {
+      const timeout = setTimeout(
+        () => {
+          setIsVisible(false);
+          setTimeout(() => setToastMessage(''), 300);
+        },
+        toastAction ? TOAST_ACTION_TIMEOUT : toastTimeout,
+      );
       toastDismissTimeout.current = timeout;
       return () => {
         if (timeout) clearTimeout(timeout);
       };
     }
     return;
-  }, [toastMessage, toastTimeout]);
+  }, [toastMessage, toastTimeout, toastAction, isActionFocused]);
 
   const handleShowToast = async (event: CustomEvent) => {
-    const { message, type = 'info', timeout, className = '', callback = null } = event.detail;
+    const {
+      message,
+      type = 'info',
+      timeout,
+      className = '',
+      callback = null,
+      action,
+    } = event.detail;
     setToastMessage(message);
     setToastType(type);
+    setToastAction(action);
+    setIsActionFocused(false);
     if (timeout) setToastTimeout(timeout);
     if (callback && typeof callback === 'function') {
       setTimeout(() => callback(), timeout || 5000);
@@ -146,27 +169,30 @@ export const Toast = () => {
     if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
   };
 
+  const positionClass = toastAction ? 'toast-bottom inset-x-0 mx-auto' : toastClassMap[toastType];
+
   return (
     toastMessage && (
       <div
         data-capture-invalidating-overlay='true'
+        role={toastAction && 'alert'}
         // Keep daisyUI's content-sized width, but retain the desktop cap
         // without allowing it to override the mobile viewport gutters.
         className={clsx(
           'toast z-[130] max-w-[min(var(--breakpoint-sm),calc(100vw-2rem))] transition-all duration-300',
-          toastClassMap[toastType],
+          positionClass,
           isVisible ? 'scale-100 opacity-100' : 'scale-95 opacity-0',
         )}
         style={{
-          top: toastClassMap[toastType].includes('toast-top')
+          top: positionClass.includes('toast-top')
             ? `${(safeAreaInsets?.top || 0) + TOP_BAR_HEIGHT + TOAST_GAP}px`
             : undefined,
+          bottom: toastAction ? `${(safeAreaInsets?.bottom || 0) + TOAST_GAP}px` : undefined,
           // Keep a trailing toast clear of a right-side status strip (iPhone
           // Duo, #6307). Below `sm` the toast is centered, so leave `right`
           // unset there or it fights `toast-center`.
           right:
-            toastClassMap[toastType].includes('toast-end') &&
-            window.innerWidth >= TOAST_SM_BREAKPOINT
+            positionClass.includes('toast-end') && window.innerWidth >= TOAST_SM_BREAKPOINT
               ? getHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, TOAST_EDGE_GAP).paddingRight
               : undefined,
         }}
@@ -175,14 +201,15 @@ export const Toast = () => {
           className={clsx(
             'alert flex items-center gap-3 shadow-2xl backdrop-blur-xs',
             'min-h-0 rounded-2xl px-5 py-4',
-            'not-eink:bg-linear-to-r border-0',
+            'not-eink:bg-linear-to-r',
+            toastAction ? 'bg-base-100 border' : 'border-0',
             alertClassMap[toastType],
             'eink:bg-base-100 eink:border eink:border-base-content',
             toastType !== 'info' && 'text-white',
           )}
         >
           {/* Icon */}
-          <div className='shrink-0'>{iconMap[toastType]}</div>
+          {!toastAction && <div className='shrink-0'>{iconMap[toastType]}</div>}
 
           {/* Message */}
           <span
@@ -190,7 +217,9 @@ export const Toast = () => {
               'max-h-[50vh] flex-1 overflow-y-auto',
               'font-sans text-base font-medium leading-snug sm:text-sm',
               toastType === 'info'
-                ? 'max-w-[60vw] truncate sm:max-w-[80vw]'
+                ? toastAction
+                  ? 'break-words'
+                  : 'max-w-[60vw] truncate sm:max-w-[80vw]'
                 : 'min-w-[60vw] max-w-[80vw] whitespace-normal break-words sm:min-w-40 sm:max-w-80',
               messageClass,
             )}
@@ -202,6 +231,20 @@ export const Toast = () => {
               </React.Fragment>
             ))}
           </span>
+
+          {toastAction && (
+            <button
+              className='btn btn-ghost eink-bordered -my-2 -me-3 h-11 shrink-0 px-3 text-base sm:text-sm'
+              onFocus={() => setIsActionFocused(true)}
+              onBlur={() => setIsActionFocused(false)}
+              onClick={() => {
+                toastAction.onClick();
+                handleDismiss();
+              }}
+            >
+              {toastAction.label}
+            </button>
+          )}
 
           {/* Close button */}
           <button

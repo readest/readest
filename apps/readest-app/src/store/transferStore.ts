@@ -49,6 +49,8 @@ export interface TransferItem {
   completedAt?: number;
   priority: number; // Lower = higher priority
   isBackground: boolean;
+  /** Nobody asked for it (Keep next unread): it waits while on mobile data. */
+  isAutomatic?: boolean;
 }
 
 interface TransferState {
@@ -68,6 +70,7 @@ interface TransferState {
     type: TransferType,
     priority?: number,
     isBackground?: boolean,
+    isAutomatic?: boolean,
   ) => string;
   addReplicaTransfer: (
     replicaKind: string,
@@ -84,6 +87,8 @@ interface TransferState {
   ) => string;
   addFileTransfer: (provider: CloudSyncProviderKind, path: string, type: TransferType) => string;
   setTransferProvider: (transferId: string, provider: CloudSyncProviderKind) => void;
+  /** Make an automatic download one the reader asked for. */
+  clearAutomatic: (transferId: string) => void;
   removeTransfer: (transferId: string) => void;
   updateTransferProgress: (
     transferId: string,
@@ -202,7 +207,7 @@ export const useTransferStore = create<TransferState>((set, get) => ({
 
   setIsTransferQueueOpen: (isOpen) => set({ isTransferQueueOpen: isOpen }),
 
-  addTransfer: (bookHash, bookTitle, type, priority = 10, isBackground = false) => {
+  addTransfer: (bookHash, bookTitle, type, priority = 10, isBackground = false, isAutomatic) => {
     const id = generateTransferId();
     const transfer: TransferItem = {
       id,
@@ -220,6 +225,7 @@ export const useTransferStore = create<TransferState>((set, get) => ({
       createdAt: Date.now(),
       priority,
       isBackground,
+      isAutomatic,
     };
 
     set((state) => ({
@@ -378,6 +384,15 @@ export const useTransferStore = create<TransferState>((set, get) => ({
     });
   },
 
+  clearAutomatic: (transferId) => {
+    set((state) => {
+      const transfer = state.transfers[transferId];
+      if (!transfer) return state;
+      const asked = { ...transfer, isAutomatic: undefined };
+      return { transfers: { ...state.transfers, [transferId]: asked } };
+    });
+  },
+
   retryTransfer: (transferId) => {
     set((state) => {
       const transfer = state.transfers[transferId];
@@ -398,6 +413,7 @@ export const useTransferStore = create<TransferState>((set, get) => ({
             transferSpeed: 0,
             error: undefined,
             cancelReason: undefined,
+            isAutomatic: undefined,
             startedAt: undefined,
             completedAt: undefined,
           },

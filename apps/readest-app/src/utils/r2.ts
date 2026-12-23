@@ -3,8 +3,17 @@ import { AwsClient } from 'aws4fetch';
 // aws4fetch signs an S3 path with `+` read as a space, but R2 reads a raw `+`
 // in the URL as a plus, so a key holding one (a book titled "C++ Primer")
 // fails with SignatureDoesNotMatch (#8342). Sent as %2B, both read a plus.
-const objectUrl = (bucketName: string, fileKey: string) =>
-  `${r2Storage.getR2Url()}/${bucketName}/${fileKey.replace(/\+/g, '%2B')}`;
+//
+// The key is read as the URL parser reads it, so the signed path is always the
+// key's own path and nothing in the key reaches the query. The parser also trims
+// a trailing space, so spaces are sent as %20.
+const objectUrl = (bucketName: string, fileKey: string) => {
+  const path = fileKey.replace(/[?#].*|[\t\n\r]/gs, '');
+  if (path.split(/[\\/]/).some((segment) => /^(\.|%2e){1,2}$/i.test(segment))) {
+    throw new Error('Unsafe object key');
+  }
+  return `${r2Storage.getR2Url()}/${bucketName}/${path.replace(/[\x00-\x20+]/g, encodeURIComponent)}`;
+};
 
 export const r2Storage = {
   getR2Client: () => {

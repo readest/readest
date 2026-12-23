@@ -50,6 +50,8 @@ vi.mock('@/services/opds', () => ({
   })),
   saveSubscriptionState: vi.fn(),
   deleteSubscriptionState: vi.fn(),
+  markEntriesSeen: vi.fn(async () => {}),
+  forgetSeenEntries: vi.fn(async () => {}),
 }));
 vi.mock('@/app/opds/utils/opdsUtils', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/opds/utils/opdsUtils')>()),

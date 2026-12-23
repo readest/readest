@@ -359,10 +359,11 @@ describe('ViewMenu layout', () => {
     render(<ViewMenu bookKey='book-1' />);
     const seq = menuSequence();
     const autoScroll = seq.indexOf('Auto Scroll');
-    expect(seq.slice(autoScroll, autoScroll + 8)).toEqual([
+    expect(seq.slice(autoScroll, autoScroll + 9)).toEqual([
       'Auto Scroll',
       'Apply Theme Colors',
       'hr',
+      'Split Wide Pages',
       'Webtoon Mode',
       'Trim White Margins',
       'Speed Reading Mode',
@@ -410,7 +411,14 @@ describe('ViewMenu Split Wide Pages (#9233)', () => {
     currentViewSettings.scrolled = false;
   });
 
-  it.each([true, false])('switches it for a comic (%s)', (split) => {
+  it.each([
+    ['CBZ', true, false],
+    ['CBZ', false, true],
+    ['PDF', true, true],
+    ['PDF', false, false],
+  ])('switches it for a %s (%s, scrolled: %s)', (format, split, scrolled) => {
+    mockBookData.book.format = format;
+    currentViewSettings.scrolled = scrolled;
     Object.assign(currentViewSettings, { splitWidePages: !split });
     render(<ViewMenu bookKey='book-1' />);
     fireEvent.click(screen.getByText('Split Wide Pages'));
@@ -424,15 +432,12 @@ describe('ViewMenu Split Wide Pages (#9233)', () => {
     );
   });
 
-  it('is left out for a PDF and in scrolled mode', () => {
-    mockBookData.book.format = 'PDF';
-    render(<ViewMenu bookKey='book-1' />);
-    expect(screen.queryByText('Split Wide Pages')).toBeNull();
-    cleanup();
-    mockBookData.book.format = 'CBZ';
+  it('is left out in horizontal scrolling', () => {
     currentViewSettings.scrolled = true;
+    Object.assign(currentViewSettings, { scrolledDirection: 'horizontal' });
     render(<ViewMenu bookKey='book-1' />);
     expect(screen.queryByText('Split Wide Pages')).toBeNull();
+    Object.assign(currentViewSettings, { scrolledDirection: 'vertical' });
   });
 });
 
@@ -499,6 +504,40 @@ describe('ViewMenu zoom after a resize', () => {
 
     fireEvent.click(screen.getByTitle('Zoom In'));
     expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 197.5);
+  });
+});
+
+describe('ViewMenu Fit Height (#9246)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+  });
+
+  afterEach(() => {
+    cleanup();
+    currentViewSettings.zoomMode = 'fit-page';
+    currentViewSettings.scrolled = false;
+  });
+
+  it('fits the page to the height and keeps the choice with the book', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(screen.getByTitle('Fit Height'));
+    expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('zoom', 'fit-height');
+    expect(mockSaveViewSettings).toHaveBeenCalledWith(
+      expect.anything(),
+      'book-1',
+      'zoomMode',
+      'fit-height',
+      true,
+      false,
+    );
+  });
+
+  it('is left out while scrolling, where a page is never fitted to the height', () => {
+    currentViewSettings.scrolled = true;
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByTitle('Fit Height')).toBeNull();
   });
 });
 
@@ -593,5 +632,56 @@ describe('ViewMenu contrast control translation', () => {
     render(<ViewMenu bookKey='book-1' />);
 
     expect(screen.getByTitle('コントラスト')).toBeTruthy();
+  });
+});
+
+describe('ViewMenu fit in vertical scrolling (#9247)', () => {
+  const button = (title: string) => screen.getByTitle(title);
+  const isShown = (title: string) => button(title).className.split(' ').includes('bg-base-300/75');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+    Object.assign(currentViewSettings, { scrolled: true, scrolledZoomMode: 'fit-width' });
+  });
+
+  afterEach(() => {
+    cleanup();
+    Object.assign(currentViewSettings, {
+      scrolled: false,
+      scrolledDirection: 'vertical',
+      webtoonMode: false,
+      zoomMode: 'fit-page',
+      scrolledZoomMode: undefined,
+    });
+  });
+
+  it('shows and saves a fit of its own, and leaves the one of paged reading', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    expect(isShown('Fit Width')).toBe(true);
+    expect(isShown('Fit Page')).toBe(false);
+
+    fireEvent.click(button('Fit Page'));
+
+    expect(isShown('Fit Page')).toBe(true);
+    expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scroll-zoom', 'fit-page');
+    expect(mockSaveViewSettings.mock.calls).toEqual([
+      [{}, 'book-1', 'scrolledZoomMode', 'fit-page', true, false],
+    ]);
+  });
+
+  it.each([
+    ['paged reading', { scrolled: false }],
+    ['horizontal scrolling', { scrolledDirection: 'horizontal' }],
+    ['Webtoon Mode', { webtoonMode: true }],
+  ])('shows and saves the fit of paged reading in %s', (_name, settings) => {
+    Object.assign(currentViewSettings, settings);
+    render(<ViewMenu bookKey='book-1' />);
+    expect(isShown('Fit Page')).toBe(true);
+
+    fireEvent.click(button('Fit Width'));
+
+    expect(mockSaveViewSettings.mock.calls.map((call) => call[2])).toEqual(['zoomMode']);
   });
 });

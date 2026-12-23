@@ -103,7 +103,9 @@ mkdir -p "$QA_DIR/shots" "$QA_DIR/logs"
   with the sandbox off. Pick a CDP port nobody holds; the script refuses a busy
   one. Never reuse the maintainer's profile: a real HOME shares the signed-in
   session and syncs test data to their account.
-- A fresh profile's first window can stay blank; reload it once over CDP.
+- A fresh profile's first window stays on `about:blank` for up to 30 s. Don't
+  reload it: call `linux.mjs` again until the page has text, since a connection
+  made too early can miss the real page.
 - File dialogs answer from `$QA_DIR/answer.json` (`{"open": [paths],
   "saveDir": dir}`); every dialog, URL open and native prompt is logged to
   `$QA_DIR/portal.log`, so an opened link or a saved file is checkable there.
