@@ -1905,9 +1905,12 @@ describe('importBook PDF filename-aware dedup', () => {
     });
   });
 
-  it('refreshBookMetadata names a file with no title after the file, as the import does', async () => {
+  it.each([
+    ['no title', ''],
+    ['its file name for a title', 'My: File.epub'],
+  ])('refreshBookMetadata names a file with %s after the file, as the import does', async (_label, title) => {
     mockOpen.mockImplementation(async () => ({
-      book: { metadata: { ...PDF_METADATA, title: '' }, getCover: vi.fn().mockResolvedValue(null) },
+      book: { metadata: { ...PDF_METADATA, title }, getCover: vi.fn().mockResolvedValue(null) },
       format: 'EPUB',
     }));
     mockPartialMD5.mockResolvedValue('untitled-hash');

@@ -75,6 +75,19 @@ describe('metadata edits', () => {
     expect(markMetadataEdits(edited, result.current.editedMeta)).toEqual(source);
   });
 
+  it('frees a number the source caught up with when its series is reset', () => {
+    const source = { ...file, series: 'File Series', seriesIndex: 1, seriesTotal: 3 };
+    const mine = { ...source, series: 'My Series', seriesIndex: 5, seriesTotal: 7 };
+    const caughtUp = { ...source, seriesIndex: 5, seriesTotal: 7 };
+    const refreshed = keepMetadataEdits(markMetadataEdits(source, mine), caughtUp);
+    const noTags: string[] = [];
+    const { result } = renderHook(() => useMetadataEdit(refreshed, noTags));
+    act(() => result.current.handleFieldReset('series'));
+    const saved = markMetadataEdits(refreshed, result.current.editedMeta);
+    const newer = { ...source, seriesIndex: 6, seriesTotal: 8 };
+    expect(keepMetadataEdits(saved, newer)).toEqual(newer);
+  });
+
   it('leaves a locked index alone when the series is reset', () => {
     const edited = markMetadataEdits(file, { ...file, series: 'My Series', seriesIndex: 2 });
     const refreshed = keepMetadataEdits(edited, { ...file, series: 'File Series', seriesIndex: 5 });

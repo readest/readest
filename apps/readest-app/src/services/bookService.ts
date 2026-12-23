@@ -1550,8 +1550,9 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     if (!bookDoc) return false;
 
     const title = formatTitle(bookDoc.metadata.title);
-    if (!title?.trim() || title === file.name) {
-      bookDoc.metadata.title = getBaseFilename(book.originalFilename ?? file.name);
+    const filename = book.originalFilename ?? file.name;
+    if (!title?.trim() || title === filename || title === file.name) {
+      bookDoc.metadata.title = getBaseFilename(filename);
     }
     const previous = book.metadata;
     const { kosyncFilename, opds } = previous ?? {};
