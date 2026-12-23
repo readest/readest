@@ -632,6 +632,7 @@ export async function importBook(
     transient = false,
     inPlace = false,
     lookupIndex,
+    retired,
     osPlatform,
   } = options;
   // In-place is only meaningful for formats the reader can parse natively.
@@ -1167,6 +1168,7 @@ export async function importBook(
       retiredTombstone.deletedAt = now;
       retiredTombstone.updatedAt = now;
       books.push(retiredTombstone);
+      retired?.push(retiredTombstone);
       // Resolve the retired hash to the tombstone for the rest of the session
       // (library/page.tsx reuses one index across a batch): a later import of
       // that hash must un-delete the tombstone and merge the re-keyed row in.
@@ -1182,6 +1184,7 @@ export async function importBook(
     for (const duplicate of mergeResult?.duplicates ?? []) {
       // Stamp updatedAt too, or the retirement loses row-level LWW at peers.
       duplicate.deletedAt = duplicate.updatedAt = Date.now();
+      retired?.push(duplicate);
       cleanupDirectories.add(getDir(duplicate));
     }
     if (metaHashMatch && oldBookDir && oldBookDir !== getDir(book)) {
