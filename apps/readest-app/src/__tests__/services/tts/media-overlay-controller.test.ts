@@ -1148,6 +1148,37 @@ describe('Media Overlays edge cases (#9381)', () => {
     await controller.shutdown();
   });
 
+  test('a backward skip with a synthesized voice does not end on a cover without text', async () => {
+    vi.mocked(getSentences).mockImplementation(function* (doc: Document) {
+      for (const [index, p] of [...doc.querySelectorAll('p')].entries()) {
+        const range = doc.createRange();
+        range.selectNodeContents(p);
+        yield { index, blockIndex: index, range } as never;
+      }
+    } as never);
+    const view = makeView([false, true, true]);
+    view.book.sections[0]!.createDocument = async () =>
+      new DOMParser().parseFromString('<img src="cover.jpg"/>', 'text/html');
+    const controller = new TTSController(null, view);
+    await controller.init();
+    controller.ttsClient = controller.ttsEdgeClient;
+    await controller.initViewTTS(2);
+    await controller.ensureTimeline();
+    expect(controller.narrationActive).toBe(false);
+    vi.spyOn(controller, 'getPlaybackInfo').mockReturnValueOnce({
+      position: 1,
+      duration: 7,
+      measuredFraction: 1,
+    });
+
+    await controller.seekBy(-600);
+
+    expect(controller.getSectionIndex()).toBe(1);
+    expect(controller.getPlaybackInfo()?.position).toBe(0);
+    await controller.shutdown();
+    vi.mocked(getSentences).mockImplementation(function* () {});
+  });
+
   test('seekBy restores the last usable section when a later backward hop fails', async () => {
     const view = makeView([true, true, true]);
     // Make section 0 advertise a media overlay whose document fails to resolve any pars.

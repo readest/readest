@@ -2038,11 +2038,12 @@ export class TTSController extends EventTarget {
     this.state = isPlaying ? 'playing' : 'backward-paused';
     let opened = this.#ttsSectionIndex;
     while (target < 0 && (await this.#initTTSForPrevSection())) {
-      opened = this.#ttsSectionIndex;
-      target += (await this.ensureTimeline())?.getDuration() ?? 0;
+      const duration = (await this.ensureTimeline())?.getDuration() ?? 0;
+      if (duration > 0) opened = this.#ttsSectionIndex;
+      target += duration;
     }
     if ((this.state as TTSState) === 'stopped') return;
-    // A section whose narration turned out unusable was entered all the same.
+    // Don't stay in one with nothing to read: a cover, or unusable narration.
     if (this.#ttsSectionIndex !== opened) await this.#initTTSForSection(opened);
     const located = (await this.ensureTimeline())?.sentenceAtTime(target);
     if (!located) return;
