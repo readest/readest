@@ -52,7 +52,7 @@ import { ClosableFile, readAndClose } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
-import { keepMetadataEdits } from '@/utils/metadataEdits';
+import { getSourceMetadata, keepMetadataEdits } from '@/utils/metadataEdits';
 import { BookFileNotFoundError } from './errors';
 import { openM4bDocument } from './audiobook/m4bDocument';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
@@ -92,11 +92,20 @@ function hasVolatileIdentifiers(format: Book['format']) {
 
 /**
  * Import-time fallback key for a book already in the library, or undefined when
- * its `metaHash` is already stable across re-exports (issue #5959).
+ * its `metaHash` is already stable across re-exports (issue #5959). Like the
+ * key of the file being imported, it comes from the book's file, not from the
+ * title or author a catalog or the user gave it.
  */
 function getStableBookHash(book: Book) {
-  if (!hasVolatileIdentifiers(book.format) || !book.metadata) return undefined;
-  return getStableMetadataHash(book.metadata);
+  const { metadata, sourceTitle } = book;
+  if (!hasVolatileIdentifiers(book.format) || !metadata) return undefined;
+  if (metadata.stableHash) return metadata.stableHash;
+  const source = getSourceMetadata(metadata);
+  // An edit older than `original` left the file's title only in `sourceTitle`.
+  // That can also be a title the file had before Refresh Metadata, so it is
+  // used only when it gives the file's metaHash.
+  const file = { ...source, title: sourceTitle ?? '' };
+  return getStableMetadataHash(getMetadataHash(file) === book.metaHash ? file : source);
 }
 
 export function buildBookLookupIndex(books: Book[], osPlatform?: OsPlatform): BookLookupIndex {
@@ -623,6 +632,7 @@ export async function importBook(
     transient = false,
     inPlace = false,
     lookupIndex,
+    retired,
     osPlatform,
   } = options;
   // In-place is only meaningful for formats the reader can parse natively.
@@ -909,6 +919,13 @@ export async function importBook(
       // Reconnecting changes the pages, not what Book Details says.
       const { title, sourceTitle, author, primaryLanguage, metadata } = existingBook;
       Object.assign(book, { title, sourceTitle, author, primaryLanguage, metadata });
+    } else if (metaHashMatch && existingBook?.metadata?.original) {
+      // A newer version of the file updates only what the user didn't edit.
+      const metadata = keepMetadataEdits(existingBook.metadata, book.metadata!);
+      book.metadata = metadata;
+      book.primaryLanguage = getPrimaryLanguage(metadata.language);
+      if (format !== 'PDF') book.title = formatTitle(metadata.title);
+      book.author = formatAuthors(metadata.author, book.primaryLanguage);
     }
     // update book metadata when reimporting the same book
     if (existingBook && metaHashMatch) {
@@ -1151,6 +1168,7 @@ export async function importBook(
       retiredTombstone.deletedAt = now;
       retiredTombstone.updatedAt = now;
       books.push(retiredTombstone);
+      retired?.push(retiredTombstone);
       // Resolve the retired hash to the tombstone for the rest of the session
       // (library/page.tsx reuses one index across a batch): a later import of
       // that hash must un-delete the tombstone and merge the re-keyed row in.
@@ -1166,6 +1184,7 @@ export async function importBook(
     for (const duplicate of mergeResult?.duplicates ?? []) {
       // Stamp updatedAt too, or the retirement loses row-level LWW at peers.
       duplicate.deletedAt = duplicate.updatedAt = Date.now();
+      retired?.push(duplicate);
       cleanupDirectories.add(getDir(duplicate));
     }
     if (metaHashMatch && oldBookDir && oldBookDir !== getDir(book)) {
@@ -1556,7 +1575,13 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     }
     const previous = book.metadata;
     const { kosyncFilename, opds } = previous ?? {};
-    book.metadata = { ...bookDoc.metadata, ...(kosyncFilename && { kosyncFilename }) };
+    // Book Details saves the metadata alone, without the new metaHash.
+    const stableHash = getStableMetadataHash(bookDoc.metadata);
+    book.metadata = {
+      ...bookDoc.metadata,
+      ...(kosyncFilename && { kosyncFilename }),
+      ...(stableHash && { stableHash }),
+    };
     normalizeMetadataIsbn(book.metadata);
     // A filename-salted metaHash can't be reproduced after import (the
     // original filename is lost), so keep the value stamped at import time.

@@ -10,9 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: { isDesktopApp: true } }),
-}));
+// One object for every render, as in the app: the panel's loads run when it changes.
+vi.mock('@/context/EnvContext', () => {
+  const env = { envConfig: {}, appService: { isDesktopApp: true } };
+  return { useEnv: () => env };
+});
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string, o?: Record<string, unknown>) =>
@@ -21,13 +23,14 @@ vi.mock('@/hooks/useTranslation', () => ({
 vi.mock('@/hooks/useQuotaStats', () => ({
   useQuotaStats: () => ({ userProfilePlan: 'free', customizationPurchased: false }),
 }));
-vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({
+vi.mock('@/store/settingsStore', () => {
+  const store = () => ({
     settings: {},
     requestedSubPage: null,
     setRequestedSubPage: vi.fn(),
-  }),
-}));
+  });
+  return { useSettingsStore: Object.assign(store, { getState: store }) };
+});
 vi.mock('@/services/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/environment')>()),
   isTauriAppPlatform: () => true,

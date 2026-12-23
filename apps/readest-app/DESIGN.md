@@ -909,6 +909,10 @@ override layer in `src/styles/globals.css:484-622` that:
 - Draws daisyUI switches in ink: filled knob when on, hollow knob when off, and a dashed
   track (knob kept on its side) when disabled.
 
+In e-ink mode a vertical swipe also turns a page of the scroller under it instead of scrolling
+(`src/utils/swipePaging.ts`), everywhere but in a book's own pages. New scrollers need nothing for
+it. An element that uses a vertical drag itself sets `touch-none` or cancels its `touchmove`.
+
 What this means for new components:
 
 | Surface type                         | Required class          | Why                                                           |

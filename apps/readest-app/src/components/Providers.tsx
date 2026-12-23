@@ -200,9 +200,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
         // (which inherits the reader/global texture until decoupled). The
         // reader re-applies its own texture when a book opens (issue #4743).
         applyBackgroundTexture(envConfig, getLibraryViewSettings(settings));
-        if (globalViewSettings.isEink) {
-          applyEinkMode(true);
-        }
+        applyEinkMode(!!globalViewSettings.isEink);
         // Initialize the app-lock gate from on-disk settings. Until
         // this runs, the gate renders nothing — guarantees the
         // library can't flash on screen before the lock screen does.

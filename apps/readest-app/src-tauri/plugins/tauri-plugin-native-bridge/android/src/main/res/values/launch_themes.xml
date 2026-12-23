@@ -1,0 +1,9 @@
+<!-- Android 12+ launch screens for a theme picked in Readest, see LaunchTheme.kt. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.Launch.Light" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#FFFFFFFF</item>
+    </style>
+    <style name="Theme.Launch.Dark" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#FF323130</item>
+    </style>
+</resources>
