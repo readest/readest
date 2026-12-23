@@ -1622,6 +1622,64 @@ describe('MediaOverlayClient transient stream retry', () => {
     expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
   });
 
+  test('reloads a stream that stands still where the next line starts', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const next = iter.next();
+    audio().advanceTo(0.5);
+    await vi.advanceTimersByTimeAsync(100);
+    audio().advanceTo(1.0);
+    expect((await next).value).toMatchObject({ code: 'boundary', mark: '1' });
+    void iter.next();
+    await vi.advanceTimersByTimeAsync(12_000);
+
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    expect(audio().currentTime).toBe(1.0);
+  });
+
+  test('a reset while play() starts keeps the recording silent', async () => {
+    vi.useFakeTimers();
+    await setup();
+    attachStream();
+    const play = vi.spyOn(FakeAudio.prototype, 'play').mockImplementationOnce(async function (
+      this: FakeAudio,
+    ) {
+      client.invalidatePlayback();
+      this.paused = false;
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const element = iter.next().then(() => audio());
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await element).paused).toBe(true);
+    play.mockRestore();
+  });
+
+  // The controller speaks again from the target when the client can't seek.
+  test('leaves a scrub while the stream reloads to the controller', async () => {
+    vi.useFakeTimers();
+    await setup();
+    attachStream();
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().advanceTo(0.5);
+    audio().fireError();
+
+    const seeked: boolean[] = [];
+    const proto = FakeAudio.prototype as FakeAudio & { setRate?: () => Promise<void> };
+    proto.setRate = async () => {
+      seeked.push(await client.seekToChunkPosition(0.2));
+    };
+    await vi.advanceTimersByTimeAsync(1_500);
+    delete proto.setRate;
+    expect(seeked).toEqual([false]);
+  });
+
   test('leaves a paused, a starting and a local recording that stand still alone', async () => {
     vi.useFakeTimers();
     await setup();
