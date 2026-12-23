@@ -1,36 +1,49 @@
 import type { Book } from '@/types/book';
 import { comicSeries, formatLanguage, formatPublisher, seriesLabel } from './book';
+import { comicReleaseKind } from './comicFilename';
 
-// A series can contain both whole volumes and separate chapters.
-const releaseKind = (book: Book) => {
-  const file = book.originalFilename ?? '';
-  if (/(?:^|[\s_-])(?:v|vol|volume)\.?\s*\d|第\d+巻/i.test(file)) return 'Books';
-  if (comicSeries(book)?.volume || /(?:^|[\s_-])(?:c|ch|chapter)\.?\s*\d|第\d+話/i.test(file))
-    return 'Chapters';
-  return undefined;
-};
+export interface ComicEdition {
+  hash: string;
+  kind?: 'Books' | 'Chapters' | 'Unknown';
+  details: string[];
+  incomplete: boolean;
+}
 
 // A missing publisher alone doesn't make another edition. When two releases
 // disagree, keep unlabelled copies available without assigning them to either.
 export const comicEditions = (books: Book[]) => {
-  const fields = books.map((book) => [
-    releaseKind(book),
-    formatLanguage(book.metadata?.language),
-    book.metadata?.translator?.trim(),
-    formatPublisher(book.metadata?.publisher || '').trim(),
-  ]);
+  const fields = books.map(
+    (book) =>
+      [
+        comicReleaseKind(book.originalFilename ?? '') ??
+          (comicSeries(book)?.volume ? 'Chapters' : undefined),
+        formatLanguage(book.metadata?.language),
+        book.metadata?.translator?.trim(),
+        formatPublisher(book.metadata?.publisher || '').trim(),
+      ] as const,
+  );
   const distinct = fields[0]?.map((_, i) => {
     const values = fields.map((row) => row[i]?.toLowerCase()).filter(Boolean);
     return new Set(values).size > 1;
   });
-  const labels = new Map<string, string>();
+  const editions = new Map<string, ComicEdition>();
   return new Map(
     books.map((book, i) => {
-      const parts = fields[i]!.filter((_, index) => distinct?.[index]);
-      const label = parts.every(Boolean) ? parts.join(' · ') : '';
-      const key = label.toLowerCase();
-      if (!labels.has(key)) labels.set(key, label);
-      return [book.hash, labels.get(key)!];
+      const row = fields[i]!;
+      const kind = distinct?.[0] ? row[0] || 'Unknown' : undefined;
+      const details = row.slice(1).flatMap((part, j) => (distinct?.[j + 1] ? [part || ''] : []));
+      const key = JSON.stringify([kind, ...details]).toLowerCase();
+      let edition = editions.get(key);
+      if (!edition) {
+        edition = {
+          hash: book.hash,
+          kind,
+          details,
+          incomplete: kind === 'Unknown' || details.includes(''),
+        };
+        editions.set(key, edition);
+      }
+      return [book.hash, edition];
     }),
   );
 };

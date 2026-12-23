@@ -1,10 +1,20 @@
+import { unzipSync } from 'fflate';
+import { md5Fingerprint } from '@/utils/md5';
+import type { AppService } from '@/types/system';
+import { resetSeriesCover, saveSeriesCover, seriesCoverPath } from '@/services/comicSeriesCover';
 import { cleanup, render, screen } from '@testing-library/react';
 import { page } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Book, BooksGroup } from '@/types/book';
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: null }) }));
+const service = vi.hoisted(() => ({
+  readFile: vi.fn(),
+  writeFile: vi.fn(),
+  exists: vi.fn().mockResolvedValue(true),
+  deleteFile: vi.fn(),
+}));
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: service }) }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: () => ({ settings: { librarySkeuomorphicCovers: false } }),
 }));
@@ -56,4 +66,33 @@ describe('GroupItem list row in an RTL UI', () => {
     toStart.click();
     await expect.poll(() => Math.abs(row.scrollLeft)).toBeLessThanOrEqual(1);
   });
+});
+
+it('updates a mounted series when its cover changes and resets', async () => {
+  const url = new URL('../../fixtures/data/sample-metadata.cbz', import.meta.url);
+  const pages = unzipSync(new Uint8Array(await (await fetch(url)).arrayBuffer()));
+  const path = seriesCoverPath(group.name);
+  const series = { ...group, id: md5Fingerprint('series:' + group.name) };
+  service.writeFile.mockImplementation((_path, _dir, bytes) =>
+    service.readFile.mockResolvedValue(bytes),
+  );
+  const { container } = render(
+    <GroupItem mode='grid' group={series} isSelectMode={false} groupSelected={false} />,
+  );
+  const source = () => container.querySelector('img')?.src;
+  try {
+    for (const name of ['0_0.png', '1_0.png']) {
+      const page = new Image();
+      page.src = URL.createObjectURL(new Blob([new Uint8Array(pages[name]!)]));
+      const previous = source();
+      await saveSeriesCover(service as unknown as AppService, path, page);
+      URL.revokeObjectURL(page.src);
+      await expect.poll(source).toMatch(/^blob:/);
+      await expect.poll(source).not.toBe(previous);
+    }
+    await resetSeriesCover(service as unknown as AppService, path);
+    await expect.poll(source).toBeUndefined();
+  } finally {
+    localStorage.removeItem(path);
+  }
 });

@@ -123,9 +123,25 @@ it('distinguishes translations without turning one missing credit into an editio
   first.metadata!.translator = 'Stephen Paul';
   expect(new Set(comicEditions([first, uncredited]).values()).size).toBe(1);
   second.metadata!.translator = 'Andy Nakatani';
-  expect([...comicEditions([first, second, uncredited]).values()]).toEqual([
-    'Stephen Paul',
-    'Andy Nakatani',
-    '',
+  expect(
+    [...comicEditions([first, second, uncredited]).values()].map((edition) => edition.details[0]),
+  ).toEqual(['Stephen Paul', 'Andy Nakatani', '']);
+});
+
+it('keeps volume chapters and their languages separate without publisher credits', () => {
+  const books = ['en', 'ja', 'en', 'ja'].map((language, i) => {
+    const book = chapter(String(i + 1), '01');
+    book.originalFilename = i === 0 ? 'Vinland Saga.v01.cbz' : 'Vinland Saga.v01.c001.cbz';
+    book.metadata!.language = language;
+    book.metadata!.publisher = ['Kodansha Comics', '講談社'][i];
+    return book;
+  });
+  const editions = [...comicEditions(books).values()];
+  expect(editions.map((edition) => edition.kind)).toEqual([
+    'Books',
+    'Chapters',
+    'Chapters',
+    'Chapters',
   ]);
+  expect(editions[2]).not.toBe(editions[3]);
 });

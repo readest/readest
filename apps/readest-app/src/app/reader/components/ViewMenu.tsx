@@ -44,7 +44,12 @@ import { canToggleFullScreen, toggleFullScreen } from '@/utils/window';
 import { setCoverSpread } from '@/utils/spread';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
-import { saveSeriesCover, seriesCoverPath } from '@/services/comicSeriesCover';
+import {
+  resetSeriesCover,
+  saveSeriesCover,
+  seriesCoverPath,
+  useSeriesCover,
+} from '@/services/comicSeriesCover';
 
 interface ViewMenuProps {
   bookKey: string;
@@ -79,13 +84,12 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const comic = bookData.book;
   const series = comic?.metadata?.series?.trim();
   const cover = comic?.format === 'CBZ' && !comic.url && series ? seriesCoverPath(series) : '';
-  const [hasCover, setHasCover] = useState(() => !!cover && !!localStorage.getItem(cover));
+  const hasCover = useSeriesCover(cover);
   const changeCover = async (reset: boolean) => {
     if (!appService || !cover) return;
     try {
       if (reset) {
-        if (await appService.exists(cover, 'Data')) await appService.deleteFile(cover, 'Data');
-        localStorage.removeItem(cover);
+        await resetSeriesCover(appService, cover);
       } else {
         const index = getProgress(bookKey)?.section.current;
         const frame = getView(bookKey)
@@ -95,7 +99,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
         if (!page) throw new Error('No comic page');
         await saveSeriesCover(appService, cover, page);
       }
-      setHasCover(!reset);
       eventDispatcher.dispatch('toast', {
         message: reset ? _('Series cover reset') : _('Series cover saved'),
         type: 'success',

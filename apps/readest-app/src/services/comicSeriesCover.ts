@@ -1,7 +1,30 @@
+import { useSyncExternalStore } from 'react';
 import type { AppService } from '@/types/system';
 import { md5 } from '@/utils/md5';
 
 export const seriesCoverPath = (name: string) => `comic-cover-${md5(name.trim())}.jpg`;
+
+function subscribe(refresh: () => void) {
+  window.addEventListener('storage', refresh);
+  window.addEventListener('comic-cover', refresh);
+  return () => {
+    window.removeEventListener('storage', refresh);
+    window.removeEventListener('comic-cover', refresh);
+  };
+}
+
+export const useSeriesCover = (path: string) =>
+  useSyncExternalStore(
+    path ? subscribe : () => () => {},
+    () => path && localStorage.getItem(path),
+    () => null,
+  );
+
+export async function resetSeriesCover(service: AppService, path: string) {
+  if (await service.exists(path, 'Data')) await service.deleteFile(path, 'Data');
+  localStorage.removeItem(path);
+  window.dispatchEvent(new Event('comic-cover'));
+}
 
 export async function saveSeriesCover(service: AppService, path: string, page: HTMLImageElement) {
   await page.decode();
@@ -19,5 +42,6 @@ export async function saveSeriesCover(service: AppService, path: string, page: H
   );
   if (!cover) throw new Error('Cannot save cover');
   await service.writeFile(path, 'Data', await cover.arrayBuffer());
-  localStorage.setItem(path, '1');
+  localStorage.setItem(path, String(Date.now()));
+  window.dispatchEvent(new Event('comic-cover'));
 }

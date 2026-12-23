@@ -6,7 +6,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { BooksGroup } from '@/types/book';
 import { LibraryViewModeType, LibraryCoverFitType } from '@/types/settings';
-import { seriesCoverPath } from '@/services/comicSeriesCover';
+import { seriesCoverPath, useSeriesCover } from '@/services/comicSeriesCover';
 import { md5Fingerprint } from '@/utils/md5';
 import BookCover from '@/components/BookCover';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -39,10 +39,11 @@ const GroupItem: React.FC<GroupItemProps> = ({
   const { settings } = useSettingsStore();
   const coverPath =
     group.id === md5Fingerprint('series:' + group.name) ? seriesCoverPath(group.name) : '';
+  const version = useSeriesCover(coverPath);
   const [custom, setCustom] = useState<{ path: string; url: string }>();
-  const cover = custom?.path === coverPath ? custom.url : undefined;
+  const cover = version && custom?.path === coverPath ? custom.url : undefined;
   useEffect(() => {
-    if (!appService || !coverPath || !localStorage.getItem(coverPath)) return;
+    if (!appService || !version) return;
     let live = true;
     let url: string | undefined;
     appService
@@ -59,7 +60,7 @@ const GroupItem: React.FC<GroupItemProps> = ({
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [appService, coverPath]);
+  }, [appService, coverPath, version]);
   const iconSize15 = useResponsiveSize(15);
   // The start arrow sits on the right in an RTL UI; name each by its side.
   const isRtl = getDirFromUILanguage() === 'rtl';
