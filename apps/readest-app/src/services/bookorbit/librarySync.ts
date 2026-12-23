@@ -6,7 +6,7 @@ import type {
   BookOrbitReadStatus,
 } from '@/services/bookorbit/client';
 import type { BookMetadata } from '@/libs/document';
-import type { Book, BookFormat, ReadingStatus } from '@/types/book';
+import type { Book, BookConfig, BookFormat, ReadingStatus } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { EnvConfigType } from '@/services/environment';
 import { getCoverFilename, getDir, getLocalBookFilename } from '@/utils/book';
@@ -161,7 +161,11 @@ export const reconcileBookOrbitBooks = (input: {
   cards: BookOrbitBookCard[];
   library: Book[];
   now: number;
-}): { upserts: Book[]; tombstoneHashes: string[] } => {
+}): {
+  upserts: Book[];
+  tombstoneHashes: string[];
+  replacedPairs: Array<{ from: Book; to: Book }>;
+} => {
   const { cards, library, now } = input;
 
   const existingByBookId = new Map<number, Book>();
@@ -179,6 +183,7 @@ export const reconcileBookOrbitBooks = (input: {
   const seenBookIds = new Set<number>();
   const matchedHashes = new Set<string>();
   const replacedBooks: Book[] = [];
+  const replacedCandidates: Array<{ from: Book; to: Book }> = [];
   const claimedHashes = new Set<string>();
 
   for (const card of cards) {
@@ -263,7 +268,10 @@ export const reconcileBookOrbitBooks = (input: {
         existing.metadata?.bookOrbitSource !== source ||
         existing.metadata?.bookOrbitFileHash !== fileHash;
 
-      if (!rowChanged && !metaChanged && !audiobookFlagChanged) continue;
+      if (!rowChanged && !metaChanged && !audiobookFlagChanged) {
+        if (replaced && !byId.deletedAt) replacedCandidates.push({ from: byId, to: existing });
+        continue;
+      }
 
       const updated: Book = {
         ...existing,
@@ -293,6 +301,7 @@ export const reconcileBookOrbitBooks = (input: {
       if (tags !== undefined) updated.tags = tags;
       else delete updated.tags;
       upserts.push(updated);
+      if (replaced && !byId.deletedAt) replacedCandidates.push({ from: byId, to: updated });
     } else {
       const stub: Book = {
         hash,
@@ -321,6 +330,7 @@ export const reconcileBookOrbitBooks = (input: {
         ),
       };
       upserts.push(stub);
+      if (replaced && !byId.deletedAt) replacedCandidates.push({ from: byId, to: stub });
     }
   }
 
@@ -345,7 +355,11 @@ export const reconcileBookOrbitBooks = (input: {
     }
   }
 
-  return { upserts, tombstoneHashes };
+  const replacedPairs = replacedCandidates.filter(
+    ({ from, to }) => !matchedHashes.has(from.hash) && from.hash !== to.hash,
+  );
+
+  return { upserts, tombstoneHashes, replacedPairs };
 };
 
 export const downloadBookOrbitCover = async (
@@ -440,7 +454,7 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
 
   const live = useLibraryStore.getState();
   if (!live.libraryLoaded) return;
-  const { upserts, tombstoneHashes } = reconcileBookOrbitBooks({
+  const { upserts, tombstoneHashes, replacedPairs } = reconcileBookOrbitBooks({
     cards,
     library: live.library,
     now,
@@ -464,6 +478,95 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   setSettings(updatedSettings);
   const envConfig: EnvConfigType = { getAppService: async () => appService };
   await saveSettings(envConfig, updatedSettings);
+
+  if (
+    replacedPairs.length > 0 &&
+    typeof appService.loadBookConfig === 'function' &&
+    typeof appService.saveBookConfig === 'function'
+  ) {
+    const { hasValidBookOrbitPairingDuration, isInvalidBookOrbitPairing } = await import(
+      '@/services/bookorbit/pairing'
+    );
+    for (const { from, to } of replacedPairs) {
+      if (gen !== syncGeneration) break;
+      try {
+        const fromConfig = await appService.loadBookConfig(from, updatedSettings);
+        if (
+          fromConfig.audiobook?.source?.kind !== 'bookorbit' ||
+          !hasValidBookOrbitPairingDuration(fromConfig.audiobook)
+        ) {
+          continue;
+        }
+        const toConfig = await appService.loadBookConfig(to, updatedSettings);
+        if (toConfig.audiobook && !isInvalidBookOrbitPairing(toConfig.audiobook)) continue;
+        await appService.saveBookConfig(
+          to,
+          {
+            ...toConfig,
+            audiobook: fromConfig.audiobook,
+            ...(fromConfig.viewSettings?.ttsUseNarration !== undefined
+              ? {
+                  viewSettings: {
+                    ...toConfig.viewSettings,
+                    ttsUseNarration: fromConfig.viewSettings.ttsUseNarration,
+                  },
+                }
+              : {}),
+          } as BookConfig,
+          updatedSettings,
+        );
+      } catch (error) {
+        console.warn(
+          '[BookOrbit] migrating audiobook pairing after file replacement failed:',
+          error,
+        );
+      }
+    }
+  }
+
+  const pairableBooks = newLibrary.filter(
+    (book) =>
+      !book.deletedAt &&
+      Boolean(book.downloadedAt) &&
+      book.format === 'EPUB' &&
+      Boolean(book.metadata?.bookOrbitHasAudiobook),
+  );
+  if (
+    pairableBooks.length > 0 &&
+    typeof appService.loadBookConfig === 'function' &&
+    typeof appService.saveBookConfig === 'function' &&
+    typeof appService.loadBookContent === 'function' &&
+    typeof appService.resolveNativeBookFilePath === 'function'
+  ) {
+    const { isInvalidBookOrbitPairing } = await import('@/services/bookorbit/pairing');
+    const { autoPairBookOrbitAudiobook, loadEbookChapterIds } = await import(
+      '@/services/bookorbit/autoPair'
+    );
+    for (const book of pairableBooks) {
+      if (gen !== syncGeneration) break;
+      const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
+      if (!parsed) continue;
+      try {
+        const config = await appService.loadBookConfig(book, updatedSettings);
+        if (config.audiobook && !isInvalidBookOrbitPairing(config.audiobook)) continue;
+        await autoPairBookOrbitAudiobook({
+          book,
+          bookId: parsed.bookId,
+          loadManifest: (id) =>
+            withTimeout(
+              client.getManifest(id),
+              AUTO_PAIR_MANIFEST_TIMEOUT_MS,
+              'BookOrbit audiobook manifest request',
+            ),
+          loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
+          appService,
+          settings: updatedSettings,
+        });
+      } catch (error) {
+        console.warn('[BookOrbit] refreshing audiobook pairing during library sync failed:', error);
+      }
+    }
+  }
 
   recordFlow({ ...LIBRARY_PULL, count: 0 });
 };

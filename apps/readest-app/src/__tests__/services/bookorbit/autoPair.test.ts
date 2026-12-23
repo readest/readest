@@ -126,6 +126,56 @@ describe('autoPairBookOrbitAudiobook', () => {
     expect(saved.booknotes).toEqual([{ id: 'n1' }]);
     expect(saved.audiobook?.source).toMatchObject({ kind: 'bookorbit', bookId: 8 });
   });
+
+  it('rejects a manifest whose assets have 0s or missing duration metadata', async () => {
+    const zeroManifest: BookOrbitManifest = {
+      ...manifest,
+      assets: [{ ...manifest.assets[0]!, durationMs: 0 }],
+    };
+    const deps = makeDeps({
+      loadManifest: vi.fn().mockResolvedValue(zeroManifest),
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
+    expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  it('refreshes an existing 0s BookOrbit pairing once valid duration metadata is available', async () => {
+    const staleZeroPairing = {
+      version: 1,
+      title: 'Sherlock',
+      files: [{ id: 'bookorbit', name: 'Sherlock', path: 'bookorbit://8', duration: 0 }],
+      chapters: [{ id: 'ch_a', fileId: 'bookorbit', label: 'One', start: 0, end: 0 }],
+      mappings: [{ ebookChapterId: 'c1', audioChapterId: 'ch_a' }],
+      createdAt: 1,
+      source: {
+        kind: 'bookorbit' as const,
+        bookId: 8,
+        tracks: [
+          {
+            index: 0,
+            startOffset: 0,
+            duration: 0,
+            contentUrl: '/api/v1/audiobooks/8/assets/aud_0/content',
+          },
+        ],
+      },
+    };
+    const deps = makeDeps({
+      appService: {
+        loadBookConfig: vi
+          .fn()
+          .mockResolvedValue({ updatedAt: 1, audiobook: staleZeroPairing, viewSettings: {} }),
+        saveBookConfig: vi.fn().mockResolvedValue(undefined),
+      },
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(true);
+    expect(deps.appService.saveBookConfig).toHaveBeenCalledTimes(1);
+    const [, saved] = deps.appService.saveBookConfig.mock.calls[0]!;
+    expect(saved.audiobook?.files[0]?.duration).toBe(100);
+    expect(saved.audiobook?.source?.tracks[0]?.duration).toBe(100);
+  });
 });
 
 describe('loadEbookChapterIds', () => {

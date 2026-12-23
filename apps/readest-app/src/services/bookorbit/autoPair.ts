@@ -14,7 +14,11 @@ import type { SystemSettings } from '@/types/settings';
 import { matchBookOrbitAudiobook } from './audiobookId';
 import { BookOrbitClient } from './client';
 import type { BookOrbitManifest } from './manifest';
-import { buildBookOrbitPairing } from './pairing';
+import {
+  buildBookOrbitPairing,
+  hasValidBookOrbitPairingDuration,
+  isInvalidBookOrbitPairing,
+} from './pairing';
 
 export interface AutoPairDeps {
   book: Book;
@@ -35,9 +39,10 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
   const { book, bookId, loadManifest, loadTocChapterIds, appService, settings } = deps;
   try {
     const config = await appService.loadBookConfig(book, settings);
-    // Never overwrite a pairing already there: the user may have adjusted the
-    // mappings by hand, and a re-import must not throw that away.
-    if (config.audiobook) return false;
+    // Never overwrite a valid pairing already there: the user may have adjusted
+    // the mappings by hand, and a re-import must not throw that away. Allow
+    // refreshing a BookOrbit pairing previously saved with missing/0s duration.
+    if (config.audiobook && !isInvalidBookOrbitPairing(config.audiobook)) return false;
 
     const ebookChapterIds = await loadTocChapterIds(book);
     // With no TOC there is nothing to map the narration against; pairing the
@@ -46,13 +51,15 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
 
     const manifest = await loadManifest(bookId);
     const audiobook = buildBookOrbitPairing(manifest, ebookChapterIds);
-    if (audiobook.chapters.length === 0) return false;
+    if (audiobook.chapters.length === 0 || !hasValidBookOrbitPairingDuration(audiobook)) {
+      return false;
+    }
 
     // Re-read config after async TOC/manifest work so concurrent sync pulls
     // (progress, notes) are not overwritten by the pre-manifest snapshot, and
     // preserve config.updatedAt so local-only pairing never advances LWW.
     const latest = await appService.loadBookConfig(book, settings);
-    if (latest.audiobook) return false;
+    if (latest.audiobook && !isInvalidBookOrbitPairing(latest.audiobook)) return false;
 
     await appService.saveBookConfig(
       book,

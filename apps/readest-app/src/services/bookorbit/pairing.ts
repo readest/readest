@@ -19,6 +19,31 @@ import type { BookOrbitManifest } from './manifest';
 /** Id of the single virtual file a streamed BookOrbit pairing spans. */
 export const BOOKORBIT_PAIRED_FILE_ID = 'bookorbit';
 
+const isPositiveDuration = (duration: unknown): boolean =>
+  typeof duration === 'number' && Number.isFinite(duration) && duration > 0;
+
+/**
+ * True when a paired audiobook carries positive, finite duration metadata for
+ * its virtual file(s) and, for BookOrbit sources, every streamed track.
+ */
+export const hasValidBookOrbitPairingDuration = (audiobook: PairedAudiobook): boolean => {
+  if (!Array.isArray(audiobook.files) || audiobook.files.length === 0) return false;
+  if (!audiobook.files.every((file) => isPositiveDuration(file.duration))) return false;
+  if (audiobook.source?.kind === 'bookorbit') {
+    const tracks = audiobook.source.tracks;
+    if (!Array.isArray(tracks) || tracks.length === 0) return false;
+    if (!tracks.every((track) => isPositiveDuration(track.duration))) return false;
+  }
+  return true;
+};
+
+/**
+ * True only when an existing BookOrbit pairing has missing or zero duration
+ * metadata and should be refreshed once the server provides valid durations.
+ */
+export const isInvalidBookOrbitPairing = (audiobook: PairedAudiobook | undefined): boolean =>
+  audiobook?.source?.kind === 'bookorbit' && !hasValidBookOrbitPairingDuration(audiobook);
+
 /**
  * Top-level TOC entries only, in reading order.
  *
