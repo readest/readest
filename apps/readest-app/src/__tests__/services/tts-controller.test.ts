@@ -4098,6 +4098,10 @@ describe('TTSController', () => {
       const range = document.createRange();
       range.setStart(textNode, 0);
       range.setEnd(textNode, textNode.length);
+      mockView.resolveCFI = vi.fn(() => ({
+        index: 0,
+        anchor: () => range.cloneRange(),
+      })) as unknown as FoliateView['resolveCFI'];
       return range;
     };
 
@@ -4181,10 +4185,6 @@ describe('TTSController', () => {
 
         let cfiStep = 0;
         mockView.getCFI = vi.fn(() => `epubcfi(/6/2!/4/2/1:${cfiStep++ * 5})`);
-        mockView.resolveCFI = vi.fn(() => ({
-          index: 0,
-          anchor: () => range.cloneRange(),
-        })) as unknown as FoliateView['resolveCFI'];
         overlayer.add.mockClear();
         expect(controller.toggleLoopPoint()).toBe('a');
         expect(controller.toggleLoopPoint()).toBe('ab');
@@ -4194,6 +4194,47 @@ describe('TTSController', () => {
           expect.any(Function),
           { color: 'gray', vertical: true, writingMode: 'vertical-rl' },
         );
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test('the A-B tint follows the direction of a section the loop continues into', async () => {
+      const range = makeVerticalRange();
+      // Some books set the writing mode on the first child of <body>.
+      const p = document.body.firstElementChild!;
+      const spy = vi
+        .spyOn(window, 'getComputedStyle')
+        .mockImplementation(
+          (el) =>
+            ({ writingMode: el === p ? 'vertical-rl' : 'horizontal-tb' }) as CSSStyleDeclaration,
+        );
+      const content = (
+        mockView.renderer.getContents() as unknown as Array<{ doc: Document; index: number }>
+      )[0]!;
+      content.doc = document;
+      // Mark the sentence being read in a section.
+      const markIn = (index: number) => {
+        mockView.tts = {
+          next: vi.fn(),
+          getLastRange: vi.fn(() => range.cloneRange()),
+        } as unknown as FoliateView['tts'];
+        mockView.getCFI = vi.fn(() => `epubcfi(/6/${2 * (index + 1)}!/4/2/1:0)`);
+        return controller.toggleLoopPoint();
+      };
+      try {
+        await controller.initViewTTS(0);
+        expect(markIn(0)).toBe('a');
+        content.index = 1;
+        await controller.forward(); // no text left in section 0
+        const overlayer = getOverlayer();
+        overlayer.add.mockClear();
+        expect(markIn(1)).toBe('ab');
+
+        const [key, tinted, , options] = overlayer.add.mock.calls.at(-1)!;
+        expect(key).toBe('tts-loop');
+        expect(tinted.startContainer).toBe(document.body);
+        expect(options).toEqual({ color: 'gray', vertical: true });
       } finally {
         spy.mockRestore();
       }

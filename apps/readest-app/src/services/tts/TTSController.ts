@@ -6,7 +6,7 @@ import type {
   PairedAudiobookAbsSource,
   PairedAudiobookBookOrbitSource,
 } from '@/types/book';
-import { SectionItem } from '@/libs/document';
+import { getDirection, SectionItem } from '@/libs/document';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { transformTTSSectionDocument } from './transformDoc';
 import { filterSSMLWithLang, parseSSMLMarks, truncateSSMLAfterMark } from '@/utils/ssml';
@@ -2766,12 +2766,13 @@ export class TTSController extends EventTarget {
         const b = index === end.sectionIndex && this.view.resolveCFI(end.cfi).anchor(doc);
         if (b) range.setEnd(b.endContainer, b.endOffset);
         const expandedRange = expandRangeOverRuby(range);
-        overlayer?.add(
-          LOOP_KEY,
-          expandedRange,
-          drawLoopTint,
-          this.#getOverlayOptions(doc, expandedRange, this.options.color),
-        );
+        const { color } = this.options;
+        // In a section the loop continues into, the span starts at <body>, and
+        // some books set the writing mode on its first child instead.
+        const options = a
+          ? this.#getOverlayOptions(doc, expandedRange, color)
+          : { color, vertical: getDirection(doc).vertical };
+        overlayer?.add(LOOP_KEY, expandedRange, drawLoopTint, options);
       } catch {}
     }
   }

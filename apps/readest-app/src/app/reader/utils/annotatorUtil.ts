@@ -391,38 +391,22 @@ export function decideAnnotationDraw(
   return 'none';
 }
 
-/**
- * Style callback for foliate's `draw-annotation` overlay event. Shared by the
- * main view (Annotator) and the footnote popup view (FootnotePopup, which
- * draws mapped copies of annotations inside the popup document).
- */
-export function getRangeWritingMode(
-  doc: Document | null | undefined,
-  range: Range | null | undefined,
-): string | undefined {
-  const getComputedStyle = doc?.defaultView?.getComputedStyle;
-  if (!getComputedStyle || !range) return undefined;
+/** The writing mode of the text a range starts in, or undefined where the document has no layout. */
+export function getRangeWritingMode(doc: Document, range: Range): string | undefined {
   const node = range.startContainer;
-  const target =
-    node && node.nodeType === 1
-      ? (node as Element)
-      : ((node as Node | null)?.parentElement ?? doc.body ?? doc.documentElement);
-  const readMode = (el: Element | null | undefined) => {
-    if (!el) return '';
-    try {
-      return getComputedStyle(el).writingMode || '';
-    } catch {
-      return '';
-    }
-  };
-  const mode = readMode(target) || readMode(doc.body) || readMode(doc.documentElement);
-  return mode || undefined;
+  const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
+  return (element && doc.defaultView?.getComputedStyle(element).writingMode) || undefined;
 }
 
 export function isVerticalWritingMode(writingMode: string | undefined): boolean {
   return writingMode === 'vertical-rl' || writingMode === 'vertical-lr';
 }
 
+/**
+ * Style callback for foliate's `draw-annotation` overlay event. Shared by the
+ * main view (Annotator) and the footnote popup view (FootnotePopup, which
+ * draws mapped copies of annotations inside the popup document).
+ */
 export function drawAnnotationOverlay(
   detail: {
     draw: (func: unknown, opts?: Record<string, unknown>) => void;
