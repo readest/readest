@@ -3181,5 +3181,7 @@
   "Search unavailable": "搜索無法使用",
   "Private Preview": "私密預覽",
   "The server can see your page requests.": "伺服器可以看到你的頁面請求。",
-  "Read from Here": "從此處開始閱讀"
+  "Read from Here": "從此處開始閱讀",
+  "New books": "新書",
+  "{{count}} new_other": "{{count}} 本新書"
 }

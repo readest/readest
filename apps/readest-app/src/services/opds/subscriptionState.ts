@@ -66,6 +66,27 @@ export async function saveSubscriptionState(
   await appService.writeFile(path, 'Data', content);
 }
 
+/** The reader opened the catalog: its new entries are seen (#9252). */
+export async function markEntriesSeen(appService: AppService, catalogId: string): Promise<void> {
+  const state = await loadSubscriptionState(appService, catalogId);
+  if (!state.newEntryIds?.length) return;
+  await saveSubscriptionState(appService, {
+    ...state,
+    seenEntryIds: [...(state.seenEntryIds ?? []), ...state.newEntryIds],
+    newEntryIds: [],
+  });
+}
+
+/** Show starts over: its next check takes all the feed holds as seen (#9252). */
+export async function forgetSeenEntries(appService: AppService, catalogId: string): Promise<void> {
+  const state = await loadSubscriptionState(appService, catalogId);
+  await saveSubscriptionState(appService, {
+    ...state,
+    seenEntryIds: undefined,
+    newEntryIds: undefined,
+  });
+}
+
 export async function deleteSubscriptionState(
   appService: AppService,
   catalogId: string,

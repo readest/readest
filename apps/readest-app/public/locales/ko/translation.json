@@ -3181,5 +3181,7 @@
   "Search unavailable": "검색을 사용할 수 없습니다",
   "Private Preview": "비공개 미리보기",
   "The server can see your page requests.": "서버에서 페이지 요청을 볼 수 있습니다.",
-  "Read from Here": "여기부터 읽기"
+  "Read from Here": "여기부터 읽기",
+  "New books": "새 도서",
+  "{{count}} new_other": "신규 {{count}}"
 }

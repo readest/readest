@@ -3260,5 +3260,8 @@
   "Search unavailable": "ძებნა მიუწვდომელია",
   "Private Preview": "პირადი გადახედვა",
   "The server can see your page requests.": "სერვერი ხედავს, რომელ გვერდებს ითხოვთ.",
-  "Read from Here": "აქედან წაკითხვა"
+  "Read from Here": "აქედან წაკითხვა",
+  "New books": "ახალი წიგნები",
+  "{{count}} new_one": "{{count}} ახალი",
+  "{{count}} new_other": "{{count}} ახალი"
 }

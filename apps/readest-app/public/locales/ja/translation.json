@@ -3183,5 +3183,7 @@
   "Search unavailable": "検索を利用できません",
   "Private Preview": "プライベートプレビュー",
   "The server can see your page requests.": "サーバーにはページのリクエストが見えます。",
-  "Read from Here": "ここから読む"
+  "Read from Here": "ここから読む",
+  "New books": "新しい本",
+  "{{count}} new_other": "新着{{count}}件"
 }

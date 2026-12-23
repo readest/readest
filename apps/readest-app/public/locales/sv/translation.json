@@ -3260,5 +3260,8 @@
   "Search unavailable": "Sökning ej tillgänglig",
   "Private Preview": "Privat förhandsvisning",
   "The server can see your page requests.": "Servern kan se vilka sidor du begär.",
-  "Read from Here": "Läs härifrån"
+  "Read from Here": "Läs härifrån",
+  "New books": "Nya böcker",
+  "{{count}} new_one": "{{count}} ny",
+  "{{count}} new_other": "{{count}} nya"
 }

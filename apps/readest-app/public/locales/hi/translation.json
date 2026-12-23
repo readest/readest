@@ -3260,5 +3260,8 @@
   "Search unavailable": "खोज उपलब्ध नहीं है",
   "Private Preview": "निजी पूर्वावलोकन",
   "The server can see your page requests.": "सर्वर आपके पेज अनुरोध देख सकता है।",
-  "Read from Here": "यहाँ से पढ़ें"
+  "Read from Here": "यहाँ से पढ़ें",
+  "New books": "नई पुस्तकें",
+  "{{count}} new_one": "{{count}} नई",
+  "{{count}} new_other": "{{count}} नई"
 }

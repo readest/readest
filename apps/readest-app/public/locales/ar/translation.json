@@ -3576,5 +3576,12 @@
   "Search unavailable": "البحث غير متاح",
   "Private Preview": "معاينة خاصة",
   "The server can see your page requests.": "يمكن للخادم رؤية الصفحات التي تطلبها.",
-  "Read from Here": "القراءة من هنا"
+  "Read from Here": "القراءة من هنا",
+  "New books": "الكتب الجديدة",
+  "{{count}} new_zero": "{{count}} جديد",
+  "{{count}} new_one": "{{count}} جديد",
+  "{{count}} new_two": "{{count}} جديدان",
+  "{{count}} new_few": "{{count}} جديدة",
+  "{{count}} new_many": "{{count}} جديدًا",
+  "{{count}} new_other": "{{count}} جديد"
 }

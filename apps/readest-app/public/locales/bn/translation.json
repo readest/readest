@@ -3260,5 +3260,8 @@
   "Search unavailable": "অনুসন্ধান উপলব্ধ নয়",
   "Private Preview": "ব্যক্তিগত প্রিভিউ",
   "The server can see your page requests.": "সার্ভার আপনার পৃষ্ঠার অনুরোধ দেখতে পারে।",
-  "Read from Here": "এখান থেকে পড়ুন"
+  "Read from Here": "এখান থেকে পড়ুন",
+  "New books": "নতুন বই",
+  "{{count}} new_one": "{{count}}টি নতুন",
+  "{{count}} new_other": "{{count}}টি নতুন"
 }

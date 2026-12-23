@@ -3181,5 +3181,7 @@
   "Search unavailable": "Tìm kiếm không khả dụng",
   "Private Preview": "Xem trước riêng tư",
   "The server can see your page requests.": "Máy chủ có thể thấy các trang bạn yêu cầu.",
-  "Read from Here": "Đọc từ đây"
+  "Read from Here": "Đọc từ đây",
+  "New books": "Sách mới",
+  "{{count}} new_other": "{{count}} mới"
 }

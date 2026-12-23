@@ -3260,5 +3260,8 @@
   "Search unavailable": "தேடல் கிடைக்கவில்லை",
   "Private Preview": "தனிப்பட்ட முன்னோட்டம்",
   "The server can see your page requests.": "நீங்கள் கோரும் பக்கங்களைச் சேவையகம் பார்க்க முடியும்.",
-  "Read from Here": "இங்கிருந்து படி"
+  "Read from Here": "இங்கிருந்து படி",
+  "New books": "புதிய புத்தகங்கள்",
+  "{{count}} new_one": "{{count}} புதியது",
+  "{{count}} new_other": "{{count}} புதியவை"
 }

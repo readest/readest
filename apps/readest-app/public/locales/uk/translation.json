@@ -3418,5 +3418,10 @@
   "Search unavailable": "Пошук недоступний",
   "Private Preview": "Приватний перегляд",
   "The server can see your page requests.": "Сервер бачить, які сторінки ви запитуєте.",
-  "Read from Here": "Читати звідси"
+  "Read from Here": "Читати звідси",
+  "New books": "Нові книги",
+  "{{count}} new_one": "{{count}} нова",
+  "{{count}} new_few": "{{count}} нові",
+  "{{count}} new_many": "{{count}} нових",
+  "{{count}} new_other": "{{count}} нових"
 }

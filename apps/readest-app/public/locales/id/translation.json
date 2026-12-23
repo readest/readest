@@ -3181,5 +3181,7 @@
   "Search unavailable": "Pencarian tidak tersedia",
   "Private Preview": "Pratinjau Pribadi",
   "The server can see your page requests.": "Server dapat melihat halaman yang Anda minta.",
-  "Read from Here": "Baca dari Sini"
+  "Read from Here": "Baca dari Sini",
+  "New books": "Buku baru",
+  "{{count}} new_other": "{{count}} baru"
 }

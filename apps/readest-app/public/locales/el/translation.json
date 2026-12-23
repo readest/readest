@@ -3260,5 +3260,8 @@
   "Search unavailable": "Η αναζήτηση δεν είναι διαθέσιμη",
   "Private Preview": "Ιδιωτική προεπισκόπηση",
   "The server can see your page requests.": "Ο διακομιστής μπορεί να δει τις σελίδες που ζητάτε.",
-  "Read from Here": "Ανάγνωση από εδώ"
+  "Read from Here": "Ανάγνωση από εδώ",
+  "New books": "Νέα βιβλία",
+  "{{count}} new_one": "{{count}} νέο",
+  "{{count}} new_other": "{{count}} νέα"
 }

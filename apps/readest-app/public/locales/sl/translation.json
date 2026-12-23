@@ -3418,5 +3418,10 @@
   "Search unavailable": "Iskanje ni na voljo",
   "Private Preview": "Zasebni predogled",
   "The server can see your page requests.": "Strežnik lahko vidi, katere strani zahtevate.",
-  "Read from Here": "Beri od tukaj"
+  "Read from Here": "Beri od tukaj",
+  "New books": "Nove knjige",
+  "{{count}} new_one": "{{count}} nova",
+  "{{count}} new_two": "{{count}} novi",
+  "{{count}} new_few": "{{count}} nove",
+  "{{count}} new_other": "{{count}} novih"
 }

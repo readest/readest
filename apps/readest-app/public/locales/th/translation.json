@@ -3181,5 +3181,7 @@
   "Search unavailable": "การค้นหาไม่พร้อมใช้งาน",
   "Private Preview": "ดูตัวอย่างแบบส่วนตัว",
   "The server can see your page requests.": "เซิร์ฟเวอร์มองเห็นหน้าที่คุณขอได้",
-  "Read from Here": "อ่านจากตรงนี้"
+  "Read from Here": "อ่านจากตรงนี้",
+  "New books": "หนังสือใหม่",
+  "{{count}} new_other": "ใหม่ {{count}} เล่ม"
 }

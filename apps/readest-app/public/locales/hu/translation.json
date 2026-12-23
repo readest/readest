@@ -3260,5 +3260,8 @@
   "Search unavailable": "A keresés nem elérhető",
   "Private Preview": "Privát előnézet",
   "The server can see your page requests.": "A szerver látja, mely oldalakat kéred le.",
-  "Read from Here": "Olvasás innen"
+  "Read from Here": "Olvasás innen",
+  "New books": "Új könyvek",
+  "{{count}} new_one": "{{count}} új",
+  "{{count}} new_other": "{{count}} új"
 }

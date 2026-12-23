@@ -3339,5 +3339,9 @@
   "Search unavailable": "החיפוש אינו זמין",
   "Private Preview": "תצוגה מקדימה פרטית",
   "The server can see your page requests.": "השרת יכול לראות אילו עמודים ביקשת.",
-  "Read from Here": "קריאה מכאן"
+  "Read from Here": "קריאה מכאן",
+  "New books": "ספרים חדשים",
+  "{{count}} new_one": "{{count}} חדש",
+  "{{count}} new_two": "{{count}} חדשים",
+  "{{count}} new_other": "{{count}} חדשים"
 }

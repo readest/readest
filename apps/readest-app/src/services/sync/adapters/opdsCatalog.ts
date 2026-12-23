@@ -14,6 +14,7 @@ interface UnwrappedOpdsFields {
   icon?: string;
   customHeaders?: Record<string, string>;
   autoDownload?: boolean;
+  showNew?: boolean;
   redownloadUpdated?: boolean;
   disabled?: boolean;
   allowSelfSignedCert?: boolean;
@@ -30,6 +31,7 @@ const unwrapOpdsFields = (fields: FieldsObject): UnwrappedOpdsFields => {
   const icon = unwrap(fields['icon']);
   const customHeaders = unwrap(fields['customHeaders']);
   const autoDownload = unwrap(fields['autoDownload']);
+  const showNew = unwrap(fields['showNew']);
   const redownloadUpdated = unwrap(fields['redownloadUpdated']);
   const disabled = unwrap(fields['disabled']);
   const allowSelfSignedCert = unwrap(fields['allowSelfSignedCert']);
@@ -52,6 +54,7 @@ const unwrapOpdsFields = (fields: FieldsObject): UnwrappedOpdsFields => {
         ? (customHeaders as Record<string, string>)
         : undefined,
     autoDownload: autoDownload === true ? true : undefined,
+    showNew: showNew === true ? true : undefined,
     redownloadUpdated: redownloadUpdated === true ? true : undefined,
     disabled: disabled === true ? true : undefined,
     allowSelfSignedCert: typeof allowSelfSignedCert === 'boolean' ? allowSelfSignedCert : undefined,
@@ -87,6 +90,7 @@ export const opdsCatalogAdapter: ReplicaAdapter<OPDSCatalog> = {
     if (catalog.icon !== undefined) fields['icon'] = catalog.icon;
     if (catalog.customHeaders !== undefined) fields['customHeaders'] = catalog.customHeaders;
     if (catalog.autoDownload !== undefined) fields['autoDownload'] = catalog.autoDownload;
+    if (catalog.showNew !== undefined) fields['showNew'] = catalog.showNew;
     if (catalog.redownloadUpdated !== undefined)
       fields['redownloadUpdated'] = catalog.redownloadUpdated;
     if (catalog.disabled !== undefined) fields['disabled'] = catalog.disabled;
@@ -115,6 +119,7 @@ export const opdsCatalogAdapter: ReplicaAdapter<OPDSCatalog> = {
           ? (fields['customHeaders'] as Record<string, string>)
           : undefined,
       autoDownload: fields['autoDownload'] === true ? true : undefined,
+      showNew: fields['showNew'] === true ? true : undefined,
       redownloadUpdated: fields['redownloadUpdated'] === true ? true : undefined,
       disabled: fields['disabled'] === true ? true : undefined,
       allowSelfSignedCert:
@@ -146,6 +151,7 @@ export const opdsCatalogAdapter: ReplicaAdapter<OPDSCatalog> = {
     if (fields.icon !== undefined) catalog.icon = fields.icon;
     if (fields.customHeaders !== undefined) catalog.customHeaders = fields.customHeaders;
     if (fields.autoDownload !== undefined) catalog.autoDownload = fields.autoDownload;
+    if (fields.showNew !== undefined) catalog.showNew = fields.showNew;
     if (fields.redownloadUpdated !== undefined)
       catalog.redownloadUpdated = fields.redownloadUpdated;
     if (fields.disabled !== undefined) catalog.disabled = fields.disabled;
