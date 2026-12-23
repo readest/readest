@@ -13,7 +13,7 @@ import { resolve } from 'path';
 const styles = readFileSync(
   resolve(process.cwd(), 'src-tauri/gen/android/app/src/main/res/values/themes.xml'),
   'utf8',
-);
+).replace(/<!--[\s\S]*?-->/g, '');
 
 const itemsOf = (name: string): Record<string, string> => {
   const body = styles.match(new RegExp(`<style name="${name}"[^>]*>([\\s\\S]*?)</style>`))?.[1];
