@@ -391,6 +391,17 @@ export function decideAnnotationDraw(
   return 'none';
 }
 
+/** The writing mode of the text a range starts in, or undefined where the document has no layout. */
+export function getRangeWritingMode(doc: Document, range: Range): string | undefined {
+  const node = range.startContainer;
+  const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
+  return (element && doc.defaultView?.getComputedStyle(element).writingMode) || undefined;
+}
+
+export function isVerticalWritingMode(writingMode: string | undefined): boolean {
+  return writingMode === 'vertical-rl' || writingMode === 'vertical-lr';
+}
+
 /**
  * Style callback for foliate's `draw-annotation` overlay event. Shared by the
  * main view (Annotator) and the footnote popup view (FootnotePopup, which

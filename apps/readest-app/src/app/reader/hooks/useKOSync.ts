@@ -57,7 +57,7 @@ function isSameRemotePosition(a: KoSyncProgress, b: KoSyncProgress, isFixedLayou
   if (isFixedLayout && /^\d+$/.test(a.progress ?? '')) {
     const fractionA = getRemoteFraction(a);
     const fractionB = getRemoteFraction(b);
-    if (fractionA === undefined || fractionB === undefined) return fractionA === fractionB;
+    if (!fractionA || !fractionB) return fractionA === fractionB;
     const page = Number(a.progress);
     return Math.abs(page / fractionA - page / fractionB) < 0.5;
   }
@@ -221,23 +221,18 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       // KOReader's progress for a paged document is the 1-based page number.
       const page = (progress.section?.current ?? 0) + 1;
       const totalPages = progress.section?.total ?? 0;
+      if (totalPages <= 0) return null;
       koProgress = page.toString();
-      percentage = totalPages > 0 ? page / totalPages : 0;
+      percentage = page / totalPages;
     } else {
       const view = getView(bookKey);
-      const config = getConfig(bookKey);
       const cfi = progress.location;
-      if (!view || !cfi) return null;
+      const totalPages = progress.pageinfo?.total ?? 0;
+      if (!view || !cfi || totalPages <= 0) return null;
+      if (isMalformedLocationCfi(cfi)) return null;
+
       if (provider.positions === 'cfi') {
-        // A malformed CFI is skipped; there is no last good one kept for it.
-        if (isMalformedLocationCfi(cfi)) return null;
         koProgress = cfi;
-      } else if (isMalformedLocationCfi(cfi)) {
-        // A malformed empty-start/end CFI (cfi-inert skip-link bug) resolves to
-        // the wrong end of the section. Don't derive an XPointer from it — once
-        // pushed as an XPointer the "malformed" signal is lost and other devices
-        // can't discard it. Reuse the last known-good XPointer instead.
-        if (config?.xpointer) koProgress = config.xpointer;
       } else {
         try {
           const koContents = view.renderer.getContents();
@@ -260,17 +255,16 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
           setConfig(bookKey, { xpointer: koProgress });
         } catch (error) {
           console.error('Failed to convert CFI to XPointer', error);
-          if (config?.xpointer) koProgress = config.xpointer;
+          return null;
         }
       }
 
       const page = progress.pageinfo?.current ?? 0;
-      const totalPages = progress.pageinfo?.total ?? 0;
-      percentage = totalPages > 0 ? (page + 1) / totalPages : 0;
+      percentage = (page + 1) / totalPages;
     }
 
     return { koProgress, percentage };
-  }, [bookKey, provider, getProgress, getBookData, getView, getConfig, setConfig]);
+  }, [bookKey, provider, getProgress, getBookData, getView, setConfig]);
 
   /**
    * Applies the remote position to the view. Returns false when it could NOT
@@ -375,10 +369,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       // A numeric remote page with a zero percentage is a server that reports
       // (page - 1) / total (#7503, Kavita on page 1): the total can only come
       // from the local copy, and there is no division to do.
-      if (
-        remotePage !== undefined &&
-        (remotePercentage > 0 || (hasRemotePage && localTotalPages > 0))
-      ) {
+      if (remotePage !== undefined && (remotePercentage > 0 || localTotalPages > 0)) {
         // A page derived from a percentage alone is a page of the local copy,
         // and only approximate.
         const remoteTotalPages =
@@ -468,8 +459,14 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       );
       const isOnThisPage =
         isCfiProgress(remote.progress) && isCfiOnPage(remote.progress!, local.location);
+      // The local percentage is taken at the page's end, so on the first page it
+      // never equals the 0% a server reports for the start of the book.
+      const isAtRemoteStart =
+        resolution.status === 'not-xpointer' &&
+        getRemoteFraction(remote) === 0 &&
+        local.pageinfo?.current === 0;
       remoteComparePercentage = decision.comparePercentage;
-      showConflictDetails = !isOnThisPage && decision.showConflictDetails;
+      showConflictDetails = !isOnThisPage && !isAtRemoteStart && decision.showConflictDetails;
       remotePreview = _('Approximately {{percentage}}%', {
         percentage: formatProgressPercentage(remoteComparePercentage),
       });

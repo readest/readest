@@ -510,6 +510,24 @@ describe('TTSController lyrics', () => {
     expect(key).toBe('tts-seek-preview');
     expect(String(previewed)).toBe('彼かれは走った。');
   });
+
+  test('the seek preview runs along the columns of vertical text', async () => {
+    Object.defineProperty(sectionDoc, 'defaultView', {
+      value: { getComputedStyle: () => ({ writingMode: 'vertical-rl' }) },
+    });
+    const view = makeView();
+    controller = new TTSController(null, view);
+    await controller.init();
+    await controller.initViewTTS(0);
+    await controller.ensureTimeline();
+
+    controller.previewSeekTime(0);
+
+    const { overlayer } = view.renderer.getContents()[0] as { overlayer: { add: Mock } };
+    const [key, , , options] = overlayer.add.mock.calls.at(-1)!;
+    expect(key).toBe('tts-seek-preview');
+    expect(options).toMatchObject({ vertical: true, writingMode: 'vertical-rl' });
+  });
 });
 
 // Web novels break scenes with a "****" paragraph. Foliate enumerates it as a
