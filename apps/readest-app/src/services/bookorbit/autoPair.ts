@@ -61,12 +61,36 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
     const latest = await appService.loadBookConfig(book, settings);
     if (latest.audiobook && !isInvalidBookOrbitPairing(latest.audiobook)) return false;
 
+    const existing = latest.audiobook;
+    let nextAudiobook = audiobook;
+    if (
+      existing?.source?.kind === 'bookorbit' &&
+      existing.source.bookId === bookId &&
+      existing.mappings.length > 0
+    ) {
+      const validEbookIds = new Set(ebookChapterIds);
+      const validAudioIds = new Set(audiobook.chapters.map((chapter) => chapter.id));
+      const preservedMappings = existing.mappings.filter(
+        (mapping) =>
+          validEbookIds.has(mapping.ebookChapterId) && validAudioIds.has(mapping.audioChapterId),
+      );
+      if (preservedMappings.length > 0) {
+        nextAudiobook = { ...audiobook, mappings: preservedMappings };
+      }
+    }
+
+    const isRepair = Boolean(existing);
+    const ttsUseNarration =
+      isRepair && latest.viewSettings?.ttsUseNarration !== undefined
+        ? latest.viewSettings.ttsUseNarration
+        : true;
+
     await appService.saveBookConfig(
       book,
       {
         ...latest,
-        audiobook,
-        viewSettings: { ...latest.viewSettings, ttsUseNarration: true },
+        audiobook: nextAudiobook,
+        viewSettings: { ...latest.viewSettings, ttsUseNarration },
       } as BookConfig,
       settings,
     );
