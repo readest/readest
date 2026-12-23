@@ -142,7 +142,7 @@ vi.mock('@/store/bookDataStore', () => ({
 }));
 
 vi.mock('@/utils/cfi', () => ({
-  isMalformedLocationCfi: () => false,
+  isMalformedLocationCfi: vi.fn(() => false),
 }));
 
 vi.mock('@/utils/xcfi', () => ({
@@ -195,6 +195,7 @@ vi.mock('@/utils/event', () => ({
 
 import { useKOSync, type KosyncProgressProvider } from '@/app/reader/hooks/useKOSync';
 import { readFlowState } from '@/services/sync/dataFlow/log';
+import { isMalformedLocationCfi } from '@/utils/cfi';
 import { getCFIFromXPointer, getXPointerFromCFI } from '@/utils/xcfi';
 
 const flushMicrotasks = async () => {
@@ -1864,5 +1865,140 @@ describe('useKOSync — continuous Read Aloud (#8672)', () => {
     }
 
     expect(h.updateProgressMock).toHaveBeenCalled();
+  });
+});
+
+describe('useKOSync - invalid progress guards and 0% handling (#9375)', () => {
+  test('skips pushing when CFI to XPointer conversion fails instead of reusing stale xpointer', async () => {
+    h.config.xpointer = '/body/DocFragment[1]/body/p[1]/text().0';
+    h.getProgressMock.mockResolvedValue(null);
+    vi.mocked(getXPointerFromCFI).mockRejectedValueOnce(new Error('conversion failed'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      renderHook(() => useKOSync('h1-view1'));
+      await settle();
+      await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+
+      expect(h.updateProgressMock).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  test('skips pushing when current location CFI is malformed instead of reusing stale xpointer', async () => {
+    h.config.xpointer = '/body/DocFragment[1]/body/p[1]/text().0';
+    h.getProgressMock.mockResolvedValue(null);
+    vi.mocked(isMalformedLocationCfi).mockReturnValueOnce(true);
+
+    renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+  });
+
+  test('skips pushing for reflowable book when total pages is unavailable', async () => {
+    h.localProgress = {
+      ...h.localProgress,
+      pageinfo: { current: 5, total: 0 },
+    };
+    h.getProgressMock.mockResolvedValue(null);
+
+    renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+  });
+
+  test('skips pushing for fixed-layout book when total sections is unavailable', async () => {
+    h.book.format = 'PDF';
+    h.localProgress = {
+      location: '5',
+      pageinfo: { current: 5, total: 0 },
+      section: { current: 5, total: 0 },
+    };
+    h.getProgressMock.mockResolvedValue(null);
+
+    renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+
+    expect(h.updateProgressMock).not.toHaveBeenCalled();
+  });
+
+  test('applies incoming percentage-only 0% progress in reflowable silent mode', async () => {
+    h.settings.kosync.strategy = 'silent';
+    h.remote = { ...h.remote, progress: null, percentage: 0, device_id: 'Grimmory' };
+    h.getProgressMock.mockResolvedValue(h.remote);
+
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+
+    expect(h.goToFraction).toHaveBeenCalledWith(0);
+    expect(result.current.syncState).toBe('synced');
+  });
+
+  test('prompts for incoming percentage-only 0% progress in fixed-layout prompt mode', async () => {
+    h.book.format = 'PDF';
+    h.localProgress = {
+      location: '26',
+      pageinfo: { current: 26, total: 70 },
+      section: { current: 26, total: 70 },
+    };
+    h.remote = { ...h.remote, progress: null, percentage: 0, device_id: 'Grimmory' };
+    h.getProgressMock.mockResolvedValue(h.remote);
+
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+
+    expect(result.current.syncState).toBe('conflict');
+    expect(result.current.conflictDetails?.remote.preview).toBe(
+      'Approximately page 1 of 70 (0.00%)',
+    );
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
+    expect(h.view.select).toHaveBeenCalledWith(0);
+  });
+
+  test('does not re-prompt for an unchanged fixed-layout 0% report after keeping local', async () => {
+    h.book.format = 'PDF';
+    h.localProgress = {
+      location: '5',
+      pageinfo: { current: 5, total: 11 },
+      section: { current: 5, total: 11 },
+    };
+    h.remote = {
+      ...h.remote,
+      progress: '1',
+      percentage: 0,
+      device: 'Kavita',
+      device_id: 'Kavita',
+      timestamp: undefined,
+    };
+    h.getProgressMock.mockResolvedValue(h.remote);
+
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+
+    await act(async () => {
+      result.current.resolveWithLocal();
+      await flushMicrotasks();
+    });
+    expect(result.current.syncState).toBe('synced');
+
+    await act(async () => {
+      h.activeCallback?.(false);
+      await flushMicrotasks();
+    });
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+
+    expect(result.current.syncState).toBe('synced');
   });
 });

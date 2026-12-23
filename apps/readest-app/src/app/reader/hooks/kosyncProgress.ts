@@ -52,7 +52,7 @@ export const isCfiOnPage = (cfi: string, pageCfi: string): boolean => {
  */
 export const getRemoteFraction = (remote: KoSyncProgress): number | undefined => {
   const { percentage } = remote;
-  if (typeof percentage !== 'number' || !Number.isFinite(percentage) || percentage <= 0) {
+  if (typeof percentage !== 'number' || !Number.isFinite(percentage) || percentage < 0) {
     return undefined;
   }
   return Math.min(percentage, 1);
