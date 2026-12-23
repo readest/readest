@@ -295,6 +295,8 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
     for (let i = 0; i < 40 && !next.hasAttribute('disabled'); i++) {
       const before = scroller.scrollTop;
       next.click();
+      // Let the tiles render and be measured: a DOM click can outrun them and skip covers.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await waitFor(() =>
         expect(scroller.scrollTop > before || next.hasAttribute('disabled')).toBe(true),
       );
