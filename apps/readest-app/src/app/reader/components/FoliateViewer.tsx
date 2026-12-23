@@ -1844,6 +1844,7 @@ const FoliateViewer: React.FC<{
           viewState?.loading && 'bg-base-100',
         )}
         style={{
+          ...(autoScroll.active || autoscrollAnchor ? { '--comic-scroll-snap': 'none' } : {}),
           paddingTop: scrollMargins.top,
           paddingBottom: scrollMargins.bottom,
           // Keep the whole page area inside the horizontal safe area (#6307).

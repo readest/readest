@@ -22,7 +22,7 @@ export function applyComicStrip(renderer: HTMLElement, strip: ViewSettings['comi
   sheet.textContent = `
     ${vertical} {
       ${strip.narrow ? 'max-width: 720px; margin-inline: auto;' : ''}
-      ${strip.snap ? 'scroll-snap-type: y mandatory;' : ''}
+      ${strip.snap ? 'scroll-snap-type: var(--comic-scroll-snap, y mandatory);' : ''}
     }
     ${vertical} .scroll-page {
       ${strip.snap ? 'scroll-snap-align: start; scroll-snap-stop: always;' : ''}

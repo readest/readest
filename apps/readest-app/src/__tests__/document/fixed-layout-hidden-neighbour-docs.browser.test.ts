@@ -316,7 +316,7 @@ it('limits width and snaps pages only while a comic scrolls vertically', async (
   const { book } = await new DocumentLoader(file).open();
   const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
   renderer = r;
-  r.style.cssText = 'width: 960px; height: 500px';
+  r.style.cssText = 'width: 960px; height: 1280px';
   document.body.append(r);
   try {
     r.setAttribute('flow', 'scrolled');
@@ -329,6 +329,16 @@ it('limits width and snaps pages only while a comic scrolls vertically', async (
     expect(getComputedStyle(r.shadowRoot!.querySelector('.scroll-page')!).scrollSnapAlign).toBe(
       'start',
     );
+
+    // Auto Scroll must be able to move less than a full page.
+    await waitFor(() => r.getContents().length > 1);
+    r.style.setProperty('--comic-scroll-snap', 'none');
+    const start = r.containerPosition;
+    r.containerPosition += 5;
+    expect(r.containerPosition).toBe(start + 5);
+    r.style.removeProperty('--comic-scroll-snap');
+    expect(getComputedStyle(r).scrollSnapType).toBe('y mandatory');
+
     r.setAttribute('scroll-direction', 'horizontal');
     expect(r.offsetWidth).toBe(960);
     expect(getComputedStyle(r).scrollSnapType).toBe('none');
