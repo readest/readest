@@ -46,6 +46,9 @@ const stackHalves = (
 
   if (isPDFPage(doc)) {
     setPDFBodySize(doc, width, total);
+    // Trimming has moved the page as a whole.
+    for (const layer of doc.body.children)
+      Object.assign((layer as HTMLElement).style, { position: '', inset: '' });
   } else {
     Object.assign(doc.body.style, {
       width: `${width}px`,

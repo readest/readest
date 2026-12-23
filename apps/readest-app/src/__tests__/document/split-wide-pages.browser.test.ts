@@ -2,8 +2,9 @@ import { unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cdp } from 'vitest/browser';
 import { isRendered } from '@/app/reader/utils/followRange';
-import { originalPageRect, originalPageRects } from '@/app/reader/utils/pageMargins';
+import { type Crop, originalPageRect, originalPageRects } from '@/app/reader/utils/pageMargins';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
+import { cropPDFPage } from '@/app/reader/utils/trimPDFMargins';
 import { DocumentLoader } from '@/libs/document';
 import type { FoliateView } from '@/types/view';
 
@@ -64,7 +65,7 @@ const makePDF = () => {
   return new File([pdf], 'spread.pdf', { type: 'application/pdf' });
 };
 
-const openBook = async (file: File, dir: string, flow = 'paginated') => {
+const openBook = async (file: File, dir: string, flow = 'paginated', crop?: Crop) => {
   await import('foliate-js/view.js');
   const { book } = await new DocumentLoader(file).open();
   book.dir = dir;
@@ -77,7 +78,9 @@ const openBook = async (file: File, dir: string, flow = 'paginated') => {
   v.renderer.setAttribute('flow', flow);
   v.addEventListener('load', (event) => {
     const { doc, index } = (event as CustomEvent).detail;
-    splitWidePage(doc, book, v.renderer, index);
+    // As Trim White Margins does before.
+    if (crop && index === 1) cropPDFPage(doc, crop);
+    splitWidePage(doc, book, v.renderer, index, index === 1 ? crop : undefined);
   });
   bindSplitPages(v, HASH);
   return v.renderer;
@@ -424,6 +427,32 @@ describe('Split Wide Pages in vertical scrolling (#2611)', () => {
     }
     // The text keeps its order, so highlights made on the whole page stay on their words.
     expect(doc.querySelector('.textLayer')!.textContent).toMatch(/Text left\s*Text right/);
+  });
+
+  // Text left is 20 pt from the left and its line 100 pt from the top, Text right 20 pt
+  // from the middle: with the margins off, each is as far from the edge of its half.
+  it('places the halves of a page with its margins trimmed', async () => {
+    const crop = { left: 10, top: 40, width: 380, height: 240 };
+    const r = await openBook(makePDF(), 'ltr', 'scrolled', crop);
+    await r.goTo({ index: 1 });
+    await loaded(r, 1);
+    const doc = await pdfPage(r);
+    const { innerWidth, innerHeight } = doc.defaultView!;
+    const canvas = doc.querySelector('canvas')!.getBoundingClientRect();
+    expect([canvas.left, canvas.top]).toEqual([0, 0]);
+    // The bitmap has whole device pixels.
+    expect(Math.abs(canvas.width - innerWidth)).toBeLessThan(1);
+    expect(Math.abs(canvas.height - innerHeight)).toBeLessThan(1);
+    const scale = innerWidth / 190;
+    const [left, right] = ['left', 'right'].map((side) =>
+      spanOf(doc, side)!.getBoundingClientRect(),
+    );
+    expect(left!.left / scale).toBeCloseTo(10, 0);
+    expect(right!.left / scale).toBeCloseTo(20, 0);
+    expect(left!.bottom / scale).toBeGreaterThan(55);
+    expect(left!.bottom / scale).toBeLessThan(70);
+    const second = innerHeight / scale - 240;
+    expect(right!.bottom / scale - second).toBeCloseTo(left!.bottom / scale, 0);
   });
 
   it('draws a split PDF page with no more pixels than the whole page at that size', async () => {
