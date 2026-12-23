@@ -894,20 +894,24 @@ describe('Media Overlays edge cases (#9381)', () => {
     expect(ssml).not.toContain('name="0"');
   });
 
-  test('attachView keeps the active narration mark when CFI re-anchoring fails', async () => {
-    const view1 = makeView([true]);
+  test.each([
+    'Second narrated sentence.',
+    '♪',
+  ])('attachView keeps the active narration mark (%s) when CFI re-anchoring fails', async (text) => {
+    const html = `<p id="s1">First narrated sentence.</p><p id="s2">${text}</p>`;
+    const view1 = makeView([true], [makeDoc(html)]);
     const controller = new TTSController(null, view1);
     await controller.init();
     await controller.initViewTTS(0);
     controller.dispatchSpeakMark({
       offset: 0,
       name: '1',
-      text: 'Second narrated sentence.',
+      text,
       language: 'en',
     });
     controller.detachView();
 
-    const view2 = makeView([true]);
+    const view2 = makeView([true], [makeDoc(html)]);
     view2.resolveCFI = vi.fn(() => ({ index: 0, anchor: () => null })) as never;
     await controller.attachView(view2, { bookKey: 'b1' });
 

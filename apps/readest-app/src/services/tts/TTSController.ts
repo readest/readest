@@ -634,7 +634,7 @@ export class TTSController extends EventTarget {
     // the voice's before this one, whose marks are named the same.
     const oldMarkName =
       markedRange && oldTts instanceof MediaOverlayTTS
-        ? parseSSMLMarks(oldTts.resume()!).marks[0]?.name
+        ? this.#parseMarks(oldTts.resume()!).marks[0]?.name
         : undefined;
     const lastRange =
       markedRange ??
