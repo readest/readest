@@ -1212,9 +1212,10 @@ export class TTSController extends EventTarget {
             (c) => c.doc === rangeDoc,
           )
         : undefined;
+      const isSameSection = !sourceContent || sourceContent.index === this.#ttsSectionIndex;
       // Only re-anchor when the incoming range belongs to this same section
       // (for example, when TTS built against a detached document copy).
-      if (!sourceContent || sourceContent.index === this.#ttsSectionIndex) {
+      if (isSameSection) {
         try {
           const cfi = this.view.getCFI(this.#ttsSectionIndex, range);
           const anchored = this.view.resolveCFI(cfi).anchor(tts.doc);
@@ -1223,9 +1224,9 @@ export class TTSController extends EventTarget {
       }
       const targetDoc = targetRange.startContainer.ownerDocument ?? targetRange.startContainer;
       if (
+        isSameSection &&
         targetDoc !== tts.doc &&
         this.narrationActive &&
-        tts.getLastRange?.() &&
         this.#lastSetMark &&
         this.#ttsTextSectionIndex === this.#ttsSectionIndex
       ) {
@@ -2028,14 +2029,24 @@ export class TTSController extends EventTarget {
       if (!isPlaying) this.state = 'backward-paused';
       let remaining = targetTime;
       let moved = false;
+      let lastValidSectionIndex = origSectionIndex;
+      let failedAfterMove = false;
       while (remaining < 0) {
-        if (!(await this.#initTTSForPrevSection())) break;
+        if (!(await this.#initTTSForPrevSection())) {
+          if (moved) failedAfterMove = true;
+          break;
+        }
         moved = true;
+        lastValidSectionIndex = this.#ttsSectionIndex;
         const prevTimeline = await this.ensureTimeline();
         if (!prevTimeline) break;
         remaining += prevTimeline.getDuration();
       }
+      if (failedAfterMove && this.#ttsSectionIndex !== lastValidSectionIndex) {
+        await this.#initTTSForSection(lastValidSectionIndex);
+      }
       const shouldPlay = isPlaying && this.state !== 'paused';
+      if (!shouldPlay) this.state = 'backward-paused';
       if (moved) {
         const prevTimeline = await this.ensureTimeline();
         if (prevTimeline) {
@@ -2765,7 +2776,7 @@ export class TTSController extends EventTarget {
       await this.#delayParagraphGap(signal);
       if (signal.aborted) return;
     }
-    if (isLoopEnd) {
+    if (isLoopEnd && this.#loopA) {
       await this.#goToLoopStart(!pause);
     } else if (advance) {
       await this.forward(true, true);

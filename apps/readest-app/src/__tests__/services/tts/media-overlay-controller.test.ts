@@ -969,6 +969,93 @@ describe('Media Overlays edge cases (#9381)', () => {
     expect(ssml).toContain('name="1"');
     expect(ssml).not.toContain('name="0"');
   });
+
+  test('startFromRange keeps the active narration mark on a freshly rebuilt MediaOverlayTTS when CFI re-anchoring fails', async () => {
+    const view = makeView([true]);
+    const controller = new TTSController(null, view);
+    await controller.init();
+    await controller.initViewTTS(0);
+    controller.dispatchSpeakMark({
+      offset: 0,
+      name: '1',
+      text: 'Second narrated sentence.',
+      language: 'en',
+    });
+    const lastRange = view.tts!.getLastRange()!;
+    // Simulate a freshly rebuilt MediaOverlayTTS (as in #rebuildTextSource) whose getLastRange() is empty.
+    vi.spyOn(view.tts!, 'getLastRange').mockReturnValue(undefined);
+    const detachedDoc = new DOMParser().parseFromString(
+      '<p id="s1">First narrated sentence.</p><p id="s2">Second narrated sentence.</p>',
+      'text/html',
+    );
+    const detachedRange = detachedDoc.createRange();
+    detachedRange.setStart(detachedDoc.getElementById('s2')!.firstChild!, 0);
+    detachedRange.setEnd(detachedDoc.getElementById('s2')!.firstChild!, 1);
+    expect(lastRange).toBeTruthy();
+    view.resolveCFI = vi.fn(() => ({ index: 0, anchor: () => null })) as never;
+
+    const ssml = controller.startFromRange(detachedRange);
+    expect(ssml).toContain('name="1"');
+    expect(ssml).not.toContain('name="0"');
+  });
+
+  test('seekBy sets backward-paused when Pause arrives during async previous-section loading', async () => {
+    const view = makeView([true, true]);
+    const origCreate = view.book.sections[0]!.createDocument!;
+    let releasePrevDoc!: () => void;
+    const prevDocGate = new Promise<void>((resolve) => {
+      releasePrevDoc = resolve;
+    });
+    view.book.sections[0]!.createDocument = async () => {
+      await prevDocGate;
+      return origCreate();
+    };
+    const controller = new TTSController(null, view);
+    await controller.init();
+    await controller.initViewTTS(1);
+    await controller.ensureTimeline();
+    controller.state = 'playing';
+    controller.dispatchSpeakMark({ offset: 0, name: '0', text: 'First', language: 'en' });
+    vi.spyOn(controller, 'getPlaybackInfo').mockReturnValue({
+      position: 1,
+      duration: 7,
+      measuredFraction: 1,
+    });
+
+    const seekPromise = controller.seekBy(-5);
+    await Promise.resolve();
+    await Promise.resolve();
+    controller.state = 'paused';
+    releasePrevDoc();
+    await seekPromise;
+
+    expect(controller.getSectionIndex()).toBe(0);
+    expect(controller.state).toBe('backward-paused');
+  });
+
+  test('seekBy restores the last usable section when a later backward hop fails', async () => {
+    const view = makeView([true, true, true]);
+    // Make section 0 advertise a media overlay whose document fails to resolve any pars.
+    view.book.sections[0]!.createDocument = async () =>
+      new DOMParser().parseFromString('<p id="other">No matching overlay ids.</p>', 'text/html');
+    const controller = new TTSController(null, view);
+    await controller.init();
+    await controller.initViewTTS(2);
+    await controller.ensureTimeline();
+    controller.dispatchSpeakMark({ offset: 0, name: '1', text: 'Second', language: 'en' });
+    vi.spyOn(controller, 'getPlaybackInfo').mockReturnValueOnce({
+      position: 5,
+      duration: 7,
+      measuredFraction: 1,
+    });
+
+    // Skip back 15s from section 2 (5s): hop 1 lands in section 1 (duration 7s -> remaining -3s),
+    // hop 2 tries section 0 and fails. Controller must restore section 1 (not leave index at 0).
+    await controller.seekBy(-15);
+
+    expect(controller.getSectionIndex()).toBe(1);
+    expect(controller.getPlaybackInfo()?.position).toBe(0);
+  });
 });
 
 describe('narration mark source and timeline', () => {
