@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { MdChecklist } from 'react-icons/md';
 import Dialog from '@/components/Dialog';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -9,12 +8,17 @@ import type { Book } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
 import { withReadingStatus } from '../utils/libraryUtils';
 
-export default function ComicReadingStatus({ books }: { books: Book[] }) {
+export default function ComicReadingStatus({
+  books,
+  onClose,
+}: {
+  books: Book[];
+  onClose: () => void;
+}) {
   const _ = useTranslation();
   const { envConfig } = useEnv();
-  const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [from, setFrom] = useState(books[0]!.hash);
+  const [to, setTo] = useState(books[0]!.hash);
   const [unread, setUnread] = useState(false);
   const [busy, setBusy] = useState(false);
   const [undo, setUndo] = useState<
@@ -30,31 +34,48 @@ export default function ComicReadingStatus({ books }: { books: Book[] }) {
       : books.slice(first, last + 1).filter((book) => current.read(book) !== status);
 
   const apply = async () => {
-    const { getBookByHash, updateBooks } = useLibraryStore.getState();
-    const changes = undo.length
-      ? undo.flatMap((entry) => {
+    setBusy(true);
+    try {
+      const service = await envConfig.getAppService();
+      const entries = undo.length ? undo : range;
+      // Publish only a successful write. Recheck concurrent edits before publishing.
+      for (;;) {
+        const { getBookByHash, updateBooks, library } = useLibraryStore.getState();
+        const changes = new Map<string, Book>();
+        for (const entry of entries) {
           const book = getBookByHash(entry.hash);
           if (
             !book ||
             book.deletedAt ||
             book.readingStatusUpdatedAt !== entry.readingStatusUpdatedAt
           )
-            return [];
-          return [withReadingStatus(book, entry.readingStatus)];
-        })
-      : range.map((book) => withReadingStatus(book, status));
-    setBusy(true);
-    try {
-      await updateBooks(envConfig, changes);
-      setUndo(
-        undo.length
-          ? []
-          : changes.map(({ hash, readingStatusUpdatedAt }, i) => ({
-              hash,
-              readingStatusUpdatedAt,
-              readingStatus: range[i]!.readingStatus,
-            })),
-      );
+            continue;
+          changes.set(
+            book.hash,
+            withReadingStatus(book, undo.length ? entry.readingStatus : status),
+          );
+        }
+        if (changes.size) {
+          await service.saveLibraryBooks(
+            library.map((book) => changes.get(book.hash) ?? book),
+            {
+              throwOnFailure: true,
+            },
+          );
+          if (useLibraryStore.getState().library !== library) continue;
+          await updateBooks(envConfig, [...changes.values()], { skipSave: true });
+        }
+        if (undo.length) return onClose();
+        setUndo(
+          range.flatMap(({ hash, readingStatus }) => {
+            const changed = changes.get(hash);
+            return changed
+              ? [{ hash, readingStatus, readingStatusUpdatedAt: changed.readingStatusUpdatedAt }]
+              : [];
+          }),
+        );
+        break;
+      }
     } catch {
       eventDispatcher.dispatch('toast', { message: _('Failed to save'), type: 'error' });
     } finally {
@@ -63,77 +84,61 @@ export default function ComicReadingStatus({ books }: { books: Book[] }) {
   };
 
   return (
-    <>
-      <button
-        type='button'
-        className='btn btn-ghost min-h-11'
-        title={_('Reading status')}
-        onClick={() => {
-          setFrom(books[0]!.hash);
-          setTo(books[0]!.hash);
-          setUndo([]);
-          setOpen(true);
-        }}
-      >
-        <MdChecklist aria-hidden className='size-5 shrink-0' />
-        {_('Reading status')}
-      </button>
-      {open && (
-        <Dialog
-          isOpen
-          onClose={() => setOpen(false)}
-          title={_('Reading status')}
-          dismissible={!busy}
-          boxClassName='h-auto! max-h-[85%]! sm:w-[420px]! [&_.dialog-header_button]:size-11!'
-        >
-          <div className='comic-range flex flex-col gap-3 px-2 pb-3'>
-            {undo.length > 0 && (
-              <span>
-                {unread ? _('Unread') : _('Finished')} · {undo.length}
-              </span>
-            )}
-            {undo.length === 0 && (
-              <>
-                <select
-                  aria-label={_('Reading status')}
-                  className='select eink-bordered min-h-11 w-full'
-                  value={status}
-                  onChange={(e) => setUnread(e.target.value === 'unread')}
-                >
-                  <option value='finished'>{_('Mark as Finished')}</option>
-                  <option value='unread'>{_('Mark as Unread')}</option>
-                </select>
-                {[from, to].map((hash, i) => (
-                  <label key={i} className='flex flex-col gap-1'>
-                    {i ? _('To') : _('From')}
-                    <select
-                      className='select eink-bordered min-h-11 w-full'
-                      value={hash}
-                      onChange={(e) => (i ? setTo(e.target.value) : setFrom(e.target.value))}
-                    >
-                      {books.map((book) => (
-                        <option key={book.hash} value={book.hash}>
-                          {book.title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
-              </>
-            )}
-            <button
-              type='button'
-              className='btn btn-contrast min-h-11 disabled:opacity-50'
-              disabled={busy || (!undo.length && !range.length)}
-              onClick={apply}
+    <Dialog
+      isOpen
+      onClose={() => !busy && onClose()}
+      title={_('Reading status')}
+      dismissible={!busy}
+      boxClassName='h-auto! max-h-[85%]! sm:w-[420px]! [&_.dialog-header_button]:size-11!'
+    >
+      <div className='comic-range flex flex-col gap-3 px-2 pb-3'>
+        {undo.length > 0 && (
+          <span>
+            {unread ? _('Unread') : _('Finished')} · {undo.length}
+          </span>
+        )}
+        {undo.length === 0 && (
+          <>
+            <select
+              disabled={busy}
+              aria-label={_('Reading status')}
+              className='select eink-bordered min-h-11 w-full'
+              value={status}
+              onChange={(e) => setUnread(e.target.value === 'unread')}
             >
-              {undo.length
-                ? _('Undo') + ' (' + undo.length + ')'
-                : _('Set status for {{count}} book(s)', { count: range.length })}
-            </button>
-          </div>
-        </Dialog>
-      )}
-    </>
+              <option value='finished'>{_('Mark as Finished')}</option>
+              <option value='unread'>{_('Mark as Unread')}</option>
+            </select>
+            {[from, to].map((hash, i) => (
+              <label key={i} className='flex flex-col gap-1'>
+                {i ? _('To') : _('From')}
+                <select
+                  disabled={busy}
+                  className='select eink-bordered min-h-11 w-full'
+                  value={hash}
+                  onChange={(e) => (i ? setTo(e.target.value) : setFrom(e.target.value))}
+                >
+                  {books.map((book) => (
+                    <option key={book.hash} value={book.hash}>
+                      {book.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </>
+        )}
+        <button
+          type='button'
+          className='btn btn-contrast min-h-11 disabled:opacity-50'
+          disabled={busy || (!undo.length && !range.length)}
+          onClick={apply}
+        >
+          {undo.length
+            ? _('Undo') + ' (' + undo.length + ')'
+            : _('Set status for {{count}} book(s)', { count: range.length })}
+        </button>
+      </div>
+    </Dialog>
   );
 }
