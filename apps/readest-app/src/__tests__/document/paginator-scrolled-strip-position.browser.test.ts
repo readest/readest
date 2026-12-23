@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { server } from 'vitest/browser';
 import type { BookDoc } from '@/libs/document';
 import type { Renderer } from '@/types/view';
 
@@ -71,6 +72,8 @@ const waitFor = async (check: () => boolean, what: string, timeout = 5000) => {
   while (!check()) {
     if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${what}`);
     await pause(20);
+    // WebKit reports a size change inside a frame only once the page draws.
+    await frames(1);
   }
 };
 
@@ -195,6 +198,15 @@ afterEach(() => {
 });
 
 describe('Scrolled strip keeps the reading position (browser)', () => {
+  // WebKit says it anchors an element that scrolls, and doesn't, so the
+  // paginator follows the strip itself there and leaves it to other browsers.
+  it('turns scroll anchoring off in WebKit only', () => {
+    open(false);
+    expect(getComputedStyle(container()).overflowAnchor).toBe(
+      server.browser === 'webkit' ? 'none' : 'auto',
+    );
+  });
+
   it('opens a vertical chapter at its head with horizontal front matter before it', async () => {
     open(true);
     await paginator.goTo({ index: 1, anchor: 0 });
