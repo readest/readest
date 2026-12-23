@@ -21,6 +21,10 @@ const seriesNumber = (book: Book) => parseSeriesPosition(seriesLabel(book)) ?? I
 const kindOf = (book: Book) =>
   book.format === 'CBZ' ? comicReleaseKind(book.originalFilename ?? '') : undefined;
 
+/** The number of the volume a comic is one part of, if known. */
+const volumeAround = (book: Book) =>
+  kindOf(book) === 'volume' ? undefined : parseSeriesPosition(comicSeries(book)?.volume);
+
 const languageOf = (book: Book) => {
   const language = [book.metadata?.language].flat()[0];
   return isValidLang(language) ? getPrimaryLanguage(language) : undefined;
@@ -52,15 +56,14 @@ const otherReleases = (book: Book, books: Book[]): Set<Book> => {
 
   const volumes = books.filter((other) => kindOf(other) === 'volume');
   const chapters = books.filter((other) => kindOf(other) === 'chapter');
-  const volumeOf = (chapter: Book) => parseSeriesPosition(comicSeries(chapter)?.volume);
   const firstLoose = Math.min(
-    ...chapters.filter((c) => volumeOf(c) === undefined).map(seriesNumber),
+    ...chapters.filter((c) => volumeAround(c) === undefined).map(seriesNumber),
   );
   const volumeNumbers = volumes.map(seriesNumber);
   // Which volume a loose chapter is in isn't known: the first one stands for all.
   const looseInside = firstLoose <= Math.max(...volumeNumbers);
   const inside = chapters.filter((c) => {
-    const volume = volumeOf(c);
+    const volume = volumeAround(c);
     return volume === undefined ? looseInside : volumeNumbers.includes(volume);
   });
   if (!inside.length) return new Set();
@@ -90,11 +93,12 @@ export const releaseOf = (book: Book, library: Book[]): Book[] => {
   const rank = (other: Book) =>
     other === book ? Infinity : likeness(other, book) + (isFinished(other) ? 10 : 0);
   const candidates = books.filter((other) => !others.has(other));
-  // Only comics have volumes to go by.
-  const isMixed = new Set(candidates.map((other) => other.format === 'CBZ')).size > 1;
-  const compare = isMixed
-    ? (a: Book, b: Book) => seriesNumber(a) - seriesNumber(b) || 0
-    : (a: Book, b: Book) => compareComicChapters(a, b);
+  // Comics go by volume first, which other books don't have.
+  const byNumber =
+    candidates.some((other) => other.format !== 'CBZ') &&
+    candidates.every((other) => volumeAround(other) === undefined);
+  const compare = (a: Book, b: Book) =>
+    (byNumber && seriesNumber(a) - seriesNumber(b)) || compareComicChapters(a, b);
   const release: Book[] = [];
   for (const other of candidates.sort(compare)) {
     const previous = release.at(-1);
@@ -153,11 +157,12 @@ export const seriesProgress = (books: Book[]) => {
 
 /** The first and last whole number skipped between two neighbours, if any. */
 export const missingBetween = (book: Book, next: Book): [number, number] | undefined => {
-  const volume = comicSeries(book)?.volume;
-  const isVolumeNext = kindOf(next) === 'volume';
+  const volume = volumeAround(book);
+  let number = seriesNumber(book);
+  if (kindOf(next) === 'volume') number = volume ?? number;
   // Chapter numbers may start again, or go on, with a new volume.
-  if (!isVolumeNext && volume !== comicSeries(next)?.volume) return;
-  const number = (isVolumeNext && parseSeriesPosition(volume)) || seriesNumber(book);
+  else if (next.format === 'CBZ' && comicSeries(book)?.volume !== comicSeries(next)?.volume) return;
+  else if (next.format !== 'CBZ' && volume !== undefined) return;
   const first = Math.floor(number) + 1;
   const last = Math.ceil(seriesNumber(next)) - 1;
   return first <= last && Number.isFinite(last) ? [first, last] : undefined;
