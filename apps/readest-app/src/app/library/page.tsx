@@ -133,6 +133,7 @@ import { useAudioDownloadResume } from './hooks/useAudioDownloadResume';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { Toast } from '@/components/Toast';
 import {
+  canRemoveFromDeviceOnly,
   createBookGroups,
   findGroupById,
   getBreadcrumbs,
@@ -1367,7 +1368,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   };
 
   const removeLocalCopies = async (books: Book[]) => {
-    for (const book of books) await handleBookDelete('local')(book, false);
+    for (const { hash } of books) {
+      // A sync may have changed the book since, or removed its copy.
+      const book = useLibraryStore.getState().getBookByHash(hash);
+      if (book && canRemoveFromDeviceOnly(book)) await handleBookDelete('local')(book, false);
+    }
     pushLibrary();
   };
 

@@ -76,8 +76,8 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   useScreenWakeLock(settings.screenWakeLock, appService?.hasWindow, appService?.isIOSApp);
   useScreenBrightness();
   useTransferManager(libraryLoaded, 5000);
-  // On desktop the library can be open in a window of its own, which does this.
-  useKeepOffline(libraryLoaded && !appService?.hasWindow);
+  // Next to a reader window the library stays open, and does this.
+  useKeepOffline(libraryLoaded && !(appService?.hasWindow && settings.openBookInNewWindow));
   // Reader needs dictionaries for word-lookup, fonts for rendering, and
   // textures for the page background. Mounted here (not in the app-
   // router page wrapper) so the web pages-router entry at

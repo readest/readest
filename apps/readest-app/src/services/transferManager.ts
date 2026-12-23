@@ -239,11 +239,7 @@ class TransferManager {
    * track it like any book download; executeBookTransfer routes it to the
    * ABS downloader instead of cloud storage.
    */
-  queueAbsOfflineDownload(
-    book: Book,
-    priority: number = 10,
-    isBackground: boolean = false,
-  ): string | null {
+  queueAbsOfflineDownload(book: Book, priority: number = 10): string | null {
     if (!this.isReady()) {
       console.warn('TransferManager not initialized');
       return null;
@@ -256,7 +252,7 @@ class TransferManager {
       return existing.id;
     }
 
-    const transferId = store.addTransfer(book.hash, book.title, 'download', priority, isBackground);
+    const transferId = store.addTransfer(book.hash, book.title, 'download', priority);
     this.persistQueue();
     this.processQueue();
     return transferId;

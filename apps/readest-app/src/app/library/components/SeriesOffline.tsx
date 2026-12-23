@@ -47,7 +47,8 @@ export default function SeriesOffline({ series, books, onRemoveCopies }: SeriesO
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, appService, finishedHashes]);
 
-  if (!books.some(canKeepOffline)) return null;
+  const canKeep = books.some(canKeepOffline);
+  if (!canKeep && !finished.length) return null;
 
   const keep = (count: number) => {
     const { [series]: _previous, ...others } = keepOffline ?? {};
@@ -78,24 +79,26 @@ export default function SeriesOffline({ series, books, onRemoveCopies }: SeriesO
         boxClassName='h-auto! max-h-[85%]! sm:w-[480px]!'
       >
         <div className='flex flex-col gap-4 pt-2 pb-6'>
-          <BoxedList>
-            <SettingsRow
-              label={_('Keep next unread')}
-              description={
-                isMetered() ? _('Waits for Wi-Fi') : _('Downloads the next ones as you finish')
-              }
-            >
-              <SettingsSelect
-                ariaLabel={_('Keep next unread')}
-                value={String(keepOffline?.[series] ?? 0)}
-                onChange={(e) => keep(Number(e.target.value))}
-                options={[
-                  { value: '0', label: _('Off') },
-                  ...['3', '5', '10'].map((value) => ({ value, label: value })),
-                ]}
-              />
-            </SettingsRow>
-          </BoxedList>
+          {canKeep && (
+            <BoxedList>
+              <SettingsRow
+                label={_('Keep next unread')}
+                description={
+                  isMetered() ? _('Waits for Wi-Fi') : _('Downloads the next ones as you finish')
+                }
+              >
+                <SettingsSelect
+                  ariaLabel={_('Keep next unread')}
+                  value={String(keepOffline?.[series] ?? 0)}
+                  onChange={(e) => keep(Number(e.target.value))}
+                  options={[
+                    { value: '0', label: _('Off') },
+                    ...['3', '5', '10'].map((value) => ({ value, label: value })),
+                  ]}
+                />
+              </SettingsRow>
+            </BoxedList>
+          )}
           {finished.length > 0 && (
             <BoxedList
               description={_(

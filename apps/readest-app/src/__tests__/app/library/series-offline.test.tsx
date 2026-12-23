@@ -90,6 +90,14 @@ describe('SeriesOffline', () => {
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
   });
 
+  it('still removes finished books that only their own server can give again', async () => {
+    const orbit = book(1, { ...finished, uploadedAt: null });
+    orbit.metadata!.bookOrbitSource = 'bookorbit:ebook:1:2';
+    await open([orbit]);
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Keep next unread' })).toBeNull();
+  });
+
   it('is left out when no book of the series is saved anywhere else', () => {
     render(
       <SeriesOffline
