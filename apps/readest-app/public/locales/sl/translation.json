@@ -400,6 +400,11 @@
   "Color": "Barva",
   "Previous Section": "Prejšnji razdelek",
   "Next Section": "Naslednji razdelek",
+  "Next in {{series}}": "Naslednja v zbirki {{series}}",
+  "Read": "Beri",
+  "#{{number}} isn't in your library": "#{{number}} ni v tvoji knjižnici",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} niso v tvoji knjižnici",
+  "In the cloud": "V oblaku",
   "Previous Page": "Prejšnja stran",
   "Next Page": "Naslednja stran",
   "Go Forward": "Naprej",
@@ -3418,10 +3423,5 @@
   "Search unavailable": "Iskanje ni na voljo",
   "Private Preview": "Zasebni predogled",
   "The server can see your page requests.": "Strežnik lahko vidi, katere strani zahtevate.",
-  "Read from Here": "Beri od tukaj",
-  "Next in {{series}}": "Naslednja v zbirki {{series}}",
-  "Read": "Beri",
-  "#{{number}} isn't in your library": "#{{number}} ni v tvoji knjižnici",
-  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} niso v tvoji knjižnici",
-  "In the cloud": "V oblaku"
+  "Read from Here": "Beri od tukaj"
 }

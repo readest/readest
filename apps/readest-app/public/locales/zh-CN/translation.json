@@ -254,6 +254,11 @@
   "File Size": "文件大小",
   "Auto Detect": "自动检测",
   "Next Section": "下一章",
+  "Next in {{series}}": "《{{series}}》下一本",
+  "Read": "阅读",
+  "#{{number}} isn't in your library": "书库中没有 #{{number}}",
+  "#{{first}}–#{{last}} aren't in your library": "书库中没有 #{{first}}–#{{last}}",
+  "In the cloud": "在云端",
   "Previous Section": "上一章",
   "Next Page": "下一页",
   "Previous Page": "上一页",
@@ -3181,10 +3186,5 @@
   "Search unavailable": "搜索不可用",
   "Private Preview": "私密预览",
   "The server can see your page requests.": "服务器可以看到你的页面请求。",
-  "Read from Here": "从此处开始阅读",
-  "Next in {{series}}": "《{{series}}》下一本",
-  "Read": "阅读",
-  "#{{number}} isn't in your library": "书库中没有 #{{number}}",
-  "#{{first}}–#{{last}} aren't in your library": "书库中没有 #{{first}}–#{{last}}",
-  "In the cloud": "在云端"
+  "Read from Here": "从此处开始阅读"
 }

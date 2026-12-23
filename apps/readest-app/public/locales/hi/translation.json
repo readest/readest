@@ -253,6 +253,11 @@
   "File Size": "फ़ाइल आकार",
   "Auto Detect": "स्वचालित पहचान",
   "Next Section": "अगला अनुभाग",
+  "Next in {{series}}": "{{series}} में अगली किताब",
+  "Read": "पढ़ें",
+  "#{{number}} isn't in your library": "#{{number}} आपकी लाइब्रेरी में नहीं है",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} आपकी लाइब्रेरी में नहीं हैं",
+  "In the cloud": "क्लाउड में",
   "Previous Section": "पिछला अनुभाग",
   "Next Page": "अगला पृष्ठ",
   "Previous Page": "पिछला पृष्ठ",
@@ -3260,10 +3265,5 @@
   "Search unavailable": "खोज उपलब्ध नहीं है",
   "Private Preview": "निजी पूर्वावलोकन",
   "The server can see your page requests.": "सर्वर आपके पेज अनुरोध देख सकता है।",
-  "Read from Here": "यहाँ से पढ़ें",
-  "Next in {{series}}": "{{series}} में अगली किताब",
-  "Read": "पढ़ें",
-  "#{{number}} isn't in your library": "#{{number}} आपकी लाइब्रेरी में नहीं है",
-  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} आपकी लाइब्रेरी में नहीं हैं",
-  "In the cloud": "क्लाउड में"
+  "Read from Here": "यहाँ से पढ़ें"
 }

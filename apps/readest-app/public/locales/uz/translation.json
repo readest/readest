@@ -476,6 +476,11 @@
   "Jump to Location": "Joyga oʻtish",
   "Next Page": "Keyingi sahifa",
   "Next Section": "Keyingi boʻlim",
+  "Next in {{series}}": "{{series}} turkumida keyingisi",
+  "Read": "Oʻqish",
+  "#{{number}} isn't in your library": "#{{number}} kutubxonangizda yoʻq",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} kutubxonangizda yoʻq",
+  "In the cloud": "Bulutda",
   "Font Size": "Shrift oʻlchami",
   "Page Margin": "Sahifa chetlari",
   "Small": "Kichik",
@@ -3260,10 +3265,5 @@
   "Search unavailable": "Qidiruv mavjud emas",
   "Private Preview": "Shaxsiy ko‘rib chiqish",
   "The server can see your page requests.": "Server siz so‘ragan sahifalarni ko‘ra oladi.",
-  "Read from Here": "Shu yerdan o‘qish",
-  "Next in {{series}}": "{{series}} turkumida keyingisi",
-  "Read": "Oʻqish",
-  "#{{number}} isn't in your library": "#{{number}} kutubxonangizda yoʻq",
-  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} kutubxonangizda yoʻq",
-  "In the cloud": "Bulutda"
+  "Read from Here": "Shu yerdan o‘qish"
 }

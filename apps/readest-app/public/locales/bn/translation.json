@@ -146,6 +146,11 @@
   "Translated by {{provider}}.": "{{provider}} দ্বারা অনূদিত।",
   "Bookmark": "বুকমার্ক",
   "Next Section": "পরবর্তী বিভাগ",
+  "Next in {{series}}": "{{series}}-এর পরবর্তী বই",
+  "Read": "পড়ুন",
+  "#{{number}} isn't in your library": "#{{number}} আপনার লাইব্রেরিতে নেই",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} আপনার লাইব্রেরিতে নেই",
+  "In the cloud": "ক্লাউডে",
   "Previous Section": "পূর্ববর্তী বিভাগ",
   "Next Page": "পরবর্তী পৃষ্ঠা",
   "Previous Page": "পূর্ববর্তী পৃষ্ঠা",
@@ -3260,10 +3265,5 @@
   "Search unavailable": "অনুসন্ধান উপলব্ধ নয়",
   "Private Preview": "ব্যক্তিগত প্রিভিউ",
   "The server can see your page requests.": "সার্ভার আপনার পৃষ্ঠার অনুরোধ দেখতে পারে।",
-  "Read from Here": "এখান থেকে পড়ুন",
-  "Next in {{series}}": "{{series}}-এর পরবর্তী বই",
-  "Read": "পড়ুন",
-  "#{{number}} isn't in your library": "#{{number}} আপনার লাইব্রেরিতে নেই",
-  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} আপনার লাইব্রেরিতে নেই",
-  "In the cloud": "ক্লাউডে"
+  "Read from Here": "এখান থেকে পড়ুন"
 }

@@ -390,6 +390,11 @@
   "Color": "צבע",
   "Previous Section": "סעיף קודם",
   "Next Section": "סעיף הבא",
+  "Next in {{series}}": "הבא בסדרה {{series}}",
+  "Read": "קרא",
+  "#{{number}} isn't in your library": "#{{number}} אינו בספרייה שלך",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} אינם בספרייה שלך",
+  "In the cloud": "בענן",
   "Previous Page": "דף קודם",
   "Next Page": "דף הבא",
   "Go Forward": "התקדם",
@@ -3339,10 +3344,5 @@
   "Search unavailable": "החיפוש אינו זמין",
   "Private Preview": "תצוגה מקדימה פרטית",
   "The server can see your page requests.": "השרת יכול לראות אילו עמודים ביקשת.",
-  "Read from Here": "קריאה מכאן",
-  "Next in {{series}}": "הבא בסדרה {{series}}",
-  "Read": "קרא",
-  "#{{number}} isn't in your library": "#{{number}} אינו בספרייה שלך",
-  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} אינם בספרייה שלך",
-  "In the cloud": "בענן"
+  "Read from Here": "קריאה מכאן"
 }

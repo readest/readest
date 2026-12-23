@@ -253,6 +253,11 @@
   "File Size": "Розмір файлу",
   "Auto Detect": "Авто виявлення",
   "Next Section": "Наступний розділ",
+  "Next in {{series}}": "Далі в циклі «{{series}}»",
+  "Read": "Читати",
+  "#{{number}} isn't in your library": "#{{number}} немає у вашій бібліотеці",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} немає у вашій бібліотеці",
+  "In the cloud": "У хмарі",
   "Previous Section": "Попередній розділ",
   "Next Page": "Наступна сторінка",
   "Previous Page": "Попередня сторінка",
@@ -3418,10 +3423,5 @@
   "Search unavailable": "Пошук недоступний",
   "Private Preview": "Приватний перегляд",
   "The server can see your page requests.": "Сервер бачить, які сторінки ви запитуєте.",
-  "Read from Here": "Читати звідси",
-  "Next in {{series}}": "Далі в циклі «{{series}}»",
-  "Read": "Читати",
-  "#{{number}} isn't in your library": "#{{number}} немає у вашій бібліотеці",
-  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} немає у вашій бібліотеці",
-  "In the cloud": "У хмарі"
+  "Read from Here": "Читати звідси"
 }

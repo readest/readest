@@ -138,6 +138,11 @@
   "Translated by {{provider}}.": "แปลโดย {{provider}}",
   "Bookmark": "บุ๊กมาร์ก",
   "Next Section": "ส่วนถัดไป",
+  "Next in {{series}}": "เล่มถัดไปใน {{series}}",
+  "Read": "อ่าน",
+  "#{{number}} isn't in your library": "#{{number}} ไม่มีในคลังของคุณ",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} ไม่มีในคลังของคุณ",
+  "In the cloud": "อยู่บนคลาวด์",
   "Previous Section": "ส่วนก่อนหน้า",
   "Next Page": "หน้าถัดไป",
   "Previous Page": "หน้าก่อนหน้า",
@@ -3181,10 +3186,5 @@
   "Search unavailable": "การค้นหาไม่พร้อมใช้งาน",
   "Private Preview": "ดูตัวอย่างแบบส่วนตัว",
   "The server can see your page requests.": "เซิร์ฟเวอร์มองเห็นหน้าที่คุณขอได้",
-  "Read from Here": "อ่านจากตรงนี้",
-  "Next in {{series}}": "เล่มถัดไปใน {{series}}",
-  "Read": "อ่าน",
-  "#{{number}} isn't in your library": "#{{number}} ไม่มีในคลังของคุณ",
-  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} ไม่มีในคลังของคุณ",
-  "In the cloud": "อยู่บนคลาวด์"
+  "Read from Here": "อ่านจากตรงนี้"
 }

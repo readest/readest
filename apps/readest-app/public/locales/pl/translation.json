@@ -253,6 +253,11 @@
   "File Size": "Rozmiar pliku",
   "Auto Detect": "Automatyczne wykrywanie",
   "Next Section": "Następna sekcja",
+  "Next in {{series}}": "Następna w serii {{series}}",
+  "Read": "Czytaj",
+  "#{{number}} isn't in your library": "#{{number}} nie ma w Twojej bibliotece",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} nie ma w Twojej bibliotece",
+  "In the cloud": "W chmurze",
   "Previous Section": "Poprzednia sekcja",
   "Next Page": "Następna strona",
   "Previous Page": "Poprzednia strona",
@@ -3418,10 +3423,5 @@
   "Search unavailable": "Wyszukiwanie niedostępne",
   "Private Preview": "Podgląd prywatny",
   "The server can see your page requests.": "Serwer widzi, o które strony prosisz.",
-  "Read from Here": "Czytaj od tego miejsca",
-  "Next in {{series}}": "Następna w serii {{series}}",
-  "Read": "Czytaj",
-  "#{{number}} isn't in your library": "#{{number}} nie ma w Twojej bibliotece",
-  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} nie ma w Twojej bibliotece",
-  "In the cloud": "W chmurze"
+  "Read from Here": "Czytaj od tego miejsca"
 }
