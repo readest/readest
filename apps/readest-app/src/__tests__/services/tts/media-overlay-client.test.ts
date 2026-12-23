@@ -1736,6 +1736,61 @@ describe('MediaOverlayClient transient stream retry', () => {
     expect(resolveUrl).toHaveBeenCalledTimes(1);
   });
 
+  test('reloads a stream that stops right after it started', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().advanceTo(0.2);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+  });
+
+  test('waits for the next file when it is slow to start', async () => {
+    vi.useFakeTimers();
+    await setup(par('w1', 5, 6) + par('w2', 6, 7) + par('w3', 7, 8) + par('p2', 0, 4, 'ch2.mp3'));
+    const { resolveUrl } = attachStream();
+
+    const stop = new AbortController();
+    await client.speak(section.ssmlForBlock(0)!, stop.signal).next();
+    stop.abort();
+    const iter = client.speak(section.ssmlForBlock(1)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(resolveUrl.mock.calls).toEqual([['OEBPS/ch1.mp3'], ['OEBPS/ch2.mp3']]);
+  });
+
+  test('waits for the next track while it downloads', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 0, 30));
+    const loadTrack = vi.fn((path: string) =>
+      path === '/tracks/t2'
+        ? new Promise<Blob>(() => {})
+        : Promise.resolve(new Blob([new Uint8Array(8)], { type: 'audio/mpeg' })),
+    );
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(),
+      resolveTracks: async () => [
+        { url: '/tracks/t1', startOffset: 0, duration: 10 },
+        { url: '/tracks/t2', startOffset: 10, duration: 20 },
+      ],
+      loadTrack,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().advanceTo(10);
+    audio().fireEnded();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(loadTrack.mock.calls).toEqual([['/tracks/t1'], ['/tracks/t2']]);
+  });
+
   test('a stream that starts on its last try gets no new ones at the same spot', async () => {
     vi.useFakeTimers();
     await setup();

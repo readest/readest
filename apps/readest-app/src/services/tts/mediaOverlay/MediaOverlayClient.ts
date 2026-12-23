@@ -74,6 +74,9 @@ const STREAM_RECOVERED_SEC = 5;
 // no error for it and waits for good, also once the server is back (#9382).
 const STREAM_STALL_MS = 10_000;
 
+// How far off a clock may read once it is sent somewhere. Seeks are exact.
+const SEEK_TOLERANCE_SEC = 0.05;
+
 const isDomError = (error: unknown, name: string): boolean =>
   error instanceof DOMException && error.name === name;
 
@@ -346,7 +349,9 @@ export class MediaOverlayClient implements TTSClient {
     const promise = this.#loadAudio(href, abort.signal);
     this.#audioLoad = { href, promise, abort };
     try {
-      return await promise;
+      const audio = await promise;
+      this.#sentTo = audio.currentTime;
+      return audio;
     } finally {
       if (this.#audioLoad?.promise === promise) this.#audioLoad = null;
     }
@@ -691,8 +696,9 @@ export class MediaOverlayClient implements TTSClient {
         const stalled =
           this.#source?.streaming &&
           !this.#paused &&
+          !audio.loading &&
           time === lastTime &&
-          Math.abs(time - this.#sentTo) > CLIP_CONTINUITY_TOLERANCE_SEC;
+          Math.abs(time - this.#sentTo) > SEEK_TOLERANCE_SEC;
         stalledPolls = stalled ? stalledPolls + 1 : 0;
         lastTime = time;
         if (stalledPolls * CLOCK_POLL_MS >= STREAM_STALL_MS) finish('error');

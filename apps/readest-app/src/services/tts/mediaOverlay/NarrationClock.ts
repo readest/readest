@@ -6,6 +6,8 @@ export interface NarrationClock {
   readonly paused: boolean;
   // The media played to its end (HTMLAudioElement.ended).
   readonly ended?: boolean;
+  // Still loading the next media file. A load that fails emits 'error'.
+  readonly loading?: boolean;
   play(): Promise<void>;
   pause(): void;
   addEventListener(type: 'ended' | 'error' | 'timeupdate', fn: () => void): void;
