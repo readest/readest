@@ -7,6 +7,7 @@ import { BookMetadata } from '@/libs/document';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { flattenContributors, formatAuthors, formatPublisher, formatTitle } from '@/utils/book';
+import { isMetadataFieldEdited } from '@/utils/metadataEdits';
 import { useFileSelector } from '@/hooks/useFileSelector';
 import { FormField } from './FormField';
 import BookCover from '@/components/BookCover';
@@ -24,6 +25,7 @@ interface BookDetailEditProps {
   fieldErrors: Record<string, string>;
   searchLoading: boolean;
   onFieldChange: (field: string, value: string | undefined) => void;
+  onFieldReset: (field: string) => void;
   onToggleFieldLock: (field: string) => void;
   onAutoRetrieve: () => void;
   onLockAll: () => void;
@@ -55,6 +57,7 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
   fieldErrors,
   searchLoading,
   onFieldChange,
+  onFieldReset,
   onToggleFieldLock,
   onAutoRetrieve,
   onLockAll,
@@ -206,6 +209,8 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
     ],
   ];
   const fieldProps = { fieldSources, lockedFields, fieldErrors, onFieldChange, onToggleFieldLock };
+  const getResetProps = (field: string) =>
+    isMetadataFieldEdited(metadata, field) ? { onReset: () => onFieldReset(field) } : {};
 
   const handleSelectLocalImage = async () => {
     selectFiles({ type: 'covers', multiple: false }).then(async (result) => {
@@ -314,7 +319,12 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
           innerClassName='flex flex-1 flex-col *:flex-1 *:justify-center'
         >
           {titleAuthorFields.map((props) => (
-            <FormField key={props.field} {...props} {...fieldProps} />
+            <FormField
+              key={props.field}
+              {...props}
+              {...fieldProps}
+              {...getResetProps(props.field)}
+            />
           ))}
         </BoxedList>
       </div>
@@ -323,7 +333,12 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
         {fieldGroups.map((group) => (
           <BoxedList key={group[0]!.field}>
             {group.map((props) => (
-              <FormField key={props.field} {...props} {...fieldProps} />
+              <FormField
+                key={props.field}
+                {...props}
+                {...fieldProps}
+                {...getResetProps(props.field)}
+              />
             ))}
           </BoxedList>
         ))}
@@ -338,6 +353,7 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
           value={metadata.description || ''}
           placeholder={_('Enter book description')}
           {...fieldProps}
+          {...getResetProps('description')}
         />
       </BoxedList>
 

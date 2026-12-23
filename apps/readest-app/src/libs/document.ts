@@ -79,6 +79,7 @@ export type BookMetadata = {
   author: string | Contributor;
   language: string | string[];
   editor?: string;
+  translator?: string;
   publisher?: string;
   published?: string;
   description?: string;
@@ -128,6 +129,10 @@ export type BookMetadata = {
   // values are merged into the fields above; Refresh Metadata reads the file
   // again and merges these over it.
   opds?: OPDSBookMetadata;
+  // The fields edited in Book Details, each with the value the edit replaced
+  // (null for none). Refresh Metadata keeps the edits and updates these
+  // values; putting one back resets its field.
+  original?: Record<string, unknown>;
 };
 
 /**
@@ -135,7 +140,7 @@ export type BookMetadata = {
  * widening of `author`: a feed with several <author> entries stays a list of
  * names (formatAuthors handles both shapes).
  */
-export type OPDSBookMetadata = Omit<Partial<BookMetadata>, 'author' | 'opds'> & {
+export type OPDSBookMetadata = Omit<Partial<BookMetadata>, 'author' | 'opds' | 'original'> & {
   author?: string | string[];
 };
 

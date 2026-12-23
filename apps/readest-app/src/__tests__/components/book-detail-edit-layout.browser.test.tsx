@@ -45,6 +45,7 @@ const show = (props: Partial<React.ComponentProps<typeof BookDetailEdit>> = {}, 
         fieldErrors={{}}
         searchLoading={false}
         onFieldChange={vi.fn()}
+        onFieldReset={vi.fn()}
         onToggleFieldLock={vi.fn()}
         onAutoRetrieve={vi.fn()}
         onLockAll={vi.fn()}
@@ -67,17 +68,34 @@ const naturalWidth = (label: HTMLElement) => {
   return width;
 };
 
+const getCutLabels = (container: HTMLElement) =>
+  [...container.querySelectorAll<HTMLLabelElement>('label[for]')]
+    .slice(0, 3)
+    .filter((label) => label.getBoundingClientRect().width + 0.5 < naturalWidth(label))
+    .map((label) => label.textContent);
+
 // Beside the cover the Title, Subtitle and Author rows are narrow. Once
 // Auto-Retrieve applies a source, each field also shows where its value came
 // from; that must not crush the field's own label.
 it('keeps the labels beside the cover whole on a phone once a source fills them', () => {
   const source = 'openlibrary-95';
   const container = show({ fieldSources: { title: source, subtitle: source, author: source } });
-  const cut = [...container.querySelectorAll<HTMLLabelElement>('label[for]')]
-    .slice(0, 3)
-    .filter((label) => label.getBoundingClientRect().width + 0.5 < naturalWidth(label))
-    .map((label) => label.textContent);
-  expect(cut).toEqual([]);
+  expect(getCutLabels(container)).toEqual([]);
+});
+
+it('keeps them whole beside the reset button of an edited field, a 32px target', () => {
+  const original = { title: 'File Title', subtitle: null, author: 'File Author' };
+  const metadata = { title: 'Book', subtitle: 'Sub', author: 'Author', language: 'en', original };
+  const container = show({ metadata });
+  const resets = [...container.querySelectorAll('button[title^="Reset "]')];
+  expect(resets).toHaveLength(3);
+  for (const reset of resets) {
+    const box = reset.getBoundingClientRect();
+    const lock = reset.nextElementSibling!.getBoundingClientRect();
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(32);
+    expect(box.right).toBeLessThanOrEqual(lock.left + 0.5);
+  }
+  expect(getCutLabels(container)).toEqual([]);
 });
 
 // The cover and its four buttons sit beside the Title, Subtitle and Author
