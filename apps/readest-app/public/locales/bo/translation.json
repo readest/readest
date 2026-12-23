@@ -914,6 +914,8 @@
   "Set status for {{count}} book(s)_other": "དེབ་ {{count}} གི་གནས་སྟངས་གཏན་འཁེལ་བྱེད།",
   "Mark as Unread": "མ་ཀློག་པར་རྟགས་རྒྱག",
   "Mark as Finished": "ཚར་བར་རྟགས་རྒྱག",
+  "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} ཚར་བར་རྟགས་རྒྱག",
+  "{{count}} books marked as finished_other": "དེབ་ {{count}} ཚར་བར་རྟགས་བརྒྱབ་ཟིན།",
   "Finished": "ཚར་སོང་།",
   "Unread": "མ་ཀློག་པ།",
   "Clear Status": "གནས་སྟངས་གཙང་མ།",

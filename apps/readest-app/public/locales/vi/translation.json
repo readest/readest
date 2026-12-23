@@ -914,6 +914,8 @@
   "Set status for {{count}} book(s)_other": "Đặt trạng thái cho {{count}} cuốn sách",
   "Mark as Unread": "Đánh dấu là chưa đọc",
   "Mark as Finished": "Đánh dấu là đã hoàn thành",
+  "Mark #{{first}}–#{{last}} as Finished": "Đánh dấu #{{first}}–#{{last}} là đã hoàn thành",
+  "{{count}} books marked as finished_other": "Đã đánh dấu {{count}} sách là đã hoàn thành",
   "Finished": "Đã hoàn thành",
   "Unread": "Chưa đọc",
   "Clear Status": "Xóa trạng thái",

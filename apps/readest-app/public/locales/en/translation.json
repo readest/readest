@@ -34,6 +34,8 @@
   "Successfully imported {{count}} book(s)_other": "Successfully imported {{count}} books",
   "Set status for {{count}} book(s)_one": "Set status for {{count}} book",
   "Set status for {{count}} book(s)_other": "Set status for {{count}} books",
+  "{{count}} books marked as finished_one": "{{count}} book marked as finished",
+  "{{count}} books marked as finished_other": "{{count}} books marked as finished",
   "{{count}} book(s) synced_one": "{{count}} book synced",
   "{{count}} book(s) synced_other": "{{count}} books synced",
   "{{count}} active_one": "{{count}} active",
