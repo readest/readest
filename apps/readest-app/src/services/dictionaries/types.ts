@@ -254,6 +254,8 @@ export interface DictionarySettings {
    * (#5544). Unset or stale ids fall back to the first available one.
    */
   contextTranslatorId?: string;
+  /** X-Ray's service. Unset or stale ids ask the context dictionary's. */
+  xrayTranslatorId?: string;
   /** 'default', 'custom', or the id of a saved Custom Translator prompt. */
   contextPromptId?: string;
   contextSystemPrompt?: string;
@@ -261,7 +263,7 @@ export interface DictionarySettings {
   contextMaxOutputTokens?: number;
   /** Read on into the X-Ray while reading. Off by default: it spends the user's tokens. */
   xrayAutoUpdate?: boolean;
-  /** Let X-Ray send a failed request to another enabled AI translator. */
+  /** Let X-Ray send a failed request to another enabled AI service. */
   xrayFallback?: boolean;
   /** X-Ray's output cap, apart from the dictionary's. Zero means the provider's default. */
   xrayMaxOutputTokens?: number;

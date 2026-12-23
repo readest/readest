@@ -37,6 +37,7 @@ const WORD_FONT_PX = 18;
 const WORD_PADDING_PX = 24;
 const MORE_WIDTH = 44;
 const FIELD_MARGIN = 12;
+const KEY_GAP = 4;
 const LANG_KEY = 'onScreenKeyboardLang';
 const REPEAT_DELAY_MS = 500;
 const REPEAT_MS = 100;
@@ -64,6 +65,18 @@ const startsWithDigits = (field: TextField | null) =>
   !!field?.matches('[type="number"], [inputmode="numeric"], [inputmode="decimal"]');
 const takesLatinOnly = (field: TextField | null) =>
   startsWithDigits(field) || !!field?.matches('[type="password"], [type="email"], [type="url"]');
+
+/** The key nearest to a point in the gap between keys. */
+const keyBeside = (keyboard: HTMLElement, x: number, y: number) => {
+  let nearest: HTMLElement | undefined;
+  let distance = KEY_GAP;
+  for (const key of keyboard.querySelectorAll<HTMLElement>('[data-key]')) {
+    const { left, right, top, bottom } = key.getBoundingClientRect();
+    const away = Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
+    if (away < distance) [nearest, distance] = [key, away];
+  }
+  return nearest;
+};
 
 /** Calls back once what has changed so far is on screen. */
 const afterPaint = (callback: () => void) => requestAnimationFrame(() => setTimeout(callback));
@@ -343,9 +356,9 @@ const OnScreenKeyboard = () => {
       if (event.type !== 'pointerdown') return;
       const { clientX, clientY } = event as PointerEvent;
       const target = event.target as Element;
-      const button = (
-        target.isConnected ? target : document.elementFromPoint(clientX, clientY)
-      )?.closest<HTMLElement>('[data-key]');
+      const touched = target.isConnected ? target : document.elementFromPoint(clientX, clientY);
+      const button =
+        touched?.closest<HTMLElement>('[data-key]') ?? keyBeside(host, clientX, clientY);
       const key = button?.dataset['key'];
       if (!button || !key) return;
       if (document.documentElement.dataset['eink'] === 'true') {

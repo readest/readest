@@ -1,6 +1,8 @@
 import React, { useId } from 'react';
 import clsx from 'clsx';
-import { MdOutlineInfo, MdLock, MdLockOpen, MdError } from 'react-icons/md';
+import { MdOutlineInfo, MdLock, MdLockOpen, MdError, MdRestartAlt } from 'react-icons/md';
+
+import { useTranslation } from '@/hooks/useTranslation';
 
 // A field is an entry row of a boxed list (DESIGN.md §5): a small label over
 // the value. The card draws the boundary, so the field has no chrome and only
@@ -37,6 +39,12 @@ const SourceIndicator: React.FC<SourceIndicatorProps> = ({ source }) => {
   );
 };
 
+const fieldButtonStyles = clsx(
+  '-me-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
+  'hover:bg-base-200 transition-colors duration-150',
+  'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
+);
+
 interface LockButtonProps {
   isLocked: boolean;
   onToggle: () => void;
@@ -50,9 +58,7 @@ const LockButton: React.FC<LockButtonProps> = ({ isLocked, onToggle, disabled = 
       onClick={onToggle}
       disabled={disabled}
       className={clsx(
-        '-me-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
-        'hover:bg-base-200 transition-colors duration-150',
-        'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
+        fieldButtonStyles,
         // On: one step deeper, or inverted on e-ink, which forces button colors.
         isLocked && 'bg-base-300 eink:bg-base-content! eink:text-base-100!',
         disabled && 'cursor-not-allowed opacity-50',
@@ -76,6 +82,8 @@ interface FormFieldProps {
   lockedFields: Record<string, boolean>;
   fieldErrors: Record<string, string>;
   onToggleFieldLock: (field: string) => void;
+  /** Undo a saved edit; set only for a field that has one. */
+  onReset?: () => void;
 
   value: string;
   onFieldChange: (field: string, value: string) => void;
@@ -96,6 +104,7 @@ const FormField: React.FC<FormFieldProps> = ({
   lockable = true,
   disabled = false,
   onToggleFieldLock,
+  onReset,
 
   value,
   onFieldChange,
@@ -103,6 +112,7 @@ const FormField: React.FC<FormFieldProps> = ({
   rows,
   className,
 }) => {
+  const _ = useTranslation();
   const id = useId();
   const errorId = `${id}-error`;
   const isLocked = !!lockedFields[field];
@@ -127,6 +137,17 @@ const FormField: React.FC<FormFieldProps> = ({
         >
           {label} {required && '*'}
         </label>
+        {onReset && !isLocked && (
+          <button
+            type='button'
+            onClick={onReset}
+            className={fieldButtonStyles}
+            title={_('Reset {{settings}}', { settings: label })}
+            aria-label={_('Reset {{settings}}', { settings: label })}
+          >
+            <MdRestartAlt className='h-4 w-4' />
+          </button>
+        )}
         {lockable && <LockButton isLocked={isLocked} onToggle={() => onToggleFieldLock(field)} />}
       </div>
       {type === 'input' ? (

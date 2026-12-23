@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import LibraryHeader from '@/app/library/components/LibraryHeader';
 import type { LibrarySearchTarget } from '@/types/book';
 
-const media = vi.hoisted(() => ({ isPhone: false }));
+const media = vi.hoisted(() => ({ width: 1200 }));
 
 vi.mock('react-responsive', () => ({
-  useMediaQuery: () => media.isPhone,
+  useMediaQuery: ({ maxWidth }: { maxWidth: number }) => media.width <= maxWidth,
 }));
 
 vi.mock('@/context/EnvContext', () => ({
@@ -69,7 +69,7 @@ const renderHeader = (searchTarget: LibrarySearchTarget) =>
 describe('Library search placeholder', () => {
   afterEach(() => {
     cleanup();
-    media.isPhone = false;
+    media.width = 1200;
   });
 
   it('keeps the book count in the placeholder on wider screens', () => {
@@ -77,15 +77,33 @@ describe('Library search placeholder', () => {
     expect(getByRole('textbox').getAttribute('placeholder')).toBe('Search in 6 Book(s)...');
   });
 
-  it('uses a placeholder that fits beside the field buttons on a phone', () => {
-    media.isPhone = true;
-    const { getByRole } = renderHeader('books');
-    expect(getByRole('textbox').getAttribute('placeholder')).toBe('Search...');
+  it('says it searches contents on wider screens', () => {
+    const { getByRole } = renderHeader('text');
+    expect(getByRole('textbox').getAttribute('placeholder')).toBe(
+      'Search contents in 6 Book(s)...',
+    );
   });
 
-  it('uses the short placeholder for full-text search on a phone too', () => {
-    media.isPhone = true;
-    const { getByRole } = renderHeader('text');
+  // Recent iPhones, 375 (13 mini) to 466 (iPhone Duo's cover); 360 is common on Android.
+  it.each([
+    360, 375, 390, 393, 402, 420, 430, 440, 466,
+  ])('keeps the book count on a %ipx phone', (width) => {
+    media.width = width;
+    expect(renderHeader('books').getByRole('textbox').getAttribute('placeholder')).toBe(
+      'Search in 6 Book(s)...',
+    );
+    cleanup();
+    expect(renderHeader('text').getByRole('textbox').getAttribute('placeholder')).toBe(
+      'Search in 6 Book(s)...',
+    );
+  });
+
+  it.each([
+    'books',
+    'text',
+  ] as const)('drops the count for %s search on an extremely narrow screen', (target) => {
+    media.width = 344;
+    const { getByRole } = renderHeader(target);
     expect(getByRole('textbox').getAttribute('placeholder')).toBe('Search...');
   });
 });

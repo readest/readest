@@ -488,4 +488,85 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
     const moved = Math.abs(position(2, 'p40', false) - before);
     expect(moved, 'text in view moved when chapter 2 grew').toBeLessThanOrEqual(1);
   });
+
+  // The app points the book's `(orientation: ...)` rules and vw/vh lengths at
+  // the reading area, so a resize can reflow every chapter again right after
+  // the paginator anchored the text at the new width.
+  const resize = async (vertical: boolean, css: string) => {
+    let resized = false;
+    const observer = new ResizeObserver(() => {
+      if (!resized) return;
+      for (const { doc } of paginator.getContents()) {
+        const style = doc.createElement('style');
+        style.textContent = css;
+        doc.head.append(style);
+      }
+    });
+    observer.observe(paginator);
+    await frames();
+    resized = true;
+    paginator.style[vertical ? 'height' : 'width'] = '320px';
+    await frames(4);
+    await pause(400);
+    observer.disconnect();
+  };
+  // Twice: WebKit moves the strip when the first jump loads a section above.
+  const goTo = async (anchor: number | ((doc: Document) => Range)) => {
+    for (let i = 0; i < 2; i += 1) {
+      await paginator.goTo({ index: 2, anchor });
+      await settle();
+    }
+  };
+  // From the start edge of the page, which a vertical book's resize moves.
+  const inView = (id: string, vertical: boolean) => {
+    const page = container().getBoundingClientRect();
+    return vertical ? page.right - position(2, id, true) : position(2, id, false) - page.top;
+  };
+
+  it.each([
+    ['horizontal', 'shrink', 'head', '14px'],
+    ['horizontal', 'shrink', 'p40', '14px'],
+    ['horizontal', 'grow', 'head', '40px'],
+    ['horizontal', 'grow', 'p40', '40px'],
+    ['vertical', 'shrink', 'head', '14px'],
+    ['vertical', 'shrink', 'p40', '14px'],
+    ['vertical', 'grow', 'head', '40px'],
+    ['vertical', 'grow', 'p40', '40px'],
+  ])('keeps %s text in view when a resize makes the chapters %s (#%s)', async (mode, _, id, height) => {
+    const vertical = mode === 'vertical';
+    await openAtChapter2(vertical);
+    await goTo((doc) => {
+      const range = doc.createRange();
+      range.selectNodeContents(doc.getElementById(id)!);
+      return range;
+    });
+    const before = inView(id, vertical);
+
+    await resize(vertical, `p{line-height:${height}!important}`);
+
+    // The text stays; its box can start half a line's change in spacing away.
+    expect(Math.abs(inView(id, vertical) - before)).toBeLessThanOrEqual(8);
+  });
+
+  // A jump to a percentage leaves a fraction of the chapter as the anchor,
+  // which is another place once the chapter has grown.
+  it.each([
+    ['horizontal', 'above', 'p5'],
+    ['horizontal', 'below', 'p70'],
+    ['vertical', 'above', 'p5'],
+    ['vertical', 'below', 'p70'],
+  ])('keeps %s text in view after a jump to 50% when a resize makes the text %s it grow', async (mode, _, id) => {
+    const vertical = mode === 'vertical';
+    await openAtChapter2(vertical);
+    await goTo(0.5);
+    await resize(vertical, '');
+    const alone = inView('p40', vertical);
+    paginator.style[vertical ? 'height' : 'width'] = vertical ? '600px' : '800px';
+    await settle();
+    await goTo(0.5);
+
+    await resize(vertical, `#${id}{padding-block-end:900px}`);
+
+    expect(Math.abs(inView('p40', vertical) - alone)).toBeLessThanOrEqual(1);
+  });
 });

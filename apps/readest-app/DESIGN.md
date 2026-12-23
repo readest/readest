@@ -731,6 +731,13 @@ The dialog/page header. Adwaita's AdwHeaderBar.
 slightly different — tabs sit in the same row as window controls, no center title — but
 it's the same archetype adapted for screen real estate.
 
+#### Rows above the bookshelf
+
+Every row between the search bar and the covers (a group's title row, filters,
+actions) starts at the edge the search bar and the first cover start at, and
+ends where the last cover ends: `px-4 sm:px-6`. Measure to the drawn icon, not
+to the button around it, so pull an icon button outwards by its own padding.
+
 #### Dialog (modal)
 
 ```tsx
@@ -901,6 +908,10 @@ override layer in `src/styles/globals.css:484-622` that:
   `.bookitem-main`.
 - Draws daisyUI switches in ink: filled knob when on, hollow knob when off, and a dashed
   track (knob kept on its side) when disabled.
+
+In e-ink mode a vertical swipe also turns a page of the scroller under it instead of scrolling
+(`src/utils/swipePaging.ts`), everywhere but in a book's own pages. New scrollers need nothing for
+it. An element that uses a vertical drag itself sets `touch-none` or cancels its `touchmove`.
 
 What this means for new components:
 

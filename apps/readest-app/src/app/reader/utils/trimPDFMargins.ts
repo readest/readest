@@ -1,7 +1,7 @@
 import type { BookDoc, SectionItem } from '@/libs/document';
 import type { FoliateView, Renderer } from '@/types/view';
 import { getImageMargins } from './imageMargins';
-import { pageMargins, setPageSize, type Margins } from './pageMargins';
+import { pageMargins, setPageSize, type Crop, type Margins } from './pageMargins';
 
 const LONG_EDGE = 1536;
 type PDFSection = SectionItem & { load: () => Promise<unknown> };
@@ -23,12 +23,54 @@ const measurePage = async (book: BookDoc, index: number) => {
   }
 };
 
-const cropPage = (doc: Document, margins: Margins) => {
-  const viewport = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-  if (!viewport || !margins) return;
-  const width = Number(viewport.content.match(/width=([\d.]+)/)?.[1]);
-  const height = Number(viewport.content.match(/height=([\d.]+)/)?.[1]);
+// The size of a page and the part of it left after trimming, in points. The page's
+// viewport has the size until the page is cropped.
+type PDFPage = { width: number; height: number; crop?: Crop };
+const pages = new WeakMap<Document, PDFPage>();
+
+export const getPDFPage = (doc: Document): PDFPage | undefined => {
+  const known = pages.get(doc);
+  if (known) return known;
+  const viewport = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]')?.content;
+  const width = Number(viewport?.match(/width=([\d.]+)/)?.[1]);
+  const height = Number(viewport?.match(/height=([\d.]+)/)?.[1]);
   if (!width || !height) return;
+  const page: PDFPage = { width, height };
+  pages.set(doc, page);
+  return page;
+};
+
+const scaled = (points: number) => `calc(${points}px * var(--total-scale-factor, 1))`;
+
+// The body holds only what is shown. A page running past its frame would let
+// Find and Speed Reading scroll the frame, bringing the margins back.
+export const setPDFBodySize = (doc: Document, width: number, height: number) =>
+  Object.assign(doc.body.style, {
+    width: scaled(width),
+    height: scaled(height),
+    left: '0',
+    top: '0',
+    overflow: 'clip',
+  });
+
+export const cropPDFPage = (doc: Document, crop: Crop) => {
+  const { left, top, width, height } = crop;
+  setPageSize(doc, getPDFPage(doc)!, [{ ...crop, y: 0 }]);
+  setPDFBodySize(doc, width, height);
+  // Move the canvas, selectable text and links together at every zoom.
+  // Placed from the left, as a layer wider than the body lines up with its right
+  // edge in a right-to-left book.
+  for (const layer of doc.body.children)
+    Object.assign((layer as HTMLElement).style, {
+      position: 'absolute',
+      inset: `${scaled(-top)} auto auto ${scaled(-left)}`,
+    });
+};
+
+const trimPage = (doc: Document, margins: Margins) => {
+  const page = margins && getPDFPage(doc);
+  if (!page) return;
+  const { width, height } = page;
 
   // The preview rounds up to whole pixels. Leave one more at each edge.
   const unit = Math.max(width, height) / LONG_EDGE;
@@ -43,25 +85,8 @@ const cropPage = (doc: Document, margins: Margins) => {
   };
   const [left, w] = crop(width, margins.left, margins.right);
   const [top, h] = crop(height, margins.top, margins.bottom);
-  setPageSize(doc, width, height, left, top, w, h);
-  const scaled = (points: number) => `calc(${points}px * var(--total-scale-factor, 1))`;
-  // The body holds only what is shown. A page running past its frame would let
-  // Find and Speed Reading scroll the frame, bringing the margins back.
-  Object.assign(doc.body.style, {
-    width: scaled(w),
-    height: scaled(h),
-    left: '0',
-    top: '0',
-    overflow: 'clip',
-  });
-  // Move the canvas, selectable text and links together at every zoom.
-  // Placed from the left, as a layer wider than the body lines up with its right
-  // edge in a right-to-left book.
-  for (const layer of doc.body.children)
-    Object.assign((layer as HTMLElement).style, {
-      position: 'absolute',
-      inset: `${scaled(-top)} auto auto ${scaled(-left)}`,
-    });
+  page.crop = { left, top, width: w, height: h };
+  cropPDFPage(doc, page.crop);
 };
 
 export const withTrimmedPDFMargins = (book: BookDoc, view: FoliateView | Renderer) => {
@@ -84,7 +109,7 @@ export const withTrimmedPDFMargins = (book: BookDoc, view: FoliateView | Rendere
   view.addEventListener('load', (event) => {
     const { doc, index } = (event as CustomEvent).detail;
     const renderer = 'renderer' in view ? view.renderer : view;
-    cropPage(doc, pageMargins(trimmed, renderer, index, sections[index]?.margins));
+    trimPage(doc, pageMargins(trimmed, renderer, index, sections[index]?.margins));
   });
   return trimmed;
 };

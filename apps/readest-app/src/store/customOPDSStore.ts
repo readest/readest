@@ -159,6 +159,7 @@ export const useCustomOPDSStore = create<OPDSStoreState>((set, get) => ({
       // Explicit false: a catalog added again under its old URL revives its
       // server row, where a field left out keeps its old value (#8864).
       autoDownload: input.autoDownload ?? false,
+      showNew: input.showNew ?? false,
       redownloadUpdated: input.redownloadUpdated ?? false,
       contentId,
       addedAt: input.addedAt ?? existing?.addedAt ?? Date.now(),
