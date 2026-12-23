@@ -1704,6 +1704,38 @@ describe('MediaOverlayClient transient stream retry', () => {
     expect(settled).not.toHaveBeenCalled();
   });
 
+  // The native clock estimates the time between reads: it runs ahead on Play and
+  // falls back once a read says nothing plays yet.
+  test('waits for a slow stream whose clock ran ahead', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().currentTime = 0.2;
+    await vi.advanceTimersByTimeAsync(100);
+    audio().currentTime = 0;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+  });
+
+  test('waits for a stream that is slow to play on from a scrub', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().advanceTo(0.2);
+    await vi.advanceTimersByTimeAsync(100);
+    await client.seekToChunkPosition(0.8);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+  });
+
   test('a stream that starts on its last try gets no new ones at the same spot', async () => {
     vi.useFakeTimers();
     await setup();

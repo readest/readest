@@ -213,9 +213,9 @@ export class MediaOverlayClient implements TTSClient {
   #handoverTimer: ReturnType<typeof setTimeout> | null = null;
   // Where a dropped stream will play on, while it has no clock to say so.
   #recovering: { par: NarrationPar; at: number } | null = null;
-  // The clock that has played since it was loaded or moved. One that hasn't may
-  // just be slow to start.
-  #heard: NarrationClock | null = null;
+  // Where the clock was last sent. A stream standing still there may just be
+  // slow to start.
+  #sentTo = 0;
   #paused = false;
   #pauseCount = 0;
   #resumeWaiters = new Set<() => void>();
@@ -482,7 +482,6 @@ export class MediaOverlayClient implements TTSClient {
   // session started after it.
   async #releaseAudio(): Promise<void> {
     this.#cancelHandover();
-    this.#heard = null;
     this.#audio?.pause();
     this.#audio?.destroy?.();
     if (this.#objectUrl) URL.revokeObjectURL(this.#objectUrl);
@@ -526,6 +525,11 @@ export class MediaOverlayClient implements TTSClient {
       await this.#waitFor(null, signals);
     }
     return !anyAborted(signals);
+  }
+
+  async #sendClock(audio: NarrationClock, seconds: number): Promise<void> {
+    this.#sentTo = seconds;
+    await seekClock(audio, seconds);
   }
 
   // Play `audio`, unless the listener paused while it loaded: there was no
@@ -573,7 +577,7 @@ export class MediaOverlayClient implements TTSClient {
         const audio = await this.#ensureAudio(par.audioHref);
         if (anyAborted(signals)) return null;
         await setClockRate(audio, this.#rate);
-        await seekClock(audio, at);
+        await this.#sendClock(audio, at);
         this.#recovering = null;
         return (await this.#playUnlessPaused(audio, signals)) ? { audio, tried } : null;
       } catch (e) {
@@ -684,9 +688,11 @@ export class MediaOverlayClient implements TTSClient {
       const poll = () => {
         check();
         const time = audio.currentTime;
-        if (time !== lastTime) this.#heard = audio;
         const stalled =
-          this.#heard === audio && time === lastTime && !this.#paused && this.#source?.streaming;
+          this.#source?.streaming &&
+          !this.#paused &&
+          time === lastTime &&
+          Math.abs(time - this.#sentTo) > CLIP_CONTINUITY_TOLERANCE_SEC;
         stalledPolls = stalled ? stalledPolls + 1 : 0;
         lastTime = time;
         if (stalledPolls * CLOCK_POLL_MS >= STREAM_STALL_MS) finish('error');
@@ -863,8 +869,7 @@ export class MediaOverlayClient implements TTSClient {
           requestedPosition !== null ||
           !(alreadyRolling || ranPastWhileStalled || loopingNatively)
         ) {
-          await seekClock(audio, requestedPosition ?? first.clipBegin);
-          this.#heard = null;
+          await this.#sendClock(audio, requestedPosition ?? first.clipBegin);
         }
         if (!(await this.#playUnlessPaused(audio, signals))) return;
       } catch (e) {
@@ -1096,7 +1101,7 @@ export class MediaOverlayClient implements TTSClient {
     const par = this.#currentPar;
     if (!audio || !par || this.#recovering) return false;
     const within = Math.min(Math.max(seconds, 0), par.clipEnd - par.clipBegin);
-    await seekClock(audio, par.clipBegin + within);
+    await this.#sendClock(audio, par.clipBegin + within);
     return true;
   }
 
