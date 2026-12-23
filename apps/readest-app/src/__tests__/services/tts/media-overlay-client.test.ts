@@ -1600,6 +1600,93 @@ describe('MediaOverlayClient transient stream retry', () => {
     expect(resolveUrl).toHaveBeenCalledTimes(4);
   });
 
+  // iOS reports no error when the connection drops: its player waits for data
+  // that never comes, also once the server is back.
+  test('reloads a stream that stands still', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    audio().advanceTo(0.5);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    expect(audio().currentTime).toBe(0.5);
+    expect(audio().paused).toBe(false);
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+
+  test('leaves a paused, a starting and a local recording that stand still alone', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const starting = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await starting.next();
+    void starting.next();
+    await vi.advanceTimersByTimeAsync(60_000);
+    audio().advanceTo(0.5);
+    await client.pause();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+
+    await setup();
+    const local = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await local.next();
+    const settled = vi.fn();
+    void local.next().then(settled);
+    audio().advanceTo(0.5);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).not.toHaveBeenCalled();
+  });
+
+  test('a stream that starts on its last try gets no new ones at the same spot', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream({ failures: 3 });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const first = iter.next();
+    await vi.advanceTimersByTimeAsync(9_500);
+    expect((await first).value).toMatchObject({ code: 'boundary', mark: '0' });
+
+    const failed = iter.next();
+    audio().fireError();
+    await vi.advanceTimersByTimeAsync(9_500);
+    expect(resolveUrl).toHaveBeenCalledTimes(4);
+    expect((await failed).value).toMatchObject({ code: 'error' });
+  });
+
+  // The native player sends its resume once its session is up, which can be
+  // after the pause.
+  test('a pause while play() starts holds once it has started', async () => {
+    vi.useFakeTimers();
+    await setup();
+    attachStream();
+    const play = vi.spyOn(FakeAudio.prototype, 'play').mockImplementationOnce(async function (
+      this: FakeAudio,
+    ) {
+      await client.pause();
+      this.paused = false;
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const first = iter.next();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio().paused).toBe(true);
+
+    await client.resume();
+    expect((await first).value).toMatchObject({ code: 'boundary', mark: '0' });
+    expect(audio().paused).toBe(false);
+    play.mockRestore();
+  });
+
   test('reports a local play() aborted by anything but a pause', async () => {
     await setup();
     const play = vi

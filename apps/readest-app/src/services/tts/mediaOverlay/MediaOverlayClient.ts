@@ -70,6 +70,10 @@ const STREAM_RETRY_DELAYS_MS = [1_500, 3_000, 5_000];
 // tries of its own: a paired audiobook plays a whole chapter as one clip.
 const STREAM_RECOVERED_SEC = 5;
 
+// A stream that played and then stands still this long has dropped: iOS reports
+// no error for it and waits for good, also once the server is back (#9382).
+const STREAM_STALL_MS = 10_000;
+
 const isDomError = (error: unknown, name: string): boolean =>
   error instanceof DOMException && error.name === name;
 
@@ -532,7 +536,8 @@ export class MediaOverlayClient implements TTSClient {
       const pauseCount = this.#pauseCount;
       try {
         await audio.play();
-        return true;
+        if (pauseCount === this.#pauseCount) return true;
+        audio.pause();
       } catch (e) {
         if (!isDomError(e, 'AbortError') || pauseCount === this.#pauseCount) throw e;
       }
@@ -668,7 +673,22 @@ export class MediaOverlayClient implements TTSClient {
       const onError = () => finish('error');
       const onAbort = () => finish('aborted');
 
-      const timer = setInterval(check, CLOCK_POLL_MS);
+      // Counted in polls, not by the clock on the wall: that runs on while the
+      // WebView is suspended.
+      let lastTime = audio.currentTime;
+      let played = false;
+      let stalledPolls = 0;
+      const poll = () => {
+        check();
+        const time = audio.currentTime;
+        if (time !== lastTime) played = true;
+        const stalled = played && time === lastTime && !this.#paused && this.#source?.streaming;
+        stalledPolls = stalled ? stalledPolls + 1 : 0;
+        lastTime = time;
+        if (stalledPolls * CLOCK_POLL_MS >= STREAM_STALL_MS) finish('error');
+      };
+
+      const timer = setInterval(poll, CLOCK_POLL_MS);
       audio.addEventListener('timeupdate', check);
       audio.addEventListener('ended', onEnded);
       audio.addEventListener('error', onError);
@@ -788,6 +808,8 @@ export class MediaOverlayClient implements TTSClient {
         : null;
       let audio: NarrationClock;
       let loaded = false;
+      let droppedAt = requestedPosition ?? first.clipBegin;
+      let tried = 0;
       try {
         audio = await this.#ensureAudio(run.audioHref);
         loaded = true;
@@ -844,14 +866,9 @@ export class MediaOverlayClient implements TTSClient {
         // A load is only aborted for a Stop; play() can be for other reasons.
         if (anyAborted(signals) || (!loaded && isDomError(e, 'AbortError'))) return;
         try {
-          const recovered = await this.#recoverStream(
-            first,
-            requestedPosition ?? first.clipBegin,
-            signals,
-            e,
-          );
+          const recovered = await this.#recoverStream(first, droppedAt, signals, e);
           if (!recovered) return;
-          audio = recovered.audio;
+          ({ audio, tried } = recovered);
         } catch (error) {
           yield {
             code: 'error',
@@ -880,8 +897,6 @@ export class MediaOverlayClient implements TTSClient {
         const sounding = () =>
           this.#waitUntil(audio, par.clipEnd, signal, run.audioHref, par.clipBegin);
         let outcome = await sounding();
-        let droppedAt = par.clipBegin;
-        let tried = 0;
         while (outcome === 'error') {
           const at = Math.min(Math.max(audio.currentTime, par.clipBegin), par.clipEnd);
           if (at - droppedAt > STREAM_RECOVERED_SEC) tried = 0;
