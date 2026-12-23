@@ -2175,6 +2175,13 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
       book.metadata = markMetadataEdits(book.metadata!, { ...book.metadata!, ...changes });
       book.title = formatTitle(book.metadata.title);
     };
+    const refresh = async (book: Book) => {
+      const fs = service.getFs();
+      fs.openFile.mockResolvedValue(new File(['fic'], 'fic.epub'));
+      fs.exists.mockResolvedValue(true);
+      await refreshBookMetadata(fs as unknown as Parameters<typeof refreshBookMetadata>[0], book);
+      fs.exists.mockResolvedValue(false);
+    };
     const importUpdate = (books: Book[], useIndex: boolean, metadata = NEW_METADATA) => {
       mockPartialMD5.mockResolvedValue('new-file-hash');
       setupMockBookDoc(metadata);
@@ -2194,14 +2201,7 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
         'set by the catalog, refreshed and edited',
         async (book: Book) => {
           applyOPDSMetadata(book, feed);
-          const fs = service.getFs();
-          fs.openFile.mockResolvedValue(new File(['fic'], 'fic.epub'));
-          fs.exists.mockResolvedValue(true);
-          await refreshBookMetadata(
-            fs as unknown as Parameters<typeof refreshBookMetadata>[0],
-            book,
-          );
-          fs.exists.mockResolvedValue(false);
+          await refresh(book);
           edit(book, { title: 'Circus 2' });
         },
       ],
@@ -2225,6 +2225,18 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
       for (const useIndex of [false, true]) {
         const { book, books } = await importedThen(rename);
         expect(await importUpdate(books, useIndex, other)).not.toBe(book);
+        expect(live(books)).toHaveLength(2);
+      }
+    });
+
+    it('does not take over a book by the title its file had before a refresh', async () => {
+      const retitle = async (book: Book) => {
+        setupMockBookDoc({ ...OLD_METADATA, title: 'The Final Title' });
+        await refresh(book);
+      };
+      for (const useIndex of [false, true]) {
+        const { book, books } = await importedThen(retitle);
+        expect(await importUpdate(books, useIndex)).not.toBe(book);
         expect(live(books)).toHaveLength(2);
       }
     });

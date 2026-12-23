@@ -101,8 +101,11 @@ function getStableBookHashes(book: Book) {
   if (!hasVolatileIdentifiers(book.format) || !metadata) return [];
   if (metadata.stableHash) return [metadata.stableHash];
   const source = { ...metadata, ...metadata.original } as BookMetadata;
+  const titles = [source.title];
   // An edit older than `original` left the file's title only in `sourceTitle`.
-  return [...new Set([source.title, sourceTitle || source.title])]
+  // Otherwise that can be a title the file had before Refresh Metadata.
+  if (sourceTitle && getMetadataHash(source) !== book.metaHash) titles.push(sourceTitle);
+  return [...new Set(titles)]
     .map((title) => getStableMetadataHash({ ...source, title }))
     .filter((hash) => hash !== undefined);
 }
