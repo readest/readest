@@ -347,11 +347,17 @@ export class BookOrbitClient {
       if (!res || !Array.isArray(res.items)) {
         throw new Error(`Unexpected response from BookOrbit /api/v1/libraries/${libraryId}/books`);
       }
-      total =
-        typeof res.total === 'number' && Number.isFinite(res.total) && res.total >= 0
-          ? res.total
-          : Infinity;
-      if (res.items.length === 0) break;
+      if (typeof res.total === 'number' && Number.isFinite(res.total) && res.total >= 0) {
+        total = res.total;
+      }
+      if (res.items.length === 0) {
+        if (Number.isFinite(total) && byId.size < total) {
+          throw new Error(
+            `BookOrbit library ${libraryId} returned empty page ${page} (${byId.size}/${total})`,
+          );
+        }
+        break;
+      }
 
       const prevCount = byId.size;
       for (const item of res.items) {
