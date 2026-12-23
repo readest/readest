@@ -17,11 +17,20 @@ const TOAST_GAP = 16;
 const TOAST_EDGE_GAP = 16;
 // `sm:toast-end` is only active from Tailwind's `sm` breakpoint.
 const TOAST_SM_BREAKPOINT = 640;
+// Long enough to read the message and reach the action.
+const TOAST_ACTION_TIMEOUT = 8000;
+
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 
 interface ToastDetail {
   message: string;
   type?: ToastType;
   timeout?: number;
+  /** A button, such as Undo. The toast then shows at the bottom, for 8 seconds. */
+  action?: ToastAction;
 }
 
 let nextPageToast: ToastDetail | null = null;
@@ -41,6 +50,8 @@ export const Toast = () => {
   const [toastPlacement, setToastPlacement] = useState<ToastPlacement>(null);
   const [toastProgress, setToastProgress] = useState<number | null>(null);
   const [toastTimeout, setToastTimeout] = useState(5000);
+  const [toastAction, setToastAction] = useState<ToastAction>();
+  const [isActionFocused, setIsActionFocused] = useState(false);
   const [messageClass, setMessageClass] = useState('');
   const [isVisible, setIsVisible] = useState(false);
   // Counts the toasts shown, so one repeated while it fades shows and times out again.
@@ -55,8 +66,11 @@ export const Toast = () => {
     warning: 'toast-warning toast-top sm:toast-end toast-center',
     error: 'toast-error toast-top sm:toast-end toast-center',
   };
-  const toastPositionClass =
-    toastPlacement === 'top' ? 'toast-top sm:toast-end toast-center' : toastClassMap[toastType];
+  const toastPositionClass = toastAction
+    ? 'toast-bottom inset-x-0 mx-auto'
+    : toastPlacement === 'top'
+      ? 'toast-top sm:toast-end toast-center'
+      : toastClassMap[toastType];
 
   const alertClassMap = {
     info: 'alert-primary border-base-300',
@@ -112,18 +126,21 @@ export const Toast = () => {
 
   useEffect(() => {
     if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
-    if (toastMessage && toastTimeout !== 0) {
-      const timeout = setTimeout(() => {
-        setIsVisible(false);
-        toastClearTimeout.current = setTimeout(() => setToastMessage(''), 300);
-      }, toastTimeout);
+    if (toastMessage && !isActionFocused && toastTimeout !== 0) {
+      const timeout = setTimeout(
+        () => {
+          setIsVisible(false);
+          toastClearTimeout.current = setTimeout(() => setToastMessage(''), 300);
+        },
+        toastAction ? TOAST_ACTION_TIMEOUT : toastTimeout,
+      );
       toastDismissTimeout.current = timeout;
       return () => {
         if (timeout) clearTimeout(timeout);
       };
     }
     return;
-  }, [toastMessage, toastTimeout, toastCount]);
+  }, [toastMessage, toastTimeout, toastCount, toastAction, isActionFocused]);
 
   const handleShowToast = async (event: CustomEvent) => {
     const {
@@ -135,6 +152,7 @@ export const Toast = () => {
       timeout,
       className = '',
       callback = null,
+      action,
     } = event.detail;
     if (toastClearTimeout.current) {
       clearTimeout(toastClearTimeout.current);
@@ -150,6 +168,8 @@ export const Toast = () => {
         ? Math.min(100, Math.max(0, progress))
         : null,
     );
+    setToastAction(action);
+    setIsActionFocused(false);
     setToastTimeout(timeout ?? 5000);
     if (callback && typeof callback === 'function') {
       setTimeout(() => callback(), timeout ?? 5000);
@@ -202,6 +222,7 @@ export const Toast = () => {
     toastMessage && (
       <div
         data-capture-invalidating-overlay='true'
+        role={toastAction && 'alert'}
         // Keep daisyUI's content-sized width, but retain the desktop cap
         // without allowing it to override the mobile viewport gutters.
         className={clsx(
@@ -209,18 +230,19 @@ export const Toast = () => {
           toastPlacement === 'top' ? 'transition-opacity' : 'transition-[opacity,transform]',
           toastPositionClass,
           isVisible ? 'opacity-100' : 'opacity-0',
-          toastPlacement !== 'top' && (isVisible ? 'scale-100' : 'scale-95'),
+          toastPlacement !== 'top' &&
+            (isVisible ? 'motion-safe:scale-100' : 'motion-safe:scale-95'),
         )}
         style={{
           top: toastPositionClass.includes('toast-top')
             ? `${(safeAreaInsets?.top || 0) + TOP_BAR_HEIGHT + TOAST_GAP}px`
             : undefined,
+          bottom: toastAction ? `${(safeAreaInsets?.bottom || 0) + TOAST_GAP}px` : undefined,
           // Keep a trailing toast clear of a right-side status strip (iPhone
           // Duo, #6307). Below `sm` the toast is centered, so leave `right`
           // unset there or it fights `toast-center`.
           right:
-            toastClassMap[toastType].includes('toast-end') &&
-            window.innerWidth >= TOAST_SM_BREAKPOINT
+            toastPositionClass.includes('toast-end') && window.innerWidth >= TOAST_SM_BREAKPOINT
               ? getHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, TOAST_EDGE_GAP).paddingRight
               : undefined,
         }}
@@ -229,7 +251,8 @@ export const Toast = () => {
           className={clsx(
             'alert flex items-center gap-3 shadow-2xl backdrop-blur-xs',
             'min-h-0 rounded-2xl px-5 py-4',
-            'not-eink:bg-linear-to-r border-0',
+            'not-eink:bg-linear-to-r',
+            toastAction ? 'bg-base-100 border' : 'border-0',
             alertClassMap[toastType],
             toastPlacement === 'top' && 'animate-none',
             'eink:bg-base-100 eink:border eink:border-base-content',
@@ -237,7 +260,7 @@ export const Toast = () => {
           )}
         >
           {/* Icon */}
-          <div className='shrink-0'>{iconMap[toastType]}</div>
+          {!toastAction && <div className='shrink-0'>{iconMap[toastType]}</div>}
 
           <div className='flex min-w-0 flex-1 flex-col gap-2'>
             {/* Message */}
@@ -246,7 +269,9 @@ export const Toast = () => {
                 'max-h-[50vh] flex-1 overflow-y-auto',
                 'font-sans text-base font-medium leading-snug sm:text-sm',
                 toastType === 'info'
-                  ? 'max-w-[60vw] truncate sm:max-w-[80vw]'
+                  ? toastAction
+                    ? 'break-words'
+                    : 'max-w-[60vw] truncate sm:max-w-[80vw]'
                   : 'min-w-[60vw] max-w-[80vw] whitespace-normal break-words sm:min-w-40 sm:max-w-80',
                 messageClass,
               )}
@@ -267,6 +292,20 @@ export const Toast = () => {
               />
             )}
           </div>
+
+          {toastAction && (
+            <button
+              className='btn btn-ghost eink-bordered -my-2 -me-3 h-11 shrink-0 px-3 text-base sm:text-sm'
+              onFocus={() => setIsActionFocused(true)}
+              onBlur={() => setIsActionFocused(false)}
+              onClick={() => {
+                toastAction.onClick();
+                handleDismiss();
+              }}
+            >
+              {toastAction.label}
+            </button>
+          )}
 
           {/* Close button */}
           <button

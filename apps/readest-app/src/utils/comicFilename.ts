@@ -10,13 +10,27 @@ const PLAIN = /[\s_-]+((?:0\d{1,3}|\d{3}|(?!19|20)\d{4})(?:\.\d+)?[a-z]?)$/i;
 // `[Group]` in front, `(2018) (Digital)` behind.
 const TAGS = /^(?:\s*\[[^\]]*\])+|(?:[\s_]*(?:\([^)]*\)|\[[^\]]*\]))+$/g;
 
-/** The series, volume and number in a comic's file name, such as `Berserk v02 c012a (2004)`. */
-export const parseComicFilename = (filename: string): Collection | undefined => {
+/** The numbers in a comic's file name, and the name without what surrounds it. */
+const readNumbers = (filename: string) => {
   const stem = stripDuplicateMarker(filename)
     .replace(/\.[^.]+$/, '')
     .replace(TAGS, '');
-  const volume = stem.match(VOLUME) ?? stem.match(/第(\d+)巻/);
-  const chapter = stem.match(CHAPTER) ?? stem.match(/第(\d+)話/) ?? stem.match(PLAIN);
+  return {
+    stem,
+    volume: stem.match(VOLUME) ?? stem.match(/第(\d+)巻/),
+    chapter: stem.match(CHAPTER) ?? stem.match(/第(\d+)話/) ?? stem.match(PLAIN),
+  };
+};
+
+/** Whether a comic's file name says it is a whole volume or one chapter of it. */
+export const comicReleaseKind = (filename: string) => {
+  const { volume, chapter } = readNumbers(filename);
+  return chapter ? 'chapter' : volume ? 'volume' : undefined;
+};
+
+/** The series, volume and number in a comic's file name, such as `Berserk v02 c012a (2004)`. */
+export const parseComicFilename = (filename: string): Collection | undefined => {
+  const { stem, volume, chapter } = readNumbers(filename);
   const number = chapter ?? volume;
   if (!number) return;
   const name = stem

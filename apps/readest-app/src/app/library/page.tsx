@@ -128,10 +128,12 @@ import { BackupWindow } from './components/BackupWindow';
 import { CacheManagerWindow } from './components/CacheManagerWindow';
 import { useDragDropImport } from './hooks/useDragDropImport';
 import { useTransferManager } from '@/hooks/useTransferQueue';
+import { useKeepOffline } from '@/hooks/useKeepOffline';
 import { useAudioDownloadResume } from './hooks/useAudioDownloadResume';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { Toast } from '@/components/Toast';
 import {
+  canRemoveFromDeviceOnly,
   createBookGroups,
   findGroupById,
   getBreadcrumbs,
@@ -373,6 +375,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     groupName: string;
     localized?: boolean;
     columnName?: string;
+    books?: Book[];
   } | null>(null);
   // Direct (non-queued) download progress, keyed by book hash. Entries are
   // added and removed by useBookTransferActions, its only writer.
@@ -429,6 +432,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   useClipUrlIngress();
   useWebBrowserDownloads();
   useTransferManager(libraryLoaded);
+  useKeepOffline(libraryLoaded);
   useAudioDownloadResume();
 
   const { pullLibrary, pushLibrary } = useBooksSync();
@@ -961,6 +965,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           localized: targetGroup.localized,
           columnName: getCalibreGroupColumns(targetGroup.books).find((c) => c.value === groupBy)
             ?.label,
+          books: groupBy === LibraryGroupByType.Series ? targetGroup.books : undefined,
         });
       } else {
         setCurrentVirtualGroup(null);
@@ -1360,6 +1365,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         return false;
       }
     };
+  };
+
+  const removeLocalCopies = async (books: Book[]) => {
+    for (const { hash } of books) {
+      // A sync may have changed the book since, or removed its copy.
+      const book = useLibraryStore.getState().getBookByHash(hash);
+      if (book && canRemoveFromDeviceOnly(book)) await handleBookDelete('local')(book, false);
+    }
+    pushLibrary();
   };
 
   // Audiobookshelf offline downloads (#6256): the shelf's context menu asks
@@ -2061,7 +2075,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     checkLastOpenBooks ||
     checkPendingLaunchLink
   ) {
-    return <div className={clsx('full-height bg-base-200', isWebPwa && 'fixed inset-0')} />;
+    return (
+      <div
+        className={clsx('full-height bg-base-200 eink:bg-base-100', isWebPwa && 'fixed inset-0')}
+      />
+    );
   }
 
   const showBookshelf = libraryLoaded || libraryBooks.length > 0;
@@ -2221,12 +2239,22 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             </div>
           )}
           {currentVirtualGroup && (
-            <GroupHeader
-              groupBy={currentVirtualGroup.groupBy}
-              groupName={currentVirtualGroup.groupName}
-              localized={currentVirtualGroup.localized}
-              columnName={currentVirtualGroup.columnName}
-            />
+            <div
+              style={{
+                paddingRight: `${shelfInset('right')}px`,
+                paddingLeft: `${shelfInset('left')}px`,
+              }}
+            >
+              <GroupHeader
+                groupBy={currentVirtualGroup.groupBy}
+                groupName={currentVirtualGroup.groupName}
+                localized={currentVirtualGroup.localized}
+                columnName={currentVirtualGroup.columnName}
+                books={currentVirtualGroup.books}
+                onOpenBook={openBook}
+                onRemoveCopies={removeLocalCopies}
+              />
+            </div>
           )}
           <BookshelvesDialog />
           {showBookshelf && (
@@ -2423,7 +2451,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
 const LibraryPage = () => {
   return (
-    <Suspense fallback={<div className='full-height bg-base-200' />}>
+    <Suspense fallback={<div className='full-height bg-base-200 eink:bg-base-100' />}>
       <LibraryPageWithSearchParams />
     </Suspense>
   );

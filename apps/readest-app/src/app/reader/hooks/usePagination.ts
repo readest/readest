@@ -18,6 +18,7 @@ import {
 import { getCachedEinkRefreshSupported, refreshEinkScreen } from '@/utils/bridge';
 import { getReadingRulerMoveDirection } from '../utils/readingRuler';
 import { isPageOverflowing } from '../utils/pageOverflow';
+import { isTurnTaken } from '../utils/readerTurn';
 import { isDragPastPanEdge } from '../utils/turnGestureArena';
 import { hasReaderControlsOverlay, subscribeReaderOverlays } from '../utils/readerOverlay';
 import { useTouchInterceptor } from './useTouchInterceptor';
@@ -188,9 +189,9 @@ const noteEinkPageTurn = (
   // Counts page turns routed through viewPagination: tap/click zones, wheel,
   // volume keys, hardware page-turner keys, and the on-screen nav buttons. Not
   // counted (they call view.next/prev or renderer.next/prev directly, bypassing
-  // this path): PageUp/PageDown and Shift+Arrow selection-extension shortcuts,
-  // the footer prev/next buttons, section jumps, the native swipe the paginator
-  // commits on its own, and the hands-free turners — auto page turn (corner
+  // this path): PageUp/PageDown and Shift+Arrow selection-extension shortcuts
+  // outside Scrolled Mode, the footer prev/next buttons, section jumps, the
+  // native swipe the paginator commits on its own, and the hands-free turners — auto page turn (corner
   // dwell), TTS page-follow, and auto-scroll's section hop. So auto full
   // refresh tracks manual turns only; a hands-free session won't trigger it.
   // Intentionally no start/end boundary skip either: renderer.atEnd / atStart
@@ -256,6 +257,14 @@ export const viewPagination = (
   if (viewSettings.rtl) {
     side = swapLeftRight(side);
   }
+  // A zoomed page moves under the key instead of turning.
+  const pansPage =
+    mode === 'pan' &&
+    !renderer.scrolled &&
+    (side === 'left' || side === 'right'
+      ? hasHorizontalPanning(view, viewSettings)
+      : hasVerticalPanning(view, viewSettings));
+  if (!pansPage && isTurnTaken(view, side === 'right' || side === 'down')) return;
   if (renderer.scrolled) {
     // `renderer.size` is already the visible content height: in scrolled mode the
     // scroll container is inset by the header/footer (parent padding), so `size`
@@ -414,6 +423,7 @@ export const usePagination = (
             });
             if (!consumed) {
               if (viewSettings.disableClick || isCenterZone(clientX, zoneStartX, zoneWidth)) {
+                if (viewRef.current && isTurnTaken(viewRef.current, false)) return;
                 // A page-filling image/table leaves nowhere else to tap for
                 // its viewer, so the center opens it (#6424). Only media
                 // from the reader's own handlers, which post from this window.
@@ -457,7 +467,14 @@ export const usePagination = (
           // vertical wheel only gets here once it sits at its top or bottom
           // edge (see useMouseEvent), and then turns the page the way it
           // scrolls, so reverse paging doesn't apply and sideways only pans.
-          const panning = isPanningView(viewRef.current, viewSettings);
+          // A page fitted to the height scrolls one way or not at all.
+          const fitHeight = viewSettings.zoomMode === 'fit-height';
+          const view = viewRef.current;
+          const panning = (fitHeight ? hasVerticalPanning : isPanningView)(view, viewSettings);
+          const pansSideways = (fitHeight ? hasHorizontalPanning : isPanningView)(
+            view,
+            viewSettings,
+          );
           const { deltaX } = msg.data;
           const reverse = !panning && useSettingsStore.getState().settings.reverseWheelPaging;
           const deltaY = reverse ? -msg.data.deltaY : msg.data.deltaY;
@@ -465,7 +482,7 @@ export const usePagination = (
             viewPagination(viewRef.current, viewSettings, 'down');
           } else if (deltaY < 0) {
             viewPagination(viewRef.current, viewSettings, 'up');
-          } else if (panning) {
+          } else if (pansSideways) {
             return;
           } else if (deltaX < 0) {
             viewPagination(viewRef.current, viewSettings, 'left');
@@ -549,6 +566,7 @@ export const usePagination = (
       if (!viewSettings || !viewRect) return;
       const { zoneStartX, zoneCenterX, zoneWidth } = getClickZone(clientX, viewRect, 1);
       if (viewSettings.disableClick || isCenterZone(clientX, zoneStartX, zoneWidth)) {
+        if (viewRef.current && isTurnTaken(viewRef.current, false)) return;
         setHoveredBookKey(hoveredBookKey ? null : bookKey);
         return;
       }

@@ -79,7 +79,9 @@ export const bookshelfColumns = (width: number, auto: boolean, fixed: number) =>
           ? 6
           : width >= 640
             ? 4
-            : 3
+            : width >= 360
+              ? 3
+              : 2
     : Math.max(1, Math.min(24, Math.floor(fixed || 3)));
 export const buildBookshelfRows = (
   sections: ShelfSection[],
