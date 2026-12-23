@@ -16,6 +16,20 @@ import type { Renderer } from '@/types/view';
 // loaded but hidden. `getContents()` leaves them out, so a theme switch has to
 // find them another way, or turning back shows a page in the old theme.
 
+// Trimming a PDF page encodes a preview of it. Chromium does that in idle time,
+// which a busy CI runner may not have for seconds, so encode at once.
+vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (
+  this: HTMLCanvasElement,
+  callback,
+  type,
+  quality,
+) {
+  const [head, data] = this.toDataURL(type, quality).split(',');
+  const bytes = Uint8Array.from(atob(data!), (c) => c.charCodeAt(0));
+  const blob = new Blob([bytes], { type: head!.slice('data:'.length, -';base64'.length) });
+  queueMicrotask(() => callback(blob));
+});
+
 const HTML_PAGE = { src: 'srcdoc', data: '<!doctype html><html><body></body></html>' };
 
 const waitFor = async (condition: () => boolean, timeout = 4000): Promise<void> => {
@@ -272,6 +286,8 @@ it.each([
     expect(Math.abs(page.right - sheet.right)).toBeLessThan(1.5);
     expect(Math.abs(page.top - sheet.top)).toBeLessThan(1.5);
   } finally {
+    // Drain both neighbour reads here too, before closing the book (#9289).
+    await Promise.allSettled([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
     await book.destroy?.();
   }
 });
@@ -300,6 +316,8 @@ it('scrolls the view, not a trimmed page in its frame, to text out of view', asy
     expect(page().top).toBe(top);
     expect(r.scrollTop).toBeGreaterThan(0);
   } finally {
+    // Drain both neighbour reads even if scrolling or one of the renders failed.
+    await Promise.allSettled([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
     await book.destroy?.();
   }
 });

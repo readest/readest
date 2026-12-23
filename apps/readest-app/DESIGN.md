@@ -683,7 +683,8 @@ chevron drawn *beside* the select looked like a button and did nothing).
 Escape in the open picker must close only the picker. `Dialog` listens for
 Escape on its `<dialog>` element natively, which runs before any React
 `onKeyDown` on the select, so `SettingsSelect` stops the key with a native
-listener while the picker is `:open`.
+listener while the picker is `:open`. `Dialog` also leaves that Escape to any
+other `<select>` inside it, such as a full-width list of titles.
 
 > **Why so many `!` overrides?** daisyui's `.select` and `.input` apply
 > `border-width: 1px` + `border-color` (base-content/20 at rest, `var(--color-base-content)` on
@@ -729,6 +730,13 @@ The dialog/page header. Adwaita's AdwHeaderBar.
 `SettingsDialog.tsx`'s mobile header is the canonical example. The desktop header is
 slightly different — tabs sit in the same row as window controls, no center title — but
 it's the same archetype adapted for screen real estate.
+
+#### Rows above the bookshelf
+
+Every row between the search bar and the covers (a group's title row, filters,
+actions) starts at the edge the search bar and the first cover start at, and
+ends where the last cover ends: `px-4 sm:px-6`. Measure to the drawn icon, not
+to the button around it, so pull an icon button outwards by its own padding.
 
 #### Dialog (modal)
 
@@ -793,9 +801,10 @@ rounded-window page frame (`.window-border`, `z-99` in `globals.css`), then laye
 | `120` | Modal / command palette | `ModalPortal`, `CommandPalette` |
 | `130` | Toast / alert | `Alert` |
 | `200` | Security lock screen | `AppLockScreen` |
+| `205` | On-screen keyboard, where the device has none (types the lock screen's PIN too) | `OnScreenKeyboard` |
 | `210` | Windows 10 client-area window frame | `.window-outline`, `globals.css` |
 
-`210` is the one layer above the overlays rather than between them: it stands in for the
+`210` sits above every other layer rather than between them: it stands in for the
 OS's non-client window edge, which no page content ever covered, so it has to survive the
 lock screen covering the window.
 
@@ -805,6 +814,12 @@ This bites only on mobile — desktop traps `SettingsDialog` inside the `z-99`
 `.window-border` stacking context, so the body-portaled modal already wins there.
 The ordering is locked by `src/__tests__/styles/zIndexScale.test.ts`; update both
 together.
+
+Inside the reader, a phone or upright tablet's toolbar spans the screen (`z-10`), so with
+several books open it also lies over the bottom of the others. Whatever takes that edge of a
+book (page number, drawing bar, Read Aloud player, floating controls) adds
+`in-data-under-toolbar:z-0`, or it takes the taps meant for the toolbar (#9300). `BooksGrid`
+sets the attribute on each book the toolbar covers.
 
 ---
 
@@ -893,6 +908,10 @@ override layer in `src/styles/globals.css:484-622` that:
   `.bookitem-main`.
 - Draws daisyUI switches in ink: filled knob when on, hollow knob when off, and a dashed
   track (knob kept on its side) when disabled.
+
+In e-ink mode a vertical swipe also turns a page of the scroller under it instead of scrolling
+(`src/utils/swipePaging.ts`), everywhere but in a book's own pages. New scrollers need nothing for
+it. An element that uses a vertical drag itself sets `touch-none` or cancels its `touchmove`.
 
 What this means for new components:
 

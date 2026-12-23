@@ -1121,6 +1121,11 @@
     background-color: var(--color-base-100) !important;
   }
 
+  [data-eink='true'] .on-screen-keyboard [data-pressed] {
+    background-color: var(--color-base-content) !important;
+    color: var(--color-base-100) !important;
+  }
+
   /* daisyUI paints the `.progress` track as `color-mix(in oklab, currentColor
      20%, transparent)`, and the build ships `background-color: currentColor`
      ahead of it as the fallback for engines without color-mix() (Chromium < 111;

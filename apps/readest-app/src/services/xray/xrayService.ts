@@ -5,6 +5,7 @@ import {
   getAITranslator,
   isAIAvailable,
   isAICallsUsedUp,
+  READEST_CLOUD_AI,
 } from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import environmentConfig, { isTauriAppPlatform } from '@/services/environment';
@@ -54,7 +55,7 @@ const KNOWN_NAMES = 200;
 
 /** Continue from the selected translator, wrapping once. Cloud never participates. */
 const fallbacksFor = (id: string) => {
-  if (id === 'readest-cloud' || !useCustomDictionaryStore.getState().settings.xrayFallback)
+  if (id === READEST_CLOUD_AI || !useCustomDictionaryStore.getState().settings.xrayFallback)
     return [];
   const ids = getLLMTranslators().map((t) => t.id);
   const index = ids.indexOf(id);

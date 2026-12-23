@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import {
+  Book,
   BookContent,
   BookConfig,
   PageInfo,
@@ -20,7 +21,8 @@ import {
   openPseStreamBook,
   parsePseStreamFileName,
 } from '@/services/opds/pseStream';
-import type { FileSystem } from '@/types/system';
+import type { AppService, FileSystem } from '@/types/system';
+import type { SystemSettings } from '@/types/settings';
 import { isFeedBookUrl, parseFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { openFeedBookDoc } from '@/services/rss/feedReader';
 import { computeBookNav, hydrateBookNav, isBookNavCacheCurrent, updateToc } from '@/services/nav';
@@ -72,6 +74,31 @@ export interface ViewState {
     omitting settings that are not changed from global settings */
   viewSettings: ViewSettings | null;
 }
+
+// The fit and direction the book's series was last read in, for a volume that
+// opens for the first time.
+const getSeriesFit = async (book: Book, appService: AppService, settings: SystemSettings) => {
+  const series = book.metadata?.series?.trim();
+  if (!series) return undefined;
+  const volumes = useLibraryStore
+    .getState()
+    .library.filter(
+      (other) =>
+        other.hash !== book.hash &&
+        other.format === book.format &&
+        !other.deletedAt &&
+        other.progress &&
+        other.metadata?.series?.trim() === series,
+    )
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  for (const volume of volumes) {
+    // Read on another device only, it has no settings here.
+    const { location, viewSettings } = await appService.loadBookConfig(volume, settings);
+    if (!location || !viewSettings) continue;
+    return { zoomMode: viewSettings.zoomMode, writingMode: viewSettings.writingMode };
+  }
+  return undefined;
+};
 
 interface ReaderStore {
   viewStates: { [key: string]: ViewState };
@@ -431,8 +458,10 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       if (bookDoc.metadata.belongsTo?.series) {
         const belongsTo = bookDoc.metadata.belongsTo.series;
         const series = Array.isArray(belongsTo) ? belongsTo[0] : belongsTo;
-        if (series) {
-          book.metadata.series = book.metadata.series ?? formatTitle(series.name);
+        const seriesName = series && formatTitle(series.name);
+        // The file's index and total don't apply once the book is in another series
+        if (series && (book.metadata.series ?? seriesName) === seriesName) {
+          book.metadata.series = seriesName;
           book.metadata.seriesIndex =
             book.metadata.seriesIndex ?? parseSeriesPosition(series.position);
           book.metadata.seriesTotal =
@@ -449,6 +478,9 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
 
       const isFixedLayout =
         bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(book.format);
+      if (isFixedLayout && !config.location) {
+        Object.assign(config.viewSettings!, await getSeriesFit(book, appService, settings));
+      }
       const newBookData: BookData = {
         id,
         book,

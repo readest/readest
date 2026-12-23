@@ -110,6 +110,8 @@ pub struct SetSystemUIVisibilityRequest {
     /// Android: show the navigation buttons, on a device that navigates with them.
     pub navigation_bar_visible: bool,
     pub dark_mode: bool,
+    /// Android: the theme the next launch opens in, "auto" for the system's.
+    pub launch_theme: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -669,6 +671,8 @@ pub struct EinkRefreshSupportedResponse {
 pub struct QueryPenCapabilitiesResponse {
     pub is_boox: bool,
     pub raw_drawing: bool,
+    /// The app can paint the pen's live stroke over the page itself.
+    pub native_ink: bool,
 }
 
 /// Starts (or restarts) BOOX raw drawing over a region of the webview, in CSS

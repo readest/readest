@@ -69,6 +69,17 @@ describe('opdsCatalogAdapter', () => {
     expect(opdsCatalogAdapter.unpackRow(makeRow(), '')?.redownloadUpdated).toBeUndefined();
   });
 
+  // An older version knows only autoDownload, so it reads Show as off (#9252).
+  test('syncs Show new books beside auto-download', () => {
+    const fields = opdsCatalogAdapter.pack({ ...sample, autoDownload: false, showNew: true });
+    expect(fields).toMatchObject({ autoDownload: false, showNew: true });
+    expect(opdsCatalogAdapter.unpack(fields).showNew).toBe(true);
+    const row = makeRow();
+    row.fields_jsonb['showNew'] = env(true);
+    expect(opdsCatalogAdapter.unpackRow(row, '')?.showNew).toBe(true);
+    expect(opdsCatalogAdapter.unpackRow(makeRow(), '')?.showNew).toBeUndefined();
+  });
+
   test('kind + schemaVersion are stable constants', () => {
     expect(opdsCatalogAdapter.kind).toBe('opds_catalog');
     expect(opdsCatalogAdapter.schemaVersion).toBe(1);

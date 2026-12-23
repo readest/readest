@@ -471,3 +471,65 @@ describe('Export Book', () => {
     expect(screen.queryByTestId('spinner')).toBeNull();
   });
 });
+
+it('previews the book as it was last edited, not as it was opened (#9257)', async () => {
+  const onPreview = vi.fn();
+  render(
+    <DropdownProvider>
+      <BookDetailModal
+        book={{ ...makeBook(), format: 'CBZ' }}
+        isOpen
+        onClose={vi.fn()}
+        onPreview={onPreview}
+        handleBookMetadataUpdate={vi.fn()}
+      />
+    </DropdownProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'More Actions' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Refresh Metadata' }));
+  await screen.findByText('Title from file');
+  if (!screen.queryByRole('menuitem', { name: 'Private Preview' })) {
+    fireEvent.click(screen.getByRole('button', { name: 'More Actions' }));
+  }
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Private Preview' }));
+  expect(onPreview.mock.calls[0]![0].title).toBe('Title from file');
+});
+
+it('remembers what an edit replaced, and resets the field to it', async () => {
+  const open = (metadata: BookMetadata) => {
+    const onUpdate = vi.fn();
+    render(
+      <DropdownProvider>
+        <BookDetailModal
+          book={{ ...makeBook(), metadata }}
+          isOpen
+          onClose={vi.fn()}
+          handleBookMetadataUpdate={onUpdate}
+        />
+      </DropdownProvider>,
+    );
+    return onUpdate;
+  };
+  const edit = async () => fireEvent.click(await screen.findByTitle('Edit Metadata'));
+  const reset = () => screen.queryAllByTitle('Reset {{settings}}');
+  const series = () => screen.getByLabelText<HTMLInputElement>('Series');
+  const save = () => fireEvent.click(screen.getByText('Save'));
+
+  let onUpdate = open({ ...fileMetadata, series: 'File Series' });
+  await edit();
+  expect(reset()).toHaveLength(0);
+  fireEvent.change(series(), { target: { value: 'My Series' } });
+  save();
+  const saved = onUpdate.mock.calls[0]![1] as BookMetadata;
+  expect(saved).toMatchObject({ series: 'My Series', original: { series: 'File Series' } });
+
+  cleanup();
+  onUpdate = open(saved);
+  await edit();
+  expect(reset()).toHaveLength(1);
+  fireEvent.click(reset()[0]!);
+  expect(series().value).toBe('File Series');
+  expect(reset()).toHaveLength(0);
+  save();
+  expect(onUpdate.mock.calls[0]![1]).toEqual({ ...fileMetadata, series: 'File Series' });
+});

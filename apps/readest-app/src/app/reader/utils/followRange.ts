@@ -1,12 +1,13 @@
 import { ViewSettings } from '@/types/book';
 import { FoliateView, Renderer } from '@/types/view';
+import { isOnSplitPage } from './splitWidePages';
 
 // Text the book hides is still read aloud: a display:none long description
 // next to a figure, or screen-reader text off the left edge. It has no box on
 // the page, and foliate settles a box-less anchor on the section start (#7153),
 // so the view holds still until the voice reaches text that is shown. Same
 // test as the rect foliate's scrollToAnchor picks.
-export const isRendered = (range: Range) => renderedRects(range).length > 0;
+export const isRendered = (range: Range) => renderedRects(range).length > 0 || isOnSplitPage(range);
 
 const renderedRects = (range: Range) =>
   Array.from(range.getClientRects()).filter(

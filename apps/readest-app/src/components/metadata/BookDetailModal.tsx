@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { Book } from '@/types/book';
 import { getBookWithUpdatedMetadata } from '@/utils/book';
+import { markMetadataEdits } from '@/utils/metadataEdits';
 import { BookMetadata } from '@/libs/document';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
@@ -44,6 +45,7 @@ export interface BookDetailModalProps {
   onTogglePin?: (keep?: Book) => void;
   /** An edit begins: the library picks its book, so the edit outlasts a change of shelf or window. */
   onEditMetadata?: (book: Book) => void;
+  onPreview?: (book: Book) => void;
   handleBookDownload?: (book: Book, options?: { redownload?: boolean; queued?: boolean }) => void;
   handleBookUpload?: (book: Book) => void;
   handleBookDelete?: (book: Book) => void;
@@ -79,6 +81,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   panel,
   onTogglePin,
   onEditMetadata,
+  onPreview,
   handleBookDownload,
   handleBookUpload,
   handleBookDelete,
@@ -119,6 +122,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
     showSourceSelection,
     availableSources,
     handleFieldChange,
+    handleFieldReset,
     handleToggleFieldLock,
     handleLockAll,
     handleUnlockAll,
@@ -202,16 +206,17 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   };
 
   const handleSaveMetadata = () => {
-    if (editedMeta && handleBookMetadataUpdate) {
+    if (editedMeta && bookMeta && handleBookMetadataUpdate) {
       // The edit field keeps empty segments while typing; drop them and
       // dedupe on save.
       const savedTags = [...new Set(editedTags.map((tag) => tag.trim()).filter(Boolean))];
-      setBookMeta({ ...editedMeta });
+      const savedMeta = markMetadataEdits(bookMeta, editedMeta);
+      setBookMeta({ ...savedMeta });
       setBookTags(savedTags);
       // Capture the updated book before handleBookMetadataUpdate clears the
-      // temporary cover fields on editedMeta, so the view refreshes its cover.
-      setDisplayBook(getBookWithUpdatedMetadata(displayBook, editedMeta, savedTags));
-      handleBookMetadataUpdate(book, editedMeta, savedTags);
+      // temporary cover fields on savedMeta, so the view refreshes its cover.
+      setDisplayBook(getBookWithUpdatedMetadata(displayBook, { ...savedMeta }, savedTags));
+      handleBookMetadataUpdate(book, savedMeta, savedTags);
       setEditMode(false);
     }
   };
@@ -391,6 +396,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
           fieldErrors={fieldErrors}
           searchLoading={searchLoading}
           onFieldChange={handleFieldChange}
+          onFieldReset={handleFieldReset}
           onToggleFieldLock={handleToggleFieldLock}
           onAutoRetrieve={handleAutoRetrieve}
           onLockAll={handleLockAll}
@@ -417,6 +423,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
           onDelete={handleBookDelete ? handleDelete : undefined}
           onDeleteCloudBackup={handleBookDeleteCloudBackup ? handleDeleteCloudBackup : undefined}
           onDeleteLocalCopy={handleBookDeleteLocalCopy ? handleDeleteLocalCopy : undefined}
+          onPreview={onPreview ? () => onPreview(displayBook) : undefined}
           onDownload={handleBookDownload ? handleRedownload : undefined}
           onUpload={handleBookUpload ? handleReupload : undefined}
           onShare={handleShare}

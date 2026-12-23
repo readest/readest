@@ -51,6 +51,8 @@ export interface SetSystemUIVisibilityRequest {
   /** Android: show the navigation buttons, on a device that navigates with them. */
   navigationBarVisible: boolean;
   darkMode: boolean;
+  /** Android: the theme the next launch opens in, 'auto' for the system's. */
+  launchTheme?: 'auto' | 'light' | 'dark';
 }
 
 export interface SetSystemUIVisibilityResponse {
@@ -782,6 +784,8 @@ export async function icloudEnsureDownloaded(
 export interface QueryPenCapabilitiesResponse {
   isBoox: boolean;
   rawDrawing: boolean;
+  /** The app can paint the pen's live stroke over the page (Android). */
+  nativeInk: boolean;
 }
 
 export async function queryPenCapabilities(): Promise<QueryPenCapabilitiesResponse> {

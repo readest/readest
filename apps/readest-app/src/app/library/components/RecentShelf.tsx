@@ -172,11 +172,11 @@ const RecentShelf: React.FC<RecentShelfProps> = ({
 }) => {
   const _ = useTranslation();
   // `--rs-cols` mirrors the grid's column count: the responsive ladder
-  // (BOOKSHELF_GRID_CLASSES) when auto, or the fixed setting otherwise.
+  // (bookshelfColumns) when auto, or the fixed setting otherwise.
   // `--rs-gap` mirrors the grid's `gap-x-4 sm:gap-x-0` so the width formula
   // subtracts the right gap at each breakpoint.
   const colsClass = autoColumns
-    ? '[--rs-cols:3] sm:[--rs-cols:4] md:[--rs-cols:6] xl:[--rs-cols:8] 2xl:[--rs-cols:12]'
+    ? '[--rs-cols:2] min-[22.5rem]:[--rs-cols:3] sm:[--rs-cols:4] md:[--rs-cols:6] xl:[--rs-cols:8] 2xl:[--rs-cols:12]'
     : '';
   const colsStyle = autoColumns
     ? undefined

@@ -28,6 +28,7 @@ import { debounce } from '@/utils/debounce';
 import { getChapterScreensVersion, subscribeChapterScreens } from '@/utils/chapterScreens';
 import { getScreenPageFraction, getScreenPageInfo, usesScreenPages } from '../../utils/screenPages';
 import { isForcedMobileLayout } from '../../utils/mobileLayout';
+import { isTurnTaken } from '../../utils/readerTurn';
 import { RSVPControl } from '../rsvp';
 import MobileFooterBar from './MobileFooterBar';
 import DesktopFooterBar from './DesktopFooterBar';
@@ -66,6 +67,8 @@ const FooterBar: React.FC<FooterBarProps> = ({
   const isSideBarVisible = useSidebarStore((s) => s.isSideBarVisible);
   const isSideBarPinned = useSidebarStore((s) => s.isSideBarPinned);
   const setSideBarVisible = useSidebarStore((s) => s.setSideBarVisible);
+  const setSideBarBookKey = useSidebarStore((s) => s.setSideBarBookKey);
+  const setSearchBarVisible = useSidebarStore((s) => s.setSearchBarVisible);
   const acquireBackKeyInterception = useDeviceControlStore((s) => s.acquireBackKeyInterception);
   const releaseBackKeyInterception = useDeviceControlStore((s) => s.releaseBackKeyInterception);
 
@@ -144,19 +147,19 @@ const FooterBar: React.FC<FooterBarProps> = ({
   );
 
   const handleGoPrevPage = useCallback(() => {
-    view?.renderer.prev(undefined, { discrete: true });
+    if (view && !isTurnTaken(view, false)) view.renderer.prev(undefined, { discrete: true });
   }, [view]);
 
   const handleGoNextPage = useCallback(() => {
-    view?.renderer.next(undefined, { discrete: true });
+    if (view && !isTurnTaken(view, true)) view.renderer.next(undefined, { discrete: true });
   }, [view]);
 
   const handleGoPrevSection = useCallback(() => {
-    view?.renderer.prevSection?.();
+    if (view && !isTurnTaken(view, false)) view.renderer.prevSection?.();
   }, [view]);
 
   const handleGoNextSection = useCallback(() => {
-    view?.renderer.nextSection?.();
+    if (view && !isTurnTaken(view, true)) view.renderer.nextSection?.();
   }, [view]);
 
   const handleGoBack = useCallback(() => {
@@ -190,9 +193,12 @@ const FooterBar: React.FC<FooterBarProps> = ({
         if (config?.viewSettings) {
           setConfig(bookKey, { viewSettings: { ...config.viewSettings, sideBarTab: 'toc' } });
         }
+        setSideBarBookKey(bookKey);
+        setSearchBarVisible(false);
         setSideBarVisible(true);
       } else if (tab === 'note') {
         setHoveredBookKey('');
+        setSideBarBookKey(bookKey);
         setSideBarVisible(true);
         if (config?.viewSettings) {
           setConfig(bookKey, {
@@ -209,6 +215,8 @@ const FooterBar: React.FC<FooterBarProps> = ({
       setConfig,
       setBottomBarTab,
       setSideBarVisible,
+      setSideBarBookKey,
+      setSearchBarVisible,
       setHoveredBookKey,
       handleSpeakText,
     ],

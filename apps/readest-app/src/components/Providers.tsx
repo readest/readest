@@ -2,6 +2,7 @@
 
 import '@/utils/polyfill';
 import i18n from '@/i18n/i18n';
+import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { IconContext } from 'react-icons';
 import { AuthProvider } from '@/context/AuthContext';
@@ -47,6 +48,8 @@ import { upgradeToKeychainIfAvailable } from '@/libs/crypto/passphrase';
 import { cryptoSession } from '@/libs/crypto/session';
 import { useAppLockStore } from '@/store/appLockStore';
 import { initSettingsSync } from '@/services/sync/replicaSettingsSync';
+
+const OnScreenKeyboard = dynamic(() => import('@/components/OnScreenKeyboard'), { ssr: false });
 
 // One-time, on first launch after this feature ships, decide how to handle
 // PostHog telemetry for the current install:
@@ -197,9 +200,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
         // (which inherits the reader/global texture until decoupled). The
         // reader re-applies its own texture when a book opens (issue #4743).
         applyBackgroundTexture(envConfig, getLibraryViewSettings(settings));
-        if (globalViewSettings.isEink) {
-          applyEinkMode(true);
-        }
+        applyEinkMode(!!globalViewSettings.isEink);
         // Initialize the app-lock gate from on-disk settings. Until
         // this runs, the gate renders nothing — guarantees the
         // library can't flash on screen before the lock screen does.
@@ -293,6 +294,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
                 />
                 {showAppLockScreen && <AppLockScreen />}
                 <WindowOutline />
+                {!appService.hasKeyboard && <OnScreenKeyboard />}
               </CommandPaletteProvider>
             </DropdownProvider>
           </SyncProvider>

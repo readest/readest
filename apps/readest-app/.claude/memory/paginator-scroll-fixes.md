@@ -28,3 +28,15 @@ Moved from MEMORY.md to keep the index small. One line per memory; open the link
 - [Scroll offsets quantize; sub-pixel rendering differs](scroll-offsets-quantize-subpixel-rendering.md) MERGED #5679 + foliate#74; Blink SNAPS composited layers to device px; measure pixels, not getBoundingClientRect
 - [Scroll overlap = PDF only](scroll-overlap-fixed-layout-only.md) MERGED #6621
 - [#5179 layered-turn toolbar sync](pr-5179-layered-turn-toolbar-sync.md) MERGED
+
+
+## Moved from the index 2026-12-16
+- [#6646 footer slider jitter](progress-slider-jitter-6646.md) MERGED
+- [Huge/link-dense sections hang (KJV, #1711)](huge-section-hangs-kjv-1711.md) MERGED
+- [#6484 Webtoon zoom seam](webtoon-zoom-seam-6484.md)
+- [#7100 PDF blurry on iOS: detail canvas](pdf-detail-canvas-sharp-text-7100.md) MERGED
+- [#7397 PDF push seam, Android fractional dpr](pdf-push-detail-seam-7397.md) MERGED #7398; #7987 = same on 0.12.20
+- [Scanned PDF strip seams in dark theme](pdf-theme-strip-seams.md) MERGED
+- [Duokan bleed band spills into next column](duokan-bleed-follower-rule-column-spill.md) later same-selector rule beat the bleed; MERGED #8513 (e2ca17b21); stylesheet-corpus diff recipe
+- [PDF text-layer <br>s stack at the left edge](pdf-text-layer-br-stacking-7563.md) MERGED
+- [PDF soft/shifted under a held curl](pdf-curl-stale-native-sheet.md) MERGED #7463 #7469

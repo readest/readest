@@ -2,6 +2,8 @@ import type { FieldEnvelope, FieldsObject, Hlc, ReplicaRow } from '@/types/repli
 
 const MAX_PHYSICAL_MS = 0xfffffffffffff;
 const MAX_COUNTER = 0xffffffff;
+// The server refuses stamps more than a minute from its own time.
+const MAX_SNAPSHOT_LEAD_MS = 60_000;
 
 export const hlcPack = (physicalMs: number, counter: number, deviceId: string): Hlc => {
   if (physicalMs < 0 || physicalMs > MAX_PHYSICAL_MS) {
@@ -37,11 +39,14 @@ export const hlcMax = (a: Hlc | null, b: Hlc | null): Hlc | null => {
 export interface HlcSnapshot {
   physicalMs: number;
   counter: number;
+  /** Newest stamp seen from the server. Older versions didn't save it. */
+  observed?: Hlc;
 }
 
 export class HlcGenerator {
   private physicalMs = 0;
   private counter = 0;
+  private observed?: Hlc;
 
   constructor(
     private readonly deviceId: string,
@@ -54,8 +59,17 @@ export class HlcGenerator {
     now: () => number = Date.now,
   ): HlcGenerator {
     const gen = new HlcGenerator(deviceId, now);
+    // Either the device clock ran ahead when this was saved, and every stamp
+    // made from it would be refused until real time catches up, or the clock
+    // is behind now. What the server sent is a safe start in both cases.
+    const observedMs = snapshot.observed ? hlcParse(snapshot.observed).physicalMs : 0;
+    if (snapshot.physicalMs - Math.max(now(), observedMs) > MAX_SNAPSHOT_LEAD_MS) {
+      if (snapshot.observed) gen.observe(snapshot.observed);
+      return gen;
+    }
     gen.physicalMs = snapshot.physicalMs;
     gen.counter = snapshot.counter;
+    gen.observed = snapshot.observed;
     return gen;
   }
 
@@ -76,6 +90,7 @@ export class HlcGenerator {
 
   observe(remote: Hlc): void {
     const { physicalMs: rMs, counter: rC } = hlcParse(remote);
+    this.observed = hlcMax(this.observed ?? null, remote) ?? remote;
     const wallMs = this.now();
     const newMs = Math.max(this.physicalMs, rMs, wallMs);
     if (newMs === this.physicalMs && newMs === rMs) {
@@ -92,7 +107,7 @@ export class HlcGenerator {
   }
 
   serialize(): HlcSnapshot {
-    return { physicalMs: this.physicalMs, counter: this.counter };
+    return { physicalMs: this.physicalMs, counter: this.counter, observed: this.observed };
   }
 }
 

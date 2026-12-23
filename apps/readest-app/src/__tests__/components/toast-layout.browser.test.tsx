@@ -16,8 +16,9 @@ import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
 import { render, cleanup, act, screen, waitFor } from '@testing-library/react';
 import { page } from 'vitest/browser';
 
+const insets = vi.hoisted(() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
 vi.mock('@/store/themeStore', () => ({
-  useThemeStore: () => ({ safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 } }),
+  useThemeStore: () => ({ safeAreaInsets: insets }),
 }));
 
 const { Toast } = await import('@/components/Toast');
@@ -34,7 +35,11 @@ beforeAll(async () => {
   await page.viewport(1024, 768);
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  insets.bottom = 0;
+  document.documentElement.removeAttribute('dir');
+});
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -109,5 +114,28 @@ describe('Toast layout', () => {
     });
 
     expect(toast.getBoundingClientRect().width).toBeLessThanOrEqual(TOAST_MAX_WIDTH);
+  });
+
+  it.each([
+    'ltr',
+    'rtl',
+  ])('puts a toast with an action at the bottom of a phone (%s)', async (dir) => {
+    await page.viewport(390, 844);
+    insets.bottom = 34;
+    document.documentElement.setAttribute('dir', dir);
+    const message = '5 livres marqués comme terminés dans la bibliothèque';
+    const toast = await showToast({ message, action: { label: 'Annuler', onClick: () => {} } });
+    const box = toast.querySelector('.alert')!.getBoundingClientRect();
+
+    expect(box.left + box.width / 2).toBeCloseTo(390 / 2, 0);
+    expect(box.left).toBeGreaterThanOrEqual(TOAST_GAP);
+    expect(844 - box.bottom).toBe(34 + TOAST_GAP);
+    // The whole message shows: it wraps, unlike the one of a plain toast.
+    const text = screen.getByText(message);
+    expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+    const button = screen.getByRole('button', { name: 'Annuler' }).getBoundingClientRect();
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    expect(button.right).toBeLessThanOrEqual(box.right);
+    expect(button.left).toBeGreaterThanOrEqual(box.left);
   });
 });

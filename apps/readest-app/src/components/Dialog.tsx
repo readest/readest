@@ -12,6 +12,7 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { impactFeedback } from '@tauri-apps/plugin-haptics';
 import { eventDispatcher } from '@/utils/event';
 import { getHorizontalInsetStyle } from '@/utils/insets';
+import { isPickerOpen } from '@/utils/picker';
 import { focusEnd, hasTabStopAhead } from '@/utils/tabFocus';
 import { Overlay } from './Overlay';
 
@@ -244,7 +245,9 @@ const Dialog: React.FC<DialogProps> = ({
       }
     } else {
       if (event.key === 'Escape') {
-        (onBackRef.current ?? onClose)();
+        // Escape in an open <select> closes its list, not the dialog around it.
+        const select = event.target instanceof Element && event.target.closest('select');
+        if (!select || !isPickerOpen(select)) (onBackRef.current ?? onClose)();
       } else if (event.key === 'Tab') {
         keepTabInside(event);
       }

@@ -29,7 +29,9 @@ import {
 import type { BookNav } from '@/services/nav';
 import { partialMD5, partialMD5FromBytes, md5 } from '@/utils/md5';
 import { getAppVersion } from '@/utils/version';
+import { parseComicFilename } from '@/utils/comicFilename';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
+import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
 import { BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
@@ -37,6 +39,7 @@ import { isAudiobook } from '@/utils/audiobook';
 import { tryNativeParseEpub } from '@/utils/tauriEpubBridge';
 import { tryNativeParseMobi } from '@/utils/tauriMobiBridge';
 import { tryNativeParsePdf } from '@/utils/tauriPdfBridge';
+import { mergeOPDSMetadata } from './opds/metadata';
 import { isPseStreamFileName, openPseStreamBook, parsePseStreamFileName } from './opds/pseStream';
 import {
   DEFAULT_BOOK_SEARCH_CONFIG,
@@ -49,6 +52,7 @@ import { ClosableFile, readAndClose } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
+import { getSourceMetadata, keepMetadataEdits } from '@/utils/metadataEdits';
 import { BookFileNotFoundError } from './errors';
 import { openM4bDocument } from './audiobook/m4bDocument';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
@@ -88,11 +92,20 @@ function hasVolatileIdentifiers(format: Book['format']) {
 
 /**
  * Import-time fallback key for a book already in the library, or undefined when
- * its `metaHash` is already stable across re-exports (issue #5959).
+ * its `metaHash` is already stable across re-exports (issue #5959). Like the
+ * key of the file being imported, it comes from the book's file, not from the
+ * title or author a catalog or the user gave it.
  */
 function getStableBookHash(book: Book) {
-  if (!hasVolatileIdentifiers(book.format) || !book.metadata) return undefined;
-  return getStableMetadataHash(book.metadata);
+  const { metadata, sourceTitle } = book;
+  if (!hasVolatileIdentifiers(book.format) || !metadata) return undefined;
+  if (metadata.stableHash) return metadata.stableHash;
+  const source = getSourceMetadata(metadata);
+  // An edit older than `original` left the file's title only in `sourceTitle`.
+  // That can also be a title the file had before Refresh Metadata, so it is
+  // used only when it gives the file's metaHash.
+  const file = { ...source, title: sourceTitle ?? '' };
+  return getStableMetadataHash(getMetadataHash(file) === book.metaHash ? file : source);
 }
 
 export function buildBookLookupIndex(books: Book[], osPlatform?: OsPlatform): BookLookupIndex {
@@ -564,6 +577,23 @@ export interface ImportBookInternalOptions extends ImportBookOptions {
 // the first's copy, still partway, for a file an interrupted import left short.
 const bookFilesBeingWritten = new Set<string>();
 
+/** Fill in the series the file names, or else the one in a comic's file name (#9239). */
+function setSeriesFromFile(book: Book, currentFilename?: string) {
+  const metadata = book.metadata;
+  if (!metadata) return;
+  const filename = book.originalFilename ?? currentFilename;
+  if (book.format === 'CBZ' && filename && !metadata.belongsTo?.series) {
+    const series = parseComicFilename(filename);
+    if (series) metadata.belongsTo = { ...metadata.belongsTo, series };
+  }
+  const belongsTo = metadata.belongsTo?.series;
+  const series = Array.isArray(belongsTo) ? belongsTo[0] : belongsTo;
+  if (!series) return;
+  metadata.series = formatTitle(series.name);
+  metadata.seriesIndex = parseSeriesPosition(series.position);
+  if (series.total) metadata.seriesTotal = parseInt(series.total, 10);
+}
+
 /**
  * Import a book file (path, remote URL, content URI or in-memory File) into
  * the library, deduplicating against existing entries.
@@ -882,15 +912,19 @@ export async function importBook(
       downloadedAt: Date.now(),
       updatedAt: Date.now(),
     };
-    // update series info from metadata
-    if (book.metadata?.belongsTo?.series) {
-      const belongsTo = book.metadata.belongsTo.series;
-      const series = Array.isArray(belongsTo) ? belongsTo[0] : belongsTo;
-      if (series) {
-        book.metadata.series = formatTitle(series.name);
-        book.metadata.seriesIndex = parseSeriesPosition(series.position);
-        if (series.total) book.metadata.seriesTotal = parseInt(series.total, 10);
-      }
+    setSeriesFromFile(book, originalFilename);
+    const comicPages = fileobj && folderPages.get(fileobj);
+    if (comicPages && existingBook) {
+      // Reconnecting changes the pages, not what Book Details says.
+      const { title, sourceTitle, author, primaryLanguage, metadata } = existingBook;
+      Object.assign(book, { title, sourceTitle, author, primaryLanguage, metadata });
+    } else if (metaHashMatch && existingBook?.metadata?.original) {
+      // A newer version of the file updates only what the user didn't edit.
+      const metadata = keepMetadataEdits(existingBook.metadata, book.metadata!);
+      book.metadata = metadata;
+      book.primaryLanguage = getPrimaryLanguage(metadata.language);
+      if (format !== 'PDF') book.title = formatTitle(metadata.title);
+      book.author = formatAuthors(metadata.author, book.primaryLanguage);
     }
     // update book metadata when reimporting the same book
     if (existingBook && metaHashMatch) {
@@ -1049,6 +1083,10 @@ export async function importBook(
       audiobookSourceHash?: string,
     ): Promise<Partial<BookConfig>> => {
       const config: Partial<BookConfig> = JSON.parse(configData);
+      if (comicPages && loadedBook) {
+        moveComicBookmarks(config, comicPages, loadedBook.sections.length);
+        if (existingBook && config.progress) existingBook.progress = config.progress;
+      }
       config.bookHash = hash;
       config.metaHash = metaHash;
       // The notes now belong to a new hash: push them all again, or peers that
@@ -1514,9 +1552,10 @@ export async function extractBookCover(fs: FileSystem, book: Book): Promise<Blob
 }
 
 /**
- * Refresh metadata for a single book by re-opening and re-parsing its file.
+ * Refresh metadata for a single book by re-opening and re-parsing its file, and
+ * merging what its OPDS catalog said at the download over it.
  * Updates series info, language, page count, and other metadata fields without modifying
- * user-edited titles or reading progress.
+ * the fields edited in Book Details or reading progress.
  * Returns true if the metadata was successfully refreshed.
  */
 export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<boolean> {
@@ -1526,30 +1565,37 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     bookDoc = await openBookDoc(file, book.format);
     if (!bookDoc) return false;
 
-    const kosyncFilename = book.metadata?.kosyncFilename;
-    book.metadata = { ...bookDoc.metadata, ...(kosyncFilename && { kosyncFilename }) };
+    const title = formatTitle(bookDoc.metadata.title);
+    const filename = book.originalFilename ?? file.name;
+    if (!title?.trim() || title === filename || title === file.name) {
+      bookDoc.metadata.title = getBaseFilename(filename);
+    }
+    const previous = book.metadata;
+    const { kosyncFilename, opds } = previous ?? {};
+    // Book Details saves the metadata alone, without the new metaHash.
+    const stableHash = getStableMetadataHash(bookDoc.metadata);
+    book.metadata = {
+      ...bookDoc.metadata,
+      ...(kosyncFilename && { kosyncFilename }),
+      ...(stableHash && { stableHash }),
+    };
+    normalizeMetadataIsbn(book.metadata);
     // A filename-salted metaHash can't be reproduced after import (the
     // original filename is lost), so keep the value stamped at import time.
     if (!isFilenameSalted(book.format) || !book.metaHash) {
       book.metaHash = getMetadataHash(bookDoc.metadata);
     }
-    const primaryLanguage = getPrimaryLanguage(bookDoc.metadata.language);
+    setSeriesFromFile(book, file.name);
+    // A catalog's values win over the file's, as they did at the download.
+    if (opds) book.metadata = mergeOPDSMetadata(book.metadata, opds);
+    if (previous) book.metadata = keepMetadataEdits(previous, book.metadata);
+
+    const primaryLanguage = getPrimaryLanguage(book.metadata.language);
     if (primaryLanguage) {
       book.primaryLanguage = primaryLanguage;
     }
     // Books imported before #6662 have no import-time page count; fill it in.
     book.pageCount = getBookDocPageCount(bookDoc, book.format);
-
-    // Update series info from metadata
-    if (book.metadata?.belongsTo?.series) {
-      const belongsTo = book.metadata.belongsTo.series;
-      const series = Array.isArray(belongsTo) ? belongsTo[0] : belongsTo;
-      if (series) {
-        book.metadata.series = formatTitle(series.name);
-        book.metadata.seriesIndex = parseSeriesPosition(series.position);
-        if (series.total) book.metadata.seriesTotal = parseInt(series.total, 10);
-      }
-    }
 
     return true;
   } finally {

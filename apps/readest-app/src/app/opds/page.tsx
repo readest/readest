@@ -324,7 +324,8 @@ export default function BrowserPage() {
           }
         }
 
-        const currentStartURL = startURLRef.current || url;
+        // A search result opens a saved catalog past its start (#9251).
+        const currentStartURL = startURLRef.current || certOwnerRef.current.url || url;
         const responseURL = res.url;
         const text = await res.text();
 
@@ -1276,6 +1277,7 @@ export default function BrowserPage() {
         : undefined,
       customHeaders: customHeadersRef.current,
       autoDownload: catalog?.autoDownload || false,
+      showNew: catalog?.showNew,
       redownloadUpdated: catalog?.redownloadUpdated,
       allowSelfSignedCert: allowsSelfSignedCert(certOwnerRef.current),
     });

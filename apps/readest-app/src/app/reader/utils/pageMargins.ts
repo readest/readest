@@ -4,19 +4,42 @@ import type { getImageMargins } from './imageMargins';
 
 export type Margins = ReturnType<typeof getImageMargins>;
 
+type Size = { width: number; height: number };
+
+/** The part of a page to show, in the page's own units. */
+export type Crop = Size & { left: number; top: number };
+
+/** A part of a page and how far down its frame it goes. */
+export type PagePart = Crop & { y: number };
+
 // Handwriting is saved relative to the original sheet. Ratios also track
 // the live CSS transform during a pinch, before PDF.js renders again.
-const sheets = new WeakMap<Element, { left: number; top: number; width: number; height: number }>();
+const sheets = new WeakMap<Element, PagePart[]>();
 
-export const originalPageRect = (frame: Element, rect = frame.getBoundingClientRect()) => {
-  const sheet = sheets.get(frame);
-  if (!sheet || !rect.width || !rect.height) return rect;
-  return new DOMRect(
-    rect.left - sheet.left * rect.width,
-    rect.top - sheet.top * rect.height,
-    sheet.width * rect.width,
-    sheet.height * rect.height,
+/** Where the original sheet would be for each part of it the frame shows. */
+export const originalPageRects = (frame: Element, rect = frame.getBoundingClientRect()) => {
+  const parts = sheets.get(frame);
+  if (!parts || !rect.width || !rect.height) return [rect];
+  return parts.map(
+    (sheet) =>
+      new DOMRect(
+        rect.left - sheet.left * rect.width,
+        rect.top - sheet.top * rect.height,
+        sheet.width * rect.width,
+        sheet.height * rect.height,
+      ),
   );
+};
+
+/** The one of the first part, or of the part shown at `y` on screen. */
+export const originalPageRect = (
+  frame: Element,
+  rect = frame.getBoundingClientRect(),
+  y = rect.top,
+) => {
+  const rects = originalPageRects(frame, rect);
+  const second = sheets.get(frame)?.[1];
+  return rects[second && y >= rect.top + second.y * rect.height ? 1 : 0]!;
 };
 
 // A spread shares one ink rectangle. Keep the inside edges together
@@ -35,15 +58,9 @@ export const pageMargins = (book: BookDoc, renderer: Renderer, index: number, ed
   return { ...edges, [spread.side === 'left' ? 'right' : 'left']: 0, top: inset, bottom: inset };
 };
 
-export const setPageSize = (
-  doc: Document,
-  width: number,
-  height: number,
-  left: number,
-  top: number,
-  w: number,
-  h: number,
-) => {
+export const setPageSize = (doc: Document, { width, height }: Size, parts: PagePart[]) => {
+  const w = parts[0]!.width;
+  const h = Math.max(...parts.map((part) => part.y + part.height));
   let viewport = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]');
   if (!viewport) {
     viewport = doc.createElement('meta');
@@ -53,7 +70,16 @@ export const setPageSize = (
   viewport.content = `width=${w},height=${h}`;
   const frame = doc.defaultView?.frameElement;
   if (frame)
-    sheets.set(frame, { left: left / w, top: top / h, width: width / w, height: height / h });
+    sheets.set(
+      frame,
+      parts.map(({ left, top, y }) => ({
+        left: left / w,
+        top: (top - y) / h,
+        width: width / w,
+        height: height / h,
+        y: y / h,
+      })),
+    );
 
   doc.documentElement.style.overflow = 'clip';
   // Offset the page from the left edge in a right-to-left book too: in the flow,
