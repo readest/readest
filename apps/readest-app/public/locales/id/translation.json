@@ -1116,6 +1116,8 @@
   "End of this section. Continue to the next.": "Akhir bagian ini. Lanjutkan ke bagian berikutnya.",
   "Auto-download": "Unduh otomatis",
   "Auto-download new items": "Unduh item baru otomatis",
+  "New books": "Buku baru",
+  "{{count}} new_other": "{{count}} baru",
   "Automatically download new publications when the app syncs": "Otomatis unduh publikasi baru saat aplikasi disinkronkan",
   "{{count}} new item(s) downloaded from OPDS_other": "{{count}} item baru telah diunduh dari OPDS",
   "Failed to sync {{count}} OPDS catalog(s)_other": "Gagal menyinkronkan {{count}} katalog OPDS",

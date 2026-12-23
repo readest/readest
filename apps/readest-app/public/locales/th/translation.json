@@ -1116,6 +1116,8 @@
   "End of this section. Continue to the next.": "สิ้นสุดส่วนนี้ ดำเนินการไปยังส่วนถัดไป",
   "Auto-download": "ดาวน์โหลดอัตโนมัติ",
   "Auto-download new items": "ดาวน์โหลดรายการใหม่อัตโนมัติ",
+  "New books": "หนังสือใหม่",
+  "{{count}} new_other": "ใหม่ {{count}} เล่ม",
   "Automatically download new publications when the app syncs": "ดาวน์โหลดสิ่งพิมพ์ใหม่อัตโนมัติเมื่อแอปซิงค์",
   "{{count}} new item(s) downloaded from OPDS_other": "ดาวน์โหลด {{count}} รายการใหม่จาก OPDS แล้ว",
   "Failed to sync {{count}} OPDS catalog(s)_other": "ไม่สามารถซิงค์แคตตาล็อก OPDS {{count}} รายการได้",

@@ -1118,6 +1118,8 @@
   "End of this section. Continue to the next.": "このセクションの終わりです。次へ進みます。",
   "Auto-download": "自動ダウンロード",
   "Auto-download new items": "新着を自動ダウンロード",
+  "New books": "新しい本",
+  "{{count}} new_other": "新着{{count}}件",
   "Automatically download new publications when the app syncs": "アプリの同期時に新しい出版物を自動的にダウンロードします。",
   "{{count}} new item(s) downloaded from OPDS_other": "OPDSから新着{{count}}件をダウンロードしました",
   "Failed to sync {{count}} OPDS catalog(s)_other": "OPDSカタログ{{count}}件の同期に失敗しました",
