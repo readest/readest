@@ -153,7 +153,7 @@ export const openOpdsAudiobookSession = async (input: {
   const playUrls = data.tracks.map((track) => buildOpdsAudioUrl(track.href));
   const durations = await probeAudioDurations(
     playUrls,
-    data.tracks.map((track) => ({ href: track.href, auth })),
+    data.tracks.map((track) => ({ href: track.href, auth, mimeType: track.mimeType })),
   );
   const tracks = buildOpdsAudioTracks(data.tracks, durations);
   if (tracks.length === 0) return null;

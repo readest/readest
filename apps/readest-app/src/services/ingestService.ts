@@ -30,6 +30,8 @@ export interface IngestFileOptions {
   books: Book[];
   /** Pre-built lookup index for O(1) dedup during batch imports. */
   lookupIndex?: BookLookupIndex;
+  /** Collects the rows the import deletes, to save with the book. */
+  retired?: Book[];
   /** Collection to place the book in. */
   groupId?: string;
   groupName?: string;
@@ -204,6 +206,7 @@ export async function ingestFile(
 
   const book = await appService.importBook(opts.file, opts.books, {
     lookupIndex: opts.lookupIndex,
+    retired: opts.retired,
     transient: opts.transient,
     inPlace,
   });

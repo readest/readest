@@ -8,9 +8,11 @@ import {
   formatAuthors,
   formatTitle,
   getPrimaryLanguage,
+  getStableMetadataHash,
   parseSeriesPosition,
   type LanguageMap,
 } from '@/utils/book';
+import { getSourceMetadata, keepMetadataEdits } from '@/utils/metadataEdits';
 import { isValidLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
@@ -121,6 +123,8 @@ export const mergeOPDSMetadata = (
   opds: OPDSBookMetadata,
 ): BookMetadata => {
   const metadata = { ...fileMetadata, ...opds, opds } as BookMetadata;
+  const stableHash = fileMetadata && getStableMetadataHash(fileMetadata);
+  if (stableHash) metadata.stableHash = stableHash;
   // The file's index, total and comic volume belong to its own series.
   if (opds.series && opds.series !== fileMetadata?.series) {
     metadata.seriesIndex = opds.seriesIndex;
@@ -138,7 +142,8 @@ export const mergeOPDSMetadata = (
 };
 
 /**
- * Apply the metadata an OPDS entry advertises to an imported book.
+ * Apply the metadata an OPDS entry advertises to an imported book. Edits the
+ * import kept from an older version of the book stay on top.
  * Denormalized fields (title, author, primaryLanguage) are re-derived only
  * when the feed provided their source, so "Download Again" cannot reset a
  * user-edited title with a feed that says nothing about it. Bumps the metadata
@@ -152,7 +157,9 @@ export const mergeOPDSMetadata = (
  */
 export const applyOPDSMetadata = (book: Book, opdsMetadata: OPDSBookMetadata): void => {
   if (!Object.keys(opdsMetadata).length) return;
-  const metadata = mergeOPDSMetadata(book.metadata, opdsMetadata);
+  const { metadata: current } = book;
+  const merged = mergeOPDSMetadata(current && getSourceMetadata(current), opdsMetadata);
+  const metadata = current ? keepMetadataEdits(current, merged) : merged;
   book.metadata = metadata;
   if (opdsMetadata.language) {
     book.primaryLanguage = getPrimaryLanguage(metadata.language);

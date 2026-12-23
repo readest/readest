@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { setSwipePaging } from '@/utils/swipePaging';
 
 export const useEinkMode = () => {
   const applyEinkMode = useCallback((isEink: boolean) => {
@@ -8,6 +9,7 @@ export const useEinkMode = () => {
       document.body.classList.remove('no-transitions');
     }
     document.documentElement.setAttribute('data-eink', isEink.toString());
+    setSwipePaging(isEink);
   }, []);
 
   return { applyEinkMode };

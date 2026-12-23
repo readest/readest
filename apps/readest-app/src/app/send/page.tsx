@@ -15,6 +15,7 @@ import {
 } from '@/services/send/conversion/conversionWorker';
 import { getClipOptions } from '@/services/send/clipOptions';
 import { invoke } from '@tauri-apps/api/core';
+import type { Book } from '@/types/book';
 
 type ItemStatus = 'working' | 'done' | 'error';
 
@@ -55,12 +56,13 @@ export default function SendPage() {
     async (file: File, id: string, label: string) => {
       if (!appService) throw new Error('App not ready');
       const { library } = useLibraryStore.getState();
+      const retired: Book[] = [];
       const book = await ingestFile(
-        { file, books: library, forceUpload: true },
+        { file, books: library, retired, forceUpload: true },
         { appService, settings, isLoggedIn: !!user },
       );
       if (!book) throw new Error('Import produced no book');
-      await useLibraryStore.getState().updateBooks(envConfig, [book]);
+      await useLibraryStore.getState().updateBooks(envConfig, [...retired, book]);
       setItem(id, { status: 'done', label: book.title || label });
     },
     [appService, settings, user, envConfig, setItem],

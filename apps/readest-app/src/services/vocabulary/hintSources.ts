@@ -1,7 +1,8 @@
 import type { DictionaryProvider } from '@/services/dictionaries/types';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import { lookupInContext } from '@/services/dictionaries/contextDictionary';
-import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
+import { getAITranslator } from '@/services/dictionaries/providers/contextProvider';
+import { getLLMTranslators } from '@/store/customTranslatorStore';
 import { getSignedInToken, isCustomTranslatorAllowed } from '@/utils/access';
 import type { VocabularyOccurrence } from './types';
 
@@ -148,9 +149,9 @@ export const hintFromDictionary = async (
   return '';
 };
 
-/** Whether the AI context dictionary can be asked (premium + an LLM translator). */
+/** Whether AI hints are offered: with premium and an AI service of the reader's own. */
 export const canAskAIForHint = async (): Promise<boolean> =>
-  !!getContextTranslator() && isCustomTranslatorAllowed(getSignedInToken());
+  getLLMTranslators().length > 0 && isCustomTranslatorAllowed(getSignedInToken());
 
 export const hintFromAI = async (
   word: string,
@@ -159,7 +160,7 @@ export const hintFromAI = async (
   targetLang: string,
   signal: AbortSignal,
 ): Promise<string> => {
-  const translator = getContextTranslator();
+  const translator = await getAITranslator('dictionary');
   if (!translator) return '';
   const sentence = occurrence?.sentence ?? word;
   const at = sentence.toLowerCase().indexOf(word.toLowerCase());
