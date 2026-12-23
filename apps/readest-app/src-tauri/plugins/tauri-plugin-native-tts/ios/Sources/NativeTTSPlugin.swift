@@ -1087,9 +1087,26 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw),
       reason == .oldDeviceUnavailable
     else { return }
-    // Headphones unplugged / Bluetooth dropped: pause, never auto-resume —
-    // otherwise spoken audio blasts from the speaker.
+    // Headphones unplugged / Bluetooth dropped: pause natively right away
+    // because the WebView may be suspended while the screen is locked, and
+    // never auto-resume - otherwise spoken audio leaks through the speaker.
     keepAliveLog.log("route lost (oldDeviceUnavailable)")
+    interruptionForwarded = false
+    if coldReadAloud == nil {
+      let wasPlaying =
+        playoutPlaying || playoutStarted || (playoutPlayer?.rate ?? 0) != 0
+        || synthesizer.isSpeaking || webViewPlaying
+      playoutPlaying = false
+      playoutStarted = false
+      playoutPlayer?.pause()
+      if synthesizer.isSpeaking {
+        synthesizer.stopSpeaking(at: .immediate)
+      }
+      if wasPlaying {
+        webViewPlaying = false
+        publishPlaybackState(playing: false, position: nil, duration: nil)
+      }
+    }
     triggerMediaSession("media-session-pause")
   }
 
