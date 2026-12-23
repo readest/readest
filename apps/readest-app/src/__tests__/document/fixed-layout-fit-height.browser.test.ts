@@ -18,10 +18,17 @@ let renderer: Fxl;
 afterEach(() => renderer?.remove());
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
-const mount = async ({ dir = 'ltr', spread = 'none', zoom = 'fit-height', slow = -1 } = {}) => {
+const mount = async ({
+  dir = 'ltr',
+  spread = 'none',
+  zoom = 'fit-height',
+  slow = -1,
+  lock = false,
+} = {}) => {
   renderer = document.createElement('foliate-fxl') as Fxl;
   Object.assign(renderer.style, { width: '400px', height: '800px' });
   renderer.setAttribute('zoom', zoom);
+  renderer.toggleAttribute('lock-pan-x', lock);
   document.body.append(renderer);
   renderer.open({
     dir,
@@ -112,6 +119,14 @@ describe('Fit Height (#9246)', () => {
     const r = await mount();
     r.panX = 0.5;
     r.setAttribute('lock-pan-x', '');
+    await r.next();
+    expect(r.panX).toBeCloseTo(0.5, 1);
+  });
+
+  it('opens at the reading corner when the pan was locked before the first page', async () => {
+    const r = await mount({ dir: 'rtl', lock: true });
+    expect(place(r)).toBe('2 right');
+    r.panX = 0.5;
     await r.next();
     expect(r.panX).toBeCloseTo(0.5, 1);
   });
