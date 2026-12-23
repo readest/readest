@@ -483,6 +483,7 @@ describe('narration selection', () => {
     expect((await controller.getVoices('en'))[0]!.voices[0]!.name).toBe('Server Narrator');
     const source = attachSource.mock.calls.at(-1)?.[0];
     expect(source?.textHighlight).toBe(false);
+    expect(source?.streaming).toBe(true);
     await expect(source?.resolveTracks?.('abs://srv1/item1')).resolves.toEqual([
       { url: 'http://abs.local/api/items/item1/file/1?token=tok-1', startOffset: 0, duration: 20 },
       { url: 'http://abs.local/api/items/item1/file/2?token=tok-1', startOffset: 20, duration: 10 },
@@ -1259,6 +1260,7 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
 
     const attached = attachSource.mock.calls.at(-1)?.[0];
     expect(attached?.textHighlight).toBeUndefined();
+    expect(attached?.streaming).toBe(true);
     expect(typeof attached?.resolveTracks).toBe('function');
     expect(typeof attached?.loadTrack).toBe('function');
 
