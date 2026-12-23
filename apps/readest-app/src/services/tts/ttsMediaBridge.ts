@@ -21,7 +21,12 @@ import { isTauriAppPlatform } from '@/services/environment';
 import { notifyCarPlayState } from './carPlaySession';
 import { SILENCE_DATA } from './TTSData';
 import { setKeepAliveNativePlayout } from './WebAudioPlayer';
-import { resumePlayback, type PlaybackSource } from '@/services/playback/playbackSource';
+import {
+  resumePlayback,
+  SKIP_BACKWARD_SEC,
+  SKIP_FORWARD_SEC,
+  type PlaybackSource,
+} from '@/services/playback/playbackSource';
 import type { TTSMark, TTSMediaMetadataMode } from './types';
 
 export interface TTSMediaBridgeMeta {
@@ -134,6 +139,7 @@ export class TTSMediaBridge {
   #previousSectionLabel: string | undefined;
   #onSpeakMark: ((e: Event) => void) | null = null;
   #onStateChange: ((e: Event) => void) | null = null;
+  #onRateChange: ((e: Event) => void) | null = null;
   // A nexttrack/previoustrack from the car (or lock screen) makes the
   // controller stop() then advance a paragraph — a ~1s round trip. While it
   // is in flight the controller churns (stop -> transient paused, timeline
@@ -246,8 +252,15 @@ export class TTSMediaBridge {
         void this.#updatePositionState();
       }
     };
+    this.#onRateChange = () => {
+      const ctrl = this.#controller;
+      if (ctrl && !(ctrl.state === 'stopped' && !ctrl.terminated)) {
+        void this.#updatePositionState();
+      }
+    };
     controller.addEventListener('tts-speak-mark', this.#onSpeakMark);
     controller.addEventListener('tts-state-change', this.#onStateChange);
+    controller.addEventListener('tts-rate-change', this.#onRateChange);
 
     void this.#loadArtwork(mediaSession, meta, bindingId);
     // Activation and listener registration both await native work. An
@@ -268,6 +281,9 @@ export class TTSMediaBridge {
       }
       if (this.#onStateChange) {
         this.#controller.removeEventListener('tts-state-change', this.#onStateChange);
+      }
+      if (this.#onRateChange) {
+        this.#controller.removeEventListener('tts-rate-change', this.#onRateChange);
       }
       void notifyCarPlayState({ active: false });
     }
@@ -303,6 +319,7 @@ export class TTSMediaBridge {
     this.#mediaSession = null;
     this.#onSpeakMark = null;
     this.#onStateChange = null;
+    this.#onRateChange = null;
     this.#lastSectionLabel = undefined;
     this.#previousSectionLabel = undefined;
     this.#pushArtwork = true;
@@ -498,22 +515,25 @@ export class TTSMediaBridge {
     const info = ctrl.getPlaybackInfo();
     if (!info || !Number.isFinite(info.duration) || info.duration <= 0) return;
     const position = Math.min(Math.max(info.position, 0), info.duration);
+    const rate = this.#mediaPlaybackRate(ctrl);
     if (mediaSession instanceof TauriMediaSession) {
       await this.#sendPlaybackState(mediaSession, {
         playing: ctrl.state === 'playing',
         position: Math.round(position * 1000),
         duration: Math.round(info.duration * 1000),
+        ...(ctrl.kind ? { playbackRate: rate } : {}),
+        ...this.#skipIntervals(ctrl),
         canHighlightPassage: this.#canHighlightPassage(ctrl),
         nativePlayout: this.#nativePlayout(ctrl),
       });
     } else if ('setPositionState' in mediaSession) {
       try {
         // playbackRate 0 while paused freezes the lock-screen / CarPlay scrubber
-        // and flips the transport glyph to "play"; 1 lets it advance in sync.
+        // and flips the transport glyph to "play"; positive rate advances in sync.
         mediaSession.setPositionState({
           duration: info.duration,
           position,
-          playbackRate: ctrl.state === 'playing' ? 1 : 0,
+          playbackRate: ctrl.state === 'playing' ? rate : 0,
         });
       } catch {
         // Transiently inconsistent states reject on some engines; the next
@@ -546,6 +566,27 @@ export class TTSMediaBridge {
       this.#skipTimer = null;
     }
     this.#skipping = false;
+  }
+
+  // Standalone audiobooks report unscaled recording seconds in getPlaybackInfo,
+  // so Now Playing must advance at the audio's actual speed. Read Aloud
+  // timelines already divide duration and position by ttsRate (wall-clock), so
+  // their Now Playing rate stays 1.
+  #mediaPlaybackRate(ctrl: PlaybackSource): number {
+    if (ctrl.kind === 'audiobook' && ctrl.rate && ctrl.rate > 0) {
+      return ctrl.rate;
+    }
+    return 1;
+  }
+
+  #skipIntervals(ctrl: PlaybackSource): { skipBackwardSec?: number; skipForwardSec?: number } {
+    if (ctrl.kind === 'audiobook' || ctrl.usesAudioTransport?.()) {
+      return { skipBackwardSec: SKIP_BACKWARD_SEC, skipForwardSec: SKIP_FORWARD_SEC };
+    }
+    if (ctrl.kind === 'tts') {
+      return { skipBackwardSec: 0, skipForwardSec: 0 };
+    }
+    return {};
   }
 
   #canHighlightPassage(ctrl: PlaybackSource): boolean {
@@ -582,6 +623,7 @@ export class TTSMediaBridge {
     if (mediaSession instanceof TauriMediaSession) {
       await this.#sendPlaybackState(mediaSession, {
         playing: ctrl.state === 'playing',
+        ...this.#skipIntervals(ctrl),
         canHighlightPassage: this.#canHighlightPassage(ctrl),
         nativePlayout: this.#nativePlayout(ctrl),
       });

@@ -53,6 +53,9 @@ class UpdateMediaSessionStateArgs: Decodable {
   let playing: Bool?
   let position: Double?  // milliseconds
   let duration: Double?  // milliseconds
+  let playbackRate: Double?
+  let skipBackwardSec: Double?
+  let skipForwardSec: Double?
 }
 
 class SetMediaSessionActiveArgs: Decodable {
@@ -522,6 +525,13 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // tokens and remove only our own on teardown.
   private var remoteCommandTargets: [(MPRemoteCommand, Any)] = []
   private var mediaSessionActive = false
+  // Rate at which ElapsedPlaybackTime advances while playing (1.0 for
+  // rate-scaled TTS timelines, actual speed for unscaled audiobooks).
+  private var mediaPlaybackRate: Double = 1.0
+  // Configured lock-screen skip intervals in seconds; 0 disables time-skip
+  // buttons so iOS shows previous/next controls for sentence-based Read Aloud.
+  private var skipBackwardSec: Double = 0
+  private var skipForwardSec: Double = 0
 
   // Audio-session interruption + route-change observers (registered while the
   // media session is active). .spokenAudio is a two-way contract: navigation
@@ -783,6 +793,9 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           // Read Aloud started in the reader takes over from CarPlay's.
           self.stopColdReadAloud(keepMediaSession: true)
           self.activateRemoteCommands()
+          let center = self.activeCommandCenter()
+          center.changePlaybackPositionCommand.isEnabled = true
+          self.applySkipCommandConfig(on: center)
         } else if self.coldReadAloud == nil {
           // A reader waking up ends its own old session, not CarPlay's.
           self.deactivateRemoteCommands()
@@ -801,9 +814,24 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       let playing = args.playing ?? false
       let position = args.position
       let duration = args.duration
+      let playbackRate = args.playbackRate
+      let skipBackwardSec = args.skipBackwardSec
+      let skipForwardSec = args.skipForwardSec
       DispatchQueue.main.async {
         guard self.coldReadAloud == nil else { return }
         self.webViewPlaying = playing
+        if let rate = playbackRate, rate > 0 {
+          self.mediaPlaybackRate = rate
+        }
+        if skipBackwardSec != nil || skipForwardSec != nil {
+          if let back = skipBackwardSec {
+            self.skipBackwardSec = max(0, back)
+          }
+          if let forward = skipForwardSec {
+            self.skipForwardSec = max(0, forward)
+          }
+          self.applySkipCommandConfig(on: self.activeCommandCenter())
+        }
         // DIAGNOSTIC (remove before release): per-push session snapshot, to
         // see when WebKit steals the category back and what state we run in.
         let snap = AVAudioSession.sharedInstance()
@@ -825,7 +853,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     setKeepAlivePlaying(playing)
     let center = activeInfoCenter()
     var info = center.nowPlayingInfo ?? [String: Any]()
-    info[MPNowPlayingInfoPropertyPlaybackRate] = playing ? 1.0 : 0.0
+    info[MPNowPlayingInfoPropertyPlaybackRate] = playing ? mediaPlaybackRate : 0.0
     // Declare pausable audio content: live streams are the documented case
     // where the lock-screen card OMITS the play/pause button entirely, so
     // both keys are set explicitly rather than left to defaults.
@@ -1155,21 +1183,34 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       self?.triggerMediaSession("media-session-previous")
       return .success
     }
-    // Skip-interval commands are what the lock-screen card actually renders as
-    // side-button ICONS (track prev/next alone left the button row blank while
-    // still hit-testable); they are also the audiobook-style UX (Apple Books
-    // shows the same). Routed to the sentence-level seek handlers in JS.
-    center.skipBackwardCommand.isEnabled = true
-    center.skipBackwardCommand.preferredIntervals = [10]
+    center.changePlaybackPositionCommand.isEnabled = coldReadAloud == nil
+    addRemoteTarget(center.changePlaybackPositionCommand) { [weak self] event in
+      guard let self = self,
+        let posEvent = event as? MPChangePlaybackPositionCommandEvent
+      else { return .commandFailed }
+      keepAliveLog.log("changePlaybackPositionCommand position=\(posEvent.positionTime)")
+      self.triggerMediaSession(
+        "media-session-seek", data: ["position": posEvent.positionTime * 1000.0])
+      return .success
+    }
     addRemoteTarget(center.skipBackwardCommand) { [weak self] _ in
       self?.triggerMediaSession("media-session-seek-backward")
       return .success
     }
-    center.skipForwardCommand.isEnabled = true
-    center.skipForwardCommand.preferredIntervals = [10]
     addRemoteTarget(center.skipForwardCommand) { [weak self] _ in
       self?.triggerMediaSession("media-session-seek-forward")
       return .success
+    }
+    applySkipCommandConfig(on: center)
+  }
+
+  private func applySkipCommandConfig(on center: MPRemoteCommandCenter) {
+    let useSkipIntervals = coldReadAloud == nil && skipBackwardSec > 0 && skipForwardSec > 0
+    center.skipBackwardCommand.isEnabled = useSkipIntervals
+    center.skipForwardCommand.isEnabled = useSkipIntervals
+    if useSkipIntervals {
+      center.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipBackwardSec)]
+      center.skipForwardCommand.preferredIntervals = [NSNumber(value: skipForwardSec)]
     }
   }
 
@@ -1232,6 +1273,9 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       name: Notification.Name("ReadestTTSAudioSessionReleased"), object: nil)
     UIApplication.shared.endReceivingRemoteControlEvents()
     nowPlayingSession = nil
+    mediaPlaybackRate = 1.0
+    skipBackwardSec = 0
+    skipForwardSec = 0
     mediaSessionActive = false
   }
 
@@ -1390,9 +1434,9 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     remoteCommandTargets.append((command, token))
   }
 
-  private func triggerMediaSession(_ event: String) {
+  private func triggerMediaSession(_ event: String, data: JSObject = JSObject()) {
     guard let cold = coldReadAloud else {
-      trigger(event, data: JSObject())
+      trigger(event, data: data)
       return
     }
     switch event {

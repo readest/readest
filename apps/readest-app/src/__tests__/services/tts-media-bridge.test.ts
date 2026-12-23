@@ -941,4 +941,116 @@ describe('TTSMediaBridge bind teardown race (READEST-1A)', () => {
     // The bind aborted after teardown; no handlers were wired on a dead session.
     expect(bridge.isBound).toBe(false);
   });
+
+  test('pushes 15s/30s skip intervals for audiobooks and 0/0 for sentence Read Aloud', async () => {
+    const session = new TauriMediaSession();
+    session.setActive = vi.fn().mockResolvedValue(undefined);
+    session.updateMetadata = vi.fn().mockResolvedValue(undefined);
+    session.updatePlaybackState = vi.fn().mockResolvedValue(undefined);
+    session.setActionHandler = vi.fn();
+    const bridge = new TTSMediaBridge(() => session);
+
+    const audiobook = Object.assign(new FakeController(), { kind: 'audiobook' as const });
+    await bridge.bind(audiobook as unknown as TTSController, meta());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(session.updatePlaybackState).toHaveBeenLastCalledWith(
+      expect.objectContaining({ skipBackwardSec: 15, skipForwardSec: 30 }),
+    );
+
+    const paired = Object.assign(new FakeController(), {
+      kind: 'tts' as const,
+      usesAudioTransport: () => true,
+    });
+    vi.mocked(session.updatePlaybackState).mockClear();
+    await bridge.bind(paired as unknown as TTSController, meta({ bookKey: 'hash-paired' }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(session.updatePlaybackState).toHaveBeenLastCalledWith(
+      expect.objectContaining({ skipBackwardSec: 15, skipForwardSec: 30 }),
+    );
+
+    const readAloud = Object.assign(new FakeController(), {
+      kind: 'tts' as const,
+      usesAudioTransport: () => false,
+    });
+    vi.mocked(session.updatePlaybackState).mockClear();
+    await bridge.bind(readAloud as unknown as TTSController, meta({ bookKey: 'hash-tts' }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(session.updatePlaybackState).toHaveBeenLastCalledWith(
+      expect.objectContaining({ skipBackwardSec: 0, skipForwardSec: 0 }),
+    );
+    bridge.unbind();
+  });
+
+  test('refreshes position, duration, and playback rate immediately on tts-rate-change', async () => {
+    const session = new TauriMediaSession();
+    session.setActive = vi.fn().mockResolvedValue(undefined);
+    session.updateMetadata = vi.fn().mockResolvedValue(undefined);
+    session.updatePlaybackState = vi.fn().mockResolvedValue(undefined);
+    session.setActionHandler = vi.fn();
+    const bridge = new TTSMediaBridge(() => session);
+
+    const audiobook = Object.assign(new FakeController(), {
+      kind: 'audiobook' as const,
+      rate: 1.5,
+    });
+    audiobook.getPlaybackInfo.mockReturnValue({
+      position: 20,
+      duration: 120,
+      measuredFraction: 1,
+    });
+    await bridge.bind(audiobook as unknown as TTSController, meta());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(session.updatePlaybackState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        playing: true,
+        position: 20000,
+        duration: 120000,
+        playbackRate: 1.5,
+      }),
+    );
+    vi.mocked(session.updatePlaybackState).mockClear();
+
+    audiobook.rate = 2;
+    audiobook.getPlaybackInfo.mockReturnValue({
+      position: 22,
+      duration: 120,
+      measuredFraction: 1,
+    });
+    audiobook.dispatchEvent(new CustomEvent('tts-rate-change', { detail: { rate: 2 } }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(session.updatePlaybackState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        playing: true,
+        position: 22000,
+        duration: 120000,
+        playbackRate: 2,
+      }),
+    );
+
+    // Rate-scaled Read Aloud timelines also refresh duration/position immediately
+    // on tts-rate-change while keeping media-session playbackRate at 1.
+    const readAloud = Object.assign(new FakeController(), {
+      kind: 'tts' as const,
+      usesAudioTransport: () => false,
+    });
+    readAloud.getPlaybackInfo.mockReturnValue({ position: 30, duration: 60, measuredFraction: 1 });
+    await bridge.bind(readAloud as unknown as TTSController, meta({ bookKey: 'hash-ra' }));
+    await new Promise((r) => setTimeout(r, 0));
+    vi.mocked(session.updatePlaybackState).mockClear();
+
+    readAloud.getPlaybackInfo.mockReturnValue({ position: 20, duration: 40, measuredFraction: 1 });
+    readAloud.dispatchEvent(new CustomEvent('tts-rate-change', { detail: { rate: 1.5 } }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(session.updatePlaybackState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        playing: true,
+        position: 20000,
+        duration: 40000,
+        playbackRate: 1,
+      }),
+    );
+    bridge.unbind();
+  });
 });

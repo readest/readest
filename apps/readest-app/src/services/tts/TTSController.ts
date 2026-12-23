@@ -3068,6 +3068,9 @@ export class TTSController extends EventTarget {
     this.ttsRate = rate;
     this.#sectionTimeline?.setRate(rate);
     await this.ttsClient.setRate(this.ttsRate);
+    if (!this.terminated) {
+      this.dispatchEvent(new CustomEvent('tts-rate-change', { detail: { rate } }));
+    }
   }
 
   async getVoices(lang: string) {
