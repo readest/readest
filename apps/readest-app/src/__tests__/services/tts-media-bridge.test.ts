@@ -1053,4 +1053,57 @@ describe('TTSMediaBridge bind teardown race (READEST-1A)', () => {
     );
     bridge.unbind();
   });
+
+  test('replays a rate refresh suppressed by a skip hold once the hold expires', async () => {
+    vi.useFakeTimers();
+    try {
+      const session = new TauriMediaSession();
+      session.setActive = vi.fn().mockResolvedValue(undefined);
+      session.updateMetadata = vi.fn().mockResolvedValue(undefined);
+      session.updatePlaybackState = vi.fn().mockResolvedValue(undefined);
+      session.setActionHandler = vi.fn();
+      const bridge = new TTSMediaBridge(() => session);
+
+      const readAloud = Object.assign(new FakeController(), {
+        kind: 'tts' as const,
+        state: 'paused',
+        usesAudioTransport: () => false,
+      });
+      readAloud.getPlaybackInfo.mockReturnValue({
+        position: 30,
+        duration: 60,
+        measuredFraction: 1,
+      });
+      await bridge.bind(readAloud as unknown as TTSController, meta());
+      await vi.advanceTimersByTimeAsync(0);
+
+      const skip = vi
+        .mocked(session.setActionHandler)
+        .mock.calls.find(([action]) => action === 'nexttrack')?.[1] as () => void;
+      skip();
+      vi.mocked(session.updatePlaybackState).mockClear();
+
+      readAloud.getPlaybackInfo.mockReturnValue({
+        position: 20,
+        duration: 40,
+        measuredFraction: 1,
+      });
+      readAloud.dispatchEvent(new CustomEvent('tts-rate-change', { detail: { rate: 1.5 } }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(session.updatePlaybackState).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(session.updatePlaybackState).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          playing: false,
+          position: 20000,
+          duration: 40000,
+          playbackRate: 1,
+        }),
+      );
+      bridge.unbind();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

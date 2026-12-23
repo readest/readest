@@ -148,6 +148,7 @@ export class TTSMediaBridge {
   // holds an optimistic playing state and swallows that churn until the next
   // segment's mark lands (or a safety timeout fires).
   #skipping = false;
+  #pendingPositionRefresh = false;
   #skipTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(resolveMediaSession: () => BridgeMediaSession | null = getMediaSession) {
@@ -254,9 +255,12 @@ export class TTSMediaBridge {
     };
     this.#onRateChange = () => {
       const ctrl = this.#controller;
-      if (ctrl && !(ctrl.state === 'stopped' && !ctrl.terminated)) {
-        void this.#updatePositionState();
+      if (!ctrl || (ctrl.state === 'stopped' && !ctrl.terminated)) return;
+      if (this.#skipping) {
+        this.#pendingPositionRefresh = true;
+        return;
       }
+      void this.#updatePositionState();
     };
     controller.addEventListener('tts-speak-mark', this.#onSpeakMark);
     controller.addEventListener('tts-state-change', this.#onStateChange);
@@ -556,8 +560,14 @@ export class TTSMediaBridge {
     }
     if (this.#skipTimer) clearTimeout(this.#skipTimer);
     // Safety net: if no mark arrives (e.g. the skip failed) stop holding so a
-    // later pause/stop can surface.
-    this.#skipTimer = setTimeout(() => this.#endSkip(), 4000);
+    // later pause/stop can surface, and replay any rate refresh held back.
+    this.#skipTimer = setTimeout(() => {
+      const replay = this.#pendingPositionRefresh;
+      this.#endSkip();
+      if (replay && this.#controller) {
+        void this.#updatePositionState();
+      }
+    }, 4000);
   }
 
   #endSkip(): void {
@@ -566,6 +576,7 @@ export class TTSMediaBridge {
       this.#skipTimer = null;
     }
     this.#skipping = false;
+    this.#pendingPositionRefresh = false;
   }
 
   // Standalone audiobooks report unscaled recording seconds in getPlaybackInfo,
