@@ -900,7 +900,7 @@ const CJK_LANG_SELECTOR = CJK_LANGS.map((lang) => `:lang(${lang})`).join(', ');
 // What a text line in a vertical book holds besides INLINE_FORMATTING_TAGS,
 // which is also the translation sanitizer's allowlist and can't grow for this.
 // :where() keeps the image classes from raising a selector's specificity.
-const VERTICAL_LINE_SELECTOR = `${INLINE_FORMATTING_SELECTOR}, ruby, rb, rt, rtc, rp, br, :where(img[class*="gaiji"], img.has-text-siblings)`;
+const VERTICAL_LINE_SELECTOR = `${INLINE_FORMATTING_SELECTOR}, code, s, ruby, rb, rt, rtc, rp, br, :where(img[class*="gaiji"], img.has-text-siblings)`;
 const getParagraphLayoutStyles = (
   overrideLayout: boolean,
   paragraphMargin: number,

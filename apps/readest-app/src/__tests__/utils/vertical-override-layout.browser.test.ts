@@ -125,7 +125,8 @@ describe('a vertical book under Override Book Layout (#9387)', () => {
       BOOK_CSS,
       `<div class="scene"><p>字</p></div><div id="chapter"><div id="text">字</div></div>
        <div id="break">字<br/>字</div>
-       <div id="gaiji">字<img class="gaiji" alt=""/></div>`,
+       <div id="gaiji">字<img class="gaiji" alt=""/></div>
+       <div id="struck">字<s>字</s></div><div id="code">字<code>x</code></div>`,
       VERTICAL,
     );
     expect(style('.scene').marginRight).toBe('64px');
@@ -133,6 +134,8 @@ describe('a vertical book under Override Book Layout (#9387)', () => {
     expect(style('#text').marginRight).toBe('8px');
     expect(style('#break').marginRight).toBe('8px');
     expect(style('#gaiji').marginRight).toBe('8px');
+    expect(style('#struck').marginRight).toBe('8px');
+    expect(style('#code').marginRight).toBe('8px');
   });
 
   test('spaces lines with ruby like the lines beside them', () => {
