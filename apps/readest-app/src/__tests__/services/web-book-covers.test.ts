@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const openFile = vi.fn(async () => new File(['cover'], 'cover.png'));
 vi.mock('@/services/environment', () => ({
-  getInitializedAppService: () => ({ appPlatform: 'web', openFile }),
+  getInitializedAppService: () => ({
+    appPlatform: 'web',
+    // No scaled cover is saved yet.
+    openFile: (_: string, base: string) =>
+      base === 'Cache' ? Promise.reject(new Error('File not found')) : openFile(),
+  }),
 }));
 
 import { readWebCover } from '@/services/webBookCovers';

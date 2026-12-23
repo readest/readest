@@ -7,7 +7,7 @@ import { WebAppService } from '@/services/webAppService';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
-import { getLocalBookFilename } from '@/utils/book';
+import { getCoverFilename, getLocalBookFilename } from '@/utils/book';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
@@ -102,6 +102,47 @@ describe('WebAppService', () => {
       };
       expect(await size(await readWebCover(book, true))).toEqual(shelf);
       expect(await size(await readWebCover(book))).toEqual(full);
+    });
+
+    it('saves a scaled cover for later visits until the cover or the book goes', async () => {
+      const web = await environmentConfig.getAppService();
+      const scan = async (color: string) => {
+        const page = new OffscreenCanvas(1000, 1500);
+        const context = page.getContext('2d')!;
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1000, 1500);
+        return new Uint8Array(await (await page.convertToBlob()).arrayBuffer());
+      };
+      const cbz = new File([zipSync({ '001.png': await scan('red') })], 'Saved.cbz');
+      const book = (await web.importBook(cbz, []))!;
+      const folder = `cover-thumbnails/${book.hash}`;
+      const saved = async () => (await web.readDirectory(folder, 'Cache')).map(({ path }) => path);
+      // A later visit has nothing in memory: another blob URL stands in for it.
+      let visit = 0;
+      const open = () => readWebCover({ ...book, coverImageUrl: `blob:${++visit}` }, true);
+      const red = async () => {
+        const cover = await createImageBitmap((await open())!);
+        const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+        context.drawImage(cover, 0, 0);
+        return context.getImageData(0, 0, 1, 1).data[0]! > 128;
+      };
+      expect(await red()).toBe(true);
+      await expect.poll(saved).toHaveLength(1);
+
+      const decode = vi.spyOn(window, 'createImageBitmap');
+      expect((await open())!.size).toBeGreaterThan(0);
+      expect(decode).not.toHaveBeenCalled();
+      decode.mockRestore();
+
+      // The file changes before the book's cover hash does, as in an edit or a sync.
+      const before = await saved();
+      await web.writeFile(getCoverFilename(book), 'Books', (await scan('blue')).buffer);
+      expect(await red()).toBe(false);
+      await expect.poll(saved).not.toEqual(before);
+      expect(await saved()).toHaveLength(1);
+
+      await web.deleteBook(book, 'purge');
+      expect(await saved()).toEqual([]);
     });
 
     it('reopens a comic saved under its filename without scanning the folder', async ({
