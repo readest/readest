@@ -5,8 +5,10 @@ import type {
   BookOrbitClient,
   BookOrbitReadStatus,
 } from '@/services/bookorbit/client';
+import type { AutoPairDeps } from '@/services/bookorbit/autoPair';
 import type { BookMetadata } from '@/libs/document';
 import type { Book, BookConfig, BookFormat, ReadingStatus } from '@/types/book';
+import type { SystemSettings } from '@/types/settings';
 import type { AppService } from '@/types/system';
 import type { EnvConfigType } from '@/services/environment';
 import { getCoverFilename, getDir, getLocalBookFilename } from '@/utils/book';
@@ -385,6 +387,29 @@ export const downloadBookOrbitCover = async (
   }
 };
 
+const autoPairDeps = async (
+  appService: AppService,
+  client: Pick<BookOrbitClient, 'getManifest'>,
+  book: Book,
+  bookId: number,
+  settings: SystemSettings,
+): Promise<AutoPairDeps> => {
+  const { loadEbookChapterIds } = await import('@/services/bookorbit/autoPair');
+  return {
+    book,
+    bookId,
+    loadManifest: (id) =>
+      withTimeout(
+        client.getManifest(id),
+        AUTO_PAIR_MANIFEST_TIMEOUT_MS,
+        'BookOrbit audiobook manifest request',
+      ),
+    loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
+    appService,
+    settings,
+  };
+};
+
 export const syncBookOrbitLibrary = async (appService: AppService): Promise<void> => {
   const gen = syncGeneration;
   const { settings, setSettings, saveSettings } = useSettingsStore.getState();
@@ -479,92 +504,49 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   const envConfig: EnvConfigType = { getAppService: async () => appService };
   await saveSettings(envConfig, updatedSettings);
 
-  if (
-    replacedPairs.length > 0 &&
-    typeof appService.loadBookConfig === 'function' &&
-    typeof appService.saveBookConfig === 'function'
-  ) {
-    const { hasValidBookOrbitPairingDuration, isInvalidBookOrbitPairing } = await import(
-      '@/services/bookorbit/pairing'
-    );
-    for (const { from, to } of replacedPairs) {
-      if (gen !== syncGeneration) break;
-      try {
-        const fromConfig = await appService.loadBookConfig(from, updatedSettings);
-        if (
-          fromConfig.audiobook?.source?.kind !== 'bookorbit' ||
-          !hasValidBookOrbitPairingDuration(fromConfig.audiobook)
-        ) {
-          continue;
-        }
-        const toConfig = await appService.loadBookConfig(to, updatedSettings);
-        if (toConfig.audiobook && !isInvalidBookOrbitPairing(toConfig.audiobook)) continue;
-        await appService.saveBookConfig(
-          to,
-          {
-            ...toConfig,
-            audiobook: fromConfig.audiobook,
-            ...(fromConfig.viewSettings?.ttsUseNarration !== undefined
-              ? {
-                  viewSettings: {
-                    ...toConfig.viewSettings,
-                    ttsUseNarration: fromConfig.viewSettings.ttsUseNarration,
-                  },
-                }
-              : {}),
-          } as BookConfig,
-          updatedSettings,
-        );
-      } catch (error) {
-        console.warn(
-          '[BookOrbit] migrating audiobook pairing after file replacement failed:',
-          error,
-        );
+  const { hasValidBookOrbitPairingDuration, isInvalidBookOrbitPairing } = await import(
+    '@/services/bookorbit/pairing'
+  );
+  for (const { from, to } of replacedPairs) {
+    if (gen !== syncGeneration) break;
+    try {
+      const { audiobook, viewSettings } = await appService.loadBookConfig(from, updatedSettings);
+      if (audiobook?.source?.kind !== 'bookorbit' || !hasValidBookOrbitPairingDuration(audiobook)) {
+        continue;
       }
+      const config = await appService.loadBookConfig(to, updatedSettings);
+      if (config.audiobook && !isInvalidBookOrbitPairing(config.audiobook)) continue;
+      await appService.saveBookConfig(
+        to,
+        {
+          ...config,
+          audiobook,
+          viewSettings: { ...config.viewSettings, ttsUseNarration: viewSettings?.ttsUseNarration },
+        } as BookConfig,
+        updatedSettings,
+      );
+    } catch (error) {
+      console.warn('[BookOrbit] migrating audiobook pairing after file replacement failed:', error);
     }
   }
 
-  const pairableBooks = newLibrary.filter(
-    (book) =>
-      !book.deletedAt &&
-      Boolean(book.downloadedAt) &&
-      book.format === 'EPUB' &&
-      Boolean(book.metadata?.bookOrbitHasAudiobook),
-  );
-  if (
-    pairableBooks.length > 0 &&
-    typeof appService.loadBookConfig === 'function' &&
-    typeof appService.saveBookConfig === 'function' &&
-    typeof appService.loadBookContent === 'function' &&
-    typeof appService.resolveNativeBookFilePath === 'function'
-  ) {
-    const { isInvalidBookOrbitPairing } = await import('@/services/bookorbit/pairing');
-    const { autoPairBookOrbitAudiobook, loadEbookChapterIds } = await import(
-      '@/services/bookorbit/autoPair'
-    );
-    for (const book of pairableBooks) {
-      if (gen !== syncGeneration) break;
-      const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
-      if (!parsed) continue;
-      try {
-        const config = await appService.loadBookConfig(book, updatedSettings);
-        if (config.audiobook && !isInvalidBookOrbitPairing(config.audiobook)) continue;
-        await autoPairBookOrbitAudiobook({
-          book,
-          bookId: parsed.bookId,
-          loadManifest: (id) =>
-            withTimeout(
-              client.getManifest(id),
-              AUTO_PAIR_MANIFEST_TIMEOUT_MS,
-              'BookOrbit audiobook manifest request',
-            ),
-          loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
-          appService,
-          settings: updatedSettings,
-        });
-      } catch (error) {
-        console.warn('[BookOrbit] refreshing audiobook pairing during library sync failed:', error);
-      }
+  // Only a pairing saved before the server knew the durations is retried. A book
+  // with none is left alone: unpairing it by hand leaves no other trace.
+  for (const book of newLibrary) {
+    if (gen !== syncGeneration) break;
+    const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
+    if (!parsed || book.deletedAt || !book.downloadedAt || !book.metadata?.bookOrbitHasAudiobook) {
+      continue;
+    }
+    try {
+      const { audiobook } = await appService.loadBookConfig(book, updatedSettings);
+      if (!isInvalidBookOrbitPairing(audiobook)) continue;
+      const { refreshBookOrbitPairing } = await import('@/services/bookorbit/autoPair');
+      await refreshBookOrbitPairing(
+        await autoPairDeps(appService, client, book, parsed.bookId, updatedSettings),
+      );
+    } catch (error) {
+      console.warn('[BookOrbit] refreshing audiobook pairing during library sync failed:', error);
     }
   }
 
@@ -599,22 +581,11 @@ export const downloadBookOrbitEbook = async (
 
   if (book.metadata?.bookOrbitHasAudiobook && book.format === 'EPUB') {
     try {
-      const { autoPairBookOrbitAudiobook, loadEbookChapterIds } = await import(
-        '@/services/bookorbit/autoPair'
+      const { autoPairBookOrbitAudiobook } = await import('@/services/bookorbit/autoPair');
+      const { settings } = useSettingsStore.getState();
+      await autoPairBookOrbitAudiobook(
+        await autoPairDeps(appService, client, book, parsed.bookId, settings),
       );
-      await autoPairBookOrbitAudiobook({
-        book,
-        bookId: parsed.bookId,
-        loadManifest: (id) =>
-          withTimeout(
-            client.getManifest(id),
-            AUTO_PAIR_MANIFEST_TIMEOUT_MS,
-            'BookOrbit audiobook manifest request',
-          ),
-        loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
-        appService,
-        settings: useSettingsStore.getState().settings,
-      });
     } catch (error) {
       console.warn('[BookOrbit] auto-pairing after bookshelf download failed:', error);
     }

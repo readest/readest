@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { autoPairBookOrbitAudiobook, loadEbookChapterIds } from '@/services/bookorbit/autoPair';
+import {
+  autoPairBookOrbitAudiobook,
+  loadEbookChapterIds,
+  refreshBookOrbitPairing,
+} from '@/services/bookorbit/autoPair';
 import { MANIFEST_SCHEMA, SUPPORTED_SCHEMA_VERSION } from '@/services/bookorbit/manifest';
 import type { BookOrbitManifest } from '@/services/bookorbit/manifest';
 import type { Book } from '@/types/book';
@@ -127,54 +131,123 @@ describe('autoPairBookOrbitAudiobook', () => {
     expect(saved.audiobook?.source).toMatchObject({ kind: 'bookorbit', bookId: 8 });
   });
 
-  it('rejects a manifest whose assets have 0s or missing duration metadata', async () => {
-    const zeroManifest: BookOrbitManifest = {
-      ...manifest,
-      assets: [{ ...manifest.assets[0]!, durationMs: 0 }],
-    };
-    const deps = makeDeps({
-      loadManifest: vi.fn().mockResolvedValue(zeroManifest),
+  const zeroManifest: BookOrbitManifest = {
+    ...manifest,
+    assets: [{ ...manifest.assets[0]!, durationMs: 0 }],
+  };
+  const savedPairing = (
+    duration: number,
+    mappings: { ebookChapterId: string; audioChapterId: string }[],
+  ) => ({
+    version: 1,
+    title: 'Sherlock',
+    files: [{ id: 'bookorbit', name: 'Sherlock', path: 'bookorbit://8', duration }],
+    chapters: [{ id: 'ch_a', fileId: 'bookorbit', label: 'One', start: 0, end: duration }],
+    mappings,
+    createdAt: 1,
+    source: {
+      kind: 'bookorbit' as const,
+      bookId: 8,
+      tracks: [
+        {
+          index: 0,
+          startOffset: 0,
+          duration,
+          contentUrl: '/api/v1/audiobooks/8/assets/aud_0/content',
+        },
+      ],
+    },
+  });
+  const withSaved = (audiobook: unknown, over: object = {}, viewSettings: object = {}) =>
+    makeDeps({
+      appService: {
+        loadBookConfig: vi.fn().mockResolvedValue({ updatedAt: 1, audiobook, viewSettings }),
+        saveBookConfig: vi.fn().mockResolvedValue(undefined),
+      },
+      ...over,
     } as never);
 
-    expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
-    expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  // Read Aloud uses the synthetic voice while nothing is mapped; the saved
+  // pairing is what tells a later sync to ask the server again.
+  it('saves a 0s manifest without mappings, so it cannot narrate', async () => {
+    const deps = makeDeps({ loadManifest: vi.fn().mockResolvedValue(zeroManifest) } as never);
+
+    await autoPairBookOrbitAudiobook(deps);
+    const [, saved] = deps.appService.saveBookConfig.mock.calls[0]!;
+    expect(saved.audiobook?.source).toMatchObject({ kind: 'bookorbit', bookId: 8 });
+    expect(saved.audiobook?.mappings).toEqual([]);
   });
 
   it('refreshes an existing 0s BookOrbit pairing once valid duration metadata is available', async () => {
-    const staleZeroPairing = {
-      version: 1,
-      title: 'Sherlock',
-      files: [{ id: 'bookorbit', name: 'Sherlock', path: 'bookorbit://8', duration: 0 }],
-      chapters: [{ id: 'ch_a', fileId: 'bookorbit', label: 'One', start: 0, end: 0 }],
-      mappings: [{ ebookChapterId: 'c1', audioChapterId: 'ch_a' }],
-      createdAt: 1,
-      source: {
-        kind: 'bookorbit' as const,
-        bookId: 8,
-        tracks: [
-          {
-            index: 0,
-            startOffset: 0,
-            duration: 0,
-            contentUrl: '/api/v1/audiobooks/8/assets/aud_0/content',
-          },
-        ],
-      },
-    };
-    const deps = makeDeps({
-      appService: {
-        loadBookConfig: vi
-          .fn()
-          .mockResolvedValue({ updatedAt: 1, audiobook: staleZeroPairing, viewSettings: {} }),
-        saveBookConfig: vi.fn().mockResolvedValue(undefined),
-      },
-    } as never);
+    const deps = withSaved(savedPairing(0, [{ ebookChapterId: 'c1', audioChapterId: 'ch_a' }]));
 
-    expect(await autoPairBookOrbitAudiobook(deps)).toBe(true);
+    expect(await refreshBookOrbitPairing(deps)).toBe(true);
     expect(deps.appService.saveBookConfig).toHaveBeenCalledTimes(1);
     const [, saved] = deps.appService.saveBookConfig.mock.calls[0]!;
     expect(saved.audiobook?.files[0]?.duration).toBe(100);
     expect(saved.audiobook?.source?.tracks[0]?.duration).toBe(100);
+    expect(saved.updatedAt).toBe(1);
+  });
+
+  it('does not open the ebook or save while the server still reports 0s', async () => {
+    const deps = withSaved(savedPairing(0, []), {
+      loadManifest: vi.fn().mockResolvedValue(zeroManifest),
+    });
+
+    expect(await refreshBookOrbitPairing(deps)).toBe(false);
+    expect(deps.loadTocChapterIds).not.toHaveBeenCalled();
+    expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  it('keeps the chosen mappings and voice when refreshing a 0s pairing', async () => {
+    const mappings = [{ ebookChapterId: 'c2', audioChapterId: 'ch_a' }];
+    const deps = withSaved(
+      savedPairing(0, mappings),
+      { loadTocChapterIds: vi.fn().mockResolvedValue(['c1', 'c2']) },
+      { ttsUseNarration: false },
+    );
+
+    expect(await refreshBookOrbitPairing(deps)).toBe(true);
+    const [, saved] = deps.appService.saveBookConfig.mock.calls[0]!;
+    expect(saved.audiobook?.files[0]?.duration).toBe(100);
+    expect(saved.audiobook?.mappings).toEqual(mappings);
+    expect(saved.viewSettings?.ttsUseNarration).toBe(false);
+  });
+
+  // The pairing of a replaced EPUB is carried over to the new file, whose
+  // chapters can have other names. Unmapped, the narration would not play.
+  it('rebuilds a carried-over pairing whose chapters are not in this ebook', async () => {
+    const deps = withSaved(
+      savedPairing(100, [{ ebookChapterId: 'old.xhtml', audioChapterId: 'ch_a' }]),
+      {},
+      { ttsUseNarration: false },
+    );
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(true);
+    const [, saved] = deps.appService.saveBookConfig.mock.calls[0]!;
+    expect(saved.audiobook?.mappings).toEqual([{ ebookChapterId: 'c1', audioChapterId: 'ch_a' }]);
+    expect(saved.viewSettings?.ttsUseNarration).toBe(false);
+  });
+
+  it('leaves a valid BookOrbit pairing that maps this ebook alone', async () => {
+    const deps = withSaved(savedPairing(100, [{ ebookChapterId: 'c1', audioChapterId: 'ch_a' }]));
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
+    expect(deps.loadManifest).not.toHaveBeenCalled();
+    expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
+
+  // Mapped by hand to nested entries, where counting top-level ones found no match.
+  it('keeps hand-made mappings that auto-pairing has nothing better for', async () => {
+    const mappings = [{ ebookChapterId: 'nested.xhtml', audioChapterId: 'ch_a' }];
+    const deps = withSaved(savedPairing(100, mappings), {
+      loadTocChapterIds: vi.fn().mockResolvedValue(['c1', 'c2']),
+    });
+
+    await autoPairBookOrbitAudiobook(deps);
+    for (const [, saved] of deps.appService.saveBookConfig.mock.calls) {
+      expect(saved.audiobook?.mappings).toEqual(mappings);
+    }
   });
 });
 

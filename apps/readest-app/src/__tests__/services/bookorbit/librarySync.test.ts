@@ -936,7 +936,7 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
         {
           updatedAt: 50,
           audiobook: existingPairing,
-          viewSettings: { ttsUseNarration: true },
+          viewSettings: { ttsUseNarration: false },
         } as BookConfig,
       ],
     ]);
@@ -959,7 +959,7 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
     const [savedBook, savedConfig] = saveBookConfig.mock.calls[0]!;
     expect(savedBook.hash).toBe('new-epub-hash');
     expect(savedConfig.audiobook).toEqual(existingPairing);
-    expect(savedConfig.viewSettings?.ttsUseNarration).toBe(true);
+    expect(savedConfig.viewSettings?.ttsUseNarration).toBe(false);
   });
 
   it('re-validates and refreshes a 0s BookOrbit pairing on subsequent library syncs once valid duration is available', async () => {
@@ -1035,5 +1035,54 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
     expect(savedConfig.audiobook?.files[0]?.duration).toBe(120);
     expect(savedConfig.audiobook?.source?.tracks[0]?.duration).toBe(120);
     expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  // Unpairing leaves no trace in the config, so a sync that paired every
+  // unpaired book would undo it within minutes.
+  it('does not pair a downloaded book that has no pairing on a library sync', async () => {
+    const settings = useSettingsStore.getState().settings ?? ({} as SystemSettings);
+    useSettingsStore.setState({
+      settings: {
+        ...settings,
+        bookorbit: { ...settings.bookorbit, enabled: true, syncLibrary: true },
+      } as SystemSettings,
+    });
+    useLibraryStore.setState({
+      library: [
+        makeBook({
+          hash: 'unpaired-hash',
+          downloadedAt: 200,
+          metadata: makeMeta({
+            bookOrbitSource: 'bookorbit:ebook:42:101',
+            bookOrbitFileHash: 'unpaired-hash',
+            bookOrbitHasAudiobook: true,
+          }),
+        }),
+      ],
+      libraryLoaded: true,
+    });
+    server.cards = [
+      makeCard({
+        id: 42,
+        files: [
+          { id: 101, format: 'epub', role: 'primary' },
+          { id: 201, format: 'm4b', role: 'content' },
+        ],
+      }),
+    ];
+    server.hashes = new Map();
+    server.getManifest.mockClear();
+    const { appService, saveBookConfig, loadBookContent } = makeDownloadAppService();
+    Object.assign(appService, {
+      exists: vi.fn(async () => true),
+      saveLibraryBooks: vi.fn(async () => {}),
+      saveSettings: vi.fn(async () => {}),
+    });
+
+    await syncBookOrbitLibrary(appService);
+
+    expect(server.getManifest).not.toHaveBeenCalled();
+    expect(loadBookContent).not.toHaveBeenCalled();
+    expect(saveBookConfig).not.toHaveBeenCalled();
   });
 });
