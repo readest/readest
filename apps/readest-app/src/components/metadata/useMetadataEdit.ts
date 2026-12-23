@@ -10,6 +10,7 @@ import {
 import { MetadataSource } from './SourceSelector';
 import { searchMetadata } from '@/libs/metadata';
 import { formatAuthors, formatTitle, getPrimaryLanguage } from '@/utils/book';
+import { SERIES_FIELDS } from '@/utils/metadataEdits';
 import { eventDispatcher } from '@/utils/event';
 import { useTranslation } from '@/hooks/useTranslation';
 
@@ -112,12 +113,16 @@ export const useMetadataEdit = (metadata: BookMetadata | null, tags: string[]) =
 
   /** Put back the value an earlier edit replaced. */
   const handleFieldReset = (field: string) => {
+    const original = editedMeta.original ?? {};
+    const fields = (field === 'series' ? SERIES_FIELDS : [field]).filter(
+      (key) => key in original && !lockedFields[key],
+    );
     setEditedMeta((prevMeta) => ({
       ...prevMeta,
-      [field]: prevMeta.original?.[field] ?? undefined,
+      ...Object.fromEntries(fields.map((key) => [key, original[key] ?? undefined])),
     }));
-    const without = (fields: Record<string, string>) =>
-      Object.fromEntries(Object.entries(fields).filter(([key]) => key !== field));
+    const without = (values: Record<string, string>) =>
+      Object.fromEntries(Object.entries(values).filter(([key]) => !fields.includes(key)));
     setFieldErrors(without);
     setFieldSources(without);
   };
