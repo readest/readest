@@ -69,7 +69,7 @@ const AIServices: React.FC<{ parentLabel: string; onBack: () => void }> = ({
       />
       <div className='space-y-2'>
         {(hasCloud || services.length > 0) && (
-          <BoxedList cardClassName='overflow-hidden'>
+          <BoxedList>
             {hasCloud && (
               <NavigationRow
                 title={_('Readest Cloud AI')}

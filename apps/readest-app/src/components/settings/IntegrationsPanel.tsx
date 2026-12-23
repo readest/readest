@@ -1016,11 +1016,7 @@ const IntegrationsPanel: React.FC = () => {
         </div>
       </div>
 
-      <BoxedList
-        title={_('AI')}
-        cardClassName='overflow-hidden'
-        data-setting-id='settings.integrations.aiServices'
-      >
+      <BoxedList title={_('AI')} data-setting-id='settings.integrations.aiServices'>
         <AIServicesRow icon={PiSparkle} onOpen={() => setSubPage('ai-services')} />
       </BoxedList>
 

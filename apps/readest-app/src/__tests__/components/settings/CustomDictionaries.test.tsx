@@ -726,7 +726,7 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     });
   });
 
-  it("keeps asking Readest Cloud's AI once a first service of their own is set up", async () => {
+  it("keeps asking Readest Cloud's AI once a first service of their own is set up", () => {
     const { saveCustomTranslators } = useCustomTranslatorStore.getState();
     onTestFinished(() => useCustomTranslatorStore.setState({ saveCustomTranslators }));
     const save = vi.fn().mockResolvedValue(undefined);
@@ -736,8 +736,6 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
       saveCustomTranslators: save,
     });
     seedSettings(contextSettings);
-    const saveCustomDictionaries = vi.fn().mockResolvedValue(undefined);
-    useCustomDictionaryStore.setState({ saveCustomDictionaries });
     render(<CustomDictionaries onBack={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /^AI Services/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Add AI Service' }));
@@ -747,7 +745,6 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     expect(save).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Dictionaries' }));
     const select = screen.getByRole('combobox', { name: 'AI Service' }) as HTMLSelectElement;
-    await waitFor(() => expect(saveCustomDictionaries).toHaveBeenCalled());
     expect(select.selectedOptions[0]!.text).toBe('Readest Cloud AI');
     expect([...select.options].map((o) => o.text)).toContain('DeepSeek');
     expect(screen.getByText(/without spoilers, using Readest Cloud AI\./)).toBeTruthy();

@@ -16,9 +16,14 @@ vi.mock('@/utils/access', () => ({
 }));
 
 import CustomTranslatorEditor from '@/components/settings/CustomTranslatorEditor';
-import { getAIService } from '@/services/dictionaries/providers/contextProvider';
+import {
+  chooseContextService,
+  getAIService,
+} from '@/services/dictionaries/providers/contextProvider';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import type { SystemSettings } from '@/types/settings';
 import type { CustomTranslator } from '@/types/translation';
 
 const own = (id: string): CustomTranslator => ({
@@ -32,9 +37,9 @@ const own = (id: string): CustomTranslator => ({
 });
 const initial = useCustomDictionaryStore.getState();
 const saveCustomTranslators = vi.fn(async () => {});
-const saveCustomDictionaries = vi.fn(async () => {});
 // The dictionaries' settings as saved, which AI Services may open before they load.
 const saved = { ...initial.settings, fontScale: 1.5 };
+const savedSettings = () => useSettingsStore.getState().settings.dictionarySettings;
 
 const add = async (newType?: 'deepl') => {
   render(
@@ -52,14 +57,8 @@ const asked = () => (['dictionary', 'xray'] as const).map((f) => getAIService(f)
 beforeEach(() => {
   access.selfHosted = false;
   useCustomTranslatorStore.setState({ translators: [], loaded: true, saveCustomTranslators });
-  useCustomDictionaryStore.setState({
-    settings: initial.settings,
-    loadCustomDictionaries: async () => {
-      useCustomDictionaryStore.setState({ settings: saved });
-      return true;
-    },
-    saveCustomDictionaries,
-  });
+  useCustomDictionaryStore.setState({ settings: initial.settings });
+  useSettingsStore.setState({ settings: { dictionarySettings: saved } as SystemSettings });
 });
 afterEach(() => {
   cleanup();
@@ -72,8 +71,26 @@ describe('adding an AI service', () => {
     expect(asked()).toEqual(['Readest Cloud AI', 'Readest Cloud AI']);
     await add();
     expect(asked()).toEqual(['Readest Cloud AI', 'Readest Cloud AI']);
-    expect(saveCustomDictionaries).toHaveBeenCalledTimes(1);
-    expect(useCustomDictionaryStore.getState().settings.fontScale).toBe(1.5);
+    expect(savedSettings()).toEqual({ ...saved, contextTranslatorId: 'readest-cloud' });
+  });
+
+  it('keeps a service chosen right after adding it', async () => {
+    saveCustomTranslators.mockImplementationOnce(async () => {
+      const [mine] = useCustomTranslatorStore.getState().translators;
+      setTimeout(() => chooseContextService(mine!.id));
+    });
+    await add();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(getAIService('dictionary')?.name).toBe('Mine');
+  });
+
+  it("has kept Readest Cloud's AI by the time the service is saved", async () => {
+    const atSave: unknown[] = [];
+    saveCustomTranslators.mockImplementationOnce(async () => {
+      atSave.push(savedSettings().contextTranslatorId, ...asked());
+    });
+    await add();
+    expect(atSave).toEqual(['readest-cloud', 'Readest Cloud AI', 'Readest Cloud AI']);
   });
 
   it('leaves a reader who asked a service of their own on that one', async () => {
@@ -81,18 +98,18 @@ describe('adding an AI service', () => {
     expect(asked()).toEqual(['first', 'first']);
     await add();
     expect(asked()).toEqual(['first', 'first']);
-    expect(saveCustomDictionaries).not.toHaveBeenCalled();
+    expect(savedSettings()).toBe(saved);
   });
 
   it('is asked at once on a self-hosted server, which has no other', async () => {
     access.selfHosted = true;
     await add();
     expect(asked()).toEqual(['Mine', 'Mine']);
-    expect(saveCustomDictionaries).not.toHaveBeenCalled();
+    expect(savedSettings()).toBe(saved);
   });
 
   it('changes nothing for a DeepL translator', async () => {
     await add('deepl');
-    expect(saveCustomDictionaries).not.toHaveBeenCalled();
+    expect(savedSettings()).toBe(saved);
   });
 });

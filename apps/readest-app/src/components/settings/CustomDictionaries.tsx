@@ -926,7 +926,7 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
         </BoxedList>
       )}
 
-      <BoxedList className='mt-4' title={_('AI')} cardClassName='overflow-hidden'>
+      <BoxedList className='mt-4' title={_('AI')}>
         <AIServicesRow onOpen={() => setShowAIServices(true)} />
       </BoxedList>
 
