@@ -117,6 +117,7 @@ interface BookCellProps {
   isHoveredAnim: boolean;
   hoveredBookKey: string | null;
   isDropdownOpen: boolean;
+  belowDivider?: boolean;
   setDropdownOpenForBook: (bookKey: string, isOpen: boolean) => void;
   onCloseBook: (bookKey: string) => void;
   onGoToLibrary: () => void;
@@ -135,6 +136,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
   isHoveredAnim,
   hoveredBookKey,
   isDropdownOpen,
+  belowDivider = false,
   setDropdownOpenForBook,
   onCloseBook,
   onGoToLibrary,
@@ -401,6 +403,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
             columnGap={columnGap}
             cornerRadii={cornerRadii}
             hidden={pageOverflowing}
+            belowDivider={belowDivider}
           />
         )}
       </div>
@@ -676,6 +679,7 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
           isHoveredAnim={isHoveredAnim}
           hoveredBookKey={hoveredBookKey}
           isDropdownOpen={dropdownOpenBook === bookKey}
+          belowDivider={bookKeys.length === 2 && !isStacked && barsShown}
           setDropdownOpenForBook={setDropdownOpenForBook}
           onCloseBook={onCloseBook}
           onGoToLibrary={onGoToLibrary}

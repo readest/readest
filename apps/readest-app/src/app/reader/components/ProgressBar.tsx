@@ -79,6 +79,8 @@ interface ProgressBarProps {
   // A fixed-layout page that runs past the viewport (usePageOverflow): the
   // footer hides unless it has a band of its own below the page.
   hidden?: boolean;
+  // Whether the two-book side-by-side divider drops below the toolbars (z-9).
+  belowDivider?: boolean;
 }
 
 /**
@@ -97,6 +99,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   columnGap = 0,
   cornerRadii = NO_CORNERS,
   hidden = false,
+  belowDivider = false,
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
@@ -383,8 +386,10 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
           ? 'text-white/75 mix-blend-difference'
           : 'text-base-content',
         // A vertical book's column is at the seam when another book is left of
-        // it: at z-9 it stays below the divider, which drops there too (#9306).
-        isVertical ? 'writing-vertical-rl z-9 leading-tight' : 'z-10 w-full',
+        // it: drop to z-9 only while the side-by-side divider drops there too (#9306).
+        isVertical
+          ? ['writing-vertical-rl leading-tight', belowDivider ? 'z-9' : 'z-10']
+          : 'z-10 w-full',
         hidden && !belowPages && 'invisible',
       )}
       aria-label={[

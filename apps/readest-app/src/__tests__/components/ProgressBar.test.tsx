@@ -1262,3 +1262,30 @@ describe('ProgressBar vertical band at large side margins (#7912)', () => {
     expect(bar.style.width).toBe('16px');
   });
 });
+
+describe('ProgressBar vertical stacking (#9306)', () => {
+  const renderVertical = (belowDivider = false) => {
+    currentViewSettings = { ...baseSettings, vertical: true } as ViewSettings;
+    return render(
+      <ProgressBar
+        bookKey='book-1'
+        horizontalGap={0}
+        contentInsets={{ top: 16, right: 0, bottom: 16, left: 32 }}
+        gridInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+        belowDivider={belowDivider}
+      />,
+    ).container.querySelector('.progressinfo') as HTMLElement;
+  };
+
+  it('stays at z-10 in single-book view', () => {
+    const bar = renderVertical();
+    expect(bar.classList.contains('z-10')).toBe(true);
+    expect(bar.classList.contains('z-9')).toBe(false);
+  });
+
+  it('drops to z-9 below the side-by-side divider', () => {
+    const bar = renderVertical(true);
+    expect(bar.classList.contains('z-9')).toBe(true);
+    expect(bar.classList.contains('z-10')).toBe(false);
+  });
+});
