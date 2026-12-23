@@ -258,7 +258,7 @@ describe('autoPairBookOrbitAudiobook', () => {
 
   // Unpaired while the manifest loads, or while the ebook is opened for its TOC.
   it.each([
-    0, 2,
+    0, 1,
   ])('does not undo an unpair made during a refresh (after %i reads)', async (reads) => {
     const loadBookConfig = vi.fn().mockResolvedValue({ updatedAt: 1, viewSettings: {} });
     for (let i = 0; i < reads; i++) {

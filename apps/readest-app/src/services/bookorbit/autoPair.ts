@@ -52,11 +52,15 @@ const mustKeep = (saved: PairedAudiobook, ebookChapterIds: string[]): boolean =>
   (hasValidBookOrbitPairingDuration(saved) && mapsAnyOf(saved.mappings, ebookChapterIds));
 
 /** True when a pairing was written, false when it was skipped for any reason. */
-export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<boolean> => {
+export const autoPairBookOrbitAudiobook = async (
+  deps: AutoPairDeps,
+  repairOnly = false,
+): Promise<boolean> => {
   const { book, bookId, loadManifest, loadTocChapterIds, appService, settings } = deps;
   try {
     const config = await appService.loadBookConfig(book, settings);
     if (config.audiobook && config.audiobook.source?.kind !== 'bookorbit') return false;
+    if (repairOnly && !isInvalidBookOrbitPairing(config.audiobook)) return false;
 
     const { topLevel: ebookChapterIds, all: allChapterIds } = await loadTocChapterIds(book);
     // With no TOC there is nothing to map the narration against; pairing the
@@ -117,9 +121,7 @@ export const autoPairBookOrbitAudiobook = async (deps: AutoPairDeps): Promise<bo
 export const refreshBookOrbitPairing = async (deps: AutoPairDeps): Promise<boolean> => {
   const manifest = await deps.loadManifest(deps.bookId);
   if (!hasValidBookOrbitPairingDuration(buildBookOrbitPairing(manifest, []))) return false;
-  const { audiobook } = await deps.appService.loadBookConfig(deps.book, deps.settings);
-  if (!isInvalidBookOrbitPairing(audiobook)) return false;
-  return autoPairBookOrbitAudiobook({ ...deps, loadManifest: async () => manifest });
+  return autoPairBookOrbitAudiobook({ ...deps, loadManifest: async () => manifest }, true);
 };
 
 /**
