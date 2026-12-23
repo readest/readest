@@ -23,7 +23,7 @@ async function* speakWithMarks(
   primaryLang: string,
   getRate: () => number,
   getPitch: () => number,
-  getVoice: (lang: string) => Promise<SpeechSynthesisVoice | null>,
+  getVoice: (mark: TTSMark) => Promise<SpeechSynthesisVoice | null>,
   setCurrentVoice: (voiceId: string) => void,
   setSpeakingLang: (lang: string) => void,
   dispatchSpeakMark: (mark: TTSMark) => void,
@@ -37,7 +37,7 @@ async function* speakWithMarks(
     utterance.text = getSpokenText(mark.text, voiceLang)?.text ?? mark.text;
     utterance.rate = getRate();
     utterance.pitch = getPitch();
-    const voice = await getVoice(voiceLang);
+    const voice = await getVoice(mark);
     if (voice) {
       utterance.voice = voice;
       setCurrentVoice(voice.voiceURI);
@@ -160,6 +160,16 @@ export class WebSpeechClient implements TTSClient {
     return this.#voices.find((v) => v.id === voiceId) || null;
   };
 
+  // A voice the speaker was assigned wins when this platform lists it; the
+  // language's own voice is the fallback, as in BufferedTTSClient.
+  getWebSpeechVoiceForMark = async (mark: TTSMark) => {
+    if (mark.voice) {
+      const picked = this.#voices.find((v) => v.id === mark.voice);
+      if (picked) return picked;
+    }
+    return this.getWebSpeechVoiceFromLang(mark.language);
+  };
+
   async *speak(
     ssml: string,
     signal: AbortSignal,
@@ -173,7 +183,7 @@ export class WebSpeechClient implements TTSClient {
       this.#primaryLang,
       () => this.#rate,
       () => this.#pitch,
-      this.getWebSpeechVoiceFromLang,
+      this.getWebSpeechVoiceForMark,
       (voiceId) => (this.#currentVoiceId = voiceId),
       (lang) => (this.#speakingLang = lang),
       (mark) => this.controller?.dispatchSpeakMark(mark),

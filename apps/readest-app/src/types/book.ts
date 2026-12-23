@@ -509,6 +509,8 @@ export interface TTSConfig {
   ttsPauseAfterSentence: boolean;
   // Progressive reveal: mask unread text ahead of the active highlight.
   ttsHideTextAhead: boolean;
+  // Per-book multi-role narration configuration (character tables and switch).
+  ttsRoleVoices?: TTSRoleVoicesConfig;
 }
 
 export interface TranslatorConfig {
@@ -930,4 +932,40 @@ export interface BooksGroup {
 export interface BookContent {
   book: Book;
   file: File;
+}
+
+// --- Multi-role narration --------------------------------------------------
+// A voice is always the (engine, voice) pair: a bare voice id goes mute as
+// soon as another engine speaks, so the owning engine travels with it.
+export interface TTSRoleVoice {
+  engineId: string;
+  voiceUri: string;
+}
+
+export type TTSRoleGender = '' | 'female' | 'male';
+
+export interface TTSRoleCharacter {
+  id: string;
+  name: string;
+  aliases: string[];
+  gender: TTSRoleGender;
+  // A character speaks a language-specific voice.
+  voiceByLang: Record<string, TTSRoleVoice>;
+}
+
+export interface TTSRoleTable {
+  id: string;
+  title: string;
+  updatedAt: number;
+  characters: TTSRoleCharacter[];
+  // A table bound to one book, or shared across all books ('global').
+  bookKey?: string;
+  scope?: 'book' | 'global';
+  enabled?: boolean;
+}
+
+// The per-book master switch (opt-in) plus the global table registry.
+export interface TTSRoleVoicesConfig {
+  enabled?: boolean;
+  tables?: TTSRoleTable[];
 }

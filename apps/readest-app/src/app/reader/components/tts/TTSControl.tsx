@@ -26,6 +26,15 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   useBookViewState(bookKey);
 
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);
+
+  // The player sheet hands over to the roles dialog and closes itself; the
+  // dialog signals when it closes so the sheet comes back.
+  useEffect(() => {
+    const restore = () => setShowPlayerSheet(true);
+    document.addEventListener('roles-dialog-closed-for-player', restore);
+    return () => document.removeEventListener('roles-dialog-closed-for-player', restore);
+  }, []);
+
   const [miniPlayerHovered, setMiniPlayerHovered] = useState(false);
   const [shouldMountBackButton, setShouldMountBackButton] = useState(false);
   const [isBackButtonVisible, setIsBackButtonVisible] = useState(false);

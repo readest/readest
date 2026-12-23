@@ -255,6 +255,17 @@ export class BufferedTTSClient implements TTSClient {
     );
   };
 
+  // A mark may carry the voice its speaker was assigned. Honour it only when
+  // this engine offers that voice — a leftover from another engine would fail
+  // synthesis for the whole paragraph, and the language voice is the fallback.
+  #voiceForMark = async (mark: TTSMark): Promise<string> => {
+    if (mark.voice) {
+      const known = this.voices.length === 0 || this.voices.some((v) => v.id === mark.voice);
+      if (known) return mark.voice;
+    }
+    return this.getVoiceIdFromLang(mark.language);
+  };
+
   async *speak(ssml: string, signal: AbortSignal, preload = false) {
     const { marks } = parseSSMLMarks(ssml, this.#primaryLang);
 
@@ -365,7 +376,7 @@ export class BufferedTTSClient implements TTSClient {
   async #requestsFor(marks: TTSMark[]): Promise<SpeechSynthesisRequest[]> {
     const reqs: SpeechSynthesisRequest[] = [];
     for (const mark of marks) {
-      const voice = await this.getVoiceIdFromLang(mark.language);
+      const voice = await this.#voiceForMark(mark);
       reqs.push({ lang: mark.language, text: mark.text, voice, pitch: this.#pitch });
     }
     return reqs;
@@ -378,7 +389,7 @@ export class BufferedTTSClient implements TTSClient {
     let seconds = 0;
     for (let i = from; i < marks.length && ahead.length < PREFETCH_AHEAD_MARKS; i++) {
       const mark = marks[i]!;
-      const voice = await this.getVoiceIdFromLang(mark.language);
+      const voice = await this.#voiceForMark(mark);
       seconds += estimateSentenceSeconds(mark.text, mark.language, voice);
       if (ahead.length > 0 && seconds > horizonSec) break;
       ahead.push(mark);
@@ -428,7 +439,7 @@ export class BufferedTTSClient implements TTSClient {
     for (let i = 0; i < Math.min(maxImmediate, marks.length); i++) {
       if (signal.aborted) break;
       const mark = marks[i]!;
-      const voiceId = await this.getVoiceIdFromLang(mark.language);
+      const voiceId = await this.#voiceForMark(mark);
       this.#currentVoiceId = voiceId;
       try {
         const audio = await this.#synthesizeWithRetry(mark.language, mark.text, voiceId, signal);
@@ -447,7 +458,7 @@ export class BufferedTTSClient implements TTSClient {
           const mark = marks[i]!;
           try {
             if (signal.aborted) break;
-            const voiceId = await this.getVoiceIdFromLang(mark.language);
+            const voiceId = await this.#voiceForMark(mark);
             const audio = await this.#synthesizeWithRetry(
               mark.language,
               mark.text,
@@ -485,7 +496,7 @@ export class BufferedTTSClient implements TTSClient {
         await this.#prefetchAhead(marks, index, signal);
         // Voices resolve per mark: mixed-language sections speak (and record
         // durations under) the voice actually used for each sentence.
-        const voiceId = await this.getVoiceIdFromLang(mark.language);
+        const voiceId = await this.#voiceForMark(mark);
         this.#speakingLang = mark.language;
         this.#currentVoiceId = voiceId;
 

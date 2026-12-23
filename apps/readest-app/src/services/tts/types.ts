@@ -51,4 +51,7 @@ export type TTSMark = {
   name: string;
   text: string;
   language: string;
+  // Voice resolved for this sentence by a character table. Absent means the
+  // language's default voice.
+  voice?: string;
 };

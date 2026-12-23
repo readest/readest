@@ -15,6 +15,9 @@ import {
   parseSSMLMarks,
   truncateSSMLAfterMark,
 } from '@/utils/ssml';
+import { createRoleDetectCarry, detectRolesInParagraph } from './roleDetect';
+import type { RoleVoiceSource } from './roleStore';
+import { injectMarkVoices } from './roleMarks';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
@@ -236,6 +239,10 @@ export class TTSController extends EventTarget {
   isAuthenticated: boolean = false;
   preprocessCallback?: (ssml: string) => Promise<string>;
   onSectionChange?: (sectionIndex: number) => Promise<void>;
+  // Resolved per paragraph by the reader's hook, so a table or voice edit
+  // lands on the next sentence without recreating the controller.
+  getRoleVoices?: () => RoleVoiceSource | null;
+  #roleVoiceCache = new Map<string, { signature: string; voices: Map<string, string> }>();
   // When true, the speak loop pauses at the end of the current chapter/section
   // instead of auto-advancing into the next one - driven by TTSSessionManager's
   // "stop at end of chapter" sleep-timer mode. Gates only the loop's own
@@ -572,6 +579,8 @@ export class TTSController extends EventTarget {
     // viewSettings). Severed here, rebound by attachView.
     this.preprocessCallback = undefined;
     this.onSectionChange = undefined;
+    this.getRoleVoices = undefined;
+    this.#roleVoiceCache.clear();
   }
 
   // Adopt a freshly mounted view without touching in-flight audio. Async prep
@@ -1197,6 +1206,11 @@ export class TTSController extends EventTarget {
   // section on, and on the next start.
   setSkipEmbeddedTranslation(enabled: boolean) {
     this.#skipEmbeddedTranslation = enabled;
+  }
+
+  setRoleVoicesProvider(provider?: () => RoleVoiceSource | null) {
+    this.getRoleVoices = provider;
+    this.#roleVoiceCache.clear();
   }
 
   #createNodeFilter() {
@@ -2487,7 +2501,42 @@ export class TTSController extends EventTarget {
       ssml = stripInlineReadingAnnotationsFromSSML(ssml);
     }
 
-    return ssml;
+    return this.#applyRoleVoices(ssml);
+  }
+
+  // Resolve the speaker of each mark in a paragraph and attach the character's
+  // voice as a `voice` attribute. The result is cached by the paragraph's SSML
+  // and the role signature, since preload and playback process the same text.
+  #applyRoleVoices(ssml: string): string {
+    if (!ssml.includes('<mark')) return ssml;
+    const source = this.getRoleVoices?.();
+    if (!source) return ssml;
+
+    const cached = this.#roleVoiceCache.get(ssml);
+    if (cached && cached.signature === source.signature) {
+      return cached.voices.size ? injectMarkVoices(ssml, cached.voices) : ssml;
+    }
+
+    const { marks } = parseSSMLMarks(ssml, this.ttsLang);
+    if (marks.length === 0) return ssml;
+    const carry = createRoleDetectCarry();
+    const detected = detectRolesInParagraph(
+      marks.map((mark) => ({ name: mark.name, text: mark.text })),
+      source.tables,
+      carry,
+    );
+    const voices = new Map<string, string>();
+    for (let i = 0; i < detected.length; i += 1) {
+      const item = detected[i]!;
+      if (!item.dialogue || !item.roleId) continue;
+      const lang = marks[i]?.language || this.ttsLang || 'en';
+      const voice = source.voiceFor(item.roleId, lang);
+      if (voice?.voiceUri) voices.set(item.name, voice.voiceUri);
+    }
+
+    if (this.#roleVoiceCache.size > 200) this.#roleVoiceCache.clear();
+    this.#roleVoiceCache.set(ssml, { signature: source.signature, voices });
+    return voices.size ? injectMarkVoices(ssml, voices) : ssml;
   }
 
   async #waitForPlayback(signal: AbortSignal): Promise<boolean> {

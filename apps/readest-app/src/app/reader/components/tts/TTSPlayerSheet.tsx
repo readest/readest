@@ -19,10 +19,13 @@ import {
   MdSkipPrevious,
   MdTextDecrease,
   MdTextIncrease,
+  MdPeople,
 } from 'react-icons/md';
 import { PiPencilSimpleLine } from 'react-icons/pi';
 import { RiForward30Line, RiReplay15Line, RiVoiceAiFill } from 'react-icons/ri';
 import { TbArrowBarToRight } from 'react-icons/tb';
+import { setRolesDialogVisible } from '@/app/reader/components/roles/RolesDialog';
+import { isBookRoleEnabled, useTTSRoleStore } from '@/store/ttsRoleStore';
 import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
@@ -316,6 +319,10 @@ const TTSPlayerSheet = ({
     group.voices.some((voice) => voice.id === MEDIA_OVERLAY_VOICE_ID),
   );
   const isNarrating = selectedVoice === MEDIA_OVERLAY_VOICE_ID;
+  // The book's multi-role switch takes the voice button's slot in the bottom
+  // row. It is not gated on the lyric view: Web TTS has no media clock and no
+  // lyrics, yet still honours per-mark voices.
+  const roleEnabled = useTTSRoleStore((s) => isBookRoleEnabled(s, bookKey));
   const canCustomizeNarrationSkip = supportsNarrationTimeSkip && hasTimeline && !audioTransport;
 
   const saveSkipInterval = (input: HTMLInputElement) => {
@@ -833,22 +840,42 @@ const TTSPlayerSheet = ({
                 {_('Speed')}
               </span>
             </button>
-            <button
-              type='button'
-              aria-label={_('Voice')}
-              onClick={() => {
-                // Like the voice library, every visit starts on all engines, unfiltered.
-                setVoiceSection('');
-                setVoiceQuery('');
-                setView('voice');
-              }}
-              className='not-eink:bg-base-200 eink-bordered flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl'
-            >
-              <RiVoiceAiFill size={iconSize18} />
-              <span className='text-base-content/60 max-w-full truncate px-1 text-xs'>
-                {currentVoice?.name ? voiceName(currentVoice) : _('Voice')}
-              </span>
-            </button>
+            {(!roleEnabled || isNarrating) && (
+              <button
+                type='button'
+                aria-label={_('Voice')}
+                onClick={() => {
+                  // Like the voice library, every visit starts on all engines, unfiltered.
+                  setVoiceSection('');
+                  setVoiceQuery('');
+                  setView('voice');
+                }}
+                className='not-eink:bg-base-200 eink-bordered flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl'
+              >
+                <RiVoiceAiFill size={iconSize18} />
+                <span className='text-base-content/60 max-w-full truncate px-1 text-xs'>
+                  {currentVoice?.name ? voiceName(currentVoice) : _('Voice')}
+                </span>
+              </button>
+            )}
+            {!isNarrating && (
+              <button
+                type='button'
+                aria-label={_('Multi-role Narration')}
+                onClick={() => {
+                  // Two stacked modals leave nowhere to go back to, so close the
+                  // sheet first; playback is untouched. The dialog restores it.
+                  onClose();
+                  setRolesDialogVisible(true, true);
+                }}
+                className='not-eink:bg-base-200 eink-bordered flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl'
+              >
+                <MdPeople size={iconSize18} />
+                <span className='text-base-content/60 max-w-full truncate px-1 text-xs'>
+                  {_('Multi-role')}
+                </span>
+              </button>
+            )}
             <button
               type='button'
               aria-label={_('Sleep Timer')}

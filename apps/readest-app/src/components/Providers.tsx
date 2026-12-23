@@ -16,6 +16,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useSafeAreaInsets } from '@/hooks/useSafeAreaInsets';
 import { useSettingsSync } from '@/hooks/useSettingsSync';
+import { useRoleDataWindowSync } from '@/hooks/useRoleDataSync';
 import { useSystemSelectionMenu } from '@/hooks/useSystemSelectionMenu';
 import { useTrayMenuLabels } from '@/hooks/useTrayMenuLabels';
 import { useDefaultIconSize } from '@/hooks/useResponsiveSize';
@@ -130,6 +131,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
   const [showTelemetryConsent, setShowTelemetryConsent] = useState(false);
   useSafeAreaInsets(); // Initialize safe area insets
   useSettingsSync(); // Adopt global settings broadcast by other windows (#4580)
+  useRoleDataWindowSync(); // Load/broadcast the character-table registry
   useSystemSelectionMenu(); // Let iOS copy selected app text (#8045)
   useTrayMenuLabels(); // Translate the Windows tray menu (#8727)
 
