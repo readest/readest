@@ -249,6 +249,50 @@ describe('autoPairBookOrbitAudiobook', () => {
       expect(saved.audiobook?.mappings).toEqual(mappings);
     }
   });
+
+  it('preserves compatible manual mappings and narration opt-out when repairing a 0s pairing', async () => {
+    const staleZeroPairing = {
+      version: 1 as const,
+      title: 'T',
+      files: [{ id: 'bookorbit', name: 'T', path: 'bookorbit:8', duration: 0 }],
+      chapters: [
+        { id: 'ch_a', fileId: 'bookorbit', label: 'One', start: 0, end: 0 },
+        { id: 'ch_b', fileId: 'bookorbit', label: 'Two', start: 0, end: 0 },
+      ],
+      mappings: [{ ebookChapterId: 'c2', audioChapterId: 'ch_a' }],
+      createdAt: 1,
+      source: {
+        kind: 'bookorbit' as const,
+        bookId: 8,
+        tracks: [
+          {
+            index: 0,
+            startOffset: 0,
+            duration: 0,
+            contentUrl: '/api/v1/audiobooks/8/assets/aud_0/content',
+          },
+        ],
+      },
+    };
+    const deps = makeDeps({
+      loadTocChapterIds: vi.fn().mockResolvedValue(['c1', 'c2']),
+
+      appService: {
+        loadBookConfig: vi.fn().mockResolvedValue({
+          updatedAt: 1,
+          audiobook: staleZeroPairing,
+          viewSettings: { ttsUseNarration: false },
+        }),
+        saveBookConfig: vi.fn().mockResolvedValue(undefined),
+      },
+    } as never);
+
+    expect(await autoPairBookOrbitAudiobook(deps)).toBe(true);
+    const [, saved] = deps.appService.saveBookConfig.mock.calls[0]!;
+    expect(saved.audiobook?.files[0]?.duration).toBe(100);
+    expect(saved.audiobook?.mappings).toEqual([{ ebookChapterId: 'c2', audioChapterId: 'ch_a' }]);
+    expect(saved.viewSettings?.ttsUseNarration).toBe(false);
+  });
 });
 
 describe('loadEbookChapterIds', () => {
