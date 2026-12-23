@@ -327,7 +327,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         private const val KEY_PLAYED_AT = "played_at"
         private const val PREFS_MEDIA_LIBRARY = "media_library"
         private const val KEY_LIBRARY_JSON = "books_json"
-        private const val COVER_THUMBNAIL_CACHE_DIR = "cover-thumbnails/v1"
+        private const val COVER_THUMBNAIL_CACHE_DIR = "cover-thumbnails/v2"
         // How long a browse selection may stay in STATE_BUFFERING before the
         // car is told it failed. Generous enough to cover a cold WebView plus
         // a cloud download, short enough to beat Android Auto's own timeout.
