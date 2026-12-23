@@ -1,6 +1,7 @@
 import { execSync, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { copyAppleGen } from './worktree-apple-gen';
 import { mergeMainIntoPr } from './worktree-merge-main';
 import { shareCargoTargets } from './worktree-share-target';
 
@@ -254,35 +255,10 @@ if (fs.existsSync(androidGenDir)) {
   });
 }
 
-// Copy Tauri iOS gen from the bare repo, skipping rebuildable artifacts so
-// the worktree owns its own Xcode project. `project.yml` and the Xcode build
-// script walk up to `../../src` / `../../Cargo.toml`, which now resolve to
-// the worktree's Rust source instead of the bare repo's — so `pnpm tauri ios
-// dev` from a worktree actually builds the worktree's code. Symlinking
-// silently routed every iOS build through the bare repo, even when running
-// `pnpm tauri ios dev` from a worktree path.
-//
-// Skipped: `build/` (~300 MB of Xcode derived output), `Externals/<arch>/
-// {debug,release}/` (Rust static libs — rebuilt against the worktree's
-// src-tauri), per-user Xcode state, and `Pods/` (defensive; Readest's iOS
-// uses SPM, not Cocoapods).
-const appleGenDir = path.join(genDir, 'apple');
 const srcAppleGen = path.join(srcAppDir, 'src-tauri', 'gen', 'apple');
-if (fs.existsSync(srcAppleGen) && !fs.existsSync(appleGenDir)) {
+if (fs.existsSync(srcAppleGen)) {
   console.error('\n--- Copying Tauri iOS gen ---');
-  fs.cpSync(srcAppleGen, appleGenDir, {
-    recursive: true,
-    dereference: false,
-    filter: (src) => {
-      const rel = path.relative(srcAppleGen, src);
-      if (rel === 'build' || rel.startsWith('build/')) return false;
-      if (/^Externals\/[^/]+\/(debug|release)(\/|$)/.test(rel)) return false;
-      if (rel.endsWith('/xcuserdata') || rel.includes('/xcuserdata/')) return false;
-      if (rel.endsWith('.xcuserstate')) return false;
-      if (rel === 'Pods' || rel.startsWith('Pods/')) return false;
-      return true;
-    },
-  });
+  copyAppleGen(srcAppleGen, path.join(genDir, 'apple'));
 }
 
 // Symlink the remaining shared gen dirs (schemas are generated at build time
