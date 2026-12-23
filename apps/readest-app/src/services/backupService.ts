@@ -69,6 +69,8 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'autoImportFolderMinSizes',
   'savedBookCoverForLockScreenPath',
   'obsidian',
+  // What this device has room for.
+  'keepOffline',
   // Per-device identity — restoring causes sync identity / HLC collisions.
   'replicaDeviceId',
   'kosync.deviceId',

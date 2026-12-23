@@ -17,6 +17,7 @@ import { useDeviceControlStore } from '@/store/deviceStore';
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import { useScreenBrightness } from '@/app/reader/hooks/useScreenBrightness';
 import { useTransferManager } from '@/hooks/useTransferQueue';
+import { useKeepOffline } from '@/hooks/useKeepOffline';
 import { useReplicaPull } from '@/hooks/useReplicaPull';
 import { eventDispatcher } from '@/utils/event';
 import { interceptWindowOpen } from '@/utils/open';
@@ -75,6 +76,8 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   useScreenWakeLock(settings.screenWakeLock, appService?.hasWindow, appService?.isIOSApp);
   useScreenBrightness();
   useTransferManager(libraryLoaded, 5000);
+  // Next to a reader window the library stays open, and does this.
+  useKeepOffline(libraryLoaded && !(appService?.hasWindow && settings.openBookInNewWindow));
   // Reader needs dictionaries for word-lookup, fonts for rendering, and
   // textures for the page background. Mounted here (not in the app-
   // router page wrapper) so the web pages-router entry at

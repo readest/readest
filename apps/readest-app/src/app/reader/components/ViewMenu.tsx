@@ -12,7 +12,7 @@ import { IoMdExpand } from 'react-icons/io';
 import { IoShareOutline } from 'react-icons/io5';
 import { setReadingStatsDialogVisible } from '@/components/stats/ReadingStatsDialog';
 import { setVocabularyDialogVisible } from '@/components/vocabulary/VocabularyDialog';
-import { TbArrowAutofitWidth } from 'react-icons/tb';
+import { TbArrowAutofitHeight, TbArrowAutofitWidth } from 'react-icons/tb';
 import { TbColumns1, TbColumns2 } from 'react-icons/tb';
 import { TbCarouselVertical, TbCarouselHorizontal } from 'react-icons/tb';
 
@@ -521,6 +521,18 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               >
                 <TbArrowAutofitWidth />
               </button>
+              {!isScrolledMode && (
+                <button
+                  title={_('Fit Height')}
+                  onClick={setZoomMode.bind(null, 'fit-height')}
+                  className={clsx(
+                    'hover:bg-base-300 text-base-content rounded-full p-2',
+                    zoomMode === 'fit-height' && 'bg-base-300/75',
+                  )}
+                >
+                  <TbArrowAutofitHeight />
+                </button>
+              )}
             </div>
 
             <MenuItem

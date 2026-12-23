@@ -606,6 +606,12 @@ export interface SystemSettings {
    * {@link autoImportFolders}.
    */
   autoImportFolderMinSizes?: Record<string, number>;
+  /**
+   * How many of the next unread books to keep on this device, keyed by the
+   * series' name. Device-local, and excluded from cloud settings backups via
+   * `BACKUP_SETTINGS_BLACKLIST`.
+   */
+  keepOffline?: Record<string, number>;
 
   keepLogin: boolean;
   alwaysOnTop: boolean;

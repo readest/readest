@@ -128,10 +128,12 @@ import { BackupWindow } from './components/BackupWindow';
 import { CacheManagerWindow } from './components/CacheManagerWindow';
 import { useDragDropImport } from './hooks/useDragDropImport';
 import { useTransferManager } from '@/hooks/useTransferQueue';
+import { useKeepOffline } from '@/hooks/useKeepOffline';
 import { useAudioDownloadResume } from './hooks/useAudioDownloadResume';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { Toast } from '@/components/Toast';
 import {
+  canRemoveFromDeviceOnly,
   createBookGroups,
   findGroupById,
   getBreadcrumbs,
@@ -430,6 +432,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   useClipUrlIngress();
   useWebBrowserDownloads();
   useTransferManager(libraryLoaded);
+  useKeepOffline(libraryLoaded);
   useAudioDownloadResume();
 
   const { pullLibrary, pushLibrary } = useBooksSync();
@@ -1364,6 +1367,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     };
   };
 
+  const removeLocalCopies = async (books: Book[]) => {
+    for (const { hash } of books) {
+      // A sync may have changed the book since, or removed its copy.
+      const book = useLibraryStore.getState().getBookByHash(hash);
+      if (book && canRemoveFromDeviceOnly(book)) await handleBookDelete('local')(book, false);
+    }
+    pushLibrary();
+  };
+
   // Audiobookshelf offline downloads (#6256): the shelf's context menu asks
   // through events so the handlers need not be threaded through every shelf.
   // Removing the copy is "Remove from Device Only".
@@ -2236,6 +2248,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                 columnName={currentVirtualGroup.columnName}
                 books={currentVirtualGroup.books}
                 onOpenBook={openBook}
+                onRemoveCopies={removeLocalCopies}
               />
             </div>
           )}

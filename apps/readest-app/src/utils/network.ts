@@ -4,7 +4,7 @@
  * falls through to `false` (treat as unmetered) when it can't tell.
  */
 type NavWithConnection = Navigator & {
-  connection?: { type?: string; saveData?: boolean };
+  connection?: { type?: string; saveData?: boolean } & Partial<EventTarget>;
 };
 
 /**
@@ -18,6 +18,13 @@ export const isMetered = (): boolean => {
   const connection = (navigator as NavWithConnection).connection;
   if (!connection) return false;
   return connection.type === 'cellular' || connection.saveData === true;
+};
+
+/** Calls back when the kind of connection changes, where the webview reports it. */
+export const onConnectionChange = (callback: () => void): (() => void) => {
+  const connection = (navigator as NavWithConnection).connection;
+  connection?.addEventListener?.('change', callback);
+  return () => connection?.removeEventListener?.('change', callback);
 };
 
 /** Whether a dotted-decimal IPv4 address falls in a private / reserved range. */
