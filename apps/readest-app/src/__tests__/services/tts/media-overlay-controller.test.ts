@@ -781,6 +781,142 @@ describe('paired audiobook transport', () => {
     expect(seekWithin).not.toHaveBeenCalled();
     expect(controller.onSectionChange).toHaveBeenLastCalledWith(2);
   });
+
+  test('backward chapter skip within the first 3s of chapter 1 restarts at 0:00', async () => {
+    const { controller, position, seekWithin } = await startPaired();
+
+    position.mockReturnValue(2);
+    await controller.backward();
+
+    expect(seekWithin).toHaveBeenLastCalledWith(0);
+    expect(controller.onSectionChange).not.toHaveBeenCalled();
+  });
+
+  test('time-based backward skip past section start steps into the previous narrated section', async () => {
+    const { controller, position, startAt } = await startPaired();
+
+    // Move to section 2 (Two), 5s in, then skip back 15s -> section 1 (duration 45s) at 45 - 10 = 35s.
+    position.mockReturnValue(30);
+    await controller.forward();
+    expect(controller.getSectionIndex()).toBe(2);
+
+    position.mockReturnValue(5);
+    await controller.backward(true);
+
+    expect(controller.getSectionIndex()).toBe(1);
+    expect(controller.onSectionChange).toHaveBeenLastCalledWith(1);
+    expect(startAt).toHaveBeenLastCalledWith(35);
+  });
+
+  test('suspend preserves the paused playback position instead of snapping back to 0:00', async () => {
+    const { controller, position, startAt } = await startPaired();
+    controller.state = 'playing';
+    position.mockReturnValue(22);
+
+    await controller.suspend();
+
+    expect(controller.state).toBe('stop-paused');
+    expect(startAt).toHaveBeenLastCalledWith(22);
+    position.mockRestore();
+    expect(controller.getPlaybackInfo()?.position).toBe(22);
+    expect(controller.getPlaybackInfo()?.exact).toBe(true);
+  });
+
+  test('clears Hide Text Ahead mask when text highlighting is inactive in paired audiobook mode', async () => {
+    const view = makeSubChapterView();
+    const remove = vi.fn();
+    const doc = await view.book.sections[1]!.createDocument!();
+    view.renderer.getContents = () =>
+      [{ index: 1, doc, overlayer: { add: vi.fn(), remove } }] as never;
+    const controller = new TTSController(appService, view);
+    controller.pairedAudiobook = SUB_CHAPTER_AUDIOBOOK;
+    await controller.init();
+    await controller.initViewTTS(1);
+
+    remove.mockClear();
+    controller.setHideTextAhead(true);
+    expect(remove).toHaveBeenCalledWith('ahead-mask');
+  });
+});
+
+describe('Media Overlays edge cases (#9381)', () => {
+  test('startFromRange re-anchors a range from another document copy of the same section', async () => {
+    const view = makeView([true]);
+    const liveDoc = await view.book.sections[0]!.createDocument!();
+    view.renderer.getContents = () => [{ index: 0, doc: liveDoc }] as never;
+    const controller = new TTSController(null, view);
+    await controller.init();
+    await controller.initViewTTS(0);
+
+    // Build a detached document copy of the same section and create a range at the second par (#s2).
+    const detachedDoc = new DOMParser().parseFromString(
+      '<p id="s1">First narrated sentence.</p><p id="s2">Second narrated sentence.</p>',
+      'text/html',
+    );
+    const secondText = detachedDoc.getElementById('s2')!.firstChild!;
+    const detachedRange = detachedDoc.createRange();
+    detachedRange.setStart(secondText, 0);
+    detachedRange.setEnd(secondText, 1);
+
+    const liveSecondText = liveDoc.getElementById('s2')!.firstChild!;
+    const liveSecondRange = liveDoc.createRange();
+    liveSecondRange.setStart(liveSecondText, 0);
+    liveSecondRange.setEnd(liveSecondText, 1);
+
+    view.getCFI = vi.fn(() => 'epubcfi(/6/2!/4/2[s2]/1:0)');
+    view.resolveCFI = vi.fn(() => ({
+      index: 0,
+      anchor: (d: Document) => (d === liveDoc ? liveSecondRange.cloneRange() : null),
+    })) as never;
+
+    const ssml = controller.startFromRange(detachedRange);
+    expect(ssml).toContain('name="1"');
+    expect(ssml).not.toContain('name="0"');
+  });
+
+  test('attachView keeps the active narration mark when CFI re-anchoring fails', async () => {
+    const view1 = makeView([true]);
+    const controller = new TTSController(null, view1);
+    await controller.init();
+    await controller.initViewTTS(0);
+    controller.dispatchSpeakMark({
+      offset: 0,
+      name: '1',
+      text: 'Second narrated sentence.',
+      language: 'en',
+    });
+    controller.detachView();
+
+    const view2 = makeView([true]);
+    view2.resolveCFI = vi.fn(() => ({ index: 0, anchor: () => null })) as never;
+    await controller.attachView(view2, { bookKey: 'b1' });
+
+    const resumed = view2.tts?.resume();
+    expect(resumed).toContain('name="1"');
+    expect(resumed).not.toContain('name="0"');
+  });
+
+  test('clears Hide Text Ahead mask when transitioning across an unnarrated section', async () => {
+    const view = makeView([true, false, true]);
+    const remove = vi.fn();
+    const doc0 = await view.book.sections[0]!.createDocument!();
+    view.renderer.getContents = () =>
+      [{ index: 0, doc: doc0, overlayer: { add: vi.fn(), remove } }] as never;
+
+    const controller = new TTSController(null, view);
+    await controller.init();
+    await controller.initViewTTS(0);
+    controller.view.tts!.start();
+    controller.setHideTextAhead(true);
+    remove.mockClear();
+
+    // Stepping past both blocks in section 0 skips unnarrated section 1 and enters section 2.
+    await controller.forward();
+    await controller.forward();
+
+    expect(controller.getSectionIndex()).toBe(2);
+    expect(remove).toHaveBeenCalledWith('ahead-mask');
+  });
 });
 
 describe('narration mark source and timeline', () => {

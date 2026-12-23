@@ -910,11 +910,22 @@ export class MediaOverlayClient implements TTSClient {
     return this.#nextChunkPosition;
   }
 
-  getChunkPosition(): number | null {
+  getChunkPosition(markName?: string): number | null {
     // A paused seek still positions the transport before it starts playing.
     if (this.#nextChunkPosition !== null) return this.#nextChunkPosition;
-    if (!this.#audio || !this.#currentPar) return null;
-    const { clipBegin, clipEnd } = this.#currentPar;
+    if (!this.#audio) return null;
+    const par =
+      this.#currentPar ??
+      (markName && this.#section ? (this.#section.parByMark(markName) ?? null) : null);
+    if (!par) return null;
+    // Across a segment transition (#currentPar cleared by handover stop), only
+    // report the clock when it is parked within this par's file and clip span.
+    if (!this.#currentPar) {
+      if (this.#audioHref && par.audioHref !== this.#audioHref) return null;
+      const t = this.#audio.currentTime;
+      if (t < par.clipBegin || t > par.clipEnd) return null;
+    }
+    const { clipBegin, clipEnd } = par;
     const position = this.#audio.currentTime - clipBegin;
     return Math.min(Math.max(position, 0), clipEnd - clipBegin);
   }

@@ -628,10 +628,15 @@ export class TTSController extends EventTarget {
     this.preprocessCallback = bindings.preprocessCallback;
     this.onSectionChange = bindings.onSectionChange;
     this.#attached = true;
+    const oldMarkName =
+      this.#lastSetMark && this.#ttsTextSectionIndex === sectionIndex
+        ? this.#lastSetMark.name
+        : undefined;
     const markedRange = oldTts?.getLastRange?.();
     const lastRange =
       markedRange ??
       (oldTts && oldTts === this.#enteredTts ? this.#unmarkedTextStart(oldTts) : undefined);
+    let seeded = false;
     if (lastRange) {
       try {
         // Re-derive the seed NOW: CFIs are valid from the old (content
@@ -653,9 +658,21 @@ export class TTSController extends EventTarget {
           this.#suppressMarkHighlight = false;
           if (range) this.#lastSetMark = { name: mark.name, range };
         }
-        if (ssml) this.#enteredTts = newTts;
+        if (ssml) {
+          this.#enteredTts = newTts;
+          seeded = true;
+        }
       } catch (err) {
         console.warn('[TTS] attachView re-seed failed', err);
+      }
+    }
+    if (!seeded && narration && oldMarkName) {
+      this.#suppressMarkHighlight = true;
+      const range = newTts.setMark(oldMarkName);
+      this.#suppressMarkHighlight = false;
+      if (range) {
+        this.#lastSetMark = { name: oldMarkName, range };
+        this.#enteredTts = newTts;
       }
     }
     this.#tts = newTts;
@@ -1085,6 +1102,10 @@ export class TTSController extends EventTarget {
   }
 
   #applyAheadMask(anchor: Range, sectionIndex: number, sentenceRange: Range | null = null) {
+    if (!this.supportsPassageHighlight) {
+      if (this.#attached) clearAheadMask(this.view);
+      return;
+    }
     applyAheadMask(this.view, anchor, sectionIndex, this.#aheadMaskColor, { sentenceRange });
   }
 
@@ -1100,6 +1121,7 @@ export class TTSController extends EventTarget {
       overlayer?.remove(SENTENCE_KEY);
       overlayer?.remove(SEEK_PREVIEW_KEY);
     }
+    clearAheadMask(this.view);
   }
 
   updateHighlightOptions(options: TTSHighlightOptions) {
@@ -1125,7 +1147,7 @@ export class TTSController extends EventTarget {
     this.#hideTextAhead = enabled;
     if (maskColor) this.#aheadMaskColor = maskColor;
     if (!this.#attached) return;
-    if (enabled) this.reapplyCurrentHighlight();
+    if (enabled && this.supportsPassageHighlight) this.reapplyCurrentHighlight();
     else clearAheadMask(this.view);
   }
 
@@ -1181,12 +1203,27 @@ export class TTSController extends EventTarget {
   // carry the current page's proportional offset into the first audio chunk.
   startFromRange(range: Range): string | undefined {
     const tts = this.#getTts();
-    const ssml = tts?.from(range);
-    if (
-      this.ttsClient.getCapabilities().textHighlight === false &&
-      tts &&
-      'takeStartPosition' in tts
-    ) {
+    if (!tts) return undefined;
+    let targetRange = range;
+    const rangeDoc = range.startContainer.ownerDocument ?? range.startContainer;
+    if (rangeDoc !== tts.doc && this.#ttsSectionIndex >= 0) {
+      const sourceContent = this.#attached
+        ? (this.view.renderer.getContents() as { doc?: Document; index?: number }[]).find(
+            (c) => c.doc === rangeDoc,
+          )
+        : undefined;
+      // Only re-anchor when the incoming range belongs to this same section
+      // (for example, when TTS built against a detached document copy).
+      if (!sourceContent || sourceContent.index === this.#ttsSectionIndex) {
+        try {
+          const cfi = this.view.getCFI(this.#ttsSectionIndex, range);
+          const anchored = this.view.resolveCFI(cfi).anchor(tts.doc);
+          if (anchored) targetRange = startInNextText(anchored);
+        } catch {}
+      }
+    }
+    const ssml = tts.from(targetRange);
+    if (this.ttsClient.getCapabilities().textHighlight === false && 'takeStartPosition' in tts) {
       const position = tts.takeStartPosition();
       if (position !== null) this.ttsClient.setNextChunkPosition?.(position);
     }
@@ -1319,7 +1356,7 @@ export class TTSController extends EventTarget {
     if (!(await this.#initTTSForSection(sectionIndex))) return;
     if (!lastRange) return;
     try {
-      this.#getTts()?.from(lastRange);
+      this.startFromRange(lastRange);
     } catch (err) {
       console.warn('[TTS] could not carry position across the voice change', err);
     }
@@ -1800,7 +1837,18 @@ export class TTSController extends EventTarget {
   // Position/duration of the current section playback at the current rate.
   // Null while no timeline exists (non-Edge client, timeline not yet built,
   // or nothing located yet) — the UI reserves a disabled slot for that state.
-  getPlaybackInfo(): { position: number; duration: number; measuredFraction: number } | null {
+  #currentChunkPosition(index = this.#currentSentenceIndex): number | null {
+    const markName =
+      index >= 0 ? this.#mediaOverlaySection?.pars[index]?.markName : this.#lastSetMark?.name;
+    return this.ttsClient.getChunkPosition?.(markName) ?? null;
+  }
+
+  getPlaybackInfo(): {
+    position: number;
+    duration: number;
+    measuredFraction: number;
+    exact?: boolean;
+  } | null {
     if (!this.ttsClient.getCapabilities().mediaClock) return null;
     const timeline = this.#sectionTimeline;
     if (!timeline || this.#timelineSectionIndex !== this.#ttsSectionIndex) return null;
@@ -1816,12 +1864,13 @@ export class TTSController extends EventTarget {
       index = range ? timeline.indexOfRange(range) : -1;
     }
     if (index < 0) return null;
-    const within = this.ttsClient.getChunkPosition?.() ?? 0;
+    const within = this.#currentChunkPosition(index) ?? 0;
     return {
       position: timeline.positionAt(index, within),
       duration,
       // The buffer bar: how far synthesized audio reaches past this sentence.
       measuredFraction: timeline.getBufferedFraction(index),
+      ...(this.narrationActive ? { exact: true } : {}),
     };
   }
 
@@ -1949,7 +1998,33 @@ export class TTSController extends EventTarget {
     await this.ensureTimeline();
     const info = this.getPlaybackInfo();
     if (!info) return;
-    await this.seekToTime(info.position + seconds / this.ttsRate);
+    const targetTime = info.position + seconds / this.ttsRate;
+    const hasPrevSection =
+      !!this.#adjacentChunkAnchor(-1) ||
+      (this.#ttsSectionIndex > 0 &&
+        (!this.narrationActive ||
+          this.#findNarratedSection(this.view.book, this.#ttsSectionIndex - 1, -1) >= 0));
+    if (targetTime < 0 && hasPrevSection) {
+      const isPlaying = this.state === 'playing';
+      await this.stop(isPlaying);
+      if (!isPlaying) this.state = 'backward-paused';
+      if (await this.#initTTSForPrevSection()) {
+        const prevTimeline = await this.ensureTimeline();
+        if (prevTimeline) {
+          const prevDuration = prevTimeline.getDuration();
+          const landed = Math.max(0, prevDuration + targetTime);
+          const target = prevTimeline.sentenceAtTime(landed);
+          if (target) {
+            const range = this.#rangeAtSeekTarget(target.sentence, target.withinMediaSec);
+            await this.#resumeAt(target, range, isPlaying);
+            return;
+          }
+        }
+        await this.#handleNavigationWithSSML(this.#fromEnd(true, !isPlaying), isPlaying);
+        return;
+      }
+    }
+    await this.seekToTime(targetTime);
   }
 
   // The recording position now sounding: the clip of the current mark plus
@@ -1967,7 +2042,7 @@ export class TTSController extends EventTarget {
     if (!par) return null;
     return {
       audioHref: par.audioHref,
-      seconds: par.clipBegin + (this.ttsClient.getChunkPosition?.() ?? 0),
+      seconds: par.clipBegin + (this.#currentChunkPosition(index) ?? 0),
     };
   }
 
@@ -1997,7 +2072,13 @@ export class TTSController extends EventTarget {
     if (!association || !current) return;
     const chapters = narratedAudioChapters(this.view.book, association);
     const target = adjacentAudioChapter(chapters, current.audioHref, current.seconds, direction);
-    if (!target) return;
+    if (!target) {
+      if (direction < 0 && chapters[0] && current.audioHref === chapters[0].audioHref) {
+        const seconds = this.#sectionTimeAt(chapters[0].audioHref, chapters[0].chapter.start);
+        if (seconds !== null) await this.seekToTime(seconds);
+      }
+      return;
+    }
     if (target.sectionIndex === this.#ttsSectionIndex) {
       const seconds = this.#sectionTimeAt(target.audioHref, target.chapter.start);
       if (seconds !== null) await this.seekToTime(seconds);
@@ -2082,7 +2163,10 @@ export class TTSController extends EventTarget {
     // Until its first sentence is marked, all of the new section is unread.
     // Narration may have stepped past nextIndex to a narrated section.
     const index = this.#ttsSectionIndex;
-    const doc = this.#hideTextAhead ? this.#getLiveSectionDoc(index) : undefined;
+    const doc =
+      this.#hideTextAhead && this.supportsPassageHighlight
+        ? this.#getLiveSectionDoc(index)
+        : undefined;
     const root = doc?.body ?? doc?.documentElement;
     if (doc && root) {
       const start = doc.createRange();
@@ -2636,7 +2720,9 @@ export class TTSController extends EventTarget {
   ) {
     const pause = this.pauseAfterSentence && !endedPaused;
     if (pause) {
+      const pausedPosition = this.#currentChunkPosition();
       await this.stop();
+      if (pausedPosition !== null) this.ttsClient.setNextChunkPosition?.(pausedPosition);
       this.state = 'forward-paused';
       this.#syncAudioKeepAlive();
     } else {
@@ -2843,10 +2929,12 @@ export class TTSController extends EventTarget {
   }
 
   async pause() {
+    const pausedPosition = this.#currentChunkPosition();
     this.state = 'paused';
     this.#syncAudioKeepAlive();
     if (!(await this.ttsClient.pause().catch((e) => this.error(e)))) {
       await this.stop();
+      if (pausedPosition !== null) this.ttsClient.setNextChunkPosition?.(pausedPosition);
       this.state = 'stop-paused';
     }
   }
@@ -2857,9 +2945,11 @@ export class TTSController extends EventTarget {
   // utterance. Playing again re-reads from the current sentence.
   async suspend() {
     if (this.state !== 'playing') return;
+    const pausedPosition = this.#currentChunkPosition();
     this.state = 'paused';
     this.#syncAudioKeepAlive();
     await this.stop();
+    if (pausedPosition !== null) this.ttsClient.setNextChunkPosition?.(pausedPosition);
     this.state = 'stop-paused';
   }
 
@@ -3392,7 +3482,10 @@ export class TTSController extends EventTarget {
   // never reappears over it; otherwise it re-draws the sentence.
   reapplyCurrentHighlight() {
     if (!this.#attached) return;
-    if (this.ttsClient.getCapabilities().textHighlight === false) return;
+    if (this.ttsClient.getCapabilities().textHighlight === false) {
+      clearAheadMask(this.view);
+      return;
+    }
     if (this.#wordHighlightActive && this.#lastSpeakWordRange) {
       if (this.#speakWordBaseRange) this.#drawSentenceTint(this.#speakWordBaseRange);
       this.#getHighlighter()(this.#lastSpeakWordRange.cloneRange());

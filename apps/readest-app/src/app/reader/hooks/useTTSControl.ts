@@ -1303,13 +1303,16 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // ended the utterance immediately and killed the session.
         const speakSelection = oneTime && !!ttsSpeakRange;
         const narrateSelection = speakSelection && ttsController.narrationActive;
+        const startRange =
+          ttsFromRange ??
+          (bookData.isFixedLayout && ttsController.narrationActive ? progress.range : null);
         const ssml =
           speakSelection && !narrateSelection
             ? genSSMLRaw(ttsSpeakRange!.toString().trim())
             : narrateSelection
               ? ttsController.startFromRange(ttsSpeakRange!)
-              : ttsFromRange
-                ? ttsController.startFromRange(ttsFromRange)
+              : startRange
+                ? ttsController.startFromRange(startRange)
                 : view.tts?.start();
         if (ssml) {
           // The sentence a PDF starts on can be in another script than its page.

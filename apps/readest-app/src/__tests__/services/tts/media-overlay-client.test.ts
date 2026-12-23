@@ -1285,3 +1285,29 @@ describe('MediaOverlayClient transport', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:audio');
   });
 });
+
+describe('MediaOverlayClient paused position across handover', () => {
+  test('reports the paused clock for the target mark after handover stop when within clip span', async () => {
+    const [sec, bk] = await makeSection(par('w1', 0, 10) + par('w2', 10, 20));
+    const cli = new MediaOverlayClient({ dispatchSpeakMark: vi.fn() } as unknown as TTSController);
+    await cli.init();
+    cli.attachBook(bk);
+    cli.setSection(sec);
+
+    const abort = new AbortController();
+    const iter = cli.speak(sec.ssmlForBlock(0)!, abort.signal);
+    await iter.next();
+    const el = FakeAudio.instances.at(-1)!;
+    el.currentTime = 4.5;
+
+    // Simulate a handover stop followed by pause before the next speak() sets #currentPar.
+    abort.abort();
+    await cli.stop(true);
+    await cli.pause();
+
+    expect(cli.getChunkPosition('0')).toBeCloseTo(4.5, 5);
+    // Out-of-span mark must not report a bogus offset.
+    expect(cli.getChunkPosition('1')).toBeNull();
+    await cli.shutdown();
+  });
+});
