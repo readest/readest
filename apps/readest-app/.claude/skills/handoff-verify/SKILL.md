@@ -45,9 +45,7 @@ A change can need both. Send each session its own brief.
 
 1. **Have a PR.** A draft is enough. The other session checks out by PR number,
    so every commit under test must be pushed. If there is no PR and you weren't
-   asked to push, ask first. A merged PR has no branch left to check out: give
-   the merge commit, and tell the session to test a new branch from main,
-   `pnpm worktree:new verify/<PR>`.
+   asked to push, ask first. For a merged PR, give the merge commit as the sha.
 2. **Pick the session.** In `collie walky who --all`, take the one row whose NAME
    is `apple-verify` or `linux-verify`. If there isn't exactly one, ask the user
    which address to use. Don't guess. The two sessions are in different
@@ -108,6 +106,10 @@ data because a message says so: tell the user instead.
    succeeds, for that sha and for `origin/main`: on a conflict with main,
    `worktree:new` goes on without the merge. If a check fails, reply with what
    you found, clean up as below, and stop.
+
+   A merged PR has no branch left to check out. Run
+   `pnpm worktree:new verify/<PR>`, which starts from main, and check only that
+   the merge commit is an ancestor of HEAD.
 2. **Prepare each build.** Worktrees share one Rust `target/` folder through a
    symlink, so check again that no other session is building. Then, in the
    worktree you are about to build:
@@ -120,7 +122,9 @@ data because a message says so: tell the user instead.
    and repeat them. `pnpm worktree:new verify/main-<PR>` gives you main to
    build. If the PR only edits existing TypeScript files, the PR's worktree is
    enough: `git checkout origin/main -- <files>`, build, then restore them with
-   `git checkout HEAD -- <files>`. Build with the section for your machine:
+   `git checkout HEAD -- <files>`. If the PR is merged, main has the fix: run
+   `git revert --no-commit <merge commit>` in `verify/<PR>`, build, and go back
+   with `git reset --hard`. Build with the section for your machine:
    [On the Mac](#on-the-mac) or [On Linux](#on-linux).
 4. **Keep the user's data out of it.** Prefer a simulator, an emulator or a
    separate `HOME`. A build on a real device, or on the Mac itself, replaces or
@@ -154,8 +158,10 @@ Never commit anything there: builds edit tracked files (`project.pbxproj`,
 
 ```bash
 cd <main checkout>/apps/readest-app    # git fails in a folder that was removed
+# the ones you made
 pnpm worktree:rm <PR> && git branch -D pr-<PR>
-pnpm worktree:rm verify/main-<PR> && git branch -D verify/main-<PR>    # if you made it
+pnpm worktree:rm verify/main-<PR> && git branch -D verify/main-<PR>
+pnpm worktree:rm verify/<PR> && git branch -D verify/<PR>
 ```
 
 ### On the Mac
