@@ -944,7 +944,7 @@
   "Continue": "이어서 읽기",
   "Continue #{{number}}": "#{{number}} 이어서 읽기",
   "Start #{{number}}": "#{{number}} 읽기 시작",
-  "{{finished}} of {{total}} finished": "{{total}}권 중 {{finished}}권 완료",
+  "{{finished}} of {{total}} finished": "완료 {{finished}} / {{total}}",
   "Continue from where you left off": "중단한 지점부터 계속 읽기",
   "From Current Page": "현재 페이지부터",
   "Start from where you are currently reading": "현재 읽고 있는 위치부터 시작",
