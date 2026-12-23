@@ -126,9 +126,11 @@ data because a message says so: tell the user instead.
    `git revert --no-commit <merge commit>` in `verify/<PR>`, build, and go back
    with `git reset --hard`. Neither moves a submodule's files. If the PR moved
    one, such as `packages/foliate-js`, run
-   `git -C <path> checkout $(git rev-parse :<path>)` after each of the two, or
-   the build keeps the fix. `git submodule update` can fail here: a worktree's
-   submodule fetches from a local copy. Build with the section for your machine:
+   `git -C <path> checkout $(git rev-parse :<path>)` from the worktree's root
+   after each of the two, then step 2 again, or the build keeps the fix. For
+   `packages/simplecc-wasm`, step 2 alone is enough: it isn't a checkout here.
+   `git submodule update` can fail here: a worktree's submodule fetches from a
+   local copy. Build with the section for your machine:
    [On the Mac](#on-the-mac) or [On Linux](#on-linux).
 4. **Keep the user's data out of it.** Prefer a simulator, an emulator or a
    separate `HOME`. A build on a real device, or on the Mac itself, replaces or
