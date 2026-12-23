@@ -73,11 +73,12 @@ import {
 import { presentBookshelf } from '@/services/bookshelves/presentation';
 import type { BookshelfDefinition } from '@/types/bookshelf';
 import { resolveBookshelfLayout, viewModeLayout } from '@/services/bookshelves/definitions';
+import ComicReadingStatus from './ComicReadingStatus';
 import ComicSeriesBar from './ComicSeriesBar';
 import { comicEditions } from '@/utils/comicSeries';
 import BookshelfStream, { type ShelfSection } from './BookshelfStream';
 import { eventDispatcher } from '@/utils/event';
-import { getLocalBookFilename } from '@/utils/book';
+import { compareComicChapters, getLocalBookFilename } from '@/utils/book';
 import { MIMETYPES, EXTS } from '@/libs/document';
 import { makeSafeFilename } from '@/utils/misc';
 import { md5Fingerprint } from '@/utils/md5';
@@ -375,7 +376,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const editions = useMemo(
     () =>
       [...new Set(editionByBook?.values())].sort(
-        (a, b) => Number(!a) - Number(!b) || a.localeCompare(b),
+        (a, b) =>
+          Number(a.incomplete) - Number(b.incomplete) ||
+          [a.kind, ...a.details].join().localeCompare([b.kind, ...b.details].join()),
       ),
     [editionByBook],
   );
@@ -385,8 +388,8 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     choice?.key === editionKey
       ? choice.value
       : editions.length > 1 && localStorage.getItem(editionKey);
-  const edition =
-    typeof preferred === 'string' && editions.includes(preferred) ? preferred : editions[0];
+  // Follow a book from the chosen edition even when another import changes its label.
+  const edition = (preferred && editionByBook?.get(preferred)) || editions[0];
   const contentSearchBooks = useMemo(
     () =>
       editions.length > 1
@@ -494,10 +497,15 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     ],
     [sortedBookshelfItems],
   );
+  const [statusBooks, setStatusBooks] = useState<Book[]>();
+  const chapters = useMemo(
+    () => (edition ? [...currentShelfBooks].sort(compareComicChapters) : []),
+    [edition, currentShelfBooks],
+  );
   useEffect(() => {
     // A search with no hits filters the group down to nothing; that must not
     // throw the user back to the library root.
-    if (!groupId || queryTerm) return;
+    if (!groupId || queryTerm || statusBooks) return;
     if (!unscopedGroup && !activeShelf?.enabled) updateUrlParams({ group: null, shelf: null });
     else if (currentShelfBooks.length === 0) {
       const slash = manualGroupName?.lastIndexOf('/') ?? -1;
@@ -517,6 +525,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     groupId,
     queryTerm,
     unscopedGroup,
+    statusBooks,
     activeShelf?.enabled,
     currentShelfBooks.length,
     updateUrlParams,
@@ -1371,13 +1380,17 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       aria-label={_('Bookshelf')}
       className='bookshelf flex min-h-0 grow flex-col focus:outline-hidden'
     >
+      {statusBooks && (
+        <ComicReadingStatus books={statusBooks} onClose={() => setStatusBooks(undefined)} />
+      )}
       {edition !== undefined && !isSelectMode && !contentSearch?.query.trim() && (
         <ComicSeriesBar
           download={handleBookDownload}
-          books={currentShelfBooks}
+          books={chapters}
+          onStatus={() => setStatusBooks(chapters)}
           onOpen={openBook}
           editions={editions}
-          selected={edition}
+          selected={edition.hash}
           onSelect={(value) => {
             setChoice({ key: editionKey, value });
             localStorage.setItem(editionKey, value);

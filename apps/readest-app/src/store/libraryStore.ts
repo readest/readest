@@ -162,6 +162,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       readingStatusUpdatedAt: statusChanged ? Date.now() : book.readingStatusUpdatedAt,
       updatedAt: Date.now(),
     };
+    if (book.format === 'CBZ') updatedBook.comicReadAt = updatedBook.updatedAt;
     const newLibrary = library.slice();
     newLibrary[idx] = updatedBook;
     set({
