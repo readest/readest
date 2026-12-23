@@ -13,6 +13,7 @@ import { filterSSMLWithLang, parseSSMLMarks, truncateSSMLAfterMark } from '@/uti
 import * as CFI from 'foliate-js/epubcfi.js';
 import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
+import { getRangeWritingMode, isVerticalWritingMode } from '@/app/reader/utils/annotatorUtil';
 import { adjacentChunkAnchor } from 'foliate-js/section-chunks.js';
 import {
   MULTILINGUAL_LANG,
@@ -1077,11 +1078,22 @@ export class TTSController extends EventTarget {
           );
         }
         overlayer?.remove(HIGHLIGHT_KEY);
-        overlayer?.add(HIGHLIGHT_KEY, visibleRange, Overlayer[style], { color });
+        overlayer?.add(
+          HIGHLIGHT_KEY,
+          visibleRange,
+          Overlayer[style],
+          this.#getOverlayOptions(doc, visibleRange, color),
+        );
       } catch (e) {
         console.error('Failed to highlight range', e);
       }
     };
+  }
+
+  #getOverlayOptions(doc: Document, range: Range, color: string) {
+    const writingMode = getRangeWritingMode(doc, range);
+    if (!isVerticalWritingMode(writingMode)) return { color };
+    return { color, vertical: true, writingMode };
   }
 
   #applyAheadMask(anchor: Range, sectionIndex: number, sentenceRange: Range | null = null) {
@@ -1857,7 +1869,12 @@ export class TTSController extends EventTarget {
       if (!visibleRange) return;
       const { style, color } = this.options;
       overlayer?.remove(SEEK_PREVIEW_KEY);
-      overlayer?.add(SEEK_PREVIEW_KEY, visibleRange, Overlayer[style], { color });
+      overlayer?.add(
+        SEEK_PREVIEW_KEY,
+        visibleRange,
+        Overlayer[style],
+        this.#getOverlayOptions(doc, visibleRange, color),
+      );
     } catch {}
   }
 
@@ -2748,9 +2765,13 @@ export class TTSController extends EventTarget {
         if (a) range.setStart(a.startContainer, a.startOffset);
         const b = index === end.sectionIndex && this.view.resolveCFI(end.cfi).anchor(doc);
         if (b) range.setEnd(b.endContainer, b.endOffset);
-        overlayer?.add(LOOP_KEY, expandRangeOverRuby(range), drawLoopTint, {
-          color: this.options.color,
-        });
+        const expandedRange = expandRangeOverRuby(range);
+        overlayer?.add(
+          LOOP_KEY,
+          expandedRange,
+          drawLoopTint,
+          this.#getOverlayOptions(doc, expandedRange, this.options.color),
+        );
       } catch {}
     }
   }
@@ -3378,7 +3399,12 @@ export class TTSController extends EventTarget {
       if (!visibleRange) return;
       this.#aheadSentence = visibleRange;
       if (this.sentenceTint) {
-        overlayer?.add(SENTENCE_KEY, visibleRange, drawSentenceTint, { color: this.options.color });
+        overlayer?.add(
+          SENTENCE_KEY,
+          visibleRange,
+          drawSentenceTint,
+          this.#getOverlayOptions(content.doc, visibleRange, this.options.color),
+        );
       }
       // Drawn over the tint, as each word's mask is.
       maskUnread(visibleRange, content.index);
