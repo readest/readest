@@ -74,6 +74,10 @@ export const markMetadataEdits = (before: BookMetadata, after: BookMetadata): Bo
   return Object.keys(original).length ? { ...metadata, original } : metadata;
 };
 
+/** The metadata as the file and the catalog have it, without the edits. */
+export const getSourceMetadata = ({ original, ...metadata }: BookMetadata) =>
+  ({ ...metadata, ...original }) as BookMetadata;
+
 /** Newly read metadata with the edits kept, and what they replace updated. */
 export const keepMetadataEdits = (edited: BookMetadata, source: BookMetadata): BookMetadata => {
   if (!edited.original) return source;

@@ -82,7 +82,7 @@ const useCategoryCopy = (): Record<SyncCategory, CategoryCopy> => {
     },
     custom_translator: {
       title: _('Translators'),
-      description: _('Custom translation providers, prompts, and (encrypted) API keys'),
+      description: _('AI services, custom translators, prompts, and (encrypted) API keys'),
     },
     custom_tts: {
       title: _('TTS Services'),
