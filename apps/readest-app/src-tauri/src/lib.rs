@@ -967,7 +967,10 @@ pub fn run() {
                     if ({is_eink}) {{
                         window.__READEST_IS_EINK = true;
                         // The settings, which may turn this off, load after the first paint.
-                        document.documentElement.setAttribute('data-eink', 'true');
+                        // Android also runs this script in the books' frames.
+                        if (window === window.top) {{
+                            document.documentElement.setAttribute('data-eink', 'true');
+                        }}
                     }}
                     if ({cli_access}) window.__READEST_CLI_ACCESS = true;
                     if ({is_appimage}) window.__READEST_IS_APPIMAGE = true;
