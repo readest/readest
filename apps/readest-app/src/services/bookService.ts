@@ -1288,7 +1288,6 @@ export async function importBook(
     console.error('Error importing book:', error);
     throw error;
   } finally {
-    finishBookImport?.();
     // Release the parsed document (a PDF leaks its pdf.js worker otherwise,
     // ~60 MB per imported file — #5387) and the opened file handle.
     try {
@@ -1304,6 +1303,8 @@ export async function importBook(
         await openedSource.close();
       } catch {}
     }
+    // As a new task, so the caller first gets to set the book's folder and tags.
+    if (finishBookImport) setTimeout(finishBookImport);
   }
 }
 

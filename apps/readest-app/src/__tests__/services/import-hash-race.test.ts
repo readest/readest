@@ -33,6 +33,8 @@ vi.mock('@/libs/storage', () => ({
 
 import { BaseAppService } from '@/services/appService';
 import { buildBookLookupIndex } from '@/services/bookService';
+import { ingestFile } from '@/services/ingestService';
+import type { SystemSettings } from '@/types/settings';
 import { getMetadataHash } from '@/utils/book';
 
 class TestAppService extends BaseAppService {
@@ -286,6 +288,25 @@ describe('importBook with two exports of one book at once', () => {
     expect(live(books)).toEqual(['hash-two']);
     const config = JSON.parse(files.get('hash-two/config.json') as string);
     expect(config.progress).toEqual([42, 100]);
+  });
+
+  it('keeps the folder given to the first one when the second one fails', async () => {
+    const createDir = service.getFs().createDir;
+    const create = createDir.getMockImplementation()!;
+    createDir.mockImplementationOnce(create).mockRejectedValueOnce(new Error('disk full'));
+    const books: Book[] = [];
+    const lookupIndex = buildBookLookupIndex(books, 'linux');
+    const [one, two] = await Promise.allSettled(
+      Object.keys(EXPORTS).map((file) =>
+        ingestFile(
+          { file, books, lookupIndex, groupId: 'fiction', groupName: 'Fiction' },
+          { appService: service, settings: {} as SystemSettings, isLoggedIn: false },
+        ),
+      ),
+    );
+    expect([one!.status, two!.status]).toEqual(['fulfilled', 'rejected']);
+    expect(live(books)).toEqual(['hash-one']);
+    expect(books[0]!.groupName).toBe('Fiction');
   });
 
   it('imports the second one when the first one fails', async () => {
