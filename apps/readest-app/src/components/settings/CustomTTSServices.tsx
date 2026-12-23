@@ -3,7 +3,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { ensureCustomTTSServicesLoaded, useCustomTTSStore } from '@/store/customTTSStore';
 import { BoxedList, NavigationRow } from './primitives';
-import { AddButton } from './CustomTranslators';
+import AddButton from './AddButton';
 import SubPageHeader from './SubPageHeader';
 import CustomTTSServiceEditor from './CustomTTSServiceEditor';
 
