@@ -488,4 +488,57 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
     const moved = Math.abs(position(2, 'p40', false) - before);
     expect(moved, 'text in view moved when chapter 2 grew').toBeLessThanOrEqual(1);
   });
+
+  // The app points the book's `(orientation: ...)` rules and vw/vh lengths at
+  // the reading area, so a resize can reflow every chapter again right after
+  // the paginator anchored the text at the new width.
+  it.each([
+    ['horizontal', 'shrink', 'head', '14px'],
+    ['horizontal', 'shrink', 'p40', '14px'],
+    ['horizontal', 'grow', 'head', '40px'],
+    ['horizontal', 'grow', 'p40', '40px'],
+    ['vertical', 'shrink', 'head', '14px'],
+    ['vertical', 'shrink', 'p40', '14px'],
+    ['vertical', 'grow', 'head', '40px'],
+    ['vertical', 'grow', 'p40', '40px'],
+  ])('keeps %s text in view when a resize makes the chapters %s (#%s)', async (mode, _, id, height) => {
+    const vertical = mode === 'vertical';
+    await openAtChapter2(vertical);
+    const at = (doc: Document) => {
+      const range = doc.createRange();
+      range.selectNodeContents(doc.getElementById(id)!);
+      return range;
+    };
+    // Twice: WebKit moves the strip when the first jump loads a section above.
+    for (let i = 0; i < 2; i += 1) {
+      await paginator.goTo({ index: 2, anchor: at });
+      await settle();
+    }
+    // From the start edge of the page, which a vertical book's resize moves.
+    const inView = () => {
+      const page = container().getBoundingClientRect();
+      return vertical ? page.right - position(2, id, true) : position(2, id, false) - page.top;
+    };
+    const before = inView();
+
+    let resized = false;
+    const observer = new ResizeObserver(() => {
+      if (!resized) return;
+      for (const { doc } of paginator.getContents()) {
+        const style = doc.createElement('style');
+        style.textContent = `p{line-height:${height}!important}`;
+        doc.head.append(style);
+      }
+    });
+    observer.observe(paginator);
+    await frames();
+    resized = true;
+    paginator.style[vertical ? 'height' : 'width'] = '320px';
+    await frames(4);
+    await pause(400);
+    observer.disconnect();
+
+    // The text stays; its box can start half a line's change in spacing away.
+    expect(Math.abs(inView() - before)).toBeLessThanOrEqual(8);
+  });
 });
