@@ -49,7 +49,13 @@ export const useTheme = ({
     navigationBarInsets,
     setSystemUIAlwaysHidden,
     setThemeScope,
+    ambientIsDarkMode,
+    getScopedTheme,
   } = useThemeStore();
+  // The app opens on the library, also when it is closed from a book.
+  const { themeMode: launchMode } = getScopedTheme('library');
+  const launchTheme =
+    launchMode === 'ambient' ? (ambientIsDarkMode ? 'dark' : 'light') : launchMode;
   const { onUpdateInsets } = useSafeAreaInsets();
   // The reader sends its own request as its toolbars toggle; the ones below
   // only have to agree with it.
@@ -119,6 +125,7 @@ export const useTheme = ({
         visible,
         navigationBarVisible: navigationBarVisibleRef.current,
         darkMode: isDarkMode,
+        launchTheme,
       }).then(() => {
         // iPhone Duo's status bar carries a side safe-area inset of its own
         // (its strip), so re-read the insets for the new state. Other iOS
@@ -130,7 +137,7 @@ export const useTheme = ({
     },
     // The native side can only show the navigation buttons once it knows them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [appService, isDarkMode, systemUIVisible, !!navigationBarInsets],
+    [appService, isDarkMode, launchTheme, systemUIVisible, !!navigationBarInsets],
   );
 
   useEffect(() => {
