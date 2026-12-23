@@ -404,6 +404,36 @@ describe('probeAudioDurations fallback', () => {
     expect(audioCtor).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
+
+  // Its header is the only place an authed track's length can come from, so an
+  // MP3 under an older name for its type must not lose it.
+  it.each([
+    'audio/mpeg',
+    'audio/x-mpeg',
+    'audio/x-mpg',
+    'audio/x-mp3',
+  ])('reads an authed MP3 served as %s from its header', async (mimeType) => {
+    const head = new Uint8Array([0xff, 0xfb, 0x50, 0xc0, ...new Array(2048).fill(0)]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 206,
+        headers: {
+          get: (k: string) => (k === 'Content-Range' ? 'bytes 0-16383/960000' : null),
+        },
+        body: null,
+        arrayBuffer: async () => head.buffer,
+      })),
+    );
+    const { probeAudioDurations } = await import('@/services/opds/audioStream');
+
+    // 960000 bytes at 64 kbps.
+    expect(
+      await probeAudioDurations([CATALOG], [{ href: CATALOG, auth: authed, mimeType }]),
+    ).toEqual([120]);
+    vi.unstubAllGlobals();
+  });
 });
 
 // Embedded cover art routinely pushes an ID3v2 tag past the probe window, so
