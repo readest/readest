@@ -87,18 +87,21 @@ const wheel = (deltaY: number) => {
 
 /** Swipes up by `distance` px, or down by a negative one, lifting while moving. */
 const swipe = async (distance: number) => {
-  let [x, y] = [WIDTH / 2, HEIGHT / 2 + distance / 2];
-  for (let w: Window = window; w !== w.parent; w = w.parent) {
-    const rect = w.frameElement!.getBoundingClientRect();
-    const scale = rect.width / (w.frameElement as HTMLElement).offsetWidth || 1;
-    [x, y] = [rect.left + x * scale, rect.top + y * scale];
-  }
+  const point = (at: number) => {
+    let [x, y] = [WIDTH / 2, HEIGHT / 2 + distance / 2 - at];
+    for (let w: Window = window; w !== w.parent; w = w.parent) {
+      const rect = w.frameElement!.getBoundingClientRect();
+      const scale = rect.width / (w.frameElement as HTMLElement).offsetWidth || 1;
+      [x, y] = [rect.left + x * scale, rect.top + y * scale];
+    }
+    return { x, y };
+  };
   // Timed, so that a flick is one on a busy machine too.
   let timestamp = Date.now() / 1000;
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
     cdp().send('Input.dispatchTouchEvent', {
       type,
-      touchPoints: at === undefined ? [] : [{ x, y: y - at }],
+      touchPoints: at === undefined ? [] : [point(at)],
       timestamp: (timestamp += 0.012),
     });
   await touch('touchStart', 0);
