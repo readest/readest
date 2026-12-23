@@ -113,13 +113,14 @@ export const useMetadataEdit = (metadata: BookMetadata | null, tags: string[]) =
 
   /** Put back the value an earlier edit replaced. */
   const handleFieldReset = (field: string) => {
-    const original = editedMeta.original ?? {};
+    // A saved field with no edit recorded still has its source's value.
+    const source: Record<string, unknown> = { ...metadata, ...metadata?.original };
     const fields = (field === 'series' ? SERIES_FIELDS : [field]).filter(
-      (key) => key in original && !lockedFields[key],
+      (key) => !lockedFields[key],
     );
     setEditedMeta((prevMeta) => ({
       ...prevMeta,
-      ...Object.fromEntries(fields.map((key) => [key, original[key] ?? undefined])),
+      ...Object.fromEntries(fields.map((key) => [key, source[key] ?? undefined])),
     }));
     const without = (values: Record<string, string>) =>
       Object.fromEntries(Object.entries(values).filter(([key]) => !fields.includes(key)));

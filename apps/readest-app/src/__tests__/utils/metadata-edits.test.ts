@@ -38,9 +38,16 @@ describe('metadata edits', () => {
     expect(isMetadataFieldEdited(twice, 'author')).toBe(false);
   });
 
-  it('offers no reset to an empty title or author, which the form requires', () => {
-    const edited = markMetadataEdits({ ...file, author: '' }, { ...file, author: 'Me' });
-    expect(edited.original).toEqual({ author: '' });
+  it('keeps an edit the source caught up with through a save of another field', () => {
+    const edited = markMetadataEdits(file, { ...file, title: 'Mine' });
+    const refreshed = keepMetadataEdits(edited, { ...file, title: 'Mine' });
+    const saved = markMetadataEdits(refreshed, { ...refreshed, description: 'Text' });
+    expect(keepMetadataEdits(saved, { ...file, title: 'Newer' }).title).toBe('Mine');
+  });
+
+  it.each(['', '  '])('offers no reset to an author of %j, which the form requires', (author) => {
+    const edited = markMetadataEdits({ ...file, author }, { ...file, author: 'Me' });
+    expect(edited.original).toEqual({ author });
     expect(isMetadataFieldEdited(edited, 'author')).toBe(false);
   });
 
@@ -56,6 +63,16 @@ describe('metadata edits', () => {
     const { result } = renderHook(() => useMetadataEdit(refreshed, noTags));
     act(() => result.current.handleFieldReset('series'));
     expect(markMetadataEdits(refreshed, result.current.editedMeta)).toEqual(source);
+  });
+
+  it('resets a number typed since the series was edited', () => {
+    const source = { ...file, series: 'File Series', seriesIndex: 1 };
+    const edited = markMetadataEdits(source, { ...source, series: 'My Series' });
+    const noTags: string[] = [];
+    const { result } = renderHook(() => useMetadataEdit(edited, noTags));
+    act(() => result.current.handleFieldChange('seriesIndex', '4'));
+    act(() => result.current.handleFieldReset('series'));
+    expect(markMetadataEdits(edited, result.current.editedMeta)).toEqual(source);
   });
 
   it('leaves a locked index alone when the series is reset', () => {

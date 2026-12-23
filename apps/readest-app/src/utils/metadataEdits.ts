@@ -54,9 +54,8 @@ export const isMetadataFieldEdited = (metadata: BookMetadata, field: string): bo
   const { original } = metadata;
   if (!original || !(field in original)) return false;
   // The form requires these.
-  if ((field === 'title' || field === 'author') && !getFieldText(field, original[field])) {
-    return false;
-  }
+  const isRequired = field === 'title' || field === 'author';
+  if (isRequired && !getFieldText(field, original[field]).trim()) return false;
   return !isSame(field, metadata[field as keyof BookMetadata], original[field]);
 };
 
@@ -68,10 +67,9 @@ export const markMetadataEdits = (before: BookMetadata, after: BookMetadata): Bo
   const { original: previous, ...metadata } = after;
   const original = { ...previous };
   for (const field of EDITABLE_FIELDS) {
-    if (!(field in original) && !isSame(field, before[field], after[field])) {
-      original[field] = before[field] ?? null;
-    }
-    if (field in original && isSame(field, after[field], original[field])) delete original[field];
+    if (isSame(field, before[field], after[field])) continue;
+    if (!(field in original)) original[field] = before[field] ?? null;
+    else if (isSame(field, after[field], original[field])) delete original[field];
   }
   return Object.keys(original).length ? { ...metadata, original } : metadata;
 };
@@ -80,7 +78,9 @@ export const markMetadataEdits = (before: BookMetadata, after: BookMetadata): Bo
 export const keepMetadataEdits = (edited: BookMetadata, source: BookMetadata): BookMetadata => {
   if (!edited.original) return source;
   const fields = Object.keys(edited.original) as (keyof BookMetadata)[];
-  if (fields.includes('series')) fields.push(...SERIES_FIELDS);
+  if (fields.includes('series')) {
+    fields.push(...SERIES_FIELDS.filter((field) => !isSame(field, edited[field], source[field])));
+  }
   const original = Object.fromEntries(fields.map((field) => [field, source[field] ?? null]));
   const edits = Object.fromEntries(fields.map((field) => [field, edited[field]]));
   return { ...source, ...edits, original };

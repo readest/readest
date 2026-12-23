@@ -1911,16 +1911,17 @@ describe('importBook PDF filename-aware dedup', () => {
       format: 'EPUB',
     }));
     mockPartialMD5.mockResolvedValue('untitled-hash');
-    const book = (await service.importBook(new File(['epub'], 'My File.epub'), []))!;
-    expect(book.metadata?.title).toBe('My File');
+    const book = (await service.importBook(new File(['epub'], 'My: File.epub'), []))!;
+    expect(book.metadata?.title).toBe('My: File');
     const { metaHash } = book;
 
     const fs = service.getFs();
     fs.exists.mockResolvedValue(true);
-    fs.openFile.mockResolvedValue(new File(['epub'], 'My File.epub'));
+    // The stored copy's name leaves out characters a file system refuses.
+    fs.openFile.mockResolvedValue(new File(['epub'], 'My_ File.epub'));
     await refreshBookMetadata(fs as unknown as Parameters<typeof refreshBookMetadata>[0], book);
 
-    expect(book.metadata?.title).toBe('My File');
+    expect(book.metadata?.title).toBe('My: File');
     expect(book.metaHash).toBe(metaHash);
   });
 
