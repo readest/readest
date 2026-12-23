@@ -221,4 +221,12 @@ describe('incomplete timeline', () => {
       /incomplete/,
     );
   });
+
+  // Every track of a single-file audiobook: the open used to end with no
+  // error, and the player left without a reason (#9411).
+  it('refuses to open when no track duration could be read', async () => {
+    h.durations = [NaN];
+
+    await expect(openOpdsAudiobookSession({ appService, book })).rejects.toThrow(/incomplete/);
+  });
 });
