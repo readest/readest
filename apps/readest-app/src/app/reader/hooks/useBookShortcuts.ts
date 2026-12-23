@@ -292,12 +292,23 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
 
   const goPrev = () => {
     if (moveReadingRuler('up')) return;
-    getView(sideBarBookKey)?.prev(distance, { discrete: true });
+    const view = getView(sideBarBookKey);
+    if (view?.renderer.scrolled) {
+      viewPagination(view, getViewSettings(sideBarBookKey ?? ''), 'up', 'page', undefined, true);
+    } else {
+      view?.prev(distance, { discrete: true });
+    }
   };
 
   const goNext = () => {
     if (moveReadingRuler('down')) return;
-    getView(sideBarBookKey)?.next(distance, { discrete: true });
+    const view = getView(sideBarBookKey);
+    // `distance` is a few lines, which is all Page Down would scroll by.
+    if (view?.renderer.scrolled) {
+      viewPagination(view, getViewSettings(sideBarBookKey ?? ''), 'down', 'page', undefined, true);
+    } else {
+      view?.next(distance, { discrete: true });
+    }
   };
 
   // Home / End (#5660). The view is registered in the store before its opening
