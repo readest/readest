@@ -561,7 +561,7 @@ export async function mergeBooks(
  */
 export interface ImportBookInternalOptions extends ImportBookOptions {
   saveBookConfig: (book: Book, config: BookConfig) => Promise<void>;
-  generateCoverImageUrl: (book: Book) => Promise<string | undefined>;
+  generateCoverImageUrl: (book: Book) => Promise<string>;
   /**
    * Used by the in-place fast path to normalize the source path the same way
    * `buildBookLookupIndex` does. Optional: when omitted the fast path falls

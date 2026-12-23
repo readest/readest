@@ -83,20 +83,25 @@ describe('WebAppService', () => {
   describe('book files in OPFS (#8367)', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('shows a shelf thumbnail immediately after import and keeps the full comic cover', async () => {
+    it.each([
+      ['a scan', [2000, 3000], [768, 1152]],
+      // Wide enough to fill a cropped tile.
+      ['a webtoon strip', [1000, 8000], [768, 6144]],
+      ['a small cover', [600, 900], [600, 900]],
+    ])('scales %s down for the shelf and keeps the full cover', async (_, full, shelf) => {
       const web = await environmentConfig.getAppService();
-      const book = (await web.importBook(await getBookFile('sample-metadata.cbz'), []))!;
-      expect(book.coverImageUrl).toBeUndefined();
+      const page = new OffscreenCanvas(full[0]!, full[1]!);
+      page.getContext('2d')!.fillRect(0, 0, full[0]!, full[1]!);
+      const png = new Uint8Array(await (await page.convertToBlob()).arrayBuffer());
+      const cbz = new File([zipSync({ '001.png': png })], `${full}.cbz`);
+      const book = (await web.importBook(cbz, []))!;
 
-      const size = async (thumbnail: boolean) => {
-        const cover = await readWebCover(book, thumbnail);
-        const bitmap = await createImageBitmap(cover!);
-        const edge = Math.max(bitmap.width, bitmap.height);
-        bitmap.close();
-        return edge;
+      const size = async (cover: File | null | undefined) => {
+        const { width, height } = await createImageBitmap(cover!);
+        return [width, height];
       };
-      expect(await size(true)).toBe(512);
-      expect(await size(false)).toBeGreaterThan(512);
+      expect(await size(await readWebCover(book, true))).toEqual(shelf);
+      expect(await size(await readWebCover(book))).toEqual(full);
     });
 
     it('reopens a comic saved under its filename without scanning the folder', async ({

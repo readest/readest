@@ -418,11 +418,7 @@ export abstract class BaseAppService implements AppService {
   ): Promise<Book | null> {
     return BookSvc.importBook(this.fs, file, books, {
       saveBookConfig: this.saveBookConfig.bind(this),
-      // As on library reload, let the web shelf request a thumbnail before decoding a large scan.
-      generateCoverImageUrl: async (book) =>
-        this.appPlatform === 'web' && book.format === 'CBZ' && !options.transient
-          ? undefined
-          : this.generateCoverImageUrl(book),
+      generateCoverImageUrl: this.generateCoverImageUrl.bind(this),
       // Pass the host platform through so the in-place fast path and the
       // lookup index can normalize source paths consistently on
       // case-insensitive filesystems (macOS / iOS / Windows).

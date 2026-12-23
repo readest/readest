@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const openFile = vi.fn(async () => new File(['cover'], 'cover.png'));
 vi.mock('@/services/environment', () => ({
@@ -11,6 +11,8 @@ import { readWebCover } from '@/services/webBookCovers';
 beforeEach(() => {
   openFile.mockClear();
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('readWebCover', () => {
   test('a replaced Book with the same cover reuses the file read', async () => {
@@ -34,5 +36,26 @@ describe('readWebCover', () => {
     expect(await readWebCover({ hash: 'd1', coverHash: 'c1' })).toBeInstanceOf(File);
 
     expect(openFile).toHaveBeenCalledTimes(2);
+  });
+
+  test('an edited cover is scaled again before its hash is saved', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1 }));
+    await readWebCover({ hash: 'f1', coverHash: 'c1', coverImageUrl: 'blob:old' }, true);
+    await readWebCover({ hash: 'f1', coverHash: 'c1', coverImageUrl: 'blob:new' }, true);
+
+    expect(openFile).toHaveBeenCalledTimes(2);
+  });
+
+  test('Firefox and a cover that cannot be decoded keep the original', async () => {
+    const original = new File(['cover'], 'cover.png');
+    openFile.mockResolvedValue(original);
+    const decode = vi.fn(async () => Promise.reject(new Error('not an image')));
+    vi.stubGlobal('createImageBitmap', decode);
+    expect(await readWebCover({ hash: 'g1' }, true)).toBe(original);
+    expect(decode).toHaveBeenCalledTimes(1);
+
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 Gecko/20100101 Firefox/150.0' });
+    expect(await readWebCover({ hash: 'g2' }, true)).toBe(original);
+    expect(decode).toHaveBeenCalledTimes(1);
   });
 });
