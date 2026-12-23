@@ -52,6 +52,7 @@ import { ClosableFile, readAndClose } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
+import { keepMetadataEdits } from '@/utils/metadataEdits';
 import { BookFileNotFoundError } from './errors';
 import { openM4bDocument } from './audiobook/m4bDocument';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
@@ -1538,7 +1539,7 @@ export async function extractBookCover(fs: FileSystem, book: Book): Promise<Blob
  * Refresh metadata for a single book by re-opening and re-parsing its file, and
  * merging what its OPDS catalog said at the download over it.
  * Updates series info, language, page count, and other metadata fields without modifying
- * user-edited titles or reading progress.
+ * the fields edited in Book Details or reading progress.
  * Returns true if the metadata was successfully refreshed.
  */
 export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<boolean> {
@@ -1548,7 +1549,8 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     bookDoc = await openBookDoc(file, book.format);
     if (!bookDoc) return false;
 
-    const { kosyncFilename, opds } = book.metadata ?? {};
+    const previous = book.metadata;
+    const { kosyncFilename, opds } = previous ?? {};
     book.metadata = { ...bookDoc.metadata, ...(kosyncFilename && { kosyncFilename }) };
     normalizeMetadataIsbn(book.metadata);
     // A filename-salted metaHash can't be reproduced after import (the
@@ -1559,6 +1561,7 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     setSeriesFromFile(book, file.name);
     // A catalog's values win over the file's, as they did at the download.
     if (opds) book.metadata = mergeOPDSMetadata(book.metadata, opds);
+    if (previous) book.metadata = keepMetadataEdits(previous, book.metadata);
 
     const primaryLanguage = getPrimaryLanguage(book.metadata.language);
     if (primaryLanguage) {

@@ -110,6 +110,18 @@ export const useMetadataEdit = (metadata: BookMetadata | null, tags: string[]) =
     }
   };
 
+  /** Put back the value an earlier edit replaced. */
+  const handleFieldReset = (field: string) => {
+    setEditedMeta((prevMeta) => ({
+      ...prevMeta,
+      [field]: prevMeta.original?.[field] ?? undefined,
+    }));
+    const without = (fields: Record<string, string>) =>
+      Object.fromEntries(Object.entries(fields).filter(([key]) => key !== field));
+    setFieldErrors(without);
+    setFieldSources(without);
+  };
+
   const handleFieldValidation = (field: string, value: string) => {
     if (lockedFields[field]) {
       return true;
@@ -293,6 +305,7 @@ export const useMetadataEdit = (metadata: BookMetadata | null, tags: string[]) =
     showSourceSelection,
     availableSources,
     handleFieldChange,
+    handleFieldReset,
     handleFieldValidation,
     handleToggleFieldLock,
     handleLockAll,
