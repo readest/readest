@@ -24,6 +24,9 @@ vi.mock('@/utils/book', () => ({
   formatTitle: vi.fn((t: string) => t),
   getMetadataHash: vi.fn(() => 'hash'),
   getPrimaryLanguage: vi.fn(() => 'en'),
+  parseSeriesPosition: vi.fn((position?: string | number) =>
+    position === undefined ? undefined : Number(position),
+  ),
 }));
 vi.mock('@/utils/path', () => ({ getBaseFilename: vi.fn((n: string) => n) }));
 vi.mock('@/services/constants', () => ({ SUPPORTED_LANGNAMES: {} }));
@@ -43,9 +46,13 @@ import { DocumentLoader } from '@/libs/document';
 
 const book = { hash: 'stub', format: 'ABS', title: 'Streamed' };
 
-const open = async (libraryBook: object = book, file = new File([], 'streamed.epub')) => {
+const open = async (
+  libraryBook: object = book,
+  file = new File([], 'streamed.epub'),
+  belongsTo?: object,
+) => {
   vi.mocked(DocumentLoader).mockImplementation(function () {
-    const bookDoc = { metadata: { title: 'Streamed' }, sections: [], toc: [] };
+    const bookDoc = { metadata: { title: 'Streamed', belongsTo }, sections: [], toc: [] };
     return { open: async () => ({ book: bookDoc, format: 'EPUB' }) };
   } as never);
   vi.mocked(useLibraryStore.getState().getBookByHash).mockReturnValue(libraryBook as never);
@@ -113,5 +120,32 @@ describe('readerStore records the parsed document format', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("readerStore fills in the series from the book's file", () => {
+  beforeEach(() => useBookDataStore.setState({ booksData: {} }));
+
+  const fileSeries = { series: { name: 'File Series', position: '2', total: '7' } };
+  const openWithSeries = async (series: object) => {
+    await open(
+      { ...book, metadata: { title: 'Streamed', ...series } },
+      new File([], 'streamed.epub'),
+      fileSeries,
+    );
+    const { series: name, seriesIndex, seriesTotal } = bookData().book!.metadata!;
+    return { name, seriesIndex, seriesTotal };
+  };
+
+  test('fills what the book is missing', async () => {
+    const filled = { name: 'File Series', seriesIndex: 2, seriesTotal: 7 };
+    expect(await openWithSeries({})).toEqual(filled);
+    useBookDataStore.setState({ booksData: {} });
+    expect(await openWithSeries({ series: 'File Series' })).toEqual(filled);
+  });
+
+  // An OPDS entry can name another series than the file, without an index (#9301).
+  test("does not number another series with the file's index", async () => {
+    expect(await openWithSeries({ series: 'Feed Series' })).toEqual({ name: 'Feed Series' });
   });
 });

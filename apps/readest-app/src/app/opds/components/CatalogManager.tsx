@@ -42,6 +42,7 @@ import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { ensurePassphraseUnlocked } from '@/services/sync/passphraseGate';
 import { isCredentialsSyncEnabled } from '@/services/sync/syncCategories';
 import { isSyncError } from '@/libs/errors';
+import { CatalogSearch } from './CatalogSearch';
 import { OPDSCatalog } from '@/types/opds';
 import { isLanAddress } from '@/utils/network';
 import { isSelfHosted } from '@/utils/access';
@@ -728,6 +729,9 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
           </button>
         </div>
 
+        {!inSubPage && catalogs.length > 0 && (
+          <CatalogSearch catalogs={catalogs} onOpen={handleOpenCatalog} />
+        )}
         {catalogs.length === 0 ? (
           <div className='eink-bordered border-base-300 rounded-lg border-2 border-dashed p-12 text-center'>
             <IoBook className='text-base-content/40 mx-auto mb-4 h-12 w-12' />

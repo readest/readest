@@ -50,7 +50,10 @@ const AudioDownloadsDialog = ({
             onClick={() => book && onOpenBook?.(book)}
             className='flex min-h-11 w-full items-center gap-2 px-2 text-start'
           >
-            <span className='line-clamp-1 min-w-0 flex-1 font-semibold'>
+            <span
+              dir='auto'
+              className='min-w-0 flex-1 truncate font-semibold [text-align:-webkit-match-parent] [text-align:match-parent]'
+            >
               {book?.title ?? _('Unknown')}
             </span>
             {book && onOpenBook && <MdChevronRight className='shrink-0 rtl:-scale-x-100' />}
@@ -58,7 +61,12 @@ const AudioDownloadsDialog = ({
           {rows.map((item) => (
             <div key={item.id} className='flex w-full items-center gap-3 rounded-lg px-2 py-2'>
               <div className='flex min-w-0 flex-1 flex-col'>
-                <span className='line-clamp-1 text-base sm:text-sm'>{item.label}</span>
+                <span
+                  dir='auto'
+                  className='truncate text-base sm:text-sm [text-align:-webkit-match-parent] [text-align:match-parent]'
+                >
+                  {item.label}
+                </span>
                 <span className='text-base-content/60 line-clamp-1 text-xs tabular-nums'>
                   {queueRowText(_, item)}
                 </span>

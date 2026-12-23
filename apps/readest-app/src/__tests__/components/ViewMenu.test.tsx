@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import ja from '../../../public/locales/ja/translation.json';
 
+import { savedFit } from '@/app/reader/utils/comicFit';
+import type { Book } from '@/types/book';
 import ViewMenu from '@/app/reader/components/ViewMenu';
 
 const mockView = {
@@ -321,6 +323,29 @@ describe('ViewMenu layout', () => {
     cleanup();
   });
 
+  it('keeps the volume fit and the series default when detaching a comic', () => {
+    const book = { format: 'CBZ', hash: 'v1', metadata: { series: 'Vinland Saga' } } as Book;
+    const previous = mockBookData.book;
+    mockBookData.book = book;
+    try {
+      render(<ViewMenu bookKey='book-1' />);
+      fireEvent.change(screen.getByLabelText('Start at'), { target: { value: 'right' } });
+      fireEvent.click(screen.getByTitle('Fit Height'));
+      const toggle = screen.getByText('Use Fit for Series');
+      fireEvent.click(toggle);
+      fireEvent.click(toggle);
+      const fit = { zoom: 'fit-height', corner: 'right' };
+      expect(savedFit(book)).toEqual(fit);
+      fireEvent.click(screen.getByTitle('Fit Width'));
+      expect(savedFit({ ...book, hash: 'v2' })).toEqual(fit);
+      expect(savedFit(book)?.zoom).toBe('fit-width');
+    } finally {
+      mockBookData.book = previous;
+      currentViewSettings.zoomMode = 'fit-page';
+      localStorage.clear();
+    }
+  });
+
   it('drops Paragraph and Speed Reading modes for fixed-layout books', () => {
     mockBookData.book.format = 'CBZ';
     render(<ViewMenu bookKey='book-1' />);
@@ -393,6 +418,46 @@ describe('ViewMenu Trim White Margins (#4021)', () => {
     render(<ViewMenu bookKey='book-1' />);
     fireEvent.click(screen.getByText('Trim White Margins'));
     expect(mockSaveViewSettings).toHaveBeenCalledWith({}, 'book-1', key, true, true, false);
+  });
+});
+
+describe('ViewMenu Split Wide Pages (#9233)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+    mockBookData.book.format = 'CBZ';
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockBookData.book.format = 'PDF';
+    currentViewSettings.scrolled = false;
+  });
+
+  it.each([true, false])('switches it for a comic (%s)', (split) => {
+    Object.assign(currentViewSettings, { splitWidePages: !split });
+    render(<ViewMenu bookKey='book-1' />);
+    fireEvent.click(screen.getByText('Split Wide Pages'));
+    expect(mockSaveViewSettings).toHaveBeenCalledWith(
+      {},
+      'book-1',
+      'splitWidePages',
+      split,
+      true,
+      false,
+    );
+  });
+
+  it('is left out for a PDF and in scrolled mode', () => {
+    mockBookData.book.format = 'PDF';
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Split Wide Pages')).toBeNull();
+    cleanup();
+    mockBookData.book.format = 'CBZ';
+    currentViewSettings.scrolled = true;
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Split Wide Pages')).toBeNull();
   });
 });
 

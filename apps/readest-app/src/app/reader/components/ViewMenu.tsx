@@ -99,15 +99,21 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       ),
   );
   const chooseFit = (zoom: typeof zoomMode, side: Corner) => {
+    const renderer = getView(bookKey)?.renderer;
+    if (zoom !== viewSettings.zoomMode) {
+      viewSettings.zoomMode = zoom;
+      renderer?.setAttribute('zoom', zoom);
+      setZoomMode(zoom);
+      setViewSettings(bookKey, viewSettings);
+      saveViewSettings(envConfig, bookKey, 'zoomMode', zoom, true, false);
+    }
     if (fitBook) {
       localStorage.setItem(fitKey(fitBook), JSON.stringify({ zoom, corner: side }));
       setInherit(false);
       setCorner(side);
-      const renderer = getView(bookKey)?.renderer;
       if (renderer && !renderer.scrolled && !lockHorizontalPan)
         renderer.panX = side === 'left' ? 0 : side === 'right' ? 1 : 0.5;
     }
-    setZoomMode(zoom);
   };
   const [spreadMode, setSpreadMode] = useState(viewSettings!.spreadMode!);
   // On iPhone Duo's inner display in landscape, book mode decides the spread.
@@ -322,15 +328,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     saveViewSettings(envConfig, bookKey, 'applyThemeToPDF', applyThemeToPDF, true, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [applyThemeToPDF]);
-
-  useEffect(() => {
-    if (zoomMode === viewSettings.zoomMode) return;
-    viewSettings.zoomMode = zoomMode;
-    getView(bookKey)?.renderer.setAttribute('zoom', zoomMode);
-    setViewSettings(bookKey, viewSettings);
-    saveViewSettings(envConfig, bookKey, 'zoomMode', zoomMode, true, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoomMode]);
 
   useEffect(() => {
     if (spreadMode === viewSettings.spreadMode) return;
@@ -569,9 +566,10 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
                     buttonClass='min-h-11'
                     toggled={inherit}
                     onClick={() => {
-                      if (inherit) localStorage.removeItem(fitSeries);
+                      const fit = JSON.stringify({ zoom: zoomMode, corner });
+                      if (inherit) localStorage.setItem(fitKey(fitBook), fit);
                       else {
-                        localStorage.setItem(fitSeries, JSON.stringify({ zoom: zoomMode, corner }));
+                        localStorage.setItem(fitSeries, fit);
                         localStorage.removeItem(fitKey(fitBook));
                       }
                       setInherit(!inherit);
@@ -635,6 +633,17 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
       {bookData.isFixedLayout ? (
         <>
+          {bookData.book?.format === 'CBZ' && !isScrolledMode && (
+            <MenuItem
+              label={_('Split Wide Pages')}
+              buttonClass='min-h-11'
+              toggled={viewSettings.splitWidePages}
+              onClick={() => {
+                const split = !viewSettings.splitWidePages;
+                saveViewSettings(envConfig, bookKey, 'splitWidePages', split, true, false);
+              }}
+            />
+          )}
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
           {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') && (
             <MenuItem

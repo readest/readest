@@ -507,3 +507,24 @@ describe('BookDetailView series index', () => {
     expect(screen.getByText('Series Index').nextElementSibling!.textContent).toBe('12a');
   });
 });
+
+describe('BookDetailView Private Preview (#9257)', () => {
+  const offered = (book: Partial<Book>, hasLocalFile: boolean) => {
+    const { container } = renderView({
+      book: makeBook(book),
+      onPreview: vi.fn(),
+      fileSize: hasLocalFile ? 1024 : null,
+    });
+    fireEvent.click(container.querySelector('button[aria-label="More Actions"]')!);
+    const shown = !!screen.queryByText('Private Preview');
+    cleanup();
+    return shown;
+  };
+
+  it('is offered for a comic that is on the device or streamed', () => {
+    expect(offered({ format: 'CBZ' }, true)).toBe(true);
+    expect(offered({ format: 'CBZ', url: 'pse://comic' }, false)).toBe(true);
+    expect(offered({ format: 'CBZ' }, false)).toBe(false);
+    expect(offered({ format: 'EPUB' }, true)).toBe(false);
+  });
+});

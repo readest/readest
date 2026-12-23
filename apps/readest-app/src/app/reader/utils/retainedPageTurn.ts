@@ -1,7 +1,14 @@
 import type { CapturedTurnHost, CapturedTurnStyle } from './capturedTurn';
 import { NativePageTurn } from './nativePageTurn';
 
-type PushSession = { progress: number; ready: boolean; raf: number };
+type PushSession = {
+  forward: boolean;
+  progress: number;
+  ready: boolean;
+  raf: number;
+  /** Has no retained turn to scrub: a committed release navigates. */
+  navigates?: boolean;
+};
 
 /** Flat fixed-layout turns keep the real page views resident in the renderer.
  * Curl/flip retain their existing native renderer and texture bank. */
@@ -48,12 +55,17 @@ export class RetainedPageTurn extends NativePageTurn {
       return this.queue.then(() => super.beginDrag(forward, rtl, style));
     }
     if (this.push) void this.endDrag(false);
-    const session: PushSession = { progress: 0, ready: false, raf: 0 };
+    const session: PushSession = { forward, progress: 0, ready: false, raf: 0 };
     this.push = session;
     this.pushes.add(session);
     const started = this.queue.then(async () => {
       try {
         if (this.dead || this.pageHost.isCaptureAllowed?.() === false) return false;
+        // The turn before this one landed on a comic page read by halves (#9233).
+        if (!this.supports(style)) {
+          session.navigates = true;
+          return true;
+        }
         const ready = await this.renderer.beginPageTurn!(forward);
         if (this.dead) return false;
         if (this.pageHost.isCaptureAllowed?.() === false) {
@@ -67,7 +79,7 @@ export class RetainedPageTurn extends NativePageTurn {
         if (!this.dead) this.renderer.cancelPageTurn!();
         throw error;
       } finally {
-        if (!session.ready) {
+        if (!session.ready && !session.navigates) {
           if (this.push === session) this.push = null;
           this.pushes.delete(session);
         }
@@ -95,7 +107,11 @@ export class RetainedPageTurn extends NativePageTurn {
     cancelAnimationFrame(session.raf);
     const ended = this.queue
       .then(async () => {
-        if (!session.ready || this.dead) return;
+        if (this.dead) return;
+        if (session.navigates && commit && this.pageHost.isCaptureAllowed?.() !== false) {
+          await this.pageHost.navigate(session.forward);
+        }
+        if (!session.ready) return;
         this.renderer.movePageTurn!(session.progress);
         const distance = Math.abs((commit ? 1 : 0) - session.progress);
         const boost = Math.min(2, Math.max(1, Math.abs(velocity) / 0.3));
@@ -132,7 +148,7 @@ export class RetainedPageTurn extends NativePageTurn {
   override invalidatePreparedCapture() {
     if (this.pageHost.isCaptureAllowed?.() === false) {
       this.renderer.cancelPageTurn?.();
-      if (this.push) this.push.ready = false;
+      if (this.push) Object.assign(this.push, { ready: false, navigates: false });
     }
     super.invalidatePreparedCapture();
   }

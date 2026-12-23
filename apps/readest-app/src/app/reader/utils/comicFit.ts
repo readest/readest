@@ -38,9 +38,14 @@ export function bindComicPan(renderer: Renderer, book: Book) {
   const enter = () => {
     if (renderer.scrolled || page === renderer.primaryIndex) return;
     page = renderer.primaryIndex;
+    if (renderer.hasAttribute('lock-pan-x')) return;
+    const position = positions.get(page);
+    if (position != null) {
+      renderer.panX = position;
+      return;
+    }
     const side = savedFit(book)?.corner;
-    if (!side || side === 'center' || renderer.hasAttribute('lock-pan-x')) return;
-    renderer.panX = positions.get(page) ?? (side === 'right' ? 1 : 0);
+    if (side && side !== 'center') renderer.panX = side === 'right' ? 1 : 0;
   };
   renderer.addEventListener('scroll', moved, { passive: true });
   renderer.addEventListener('relocate', enter);
