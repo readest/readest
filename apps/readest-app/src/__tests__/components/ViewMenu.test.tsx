@@ -359,10 +359,11 @@ describe('ViewMenu layout', () => {
     render(<ViewMenu bookKey='book-1' />);
     const seq = menuSequence();
     const autoScroll = seq.indexOf('Auto Scroll');
-    expect(seq.slice(autoScroll, autoScroll + 8)).toEqual([
+    expect(seq.slice(autoScroll, autoScroll + 9)).toEqual([
       'Auto Scroll',
       'Apply Theme Colors',
       'hr',
+      'Split Wide Pages',
       'Webtoon Mode',
       'Trim White Margins',
       'Speed Reading Mode',
@@ -410,7 +411,14 @@ describe('ViewMenu Split Wide Pages (#9233)', () => {
     currentViewSettings.scrolled = false;
   });
 
-  it.each([true, false])('switches it for a comic (%s)', (split) => {
+  it.each([
+    ['CBZ', true, false],
+    ['CBZ', false, true],
+    ['PDF', true, true],
+    ['PDF', false, false],
+  ])('switches it for a %s (%s, scrolled: %s)', (format, split, scrolled) => {
+    mockBookData.book.format = format;
+    currentViewSettings.scrolled = scrolled;
     Object.assign(currentViewSettings, { splitWidePages: !split });
     render(<ViewMenu bookKey='book-1' />);
     fireEvent.click(screen.getByText('Split Wide Pages'));
@@ -424,15 +432,12 @@ describe('ViewMenu Split Wide Pages (#9233)', () => {
     );
   });
 
-  it('is left out for a PDF and in scrolled mode', () => {
-    mockBookData.book.format = 'PDF';
-    render(<ViewMenu bookKey='book-1' />);
-    expect(screen.queryByText('Split Wide Pages')).toBeNull();
-    cleanup();
-    mockBookData.book.format = 'CBZ';
+  it('is left out in horizontal scrolling', () => {
     currentViewSettings.scrolled = true;
+    Object.assign(currentViewSettings, { scrolledDirection: 'horizontal' });
     render(<ViewMenu bookKey='book-1' />);
     expect(screen.queryByText('Split Wide Pages')).toBeNull();
+    Object.assign(currentViewSettings, { scrolledDirection: 'vertical' });
   });
 });
 
