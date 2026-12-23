@@ -95,21 +95,7 @@ if (isPr) {
   if (fs.existsSync(worktreePath)) {
     console.error(`Worktree path already exists: ${worktreePath}`);
     console.error('Removing existing worktree...');
-    // Deinit only submodules we manage — skipped ones were never initialized
-    const initedSubs = execSync(
-      'git config --file .gitmodules --get-regexp "submodule\\..*\\.path"',
-      { encoding: 'utf8', cwd: worktreePath },
-    )
-      .trim()
-      .split('\n')
-      .map((line) => line.split(/\s+/)[1]!)
-      .filter((p) => !SKIPPED_SUBMODULES.includes(p));
-    for (const sub of initedSubs) {
-      execSync(`git -C "${worktreePath}" submodule deinit --force -- "${sub}"`, {
-        stdio: gitStdio,
-        cwd: repoRoot,
-      });
-    }
+    // No `git submodule deinit` first, see worktree-rm.ts
     execSync(`git worktree remove --force "${worktreePath}"`, { stdio: gitStdio, cwd: repoRoot });
   }
 
