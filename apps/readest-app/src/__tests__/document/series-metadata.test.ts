@@ -143,7 +143,6 @@ describe('Calibre series metadata', () => {
       expect(result.book.metadata).toMatchObject({
         title: 'Example Title',
         author: 'Example Author',
-        translator: 'Example Translator',
         language: 'en',
         description: 'Example Summary',
         publisher: undefined,

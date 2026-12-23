@@ -909,6 +909,8 @@
   "Set status for {{count}} book(s)_other": "Atur status untuk {{count}} buku",
   "Mark as Unread": "Tandai sebagai Belum Dibaca",
   "Mark as Finished": "Tandai sebagai Selesai",
+  "Mark #{{first}}–#{{last}} as Finished": "Tandai #{{first}}–#{{last}} sebagai Selesai",
+  "{{count}} books marked as finished_other": "{{count}} buku ditandai sebagai Selesai",
   "Finished": "Selesai",
   "Unread": "Belum Dibaca",
   "Clear Status": "Hapus Status",

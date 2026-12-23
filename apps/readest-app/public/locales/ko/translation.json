@@ -909,6 +909,8 @@
   "Set status for {{count}} book(s)_other": "책 {{count}}권 상태 설정",
   "Mark as Unread": "읽지 않음으로 표시",
   "Mark as Finished": "완료로 표시",
+  "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} 완료로 표시",
+  "{{count}} books marked as finished_other": "책 {{count}}권을 완료로 표시함",
   "Finished": "완료",
   "Unread": "읽지 않음",
   "Clear Status": "상태 지우기",

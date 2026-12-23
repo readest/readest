@@ -909,6 +909,8 @@
   "Set status for {{count}} book(s)_other": "ตั้งสถานะสำหรับหนังสือ {{count}} เล่ม",
   "Mark as Unread": "ทำเครื่องหมายว่ายังไม่อ่าน",
   "Mark as Finished": "ทำเครื่องหมายว่าอ่านจบแล้ว",
+  "Mark #{{first}}–#{{last}} as Finished": "ทำเครื่องหมาย #{{first}}–#{{last}} ว่าอ่านจบแล้ว",
+  "{{count}} books marked as finished_other": "ทำเครื่องหมายว่าอ่านจบแล้ว {{count}} เล่ม",
   "Finished": "อ่านจบแล้ว",
   "Unread": "ยังไม่ได้อ่าน",
   "Clear Status": "ล้างสถานะ",
