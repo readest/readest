@@ -123,6 +123,24 @@ export class ReaderPage extends BasePage {
     await this.page.keyboard.press('ArrowLeft');
   }
 
+  /** Put the keyboard focus in a section's own document, under any open layer. */
+  async focusSection(section: number): Promise<void> {
+    await this.foliateView.evaluate((view, index) => {
+      const { renderer } = view as HTMLElement & {
+        renderer: { getContents: () => { index: number; doc: Document }[] };
+      };
+      const { doc } = renderer.getContents().find((content) => content.index === index)!;
+      doc.defaultView!.focus();
+    }, section);
+  }
+
+  /** Scroll the book with the mouse wheel, over the middle of the page. */
+  async wheel({ x = 0, y = 0 }: { x?: number; y?: number }): Promise<void> {
+    const box = (await this.viewer.boundingBox())!;
+    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await this.page.mouse.wheel(x, y);
+  }
+
   /**
    * Current reading position as a number parsed from the footer's page-jump
    * label ("94 / 251" with the default fraction progress style). The label is
@@ -179,6 +197,26 @@ export class ReaderPage extends BasePage {
   async openTocChapter(index: number): Promise<void> {
     await this.openSidebarTab('TOC');
     await this.tocItems.nth(index).click();
+  }
+
+  /**
+   * Go to a section, or the last one if the book has fewer, without the
+   * reader's own controls, so no bar or panel is left open. `book` counts the
+   * books open side by side.
+   */
+  async openSection(section: number, book = 0): Promise<void> {
+    await this.page
+      .locator('foliate-view')
+      .nth(book)
+      .evaluate(async (element, index) => {
+        const view = element as HTMLElement & {
+          renderer?: { getContents?: () => unknown[] };
+          book: { sections: unknown[] };
+          goTo: (index: number) => Promise<unknown>;
+        };
+        while (!view.renderer?.getContents?.().length) await new Promise((r) => setTimeout(r, 50));
+        await view.goTo(Math.min(index, view.book.sections.length - 1));
+      }, section);
   }
 
   // --- in-book search ---
