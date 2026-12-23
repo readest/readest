@@ -18,6 +18,7 @@ import {
 import { getCachedEinkRefreshSupported, refreshEinkScreen } from '@/utils/bridge';
 import { getReadingRulerMoveDirection } from '../utils/readingRuler';
 import { isPageOverflowing } from '../utils/pageOverflow';
+import { isTurnTaken } from '../utils/readerTurn';
 import { isDragPastPanEdge } from '../utils/turnGestureArena';
 import { hasReaderControlsOverlay, subscribeReaderOverlays } from '../utils/readerOverlay';
 import { useTouchInterceptor } from './useTouchInterceptor';
@@ -256,6 +257,14 @@ export const viewPagination = (
   if (viewSettings.rtl) {
     side = swapLeftRight(side);
   }
+  // A zoomed page moves under the key instead of turning.
+  const pansPage =
+    mode === 'pan' &&
+    !renderer.scrolled &&
+    (side === 'left' || side === 'right'
+      ? hasHorizontalPanning(view, viewSettings)
+      : hasVerticalPanning(view, viewSettings));
+  if (!pansPage && isTurnTaken(view, side === 'right' || side === 'down')) return;
   if (renderer.scrolled) {
     // `renderer.size` is already the visible content height: in scrolled mode the
     // scroll container is inset by the header/footer (parent padding), so `size`
@@ -414,6 +423,7 @@ export const usePagination = (
             });
             if (!consumed) {
               if (viewSettings.disableClick || isCenterZone(clientX, zoneStartX, zoneWidth)) {
+                if (viewRef.current && isTurnTaken(viewRef.current, false)) return;
                 // A page-filling image/table leaves nowhere else to tap for
                 // its viewer, so the center opens it (#6424). Only media
                 // from the reader's own handlers, which post from this window.
@@ -556,6 +566,7 @@ export const usePagination = (
       if (!viewSettings || !viewRect) return;
       const { zoneStartX, zoneCenterX, zoneWidth } = getClickZone(clientX, viewRect, 1);
       if (viewSettings.disableClick || isCenterZone(clientX, zoneStartX, zoneWidth)) {
+        if (viewRef.current && isTurnTaken(viewRef.current, false)) return;
         setHoveredBookKey(hoveredBookKey ? null : bookKey);
         return;
       }

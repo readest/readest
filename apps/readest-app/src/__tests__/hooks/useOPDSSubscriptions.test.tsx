@@ -194,6 +194,23 @@ describe('useOPDSSubscriptions', () => {
     expect(useLibraryStore.getState().visibleLibrary.map((b) => b.hash)).toEqual(['new-hash']);
   });
 
+  test.each([
+    [{ showNew: true }, 1],
+    [{ showNew: false }, 0],
+  ])('checks a catalog with only %o %d time(s) (#9252)', async (fields, times) => {
+    const catalogs = [{ ...catalog, autoDownload: false, ...fields }];
+    useSettingsStore.setState({
+      settings: { opdsCatalogs: catalogs } as unknown as SystemSettings,
+    });
+    useLibraryStore.getState().setLibrary([]);
+    mockedSync.mockResolvedValue({ newBooks: [], totalNewBooks: 0, errors: [] });
+
+    renderHook(() => useOPDSSubscriptions());
+    await settle();
+
+    expect(mockedSync).toHaveBeenCalledTimes(times);
+  });
+
   test('queues a cloud upload for a new book when Books sync is on', async () => {
     vi.useFakeTimers();
     try {

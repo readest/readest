@@ -20,6 +20,7 @@ import { CapturedPageTurn, CapturedTurnStyle, type CapturedTurnHost } from '../u
 import { NativePageTurn, type NativePaperResult } from '../utils/nativePageTurn';
 import { RetainedPageTurn } from '../utils/retainedPageTurn';
 import { PageTurnBuffer } from '../utils/pageTurnBuffer';
+import { isTurnTaken } from '../utils/readerTurn';
 import {
   createTurnGestureIntent as createArenaIntent,
   NATIVE_CAPTURED_TURN_ATTRIBUTE,
@@ -241,7 +242,7 @@ const waitForPdfRedraw = (renderer: EventTarget) =>
 // Whether the visible section's document holds a non-collapsed selection —
 // the same condition the paginator's native swipe bows out on (#onTouchMove
 // selection gate), mirrored for the captured-turn interceptor.
-const hasActiveSelection = (view: FoliateView) => {
+export const hasActiveSelection = (view: FoliateView) => {
   const { renderer } = view;
   const doc = renderer.getContents().find((c) => c.index === renderer.primaryIndex)?.doc;
   const selection = doc?.getSelection();
@@ -1292,7 +1293,10 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
           setLayeredTurnTouchClaimed(bookKey, true);
           gestureClaimed.current = true;
           turnOwnsTouch.current = true;
-          if (forward ? currentView.renderer.atEnd : currentView.renderer.atStart) {
+          if (
+            isTurnTaken(currentView, forward) ||
+            (forward ? currentView.renderer.atEnd : currentView.renderer.atStart)
+          ) {
             controller.releasePreparedCapture();
             return true;
           }

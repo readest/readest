@@ -223,10 +223,11 @@ If the build fails, stop: `target/debug/readest` is still the previous build.
 ```bash
 # a new HOME for main and another for the PR, so they don't share a library or settings
 QA_HOME=$(mktemp -d "$HOME/dev/qa-home-1234-XXXX")
-# a virtual screen, so nothing opens on the user's desktop
-env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a \
+# a virtual screen, so nothing opens on the user's desktop; setsid, so one kill stops it all
+env -u WAYLAND_DISPLAY GDK_BACKEND=x11 setsid xvfb-run -a \
   $Q/launch-linux.sh ../../target/debug/readest "$QA_HOME" $CDP_PORT \
   > "$QA_DIR/app.log" 2>&1 & APP=$!
+echo $APP > "$QA_DIR/app.pid"
 ready() {
   for _ in $(seq 60); do
     grep -q 'DevTools listening' "$QA_DIR/app.log" && return
@@ -235,12 +236,18 @@ ready() {
   done
   return 1
 }
-if ready; then
-  # a new HOME's first window can stay blank; an ERR about a navigation is the reload itself
-  node $Q/linux.mjs eval 'location.reload()'
-  # wait until the page has drawn, and print its first words: "" means it is still blank
-  node $Q/linux.mjs eval 'for (let i = 0; i < 60 && !document.body.innerText.trim(); i++)
-    await new Promise((r) => setTimeout(r, 250)); return document.body.innerText.slice(0, 80)'
+# prints the page's first words. A new HOME's window stays on about:blank for up to 30 s, and
+# a connection made then can miss the real page: connect again for each try
+drawn() {
+  local end=$((SECONDS + 60))
+  while [ $SECONDS -lt $end ]; do
+    timeout 10 node $Q/linux.mjs eval 'return document.body.innerText.trim().slice(0, 80)' \
+      2> /dev/null | grep '^"[^"]' && return
+    sleep 1
+  done
+  return 1
+}
+if ready && drawn; then
   node $Q/linux.mjs shot library                # saves $QA_DIR/shots/library.png
 else
   echo "NOT READY: read $QA_DIR/app.log"
@@ -249,6 +256,16 @@ fi
 
 On `NOT READY`, stop: if the port is taken, any `linux.mjs` command would drive
 another session's app.
+
+A book opens in a window of its own, which a connection made before that never
+sees. Open the book in one `linux.mjs` call, then drive the reader in new ones
+with `PAGE_MATCH=reader`.
+
+Stop the app before you launch the next one, and when you are done:
+
+```bash
+kill -TERM -- -$(cat "$QA_DIR/app.pid")    # the app, its screen and its D-Bus
+```
 
 ## If a message doesn't get through
 
