@@ -509,3 +509,86 @@ describe('quota failure handling', () => {
     expect(transfer?.retryCount).toBe(3);
   });
 });
+
+describe('automatic downloads (#9253)', () => {
+  const library = ['a', 'b', 'c'].map((hash) => makeBook({ hash }));
+  const waiting = () => Object.values(useTransferStore.getState().transfers).map((t) => t.bookHash);
+  const downloaded = (appService: Record<string, unknown>) =>
+    vi.mocked(appService['downloadBook'] as (book: Book) => void).mock.calls.map(([b]) => b.hash);
+
+  beforeEach(() => {
+    localStorage.clear();
+    resetTransferManager();
+    resetTransferStore();
+    settingsLoaded();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  test('wait on mobile data, also after a restart, while others start', async () => {
+    vi.stubGlobal('navigator', { connection: { type: 'cellular' } });
+    useTransferStore.setState({
+      transfers: {
+        a: makeTransferItem({ id: 'a', bookHash: 'a', type: 'download', isAutomatic: true }),
+        b: makeTransferItem({ id: 'b', bookHash: 'b', type: 'download', isBackground: true }),
+      },
+    });
+    const appService = makeAppService();
+    await initManager(appService, library);
+    await vi.waitFor(() => expect(downloaded(appService)).toContain('b'));
+    expect(downloaded(appService)).toEqual(['b']);
+    expect(useTransferStore.getState().transfers['a']!.status).toBe('pending');
+  });
+
+  test('start when asked for again on Wi-Fi after waiting on mobile data', async () => {
+    const connection = { type: 'cellular' };
+    vi.stubGlobal('navigator', { connection });
+    const appService = makeAppService();
+    await initManager(appService, library);
+    transferManager.queueDownload(library[0]!, undefined, true, true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(downloaded(appService)).toEqual([]);
+    connection.type = 'wifi';
+    transferManager.queueDownload(library[0]!, undefined, true, true);
+    await vi.waitFor(() => expect(downloaded(appService)).toEqual(['a']));
+  });
+
+  test('go when they are not wanted any more, and leave bulk downloads alone', async () => {
+    await initManager(makeAppService(), library);
+    transferManager.pauseQueue();
+    transferManager.queueDownload(library[0]!, undefined, true, true);
+    transferManager.queueDownload(library[1]!, undefined, true, true);
+    transferManager.queueDownload(library[2]!, undefined, true);
+    transferManager.dropAutomaticDownloads(['b']);
+    expect(waiting()).toEqual(['b', 'c']);
+    transferManager.dropAutomaticDownloads([]);
+    expect(waiting()).toEqual(['c']);
+  });
+
+  test("are the reader's own once asked for by hand", async () => {
+    await initManager(makeAppService(), library);
+    transferManager.pauseQueue();
+    transferManager.queueDownload(library[0]!, undefined, true, true);
+    transferManager.queueDownload(library[0]!, 1);
+    const failed = useTransferStore.getState().addTransfer('b', 'B', 'download', 10, true, true);
+    useTransferStore.getState().setTransferStatus(failed, 'failed');
+    transferManager.retryTransfer(failed);
+    transferManager.dropAutomaticDownloads([]);
+    expect(waiting()).toEqual(['a', 'b']);
+  });
+
+  test("are the reader's own once asked for while they run", async () => {
+    await initManager(makeAppService(), library);
+    transferManager.pauseQueue();
+    const { addTransfer, setTransferStatus } = useTransferStore.getState();
+    const running = addTransfer('a', 'A', 'download', 10, true, true);
+    setTransferStatus(running, 'in_progress');
+    expect(transferManager.queueDownload(library[0]!, 1)).toBe(running);
+    // As when it fails and is tried again.
+    setTransferStatus(running, 'pending');
+    transferManager.dropAutomaticDownloads([]);
+    expect(waiting()).toEqual(['a']);
+  });
+});
