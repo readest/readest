@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { zipSync } from 'fflate';
 import { cdp } from 'vitest/browser';
+import environmentConfig from '@/services/environment';
+import { readWebCover } from '@/services/webBookCovers';
 import { WebAppService } from '@/services/webAppService';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -80,6 +82,27 @@ describe('WebAppService', () => {
 
   describe('book files in OPFS (#8367)', () => {
     afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ['a scan', [2000, 3000], [768, 1152]],
+      // Wide enough to fill a cropped tile.
+      ['a webtoon strip', [1000, 8000], [768, 6144]],
+      ['a small cover', [600, 900], [600, 900]],
+    ])('scales %s down for the shelf and keeps the full cover', async (_, full, shelf) => {
+      const web = await environmentConfig.getAppService();
+      const page = new OffscreenCanvas(full[0]!, full[1]!);
+      page.getContext('2d')!.fillRect(0, 0, full[0]!, full[1]!);
+      const png = new Uint8Array(await (await page.convertToBlob()).arrayBuffer());
+      const cbz = new File([zipSync({ '001.png': png })], `${full}.cbz`);
+      const book = (await web.importBook(cbz, []))!;
+
+      const size = async (cover: File | null | undefined) => {
+        const { width, height } = await createImageBitmap(cover!);
+        return [width, height];
+      };
+      expect(await size(await readWebCover(book, true))).toEqual(shelf);
+      expect(await size(await readWebCover(book))).toEqual(full);
+    });
 
     it('reopens a comic saved under its filename without scanning the folder', async ({
       onTestFinished,
