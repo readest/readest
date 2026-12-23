@@ -81,10 +81,9 @@ export const getOPDSBookMetadata = (publication: {
   const published = meta.published?.trim();
   if (published) result.published = published;
 
-  // A code that names no language (`und`) must not replace the file's.
   const language = Array.isArray(meta.language)
-    ? meta.language.map((lang) => lang.trim()).filter(isValidLang)
-    : [meta.language?.trim()].find(isValidLang);
+    ? meta.language.map((lang) => lang.trim()).filter(Boolean)
+    : meta.language?.trim();
   if (language?.length) result.language = language;
 
   const identifier = meta.identifier?.trim();
@@ -127,6 +126,12 @@ export const mergeOPDSMetadata = (
     metadata.seriesIndex = opds.seriesIndex;
     metadata.seriesTotal = undefined;
     metadata.belongsTo = { ...metadata.belongsTo, series: undefined };
+  }
+  // A language we can't read (`und`, a name) gives way to one the file declares.
+  const [language] = [opds.language].flat();
+  const [fileLanguage] = [fileMetadata?.language].flat();
+  if (!isValidLang(language) && isValidLang(fileLanguage)) {
+    metadata.language = fileMetadata!.language;
   }
   normalizeMetadataIsbn(metadata);
   return metadata;

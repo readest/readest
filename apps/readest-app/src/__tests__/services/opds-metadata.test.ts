@@ -279,6 +279,13 @@ describe('applyOPDSMetadata', () => {
     expect(book.primaryLanguage).toBe('fr');
   });
 
+  it("keeps the feed's language when neither it nor the file's can be read", () => {
+    const book = createBook();
+    book.metadata!.language = '';
+    applyOPDSMetadata(book, getOPDSBookMetadata({ metadata: { language: 'yue' } }));
+    expect(book.metadata?.language).toBe('yue');
+  });
+
   it('keeps derived fields the feed says nothing about', () => {
     const book = createBook();
     // Simulates "Download Again" on a book whose title the user edited: the
