@@ -1,8 +1,6 @@
 import { execSync, type StdioOptions } from 'node:child_process';
 import path from 'node:path';
 
-const SKIPPED_SUBMODULES = ['apps/readest-app/.claude/skills/gstack', 'packages/simplecc-wasm'];
-
 const arg = process.argv[2];
 if (!arg) {
   console.error('Usage: pnpm worktree:rm <branch-name|pr-number>');
@@ -31,21 +29,8 @@ if (!found) {
 
 console.error(`Removing worktree: ${worktreePath}`);
 
-// Deinit only submodules we manage — skipped ones were never initialized
-const initedSubs = execSync('git config --file .gitmodules --get-regexp "submodule\\..*\\.path"', {
-  encoding: 'utf8',
-  cwd: worktreePath,
-})
-  .trim()
-  .split('\n')
-  .map((line) => line.split(/\s+/)[1]!)
-  .filter((p) => !SKIPPED_SUBMODULES.includes(p));
-for (const sub of initedSubs) {
-  execSync(`git -C "${worktreePath}" submodule deinit --force -- "${sub}"`, {
-    stdio: gitStdio,
-    cwd: repoRoot,
-  });
-}
+// --force also removes a worktree with submodules. Never `git submodule deinit`
+// first: it unregisters them in the config that all worktrees share.
 execSync(`git worktree remove --force "${worktreePath}"`, { stdio: gitStdio, cwd: repoRoot });
 
 console.error('Done.');
