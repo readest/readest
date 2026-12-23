@@ -319,10 +319,13 @@ describe('Split Wide Pages in vertical scrolling (#2611)', () => {
             const scale = rect.width / (w.frameElement as HTMLElement).offsetWidth || 1;
             [x, y] = [rect.left + x * scale, rect.top + y * scale];
           }
+          // Timed, so that a flick is one on a busy machine too.
+          let timestamp = Date.now() / 1000;
           const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
             cdp().send('Input.dispatchTouchEvent', {
               type,
               touchPoints: at === undefined ? [] : [{ x, y: y + at }],
+              timestamp: (timestamp += 0.012),
             });
           await touch('touchStart', from);
           for (let i = 1; i <= 8; i++) await touch('touchMove', from + ((to - from) * i) / 8);
