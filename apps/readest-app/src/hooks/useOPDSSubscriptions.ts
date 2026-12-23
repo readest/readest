@@ -24,8 +24,8 @@ export function useOPDSSubscriptions() {
 
       const { settings } = useSettingsStore.getState();
       const catalogs = settings.opdsCatalogs ?? [];
-      const hasAutoDownload = catalogs.some((c) => c.autoDownload && !c.disabled);
-      if (!hasAutoDownload) return;
+      const hasSubscription = catalogs.some((c) => (c.autoDownload || c.showNew) && !c.disabled);
+      if (!hasSubscription) return;
 
       console.log(`[OPDS] checking subscriptions`);
       try {
@@ -128,7 +128,7 @@ export function useOPDSSubscriptions() {
   // Periodic background check. Silent (no toasts) so it doesn't surprise the
   // user with notifications every 5 minutes; new books just appear in the
   // library when they finish downloading. The function is a no-op when no
-  // catalogs have autoDownload enabled, so the timer is cheap.
+  // catalogs have New books on, so the timer is cheap.
   useEffect(() => {
     if (!libraryLoaded) return;
     const intervalId = setInterval(() => {

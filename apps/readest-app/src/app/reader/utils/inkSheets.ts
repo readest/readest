@@ -102,13 +102,16 @@ export class InkSheets {
   private grids = new Map<HTMLElement, SheetGrid>();
 
   paint(layers: InkLayer[], cell: PageRect, dpr: number) {
-    const hosts = new Set<HTMLElement>();
-    for (const { strokes, rect, hosts: own } of layers) {
-      for (const host of own ?? []) {
-        hosts.add(host.element);
-        this.paintHost(host, strokes, rect, cell, dpr);
+    // A wide page split in two has a layer for each half.
+    const hosts = new Map<HTMLElement, { host: InkHost; layers: InkLayer[] }>();
+    for (const layer of layers) {
+      for (const host of layer.hosts ?? []) {
+        const own = hosts.get(host.element);
+        if (own) own.layers.push(layer);
+        else hosts.set(host.element, { host, layers: [layer] });
       }
     }
+    for (const { host, layers } of hosts.values()) this.paintHost(host, layers, cell, dpr);
     for (const element of this.grids.keys()) if (!hosts.has(element)) this.drop(element);
   }
 
@@ -141,8 +144,7 @@ export class InkSheets {
 
   private paintHost(
     { element, rect: host, clips }: InkHost,
-    strokes: PlacedStroke[],
-    rect: PageRect,
+    layers: InkLayer[],
     cell: PageRect,
     dpr: number,
   ) {
@@ -159,11 +161,10 @@ export class InkSheets {
     });
     const size = toLocal(host);
     const screen = toLocal(cell);
-    const page = toLocal(rect);
 
     // Whole device pixels, as the pages clip on.
     const snap = (n: number) => Math.round(n * dpr) / dpr;
-    const placed = strokes.map((stroke) => {
+    const place = (stroke: PlacedStroke, page: PageRect) => {
       const xs = stroke.points.map((p) => page.left + p[0] * page.width);
       const ys = stroke.points.map((p) => page.top + p[1] * page.height);
       // Every point, so a relayout that moves only some of them repaints.
@@ -195,10 +196,15 @@ export class InkSheets {
       const key = [left, top, width, height, pen].map((n) => n.toFixed(1));
       return {
         stroke,
+        page,
         bounds,
         clip,
         key: [stroke.id, stroke.color, stroke.points.length, at, ...key].join(),
       };
+    };
+    const placed = layers.flatMap(({ strokes, rect }) => {
+      const page = toLocal(rect);
+      return strokes.map((stroke) => place(stroke, page));
     });
 
     const layout = [size.width, size.height, screen.width, screen.height].map((n) => n.toFixed(2));
@@ -239,7 +245,7 @@ export class InkSheets {
         if (!ctx) continue;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, area.width, area.height);
-        for (const { stroke, clip } of ink) {
+        for (const { stroke, page, clip } of ink) {
           ctx.save();
           if (clip) {
             ctx.beginPath();

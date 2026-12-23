@@ -320,6 +320,8 @@ interface CrawlContext {
   visited: Set<string>;
   /** Follow subsection navigation entries (directory-style catalogs). */
   crawlNav: boolean;
+  /** See checkFeedForNewItems. */
+  complete: boolean;
 }
 
 /**
@@ -368,7 +370,10 @@ async function crawlFeeds(
     const node = queue.shift()!;
     const next = await fetchFeed(node.url, ctx.catalog);
     fetches++;
-    if (!next) continue;
+    if (!next) {
+      if (ctx.complete && node.page > 1) throw new Error(`Failed to read ${node.url}`);
+      continue;
+    }
     processFeed(next.feed, next.baseURL, node.depth, node.page);
   }
   if (queue.length > 0) {
@@ -418,16 +423,24 @@ function updatedSinceDownload(state: OPDSSubscriptionState) {
  * the subscribed URL itself is the acquisition feed and its subsection
  * navigation entries are subdirectories, which are crawled breadth-first so
  * books in subfolders are downloaded too (#4272).
+ *
+ * A feed that can't be read is skipped: a later check finds its items. With
+ * `complete` it throws, as part of a catalog can't tell which entries are new
+ * (#9252). A broken subdirectory is still skipped, or it would fail every check.
  */
 export async function checkFeedForNewItems(
   catalog: OPDSCatalog,
   state: OPDSSubscriptionState,
+  complete = false,
 ): Promise<PendingItem[]> {
   const knownIds = new Set(state.knownEntryIds);
   const visited = new Set<string>([catalog.url]);
 
   const root = await fetchFeed(catalog.url, catalog);
-  if (!root) return [];
+  if (!root) {
+    if (complete) throw new Error(`Failed to read ${catalog.url}`);
+    return [];
+  }
 
   const ctx: CrawlContext = {
     catalog,
@@ -436,6 +449,7 @@ export async function checkFeedForNewItems(
     collected: new Set(),
     visited,
     crawlNav: false,
+    complete,
   };
 
   const newestURL = findNewestFeedURL(root.feed, root.baseURL);
@@ -443,6 +457,7 @@ export async function checkFeedForNewItems(
     if (!visited.has(newestURL)) {
       visited.add(newestURL);
       const newest = await fetchFeed(newestURL, catalog);
+      if (!newest && complete) throw new Error(`Failed to read ${newestURL}`);
       if (newest && feedHasContent(newest.feed)) return crawlFeeds(newest, ctx);
     }
     // Broken or empty "by newest" feed: fall back to the root feed's own

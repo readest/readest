@@ -163,7 +163,6 @@ export interface Book {
 
   lastUpdated?: number; // deprecated in favor of updatedAt
   progress?: [number, number] | null; // Add progress field: [current, total], 1-based page number
-  comicReadAt?: number; // Last local page change. Transfers also change updatedAt.
   readingStatus?: ReadingStatus;
   readingStatusUpdatedAt?: number; // ms; bumped only when readingStatus changes
   primaryLanguage?: string;
@@ -364,7 +363,9 @@ export interface BookStyle {
   useBookLayout: boolean;
 
   // fixed-layout specific
-  zoomMode: 'fit-page' | 'fit-width' | 'original-size' | 'custom';
+  zoomMode: 'fit-page' | 'fit-width' | 'fit-height' | 'original-size' | 'custom';
+  // The fit in vertical scrolling, which `zoomMode` never applied to (#9247).
+  scrolledZoomMode: 'fit-page' | 'fit-width';
   spreadMode: 'auto' | 'none';
   keepCoverSpread: boolean;
   invertImgColorInDark: boolean;

@@ -10,11 +10,8 @@
     <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     <item name="android:fitsSystemWindows">false</item>
     <item name="android:windowActionBar">false</item>
-  </style>
-
-  <!-- E-ink devices (#7346): a plain white window behind the WebView, which is
-       also white there, so launching doesn't flip the panel dark to white. -->
-  <style name="Theme.readest.Eink" parent="Theme.readest">
-    <item name="android:windowBackground">@android:color/white</item>
+    <!-- WebView reads prefers-color-scheme from this flag. The Xteink S4's empty
+         Theme.Material.Light leaves it false, so Readest opened dark there. -->
+    <item name="android:isLightTheme" tools:targetApi="29">true</item>
   </style>
 </resources>

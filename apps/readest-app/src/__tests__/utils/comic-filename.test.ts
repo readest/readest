@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { parseComicFilename } from '@/utils/comicFilename';
+import { comicReleaseKind, parseComicFilename } from '@/utils/comicFilename';
 
 const parse = (filename: string) => {
   const series = parseComicFilename(filename);
@@ -48,5 +48,19 @@ describe('parseComicFilename (#9239)', () => {
     'Vol.01 Ch.003 - Title.cbz',
   ])('finds no series in %s', (filename) => {
     expect(parse(filename)).toBeUndefined();
+  });
+});
+
+describe('comicReleaseKind (#9241)', () => {
+  it.each([
+    ['Harbour v01 (2003).cbz', 'volume'],
+    ['よつばと！第3巻.cbz', 'volume'],
+    ['[Team c001] Harbour v01.cbz', 'volume'],
+    ['Harbour v02 c009.cbz', 'chapter'],
+    ['Harbour 001.cbz', 'chapter'],
+    ['Harbour #12.cbz', 'chapter'],
+    ['Blade Runner 2049.cbz', undefined],
+  ])('reads %s', (filename, kind) => {
+    expect(comicReleaseKind(filename)).toBe(kind);
   });
 });

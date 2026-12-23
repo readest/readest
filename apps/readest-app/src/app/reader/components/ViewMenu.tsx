@@ -12,7 +12,7 @@ import { IoMdExpand } from 'react-icons/io';
 import { IoShareOutline } from 'react-icons/io5';
 import { setReadingStatsDialogVisible } from '@/components/stats/ReadingStatsDialog';
 import { setVocabularyDialogVisible } from '@/components/vocabulary/VocabularyDialog';
-import { TbArrowAutofitWidth } from 'react-icons/tb';
+import { TbArrowAutofitHeight, TbArrowAutofitWidth } from 'react-icons/tb';
 import { TbColumns1, TbColumns2 } from 'react-icons/tb';
 import { TbCarouselVertical, TbCarouselHorizontal } from 'react-icons/tb';
 
@@ -84,6 +84,12 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const [zoomLevel, setZoomLevel] = useState(viewSettings!.zoomLevel!);
   const [contrast, setContrast] = useState(viewSettings!.contrast ?? 100);
   const [zoomMode, setZoomMode] = useState(viewSettings!.zoomMode!);
+  const [scrolledZoomMode, setScrolledZoomMode] = useState(viewSettings!.scrolledZoomMode);
+  // Vertical scrolling has a fit of its own. The gapless strip of Webtoon Mode
+  // is always as wide as the view.
+  const hasScrolledFit = isScrolledMode && scrolledDirection === 'vertical' && !webtoonMode;
+  const shownZoomMode = hasScrolledFit ? scrolledZoomMode : zoomMode;
+  const chooseZoomMode = hasScrolledFit ? setScrolledZoomMode : setZoomMode;
   const [spreadMode, setSpreadMode] = useState(viewSettings!.spreadMode!);
   // On iPhone Duo's inner display in landscape, book mode decides the spread.
   const duoOwnsSpread = useDuoPose() === 'inner-landscape';
@@ -308,6 +314,13 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   }, [zoomMode]);
 
   useEffect(() => {
+    if (scrolledZoomMode === viewSettings.scrolledZoomMode) return;
+    getView(bookKey)?.renderer.setAttribute('scroll-zoom', scrolledZoomMode);
+    saveViewSettings(envConfig, bookKey, 'scrolledZoomMode', scrolledZoomMode, true, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrolledZoomMode]);
+
+  useEffect(() => {
     if (spreadMode === viewSettings.spreadMode) return;
     viewSettings.spreadMode = spreadMode;
     getView(bookKey)?.renderer.setAttribute('spread', spreadMode);
@@ -490,24 +503,36 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               <div className='bg-base-300 mx-2 h-6 w-[1px]' />
               <button
                 title={_('Fit Page')}
-                onClick={setZoomMode.bind(null, 'fit-page')}
+                onClick={() => chooseZoomMode('fit-page')}
                 className={clsx(
                   'hover:bg-base-300 text-base-content rounded-full p-2',
-                  zoomMode === 'fit-page' && 'bg-base-300/75',
+                  shownZoomMode === 'fit-page' && 'bg-base-300/75',
                 )}
               >
                 <IoMdExpand />
               </button>
               <button
                 title={_('Fit Width')}
-                onClick={setZoomMode.bind(null, 'fit-width')}
+                onClick={() => chooseZoomMode('fit-width')}
                 className={clsx(
                   'hover:bg-base-300 text-base-content rounded-full p-2',
-                  zoomMode === 'fit-width' && 'bg-base-300/75',
+                  shownZoomMode === 'fit-width' && 'bg-base-300/75',
                 )}
               >
                 <TbArrowAutofitWidth />
               </button>
+              {!isScrolledMode && (
+                <button
+                  title={_('Fit Height')}
+                  onClick={setZoomMode.bind(null, 'fit-height')}
+                  className={clsx(
+                    'hover:bg-base-300 text-base-content rounded-full p-2',
+                    zoomMode === 'fit-height' && 'bg-base-300/75',
+                  )}
+                >
+                  <TbArrowAutofitHeight />
+                </button>
+              )}
             </div>
 
             <MenuItem
@@ -564,17 +589,18 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
       {bookData.isFixedLayout ? (
         <>
-          {bookData.book?.format === 'CBZ' && !isScrolledMode && (
-            <MenuItem
-              label={_('Split Wide Pages')}
-              buttonClass='min-h-11'
-              toggled={viewSettings.splitWidePages}
-              onClick={() => {
-                const split = !viewSettings.splitWidePages;
-                saveViewSettings(envConfig, bookKey, 'splitWidePages', split, true, false);
-              }}
-            />
-          )}
+          {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') &&
+            !(isScrolledMode && scrolledDirection === 'horizontal') && (
+              <MenuItem
+                label={_('Split Wide Pages')}
+                buttonClass='min-h-11'
+                toggled={viewSettings.splitWidePages}
+                onClick={() => {
+                  const split = !viewSettings.splitWidePages;
+                  saveViewSettings(envConfig, bookKey, 'splitWidePages', split, true, false);
+                }}
+              />
+            )}
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
           {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') && (
             <MenuItem

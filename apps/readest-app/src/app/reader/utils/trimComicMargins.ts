@@ -1,16 +1,14 @@
 import type { BookDoc, SectionItem } from '@/libs/document';
 import type { Renderer } from '@/types/view';
 import { getImageMargins } from './imageMargins';
-import { pageMargins, setPageSize, type Margins } from './pageMargins';
+import { pageMargins, setPageSize, type Crop, type Margins } from './pageMargins';
 
 const measured = new WeakMap<SectionItem, Margins>();
 
-/** The part of a comic page's image to show, in image pixels. */
-export type Crop = { left: number; top: number; width: number; height: number };
-
-export const cropComicPage = (doc: Document, { left, top, width: w, height: h }: Crop) => {
+export const cropComicPage = (doc: Document, crop: Crop) => {
   const { naturalWidth: width, naturalHeight: height } = doc.images[0]!;
-  setPageSize(doc, width, height, left, top, w, h);
+  const { left, top } = crop;
+  setPageSize(doc, { width, height }, [{ ...crop, y: 0 }]);
   Object.assign(doc.body.style, {
     width: `${width}px`,
     height: `${height}px`,

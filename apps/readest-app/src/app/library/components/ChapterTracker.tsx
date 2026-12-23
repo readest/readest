@@ -1,4 +1,4 @@
-import { MdOutlineSync } from 'react-icons/md';
+import { MdExpandMore, MdOutlineSync } from 'react-icons/md';
 import { useEffect, useRef, useState } from 'react';
 import Dialog from '@/components/Dialog';
 import { BoxedList, SettingsSwitchRow } from '@/components/settings/primitives';
@@ -16,7 +16,8 @@ function saved(key: string): Link | undefined {
 }
 export default function ChapterTracker({ books, edition }: { books: Book[]; edition: string }) {
   const _ = useTranslation();
-  const key = 'comic-tracker:' + JSON.stringify([books[0]?.metadata?.series, edition]);
+  const series = books[0]?.metadata?.series;
+  const key = 'comic-tracker:' + JSON.stringify([series, edition]);
   const [link, setLink] = useState(() => saved(key));
   const [token, setToken] = useState(() => sessions.get(key) ?? '');
   const [id, setId] = useState(link ? String(link.media) : '');
@@ -108,11 +109,15 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
       void send(false);
   });
   return (
-    <>
-      <button className='btn btn-ghost min-h-11' onClick={() => setOpen(true)}>
-        <MdOutlineSync className='size-5 shrink-0' aria-hidden />
-        {_('Track Chapters')}
-        {error ? ' !' : ''}
+    <div className='shrink-0 last:-me-3'>
+      <button
+        type='button'
+        className='btn btn-ghost btn-circle h-11 min-h-11 w-11 motion-reduce:transition-none'
+        aria-label={_('Track Chapters')}
+        title={error || _('Track Chapters')}
+        onClick={() => setOpen(true)}
+      >
+        <MdOutlineSync className={error ? 'text-error size-6' : 'size-6'} aria-hidden />
       </button>
       {open && (
         <Dialog
@@ -122,8 +127,8 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
           boxClassName='h-auto! max-h-[85%]! sm:w-[460px]!'
         >
           <div className='flex flex-col gap-3 px-2 pb-3'>
-            <p>
-              {books[0]?.metadata?.series}
+            <p className='wrap-anywhere'>
+              <strong>{series}</strong>
               {edition && ' · ' + edition}
             </p>
             {(!link || !confirmed) && (
@@ -163,18 +168,23 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
             )}
             {link && (
               <>
-                <strong>
-                  {link.title} · {link.progress}
-                </strong>
-                <p>
-                  {_('Finished through chapter')} {target}
-                </p>
-                <p>
-                  {_('Only consecutive finished chapters count. Extras and rereads are skipped.')}
-                </p>
+                <details className='group'>
+                  <summary className='flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm focus-visible:outline-offset-4'>
+                    <span className='min-w-0 wrap-anywhere'>
+                      {link.title !== series && <strong>{link.title} · </strong>}
+                      {_('{{chapters}} on AniList', {
+                        chapters: _('{{count}} chapters', { count: link.progress }),
+                      })}
+                    </span>
+                    <MdExpandMore className='size-5 shrink-0 group-open:rotate-180' aria-hidden />
+                  </summary>
+                  <p className='text-sm'>
+                    {_('Only consecutive finished chapters count. Extras and rereads are skipped.')}
+                  </p>
+                </details>
                 <BoxedList>
                   <SettingsSwitchRow
-                    label={_('Automatically send chapter progress to AniList')}
+                    label={_('Send progress automatically')}
                     checked={link.auto}
                     disabled={busy || !token || !confirmed}
                     onChange={() => remember({ ...link, auto: !link.auto })}
@@ -186,7 +196,7 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
                     disabled={!online || busy || !token || !confirmed}
                     onClick={() => void send(false)}
                   >
-                    {_('Send Chapter')} {target}
+                    {_('Update to chapter {{chapter}}', { chapter: target })}
                   </button>
                 )}
                 <button className='btn btn-ghost min-h-11' onClick={disconnect}>
@@ -198,6 +208,6 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
           </div>
         </Dialog>
       )}
-    </>
+    </div>
   );
 }

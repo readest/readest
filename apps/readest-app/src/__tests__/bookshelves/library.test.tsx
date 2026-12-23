@@ -25,6 +25,7 @@ import Bookshelf from '@/app/library/components/Bookshelf';
 import type { BookshelfDrop } from '@/app/library/components/BookshelfDragDrop';
 import { md5Fingerprint } from '@/utils/md5';
 import { eventDispatcher } from '@/utils/event';
+import { Toast } from '@/components/Toast';
 const mocks = vi.hoisted(() => ({
   params: new URLSearchParams(),
   env: {},
@@ -138,7 +139,9 @@ vi.mock('@/app/library/components/BookshelfItem', () => ({
     );
   },
 }));
-vi.mock('@/app/library/components/SelectModeActions', () => ({ default: () => null }));
+vi.mock('@/app/library/components/SelectModeActions', () => ({
+  default: ({ onStatus }: { onStatus: () => void }) => <button onClick={onStatus}>Status</button>,
+}));
 vi.mock('@/app/library/components/BookshelfStream', () => ({
   default: ({
     sections,
@@ -1477,5 +1480,157 @@ describe('library bookshelf integration', () => {
     render(<Bookshelf {...props} isSelectAll />);
     await waitFor(() => expect(useLibraryStore.getState().selectedBooks.size).toBe(20));
     expect(screen.getByRole('button', { name: 'Import Books' })).toBeTruthy();
+  });
+});
+
+describe('marking a series as finished up to the selected book', () => {
+  const inSeries = (seriesIndex: number | undefined, changes: Partial<Book> = {}): Book => ({
+    hash: `s${seriesIndex}`,
+    title: `Part ${seriesIndex}`,
+    author: 'Writer',
+    format: 'EPUB',
+    createdAt: 1,
+    updatedAt: 1,
+    ...changes,
+    metadata: {
+      title: '',
+      author: '',
+      language: 'en',
+      series: 'Harbour Stories',
+      seriesIndex,
+      ...changes.metadata,
+    },
+  });
+  const finished = { readingStatus: 'finished', readingStatusUpdatedAt: 5, updatedAt: 5 } as const;
+  const parts = [
+    inSeries(1),
+    inSeries(2, { progress: [5, 10] }),
+    inSeries(3, { readingStatus: 'abandoned', readingStatusUpdatedAt: 5 }),
+    inSeries(4, finished),
+    inSeries(5),
+    inSeries(6),
+  ];
+  const statuses = () =>
+    parts.map(({ hash }) => useLibraryStore.getState().getBookByHash(hash)?.readingStatus);
+  const before = parts.map((part) => part.readingStatus);
+  const pill = /^Mark #/;
+  const translate = mocks.translate;
+  const setSelectMode = vi.fn();
+  const LiveLibrary = () => (
+    <>
+      <Bookshelf
+        {...props}
+        libraryBooks={useLibraryStore((s) => s.library)}
+        handleSetSelectMode={setSelectMode}
+      />
+      <Toast />
+    </>
+  );
+  const openStatus = (library: Book[], ...titles: string[]) => {
+    useLibraryStore.getState().setLibrary(library);
+    render(<LiveLibrary />);
+    for (const title of titles) {
+      fireEvent.click(within(screen.getByTestId('default')).getByRole('button', { name: title }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Status' }));
+    expect(screen.getByRole('button', { name: 'Mark as Finished' })).toBeTruthy();
+  };
+
+  beforeEach(() => {
+    setSelectMode.mockClear();
+    mocks.translate = (s: string, options: Record<string, unknown> = {}) =>
+      s.replace(/{{(\w+)}}/g, (_match, name) => String(options[name]));
+  });
+  afterEach(() => {
+    mocks.translate = translate;
+  });
+
+  it('finishes every book up to it, and undoes them to what they were', async () => {
+    openStatus(parts, 'Part 5');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark #1–#5 as Finished' }));
+
+    // The finished one is not touched, so it is not counted either.
+    await screen.findByText('4 books marked as finished');
+    expect(statuses()).toEqual([
+      'finished',
+      'finished',
+      'finished',
+      'finished',
+      'finished',
+      undefined,
+    ]);
+    const marked = useLibraryStore.getState().library;
+    expect(marked[3]).toBe(parts[3]);
+    expect(mocks.saveLibrary).toHaveBeenLastCalledWith(marked);
+    expect(screen.queryByRole('button', { name: 'Mark as Finished' })).toBeNull();
+    expect(setSelectMode).toHaveBeenLastCalledWith(false);
+
+    vi.useFakeTimers({ now: Date.now() + 1000, toFake: ['Date'] });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Undo' })));
+    expect(statuses()).toEqual(before);
+    const undone = useLibraryStore.getState().library;
+    expect(undone[1]!.progress).toEqual([5, 10]);
+    expect(undone[3]).toBe(parts[3]);
+    expect(mocks.saveLibrary).toHaveBeenLastCalledWith(undone);
+    for (const index of [0, 1, 2, 4]) {
+      // Newer than the mark, or the mark would win on another device.
+      expect(undone[index]!.readingStatusUpdatedAt).toBeGreaterThan(
+        marked[index]!.readingStatusUpdatedAt!,
+      );
+      expect(undone[index]!.updatedAt).toBe(undone[index]!.readingStatusUpdatedAt);
+    }
+  });
+
+  it('does not undo a status that changed again, or lose pages read meanwhile', async () => {
+    openStatus(parts, 'Part 3');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark #1–#3 as Finished' }));
+    await screen.findByText('3 books marked as finished');
+    const { updateBookProgress, getBookByHash } = useLibraryStore.getState();
+    vi.useFakeTimers({ now: Date.now() + 1000, toFake: ['Date'] });
+    act(() => {
+      updateBookProgress('s1', [1, 10], 'reading');
+      updateBookProgress('s2', [7, 10], 'finished');
+    });
+    const changed = getBookByHash('s1');
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Undo' })));
+    expect(getBookByHash('s1')).toBe(changed);
+    expect(getBookByHash('s2')).toMatchObject({ readingStatus: undefined, progress: [7, 10] });
+    expect(getBookByHash('s3')!.readingStatus).toBe('abandoned');
+  });
+
+  it('labels a comic with the numbers printed on it', () => {
+    const comic = (position: string) =>
+      inSeries(parseFloat(position), {
+        hash: `c${position}`,
+        title: `Chapter ${position}`,
+        format: 'CBZ',
+        metadata: {
+          title: '',
+          author: '',
+          language: 'en',
+          belongsTo: { series: { name: 'Harbour Stories', position } },
+        },
+      });
+    openStatus([comic('12a'), comic('003'), comic('12')], 'Chapter 12a');
+    expect(screen.getByRole('button', { name: pill }).textContent).toBe(
+      'Mark #003–#12a as Finished',
+    );
+  });
+
+  const alone = inSeries(7, {
+    title: 'No series',
+    metadata: { ...parts[0]!.metadata!, series: '' },
+  });
+  const unnumbered = inSeries(undefined, { title: 'No number' });
+  it.each([
+    ['two books', parts, ['Part 4', 'Part 5']],
+    ['the first book', parts, ['Part 1']],
+    ['a book after finished ones', [inSeries(1, finished), inSeries(2)], ['Part 2']],
+    ['a book without a series', [...parts, alone], ['No series']],
+    ['a book without a number', [...parts, unnumbered], ['No number']],
+  ])('leaves the sheet as it was for %s', (_name, library, titles) => {
+    openStatus(library, ...titles);
+    expect(screen.queryByRole('button', { name: pill })).toBeNull();
   });
 });

@@ -66,7 +66,7 @@ export function finishedThrough(books: Book[], after: number) {
   for (const book of books) {
     if (book.deletedAt) continue;
     const label = String(seriesLabel(book));
-    if (!/^[1-9]\d*$/.test(label)) continue;
+    if (!/^0*[1-9]\d*$/.test(label)) continue;
     const n = Number(label);
     chapters.set(n, !chapters.has(n) && book.readingStatus === 'finished');
   }

@@ -10,6 +10,7 @@ const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() 
     zoomBox: null as unknown,
     scaleFactor: 150,
     setAttribute: vi.fn(),
+    toggleAttribute: vi.fn(),
     setZoomBox: vi.fn(),
   };
   return {
@@ -33,7 +34,8 @@ const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() 
         zoomLevel: 150,
       } as Record<string, unknown>,
       setProgress: vi.fn(),
-      getViewState: () => ({ isPrimary: true }),
+      getViewState: () => ({ isPrimary: true, ttsEnabled: readerState.ttsEnabled }),
+      ttsEnabled: false,
       getViewSettings: () => readerState.viewSettings,
       setView: () => {},
       setViewInited: () => {},
@@ -81,6 +83,7 @@ vi.mock('@/types/view', () => ({
         addEventListener: events.addEventListener.bind(events),
         dispatchEvent: events.dispatchEvent.bind(events),
         setAttribute: rendererState.setAttribute,
+        toggleAttribute: rendererState.toggleAttribute,
       },
       {
         get: (target, prop) => {
@@ -167,6 +170,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   readerState.viewSettings['zoomLevel'] = 150;
+  readerState.ttsEnabled = false;
   // A fresh renderer for each mount: the last one keeps its listeners.
   rendererState.target = new EventTarget();
 });
@@ -286,4 +290,18 @@ it('saves the zoom a live layout holds when the saved zoom is restored', async (
   } finally {
     rendererState.setAttribute.mockReset();
   }
+});
+
+// Trim White Margins opens the view anew, and Read Aloud goes on in it.
+it.each([
+  true,
+  false,
+])('stops at pages in Fit Page unless Read Aloud moves them (%s)', async (on) => {
+  readerState.ttsEnabled = on;
+  await mount();
+  await waitFor(() =>
+    expect(rendererState.setAttribute).toHaveBeenCalledWith('scale-factor', expect.anything()),
+  );
+  const calls = rendererState.toggleAttribute.mock.calls;
+  expect(calls.findLast(([name]) => name === 'free-scroll')?.[1]).toBe(on);
 });

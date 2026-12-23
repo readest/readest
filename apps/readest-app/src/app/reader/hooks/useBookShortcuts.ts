@@ -34,6 +34,7 @@ import { loadShortcuts } from '@/helpers/shortcuts';
 import { matchesShortcut } from '@/utils/shortcutKeys';
 import useBooksManager from './useBooksManager';
 import { hasReaderControlsOverlay } from '../utils/readerOverlay';
+import { isTurnTaken } from '../utils/readerTurn';
 import { getReadingRulerMoveDirection, isReadingRulerMoveKey } from '../utils/readingRuler';
 
 interface UseBookShortcutsProps {
@@ -248,7 +249,7 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
       return true;
     }
     if (moveReadingRuler('up')) return true;
-    if (view?.renderer.scrolled && event instanceof MessageEvent) return false;
+    if (view?.renderer.scrolled && event instanceof MessageEvent) return isTurnTaken(view, false);
     viewPagination(view, viewSettings, 'up', 'pan', distance, true);
     return true;
   };
@@ -265,7 +266,7 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
       return true;
     }
     if (moveReadingRuler('down')) return true;
-    if (view?.renderer.scrolled && event instanceof MessageEvent) return false;
+    if (view?.renderer.scrolled && event instanceof MessageEvent) return isTurnTaken(view, true);
     viewPagination(view, viewSettings, 'down', 'pan', distance, true);
     return true;
   };
@@ -292,12 +293,23 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
 
   const goPrev = () => {
     if (moveReadingRuler('up')) return;
-    getView(sideBarBookKey)?.prev(distance, { discrete: true });
+    const view = getView(sideBarBookKey);
+    if (view?.renderer.scrolled) {
+      viewPagination(view, getViewSettings(sideBarBookKey ?? ''), 'up', 'page', undefined, true);
+    } else if (view && !isTurnTaken(view, false)) {
+      view.prev(distance, { discrete: true });
+    }
   };
 
   const goNext = () => {
     if (moveReadingRuler('down')) return;
-    getView(sideBarBookKey)?.next(distance, { discrete: true });
+    const view = getView(sideBarBookKey);
+    // `distance` is a few lines, which is all Page Down would scroll by.
+    if (view?.renderer.scrolled) {
+      viewPagination(view, getViewSettings(sideBarBookKey ?? ''), 'down', 'page', undefined, true);
+    } else if (view && !isTurnTaken(view, true)) {
+      view.next(distance, { discrete: true });
+    }
   };
 
   // Home / End (#5660). The view is registered in the store before its opening
@@ -320,7 +332,7 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
   const goHalfPageDown = () => {
     const view = getView(sideBarBookKey);
     const viewSettings = getViewSettings(sideBarBookKey ?? '');
-    if (view && viewSettings && viewSettings.scrolled) {
+    if (view && viewSettings && viewSettings.scrolled && !isTurnTaken(view, true)) {
       view.next(view.renderer.size / 2);
     }
   };
@@ -328,7 +340,7 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
   const goHalfPageUp = () => {
     const view = getView(sideBarBookKey);
     const viewSettings = getViewSettings(sideBarBookKey ?? '');
-    if (view && viewSettings && viewSettings.scrolled) {
+    if (view && viewSettings && viewSettings.scrolled && !isTurnTaken(view, false)) {
       view.prev(view.renderer.size / 2);
     }
   };

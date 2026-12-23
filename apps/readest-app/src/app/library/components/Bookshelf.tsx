@@ -39,6 +39,7 @@ import {
   resolveCurrentShelfBooks,
   selectAbsOfflineBooks,
   selectDownloadableBooks,
+  unfinishedSeriesUpTo,
   withReadingStatus,
 } from '../utils/libraryUtils';
 import { readBookshelves } from '@/services/bookshelves/state';
@@ -73,12 +74,9 @@ import {
 import { presentBookshelf } from '@/services/bookshelves/presentation';
 import type { BookshelfDefinition } from '@/types/bookshelf';
 import { resolveBookshelfLayout, viewModeLayout } from '@/services/bookshelves/definitions';
-import ComicReadingStatus from './ComicReadingStatus';
-import ComicSeriesBar from './ComicSeriesBar';
-import { comicEditions } from '@/utils/comicSeries';
 import BookshelfStream, { type ShelfSection } from './BookshelfStream';
 import { eventDispatcher } from '@/utils/event';
-import { compareComicChapters, getLocalBookFilename } from '@/utils/book';
+import { getLocalBookFilename, seriesLabel } from '@/utils/book';
 import { MIMETYPES, EXTS } from '@/libs/document';
 import { makeSafeFilename } from '@/utils/misc';
 import { md5Fingerprint } from '@/utils/md5';
@@ -359,44 +357,13 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   );
   // Searching book contents inside an opened group stays inside that group,
   // read from the same shelf the group was opened from.
-  const groupBooks = useMemo(() => {
+  const contentSearchBooks = useMemo(() => {
     if (!groupId) return visibleBooks;
     const shelfBooks = unscopedGroup
       ? visibleBooks
       : (results.find((r) => r.definition.id === activeShelfId)?.books ?? []);
     return resolveCurrentShelfBooks(shelfBooks, groupBy, groupId, manualGroupName);
   }, [visibleBooks, results, groupId, unscopedGroup, activeShelfId, groupBy, manualGroupName]);
-  const editionByBook = useMemo(
-    () =>
-      showSeriesIndex && groupBooks.length && groupBooks.every((book) => book.format === 'CBZ')
-        ? comicEditions(groupBooks)
-        : undefined,
-    [groupBooks, showSeriesIndex],
-  );
-  const editions = useMemo(
-    () =>
-      [...new Set(editionByBook?.values())].sort(
-        (a, b) =>
-          Number(a.incomplete) - Number(b.incomplete) ||
-          [a.kind, ...a.details].join().localeCompare([b.kind, ...b.details].join()),
-      ),
-    [editionByBook],
-  );
-  const editionKey = 'comic-edition:' + groupId;
-  const [choice, setChoice] = useState<{ key: string; value: string }>();
-  const preferred =
-    choice?.key === editionKey
-      ? choice.value
-      : editions.length > 1 && localStorage.getItem(editionKey);
-  // Follow a book from the chosen edition even when another import changes its label.
-  const edition = (preferred && editionByBook?.get(preferred)) || editions[0];
-  const contentSearchBooks = useMemo(
-    () =>
-      editions.length > 1
-        ? groupBooks.filter((book) => editionByBook?.get(book.hash) === edition)
-        : groupBooks,
-    [groupBooks, edition, editions, editionByBook],
-  );
   const sections = useMemo<ShelfSection[]>(() => {
     // Search is a flat view of every eligible library book, independent of all shelves.
     if (queryTerm)
@@ -447,11 +414,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           definition,
           hideHeading: definition.id === 'default',
           items: presentBookshelf(
-            {
-              ...result,
-              definition,
-              books: editions.length > 1 ? contentSearchBooks : result.books,
-            },
+            { ...result, definition },
             { libraryGroupBy: globalGroupBy },
             uiLanguage,
             pageDurations,
@@ -464,8 +427,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       .filter((section) => section.items.length > 0);
   }, [
     results,
-    contentSearchBooks,
-    editions,
     queryTerm,
     filteredBooks,
     defaultShelf,
@@ -497,15 +458,10 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     ],
     [sortedBookshelfItems],
   );
-  const [statusBooks, setStatusBooks] = useState<Book[]>();
-  const chapters = useMemo(
-    () => (edition ? [...currentShelfBooks].sort(compareComicChapters) : []),
-    [edition, currentShelfBooks],
-  );
   useEffect(() => {
     // A search with no hits filters the group down to nothing; that must not
     // throw the user back to the library root.
-    if (!groupId || queryTerm || statusBooks) return;
+    if (!groupId || queryTerm) return;
     if (!unscopedGroup && !activeShelf?.enabled) updateUrlParams({ group: null, shelf: null });
     else if (currentShelfBooks.length === 0) {
       const slash = manualGroupName?.lastIndexOf('/') ?? -1;
@@ -525,7 +481,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     groupId,
     queryTerm,
     unscopedGroup,
-    statusBooks,
     activeShelf?.enabled,
     currentShelfBooks.length,
     updateUrlParams,
@@ -1065,6 +1020,36 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     else navigateToLogin(router);
   };
 
+  const statusBook =
+    showStatusAlert && selectedBooks.length === 1
+      ? filteredBooks.find((book) => book.hash === selectedBooks[0])
+      : undefined;
+  const seriesRange = statusBook ? unfinishedSeriesUpTo(statusBook, visibleBooks) : [];
+  const finishSeriesRange = async () => {
+    const before = seriesRange.filter((book) => book.readingStatus !== 'finished');
+    const after = before.map((book) => withReadingStatus(book, 'finished'));
+    await updateBooks(envConfig, after);
+    setShowStatusAlert(false);
+    handleSetSelectMode(false);
+
+    const undo = () => {
+      const restored = before.flatMap(({ hash, readingStatus }, i) => {
+        const book = useLibraryStore.getState().getBookByHash(hash);
+        // Leave alone what was deleted, or given another status, since.
+        return book &&
+          !book.deletedAt &&
+          book.readingStatusUpdatedAt === after[i]!.readingStatusUpdatedAt
+          ? [withReadingStatus(book, readingStatus)]
+          : [];
+      });
+      void updateBooks(envConfig, restored);
+    };
+    eventDispatcher.dispatch('toast', {
+      message: _('{{count}} books marked as finished', { count: after.length }),
+      action: { label: _('Undo'), onClick: undo },
+    });
+  };
+
   const downloadSelectedBooks = async () => {
     const books = downloadableBooks;
     if (books.length === 0 && absOfflineBooks.length === 0) return;
@@ -1380,22 +1365,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       aria-label={_('Bookshelf')}
       className='bookshelf flex min-h-0 grow flex-col focus:outline-hidden'
     >
-      {statusBooks && (
-        <ComicReadingStatus books={statusBooks} onClose={() => setStatusBooks(undefined)} />
-      )}
-      {edition !== undefined && !isSelectMode && !contentSearch?.query.trim() && (
-        <ComicSeriesBar
-          books={chapters}
-          onStatus={() => setStatusBooks(chapters)}
-          onOpen={openBook}
-          editions={editions}
-          selected={edition.hash}
-          onSelect={(value) => {
-            setChoice({ key: editionKey, value });
-            localStorage.setItem(editionKey, value);
-          }}
-        />
-      )}
       {!contentSearch?.query.trim() && queryTerm && (
         <div className='flex shrink-0 justify-center px-4 pb-2'>
           <button
@@ -1590,11 +1559,17 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         <SetStatusAlert
           selectedCount={getSelectedBooks().length}
           safeAreaBottom={safeAreaInsets?.bottom || 0}
+          seriesRange={
+            seriesRange.length > 0
+              ? { first: seriesLabel(seriesRange[0]!)!, last: seriesLabel(seriesRange.at(-1)!)! }
+              : undefined
+          }
           onCancel={() => {
             setShowStatusAlert(false);
             setShowSelectModeActions(true);
           }}
           onUpdateStatus={updateBooksStatus}
+          onFinishSeriesRange={finishSeriesRange}
         />
       )}
       <ShareBookDialog
