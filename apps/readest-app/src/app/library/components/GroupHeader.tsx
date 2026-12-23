@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { MdArrowBack } from 'react-icons/md';
 import { useEnv } from '@/context/EnvContext';
@@ -6,6 +6,9 @@ import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { navigateToLibrary } from '@/utils/nav';
+import { seriesLabel } from '@/utils/book';
+import { seriesProgress } from '@/utils/series';
+import type { Book } from '@/types/book';
 import { LibraryGroupByType } from '@/types/settings';
 
 interface GroupHeaderProps {
@@ -15,17 +18,30 @@ interface GroupHeaderProps {
   localized?: boolean;
   /** The Calibre column's own name when grouping by one; user text, never translated. */
   columnName?: string;
+  /** A series' books. The header then shows how far it is read and continues it. */
+  books?: Book[];
+  onOpenBook?: (book: Book) => void;
 }
 
 /**
  * Header component displayed when viewing books inside a virtual group.
  * Shows the group type, group name, and a back button to return to the main bookshelf.
  */
-const GroupHeader: React.FC<GroupHeaderProps> = ({ groupBy, groupName, localized, columnName }) => {
+const GroupHeader: React.FC<GroupHeaderProps> = ({
+  groupBy,
+  groupName,
+  localized,
+  columnName,
+  books,
+  onOpenBook,
+}) => {
   const _ = useTranslation();
   const router = useRouter();
   const { appService } = useEnv();
   const iconSize = useResponsiveSize(20);
+  const progress = useMemo(() => books && seriesProgress(books), [books]);
+  const next = progress?.upcoming[0];
+  const number = next && seriesLabel(next);
 
   const handleBack = () => {
     const params = new URLSearchParams(window.location.search);
@@ -67,20 +83,55 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({ groupBy, groupName, localized
   };
 
   return (
-    <div className='flex items-center gap-2 px-4 py-2'>
+    <div className='flex items-center gap-2 px-4 py-2 sm:px-6'>
       <button
         onClick={handleBack}
-        className='btn btn-ghost btn-sm h-8 min-h-8 px-2'
+        className='btn btn-ghost btn-sm h-8 min-h-8 shrink-0 px-2'
+        // The arrow, not its button, starts on the edge of the search bar and the
+        // covers: past the button's border and padding, and the icon's own margin.
+        style={{ marginInlineStart: -(9 + iconSize / 6) }}
         aria-label={_('Back to library')}
       >
         <MdArrowBack size={iconSize} className='rtl:-scale-x-100' />
       </button>
-      <div className='flex items-center gap-2 overflow-hidden'>
-        <span className='text-neutral-content text-sm'>{getGroupTypeLabel()}:</span>
-        <span className='truncate text-base font-medium'>
-          {localized ? _(groupName) : groupName}
-        </span>
-      </div>
+      {progress ? (
+        <>
+          <div className='flex min-w-0 flex-1 flex-col'>
+            <span
+              dir='auto'
+              className='line-clamp-2 text-base leading-tight font-medium [text-align:-webkit-match-parent] [text-align:match-parent]'
+            >
+              {groupName}
+            </span>
+            <span className='text-neutral-content text-xs'>
+              {_('{{finished}} of {{total}} finished', {
+                finished: progress.finished,
+                total: progress.total,
+              })}
+            </span>
+          </div>
+          {next && (
+            <button
+              onClick={() => onOpenBook?.(next)}
+              title={next.title}
+              className='btn btn-contrast h-11 min-h-11 shrink-0 px-4'
+            >
+              {number === undefined
+                ? _('Continue')
+                : progress.started
+                  ? _('Continue #{{number}}', { number })
+                  : _('Start #{{number}}', { number })}
+            </button>
+          )}
+        </>
+      ) : (
+        <div className='flex items-center gap-2 overflow-hidden'>
+          <span className='text-neutral-content text-sm'>{getGroupTypeLabel()}:</span>
+          <span className='truncate text-base font-medium'>
+            {localized ? _(groupName) : groupName}
+          </span>
+        </div>
+      )}
     </div>
   );
 };
