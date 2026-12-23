@@ -11,6 +11,7 @@ import {
   parseSeriesPosition,
   type LanguageMap,
 } from '@/utils/book';
+import { isValidLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
 
@@ -80,9 +81,10 @@ export const getOPDSBookMetadata = (publication: {
   const published = meta.published?.trim();
   if (published) result.published = published;
 
+  // A code that names no language (`und`) must not replace the file's.
   const language = Array.isArray(meta.language)
-    ? meta.language.map((lang) => lang.trim()).filter(Boolean)
-    : meta.language?.trim();
+    ? meta.language.map((lang) => lang.trim()).filter(isValidLang)
+    : [meta.language?.trim()].find(isValidLang);
   if (language?.length) result.language = language;
 
   const identifier = meta.identifier?.trim();
