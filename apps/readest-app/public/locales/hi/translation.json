@@ -3257,7 +3257,6 @@
   "AI Services": "AI सेवाएँ",
   "Add AI Service": "AI सेवा जोड़ें",
   "Add DeepL Translator": "DeepL अनुवादक जोड़ें",
-  "Same as Context Dictionary": "संदर्भ शब्दकोश के समान",
   "Retry with Other AI Services": "अन्य AI सेवाओं के साथ पुनः प्रयास करें",
   "Retrying sends book text to your other AI services, which may charge for it.": "पुनः प्रयास करने पर पुस्तक का पाठ आपकी अन्य AI सेवाओं को भेजा जाता है, जो इसके लिए शुल्क ले सकती हैं।",
   "Collects the characters, places and events you have read about, without spoilers, using your AI service.": "आपकी AI सेवा से, बिना स्पॉइलर के, आपके पढ़े हुए पात्रों, स्थानों और घटनाओं को इकट्ठा करता है।",

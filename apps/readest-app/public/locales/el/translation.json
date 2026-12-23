@@ -3257,7 +3257,6 @@
   "AI Services": "Υπηρεσίες ΤΝ",
   "Add AI Service": "Προσθήκη υπηρεσίας ΤΝ",
   "Add DeepL Translator": "Προσθήκη μεταφραστή DeepL",
-  "Same as Context Dictionary": "Ίδια με το Λεξικό συμφραζομένων",
   "Retry with Other AI Services": "Επανάληψη με άλλες υπηρεσίες ΤΝ",
   "Retrying sends book text to your other AI services, which may charge for it.": "Η επανάληψη στέλνει κείμενο του βιβλίου στις άλλες υπηρεσίες ΤΝ σας, οι οποίες ενδέχεται να χρεώσουν γι' αυτό.",
   "Collects the characters, places and events you have read about, without spoilers, using your AI service.": "Συγκεντρώνει τους χαρακτήρες, τα μέρη και τα γεγονότα για τα οποία έχετε διαβάσει, χωρίς spoiler, με την υπηρεσία ΤΝ σας.",

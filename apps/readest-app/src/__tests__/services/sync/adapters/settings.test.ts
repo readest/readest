@@ -97,17 +97,16 @@ describe('settingsAdapter', () => {
     }
   });
 
-  test("round-trips X-Ray's own AI service, and going back to the dictionary's", () => {
-    for (const xrayTranslatorId of ['llm-1', '']) {
-      const fields = settingsAdapter.pack({
-        name: 'singleton',
-        patch: { dictionarySettings: { providerOrder: [], providerEnabled: {}, xrayTranslatorId } },
-      });
-      expect(fields['dictionarySettings.xrayTranslatorId']).toBe(xrayTranslatorId);
-      expect(settingsAdapter.unpack(fields).patch.dictionarySettings).toMatchObject({
-        xrayTranslatorId,
-      });
-    }
+  test("round-trips X-Ray's AI service", () => {
+    const xrayTranslatorId = 'llm-1';
+    const fields = settingsAdapter.pack({
+      name: 'singleton',
+      patch: { dictionarySettings: { providerOrder: [], providerEnabled: {}, xrayTranslatorId } },
+    });
+    expect(fields['dictionarySettings.xrayTranslatorId']).toBe(xrayTranslatorId);
+    expect(settingsAdapter.unpack(fields).patch.dictionarySettings).toMatchObject({
+      xrayTranslatorId,
+    });
   });
 
   test('declares no `binary` capability — bundled metadata only', () => {

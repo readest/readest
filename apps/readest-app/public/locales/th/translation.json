@@ -3178,7 +3178,6 @@
   "AI Services": "บริการ AI",
   "Add AI Service": "เพิ่มบริการ AI",
   "Add DeepL Translator": "เพิ่มตัวแปล DeepL",
-  "Same as Context Dictionary": "เหมือนกับพจนานุกรมตามบริบท",
   "Retry with Other AI Services": "ลองใหม่ด้วยบริการ AI อื่น",
   "Retrying sends book text to your other AI services, which may charge for it.": "การลองใหม่จะส่งข้อความในหนังสือไปยังบริการ AI อื่นของคุณ ซึ่งอาจมีค่าใช้จ่าย",
   "Collects the characters, places and events you have read about, without spoilers, using your AI service.": "รวบรวมตัวละคร สถานที่ และเหตุการณ์ที่คุณอ่านมาแล้วโดยไม่สปอยล์ ด้วยบริการ AI ของคุณ",

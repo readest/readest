@@ -3178,7 +3178,6 @@
   "AI Services": "AI ཞབས་ཞུ་ཁག",
   "Add AI Service": "AI ཞབས་ཞུ་ཁ་སྣོན།",
   "Add DeepL Translator": "DeepL སྒྱུར་བཅོས་ཆས་ཁ་སྣོན།",
-  "Same as Context Dictionary": "སྐབས་དོན་ཚིག་མཛོད་དང་གཅིག་མཚུངས།",
   "Retry with Other AI Services": "AI ཞབས་ཞུ་གཞན་གྱིས་བསྐྱར་ཚོད་",
   "Retrying sends book text to your other AI services, which may charge for it.": "བསྐྱར་ཚོད་བྱས་ན་དཔེ་དེབ་ཀྱི་ཡི་གེ་ཁྱེད་ཀྱི་ AI ཞབས་ཞུ་གཞན་དག་ལ་གཏོང་ཞིང་། དེ་དག་གིས་འགྲོ་གྲོན་བླང་སྲིད།",
   "Collects the characters, places and events you have read about, without spoilers, using your AI service.": "ཁྱེད་ཀྱི་ AI ཞབས་ཞུ་བེད་སྤྱད་ནས། ཁྱེད་ཀྱིས་བཀླགས་ཟིན་པའི་མི་སྣ་དང་ས་ཆ། བྱུང་བ་རྣམས་མཇུག་འབྲས་མི་བསྟན་པར་བསྡུ་རུབ་བྱེད།",

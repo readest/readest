@@ -3180,7 +3180,6 @@
   "AI Services": "AIサービス",
   "Add AI Service": "AIサービスを追加",
   "Add DeepL Translator": "DeepL翻訳を追加",
-  "Same as Context Dictionary": "文脈辞書と同じ",
   "Retry with Other AI Services": "他のAIサービスで再試行",
   "Retrying sends book text to your other AI services, which may charge for it.": "再試行すると、本のテキストが他のAIサービスに送信され、料金が発生する場合があります。",
   "Collects the characters, places and events you have read about, without spoilers, using your AI service.": "ご自身のAIサービスを使い、読んだところまでの登場人物、場所、出来事をネタバレなしでまとめます。",

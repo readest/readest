@@ -36,6 +36,7 @@ import { isSelfHosted } from '@/utils/access';
 import { eventDispatcher } from '@/utils/event';
 import { evictProvider, isSystemDictionaryEnabled } from '@/services/dictionaries/registry';
 import {
+  chooseContextService,
   getAIService,
   getAIServices,
   READEST_CLOUD_AI,
@@ -289,7 +290,6 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
     setFontScale,
     setAutoPlayPronunciation,
     setSystemDictionaryFullscreen,
-    setContextTranslatorId,
     setContextOptions,
     addWebSearch,
     updateWebSearch,
@@ -352,7 +352,7 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
   };
 
   const handleContextTranslatorChange = async (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setContextTranslatorId(event.target.value);
+    chooseContextService(event.target.value);
     await saveCustomDictionaries(envConfig);
   };
 
@@ -1040,22 +1040,15 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
               : ''
           }`}
         >
-          {ownServices.length > 0 && (
+          {xrayService && ownServices.length > 0 && (
             <SettingsRow label={_('AI Service')}>
               <SettingsSelect
-                value={
-                  aiServices.some((t) => t.id === settings.xrayTranslatorId)
-                    ? settings.xrayTranslatorId!
-                    : ''
-                }
+                value={xrayService.id}
                 onChange={(event) => {
                   setContextOptions({ xrayTranslatorId: event.target.value });
                   void saveCustomDictionaries(envConfig);
                 }}
-                options={[
-                  { value: '', label: _('Same as Context Dictionary') },
-                  ...aiServices.map((t) => ({ value: t.id, label: t.name })),
-                ]}
+                options={aiServices.map((t) => ({ value: t.id, label: t.name }))}
                 ariaLabel={`${_('X-Ray')}: ${_('AI Service')}`}
               />
             </SettingsRow>

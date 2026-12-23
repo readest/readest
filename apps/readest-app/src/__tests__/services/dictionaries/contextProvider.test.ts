@@ -19,6 +19,7 @@ vi.mock('@/utils/access', () => ({
 }));
 
 import {
+  chooseContextService,
   contextProvider,
   getAIServices,
   getAITranslator,
@@ -329,6 +330,19 @@ describe('the AI service of each feature', () => {
   ])("asks the Context Dictionary's for X-Ray while its own is %j", async (own) => {
     choose('b', own);
     expect(await asked()).toEqual(['b', 'b']);
+  });
+
+  it.each([
+    [undefined, undefined, 'a'],
+    ['b', undefined, 'b'],
+    ['b', 'a', 'a'],
+    ['readest-cloud', 'off', 'readest-cloud'],
+  ])("leaves X-Ray on its service when the dictionary's changes from %j (X-Ray's: %j)", async (context, xray, kept) => {
+    choose(context, xray);
+    for (const id of ['readest-cloud', 'b', 'a']) {
+      chooseContextService(id);
+      expect(await asked()).toEqual([id, kept]);
+    }
   });
 
   it('asks a different one for X-Ray once chosen', async () => {

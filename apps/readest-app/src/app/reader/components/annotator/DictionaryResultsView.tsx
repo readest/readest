@@ -21,6 +21,7 @@ import ImageViewer from '@/app/reader/components/ImageViewer';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { getEnabledProviders } from '@/services/dictionaries/registry';
 import {
+  chooseContextService,
   contextProvider,
   getAIService,
   getAIServices,
@@ -202,8 +203,7 @@ export function useDictionaryResults({
   xrayOnly,
 }: UseDictionaryResultsArgs): DictionaryResultsState {
   const { appService, envConfig } = useEnv();
-  const { dictionaries, settings, setContextTranslatorId, saveCustomDictionaries } =
-    useCustomDictionaryStore();
+  const { dictionaries, settings, saveCustomDictionaries } = useCustomDictionaryStore();
   const isDarkMode = useThemeStore((s) => s.isDarkMode);
   const themeCode = useThemeStore((s) => s.themeCode);
   // Speak the entry as soon as it renders, for dictionaries that carry their
@@ -552,7 +552,7 @@ export function useDictionaryResults({
   // Switching the AI translator re-asks the context dictionary card only.
   const setContextTranslator = useCallback(
     (id: string) => {
-      setContextTranslatorId(id);
+      chooseContextService(id);
       void saveCustomDictionaries(envConfig);
       const provider = definitionProviders.find((p) => p.id === BUILTIN_PROVIDER_IDS.context);
       if (!provider) return;

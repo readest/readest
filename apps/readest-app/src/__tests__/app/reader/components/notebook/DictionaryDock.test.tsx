@@ -53,6 +53,7 @@ const providers = vi.hoisted(() => ({ list: [] as DictionaryProvider[] }));
 // when the test says so.
 const ai = vi.hoisted(() => ({ asked: [] as string[], finish: () => {} }));
 vi.mock('@/services/dictionaries/providers/contextProvider', () => ({
+  chooseContextService: () => {},
   getAIService: () => ({ id: 'ai-1', name: 'AI 1' }),
   getAIServices: () => [
     { id: 'ai-1', name: 'AI 1' },

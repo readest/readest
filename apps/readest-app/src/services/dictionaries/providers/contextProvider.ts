@@ -47,8 +47,8 @@ export const getAIServices = (token = getSignedInToken()): { id: string; name: s
 
 /**
  * The service a feature asks: the reader's choice, or else their own first
- * one, or else Readest Cloud's. X-Ray without a choice follows the Context
- * Dictionary.
+ * one, or else Readest Cloud's. Settings from before X-Ray had a choice hold
+ * only the Context Dictionary's, which X-Ray asked too.
  */
 export const getAIService = (feature: 'xray' | 'dictionary', token = getSignedInToken()) => {
   const services = getAIServices(token);
@@ -59,6 +59,18 @@ export const getAIService = (feature: 'xray' | 'dictionary', token = getSignedIn
     services.find((s) => s.id !== READEST_CLOUD_AI) ||
     services[0]
   );
+};
+
+/**
+ * Chooses the Context Dictionary's service and leaves X-Ray on the one it asks.
+ * X-Ray's is saved here, not by a migration on load: sync would send that over
+ * a choice made on another device.
+ */
+export const chooseContextService = (id: string) => {
+  const xrayTranslatorId = getAIService('xray')?.id;
+  const { setContextTranslatorId, setContextOptions } = useCustomDictionaryStore.getState();
+  setContextTranslatorId(id);
+  setContextOptions({ xrayTranslatorId });
 };
 
 /** Readest Cloud's AI: the session is its key, the feature its model, and each request charged credits from the reader's week. */

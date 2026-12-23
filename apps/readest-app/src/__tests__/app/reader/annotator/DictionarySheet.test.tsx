@@ -147,6 +147,8 @@ vi.mock('@/services/dictionaries/providers/contextProvider', async () => {
       label: 'Context Dictionary',
       lookup: contextLookup,
     },
+    chooseContextService: (id: string) =>
+      useCustomDictionaryStore.getState().setContextTranslatorId(id),
     getAIServices: getLLMTranslators,
     getAIService: () => {
       const translators = getLLMTranslators();

@@ -3415,7 +3415,6 @@
   "AI Services": "Сервіси ШІ",
   "Add AI Service": "Додати сервіс ШІ",
   "Add DeepL Translator": "Додати перекладач DeepL",
-  "Same as Context Dictionary": "Як у контекстному словнику",
   "Retry with Other AI Services": "Повторити з іншими сервісами ШІ",
   "Retrying sends book text to your other AI services, which may charge for it.": "Під час повторної спроби текст книги надсилається іншим вашим сервісам ШІ, які можуть стягувати за це плату.",
   "Collects the characters, places and events you have read about, without spoilers, using your AI service.": "Збирає персонажів, місця та події, про які ви вже прочитали, без спойлерів, за допомогою вашого сервісу ШІ.",

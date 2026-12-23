@@ -3415,7 +3415,6 @@
   "AI Services": "Storitve UI",
   "Add AI Service": "Dodaj storitev UI",
   "Add DeepL Translator": "Dodaj prevajalnik DeepL",
-  "Same as Context Dictionary": "Enako kot Kontekstni slovar",
   "Retry with Other AI Services": "Poskusi znova z drugimi storitvami UI",
   "Retrying sends book text to your other AI services, which may charge for it.": "Ponovni poskus pošlje besedilo knjige vašim drugim storitvam UI, ki ga morda zaračunajo.",
   "Collects the characters, places and events you have read about, without spoilers, using your AI service.": "Z vašo storitvijo UI brez kvarnikov zbira like, kraje in dogodke, o katerih ste že brali.",

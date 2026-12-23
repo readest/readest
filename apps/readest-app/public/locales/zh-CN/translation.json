@@ -3178,7 +3178,6 @@
   "AI Services": "AI 服务",
   "Add AI Service": "添加 AI 服务",
   "Add DeepL Translator": "添加 DeepL 翻译器",
-  "Same as Context Dictionary": "与语境词典相同",
   "Retry with Other AI Services": "使用其他 AI 服务重试",
   "Retrying sends book text to your other AI services, which may charge for it.": "重试时会将书籍文本发送给你的其他 AI 服务，可能产生费用。",
   "Collects the characters, places and events you have read about, without spoilers, using your AI service.": "使用你的 AI 服务收集你已读到的人物、地点和事件，不会剧透。",

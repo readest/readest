@@ -676,21 +676,23 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     });
   });
 
-  it('gives X-Ray an AI service of its own, the dictionary’s until then', () => {
+  it.each([
+    ['chosen for the dictionary before X-Ray had a choice', 'b', 'b', 'a'],
+    ['never chosen', undefined, 'a', 'b'],
+  ])('shows the AI service X-Ray asks, %s, and keeps it when the dictionary’s changes', (_case, contextTranslatorId, asked, other) => {
     useCustomTranslatorStore.setState({ translators: [llm('a'), llm('b')], loaded: true });
-    seedSettings({ ...contextSettings, contextTranslatorId: 'b' });
+    seedSettings({ ...contextSettings, contextTranslatorId });
     render(<CustomDictionaries onBack={() => {}} />);
-    const select = screen.getByRole('combobox', { name: 'X-Ray: AI Service' });
-    expect((select as HTMLSelectElement).selectedOptions[0]!.text).toBe(
-      'Same as Context Dictionary',
-    );
-    fireEvent.change(select, { target: { value: 'a' } });
-    expect(useCustomDictionaryStore.getState().settings).toMatchObject({
-      contextTranslatorId: 'b',
-      xrayTranslatorId: 'a',
-    });
-    fireEvent.change(select, { target: { value: '' } });
-    expect(useCustomDictionaryStore.getState().settings.xrayTranslatorId).toBe('');
+    const dictionary = screen.getByRole('combobox', { name: 'AI Service' }) as HTMLSelectElement;
+    const xray = screen.getByRole('combobox', { name: 'X-Ray: AI Service' }) as HTMLSelectElement;
+    expect([...xray.options].map((o) => o.text)).toEqual(['Readest Cloud AI', 'LLM a', 'LLM b']);
+    expect([dictionary.value, xray.value]).toEqual([asked, asked]);
+
+    fireEvent.change(dictionary, { target: { value: other } });
+    expect([dictionary.value, xray.value]).toEqual([other, asked]);
+
+    fireEvent.change(xray, { target: { value: 'readest-cloud' } });
+    expect([dictionary.value, xray.value]).toEqual([other, 'readest-cloud']);
   });
 
   it("lets a reader with their own AI services go back to Readest Cloud's", () => {

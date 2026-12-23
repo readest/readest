@@ -254,7 +254,7 @@ export interface DictionarySettings {
    * (#5544). Unset or stale ids fall back to the first available one.
    */
   contextTranslatorId?: string;
-  /** X-Ray's own choice. Unset, empty or stale ids follow the context dictionary's. */
+  /** X-Ray's service. Unset or stale ids ask the context dictionary's. */
   xrayTranslatorId?: string;
   /** 'default', 'custom', or the id of a saved Custom Translator prompt. */
   contextPromptId?: string;
