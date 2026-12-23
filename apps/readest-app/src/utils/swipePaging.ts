@@ -24,11 +24,21 @@ const findScroller = (target: Element, direction: number) => {
   return;
 };
 
-/** The part of a scroller its sticky header and footer leave free, in the window. */
+/** The part of a scroller that shows, free of its sticky header and footer, in the window. */
 const getPage = (scroller: Element) => {
   const { top, left } = isRoot(scroller) ? { top: 0, left: 0 } : scroller.getBoundingClientRect();
-  const start = top + scroller.clientTop;
-  const end = start + scroller.clientHeight;
+  let start = top + scroller.clientTop;
+  let end = Math.min(start + scroller.clientHeight, window.innerHeight);
+  start = Math.max(start, 0);
+  let panel: Element | null = scroller;
+  while (getComputedStyle(panel).position !== 'fixed') {
+    panel = panel.parentElement;
+    if (!panel || isRoot(panel)) break;
+    if (getComputedStyle(panel).overflowY === 'visible') continue;
+    const box = panel.getBoundingClientRect();
+    start = Math.max(start, box.top);
+    end = Math.min(end, box.bottom);
+  }
   const x = left + scroller.clientLeft + scroller.clientWidth / 2;
   const stickyAt = (y: number) => {
     let el = document.elementFromPoint(x, y);

@@ -93,6 +93,24 @@ describe('swipe paging', () => {
     expect(scroller.scrollTop).toBe(300);
   });
 
+  it('turns only the part of a list that its panel shows', async () => {
+    list(`<div id="inner" style="height:500px;overflow-y:auto">${rows(40)}</div>${rows(4)}`);
+    const inner = document.querySelector('#inner')!;
+    const outer = inner.parentElement!;
+    await swipe(outer, { dy: -100 });
+    // the row that the panel, 330px high, cut
+    expect([inner.scrollTop, outer.scrollTop]).toEqual([300, 0]);
+    await swipe(outer, { dy: 100 });
+    expect([inner.scrollTop, outer.scrollTop]).toEqual([0, 0]);
+  });
+
+  it('turns a whole page of a dialog, which no panel around it cuts off', async () => {
+    const dialog = `<div id="scroller" style="position:fixed;inset:0;height:330px;overflow-y:auto">${rows(40)}</div>`;
+    const scroller = show(`<div style="height:100px;overflow:hidden">${dialog}</div>`);
+    await swipe(scroller, { dy: -100 });
+    expect(scroller.scrollTop).toBe(300);
+  });
+
   it('stays when the finger comes back', async () => {
     const scroller = list();
     const { left, top } = scroller.getBoundingClientRect();
