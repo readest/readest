@@ -26,13 +26,6 @@ import { IncompleteEntryError, lookupInContext, type ContextEntry } from '../con
 const _ = (key: string, options?: Record<string, string>) =>
   i18n.t(key, { defaultValue: key, ...options });
 
-/** The reader's own AI service that the context dictionary asks, or undefined when none is usable. */
-export const getContextTranslator = (): CustomTranslator | undefined => {
-  const translators = getLLMTranslators();
-  const id = useCustomDictionaryStore.getState().settings.contextTranslatorId;
-  return translators.find((t) => t.id === id) ?? translators[0];
-};
-
 export const READEST_CLOUD_AI = 'readest-cloud';
 
 /**
