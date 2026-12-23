@@ -3260,5 +3260,10 @@
   "Search unavailable": "Η αναζήτηση δεν είναι διαθέσιμη",
   "Private Preview": "Ιδιωτική προεπισκόπηση",
   "The server can see your page requests.": "Ο διακομιστής μπορεί να δει τις σελίδες που ζητάτε.",
-  "Read from Here": "Ανάγνωση από εδώ"
+  "Read from Here": "Ανάγνωση από εδώ",
+  "Next in {{series}}": "Επόμενο στη σειρά {{series}}",
+  "Read": "Ανάγνωση",
+  "#{{number}} isn't in your library": "Το #{{number}} δεν βρίσκεται στη βιβλιοθήκη σας",
+  "#{{first}}–#{{last}} aren't in your library": "Τα #{{first}}–#{{last}} δεν βρίσκονται στη βιβλιοθήκη σας",
+  "In the cloud": "Στο cloud"
 }

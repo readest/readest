@@ -3260,5 +3260,10 @@
   "Search unavailable": "A keresés nem elérhető",
   "Private Preview": "Privát előnézet",
   "The server can see your page requests.": "A szerver látja, mely oldalakat kéred le.",
-  "Read from Here": "Olvasás innen"
+  "Read from Here": "Olvasás innen",
+  "Next in {{series}}": "A következő a sorozatban: {{series}}",
+  "Read": "Olvasás",
+  "#{{number}} isn't in your library": "A(z) #{{number}} nincs a könyvtáradban",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} nincs a könyvtáradban",
+  "In the cloud": "A felhőben"
 }

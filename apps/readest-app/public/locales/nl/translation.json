@@ -3260,5 +3260,10 @@
   "Search unavailable": "Zoeken niet beschikbaar",
   "Private Preview": "Privévoorbeeld",
   "The server can see your page requests.": "De server kan zien welke pagina’s je opvraagt.",
-  "Read from Here": "Vanaf hier lezen"
+  "Read from Here": "Vanaf hier lezen",
+  "Next in {{series}}": "Volgende in {{series}}",
+  "Read": "Lezen",
+  "#{{number}} isn't in your library": "#{{number}} staat niet in je bibliotheek",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} staan niet in je bibliotheek",
+  "In the cloud": "In de cloud"
 }

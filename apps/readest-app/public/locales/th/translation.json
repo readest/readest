@@ -3181,5 +3181,10 @@
   "Search unavailable": "การค้นหาไม่พร้อมใช้งาน",
   "Private Preview": "ดูตัวอย่างแบบส่วนตัว",
   "The server can see your page requests.": "เซิร์ฟเวอร์มองเห็นหน้าที่คุณขอได้",
-  "Read from Here": "อ่านจากตรงนี้"
+  "Read from Here": "อ่านจากตรงนี้",
+  "Next in {{series}}": "เล่มถัดไปใน {{series}}",
+  "Read": "อ่าน",
+  "#{{number}} isn't in your library": "#{{number}} ไม่มีในคลังของคุณ",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} ไม่มีในคลังของคุณ",
+  "In the cloud": "อยู่บนคลาวด์"
 }

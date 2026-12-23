@@ -28,13 +28,12 @@ import { debounce } from '@/utils/debounce';
 import { getChapterScreensVersion, subscribeChapterScreens } from '@/utils/chapterScreens';
 import { getScreenPageFraction, getScreenPageInfo, usesScreenPages } from '../../utils/screenPages';
 import { isForcedMobileLayout } from '../../utils/mobileLayout';
+import { isTurnTaken } from '../../utils/readerTurn';
 import { RSVPControl } from '../rsvp';
 import MobileFooterBar from './MobileFooterBar';
 import DesktopFooterBar from './DesktopFooterBar';
 import { getFooterBarPosition, HORIZONTAL_SCROLLBAR_LIFT } from './position';
 import TTSControl from '../tts/TTSControl';
-
-const NextComicChapter = React.lazy(() => import('./NextComicChapter'));
 
 const FooterBar: React.FC<FooterBarProps> = ({
   bookKey,
@@ -53,8 +52,6 @@ const FooterBar: React.FC<FooterBarProps> = ({
   const getConfig = useBookDataStore((s) => s.getConfig);
   const setConfig = useBookDataStore((s) => s.setConfig);
   const isFixedLayout = useBookDataStore((s) => !!s.getBookData(bookKey)?.isFixedLayout);
-  const singleBook = useReaderStore((s) => s.bookKeys?.length === 1);
-  const book = useBookDataStore((s) => s.getBookData(bookKey)?.book);
   const sections = useBookDataStore((s) => s.getBookData(bookKey)?.bookDoc?.sections);
   // Selected, not whole stores: an opening book updates the reader store many times, and this
   // re-renders with its panels and buttons. It follows its book's view state (settings, the view).
@@ -150,19 +147,19 @@ const FooterBar: React.FC<FooterBarProps> = ({
   );
 
   const handleGoPrevPage = useCallback(() => {
-    view?.renderer.prev(undefined, { discrete: true });
+    if (view && !isTurnTaken(view, false)) view.renderer.prev(undefined, { discrete: true });
   }, [view]);
 
   const handleGoNextPage = useCallback(() => {
-    view?.renderer.next(undefined, { discrete: true });
+    if (view && !isTurnTaken(view, true)) view.renderer.next(undefined, { discrete: true });
   }, [view]);
 
   const handleGoPrevSection = useCallback(() => {
-    view?.renderer.prevSection?.();
+    if (view && !isTurnTaken(view, false)) view.renderer.prevSection?.();
   }, [view]);
 
   const handleGoNextSection = useCallback(() => {
-    view?.renderer.nextSection?.();
+    if (view && !isTurnTaken(view, true)) view.renderer.nextSection?.();
   }, [view]);
 
   const handleGoBack = useCallback(() => {
@@ -396,16 +393,6 @@ const FooterBar: React.FC<FooterBarProps> = ({
       >
         {showTools && (
           <>
-            {isVisible &&
-              singleBook &&
-              book?.format === 'CBZ' &&
-              book.metadata?.series &&
-              shownSection &&
-              view?.renderer.atEnd && (
-                <React.Suspense fallback={null}>
-                  <NextComicChapter key={book.hash} book={book} gridInsets={barInsets} />
-                </React.Suspense>
-              )}
             <MobileFooterBar {...commonProps} />
             <DesktopFooterBar {...commonProps} />
           </>

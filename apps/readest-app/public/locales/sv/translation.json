@@ -3260,5 +3260,10 @@
   "Search unavailable": "Sökning ej tillgänglig",
   "Private Preview": "Privat förhandsvisning",
   "The server can see your page requests.": "Servern kan se vilka sidor du begär.",
-  "Read from Here": "Läs härifrån"
+  "Read from Here": "Läs härifrån",
+  "Next in {{series}}": "Nästa i {{series}}",
+  "Read": "Läs",
+  "#{{number}} isn't in your library": "#{{number}} finns inte i ditt bibliotek",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} finns inte i ditt bibliotek",
+  "In the cloud": "I molnet"
 }

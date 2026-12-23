@@ -3576,5 +3576,10 @@
   "Search unavailable": "البحث غير متاح",
   "Private Preview": "معاينة خاصة",
   "The server can see your page requests.": "يمكن للخادم رؤية الصفحات التي تطلبها.",
-  "Read from Here": "القراءة من هنا"
+  "Read from Here": "القراءة من هنا",
+  "Next in {{series}}": "التالي في {{series}}",
+  "Read": "قراءة",
+  "#{{number}} isn't in your library": "#{{number}} غير موجود في مكتبتك",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} غير موجودة في مكتبتك",
+  "In the cloud": "في السحابة"
 }

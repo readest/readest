@@ -3260,5 +3260,10 @@
   "Search unavailable": "Arama kullanılamıyor",
   "Private Preview": "Gizli Önizleme",
   "The server can see your page requests.": "Sunucu, istediğiniz sayfaları görebilir.",
-  "Read from Here": "Buradan Oku"
+  "Read from Here": "Buradan Oku",
+  "Next in {{series}}": "{{series}} serisinde sıradaki",
+  "Read": "Oku",
+  "#{{number}} isn't in your library": "#{{number}} kitaplığınızda yok",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} kitaplığınızda yok",
+  "In the cloud": "Bulutta"
 }

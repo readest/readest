@@ -3260,5 +3260,10 @@
   "Search unavailable": "جستجو در دسترس نیست",
   "Private Preview": "پیش‌نمایش خصوصی",
   "The server can see your page requests.": "سرور می‌تواند درخواست‌های صفحهٔ شما را ببیند.",
-  "Read from Here": "خواندن از اینجا"
+  "Read from Here": "خواندن از اینجا",
+  "Next in {{series}}": "بعدی در {{series}}",
+  "Read": "خواندن",
+  "#{{number}} isn't in your library": "#{{number}} در کتابخانهٔ شما نیست",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} در کتابخانهٔ شما نیستند",
+  "In the cloud": "در فضای ابری"
 }

@@ -30,6 +30,7 @@ import {
   closeReaderWindowOrGoToLibrary,
   ensureMainLibraryWindow,
   navigateToLibrary,
+  navigateToReader,
 } from '@/utils/nav';
 import { clearDiscordPresence } from '@/utils/discord';
 import { getLockedPanX } from '../utils/lockedPan';
@@ -118,9 +119,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     cfi: string | null;
   } | null>(null);
   const { user } = useAuth();
-  const chapter = searchParams?.get('chapter') ?? '';
-  const activeRoute = useRef<{ chapter: string; url: string } | null>(null);
-  const openedChapter = useRef<string | undefined>(undefined);
+  const isInitiating = useRef(false);
   const [loading, setLoading] = useState(false);
   const [errorLoading, setErrorLoading] = useState(false);
   // A book whose document isn't in memory yet opens from its file, the long
@@ -145,31 +144,25 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     enabled: appService !== null && gamepadEnabled && (!isAndroidApp || androidGamepadConnected),
   });
 
-  useEffect(() => {
-    if (openedChapter.current === chapter) return;
-    const firstOpen = openedChapter.current === undefined;
-    openedChapter.current = chapter;
-    if (firstOpen) initializeBooks();
-    else
-      void runNotebookTransition(bookKeys, async () => {
-        if (openedChapter.current !== chapter) return;
-        try {
-          await closeBooks(false);
-        } finally {
-          retrySaveRef.current = undefined;
-        }
-        if (openedChapter.current === chapter) initializeBooks();
+  const loadBook = (id: string, key: string, isPrimary: boolean) =>
+    initViewState(envConfig, id, key, isPrimary).catch((error) => {
+      console.log('Error initializing book', key, error);
+      setErrorLoading(true);
+      eventDispatcher.dispatch('toast', {
+        message: _('Unable to open book'),
+        callback: async () => {
+          const service = await envConfig.getAppService();
+          await closeReaderWindowOrGoToLibrary(service, router);
+        },
+        timeout: 2000,
+        type: 'error',
       });
-    // Only an explicit chapter navigation (including Back) replaces a mounted reader.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapter]);
+    });
 
-  const initializeBooks = () => {
-    activeRoute.current = {
-      chapter,
-      url: window.location.pathname + window.location.search + window.location.hash,
-    };
-    setErrorLoading(false);
+  useEffect(() => {
+    if (isInitiating.current) return;
+    isInitiating.current = true;
+
     const pathname = window.location.pathname;
     const bookIds = ids || searchParams?.get('ids') || pathname.split('/reader/')[1] || '';
     const requestedIds = bookIds.split(BOOK_IDS_SEPARATOR).filter(Boolean);
@@ -205,26 +198,12 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       const isPrimary = !uniqueIds.has(id);
       uniqueIds.add(id);
       if (!getViewState(key)) {
-        initViewState(envConfig, id, key, isPrimary).catch((error) => {
-          const current = () =>
-            openedChapter.current === chapter && useReaderStore.getState().bookKeys.includes(key);
-          if (!current()) return;
-          console.log('Error initializing book', key, error);
-          setErrorLoading(true);
-          eventDispatcher.dispatch('toast', {
-            message: _('Unable to open book'),
-            callback: async () => {
-              const service = await envConfig.getAppService();
-              if (current()) await closeReaderWindowOrGoToLibrary(service, router);
-            },
-            timeout: 2000,
-            type: 'error',
-          });
-        });
+        loadBook(id, key, isPrimary);
         if (index === 0) setSideBarBookKey(key);
       }
     });
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const handleManageAudiobook = (event: CustomEvent) => {
@@ -311,12 +290,14 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     eventDispatcher.on('beforereload', handleCloseBooks);
     eventDispatcher.on('close-reader', handleCloseReaderToLibrary);
     eventDispatcher.on('go-to-library', handleCloseBooksToLibrary);
+    eventDispatcher.on('read-next-book', handleReadNextBook);
     eventDispatcher.on('quit-app', handleCloseBooks);
     return () => {
       window.removeEventListener('beforeunload', handleCloseBooks);
       eventDispatcher.off('beforereload', handleCloseBooks);
       eventDispatcher.off('close-reader', handleCloseReaderToLibrary);
       eventDispatcher.off('go-to-library', handleCloseBooksToLibrary);
+      eventDispatcher.off('read-next-book', handleReadNextBook);
       eventDispatcher.off('quit-app', handleCloseBooks);
       unlistenOnCloseWindow?.then((fn) => fn());
     };
@@ -460,6 +441,24 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
         onClose?.();
       };
       await (onClose ? leaveToLibrary(close) : close());
+    });
+  };
+
+  // The next book of the series takes the place of the one just finished, in the
+  // same window and history entry, so Back leaves it for the library. Its Read
+  // Aloud stops: the player that could pause it goes with it.
+  const handleReadNextBook = async (event: CustomEvent) => {
+    const { bookHash } = event.detail as { bookHash: string };
+    await runNotebookTransition(bookKeys, async () => {
+      await closeBooks(false);
+      retrySaveRef.current = undefined;
+      const key = `${bookHash}-${uniqueId()}`;
+      const book = useLibraryStore.getState().getBookByHash(bookHash);
+      if (book && !getBookData(bookHash)?.bookDoc) setOpening({ key, book });
+      setBookKeys([key]);
+      loadBook(bookHash, key, true);
+      setSideBarBookKey(key);
+      navigateToReader(router, [bookHash], '', { scroll: false, replace: true });
     });
   };
 
@@ -669,11 +668,6 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
           <ModalPortal>
             <NotebookTransitionAlert
               onKeepOpen={() => {
-                const route = activeRoute.current;
-                if (route && route.chapter !== openedChapter.current) {
-                  openedChapter.current = route.chapter;
-                  router.replace(route.url);
-                }
                 pendingNotebookTransitionRef.current = null;
                 setBlockedNotebookBookKey(null);
               }}

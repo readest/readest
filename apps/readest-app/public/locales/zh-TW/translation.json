@@ -3181,5 +3181,10 @@
   "Search unavailable": "搜索無法使用",
   "Private Preview": "私密預覽",
   "The server can see your page requests.": "伺服器可以看到你的頁面請求。",
-  "Read from Here": "從此處開始閱讀"
+  "Read from Here": "從此處開始閱讀",
+  "Next in {{series}}": "《{{series}}》下一本",
+  "Read": "閱讀",
+  "#{{number}} isn't in your library": "書庫中沒有 #{{number}}",
+  "#{{first}}–#{{last}} aren't in your library": "書庫中沒有 #{{first}}–#{{last}}",
+  "In the cloud": "在雲端"
 }

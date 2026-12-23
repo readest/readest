@@ -3418,5 +3418,10 @@
   "Search unavailable": "Поиск недоступен",
   "Private Preview": "Приватный предпросмотр",
   "The server can see your page requests.": "Сервер видит, какие страницы вы запрашиваете.",
-  "Read from Here": "Читать отсюда"
+  "Read from Here": "Читать отсюда",
+  "Next in {{series}}": "Далее в серии «{{series}}»",
+  "Read": "Читать",
+  "#{{number}} isn't in your library": "#{{number}} нет в вашей библиотеке",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} нет в вашей библиотеке",
+  "In the cloud": "В облаке"
 }

@@ -278,6 +278,7 @@ describe('useBookShortcuts', () => {
   });
 
   it('falls back to normal page navigation when the ruler is disabled', () => {
+    vi.spyOn(eventDispatcher, 'dispatchSync').mockReturnValue(false);
     currentViewSettings.readingRulerEnabled = false;
 
     render(<Harness />);
@@ -293,6 +294,24 @@ describe('useBookShortcuts', () => {
     shortcutState.actions?.['onGoNext']?.();
 
     expect(mockView.next).toHaveBeenCalledWith(72, { discrete: true });
+  });
+
+  it.each([
+    ['onGoNext', true],
+    ['onGoPrev', false],
+    ['onGoRight', true],
+    ['onGoLeft', false],
+  ])('leaves a turn that something else takes to it: %s (#9242)', (action, forward) => {
+    const dispatchSpy = vi
+      .spyOn(eventDispatcher, 'dispatchSync')
+      .mockImplementation((event) => event === 'reader-turn');
+
+    render(<Harness />);
+    shortcutState.actions?.[action]?.();
+
+    expect(dispatchSpy).toHaveBeenCalledWith('reader-turn', { view: mockView, forward });
+    expect(mockView.next).not.toHaveBeenCalled();
+    expect(mockView.prev).not.toHaveBeenCalled();
   });
 
   it('jumps to the start of the book on Home, ignoring the reading ruler (#5660)', () => {

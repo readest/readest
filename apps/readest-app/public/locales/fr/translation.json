@@ -3339,5 +3339,10 @@
   "Search unavailable": "Recherche non disponible",
   "Private Preview": "Aperçu privé",
   "The server can see your page requests.": "Le serveur peut voir les pages que vous demandez.",
-  "Read from Here": "Lire à partir d’ici"
+  "Read from Here": "Lire à partir d’ici",
+  "Next in {{series}}": "À suivre dans {{series}}",
+  "Read": "Lire",
+  "#{{number}} isn't in your library": "#{{number}} absent de votre bibliothèque",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} absents de votre bibliothèque",
+  "In the cloud": "Dans le cloud"
 }

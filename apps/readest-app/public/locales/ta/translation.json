@@ -3260,5 +3260,10 @@
   "Search unavailable": "தேடல் கிடைக்கவில்லை",
   "Private Preview": "தனிப்பட்ட முன்னோட்டம்",
   "The server can see your page requests.": "நீங்கள் கோரும் பக்கங்களைச் சேவையகம் பார்க்க முடியும்.",
-  "Read from Here": "இங்கிருந்து படி"
+  "Read from Here": "இங்கிருந்து படி",
+  "Next in {{series}}": "{{series}} தொடரில் அடுத்தது",
+  "Read": "படிக்க",
+  "#{{number}} isn't in your library": "#{{number}} உங்கள் நூலகத்தில் இல்லை",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} உங்கள் நூலகத்தில் இல்லை",
+  "In the cloud": "மேகக்கணியில்"
 }

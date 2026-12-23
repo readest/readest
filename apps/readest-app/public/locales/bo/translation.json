@@ -3181,5 +3181,10 @@
   "Search unavailable": "འཚོལ་བཤེར་བྱེད་ཐབས་མེད།",
   "Private Preview": "སྒེར་གྱི་སྔོན་ལྟ།",
   "The server can see your page requests.": "ཞབས་ཞུ་ཆས་ཀྱིས་ཁྱེད་ཀྱིས་རེ་ཞུ་བྱས་པའི་ཤོག་ངོས་མཐོང་ཐུབ།",
-  "Read from Here": "འདི་ནས་ཀློག་པ།"
+  "Read from Here": "འདི་ནས་ཀློག་པ།",
+  "Next in {{series}}": "{{series}} ནང་གི་རྗེས་མ།",
+  "Read": "ཀློག",
+  "#{{number}} isn't in your library": "#{{number}} ཁྱེད་ཀྱི་དཔེ་མཛོད་ནང་མི་འདུག",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} ཁྱེད་ཀྱི་དཔེ་མཛོད་ནང་མི་འདུག",
+  "In the cloud": "སྤྲིན་ནང་།"
 }

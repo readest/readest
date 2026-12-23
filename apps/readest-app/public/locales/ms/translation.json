@@ -3181,5 +3181,10 @@
   "Search unavailable": "Carian tidak tersedia",
   "Private Preview": "Pratonton Peribadi",
   "The server can see your page requests.": "Pelayan boleh melihat halaman yang anda minta.",
-  "Read from Here": "Baca dari Sini"
+  "Read from Here": "Baca dari Sini",
+  "Next in {{series}}": "Seterusnya dalam {{series}}",
+  "Read": "Baca",
+  "#{{number}} isn't in your library": "#{{number}} tiada dalam pustaka anda",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} tiada dalam pustaka anda",
+  "In the cloud": "Dalam awan"
 }

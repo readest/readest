@@ -3183,5 +3183,10 @@
   "Search unavailable": "検索を利用できません",
   "Private Preview": "プライベートプレビュー",
   "The server can see your page requests.": "サーバーにはページのリクエストが見えます。",
-  "Read from Here": "ここから読む"
+  "Read from Here": "ここから読む",
+  "Next in {{series}}": "{{series}}の次の巻",
+  "Read": "読む",
+  "#{{number}} isn't in your library": "#{{number}}はライブラリにありません",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}〜#{{last}}はライブラリにありません",
+  "In the cloud": "クラウド内"
 }

@@ -3260,5 +3260,10 @@
   "Search unavailable": "සෙවීම ලබා ගත නොහැක",
   "Private Preview": "පුද්ගලික පෙරදසුන",
   "The server can see your page requests.": "ඔබ ඉල්ලන පිටු සේවාදායකයට දැකිය හැක.",
-  "Read from Here": "මෙතැන් සිට කියවන්න"
+  "Read from Here": "මෙතැන් සිට කියවන්න",
+  "Next in {{series}}": "{{series}} හි ඊළඟ පොත",
+  "Read": "කියවන්න",
+  "#{{number}} isn't in your library": "#{{number}} ඔබේ පුස්තකාලයේ නැත",
+  "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} ඔබේ පුස්තකාලයේ නැත",
+  "In the cloud": "වලාකුළේ"
 }
