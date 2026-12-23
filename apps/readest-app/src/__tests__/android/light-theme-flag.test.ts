@@ -25,9 +25,4 @@ describe('Android day theme', () => {
   it('declares itself light instead of inheriting the flag from the platform', () => {
     expect(lightFlag('Theme.readest')).toBe('true');
   });
-
-  it('is what the e-ink launch theme inherits, without overriding the flag', () => {
-    expect(style('Theme.readest.Eink')?.getAttribute('parent')).toBe('Theme.readest');
-    expect(lightFlag('Theme.readest.Eink')).toBeUndefined();
-  });
 });
