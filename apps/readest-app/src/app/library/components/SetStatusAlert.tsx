@@ -8,41 +8,56 @@ import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 interface SetStatusAlertProps {
   selectedCount: number;
   safeAreaBottom: number;
+  /** The first and last number of the series books that can be finished together. */
+  seriesRange?: { first: string | number; last: string | number };
   onCancel: () => void;
   onUpdateStatus: (status: ReadingStatus | undefined) => void;
+  onFinishSeriesRange: () => void;
 }
 
 const SetStatusAlert: React.FC<SetStatusAlertProps> = ({
   selectedCount,
   safeAreaBottom,
+  seriesRange,
   onCancel,
   onUpdateStatus,
+  onFinishSeriesRange,
 }) => {
   const _ = useTranslation();
   const divRef = useKeyDownActions({ onCancel });
 
+  const finishedClassName =
+    'not-eink:bg-success/15 not-eink:text-success not-eink:border-success/20 eink-bordered';
   const statusButtons = [
     {
       label: _('Mark as Unread'),
-      status: 'unread' as ReadingStatus,
+      onClick: () => onUpdateStatus('unread'),
       className:
         'not-eink:bg-amber-500/15 not-eink:text-amber-600 dark:not-eink:text-amber-400 not-eink:border-amber-500/20 eink-bordered',
     },
     {
       label: _('Mark as Finished'),
-      status: 'finished' as ReadingStatus,
-      className:
-        'not-eink:bg-success/15 not-eink:text-success not-eink:border-success/20 eink-bordered',
+      onClick: () => onUpdateStatus('finished'),
+      className: finishedClassName,
     },
+    ...(seriesRange
+      ? [
+          {
+            label: _('Mark #{{first}}–#{{last}} as Finished', seriesRange),
+            onClick: onFinishSeriesRange,
+            className: finishedClassName,
+          },
+        ]
+      : []),
     {
       label: _('Mark as On hold'),
-      status: 'abandoned' as ReadingStatus,
+      onClick: () => onUpdateStatus('abandoned'),
       className:
         'not-eink:bg-slate-500/15 not-eink:text-slate-600 dark:not-eink:text-slate-300 not-eink:border-slate-500/20 eink-bordered',
     },
     {
       label: _('Clear Status'),
-      status: undefined,
+      onClick: () => onUpdateStatus(undefined),
       className:
         'not-eink:bg-base-300 not-eink:text-base-content not-eink:border-base-content/10 eink-bordered',
     },
@@ -81,7 +96,7 @@ const SetStatusAlert: React.FC<SetStatusAlertProps> = ({
           </button>
         </div>
         <div className='flex flex-wrap items-center justify-center gap-2'>
-          {statusButtons.map(({ label, status, className }) => (
+          {statusButtons.map(({ label, onClick, className }) => (
             <button
               key={label}
               className={clsx(
@@ -89,7 +104,7 @@ const SetStatusAlert: React.FC<SetStatusAlertProps> = ({
                 'shadow-xs transition-all duration-200 ease-out active:scale-[0.97]',
                 className,
               )}
-              onClick={() => onUpdateStatus(status)}
+              onClick={onClick}
             >
               <span className='text-sm font-medium'>{label}</span>
             </button>

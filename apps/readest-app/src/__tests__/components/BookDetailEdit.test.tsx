@@ -48,6 +48,7 @@ const show = (locked = false) => {
       fieldErrors={{}}
       searchLoading={false}
       onFieldChange={onFieldChange}
+      onFieldReset={vi.fn()}
       onToggleFieldLock={vi.fn()}
       onAutoRetrieve={vi.fn()}
       onLockAll={vi.fn()}
@@ -99,6 +100,7 @@ describe('locks and errors in the metadata editor', () => {
         fieldErrors={fieldErrors}
         searchLoading={false}
         onFieldChange={vi.fn()}
+        onFieldReset={vi.fn()}
         onToggleFieldLock={vi.fn()}
         onAutoRetrieve={vi.fn()}
         onLockAll={vi.fn()}

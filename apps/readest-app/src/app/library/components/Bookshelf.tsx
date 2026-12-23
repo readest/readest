@@ -39,6 +39,7 @@ import {
   resolveCurrentShelfBooks,
   selectAbsOfflineBooks,
   selectDownloadableBooks,
+  unfinishedSeriesUpTo,
   withReadingStatus,
 } from '../utils/libraryUtils';
 import { readBookshelves } from '@/services/bookshelves/state';
@@ -75,7 +76,7 @@ import type { BookshelfDefinition } from '@/types/bookshelf';
 import { resolveBookshelfLayout, viewModeLayout } from '@/services/bookshelves/definitions';
 import BookshelfStream, { type ShelfSection } from './BookshelfStream';
 import { eventDispatcher } from '@/utils/event';
-import { getLocalBookFilename } from '@/utils/book';
+import { getLocalBookFilename, seriesLabel } from '@/utils/book';
 import { MIMETYPES, EXTS } from '@/libs/document';
 import { makeSafeFilename } from '@/utils/misc';
 import { md5Fingerprint } from '@/utils/md5';
@@ -1019,6 +1020,36 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     else navigateToLogin(router);
   };
 
+  const statusBook =
+    showStatusAlert && selectedBooks.length === 1
+      ? filteredBooks.find((book) => book.hash === selectedBooks[0])
+      : undefined;
+  const seriesRange = statusBook ? unfinishedSeriesUpTo(statusBook, visibleBooks) : [];
+  const finishSeriesRange = async () => {
+    const before = seriesRange.filter((book) => book.readingStatus !== 'finished');
+    const after = before.map((book) => withReadingStatus(book, 'finished'));
+    await updateBooks(envConfig, after);
+    setShowStatusAlert(false);
+    handleSetSelectMode(false);
+
+    const undo = () => {
+      const restored = before.flatMap(({ hash, readingStatus }, i) => {
+        const book = useLibraryStore.getState().getBookByHash(hash);
+        // Leave alone what was deleted, or given another status, since.
+        return book &&
+          !book.deletedAt &&
+          book.readingStatusUpdatedAt === after[i]!.readingStatusUpdatedAt
+          ? [withReadingStatus(book, readingStatus)]
+          : [];
+      });
+      void updateBooks(envConfig, restored);
+    };
+    eventDispatcher.dispatch('toast', {
+      message: _('{{count}} books marked as finished', { count: after.length }),
+      action: { label: _('Undo'), onClick: undo },
+    });
+  };
+
   const downloadSelectedBooks = async () => {
     const books = downloadableBooks;
     if (books.length === 0 && absOfflineBooks.length === 0) return;
@@ -1528,11 +1559,17 @@ const Bookshelf: React.FC<BookshelfProps> = ({
         <SetStatusAlert
           selectedCount={getSelectedBooks().length}
           safeAreaBottom={safeAreaInsets?.bottom || 0}
+          seriesRange={
+            seriesRange.length > 0
+              ? { first: seriesLabel(seriesRange[0]!)!, last: seriesLabel(seriesRange.at(-1)!)! }
+              : undefined
+          }
           onCancel={() => {
             setShowStatusAlert(false);
             setShowSelectModeActions(true);
           }}
           onUpdateStatus={updateBooksStatus}
+          onFinishSeriesRange={finishSeriesRange}
         />
       )}
       <ShareBookDialog

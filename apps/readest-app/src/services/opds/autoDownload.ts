@@ -15,6 +15,7 @@ import { applyOPDSCover } from './cover';
 import { applyOPDSMetadata } from './metadata';
 import { checkFeedForNewItems } from './feedChecker';
 import {
+  emptyState,
   loadSubscriptionState,
   saveSubscriptionState,
   pruneKnownEntryIds,
@@ -410,7 +411,35 @@ async function syncCatalog(
 }
 
 /**
- * Sync all OPDS catalogs that have autoDownload enabled.
+ * Show (#9252): count the entries the reader hasn't seen and download nothing.
+ * The first check of an address takes what the feed holds as seen. Seen entries
+ * stay out of `knownEntryIds`, the downloaded ones, so Download still gets them
+ * later.
+ */
+async function countNewEntries(catalog: OPDSCatalog, appService: AppService): Promise<void> {
+  const items = await checkFeedForNewItems(catalog, emptyState(catalog.id), true);
+  // Loaded after the feed: the reader can open the catalog while it is fetched.
+  const state = await loadSubscriptionState(appService, catalog.id);
+  const ids = items.map((item) => item.entryId);
+  const inFeed = new Set(ids);
+  const seenHere = state.seenURL === catalog.url ? state.seenEntryIds : undefined;
+  const seen = new Set([...(seenHere ?? ids), ...state.knownEntryIds]);
+  await saveSubscriptionState(appService, {
+    ...state,
+    lastCheckedAt: Date.now(),
+    newEntryIds: ids.filter((id) => !seen.has(id)),
+    seenURL: catalog.url,
+    // Only the entries gone from the feed are bounded: one still in it would
+    // count as new again.
+    seenEntryIds: [
+      ...pruneKnownEntryIds([...seen].filter((id) => !inFeed.has(id))),
+      ...ids.filter((id) => seen.has(id)),
+    ],
+  });
+}
+
+/**
+ * Sync all OPDS catalogs that download new books or only show how many there are.
  *
  * Catalogs are processed sequentially: the per-catalog pool already runs
  * DOWNLOAD_CONCURRENCY parallel downloads, and a parallel fan-out across
@@ -424,7 +453,7 @@ export async function syncSubscribedCatalogs(
   books: Book[],
   onBooksImported?: (newBooks: Book[]) => Promise<void>,
 ): Promise<SyncResult> {
-  const eligible = catalogs.filter((c) => c.autoDownload && !c.disabled);
+  const eligible = catalogs.filter((c) => (c.autoDownload || c.showNew) && !c.disabled);
   if (eligible.length === 0) {
     return { newBooks: [], totalNewBooks: 0, errors: [] };
   }
@@ -436,6 +465,10 @@ export async function syncSubscribedCatalogs(
 
   for (const catalog of eligible) {
     try {
+      if (!catalog.autoDownload) {
+        await countNewEntries(catalog, appService);
+        continue;
+      }
       const { newBooks, state, failedDownloads, error } = await syncCatalog(
         catalog,
         appService,

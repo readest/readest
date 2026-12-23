@@ -263,7 +263,7 @@ export const parseSeriesPosition = (position?: string | number): number | undefi
   return Number.isFinite(index) ? index : undefined;
 };
 
-const comicSeries = (book: Book) => {
+export const comicSeries = (book: Book) => {
   if (book.format !== 'CBZ') return;
   const series = book.metadata?.belongsTo?.series;
   return Array.isArray(series) ? series[0] : series;

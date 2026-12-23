@@ -38,6 +38,11 @@ export interface OPDSCatalog {
   customHeaders?: Record<string, string>;
   autoDownload?: boolean;
   /**
+   * Without autoDownload: count the entries that are new since the reader last
+   * opened the catalog, and download nothing (#9252).
+   */
+  showNew?: boolean;
+  /**
    * With autoDownload: download an entry again when its `<updated>` date
    * moves past the copy already downloaded (#8864).
    */

@@ -373,6 +373,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     groupName: string;
     localized?: boolean;
     columnName?: string;
+    books?: Book[];
   } | null>(null);
   // Direct (non-queued) download progress, keyed by book hash. Entries are
   // added and removed by useBookTransferActions, its only writer.
@@ -961,6 +962,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           localized: targetGroup.localized,
           columnName: getCalibreGroupColumns(targetGroup.books).find((c) => c.value === groupBy)
             ?.label,
+          books: groupBy === LibraryGroupByType.Series ? targetGroup.books : undefined,
         });
       } else {
         setCurrentVirtualGroup(null);
@@ -2221,12 +2223,21 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             </div>
           )}
           {currentVirtualGroup && (
-            <GroupHeader
-              groupBy={currentVirtualGroup.groupBy}
-              groupName={currentVirtualGroup.groupName}
-              localized={currentVirtualGroup.localized}
-              columnName={currentVirtualGroup.columnName}
-            />
+            <div
+              style={{
+                paddingRight: `${shelfInset('right')}px`,
+                paddingLeft: `${shelfInset('left')}px`,
+              }}
+            >
+              <GroupHeader
+                groupBy={currentVirtualGroup.groupBy}
+                groupName={currentVirtualGroup.groupName}
+                localized={currentVirtualGroup.localized}
+                columnName={currentVirtualGroup.columnName}
+                books={currentVirtualGroup.books}
+                onOpenBook={openBook}
+              />
+            </div>
           )}
           <BookshelvesDialog />
           {showBookshelf && (
