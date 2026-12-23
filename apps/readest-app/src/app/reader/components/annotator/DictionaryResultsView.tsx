@@ -22,11 +22,11 @@ import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { getEnabledProviders } from '@/services/dictionaries/registry';
 import {
   contextProvider,
-  getContextTranslator,
+  getAIService,
+  getAIServices,
 } from '@/services/dictionaries/providers/contextProvider';
 import { xrayProvider } from '@/services/dictionaries/providers/xrayProvider';
 import { useXRayStore } from '@/services/xray/xrayService';
-import { getLLMTranslators } from '@/store/customTranslatorStore';
 import Select from '@/components/Select';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -895,7 +895,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   const _ = useTranslation();
   const mirror = (dir ?? getDirFromUILanguage()) === 'rtl';
   const safeAreaInsets = useThemeStore((s) => s.safeAreaInsets);
-  const contextTranslators = getLLMTranslators();
+  const aiServices = getAIServices();
 
   // `first:pt-2` keeps the leading section's tighter top padding whichever of
   // the two comes first.
@@ -981,12 +981,12 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                 />
                 {!isLoading && (
                   <div className='border-base-content/10 -me-4 mt-2 border-b pb-2'>
-                    {p.id === BUILTIN_PROVIDER_IDS.context && contextTranslators.length > 1 ? (
+                    {p.id === BUILTIN_PROVIDER_IDS.context && aiServices.length > 1 ? (
                       <Select
-                        ariaLabel={_('AI Translator')}
-                        value={getContextTranslator()?.id ?? ''}
+                        ariaLabel={_('AI Service')}
+                        value={getAIService('dictionary')?.id ?? ''}
                         onChange={(e) => setContextTranslator(e.target.value)}
-                        options={contextTranslators.map((t) => ({ value: t.id, label: t.name }))}
+                        options={aiServices.map((t) => ({ value: t.id, label: t.name }))}
                         className='not-eink:opacity-60 focus-visible:ring-base-content/15 -ms-3 h-6 min-h-6 text-xs focus-visible:ring-2'
                       />
                     ) : (
