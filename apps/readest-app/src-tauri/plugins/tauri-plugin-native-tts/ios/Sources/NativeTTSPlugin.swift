@@ -1093,12 +1093,17 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     keepAliveLog.log("route lost (oldDeviceUnavailable)")
     interruptionForwarded = false
     if coldReadAloud == nil {
-      let wasPlaying =
+      let wasPlayoutActive =
         playoutPlaying || playoutStarted || (playoutPlayer?.rate ?? 0) != 0
-        || synthesizer.isSpeaking || webViewPlaying
+      let wasPlaying = wasPlayoutActive || synthesizer.isSpeaking || webViewPlaying
       playoutPlaying = false
       playoutStarted = false
       playoutPlayer?.pause()
+      if wasPlayoutActive, playoutCurrentIndex >= 0 {
+        let seconds = playoutPlayer.map { CMTimeGetSeconds($0.currentTime()) } ?? 0
+        let positionMs = seconds.isFinite ? max(0, seconds * 1000.0) : 0
+        emitPlayoutEvent("paused", index: playoutCurrentIndex, positionMs: positionMs)
+      }
       if synthesizer.isSpeaking {
         synthesizer.stopSpeaking(at: .immediate)
       }
@@ -2111,10 +2116,13 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     playoutRemoteStream = nil
   }
 
-  private func emitPlayoutEvent(_ type: String, index: Int? = nil) {
+  private func emitPlayoutEvent(_ type: String, index: Int? = nil, positionMs: Double? = nil) {
     var data: JSObject = ["type": type, "session": playoutSession]
     if let index = index {
       data["index"] = index
+    }
+    if let positionMs = positionMs {
+      data["positionMs"] = positionMs
     }
     trigger("playout_events", data: data)
   }
