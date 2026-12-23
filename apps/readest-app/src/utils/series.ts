@@ -93,12 +93,11 @@ export const releaseOf = (book: Book, library: Book[]): Book[] => {
   const rank = (other: Book) =>
     other === book ? Infinity : likeness(other, book) + (isFinished(other) ? 10 : 0);
   const candidates = books.filter((other) => !others.has(other));
-  // Comics go by volume first, which other books don't have.
-  const byNumber =
-    candidates.some((other) => other.format !== 'CBZ') &&
-    candidates.every((other) => volumeAround(other) === undefined);
+  // Comics go by volume first. Next to other books, those count as volumes too.
+  const isMixed = candidates.some((other) => other.format !== 'CBZ');
+  const place = (other: Book) => volumeAround(other) ?? seriesNumber(other);
   const compare = (a: Book, b: Book) =>
-    (byNumber && seriesNumber(a) - seriesNumber(b)) || compareComicChapters(a, b);
+    (isMixed && place(a) - place(b)) || compareComicChapters(a, b);
   const release: Book[] = [];
   for (const other of candidates.sort(compare)) {
     const previous = release.at(-1);
