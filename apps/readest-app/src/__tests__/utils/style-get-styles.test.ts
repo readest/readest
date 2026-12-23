@@ -1258,7 +1258,7 @@ describe('link hit area in link-dense sections', () => {
 describe('vertical-rl Override Book Layout typography preservation (#9387)', () => {
   const theme = makeThemeCode();
 
-  it('does not force !important on text-indent or vertical inline margins when vertical and overrideLayout are true', () => {
+  it('uses zero-specificity :where() for vertical text-indent and vertical inline margins under overrideLayout', () => {
     const verticalCss = getStyles(
       makeViewSettings({
         vertical: true,
@@ -1268,11 +1268,14 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
       }),
       theme,
     );
-    expect(verticalCss).toMatch(/text-indent:\s*0em\s*;/);
+    expect(verticalCss).toMatch(
+      /:where\(p,\s*blockquote,\s*dd,\s*div:not\(:has\(\*:not\([^)]+\)\)\)\)\s*\{\s*text-indent:\s*0em;\s*\}/,
+    );
     expect(verticalCss).not.toMatch(/text-indent:\s*0em\s*!important/);
-    expect(verticalCss).toMatch(/margin-top:\s*unset\s*;/);
+    expect(verticalCss).toMatch(
+      /:where\(p,\s*blockquote:not\(:has\(\*:not\([^)]+\)\)\)\)\s*\{\s*margin-top:\s*unset;\s*margin-bottom:\s*unset;\s*\}/,
+    );
     expect(verticalCss).not.toMatch(/margin-top:\s*unset\s*!important/);
-    expect(verticalCss).toMatch(/margin-bottom:\s*unset\s*;/);
     expect(verticalCss).not.toMatch(/margin-bottom:\s*unset\s*!important/);
     expect(verticalCss).toContain('margin-left: 0.6em !important');
     expect(verticalCss).toContain('margin-right: 0.6em !important');
@@ -1333,24 +1336,51 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
     );
   });
 
-  it('includes ruby elements in inline-only div and blockquote paragraph selectors', () => {
+  it('includes exact ruby, line-break, and inline-image tokens and matches ruby/inline divs only', () => {
     const css = getStyles(
       makeViewSettings({ vertical: true, overrideLayout: true, paragraphMargin: 0.8 }),
       theme,
     );
-    const divSelectors = [...css.matchAll(/div:not\(:has\(\*:not\(([^)]+)\)\)\)/g)].map(
-      (m) => m[1],
+    const divSelectors = [...css.matchAll(/div:not\(:has\(\*:not\(([^)]+)\)\)\)/g)].map((m) =>
+      m[1]!.split(',').map((token) => token.trim()),
     );
     expect(divSelectors.length).toBeGreaterThanOrEqual(2);
-    for (const tags of divSelectors) {
-      for (const rubyTag of ['ruby', 'rt', 'rp', 'rb', 'rtc']) {
-        expect(tags).toContain(rubyTag);
+    const expectedTokens = [
+      'ruby',
+      'rt',
+      'rp',
+      'rb',
+      'rtc',
+      'br',
+      'img[class*="gaiji"]',
+      'img.has-text-siblings',
+    ];
+    for (const tokens of divSelectors) {
+      for (const expected of expectedTokens) {
+        expect(tokens).toContain(expected);
       }
     }
-    const blockquoteSelector = css.match(/blockquote:not\(:has\(\*:not\(([^)]+)\)\)\)/);
-    expect(blockquoteSelector).not.toBeNull();
-    for (const rubyTag of ['ruby', 'rt', 'rp', 'rb', 'rtc']) {
-      expect(blockquoteSelector![1]).toContain(rubyTag);
+    const blockquoteMatch = css.match(/blockquote:not\(:has\(\*:not\(([^)]+)\)\)\)/);
+    expect(blockquoteMatch).not.toBeNull();
+    const blockquoteTokens = blockquoteMatch![1]!.split(',').map((token) => token.trim());
+    for (const expected of expectedTokens) {
+      expect(blockquoteTokens).toContain(expected);
     }
+
+    // Verify selector behavior against real DOM structures
+    const inlineSelector = divSelectors[0]!.join(', ');
+    const fullDivSelector = `div:not(:has(*:not(${inlineSelector})))`;
+    const makeDiv = (html: string) => {
+      const el = document.createElement('div');
+      el.innerHTML = html;
+      return el;
+    };
+    expect(
+      makeDiv('<ruby>base<rp>(</rp><rt>kana</rt><rp>)</rp></ruby>').matches(fullDivSelector),
+    ).toBe(true);
+    expect(makeDiv('First<br />Second').matches(fullDivSelector)).toBe(true);
+    expect(makeDiv('Text<img class="gaiji" />').matches(fullDivSelector)).toBe(true);
+    expect(makeDiv('<p>Wrapped paragraph</p>').matches(fullDivSelector)).toBe(false);
+    expect(makeDiv('<img class="fit" />').matches(fullDivSelector)).toBe(false);
   });
 });

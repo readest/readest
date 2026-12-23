@@ -897,8 +897,17 @@ const getPageLayoutStyles = (
 // and the book's own paragraph formatting takes over.
 const CJK_LANGS = ['zh', 'ja', 'ko'];
 const CJK_LANG_SELECTOR = CJK_LANGS.map((lang) => `:lang(${lang})`).join(', ');
-const RUBY_INLINE_TAGS = ['ruby', 'rt', 'rp', 'rb', 'rtc'] as const;
-const PARAGRAPH_INLINE_SELECTOR = `${INLINE_FORMATTING_SELECTOR}, ${RUBY_INLINE_TAGS.join(', ')}`;
+const PARAGRAPH_EXTRA_INLINE_SELECTORS = [
+  'ruby',
+  'rt',
+  'rp',
+  'rb',
+  'rtc',
+  'br',
+  'img[class*="gaiji"]',
+  'img.has-text-siblings',
+] as const;
+const PARAGRAPH_INLINE_SELECTOR = `${INLINE_FORMATTING_SELECTOR}, ${PARAGRAPH_EXTRA_INLINE_SELECTORS.join(', ')}`;
 const getParagraphLayoutStyles = (
   overrideLayout: boolean,
   paragraphMargin: number,
@@ -950,7 +959,7 @@ const getParagraphLayoutStyles = (
     line-height: ${lineSpacing} ${overrideLayout ? '!important' : ''};
     word-spacing: ${wordSpacing}px ${overrideLayout ? '!important' : ''};
     letter-spacing: ${letterSpacing}px ${overrideLayout ? '!important' : ''};
-    text-indent: ${textIndent}em ${overrideLayout && !vertical ? '!important' : ''};
+    ${!vertical ? `text-indent: ${textIndent}em ${overrideLayout ? '!important' : ''};` : ''}
     -webkit-hyphens: ${hyphenate ? 'auto' : 'manual'} ${overrideLayout ? '!important' : ''};
     hyphens: ${hyphenate ? 'auto' : 'manual'} ${overrideLayout ? '!important' : ''};
     -webkit-hyphenate-limit-before: 3;
@@ -958,6 +967,13 @@ const getParagraphLayoutStyles = (
     -webkit-hyphenate-limit-lines: 2;
     hanging-punctuation: allow-end last;
     widows: 2;
+  }
+  ${
+    vertical
+      ? `:where(p, blockquote, dd, div:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR})))) {
+    text-indent: ${textIndent}em;
+  }`
+      : ''
   }
   /* A book's li { margin: 0 2em } narrows the text again at every list level.
      Override Book Layout drops the end side only: with ul { padding: 0 } the
@@ -1008,12 +1024,18 @@ const getParagraphLayoutStyles = (
   p${overrideLayout ? `, blockquote:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR})))` : ''} {
     ${vertical ? `margin-left: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${vertical ? `margin-right: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
-    ${vertical ? 'margin-top: unset;' : ''}
-    ${vertical ? 'margin-bottom: unset;' : ''}
     ${!vertical ? `margin-top: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-bottom: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-left: unset ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-right: unset ${overrideLayout ? '!important' : ''};` : ''}
+  }
+  ${
+    vertical
+      ? `:where(p${overrideLayout ? `, blockquote:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR})))` : ''}) {
+    margin-top: unset;
+    margin-bottom: unset;
+  }`
+      : ''
   }
   div:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR}))) {
     ${vertical && overrideLayout ? `margin-left: ${paragraphMargin}em !important;` : ''}
