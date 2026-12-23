@@ -30,6 +30,7 @@ const mockView = {
   goToFraction: vi.fn(),
   renderer: {
     scrolled: false,
+    size: 600,
     setAttribute: vi.fn(),
   },
   history: {
@@ -211,6 +212,7 @@ describe('useBookShortcuts', () => {
     shortcutState.actions = null;
     currentViewSettings.readingRulerEnabled = true;
     currentViewSettings.scrolled = false;
+    mockView.renderer.scrolled = false;
     currentViewSettings.writingMode = 'horizontal-tb';
     currentViewSettings.vertical = false;
     currentViewSettings.rtl = false;
@@ -297,11 +299,16 @@ describe('useBookShortcuts', () => {
   });
 
   it.each([
-    ['onGoNext', true],
-    ['onGoPrev', false],
-    ['onGoRight', true],
-    ['onGoLeft', false],
-  ])('leaves a turn that something else takes to it: %s (#9242)', (action, forward) => {
+    ['onGoNext', true, false],
+    ['onGoPrev', false, false],
+    ['onGoRight', true, false],
+    ['onGoLeft', false, false],
+    ['onGoNext', true, true],
+    ['onGoPrev', false, true],
+  ])('leaves a turn that something else takes to it: %s (#9242)', (action, forward, scrolled) => {
+    currentViewSettings.readingRulerEnabled = false;
+    currentViewSettings.scrolled = scrolled;
+    mockView.renderer.scrolled = scrolled;
     const dispatchSpy = vi
       .spyOn(eventDispatcher, 'dispatchSync')
       .mockImplementation((event) => event === 'reader-turn');
@@ -309,9 +316,25 @@ describe('useBookShortcuts', () => {
     render(<Harness />);
     shortcutState.actions?.[action]?.();
 
-    expect(dispatchSpy).toHaveBeenCalledWith('reader-turn', { view: mockView, forward });
+    // Asked twice, one key would bring up the next book and open it.
+    const asked = dispatchSpy.mock.calls.filter(([event]) => event === 'reader-turn');
+    expect(asked).toEqual([['reader-turn', { view: mockView, forward }]]);
     expect(mockView.next).not.toHaveBeenCalled();
     expect(mockView.prev).not.toHaveBeenCalled();
+  });
+
+  it('turns a whole screen in Scrolled Mode on Page Down and Page Up', () => {
+    vi.spyOn(eventDispatcher, 'dispatchSync').mockReturnValue(false);
+    currentViewSettings.readingRulerEnabled = false;
+    currentViewSettings.scrolled = true;
+    mockView.renderer.scrolled = true;
+
+    render(<Harness />);
+    shortcutState.actions?.['onGoNext']?.();
+    shortcutState.actions?.['onGoPrev']?.();
+
+    expect(mockView.next).toHaveBeenCalledWith(600, { discrete: true });
+    expect(mockView.prev).toHaveBeenCalledWith(600, { discrete: true });
   });
 
   it('jumps to the start of the book on Home, ignoring the reading ruler (#5660)', () => {

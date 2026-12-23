@@ -189,9 +189,9 @@ const noteEinkPageTurn = (
   // Counts page turns routed through viewPagination: tap/click zones, wheel,
   // volume keys, hardware page-turner keys, and the on-screen nav buttons. Not
   // counted (they call view.next/prev or renderer.next/prev directly, bypassing
-  // this path): PageUp/PageDown and Shift+Arrow selection-extension shortcuts,
-  // the footer prev/next buttons, section jumps, the native swipe the paginator
-  // commits on its own, and the hands-free turners — auto page turn (corner
+  // this path): PageUp/PageDown and Shift+Arrow selection-extension shortcuts
+  // outside Scrolled Mode, the footer prev/next buttons, section jumps, the
+  // native swipe the paginator commits on its own, and the hands-free turners — auto page turn (corner
   // dwell), TTS page-follow, and auto-scroll's section hop. So auto full
   // refresh tracks manual turns only; a hands-free session won't trigger it.
   // Intentionally no start/end boundary skip either: renderer.atEnd / atStart
