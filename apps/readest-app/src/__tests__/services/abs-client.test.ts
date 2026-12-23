@@ -133,6 +133,38 @@ describe('ABSClient', () => {
     expect(String(fetchMock.mock.calls[1]![0])).toContain('page=1');
   });
 
+  it('getLibraryItems rejects an empty page before the total is reached', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          total: 3,
+          results: [
+            { id: 'a', mediaType: 'book', media: { metadata: {}, numAudioFiles: 1 } },
+            { id: 'b', mediaType: 'book', media: { metadata: {}, numAudioFiles: 1 } },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse(200, { total: 3, results: [] }));
+
+    await expect(client.getLibraryItems('l1')).rejects.toThrow(/empty page 1 \(2\/3\)/);
+  });
+
+  it('getLibraryItems accepts an empty page once the total is met', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { total: 0, results: [] }));
+    expect(await client.getLibraryItems('l1')).toEqual([]);
+
+    // An item deleted between the pages: the server counts again.
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          total: 2,
+          results: [{ id: 'a', mediaType: 'book', media: { metadata: {}, numAudioFiles: 1 } }],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse(200, { total: 1, results: [] }));
+    expect((await client.getLibraryItems('l1')).map((i) => i.id)).toEqual(['a']);
+  });
+
   it('expands audio-less book items to discover primary ebooks', async () => {
     fetchMock
       .mockResolvedValueOnce(

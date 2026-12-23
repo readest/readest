@@ -127,7 +127,7 @@ const XRayStatus: React.FC<{ bookKey: string; word?: string }> = ({ bookKey, wor
       <p className='not-eink:opacity-70 text-sm'>
         {!isXRayAvailable()
           ? isSelfHosted()
-            ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
+            ? _('Add an OpenAI-compatible service in AI Services to use it.')
             : _('Sign in to use it.')
           : !spoilerFree
             ? xray

@@ -308,6 +308,7 @@ const LocalSendManager: React.FC = () => {
             if (!pack) throw new Error('Not a readable Readest pack');
             const { getGroupId, getGroupName, updateBooks } = useLibraryStore.getState();
             const importedBooks: Book[] = [];
+            const retired: Book[] = [];
             for (const { file: innerFile, groupName: packGroupName } of pack.books) {
               const { groupId, groupName } = resolveImportGroup(
                 undefined,
@@ -320,6 +321,7 @@ const LocalSendManager: React.FC = () => {
                   {
                     file: innerFile,
                     books: useLibraryStore.getState().library,
+                    retired,
                     groupId,
                     groupName,
                     forceCopy: true,
@@ -337,7 +339,7 @@ const LocalSendManager: React.FC = () => {
               }
             }
             if (importedBooks.length === 0) throw new Error('No books imported from pack');
-            await updateBooks(envConfig, importedBooks);
+            await updateBooks(envConfig, [...retired, ...importedBooks]);
             for (const { title } of importedBooks) {
               recordFlow({ ...BOOK_RECEIVED, bookTitle: title });
             }
@@ -357,15 +359,16 @@ const LocalSendManager: React.FC = () => {
         }
 
         const { library } = useLibraryStore.getState();
+        const retired: Book[] = [];
         const book = await ingestFile(
-          { file: payload.path, books: library, forceCopy: true },
+          { file: payload.path, books: library, retired, forceCopy: true },
           {
             appService,
             settings: useSettingsStore.getState().settings,
             isLoggedIn: !!userRef.current,
           },
         );
-        if (book) await useLibraryStore.getState().updateBooks(envConfig, [book]);
+        if (book) await useLibraryStore.getState().updateBooks(envConfig, [...retired, book]);
         recordFlow({
           ...BOOK_RECEIVED,
           bookTitle: book?.title ?? payload.fileName,

@@ -50,6 +50,24 @@ describe('OnScreenKeyboard', () => {
     expect(document.body.style.transform).toBe('');
   });
 
+  it('types the nearest key for a tap in the gap between keys', async () => {
+    const field = await open('20px');
+    const edges = (k: string) =>
+      keyboard().querySelector(`[data-key="${k}"]`)!.getBoundingClientRect();
+    const { x, y } = keyboard().getBoundingClientRect();
+    const tap = (left: number, top: number) =>
+      page.elementLocator(keyboard()).click({ position: { x: left - x, y: top - y } });
+    const [q, w, a] = [edges('q'), edges('w'), edges('a')];
+    expect(w.left - q.right).toBeGreaterThan(2);
+    await tap(q.right + 1, q.top + 20);
+    await tap(w.left - 1, w.top + 20);
+    await tap(a.left + 20, a.top - 1.5);
+    expect(field.value).toBe('qwa');
+    // beside a short row there is no key to miss
+    await tap(a.left - 15, a.top + 20);
+    expect(field.value).toBe('qwa');
+  });
+
   it('takes the whole of a tap that closes it, not what is under it', async () => {
     const field = await open('20px');
     const clicks: string[] = [];
