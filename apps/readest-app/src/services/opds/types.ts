@@ -68,6 +68,12 @@ export interface OPDSSubscriptionState {
   /** `<updated>` date of each known entry as last downloaded (#8864). */
   entryUpdated?: Record<string, string>;
   failedEntries: FailedEntry[];
+  /** Show (#9252): the entries the reader has seen. Unset until the first check. */
+  seenEntryIds?: string[];
+  /** Show (#9252): the catalog address `seenEntryIds` were read from. */
+  seenURL?: string;
+  /** Show (#9252): the entries of the last check the reader hasn't seen. */
+  newEntryIds?: string[];
 }
 
 export interface SyncResult {

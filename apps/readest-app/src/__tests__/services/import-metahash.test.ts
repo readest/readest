@@ -36,6 +36,7 @@ import { BaseAppService } from '@/services/appService';
 import { WebAppService } from '@/services/webAppService';
 import { buildBookLookupIndex, refreshBookMetadata } from '@/services/bookService';
 import { applyOPDSMetadata } from '@/services/opds/metadata';
+import { markMetadataEdits } from '@/utils/metadataEdits';
 
 // Concrete test subclass of BaseAppService with mocked fs
 class TestAppService extends BaseAppService {
@@ -1838,6 +1839,60 @@ describe('importBook PDF filename-aware dedup', () => {
       });
     });
 
+    it('keeps the fields edited in Book Details, over the feed and the file', async () => {
+      openFile();
+      const book = await importFile();
+      applyOPDSMetadata(book, { subject: ['Feed Subject'], description: 'Feed description' });
+      book.metadata = markMetadataEdits(book.metadata!, {
+        ...book.metadata!,
+        title: 'My Title',
+        language: 'fr',
+        subject: ['My Subject'],
+        publisher: '',
+      });
+
+      openFile({ ...FILE_METADATA, publisher: 'New Press' });
+      const refreshed = reload(book);
+      await refresh(refreshed);
+      await refresh(refreshed);
+
+      expect(refreshed.metadata).toMatchObject({
+        title: 'My Title',
+        subject: ['My Subject'],
+        publisher: '',
+        // Not edited: the feed's and the file's.
+        description: 'Feed description',
+        author: 'File Author',
+        series: 'File Series',
+        seriesIndex: 9,
+        // What each edit now replaces.
+        original: {
+          title: 'File Title',
+          language: 'en',
+          subject: ['Feed Subject'],
+          publisher: 'New Press',
+        },
+      });
+      expect(refreshed.primaryLanguage).toBe('fr');
+      expect(refreshed.metaHash).toBe(book.metaHash);
+    });
+
+    it("does not number an edited series with the file's index", async () => {
+      openFile();
+      const book = await importFile();
+      book.metadata = markMetadataEdits(book.metadata!, {
+        ...book.metadata!,
+        series: 'My Series',
+        seriesIndex: undefined,
+        seriesTotal: undefined,
+      });
+      const refreshed = reload(book);
+      await refresh(refreshed);
+      expect(refreshed.metadata?.series).toBe('My Series');
+      expect(refreshed.metadata?.seriesIndex).toBeUndefined();
+      expect(refreshed.metadata?.seriesTotal).toBeUndefined();
+    });
+
     it('forgets the feed once the book is imported again from a file', async () => {
       openFile();
       const books = [await importFile()];
@@ -1848,6 +1903,29 @@ describe('importBook PDF filename-aware dedup', () => {
 
       expect(book.metadata).toMatchObject({ series: 'File Series', seriesIndex: 9 });
     });
+  });
+
+  it.each([
+    ['no title', ''],
+    ['its file name for a title', 'My: File.epub'],
+  ])('refreshBookMetadata names a file with %s after the file, as the import does', async (_label, title) => {
+    mockOpen.mockImplementation(async () => ({
+      book: { metadata: { ...PDF_METADATA, title }, getCover: vi.fn().mockResolvedValue(null) },
+      format: 'EPUB',
+    }));
+    mockPartialMD5.mockResolvedValue('untitled-hash');
+    const book = (await service.importBook(new File(['epub'], 'My: File.epub'), []))!;
+    expect(book.metadata?.title).toBe('My: File');
+    const { metaHash } = book;
+
+    const fs = service.getFs();
+    fs.exists.mockResolvedValue(true);
+    // The stored copy's name leaves out characters a file system refuses.
+    fs.openFile.mockResolvedValue(new File(['epub'], 'My_ File.epub'));
+    await refreshBookMetadata(fs as unknown as Parameters<typeof refreshBookMetadata>[0], book);
+
+    expect(book.metadata?.title).toBe('My: File');
+    expect(book.metaHash).toBe(metaHash);
   });
 
   it("refreshBookMetadata keeps the ISBN in the file's identifier, as the import does", async () => {
