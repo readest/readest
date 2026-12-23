@@ -10,6 +10,7 @@ import { seriesLabel } from '@/utils/book';
 import { seriesProgress } from '@/utils/series';
 import type { Book } from '@/types/book';
 import { LibraryGroupByType } from '@/types/settings';
+import SeriesOffline from './SeriesOffline';
 
 interface GroupHeaderProps {
   groupBy: LibraryGroupByType;
@@ -21,6 +22,7 @@ interface GroupHeaderProps {
   /** A series' books. The header then shows how far it is read and continues it. */
   books?: Book[];
   onOpenBook?: (book: Book) => void;
+  onRemoveCopies?: (books: Book[]) => Promise<void>;
 }
 
 /**
@@ -34,6 +36,7 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({
   columnName,
   books,
   onOpenBook,
+  onRemoveCopies,
 }) => {
   const _ = useTranslation();
   const router = useRouter();
@@ -110,6 +113,9 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({
               })}
             </span>
           </div>
+          {books && onRemoveCopies && (
+            <SeriesOffline series={groupName} books={books} onRemoveCopies={onRemoveCopies} />
+          )}
           {next && (
             <button
               onClick={() => onOpenBook?.(next)}

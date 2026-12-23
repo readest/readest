@@ -128,6 +128,7 @@ import { BackupWindow } from './components/BackupWindow';
 import { CacheManagerWindow } from './components/CacheManagerWindow';
 import { useDragDropImport } from './hooks/useDragDropImport';
 import { useTransferManager } from '@/hooks/useTransferQueue';
+import { useKeepOffline } from '@/hooks/useKeepOffline';
 import { useAudioDownloadResume } from './hooks/useAudioDownloadResume';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { Toast } from '@/components/Toast';
@@ -430,6 +431,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   useClipUrlIngress();
   useWebBrowserDownloads();
   useTransferManager(libraryLoaded);
+  useKeepOffline(libraryLoaded);
   useAudioDownloadResume();
 
   const { pullLibrary, pushLibrary } = useBooksSync();
@@ -1364,6 +1366,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     };
   };
 
+  const removeLocalCopies = async (books: Book[]) => {
+    for (const book of books) await handleBookDelete('local')(book, false);
+    pushLibrary();
+  };
+
   // Audiobookshelf offline downloads (#6256): the shelf's context menu asks
   // through events so the handlers need not be threaded through every shelf.
   // Removing the copy is "Remove from Device Only".
@@ -2230,6 +2237,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               columnName={currentVirtualGroup.columnName}
               books={currentVirtualGroup.books}
               onOpenBook={openBook}
+              onRemoveCopies={removeLocalCopies}
             />
           )}
           <BookshelvesDialog />
