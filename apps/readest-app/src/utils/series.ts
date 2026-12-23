@@ -89,11 +89,16 @@ export const releaseOf = (book: Book, library: Book[]): Book[] => {
 
   const rank = (other: Book) =>
     other === book ? Infinity : likeness(other, book) + (isFinished(other) ? 10 : 0);
+  const candidates = books.filter((other) => !others.has(other));
+  // Only comics have volumes to go by.
+  const isMixed = new Set(candidates.map((other) => other.format === 'CBZ')).size > 1;
+  const compare = isMixed
+    ? (a: Book, b: Book) => seriesNumber(a) - seriesNumber(b) || 0
+    : (a: Book, b: Book) => compareComicChapters(a, b);
   const release: Book[] = [];
-  for (const other of books.sort(compareComicChapters)) {
-    if (others.has(other)) continue;
+  for (const other of candidates.sort(compare)) {
     const previous = release.at(-1);
-    if (previous && isNumbered(other) && !compareComicChapters(previous, other)) {
+    if (previous && isNumbered(other) && !compare(previous, other)) {
       if (rank(other) > rank(previous)) release[release.length - 1] = other;
     } else release.push(other);
   }
@@ -108,9 +113,12 @@ export const nextInSeries = (book: Book, library: Book[]): Book | undefined => {
   return next && isNumbered(next) ? next : undefined;
 };
 
-/** When a book was last read. An upload moves `updatedAt` of a finished one. */
+/**
+ * When a book was last read. An upload moves `updatedAt` of a finished one, and
+ * one without a date was finished before all that have it.
+ */
 const lastRead = (book: Book) =>
-  (isFinished(book) && book.readingStatusUpdatedAt) || book.updatedAt;
+  isFinished(book) ? (book.readingStatusUpdatedAt ?? 0) : book.updatedAt;
 
 /**
  * How far a series has been read. `upcoming` starts with the book to continue
@@ -134,7 +142,7 @@ export const seriesProgress = (books: Book[]) => {
         (isNumbered(book) || book === last),
     );
   // Books skipped on the way come last, once nothing is left ahead.
-  const ahead = open(release.slice(release.indexOf(from)));
+  const ahead = open(release.slice(last && release.indexOf(last)));
   return {
     finished: release.filter(isFinished).length,
     total: release.length,
@@ -145,9 +153,12 @@ export const seriesProgress = (books: Book[]) => {
 
 /** The first and last whole number skipped between two neighbours, if any. */
 export const missingBetween = (book: Book, next: Book): [number, number] | undefined => {
+  const volume = comicSeries(book)?.volume;
+  const isVolumeNext = kindOf(next) === 'volume';
   // Chapter numbers may start again, or go on, with a new volume.
-  if (kindOf(next) !== 'volume' && comicSeries(book)?.volume !== comicSeries(next)?.volume) return;
-  const first = Math.floor(seriesNumber(book)) + 1;
+  if (!isVolumeNext && volume !== comicSeries(next)?.volume) return;
+  const number = (isVolumeNext && parseSeriesPosition(volume)) || seriesNumber(book);
+  const first = Math.floor(number) + 1;
   const last = Math.ceil(seriesNumber(next)) - 1;
   return first <= last && Number.isFinite(last) ? [first, last] : undefined;
 };

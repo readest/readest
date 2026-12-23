@@ -83,9 +83,10 @@ export default function NextBookCard({
     if (!book || isOpeningRef.current || Date.now() - shownAtRef.current < SEEN_MS) return;
     isOpeningRef.current = true;
     setIsOpening(true);
+    const shownAt = shownAtRef.current;
     try {
-      // Put away while it was downloading: the reader stays where it is.
-      if ((await makeBookAvailable(book)) && nextRef.current === book) {
+      // Put away or left while it was downloading: the reader stays where it is.
+      if ((await makeBookAvailable(book)) && nextRef.current && shownAtRef.current === shownAt) {
         await eventDispatcher.dispatch('read-next-book', { bookHash: book.hash });
       }
     } finally {
@@ -120,7 +121,10 @@ export default function NextBookCard({
   useEffect(() => {
     const onTurn = (event: CustomEvent) => takeTurnRef.current(event.detail);
     eventDispatcher.onSync('reader-turn', onTurn);
-    return () => eventDispatcher.offSync('reader-turn', onTurn);
+    return () => {
+      eventDispatcher.offSync('reader-turn', onTurn);
+      nextRef.current = null;
+    };
   }, []);
 
   // A drag on the last page has nowhere to go, so the page views announce no

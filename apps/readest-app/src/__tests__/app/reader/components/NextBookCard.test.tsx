@@ -191,7 +191,18 @@ describe('NextBookCard', () => {
     expect(readNext).toHaveBeenCalledOnce();
   });
 
-  it('opens nothing once it was put away during the download', async () => {
+  it.each([
+    ['it was put away', async () => turn('left')],
+    [
+      'it was put away and came up again',
+      async () => {
+        await turn('left');
+        pause();
+        await turn('right');
+      },
+    ],
+    ['the reader was left', async () => cleanup()],
+  ])('opens nothing after the download when %s', async (_when, meanwhile) => {
     open([openWater, { ...stormGlass, downloadedAt: null, uploadedAt: 1 }]);
     h.appService.isBookAvailable.mockResolvedValue(false);
     let finish = (_done: boolean) => {};
@@ -200,7 +211,7 @@ describe('NextBookCard', () => {
     pause();
     await turn('right');
     expect(screen.getByRole('button').getAttribute('aria-busy')).toBe('true');
-    await turn('left');
+    await meanwhile();
     await act(async () => finish(true));
     expect(readNext).not.toHaveBeenCalled();
   });
