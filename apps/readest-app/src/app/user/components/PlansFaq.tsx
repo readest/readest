@@ -27,7 +27,7 @@ const PlansFaq = () => {
     {
       q: _('What are AI credits, and how many do X-Ray and lookups use?'),
       a: _(
-        'AI credits pay for X-Ray and the Context Dictionary when they run on Readest Cloud AI. With an AI model of your own set up, they use that instead and no credits. A credit is 10,000 tokens of text, and each token of the AI’s answer counts as 5. A Context Dictionary lookup uses about 0.1 to 0.3 credits. X-Ray reads the book in parts of about 2,000 words, each using about 0.5 to 1 credit, so a 100,000-word novel takes about 25 to 50 credits. A request that gets no answer costs nothing, and your credits renew 7 days after the week’s first request.',
+        'AI credits pay for X-Ray and the Context Dictionary when they run on Readest Cloud AI. With an AI model of your own, you can choose that instead, which uses no credits. A credit is 10,000 tokens of text, and each token of the AI’s answer counts as 5. A Context Dictionary lookup uses about 0.1 to 0.3 credits. X-Ray reads the book in parts of about 2,000 words, each using about 0.5 to 1 credit, so a 100,000-word novel takes about 25 to 50 credits. A request that gets no answer costs nothing, and your credits renew 7 days after the week’s first request.',
       ),
     },
     {

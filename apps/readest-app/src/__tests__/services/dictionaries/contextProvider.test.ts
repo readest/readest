@@ -18,7 +18,12 @@ vi.mock('@/utils/access', () => ({
   isSelfHosted: () => mocks.selfHosted,
 }));
 
-import { contextProvider } from '@/services/dictionaries/providers/contextProvider';
+import {
+  chooseContextService,
+  contextProvider,
+  getAIServices,
+  getAITranslator,
+} from '@/services/dictionaries/providers/contextProvider';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import type { CustomTranslator } from '@/types/translation';
@@ -293,5 +298,89 @@ describe('context dictionary provider', () => {
 
     expect(outcome.ok).toBe(false);
     expect(container.childElementCount).toBe(0);
+  });
+});
+
+describe('the AI service of each feature', () => {
+  const choose = (contextTranslatorId?: string, xrayTranslatorId?: string) =>
+    useCustomDictionaryStore.setState((state) => ({
+      settings: { ...state.settings, contextTranslatorId, xrayTranslatorId },
+    }));
+  const asked = async () => [
+    (await getAITranslator('dictionary'))?.id,
+    (await getAITranslator('xray'))?.id,
+  ];
+
+  beforeEach(() => {
+    mocks.premium = true;
+    mocks.token = 'token';
+    mocks.selfHosted = false;
+    useCustomTranslatorStore.setState({
+      translators: [llm('a'), llm('b'), llm('off', { disabled: true })],
+      loaded: true,
+    });
+  });
+
+  // Settings saved before X-Ray had a choice of its own have only the first id.
+  it.each([
+    undefined,
+    '',
+    'gone',
+    'off',
+  ])("asks the Context Dictionary's for X-Ray while its own is %j", async (own) => {
+    choose('b', own);
+    expect(await asked()).toEqual(['b', 'b']);
+  });
+
+  it.each([
+    [undefined, undefined, 'a'],
+    ['b', undefined, 'b'],
+    ['b', 'a', 'a'],
+    ['readest-cloud', 'off', 'readest-cloud'],
+  ])("leaves X-Ray on its service when the dictionary's changes from %j (X-Ray's: %j)", async (context, xray, kept) => {
+    choose(context, xray);
+    for (const id of ['readest-cloud', 'b', 'a']) {
+      chooseContextService(id);
+      expect(await asked()).toEqual([id, kept]);
+    }
+  });
+
+  it('asks a different one for X-Ray once chosen', async () => {
+    choose('b', 'a');
+    expect(await asked()).toEqual(['b', 'a']);
+  });
+
+  it("asks Readest Cloud's AI where a reader with services of their own chose it", async () => {
+    choose('readest-cloud');
+    expect(await asked()).toEqual(['readest-cloud', 'readest-cloud']);
+    choose('readest-cloud', 'b');
+    expect(await asked()).toEqual(['readest-cloud', 'b']);
+    choose('b', 'readest-cloud');
+    expect(await asked()).toEqual(['b', 'readest-cloud']);
+  });
+
+  it("never asks another service while Readest Cloud's is chosen and signed out", async () => {
+    choose('readest-cloud');
+    mocks.token = null;
+    mocks.premium = false;
+    expect(await asked()).toEqual([undefined, undefined]);
+  });
+
+  it("asks the reader's own on a self-hosted server, which has no Readest Cloud AI", async () => {
+    choose('readest-cloud', 'readest-cloud');
+    mocks.selfHosted = true;
+    expect(getAIServices('token').map((s) => s.id)).toEqual(['a', 'b']);
+    expect(await asked()).toEqual(['a', 'a']);
+  });
+
+  it("offers Readest Cloud's AI first, and the reader's own with premium", () => {
+    expect(getAIServices('token').map((s) => s.name)).toEqual([
+      'Readest Cloud AI',
+      'LLM a',
+      'LLM b',
+    ]);
+    mocks.premium = false;
+    expect(getAIServices('token').map((s) => s.id)).toEqual(['readest-cloud']);
+    expect(getAIServices(null)).toEqual([]);
   });
 });

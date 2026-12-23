@@ -33,7 +33,12 @@ const AUDIO_RULES: ReadonlyArray<{ ext: string; mimes: string[]; href: RegExp; t
   // audio/mp4, and a feed naming "M4B" must not be reported as m4a.
   { ext: 'm4b', mimes: ['audio/mp4', 'audio/x-m4b'], href: /\.m4b(?:[?#]|$)/i, title: /\bm4b\b/i },
   { ext: 'm4a', mimes: ['audio/m4a', 'audio/x-m4a'], href: /\.m4a(?:[?#]|$)/i, title: /\bm4a\b/i },
-  { ext: 'mp3', mimes: ['audio/mpeg', 'audio/mp3'], href: /\.mp3(?:[?#]|$)/i, title: /\bmp3\b/i },
+  {
+    ext: 'mp3',
+    mimes: ['audio/mpeg', 'audio/mp3', 'audio/x-mpeg', 'audio/x-mpg', 'audio/x-mp3'],
+    href: /\.mp3(?:[?#]|$)/i,
+    title: /\bmp3\b/i,
+  },
   { ext: 'opus', mimes: ['audio/opus'], href: /\.opus(?:[?#]|$)/i, title: /\bopus\b/i },
   { ext: 'ogg', mimes: ['audio/ogg', 'audio/vorbis'], href: /\.ogg(?:[?#]|$)/i, title: /\bogg\b/i },
   {

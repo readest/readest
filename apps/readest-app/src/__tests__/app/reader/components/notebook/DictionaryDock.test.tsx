@@ -53,7 +53,12 @@ const providers = vi.hoisted(() => ({ list: [] as DictionaryProvider[] }));
 // when the test says so.
 const ai = vi.hoisted(() => ({ asked: [] as string[], finish: () => {} }));
 vi.mock('@/services/dictionaries/providers/contextProvider', () => ({
-  getContextTranslator: () => ({ id: 'ai-1', name: 'AI 1' }),
+  chooseContextService: () => {},
+  getAIService: () => ({ id: 'ai-1', name: 'AI 1' }),
+  getAIServices: () => [
+    { id: 'ai-1', name: 'AI 1' },
+    { id: 'ai-2', name: 'AI 2' },
+  ],
   getAITranslator: async () => ({ id: 'ai-1', name: 'AI 1' }),
   isAIAvailable: () => true,
   isAICallsUsedUp: () => false,
@@ -72,13 +77,6 @@ vi.mock('@/services/dictionaries/providers/contextProvider', () => ({
         };
       }),
   },
-}));
-vi.mock('@/store/customTranslatorStore', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/store/customTranslatorStore')>()),
-  getLLMTranslators: () => [
-    { id: 'ai-1', name: 'AI 1' },
-    { id: 'ai-2', name: 'AI 2' },
-  ],
 }));
 vi.mock('@/services/dictionaries/registry', () => ({
   getEnabledProviders: () => providers.list,
@@ -315,7 +313,7 @@ describe('the Notebook Dictionary tab', () => {
       await screen.findByText('serendipity: the answer so far');
       act(() => ai.finish());
 
-      fireEvent.change(await screen.findByRole('combobox', { name: 'AI Translator' }), {
+      fireEvent.change(await screen.findByRole('combobox', { name: 'AI Service' }), {
         target: { value: 'ai-2' },
       });
       await waitFor(() => expect(ai.asked).toHaveLength(2));

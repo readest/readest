@@ -1,5 +1,5 @@
 import type { Book } from '@/types/book';
-import type { BookMetadata } from '@/libs/document';
+import type { BookMetadata, OPDSBookMetadata } from '@/libs/document';
 import type { OPDSPublication, OPDSSubject } from '@/types/opds';
 import { SYMBOL } from '@/types/opds';
 import { getOPDSDescriptionHtml } from '@/app/opds/utils/opdsContent';
@@ -8,20 +8,14 @@ import {
   formatAuthors,
   formatTitle,
   getPrimaryLanguage,
+  getStableMetadataHash,
   parseSeriesPosition,
   type LanguageMap,
 } from '@/utils/book';
+import { getSourceMetadata, keepMetadataEdits } from '@/utils/metadataEdits';
+import { isValidLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
-
-/**
- * BookMetadata subset an OPDS entry can provide. Mirrors MarkdownMetadata's
- * widening of `author`: a feed with several <author> entries stays a list of
- * names (formatAuthors handles both shapes).
- */
-export type OPDSBookMetadata = Omit<Partial<BookMetadata>, 'author'> & {
-  author?: string | string[];
-};
 
 export function getOPDSLocalizedText(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
@@ -119,15 +113,43 @@ export const getOPDSBookMetadata = (publication: {
 };
 
 /**
- * Merge the metadata an OPDS entry advertises into an imported book: per
- * field, the feed wins and the file fills the rest (custom columns,
- * an ISBN the feed does not repeat). Denormalized fields (title, author,
- * primaryLanguage) are re-derived only when the feed provided their source,
- * so "Download Again" cannot reset a user-edited title with a feed that says
- * nothing about it. Bumps the metadata sync clock like a manual edit —
- * metadata travels in the book row itself, so unlike coverUpdatedAt there is
- * no upload-first hazard. Never touches sourceTitle (locates the cloud file)
- * or metaHash (dedupe stays file-derived).
+ * Merge an OPDS entry's metadata over a file's: per field, the feed wins and
+ * the file fills the rest (custom columns, an ISBN the feed does not repeat).
+ * The result carries the feed's values in `opds`, so Refresh Metadata can
+ * merge them again over a newly read file.
+ */
+export const mergeOPDSMetadata = (
+  fileMetadata: BookMetadata | undefined,
+  opds: OPDSBookMetadata,
+): BookMetadata => {
+  const metadata = { ...fileMetadata, ...opds, opds } as BookMetadata;
+  const stableHash = fileMetadata && getStableMetadataHash(fileMetadata);
+  if (stableHash) metadata.stableHash = stableHash;
+  // The file's index, total and comic volume belong to its own series.
+  if (opds.series && opds.series !== fileMetadata?.series) {
+    metadata.seriesIndex = opds.seriesIndex;
+    metadata.seriesTotal = undefined;
+    metadata.belongsTo = { ...metadata.belongsTo, series: undefined };
+  }
+  // A language we can't read (`und`, a name) gives way to one the file declares.
+  const [language] = [opds.language].flat();
+  const [fileLanguage] = [fileMetadata?.language].flat();
+  if (!isValidLang(language) && isValidLang(fileLanguage)) {
+    metadata.language = fileMetadata!.language;
+  }
+  normalizeMetadataIsbn(metadata);
+  return metadata;
+};
+
+/**
+ * Apply the metadata an OPDS entry advertises to an imported book. Edits the
+ * import kept from an older version of the book stay on top.
+ * Denormalized fields (title, author, primaryLanguage) are re-derived only
+ * when the feed provided their source, so "Download Again" cannot reset a
+ * user-edited title with a feed that says nothing about it. Bumps the metadata
+ * sync clock like a manual edit — metadata travels in the book row itself, so
+ * unlike coverUpdatedAt there is no upload-first hazard. Never touches
+ * sourceTitle (locates the cloud file) or metaHash (dedupe stays file-derived).
  *
  * Mutates in place like applyOPDSCover: both call sites run before the
  * library is saved, and the library page is not mounted during OPDS
@@ -135,14 +157,9 @@ export const getOPDSBookMetadata = (publication: {
  */
 export const applyOPDSMetadata = (book: Book, opdsMetadata: OPDSBookMetadata): void => {
   if (!Object.keys(opdsMetadata).length) return;
-  const metadata = { ...book.metadata, ...opdsMetadata } as BookMetadata;
-  // The file's index, total and comic volume belong to its own series.
-  if (opdsMetadata.series && opdsMetadata.series !== book.metadata?.series) {
-    metadata.seriesIndex = opdsMetadata.seriesIndex;
-    metadata.seriesTotal = undefined;
-    metadata.belongsTo = { ...metadata.belongsTo, series: undefined };
-  }
-  normalizeMetadataIsbn(metadata);
+  const { metadata: current } = book;
+  const merged = mergeOPDSMetadata(current && getSourceMetadata(current), opdsMetadata);
+  const metadata = current ? keepMetadataEdits(current, merged) : merged;
   book.metadata = metadata;
   if (opdsMetadata.language) {
     book.primaryLanguage = getPrimaryLanguage(metadata.language);

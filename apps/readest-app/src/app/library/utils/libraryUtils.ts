@@ -18,6 +18,7 @@ import {
   getContributorNames,
   isCurrentlyReadingBook,
   isLastNameFirst,
+  seriesLabel,
 } from '@/utils/book';
 import { matchesFieldedQuery, parseFieldedQuery, regexMatcher } from './fieldedQuery';
 import { calibreFieldKind, getBookshelfField, textList } from '@/services/bookshelves/fields';
@@ -28,6 +29,7 @@ import { getUserLang, stubTranslation as _ } from '@/utils/misc';
 import { SHOW_UNREAD_STATUS_BADGE, SIZE_PER_LOC, SIZE_PER_TIME_UNIT } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
+import { releaseOf } from '@/utils/series';
 import type { CalibreCustomColumn } from '@/libs/document';
 
 // Only these pick which view is shown; sort, view and search update it in place.
@@ -1341,6 +1343,16 @@ export type BookContextMenuItemId =
 export const withReadingStatus = (book: Book, status: ReadingStatus | undefined): Book => {
   const now = Date.now();
   return { ...book, readingStatus: status, readingStatusUpdatedAt: now, updatedAt: now };
+};
+
+/**
+ * The books of a series from its first number up to `book`, when one before
+ * `book` isn't finished yet.
+ */
+export const unfinishedSeriesUpTo = (book: Book, library: Book[]): Book[] => {
+  const numbered = releaseOf(book, library).filter((other) => seriesLabel(other) !== undefined);
+  const books = numbered.slice(0, numbered.indexOf(book) + 1);
+  return books.slice(0, -1).some((other) => other.readingStatus !== 'finished') ? books : [];
 };
 
 type ReadingStatusFields = Pick<Book, 'readingStatus' | 'readingStatusUpdatedAt'>;

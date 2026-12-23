@@ -30,6 +30,7 @@ import {
   closeReaderWindowOrGoToLibrary,
   ensureMainLibraryWindow,
   navigateToLibrary,
+  navigateToReader,
 } from '@/utils/nav';
 import { clearDiscordPresence } from '@/utils/discord';
 import { getLockedPanX } from '../utils/lockedPan';
@@ -143,6 +144,21 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     enabled: appService !== null && gamepadEnabled && (!isAndroidApp || androidGamepadConnected),
   });
 
+  const loadBook = (id: string, key: string, isPrimary: boolean) =>
+    initViewState(envConfig, id, key, isPrimary).catch((error) => {
+      console.log('Error initializing book', key, error);
+      setErrorLoading(true);
+      eventDispatcher.dispatch('toast', {
+        message: _('Unable to open book'),
+        callback: async () => {
+          const service = await envConfig.getAppService();
+          await closeReaderWindowOrGoToLibrary(service, router);
+        },
+        timeout: 2000,
+        type: 'error',
+      });
+    });
+
   useEffect(() => {
     if (isInitiating.current) return;
     isInitiating.current = true;
@@ -182,19 +198,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       const isPrimary = !uniqueIds.has(id);
       uniqueIds.add(id);
       if (!getViewState(key)) {
-        initViewState(envConfig, id, key, isPrimary).catch((error) => {
-          console.log('Error initializing book', key, error);
-          setErrorLoading(true);
-          eventDispatcher.dispatch('toast', {
-            message: _('Unable to open book'),
-            callback: async () => {
-              const service = await envConfig.getAppService();
-              await closeReaderWindowOrGoToLibrary(service, router);
-            },
-            timeout: 2000,
-            type: 'error',
-          });
-        });
+        loadBook(id, key, isPrimary);
         if (index === 0) setSideBarBookKey(key);
       }
     });
@@ -286,12 +290,14 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     eventDispatcher.on('beforereload', handleCloseBooks);
     eventDispatcher.on('close-reader', handleCloseReaderToLibrary);
     eventDispatcher.on('go-to-library', handleCloseBooksToLibrary);
+    eventDispatcher.on('read-next-book', handleReadNextBook);
     eventDispatcher.on('quit-app', handleCloseBooks);
     return () => {
       window.removeEventListener('beforeunload', handleCloseBooks);
       eventDispatcher.off('beforereload', handleCloseBooks);
       eventDispatcher.off('close-reader', handleCloseReaderToLibrary);
       eventDispatcher.off('go-to-library', handleCloseBooksToLibrary);
+      eventDispatcher.off('read-next-book', handleReadNextBook);
       eventDispatcher.off('quit-app', handleCloseBooks);
       unlistenOnCloseWindow?.then((fn) => fn());
     };
@@ -435,6 +441,24 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
         onClose?.();
       };
       await (onClose ? leaveToLibrary(close) : close());
+    });
+  };
+
+  // The next book of the series takes the place of the one just finished, in the
+  // same window and history entry, so Back leaves it for the library. Its Read
+  // Aloud stops: the player that could pause it goes with it.
+  const handleReadNextBook = async (event: CustomEvent) => {
+    const { bookHash } = event.detail as { bookHash: string };
+    await runNotebookTransition(bookKeys, async () => {
+      await closeBooks(false);
+      retrySaveRef.current = undefined;
+      const key = `${bookHash}-${uniqueId()}`;
+      const book = useLibraryStore.getState().getBookByHash(bookHash);
+      if (book && !getBookData(bookHash)?.bookDoc) setOpening({ key, book });
+      setBookKeys([key]);
+      loadBook(bookHash, key, true);
+      setSideBarBookKey(key);
+      navigateToReader(router, [bookHash], '', { scroll: false, replace: true });
     });
   };
 

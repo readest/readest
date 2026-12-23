@@ -9,7 +9,7 @@
  * so it must NOT lock the other providers' toggles. On platforms where the
  * handoff is supported, enabling it stays exclusive and locks the rest.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as sortable from '@dnd-kit/sortable';
 
@@ -51,6 +51,8 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string, values?: Record<string, string | number>) =>
     s.replace(/\{\{(\w+)\}\}/gu, (_match, key: string) => String(values?.[key] ?? '')),
 }));
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({
@@ -488,7 +490,7 @@ describe('CustomDictionaries — Readest Cloud AI', () => {
     expect(getToggles(container)[0]!.disabled).toBe(false);
     expect(screen.queryByText('Premium', { exact: true })).toBeNull();
     expect(screen.getByText(description)).toBeTruthy();
-    expect(screen.queryByRole('combobox', { name: 'AI Translator' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'AI Service' })).toBeNull();
   });
 
   it.each([
@@ -524,8 +526,8 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     const { container } = render(<CustomDictionaries onBack={() => {}} />);
     expect(screen.getAllByText('Context Dictionary').length).toBeGreaterThan(0);
     expect(getToggles(container)[0]!.disabled).toBe(false);
-    expect(screen.queryByText(/Add an OpenAI-compatible translator/)).toBeNull();
-    expect(screen.queryByRole('combobox', { name: 'AI Translator' })).toBeNull();
+    expect(screen.queryByText(/Add an OpenAI-compatible service/)).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'AI Service' })).toBeNull();
   });
 
   it("asks Readest Cloud, not the reader's own translator, without premium", () => {
@@ -533,7 +535,7 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     useCustomTranslatorStore.setState({ translators: [llm('a')], loaded: true });
     seedSettings(contextSettings);
     render(<CustomDictionaries onBack={() => {}} />);
-    expect(screen.queryByRole('combobox', { name: 'AI Translator' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'AI Service' })).toBeNull();
     expect(
       screen.getByText(/in your translation target language, using Readest Cloud AI\./),
     ).toBeTruthy();
@@ -575,7 +577,7 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     render(<CustomDictionaries onBack={() => {}} />);
 
     const tokens = screen.getByRole('spinbutton', { name: 'X-Ray: Maximum Output Tokens' });
-    expect(screen.queryByRole('checkbox', { name: /^Retry with Other AI Translators/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /^Retry with Other AI Services/ })).toBeNull();
     expect((tokens as HTMLInputElement).value).toBe('');
     fireEvent.change(tokens, { target: { value: '8192' } });
 
@@ -660,18 +662,92 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
     const { container } = render(<CustomDictionaries onBack={() => {}} />);
     expect(getToggles(container)[0]!.disabled).toBe(false);
 
-    const select = screen.getByRole('combobox', { name: 'AI Translator' }) as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'AI Service' }) as HTMLSelectElement;
     expect(select.value).toBe('a');
     await act(async () => {
       fireEvent.change(select, { target: { value: 'b' } });
     });
-    const retry = screen.getByRole('checkbox', { name: /^Retry with Other AI Translators/ });
+    const retry = screen.getByRole('checkbox', { name: /^Retry with Other AI Services/ });
     expect((retry as HTMLInputElement).checked).toBe(false);
     fireEvent.click(retry);
     expect(useCustomDictionaryStore.getState().settings).toMatchObject({
       contextTranslatorId: 'b',
       xrayFallback: true,
     });
+  });
+
+  it.each([
+    ['chosen for the dictionary before X-Ray had a choice', 'b', 'b', 'a'],
+    ['never chosen', undefined, 'a', 'b'],
+  ])('shows the AI service X-Ray asks, %s, and keeps it when the dictionary’s changes', (_case, contextTranslatorId, asked, other) => {
+    useCustomTranslatorStore.setState({ translators: [llm('a'), llm('b')], loaded: true });
+    seedSettings({ ...contextSettings, contextTranslatorId });
+    render(<CustomDictionaries onBack={() => {}} />);
+    const dictionary = screen.getByRole('combobox', { name: 'AI Service' }) as HTMLSelectElement;
+    const xray = screen.getByRole('combobox', { name: 'X-Ray: AI Service' }) as HTMLSelectElement;
+    expect([...xray.options].map((o) => o.text)).toEqual(['Readest Cloud AI', 'LLM a', 'LLM b']);
+    expect([dictionary.value, xray.value]).toEqual([asked, asked]);
+
+    fireEvent.change(dictionary, { target: { value: other } });
+    expect([dictionary.value, xray.value]).toEqual([other, asked]);
+
+    fireEvent.change(xray, { target: { value: 'readest-cloud' } });
+    expect([dictionary.value, xray.value]).toEqual([other, 'readest-cloud']);
+  });
+
+  it("lets a reader with their own AI services go back to Readest Cloud's", () => {
+    useCustomTranslatorStore.setState({ translators: [llm('a'), llm('b')], loaded: true });
+    seedSettings(contextSettings);
+    render(<CustomDictionaries onBack={() => {}} />);
+    const dictionary = screen.getByRole('combobox', { name: 'AI Service' }) as HTMLSelectElement;
+    const xray = screen.getByRole('combobox', { name: 'X-Ray: AI Service' }) as HTMLSelectElement;
+    // Settings saved before keep the reader's own service.
+    expect(dictionary.value).toBe('a');
+    expect([...dictionary.options].map((o) => o.text)).toEqual([
+      'Readest Cloud AI',
+      'LLM a',
+      'LLM b',
+    ]);
+    expect(screen.getByRole('checkbox', { name: /^Retry with Other AI Services/ })).toBeTruthy();
+
+    fireEvent.change(xray, { target: { value: 'readest-cloud' } });
+    expect(xray.value).toBe('readest-cloud');
+    expect(screen.getByText(/without spoilers, using Readest Cloud AI\./)).toBeTruthy();
+    expect(screen.queryByText(/target language, using Readest Cloud AI\./)).toBeNull();
+    // Readest Cloud's AI is never retried with another.
+    expect(screen.queryByRole('checkbox', { name: /^Retry with Other AI Services/ })).toBeNull();
+    expect(screen.queryByText(/Retrying sends book text/)).toBeNull();
+
+    fireEvent.change(dictionary, { target: { value: 'readest-cloud' } });
+    expect(screen.getByText(/target language, using Readest Cloud AI\./)).toBeTruthy();
+    expect(useCustomDictionaryStore.getState().settings).toMatchObject({
+      contextTranslatorId: 'readest-cloud',
+      xrayTranslatorId: 'readest-cloud',
+    });
+  });
+
+  it("keeps asking Readest Cloud's AI once a first service of their own is set up", () => {
+    const { saveCustomTranslators } = useCustomTranslatorStore.getState();
+    onTestFinished(() => useCustomTranslatorStore.setState({ saveCustomTranslators }));
+    const save = vi.fn().mockResolvedValue(undefined);
+    useCustomTranslatorStore.setState({
+      translators: [],
+      loaded: true,
+      saveCustomTranslators: save,
+    });
+    seedSettings(contextSettings);
+    render(<CustomDictionaries onBack={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /^AI Services/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add AI Service' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'DeepSeek' } });
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'deepseek-chat' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(save).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Dictionaries' }));
+    const select = screen.getByRole('combobox', { name: 'AI Service' }) as HTMLSelectElement;
+    expect(select.selectedOptions[0]!.text).toBe('Readest Cloud AI');
+    expect([...select.options].map((o) => o.text)).toContain('DeepSeek');
+    expect(screen.getByText(/without spoilers, using Readest Cloud AI\./)).toBeTruthy();
   });
 
   // A row description is cut to one line, which hid the charges on a phone.

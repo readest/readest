@@ -12,6 +12,7 @@ import { TranslationFunc } from '@/hooks/useTranslation';
 import { createProgressThrottle, ProgressHandler, ProgressPayload } from '@/utils/transfer';
 import { eventDispatcher } from '@/utils/event';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
+import { isMetered } from '@/utils/network';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { discardDeletedDownload, getPurgeCount } from '@/services/deletedDownload';
 import { getTransferMessages } from './transferMessages';
@@ -84,6 +85,10 @@ class TransferManager {
 
   private isDeferredBookUpload(t: TransferItem): boolean {
     return t.kind === 'book' && t.type === 'upload' && !this.isSettingsLoaded();
+  }
+
+  private isDeferred(t: TransferItem): boolean {
+    return this.isDeferredBookUpload(t) || (!!t.isAutomatic && isMetered());
   }
 
   /**
@@ -211,7 +216,12 @@ class TransferManager {
     return transferId;
   }
 
-  queueDownload(book: Book, priority: number = 10, isBackground: boolean = false): string | null {
+  queueDownload(
+    book: Book,
+    priority: number = 10,
+    isBackground: boolean = false,
+    isAutomatic?: boolean,
+  ): string | null {
     if (!this.isReady()) {
       console.warn('TransferManager not initialized');
       return null;
@@ -223,14 +233,38 @@ class TransferManager {
     const store = useTransferStore.getState();
 
     const existing = store.getTransferByBookHash(book.hash, 'download');
-    if (existing) {
+    if (existing?.isAutomatic && existing.status === 'pending' && !isAutomatic) {
+      store.removeTransfer(existing.id);
+    } else if (existing) {
+      if (existing.isAutomatic && !isAutomatic) {
+        store.clearAutomatic(existing.id);
+        this.persistQueue();
+      }
+      // One held back on mobile data may start now.
+      if (existing.status === 'pending') this.processQueue();
       return existing.id;
     }
 
-    const transferId = store.addTransfer(book.hash, book.title, 'download', priority, isBackground);
+    const transferId = store.addTransfer(
+      book.hash,
+      book.title,
+      'download',
+      priority,
+      isBackground,
+      isAutomatic,
+    );
     this.persistQueue();
     this.processQueue();
     return transferId;
+  }
+
+  /** Take the automatic downloads that still wait off the queue, except for these books. */
+  dropAutomaticDownloads(wanted: string[]): void {
+    const { getPendingTransfers, removeTransfer } = useTransferStore.getState();
+    for (const { id, isAutomatic, bookHash } of getPendingTransfers()) {
+      if (isAutomatic && !wanted.includes(bookHash)) removeTransfer(id);
+    }
+    this.persistQueue();
   }
 
   /**
@@ -454,7 +488,7 @@ class TransferManager {
 
     if (store.isQueuePaused) return;
 
-    const pending = store.getPendingTransfers().filter((t) => !this.isDeferredBookUpload(t));
+    const pending = store.getPendingTransfers().filter((t) => !this.isDeferred(t));
     const activeCount = store.getActiveTransfers().length;
     const maxConcurrent = store.maxConcurrent;
 
@@ -475,7 +509,7 @@ class TransferManager {
     // not yet hydrated) don't count — re-looping on them every 100ms
     // would busy-wait; the settings subscription wakes them instead.
     const newStore = useTransferStore.getState();
-    const processable = newStore.getPendingTransfers().filter((t) => !this.isDeferredBookUpload(t));
+    const processable = newStore.getPendingTransfers().filter((t) => !this.isDeferred(t));
     if (processable.length > 0 && !newStore.isQueuePaused) {
       setTimeout(() => this.processQueue(), 100);
     }

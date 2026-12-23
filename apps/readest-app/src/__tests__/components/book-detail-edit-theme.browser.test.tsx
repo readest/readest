@@ -100,6 +100,7 @@ describe.each([
         fieldErrors={{ author: 'Author is required' }}
         searchLoading={false}
         onFieldChange={vi.fn()}
+        onFieldReset={vi.fn()}
         onToggleFieldLock={vi.fn()}
         onAutoRetrieve={vi.fn()}
         onLockAll={vi.fn()}

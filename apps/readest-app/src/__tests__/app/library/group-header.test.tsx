@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import GroupHeader from '@/app/library/components/GroupHeader';
-import { LibraryGroupByType } from '@/types/settings';
+import type { Book } from '@/types/book';
+import { useSettingsStore } from '@/store/settingsStore';
+import { LibraryGroupByType, type SystemSettings } from '@/types/settings';
 import { eventDispatcher } from '@/utils/event';
 
 // Stand-in for a non-English locale: keys the app ships translations for come
@@ -15,7 +17,8 @@ const FAKE_LOCALE: Record<string, string> = {
 };
 
 vi.mock('@/hooks/useTranslation', () => ({
-  useTranslation: () => (key: string) => FAKE_LOCALE[key] ?? key,
+  useTranslation: () => (key: string, values?: Record<string, string | number>) =>
+    (FAKE_LOCALE[key] ?? key).replace(/{{(\w+)}}/g, (_, name) => String(values?.[name])),
 }));
 
 vi.mock('@/hooks/useResponsiveSize', () => ({
@@ -146,5 +149,79 @@ describe('GroupHeader group name', () => {
     expect(screen.getByText('Status:')).toBeTruthy();
     expect(screen.queryByText('Statut:')).toBeNull();
     expect(screen.getByText('On hold')).toBeTruthy();
+  });
+});
+
+describe('GroupHeader on a series', () => {
+  const book = (seriesIndex: number | undefined, overrides: Partial<Book> = {}): Book => ({
+    hash: `book-${seriesIndex}`,
+    format: 'EPUB',
+    title: `Book ${seriesIndex}`,
+    author: '',
+    createdAt: 1,
+    updatedAt: 1,
+    metadata: { title: '', author: '', language: 'en', series: 'My Series', seriesIndex },
+    ...overrides,
+  });
+  const finished: Partial<Book> = { readingStatus: 'finished', updatedAt: 2 };
+  const renderSeries = (books: Book[]) => {
+    const onOpenBook = vi.fn();
+    render(
+      <GroupHeader
+        groupBy={LibraryGroupByType.Series}
+        groupName='My Series'
+        books={books}
+        onOpenBook={onOpenBook}
+      />,
+    );
+    return onOpenBook;
+  };
+
+  it('shows how far the series is read and continues with the next book (#9241)', () => {
+    const next = book(3);
+    const onOpenBook = renderSeries([book(1, finished), next, book(2, finished), book(4)]);
+
+    expect(screen.getByText('2 of 4 finished')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue #3' }));
+    expect(onOpenBook).toHaveBeenCalledExactlyOnceWith(next);
+  });
+
+  it('offers to start a series nobody has opened yet', () => {
+    const first = book(1);
+    const onOpenBook = renderSeries([book(2), first]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start #1' }));
+    expect(onOpenBook).toHaveBeenCalledExactlyOnceWith(first);
+  });
+
+  it('leaves out audiobooks whose server is not on this device, as the shelf does', () => {
+    const hidden = { format: 'ABS' as const, filePath: 'abs://gone/item-1', ...finished };
+    renderSeries([book(1, hidden), book(2, { ...hidden, readingStatus: 'unread' })]);
+    expect(screen.getByText('0 of 0 finished')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Continue|Start/ })).toBeNull();
+  });
+
+  it('counts those audiobooks once their server is there', () => {
+    renderSeries([book(1, { format: 'ABS', filePath: 'abs://late/item-1' })]);
+    expect(screen.getByText('0 of 0 finished')).toBeTruthy();
+    const absServers = [{ id: 'late', name: 'Late', url: 'http://localhost' }];
+    act(() => useSettingsStore.setState({ settings: { absServers } as unknown as SystemSettings }));
+    expect(screen.getByText('0 of 1 finished')).toBeTruthy();
+  });
+
+  it('continues a book without a number, and has no button once all is read', () => {
+    renderSeries([book(undefined, { progress: [2, 9] })]);
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
+    cleanup();
+
+    renderSeries([book(1, finished)]);
+    expect(screen.getByText('1 of 1 finished')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Continue|Start/ })).toBeNull();
+  });
+
+  it('keeps the plain header for the other groups', () => {
+    render(<GroupHeader groupBy={LibraryGroupByType.Author} groupName='Jane Doe' />);
+    expect(screen.getByText('Author:')).toBeTruthy();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 });

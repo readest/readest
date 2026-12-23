@@ -1149,8 +1149,10 @@ describe('customDictionaryStore — context dictionary (#5544)', () => {
       providerOrder: ['builtin:context'],
       providerEnabled: { 'builtin:context': true },
       contextTranslatorId: 'llm-1',
+      xrayTranslatorId: 'llm-3',
     });
     await useCustomDictionaryStore.getState().loadCustomDictionaries(fakeEnv);
+    expect(useCustomDictionaryStore.getState().settings.xrayTranslatorId).toBe('llm-3');
     expect(useCustomDictionaryStore.getState().settings.contextTranslatorId).toBe('llm-1');
 
     useCustomDictionaryStore.getState().setContextTranslatorId('llm-2');

@@ -11,7 +11,7 @@ import { HandwritingService, nextInkSession } from '@/services/handwriting/handw
 import { inkSignature, loadInkEditor, withInkNotes } from '@/services/handwriting/persistence';
 import { fixedPageKey, sectionPageKey } from '@/services/handwriting/pageKey';
 import { createInkAnchoring } from '../utils/inkAnchoring';
-import { originalPageRect } from '../utils/pageMargins';
+import { originalPageRect, originalPageRects } from '../utils/pageMargins';
 import { inkHostOf, toRect, type InkLayer, type PlacedStroke } from '../utils/inkSheets';
 import { inkInBox, inkSelectionOf } from '../utils/inkSelection';
 import { boundsOf } from '@/services/handwriting/anchor';
@@ -276,7 +276,21 @@ export function useHandwriting(bookKey: string) {
       frames.add(frame);
       const hosts = inkHostOf(frame);
       if (isFixedLayout) {
-        return [{ strokes: [...strokes], rect: toRect(originalPageRect(frame)), hosts }];
+        // A wide page split in two has the ink of each half on that half: placed
+        // from the other one's, it would be a page's width away.
+        const frameRect = frame.getBoundingClientRect();
+        const middle = frameRect.left + frameRect.width / 2;
+        const rects = originalPageRects(frame, frameRect).map(toRect);
+        const placeOf = ({ points }: InkStroke) => {
+          const { left, width } = boundsOf(points);
+          const isOff = (r: PageRect) => Math.abs(r.left + (left + width / 2) * r.width - middle);
+          return rects.reduce((r, other) => (isOff(other) < isOff(r) ? other : r));
+        };
+        return rects.map((rect) => ({
+          strokes: strokes.filter((stroke) => placeOf(stroke) === rect),
+          rect,
+          hosts,
+        }));
       }
       // A huge section is rendered as chunks, each a document of its own with
       // the text of a part of it: its ink lands in the one holding its text.
@@ -430,7 +444,7 @@ export function useHandwriting(bookKey: string) {
         if (distance < bestDistance) {
           bestDistance = distance;
           // Route by the visible frame, then save in the original page.
-          best = { index, rect: isFixedLayout ? originalPageRect(frame, rect) : rect };
+          best = { index, rect: isFixedLayout ? originalPageRect(frame, rect, cy) : rect };
         }
       }
       if (!best) return null;

@@ -61,6 +61,7 @@ const opdsCatalogFieldsSchema = z
     icon: fieldEnvelopeSchema.optional(),
     customHeaders: fieldEnvelopeSchema.optional(),
     autoDownload: fieldEnvelopeSchema.optional(),
+    showNew: fieldEnvelopeSchema.optional(),
     disabled: fieldEnvelopeSchema.optional(),
     allowSelfSignedCert: fieldEnvelopeSchema.optional(),
     addedAt: fieldEnvelopeSchema.optional(),

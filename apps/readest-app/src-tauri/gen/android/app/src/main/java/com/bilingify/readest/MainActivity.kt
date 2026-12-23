@@ -23,6 +23,7 @@ import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import com.readest.native_bridge.HyperOsPenEngine
 import com.readest.native_bridge.KeyDownInterceptor
+import com.readest.native_bridge.LaunchTheme
 import com.readest.native_bridge.NativeBridgePlugin
 import com.readest.native_bridge.PenEngine
 import com.readest.native_bridge.SelectionMenuSuppressor
@@ -86,6 +87,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
 
     override fun onWebViewCreate(webView: WebView) {
         wv = webView
+        webView.setBackgroundColor(LaunchTheme.color(this))
         // requestFocus() out of touch mode (after a hardware page-turn key)
         // otherwise focuses the page's first focusable node, the a11y skip link
         // at the section start, and scrolls the reader there on every wake (#6967).
@@ -335,15 +337,10 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
         init {
             System.loadLibrary("readestlib")
         }
-
-        // Implemented in src-tauri/src/android/eink.rs.
-        @JvmStatic external fun isEinkDevice(): Boolean
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The manifest theme's dark window background shows until the WebView exists;
-        // on e-ink that dark-to-white flip is a full-panel flash (#7346).
-        if (isEinkDevice()) setTheme(R.style.Theme_readest_Eink)
+        LaunchTheme.applyTo(this)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         NativeBridgePlugin.replaceDestroyed(this, recreated = savedInstanceState != null)

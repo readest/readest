@@ -148,7 +148,11 @@ describe('customOPDSStore', () => {
     });
 
     const call = vi.mocked(publishReplicaUpsert).mock.calls.at(-1)!;
-    expect(call[1]).toMatchObject({ autoDownload: false, redownloadUpdated: false });
+    expect(call[1]).toMatchObject({
+      autoDownload: false,
+      showNew: false,
+      redownloadUpdated: false,
+    });
   });
 
   // The round trip: the server merges a row field by field, newest stamp

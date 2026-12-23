@@ -13,7 +13,8 @@ import { getStorageType } from './storage';
  * Legitimate names DO contain `/` (e.g. `Readest/Books/<hash>.epub`,
  * `Readest/Replicas/<kind>/<id>/<file>`), so we reject traversal rather than
  * separators: no `.`/`..`/empty path segments, no leading slash (absolute), no
- * backslash or NUL, checked on both the raw and percent-decoded forms.
+ * backslash or control character, checked on both the raw and percent-decoded
+ * forms.
  */
 export const isSafeObjectKeyName = (fileName: string): boolean => {
   if (typeof fileName !== 'string' || fileName.length === 0) return false;
@@ -27,9 +28,9 @@ export const isSafeObjectKeyName = (fileName: string): boolean => {
   }
 
   for (const form of forms) {
-    if (form.includes('\\') || form.includes('\0')) return false;
+    if (/[\\\x00-\x1F]/.test(form)) return false;
     if (form.startsWith('/')) return false;
-    if (form.split('/').some((seg) => seg === '' || seg === '.' || seg === '..')) return false;
+    if (form.split('/').some((seg) => /^\.{0,2}$|^\.{1,2}[?#]/.test(seg))) return false;
   }
   return true;
 };

@@ -1332,6 +1332,36 @@ describe('useCapturedTurn scroll-lock gate', () => {
     expect(dispatchTouchInterceptors('book-1', detail('end', -1, 0, 100, 285))).toBe(true);
   });
 
+  test('hands a drag past the last page to what takes the turn, once (#9242)', () => {
+    h.renderer.atEnd = true;
+    const cell = document.createElement('div');
+    cell.id = 'gridcell-book-1';
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 500));
+    document.body.appendChild(cell);
+    const view = makeView();
+    renderHook(() => useCapturedTurn('book-1', { current: view }));
+    const take = vi.fn((_event: CustomEvent) => true);
+    eventDispatcher.onSync('reader-turn', take);
+    try {
+      dispatchTouchInterceptors('book-1', detail('start', 0, 0, 0, 150));
+      for (const deltaX of [-3, -6, -40]) {
+        dispatchTouchInterceptors('book-1', detail('move', deltaX, 0, 16, 150));
+      }
+      dispatchTouchInterceptors('book-1', detail('end', -40, 0, 100, 150));
+      expect(take.mock.calls.map(([event]) => event.detail)).toEqual([{ view, forward: true }]);
+
+      // Back from there closes the card, though the page before could be turned to.
+      dispatchTouchInterceptors('book-1', detail('start', 0, 0, 0, 150));
+      for (const deltaX of [3, 6, 40]) {
+        dispatchTouchInterceptors('book-1', detail('move', deltaX, 0, 16, 150));
+      }
+      expect(take.mock.lastCall![0].detail).toEqual({ view, forward: false });
+      expect(h.controller.beginDrag).not.toHaveBeenCalled();
+    } finally {
+      eventDispatcher.offSync('reader-turn', take);
+    }
+  });
+
   test('claims a central drag after two coherent samples at 6px', () => {
     const cell = document.createElement('div');
     cell.id = 'gridcell-book-1';

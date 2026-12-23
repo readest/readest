@@ -24,6 +24,7 @@ const EINK_MANUFACTURERS: &[&str] = &[
     "xiaomi",     // Xiaomi InkPalm (needs model check)
     "meebook",    // Meebook e-readers
     "ireader",    // iReader e-readers
+    "xteink",     // Xteink e-readers
 ];
 
 /// Known e-ink device models (for manufacturers that also make non-e-ink devices)
@@ -117,6 +118,7 @@ mod tests {
     fn detects_regular_eink_brands() {
         assert!(is_eink_identity("onyx", "boox", "palma", "musu"));
         assert!(is_eink_identity("", "tolino", "tab7", "ntx_6"));
+        assert!(is_eink_identity("xteink", "xteink", "s4", "s4"));
         assert!(is_eink_identity(
             "amazon",
             "amazon",
