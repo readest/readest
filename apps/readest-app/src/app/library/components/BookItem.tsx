@@ -203,7 +203,12 @@ const BookItem: React.FC<BookItemProps> = ({
             book={book}
             coverFit={coverFit}
             showSpine={showSpine}
-            imageClassName={clsx('shadow-md', showSpine ? 'rounded-none' : 'rounded-sm')}
+            imageClassName={clsx(
+              'shadow-md',
+              showSpine ? 'rounded-none' : 'rounded-sm',
+              // Its box has its shape: a small cover grows to fill it.
+              fitCoverInGrid && 'min-h-full',
+            )}
             onAspectRatioChange={setCoverAspect}
           />
           {isTransferring && (

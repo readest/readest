@@ -1031,6 +1031,10 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     audioSessionObservers.removeAll()
   }
 
+  private var isPlaybackActive: Bool {
+    coldReadAloud?.isPlaying ?? (webViewPlaying || playoutStarted || synthesizer.isSpeaking)
+  }
+
   private func handleAudioSessionInterruption(_ note: Notification) {
     guard let info = note.userInfo,
       let typeRaw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -1042,9 +1046,10 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
         keepAliveLog.log("interruption began IGNORED (self-inflicted session op)")
         return
       }
-      // A paused CarPlay player has nothing to resume when it ends.
-      interruptionForwarded = coldReadAloud?.isPlaying ?? true
-      keepAliveLog.log("interruption began")
+      // A paused player has nothing to resume when the interruption ends.
+      let wasPlaying = isPlaybackActive
+      interruptionForwarded = wasPlaying
+      keepAliveLog.log("interruption began playing=\(wasPlaying)")
       triggerMediaSession("media-session-pause")
     case .ended:
       let optionsRaw = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
@@ -1232,6 +1237,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       name: Notification.Name("ReadestTTSAudioSessionReleased"), object: nil)
     UIApplication.shared.endReceivingRemoteControlEvents()
     nowPlayingSession = nil
+    interruptionForwarded = false
     mediaSessionActive = false
   }
 
