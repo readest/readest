@@ -87,6 +87,8 @@ interface TransferState {
   ) => string;
   addFileTransfer: (provider: CloudSyncProviderKind, path: string, type: TransferType) => string;
   setTransferProvider: (transferId: string, provider: CloudSyncProviderKind) => void;
+  /** Make an automatic download one the reader asked for. */
+  clearAutomatic: (transferId: string) => void;
   removeTransfer: (transferId: string) => void;
   updateTransferProgress: (
     transferId: string,
@@ -379,6 +381,15 @@ export const useTransferStore = create<TransferState>((set, get) => ({
           [transferId]: { ...transfer, ...updates },
         },
       };
+    });
+  },
+
+  clearAutomatic: (transferId) => {
+    set((state) => {
+      const transfer = state.transfers[transferId];
+      if (!transfer) return state;
+      const asked = { ...transfer, isAutomatic: undefined };
+      return { transfers: { ...state.transfers, [transferId]: asked } };
     });
   },
 

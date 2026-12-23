@@ -565,4 +565,17 @@ describe('automatic downloads (#9253)', () => {
     transferManager.dropAutomaticDownloads([]);
     expect(waiting()).toEqual(['a', 'b']);
   });
+
+  test("are the reader's own once asked for while they run", async () => {
+    await initManager(makeAppService(), library);
+    transferManager.pauseQueue();
+    const { addTransfer, setTransferStatus } = useTransferStore.getState();
+    const running = addTransfer('a', 'A', 'download', 10, true, true);
+    setTransferStatus(running, 'in_progress');
+    expect(transferManager.queueDownload(library[0]!, 1)).toBe(running);
+    // As when it fails and is tried again.
+    setTransferStatus(running, 'pending');
+    transferManager.dropAutomaticDownloads([]);
+    expect(waiting()).toEqual(['a']);
+  });
 });

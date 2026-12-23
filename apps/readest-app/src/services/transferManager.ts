@@ -236,6 +236,10 @@ class TransferManager {
     if (existing?.isAutomatic && existing.status === 'pending' && !isAutomatic) {
       store.removeTransfer(existing.id);
     } else if (existing) {
+      if (existing.isAutomatic && !isAutomatic) {
+        store.clearAutomatic(existing.id);
+        this.persistQueue();
+      }
       return existing.id;
     }
 
