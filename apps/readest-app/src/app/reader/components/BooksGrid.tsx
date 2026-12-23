@@ -646,14 +646,19 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
     gridTemplateRows: gridTemplate.rows,
   };
   const isHoveredAnim = bookKeys.length > 2;
+  const barsShown = !!hoveredBookKey || !!dropdownOpenBook;
   // Stacked, a shown header starts its buttons 6px below the seam: while a
   // book's bars are shown, the divider keeps to the 12px between them.
-  const barsAtSeam = isStacked && (!!hoveredBookKey || !!dropdownOpenBook);
+  const barsAtSeam = isStacked && barsShown;
+  // Side by side, a bar's buttons can reach the seam: the divider goes below the
+  // bars (z-10) and stays as wide between them (#9306).
+  const isUnderBars = bookKeys.length === 2 && !isStacked && barsShown;
   const appServiceHasRoundedWindow = !!appService?.hasRoundedWindow;
 
   return (
     <div
       ref={gridRef}
+      data-divider-under-bars={isUnderBars || undefined}
       className={clsx('books-grid bg-base-100 relative grid h-full grow')}
       style={gridStyle}
       role='main'
@@ -689,7 +694,8 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
           aria-valuemin={MIN_SPLIT}
           aria-valuemax={100 - MIN_SPLIT}
           className={clsx(
-            'drag-handle absolute z-10 flex items-center justify-center',
+            'drag-handle absolute flex items-center justify-center',
+            isUnderBars ? 'z-[9]' : 'z-10',
             isStacked
               ? ['inset-x-0 cursor-row-resize', barsAtSeam ? '-mt-1.5 h-3' : '-mt-4 h-8']
               : 'inset-y-0 -ms-4 w-8 cursor-col-resize',
