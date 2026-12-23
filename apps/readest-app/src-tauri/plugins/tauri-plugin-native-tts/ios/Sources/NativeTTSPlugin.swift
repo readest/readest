@@ -1115,9 +1115,31 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw),
       reason == .oldDeviceUnavailable
     else { return }
-    // Headphones unplugged / Bluetooth dropped: pause, never auto-resume —
-    // otherwise spoken audio blasts from the speaker.
+    // Headphones unplugged / Bluetooth dropped: pause natively right away
+    // because the WebView may be suspended while the screen is locked, and
+    // never auto-resume - otherwise spoken audio leaks through the speaker.
     keepAliveLog.log("route lost (oldDeviceUnavailable)")
+    interruptionForwarded = false
+    if coldReadAloud == nil {
+      let wasPlayoutActive =
+        playoutPlaying || playoutStarted || (playoutPlayer?.rate ?? 0) != 0
+      let wasPlaying = wasPlayoutActive || synthesizer.isSpeaking || webViewPlaying
+      playoutPlaying = false
+      playoutStarted = false
+      playoutPlayer?.pause()
+      if wasPlayoutActive, playoutCurrentIndex >= 0 {
+        let seconds = playoutPlayer.map { CMTimeGetSeconds($0.currentTime()) } ?? 0
+        let positionMs = seconds.isFinite ? max(0, seconds * 1000.0) : 0
+        emitPlayoutEvent("paused", index: playoutCurrentIndex, positionMs: positionMs)
+      }
+      if synthesizer.isSpeaking {
+        synthesizer.stopSpeaking(at: .immediate)
+      }
+      if wasPlaying {
+        webViewPlaying = false
+        publishPlaybackState(playing: false, position: nil, duration: nil)
+      }
+    }
     triggerMediaSession("media-session-pause")
   }
 
@@ -2140,10 +2162,13 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     playoutRemoteStream = nil
   }
 
-  private func emitPlayoutEvent(_ type: String, index: Int? = nil) {
+  private func emitPlayoutEvent(_ type: String, index: Int? = nil, positionMs: Double? = nil) {
     var data: JSObject = ["type": type, "session": playoutSession]
     if let index = index {
       data["index"] = index
+    }
+    if let positionMs = positionMs {
+      data["positionMs"] = positionMs
     }
     trigger("playout_events", data: data)
   }
