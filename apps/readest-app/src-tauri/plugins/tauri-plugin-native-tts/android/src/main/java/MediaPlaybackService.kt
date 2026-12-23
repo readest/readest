@@ -327,7 +327,6 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         private const val KEY_PLAYED_AT = "played_at"
         private const val PREFS_MEDIA_LIBRARY = "media_library"
         private const val KEY_LIBRARY_JSON = "books_json"
-        private const val COVER_THUMBNAIL_CACHE_DIR = "cover-thumbnails/v1"
         // How long a browse selection may stay in STATE_BUFFERING before the
         // car is told it failed. Generous enough to cover a cold WebView plus
         // a cloud download, short enough to beat Android Auto's own timeout.
@@ -1372,8 +1371,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     private fun libraryArtworkUri(book: AndroidAutoBook): Uri? {
         if (!book.artworkReady || !MD5_PATTERN.matches(book.hash)) return null
         val cacheKey = book.coverHash ?: "legacy"
-        val file = File(cacheDir, "$COVER_THUMBNAIL_CACHE_DIR/${book.hash}-$cacheKey.jpg")
-        if (!file.isFile) return null
+        val file = artworkFiles.libraryCover(cacheDir, "${book.hash}-$cacheKey.jpg") ?: return null
         return try {
             FileProvider.getUriForFile(this, "$packageName.fileprovider", file).also { uri ->
                 for (pkg in ARTWORK_URI_CLIENTS) grantArtworkTo(pkg, uri)

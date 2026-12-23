@@ -3,6 +3,7 @@ package com.readest.native_tts
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,6 +30,20 @@ class MediaArtworkFilesTest {
         assertEquals("library cover", thumbnail.readText())
         assertNotEquals(abandoned.toURI(), currentCover.toURI())
         assertNotEquals(legacyCover.toURI(), currentCover.toURI())
+    }
+
+    @Test
+    fun libraryCoverFromBeforeAnUpdateShowsUntilTheAppMakesANewOne() {
+        val cacheDir = temporaryFolder.newFolder("cache")
+        fun thumbnail(version: String) = File(cacheDir, "cover-thumbnails/$version/book.jpg")
+        val artworkFiles = MediaArtworkFiles()
+        assertNull(artworkFiles.libraryCover(cacheDir, "book.jpg"))
+
+        thumbnail("v1").apply { parentFile!!.mkdirs() }.writeText("old")
+        assertEquals(thumbnail("v1"), artworkFiles.libraryCover(cacheDir, "book.jpg"))
+
+        thumbnail("v2").apply { parentFile!!.mkdirs() }.writeText("new")
+        assertEquals(thumbnail("v2"), artworkFiles.libraryCover(cacheDir, "book.jpg"))
     }
 
     @Test
