@@ -37,6 +37,16 @@ describe('isSafeObjectKeyName', () => {
     expect(isSafeObjectKeyName('a/')).toBe(false);
   });
 
+  it('rejects control characters', () => {
+    expect(isSafeObjectKeyName('a\tb.epub')).toBe(false);
+    expect(isSafeObjectKeyName('a\x1Fb.epub')).toBe(false);
+  });
+
+  it('accepts punctuation in a file name', () => {
+    expect(isSafeObjectKeyName('What?.ttf')).toBe(true);
+    expect(isSafeObjectKeyName('C#.ttf')).toBe(true);
+  });
+
   it('rejects empty / non-string input', () => {
     expect(isSafeObjectKeyName('')).toBe(false);
     // @ts-expect-error runtime guard for untrusted req.body values
