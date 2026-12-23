@@ -64,6 +64,12 @@ export const collectTopLevelChapterIds = (toc: TOCItem[]): string[] => {
   return ids;
 };
 
+/** Every TOC entry's id, sub-sections included, as the pairing wizard offers them. */
+export const collectAllChapterIds = (toc: TOCItem[]): string[] => {
+  const flatten = (item: TOCItem): TOCItem[] => [item, ...(item.subitems ?? []).flatMap(flatten)];
+  return collectTopLevelChapterIds(toc.flatMap(flatten));
+};
+
 // Non-narrative sections publishers put around the text. Standard Ebooks and
 // most EPUB toolchains name these files predictably, and a recording of the
 // book proper never includes them.

@@ -41,13 +41,16 @@ const manifest: BookOrbitManifest = {
 
 const book = { hash: 'h1', title: 'Sherlock', format: 'EPUB' } as Book;
 
+const tocOf = (topLevel: string[], nested: string[] = []) =>
+  vi.fn().mockResolvedValue({ topLevel, all: [...topLevel, ...nested] });
+
 const makeDeps = (over: Partial<Parameters<typeof autoPairBookOrbitAudiobook>[0]> = {}) => {
   const saveBookConfig = vi.fn().mockResolvedValue(undefined);
   return {
     book,
     bookId: 8,
     loadManifest: vi.fn().mockResolvedValue(manifest),
-    loadTocChapterIds: vi.fn().mockResolvedValue(['c1']),
+    loadTocChapterIds: tocOf(['c1']),
     appService: {
       loadBookConfig: vi.fn().mockResolvedValue({ updatedAt: 1, viewSettings: {} }),
       saveBookConfig,
@@ -101,7 +104,7 @@ describe('autoPairBookOrbitAudiobook', () => {
   });
 
   it('does not pair when the ebook has no chapters to map', async () => {
-    const deps = makeDeps({ loadTocChapterIds: vi.fn().mockResolvedValue([]) } as never);
+    const deps = makeDeps({ loadTocChapterIds: tocOf([]) } as never);
 
     expect(await autoPairBookOrbitAudiobook(deps)).toBe(false);
     expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
@@ -203,7 +206,7 @@ describe('autoPairBookOrbitAudiobook', () => {
     const mappings = [{ ebookChapterId: 'c2', audioChapterId: 'ch_a' }];
     const deps = withSaved(
       savedPairing(0, mappings),
-      { loadTocChapterIds: vi.fn().mockResolvedValue(['c1', 'c2']) },
+      { loadTocChapterIds: tocOf(['c1', 'c2']) },
       { ttsUseNarration: false },
     );
 
@@ -238,10 +241,39 @@ describe('autoPairBookOrbitAudiobook', () => {
   });
 
   // Mapped by hand to nested entries, where counting top-level ones found no match.
+  // The pairing dialog offers nested entries too; auto-pairing maps only the
+  // top level, so it must not judge a saved pairing by that alone.
+  it('keeps a pairing mapped by hand to a nested chapter', async () => {
+    const mappings = [{ ebookChapterId: 'nested', audioChapterId: 'ch_a' }];
+    const loadTocChapterIds = tocOf(['c1'], ['nested']);
+
+    const valid = withSaved(savedPairing(100, mappings), { loadTocChapterIds });
+    expect(await autoPairBookOrbitAudiobook(valid)).toBe(false);
+
+    const broken = withSaved(savedPairing(0, mappings), { loadTocChapterIds });
+    expect(await refreshBookOrbitPairing(broken)).toBe(true);
+    const [, saved] = broken.appService.saveBookConfig.mock.calls[0]!;
+    expect(saved.audiobook?.mappings).toEqual(mappings);
+  });
+
+  // Unpaired while the manifest loads, or while the ebook is opened for its TOC.
+  it.each([
+    0, 2,
+  ])('does not undo an unpair made during a refresh (after %i reads)', async (reads) => {
+    const loadBookConfig = vi.fn().mockResolvedValue({ updatedAt: 1, viewSettings: {} });
+    for (let i = 0; i < reads; i++) {
+      loadBookConfig.mockResolvedValueOnce({ audiobook: savedPairing(0, []), viewSettings: {} });
+    }
+    const deps = makeDeps({ appService: { loadBookConfig, saveBookConfig: vi.fn() } } as never);
+
+    expect(await refreshBookOrbitPairing(deps)).toBe(false);
+    expect(deps.appService.saveBookConfig).not.toHaveBeenCalled();
+  });
+
   it('keeps hand-made mappings that auto-pairing has nothing better for', async () => {
     const mappings = [{ ebookChapterId: 'nested.xhtml', audioChapterId: 'ch_a' }];
     const deps = withSaved(savedPairing(100, mappings), {
-      loadTocChapterIds: vi.fn().mockResolvedValue(['c1', 'c2']),
+      loadTocChapterIds: tocOf(['c1', 'c2']),
     });
 
     await autoPairBookOrbitAudiobook(deps);
@@ -275,7 +307,7 @@ describe('autoPairBookOrbitAudiobook', () => {
       },
     };
     const deps = makeDeps({
-      loadTocChapterIds: vi.fn().mockResolvedValue(['c1', 'c2']),
+      loadTocChapterIds: tocOf(['c1', 'c2']),
 
       appService: {
         loadBookConfig: vi.fn().mockResolvedValue({
@@ -300,13 +332,17 @@ describe('loadEbookChapterIds', () => {
   // must be released (#5387). Auto-download reads one per paired book.
   it('releases the document it opened', async () => {
     const destroy = vi.fn();
-    mockOpen.mockResolvedValue({ book: { toc: [{ label: 'One', href: 'one.xhtml' }], destroy } });
+    const toc = [{ label: 'One', href: 'one.xhtml', subitems: [{ label: 'I', href: 'i.xhtml' }] }];
+    mockOpen.mockResolvedValue({ book: { toc, destroy } });
     const appService = {
       loadBookContent: vi.fn().mockResolvedValue({ file: new File([''], 'b.epub') }),
       resolveNativeBookFilePath: vi.fn().mockResolvedValue(null),
     };
 
-    expect(await loadEbookChapterIds(appService, book)).toEqual(['one.xhtml']);
+    expect(await loadEbookChapterIds(appService, book)).toEqual({
+      topLevel: ['one.xhtml'],
+      all: ['one.xhtml', 'i.xhtml'],
+    });
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 
