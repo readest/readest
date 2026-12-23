@@ -13,7 +13,7 @@ const PROBE_SIZE = 1024;
 // The native limit: JPEG metadata can run past 64 KB.
 const HEAD_LIMIT = 256 * 1024;
 
-const isWide = async (file: Blob, entry?: Entry) => {
+const isWide = async (file: Blob, entry?: Entry, head?: Uint8Array) => {
   const { offset = 0, compressedSize = file.size, compressionMethod: method = 0 } = entry ?? {};
   if (entry?.encrypted || (method !== 0 && method !== 8)) return false;
   // The local name and extra lengths can differ from the central directory.
@@ -25,7 +25,6 @@ const isWide = async (file: Blob, entry?: Entry) => {
   // Seek past stored JPEG metadata. Bound deflate input and output separately.
   const cursor = { offset: 0 };
   const end = Math.min(compressedSize, HEAD_LIMIT);
-  const head = method ? new Uint8Array(HEAD_LIMIT) : null;
   let length = 0;
   // fflate builds its tables as it loads: only once a page is deflated.
   const inflate =
@@ -75,7 +74,17 @@ export const measureWidePages = async (file: File, entries: Entry[], nativeFileP
   for (const entry of entries) {
     if (/\.(jpe?g|png|gif|bmp|webp)$/i.test(entry.filename)) pages.set(entry.filename, entry);
   }
-  const results = await runWithConcurrency([...pages.values()], 4, (entry) => isWide(file, entry));
+  // Each probe reads only its own prefix. Reuse the buffer once it finishes.
+  const buffers: Uint8Array[] = [];
+  const results = await runWithConcurrency([...pages.values()], 4, async (entry) => {
+    if (entry.compressionMethod !== 8) return isWide(file, entry);
+    const head = buffers.pop() ?? new Uint8Array(HEAD_LIMIT);
+    try {
+      return await isWide(file, entry, head);
+    } finally {
+      buffers.push(head);
+    }
+  });
   return results.flatMap((row) => ('result' in row && row.result ? [row.item.filename] : []));
 };
 

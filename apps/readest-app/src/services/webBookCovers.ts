@@ -5,16 +5,47 @@ import { getInitializedAppService } from './environment';
 
 // Keep the last few rows of small covers for a scroll back. Keyed by the cover
 // hash, so a replaced cover is read again while a status save reuses the read.
-type CoverBook = Pick<Book, 'hash' | 'coverHash'>;
+type CoverBook = Pick<Book, 'hash' | 'coverHash' | 'coverImageUrl'>;
 const covers = new LRUCache<string, Promise<File | null>>(96);
 
-export function readWebCover(book: CoverBook) {
+// The short side of a comic's shelf cover: sharp in a wide tile on a dense
+// screen, and a webtoon strip still fills a cropped one.
+const THUMBNAIL_SIDE = 768;
+
+/** A large cover scaled down, since Chromium draws a full scan jagged at shelf size. */
+async function comicThumbnail(file: File) {
+  // Firefox scales a full scan well by itself, and its resistFingerprinting
+  // setting hands back noise from a canvas.
+  if (navigator.userAgent.includes('Firefox/')) return file;
+  // Decoding the file, not an <img>, stays off the main thread and applies the
+  // EXIF rotation.
+  const cover = await createImageBitmap(file);
+  const scale = THUMBNAIL_SIDE / Math.min(cover.width, cover.height);
+  if (scale >= 1) return file;
+  const thumbnail = await createImageBitmap(cover, {
+    resizeWidth: Math.round(cover.width * scale),
+    resizeHeight: Math.round(cover.height * scale),
+    resizeQuality: 'high',
+  });
+  cover.close();
+  const canvas = new OffscreenCanvas(thumbnail.width, thumbnail.height);
+  canvas.getContext('2d')!.drawImage(thumbnail, 0, 0);
+  thumbnail.close();
+  return new File([await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })], file.name);
+}
+
+export function readWebCover(book: CoverBook, thumbnail = false) {
   const service = getInitializedAppService();
   if (!book.hash || service?.appPlatform !== 'web') return;
-  const key = `${book.hash}:${book.coverHash ?? ''}`;
+  const cover = `${book.hash}:${book.coverHash ?? ''}`;
+  // An edited cover has a new blob URL before its hash is saved.
+  const key = thumbnail ? `${cover}:${book.coverImageUrl ?? ''}:thumbnail` : cover;
   const cached = covers.get(key);
   if (cached) return cached;
-  const request = service.openFile(getCoverFilename(book), 'Books').catch(() => null);
+  const file = service.openFile(getCoverFilename(book), 'Books');
+  const request = (
+    thumbnail ? file.then((cover) => comicThumbnail(cover).catch(() => cover)) : file
+  ).catch(() => null);
   covers.set(key, request);
   void request.then((file) => {
     // A missing file can arrive later during sync.
