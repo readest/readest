@@ -2,19 +2,19 @@ import { MdOutlineOfflinePin, MdOutlineMenuBook } from 'react-icons/md';
 import { seriesLabel } from '@/utils/book';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { Book } from '@/types/book';
-import { chapterGap, seriesProgress } from '@/utils/comicSeries';
+import { chapterGap, type ComicEdition, seriesProgress } from '@/utils/comicSeries';
 
 interface Props {
   books: Book[];
   onOpen: (book: Book) => void;
-  editions: string[];
+  editions: ComicEdition[];
   selected: string;
   onSelect: (edition: string) => void;
 }
 
 export default function ComicSeriesBar({ books, editions, selected, onSelect, onOpen }: Props) {
   const _ = useTranslation();
-  const { resume, offline } = seriesProgress(books);
+  const { resume, offline, onHold } = seriesProgress(books);
   const label = resume && seriesLabel(resume);
   let earliest = '';
   let latest = '';
@@ -38,10 +38,17 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect, on
               onChange={(event) => onSelect(event.target.value)}
             >
               {editions.map((edition) => (
-                <option key={edition} value={edition}>
-                  {edition === 'Books' || edition === 'Chapters'
-                    ? _(edition)
-                    : edition || _('Unknown')}
+                <option key={edition.hash} value={edition.hash}>
+                  {[
+                    edition.kind === 'Books'
+                      ? _('Books')
+                      : edition.kind === 'Chapters'
+                        ? _('Chapters')
+                        : edition.kind && _('Unknown'),
+                    ...edition.details.map((part) => part || _('Unknown')),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </option>
               ))}
             </select>
@@ -84,7 +91,7 @@ export default function ComicSeriesBar({ books, editions, selected, onSelect, on
             </span>
           </>
         ) : (
-          <span className='flex-1 py-3'>{_('Caught up')}</span>
+          <span className='flex-1 py-3'>{onHold ? _('On hold') : _('Caught up')}</span>
         )}
       </div>
       {gaps.length > 0 && (

@@ -163,6 +163,7 @@ export interface Book {
 
   lastUpdated?: number; // deprecated in favor of updatedAt
   progress?: [number, number] | null; // Add progress field: [current, total], 1-based page number
+  comicReadAt?: number; // Last local page change. Transfers also change updatedAt.
   readingStatus?: ReadingStatus;
   readingStatusUpdatedAt?: number; // ms; bumped only when readingStatus changes
   primaryLanguage?: string;

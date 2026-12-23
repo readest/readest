@@ -119,6 +119,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   } | null>(null);
   const { user } = useAuth();
   const chapter = searchParams?.get('chapter') ?? '';
+  const activeRoute = useRef<{ chapter: string; url: string } | null>(null);
   const openedChapter = useRef<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [errorLoading, setErrorLoading] = useState(false);
@@ -151,7 +152,12 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     if (firstOpen) initializeBooks();
     else
       void runNotebookTransition(bookKeys, async () => {
-        await closeBooks(false);
+        if (openedChapter.current !== chapter) return;
+        try {
+          await closeBooks(false);
+        } finally {
+          retrySaveRef.current = undefined;
+        }
         if (openedChapter.current === chapter) initializeBooks();
       });
     // Only an explicit chapter navigation (including Back) replaces a mounted reader.
@@ -159,6 +165,11 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   }, [chapter]);
 
   const initializeBooks = () => {
+    activeRoute.current = {
+      chapter,
+      url: window.location.pathname + window.location.search + window.location.hash,
+    };
+    setErrorLoading(false);
     const pathname = window.location.pathname;
     const bookIds = ids || searchParams?.get('ids') || pathname.split('/reader/')[1] || '';
     const requestedIds = bookIds.split(BOOK_IDS_SEPARATOR).filter(Boolean);
@@ -195,13 +206,16 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       uniqueIds.add(id);
       if (!getViewState(key)) {
         initViewState(envConfig, id, key, isPrimary).catch((error) => {
+          const current = () =>
+            openedChapter.current === chapter && useReaderStore.getState().bookKeys.includes(key);
+          if (!current()) return;
           console.log('Error initializing book', key, error);
           setErrorLoading(true);
           eventDispatcher.dispatch('toast', {
             message: _('Unable to open book'),
             callback: async () => {
               const service = await envConfig.getAppService();
-              await closeReaderWindowOrGoToLibrary(service, router);
+              if (current()) await closeReaderWindowOrGoToLibrary(service, router);
             },
             timeout: 2000,
             type: 'error',
@@ -655,6 +669,11 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
           <ModalPortal>
             <NotebookTransitionAlert
               onKeepOpen={() => {
+                const route = activeRoute.current;
+                if (route && route.chapter !== openedChapter.current) {
+                  openedChapter.current = route.chapter;
+                  router.replace(route.url);
+                }
                 pendingNotebookTransitionRef.current = null;
                 setBlockedNotebookBookKey(null);
               }}

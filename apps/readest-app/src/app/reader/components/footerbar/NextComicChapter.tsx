@@ -8,6 +8,7 @@ import { navigateToReader } from '@/utils/nav';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
+import type { Insets } from '@/types/misc';
 import type { Book } from '@/types/book';
 import { compareComicChapters, seriesLabel } from '@/utils/book';
 import { chapterGap, comicEditions, comicOffline } from '@/utils/comicSeries';
@@ -21,7 +22,7 @@ const nextChapter = (book: Book, library: Book[]) => {
   );
   const editions = comicEditions(series);
   const edition = editions.get(book.hash);
-  if (edition === undefined || (!edition && new Set(editions.values()).size > 1)) return;
+  if (!edition || edition.incomplete) return;
   let next: Book | undefined;
   let duplicate = false;
   for (const candidate of series) {
@@ -40,7 +41,7 @@ const nextChapter = (book: Book, library: Book[]) => {
   return duplicate ? undefined : next;
 };
 
-export default function NextComicChapter({ book }: { book: Book }) {
+export default function NextComicChapter({ book, gridInsets }: { book: Book; gridInsets: Insets }) {
   const _ = useTranslation();
   const library = useLibraryStore((s) => s.visibleLibrary);
   const next = useMemo(() => nextChapter(book, library), [book, library]);
@@ -64,7 +65,12 @@ export default function NextComicChapter({ book }: { book: Book }) {
   return (
     <button
       type='button'
-      className='next-comic btn bg-base-100 eink-bordered absolute end-3 bottom-full mb-3 h-auto min-h-11 w-[calc(100%-1.5rem)] max-w-sm gap-3 py-3 ps-4 pe-2 text-start shadow-md motion-reduce:transition-none'
+      className='next-comic btn bg-base-100 eink-bordered absolute end-3 bottom-full mb-3 h-auto min-h-11 max-w-sm gap-3 py-3 ps-4 pe-2 text-start shadow-md motion-reduce:transition-none'
+      style={{
+        marginLeft: gridInsets.left,
+        marginRight: gridInsets.right,
+        width: `calc(100% - 1.5rem - ${gridInsets.left + gridInsets.right}px)`,
+      }}
       disabled={loading}
       onClick={async ({ currentTarget }) => {
         if (gap && confirmed !== next.hash) return setConfirmed(next.hash);

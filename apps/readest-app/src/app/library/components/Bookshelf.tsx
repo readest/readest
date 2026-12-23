@@ -77,7 +77,7 @@ import ComicSeriesBar from './ComicSeriesBar';
 import { comicEditions } from '@/utils/comicSeries';
 import BookshelfStream, { type ShelfSection } from './BookshelfStream';
 import { eventDispatcher } from '@/utils/event';
-import { getLocalBookFilename } from '@/utils/book';
+import { compareComicChapters, getLocalBookFilename } from '@/utils/book';
 import { MIMETYPES, EXTS } from '@/libs/document';
 import { makeSafeFilename } from '@/utils/misc';
 import { md5Fingerprint } from '@/utils/md5';
@@ -365,19 +365,29 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       : (results.find((r) => r.definition.id === activeShelfId)?.books ?? []);
     return resolveCurrentShelfBooks(shelfBooks, groupBy, groupId, manualGroupName);
   }, [visibleBooks, results, groupId, unscopedGroup, activeShelfId, groupBy, manualGroupName]);
-  const editionByBook = useMemo(
-    () =>
-      showSeriesIndex && groupBooks.length && groupBooks.every((book) => book.format === 'CBZ')
-        ? comicEditions(groupBooks)
-        : undefined,
-    [groupBooks, showSeriesIndex],
-  );
+  const editionByBook = useMemo(() => {
+    if (
+      !showSeriesIndex ||
+      !groupBooks.length ||
+      !groupBooks.every((book) => book.format === 'CBZ')
+    )
+      return;
+    // Use the same edition boundaries as the reader, even on a filtered shelf.
+    const name = groupBooks[0]!.metadata?.series?.trim();
+    return comicEditions(
+      visibleBooks.filter(
+        (book) => book.format === 'CBZ' && book.metadata?.series?.trim() === name,
+      ),
+    );
+  }, [visibleBooks, groupBooks, showSeriesIndex]);
   const editions = useMemo(
     () =>
-      [...new Set(editionByBook?.values())].sort(
-        (a, b) => Number(!a) - Number(!b) || a.localeCompare(b),
+      [...new Set(editionByBook && groupBooks.map((book) => editionByBook.get(book.hash)!))].sort(
+        (a, b) =>
+          Number(a.incomplete) - Number(b.incomplete) ||
+          [a.kind, ...a.details].join().localeCompare([b.kind, ...b.details].join()),
       ),
-    [editionByBook],
+    [editionByBook, groupBooks],
   );
   const editionKey = 'comic-edition:' + groupId;
   const [choice, setChoice] = useState<{ key: string; value: string }>();
@@ -385,8 +395,9 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     choice?.key === editionKey
       ? choice.value
       : editions.length > 1 && localStorage.getItem(editionKey);
-  const edition =
-    typeof preferred === 'string' && editions.includes(preferred) ? preferred : editions[0];
+  // Follow a book from the chosen edition even when another import changes its label.
+  const saved = preferred && editionByBook?.get(preferred);
+  const edition = saved && editions.includes(saved) ? saved : editions[0];
   const contentSearchBooks = useMemo(
     () =>
       editions.length > 1
@@ -493,6 +504,10 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       ).values(),
     ],
     [sortedBookshelfItems],
+  );
+  const chapters = useMemo(
+    () => (edition ? [...currentShelfBooks].sort(compareComicChapters) : []),
+    [edition, currentShelfBooks],
   );
   useEffect(() => {
     // A search with no hits filters the group down to nothing; that must not
@@ -1373,10 +1388,10 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     >
       {edition !== undefined && !isSelectMode && !contentSearch?.query.trim() && (
         <ComicSeriesBar
-          books={currentShelfBooks}
+          books={chapters}
           onOpen={openBook}
           editions={editions}
-          selected={edition}
+          selected={edition.hash}
           onSelect={(value) => {
             setChoice({ key: editionKey, value });
             localStorage.setItem(editionKey, value);

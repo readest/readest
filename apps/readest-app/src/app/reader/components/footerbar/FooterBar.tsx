@@ -401,9 +401,9 @@ const FooterBar: React.FC<FooterBarProps> = ({
               book?.format === 'CBZ' &&
               book.metadata?.series &&
               shownSection &&
-              shownSection.current + 1 === shownSection.total && (
+              view?.renderer.atEnd && (
                 <React.Suspense fallback={null}>
-                  <NextComicChapter key={book.hash} book={book} />
+                  <NextComicChapter key={book.hash} book={book} gridInsets={barInsets} />
                 </React.Suspense>
               )}
             <MobileFooterBar {...commonProps} />
