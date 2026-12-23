@@ -10,6 +10,13 @@ const PLAIN = /[\s_-]+((?:0\d{1,3}|\d{3}|(?!19|20)\d{4})(?:\.\d+)?[a-z]?)$/i;
 // `[Group]` in front, `(2018) (Digital)` behind.
 const TAGS = /^(?:\s*\[[^\]]*\])+|(?:[\s_]*(?:\([^)]*\)|\[[^\]]*\]))+$/g;
 
+// A volume and chapter together identify a chapter within the volume.
+export const comicReleaseKind = (filename: string) => {
+  if (CHAPTER.test(filename) || /第\d+話/.test(filename)) return 'Chapters';
+  if (VOLUME.test(filename) || /第\d+巻/.test(filename)) return 'Books';
+  return undefined;
+};
+
 /** The series, volume and number in a comic's file name, such as `Berserk v02 c012a (2004)`. */
 export const parseComicFilename = (filename: string): Collection | undefined => {
   const stem = stripDuplicateMarker(filename)
