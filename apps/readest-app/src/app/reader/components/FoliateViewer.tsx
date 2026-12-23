@@ -135,7 +135,7 @@ import { getLocale } from '@/utils/misc';
 import { isMetered } from '@/utils/network';
 import { eventDispatcher } from '@/utils/event';
 import { isFontType } from '@/utils/font';
-import { applyComicStrip, getScrollGapAttr } from '@/utils/webtoon';
+import { getScrollGapAttr } from '@/utils/webtoon';
 import { observeDynamicResources } from '@/utils/dynamicResources';
 import { setCoverSpread } from '@/utils/spread';
 import { useMiddleClickAutoscroll } from '../hooks/useMiddleClickAutoscroll';
@@ -985,6 +985,13 @@ const FoliateViewer: React.FC<{
   const touchHandlers = useTouchEvent(bookKey);
   const autoscrollAnchor = useMiddleClickAutoscroll(bookKey, viewRef, containerRef);
 
+  // Fit Page in vertical scrolling stops at every page (#9247), but not while
+  // something else than the reader's hand moves the strip.
+  const freeScroll = autoScroll.active || !!autoscrollAnchor || !!viewState?.ttsEnabled;
+  useEffect(() => {
+    viewRef.current?.renderer.toggleAttribute('free-scroll', freeScroll);
+  }, [freeScroll]);
+
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   // How the page drew that image (its filter and the plate behind its
   // transparent area), so the viewer can match the page instead of showing the
@@ -1304,6 +1311,7 @@ const FoliateViewer: React.FC<{
         registerBrightnessListeners(view.renderer);
         registerSpeedListeners(view.renderer);
         view.renderer.setAttribute('zoom', viewSettings.zoomMode);
+        view.renderer.setAttribute('scroll-zoom', viewSettings.scrolledZoomMode);
         view.renderer.setAttribute('spread', rendererLayout.spreadMode);
         // The saved zoom holds its glyph size from the box it was saved in.
         // Handed over after the zoom mode and spread and right before the
@@ -1313,8 +1321,6 @@ const FoliateViewer: React.FC<{
         if (config.zoomBox) view.renderer.zoomBox = config.zoomBox;
         view.renderer.setAttribute('scale-factor', viewSettings.zoomLevel);
         view.renderer.setAttribute('scroll-gap', getScrollGapAttr(viewSettings.webtoonMode));
-        if (bookData?.book?.format === 'CBZ')
-          applyComicStrip(view.renderer, viewSettings.comicStrip);
         view.renderer.toggleAttribute('lock-pan-x', !!viewSettings.lockHorizontalPan);
         if (viewSettings.lockHorizontalPan && config.panX !== undefined) {
           view.renderer.panX = config.panX;
@@ -1844,7 +1850,6 @@ const FoliateViewer: React.FC<{
           viewState?.loading && 'bg-base-100',
         )}
         style={{
-          ...(autoScroll.active || autoscrollAnchor ? { '--comic-scroll-snap': 'none' } : {}),
           paddingTop: scrollMargins.top,
           paddingBottom: scrollMargins.bottom,
           // Keep the whole page area inside the horizontal safe area (#6307).

@@ -293,7 +293,6 @@ export interface BookLayout {
   scrolled: boolean;
   scrolledDirection: 'vertical' | 'horizontal';
   webtoonMode: boolean;
-  comicStrip?: { snap?: boolean; narrow?: boolean };
   trimComicMargins: boolean;
   /* Comics only: show a wide page one half at a time (#9233). */
   splitWidePages: boolean;
@@ -365,6 +364,8 @@ export interface BookStyle {
 
   // fixed-layout specific
   zoomMode: 'fit-page' | 'fit-width' | 'original-size' | 'custom';
+  // The fit in vertical scrolling, which `zoomMode` never applied to (#9247).
+  scrolledZoomMode: 'fit-page' | 'fit-width';
   spreadMode: 'auto' | 'none';
   keepCoverSpread: boolean;
   invertImgColorInDark: boolean;

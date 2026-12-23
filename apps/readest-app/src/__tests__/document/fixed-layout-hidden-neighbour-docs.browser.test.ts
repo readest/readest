@@ -6,7 +6,6 @@ import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
 import { getImageMargins } from '@/app/reader/utils/imageMargins';
 import { DocumentLoader } from '@/libs/document';
 import { applyFixedlayoutStyles } from '@/utils/style';
-import { applyComicStrip } from '@/utils/webtoon';
 import { DEFAULT_BOOK_STYLE, DEFAULT_VIEW_CONFIG } from '@/services/constants';
 import type { ViewSettings } from '@/types/book';
 import { withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
@@ -161,25 +160,22 @@ it('leaves out an SVG page, so restyling the others does not throw', async () =>
   expect(() => docs.forEach((doc) => applyFixedlayoutStyles(doc, settings))).not.toThrow();
 });
 
-// Keep the real PDF pages under test without starting unrelated neighbour renders.
-const alicePair = async () => {
+it('fits all four PDF margins while keeping the text over the enlarged page', async () => {
   const url = new URL('../fixtures/data/sample-alice.pdf', import.meta.url);
   const file = new File([await (await fetch(url)).blob()], 'alice.pdf');
   const { book } = await new DocumentLoader(file).open();
-  const sections = book.sections.slice(3, 5);
-  sections[0]!.pageSpread = 'left';
-  return {
-    ...book,
-    sections,
-    getPageThumbnail: vi.fn((index: number, size: number) =>
-      book.getPageThumbnail!(index + 3, size),
-    ),
-  };
-};
-
-it('fits all four PDF margins while keeping the text over the enlarged page', async () => {
-  const pair = await alicePair();
   try {
+    // Keep just this pair so no other spread is preloading when we close.
+    let firstPagePreviews = 0;
+    const pair = {
+      ...book,
+      sections: book.sections.slice(3, 5),
+      getPageThumbnail: (index: number, size: number) => {
+        if (index === 0) firstPagePreviews++;
+        return book.getPageThumbnail!(index + 3, size);
+      },
+    };
+    pair.sections[0]!.pageSpread = 'left';
     pair.rendition!.spread = 'auto';
     const open = async (width: number) => {
       const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
@@ -246,9 +242,9 @@ it('fits all four PDF margins while keeping the text over the enlarged page', as
     expect(Math.abs(left!.top - right!.top)).toBeLessThan(1);
 
     // Reopening the same book doesn't render another preview.
-    expect(pair.getPageThumbnail.mock.calls.filter(([index]) => index === 0)).toHaveLength(1);
+    expect(firstPagePreviews).toBe(1);
   } finally {
-    await pair.destroy?.();
+    await book.destroy?.();
   }
 });
 
@@ -299,7 +295,9 @@ it.each([
 // Find and Speed Reading scroll their word into view. The page's cropped edges
 // must stay cropped, and the view around the page do the scrolling.
 it('scrolls the view, not a trimmed page in its frame, to text out of view', async () => {
-  const book = await alicePair();
+  const url = new URL('../fixtures/data/sample-alice.pdf', import.meta.url);
+  const file = new File([await (await fetch(url)).blob()], 'alice.pdf');
+  const { book } = await new DocumentLoader(file).open();
   const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
   renderer = r;
   r.style.cssText = 'width: 390px; height: 200px';
@@ -307,7 +305,7 @@ it('scrolls the view, not a trimmed page in its frame, to text out of view', asy
   document.body.append(r);
   try {
     await r.open(withTrimmedPDFMargins(book, r));
-    await r.goTo({ index: 1 });
+    await r.goTo({ index: 4 });
     const { doc } = r.getContents()[0]!;
     const page = () => doc.querySelector('#canvas canvas')!.getBoundingClientRect();
     const { top } = page();
@@ -318,57 +316,8 @@ it('scrolls the view, not a trimmed page in its frame, to text out of view', asy
     expect(page().top).toBe(top);
     expect(r.scrollTop).toBeGreaterThan(0);
   } finally {
-    // Finish loading the facing page before closing the PDF worker.
+    // Drain both neighbour reads even if scrolling or one of the renders failed.
     await Promise.allSettled([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
     await book.destroy?.();
-  }
-});
-
-it('limits width and snaps pages only while a comic scrolls vertically', async () => {
-  const url = new URL('../fixtures/data/sample-metadata.cbz', import.meta.url);
-  const file = new File([await (await fetch(url)).blob()], 'sample.cbz');
-  const { book } = await new DocumentLoader(file).open();
-  const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
-  renderer = r;
-  r.style.cssText = 'width: 960px; height: 1280px';
-  document.body.append(r);
-  try {
-    r.setAttribute('flow', 'scrolled');
-    await r.open(book);
-    await r.goTo({ index: 0 });
-    applyComicStrip(r, { narrow: true, snap: true });
-    await waitFor(() => !!r.shadowRoot?.querySelector('.scroll-page'));
-    expect(r.offsetWidth).toBe(720);
-    expect(getComputedStyle(r).scrollSnapType).toBe('y mandatory');
-    expect(getComputedStyle(r.shadowRoot!.querySelector('.scroll-page')!).scrollSnapAlign).toBe(
-      'start',
-    );
-
-    // Auto Scroll must be able to move less than a full page.
-    await waitFor(() => r.getContents().length > 1);
-    r.style.setProperty('--comic-scroll-snap', 'none');
-    const start = r.containerPosition;
-    r.containerPosition += 5;
-    expect(r.containerPosition).toBe(start + 5);
-    r.style.removeProperty('--comic-scroll-snap');
-    expect(getComputedStyle(r).scrollSnapType).toBe('y mandatory');
-
-    r.setAttribute('scroll-direction', 'horizontal');
-    expect(r.offsetWidth).toBe(960);
-    expect(getComputedStyle(r).scrollSnapType).toBe('none');
-    r.setAttribute('scroll-direction', 'vertical');
-    r.setAttribute('flow', 'paginated');
-    expect(r.offsetWidth).toBe(960);
-    expect(getComputedStyle(r).scrollSnapType).toBe('none');
-    r.setAttribute('flow', 'scrolled');
-    expect(r.offsetWidth).toBe(720);
-    applyComicStrip(r, {});
-    expect(r.offsetWidth).toBe(960);
-    expect(getComputedStyle(r).scrollSnapType).toBe('none');
-  } finally {
-    r.destroy();
-    renderer = null;
-    r.remove();
-    book.destroy?.();
   }
 });
