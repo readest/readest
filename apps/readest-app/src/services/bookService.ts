@@ -32,7 +32,7 @@ import { getAppVersion } from '@/utils/version';
 import { parseComicFilename } from '@/utils/comicFilename';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
 import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
-import { BookDoc, DocumentLoader } from '@/libs/document';
+import { type BookMetadata, BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
 import { isAudiobook } from '@/utils/audiobook';
@@ -92,11 +92,20 @@ function hasVolatileIdentifiers(format: Book['format']) {
 
 /**
  * Import-time fallback key for a book already in the library, or undefined when
- * its `metaHash` is already stable across re-exports (issue #5959).
+ * its `metaHash` is already stable across re-exports (issue #5959). Like the
+ * key of the file being imported, it comes from the book's file, not from the
+ * title or author a catalog or the user gave it.
  */
 function getStableBookHash(book: Book) {
-  if (!hasVolatileIdentifiers(book.format) || !book.metadata) return undefined;
-  return getStableMetadataHash(book.metadata);
+  const { metadata, sourceTitle } = book;
+  if (!hasVolatileIdentifiers(book.format) || !metadata) return undefined;
+  if (metadata.stableHash) return metadata.stableHash;
+  const source = { ...metadata, ...metadata.original } as BookMetadata;
+  // An edit older than `original` left the file's title only in `sourceTitle`.
+  // That can also be a title the file had before Refresh Metadata, so it is
+  // used only when it gives the file's metaHash.
+  const file = { ...source, title: sourceTitle ?? '' };
+  return getStableMetadataHash(getMetadataHash(file) === book.metaHash ? file : source);
 }
 
 export function buildBookLookupIndex(books: Book[], osPlatform?: OsPlatform): BookLookupIndex {
@@ -1556,7 +1565,13 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     }
     const previous = book.metadata;
     const { kosyncFilename, opds } = previous ?? {};
-    book.metadata = { ...bookDoc.metadata, ...(kosyncFilename && { kosyncFilename }) };
+    // Book Details saves the metadata alone, without the new metaHash.
+    const stableHash = getStableMetadataHash(bookDoc.metadata);
+    book.metadata = {
+      ...bookDoc.metadata,
+      ...(kosyncFilename && { kosyncFilename }),
+      ...(stableHash && { stableHash }),
+    };
     normalizeMetadataIsbn(book.metadata);
     // A filename-salted metaHash can't be reproduced after import (the
     // original filename is lost), so keep the value stamped at import time.
