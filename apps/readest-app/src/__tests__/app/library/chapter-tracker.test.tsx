@@ -44,9 +44,11 @@ it('remembers a checked series, asks before skipping an extra and forgets it on 
     chapter('Messenger from the Battlefield', '6'),
   ];
   const updates: number[] = [];
+  let pending: Promise<void> | undefined;
   vi.stubGlobal('fetch', async (_url: string, { body }: RequestInit) => {
     const { progress } = JSON.parse(String(body)).variables;
     if (progress) updates.push(progress);
+    else if (pending) await pending;
     const item = { id: 12, status: 'CURRENT', progress: updates.at(-1) ?? 5 };
     return Response.json({
       data: {
@@ -56,8 +58,8 @@ it('remembers a checked series, asks before skipping an extra and forgets it on 
       },
     });
   });
-  const open = () => {
-    const view = render(<ChapterTracker books={books} edition='English' />);
+  const open = (shelf = books) => {
+    const view = render(<ChapterTracker books={shelf} edition='English' />);
     fireEvent.click(screen.getByRole('button', { name: 'Track Chapters' }));
     return view;
   };
@@ -68,9 +70,15 @@ it('remembers a checked series, asks before skipping an extra and forgets it on 
   await screen.findByText('5 chapters on AniList');
   view.unmount();
 
-  const reopened = open();
+  const reopened = open(books.slice(1));
   expect(screen.getByText('5 chapters on AniList')).toBeTruthy();
-  await act(async () => void fireEvent.click(screen.getByRole('checkbox')));
+  // An extra arrives during the automatic check for chapter 6.
+  const check = Promise.withResolvers<void>();
+  pending = check.promise;
+  fireEvent.click(screen.getByRole('checkbox'));
+  await screen.findByText('Checking…');
+  reopened.rerender(<ChapterTracker books={books} edition='English' />);
+  await act(async () => check.resolve());
   expect(updates).toEqual([]);
   ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   await act(async () => void fireEvent.click(screen.getByText('Review chapter 6')));

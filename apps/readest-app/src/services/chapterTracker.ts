@@ -117,8 +117,6 @@ export function finishedThrough(books: Book[], after: number) {
 }
 
 export async function report(token: string, link: Link, progress: number, signal: AbortSignal) {
-  const latest = await lookup(token, link.media, signal, link);
-  if (latest.progress >= progress) return latest.progress;
   const { SaveMediaListEntry: result } = await request(
     token,
     'mutation ($id:Int!, $progress:Int!) { SaveMediaListEntry(id:$id,progress:$progress) { id progress } }',

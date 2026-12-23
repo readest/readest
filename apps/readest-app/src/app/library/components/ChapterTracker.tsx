@@ -1,5 +1,5 @@
 import { MdExpandMore, MdOutlineSync, MdOutlineSyncProblem } from 'react-icons/md';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Dialog from '@/components/Dialog';
 import { BoxedList, SettingsSwitchRow } from '@/components/settings/primitives';
 import { useEnv } from '@/context/EnvContext';
@@ -42,6 +42,11 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
     [books, progress],
   );
   const review = unknown !== undefined || !!skip;
+  const preview = JSON.stringify([target, unknown, skip]);
+  const latestPreview = useRef(preview);
+  useLayoutEffect(() => {
+    latestPreview.current = preview;
+  }, [preview]);
   const remember = (value: Link) => {
     localStorage.setItem(key, JSON.stringify(value));
     sessions.set(key, token);
@@ -114,13 +119,13 @@ export default function ChapterTracker({ books, edition }: { books: Book[]; edit
         if (!(await appService?.ask(question)) || task.signal.aborted) return;
       }
       timeout = window.setTimeout(() => task.abort(), 15000);
-      if (check) {
-        const found = await lookup(token, Number(id), task.signal, link);
-        if (!task.signal.aborted) remember(found);
-      } else if (link && target > link.progress) {
-        const progress = await report(token, link, target, task.signal);
-        if (!task.signal.aborted) remember({ ...link, progress });
+      const found = await lookup(token, link?.media ?? Number(id), task.signal, link);
+      if (task.signal.aborted) return;
+      // A library sync can add an extra without changing the chapter number.
+      if (!check && target > found.progress && preview === latestPreview.current) {
+        found.progress = await report(token, found, target, task.signal);
       }
+      if (!task.signal.aborted) remember(found);
     } catch (error) {
       if (active.current !== task) return;
       if (error instanceof ProgressReset) {
