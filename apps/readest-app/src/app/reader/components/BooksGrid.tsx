@@ -643,9 +643,10 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
     gridTemplateRows: gridTemplate.rows,
   };
   const isHoveredAnim = bookKeys.length > 2;
-  // Stacked, a shown header starts its buttons 6px below the seam: while a
-  // book's bars are shown, the divider keeps to the 12px between them.
-  const barsAtSeam = isStacked && (!!hoveredBookKey || !!dropdownOpenBook);
+  // A shown header starts its buttons 6px past the seam. While a book's bars
+  // are shown, the divider keeps to the 12px between them, stacked or side by
+  // side: the 32px hit area would otherwise cover the last toolbar button.
+  const barsAtSeam = !!hoveredBookKey || !!dropdownOpenBook;
   const appServiceHasRoundedWindow = !!appService?.hasRoundedWindow;
 
   return (
@@ -689,7 +690,7 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
             'drag-handle absolute z-10 flex items-center justify-center',
             isStacked
               ? ['inset-x-0 cursor-row-resize', barsAtSeam ? '-mt-1.5 h-3' : '-mt-4 h-8']
-              : 'inset-y-0 -ms-4 w-8 cursor-col-resize',
+              : ['inset-y-0 cursor-col-resize', barsAtSeam ? '-ms-1.5 w-3' : '-ms-4 w-8'],
           )}
           style={isStacked ? { top: `${split ?? 50}%` } : { insetInlineStart: `${split ?? 50}%` }}
           onMouseDown={handleSplitDragStart}
