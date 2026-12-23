@@ -1269,11 +1269,11 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
       theme,
     );
     expect(verticalCss).toMatch(
-      /:where\(p,\s*blockquote,\s*dd,\s*div:not\(:has\(\*:not\([^)]+\)\)\)\)\s*\{\s*text-indent:\s*0em;\s*\}/,
+      /:where\(p,\s*blockquote,\s*dd,\s*div:where\(:not\(:has\(\*:not\([^)]+\)\)\)\)\)\s*\{\s*text-indent:\s*0em;\s*\}/,
     );
     expect(verticalCss).not.toMatch(/text-indent:\s*0em\s*!important/);
     expect(verticalCss).toMatch(
-      /:where\(p,\s*blockquote:not\(:has\(\*:not\([^)]+\)\)\)\)\s*\{\s*margin-top:\s*unset;\s*margin-bottom:\s*unset;\s*\}/,
+      /:where\(p,\s*blockquote:where\(:not\(:has\(\*:not\([^)]+\)\)\)\)\)\s*\{\s*margin-top:\s*unset;\s*margin-bottom:\s*unset;\s*\}/,
     );
     expect(verticalCss).not.toMatch(/margin-top:\s*unset\s*!important/);
     expect(verticalCss).not.toMatch(/margin-bottom:\s*unset\s*!important/);
@@ -1323,7 +1323,7 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
     );
     expect(verticalCss).not.toMatch(/(^|\n)\s*div\s*\{[^}]*margin-left:\s*0\.8em\s*!important/);
     expect(verticalCss).toMatch(
-      /div:not\(:has\(\*:not\([^)]+\)\)\)\s*\{[^}]*margin-left:\s*0\.8em\s*!important/,
+      /div:where\(:not\(:has\(\*:not\([^)]+\)\)\)\)\s*\{[^}]*margin-left:\s*0\.8em\s*!important/,
     );
 
     const horizontalCss = getStyles(
@@ -1332,7 +1332,7 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
     );
     expect(horizontalCss).not.toMatch(/(^|\n)\s*div\s*\{[^}]*margin-top:\s*0\.8em\s*!important/);
     expect(horizontalCss).toMatch(
-      /div:not\(:has\(\*:not\([^)]+\)\)\)\s*\{[^}]*margin-top:\s*0\.8em\s*!important/,
+      /div:where\(:not\(:has\(\*:not\([^)]+\)\)\)\)\s*\{[^}]*margin-top:\s*0\.8em\s*!important/,
     );
   });
 
@@ -1341,8 +1341,8 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
       makeViewSettings({ vertical: true, overrideLayout: true, paragraphMargin: 0.8 }),
       theme,
     );
-    const divSelectors = [...css.matchAll(/div:not\(:has\(\*:not\(([^)]+)\)\)\)/g)].map((m) =>
-      m[1]!.split(',').map((token) => token.trim()),
+    const divSelectors = [...css.matchAll(/div:where\(:not\(:has\(\*:not\(([^)]+)\)\)\)\)/g)].map(
+      (m) => m[1]!.split(',').map((token) => token.trim()),
     );
     expect(divSelectors.length).toBeGreaterThanOrEqual(2);
     const expectedTokens = [
@@ -1360,7 +1360,7 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
         expect(tokens).toContain(expected);
       }
     }
-    const blockquoteMatch = css.match(/blockquote:not\(:has\(\*:not\(([^)]+)\)\)\)/);
+    const blockquoteMatch = css.match(/blockquote:where\(:not\(:has\(\*:not\(([^)]+)\)\)\)\)/);
     expect(blockquoteMatch).not.toBeNull();
     const blockquoteTokens = blockquoteMatch![1]!.split(',').map((token) => token.trim());
     for (const expected of expectedTokens) {
@@ -1369,7 +1369,7 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
 
     // Verify selector behavior against real DOM structures
     const inlineSelector = divSelectors[0]!.join(', ');
-    const fullDivSelector = `div:not(:has(*:not(${inlineSelector})))`;
+    const fullDivSelector = `div:where(:not(:has(*:not(${inlineSelector}))))`;
     const makeDiv = (html: string) => {
       const el = document.createElement('div');
       el.innerHTML = html;

@@ -955,7 +955,7 @@ const getParagraphLayoutStyles = (
      a11y skip link — must use a tag from that list, or the enclosing div drops
      this whole rule and reverts to the book's default line spacing, indent and
      hyphenation. */
-  p, blockquote, dd, div:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR}))) {
+  p, blockquote, dd, div:where(:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR})))) {
     line-height: ${lineSpacing} ${overrideLayout ? '!important' : ''};
     word-spacing: ${wordSpacing}px ${overrideLayout ? '!important' : ''};
     letter-spacing: ${letterSpacing}px ${overrideLayout ? '!important' : ''};
@@ -970,7 +970,7 @@ const getParagraphLayoutStyles = (
   }
   ${
     vertical
-      ? `:where(p, blockquote, dd, div:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR})))) {
+      ? `:where(p, blockquote, dd, div:where(:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR}))))) {
     text-indent: ${textIndent}em;
   }`
       : ''
@@ -1021,7 +1021,7 @@ const getParagraphLayoutStyles = (
   /* Some converted books use an inline-only <blockquote> for every paragraph
      (#6656); under override it is spaced like a <p>, while a quote wrapping
      block content keeps its indent. */
-  p${overrideLayout ? `, blockquote:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR})))` : ''} {
+  p${overrideLayout ? `, blockquote:where(:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR}))))` : ''} {
     ${vertical ? `margin-left: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${vertical ? `margin-right: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-top: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
@@ -1031,13 +1031,13 @@ const getParagraphLayoutStyles = (
   }
   ${
     vertical
-      ? `:where(p${overrideLayout ? `, blockquote:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR})))` : ''}) {
+      ? `:where(p${overrideLayout ? `, blockquote:where(:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR}))))` : ''}) {
     margin-top: unset;
     margin-bottom: unset;
   }`
       : ''
   }
-  div:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR}))) {
+  div:where(:not(:has(*:not(${PARAGRAPH_INLINE_SELECTOR})))) {
     ${vertical && overrideLayout ? `margin-left: ${paragraphMargin}em !important;` : ''}
     ${vertical && overrideLayout ? `margin-right: ${paragraphMargin}em !important;` : ''}
     ${!vertical && overrideLayout ? `margin-top: ${paragraphMargin}em !important;` : ''}
