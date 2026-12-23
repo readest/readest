@@ -2075,7 +2075,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     checkLastOpenBooks ||
     checkPendingLaunchLink
   ) {
-    return <div className={clsx('full-height bg-base-200', isWebPwa && 'fixed inset-0')} />;
+    return (
+      <div
+        className={clsx('full-height bg-base-200 eink:bg-base-100', isWebPwa && 'fixed inset-0')}
+      />
+    );
   }
 
   const showBookshelf = libraryLoaded || libraryBooks.length > 0;
@@ -2447,7 +2451,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
 const LibraryPage = () => {
   return (
-    <Suspense fallback={<div className='full-height bg-base-200' />}>
+    <Suspense fallback={<div className='full-height bg-base-200 eink:bg-base-100' />}>
       <LibraryPageWithSearchParams />
     </Suspense>
   );

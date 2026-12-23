@@ -964,7 +964,14 @@ pub fn run() {
             let init_script = format!(
                 r#"
                     window.__READEST_APP_RUN_ID__ = "{app_run_id}";
-                    if ({is_eink}) window.__READEST_IS_EINK = true;
+                    if ({is_eink}) {{
+                        window.__READEST_IS_EINK = true;
+                        // The settings, which may turn this off, load after the first paint.
+                        // Android also runs this script in the books' frames.
+                        if (window === window.top) {{
+                            document.documentElement.setAttribute('data-eink', 'true');
+                        }}
+                    }}
                     if ({cli_access}) window.__READEST_CLI_ACCESS = true;
                     if ({is_appimage}) window.__READEST_IS_APPIMAGE = true;
                     if ({updater_disabled}) window.__READEST_UPDATER_DISABLED = true;
@@ -999,11 +1006,6 @@ pub fn run() {
             let app_handle = app.handle().clone();
             let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .background_throttling(BackgroundThrottlingPolicy::Disabled)
-                .background_color(if is_eink {
-                    tauri::window::Color(255, 255, 255, 255)
-                } else {
-                    tauri::window::Color(50, 49, 48, 255)
-                })
                 .initialization_script(&init_script)
                 .on_navigation(move |url| {
                     if url.scheme() == "alipays" || url.scheme() == "alipay" {
@@ -1029,6 +1031,11 @@ pub fn run() {
                     }
                     true
                 });
+
+            // On Android, MainActivity picks this colour (LaunchTheme.kt).
+            #[cfg(not(target_os = "android"))]
+            let win_builder =
+                win_builder.background_color(tauri::window::Color(50, 49, 48, 255));
 
             #[cfg(desktop)]
             let win_builder = {
