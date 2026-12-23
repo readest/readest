@@ -42,7 +42,11 @@ const comic = (name: string, overrides: Partial<Book> = {}) => {
   });
 };
 const inLanguage = (language: string) => ({ metadata: { title: '', author: '', language } });
-const finished = (updatedAt: number) => ({ readingStatus: 'finished' as const, updatedAt });
+const finished = (updatedAt: number) => ({
+  readingStatus: 'finished' as const,
+  updatedAt,
+  readingStatusUpdatedAt: updatedAt,
+});
 const reading = (updatedAt: number) => ({ progress: [5, 10] as [number, number], updatedAt });
 
 const continueWith = (books: Book[]) => seriesProgress(books).upcoming[0]?.title;
@@ -75,6 +79,12 @@ describe('seriesProgress', () => {
   it('is not moved back when a finished book is uploaded later', () => {
     const uploaded = { ...finished(9), readingStatusUpdatedAt: 1 };
     expect(continueWith([book(1, uploaded), book(2), book(3, reading(3))])).toBe('#3');
+  });
+
+  it('puts a finished book without a date before what was read since', () => {
+    const undated = { ...finished(9), readingStatusUpdatedAt: undefined };
+    expect(continueWith([book(1, undated), book(2), book(3, reading(3))])).toBe('#3');
+    expect(continueWith([book(1, undated), book(2, undated), book(3)])).toBe('#3');
   });
 
   it('continues after the last of several books marked as finished together', () => {

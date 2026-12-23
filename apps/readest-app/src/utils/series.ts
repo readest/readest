@@ -108,9 +108,12 @@ export const nextInSeries = (book: Book, library: Book[]): Book | undefined => {
   return next && isNumbered(next) ? next : undefined;
 };
 
-/** When a book was last read. An upload moves `updatedAt` of a finished one. */
+/**
+ * When a book was last read. An upload moves `updatedAt` of a finished one, and
+ * one without a date was finished before all that have it.
+ */
 const lastRead = (book: Book) =>
-  (isFinished(book) && book.readingStatusUpdatedAt) || book.updatedAt;
+  isFinished(book) ? (book.readingStatusUpdatedAt ?? 0) : book.updatedAt;
 
 /**
  * How far a series has been read. `upcoming` starts with the book to continue
