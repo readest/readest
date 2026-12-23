@@ -11,6 +11,7 @@ import { AudiobookController } from '@/services/audiobook/AudiobookController';
 import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
+import { withReadingStatus } from '@/app/library/utils/libraryUtils';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
@@ -100,7 +101,10 @@ export const makeProgressSaver = (appService: AppService, bookHash: string, dura
     // Bump updatedAt so Date Read sorting reflects listening activity, the
     // same way the reader's progress saves do for regular books.
     const newLibrary = library.slice();
-    newLibrary[idx] = { ...library[idx]!, progress, updatedAt: now };
+    const updated: Book = { ...library[idx]!, progress, updatedAt: now };
+    // Played to the end: finished, as an ebook is at 100% (#9435).
+    const finished = progress[0] >= progress[1] && updated.readingStatus !== 'finished';
+    newLibrary[idx] = finished ? withReadingStatus(updated, 'finished') : updated;
     setLibrary(newLibrary);
 
     if (force || now - lastPersistAt >= PERSIST_THROTTLE_MS) {
