@@ -136,10 +136,11 @@ export function useInboxDrainer(): void {
 
       const importItem = async (file: File, item: DBSendInboxItem): Promise<void> => {
         const { library } = useLibraryStore.getState();
+        const books = [...library];
         const book = await ingestFile(
           {
             file,
-            books: library,
+            books,
             subjectTag: item.subject_tag ?? undefined,
             forceUpload: true,
           },
@@ -147,7 +148,8 @@ export function useInboxDrainer(): void {
         );
         if (!book) throw new Error('Import produced no book');
         // updateBooks persists the library; useBooksSync then pushes it.
-        await useLibraryStore.getState().updateBooks(envConfig, [book]);
+        const rows = [...books.slice(library.length), book];
+        await useLibraryStore.getState().updateBooks(envConfig, rows);
       };
 
       const { processed, failed } = await drainInbox(

@@ -26,7 +26,12 @@ export interface IngestFileDeps {
 export interface IngestFileOptions {
   /** A file path (desktop/mobile) or a File object (web). */
   file: File | string;
-  /** Current library, used by importBook for dedup. */
+  /**
+   * Current library, used by importBook for dedup. It appends the rows it adds:
+   * a new book, or the deletion of the copy a newer file replaced. The store
+   * can hold another array by the time a file is imported, so pass a copy and
+   * save those rows with the book. With a `lookupIndex` it is only appended to.
+   */
   books: Book[];
   /** Pre-built lookup index for O(1) dedup during batch imports. */
   lookupIndex?: BookLookupIndex;

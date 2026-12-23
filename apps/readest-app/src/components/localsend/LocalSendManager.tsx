@@ -357,15 +357,19 @@ const LocalSendManager: React.FC = () => {
         }
 
         const { library } = useLibraryStore.getState();
+        const books = [...library];
         const book = await ingestFile(
-          { file: payload.path, books: library, forceCopy: true },
+          { file: payload.path, books, forceCopy: true },
           {
             appService,
             settings: useSettingsStore.getState().settings,
             isLoggedIn: !!userRef.current,
           },
         );
-        if (book) await useLibraryStore.getState().updateBooks(envConfig, [book]);
+        if (book) {
+          const rows = [...books.slice(library.length), book];
+          await useLibraryStore.getState().updateBooks(envConfig, rows);
+        }
         recordFlow({
           ...BOOK_RECEIVED,
           bookTitle: book?.title ?? payload.fileName,

@@ -1069,9 +1069,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       effectiveFiles.push(selectedFile);
     }
 
+    /** Import a file and return the rows to save. */
     const processFile = async (
       selectedFile: (typeof effectiveFiles)[number],
-    ): Promise<Book | null> => {
+    ): Promise<Book[] | null> => {
       const file = selectedFile.file || selectedFile.path;
       if (!file) return null;
       if (!appService) return null;
@@ -1106,10 +1107,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         // `externalLibraryFolders` and incorrectly fall back to copy
         // mode. Pulling the latest snapshot from zustand fixes this.
         const liveSettings = useSettingsStore.getState().settings;
+        const added: Book[] = [];
         const book = await ingestFile(
           {
             file,
-            books: library,
+            books: added,
             lookupIndex,
             groupId: resolvedGroupId,
             groupName: resolvedGroupName,
@@ -1118,7 +1120,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         );
         if (!book) return null;
         successfulImports.push(book.title);
-        return book;
+        return [...added, book];
       } catch (error) {
         const filename = typeof file === 'string' ? file : file.name;
         if (typeof file === 'string') failedPaths.push(file);
@@ -1147,9 +1149,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // longer stalls three finished siblings, and each completed book streams
     // into the store immediately so the shelf renders incrementally.
     await runWithConcurrency(effectiveFiles, IMPORT_CONCURRENCY, async (selectedFile) => {
-      const book = await processFile(selectedFile);
-      if (book) {
-        await updateBooks(envConfig, [book], { skipSave: true });
+      const rows = await processFile(selectedFile);
+      if (rows) {
+        await updateBooks(envConfig, rows, { skipSave: true });
         checkpoint.touch();
       }
     });

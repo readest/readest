@@ -112,8 +112,9 @@ export function useClipUrlIngress() {
       if (!appService) return;
       const { library } = useLibraryStore.getState();
       const { settings } = useSettingsStore.getState();
+      const books = [...library];
       const ingested = await ingestFile(
-        { file, books: library, forceUpload: true },
+        { file, books, forceUpload: true },
         { appService, settings, isLoggedIn: !!user },
       );
       if (!ingested) {
@@ -126,7 +127,8 @@ export function useClipUrlIngress() {
         ingested.updatedAt = Date.now();
         ingested.groupUpdatedAt = ingested.updatedAt;
       }
-      await useLibraryStore.getState().updateBooks(envConfig, [ingested]);
+      const rows = [...books.slice(library.length), ingested];
+      await useLibraryStore.getState().updateBooks(envConfig, rows);
       eventDispatcher.dispatch('toast', {
         type: 'success',
         message: _('Saved “{{title}}” to your library.', {

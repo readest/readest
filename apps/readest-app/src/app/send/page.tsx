@@ -55,12 +55,14 @@ export default function SendPage() {
     async (file: File, id: string, label: string) => {
       if (!appService) throw new Error('App not ready');
       const { library } = useLibraryStore.getState();
+      const books = [...library];
       const book = await ingestFile(
-        { file, books: library, forceUpload: true },
+        { file, books, forceUpload: true },
         { appService, settings, isLoggedIn: !!user },
       );
       if (!book) throw new Error('Import produced no book');
-      await useLibraryStore.getState().updateBooks(envConfig, [book]);
+      const rows = [...books.slice(library.length), book];
+      await useLibraryStore.getState().updateBooks(envConfig, rows);
       setItem(id, { status: 'done', label: book.title || label });
     },
     [appService, settings, user, envConfig, setItem],

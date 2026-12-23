@@ -57,12 +57,14 @@ export function useWebBrowserDownloads() {
           : [];
         for (const file of extracted.length ? extracted : [download.path]) {
           const { library } = useLibraryStore.getState();
+          const books = [...library];
           const book = await ingestFile(
-            { file, books: library, groupId, groupName },
+            { file, books, groupId, groupName },
             { appService, settings, isLoggedIn: !!user },
           );
           if (!book) throw new Error(_('Import produced no book'));
-          await useLibraryStore.getState().updateBooks(envConfig, [book]);
+          const rows = [...books.slice(library.length), book];
+          await useLibraryStore.getState().updateBooks(envConfig, rows);
           await setWebBrowserStatus({ state: 'added', filename, bookHash: book.hash });
           eventDispatcher.dispatch('toast', {
             type: 'success',
