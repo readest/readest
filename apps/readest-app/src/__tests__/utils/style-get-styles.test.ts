@@ -1269,11 +1269,11 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
       theme,
     );
     expect(verticalCss).toMatch(
-      /:where\(p,\s*blockquote,\s*dd,\s*div:where\(:not\(:has\(\*:not\([^)]+\)\)\)\)\)\s*\{\s*text-indent:\s*0em;\s*\}/,
+      /:where\(p,\s*blockquote,\s*dd,\s*div:not\(:has\(\*:not\([^\n]+\)\)\)\)\s*\{\s*text-indent:\s*0em;\s*\}/,
     );
     expect(verticalCss).not.toMatch(/text-indent:\s*0em\s*!important/);
     expect(verticalCss).toMatch(
-      /:where\(p,\s*blockquote:where\(:not\(:has\(\*:not\([^)]+\)\)\)\)\)\s*\{\s*margin-top:\s*unset;\s*margin-bottom:\s*unset;\s*\}/,
+      /:where\(p,\s*blockquote:not\(:has\(\*:not\([^\n]+\)\)\)\)\s*\{\s*margin-top:\s*unset;\s*margin-bottom:\s*unset;\s*\}/,
     );
     expect(verticalCss).not.toMatch(/margin-top:\s*unset\s*!important/);
     expect(verticalCss).not.toMatch(/margin-bottom:\s*unset\s*!important/);
@@ -1323,7 +1323,7 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
     );
     expect(verticalCss).not.toMatch(/(^|\n)\s*div\s*\{[^}]*margin-left:\s*0\.8em\s*!important/);
     expect(verticalCss).toMatch(
-      /div:where\(:not\(:has\(\*:not\([^)]+\)\)\)\)\s*\{[^}]*margin-left:\s*0\.8em\s*!important/,
+      /div:where\(:not\(:has\(\*:not\([^\n]+\)\)\)\)\s*\{[^}]*margin-left:\s*0\.8em\s*!important/,
     );
 
     const horizontalCss = getStyles(
@@ -1332,19 +1332,26 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
     );
     expect(horizontalCss).not.toMatch(/(^|\n)\s*div\s*\{[^}]*margin-top:\s*0\.8em\s*!important/);
     expect(horizontalCss).toMatch(
-      /div:where\(:not\(:has\(\*:not\([^)]+\)\)\)\)\s*\{[^}]*margin-top:\s*0\.8em\s*!important/,
+      /div:where\(:not\(:has\(\*:not\([^\n]+\)\)\)\)\s*\{[^}]*margin-top:\s*0\.8em\s*!important/,
     );
   });
 
-  it('includes exact ruby, line-break, and inline-image tokens and matches ruby/inline divs only', () => {
+  it('includes exact ruby, inline, and zero-specificity image tokens and matches inline-only divs', () => {
     const css = getStyles(
       makeViewSettings({ vertical: true, overrideLayout: true, paragraphMargin: 0.8 }),
       theme,
     );
-    const divSelectors = [...css.matchAll(/div:where\(:not\(:has\(\*:not\(([^)]+)\)\)\)\)/g)].map(
-      (m) => m[1]!.split(',').map((token) => token.trim()),
+    // Paragraph rule preserves (0,0,2) specificity via div:not(...) while image qualifiers stay inside :where().
+    const paragraphDivMatch = css.match(
+      /p,\s*blockquote,\s*dd,\s*div:not\(:has\(\*:not\(([^\n]+)\)\)\)\s*\{/,
     );
-    expect(divSelectors.length).toBeGreaterThanOrEqual(2);
+    expect(paragraphDivMatch).not.toBeNull();
+    const blockquoteMatch = css.match(/blockquote:not\(:has\(\*:not\(([^\n]+)\)\)\)\s*\{/);
+    expect(blockquoteMatch).not.toBeNull();
+    // Margin rule keeps (0,0,1) specificity via div:where(...) so footnote div resets still win.
+    const marginDivMatch = css.match(/div:where\(:not\(:has\(\*:not\(([^\n]+)\)\)\)\)\s*\{/);
+    expect(marginDivMatch).not.toBeNull();
+
     const expectedTokens = [
       'ruby',
       'rt',
@@ -1352,24 +1359,21 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
       'rb',
       'rtc',
       'br',
-      'img[class*="gaiji"]',
-      'img.has-text-siblings',
+      'code',
+      's',
+      ':where(img[class*="gaiji"])',
+      ':where(img.has-text-siblings)',
     ];
-    for (const tokens of divSelectors) {
+    for (const raw of [paragraphDivMatch![1]!, blockquoteMatch![1]!, marginDivMatch![1]!]) {
+      const tokens = raw.split(',').map((token) => token.trim());
       for (const expected of expectedTokens) {
         expect(tokens).toContain(expected);
       }
     }
-    const blockquoteMatch = css.match(/blockquote:where\(:not\(:has\(\*:not\(([^)]+)\)\)\)\)/);
-    expect(blockquoteMatch).not.toBeNull();
-    const blockquoteTokens = blockquoteMatch![1]!.split(',').map((token) => token.trim());
-    for (const expected of expectedTokens) {
-      expect(blockquoteTokens).toContain(expected);
-    }
 
     // Verify selector behavior against real DOM structures
-    const inlineSelector = divSelectors[0]!.join(', ');
-    const fullDivSelector = `div:where(:not(:has(*:not(${inlineSelector}))))`;
+    const inlineSelector = paragraphDivMatch![1]!;
+    const fullDivSelector = `div:not(:has(*:not(${inlineSelector})))`;
     const makeDiv = (html: string) => {
       const el = document.createElement('div');
       el.innerHTML = html;
@@ -1379,6 +1383,8 @@ describe('vertical-rl Override Book Layout typography preservation (#9387)', () 
       makeDiv('<ruby>base<rp>(</rp><rt>kana</rt><rp>)</rp></ruby>').matches(fullDivSelector),
     ).toBe(true);
     expect(makeDiv('First<br />Second').matches(fullDivSelector)).toBe(true);
+    expect(makeDiv('<code>inline code</code>').matches(fullDivSelector)).toBe(true);
+    expect(makeDiv('<s>struck text</s>').matches(fullDivSelector)).toBe(true);
     expect(makeDiv('Text<img class="gaiji" />').matches(fullDivSelector)).toBe(true);
     expect(makeDiv('<p>Wrapped paragraph</p>').matches(fullDivSelector)).toBe(false);
     expect(makeDiv('<img class="fit" />').matches(fullDivSelector)).toBe(false);
