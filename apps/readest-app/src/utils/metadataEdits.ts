@@ -46,7 +46,7 @@ const getFieldText = (field: string, value: unknown): string => {
   }
 };
 
-const isSame = (field: string, a: unknown, b: unknown) =>
+export const isSame = (field: string, a: unknown, b: unknown) =>
   getFieldText(field, a) === getFieldText(field, b);
 
 /** Whether a saved edit of this field can be reset. */
@@ -70,12 +70,6 @@ export const markMetadataEdits = (before: BookMetadata, after: BookMetadata): Bo
     if (isSame(field, before[field], after[field])) continue;
     if (!(field in original)) original[field] = before[field] ?? null;
     else if (isSame(field, after[field], original[field])) delete original[field];
-  }
-  // A number is reset with its series, even if that left it as it was.
-  if (previous && 'series' in previous && !('series' in original)) {
-    for (const field of SERIES_FIELDS) {
-      if (isSame(field, after[field], original[field])) delete original[field];
-    }
   }
   return Object.keys(original).length ? { ...metadata, original } : metadata;
 };

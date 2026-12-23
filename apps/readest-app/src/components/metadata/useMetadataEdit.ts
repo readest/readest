@@ -10,7 +10,7 @@ import {
 import { MetadataSource } from './SourceSelector';
 import { searchMetadata } from '@/libs/metadata';
 import { formatAuthors, formatTitle, getPrimaryLanguage } from '@/utils/book';
-import { SERIES_FIELDS } from '@/utils/metadataEdits';
+import { isSame, SERIES_FIELDS } from '@/utils/metadataEdits';
 import { eventDispatcher } from '@/utils/event';
 import { useTranslation } from '@/hooks/useTranslation';
 
@@ -118,9 +118,16 @@ export const useMetadataEdit = (metadata: BookMetadata | null, tags: string[]) =
     const fields = (field === 'series' ? SERIES_FIELDS : [field]).filter(
       (key) => !lockedFields[key],
     );
-    setEditedMeta((prevMeta) => ({
+    // Saving forgets an edit whose value changes back. One that already has its
+    // source's value doesn't change, so it is forgotten here.
+    const saved: Record<string, unknown> = { ...metadata };
+    const caughtUp = fields.filter((key) => isSame(key, saved[key], source[key]));
+    setEditedMeta(({ original, ...prevMeta }) => ({
       ...prevMeta,
       ...Object.fromEntries(fields.map((key) => [key, source[key] ?? undefined])),
+      original: Object.fromEntries(
+        Object.entries(original ?? {}).filter(([key]) => !caughtUp.includes(key)),
+      ),
     }));
     const without = (values: Record<string, string>) =>
       Object.fromEntries(Object.entries(values).filter(([key]) => !fields.includes(key)));
