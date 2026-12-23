@@ -62,6 +62,17 @@ const HANDOVER_GRACE_MS = 1000;
 // having failed to jump, and the end of B is taken from the clock after all.
 const NATIVE_LOOP_FALLBACK_SEC = 0.75;
 
+// Bounded backoff schedule for retrying transient network drops on streamed
+// narration (Wi-Fi/cellular handoffs, brief VPN reconnects). Also wakes early
+// if the browser fires an 'online' event.
+const STREAM_RETRY_DELAYS_MS = [1_500, 3_000, 5_000];
+
+const isAbortError = (error: unknown): boolean =>
+  error instanceof DOMException && error.name === 'AbortError';
+
+const isNonRetryablePlayError = (error: unknown): boolean =>
+  error instanceof DOMException && error.name === 'NotAllowedError';
+
 // Container blobs come out of the zip with no MIME type, and a media element
 // given a typeless blob URL refuses to decode it ("Format error"), so the type
 // has to be supplied from the file name. Covers the formats EPUB Media Overlays
@@ -94,6 +105,9 @@ interface ClipRun {
 export interface NarrationAudioSource extends NativeNarrationSource {
   narrator?: string;
   textHighlight?: boolean;
+  // True when audio streams over the network (Audiobookshelf, BookOrbit) so
+  // transient connection drops retry instead of stopping permanently.
+  streaming?: boolean;
   resolveUrl?: (href: string) => Promise<string | null>;
   // A recording split across several streamable files, timed on one global
   // clock. Takes precedence over the single-file resolvers when it returns
@@ -456,6 +470,7 @@ export class MediaOverlayClient implements TTSClient {
     this.#audio?.destroy?.();
     if (this.#objectUrl) URL.revokeObjectURL(this.#objectUrl);
     this.#audio = null;
+    this.#nativeTracks = null;
     this.#audioHref = null;
     this.#objectUrl = null;
     this.#playedPar = null;
@@ -463,6 +478,50 @@ export class MediaOverlayClient implements TTSClient {
     if (this.#player && (this.#player.supportsStreaming || this.#player.href)) {
       void this.#player.release();
     }
+  }
+
+  // Tear down a failed stream before retrying, awaiting any native release so
+  // its abort cannot race with the replacement session's start/load.
+  async #resetAudioForRetry(): Promise<void> {
+    this.#cancelHandover();
+    this.#audio?.pause();
+    this.#audio?.destroy?.();
+    if (this.#objectUrl) URL.revokeObjectURL(this.#objectUrl);
+    this.#audio = null;
+    this.#nativeTracks = null;
+    this.#audioHref = null;
+    this.#objectUrl = null;
+    this.#playedPar = null;
+    this.#rolledInto = null;
+    if (this.#player && (this.#player.supportsStreaming || this.#player.href)) {
+      await this.#player.release();
+    }
+  }
+
+  async #waitForRetry(
+    delayMs: number,
+    signal: AbortSignal,
+    playbackSignal: AbortSignal,
+  ): Promise<boolean> {
+    if (signal.aborted || playbackSignal.aborted) return false;
+    return await new Promise<boolean>((resolve) => {
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        signal.removeEventListener('abort', onAbort);
+        playbackSignal.removeEventListener('abort', onAbort);
+        globalThis.removeEventListener?.('online', onOnline);
+        resolve(ok);
+      };
+      const onAbort = () => finish(false);
+      const onOnline = () => finish(true);
+      const timer = setTimeout(() => finish(true), delayMs);
+      signal.addEventListener('abort', onAbort, { once: true });
+      playbackSignal.addEventListener('abort', onAbort, { once: true });
+      globalThis.addEventListener?.('online', onOnline, { once: true });
+    });
   }
 
   // Drop the cached clock without tearing the client down. Needed when another
@@ -669,80 +728,93 @@ export class MediaOverlayClient implements TTSClient {
       }
 
       const playbackSignal = this.#playback.signal;
-      let audio: NarrationClock;
-      try {
-        audio = await this.#ensureAudio(run.audioHref);
-      } catch (e) {
-        if (
-          signal.aborted ||
-          playbackSignal.aborted ||
-          (e instanceof DOMException && e.name === 'AbortError')
-        ) {
-          return;
-        }
-        yield { code: 'error', message: e instanceof Error ? e.message : 'Narration unavailable' };
-        return;
-      }
-      if (signal.aborted) return;
-      this.#queueNextInSection(run.audioHref);
-      await this.refreshLoop();
-
-      this.#cancelHandover();
-      await setClockRate(audio, this.#rate);
-      // Sequential narration needs no seeking: Media Overlay clips are contiguous
-      // and in document order, so the element can simply keep rolling while
-      // boundaries are reported as the clock passes each clip. Seeking to
-      // clipBegin on every paragraph replayed the milliseconds that clip-end
-      // detection had already overshot into the next clip — heard as a stutter on
-      // the paragraph's first word ("me me"). Move the playhead only for a real
-      // discontinuity: session start, a sentence skip, a scrub, a new audio file.
       const first = run.pars[0]!;
       const requestedPosition = hasRequestedStart
         ? first.clipBegin + Math.min(Math.max(requestedStart, 0), first.clipEnd - first.clipBegin)
         : null;
-      const playhead = audio.currentTime;
-      const alreadyRolling =
-        playhead >= first.clipBegin - CLIP_CONTINUITY_TOLERANCE_SEC && playhead < first.clipEnd;
-      // ...and the recording can be further along still. The native mobile
-      // player runs in-process rather than in the WebView, so it keeps playing
-      // while the WebView's main thread is stalled or its timers throttled (a
-      // page-turn relayout, a section preload, the screen off) and the block
-      // cursor — advanced by a JS poll of this clock — falls a paragraph or
-      // more behind. Seeking back to clipBegin then replays audio the listener
-      // has already heard. The recording is the master clock: leave it rolling
-      // and let the marks catch up as the clip loop walks the passed pars.
-      // Only clips strictly after the last one played count, so a deliberate
-      // backward navigation — and a replay of the par just heard — still seeks.
-      const ranPastWhileStalled =
-        playhead >= first.clipEnd &&
-        (this.#rolledInto === first.audioHref ||
-          (this.#playedPar?.audioHref === first.audioHref &&
-            first.clipBegin > this.#playedPar.clipBegin));
-      // Back to A after B while the native player repeats the span: it has
-      // jumped to A already and may be well into the span by now, if the
-      // WebView fell behind it. Seeking would restart the span mid-way.
-      const loop = this.#nativeLoopFor(audio, run.audioHref);
-      const loopingNatively =
-        runIndex === 0 &&
-        loopedBack &&
-        !!loop &&
-        Math.abs(first.clipBegin - loop.begin) < 1e-3 &&
-        playhead >= loop.begin - CLIP_CONTINUITY_TOLERANCE_SEC &&
-        playhead < loop.end;
-      if (
-        requestedPosition !== null ||
-        !(alreadyRolling || ranPastWhileStalled || loopingNatively)
-      ) {
-        await seekClock(audio, requestedPosition ?? first.clipBegin);
+      let audio: NarrationClock | null = null;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const loaded = await this.#ensureAudio(run.audioHref);
+          if (signal.aborted || playbackSignal.aborted) return;
+          this.#queueNextInSection(run.audioHref);
+          await this.refreshLoop();
+
+          this.#cancelHandover();
+          await setClockRate(loaded, this.#rate);
+          // Sequential narration needs no seeking: Media Overlay clips are contiguous
+          // and in document order, so the element can simply keep rolling while
+          // boundaries are reported as the clock passes each clip. Seeking to
+          // clipBegin on every paragraph replayed the milliseconds that clip-end
+          // detection had already overshot into the next clip — heard as a stutter on
+          // the paragraph's first word ("me me"). Move the playhead only for a real
+          // discontinuity: session start, a sentence skip, a scrub, a new audio file.
+          const playhead = loaded.currentTime;
+          const alreadyRolling =
+            attempt === 0 &&
+            playhead >= first.clipBegin - CLIP_CONTINUITY_TOLERANCE_SEC &&
+            playhead < first.clipEnd;
+          // ...and the recording can be further along still. The native mobile
+          // player runs in-process rather than in the WebView, so it keeps playing
+          // while the WebView's main thread is stalled or its timers throttled (a
+          // page-turn relayout, a section preload, the screen off) and the block
+          // cursor — advanced by a JS poll of this clock — falls a paragraph or
+          // more behind. Seeking back to clipBegin then replays audio the listener
+          // has already heard. The recording is the master clock: leave it rolling
+          // and let the marks catch up as the clip loop walks the passed pars.
+          // Only clips strictly after the last one played count, so a deliberate
+          // backward navigation — and a replay of the par just heard — still seeks.
+          const ranPastWhileStalled =
+            attempt === 0 &&
+            playhead >= first.clipEnd &&
+            (this.#rolledInto === first.audioHref ||
+              (this.#playedPar?.audioHref === first.audioHref &&
+                first.clipBegin > this.#playedPar.clipBegin));
+          // Back to A after B while the native player repeats the span: it has
+          // jumped to A already and may be well into the span by now, if the
+          // WebView fell behind it. Seeking would restart the span mid-way.
+          const loop = this.#nativeLoopFor(loaded, run.audioHref);
+          const loopingNatively =
+            attempt === 0 &&
+            runIndex === 0 &&
+            loopedBack &&
+            !!loop &&
+            Math.abs(first.clipBegin - loop.begin) < 1e-3 &&
+            playhead >= loop.begin - CLIP_CONTINUITY_TOLERANCE_SEC &&
+            playhead < loop.end;
+          if (
+            requestedPosition !== null ||
+            !(alreadyRolling || ranPastWhileStalled || loopingNatively)
+          ) {
+            await seekClock(loaded, requestedPosition ?? first.clipBegin);
+          }
+          await loaded.play();
+          audio = loaded;
+          break;
+        } catch (e) {
+          if (signal.aborted || playbackSignal.aborted || isAbortError(e)) {
+            return;
+          }
+          if (
+            this.#source?.streaming &&
+            !isNonRetryablePlayError(e) &&
+            attempt < STREAM_RETRY_DELAYS_MS.length
+          ) {
+            await this.#resetAudioForRetry();
+            if (
+              !(await this.#waitForRetry(STREAM_RETRY_DELAYS_MS[attempt]!, signal, playbackSignal))
+            )
+              return;
+            continue;
+          }
+          yield {
+            code: 'error',
+            message: e instanceof Error ? e.message : 'Narration unavailable',
+          };
+          return;
+        }
       }
-      try {
-        await audio.play();
-      } catch (e) {
-        // An autoplay rejection is terminal for this attempt; the session's
-        // gesture-time unblockAudio() is what normally prevents it.
-        yield { code: 'error', message: e instanceof Error ? e.message : 'Playback blocked' };
-        return;
-      }
+      if (!audio) return;
 
       for (const par of run.pars) {
         if (signal.aborted) {
@@ -760,30 +832,79 @@ export class MediaOverlayClient implements TTSClient {
         });
         yield { code: 'boundary', mark: par.markName, message: 'narration' };
 
-        const outcome = await this.#waitUntil(
-          audio,
-          par.clipEnd,
-          signal,
-          run.audioHref,
-          par.clipBegin,
-        );
-        if (outcome === 'looped') this.#loopedBack = true;
-        if (outcome === 'aborted') {
-          audio.pause();
-          return;
+        let retries = 0;
+        let rolledPast = false;
+        while (true) {
+          const outcome = await this.#waitUntil(
+            audio,
+            par.clipEnd,
+            signal,
+            run.audioHref,
+            par.clipBegin,
+          );
+          if (outcome === 'looped') this.#loopedBack = true;
+          if (outcome === 'aborted') {
+            audio.pause();
+            return;
+          }
+          if (outcome === 'error') {
+            if (!this.#source?.streaming || retries >= STREAM_RETRY_DELAYS_MS.length) {
+              yield { code: 'error', message: 'Narration playback failed' };
+              return;
+            }
+            const resumeAt = Number.isFinite(audio.currentTime)
+              ? Math.min(Math.max(audio.currentTime, par.clipBegin), par.clipEnd)
+              : par.clipBegin;
+            let recovered: NarrationClock | null = null;
+            while (retries < STREAM_RETRY_DELAYS_MS.length) {
+              const delay = STREAM_RETRY_DELAYS_MS[retries++]!;
+              await this.#resetAudioForRetry();
+              if (!(await this.#waitForRetry(delay, signal, playbackSignal))) return;
+              try {
+                const reloaded = await this.#ensureAudio(run.audioHref);
+                if (signal.aborted || playbackSignal.aborted) return;
+                this.#queueNextInSection(run.audioHref);
+                await this.refreshLoop();
+                this.#cancelHandover();
+                await setClockRate(reloaded, this.#rate);
+                await seekClock(reloaded, resumeAt);
+                await reloaded.play();
+                recovered = reloaded;
+                break;
+              } catch (e) {
+                if (signal.aborted || playbackSignal.aborted || isAbortError(e)) return;
+                if (isNonRetryablePlayError(e) || retries >= STREAM_RETRY_DELAYS_MS.length) {
+                  yield {
+                    code: 'error',
+                    message: e instanceof Error ? e.message : 'Narration playback failed',
+                  };
+                  return;
+                }
+              }
+            }
+            if (!recovered) {
+              yield { code: 'error', message: 'Narration playback failed' };
+              return;
+            }
+            audio = recovered;
+            this.#currentPar = par;
+            this.#playedPar = par;
+            continue;
+          }
+          // Rolled on into the next queued file: the rest of this run was heard.
+          if (outcome === 'ended' && this.#playedPast(audio, run.audioHref)) {
+            rolledPast = true;
+            break;
+          }
+          // The file ran out: nothing left of this block to play.
+          if (outcome === 'ended') {
+            audio.pause();
+            yield { code: 'end', message: 'Narration finished' };
+            return;
+          }
+          break;
         }
-        if (outcome === 'error') {
-          yield { code: 'error', message: 'Narration playback failed' };
-          return;
-        }
-        // Rolled on into the next queued file: the rest of this run was heard.
-        if (outcome === 'ended' && this.#playedPast(audio, run.audioHref)) break;
-        // The file ran out: nothing left of this block to play.
-        if (outcome === 'ended') {
-          audio.pause();
-          yield { code: 'end', message: 'Narration finished' };
-          return;
-        }
+        if (rolledPast) break;
       }
     }
 

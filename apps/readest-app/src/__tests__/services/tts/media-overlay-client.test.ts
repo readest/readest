@@ -1285,3 +1285,126 @@ describe('MediaOverlayClient transport', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:audio');
   });
 });
+
+describe('MediaOverlayClient transient stream retry', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('retries mid-stream errors on a streaming source and resumes at the interrupted position', async () => {
+    vi.useFakeTimers();
+    await setup();
+    let generation = 0;
+    const resolveUrl = vi.fn(async () => `https://stream.example/ch1.m4b?v=${++generation}`);
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      resolveUrl,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const first = await iter.next();
+    expect(first.value).toMatchObject({ code: 'boundary', mark: '0' });
+
+    const waiting = iter.next();
+    audio().advanceTo(0.6);
+    audio().fireError();
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    expect(audio().src).toBe('https://stream.example/ch1.m4b?v=2');
+    expect(audio().seeks.at(-1)).toBeCloseTo(0.6, 5);
+    expect(audio().paused).toBe(false);
+
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+
+  test('wakes immediately on the online event during retry backoff', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const resolveUrl = vi.fn(async () => 'https://stream.example/ch1.m4b');
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      resolveUrl,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    audio().advanceTo(0.4);
+    audio().fireError();
+
+    // Let #resetAudioForRetry() settle so #waitForRetry() registers its 'online' listener.
+    await vi.advanceTimersByTimeAsync(0);
+    globalThis.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+
+  test('yields error after exhausting bounded retries on a persistent outage', async () => {
+    vi.useFakeTimers();
+    await setup();
+    let calls = 0;
+    const resolveUrl = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) return 'https://stream.example/ch1.m4b';
+      throw new Error('offline');
+    });
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => {
+        throw new Error('offline');
+      }),
+      resolveUrl,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const failed = iter.next();
+    audio().fireError();
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect((await failed).value).toMatchObject({ code: 'error' });
+    expect(resolveUrl).toHaveBeenCalledTimes(4); // 1 initial + 3 retries
+  });
+
+  test('stops cleanly without retrying when aborted during backoff', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const resolveUrl = vi.fn(async () => 'https://stream.example/ch1.m4b');
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      resolveUrl,
+    });
+
+    const ac = new AbortController();
+    const iter = client.speak(section.ssmlForBlock(0)!, ac.signal);
+    await iter.next();
+    const pending = iter.next();
+    audio().fireError();
+
+    ac.abort();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await pending).done).toBe(true);
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not retry local non-streaming sources on playback error', async () => {
+    await setup();
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const failed = iter.next();
+    audio().fireError();
+    expect((await failed).value).toMatchObject({ code: 'error' });
+    expect(book.loadBlob).toHaveBeenCalledTimes(1);
+  });
+});
