@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
 import { MdChevronRight } from 'react-icons/md';
+import { PiSparkle } from 'react-icons/pi';
 import {
   RiBookOpenLine,
   RiPlanetLine,
@@ -88,6 +89,8 @@ import { canBackendRun } from '@/services/sync/file/runLibrarySync';
 import { getConnectorHealth } from '@/services/sync/dataFlow/log';
 import DataFlowPage from './integrations/DataFlowPage';
 import { useFlowConnectors, useFlowState } from './integrations/useFlowConnectors';
+import AIServices from './AIServices';
+import AIServicesRow from './AIServicesRow';
 import SubPageHeader from './SubPageHeader';
 import { BoxedList, NavigationRow, SectionTitle, SettingLabel, Tips } from './primitives';
 
@@ -112,6 +115,7 @@ type SubPage =
   | 'audiobookshelf'
   | 'send'
   | 'localsend'
+  | 'ai-services'
   | 'data-flow'
   | null;
 
@@ -279,6 +283,8 @@ const IntegrationsPanel: React.FC = () => {
         <KOSyncForm onBack={() => setSubPage(null)} />
       </div>
     );
+  if (subPage === 'ai-services')
+    return <AIServices parentLabel={_('Integrations')} onBack={() => setSubPage(null)} />;
   if (subPage === 'localsend')
     return (
       <div className='my-4 w-full'>
@@ -1009,6 +1015,10 @@ const IntegrationsPanel: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <BoxedList title={_('AI')} data-setting-id='settings.integrations.aiServices'>
+        <AIServicesRow icon={PiSparkle} onOpen={() => setSubPage('ai-services')} />
+      </BoxedList>
 
       {appService?.isDesktopApp && (
         <div className='w-full' data-setting-id='settings.integrations.discord'>

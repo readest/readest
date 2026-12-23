@@ -1,0 +1,35 @@
+<!-- The launcher icon for ~213 dpi screens, which are small e-ink readers such as
+     the Xteink S4: the Readest book in thick black lines that survive low
+     resolution. Other densities keep the color ic_launcher_foreground.png. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- cover and left page -->
+    <path
+        android:pathData="M47,28C37,19 22,16.5 8,19.5V73C22,70 37,72 47,80C57,72 73,70 88,73V24"
+        android:strokeWidth="7"
+        android:strokeColor="#000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- text -->
+    <path
+        android:pathData="M20.5,35C26,34.5 31,36 35.5,38.5M20.5,51C26,50.5 31,52 35.5,54.5"
+        android:strokeWidth="7"
+        android:strokeColor="#000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- turning page -->
+    <path
+        android:fillColor="#000"
+        android:pathData="M47,28C53,16 63,9 76,7V55C64,57 53,65 47,78Z"
+        android:strokeWidth="7"
+        android:strokeColor="#000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- ribbon -->
+    <path
+        android:fillColor="#000"
+        android:pathData="M61,71H73V95L67,89L61,95Z" />
+</vector>

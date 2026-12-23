@@ -272,4 +272,5 @@ build (`kodev` in a KOReader checkout); nothing in CI needs it.
 | `*.browser.test.ts` | `pnpm test:browser` | Chromium (Playwright) |
 | `*.tauri.test.ts`   | `pnpm test:tauri`   | Tauri WebView         |
 | `*.e2e.ts`          | `pnpm test:e2e`     | Tauri app (WDIO)      |
+| `*.spec.ts`         | `pnpm test:e2e:web` | Web build, see [e2e](../e2e/README.md) |
 | `*.android.test.ts` | `pnpm test:android` | Android device (CDP)  |

@@ -70,7 +70,6 @@ const h = vi.hoisted(() => ({
   recordLookup: vi.fn(),
   // Whether the looked-up word is marked Learning or Mastered.
   wordMarked: false,
-  contextTranslator: { id: 'llm' } as { id: string } | undefined,
   // An unsigned JWT on the pro plan; null is a signed-out, free reader.
   token: 'eyJhbGciOiJub25lIn0.eyJwbGFuIjoicHJvIn0.sig' as string | null,
   isTextSelected: { current: true },
@@ -213,11 +212,6 @@ vi.mock('@/store/customDictionaryStore', () => ({
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ token: h.token, user: null }),
-}));
-
-vi.mock('@/services/dictionaries/providers/contextProvider', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/dictionaries/providers/contextProvider')>()),
-  getContextTranslator: () => h.contextTranslator,
 }));
 
 vi.mock('@/services/dictionaries/systemDictionary', async (importOriginal) => ({
@@ -482,7 +476,6 @@ beforeEach(() => {
   h.wordMarked = false;
   h.viewSettings.annotationToolbarItems = ['copy'];
   h.viewSettings.translateTargetLang = '';
-  h.contextTranslator = { id: 'llm' };
   h.token = 'eyJhbGciOiJub25lIn0.eyJwbGFuIjoicHJvIn0.sig';
   h.setSelection = null;
   h.viewSettings.enableAnnotationQuickActions = false;
@@ -603,7 +596,7 @@ describe('the Context Dictionary tool (#7497)', () => {
 
   // Without an AI translator of their own, a signed-in reader asks Readest Cloud's.
   test.each([
-    ['signed in without an AI translator', false, () => (h.contextTranslator = undefined)],
+    ['signed in without an AI translator', false, () => {}],
     ['signed out', true, () => (h.token = null)],
   ])('is %s: disabled %s', async (_name, disabled, withhold) => {
     withhold();
@@ -694,7 +687,7 @@ describe('the X-Ray tool', () => {
 
   // Without an AI translator of their own, a signed-in reader asks Readest Cloud's.
   test.each([
-    ['signed in without an AI translator', false, () => (h.contextTranslator = undefined)],
+    ['signed in without an AI translator', false, () => {}],
     ['signed out', true, () => (h.token = null)],
   ])('is %s: disabled %s', async (_name, disabled, withhold) => {
     withhold();

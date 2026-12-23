@@ -110,6 +110,8 @@ pub struct SetSystemUIVisibilityRequest {
     /// Android: show the navigation buttons, on a device that navigates with them.
     pub navigation_bar_visible: bool,
     pub dark_mode: bool,
+    /// Android: the theme the next launch opens in, "auto" for the system's.
+    pub launch_theme: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
