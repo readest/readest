@@ -917,6 +917,58 @@ describe('Media Overlays edge cases (#9381)', () => {
     expect(controller.getSectionIndex()).toBe(2);
     expect(remove).toHaveBeenCalledWith('ahead-mask');
   });
+
+  test('attachView does not apply a previous section mark to an unmarked new section', async () => {
+    const view1 = makeView([true, true]);
+    const controller = new TTSController(null, view1);
+    await controller.init();
+    await controller.initViewTTS(0);
+    controller.dispatchSpeakMark({
+      offset: 0,
+      name: '1',
+      text: 'Second narrated sentence.',
+      language: 'en',
+    });
+    // Simulate an unmarked section source (e.g. after End of Chapter initialized a fresh section)
+    // while #lastSetMark still holds the previous section's mark name.
+    vi.spyOn(view1.tts!, 'getLastRange').mockReturnValue(undefined);
+    controller.detachView();
+
+    const view2 = makeView([true, true]);
+    view2.resolveCFI = vi.fn(() => ({ index: 0, anchor: () => null })) as never;
+    await controller.attachView(view2, { bookKey: 'b1' });
+
+    expect(view2.tts?.getLastRange()).toBeUndefined();
+    expect(view2.tts?.start()).toContain('name="0"');
+  });
+
+  test('startFromRange falls back to the active narration mark when CFI re-anchoring fails', async () => {
+    const view = makeView([true]);
+    const liveDoc = await view.book.sections[0]!.createDocument!();
+    view.renderer.getContents = () => [{ index: 0, doc: liveDoc }] as never;
+    const controller = new TTSController(null, view);
+    await controller.init();
+    await controller.initViewTTS(0);
+    controller.dispatchSpeakMark({
+      offset: 0,
+      name: '1',
+      text: 'Second narrated sentence.',
+      language: 'en',
+    });
+
+    const detachedDoc = new DOMParser().parseFromString(
+      '<p id="s1">First narrated sentence.</p><p id="s2">Second narrated sentence.</p>',
+      'text/html',
+    );
+    const detachedRange = detachedDoc.createRange();
+    detachedRange.setStart(detachedDoc.getElementById('s2')!.firstChild!, 0);
+    detachedRange.setEnd(detachedDoc.getElementById('s2')!.firstChild!, 1);
+    view.resolveCFI = vi.fn(() => ({ index: 0, anchor: () => null })) as never;
+
+    const ssml = controller.startFromRange(detachedRange);
+    expect(ssml).toContain('name="1"');
+    expect(ssml).not.toContain('name="0"');
+  });
 });
 
 describe('narration mark source and timeline', () => {

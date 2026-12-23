@@ -628,11 +628,11 @@ export class TTSController extends EventTarget {
     this.preprocessCallback = bindings.preprocessCallback;
     this.onSectionChange = bindings.onSectionChange;
     this.#attached = true;
+    const markedRange = oldTts?.getLastRange?.();
     const oldMarkName =
-      this.#lastSetMark && this.#ttsTextSectionIndex === sectionIndex
+      markedRange && this.#lastSetMark && this.#ttsTextSectionIndex === sectionIndex
         ? this.#lastSetMark.name
         : undefined;
-    const markedRange = oldTts?.getLastRange?.();
     const lastRange =
       markedRange ??
       (oldTts && oldTts === this.#enteredTts ? this.#unmarkedTextStart(oldTts) : undefined);
@@ -1220,6 +1220,23 @@ export class TTSController extends EventTarget {
           const anchored = this.view.resolveCFI(cfi).anchor(tts.doc);
           if (anchored) targetRange = startInNextText(anchored);
         } catch {}
+      }
+      const targetDoc = targetRange.startContainer.ownerDocument ?? targetRange.startContainer;
+      if (
+        targetDoc !== tts.doc &&
+        this.narrationActive &&
+        tts.getLastRange?.() &&
+        this.#lastSetMark &&
+        this.#ttsTextSectionIndex === this.#ttsSectionIndex
+      ) {
+        this.#suppressMarkHighlight = true;
+        const restored = tts.setMark(this.#lastSetMark.name);
+        this.#suppressMarkHighlight = false;
+        if (restored) {
+          this.#lastSetMark = { name: this.#lastSetMark.name, range: restored };
+          this.#enteredTts = tts;
+          return tts.resume();
+        }
       }
     }
     const ssml = tts.from(targetRange);
@@ -2006,21 +2023,39 @@ export class TTSController extends EventTarget {
           this.#findNarratedSection(this.view.book, this.#ttsSectionIndex - 1, -1) >= 0));
     if (targetTime < 0 && hasPrevSection) {
       const isPlaying = this.state === 'playing';
+      const origSectionIndex = this.#ttsSectionIndex;
       await this.stop(isPlaying);
       if (!isPlaying) this.state = 'backward-paused';
-      if (await this.#initTTSForPrevSection()) {
+      let remaining = targetTime;
+      let moved = false;
+      while (remaining < 0) {
+        if (!(await this.#initTTSForPrevSection())) break;
+        moved = true;
+        const prevTimeline = await this.ensureTimeline();
+        if (!prevTimeline) break;
+        remaining += prevTimeline.getDuration();
+      }
+      const shouldPlay = isPlaying && this.state !== 'paused';
+      if (moved) {
         const prevTimeline = await this.ensureTimeline();
         if (prevTimeline) {
-          const prevDuration = prevTimeline.getDuration();
-          const landed = Math.max(0, prevDuration + targetTime);
+          const landed = Math.max(0, remaining);
           const target = prevTimeline.sentenceAtTime(landed);
           if (target) {
             const range = this.#rangeAtSeekTarget(target.sentence, target.withinMediaSec);
-            await this.#resumeAt(target, range, isPlaying);
+            await this.#resumeAt(target, range, shouldPlay);
             return;
           }
         }
-        await this.#handleNavigationWithSSML(this.#fromEnd(true, !isPlaying), isPlaying);
+        await this.#handleNavigationWithSSML(this.#fromEnd(true, !shouldPlay), shouldPlay);
+        return;
+      }
+      await this.#initTTSForSection(origSectionIndex);
+      const restoredTimeline = await this.ensureTimeline();
+      const opening = restoredTimeline?.sentenceAtTime(0);
+      if (opening) {
+        const range = this.#rangeAtSeekTarget(opening.sentence, opening.withinMediaSec);
+        await this.#resumeAt(opening, range, shouldPlay);
         return;
       }
     }
@@ -2719,8 +2754,9 @@ export class TTSController extends EventTarget {
     endedPaused = false,
   ) {
     const pause = this.pauseAfterSentence && !endedPaused;
+    const isLoopEnd = Boolean(range && this.#isLoopEnd(range));
     if (pause) {
-      const pausedPosition = this.#currentChunkPosition();
+      const pausedPosition = isLoopEnd || advance ? null : this.#currentChunkPosition();
       await this.stop();
       if (pausedPosition !== null) this.ttsClient.setNextChunkPosition?.(pausedPosition);
       this.state = 'forward-paused';
@@ -2729,7 +2765,7 @@ export class TTSController extends EventTarget {
       await this.#delayParagraphGap(signal);
       if (signal.aborted) return;
     }
-    if (range && this.#isLoopEnd(range)) {
+    if (isLoopEnd) {
       await this.#goToLoopStart(!pause);
     } else if (advance) {
       await this.forward(true, true);
