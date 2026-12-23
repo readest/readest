@@ -837,6 +837,26 @@ describe('paired audiobook transport', () => {
     controller.setHideTextAhead(true);
     expect(remove).toHaveBeenCalledWith('ahead-mask');
   });
+
+  test('a paired audiobook does not hide the chapter it moves into', async () => {
+    const view = makeSubChapterView();
+    const docs = await Promise.all(view.book.sections.map((s) => s.createDocument!()));
+    const add = vi.fn();
+    view.renderer.getContents = () =>
+      docs.map((doc, index) => ({ doc, index, overlayer: { add, remove: vi.fn() } })) as never;
+    const controller = new TTSController(appService, view);
+    controller.pairedAudiobook = SUB_CHAPTER_AUDIOBOOK;
+    await controller.init();
+    await controller.initViewTTS(1);
+    controller.setHideTextAhead(true);
+
+    // The recording plays on into the next chapter by itself.
+    await controller.forward(false, true);
+    await controller.forward(false, true);
+
+    expect(controller.getSectionIndex()).toBe(2);
+    expect(add.mock.calls.map(([key]) => key)).not.toContain('ahead-mask');
+  });
 });
 
 describe('Media Overlays edge cases (#9381)', () => {
@@ -942,95 +962,166 @@ describe('Media Overlays edge cases (#9381)', () => {
     expect(view2.tts?.start()).toContain('name="0"');
   });
 
-  test('startFromRange falls back to the active narration mark when CFI re-anchoring fails', async () => {
-    const view = makeView([true]);
-    const liveDoc = await view.book.sections[0]!.createDocument!();
-    view.renderer.getContents = () => [{ index: 0, doc: liveDoc }] as never;
+  test.each([
+    ['still on screen', 1],
+    ['no longer on screen', 0],
+  ])('starts at the top of the narrated section when asked to read from front matter %s', async (where, rangeSection) => {
+    const front = makeDoc('<p>Title</p><p id="publisher">Publisher line.</p>');
+    const view = makeView([false, true], [front, makeDoc()]);
     const controller = new TTSController(null, view);
     await controller.init();
     await controller.initViewTTS(0);
-    controller.dispatchSpeakMark({
-      offset: 0,
-      name: '1',
-      text: 'Second narrated sentence.',
-      language: 'en',
-    });
+    expect(controller.getSectionIndex()).toBe(1);
 
-    const detachedDoc = new DOMParser().parseFromString(
-      '<p id="s1">First narrated sentence.</p><p id="s2">Second narrated sentence.</p>',
-      'text/html',
-    );
-    const detachedRange = detachedDoc.createRange();
-    detachedRange.setStart(detachedDoc.getElementById('s2')!.firstChild!, 0);
-    detachedRange.setEnd(detachedDoc.getElementById('s2')!.firstChild!, 1);
-    view.resolveCFI = vi.fn(() => ({ index: 0, anchor: () => null })) as never;
+    // The range's path exists in the narrated section too.
+    if (where === 'still on screen') {
+      view.renderer.getContents = () => [{ index: 0, doc: front }] as never;
+    }
+    const range = front.createRange();
+    range.selectNodeContents(front.getElementById('publisher')!);
+    view.resolveCFI = vi.fn(() => ({
+      index: 1,
+      anchor: (doc: Document) => {
+        const second = doc.createRange();
+        second.selectNodeContents(doc.body.children[1]!);
+        return second;
+      },
+    })) as never;
 
-    const ssml = controller.startFromRange(detachedRange);
-    expect(ssml).toContain('name="1"');
-    expect(ssml).not.toContain('name="0"');
+    expect(controller.startFromRange(range, rangeSection)).toContain('name="0"');
   });
 
-  test('startFromRange keeps the active narration mark on a freshly rebuilt MediaOverlayTTS when CFI re-anchoring fails', async () => {
-    const view = makeView([true]);
+  test('the next section stays hidden while it opens', async () => {
+    const docs = [makeDoc(), makeDoc()];
+    const removed: string[] = [];
+    const contents = docs.map((doc, index) => ({
+      doc,
+      index,
+      overlayer: { add: vi.fn(), remove: (key: string) => removed.push(`${index}:${key}`) },
+    }));
+    const view = makeView([true, true], docs);
+    view.renderer.getContents = () => contents as never;
     const controller = new TTSController(null, view);
     await controller.init();
     await controller.initViewTTS(0);
-    controller.dispatchSpeakMark({
-      offset: 0,
-      name: '1',
-      text: 'Second narrated sentence.',
-      language: 'en',
-    });
-    const lastRange = view.tts!.getLastRange()!;
-    // Simulate a freshly rebuilt MediaOverlayTTS (as in #rebuildTextSource) whose getLastRange() is empty.
-    vi.spyOn(view.tts!, 'getLastRange').mockReturnValue(undefined);
-    const detachedDoc = new DOMParser().parseFromString(
-      '<p id="s1">First narrated sentence.</p><p id="s2">Second narrated sentence.</p>',
-      'text/html',
-    );
-    const detachedRange = detachedDoc.createRange();
-    detachedRange.setStart(detachedDoc.getElementById('s2')!.firstChild!, 0);
-    detachedRange.setEnd(detachedDoc.getElementById('s2')!.firstChild!, 1);
-    expect(lastRange).toBeTruthy();
-    view.resolveCFI = vi.fn(() => ({ index: 0, anchor: () => null })) as never;
+    controller.setHideTextAhead(true);
+    controller.dispatchSpeakMark({ offset: 0, name: '1', text: 'Second', language: 'en' });
 
-    const ssml = controller.startFromRange(detachedRange);
-    expect(ssml).toContain('name="1"');
-    expect(ssml).not.toContain('name="0"');
-  });
-
-  test('seekBy sets backward-paused when Pause arrives during async previous-section loading', async () => {
-    const view = makeView([true, true]);
-    const origCreate = view.book.sections[0]!.createDocument!;
-    let releasePrevDoc!: () => void;
-    const prevDocGate = new Promise<void>((resolve) => {
-      releasePrevDoc = resolve;
-    });
-    view.book.sections[0]!.createDocument = async () => {
-      await prevDocGate;
-      return origCreate();
+    removed.length = 0;
+    let removedOnEntry: string[] = [];
+    controller.onSectionChange = async () => {
+      removedOnEntry = [...removed];
     };
-    const controller = new TTSController(null, view);
-    await controller.init();
-    await controller.initViewTTS(1);
-    await controller.ensureTimeline();
-    controller.state = 'playing';
-    controller.dispatchSpeakMark({ offset: 0, name: '0', text: 'First', language: 'en' });
-    vi.spyOn(controller, 'getPlaybackInfo').mockReturnValue({
-      position: 1,
-      duration: 7,
-      measuredFraction: 1,
+    await controller.forward();
+    await controller.forward();
+
+    expect(controller.getSectionIndex()).toBe(1);
+    expect(removedOnEntry).toContain('0:ahead-mask');
+    expect(removedOnEntry).not.toContain('1:ahead-mask');
+  });
+
+  describe('controls used while a backward skip loads the previous section', () => {
+    // Playing 1 s into section 1, then back 5 s: section 0 lasts 7 s, so the
+    // skip lands on its 3 s mark once its document has loaded.
+    const skipBack = async () => {
+      const starts: number[] = [];
+      const audio = Object.assign(new EventTarget(), {
+        currentTime: 0,
+        paused: true,
+        play: async () => {
+          starts.push(audio.currentTime);
+          audio.paused = false;
+        },
+        pause: () => {
+          audio.paused = true;
+        },
+      });
+      vi.stubGlobal('Audio', function () {
+        return audio;
+      });
+      const view = makeView([true, true]);
+      const createDocument = view.book.sections[0]!.createDocument!;
+      let load!: () => void;
+      const loaded = new Promise<void>((resolve) => (load = resolve));
+      view.book.sections[0]!.createDocument = async () => {
+        await loaded;
+        return createDocument();
+      };
+      const controller = new TTSController(null, view);
+      await controller.init();
+      await controller.initViewTTS(1);
+      await controller.start();
+      await vi.waitFor(() => expect(starts).toEqual([0]));
+      audio.currentTime = 1;
+      const skip = controller.seekBy(-5);
+      await vi.waitFor(() => expect(controller.getSectionIndex()).toBe(0));
+      const finish = async () => {
+        load();
+        await skip;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      };
+      return { controller, audio, starts, finish };
+    };
+
+    test('none: plays on from the landing point', async () => {
+      const { controller, starts, finish } = await skipBack();
+      await finish();
+      expect(starts).toEqual([0, 3]);
+      expect(controller.state).toBe('playing');
+      await controller.shutdown();
     });
 
-    const seekPromise = controller.seekBy(-5);
-    await Promise.resolve();
-    await Promise.resolve();
-    controller.state = 'paused';
-    releasePrevDoc();
-    await seekPromise;
+    test('Pause: holds at the landing point, and Play reads on from there', async () => {
+      const { controller, audio, starts, finish } = await skipBack();
+      await controller.pause();
+      await finish();
+      expect(controller.state).toBe('backward-paused');
+      expect(audio.paused).toBe(true);
+      expect(controller.getPlaybackInfo()?.position).toBe(3);
 
-    expect(controller.getSectionIndex()).toBe(0);
-    expect(controller.state).toBe('backward-paused');
+      await controller.start();
+      await vi.waitFor(() => expect(starts).toEqual([0, 3]));
+      await controller.shutdown();
+    });
+
+    test.each(['stop', 'shutdown'] as const)('%s: stays silent', async (end) => {
+      const { controller, audio, starts, finish } = await skipBack();
+      await controller[end]();
+      await finish();
+      expect(starts).toEqual([0]);
+      expect(audio.paused).toBe(true);
+      expect(controller.state).toBe('stopped');
+    });
+  });
+
+  test('pausing after a sentence keeps the time the recording stopped at', async () => {
+    const audio = Object.assign(new EventTarget(), {
+      currentTime: 0,
+      paused: true,
+      play: async () => {
+        audio.paused = false;
+      },
+      pause: () => {
+        audio.paused = true;
+      },
+    });
+    vi.stubGlobal('Audio', function () {
+      return audio;
+    });
+    const controller = new TTSController(null, makeView([true]));
+    await controller.init();
+    await controller.initViewTTS(0);
+    await controller.ensureTimeline();
+    await controller.start();
+    await vi.waitFor(() => expect(audio.paused).toBe(false));
+
+    controller.pauseAfterSentence = true;
+    audio.currentTime = 3.4;
+    audio.dispatchEvent(new Event('timeupdate'));
+    await vi.waitFor(() => expect(controller.state).toBe('forward-paused'));
+
+    expect(controller.getPlaybackInfo()?.position).toBeCloseTo(3.4, 5);
+    await controller.shutdown();
   });
 
   test('seekBy restores the last usable section when a later backward hop fails', async () => {

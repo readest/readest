@@ -1133,7 +1133,6 @@ export class TTSController extends EventTarget {
       overlayer?.remove(SENTENCE_KEY);
       overlayer?.remove(SEEK_PREVIEW_KEY);
     }
-    clearAheadMask(this.view);
   }
 
   updateHighlightOptions(options: TTSHighlightOptions) {
@@ -1213,44 +1212,24 @@ export class TTSController extends EventTarget {
 
   // Position the text iterator and, for a chapter-only audiobook mapping,
   // carry the current page's proportional offset into the first audio chunk.
-  startFromRange(range: Range): string | undefined {
+  // `sectionIndex` is the section the range was taken in, for one no longer on
+  // screen: narration can have opened another, where the range means nothing.
+  startFromRange(range: Range, sectionIndex = this.#ttsSectionIndex): string | undefined {
     const tts = this.#getTts();
     if (!tts) return undefined;
     let targetRange = range;
-    const rangeDoc = range.startContainer.ownerDocument ?? range.startContainer;
-    if (rangeDoc !== tts.doc && this.#ttsSectionIndex >= 0) {
-      const sourceContent = this.#attached
-        ? (this.view.renderer.getContents() as { doc?: Document; index?: number }[]).find(
-            (c) => c.doc === rangeDoc,
-          )
-        : undefined;
-      const isSameSection = !sourceContent || sourceContent.index === this.#ttsSectionIndex;
-      // Only re-anchor when the incoming range belongs to this same section
-      // (for example, when TTS built against a detached document copy).
-      if (isSameSection) {
-        try {
-          const cfi = this.view.getCFI(this.#ttsSectionIndex, range);
-          const anchored = this.view.resolveCFI(cfi).anchor(tts.doc);
-          if (anchored) targetRange = startInNextText(anchored);
-        } catch {}
-      }
-      const targetDoc = targetRange.startContainer.ownerDocument ?? targetRange.startContainer;
-      if (
-        isSameSection &&
-        targetDoc !== tts.doc &&
-        this.narrationActive &&
-        this.#lastSetMark &&
-        this.#ttsTextSectionIndex === this.#ttsSectionIndex
-      ) {
-        this.#suppressMarkHighlight = true;
-        const restored = tts.setMark(this.#lastSetMark.name);
-        this.#suppressMarkHighlight = false;
-        if (restored) {
-          this.#lastSetMark = { name: this.#lastSetMark.name, range: restored };
-          this.#enteredTts = tts;
-          return tts.resume();
-        }
-      }
+    const rangeDoc = range.startContainer.ownerDocument;
+    const contents = this.#attached
+      ? (this.view.renderer.getContents() as { doc?: Document; index?: number }[])
+      : [];
+    const rangeSection = contents.find(({ doc }) => doc === rangeDoc)?.index ?? sectionIndex;
+    if (rangeDoc !== tts.doc && rangeSection === this.#ttsSectionIndex) {
+      // Taken in another copy of the section's document.
+      try {
+        const cfi = this.view.getCFI(rangeSection, range);
+        const anchored = this.view.resolveCFI(cfi).anchor(tts.doc);
+        if (anchored) targetRange = startInNextText(anchored);
+      } catch {}
     }
     const ssml = tts.from(targetRange);
     if (this.ttsClient.getCapabilities().textHighlight === false && 'takeStartPosition' in tts) {
@@ -1287,6 +1266,10 @@ export class TTSController extends EventTarget {
     // Entering a section: drop any highlight left behind in the views that
     // are still rendering the outgoing section.
     this.#clearAllHighlights();
+    // What comes before this section is no longer ahead; the rest stays hidden.
+    if (this.#attached) {
+      clearAheadMask(this.view, this.supportsPassageHighlight ? sectionIndex : undefined);
+    }
 
     this.#setSectionIndex(sectionIndex);
 
@@ -1386,7 +1369,7 @@ export class TTSController extends EventTarget {
     if (!(await this.#initTTSForSection(sectionIndex))) return;
     if (!lastRange) return;
     try {
-      this.startFromRange(lastRange);
+      this.startFromRange(lastRange, sectionIndex);
     } catch (err) {
       console.warn('[TTS] could not carry position across the voice change', err);
     }
@@ -1864,15 +1847,18 @@ export class TTSController extends EventTarget {
     });
   }
 
-  // Position/duration of the current section playback at the current rate.
-  // Null while no timeline exists (non-Edge client, timeline not yet built,
-  // or nothing located yet) — the UI reserves a disabled slot for that state.
+  // The clock's offset into the current sentence. Naming the sentence lets a
+  // stopped recording say where it is parked.
   #currentChunkPosition(index = this.#currentSentenceIndex): number | null {
     const markName =
       index >= 0 ? this.#mediaOverlaySection?.pars[index]?.markName : this.#lastSetMark?.name;
     return this.ttsClient.getChunkPosition?.(markName) ?? null;
   }
 
+  // Position/duration of the current section playback at the current rate.
+  // Null while no timeline exists (non-Edge client, timeline not yet built,
+  // or nothing located yet) — the UI reserves a disabled slot for that state.
+  // `exact`: the durations are the recording's own, not estimates.
   getPlaybackInfo(): {
     position: number;
     duration: number;
@@ -2033,61 +2019,36 @@ export class TTSController extends EventTarget {
     await this.ensureTimeline();
     const info = this.getPlaybackInfo();
     if (!info) return;
-    const targetTime = info.position + seconds / this.ttsRate;
-    const hasPrevSection =
-      !!this.#adjacentChunkAnchor(-1) ||
-      (this.#ttsSectionIndex > 0 &&
-        (!this.narrationActive ||
-          this.#findNarratedSection(this.view.book, this.#ttsSectionIndex - 1, -1) >= 0));
-    if (targetTime < 0 && hasPrevSection) {
-      const isPlaying = this.state === 'playing';
-      const origSectionIndex = this.#ttsSectionIndex;
-      await this.stop(isPlaying);
-      if (!isPlaying) this.state = 'backward-paused';
-      let remaining = targetTime;
-      let moved = false;
-      let lastValidSectionIndex = origSectionIndex;
-      let failedAfterMove = false;
-      while (remaining < 0) {
-        if (!(await this.#initTTSForPrevSection())) {
-          if (moved) failedAfterMove = true;
-          break;
-        }
-        moved = true;
-        lastValidSectionIndex = this.#ttsSectionIndex;
-        const prevTimeline = await this.ensureTimeline();
-        if (!prevTimeline) break;
-        remaining += prevTimeline.getDuration();
-      }
-      if (failedAfterMove && this.#ttsSectionIndex !== lastValidSectionIndex) {
-        await this.#initTTSForSection(lastValidSectionIndex);
-      }
-      const shouldPlay = isPlaying && this.state !== 'paused';
-      if (!shouldPlay) this.state = 'backward-paused';
-      if (moved) {
-        const prevTimeline = await this.ensureTimeline();
-        if (prevTimeline) {
-          const landed = Math.max(0, remaining);
-          const target = prevTimeline.sentenceAtTime(landed);
-          if (target) {
-            const range = this.#rangeAtSeekTarget(target.sentence, target.withinMediaSec);
-            await this.#resumeAt(target, range, shouldPlay);
-            return;
-          }
-        }
-        await this.#handleNavigationWithSSML(this.#fromEnd(true, !shouldPlay), shouldPlay);
-        return;
-      }
-      await this.#initTTSForSection(origSectionIndex);
-      const restoredTimeline = await this.ensureTimeline();
-      const opening = restoredTimeline?.sentenceAtTime(0);
-      if (opening) {
-        const range = this.#rangeAtSeekTarget(opening.sentence, opening.withinMediaSec);
-        await this.#resumeAt(opening, range, shouldPlay);
-        return;
-      }
+    let target = info.position + seconds / this.ttsRate;
+    const reachesBack =
+      target < 0 &&
+      (!!this.#adjacentChunkAnchor(-1) ||
+        this.#findNarratedSection(this.view.book, this.#ttsSectionIndex - 1, -1) >= 0);
+    if (!reachesBack) {
+      await this.seekToTime(target);
+      return;
     }
-    await this.seekToTime(targetTime);
+
+    const isPlaying = this.state === 'playing';
+    await this.stop(isPlaying);
+    // Pause, Play and Stop can all come while a section loads: keep the state
+    // they act on, and read it again once the section is there.
+    this.state = isPlaying ? 'playing' : 'backward-paused';
+    let opened = this.#ttsSectionIndex;
+    while (target < 0 && (await this.#initTTSForPrevSection())) {
+      opened = this.#ttsSectionIndex;
+      target += (await this.ensureTimeline())?.getDuration() ?? 0;
+    }
+    if ((this.state as TTSState) === 'stopped') return;
+    // A section whose narration turned out unusable was entered all the same.
+    if (this.#ttsSectionIndex !== opened) await this.#initTTSForSection(opened);
+    const located = (await this.ensureTimeline())?.sentenceAtTime(target);
+    if (!located) return;
+    const playing = (this.state as TTSState) === 'playing';
+    // Not 'paused', which Play would resume: there is no utterance to resume.
+    if (!playing) this.state = 'backward-paused';
+    const range = this.#rangeAtSeekTarget(located.sentence, located.withinMediaSec);
+    await this.#resumeAt(located, range, playing);
   }
 
   // The recording position now sounding: the clip of the current mark plus
@@ -2226,10 +2187,7 @@ export class TTSController extends EventTarget {
     // Until its first sentence is marked, all of the new section is unread.
     // Narration may have stepped past nextIndex to a narrated section.
     const index = this.#ttsSectionIndex;
-    const doc =
-      this.#hideTextAhead && this.supportsPassageHighlight
-        ? this.#getLiveSectionDoc(index)
-        : undefined;
+    const doc = this.#hideTextAhead ? this.#getLiveSectionDoc(index) : undefined;
     const root = doc?.body ?? doc?.documentElement;
     if (doc && root) {
       const start = doc.createRange();
@@ -2782,18 +2740,15 @@ export class TTSController extends EventTarget {
     endedPaused = false,
   ) {
     const pause = this.pauseAfterSentence && !endedPaused;
-    const isLoopEnd = Boolean(range && this.#isLoopEnd(range));
     if (pause) {
-      const pausedPosition = isLoopEnd || advance ? null : this.#currentChunkPosition();
       await this.stop();
-      if (pausedPosition !== null) this.ttsClient.setNextChunkPosition?.(pausedPosition);
       this.state = 'forward-paused';
       this.#syncAudioKeepAlive();
     } else {
       await this.#delayParagraphGap(signal);
       if (signal.aborted) return;
     }
-    if (isLoopEnd && this.#loopA) {
+    if (range && this.#isLoopEnd(range)) {
       await this.#goToLoopStart(!pause);
     } else if (advance) {
       await this.forward(true, true);
@@ -2998,12 +2953,10 @@ export class TTSController extends EventTarget {
   }
 
   async pause() {
-    const pausedPosition = this.#currentChunkPosition();
     this.state = 'paused';
     this.#syncAudioKeepAlive();
     if (!(await this.ttsClient.pause().catch((e) => this.error(e)))) {
       await this.stop();
-      if (pausedPosition !== null) this.ttsClient.setNextChunkPosition?.(pausedPosition);
       this.state = 'stop-paused';
     }
   }
@@ -3011,7 +2964,8 @@ export class TTSController extends EventTarget {
   // Pauses for a voice preview by stopping, as pause() does for an engine that
   // cannot pause: a preview may speak through the same engine (the shared Web
   // Speech queue, the system synthesizer), which would drop or replay a paused
-  // utterance. Playing again re-reads from the current sentence.
+  // utterance. Playing again re-reads from the current sentence, or, for a
+  // recording, from where it stopped.
   async suspend() {
     if (this.state !== 'playing') return;
     const pausedPosition = this.#currentChunkPosition();
