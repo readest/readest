@@ -147,6 +147,8 @@ describe('CBZ double-page spreads (#6210)', () => {
     const sizes = vi.mocked(getImageSize).mockClear().mock;
     await new DocumentLoader(new File([data], 'sample.cbz'), { widePages: {} }).open();
     expect(sizes.results.filter(({ value }) => value)).toHaveLength(7);
+    // A finished probe can lend its buffer to the next page.
+    expect(new Set(sizes.calls.map(([bytes]) => bytes.buffer)).size).toBeLessThanOrEqual(4);
     // One PNG needs a full 16 KB deflate block. The other six scans need only their headers.
     expect(sizes.calls.reduce((sum, [bytes]) => sum + bytes.length, 0)).toBeLessThan(32 * 1024);
   });

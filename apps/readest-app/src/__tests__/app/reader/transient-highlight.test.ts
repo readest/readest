@@ -206,4 +206,56 @@ describe('showTransientHighlight', () => {
 
     expect(overlayer.add).not.toHaveBeenCalled();
   });
+
+  it('passes vertical: true when the target element uses vertical-rl writing mode', async () => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML = '<p id="v1" style="writing-mode: vertical-rl;">Vertical sentence.</p>';
+    const overlayer = { add: vi.fn(), remove: vi.fn() };
+    const origGetComputedStyle = window.getComputedStyle.bind(window);
+    const fakeWindow = {
+      getComputedStyle: vi.fn((el: Element) => ({
+        ...origGetComputedStyle(el),
+        writingMode: 'vertical-rl',
+      })),
+    };
+    Object.defineProperty(doc, 'defaultView', { value: fakeWindow, configurable: true });
+
+    await showTransientHighlight(
+      {
+        resolveNavigation: vi.fn(() => ({ index: 0, anchor: () => doc.getElementById('v1') })),
+        renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
+      } as never,
+      'chapter.xhtml#v1',
+      offEink,
+    );
+
+    expect(overlayer.add).toHaveBeenCalledWith(
+      'transient-highlight',
+      expect.any(Object),
+      expect.any(Function),
+      { color: '#808080', vertical: true },
+    );
+  });
+
+  it('falls back to viewSettings.vertical when computed writingMode is unavailable', async () => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML = '<p id="v2">Vertical fallback.</p>';
+    const overlayer = { add: vi.fn(), remove: vi.fn() };
+
+    await showTransientHighlight(
+      {
+        resolveNavigation: vi.fn(() => ({ index: 0, anchor: () => doc.getElementById('v2') })),
+        renderer: { getContents: () => [{ index: 0, doc, overlayer }] },
+      } as never,
+      'chapter.xhtml#v2',
+      { isEink: false, isColorEink: false, vertical: true },
+    );
+
+    expect(overlayer.add).toHaveBeenCalledWith(
+      'transient-highlight',
+      expect.any(Object),
+      expect.any(Function),
+      { color: '#808080', vertical: true },
+    );
+  });
 });

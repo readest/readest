@@ -1,6 +1,9 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { SectionProgress } from 'foliate-js/progress.js';
+import { describe, expect, it, vi } from 'vitest';
 
+import { DocumentLoader } from '@/libs/document';
 import { formatProgressPercent, getChapterTickFractions } from '@/utils/progress';
 import type { TOCItem } from '@/libs/document';
 
@@ -17,6 +20,15 @@ const makeView = (fractions: number[], hrefToIndex: Record<string, number>) => (
 });
 
 describe('getChapterTickFractions', () => {
+  it('uses comic page positions without looking up each image by name', async () => {
+    const data = readFileSync(new URL('../fixtures/data/sample-metadata.cbz', import.meta.url));
+    const { book } = await new DocumentLoader(new File([data], 'sample.cbz')).open();
+    const { sectionFractions } = new SectionProgress(book.sections, 1500, 1600);
+    const view = { getSectionFractions: () => sectionFractions, resolveNavigation: vi.fn() };
+    expect(getChapterTickFractions(view, book.toc, true)).toEqual(sectionFractions.slice(2, -2));
+    expect(view.resolveNavigation).not.toHaveBeenCalled();
+  });
+
   it('returns chapter-start fractions sorted, excluding the first and last tick', () => {
     const view = makeView(sectionFractions, {
       'ch4.xhtml': 4,
