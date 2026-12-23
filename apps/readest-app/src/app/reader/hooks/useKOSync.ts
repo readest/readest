@@ -459,8 +459,14 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       );
       const isOnThisPage =
         isCfiProgress(remote.progress) && isCfiOnPage(remote.progress!, local.location);
+      // The local percentage is taken at the page's end, so on the first page it
+      // never equals the 0% a server reports for the start of the book.
+      const isAtRemoteStart =
+        resolution.status === 'not-xpointer' &&
+        getRemoteFraction(remote) === 0 &&
+        local.pageinfo?.current === 0;
       remoteComparePercentage = decision.comparePercentage;
-      showConflictDetails = !isOnThisPage && decision.showConflictDetails;
+      showConflictDetails = !isOnThisPage && !isAtRemoteStart && decision.showConflictDetails;
       remotePreview = _('Approximately {{percentage}}%', {
         percentage: formatProgressPercentage(remoteComparePercentage),
       });

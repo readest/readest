@@ -1505,6 +1505,24 @@ describe('useKOSync — Kavita zero-based percentage (#7503)', () => {
     expect(result.current.syncState).toBe('synced');
   });
 
+  test('prompt: after moving to the first page and reading on, the same 0% report does not prompt', async () => {
+    // The page open here stays 5: the reader took page 1, then read on.
+    setupKavita(5, '1', 0);
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+    expect(result.current.syncState).toBe('conflict');
+    await act(async () => {
+      await result.current.resolveWithRemote();
+    });
+    expect(result.current.syncState).toBe('synced');
+
+    await act(async () => {
+      h.activeCallback?.(true);
+      await flushMicrotasks();
+    });
+    expect(result.current.syncState).toBe('synced');
+  });
+
   test('prompt: a report from a copy with another page count still compares percentages', async () => {
     // Page 2 of a 40-page copy is not page 2 of this 11-page one.
     setupKavita(2, '2', 2 / 40);
@@ -1938,6 +1956,25 @@ describe('useKOSync - invalid progress guards and 0% handling (#9375)', () => {
 
     expect(h.goToFraction).toHaveBeenCalledWith(0);
     expect(result.current.syncState).toBe('synced');
+  });
+
+  // BookOrbit sends a percentage alone for a file whose positions KOReader
+  // can't use, and 0% once the book was opened there.
+  test.each([
+    { page: 'the first page', current: 0, expected: 'synced' },
+    { page: 'a later page', current: 13, expected: 'conflict' },
+  ])('prompt: a percentage-only 0% report on $page of a reflowable book is $expected', async ({
+    current,
+    expected,
+  }) => {
+    h.localProgress = { ...h.localProgress, pageinfo: { current, total: 100 } };
+    h.remote = { ...h.remote, progress: null, percentage: 0, device_id: 'bookorbit-web' };
+    h.getProgressMock.mockResolvedValue(h.remote);
+
+    const { result } = renderHook(() => useKOSync('h1-view1'));
+    await settle();
+
+    expect(result.current.syncState).toBe(expected);
   });
 
   test('prompts for incoming percentage-only 0% progress in fixed-layout prompt mode', async () => {
