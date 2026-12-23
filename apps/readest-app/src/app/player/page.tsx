@@ -97,7 +97,10 @@ const PlayerRoute = () => {
     null,
   );
   // Same StrictMode-safe caching, for the podcast episode-list fetch.
-  const episodesRef = useRef<{ hash: string; promise: Promise<EpisodesResult> } | null>(null);
+  const episodesRef = useRef<{
+    selection: object | null;
+    promise: Promise<EpisodesResult>;
+  } | null>(null);
   // False once the listener leaves this route. An open still in flight then
   // drops out instead of claiming the session, which would stop whatever
   // they chose since (#9199). StrictMode's replay sets it back before any
@@ -161,10 +164,10 @@ const PlayerRoute = () => {
         return;
       }
 
-      if (episodesRef.current?.hash !== resolvedBook.hash) {
+      if (episodesRef.current?.selection !== selectionRef.current) {
         const showError = errorInLibrary(isCurrentSelection());
         episodesRef.current = {
-          hash: resolvedBook.hash,
+          selection: selectionRef.current,
           promise: (async (): Promise<EpisodesResult> => {
             const activeAppService = appService ?? (await envConfig.getAppService());
             const result = await loadAbsEpisodes(activeAppService, resolvedBook, showError);
@@ -320,10 +323,12 @@ const PlayerRoute = () => {
       if (ttsSessionManager.getSessionByHash(book.hash)) return;
       didEnd = true;
       setSession(null);
-      const showError = errorInLibrary(isCurrentSelection());
+      const isCurrent = isCurrentSelection();
+      const showError = errorInLibrary(isCurrent);
       void (async () => {
         const activeAppService = appService ?? (await envConfig.getAppService());
         const result = await loadAbsEpisodes(activeAppService, book, showError);
+        if (!isCurrent()) return;
         if (result) {
           setEpisodes(result);
         } else {

@@ -1000,6 +1000,64 @@ describe('PlayerPage going back to the library with an error', () => {
     );
   });
 
+  it("shows why a podcast's episodes did not load after switching away and back", async () => {
+    const fails: Array<() => void> = [];
+    mocks.loadAbsEpisodes.mockImplementation(
+      (_appService: unknown, _book: Book, showError?: ShowError) =>
+        new Promise((resolve) => {
+          fails.push(() => {
+            showError?.('Unable to connect to Home');
+            resolve(null);
+          });
+        }),
+    );
+    mocks.openAudiobookSession.mockReturnValue(new Promise(() => {}));
+    useLibraryStore.getState().setLibrary([podcastBook, { ...book, hash: 'h2' }]);
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(fails).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(mocks.openAudiobookSession).toHaveBeenCalled());
+    mocks.id = 'h1';
+    rerender(<PlayerPage />);
+    await act(async () => {});
+    fails.forEach((fail) => fail());
+
+    await waitFor(() => expect(navigateToLibrary).toHaveBeenCalled());
+    expect(showToastAfterNavigation).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'error', message: 'Unable to connect to Home' }),
+    );
+  });
+
+  it('leaves a listener who has left where they are when the episodes do not reload', async () => {
+    let fail: () => void = () => {};
+    const reload = new Promise((resolve) => {
+      fail = () => resolve(null);
+    });
+    mocks.loadAbsEpisodes.mockReturnValue(reload);
+    mocks.getSessionByHash.mockReturnValue({
+      bookKey: 'h1-live',
+      controller: { kind: 'audiobook', state: 'playing', getEpisodeId: () => 'ep1' },
+    });
+    useLibraryStore.getState().setLibrary([podcastBook]);
+
+    const { unmount } = render(<PlayerPage />);
+    await waitFor(() => expect(mocks.sessionListeners.size).toBe(1));
+    mocks.getSessionByHash.mockReturnValue(null);
+    act(() => {
+      mocks.sessionListeners.forEach((fn) => fn());
+    });
+    await waitFor(() => expect(mocks.loadAbsEpisodes).toHaveBeenCalled());
+    unmount();
+    fail();
+    await act(async () => {
+      await reload;
+    });
+
+    expect(navigateToLibrary).not.toHaveBeenCalled();
+  });
+
   // The episode list stays up when a tapped episode fails, so its error shows
   // on this page, the default.
   it('leaves the error of a tapped episode on this page', async () => {

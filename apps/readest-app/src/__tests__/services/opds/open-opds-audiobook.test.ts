@@ -68,7 +68,9 @@ vi.mock('@/store/libraryStore', () => ({
   },
 }));
 
-const { openOpdsAudiobookSession } = await import('@/services/opds/openOpdsAudiobook');
+const { openOpdsAudiobookSession, OpdsAudioIncompleteError } = await import(
+  '@/services/opds/openOpdsAudiobook'
+);
 const { makeOpdsAudioFilePath } = await import('@/services/opds/audiobook');
 
 const makeBook = (progress?: [number, number]) => ({
@@ -227,6 +229,8 @@ describe('incomplete timeline', () => {
   it('refuses to open when no track duration could be read', async () => {
     h.durations = [NaN];
 
-    await expect(openOpdsAudiobookSession({ appService, book })).rejects.toThrow(/incomplete/);
+    await expect(openOpdsAudiobookSession({ appService, book })).rejects.toThrow(
+      OpdsAudioIncompleteError,
+    );
   });
 });
