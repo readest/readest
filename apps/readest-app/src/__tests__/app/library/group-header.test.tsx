@@ -193,6 +193,13 @@ describe('GroupHeader on a series', () => {
     expect(onOpenBook).toHaveBeenCalledExactlyOnceWith(first);
   });
 
+  it('leaves out audiobooks whose server is not on this device, as the shelf does', () => {
+    const hidden = { format: 'ABS' as const, filePath: 'abs://gone/item-1', ...finished };
+    renderSeries([book(1, hidden), book(2, { ...hidden, readingStatus: 'unread' })]);
+    expect(screen.getByText('0 of 0 finished')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Continue|Start/ })).toBeNull();
+  });
+
   it('continues a book without a number, and has no button once all is read', () => {
     renderSeries([book(undefined, { progress: [2, 9] })]);
     expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
