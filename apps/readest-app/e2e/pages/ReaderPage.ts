@@ -89,16 +89,22 @@ export class ReaderPage extends BasePage {
   /** Reveal the footer bar by clicking its bottom hover strip. */
   async revealFooter(): Promise<void> {
     const box = await this.viewer.boundingBox();
-    if (box) {
-      await this.page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
-    }
+    if (!box) return;
+    // A phone has no such strip: its bars show together.
+    if (this.page.viewportSize()!.width < 640) await this.revealHeader();
+    else await this.page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
+    await expect.poll(() => this.isRevealed(this.footerBar)).toBe(true);
   }
 
   /** Whether the header bar is currently taking pointer events. */
-  async isHeaderRevealed(): Promise<boolean> {
-    // The bar auto-hides with `opacity-0 pointer-events-none`, which Playwright
-    // still reports as visible (it keeps a bounding box), so read the styles.
-    return this.headerBar.evaluate((bar) => {
+  isHeaderRevealed(): Promise<boolean> {
+    return this.isRevealed(this.headerBar);
+  }
+
+  private isRevealed(bar: Locator): Promise<boolean> {
+    // The bars auto-hide with `opacity-0 pointer-events-none`, which Playwright
+    // still reports as visible (they keep a bounding box), so read the styles.
+    return bar.evaluate((bar) => {
       const style = getComputedStyle(bar);
       return style.pointerEvents !== 'none' && Number(style.opacity) > 0.1;
     });

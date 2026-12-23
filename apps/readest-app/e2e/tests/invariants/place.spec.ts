@@ -9,15 +9,15 @@ import { type Screen, isOnScreen, settledScreen } from '../../helpers/screen';
 
 const FLOW = 'the other page flow';
 const press = (keys: string) => (page: Page) => page.keyboard.press(keys);
-const resizeTo = (share: number) => async (page: Page) => {
-  const { width, height } = page.viewportSize()!;
-  await page.setViewportSize({ width: Math.round(width * share), height });
-};
+const resizeTo = (page: Page, width: number) =>
+  page.setViewportSize({ width: Math.round(width), height: page.viewportSize()!.height });
+// Far enough to rewrap a column that has a widest size. A phone starts narrow.
+const narrow = (page: Page, width: number) => resizeTo(page, width * (width < 640 ? 0.8 : 0.6));
 
 // Each change, with the one that undoes it.
 const CHANGES = [
   { name: 'a larger font', apply: press('Control+='), undo: press('Control+-') },
-  { name: 'a narrower window', apply: resizeTo(0.8), undo: resizeTo(1 / 0.8) },
+  { name: 'a narrower window', apply: narrow, undo: resizeTo },
   { name: FLOW, apply: press('Shift+J'), undo: press('Shift+J') },
 ];
 
@@ -25,6 +25,7 @@ for (const mode of READER_MODES) {
   test(`${mode.name}: the place is kept when the page changes`, async ({ openMode, page }) => {
     test.slow(); // it waits for the page to settle about twenty times
     const reader = await openMode(mode);
+    const { width } = page.viewportSize()!;
     await settledScreen(page);
     await page.keyboard.press('ArrowDown');
     if (mode.scrolled) {
@@ -43,18 +44,24 @@ for (const mode of READER_MODES) {
           mode.fixedLayout && name === FLOW
             ? screen.first.section === kept.section
             : isOnScreen(kept, screen);
-        await apply(page);
-        expect(shows(await settledScreen(page)), `"${kept.word}" stays on screen`).toBe(true);
-        await undo(page);
-        const back = await settledScreen(page);
+        // A change that does nothing would keep any place.
+        const after = async (act: typeof apply, before: Screen) => {
+          let screen = before;
+          await act(page, width);
+          await expect
+            .poll(async () => (screen = await settledScreen(page)), 'the page changes')
+            .not.toEqual(before);
+          return screen;
+        };
+        const changed = await after(apply, start);
+        expect(shows(changed), `"${kept.word}" stays on screen`).toBe(true);
+        const back = await after(undo, changed);
         expect(shows(back), `"${kept.word}" is on screen after going back`).toBe(true);
 
         // The first round can settle the page on a whole line. The next must
         // not move it: a line lost each time walks the reader through the book.
-        await apply(page);
-        await settledScreen(page);
-        await undo(page);
-        await expect.poll(async () => (await settledScreen(page)).first).toEqual(back.first);
+        const again = await after(undo, await after(apply, back));
+        expect(again.first).toEqual(back.first);
       });
     }
   });

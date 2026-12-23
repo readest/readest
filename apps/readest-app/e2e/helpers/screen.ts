@@ -14,6 +14,8 @@ export interface Screen {
   last: Place;
   /** The first and last words with any part on screen, in a line an edge cuts too. */
   partial: { first: Place; last: Place };
+  /** The size the first word's section is drawn at: all a zoom changes on a PDF page. */
+  size: string;
 }
 
 export const comparePlaces = (a: Place, b: Place) => a.section - b.section || a.offset - b.offset;
@@ -40,11 +42,13 @@ export const readScreen = (page: Page, book = 0): Promise<Screen | null> =>
     const area = container.getBoundingClientRect();
     const words: { section: number; offset: number; word: string }[] = [];
     const partial: typeof words = [];
+    const sizes: Record<number, string> = {};
 
     for (const { index, doc } of renderer.getContents()) {
       const iframe = doc?.defaultView?.frameElement;
       if (!doc?.body || !iframe) continue;
       const frame = iframe.getBoundingClientRect();
+      sizes[index] = `${Math.round(frame.width)}x${Math.round(frame.height)}`;
       // A PDF page is drawn at one size and scaled to its frame.
       const scale = frame.width / (iframe as HTMLElement).offsetWidth || 1;
       const shown = (rect: DOMRect) => {
@@ -108,34 +112,41 @@ export const readScreen = (page: Page, book = 0): Promise<Screen | null> =>
     const [first, last] = [words[0], words.at(-1)];
     const quarter = words[Math.floor(words.length / 4)];
     if (!first || !quarter || !last) return null;
-    return { first, quarter, last, partial: { first: partial[0]!, last: partial.at(-1)! } };
+    const edges = { first: partial[0]!, last: partial.at(-1)! };
+    return { first, quarter, last, partial: edges, size: sizes[first.section]! };
   }, book);
 
-/** The book's text after the word `from` and before the word `to`, in the loaded sections. */
-export const textBetween = (page: Page, from: Place, to: Place): Promise<string> =>
-  page.evaluate(
-    ({ from, to }) => {
-      const view = document.querySelector('foliate-view') as HTMLElement & {
-        renderer: { getContents: () => { index: number; doc: Document }[] };
-      };
+/** The text of every loaded section, which the offsets of a {@link Place} count in. */
+export const loadedText = (page: Page): Promise<Record<number, string>> =>
+  page.evaluate(() => {
+    const view = document.querySelector('foliate-view') as HTMLElement & {
+      renderer: { getContents: () => { index: number; doc: Document }[] };
+    };
+    const texts: Record<number, string> = {};
+    for (const { index, doc } of view.renderer.getContents()) {
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
       let text = '';
-      const contents = view.renderer.getContents().sort((a, b) => a.index - b.index);
-      for (const { index, doc } of contents) {
-        if (index < from.section || index > to.section) continue;
-        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-        let section = '';
-        for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text) {
-          if (!node.parentElement?.closest('rt, rp, style, script, .translation-target')) {
-            section += node.data;
-          }
+      for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text) {
+        if (!node.parentElement?.closest('rt, rp, style, script, .translation-target')) {
+          text += node.data;
         }
-        const start = index === from.section ? from.offset + from.word.length : 0;
-        text += section.slice(start, index === to.section ? to.offset : undefined);
       }
-      return text.trim();
-    },
-    { from, to },
-  );
+      texts[index] = text;
+    }
+    return texts;
+  });
+
+/** The book's text after the word `from` and before the word `to`. */
+export const textBetween = (texts: Record<number, string>, from: Place, to: Place): string => {
+  let between = '';
+  for (let section = from.section; section <= to.section; section += 1) {
+    const text = texts[section];
+    if (text === undefined) throw new Error(`section ${section} was never loaded`);
+    const start = section === from.section ? from.offset + from.word.length : 0;
+    between += text.slice(start, section === to.section ? to.offset : undefined);
+  }
+  return between.trim();
+};
 
 /**
  * Wait until the words on screen stay the same for most of a second, and

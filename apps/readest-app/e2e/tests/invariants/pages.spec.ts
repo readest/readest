@@ -1,6 +1,6 @@
 import { expect, test } from '../../fixtures/base';
 import { READER_MODES } from '../../fixtures/modes';
-import { comparePlaces, settledScreen, textBetween } from '../../helpers/screen';
+import { comparePlaces, loadedText, settledScreen, textBetween } from '../../helpers/screen';
 
 // Turning pages shows every word of the book, in order, a screen at a time,
 // and turning back returns through the same pages. Both pairs of keys do it.
@@ -18,6 +18,7 @@ for (const mode of READER_MODES) {
     for (let i = 0; i < TURNS; i += 1) {
       const before = screens.at(-1)!;
       const key = NEXT[i % 2]!;
+      const textBefore = await loadedText(page); // a turn can unload the page it leaves
       await page.keyboard.press(key);
       await expect
         .poll(async () => comparePlaces((await settledScreen(page)).first, before.quarter), {
@@ -30,9 +31,11 @@ for (const mode of READER_MODES) {
         ? [before.partial.last, after.partial.first]
         : [before.last, after.first];
       if (comparePlaces(to, from) > 0) {
-        const skipped = await textBetween(page, from, to);
-        // A word hyphenated across two pages is whole on neither.
-        expect(/\s/.test(skipped) || skipped.length > 30, `skipped "${skipped}"`).toBe(false);
+        // A word hyphenated across two pages is whole on neither, and shows on both.
+        const cut = before.partial.last;
+        const texts = { ...textBefore, ...(await loadedText(page)) };
+        const split = comparePlaces(cut, after.partial.first) === 0 ? cut.word : '';
+        expect(['', split], 'the text skipped').toContain(textBetween(texts, from, to));
       }
       screens.push(after);
     }
