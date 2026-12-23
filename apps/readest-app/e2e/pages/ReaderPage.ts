@@ -89,16 +89,22 @@ export class ReaderPage extends BasePage {
   /** Reveal the footer bar by clicking its bottom hover strip. */
   async revealFooter(): Promise<void> {
     const box = await this.viewer.boundingBox();
-    if (box) {
-      await this.page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
-    }
+    if (!box) return;
+    // A phone has no such strip: its bars show together.
+    if (this.page.viewportSize()!.width < 640) await this.revealHeader();
+    else await this.page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
+    await expect.poll(() => this.isRevealed(this.footerBar)).toBe(true);
   }
 
   /** Whether the header bar is currently taking pointer events. */
-  async isHeaderRevealed(): Promise<boolean> {
-    // The bar auto-hides with `opacity-0 pointer-events-none`, which Playwright
-    // still reports as visible (it keeps a bounding box), so read the styles.
-    return this.headerBar.evaluate((bar) => {
+  isHeaderRevealed(): Promise<boolean> {
+    return this.isRevealed(this.headerBar);
+  }
+
+  private isRevealed(bar: Locator): Promise<boolean> {
+    // The bars auto-hide with `opacity-0 pointer-events-none`, which Playwright
+    // still reports as visible (they keep a bounding box), so read the styles.
+    return bar.evaluate((bar) => {
       const style = getComputedStyle(bar);
       return style.pointerEvents !== 'none' && Number(style.opacity) > 0.1;
     });
@@ -121,6 +127,24 @@ export class ReaderPage extends BasePage {
 
   async prevPage(): Promise<void> {
     await this.page.keyboard.press('ArrowLeft');
+  }
+
+  /** Put the keyboard focus in a section's own document, under any open layer. */
+  async focusSection(section: number): Promise<void> {
+    await this.foliateView.evaluate((view, index) => {
+      const { renderer } = view as HTMLElement & {
+        renderer: { getContents: () => { index: number; doc: Document }[] };
+      };
+      const { doc } = renderer.getContents().find((content) => content.index === index)!;
+      doc.defaultView!.focus();
+    }, section);
+  }
+
+  /** Scroll the book with the mouse wheel, over the middle of the page. */
+  async wheel({ x = 0, y = 0 }: { x?: number; y?: number }): Promise<void> {
+    const box = (await this.viewer.boundingBox())!;
+    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await this.page.mouse.wheel(x, y);
   }
 
   /**
@@ -179,6 +203,26 @@ export class ReaderPage extends BasePage {
   async openTocChapter(index: number): Promise<void> {
     await this.openSidebarTab('TOC');
     await this.tocItems.nth(index).click();
+  }
+
+  /**
+   * Go to a section, or the last one if the book has fewer, without the
+   * reader's own controls, so no bar or panel is left open. `book` counts the
+   * books open side by side.
+   */
+  async openSection(section: number, book = 0): Promise<void> {
+    await this.page
+      .locator('foliate-view')
+      .nth(book)
+      .evaluate(async (element, index) => {
+        const view = element as HTMLElement & {
+          renderer?: { getContents?: () => unknown[] };
+          book: { sections: unknown[] };
+          goTo: (index: number) => Promise<unknown>;
+        };
+        while (!view.renderer?.getContents?.().length) await new Promise((r) => setTimeout(r, 50));
+        await view.goTo(Math.min(index, view.book.sections.length - 1));
+      }, section);
   }
 
   // --- in-book search ---
