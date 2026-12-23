@@ -277,11 +277,13 @@ export class NativeAudiobookClock implements AudiobookClock {
       if (this.queuesNext) void this.#sync().catch(() => {});
       else for (const fn of [...this.#errorListeners]) fn();
     } else if (event.type === 'paused' && event.positionMs !== undefined) {
-      // Android's media service paused the player itself, maybe while this
-      // page was frozen (#8141), and the Pause it relayed comes next: stop
-      // the clock where the audio stopped, not at the frozen time on top of
-      // the last poll.
+      // Android's media service, or iOS losing its headphones (#9367), paused
+      // the player itself, maybe while this page was frozen (#8141), and the
+      // Pause it relayed comes next: stop the clock where the audio stopped,
+      // not at the frozen time on top of the last poll.
       this.#cache = { mediaSec: event.positionMs / 1000, playing: false, at: performance.now() };
+      // It may have played on into this track meanwhile (iOS).
+      this.#advanceTo(event.index ?? 0);
     } else if (event.type === 'resumed') {
       // The same for a resume: play() reads where the audio has got to.
       this.#nativeResumed = true;
@@ -311,6 +313,17 @@ export class NativeAudiobookClock implements AudiobookClock {
     }
   }
 
+  #advanceTo(index: number): void {
+    while (this.#index < index) {
+      const [url, ...next] = this.#next;
+      if (!url) break;
+      this.#index++;
+      this.#url = url;
+      this.#next = next;
+      for (const fn of [...this.#advanceListeners]) fn();
+    }
+  }
+
   // Read where the native player really is. Events sent while the WebView
   // was suspended can arrive late or not at all, so this is what catches up
   // on the tracks it played on into and the end it reached.
@@ -335,14 +348,7 @@ export class NativeAudiobookClock implements AudiobookClock {
       this.#cache.playing = false;
     }
     const reached = pos.index >= 0 ? pos.index : (pos.endedIndex ?? pos.failedIndex ?? -1);
-    while (this.#index < reached) {
-      const [url, ...next] = this.#next;
-      if (!url) break;
-      this.#index++;
-      this.#url = url;
-      this.#next = next;
-      for (const fn of [...this.#advanceListeners]) fn();
-    }
+    this.#advanceTo(reached);
     if (failed && !this.#failed) {
       // Once, whether the event or a poll saw it first (iOS).
       this.#failed = true;
