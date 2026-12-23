@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import GroupHeader from '@/app/library/components/GroupHeader';
 import type { Book } from '@/types/book';
-import { LibraryGroupByType } from '@/types/settings';
+import { useSettingsStore } from '@/store/settingsStore';
+import { LibraryGroupByType, type SystemSettings } from '@/types/settings';
 import { eventDispatcher } from '@/utils/event';
 
 // Stand-in for a non-English locale: keys the app ships translations for come
@@ -198,6 +199,14 @@ describe('GroupHeader on a series', () => {
     renderSeries([book(1, hidden), book(2, { ...hidden, readingStatus: 'unread' })]);
     expect(screen.getByText('0 of 0 finished')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Continue|Start/ })).toBeNull();
+  });
+
+  it('counts those audiobooks once their server is there', () => {
+    renderSeries([book(1, { format: 'ABS', filePath: 'abs://late/item-1' })]);
+    expect(screen.getByText('0 of 0 finished')).toBeTruthy();
+    const absServers = [{ id: 'late', name: 'Late', url: 'http://localhost' }];
+    act(() => useSettingsStore.setState({ settings: { absServers } as unknown as SystemSettings }));
+    expect(screen.getByText('0 of 1 finished')).toBeTruthy();
   });
 
   it('continues a book without a number, and has no button once all is read', () => {

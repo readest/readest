@@ -6,6 +6,7 @@ import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { isAbsBookOrphaned, useABSServerStore } from '@/store/absServerStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { navigateToLibrary } from '@/utils/nav';
 import { seriesLabel } from '@/utils/book';
 import { seriesProgress } from '@/utils/series';
@@ -42,10 +43,11 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({
   const iconSize = useResponsiveSize(20);
   // The shelf hides audiobooks whose server isn't on this device.
   const absServers = useABSServerStore((state) => state.servers);
+  const savedServers = useSettingsStore((state) => state.settings.absServers);
   const progress = useMemo(
     () => books && seriesProgress(books.filter((book) => !isAbsBookOrphaned(book))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [books, absServers],
+    [books, absServers, savedServers],
   );
   const next = progress?.upcoming[0];
   const number = next && seriesLabel(next);
