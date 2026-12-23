@@ -551,6 +551,7 @@
   "Auto Spread": "Автоматичне розтягування",
   "Fit Page": "Підганяти під сторінку",
   "Fit Width": "Підганяти під ширину",
+  "Fit Height": "Підганяти під висоту",
   "Failed to select directory": "Не вдалося вибрати каталог",
   "The new data directory must be different from the current one.": "Новий каталог даних повинен відрізнятися від поточного.",
   "Migration failed: {{error}}": "Переміщення не вдалося: {{error}}",

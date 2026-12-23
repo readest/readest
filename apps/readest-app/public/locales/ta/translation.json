@@ -545,6 +545,7 @@
   "Auto Spread": "தானாக பரவல்",
   "Fit Page": "பக்கத்திற்கு பொருந்தும்",
   "Fit Width": "அகலத்திற்கு பொருந்தும்",
+  "Fit Height": "உயரத்திற்கு பொருந்தும்",
   "Failed to select directory": "கோப்புறையைத் தேர்வுசெய்ய முடியவில்லை",
   "The new data directory must be different from the current one.": "புதிய தரவுக் கோப்புறை தற்போதையதைப் போலவே இருக்கக்கூடாது.",
   "Migration failed: {{error}}": "மொத்தமாக்கல் தோல்வியுற்றது: {{error}}",

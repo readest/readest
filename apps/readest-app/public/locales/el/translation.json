@@ -545,6 +545,7 @@
   "Auto Spread": "Αυτόματη εξάπλωση",
   "Fit Page": "Προσαρμογή σελίδας",
   "Fit Width": "Προσαρμογή πλάτους",
+  "Fit Height": "Προσαρμογή ύψους",
   "Failed to select directory": "Αποτυχία επιλογής καταλόγου",
   "The new data directory must be different from the current one.": "Ο νέος κατάλογος δεδομένων πρέπει να είναι διαφορετικός από τον τρέχοντα.",
   "Migration failed: {{error}}": "Η μετανάστευση απέτυχε: {{error}}",

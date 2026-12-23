@@ -467,7 +467,14 @@ export const usePagination = (
           // vertical wheel only gets here once it sits at its top or bottom
           // edge (see useMouseEvent), and then turns the page the way it
           // scrolls, so reverse paging doesn't apply and sideways only pans.
-          const panning = isPanningView(viewRef.current, viewSettings);
+          // A page fitted to the height scrolls one way or not at all.
+          const fitHeight = viewSettings.zoomMode === 'fit-height';
+          const view = viewRef.current;
+          const panning = (fitHeight ? hasVerticalPanning : isPanningView)(view, viewSettings);
+          const pansSideways = (fitHeight ? hasHorizontalPanning : isPanningView)(
+            view,
+            viewSettings,
+          );
           const { deltaX } = msg.data;
           const reverse = !panning && useSettingsStore.getState().settings.reverseWheelPaging;
           const deltaY = reverse ? -msg.data.deltaY : msg.data.deltaY;
@@ -475,7 +482,7 @@ export const usePagination = (
             viewPagination(viewRef.current, viewSettings, 'down');
           } else if (deltaY < 0) {
             viewPagination(viewRef.current, viewSettings, 'up');
-          } else if (panning) {
+          } else if (pansSideways) {
             return;
           } else if (deltaX < 0) {
             viewPagination(viewRef.current, viewSettings, 'left');

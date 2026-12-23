@@ -549,6 +549,7 @@
   "Auto Spread": "Otomatik Yayılma",
   "Fit Page": "Sayfaya Sığdır",
   "Fit Width": "Genişliğe Sığdır",
+  "Fit Height": "Yüksekliğe Sığdır",
   "Failed to select directory": "Dizini seçme başarısız oldu",
   "The new data directory must be different from the current one.": "Yeni veri dizini mevcut olanla farklı olmalıdır.",
   "Migration failed: {{error}}": "Taşıma işlemi başarısız oldu: {{error}}",

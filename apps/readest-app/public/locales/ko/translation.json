@@ -542,6 +542,7 @@
   "Auto Spread": "자동 스프레드",
   "Fit Page": "페이지에 맞춤",
   "Fit Width": "너비에 맞춤",
+  "Fit Height": "높이에 맞춤",
   "Failed to select directory": "디렉토리 선택 실패",
   "The new data directory must be different from the current one.": "새 데이터 디렉토리는 현재 디렉토리와 달라야 합니다.",
   "Migration failed: {{error}}": "마이그레이션 실패: {{error}}",

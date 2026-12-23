@@ -542,6 +542,7 @@
   "Auto Spread": "การกระจายอัตโนมัติ",
   "Fit Page": "พอดีกับหน้า",
   "Fit Width": "พอดีกับความกว้าง",
+  "Fit Height": "พอดีกับความสูง",
   "Failed to select directory": "ไม่สามารถเลือกไดเรกทอรีได้",
   "The new data directory must be different from the current one.": "ไดเรกทอรีข้อมูลใหม่จะต้องแตกต่างจากไดเรกทอรีปัจจุบัน",
   "Migration failed: {{error}}": "การย้ายข้อมูลล้มเหลว: {{error}}",

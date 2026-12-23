@@ -545,6 +545,7 @@
   "Auto Spread": "Automatische Verspreiding",
   "Fit Page": "Pagina Aanpassen",
   "Fit Width": "Breedte Aanpassen",
+  "Fit Height": "Hoogte Aanpassen",
   "Failed to select directory": "Selecteren van map is mislukt",
   "The new data directory must be different from the current one.": "De nieuwe gegevensmap moet anders zijn dan de huidige.",
   "Migration failed: {{error}}": "Migratie mislukt: {{error}}",

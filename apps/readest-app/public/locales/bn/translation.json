@@ -545,6 +545,7 @@
   "Auto Spread": "অটো স্প্রেড",
   "Fit Page": "ফিট পৃষ্ঠা",
   "Fit Width": "ফিট প্রস্থ",
+  "Fit Height": "ফিট উচ্চতা",
   "Failed to select directory": "ডিরেক্টরি নির্বাচন করতে ব্যর্থ",
   "The new data directory must be different from the current one.": "নতুন ডেটা ডিরেক্টরি বর্তমানটির থেকে আলাদা হতে হবে।",
   "Migration failed: {{error}}": "মাইগ্রেশন ব্যর্থ হয়েছে: {{error}}",

@@ -548,6 +548,7 @@
   "Auto Spread": "Espalhamento Automático",
   "Fit Page": "Ajustar Página",
   "Fit Width": "Ajustar Largura",
+  "Fit Height": "Ajustar Altura",
   "Failed to select directory": "Falha ao selecionar diretório",
   "The new data directory must be different from the current one.": "O novo diretório de dados deve ser diferente do atual.",
   "Migration failed: {{error}}": "A migração falhou: {{error}}",
