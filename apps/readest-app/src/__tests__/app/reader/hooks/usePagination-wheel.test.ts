@@ -142,3 +142,29 @@ describe('usePagination mouse wheel on a fit-width PDF page (#6552)', () => {
     expect(view.prev).not.toHaveBeenCalled();
   });
 });
+
+describe('usePagination mouse wheel on a page fitted to the height (#9246)', () => {
+  const fitHeight = (overflowX: boolean) => {
+    h.viewSettings = { scrolled: false, zoomMode: 'fit-height', zoomLevel: 100 };
+    const page = setup('pre-paginated');
+    Object.assign(page.view, { isOverflowX: () => overflowX, isOverflowY: () => false });
+    return page;
+  };
+
+  test('reverse wheel paging applies, as there is nothing to scroll up or down', async () => {
+    h.settingsState.settings = { hardwarePageTurner: undefined, reverseWheelPaging: true };
+    const { view, wheel } = fitHeight(true);
+    await wheel(100);
+    expect(view.prev).toHaveBeenCalledTimes(1);
+    expect(view.next).not.toHaveBeenCalled();
+  });
+
+  test('a horizontal wheel turns a page that fits, and pans one that does not', async () => {
+    const wide = fitHeight(true);
+    await wide.wheel(0, 100);
+    expect(wide.view.next).not.toHaveBeenCalled();
+    const fits = fitHeight(false);
+    await fits.wheel(0, 100);
+    expect(fits.view.next).toHaveBeenCalledTimes(1);
+  });
+});

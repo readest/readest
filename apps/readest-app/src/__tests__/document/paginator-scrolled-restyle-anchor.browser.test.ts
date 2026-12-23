@@ -17,6 +17,7 @@ import {
 } from '@/services/constants';
 
 const EPUB_URL = new URL('../fixtures/data/sample-alice.epub', import.meta.url).href;
+const VERTICAL_EPUB_URL = new URL('../fixtures/data/sample-vertical-rl.epub', import.meta.url).href;
 
 const makeViewSettings = (overrides: Partial<ViewSettings> = {}): ViewSettings =>
   ({
@@ -75,8 +76,8 @@ describe('Scrolled mode keeps the text in view across a restyle (browser)', () =
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   };
 
-  /** Open the longest section in scrolled mode, scrolled to its middle. */
-  const openAtMiddle = async () => {
+  /** Open the longest section in scrolled mode, scrolled to its middle by default. */
+  const openAtMiddle = async (anchor = 0.5) => {
     paginator = document.createElement('foliate-paginator') as Renderer;
     Object.assign(paginator.style, {
       width: '800px',
@@ -95,7 +96,7 @@ describe('Scrolled mode keeps the text in view across a restyle (browser)', () =
       0,
     );
     const stabilized = waitForStabilized(paginator);
-    await paginator.goTo({ index: idx, anchor: 0.5 });
+    await paginator.goTo({ index: idx, anchor });
     await stabilized;
     await settled();
     // The character 100px below the top of the viewport, as a one-character
@@ -132,6 +133,47 @@ describe('Scrolled mode keeps the text in view across a restyle (browser)', () =
       expect(top, `top of the text in view at ${defaultFontSize}px`).toBeGreaterThanOrEqual(-30);
       expect(top, `top of the text in view at ${defaultFontSize}px`).toBeLessThan(600);
     }
+  }, 30000);
+
+  it('comes back to the same place each time the font size changes and returns', async () => {
+    // Vertical text: each restyle used to move it back by a line.
+    const buffer = await (await fetch(VERTICAL_EPUB_URL)).arrayBuffer();
+    const file = new File([buffer], 'sample-vertical-rl.epub', { type: 'application/epub+zip' });
+    const horizontal = book;
+    ({ book } = await new DocumentLoader(file).open());
+    try {
+      await openAtMiddle(0.35);
+    } finally {
+      book = horizontal;
+    }
+    const container = paginator.shadowRoot!.getElementById('container')!;
+    // Scroll on by part of a line, as a wheel does: no line starts at the edge.
+    container.scrollLeft -= 7;
+    await new Promise((r) => setTimeout(r, 400));
+
+    const offsets: number[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      for (const defaultFontSize of [17, 16]) {
+        paginator.setStyles?.(getStyles(makeViewSettings({ defaultFontSize }), undefined, []));
+        await settled();
+      }
+      offsets.push(Math.round(container.scrollLeft));
+    }
+    expect(offsets).toEqual([offsets[0], offsets[0], offsets[0]]);
+  }, 30000);
+
+  it('takes the text the reader scrolled to, not the last place it was anchored at', async () => {
+    await openAtMiddle();
+    const container = paginator.shadowRoot!.getElementById('container')!;
+    paginator.setStyles?.(getStyles(makeViewSettings({ defaultFontSize: 17 }), undefined, []));
+    await settled();
+    // Back up a little, and restyle before the debounced scroll listener has
+    // seen it: the anchored line is still on screen, lower down.
+    container.scrollTop -= 200;
+    const before = container.scrollTop;
+    paginator.setStyles?.(getStyles(makeViewSettings({ defaultFontSize: 17.1 }), undefined, []));
+    await settled();
+    expect(Math.abs(container.scrollTop - before) / before).toBeLessThan(0.02);
   }, 30000);
 
   it('does not move the text when a restyle does not reflow it', async () => {

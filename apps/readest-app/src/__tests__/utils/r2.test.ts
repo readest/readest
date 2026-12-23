@@ -90,4 +90,40 @@ describe('r2Storage keys (#8342)', () => {
       expect(await readByR2(request)).toEqual({ key, accepted: true });
     }
   });
+
+  it('refuses a key with a dot segment', async () => {
+    await expect(r2Storage.getDownloadSignedUrl(BUCKET, 'user/../a.epub', 600)).rejects.toThrow(
+      'Unsafe object key',
+    );
+    await expect(r2Storage.deleteObject(BUCKET, 'user/../a.epub')).rejects.toThrow(
+      'Unsafe object key',
+    );
+    expect(sent).toHaveLength(0);
+  });
+
+  it.each([
+    ['user/Readest/Books/h/Wait... what.epub', 'user/Readest/Books/h/Wait... what.epub'],
+    ['user/Readest/Books/h/a%20b.epub', 'user/Readest/Books/h/a b.epub'],
+    ['user/Readest/Books/h/What?.epub', 'user/Readest/Books/h/What'],
+    ['user/Readest/Books/h/C#.epub', 'user/Readest/Books/h/C'],
+  ])('finds the object stored for %s with only the signing query', async (key, stored) => {
+    const url = await r2Storage.getDownloadSignedUrl(BUCKET, key, 600);
+    expect(await readByR2(new Request(url))).toEqual({ key: stored, accepted: true });
+    const params = [...new URL(url).searchParams.keys()];
+    expect(params.filter((name) => !name.startsWith('X-Amz-'))).toEqual([]);
+  });
+
+  it.each([
+    ['user/Readest/Books/h/a ', 'user/Readest/Books/h/a '],
+    ['user/Readest/Books/h/a #1.epub', 'user/Readest/Books/h/a '],
+  ])('uploads, reads and deletes the same object for %j', async (key, stored) => {
+    sent.push(new Request(await r2Storage.getDownloadSignedUrl(BUCKET, key, 600)));
+    await r2Storage.putObject(BUCKET, key, 'hello', 'text/plain');
+    await r2Storage.headObject(BUCKET, key);
+    await r2Storage.deleteObject(BUCKET, key);
+    await r2Storage.copyObject(BUCKET, 'user/src.epub', key);
+    for (const request of sent) {
+      expect(await readByR2(request)).toEqual({ key: stored, accepted: true });
+    }
+  });
 });

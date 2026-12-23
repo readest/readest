@@ -116,6 +116,7 @@ class SetSystemUIVisibilityRequestArgs {
     var visible: Boolean? = false
     var navigationBarVisible: Boolean? = false
     var darkMode: Boolean? = false
+    var launchTheme: String? = null
 }
 
 @InvokeArg
@@ -942,6 +943,9 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         var isDarkMode = args.darkMode ?: false
         val ret = JSObject()
         try {
+            args.launchTheme?.let { LaunchTheme.save(activity, it) }
+            // Shows while a reloaded page has not painted yet.
+            webViewRef?.setBackgroundColor(LaunchTheme.color(isDarkMode))
             val window = activity.window
             val decorView = window.decorView
             if (!visible) {

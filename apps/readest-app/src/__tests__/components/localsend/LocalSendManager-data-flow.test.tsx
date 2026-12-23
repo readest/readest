@@ -2,6 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SendEnd } from '@/services/localsend/types';
+import type { Book } from '@/types/book';
 
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (event: { payload: unknown }) => void>(),
@@ -43,6 +44,7 @@ vi.mock('@/services/localsend/service', () => ({
 import LocalSendManager from '@/components/localsend/LocalSendManager';
 import { readFlowState } from '@/services/sync/dataFlow/log';
 import { LOCALSEND_EVENTS } from '@/services/localsend/types';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useLocalSendStore } from '@/store/localsendStore';
 import { ingestFile } from '@/services/ingestService';
 
@@ -134,6 +136,24 @@ describe('LocalSendManager data flow when receiving', () => {
     await receive();
 
     expect(readFlowState().totals['localsend:pull:books']).toMatchObject({ count: 0 });
+  });
+
+  it('saves the deletion of the copy a newer file replaced', async () => {
+    const updateBooks = vi.fn();
+    const library: Book[] = [];
+    useLibraryStore.setState({ library, updateBooks });
+    const book = { hash: 'new', title: 'Dune' } as Book;
+    const replaced = { ...book, hash: 'old', deletedAt: 1 };
+    vi.mocked(ingestFile).mockImplementation(async ({ retired }) => {
+      retired?.push(replaced);
+      return book;
+    });
+
+    await receive();
+
+    expect(updateBooks).toHaveBeenCalledWith(expect.anything(), [replaced, book]);
+    // The upload it queues looks the new book up in the store before then.
+    expect(vi.mocked(ingestFile).mock.calls[0]![0].books).toBe(library);
   });
 
   it('records the error message, without an Error prefix', async () => {

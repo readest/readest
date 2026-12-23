@@ -35,6 +35,9 @@ packageExtensions:
 
 overrides:
   deepmerge-ts: '>=8.0.1 <9'
+  es-toolkit: '>=1.53.1 <2'
+  'parse5@7': '>=8.1.1 <9'
+  'parse5@8': '>=8.1.1 <9'
   'nanoid@3': '>=3.3.18 <4'
   'nanoid@5': '>=5.1.16 <6'
   '@puppeteer/browsers': '3.2.1'
@@ -77,8 +80,8 @@ overrides:
   '@xmldom/xmldom': '>=0.8.15 <0.9'
   browserslist: '>=4.28.7 <5'
   baseline-browser-mapping: '>=2.11.0 <3'
-  'postcss-selector-parser@6': '>=7.1.6 <8'
-  'postcss-selector-parser@7': '>=7.1.6 <8'
+  'postcss-selector-parser@6': '>=7.1.8 <8'
+  'postcss-selector-parser@7': '>=7.1.8 <8'
   shell-quote: '>=1.11.0'
   sharp: '>=0.35.4 <0.36'
   form-data: '>=4.0.6'

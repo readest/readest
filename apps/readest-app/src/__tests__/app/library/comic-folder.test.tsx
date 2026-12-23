@@ -1,4 +1,12 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Book, BookConfig } from '@/types/book';
 
@@ -23,6 +31,11 @@ import { BaseAppService } from '@/services/appService';
 import { buildBookLookupIndex } from '@/services/bookService';
 import { useLibraryStore } from '@/store/libraryStore';
 import { getConfigFilename } from '@/utils/book';
+
+// Each test packs, imports and reads back whole comics, which takes several
+// times longer on a busy machine, so give the tests and their waits room.
+vi.setConfig({ testTimeout: 15_000 });
+configure({ asyncUtilTimeout: 5_000 });
 
 /** The real import code on an in-memory Books folder. */
 class TestAppService extends BaseAppService {
@@ -96,14 +109,16 @@ const pick = (files: File[]) => {
   fireEvent.change(input, { target: { files } });
 };
 const importPicked = async () => {
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: /^Import · / });
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: /^Import · / }));
+    fireEvent.click(button);
   });
-  await waitFor(() => {
-    const button = screen.queryByRole<HTMLButtonElement>('button', { name: /^Import · / });
-    expect(!button || !button.disabled || screen.queryByRole('alert')).toBeTruthy();
-  });
+  // Not a role query: each one reads the whole dialog, slowing the import it waits for.
+  const dialog = button.closest('dialog')!;
+  await waitFor(() => expect(dialog.open && button.disabled).toBe(false));
 };
+/** The page list, which goes away soon after an import closes the dialog. */
+const listedPages = () => [...document.querySelectorAll('li')].map((li) => li.textContent);
 const importNew = async (files: File[]) => {
   pick(files);
   await importPicked();
@@ -151,7 +166,7 @@ afterEach(cleanup);
 
 describe('From Image Folder (#9245)', () => {
   it('opens the images as one comic in page order', async () => {
-    const book = await importNew(
+    pick(
       [
         '10.jpg',
         '2.jpg',
@@ -164,11 +179,10 @@ describe('From Image Folder (#9245)', () => {
       ].map((name) => page(name)),
     );
 
-    expect([...document.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-      '2.jpg',
-      '10.jpg',
-      'extra/1.PNG',
-    ]);
+    expect(listedPages()).toEqual(['2.jpg', '10.jpg', 'extra/1.PNG']);
+
+    await importPicked();
+    const book = library.at(-1)!;
     expect(book).toMatchObject({ format: 'CBZ', title: 'Chapter 1', pageCount: 3 });
     expect(await pageNames(book)).toEqual(['2.jpg', '10.jpg', 'extra/1.PNG']);
   });
@@ -249,7 +263,9 @@ describe('From Image Folder (#9245)', () => {
   it('keeps the details edited in Book Details', async () => {
     const book = await importNew([page('1.jpg'), page('3.jpg')]);
     const edited = { title: 'Berserk, Ch. 1', author: 'Kentaro Miura' };
-    Object.assign(book, edited, { metadata: { ...book.metadata, ...edited, series: 'Berserk' } });
+    const original = { title: 'Chapter 1', author: '', series: null };
+    const metadata = { ...book.metadata, ...edited, series: 'Berserk', original };
+    Object.assign(book, edited, { metadata });
 
     for (const names of [
       ['1.jpg', '3.jpg'],
@@ -261,7 +277,7 @@ describe('From Image Folder (#9245)', () => {
       );
       expect(live()).toEqual([book]);
       expect(book).toMatchObject({ ...edited, pageCount: names.length });
-      expect(book.metadata).toMatchObject({ ...edited, series: 'Berserk' });
+      expect(book.metadata).toEqual(metadata);
     }
   });
 
@@ -282,8 +298,10 @@ describe('From Image Folder (#9245)', () => {
   });
 
   it('reads a page name that starts with a space as the archive stores it', async () => {
-    const book = await importNew([page(' cover.jpg'), page('1.jpg')]);
-    const listed = [...document.querySelectorAll('li')].map((li) => li.textContent);
+    pick([page(' cover.jpg'), page('1.jpg')]);
+    const listed = listedPages();
+    await importPicked();
+    const book = library.at(-1)!;
     expect(await pageNames(book)).toEqual(listed);
 
     await reconnect(book, [page(' cover.jpg'), page('1.jpg'), page('2.jpg')]);

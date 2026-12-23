@@ -9,12 +9,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * reader (Readest Lite, QuickJS) cost seconds while the book opened.
  */
 
-const h = vi.hoisted(() => ({ contentRenders: 0, isAndroidApp: false, back: vi.fn() }));
+const h = vi.hoisted(() => ({
+  contentRenders: 0,
+  isAndroidApp: false,
+  hasWindow: false,
+  back: vi.fn(),
+  useKeepOffline: vi.fn(),
+}));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ back: h.back }) }));
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({
-    appService: { isMobileApp: false, isIOSApp: false, isAndroidApp: h.isAndroidApp },
+    appService: {
+      isMobileApp: false,
+      isIOSApp: false,
+      isAndroidApp: h.isAndroidApp,
+      hasWindow: h.hasWindow,
+    },
   }),
 }));
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ onUpdateInsets: vi.fn() }) }));
@@ -25,6 +36,7 @@ vi.mock('@/hooks/useTransferQueue', () => ({
   useTransferQueue: vi.fn(),
   useTransferManager: vi.fn(),
 }));
+vi.mock('@/hooks/useKeepOffline', () => ({ useKeepOffline: h.useKeepOffline }));
 vi.mock('@/hooks/useReplicaPull', () => ({ useReplicaPull: vi.fn() }));
 vi.mock('@/store/settingsStore', async () => {
   const { create } = await import('zustand');
@@ -77,6 +89,8 @@ vi.mock('@/app/reader/components/ReaderContent', () => ({
 }));
 
 import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import type { SystemSettings } from '@/types/settings';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useNotebookStore } from '@/store/notebookStore';
 import { eventDispatcher } from '@/utils/event';
@@ -85,6 +99,7 @@ import Reader from '@/app/reader/components/Reader';
 beforeEach(() => {
   h.contentRenders = 0;
   h.isAndroidApp = false;
+  h.hasWindow = false;
   h.back.mockClear();
   useSidebarStore.setState({
     sideBarBookKey: null,
@@ -125,5 +140,20 @@ describe('Reader page re-renders', () => {
     });
     expect(useSidebarStore.getState().isSideBarVisible).toBe(false);
     expect(h.back).not.toHaveBeenCalled();
+  });
+});
+
+describe('Reader page keeping books offline (#9253)', () => {
+  it.each([
+    ['on phones and the web', false, true, true],
+    ['on desktop in the window of the library', true, false, true],
+    ['but not next to the library in a window of its own', true, true, false],
+  ])('downloads the next books %s', async (_where, hasWindow, openBookInNewWindow, expected) => {
+    h.hasWindow = hasWindow;
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({ settings: { ...settings, openBookInNewWindow } as SystemSettings });
+    render(<Reader ids='book' />);
+    await act(async () => {});
+    expect(h.useKeepOffline).toHaveBeenLastCalledWith(expected);
   });
 });
