@@ -2230,15 +2230,22 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             </div>
           )}
           {currentVirtualGroup && (
-            <GroupHeader
-              groupBy={currentVirtualGroup.groupBy}
-              groupName={currentVirtualGroup.groupName}
-              localized={currentVirtualGroup.localized}
-              columnName={currentVirtualGroup.columnName}
-              books={currentVirtualGroup.books}
-              onOpenBook={openBook}
-              onRemoveCopies={removeLocalCopies}
-            />
+            <div
+              style={{
+                paddingRight: `${shelfInset('right')}px`,
+                paddingLeft: `${shelfInset('left')}px`,
+              }}
+            >
+              <GroupHeader
+                groupBy={currentVirtualGroup.groupBy}
+                groupName={currentVirtualGroup.groupName}
+                localized={currentVirtualGroup.localized}
+                columnName={currentVirtualGroup.columnName}
+                books={currentVirtualGroup.books}
+                onOpenBook={openBook}
+                onRemoveCopies={removeLocalCopies}
+              />
+            </div>
           )}
           <BookshelvesDialog />
           {showBookshelf && (

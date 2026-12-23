@@ -953,7 +953,7 @@
   "Continue": "続きを読む",
   "Continue #{{number}}": "#{{number}} の続きを読む",
   "Start #{{number}}": "#{{number}} を読み始める",
-  "{{finished}} of {{total}} finished": "{{total}}冊中{{finished}}冊読了",
+  "{{finished}} of {{total}} finished": "読了 {{finished}} / {{total}}",
   "Continue from where you left off": "中断した場所から再開します。",
   "From Current Page": "現在のページから",
   "Start from where you are currently reading": "現在読んでいる場所から開始します。",

@@ -136,6 +136,33 @@ describe('seriesProgress', () => {
     expect(continueWith([comic('v01', finished(1)), comic('v01c001'), comic('v02')])).toBe('v02');
   });
 
+  it('goes on from the volumes to later chapters, also when it has the ones inside them', () => {
+    const books = [
+      ...[comic('v01', finished(1)), comic('v02', finished(2))],
+      ...[comic('v01 c001'), comic('v02 c009'), comic('v03 c015')],
+    ];
+    expect(seriesProgress(books).upcoming.map((b) => b.title)).toEqual(['v03 c015']);
+    expect(seriesProgress(books)).toMatchObject({ finished: 2, total: 3 });
+    // The same release is counted while that chapter is read, and after it.
+    const later = [...books.slice(0, 4), comic('v03 c015', reading(3))];
+    expect(seriesProgress(later)).toMatchObject({ finished: 2, total: 3 });
+    expect(continueWith([...books.slice(0, 4), comic('v03 c015', finished(3))])).toBeUndefined();
+    // Someone who read the chapters stays with them.
+    const chapters = [comic('v01 c001', finished(1)), comic('v01 c002', finished(2))];
+    const byChapter = [comic('v01'), ...chapters, comic('v02 c009', reading(3))];
+    expect(seriesProgress(byChapter)).toMatchObject({ finished: 2, total: 3 });
+  });
+
+  it('keeps a comic apart from the novel of the same name and numbers', () => {
+    const novels = [book(1, finished(1)), book(2), book(3)];
+    const comics = [comic('c001', finished(2)), comic('c002'), comic('c003'), comic('c004')];
+    expect(seriesProgress([...novels, ...comics])).toMatchObject({ finished: 1, total: 4 });
+    expect(continueWith([...novels, ...comics])).toBe('c002');
+    expect(continueWith([book(1, finished(3)), ...novels.slice(1), ...comics])).toBe('#2');
+    // One series kept partly in each format is still one series.
+    expect(continueWith([book(1), book(2, finished(1)), comic('c003')])).toBe('c003');
+  });
+
   it('goes on from the volumes to the chapters after them', () => {
     const books = [comic('v01'), comic('v02', finished(1)), comic('c015'), comic('c016')];
     expect(continueWith(books)).toBe('c015');
