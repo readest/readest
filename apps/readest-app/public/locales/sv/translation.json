@@ -1676,6 +1676,7 @@
   "Level": "Nivå",
   "CEFR level": "CEFR-nivå",
   "Trim White Margins": "Beskär vita marginaler",
+  "Split Wide Pages": "Dela breda sidor",
   "Webtoon Mode": "Webtoon-läge",
   "Image saved successfully": "Bilden har sparats",
   "Failed to save the image": "Det gick inte att spara bilden",
@@ -3256,5 +3257,8 @@
   "Some original pages are missing. Choose the complete folder.": "Några av originalsidorna saknas. Välj hela mappen.",
   "Download this comic before changing its pages.": "Ladda ner serien innan du ändrar dess sidor.",
   "Search Catalogs": "Sök i kataloger",
-  "Search unavailable": "Sökning ej tillgänglig"
+  "Search unavailable": "Sökning ej tillgänglig",
+  "Private Preview": "Privat förhandsvisning",
+  "The server can see your page requests.": "Servern kan se vilka sidor du begär.",
+  "Read from Here": "Läs härifrån"
 }

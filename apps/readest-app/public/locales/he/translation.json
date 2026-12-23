@@ -1708,6 +1708,7 @@
   "Level": "רמה",
   "CEFR level": "רמת CEFR",
   "Trim White Margins": "חיתוך שוליים לבנים",
+  "Split Wide Pages": "פיצול עמודים רחבים",
   "Webtoon Mode": "מצב ובטון",
   "Image saved successfully": "התמונה נשמרה בהצלחה",
   "Failed to save the image": "שמירת התמונה נכשלה",
@@ -3335,5 +3336,8 @@
   "Some original pages are missing. Choose the complete folder.": "חלק מהעמודים המקוריים חסרים. יש לבחור את התיקייה המלאה.",
   "Download this comic before changing its pages.": "יש להוריד את הקומיקס לפני שינוי העמודים שלו.",
   "Search Catalogs": "חיפוש בקטלוגים",
-  "Search unavailable": "החיפוש אינו זמין"
+  "Search unavailable": "החיפוש אינו זמין",
+  "Private Preview": "תצוגה מקדימה פרטית",
+  "The server can see your page requests.": "השרת יכול לראות אילו עמודים ביקשת.",
+  "Read from Here": "קריאה מכאן"
 }

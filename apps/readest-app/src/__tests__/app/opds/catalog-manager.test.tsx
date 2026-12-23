@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as sortable from '@dnd-kit/sortable';
 
+import * as checker from '@/services/opds/feedChecker';
 import { CatalogManager } from '@/app/opds/components/CatalogManager';
 import { DropdownProvider } from '@/context/DropdownContext';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
@@ -45,6 +46,7 @@ vi.mock('@/services/opds', () => ({
 }));
 
 vi.mock('@/app/opds/utils/opdsUtils', () => ({
+  resolveURL: (href: string, base: string) => new URL(href, base).href,
   getUnaddedPopularCatalogs: () => [],
   validateOPDSURL: vi.fn(),
 }));
@@ -278,4 +280,53 @@ describe('CatalogManager drag-to-reorder (#5746)', () => {
 
     expect(screen.queryByLabelText('Drag to reorder')).toBeNull();
   });
+});
+
+test('follows the releases feed past page five and stops a check on pause', async () => {
+  const catalog = makeCatalog({ name: 'Vinland Saga' });
+  const chapters = [
+    'Normanni',
+    'Somewhere Not Here',
+    'Beyond the Edge of the Sea',
+    'Unbreakable Chains',
+    'Troll',
+  ];
+  const fetchFeed = vi.spyOn(checker, 'fetchFeed').mockImplementation(async (url) => {
+    const index = Number(new URL(url).searchParams.get('page'));
+    const title = chapters[index - 1];
+    const feed = index
+      ? {
+          links: index < 6 ? [{ rel: 'next', href: '?page=' + (index + 1) }] : [],
+          publications: title
+            ? [{ metadata: { id: String(index), title }, links: [], images: [] }]
+            : [],
+        }
+      : { links: [], navigation: [{ title: 'Newest', href: '?page=1' }] };
+    return { feed: { metadata: {}, ...feed }, baseURL: url };
+  });
+  seed([catalog]);
+  render(<CatalogManager />);
+  const details = screen.getByText('Chapter Updates').closest('details')!;
+  details.open = true;
+  fireEvent(details, new Event('toggle'));
+  fireEvent.click(await screen.findByText('Follow'));
+  await screen.findByText(/Last checked/);
+  chapters[0] = 'The Normans';
+  chapters.push('Messenger from the Battlefield');
+  fireEvent.click(screen.getByText('Refresh'));
+  expect(await screen.findByText(chapters[5]!)).toBeTruthy();
+  expect(screen.queryByText(chapters[0]!)).toBeNull();
+
+  fetchFeed
+    .mockClear()
+    .mockImplementationOnce(
+      (_url, _catalog, signal) =>
+        new Promise((resolve) => signal?.addEventListener('abort', () => resolve(null))),
+    );
+  fireEvent.click(screen.getByText('Refresh'));
+  await waitFor(() => expect(fetchFeed).toHaveBeenCalled());
+  const signal = fetchFeed.mock.calls[0]![2];
+  fireEvent.click(screen.getByText('Pause'));
+  expect(signal?.aborted).toBe(true);
+  fireEvent.click(screen.getByText('Unfollow'));
 });

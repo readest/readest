@@ -1644,6 +1644,7 @@
   "Level": "Cấp độ",
   "CEFR level": "Cấp độ CEFR",
   "Trim White Margins": "Cắt lề trắng",
+  "Split Wide Pages": "Chia trang rộng",
   "Webtoon Mode": "Chế độ webtoon",
   "Image saved successfully": "Đã lưu hình ảnh thành công",
   "Failed to save the image": "Không thể lưu hình ảnh",
@@ -3177,5 +3178,8 @@
   "Some original pages are missing. Choose the complete folder.": "Thiếu một số trang gốc. Hãy chọn thư mục đầy đủ.",
   "Download this comic before changing its pages.": "Hãy tải truyện tranh này xuống trước khi thay đổi các trang.",
   "Search Catalogs": "Tìm kiếm trong danh mục",
-  "Search unavailable": "Tìm kiếm không khả dụng"
+  "Search unavailable": "Tìm kiếm không khả dụng",
+  "Private Preview": "Xem trước riêng tư",
+  "The server can see your page requests.": "Máy chủ có thể thấy các trang bạn yêu cầu.",
+  "Read from Here": "Đọc từ đây"
 }

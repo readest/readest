@@ -4,7 +4,7 @@ import { MdExpandMore } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { OPDSCatalog } from '@/types/opds';
 import { getOPDSLocalizedText } from '@/services/opds/metadata';
-import { MAX_KNOWN_ENTRIES, MAX_PAGES_PER_FEED } from '@/services/opds/types';
+import { MAX_KNOWN_ENTRIES, MAX_FEEDS_PER_CRAWL } from '@/services/opds/types';
 import { resolveURL } from '../utils/opdsUtils';
 
 type Follow = { paused: boolean; checked?: number; known: string[]; updates: string[] };
@@ -36,36 +36,51 @@ function Series({ catalog, onOpen }: { catalog: OPDSCatalog; onOpen: () => void 
     setBusy(true);
     setFailed(false);
     try {
-      const { fetchFeed, getEntryId, getNextPageUrl } = await import('@/services/opds/feedChecker');
-      const seen = new Set<string>();
+      const { fetchFeed, findNewestFeedURL, getEntryId, getNextPageUrl, getSubsectionURLs } =
+        await import('@/services/opds/feedChecker');
+      const pending = new Set([catalog.url]);
       const entries = new Map<string, string>();
-      let url = catalog.url;
-      while (url && !seen.has(url) && seen.size < MAX_PAGES_PER_FEED) {
-        seen.add(url);
+      let checked = 0;
+      for (const url of pending) {
+        if (controller.signal.aborted) return;
+        // Never replace a complete baseline with only the first pages of a catalog.
+        if (++checked > MAX_FEEDS_PER_CRAWL) throw new Error('Incomplete chapter list');
         const result = await fetchFeed(url, catalog, controller.signal);
         if (!result) throw new Error('Feed unavailable');
         const { feed, baseURL } = result;
-        for (const group of [feed, ...(feed.groups ?? [])]) {
+        const groups = [feed, ...(feed.groups ?? [])];
+        if (!groups.some((group) => group.publications?.length)) {
+          const newest = findNewestFeedURL(feed, baseURL);
+          if (newest && newest !== url) pending.add(newest);
+          else for (const child of getSubsectionURLs(feed, baseURL)) pending.add(child);
+        }
+        for (const group of groups) {
           for (const pub of group.publications ?? []) {
             const id = pub.metadata.id || pub.metadata.identifier || getEntryId(pub, baseURL);
             if (id) entries.set(md5(id), getOPDSLocalizedText(pub.metadata.title) || _('Untitled'));
           }
         }
         const next = getNextPageUrl(feed);
-        url = next ? resolveURL(next, baseURL) : '';
+        if (next) pending.add(resolveURL(next, baseURL));
       }
       if (controller.signal.aborted) return;
       const before = read(key);
-      if (before?.paused) return;
-      const known = new Set(before?.known);
-      const updates = before?.checked
+      if (!before || before.paused) {
+        setFollow(before);
+        return;
+      }
+      const known = new Set(before.known);
+      const updates = before.checked
         ? [...entries].filter(([id]) => !known.has(id)).map(([, title]) => title)
         : [];
       save({
         paused: false,
         checked: Date.now(),
-        known: [...new Set([...entries.keys(), ...known])].slice(0, MAX_KNOWN_ENTRIES),
-        updates: [...updates, ...(before?.updates ?? [])].slice(0, 50),
+        known: [...new Set([...entries.keys(), ...known])].slice(
+          0,
+          Math.max(entries.size, MAX_KNOWN_ENTRIES),
+        ),
+        updates: [...updates, ...before.updates].slice(0, 50),
       });
     } catch {
       if (!controller.signal.aborted) setFailed(true);

@@ -1740,6 +1740,7 @@
   "Level": "Poziom",
   "CEFR level": "Poziom CEFR",
   "Trim White Margins": "Przytnij białe marginesy",
+  "Split Wide Pages": "Podziel szerokie strony",
   "Webtoon Mode": "Tryb webtoon",
   "Image saved successfully": "Obraz został zapisany pomyślnie",
   "Failed to save the image": "Nie udało się zapisać obrazu",
@@ -3414,5 +3415,8 @@
   "Some original pages are missing. Choose the complete folder.": "Brakuje niektórych oryginalnych stron. Wybierz pełny folder.",
   "Download this comic before changing its pages.": "Pobierz ten komiks, zanim zmienisz jego strony.",
   "Search Catalogs": "Przeszukaj katalogi",
-  "Search unavailable": "Wyszukiwanie niedostępne"
+  "Search unavailable": "Wyszukiwanie niedostępne",
+  "Private Preview": "Podgląd prywatny",
+  "The server can see your page requests.": "Serwer widzi, o które strony prosisz.",
+  "Read from Here": "Czytaj od tego miejsca"
 }
