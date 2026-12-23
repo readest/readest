@@ -1,5 +1,6 @@
 // In Scrolled Mode the page keys turn a screen at a time. Each line, heading and small picture must
-// be whole on some screen, also where several short chapters share one, and in vertical text.
+// be whole on some screen, also with text beside the picture, where several short chapters share one,
+// and in vertical text.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { viewPagination } from '@/app/reader/hooks/usePagination';
 import type { ViewSettings } from '@/types/book';
@@ -11,23 +12,24 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const LINES = [9, 14, 11, 17, 8, 40, 12, 10];
 
-const open = async (vertical: boolean) => {
+const open = async (mode: string) => {
   paginator = document.createElement('foliate-paginator') as Renderer;
   Object.assign(paginator.style, { position: 'absolute', inset: '0', width: '700px' });
   paginator.style.height = '610px';
   paginator.setAttribute('flow', 'scrolled');
   document.body.append(paginator);
   const sections = LINES.map((count, i) => {
-    const picture = `<img alt="${i}.img" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='150' height='150'/>">`;
+    const picture = (name: string) =>
+      `<img alt="${i}.${name}" class="${name}" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='150' height='150'/>">`;
     const lines = Array.from({ length: count }, (_, k) => `<p>${i}.${k}</p>`);
-    lines.splice(count / 2, 0, picture);
-    const mode = vertical ? 'html{writing-mode:vertical-rl}' : '';
-    const html = `<!doctype html><style>${mode}body{margin:0}p{margin:0;font-size:20px;line-height:33px}h1{margin:0;font-size:60px;line-height:90px}img{display:block}</style><h1>${i}.h</h1>${lines.join('')}`;
+    lines.splice(count / 2, 0, picture('img'));
+    lines.splice(count / 4, 0, picture('float'));
+    const html = `<!doctype html><style>html{writing-mode:${mode}}body{margin:0}p{margin:0;font-size:20px;line-height:33px}h1{margin:0;font-size:60px;line-height:90px}img{display:block}.float{float:right}</style><h1>${i}.h</h1>${lines.join('')}`;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     urls.push(url);
     return { id: `${i}`, linear: 'yes', size: html.length, load: async () => url };
   });
-  const dir = vertical ? 'rtl' : 'ltr';
+  const dir = mode === 'vertical-rl' ? 'rtl' : 'ltr';
   paginator.open({ dir, sections } as unknown as Parameters<Renderer['open']>[0]);
   await paginator.goTo({ index: 0, anchor: 0 });
   await pause(800);
@@ -54,14 +56,15 @@ const wholeLines = () => {
 };
 
 /** Turns to the end of the book, one way, and returns what never showed whole. */
-const turnThrough = async (side: 'down' | 'up', vertical: boolean) => {
+const turnThrough = async (side: 'down' | 'up', mode: string) => {
   const view = {
     book: {},
     renderer: paginator,
     next: (...args: Parameters<Renderer['next']>) => paginator.next(...args),
     prev: (...args: Parameters<Renderer['prev']>) => paginator.prev(...args),
   } as unknown as FoliateView;
-  const settings = { vertical, rtl: vertical } as ViewSettings;
+  const vertical = mode !== 'horizontal-tb';
+  const settings = { vertical, rtl: mode === 'vertical-rl' } as ViewSettings;
   const seen = new Set(wholeLines());
   for (let turn = 0; turn < 30; turn++) {
     const from = `${paginator.primaryIndex} ${paginator.start}`;
@@ -71,7 +74,7 @@ const turnThrough = async (side: 'down' | 'up', vertical: boolean) => {
     if (`${paginator.primaryIndex} ${paginator.start}` === from) break;
   }
   return LINES.flatMap((count, i) =>
-    ['h', 'img', ...Array(count).keys()].map((k) => `${i}.${k}`),
+    ['h', 'img', 'float', ...Array(count).keys()].map((k) => `${i}.${k}`),
   ).filter((line) => !seen.has(line));
 };
 
@@ -87,11 +90,12 @@ afterEach(() => {
 
 describe('turning a scrolled book a screen at a time', () => {
   it.each([
-    false,
-    true,
-  ])('shows all of it whole both ways (vertical text: %s)', async (vertical) => {
-    await open(vertical);
-    expect(await turnThrough('down', vertical), 'on').toEqual([]);
-    expect(await turnThrough('up', vertical), 'back').toEqual([]);
+    'horizontal-tb',
+    'vertical-rl',
+    'vertical-lr',
+  ])('shows all of it whole both ways in %s', async (mode) => {
+    await open(mode);
+    expect(await turnThrough('down', mode), 'on').toEqual([]);
+    expect(await turnThrough('up', mode), 'back').toEqual([]);
   }, 40000);
 });

@@ -113,25 +113,36 @@ const snapScrolledDistanceToLines = (
     const rects = contents.flatMap(({ doc }) => {
       const frame = doc?.defaultView?.frameElement?.getBoundingClientRect();
       if (!frame) return [];
-      const along = (r: DOMRect, { left, top } = { left: 0, top: 0 }) =>
+      // `from` and `to` are the sides across the way the text scrolls.
+      const place = (r: DOMRect, { left, top } = { left: 0, top: 0 }) =>
         vertical
-          ? { start: page.right - left - r.right, end: page.right - left - r.left }
-          : { start: top + r.top - page.top, end: top + r.bottom - page.top };
-      const section = along(frame);
+          ? {
+              start: page.right - left - r.right,
+              end: page.right - left - r.left,
+              from: top + r.top,
+              to: top + r.bottom,
+            }
+          : {
+              start: top + r.top - page.top,
+              end: top + r.bottom - page.top,
+              from: left + r.left,
+              to: left + r.right,
+            };
+      const section = place(frame);
       if (section.end < 0 || section.start > size) return [];
       const range = doc.createRange();
       range.selectNodeContents(doc.body);
       return Array.from(range.getClientRects())
         .filter((r) => r.width > 2 && r.height > 2)
-        .map((r) => along(r, frame));
+        .map((r) => place(r, frame));
     });
     if (rects.length < 2) return distance;
     const thickness = (r: { start: number; end: number }) => r.end - r.start;
     const thicknesses = rects.map(thickness).sort((a, b) => a - b);
     const maxLine = (thicknesses[Math.floor(thicknesses.length / 2)] ?? 0) * 1.8;
     const lines = rects.filter((r) => thickness(r) <= maxLine);
-    // A thicker box is a row too where it holds no lines (a heading, a picture), up to half a
-    // page. Only those at the edge matter.
+    // A thicker box is a row too where it holds no lines (a heading, a picture with or without text
+    // beside it), up to half a page. Only those at the edge matter.
     const edge = forward ? size : 0;
     const blocks = rects.filter(
       (r) =>
@@ -139,7 +150,10 @@ const snapScrolledDistanceToLines = (
         thickness(r) < size / 2 &&
         r.start < edge &&
         r.end > edge &&
-        !lines.some((l) => l.start > r.start - 1 && l.end < r.end + 1),
+        !lines.some(
+          (l) =>
+            l.start > r.start - 1 && l.end < r.end + 1 && l.from > r.from - 1 && l.to < r.to + 1,
+        ),
     );
     const rows = [...lines, ...blocks].sort((a, b) => a.start - b.start);
 
@@ -150,10 +164,10 @@ const snapScrolledDistanceToLines = (
       if (!next) return distance;
       snapped = next.start;
     } else {
-      // Last row not fully visible at the start -> it becomes the new view's end.
-      const prev = rows.filter((r) => r.start < -1).pop();
-      if (!prev) return distance;
-      snapped = size - prev.end;
+      // The furthest end of the rows not fully visible at the start -> the new view's end.
+      const cut = rows.filter((r) => r.start < -1);
+      if (!cut.length) return distance;
+      snapped = size - Math.max(...cut.map((r) => r.end));
     }
     // Past one page would skip what lies between, such as the rest of a tall picture.
     snapped = Math.min(snapped, distance);
