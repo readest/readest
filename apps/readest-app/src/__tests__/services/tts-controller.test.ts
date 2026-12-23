@@ -4178,6 +4178,22 @@ describe('TTSController', () => {
           expect.any(Function),
           { color: 'gray', vertical: true, writingMode: 'vertical-rl' },
         );
+
+        let cfiStep = 0;
+        mockView.getCFI = vi.fn(() => `epubcfi(/6/2!/4/2/1:${cfiStep++ * 5})`);
+        mockView.resolveCFI = vi.fn(() => ({
+          index: 0,
+          anchor: () => range.cloneRange(),
+        })) as unknown as FoliateView['resolveCFI'];
+        overlayer.add.mockClear();
+        expect(controller.toggleLoopPoint()).toBe('a');
+        expect(controller.toggleLoopPoint()).toBe('ab');
+        expect(overlayer.add).toHaveBeenCalledWith(
+          'tts-loop',
+          expect.any(Range),
+          expect.any(Function),
+          { color: 'gray', vertical: true, writingMode: 'vertical-rl' },
+        );
       } finally {
         spy.mockRestore();
       }
