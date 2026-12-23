@@ -528,10 +528,11 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // Rate at which ElapsedPlaybackTime advances while playing (1.0 for
   // rate-scaled TTS timelines, actual speed for unscaled audiobooks).
   private var mediaPlaybackRate: Double = 1.0
-  // Configured lock-screen skip intervals in seconds; 0 disables time-skip
-  // buttons so iOS shows previous/next controls for sentence-based Read Aloud.
-  private var skipBackwardSec: Double = 0
-  private var skipForwardSec: Double = 0
+  // The seconds the skip buttons show: an audiobook's real skips, or
+  // defaultSkipSec where a skip is a sentence (Read Aloud, CarPlay).
+  private static let defaultSkipSec: Double = 10
+  private var skipBackwardSec = NativeTTSPlugin.defaultSkipSec
+  private var skipForwardSec = NativeTTSPlugin.defaultSkipSec
 
   // Audio-session interruption + route-change observers (registered while the
   // media session is active). .spokenAudio is a two-way contract: navigation
@@ -793,9 +794,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           // Read Aloud started in the reader takes over from CarPlay's.
           self.stopColdReadAloud(keepMediaSession: true)
           self.activateRemoteCommands()
-          let center = self.activeCommandCenter()
-          center.changePlaybackPositionCommand.isEnabled = true
-          self.applySkipCommandConfig(on: center)
+          self.activeCommandCenter().changePlaybackPositionCommand.isEnabled = true
         } else if self.coldReadAloud == nil {
           // A reader waking up ends its own old session, not CarPlay's.
           self.deactivateRemoteCommands()
@@ -823,14 +822,10 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
         if let rate = playbackRate, rate > 0 {
           self.mediaPlaybackRate = rate
         }
-        if skipBackwardSec != nil || skipForwardSec != nil {
-          if let back = skipBackwardSec {
-            self.skipBackwardSec = max(0, back)
-          }
-          if let forward = skipForwardSec {
-            self.skipForwardSec = max(0, forward)
-          }
-          self.applySkipCommandConfig(on: self.activeCommandCenter())
+        if let back = skipBackwardSec, let forward = skipForwardSec {
+          self.skipBackwardSec = back
+          self.skipForwardSec = forward
+          self.applySkipIntervals(on: self.activeCommandCenter())
         }
         // DIAGNOSTIC (remove before release): per-push session snapshot, to
         // see when WebKit steals the category back and what state we run in.
@@ -1193,25 +1188,26 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
         "media-session-seek", data: ["position": posEvent.positionTime * 1000.0])
       return .success
     }
+    // Skip-interval commands are what the lock-screen card actually renders as
+    // side-button ICONS (track prev/next alone left the button row blank while
+    // still hit-testable); they are also the audiobook-style UX (Apple Books
+    // shows the same). Routed to the sentence-level seek handlers in JS.
+    center.skipBackwardCommand.isEnabled = true
     addRemoteTarget(center.skipBackwardCommand) { [weak self] _ in
       self?.triggerMediaSession("media-session-seek-backward")
       return .success
     }
+    center.skipForwardCommand.isEnabled = true
     addRemoteTarget(center.skipForwardCommand) { [weak self] _ in
       self?.triggerMediaSession("media-session-seek-forward")
       return .success
     }
-    applySkipCommandConfig(on: center)
+    applySkipIntervals(on: center)
   }
 
-  private func applySkipCommandConfig(on center: MPRemoteCommandCenter) {
-    let useSkipIntervals = coldReadAloud == nil && skipBackwardSec > 0 && skipForwardSec > 0
-    center.skipBackwardCommand.isEnabled = useSkipIntervals
-    center.skipForwardCommand.isEnabled = useSkipIntervals
-    if useSkipIntervals {
-      center.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipBackwardSec)]
-      center.skipForwardCommand.preferredIntervals = [NSNumber(value: skipForwardSec)]
-    }
+  private func applySkipIntervals(on center: MPRemoteCommandCenter) {
+    center.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipBackwardSec)]
+    center.skipForwardCommand.preferredIntervals = [NSNumber(value: skipForwardSec)]
   }
 
   // Single surface (see activeInfoCenter): commands live on the shared center,
@@ -1274,8 +1270,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     UIApplication.shared.endReceivingRemoteControlEvents()
     nowPlayingSession = nil
     mediaPlaybackRate = 1.0
-    skipBackwardSec = 0
-    skipForwardSec = 0
+    skipBackwardSec = NativeTTSPlugin.defaultSkipSec
+    skipForwardSec = NativeTTSPlugin.defaultSkipSec
     mediaSessionActive = false
   }
 

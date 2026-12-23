@@ -914,7 +914,9 @@ describe('TTSMediaBridge bind teardown race (READEST-1A)', () => {
     await binding;
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(tauriSession.updatePlaybackState).toHaveBeenCalledWith({ playing: true });
+    expect(tauriSession.updatePlaybackState).toHaveBeenCalledWith(
+      expect.objectContaining({ playing: true }),
+    );
   });
 
   test('does not crash when unbound while the cover loads', async () => {
@@ -942,7 +944,7 @@ describe('TTSMediaBridge bind teardown race (READEST-1A)', () => {
     expect(bridge.isBound).toBe(false);
   });
 
-  test('pushes 15s/30s skip intervals for audiobooks and 0/0 for sentence Read Aloud', async () => {
+  test('pushes 15s/30s skip intervals for audiobooks and 10s ones for sentence Read Aloud', async () => {
     const session = new TauriMediaSession();
     session.setActive = vi.fn().mockResolvedValue(undefined);
     session.updateMetadata = vi.fn().mockResolvedValue(undefined);
@@ -976,7 +978,7 @@ describe('TTSMediaBridge bind teardown race (READEST-1A)', () => {
     await bridge.bind(readAloud as unknown as TTSController, meta({ bookKey: 'hash-tts' }));
     await new Promise((r) => setTimeout(r, 0));
     expect(session.updatePlaybackState).toHaveBeenLastCalledWith(
-      expect.objectContaining({ skipBackwardSec: 0, skipForwardSec: 0 }),
+      expect.objectContaining({ skipBackwardSec: 10, skipForwardSec: 10 }),
     );
     bridge.unbind();
   });

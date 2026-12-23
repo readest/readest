@@ -525,7 +525,7 @@ export class TTSMediaBridge {
         playing: ctrl.state === 'playing',
         position: Math.round(position * 1000),
         duration: Math.round(info.duration * 1000),
-        ...(ctrl.kind ? { playbackRate: rate } : {}),
+        playbackRate: rate,
         ...this.#skipIntervals(ctrl),
         canHighlightPassage: this.#canHighlightPassage(ctrl),
         nativePlayout: this.#nativePlayout(ctrl),
@@ -590,14 +590,12 @@ export class TTSMediaBridge {
     return 1;
   }
 
-  #skipIntervals(ctrl: PlaybackSource): { skipBackwardSec?: number; skipForwardSec?: number } {
-    if (ctrl.kind === 'audiobook' || ctrl.usesAudioTransport?.()) {
-      return { skipBackwardSec: SKIP_BACKWARD_SEC, skipForwardSec: SKIP_FORWARD_SEC };
-    }
-    if (ctrl.kind === 'tts') {
-      return { skipBackwardSec: 0, skipForwardSec: 0 };
-    }
-    return {};
+  // iOS draws the lock-screen side buttons only for time skips, so Read Aloud
+  // keeps its 10-second ones, which step a sentence.
+  #skipIntervals(ctrl: PlaybackSource): { skipBackwardSec: number; skipForwardSec: number } {
+    return ctrl.kind === 'audiobook' || ctrl.usesAudioTransport?.()
+      ? { skipBackwardSec: SKIP_BACKWARD_SEC, skipForwardSec: SKIP_FORWARD_SEC }
+      : { skipBackwardSec: 10, skipForwardSec: 10 };
   }
 
   #canHighlightPassage(ctrl: PlaybackSource): boolean {
