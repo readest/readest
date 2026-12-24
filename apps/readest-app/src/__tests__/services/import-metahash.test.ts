@@ -995,6 +995,30 @@ describe('importBook metaHash aggregation', () => {
     expect(shared!.updatedAt).toBe(5);
   });
 
+  // The merge deletes the duplicate's folder, and with it notes nobody read.
+  it("keeps a duplicate whose config can't be read", async () => {
+    const metaHash = getMetadataHash(TEST_METADATA);
+    const book1 = makeBook({ hash: 'hash-1', metaHash });
+    const book2 = makeBook({ hash: 'hash-2', metaHash });
+    mockPartialMD5.mockResolvedValue('new-hash');
+    setupMockBookDoc();
+
+    const fs = service.getFs();
+    fs.exists.mockImplementation(
+      async (path: string) => path.endsWith('/config.json') || ['hash-1', 'hash-2'].includes(path),
+    );
+    fs.readFile.mockImplementation(async (path: string) => {
+      if (path === 'hash-2/config.json') throw new Error('cannot be read');
+      return '{}';
+    });
+
+    const mockFile = new File(['content'], 'test.epub', { type: 'application/epub+zip' });
+    await expect(service.importBook(mockFile, [book1, book2])).rejects.toThrow('cannot be read');
+    expect(fs.removeDir).not.toHaveBeenCalled();
+    expect(book1).toMatchObject({ hash: 'hash-1', deletedAt: null });
+    expect(book2.deletedAt).toBeNull();
+  });
+
   it('should handle configs with missing progress when merging', async () => {
     const metaHash = getMetadataHash(TEST_METADATA);
 

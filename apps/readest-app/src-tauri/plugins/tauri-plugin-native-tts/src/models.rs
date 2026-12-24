@@ -213,6 +213,9 @@ pub struct PlayoutPositionResponse {
     // iOS: the item that failed, once nothing is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_index: Option<i32>,
+    // iOS: the bytes that have come in for the item, while it waits for data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub received_bytes: Option<i64>,
 }
 
 #[cfg(test)]
@@ -271,6 +274,22 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(serde_json::to_value(&position).unwrap()["failedIndex"], 2);
+    }
+
+    #[test]
+    fn playout_position_keeps_the_received_bytes() {
+        let position: PlayoutPositionResponse = serde_json::from_value(serde_json::json!({
+            "session": 5,
+            "index": 0,
+            "positionMs": 42000.0,
+            "playing": false,
+            "receivedBytes": 680000,
+        }))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&position).unwrap()["receivedBytes"],
+            680000
+        );
     }
 
     #[test]
