@@ -13,9 +13,10 @@ internal interface PaperSurface {
     val host: View
     var onFailure: ((Exception) -> Unit)?
     val supportsFlip: Boolean
-    /** Draws in the popup's own HWUI frames on the UI thread, so a settle is
-     * paced by Choreographer rather than by presentation acknowledgements. */
+    /** Draws in the popup's own HWUI frames on the UI thread, not on a GL worker. */
     val usesRuntimeShader: Boolean get() = false
+    /** The last pose drawn still waits for the GL worker to take it. */
+    val behind: Boolean get() = false
 
     fun upload(key: String, bitmap: Bitmap, valid: () -> Boolean, done: (Boolean, List<String>, Exception?) -> Unit)
     fun scene(from: String, to: String, forwards: Boolean, mirrored: Boolean,

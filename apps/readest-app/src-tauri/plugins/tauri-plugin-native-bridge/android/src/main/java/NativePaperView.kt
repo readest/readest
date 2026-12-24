@@ -168,6 +168,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
         if (queued.compareAndSet(false, true)) execute { queued.set(false); render() }
     }
     override fun draw(p: Float, y: Float) = draw(p, y, null)
+    override val behind get() = queued.get()
 
     /** A swap submission is not yet an image acquired by TextureView. */
     override fun drawPresented(p: Float, y: Float, done: (Exception?) -> Unit) {
