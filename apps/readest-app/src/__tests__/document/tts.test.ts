@@ -712,6 +712,41 @@ describe('sentence segmentation', () => {
       'Vezi art. 5 alin. (2) și cap. XC.',
       'Atât.',
     ]);
+    expect(sentencesOf('„Dl. Pop și prof. univ. dr. Ion Ene au venit.” Atât.', 'ro')).toEqual([
+      '„Dl. Pop și prof. univ. dr. Ion Ene au venit.”',
+      'Atât.',
+    ]);
+  });
+
+  it('ends a sentence after a Romanian word or name that is also an abbreviation', () => {
+    expect(sentencesOf('Îl cheamă Alin. Apoi pleacă. Vezi alin. (2). Atât.', 'ro')).toEqual([
+      'Îl cheamă Alin.',
+      'Apoi pleacă.',
+      'Vezi alin. (2).',
+      'Atât.',
+    ]);
+    expect(sentencesOf('Durează 30 sec. Operă de art. Gata.', 'ro')).toEqual([
+      'Durează 30 sec.',
+      'Operă de art.',
+      'Gata.',
+    ]);
+  });
+
+  it('applies the abbreviations of a language to that language only, whichever code it has', () => {
+    const text = 'A venit dl. Pop.';
+    for (const lang of ['ro', 'ro-RO', 'ron', 'rum']) {
+      expect(sentencesOf(text, lang)).toEqual([text]);
+    }
+    for (const lang of ['en', 'it', '']) {
+      expect(sentencesOf(text, lang)).toEqual(['A venit dl.', 'Pop.']);
+    }
+  });
+
+  it('knows an abbreviation spelled with a cedilla or a decomposed letter', () => {
+    for (const text of ['Pe șos. Kiseleff.', 'Pe şos. Kiseleff.']) {
+      expect(sentencesOf(text, 'ro')).toEqual([text]);
+      expect(sentencesOf(text.normalize('NFD'), 'ro')).toEqual([text.normalize('NFD')]);
+    }
   });
 
   // #8217: with no space after 。！？ the segmenter ended a sentence after the
