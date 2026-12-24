@@ -1,3 +1,18 @@
+import {
+  distanceX,
+  distanceY,
+  getPdfSlices,
+  getSliceRange,
+  heightOf,
+  isInColumn,
+  measurePdfPage,
+  middleY,
+  nearest,
+  overlapY,
+  type PdfPage,
+  type PrintedLine,
+} from '@/utils/pdfLayout';
+
 /**
  * Reassembles paragraphs from a pdf.js text layer.
  *
@@ -217,77 +232,146 @@ export const getPdfTextLayer = (range: Range): Element | null => {
   return el?.closest('.textLayer') ?? null;
 };
 
-/** Resolve app-handle points by glyph geometry, not pdf.js's gap cover.
- * `.endOfContent` intentionally hit-tests to the previous selection endpoint
- * for native handles. Reusing that result for app handles makes them jump back
- * whenever the pointer leaves an absolutely positioned text run.
+type Caret = { node: Node; offset: number };
+export type PdfCaretFinder = (x: number, y: number, from?: Node | null) => Caret | null;
+
+const textNodesOf = (el: Element): Text[] => {
+  const nodes: Text[] = [];
+  const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode())
+    if (node.textContent?.trim()) nodes.push(node as Text);
+  return nodes;
+};
+
+/**
+ * Finds the caret for a point on a PDF page from where its text is drawn. Off
+ * the letters the browser has none to give: `.endOfContent` covers the gaps and
+ * hit-tests to the end of the selection, so a drag stalls there. Such a point
+ * belongs to the line level with it, in the column of `from`, the caret the drag
+ * was at, until it reaches the text of another column.
  */
-export const getPdfCaretPosition = (
-  doc: Document,
-  x: number,
-  y: number,
-): { node: Node; offset: number } | null => {
+export const createPdfCaretFinder = (doc: Document): PdfCaretFinder | null => {
   const layer = doc.querySelector('.textLayer');
   if (!layer) return null;
-  const distance = (rect: DOMRect) =>
-    Math.max(rect.left - x, 0, x - rect.right) ** 2 +
-    Math.max(rect.top - y, 0, y - rect.bottom) ** 2;
-  const probe = doc.createRange();
-  const nativePosition = doc.caretPositionFromPoint?.(x, y);
-  const nativeRange = nativePosition ? null : doc.caretRangeFromPoint?.(x, y);
-  const nativeNode = nativePosition?.offsetNode ?? nativeRange?.startContainer;
-  const nativeOffset = nativePosition?.offset ?? nativeRange?.startOffset;
-  if (nativeNode?.nodeType === Node.TEXT_NODE && layer.contains(nativeNode)) {
-    probe.selectNodeContents(nativeNode);
-    // Preserve the engine's glyph/bidi hit-testing when actually over text.
-    // A caret returned for a gap may point to an unrelated run, so require
-    // the point to lie within that run before trusting it.
-    if (
-      [...probe.getClientRects()].some(
-        (rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
+  const { lines, getColumn } = measurePdfPage(layer);
+
+  const findLine = (x: number, y: number, from?: Node | null) => {
+    const start =
+      lines.find((l) => l.runs.some(({ el }) => from && el.contains(from))) ??
+      nearest(lines, (l) => distanceX(l, x) + 4 * distanceY(l, y));
+    if (!start) return undefined;
+    let column = getColumn(start);
+    const reached = nearest(
+      lines.filter(
+        (l) =>
+          !isInColumn(l, column) &&
+          distanceY(l, y) < heightOf(l) &&
+          (l.left > column.left ? x >= l.left : x <= l.right),
+      ),
+      (l) => distanceX(l, x),
+    );
+    if (reached) column = getColumn(reached);
+    const candidates = lines.filter((l) => isInColumn(l, column));
+    const gap = Math.min(...candidates.map((l) => distanceY(l, y)));
+    const level = nearest(
+      candidates.filter((l) => distanceY(l, y) === gap),
+      // Next to a tall bracket, one of the lines it is around
+      (l) => Math.abs(middleY(l) - y) + heightOf(l),
+    );
+    // Of the parts of that line, as in a table row, the one closest to the point
+    return (
+      level &&
+      nearest(
+        candidates.filter((l) => overlapY(l, level) > Math.max(heightOf(l), heightOf(level)) / 2),
+        (l) => distanceX(l, x),
       )
-    )
-      return { node: nativeNode, offset: nativeOffset! };
-  }
-  const walker = doc.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
-  let nearest: Text | null = null;
-  let best = Infinity;
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.textContent?.trim()) continue;
-    probe.selectNodeContents(node);
-    for (const rect of probe.getClientRects()) {
-      if (!rect.width || !rect.height) continue;
-      const d = distance(rect);
-      if (d < best) {
-        best = d;
-        nearest = node as Text;
+    );
+  };
+
+  return (x, y, from) => {
+    const probe = doc.createRange();
+    const nativePosition = doc.caretPositionFromPoint?.(x, y);
+    const nativeRange = nativePosition ? null : doc.caretRangeFromPoint?.(x, y);
+    const nativeNode = nativePosition?.offsetNode ?? nativeRange?.startContainer;
+    const nativeOffset = nativePosition?.offset ?? nativeRange?.startOffset;
+    if (nativeNode?.nodeType === Node.TEXT_NODE && layer.contains(nativeNode)) {
+      probe.selectNodeContents(nativeNode);
+      // Preserve the engine's glyph/bidi hit-testing when actually over text.
+      // A caret returned for a gap may point to an unrelated run, so require
+      // the point to lie within that run before trusting it.
+      if (
+        [...probe.getClientRects()].some(
+          (rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
+        )
+      )
+        return { node: nativeNode, offset: nativeOffset! };
+    }
+    // Along the line first: an exponent is no closer for being higher up
+    const distance = (rect: DOMRect) => distanceX(rect, x) + distanceY(rect, y) / 2;
+    const node = nearest(
+      findLine(x, y, from)?.runs.flatMap(({ el }) => textNodesOf(el)) ?? [],
+      (text) => {
+        probe.selectNodeContents(text);
+        return distance(probe.getBoundingClientRect());
+      },
+    );
+    if (!node) return null;
+    // Collapsed ranges give the engine's caret positions, including RTL runs.
+    // Inspect only the closest run; do not measure every character on the page.
+    let best = Infinity;
+    let offset = 0;
+    for (let i = 0; i <= node.length; i++) {
+      // Never put a caret inside a UTF-16 surrogate pair.
+      if (i > 0 && i < node.length && /[\uDC00-\uDFFF]/u.test(node.data[i]!)) continue;
+      probe.setStart(node, i);
+      probe.collapse(true);
+      for (const rect of probe.getClientRects()) {
+        if (!rect.height && !rect.width) continue;
+        const d = distance(rect);
+        if (d < best) {
+          best = d;
+          offset = i;
+        }
       }
     }
-  }
-  if (!nearest) return null;
-  // Collapsed ranges give the engine's caret positions, including RTL runs.
-  // Inspect only the closest run; do not measure every character on the page.
-  best = Infinity;
-  let offset = 0;
-  for (let i = 0; i <= nearest.length; i++) {
-    // Never put a caret inside a UTF-16 surrogate pair.
-    if (i > 0 && i < nearest.length && /[\uDC00-\uDFFF]/u.test(nearest.data[i]!)) continue;
-    probe.setStart(nearest, i);
-    probe.collapse(true);
-    for (const rect of probe.getClientRects()) {
-      if (!rect.height && !rect.width) continue;
-      const d = distance(rect);
-      if (d < best) {
-        best = d;
-        offset = i;
-      }
+    return { node, offset };
+  };
+};
+
+export const getPdfCaretPosition = (doc: Document, x: number, y: number, from?: Node | null) =>
+  createPdfCaretFinder(doc)?.(x, y, from) ?? null;
+
+// A page read in another order than its file's: its printed lines are the rows.
+const getSortedText = (range: Range, page: PdfPage, sortedLines: PrintedLine[]): string => {
+  const slices = new Map(getPdfSlices(range, page).map((slice) => [slice.run, slice]));
+  const lines = sortedLines.filter((line) => line.runs.some((run) => slices.has(run)));
+  const rows = lines.map(({ runs }) => ({ spans: runs.map(({ el }) => el), br: null }));
+  const breaks = classifyPdfLineBreaks(rows.map(measureRow));
+  let text = '';
+  lines.forEach((line, i) => {
+    let right = Infinity;
+    for (const run of line.runs) {
+      const slice = slices.get(run);
+      if (!slice) continue;
+      const piece = getSliceRange(slice).toString();
+      const isApart = run.box.left - right > WORD_SPACE_EM * 0.5 * heightOf(run.box);
+      if (isApart && !/\s$/u.test(text) && !/^\s/u.test(piece)) text += ' ';
+      text += piece;
+      right = run.box.right;
     }
-  }
-  return { node: nearest, offset };
+    const kind = breaks[i];
+    if (kind === 'dehyphenate') text = text.replace(HYPHEN_AT_END, '');
+    else if (kind === 'paragraph') text = `${text.trimEnd()}\n`;
+    else if (kind === 'space') text += ' ';
+  });
+  return text;
 };
 
 /** Text of `range` with the text layer's line wraps joined back into paragraphs. */
 export const getPdfTextFromRange = (range: Range, textLayer: Element): string => {
+  const page = measurePdfPage(textLayer);
+  if (page.sortedLines) return getSortedText(range, page, page.sortedLines);
+
   const rows = splitRows(textLayer);
   const breaks = classifyPdfLineBreaks(rows.map(measureRow));
   let text = '';

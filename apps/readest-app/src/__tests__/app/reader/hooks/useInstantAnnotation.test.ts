@@ -424,6 +424,38 @@ describe('useInstantAnnotation drag leaving the start page', () => {
     expect(captured.selection?.range).toBe(previewed);
   });
 
+  // Over a gap in a PDF page the browser gives the caret of an unrelated spot.
+  test('a move beside a short line of a PDF page ends the highlight on that line', () => {
+    const { result, captured } = setup();
+    const box = (left: number, top: number, width: number) =>
+      ({ left, top, width, height: 12, right: left + width, bottom: top + 12 }) as DOMRect;
+    document.body.innerHTML =
+      '<div class="textLayer"><span>first line</span><span>short</span></div>';
+    const spans = [...document.querySelectorAll('span')];
+    const texts = spans.map((span) => span.firstChild as Text);
+    spans.forEach((span, i) => {
+      span.getBoundingClientRect = () => box(50, 50 + i * 20, span.textContent!.length * 10);
+    });
+    const rectOf = (range: Range) => {
+      const line = texts.indexOf(range.startContainer as Text);
+      return box(50 + range.startOffset * 10, 50 + line * 20, 0);
+    };
+    Range.prototype.getClientRects = function () {
+      return [rectOf(this)] as unknown as DOMRectList;
+    };
+    Range.prototype.getBoundingClientRect = function () {
+      return rectOf(this);
+    };
+    (document as unknown as { caretPositionFromPoint: unknown }).caretPositionFromPoint = () => ({
+      offsetNode: texts[0],
+      offset: 2,
+    });
+
+    result.current.handleInstantAnnotationPointerDown(document, 0, pointer(50, 56));
+    result.current.handleInstantAnnotationPointerMove(document, 0, pointer(300, 76));
+    expect(captured.selection?.range?.toString()).toBe('first lineshort');
+  });
+
   // A reflowable section is one document for every page, so a point past its
   // frame (the corner the dwell turn holds) still extends the range onto the
   // clamped text.

@@ -1047,7 +1047,7 @@ export const rangeFromAnchorToPoint = (
 ): Range | null => {
   let pointNode: Node | null = null;
   let pointOffset = 0;
-  const pdfCaret = getPdfCaretPosition(doc, x, y);
+  const pdfCaret = getPdfCaretPosition(doc, x, y, anchorNode);
   if (pdfCaret) {
     pointNode = pdfCaret.node;
     pointOffset = pdfCaret.offset;

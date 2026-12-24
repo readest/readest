@@ -1,0 +1,302 @@
+/**
+ * The selection of a PDF page is drawn as one shape around its text. The
+ * browser's own boxes, one for each run, left the spaces of justified lines
+ * empty, overlapped in formulas and sat above tall brackets, and formulas that
+ * a file has after its text were left out.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { makePDF } from 'foliate-js/pdf.js';
+import * as CFI from 'foliate-js/epubcfi.js';
+import type { ViewSettings } from '@/types/book';
+import { attachPdfSelection, getPdfSelectionPath } from '@/utils/pdfSelection';
+import { getPdfTextFromRange } from '@/utils/pdfText';
+import { applyFixedlayoutStyles } from '@/utils/style';
+
+type Page = {
+  load: () => Promise<{
+    src: string;
+    onZoom: (options: { doc: Document; scale: number; pageColors: undefined }) => Promise<void>;
+  }>;
+};
+type PDFBook = { sections: Page[]; destroy: () => void };
+
+let iframe: HTMLIFrameElement | undefined;
+let book: PDFBook | undefined;
+afterEach(() => {
+  vi.restoreAllMocks();
+  iframe?.remove();
+  book?.destroy();
+  book = undefined;
+});
+
+// A font like TeX's cmex10: its one letter, "(", hangs from the baseline, from
+// 0 to 1.8 font sizes below it.
+const TALL_FONT =
+  'AAEAAAAKAIAAAwAgT1MvMkFIOlgAAAEoAAAAYGNtYXAADAB7AAABkAAAADRnbHlmT/xpEAAAAcwAAAAcaGVhZC+v4cAAAACsAAAANmhoZWECHftSAAAA5AAAACRobXR4AlgAAAAAAYgAAAAGbG9jYQAOAAAAAAHEAAAABm1heHAABAAGAAABCAAAACBuYW1lTkRyZgAAAegAAABXcG9zdAADAAAAAAJAAAAAIAABAAAAAQAAffi2LF8PPPUAAwPoAAAAAOdSU/QAAAAA51JT9ABk+PgBkAAAAAAAAwACAAAAAAAAAAEAAAAo+PgAAAH0AGQAZAGQAAEAAAAAAAAAAAAAAAAAAAABAAEAAAACAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwH0AZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAACgAKAAo+PgAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAB9AAAAGQAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAAKP//AAAAKP///9kAAQAAAAAAAAAAAA4AAAABAGT4+AGQAAAAAwAAExEhEWQBLPj4Bwj4+AAAAAAEADYAAQAAAAAAAQAEAAAAAQAAAAAAAgAHAAQAAwABBAkAAQAIAAsAAwABBAkAAgAOABNUYWxsUmVndWxhcgBUAGEAbABsAFIAZQBnAHUAbABhAHIAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+
+// Text runs as [x, baseline from the top, size, text, font] on a 600x400 page.
+type Run = [number, number, number, string, 'F2'?];
+const makeFixture = (runs: Run[]) => {
+  const body = runs
+    .map(
+      ([x, y, size, text, font = 'F1']) =>
+        `BT /${font} ${size} Tf 1 0 0 1 ${x} ${400 - y} Tm (${text.replace(/[()]/g, '\\$&')}) Tj ET`,
+    )
+    .join('\n');
+  const font = [...atob(TALL_FONT)].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'));
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Resources << /Font << /F1 4 0 R /F2 6 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${body.length} >>\nstream\n${body}\nendstream`,
+    '<< /Type /Font /Subtype /TrueType /BaseFont /Tall /FirstChar 40 /LastChar 40 /Widths [500] /Encoding /WinAnsiEncoding /FontDescriptor 7 0 R >>',
+    '<< /Type /FontDescriptor /FontName /Tall /Flags 32 /FontBBox [100 -1800 400 0] /ItalicAngle 0 /Ascent 40 /Descent -1800 /CapHeight 40 /StemV 80 /FontFile2 8 0 R >>',
+    `<< /Length ${font.length * 2 + 1} /Length1 ${font.length} /Filter /ASCIIHexDecode >>\nstream\n${font.join('')}>\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, i) => {
+    const offset = pdf.length;
+    pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new File([pdf], 'selection.pdf', { type: 'application/pdf' });
+};
+
+const open = async (runs: Run[]) => {
+  book = (await makePDF(makeFixture(runs))) as unknown as PDFBook;
+  const section = await book.sections[0]!.load();
+  iframe = document.createElement('iframe');
+  iframe.style.cssText = 'width:600px;height:400px;border:0';
+  const loaded = new Promise((resolve) =>
+    iframe!.addEventListener('load', resolve, { once: true }),
+  );
+  iframe.src = section.src;
+  document.body.append(iframe);
+  await loaded;
+  const doc = iframe.contentDocument!;
+  applyFixedlayoutStyles(doc, {} as ViewSettings, undefined, 'PDF');
+  const zoom = (scale: number) => section.onZoom({ doc, scale, pageColors: undefined });
+  await zoom(1);
+  const layer = doc.querySelector('.textLayer')!;
+  const find = (text: string) => {
+    const walker = doc.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.textContent!.indexOf(text);
+      if (at >= 0) return { node, at };
+    }
+    throw new Error(`"${text}" is not in one text node`);
+  };
+  const rangeOf = (from: string, to: string) => {
+    const range = doc.createRange();
+    const [start, end] = [find(from), find(to)];
+    range.setStart(start.node, start.at);
+    range.setEnd(end.node, end.at + to.length);
+    return range;
+  };
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  const isIn = (path: string, x: number, y: number) => ctx.isPointInPath(new Path2D(path), x, y);
+  // Whether a point of the page is in the shape of the selection between two texts
+  const select = (from: string, to: string) => {
+    const path = getPdfSelectionPath(layer, rangeOf(from, to), { left: 0, top: 0 });
+    return (x: number, y: number) => isIn(path, x, y);
+  };
+  return { doc, layer, zoom, rangeOf, select, isIn };
+};
+
+describe('the shape of a PDF selection', () => {
+  const PARAGRAPH: Run[] = [
+    [60, 100, 14, 'Words'],
+    [120, 100, 14, 'spread'],
+    [186, 100, 14, 'over the line'],
+    [60, 117, 14, 'by a justified paragraph'],
+    [60, 134, 14, 'and its end'],
+  ];
+
+  it('fills the spaces between the words and the lines it holds', async () => {
+    const { select } = await open(PARAGRAPH);
+    const isSelected = select('Words', 'paragraph');
+    for (const x of [62, 108, 175, 200]) expect(isSelected(x, 95)).toBe(true);
+    for (const y of [90, 100, 104, 108, 112]) expect(isSelected(100, y)).toBe(true);
+  });
+
+  it('fills the space between two paragraphs as wide as both are', async () => {
+    const { select } = await open([
+      [60, 100, 14, 'The end of a paragraph'],
+      [60, 134, 14, 'Another'],
+    ]);
+    const isSelected = select('The end', 'Another');
+    for (const y of [95, 105, 112, 119, 130]) expect(isSelected(80, y)).toBe(true);
+    expect(isSelected(150, 112)).toBe(false);
+  });
+
+  it('leaves out a word the file has after the selected ones around it', async () => {
+    const { select } = await open([
+      [60, 100, 14, 'one'],
+      [130, 100, 14, 'three'],
+      [96, 100, 14, 'two'],
+    ]);
+    const isSelected = select('one', 'three');
+    expect(isSelected(70, 95)).toBe(true);
+    expect(isSelected(107, 95)).toBe(false);
+    expect(isSelected(145, 95)).toBe(true);
+  });
+
+  it('leaves out the text that is not selected', async () => {
+    const { select } = await open(PARAGRAPH);
+    const isSelected = select('spread', 'by a');
+    expect(isSelected(125, 95)).toBe(true);
+    expect(isSelected(65, 112)).toBe(true);
+    // Before and after it on its lines, and the line below
+    expect(isSelected(90, 95)).toBe(false);
+    expect(isSelected(150, 112)).toBe(false);
+    expect(isSelected(65, 130)).toBe(false);
+  });
+
+  it('keeps the columns apart', async () => {
+    const lines = ['Text of a column that', 'is set beside another', 'one of the same page'];
+    const { select } = await open([
+      ...lines.map((text, i): Run => [60, 100 + i * 18, 14, `${text} left`]),
+      ...lines.map((text, i): Run => [260, 100 + i * 18, 14, `${text} ${i < 2 ? 'right' : 'end'}`]),
+    ]);
+    const isSelected = select('Text', 'end');
+    for (const y of [95, 113, 131]) {
+      expect(isSelected(100, y)).toBe(true);
+      expect(isSelected(248, y)).toBe(false);
+      expect(isSelected(300, y)).toBe(true);
+    }
+  });
+
+  it('covers a tall bracket and the rows beside it as one', async () => {
+    const { select } = await open([
+      [60, 60, 14, 'The weights of one head form a grid'],
+      [100, 114, 14, 'A ='],
+      [130, 90, 25, '(', 'F2'],
+      [150, 104, 14, 'one'],
+      [200, 104, 14, 'two'],
+      [150, 128, 14, 'three'],
+      [200, 128, 14, 'four'],
+    ]);
+    const isSelected = select('The weights', 'four');
+    // The bracket is drawn from 90 to 135
+    for (const y of [92, 110, 133]) expect(isSelected(136, y)).toBe(true);
+    for (const x of [105, 140, 185, 215]) expect(isSelected(x, 115)).toBe(true);
+    // and not above, where its text is
+    expect(isSelected(240, 80)).toBe(false);
+  });
+});
+
+describe('formulas a file has after its text', () => {
+  // As Chrome prints a page: "w" and "L(w)" come last
+  const EXPORTED: Run[] = [
+    [60, 100, 14, 'We want the weights'],
+    [208, 100, 14, 'that make the loss'],
+    [360, 100, 14, 'small.'],
+    [60, 120, 14, 'The gradient points uphill, so we step the other way'],
+    [60, 140, 14, 'with a learning rate.'],
+    [193, 100, 14, 'w'],
+    [328, 100, 14, 'L(w)'],
+  ];
+  const text = async (runs: Run[], from: string, to: string) => {
+    const { layer, rangeOf } = await open(runs);
+    return getPdfTextFromRange(rangeOf(from, to), layer);
+  };
+
+  it('are selected with the line they are printed in', async () => {
+    const { select } = await open(EXPORTED);
+    const isSelected = select('We want', 'The gradient');
+    expect(isSelected(198, 95)).toBe(true);
+    expect(isSelected(340, 95)).toBe(true);
+  });
+
+  it('are in the selected text where they are read', async () => {
+    expect(await text(EXPORTED, 'We want', 'The gradient')).toBe(
+      'We want the weights w that make the loss L(w) small. The gradient',
+    );
+  });
+
+  it('end or start a selection where they are printed', async () => {
+    expect(await text(EXPORTED, 'We want', 'L(w)')).toBe(
+      'We want the weights w that make the loss L(w)',
+    );
+    // From after the formula to before "uphill", which is first in the file
+    expect(await text(EXPORTED, 'uphill', 'L(w)')).toBe('small. The gradient points ');
+  });
+
+  it('are where they are read when all is selected', async () => {
+    const { layer, doc } = await open(EXPORTED);
+    const range = doc.createRange();
+    range.selectNodeContents(layer);
+    expect(getPdfTextFromRange(range, layer)).toBe(
+      'We want the weights w that make the loss L(w) small. The gradient points uphill, so we step the other way with a learning rate.',
+    );
+  });
+});
+
+describe('a PDF page with its selection drawn', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it('draws it for as long as there is one, also when zoomed', async () => {
+    const { doc, zoom, rangeOf, isIn } = await open([[60, 100, 14, 'A line of text']]);
+    attachPdfSelection(doc);
+    const shape = doc.querySelector<HTMLElement>('.pdf-selection')!;
+    const isSelected = (x: number, y: number) =>
+      isIn(shape.style.clipPath.match(/"(.*)"/)![1]!, x, y);
+    expect(shape.checkVisibility()).toBe(false);
+
+    const selection = doc.getSelection()!;
+    selection.addRange(rangeOf('A line', 'text'));
+    await settle();
+    expect(shape.checkVisibility()).toBe(true);
+    expect(isSelected(70, 95)).toBe(true);
+    expect(isSelected(140, 190)).toBe(false);
+
+    await zoom(2);
+    await settle();
+    expect(isSelected(140, 190)).toBe(true);
+    expect(isSelected(70, 95)).toBe(false);
+
+    selection.removeAllRanges();
+    await settle();
+    expect(shape.checkVisibility()).toBe(false);
+  });
+
+  it('draws nothing for a selection without letters', async () => {
+    const { doc, rangeOf } = await open([[60, 100, 14, 'A line of text']]);
+    attachPdfSelection(doc);
+    const range = rangeOf('line', 'line');
+    range.collapse(false);
+    range.setEnd(range.endContainer, range.endOffset + 1);
+    expect(range.toString()).toBe(' ');
+    doc.getSelection()!.addRange(range);
+    await settle();
+    expect(doc.querySelector('.pdf-selection')!.checkVisibility()).toBe(false);
+  });
+
+  it('leaves it to iOS and iPadOS, which draw their own anyway', async () => {
+    const { doc } = await open([[60, 100, 14, 'A line of text']]);
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get');
+    userAgent.mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)');
+    attachPdfSelection(doc);
+    userAgent.mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
+    const touchPoints = vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(5);
+    attachPdfSelection(doc);
+    expect(doc.querySelector('.pdf-selection')).toBeNull();
+    touchPoints.mockReturnValue(0);
+    attachPdfSelection(doc);
+    expect(doc.querySelector('.pdf-selection')).not.toBeNull();
+  });
+
+  it('keeps the CFIs of its text', async () => {
+    const { doc, rangeOf } = await open([[60, 100, 14, 'A line of text']]);
+    const range = rangeOf('line', 'line');
+    const cfi = CFI.fromRange(range);
+    attachPdfSelection(doc);
+    expect(CFI.fromRange(range)).toBe(cfi);
+    expect(CFI.toRange(doc, CFI.parse(cfi))!.toString()).toBe('line');
+  });
+});

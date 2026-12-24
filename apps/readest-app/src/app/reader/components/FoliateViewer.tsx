@@ -70,6 +70,7 @@ import {
   keepTextAlignment,
   transformStylesheet,
 } from '@/utils/style';
+import { attachPdfSelection } from '@/utils/pdfSelection';
 import { applyScrollableStyle, applyTableTouchScroll } from '@/utils/scrollable';
 import { type ClaimSwipe, watchSwipes } from '@/utils/swipePaging';
 import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
@@ -724,6 +725,7 @@ const FoliateViewer: React.FC<{
           // when re-rendering; pass `{}` rather than `undefined` to clear (#8137).
           renderer.pageColors = getPDFPageColors(pageSettings, getThemeCode()) ?? {};
         }
+        if (bookData.book?.format === 'PDF') attachPdfSelection(detail.doc);
       }
 
       mountWhiteTransparencyFilter(detail.doc);

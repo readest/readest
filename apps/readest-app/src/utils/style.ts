@@ -2696,6 +2696,11 @@ export const applyFixedlayoutStyles = (
   if (contrast !== 100) imgFilters.push(`contrast(${contrast}%)`);
   const imgFilter = imgFilters.length ? `filter: ${imgFilters.join(' ')};` : '';
   const darkMixBlendMode = bg === '#000000' ? 'luminosity' : 'overlay';
+  // A PDF page can stay white in a dark theme
+  const isDarkPage = isDarkMode && (isThemedPDF || invertImgColorInDark);
+  const selectionColor = isEink
+    ? `rgb(${isDarkPage ? '255 255 255' : '0 0 0'} / .25)`
+    : `rgb(22 131 216 / ${isDarkPage ? 0.4 : 0.14})`;
   const existingStyleId = 'fixed-layout-styles';
   let style = document.getElementById(existingStyleId) as HTMLStyleElement;
   if (style) {
@@ -2730,6 +2735,18 @@ export const applyFixedlayoutStyles = (
     }
     :is(.textLayer, .annotationLayer)[data-main-rotation="270"] {
       transform: rotate(270deg) translateX(-100%);
+    }
+    /* Drawn as one shape instead, see pdfSelection.ts */
+    .textLayer ::selection {
+      color: transparent;
+      background: transparent;
+    }
+    .pdf-selection {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: ${selectionColor};
+      ${isDarkPage || isThemedPDF ? '' : 'mix-blend-mode: multiply;'}
     }`
         : ''
     }

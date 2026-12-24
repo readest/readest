@@ -99,7 +99,7 @@ export const getCaretPosition = (doc: Document, x: number, y: number): DocPositi
 // to sit on (or right next to) the glyph it resolved to.
 const TEXT_HIT_TOLERANCE_PX = 12;
 export const isTextAtPoint = (doc: Document, x: number, y: number): boolean => {
-  const pos = getCaretPosition(doc, x, y);
+  const pos = getPdfCaretPosition(doc, x, y) ?? getCaretPosition(doc, x, y);
   if (!pos || pos.node.nodeType !== Node.TEXT_NODE) return false;
   const text = pos.node as Text;
   if (text.length === 0) return false;

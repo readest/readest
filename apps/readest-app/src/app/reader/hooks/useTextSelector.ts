@@ -28,12 +28,15 @@ import {
   trimRangeWhitespaceAroundPoint,
   widenToChineseWord,
 } from '@/utils/sel';
+import { paintPdfSelection } from '@/utils/pdfSelection';
+import { createPdfCaretFinder, type PdfCaretFinder } from '@/utils/pdfText';
 import { Corner, useAutoPageTurn } from './useAutoPageTurn';
 import { useInstantAnnotation } from './useInstantAnnotation';
 import {
   applyCrossDocSegments,
   buildCrossDocSegments,
   CrossDocSegment,
+  DocPosition,
   findContentAtPoint,
   getCaretPosition,
   getCaretPositionInText,
@@ -223,6 +226,15 @@ export const useTextSelector = (
   // page and published as a single TextSelection with `segments`.
   // The DOM-anchored start of a mouse selection drag, captured at pointer-down.
   const dragAnchorRef = useRef<SectionAnchor | null>(null);
+  // The mouse drag selecting on a PDF page: where it started and where it is.
+  const pdfDragRef = useRef<{
+    doc: Document;
+    findCaret: PdfCaretFinder;
+    anchor: DocPosition;
+    caret: DocPosition;
+    // The page point `caret` was found for, once the drag moves.
+    point?: Point;
+  } | null>(null);
   // Live state while the pointer/finger is over a page other than the anchor's.
   // `frozen`: the anchor page's native drag has been frozen (mouse path).
   const crossDocRef = useRef<{
@@ -856,6 +868,7 @@ export const useTextSelector = (
     isPointerDown.current = true;
     clearCrossDoc();
     dragAnchorRef.current = null;
+    pdfDragRef.current = null;
 
     if (isInstantAnnotationEnabled()) {
       const eligible = handleInstantAnnotationPointerDown(doc, index, ev);
@@ -874,17 +887,23 @@ export const useTextSelector = (
       }
     }
 
-    // Cross-page drag (#5809): remember where a mouse selection drag starts so
-    // it can continue onto an adjacent page iframe.
+    // Remember where a mouse selection drag starts, for extendPdfDrag and so it
+    // can continue onto an adjacent page iframe (#5809).
     if (
       !isInstantAnnotating.current &&
       ev.pointerType === 'mouse' &&
       ev.button === 0 &&
-      crossPageEnabled() &&
+      bookData?.isFixedLayout &&
       isTextAtPoint(doc, ev.clientX, ev.clientY)
     ) {
-      const pos = getCaretPosition(doc, ev.clientX, ev.clientY);
-      if (pos) dragAnchorRef.current = { doc, index, pos };
+      const findCaret = createPdfCaretFinder(doc);
+      const pdfCaret = findCaret?.(ev.clientX, ev.clientY);
+      const pos = pdfCaret ?? getCaretPosition(doc, ev.clientX, ev.clientY);
+      if (pos && crossPageEnabled()) dragAnchorRef.current = { doc, index, pos };
+      // A press on selected text drags that text.
+      const sel = doc.getSelection()!;
+      if (findCaret && pdfCaret && !(isValidSelection(sel) && isPointerInsideSelection(sel, ev)))
+        pdfDragRef.current = { doc, findCaret, anchor: pdfCaret, caret: pdfCaret };
     }
   };
 
@@ -897,9 +916,53 @@ export const useTextSelector = (
       doubleClickEnabled && ev.button === 0 && ev.detail === 2
         ? { x: ev.clientX, y: ev.clientY, moved: false }
         : null;
+    // The browser extends these by the word or from the old selection.
+    if (ev.detail > 1 || ev.shiftKey) pdfDragRef.current = null;
+  };
+
+  // The browser extends a mouse drag on a PDF page only while the pointer is
+  // over letters: it stalls in every gap, and past the page's edge it runs back
+  // to the page start. Select up to the caret level with the pointer instead.
+  // The browser can't be kept from extending the selection (Chromium does so
+  // even when the move is cancelled) and scrolls the view as it does, so correct
+  // what it selected in every frame, before it is painted.
+  const extendPdfDrag = () => {
+    const drag = pdfDragRef.current;
+    if (!drag || !pointerPos.current || crossDocRef.current) return;
+    const { doc, anchor } = drag;
+    const point = toDocPoint(doc, pointerPos.current);
+    const sel = doc.getSelection();
+    if (!point || !sel) return;
+    if (point.x !== drag.point?.x || point.y !== drag.point.y) {
+      drag.point = point;
+      drag.caret = drag.findCaret(point.x, point.y, drag.caret.node) ?? drag.caret;
+    }
+    const { caret } = drag;
+    if (
+      sel.anchorNode !== anchor.node ||
+      sel.anchorOffset !== anchor.offset ||
+      sel.focusNode !== caret.node ||
+      sel.focusOffset !== caret.offset
+    )
+      sel.setBaseAndExtent(anchor.node, anchor.offset, caret.node, caret.offset);
+    paintPdfSelection(doc);
+  };
+
+  const runPdfDrag = () => {
+    const drag = pdfDragRef.current;
+    if (!drag || drag.point) return;
+    const tick = () => {
+      if (pdfDragRef.current !== drag) return;
+      extendPdfDrag();
+      requestAnimationFrame(tick);
+    };
+    drag.point = { x: NaN, y: NaN };
+    requestAnimationFrame(tick);
   };
 
   const handlePointerMove = (doc: Document, index: number, ev: PointerEvent) => {
+    // foliate-js pans the page with this drag
+    if (ev.defaultPrevented) pdfDragRef.current = null;
     const doubleClick = mouseDoubleClickRef.current;
     if (
       doubleClick &&
@@ -963,6 +1026,7 @@ export const useTextSelector = (
         }
       }
     }
+    if (ev.buttons & 1) runPdfDrag();
 
     // Pointer-driven auto page-turn (#1354) for web/desktop/iOS, where the
     // pointer is the reliable, stable signal at the corner. Android uses the
@@ -1019,6 +1083,7 @@ export const useTextSelector = (
     mouseDoubleClickRef.current = null;
     clearCrossDoc();
     dragAnchorRef.current = null;
+    pdfDragRef.current = null;
     // A pending still-hold that never engaged: drop it so a swipe-takeover
     // (Android fires pointercancel when the browser starts scrolling) keeps its
     // native page-turn instead of being swallowed.
@@ -1146,6 +1211,8 @@ export const useTextSelector = (
     const mouseDoubleClick = mouseDoubleClickRef.current;
     mouseDoubleClickRef.current = null;
     dragAnchorRef.current = null;
+    if (pdfDragRef.current?.point) extendPdfDrag();
+    pdfDragRef.current = null;
 
     // Cross-page drag (#5809): the release ends the drag; commit the per-page
     // parts as one selection (re-applied, so a native drag that fought the
@@ -1601,6 +1668,7 @@ export const useTextSelector = (
       if (instantHoldTimer.current) clearTimeout(instantHoldTimer.current);
       cancelImageHold();
       setImageHoldClick(bookKey, null);
+      pdfDragRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
