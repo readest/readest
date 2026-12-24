@@ -54,4 +54,8 @@ export type TTSMark = {
   // Voice resolved for this sentence by a character table. Absent means the
   // language's default voice.
   voice?: string;
+  // Original foliate mark name when this mark is a run split out of it by the
+  // quoted-attribution split (e.g. `3~1` has origin `3`), so the highlight
+  // still resolves the book's real sentence range.
+  originName?: string;
 };

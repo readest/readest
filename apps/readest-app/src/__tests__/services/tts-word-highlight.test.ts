@@ -5,6 +5,7 @@ import {
   computeWordOffsets,
   findBoundaryIndexAtTime,
   getTextSubRange,
+  locateTextSubRange,
   rangeTextExcludingInert,
 } from '@/services/tts/wordHighlight';
 
@@ -240,5 +241,32 @@ describe('gloss-aware word highlighting', () => {
     );
     const sub = getTextSubRange(base, 10, 13)!;
     expect(sub.toString()).toBe('fox');
+  });
+});
+
+describe('locateTextSubRange', () => {
+  it('slices the exact sounding run out of a parent sentence', () => {
+    const base = makeBaseRangeFrom('<p>林岚说道：“走吧。”门开了。</p>');
+    expect(locateTextSubRange(base, '“走吧。”')?.toString()).toBe('“走吧。”');
+    expect(locateTextSubRange(base, '林岚说道：')?.toString()).toBe('林岚说道：');
+  });
+
+  it('matches after the spoken copy normalised punctuation and ellipses', () => {
+    const base = makeBaseRangeFrom('<p>“太——高了……”她笑着说。</p>');
+    // Spoken copy turns —— into a comma and …… into spaces.
+    expect(locateTextSubRange(base, '“太,,高了  ”')?.toString()).toBe('“太——高了……”');
+    expect(locateTextSubRange(base, '她笑着说。')?.toString()).toBe('她笑着说。');
+  });
+
+  it('returns null when the fragment cannot be located', () => {
+    const base = makeBaseRangeFrom('<p>林岚说道：“走吧。”</p>');
+    expect(locateTextSubRange(base, '根本没有这句话')).toBeNull();
+  });
+
+  it('ignores an inert ruby gloss before the sounding run', () => {
+    const base = makeBaseRangeFrom(
+      '<p>她<ruby cfi-skip="">走<rt cfi-inert="">zou</rt></ruby>着说道：“快走吧！”</p>',
+    );
+    expect(locateTextSubRange(base, '“快走吧！”')?.toString()).toBe('“快走吧！”');
   });
 });

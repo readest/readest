@@ -209,6 +209,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           buffering={tts.buffering}
           onGetLyrics={tts.handleGetLyrics}
           onGetActiveIndex={tts.handleGetLyricActiveIndex}
+          onGetActiveMark={tts.handleGetLyricActiveMark}
           onGetLyricPage={tts.handleGetLyricPage}
           onPlayFromLyric={tts.handlePlayFromLyric}
           downloads={downloads}

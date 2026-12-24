@@ -13,6 +13,7 @@ import {
   filterSSMLWithLang,
   parseSSMLLang,
   parseSSMLMarks,
+  splitQuotedAttributionMarks,
   truncateSSMLAfterMark,
 } from '@/utils/ssml';
 import type { RoleVoiceSource } from './roleStore';
@@ -57,6 +58,7 @@ import { normalizeLyricText } from '@/utils/ttsLyrics';
 import {
   computeWordOffsets,
   getTextSubRange,
+  locateTextSubRange,
   rangeTextExcludingInert,
   TTSWordOffset,
 } from './wordHighlight';
@@ -335,6 +337,9 @@ export class TTSController extends EventTarget {
   // reveal it one by one.
   #markInWordMode = false;
   #speakWordBaseRange: Range | null = null;
+  // The sounding split run's own sub-range, for word matching/fallback. The
+  // parent sentence range stays for timeline/index/position lookups.
+  #speakRunRange: Range | null = null;
   #speakWordOffsets: (TTSWordOffset | null)[] = [];
   #speakWordRanges: (Range | null | undefined)[] = [];
   #suppressMarkHighlight = false;
@@ -356,6 +361,12 @@ export class TTSController extends EventTarget {
   #highlightGranularity: TTSHighlightGranularity = 'word';
   // Whether the marked sentence's audio has words (see followsWords).
   #markHasWords = true;
+  // The current spoken mark name, for fragment-level lyric highlighting.
+  #currentLyricMarkName = '';
+  // Text of the split run now sounding (a quoted-attribution run), so the
+  // page highlight narrows to that run instead of the whole parent sentence.
+  // Empty for an ordinary unsplit mark.
+  #currentFragmentText = '';
 
   #state: TTSState = 'stopped';
   #terminated = false;
@@ -671,9 +682,10 @@ export class TTSController extends EventTarget {
         const mark = ssml && markedRange && !narration ? parseSSMLMarks(ssml).marks[0] : undefined;
         if (mark) {
           this.#suppressMarkHighlight = true;
-          const range = newTts.setMark(mark.name);
+          const markName = mark.originName ?? mark.name;
+          const range = newTts.setMark(markName);
           this.#suppressMarkHighlight = false;
-          if (range) this.#lastSetMark = { name: mark.name, range };
+          if (range) this.#lastSetMark = { name: markName, range };
         }
         if (ssml) {
           this.#enteredTts = newTts;
@@ -1106,7 +1118,16 @@ export class TTSController extends EventTarget {
         return;
       }
       try {
-        const cfi = this.view.getCFI(index, expandRangeOverRuby(range));
+        // A split quoted-attribution run lights only its own words, not the
+        // whole parent sentence. If the fragment cannot be located (the spoken
+        // copy was rewritten), keep the whole sentence rather than guess.
+        let highlightRange = range;
+        const fragmentText = this.#currentFragmentText;
+        if (fragmentText) {
+          const sub = locateTextSubRange(range, fragmentText);
+          if (sub) highlightRange = sub;
+        }
+        const cfi = this.view.getCFI(index, expandRangeOverRuby(highlightRange));
         const visibleRange = this.view.resolveCFI(cfi).anchor(doc);
         // A stale range (re-applied after a relocate that changed the section
         // content) resolves to nothing in the current doc; overlayer.add would
@@ -1627,7 +1648,10 @@ export class TTSController extends EventTarget {
       for (let blockIndex = 0; raw; blockIndex++) {
         const ssml = await this.#preprocessSSML(raw, true);
         for (const mark of ssml ? parseSSMLMarks(ssml, this.ttsLang || 'en').marks : []) {
-          const label = `${blockIndex}:${mark.name}`;
+          // A quoted-attribution split keeps its runs under the parent
+          // sentence's manifest label, in speaking order, exactly as playback
+          // synthesizes them.
+          const label = `${blockIndex}:${mark.originName ?? mark.name}`;
           const part = { lang: mark.language, text: mark.text };
           parts.set(label, [...(parts.get(label) ?? []), part]);
         }
@@ -1744,7 +1768,12 @@ export class TTSController extends EventTarget {
 
   // The sentences of the section now playing, as display lines. Section-scoped
   // exactly like the scrubber: one chapter is one lyric sheet.
-  async getLyrics(): Promise<{ sectionIndex: number; sheet: number; lines: string[] } | null> {
+  async getLyrics(): Promise<{
+    sectionIndex: number;
+    sheet: number;
+    lines: string[];
+    markNames?: string[];
+  } | null> {
     if (!this.supportsLyrics()) return null;
     const timeline = await this.ensureTimeline();
     if (!timeline || timeline.length === 0) return null;
@@ -1754,7 +1783,11 @@ export class TTSController extends EventTarget {
       const sentence = narration ? narration.sentences[i] : timeline.sentenceAt(i);
       lines.push(normalizeLyricText(sentence?.text ?? ''));
     }
-    return { sectionIndex: this.#ttsSectionIndex, sheet: this.#ttsDocSheet, lines };
+    // Foliate restarts mark names per block, so the lyric sheet needs the real
+    // mark of each line to know which fragment is sounding. Keep it aligned
+    // 1:1 with `lines`.
+    const markNames = lines.map((_, i) => timeline.sentenceAt(i)?.markName ?? '');
+    return { sectionIndex: this.#ttsSectionIndex, sheet: this.#ttsDocSheet, lines, markNames };
   }
 
   // Ordinal of the sentence now sounding, or -1 while nothing is located —
@@ -2298,7 +2331,9 @@ export class TTSController extends EventTarget {
     for (let ssml = tts?.next(); ssml; ssml = tts?.next()) last = ssml;
     while (last && !this.#parseMarks(last).marks.length) last = tts?.prev();
     const mark = byMark && last ? this.#parseMarks(last).marks.at(-1) : undefined;
-    const ssml = mark && tts?.setMark(mark.name) ? tts.resume() : last;
+    // A split run's own name is not a foliate mark; its parent `origin` is.
+    const markName = mark ? (mark.originName ?? mark.name) : undefined;
+    const ssml = markName && tts?.setMark(markName) ? tts.resume() : last;
     if (paused && ssml) this.dispatchSpeakMark(this.#parseMarks(ssml).marks[0]);
     return ssml;
   }
@@ -2511,6 +2546,11 @@ export class TTSController extends EventTarget {
     const source = this.getRoleVoices?.();
     if (!source) return ssml;
 
+    // Split a sentence at quoted-attribution boundaries so the narration tag
+    // and each quoted run become their own mark with its own voice. Runs keep
+    // the shared parent in `origin` for page highlighting.
+    ssml = splitQuotedAttributionMarks(ssml);
+
     const cached = this.#roleVoiceCache.get(ssml);
     if (cached && cached.signature === source.signature) {
       return cached.voices.size ? injectMarkVoices(ssml, cached.voices) : ssml;
@@ -2652,15 +2692,30 @@ export class TTSController extends EventTarget {
         // Only the native client surfaces an offline engine failure as a
         // terminal 'error' code (Edge/Web throw, which the catch below handles).
         const canSkipOnError = this.ttsClient === this.ttsNativeClient;
+        // Step mode stops after the first sentence, including every split run
+        // that belongs to it (`N`, `N~1`, …) — cutting at the first run alone
+        // would drop the rest of the sentence.
+        let stepEndMark = marks[0]!.name;
+        if (stepped && marks.length > 1) {
+          const firstGroup = marks[0]!.originName ?? marks[0]!.name;
+          for (const mark of marks) {
+            if ((mark.originName ?? mark.name) !== firstGroup) break;
+            stepEndMark = mark.name;
+          }
+        }
         const iter = await this.ttsClient.speak(
-          stepped ? truncateSSMLAfterMark(ssml, marks[0]!.name) : ssml,
+          stepped ? truncateSSMLAfterMark(ssml, stepEndMark) : ssml,
           signal,
         );
+        // A split sentence speaks as several marks (`N`, `N~1`, …); step mode
+        // and the A-B loop must treat all runs sharing the parent as ONE
+        // sentence, or they stop at the first run of the dialogue.
+        const markParents = new Map(marks.map((mark) => [mark.name, mark.originName ?? mark.name]));
         let lastCode;
         // A step mode switched on mid-paragraph still has to stop where the
         // sentence now sounding ends: on its 'end' (engines that speak mark by
         // mark), or else at the next sentence's boundary.
-        let sentenceMark: string | undefined;
+        let sentenceGroup: string | undefined;
         let sentenceRange: Range | undefined;
         let stepAfter: { range?: Range; advance: boolean; endedPaused?: boolean } | null = null;
         let preloadedNext = false;
@@ -2696,13 +2751,16 @@ export class TTSController extends EventTarget {
               stepAfter = { range, advance: true, endedPaused };
               break;
             }
-          } else if (code === 'boundary' && mark !== sentenceMark) {
-            if (sentenceMark !== undefined && this.#stopsAfter(sentenceRange)) {
-              stepAfter = { range: sentenceRange, advance: false };
-              break;
+          } else if (code === 'boundary' && mark !== undefined) {
+            const group = markParents.get(mark) ?? mark;
+            if (group !== sentenceGroup) {
+              if (sentenceGroup !== undefined && this.#stopsAfter(sentenceRange)) {
+                stepAfter = { range: sentenceRange, advance: false };
+                break;
+              }
+              sentenceGroup = group;
+              sentenceRange = this.#getTts()?.getLastRange();
             }
-            sentenceMark = mark;
-            sentenceRange = this.#getTts()?.getLastRange();
           }
         }
 
@@ -3453,6 +3511,10 @@ export class TTSController extends EventTarget {
     return tts.getLastRange();
   }
 
+  getCurrentLyricMark(): string {
+    return this.#currentLyricMarkName;
+  }
+
   dispatchSpeakMark(
     mark?: TTSMark,
     startingPlayback = false,
@@ -3462,6 +3524,12 @@ export class TTSController extends EventTarget {
     let located: { sectionIndex: number; ordinal: number } | null = null;
     this.#resetSpeakWords();
     this.#markHasWords = hasWords;
+    this.#currentLyricMarkName = mark?.name ?? '';
+    // Narrow the page highlight to the sounding split run (a quoted-attribution
+    // run carries `origin` or a `~k` name). A plain sentence mark clears it so
+    // the highlighter draws the whole sentence as before.
+    this.#currentFragmentText =
+      mark && (mark.name.includes('~') || Boolean(mark.originName)) ? String(mark.text || '') : '';
     // A recording can mark single words, but the notification names the sentence.
     const sentence = mark && this.#narratedSection?.sentenceByMark(mark.name);
     this.dispatchEvent(
@@ -3480,9 +3548,23 @@ export class TTSController extends EventTarget {
         const wordMode =
           this.ttsClient.getCapabilities().wordBoundaries && this.#highlightGranularity === 'word';
         this.#suppressMarkHighlight = wordMode;
-        const range = this.#getTts()?.setMark(mark.name);
+        // A split run carries `origin` — highlight the book's real sentence
+        // range under that parent name, not the synthetic run name.
+        const highlightName = mark.originName ?? mark.name;
+        const fragmentText = this.#currentFragmentText;
+        const range = this.#getTts()?.setMark(highlightName);
         this.#suppressMarkHighlight = false;
-        if (range) this.#lastSetMark = { name: mark.name, range };
+        // Keep a separate sub-range for the sounding split run: word matching
+        // must start from the run (not the parent sentence, where a repeated
+        // word can match an earlier run), while navigation/timeline keep the
+        // parent range above.
+        this.#speakRunRange =
+          range && fragmentText ? locateTextSubRange(range, fragmentText) : null;
+        // In word mode the highlighter is suppressed at setMark and later word
+        // draws must not narrow their own range (the run range above already
+        // covers word matching): drop the sentence-level fragment hint.
+        if (wordMode) this.#currentFragmentText = '';
+        if (range) this.#lastSetMark = { name: highlightName, range };
         this.#speakWordsArmed = !!range;
         this.#markInWordMode = wordMode;
         if (wordMode && range) {
@@ -3526,6 +3608,7 @@ export class TTSController extends EventTarget {
   #resetSpeakWords() {
     this.#speakWordsArmed = false;
     this.#speakWordBaseRange = null;
+    this.#speakRunRange = null;
     this.#speakWordOffsets = [];
     this.#speakWordRanges = [];
     this.#wordHighlightActive = false;
@@ -3609,7 +3692,7 @@ export class TTSController extends EventTarget {
         return;
       }
     }
-    const range = this.#getTts()?.getLastRange();
+    const range = this.#speakRunRange ?? this.#getTts()?.getLastRange();
     if (range) this.#getHighlighter()(range.cloneRange());
   }
 
@@ -3712,7 +3795,7 @@ export class TTSController extends EventTarget {
     // at mark dispatch (not suppressed), so there's nothing to do here — leave
     // word mode off even though the client reported word boundaries.
     if (this.#highlightGranularity === 'sentence') return;
-    const range = this.#getTts()?.getLastRange();
+    const range = this.#speakRunRange ?? this.#getTts()?.getLastRange();
     if (!range) return;
     this.#speakWordBaseRange = range;
     const matchText = rangeTextExcludingInert(range);

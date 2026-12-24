@@ -54,8 +54,17 @@ vi.mock('@/app/reader/components/roles/RolesDialog', () => ({ setRolesDialogVisi
 
 const roleState = vi.hoisted(() => ({ enabled: false }));
 vi.mock('@/store/ttsRoleStore', () => ({
-  useTTSRoleStore: (selector?: (value: { bookConfig: { enabled?: boolean } }) => unknown) => {
-    const state = { bookConfig: roleState.enabled ? { enabled: true } : {} };
+  roleVoiceSignature: () => '',
+  useTTSRoleStore: (
+    selector?: (value: {
+      bookConfig: { enabled?: boolean };
+      globalConfig: { tables?: unknown[] };
+    }) => unknown,
+  ) => {
+    const state = {
+      bookConfig: roleState.enabled ? { enabled: true } : {},
+      globalConfig: {},
+    };
     return selector ? selector(state) : state;
   },
   isBookRoleEnabled: (state: { bookConfig: { enabled?: boolean } }) =>

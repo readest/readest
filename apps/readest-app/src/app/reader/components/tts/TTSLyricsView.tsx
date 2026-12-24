@@ -6,6 +6,39 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { PageInfo } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
 import { lyricIndexAtCenter, lyricScrollTopFor } from '@/utils/ttsLyrics';
+import type { LyricFragment, LyricLineFragments } from '@/utils/lyricFragments';
+import { lyricColorPair, NARRATION_ON, NARRATION_OFF } from '@/utils/lyricColors';
+
+// Read the sounding fragment's centre in the scroller's content-space
+// coordinate, at the moment the follow scroll runs. The fragment sits inside
+// a positioned line wrapper, so its own offsetTop is relative to that line;
+// adding the line's offsetTop matches the centres measured for whole lines.
+// Reading it live (rather than at measure time) keeps it correct when the
+// spoken sentence advances but the mark name does not (foliate restarts mark
+// names per paragraph), which would otherwise leave a stale anchor.
+const readSoundingCenter = (el: HTMLElement): number | null => {
+  const sounding = el.querySelector<HTMLElement>('[data-fragment-sounding="true"]');
+  if (!sounding) return null;
+  const line = sounding.closest<HTMLElement>('[data-lyric-line]');
+  return sounding.offsetTop + sounding.offsetHeight / 2 + (line ? line.offsetTop : 0);
+};
+
+const fragmentTagStyle = (
+  fragment: LyricFragment,
+  sounding: boolean,
+  roleColorKeys?: Record<string, string>,
+): React.CSSProperties => {
+  if (fragment.isNarration) {
+    return sounding
+      ? { backgroundColor: NARRATION_ON.bg, color: NARRATION_ON.fg }
+      : { backgroundColor: NARRATION_OFF.bg, color: NARRATION_OFF.fg };
+  }
+  const pair = lyricColorPair(roleColorKeys?.[fragment.roleId]);
+  if (!pair) return { backgroundColor: '#3a3a3e', color: '#e8e8ea' };
+  return sounding
+    ? { backgroundColor: pair.onBg, color: pair.onFg }
+    : { backgroundColor: pair.offBg, color: pair.offFg };
+};
 
 // How long the sheet stays parked where the reader left it before sliding back
 // to the sentence being spoken. Every scroll event re-arms it, so a flick with
@@ -20,7 +53,13 @@ const PAGE_LOOKUP_DEBOUNCE_MS = 150;
 
 type TTSLyricsViewProps = {
   lines: string[];
+  // Optional per-line speaker/narration fragments (multi-role on). Absent =>
+  // the original sentence-level rendering, unchanged.
+  fragments?: LyricLineFragments[];
+  roleColorKeys?: Record<string, string>;
   activeIndex: number;
+  // Current spoken mark name, for fragment-level highlighting.
+  activeMark?: string;
   // Lines inside the A-B repeat span.
   loopRange: { start: number; end: number } | null;
   buffering: boolean;
@@ -43,7 +82,10 @@ const TTSLyricsView = ({
   fill = false,
   fontSize = 14,
   lines,
+  fragments,
+  roleColorKeys,
   activeIndex,
+  activeMark = '',
   loopRange,
   buffering,
   isEink,
@@ -100,7 +142,10 @@ const TTSLyricsView = ({
 
   useLayoutEffect(() => {
     measure();
-  }, [lines, halfHeight, fontSize, measure]);
+    // Fragment rows are taller (a tag line above the text); when the fragments
+    // arrive or change, the measured centres must be recomputed or the follow
+    // scroll parks the spoken line using stale single-line geometry.
+  }, [lines, fragments, activeMark, halfHeight, fontSize, measure]);
 
   // Watch the content box, not just the viewport: a narrower window re-wraps
   // every sentence and moves every centre, while the scroller's own height —
@@ -125,12 +170,15 @@ const TTSLyricsView = ({
     // Nothing to aim at until the lines have been measured: scrolling on the
     // pre-measure pass would just land at zero.
     if (centersRef.current.length !== lines.length) return;
-    const top = lyricScrollTopFor(
-      centersRef.current,
-      heightsRef.current,
-      activeIndex,
-      el.clientHeight,
-    );
+    // A marked fragment takes precedence: centre the sounding text rather than
+    // the whole (possibly taller) line, so it sits mid-window like the
+    // single-line original. Fall back to the sentence line when no fragment is
+    // marked yet (single-role, or the hint has not arrived).
+    const soundingCenter = readSoundingCenter(el);
+    const top =
+      soundingCenter !== null
+        ? Math.max(soundingCenter - el.clientHeight / 2, 0)
+        : lyricScrollTopFor(centersRef.current, heightsRef.current, activeIndex, el.clientHeight);
     // Glide between neighbouring sentences the way a music player does, but
     // land the first move and any long one outright: opening the player, or
     // jumping chapters, should show the spoken line at once, not a scroll
@@ -144,7 +192,7 @@ const TTSLyricsView = ({
     if (distance < 1) return;
     const instant = opening || distance > el.clientHeight * 2 || isEink;
     el.scrollTo?.({ top, behavior: instant ? 'auto' : 'smooth' });
-  }, [activeIndex, seekIndex, pending, isEink, geometry, halfHeight, lines]);
+  }, [activeIndex, activeMark, fragments, seekIndex, pending, isEink, geometry, halfHeight, lines]);
 
   const clearIdleTimer = () => {
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
@@ -235,6 +283,10 @@ const TTSLyricsView = ({
   }, [rowIndex, onGetLyricPage]);
 
   const fadeMask = 'linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent)';
+  // Multi-role fragment view is enabled only when the caller supplied fragments
+  // for every line. With casting off, `fragments` is absent and every line
+  // keeps the original sentence-level rendering unchanged.
+  const useFragments = !!fragments && fragments.length === lines.length;
 
   return (
     <div className={clsx('relative min-h-24 w-full flex-1', !fill && 'sm:h-56 sm:flex-none')}>
@@ -269,13 +321,64 @@ const TTSLyricsView = ({
                 // page number and play button already flank it, and a box drawn
                 // round a five-row sentence reads as clutter.
                 index === activeIndex
-                  ? 'text-base-content not-eink:bg-base-200 eink-bordered font-semibold'
+                  ? useFragments
+                    ? // Fragment view draws the bed on the sounding run only.
+                      'eink-bordered'
+                    : 'text-base-content not-eink:bg-base-200 eink-bordered font-semibold'
                   : index === rowIndex
                     ? 'text-base-content/70'
                     : 'text-base-content/40',
               )}
             >
-              {line || ' '}
+              {useFragments
+                ? (fragments![index]?.fragments ?? []).map((fragment, fragmentIndex) => {
+                    // markName repeats across paragraphs (foliate restarts at
+                    // "0" per block), so gate on the sentence index too.
+                    const sounding =
+                      index === activeIndex && !!activeMark && fragment.markName === activeMark;
+                    return (
+                      <div key={fragmentIndex} className='mb-1 last:mb-0'>
+                        {fragment.continuation && !fragment.isNarration ? (
+                          <div className='flex h-5 items-center'>
+                            <span
+                              aria-hidden
+                              className='ms-1 inline-block rounded-full'
+                              style={{
+                                width: 6,
+                                height: 6,
+                                backgroundColor: lyricColorPair(roleColorKeys?.[fragment.roleId])
+                                  ?.onBg,
+                                opacity: sounding ? 1 : 0.42,
+                              }}
+                            />
+                          </div>
+                        ) : (
+                          <div className='flex h-5 items-center'>
+                            <span
+                              className='inline-block rounded-md px-2 py-0.5 text-[10px] font-semibold leading-none'
+                              style={fragmentTagStyle(fragment, sounding, roleColorKeys)}
+                            >
+                              {fragment.isNarration ? _('Narration') : fragment.speaker}
+                            </span>
+                          </div>
+                        )}
+                        <div
+                          data-lyric-fragment={fragment.markName}
+                          data-fragment-sounding={sounding ? 'true' : undefined}
+                          className={clsx(
+                            'text-center leading-snug',
+                            // Only the spoken text gets the bed + padding; the
+                            // tag row above stays outside the highlight.
+                            sounding && 'not-eink:bg-base-200/70 rounded-lg px-2 -mx-2',
+                            sounding ? 'text-base-content font-semibold' : 'text-base-content/40',
+                          )}
+                        >
+                          {fragment.text}
+                        </div>
+                      </div>
+                    );
+                  })
+                : line || ' '}
               {loopRange && index >= loopRange.start && index <= loopRange.end && (
                 // A rule down the start gutter, lettered where the span begins
                 // and ends.

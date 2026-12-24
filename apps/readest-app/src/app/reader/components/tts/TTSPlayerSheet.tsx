@@ -25,7 +25,10 @@ import { PiPencilSimpleLine } from 'react-icons/pi';
 import { RiForward30Line, RiReplay15Line, RiVoiceAiFill } from 'react-icons/ri';
 import { TbArrowBarToRight } from 'react-icons/tb';
 import { setRolesDialogVisible } from '@/app/reader/components/roles/RolesDialog';
-import { isBookRoleEnabled, useTTSRoleStore } from '@/store/ttsRoleStore';
+import { isBookRoleEnabled, roleVoiceSignature, useTTSRoleStore } from '@/store/ttsRoleStore';
+import { activeRoleTables } from '@/services/tts/roleStore';
+import { buildLyricFragments } from '@/utils/lyricFragments';
+import { assignLyricColorKeys, isLyricColorKey } from '@/utils/lyricColors';
 import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
@@ -150,6 +153,7 @@ type TTSPlayerSheetProps = {
   buffering: boolean;
   onGetLyrics: () => Promise<TTSLyrics | null>;
   onGetActiveIndex: () => number;
+  onGetActiveMark?: () => string;
   onGetLyricPage: (index: number) => Promise<PageInfo | null>;
   onPlayFromLyric: (index: number) => Promise<void>;
   downloads: UseTTSDownloadsResult;
@@ -200,6 +204,7 @@ const TTSPlayerSheet = ({
   buffering,
   onGetLyrics,
   onGetActiveIndex,
+  onGetActiveMark,
   onGetLyricPage,
   onPlayFromLyric,
   downloads,
@@ -296,11 +301,20 @@ const TTSPlayerSheet = ({
     } catch {}
   };
 
+  // The book's multi-role switch takes the voice button's slot in the bottom
+  // row. It is not gated on the lyric view: Web TTS has no media clock and no
+  // lyrics, yet still honours per-mark voices.
+  const roleEnabled = useTTSRoleStore((s) => isBookRoleEnabled(s, bookKey));
+  const roleTables = useTTSRoleStore((s) => s.globalConfig.tables);
+  const updateCharacter = useTTSRoleStore((s) => s.updateCharacter);
+
   const lyrics = useTTSLyrics({
     bookKey,
     enabled: supportsLyrics && isOpen,
     onGetLyrics,
     onGetActiveIndex,
+    onGetActiveMark,
+    reloadKey: roleEnabled ? roleVoiceSignature(bookKey) : undefined,
   });
   // Committed up front on capability alone so the sheet does not flip layouts a
   // frame after opening; `unavailable` only pulls it back for the sections that
@@ -319,10 +333,56 @@ const TTSPlayerSheet = ({
     group.voices.some((voice) => voice.id === MEDIA_OVERLAY_VOICE_ID),
   );
   const isNarrating = selectedVoice === MEDIA_OVERLAY_VOICE_ID;
-  // The book's multi-role switch takes the voice button's slot in the bottom
-  // row. It is not gated on the lyric view: Web TTS has no media clock and no
-  // lyrics, yet still honours per-mark voices.
-  const roleEnabled = useTTSRoleStore((s) => isBookRoleEnabled(s, bookKey));
+  const activeTables = useMemo(
+    () => (roleEnabled ? activeRoleTables(roleTables, bookKey) : []),
+    [roleEnabled, roleTables, bookKey],
+  );
+  // roleId -> palette key for the lyric tags, from the same active tables the
+  // fragments are built from. Existing colours are preserved so a book keeps
+  // its tag colours.
+  const roleColorKeys = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const table of activeTables) {
+      for (const character of table.characters) {
+        if (isLyricColorKey(character.color)) map[character.id] = character.color;
+      }
+    }
+    return Object.keys(map).length ? map : undefined;
+  }, [activeTables]);
+  // Assign a stable palette key once to every character without one, persisted
+  // on the character so it survives sessions and devices. Guarded because the
+  // sheet also renders where the role store is not wired (tests).
+  useEffect(() => {
+    if (!roleEnabled || typeof updateCharacter !== 'function') return;
+    try {
+      for (const table of activeTables) {
+        if (!table.characters.some((character) => !isLyricColorKey(character.color))) continue;
+        const patch = assignLyricColorKeys(table.characters);
+        for (const [id, color] of Object.entries(patch)) {
+          updateCharacter(envConfig, table.id, id, { color });
+        }
+      }
+    } catch {
+      // Colouring is cosmetic; an unwired store must never break the sheet.
+    }
+  }, [roleEnabled, activeTables, envConfig, updateCharacter]);
+  const lyricFragments = useMemo(() => {
+    if (!activeTables.length) return undefined;
+    // Own tables come before global ones, so the first manual correction wins
+    // and the first matching AI block is used — the same priority as playback.
+    const manual: Record<string, string | null> = {};
+    for (const table of activeTables) {
+      for (const [core, speaker] of Object.entries(table.speakerMap?.manual ?? {})) {
+        if (!(core in manual)) manual[core] = speaker;
+      }
+    }
+    const speakerMap = {
+      savedAt: Date.now(),
+      blocks: activeTables.flatMap((table) => table.speakerMap?.blocks ?? []),
+      ...(Object.keys(manual).length ? { manual } : {}),
+    };
+    return buildLyricFragments(lyrics.lines, activeTables, speakerMap, lyrics.markNames);
+  }, [activeTables, lyrics.lines, lyrics.markNames]);
   const canCustomizeNarrationSkip = supportsNarrationTimeSkip && hasTimeline && !audioTransport;
 
   const saveSkipInterval = (input: HTMLInputElement) => {
@@ -669,7 +729,10 @@ const TTSPlayerSheet = ({
               fill={resize.sized}
               fontSize={lyricFontSize}
               lines={lyrics.lines}
+              fragments={lyricFragments}
+              roleColorKeys={roleColorKeys}
               activeIndex={lyrics.activeIndex}
+              activeMark={lyrics.activeMark}
               loopRange={loopRange}
               buffering={buffering}
               isEink={isEink}

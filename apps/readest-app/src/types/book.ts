@@ -949,6 +949,8 @@ export interface TTSRoleCharacter {
   name: string;
   aliases: string[];
   gender: TTSRoleGender;
+  // Palette key for this character's lyric-sheet tag; empty means "assign one".
+  color?: string;
   // A character speaks a language-specific voice.
   voiceByLang: Record<string, TTSRoleVoice>;
 }

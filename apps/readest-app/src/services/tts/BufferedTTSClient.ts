@@ -260,7 +260,8 @@ export class BufferedTTSClient implements TTSClient {
   // synthesis for the whole paragraph, and the language voice is the fallback.
   #voiceForMark = async (mark: TTSMark): Promise<string> => {
     if (mark.voice) {
-      const known = this.voices.length === 0 || this.voices.some((v) => v.id === mark.voice);
+      const known =
+        this.voices.length === 0 || this.voices.some((v) => v.id === mark.voice && !v.disabled);
       if (known) return mark.voice;
     }
     return this.getVoiceIdFromLang(mark.language);
@@ -324,9 +325,15 @@ export class BufferedTTSClient implements TTSClient {
           // The audio says whether the sentence has words to follow.
           const hasWords = meta.boundaries.length > 0;
           const located = this.controller?.dispatchSpeakMark(meta.mark, false, hasWords);
-          // A sentence a tag splits plays in several chunks under one mark.
-          const parts = marks.filter((mark) => mark.name === meta.mark.name);
-          const played = chunkMeta.filter((chunk) => chunk.mark.name === meta.mark.name);
+          // A sentence can play as several chunks under one mark (a tag split)
+          // or as several marks (a quoted-attribution split); all of them share
+          // the parent mark as their group, and the cache records them together
+          // once the last one starts.
+          const groupKey = meta.mark.originName ?? meta.mark.name;
+          const parts = marks.filter((mark) => (mark.originName ?? mark.name) === groupKey);
+          const played = chunkMeta.filter(
+            (chunk) => (chunk.mark.originName ?? chunk.mark.name) === groupKey,
+          );
           if (
             located &&
             meta.mark === parts.at(-1) &&

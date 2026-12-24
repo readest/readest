@@ -8,6 +8,7 @@ import type {
   TTSRoleVoice,
   TTSRoleVoicesConfig,
 } from '@/types/book';
+import { isLyricColorKey } from '@/utils/lyricColors';
 import { sanitizeAliases } from './roleAliases';
 
 // A voice is always the (engine, voice) pair: a bare voice id goes mute as
@@ -72,12 +73,14 @@ export const normalizeRoleCharacter = (raw: Partial<TTSRoleCharacter>): TTSRoleC
     .trim()
     .slice(0, 24);
   if (!name) return null;
+  const color = typeof raw.color === 'string' && isLyricColorKey(raw.color) ? raw.color : undefined;
   const character: TTSRoleCharacter = {
     id: String(raw.id || makeRoleId()),
     name,
     aliases: [],
     gender: normalizeGender(raw.gender),
     voiceByLang: {},
+    ...(color ? { color } : {}),
   };
   character.aliases = sanitizeAliases(raw.aliases, character);
   for (const [lang, voice] of Object.entries(raw.voiceByLang || {})) {

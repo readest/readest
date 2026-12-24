@@ -258,7 +258,8 @@ export class NativeTTSClient implements TTSClient {
   // unknown voice makes native set_voice fail for the rest of the paragraph.
   private async resolveMarkVoice(mark: TTSMark, lang: string): Promise<string> {
     if (mark.voice) {
-      const known = this.#voices.length === 0 || this.#voices.some((v) => v.id === mark.voice);
+      const known =
+        this.#voices.length === 0 || this.#voices.some((v) => v.id === mark.voice && !v.disabled);
       if (known) return mark.voice;
     }
     return this.getVoiceIdFromLang(lang);
