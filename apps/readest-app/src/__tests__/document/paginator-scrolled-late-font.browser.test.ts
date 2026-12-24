@@ -46,13 +46,14 @@ const open = async (writingMode: string, anchor: unknown) => {
 };
 
 /** The text comes out narrower in this font, so the section gets shorter. */
-const fontComesIn = async () => {
+const fontComesIn = async (justBefore = () => {}) => {
   const doc = sectionDoc();
+  const { FontFace } = doc.defaultView as Window & typeof globalThis;
+  const smaller = { sizeAdjust: '70%' } as FontFaceDescriptors;
+  const font = await new FontFace('Late', `url(${fontUrl})`, smaller).load();
   const before = doc.documentElement.getBoundingClientRect();
-  const style = doc.createElement('style');
-  style.textContent = `@font-face { font-family: Late; src: url(${fontUrl}); size-adjust: 70% }`;
-  doc.head.append(style);
-  await doc.fonts.load('16px Late');
+  justBefore();
+  doc.fonts.add(font);
   await frames(6);
   const after = doc.documentElement.getBoundingClientRect();
   expect(before.height + before.width - after.height - after.width).toBeGreaterThan(300);
@@ -108,8 +109,11 @@ it('keeps the text the reader has scrolled to', async () => {
 
 it('does not move the page while the reader scrolls', async () => {
   await open('horizontal-tb', range);
-  container().scrollTop += 150;
-  const { scrollTop } = container();
-  await fontComesIn();
-  expect(container().scrollTop).toBe(scrollTop);
+  let scrolledTo = 0;
+  // In one go: 250 ms after a scroll, the text then in view is held.
+  await fontComesIn(() => {
+    container().scrollTop += 150;
+    scrolledTo = container().scrollTop;
+  });
+  expect(container().scrollTop).toBe(scrolledTo);
 });
