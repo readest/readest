@@ -401,8 +401,9 @@ export class StatisticsDb {
 
   /**
    * The speed v0.12.26 saved, which no page event carries (#9395), each sample
-   * on the event it was read in: its book's latest to have started by then.
-   * The server never replaces speed, so only events without any can take it.
+   * on the event it was read in: its book's latest to have started by then, or
+   * else its first. The server never replaces speed, so only events without any
+   * can take it. A sample has its own start, so its date doesn't change.
    */
   async getOldSpeedEvents(): Promise<PageStatEvent[]> {
     // Under one lock: a merge between the reads would move a book's events.

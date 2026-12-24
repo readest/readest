@@ -126,15 +126,17 @@ docker compose -f compose.yaml -f compose.build.yaml up --build -d
 ### Upgrading an existing deployment
 
 pulling a newer client image does not touch the database volume, and the first-boot
-hook only runs when that volume is empty. so apply any new migrations yourself,
-before you start the newer client, which may count on them:
+hook only runs when that volume is empty. so update your checkout, which holds the
+migration files, and apply the new ones yourself before you start the newer client
+or update the Readest apps that sync with this server:
 
 ```bash
+git pull
 cd docker
-docker compose pull
-docker compose up -d --wait db
-docker compose exec db /docker-entrypoint-initdb.d/zz-readest-migrations.sh
-docker compose up -d
+docker compose pull &&
+  docker compose up -d --wait db &&
+  docker compose exec db /docker-entrypoint-initdb.d/zz-readest-migrations.sh &&
+  docker compose up -d
 ```
 
 the script records what it applied in `readest_meta.migrations` and skips those
