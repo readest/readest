@@ -203,6 +203,50 @@ describe('CustomFonts download on demand', () => {
     expect(screen.queryByRole('status', { name: 'Downloading…' })).not.toBeNull();
   });
 
+  // Issue #9441: the user's own copy of a font that is also listed from another
+  // device can be a different file, so the listed one stays next to it.
+  it('uses a face that is on this device instead of downloading its cloud copy', () => {
+    const imported = cloudFont({
+      id: 'imported',
+      contentId: 'hash-imported',
+      unavailable: undefined,
+    });
+    useCustomFontStore.setState({ fonts: [cloudFont(), imported] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+
+    expect(screen.queryByRole('img', { name: 'Download from Cloud' })).toBeNull();
+    fireEvent.click(screen.getByText('Inter'));
+    expect(runFileFontDownload).not.toHaveBeenCalled();
+    expect(queueReplicaBinaryDownload).not.toHaveBeenCalled();
+    expect(saveViewSettings).toHaveBeenCalledWith({}, '', 'sansSerifFont', 'Inter');
+  });
+
+  it('selects a family that is partly on this device when the rest cannot be downloaded', async () => {
+    vi.mocked(queueReplicaBinaryDownload).mockResolvedValueOnce(null);
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const bold = cloudFont({ id: 'inter-bold', contentId: 'hash-bold', name: 'Inter Bold' });
+    useCustomFontStore.setState({ fonts: [cloudFont({ unavailable: undefined }), bold] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('Inter'));
+
+    await waitFor(() => expect(saveViewSettings).toHaveBeenCalled());
+    expect(saveViewSettings).toHaveBeenCalledWith({}, '', 'sansSerifFont', 'Inter');
+    expect(dispatch).toHaveBeenCalledWith('toast', { type: 'error', message: 'Download failed' });
+  });
+
+  it('does not select a family with no face on this device when its download fails', async () => {
+    vi.mocked(queueReplicaBinaryDownload).mockResolvedValueOnce(null);
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    useCustomFontStore.setState({ fonts: [cloudFont()] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('Inter'));
+
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith('toast', expect.anything()));
+    expect(saveViewSettings).not.toHaveBeenCalled();
+  });
+
   it('does not download a family that is already on this device', () => {
     useCustomFontStore.setState({ fonts: [cloudFont({ unavailable: undefined })] });
     render(<CustomFonts bookKey='' onBack={vi.fn()} />);

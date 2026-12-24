@@ -126,6 +126,14 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
     }
   };
 
+  // The faces this device lacks. A listed face can also be here as the user's
+  // own import of another file, which leaves nothing to download (#9441).
+  const getCloudFonts = (family: FontFamily) =>
+    family.fonts.filter(
+      (font) =>
+        font.unavailable && !family.fonts.some((f) => !f.unavailable && f.name === font.name),
+    );
+
   const isFamilyDownloading = (family: FontFamily) =>
     fileDownload?.family === family.name ||
     family.fonts.some((f) => f.contentId && getReplicaTransfer('font', f.contentId, 'download'));
@@ -135,7 +143,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
     // family, then select it — the download handler mounts the faces. A file
     // sync backend goes first (#7793): a font that came through one may not be
     // in Readest Cloud, while queuing a Readest Cloud download can't tell.
-    const cloudFonts = family.fonts.filter((f) => f.unavailable);
+    const cloudFonts = getCloudFonts(family);
     const selection = ++latestSelection.current;
     if (cloudFonts.length > 0) {
       setFileDownload({ family: family.name, selection });
@@ -150,7 +158,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
       ).finally(() => setFileDownload((shown) => (shown?.selection === selection ? null : shown)));
       if (!queued.some(Boolean)) {
         eventDispatcher.dispatch('toast', { type: 'error', message: _('Download failed') });
-        return;
+        if (family.fonts.every((f) => f.unavailable)) return;
       }
       // A family picked while this one downloaded keeps the selection.
       if (selection !== latestSelection.current) return;
@@ -294,7 +302,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
         )}
 
         {availableFamilies.map((family) => {
-          const isCloudOnly = family.fonts.some((f) => f.unavailable);
+          const isCloudOnly = getCloudFonts(family).length > 0;
           const isDownloading = isCloudOnly && isFamilyDownloading(family);
           return (
             <div
