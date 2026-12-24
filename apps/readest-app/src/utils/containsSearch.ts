@@ -31,16 +31,21 @@ const mapOffsets = (value: string, options: ContainsSearchOptions, locale?: stri
   const ends: number[] = [];
   const lengths = new Map<string, number>();
   let sourceOffset = 0;
-  // An I, J or Į and the marks after it so far. Turkish drops the dot of a
-  // decomposed İ and Lithuanian adds one to an accented Í, so a mark there
-  // folds to what it adds to the letter, not to what it is on its own.
+  // Turkish drops the dot of a decomposed İ and Lithuanian adds one to an
+  // accented Í, so a mark after I, J or Į folds to what it adds to the letter
+  // and the marks before it (`dotted`), not to what it is on its own.
+  const hasDotted = /[IJĮ]\p{M}/u.test(value);
   let dotted = '';
   for (const source of value) {
     const start = sourceOffset;
     sourceOffset += source.length;
-    const prefix = dotted && /\p{M}/u.test(source) ? dotted : '';
-    const key = prefix + source;
-    dotted = prefix || 'IJĮ'.includes(source) ? key : '';
+    let prefix = '';
+    let key = source;
+    if (hasDotted) {
+      if (dotted && /\p{M}/u.test(source)) prefix = dotted;
+      key = prefix + source;
+      dotted = prefix || 'IJĮ'.includes(source) ? key : '';
+    }
     let length = lengths.get(key);
     if (length === undefined) {
       length = foldValue(key, options, locale).length;
