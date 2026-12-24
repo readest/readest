@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -21,6 +21,7 @@ describe('NativeAudiobookClock', () => {
     playing: boolean;
     endedIndex?: number;
     failedIndex?: number;
+    receivedBytes?: number;
   };
   let unregister: ReturnType<typeof vi.fn>;
 
@@ -356,6 +357,140 @@ describe('NativeAudiobookClock', () => {
 
     position = { session: 5, index: -1, positionMs: 0, playing: false };
     await vi.waitFor(() => expect(clock.paused).toBe(true));
+  });
+
+  // #9437: AVPlayer reports no error for a dropped connection. It waits for
+  // data that never comes, also once the server is back.
+  describe('a stream that goes silent (iOS)', () => {
+    const URL_1 = 'https://bo.example/f/1';
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const playing = async () => {
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const stall = vi.fn();
+      clock.onStall = stall;
+      await clock.load(URL_1, 0);
+      await clock.play();
+      return { clock, stall };
+    };
+
+    test('reports a stall once no more data comes in', async () => {
+      const { stall } = await playing();
+      position = {
+        session: 5,
+        index: 0,
+        positionMs: 42_000,
+        playing: false,
+        receivedBytes: 680_000,
+      };
+
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(stall).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(stall).toHaveBeenCalledTimes(1);
+    });
+
+    test('leaves a slow stream alone while data comes in', async () => {
+      const { stall } = await playing();
+      for (let sec = 0; sec < 60; sec += 10) {
+        position = {
+          session: 5,
+          index: 0,
+          positionMs: 42_000,
+          playing: false,
+          receivedBytes: 680_000 + sec,
+        };
+        await vi.advanceTimersByTimeAsync(10_000);
+      }
+      expect(stall).not.toHaveBeenCalled();
+    });
+
+    test('leaves a player alone that is not waiting for data', async () => {
+      const { stall } = await playing();
+      position = { session: 5, index: 0, positionMs: 42_000, playing: false };
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(stall).not.toHaveBeenCalled();
+    });
+
+    test('does not count the time spent paused', async () => {
+      const { clock, stall } = await playing();
+      position = {
+        session: 5,
+        index: 0,
+        positionMs: 42_000,
+        playing: false,
+        receivedBytes: 680_000,
+      };
+      await vi.advanceTimersByTimeAsync(15_000);
+      clock.pause();
+      await vi.advanceTimersByTimeAsync(60_000);
+      await clock.play();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(stall).not.toHaveBeenCalled();
+    });
+
+    // The player seeks in place when told to load the file it holds, and goes on
+    // waiting on a connection that hangs.
+    test('loads the same track into a new session after a stall', async () => {
+      const { clock } = await playing();
+      position = {
+        session: 5,
+        index: 0,
+        positionMs: 42_000,
+        playing: false,
+        receivedBytes: 680_000,
+      };
+      await vi.advanceTimersByTimeAsync(21_000);
+
+      controlCalls = [];
+      await clock.load(URL_1, 42);
+      expect(controlCalls.map((call) => call['action'])).toEqual([
+        'start-session',
+        'load',
+        'set-rate',
+      ]);
+
+      controlCalls = [];
+      await clock.load(URL_1, 50);
+      expect(controlCalls.map((call) => call['action'])).toEqual(['load', 'set-rate']);
+    });
+
+    test('plays on from the same spot through the controller', async () => {
+      const controller = new AudiobookController(
+        {
+          itemId: 'b1',
+          title: 'Book',
+          author: 'Author',
+          tracks: [{ index: 1, startOffset: 0, duration: 600, contentUrl: '/f/1' }],
+          chapters: [],
+          resolveUrl: () => URL_1,
+          startAt: 0,
+        } as unknown as ConstructorParameters<typeof AudiobookController>[0],
+        new NativeAudiobookClock({ queuesNext: true }),
+      );
+      await controller.start();
+      position = {
+        session: 5,
+        index: 0,
+        positionMs: 42_000,
+        playing: false,
+        receivedBytes: 680_000,
+      };
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(controller.state).toBe('paused');
+
+      controlCalls = [];
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(controller.state).toBe('playing');
+      expect(controlCalls).toContainEqual({ action: 'load', path: URL_1, positionMs: 42_000 });
+      await controller.shutdown();
+    });
   });
 
   // #8686: the WebView sleeps under the iOS screen lock while the native

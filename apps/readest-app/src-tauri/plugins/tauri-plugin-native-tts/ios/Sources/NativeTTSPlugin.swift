@@ -262,6 +262,13 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
   // Reads refused while a sign-in is in flight, retried once it lands.
   private var awaitingLogin: [AVAssetResourceLoadingRequest]?
   private var closed = false
+  private var received: Int64 = 0
+  private var dropped = false
+
+  // The bytes received so far, and whether the last read failed.
+  var progress: (received: Int64, dropped: Bool) {
+    queue.sync { (received, dropped) }
+  }
 
   init(upstream: URL) {
     self.upstream = upstream
@@ -295,7 +302,7 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
 
   private func start(_ loadingRequest: AVAssetResourceLoadingRequest, retried: Bool) {
     guard let grant = RemoteStreamLoader.grant(for: upstream.absoluteString) else {
-      loadingRequest.finishLoading(with: URLError(.userAuthenticationRequired))
+      fail(loadingRequest, URLError(.userAuthenticationRequired))
       return
     }
     var request = URLRequest(url: upstream)
@@ -315,6 +322,11 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
     task.resume()
   }
 
+  private func fail(_ request: AVAssetResourceLoadingRequest, _ error: Error) {
+    dropped = true
+    request.finishLoading(with: error)
+  }
+
   // Signs in again and retries `request` with the new bearer. Reads refused
   // meanwhile wait for the same sign-in.
   private func signInAgain(then request: AVAssetResourceLoadingRequest) {
@@ -325,7 +337,7 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
     guard !closed, let grant = RemoteStreamLoader.grant(for: upstream.absoluteString),
       let login = grant.login
     else {
-      request.finishLoading(with: URLError(.userAuthenticationRequired))
+      fail(request, URLError(.userAuthenticationRequired))
       return
     }
     awaitingLogin = [request]
@@ -348,7 +360,7 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
         !self.closed
       else {
         for request in waiting {
-          request.finishLoading(with: URLError(.userAuthenticationRequired))
+          self.fail(request, URLError(.userAuthenticationRequired))
         }
         return
       }
@@ -391,7 +403,7 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
       let total = range?.split(separator: "/").last.flatMap({ Int64($0) })
     else {
       loads[dataTask.taskIdentifier] = nil
-      load.request.finishLoading(with: URLError(.badServerResponse))
+      fail(load.request, URLError(.badServerResponse))
       completionHandler(.cancel)
       return
     }
@@ -405,13 +417,15 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
   }
 
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    received += Int64(data.count)
+    dropped = false
     loads[dataTask.taskIdentifier]?.request.dataRequest?.respond(with: data)
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     guard let request = loads.removeValue(forKey: task.taskIdentifier)?.request else { return }
     if let error = error {
-      request.finishLoading(with: error)
+      fail(request, error)
     } else {
       request.finishLoading()
     }
@@ -461,6 +475,8 @@ struct PlayoutPositionResponse: Encodable {
   let endedIndex: Int?
   // The item that failed, once nothing is current.
   let failedIndex: Int?
+  // The bytes that have come in for the item, while it waits for data.
+  let receivedBytes: Int64?
 }
 
 // MARK: - Command responses (camelCase, re-decoded by the Rust models)
@@ -1939,6 +1955,12 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   }
 
   private func playoutContinuousEnded() {
+    // An MP3 "ends" where its data does when the connection drops. Playing on into
+    // the next file from there would lose the listener's place (#9437).
+    if playoutRemoteStream?.progress.dropped == true {
+      playoutContinuousFailed()
+      return
+    }
     let ended = playoutCurrentIndex
     if !playoutNextPaths.isEmpty {
       // Play on into the next file here: JS may not run until the phone is
@@ -1997,9 +2019,24 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           endedIndex: self.playoutCurrentIndex < 0 && self.playoutEndedIndex >= 0
             ? self.playoutEndedIndex : nil,
           failedIndex: self.playoutCurrentIndex < 0 && self.playoutFailedIndex >= 0
-            ? self.playoutFailedIndex : nil
+            ? self.playoutFailedIndex : nil,
+          receivedBytes: self.playoutReceivedBytes()
         ))
     }
+  }
+
+  // Nil unless playback waits for data. AVPlayer reports no error for a dropped
+  // connection and waits for good, so JS watches this for a stream that stops
+  // coming (#9437). Bytes, not loaded ranges: on the way to a resume position
+  // the player reads what comes before it, which shows in no range. An item
+  // still opening has no access log yet.
+  private func playoutReceivedBytes() -> Int64? {
+    guard playoutCurrentIndex >= 0, let player = playoutPlayer,
+      player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+      let item = player.currentItem, item.status == .readyToPlay
+    else { return nil }
+    if let stream = playoutRemoteStream { return stream.progress.received }
+    return item.accessLog()?.events.reduce(0) { $0 + $1.numberOfBytesTransferred }
   }
 
   // End of the last sample above the speech threshold, plus a pad for a natural
