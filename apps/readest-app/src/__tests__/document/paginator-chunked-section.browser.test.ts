@@ -342,7 +342,10 @@ describe('Paginator chunked section (browser)', () => {
     await stabilized;
     // the closing paragraph and the wrapped text load before the page
     await vi.waitFor(
-      () => expect(paginator.getContents().filter((c) => c.index === 1)).toHaveLength(2),
+      () =>
+        expect(paginator.getContents().filter((c) => c.index === 1 && c.contentPages)).toHaveLength(
+          2,
+        ),
       { timeout: 5000 },
     );
 
