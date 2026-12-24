@@ -288,6 +288,7 @@
   "Enable only if you trust the file.": "信頼できるファイルの場合のみ有効にしてください。",
   "Sort TOC by Page": "目次をページ順に表示",
   "Search in {{count}} Book(s)..._other": "{{count}}冊の本を検索…",
+  "{{count}} book(s)_other": "{{count}}冊",
   "Sign in to Sync": "サインインして同期",
   "Never synced": "未同期",
   "Override Book Color": "本の色を上書き",

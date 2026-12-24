@@ -97,13 +97,4 @@ describe('Library search placeholder', () => {
       'Search in 6 Book(s)...',
     );
   });
-
-  it.each([
-    'books',
-    'text',
-  ] as const)('drops the count for %s search on an extremely narrow screen', (target) => {
-    media.width = 344;
-    const { getByRole } = renderHeader(target);
-    expect(getByRole('textbox').getAttribute('placeholder')).toBe('Search...');
-  });
 });

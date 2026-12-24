@@ -99,6 +99,8 @@
   "OPDS Catalogs": "OPDS katalógusok",
   "Search in {{count}} Book(s)..._one": "Keresés {{count}} könyvben...",
   "Search in {{count}} Book(s)..._other": "Keresés {{count}} könyvben...",
+  "{{count}} book(s)_one": "{{count}} könyv",
+  "{{count}} book(s)_other": "{{count}} könyv",
   "Search Books...": "Könyvek keresése...",
   "Clear Search": "Keresés törlése",
   "Select Books": "Könyvek kiválasztása",

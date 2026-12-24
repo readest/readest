@@ -293,6 +293,8 @@
   "Sort TOC by Page": "İçindekileri Sayfaya Göre Sırala",
   "Search in {{count}} Book(s)..._one": "{{count}} kitapta ara...",
   "Search in {{count}} Book(s)..._other": "{{count}} kitapta ara...",
+  "{{count}} book(s)_one": "{{count}} kitap",
+  "{{count}} book(s)_other": "{{count}} kitap",
   "Sign in to Sync": "Giriş yap",
   "Never synced": "Hiç eşzlenmedi",
   "Override Book Color": "Kitap Rengini Geçersiz Kıl",

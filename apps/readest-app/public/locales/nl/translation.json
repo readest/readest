@@ -289,6 +289,8 @@
   "Sort TOC by Page": "TOC sorteren op pagina",
   "Search in {{count}} Book(s)..._one": "Zoeken in {{count}} Boek...",
   "Search in {{count}} Book(s)..._other": "Zoeken in {{count}} Boeken...",
+  "{{count}} book(s)_one": "{{count}} boek",
+  "{{count}} book(s)_other": "{{count}} boeken",
   "Sign in to Sync": "Meld je aan om te synchroniseren",
   "Never synced": "Nooit gesynchroniseerd",
   "Override Book Color": "Boekkleur overschrijven",

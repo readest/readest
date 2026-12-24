@@ -59,6 +59,7 @@
   "Confirm": "ยืนยัน",
   "From Local File": "จากไฟล์ในเครื่อง",
   "Search in {{count}} Book(s)..._other": "ค้นหาใน {{count}} เล่ม...",
+  "{{count}} book(s)_other": "{{count}} เล่ม",
   "Search Books...": "ค้นหาหนังสือ...",
   "Clear Search": "ล้างการค้นหา",
   "Import Books": "นำเข้าหนังสือ",

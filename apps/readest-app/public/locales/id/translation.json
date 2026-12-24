@@ -287,6 +287,7 @@
   "Enable only if you trust the file.": "Aktifkan hanya jika Anda mempercayai file tersebut.",
   "Sort TOC by Page": "Urutkan TOC berdasarkan Halaman",
   "Search in {{count}} Book(s)..._other": "Cari di {{count}} Buku...",
+  "{{count}} book(s)_other": "{{count}} buku",
   "Sign in to Sync": "Masuk untuk Sinkronisasi",
   "Never synced": "Belum pernah disinkronkan",
   "Override Book Color": "Ubah Warna Buku",
