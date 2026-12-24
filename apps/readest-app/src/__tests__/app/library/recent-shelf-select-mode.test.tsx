@@ -161,7 +161,7 @@ describe('RecentShelf select mode', () => {
         {...baseProps}
         isSelectMode
         selectedBooks={new Set(['bbb'])}
-        onOpenBook={noop}
+        onOpenBook={async () => true}
       />,
     );
 

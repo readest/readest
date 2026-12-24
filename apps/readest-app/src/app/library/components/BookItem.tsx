@@ -38,6 +38,8 @@ interface BookItemProps {
   coverOnly?: boolean;
   isSelectMode: boolean;
   bookSelected: boolean;
+  /** Tapped and on its way to the reader (e-ink mode only, see useBookTap). */
+  opening?: boolean;
   transferProgress: number | null;
   handleBookUpload: (book: Book) => void;
   handleBookDownload: (book: Book, options?: { redownload?: boolean; queued?: boolean }) => void;
@@ -58,6 +60,7 @@ const BookItem: React.FC<BookItemProps> = ({
   coverOnly = false,
   isSelectMode,
   bookSelected,
+  opening = false,
   transferProgress,
   handleBookUpload,
   handleBookDownload,
@@ -239,6 +242,7 @@ const BookItem: React.FC<BookItemProps> = ({
           {mode === 'grid' &&
             !coverOnly &&
             !isSelectMode &&
+            !opening &&
             hasCloudAction &&
             !isAbsEbook(book) && (
               // On a phone the grid shows the cloud state as a badge on the cover
@@ -279,6 +283,11 @@ const BookItem: React.FC<BookItemProps> = ({
                 <MdCheckCircleOutline className='fill-gray-300 drop-shadow-xs' />
               )}
             </div>
+          )}
+          {opening && (
+            <span className='eink-inverted absolute inset-x-0 bottom-0 truncate px-0.5 text-center text-xs font-semibold leading-5'>
+              {_('Opening')}
+            </span>
           )}
         </div>
       </div>

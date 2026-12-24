@@ -348,6 +348,10 @@ export const tauriUpload = async (
   });
 };
 
+/** A download the server refused for its sign-in (see download_file). */
+export const isUnauthorizedDownload = (error: unknown): boolean =>
+  String(error instanceof Error ? error.message : error).includes('status code 401');
+
 export const tauriDownload = async (
   url: string,
   filePath: string,

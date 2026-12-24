@@ -1,4 +1,4 @@
-import { useCallback, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { Book } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -29,29 +29,60 @@ export const isBookDetailsPinned = (settings: SystemSettings) =>
  * A tap on a book opens it. With Book Details pinned (#7908), a tap shows the
  * book there instead and a second tap on it opens it. A key always opens it:
  * the focus that reached the book already shows it (useBookFocus).
+ *
+ * In e-ink mode `opening` is true from the tap until the reader replaces the
+ * shelf: those devices are slow to open a book and show nothing meanwhile.
  */
-export const useBookTap = (openBook: (book: Book) => void, showDetails: (book: Book) => void) => {
+export const useBookTap = (
+  openBook: (book: Book) => Promise<boolean>,
+  showDetails: (book: Book) => void,
+) => {
   const { settings } = useSettingsStore();
+  const isEink = !!settings.globalViewSettings?.isEink;
+  const [opening, setOpening] = useState(false);
   const lastTapRef = useRef<{ hash: string; time: number } | null>(null);
 
-  return useCallback(
+  const open = useCallback(
+    async (book: Book) => {
+      if (!isEink) {
+        void openBook(book);
+        return;
+      }
+      // A repeated tap: the first one is still opening the book.
+      if (opening) return;
+      setOpening(true);
+      // Loading the reader blocks painting, so the badge has to be painted first.
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+      let leaving = false;
+      try {
+        leaving = await openBook(book);
+      } finally {
+        if (!leaving) setOpening(false);
+      }
+    },
+    [isEink, opening, openBook],
+  );
+
+  const tapBook = useCallback(
     (book: Book, byKey?: boolean) => {
       if (byKey || !isBookDetailsPinned(settings)) {
-        openBook(book);
+        void open(book);
         return;
       }
       const now = Date.now();
       const last = lastTapRef.current;
       if (last?.hash === book.hash && now - last.time < DOUBLE_TAP_MS) {
         lastTapRef.current = null;
-        openBook(book);
+        void open(book);
       } else {
         lastTapRef.current = { hash: book.hash, time: now };
         showDetails(book);
       }
     },
-    [settings, openBook, showDetails],
+    [settings, open, showDetails],
   );
+
+  return { tapBook, opening };
 };
 
 /**

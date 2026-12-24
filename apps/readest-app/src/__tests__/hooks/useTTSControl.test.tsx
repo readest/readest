@@ -557,6 +557,16 @@ describe('useTTSControl reading a PDF', () => {
     expect(await startedLang()).toBe('zh');
   });
 
+  it('knows the language before it splits the page into sentences', async () => {
+    mockView.tts.start.mockClear();
+    await startedLang();
+    const { setLang } = ttsControllerInstances[0] as { setLang: ReturnType<typeof vi.fn> };
+    expect(setLang).toHaveBeenCalledTimes(1);
+    expect(setLang.mock.invocationCallOrder[0]).toBeLessThan(
+      mockView.tts.start.mock.invocationCallOrder[0]!,
+    );
+  });
+
   it('reads in the language set in Book Details, English included', async () => {
     expect(await startedLang('en')).toBe('en');
   });
