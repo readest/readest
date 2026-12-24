@@ -35,6 +35,8 @@ describe('getSpokenText', () => {
     ['Pe 22.12.1989 a nins.', 'Pe 22 decembrie 1989 a nins.'],
     ['Cînd a sosit pîinea, sînt sigur.', 'Când a sosit pâinea, sunt sigur.'],
     ['ªtiinþa ºi viaþa în þarã', 'Știința și viața în țară'],
+    ['Voi sînteţi ca ţînţarii, şi hotărîţi.', 'Voi sunteţi ca ţânţarii, şi hotărâţi.'],
+    ['Sf. Împărtăşanie, Şt. Pop, ş.a.', 'Sfânta Împărtăşanie, Ștefan Pop, și altele.'],
   ])('%s', (source, spoken) => {
     expect(speak(source)).toBe(spoken);
   });
@@ -74,6 +76,16 @@ describe('getSpokenText', () => {
     ] as const) {
       expect(speak(text.normalize('NFD'), lang)).toBe(text);
     }
+  });
+
+  // Normalizing takes these apart or reorders their marks, instead of composing.
+  test.each([
+    ['ल\u095C\u093Eई', 'hi'],
+    ['ব\u09DC\u09BF', 'bn'],
+    ['ש\u05C1\u05B8', 'he'],
+  ])('leaves "%s" alone in %s', (source, lang) => {
+    expect(source.normalize()).not.toBe(source);
+    expect(getSpokenText(source, lang)).toBeNull();
   });
 
   // Word highlighting looks the reported words up in the text on the page.
