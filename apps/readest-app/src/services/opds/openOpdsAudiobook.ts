@@ -23,7 +23,7 @@ import {
   canStreamOpdsAudio,
   downloadOpdsAudioFile,
   fetchOpdsAudioBlob,
-  needsNativePlayer,
+  needsNativeOpdsPlayer,
   opdsAudioBlocker,
   probeAudioDurations,
   resolveOpdsAudioAuth,
@@ -154,9 +154,9 @@ export const openOpdsAudiobookSession = async (input: {
   // requests straight to the catalog and playback starts on the first few KB.
   // Otherwise the bytes come through a headered fetch first (native only).
   const streamable = canStreamOpdsAudio(auth);
-  // One clock plays the whole book, and the native player on Linux has no MP3
-  // or OGG decoder.
-  const native = data.tracks.every(needsNativePlayer);
+  // One clock plays the whole book, and the native player on Linux decodes MP3,
+  // FLAC and OGG as well.
+  const native = data.tracks.some(needsNativeOpdsPlayer);
 
   // Durations come from each file's header (a few KB), so nothing has to be
   // downloaded to build the timeline. That is what lets the non-streamable

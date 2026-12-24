@@ -22,6 +22,8 @@ interface WasmDatabase {
 
 export class WebDatabaseService implements DatabaseService {
   private db: WasmDatabase;
+  private running = new Set<Promise<unknown>>();
+  private closed = false;
 
   private constructor(db: WasmDatabase) {
     this.db = db;
@@ -33,43 +35,67 @@ export class WebDatabaseService implements DatabaseService {
     return new WebDatabaseService(db);
   }
 
+  // Every use of the database goes through here, for close() to wait for.
+  private async track<T>(use: () => Promise<T>): Promise<T> {
+    if (this.closed) throw new TypeError('The database connection is not open');
+    const running = use();
+    this.running.add(running);
+    try {
+      return await running;
+    } finally {
+      this.running.delete(running);
+    }
+  }
+
   async execute(sql: string, params: unknown[] = []): Promise<DatabaseExecResult> {
-    const stmt = await this.db.prepare(sql);
-    const result = await stmt.run(...params);
-    return {
-      rowsAffected: result.changes,
-      lastInsertId: Number(result.lastInsertRowid),
-    };
+    return this.track(async () => {
+      const stmt = await this.db.prepare(sql);
+      const result = await stmt.run(...params);
+      return {
+        rowsAffected: result.changes,
+        lastInsertId: Number(result.lastInsertRowid),
+      };
+    });
   }
 
   async select<T extends DatabaseRow = DatabaseRow>(
     sql: string,
     params: unknown[] = [],
   ): Promise<T[]> {
-    const stmt = await this.db.prepare(sql);
-    const rows = await stmt.all(...params);
-    return rows as T[];
+    return this.track(async () => {
+      const stmt = await this.db.prepare(sql);
+      const rows = await stmt.all(...params);
+      return rows as T[];
+    });
   }
 
   async batch(statements: string[]): Promise<void> {
-    await this.db.exec('BEGIN');
-    try {
-      for (const sql of statements) {
-        await this.db.exec(sql);
+    return this.track(async () => {
+      await this.db.exec('BEGIN');
+      try {
+        for (const sql of statements) {
+          await this.db.exec(sql);
+        }
+        await this.db.exec('COMMIT');
+      } catch (error: unknown) {
+        await this.db.exec('ROLLBACK');
+        throw error;
       }
-      await this.db.exec('COMMIT');
-    } catch (error: unknown) {
-      await this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
 
   async close(): Promise<void> {
-    // Turso is WAL-only with no auto-checkpoint and does not fold the WAL on
-    // close by itself; without this the main file never grows past its header
-    // and every written byte sits in the -wal sidecar, which file-level copy
-    // or sync of the containing directory can miss.
-    await this.execute('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => {});
+    do {
+      // Closing under a statement whose file I/O is in flight hangs the page:
+      // Turso waits for that I/O in a loop, on the thread it completes on.
+      await Promise.allSettled(this.running);
+      // Turso is WAL-only with no auto-checkpoint and does not fold the WAL on
+      // close by itself; without this the main file never grows past its header
+      // and every written byte sits in the -wal sidecar, which file-level copy
+      // or sync of the containing directory can miss.
+      await this.execute('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => {});
+    } while (this.running.size);
+    this.closed = true;
     await this.db.close();
   }
 }
