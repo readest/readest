@@ -10,6 +10,7 @@ const { readerState, bookDataState, themeState, h } = vi.hoisted(() => {
     directions: new Map<Document, { vertical: boolean; rtl: boolean }>(),
     contents: [] as { index: number; doc: Document }[],
     primaryIndex: -1,
+    setStyles: vi.fn(),
   };
   return {
     h,
@@ -69,14 +70,16 @@ vi.mock('@/types/view', () => ({
             ? () => h.contents
             : prop === 'primaryIndex'
               ? h.primaryIndex
-              : anyCall,
+              : prop === 'setStyles'
+                ? h.setStyles
+                : anyCall,
       }),
     });
   },
 }));
 vi.mock('@/utils/style', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  getStyles: () => '',
+  getStyles: ({ vertical }: { vertical: boolean }) => (vertical ? 'vertical' : 'horizontal'),
 }));
 vi.mock('@/services/transformService', () => ({}));
 vi.mock('@/app/reader/utils/wordlensSection', () => ({}));
@@ -211,4 +214,42 @@ describe('page direction in an Arabic UI', () => {
     await loadFirstSection('nameless-book', {});
     expect(h.settings.rtl).toBe(true);
   });
+});
+
+// The styles are made before the first section says how the book is set, so a
+// vertical book kept the horizontal ones until it was opened again (#9436).
+it('restyles the book when the section being read turns its writing mode', async () => {
+  h.settings = { writingMode: 'auto', vertical: false, rtl: false };
+  h.contents = [];
+  h.setStyles.mockClear();
+  vi.mocked(useFoliateEvents).mockClear();
+  const props = {
+    bookKey: 'vertical-book',
+    bookDoc: { metadata: {} },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(h.setStyles).toHaveBeenLastCalledWith('horizontal'));
+  await waitFor(() => expect(vi.mocked(useFoliateEvents).mock.calls.some(([v]) => v)).toBe(true));
+  const onLoad = vi.mocked(useFoliateEvents).mock.calls.find(([view]) => view)![1]!.onLoad!;
+  const load = (vertical: boolean) => {
+    const doc = Object.assign(document.implementation.createHTMLDocument('section'), {
+      isEventListenersAdded: true,
+    });
+    h.directions.set(doc, { vertical, rtl: vertical });
+    onLoad(new CustomEvent('load', { detail: { doc, index: 0 } }));
+  };
+
+  load(true);
+  expect(h.setStyles).toHaveBeenLastCalledWith('vertical');
+
+  // The next section is set the same way: its styles are already right.
+  h.setStyles.mockClear();
+  load(true);
+  expect(h.setStyles).not.toHaveBeenCalled();
+
+  load(false);
+  expect(h.setStyles).toHaveBeenLastCalledWith('horizontal');
 });

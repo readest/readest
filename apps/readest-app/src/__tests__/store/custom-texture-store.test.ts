@@ -170,6 +170,50 @@ describe('customTextureStore', () => {
       });
       expect(fresh.reincarnation).toBeUndefined();
     });
+
+    // A pulled image sits under a random id, while an import is keyed by the
+    // image's name, so only the contentId says they are the same (#9441).
+
+    const pulledTexture = () =>
+      makeTexture({
+        id: 'bundle-1',
+        name: 'wood',
+        path: 'bundle-1/wood.png',
+        bundleDir: 'bundle-1',
+        contentId: 'cid-wood',
+        unavailable: true,
+      });
+    const importWood = () =>
+      useCustomTextureStore.getState().addTexture('bundle-2/wood.png', {
+        name: 'wood',
+        bundleDir: 'bundle-2',
+        contentId: 'cid-wood',
+      });
+
+    test('importing the file of a pulled texture fills its entry in', () => {
+      useCustomTextureStore.getState().setTextures([pulledTexture()]);
+
+      const imported = importWood();
+
+      const { textures } = useCustomTextureStore.getState();
+      expect(textures).toHaveLength(1);
+      expect(textures[0]).toBe(imported);
+      expect(imported.id).toBe('bundle-1');
+      expect(imported.unavailable).toBeUndefined();
+      expect(imported.path).toBe('bundle-2/wood.png');
+    });
+
+    test('importing a pulled texture that was deleted mints a reincarnation token', () => {
+      useCustomTextureStore.getState().setTextures([pulledTexture()]);
+      useCustomTextureStore.getState().removeTexture('bundle-1');
+      mockPublishReplicaUpsert.mockClear();
+
+      const imported = importWood();
+
+      expect(imported.deletedAt).toBeUndefined();
+      expect(imported.reincarnation).toBeTruthy();
+      expect(mockPublishReplicaUpsert.mock.calls[0]![3]).toBe(imported.reincarnation);
+    });
   });
 
   // ── removeTexture ──────────────────────────────────────────────

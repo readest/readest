@@ -185,6 +185,74 @@ describe('customFontStore', () => {
       });
       expect(fresh.reincarnation).toBeUndefined();
     });
+
+    // ── importing a font listed from another device (issue #9441) ──
+    // A pulled font waits for its file under a random id, while an import is
+    // keyed by the font's name, so only the contentId says they are the same.
+
+    const cloudFont = (overrides: Partial<CustomFont> = {}) =>
+      makeFont({
+        id: 'bundle-1',
+        name: 'Charis',
+        path: 'bundle-1/Charis-Regular.ttf',
+        bundleDir: 'bundle-1',
+        contentId: 'cid-charis',
+        unavailable: true,
+        ...overrides,
+      });
+    const importCharis = () =>
+      useCustomFontStore.getState().addFont('bundle-2/Charis-Regular.ttf', {
+        name: 'Charis',
+        bundleDir: 'bundle-2',
+        contentId: 'cid-charis',
+      });
+
+    test('importing the file of a cloud-only font puts it on this device', () => {
+      useCustomFontStore.getState().setFonts([cloudFont()]);
+
+      const imported = importCharis();
+
+      const { fonts } = useCustomFontStore.getState();
+      expect(fonts).toHaveLength(1);
+      expect(fonts[0]).toBe(imported);
+      expect(imported.unavailable).toBeUndefined();
+      expect(imported.path).toBe('bundle-2/Charis-Regular.ttf');
+      expect(imported.bundleDir).toBe('bundle-2');
+    });
+
+    // Names are parsed in the UI language, so the same file can be named
+    // differently on the device that shared it.
+    test('importing the file of a listed font keeps it with the rest of its family', () => {
+      const names = { name: '霞鹜文楷 常规', family: '霞鹜文楷' };
+      useCustomFontStore.getState().setFonts([cloudFont(names)]);
+
+      expect(importCharis()).toMatchObject({ id: 'bundle-1', ...names });
+    });
+
+    test('importing a font whose listed entry was deleted names it anew', () => {
+      useCustomFontStore.getState().setFonts([cloudFont({ name: '霞鹜文楷', deletedAt: 1 })]);
+
+      expect(importCharis().name).toBe('Charis');
+    });
+
+    test('importing over a cloud-only font that kept its local id clears the flag', () => {
+      const { id } = importCharis();
+      useCustomFontStore.getState().setFonts([cloudFont({ id })]);
+
+      expect(importCharis().unavailable).toBeUndefined();
+    });
+
+    test('importing a font whose cloud-only entry was deleted mints a reincarnation token', () => {
+      useCustomFontStore.getState().setFonts([cloudFont()]);
+      useCustomFontStore.getState().removeFont('bundle-1');
+      mockPublishReplicaUpsert.mockClear();
+
+      const imported = importCharis();
+
+      expect(imported.deletedAt).toBeUndefined();
+      expect(imported.reincarnation).toBeTruthy();
+      expect(mockPublishReplicaUpsert.mock.calls[0]![3]).toBe(imported.reincarnation);
+    });
   });
 
   // ── removeFont ─────────────────────────────────────────────────
