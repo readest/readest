@@ -228,7 +228,7 @@ describe('the Opening badge', () => {
     expect(band.right).toBeCloseTo(before.right - 1, 0);
     expect(band.bottom).toBeCloseTo(before.bottom - 1, 0);
     expect(band.height).toBeLessThan(before.height / 4);
-    expect(box('.bookitem-main')).toEqual(before);
+    expect(box('.bookitem-main').toJSON()).toEqual(before.toJSON());
   });
 
   // The button is taller than the band, so its top edge would show above it.
