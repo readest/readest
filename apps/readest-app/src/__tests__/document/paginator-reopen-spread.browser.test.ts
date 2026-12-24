@@ -182,14 +182,23 @@ describe('paginator reopens a place on the spread it was saved from (browser)', 
     // Title, copyright and dedication pages: read from the start, c starts
     // the second spread, with d beside it.
     const pages = () => ['a', 'b', 'c', 'd'].map((n) => makeSection(fill(n, 1, layout), layout));
-    const toC = { index: 2, anchor: rangeOf('c-0') };
-    const { el } = open(pages(), layout);
-    await goTo(el, toC);
-    const pairs = () => ['a-0', 'b-0', 'c-0', 'd-0'].map((id) => sideOf(el, id));
+    const pairs = (el: Renderer) => ['a-0', 'b-0', 'c-0', 'd-0'].map((id) => sideOf(el, id));
+    const reading = open(pages(), layout);
+    await goTo(reading.el, { index: 0 });
+    await vi.waitFor(() => expect(pageOf(reading.el, 'd-0')).toBe(3), { timeout: 5000 });
+    await reading.el.next();
+    await vi.waitFor(() => expect(reading.relocates.at(-1)!.index).toBe(2));
+    expect(pairs(reading.el)).toEqual([-2, -1, 0, 1]);
+    const saved = reading.relocates.at(-1)!;
+    close();
+
+    const { el, relocates } = open(pages(), layout);
+    await goTo(el, { index: saved.index, anchor: rangeOf('c-0') });
     // a, two sections back, loads last
     await vi.waitFor(() => expect(pageOf(el, 'a-0')).not.toBeNaN(), { timeout: 5000 });
     await frames(4);
-    expect(pairs()).toEqual([-2, -1, 0, 1]);
+    expect(pairs(el)).toEqual([-2, -1, 0, 1]);
+    expect(relocates.at(-1)).toMatchObject({ index: saved.index, fraction: saved.fraction });
   });
 
   describe.each(
