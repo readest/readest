@@ -33,6 +33,9 @@ vi.mock('@/libs/storage', () => ({
 
 import { BaseAppService } from '@/services/appService';
 import { buildBookLookupIndex } from '@/services/bookService';
+import { ingestFile } from '@/services/ingestService';
+import type { SystemSettings } from '@/types/settings';
+import { getMetadataHash } from '@/utils/book';
 
 class TestAppService extends BaseAppService {
   protected fs = {
@@ -177,5 +180,140 @@ describe('importBook concurrent same-hash race', () => {
     expect(books).toHaveLength(1);
     expect(a).toBe(b);
     expect(lookupIndex.byHash.get('same-hash-race')).toBe(a);
+  });
+});
+
+/**
+ * Calibre mints a new uuid for every export, so two exports of one book have
+ * different hashes. Imported one after the other, the second updates the first.
+ * Imported at once, neither found the other's row.
+ */
+describe('importBook with two exports of one book at once', () => {
+  const OLD = 'uuid:08bc8344-c0c9-485c-afcb-c15202570205';
+  const EXPORTS: Record<string, string> = {
+    'one.epub': 'uuid:d559a18b-88fa-4560-9f1d-4922e2471ba4',
+    'two.epub': 'uuid:1b0e0f9c-3d0c-4d0e-9c55-0d5f0a6f1c11',
+  };
+  const live = (books: Book[]) => books.filter((b) => !b.deletedAt).map((b) => b.hash);
+  let service: TestAppService;
+  let files: Map<string, unknown>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    service = new TestAppService();
+    files = new Map();
+    const fs = service.getFs();
+    const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve));
+    fs.openFile.mockImplementation(async (path: string) => new File(['epub'], path));
+    fs.createDir.mockImplementation(nextTask);
+    fs.exists.mockImplementation(async (path: string) =>
+      [...files.keys()].some((file) => file === path || file.startsWith(`${path}/`)),
+    );
+    fs.stats.mockResolvedValue({ size: 4 });
+    fs.readFile.mockImplementation(async (path: string) => {
+      if (!files.has(path)) throw new Error(`No such file: ${path}`);
+      return files.get(path);
+    });
+    fs.writeFile.mockImplementation(async (path: string, _base: string, content: unknown) => {
+      await nextTask();
+      files.set(path, content);
+    });
+    fs.copyFile.mockRejectedValue(new Error('not allowed'));
+    fs.removeDir.mockImplementation(async (path: string) => {
+      for (const file of [...files.keys()]) if (file.startsWith(`${path}/`)) files.delete(file);
+    });
+    mockPartialMD5.mockImplementation(async (file: File) => `hash-${file.name.split('.')[0]}`);
+    const names = Object.keys(EXPORTS);
+    let opened = 0;
+    mockOpen.mockImplementation(async () => ({
+      book: {
+        metadata: { ...TEST_METADATA, identifier: EXPORTS[names[opened++]!] },
+        getCover: vi.fn().mockResolvedValue(null),
+      },
+      format: 'EPUB',
+    }));
+  });
+
+  const importBoth = (books: Book[], useIndex: boolean) => {
+    const lookupIndex = useIndex ? buildBookLookupIndex(books, 'linux') : undefined;
+    return Promise.allSettled(
+      Object.keys(EXPORTS).map((name) => service.importBook(name, books, { lookupIndex })),
+    );
+  };
+
+  it.each([true, false])('adds a new book once (lookup index: %s)', async (useIndex) => {
+    const books: Book[] = [];
+    await importBoth(books, useIndex);
+    expect(live(books)).toEqual(['hash-two']);
+  });
+
+  it.each([
+    true,
+    false,
+  ])('keeps the progress of a book in the library (lookup index: %s)', async (useIndex) => {
+    const metadata = { ...TEST_METADATA, identifier: OLD };
+    const book = {
+      hash: 'hash-old',
+      format: 'EPUB',
+      title: metadata.title,
+      sourceTitle: metadata.title,
+      author: metadata.author,
+      metaHash: getMetadataHash(metadata),
+      metadata,
+      createdAt: 1,
+      updatedAt: 1,
+    } as Book;
+    files.set('hash-old/config.json', JSON.stringify({ progress: [42, 100], booknotes: [] }));
+    // The second file is read while the first is still being copied.
+    let copying!: () => void;
+    const firstIsCopying = new Promise<void>((resolve) => {
+      copying = resolve;
+    });
+    const fs = service.getFs();
+    const write = fs.writeFile.getMockImplementation()!;
+    fs.writeFile.mockImplementation(async (path: string, ...args: unknown[]) => {
+      if (path.startsWith('hash-one/') && path.endsWith('.epub')) {
+        copying();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return write(path, ...args);
+    });
+    mockPartialMD5.mockImplementation(async (file: File) => {
+      if (file.name === 'one.epub') return 'hash-one';
+      await firstIsCopying;
+      return 'hash-two';
+    });
+    const books = [book];
+    await importBoth(books, useIndex);
+    expect(live(books)).toEqual(['hash-two']);
+    const config = JSON.parse(files.get('hash-two/config.json') as string);
+    expect(config.progress).toEqual([42, 100]);
+  });
+
+  it('keeps the folder given to the first one when the second one fails', async () => {
+    const createDir = service.getFs().createDir;
+    const create = createDir.getMockImplementation()!;
+    createDir.mockImplementationOnce(create).mockRejectedValueOnce(new Error('disk full'));
+    const books: Book[] = [];
+    const lookupIndex = buildBookLookupIndex(books, 'linux');
+    const [one, two] = await Promise.allSettled(
+      Object.keys(EXPORTS).map((file) =>
+        ingestFile(
+          { file, books, lookupIndex, groupId: 'fiction', groupName: 'Fiction' },
+          { appService: service, settings: {} as SystemSettings, isLoggedIn: false },
+        ),
+      ),
+    );
+    expect([one!.status, two!.status]).toEqual(['fulfilled', 'rejected']);
+    expect(live(books)).toEqual(['hash-one']);
+    expect(books[0]!.groupName).toBe('Fiction');
+  });
+
+  it('imports the second one when the first one fails', async () => {
+    service.getFs().createDir.mockRejectedValueOnce(new Error('disk full'));
+    const books: Book[] = [];
+    const [one, two] = await importBoth(books, true);
+    expect([one!.status, two!.status]).toEqual(['rejected', 'fulfilled']);
+    expect(live(books)).toEqual(['hash-two']);
   });
 });
