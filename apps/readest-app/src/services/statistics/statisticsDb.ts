@@ -23,7 +23,7 @@ interface BookRow extends DatabaseRow {
   pages: number;
 }
 
-type CursorKey = 'push' | 'pull' | 'bookorbit-push' | `grimmory-push:${string}`;
+type CursorKey = 'push' | 'old-speed-push' | 'pull' | 'bookorbit-push' | `grimmory-push:${string}`;
 
 // Readest caps one page visit at this, so a longer event spans several pages
 // (a CrossPoint session recorded in whole percents) and says nothing about pace.
@@ -397,6 +397,37 @@ export class StatisticsDb {
       }
     }
     return { events, books: [...bookMap.values()] };
+  }
+
+  /**
+   * The speed v0.12.26 saved, which no page event carries (#9395), each sample
+   * on the event it was read in: its book's latest to have started by then.
+   */
+  async getOldSpeedEvents(): Promise<PageStatEvent[]> {
+    const samples = await this.db.select<PageSpeed & { md5: string }>(
+      `SELECT book_md5 AS md5, lang, unit, count, duration_ms AS durationMs,
+              start_time_ms AS startTimeMs
+       FROM readest_reading_speed ORDER BY start_time_ms`,
+    );
+    if (!samples.length) return [];
+    const firstSecond = Math.floor(samples[0]!.startTimeMs / 1000);
+    const { events } = await this.getEventsForPush(firstSecond - MAX_PAGE_SECONDS);
+    const keyOf = (md5: string, s: PageSpeed) => `${md5}:${s.startTimeMs}:${s.unit}`;
+    const carried = new Set(events.flatMap((e) => e.speed?.map((s) => keyOf(e.bookMd5, s)) ?? []));
+    const byBook = new Map<string, PageStatEvent[]>();
+    for (const e of events) {
+      const pages = byBook.get(e.bookMd5);
+      if (pages) pages.push(e);
+      else byBook.set(e.bookMd5, [e]);
+    }
+    const speeds = new Map<PageStatEvent, PageSpeed[]>();
+    for (const { md5, ...sample } of samples) {
+      const pages = byBook.get(md5);
+      if (!pages || carried.has(keyOf(md5, sample))) continue;
+      const page = pages.findLast((e) => e.startTime * 1000 <= sample.startTimeMs) ?? pages[0]!;
+      speeds.set(page, [...(speeds.get(page) ?? []), sample]);
+    }
+    return [...speeds].map(([event, speed]) => ({ ...event, speed }));
   }
 
   // The statistics connection is shared across ReadingStatsTracker instances
