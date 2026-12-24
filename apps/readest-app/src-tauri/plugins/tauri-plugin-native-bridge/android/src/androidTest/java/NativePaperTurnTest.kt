@@ -495,8 +495,10 @@ open class NativePaperTurnTest {
                         override fun onSurfaceTextureUpdated(t: android.graphics.SurfaceTexture) {
                             val image = canvas.bitmap!!
                             try {
-                                val first = image.getPixel(w / 8, h / 2)
-                                if ((2..6).any { absColor(first, image.getPixel(w * it / 8, h / 2)) > 10 }) curved.incrementAndGet()
+                                // Sample the whole row: this readback delays the layer's
+                                // update, so TextureView can drop a pose for the next one.
+                                val first = image.getPixel(w / 16, h / 2)
+                                if ((2..15).any { absColor(first, image.getPixel(w * it / 16, h / 2)) > 10 }) curved.incrementAndGet()
                             } finally { image.recycle() }
                             canvas.onSurfaceTextureUpdated(t)
                         }

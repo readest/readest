@@ -38,8 +38,9 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     private val mesh = NativePaperMesh()
     private val buffer = ByteBuffer.allocateDirect(8192 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val queued = AtomicBoolean(false)
-    /** Poses drawn since TextureView last took an image, counted on the main thread. */
-    private var unlatched = 0
+    /** When the last two poses were drawn, on the main thread. */
+    private var drawnBefore = 0L
+    private var drawn = 0L
     private val bitmaps = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Bitmap, Boolean>())
     override var onFailure: ((Exception) -> Unit)? = null
     private var program = 0
@@ -167,12 +168,12 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     fun draw(p: Float, y: Float, done: ((Exception?) -> Unit)? = null) {
         progress = p.coerceIn(0f, 1f); grabY = y
         if (done != null) { report(done) { render() }; return }
-        unlatched++
+        drawnBefore = drawn; drawn = System.nanoTime()
         if (queued.compareAndSet(false, true)) execute { queued.set(false); render() }
     }
     override fun draw(p: Float, y: Float) = draw(p, y, null)
-    // TextureView takes a pose in the traversal after the vsync that drew it.
-    override val behind get() = unlatched > 1
+    // An image stamped after a pose was drawn shows that pose or a newer one.
+    override val behind get() = (surfaceTexture?.timestamp ?: 0L) < drawnBefore
 
     /** A swap submission is not yet an image acquired by TextureView. */
     override fun drawPresented(p: Float, y: Float, done: (Exception?) -> Unit) {
@@ -402,9 +403,8 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
         execute { pixelsWide = width; pixelsHigh = height; render() }
     }
-    /** Mark the poses drawn as taken; acquisition acknowledgement stays with the
-     * timestamp and frame-commit barrier. */
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) { unlatched = 0 }
+    /** Leave acquisition acknowledgement to the timestamp and frame-commit barrier. */
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
     /** Dispose worker resources while allowing TextureView to release its surface. */
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
         worker.post { release() }; return true
