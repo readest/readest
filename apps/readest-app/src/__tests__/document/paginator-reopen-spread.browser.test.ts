@@ -192,6 +192,86 @@ describe('paginator reopens a place on the spread it was saved from (browser)', 
     expect(pairs()).toEqual([-2, -1, 0, 1]);
   });
 
+  describe.each(
+    Object.entries(LAYOUTS),
+  )('turning back before the section before loads (%s)', (_, layout) => {
+    const sections = (pages: Record<string, number>) =>
+      Object.entries(pages).map(([name, n]) => makeSection(fill(name, n, layout), layout));
+
+    it('goes back a whole spread onto one-page sections, and saves where it starts', async () => {
+      const { el, relocates } = open(
+        sections({ a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 6 }),
+        layout,
+      );
+      await el.goTo({ index: 4, anchor: rangeOf('e-0') });
+      expect(['e-0', 'd-0'].map((id) => sideOf(el, id))).toEqual([0, NaN]);
+      await el.prev();
+      await frames(4);
+      expect(['c-0', 'd-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([0, 1, 2]);
+      await vi.waitFor(() => expect(pageOf(el, 'a-0')).not.toBeNaN(), { timeout: 5000 });
+      await frames(4);
+      expect(['b-0', 'c-0', 'd-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([-1, 0, 1, 2]);
+      expect(relocates.at(-1)!.index).toBe(2);
+    });
+
+    it('goes back a whole spread onto a section with an odd number of pages', async () => {
+      const { el } = open(sections({ a: 1, b: 3, c: 4, d: 6 }), layout);
+      await el.goTo({ index: 2, anchor: rangeOf('c-0') });
+      expect(sideOf(el, 'b-0')).toBeNaN();
+      await el.prev();
+      await frames(4);
+      expect(['b-1', 'b-2', 'c-0'].map((id) => sideOf(el, id))).toEqual([0, 1, 2]);
+    });
+  });
+
+  it('swipes back a whole spread past a slow load of the section after', async () => {
+    const ltr = LAYOUTS.ltr;
+    const sections = ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => makeSection(fill(n, 1, ltr), ltr));
+    // More pages after the target, so that only the section after them is slow
+    sections[4] = makeSection(fill('e', 4, ltr), ltr);
+    const slow = sections[5]!;
+    const src = slow.load();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let asked = false;
+    slow.load = (() => {
+      asked = true;
+      return gate.then(() => src);
+    }) as unknown as typeof slow.load;
+    const { el } = open(sections);
+    el.setAttribute('animated', '');
+    await el.goTo({ index: 4, anchor: rangeOf('e-0') });
+    await vi.waitFor(() => expect(asked).toBe(true));
+    const touch = (type: string, screenX: number) => {
+      const at = new Touch({ identifier: 1, target: el, screenX, screenY: 300 });
+      const touches = type === 'touchend' ? [] : [at];
+      el.dispatchEvent(
+        new TouchEvent(type, { bubbles: true, cancelable: true, touches, changedTouches: [at] }),
+      );
+    };
+    touch('touchstart', 300);
+    for (const x of [340, 420, 540, 700]) {
+      await frames(1);
+      touch('touchmove', x);
+    }
+    touch('touchend', 700);
+    await vi.waitFor(() => expect(sideOf(el, 'e-0')).toBe(2), { timeout: 3000 });
+    expect(['c-0', 'd-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([0, 1, 2]);
+    release();
+  });
+
+  it('keeps a one-page section where it is on a second jump to it', async () => {
+    const ltr = LAYOUTS.ltr;
+    const { el } = open(['a', 'b', 'c', 'd'].map((n) => makeSection(fill(n, 1, ltr), ltr)));
+    const toC = { index: 2, anchor: rangeOf('c-0') };
+    await el.goTo(toC);
+    expect(sideOf(el, 'b-0')).toBeNaN();
+    await goTo(el, toC);
+    await vi.waitFor(() => expect(pageOf(el, 'a-0')).not.toBeNaN(), { timeout: 5000 });
+    await frames(4);
+    expect(['b-0', 'c-0', 'd-0'].map((id) => sideOf(el, id))).toEqual([-1, 0, 1]);
+  });
+
   it('keeps the fraction when a page break needs a blank page in only one pairing', async () => {
     // b's header breaks after itself, so b-0 starts a spread: read from the
     // start, the header is on the second page of the first spread; reopened
