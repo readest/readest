@@ -71,10 +71,10 @@ describe('OPDS publication card titles', () => {
   });
 
   it.each([
-    ['ltr', 'A Song of Ice and Fire'],
-    ['rtl', 'A Song of Ice and Fire'],
-    ['ltr', 'أغنية من الجليد والنار والرماد'],
-    ['rtl', 'أغنية من الجليد والنار والرماد'],
+    ['ltr', 'A Song of Ice and Fire and Other Long Chronicles'],
+    ['rtl', 'A Song of Ice and Fire and Other Long Chronicles'],
+    ['ltr', 'أغنية من الجليد والنار والرماد وقصص أخرى طويلة من الشمال'],
+    ['rtl', 'أغنية من الجليد والنار والرماد وقصص أخرى طويلة من الشمال'],
   ] as const)('cuts a long series name in a %s grid, never its number (#9431)', async (dir, name) => {
     await page.viewport(390, 844);
     renderCard('Volume', dir, 'Author', { name, position: 11 });
