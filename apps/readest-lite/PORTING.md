@@ -13,10 +13,10 @@ Readest's interface, the DOM, layout and painting are the same everywhere. These
 
 | Part | On a Kindle | Where |
 | --- | --- | --- |
-| Binary | Static armv7 with NEON, no system libraries | `scripts/build-kindle.sh` |
-| Screen | A window on the Kindle's X server, which refreshes the e-ink | `crates/tauri-runtime-blitz/src/display.rs` |
-| Touch and buttons | X events; the window manager passes the page buttons on as Page Up and Page Down | `display.rs`, `BLITZ_TAURI_WM_NAME` in `kindle/run.sh` |
-| Start and install | A KUAL extension, copied over SSH | `kindle/`, `scripts/deploy-kindle.sh` |
+| Binary | Static armv7 with NEON, no system libraries | `devices/kindle/build.sh` |
+| Screen | A window on the Kindle's X server, which refreshes the e-ink | `crates/tauri-runtime-blitz/src/display/x11.rs` |
+| Touch and buttons | X events; the window manager passes the page buttons on as Page Up and Page Down | `x11.rs`, `BLITZ_TAURI_WM_NAME` in `run.sh` |
+| Start and install | A KUAL extension, copied over SSH | `devices/kindle/`: `run.sh`, `deploy.sh` |
 | Fonts | Shipped ones, and the Kindle's own for Chinese, Japanese and Korean | `BLITZ_FONTS` in `run.sh`, `KINDLE_CJK` in `crates/tauri-runtime-blitz/src/fonts.rs` |
 | On-screen keyboard | Readest's own | `READEST_LITE_NO_KEYBOARD=1` when building |
 | Wi-Fi, sleep, front light | Left to the Kindle's system, which keeps running under Lite; `run.sh` only holds off the screensaver | None |
@@ -56,14 +56,14 @@ scale is device pixels per CSS pixel. The Voyage (300 pixels per inch) uses 2.
 
 ### 3. Build for its processor
 
-An armv7 device with NEON can start from the binary `scripts/build-kindle.sh` makes: it is static, so
+An armv7 device with NEON can start from the binary `devices/kindle/build.sh` makes: it is static, so
 the device's own libraries don't matter. Another processor needs its Rust target, and freetype,
 pixman and cairo built for it the same way.
 
 ### 4. Show frames and take input
 
-This is most of the work. `Display` in `display.rs` is the only place that knows X11, and `webview.rs`
-uses two things of it:
+This is most of the work. `webview.rs` uses two things of `Display` (`display.rs` in
+`crates/tauri-runtime-blitz/src/`):
 
 - `Display::from_env(w, h, title, on_input)` opens the screen, and calls `on_input` from its own thread
   with an `Input`: a finger down or up, a move, a key by its DOM name, or a close.
@@ -71,16 +71,24 @@ uses two things of it:
   sends only what changed and returns that box. On e-ink each update is a refresh, so a page at rest
   must send nothing.
 
-On a device with an X server, start with the code that is there. Otherwise write a second kind of
-display behind the same two functions, chosen by `BLITZ_TAURI_WINDOW`. Send page buttons as `PageUp`
-and `PageDown` keys, not as taps: Readest handles them itself, in the library and in a book.
+Finding what a frame changed and converting its pixels is shared. The screen itself is a file in
+`display/`. On a device with an X server, start with `x11.rs`. Otherwise add a file with the same two
+functions, and let `from_env` choose it by the value of `BLITZ_TAURI_WINDOW`:
+
+- `open` opens the screen, starts the thread that passes on its input, and returns the pixel format the
+  screen takes. If that isn't in `PixelFormat`, add it there.
+- `put` sends one box of those pixels.
+
+Send page buttons as `PageUp` and `PageDown` keys, not as taps: Readest handles them itself, in the
+library and in a book.
 
 ### 5. Start it, and look after the device
 
-Write the device's own `run.sh`. It sets `BLITZ_TAURI_WINDOW` (`1` for X11, or your display's own value;
-without it Lite runs with no window), the screen size and scale, `HOME` and `TMPDIR` on storage with
-room, `BLITZ_FONTS`, `READEST_LITE_DOCUMENTS` (where Import starts), `READEST_LITE_EINK=1` and
-`READEST_LITE_DEVICE` (the name in Readest's list of devices).
+Write the device's own `run.sh`, in `devices/<device>/` with what builds and installs it. It sets
+`BLITZ_TAURI_WINDOW` (`1` for X11, or your display's own value; without it Lite runs with no window),
+the screen size and scale, `HOME` and `TMPDIR` on storage with room, `BLITZ_FONTS`,
+`READEST_LITE_DOCUMENTS` (where Import starts), `READEST_LITE_EINK=1` and `READEST_LITE_DEVICE` (the
+name in Readest's list of devices).
 
 Lite has no code for Wi-Fi, sleep or the front light. If the device's own software isn't running, or
 turns Wi-Fi off while Lite is open, the port has to add what it needs.
@@ -99,8 +107,10 @@ model and firmware you used, and what you couldn't try.
 kept as patches on a fixed Readest commit. `01-tablet.patch` adds a second display (`qtfb.rs`, a window
 of the AppLoad launcher), touch, pen and Wi-Fi, and `scripts/build-app.sh` builds for armv7 and arm64.
 
-## When a second device lands here
+## Where a device's files go
 
-Kindle is the only device in this repository, so its parts sit where they were first needed. The second
-one is the time to put each device's screen, input, power and launcher in a folder of its own, behind one
-interface, as KOReader does.
+- `devices/<device>/`: its launcher, and the scripts that build and install Lite for it.
+- `crates/tauri-runtime-blitz/src/display/`: its screen and input, if no file there fits.
+
+Nothing here controls Wi-Fi, sleep or the front light yet, so there is no place for that either. The
+first port that needs it makes one, which other devices can then share.

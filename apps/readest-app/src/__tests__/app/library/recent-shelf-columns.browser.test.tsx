@@ -48,7 +48,7 @@ describe('automatic columns in the recent shelf', () => {
         toggleSelection={() => {}}
         handleSetSelectMode={() => {}}
         transferProgress={{}}
-        onOpenBook={() => {}}
+        onOpenBook={async () => true}
       />,
     );
     const columns = getComputedStyle(getByTestId('cover')).getPropertyValue('--rs-cols');

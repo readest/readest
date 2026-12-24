@@ -47,7 +47,7 @@ vi.mock('@/services/opds/audioStream', () => ({
     h.sources = sources;
     return urls.map((_, i) => h.durations?.[i] ?? 20);
   },
-  needsNativePlayer: (link: { href: string }) => link.href.endsWith('.m4b'),
+  needsNativeOpdsPlayer: (link: { href: string }) => link.href.endsWith('.m4b'),
   downloadOpdsAudioFile: async (input: { onPercent: (percent: number) => void }) => {
     h.downloads.push(input);
     input.onPercent(50);
@@ -156,14 +156,13 @@ describe('a book only the native player can play', () => {
     expect(h.percents).toEqual([50]);
   });
 
-  // It plays neither MP3 nor OGG, so such a book stays with the media element.
-  it('leaves a book with other tracks to the media element', async () => {
-    const mixed = withTracks('http://x/1.m4b', 'http://x/2.mp3');
+  // One player plays the whole book, and the native one decodes MP3 as well.
+  it('plays a book that also has MP3 tracks', async () => {
+    const mixed = withTracks('http://x/1.mp3', 'http://x/2.m4b');
     await openOpdsAudiobookSession({ appService, book: mixed });
 
-    expect(h.sources).toMatchObject([{ native: false }, { native: false }]);
-    expect(h.nativeOptions).toBeUndefined();
-    expect(h.clockOptions).toEqual({ cors: false });
+    expect(h.sources).toMatchObject([{ native: true }, { native: true }]);
+    expect(h.nativeOptions).toBeDefined();
   });
 });
 

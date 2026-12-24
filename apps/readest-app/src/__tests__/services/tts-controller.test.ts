@@ -66,6 +66,7 @@ vi.mock('foliate-js/overlayer.js', () => ({
 }));
 
 vi.mock('@/utils/ssml', () => ({
+  parseSSMLLang: vi.fn((_ssml: string, lang: string) => lang),
   filterSSMLWithLang: vi.fn((ssml: string) => ssml),
   parseSSMLMarks: vi.fn((ssml: string) => ({
     plainText: ssml ? 'hello' : '',
@@ -2209,6 +2210,22 @@ describe('TTSController', () => {
         await controller.backward();
         expect(controller.getSectionIndex()).toBe(0);
         expect(spoken).toEqual(['Page three opens.', 'Page one opens.']);
+      });
+
+      // pdf.js marks every page as English, where "dl." ends a sentence.
+      test('sentences are split in the language the book is read in', async () => {
+        pages = pages.map(() => pdfPage('A venit dl. Popescu. Apoi plecă.'));
+        for (const { documentElement } of pages) documentElement.lang = 'en';
+        controller = new TTSController(mockAppService, mockView, false);
+        controller.ttsClient.getGranularities = vi.fn().mockReturnValue(['sentence']);
+        await controller.initViewTTS(1);
+        controller.setLang('ro');
+        expect(mockView.tts!.start()).toContain('Popescu');
+        const spoken = spokenMarks();
+        await controller.forward();
+        expect(controller.getSectionIndex()).toBe(2);
+        await controller.forward(true);
+        expect(spoken).toEqual(['A venit dl. Popescu.', 'Apoi plecă.']);
       });
 
       // On a slow device the view can show a page before pdf.js has drawn its text.

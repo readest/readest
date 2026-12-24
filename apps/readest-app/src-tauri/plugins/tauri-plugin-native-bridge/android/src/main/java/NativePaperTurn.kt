@@ -494,14 +494,15 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         val duration = maxOf(100f, minOf(240f, if (abs(args.velocity) > 0.3f)
             span * width / (abs(args.velocity) * webView.resources.displayMetrics.density) else 240f * span))
         if (span < 0.001f) { completeAnimation(); return }
-        val paced = view?.usesRuntimeShader == true
         var last = 0L
         var elapsed = 0f
         val callback = object : Choreographer.FrameCallback {
             override fun doFrame(now: Long) {
                 if (animationPending !== p || !p.live) return
-                // Advance only after the preceding image was acquired. A GL
-                // stall must not spend the entire animation on unseen frames.
+                // Draw a pose every vsync, but hold the clock while an earlier
+                // one has yet to reach the screen: a stall must not spend the
+                // entire animation on unseen frames.
+                if (view?.behind == true) { choreographer.postFrameCallback(this); return }
                 if (last != 0L) elapsed += ((now - last) / 1_000_000f).coerceIn(0f, 100f / 6f)
                 last = now
                 // A following gesture accelerates the tail, but cannot erase
@@ -511,15 +512,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                 val t = (elapsed / settleDuration).coerceAtMost(1f)
                 progress = from + (animationTarget - from) * t
                 if (t >= 1f) completeAnimation()
-                // A RuntimeShader pose draws in this vsync's traversal.
-                else if (paced) { view?.draw(progress, grabY); choreographer.postFrameCallback(this) }
-                else view?.drawPresented(progress, grabY) { error ->
-                    if (animationPending !== p || !p.live) return@drawPresented
-                    if (error != null) failAll(error.message ?: "Native animation frame failed")
-                    // Acquisition already paces us to a displayed frame.
-                    // Submit the next pose now, avoiding an extra idle vsync.
-                    else doFrame(System.nanoTime())
-                }
+                else { view?.draw(progress, grabY); choreographer.postFrameCallback(this) }
             }
         }
         animation = callback; choreographer.postFrameCallback(callback)

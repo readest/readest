@@ -4,13 +4,13 @@
 # freetype, pixman and cairo (image surface + FreeType fonts; no fontconfig, png, zlib, X or glib)
 # are cross-built once with host clang into $WORK; cargo then rebuilds whatever the tree holds.
 #
-#   scripts/build-kindle.sh          # prints the binary's path at the end
+#   devices/kindle/build.sh          # prints the binary's path at the end
 #
 # Needs clang, ld.lld, llvm-ar, meson, ninja, make and the Rust target (added here). dist/ must
 # exist (scripts/build-frontend.sh, SKIP_APP_BUILD=1 to reuse readest-app's export).
 set -euo pipefail
 
-LITE=$(cd "$(dirname "$0")/.." && pwd)
+LITE=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=${KINDLE_WORK:-/run/media/chrox/Backup/dev/kindle-cef/lite-kindle}
 T=armv7-unknown-linux-musleabihf
 SYSROOT=$WORK/sysroot   # musl headers + Rust's self-contained crt objects and libc.a

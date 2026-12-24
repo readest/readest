@@ -151,3 +151,18 @@ describe('useOpenBook — audiobooks open in the player, not the reader', () => 
     expect(deleteIntents).toEqual([]);
   });
 });
+
+// The shelf keeps its Opening badge up while the reader takes over, and drops it otherwise.
+describe('useOpenBook — whether this page is being left', () => {
+  it('is true when the book opens here', async () => {
+    const { result } = setup();
+    expect(await result.current.openBook(makeBook())).toBe(true);
+    expect(await result.current.openBook(makeBook({ format: 'ABS' }))).toBe(true);
+  });
+
+  it('is false when the book cannot be opened', async () => {
+    const { result } = setup(false);
+    expect(await result.current.openBook(makeBook({ uploadedAt: 1 }))).toBe(false);
+    expect(await result.current.openBook(makeBook({ filePath: '/moved/away.epub' }))).toBe(false);
+  });
+});

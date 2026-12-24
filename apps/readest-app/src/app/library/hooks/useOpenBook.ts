@@ -23,6 +23,7 @@ interface UseOpenBookOptions {
  * one place: cloud-synced books (which arrive on other devices as metadata +
  * progress without the file blob) are downloaded on demand, and a stale
  * in-place record is dropped instead of bouncing the user into a broken reader.
+ * `openBook` resolves to whether this page is being left for the book.
  */
 export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptions) => {
   const _ = useTranslation();
@@ -39,7 +40,7 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
       // file backs `book.filePath`.
       if (isAudiobook(book)) {
         router.push(`/player?id=${book.hash}`);
-        return;
+        return true;
       }
       // In-place books point at a file outside Books/<hash>/ that the user (or
       // another app) may have moved, renamed, or deleted between sessions. Probe
@@ -70,22 +71,23 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
             type: 'info',
           });
           eventDispatcher.dispatch('delete-books', { ids: [book.hash] });
-          return;
+          return false;
         }
       }
       const available = await makeBookAvailable(book);
-      if (!available) return;
+      if (!available) return false;
       const params = new URLSearchParams();
       if (cfi) params.set('cfi', cfi);
       if (cfi && options?.highlightSearchResult) params.set('highlight', 'search');
       const queryParams = params.size ? params.toString() : undefined;
       if (appService?.hasWindow && settings.openBookInNewWindow) {
         showReaderWindow(appService, [book.hash], queryParams);
-      } else {
-        setTimeout(() => {
-          navigateToReader(router, [book.hash], queryParams);
-        }, 0);
+        return false;
       }
+      setTimeout(() => {
+        navigateToReader(router, [book.hash], queryParams);
+      }, 0);
+      return true;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [appService, makeBookAvailable, settings.openBookInNewWindow],
