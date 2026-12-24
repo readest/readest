@@ -21,6 +21,7 @@ esac
 [ -e "$CONFIG/settings.json" ] ||
 	echo '{"globalViewSettings": {"isColorEink": true}, "telemetryEnabled": false}' > "$CONFIG/settings.json"
 
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME   # they would win over HOME
 export HOME="$DATA" TMPDIR="$DATA/tmp"
 export BLITZ_TAURI_WINDOW=qtfb BLITZ_TAURI_SIZE="$SIZE" BLITZ_TAURI_SCALE="$SCALE" BLITZ_FONTS="$EXT/fonts"
 export READEST_LITE_DOCUMENTS="$DATA/Import" READEST_LITE_EINK=1 READEST_LITE_DEVICE=reMarkable

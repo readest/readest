@@ -198,9 +198,15 @@ const EDGE: f32 = 100.0;
 /// How far a finger at the edge moves before it is no tap.
 const SLOP: f32 = 24.0;
 
+/// Whether a finger from the top edge is pulled down, and so AppLoad's.
+fn pulls_down(from: (f32, f32), to: (f32, f32)) -> bool {
+    let down = to.1 - from.1;
+    down >= SLOP && down >= (to.0 - from.0).abs()
+}
+
 /// AppLoad 0.6.0 doesn't say when a gesture of the tablet's took a finger over, and drops messages an
 /// app is slow to read. A finger silent this long makes way for the next one, or no touch would reach
-/// the page again.
+/// the page again. The pen doesn't: held still to select a word, it would make way for a palm.
 const SILENT: Duration = Duration::from_secs(1);
 
 impl Pointer {
@@ -217,7 +223,9 @@ impl Pointer {
         match (action, &mut self.0) {
             // AppLoad 0.6.0 sends a resting finger as pressed again when another one moves
             (0, Some(d)) if d.who == who && d.at == at => d.heard = now,
-            (0, d) if d.is_none_or(|d| d.who == who || now - d.heard > SILENT) => {
+            (0, d)
+                if d.is_none_or(|d| d.who == who || d.who.0 == TOUCH && now - d.heard > SILENT) =>
+            {
                 if let Some(d) = d
                     && d.stage == Stage::Down
                 {
@@ -239,7 +247,7 @@ impl Pointer {
                 self.0 = None;
                 match held.stage {
                     Stage::Down => send(if off { held.at } else { at }, false),
-                    Stage::Edge if !off => {
+                    Stage::Edge if !off && !pulls_down(held.at, at) => {
                         send(held.at, true);
                         send(at, false);
                     }
@@ -252,12 +260,11 @@ impl Pointer {
                     return;
                 }
                 if d.stage == Stage::Edge {
-                    let (right, down) = ((at.0 - d.at.0).abs(), at.1 - d.at.1);
-                    if right.max(down.abs()) < SLOP {
+                    if pulls_down(d.at, at) {
+                        d.stage = Stage::AppLoads;
                         return;
                     }
-                    if down >= right {
-                        d.stage = Stage::AppLoads;
+                    if (at.0 - d.at.0).abs().max((at.1 - d.at.1).abs()) < SLOP {
                         return;
                     }
                     d.stage = Stage::Down;
@@ -459,6 +466,21 @@ mod tests {
         );
     }
 
+    // A pen held still selects a word. A finger's silence would hand the page over.
+    #[test]
+    fn a_palm_does_not_take_over_from_a_pen_held_still() {
+        assert_eq!(
+            inputs(&[
+                (0x20, 0, 100, 220),
+                (WAIT, 0, 0, 0),
+                (0x10, 0, 900, 900),
+                (0x11, 0, 900, 900),
+                (0x21, 0, 100, 220)
+            ]),
+            [at(100.0, 220.0, true), at(100.0, 220.0, false)]
+        );
+    }
+
     // AppLoad reports a finger that left the window at 0, 0: a drag there would end in the corner.
     #[test]
     fn a_finger_that_slides_off_lifts_where_it_was_last_seen() {
@@ -519,6 +541,12 @@ mod tests {
             ]),
             []
         );
+    }
+
+    // AppLoad drops messages when its socket is full, the moves of a pull among them.
+    #[test]
+    fn a_pull_down_whose_moves_were_lost_is_apploads() {
+        assert_eq!(inputs(&[(0x10, 1, 800, 20), (0x11, 1, 802, 310)]), []);
     }
 
     #[test]
