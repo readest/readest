@@ -62,6 +62,8 @@
   "From Local File": "স্থানীয় ফাইল থেকে",
   "Search in {{count}} Book(s)..._one": "বইটিতে খুঁজুন...",
   "Search in {{count}} Book(s)..._other": "{{count}}টি বইয়ে খুঁজুন...",
+  "{{count}} book(s)_one": "{{count}}টি বই",
+  "{{count}} book(s)_other": "{{count}}টি বই",
   "Search Books...": "বই খুঁজুন...",
   "Clear Search": "খোঁজ পরিষ্কার করুন",
   "Import Books": "বই আমদানি করুন",

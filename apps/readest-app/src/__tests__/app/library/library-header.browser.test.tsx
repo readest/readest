@@ -129,7 +129,7 @@ describe('library search history layout', () => {
 });
 
 describe('library search book count', () => {
-  for (const width of [360, 375, 390, 393, 402, 420, 430, 440, 466]) {
+  for (const width of [320, 344, 360, 375, 390, 393, 402, 420, 430, 440, 466]) {
     for (const [dir, target] of [
       ['ltr', 'books'],
       ['rtl', 'books'],

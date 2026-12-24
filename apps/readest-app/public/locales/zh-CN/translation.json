@@ -288,6 +288,7 @@
   "Enable only if you trust the file.": "建议仅在您信任该文件时启用",
   "Sort TOC by Page": "按页码排序目录",
   "Search in {{count}} Book(s)..._other": "在 {{count}} 本书籍中搜索...",
+  "{{count}} book(s)_other": "{{count}} 本书",
   "Sign in to Sync": "登录后同步",
   "Never synced": "从未同步",
   "Override Book Color": "覆盖书籍颜色",

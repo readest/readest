@@ -62,6 +62,8 @@
   "From Local File": "உள்ளூர் கோப்பிலிருந்து",
   "Search in {{count}} Book(s)..._one": "புத்தகத்தில் தேடவும்...",
   "Search in {{count}} Book(s)..._other": "{{count}} புத்தகங்களில் தேடவும்...",
+  "{{count}} book(s)_one": "{{count}} புத்தகம்",
+  "{{count}} book(s)_other": "{{count}} புத்தகங்கள்",
   "Search Books...": "புத்தகங்களைத் தேடவும்...",
   "Clear Search": "தேடலை அழிக்கவும்",
   "Import Books": "புத்தகங்களை இறக்குமதி செய்யவும்",

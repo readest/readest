@@ -287,6 +287,7 @@
   "Enable only if you trust the file.": "Chỉ bật nếu bạn tin tưởng tệp.",
   "Sort TOC by Page": "Sort Mục lục theo Trang",
   "Search in {{count}} Book(s)..._other": "Tìm kiếm trong {{count}} cuốn sách...",
+  "{{count}} book(s)_other": "{{count}} cuốn sách",
   "Sign in to Sync": "Đăng nhập",
   "Never synced": "Chưa từng đồng bộ",
   "Override Book Color": "Đổi màu sách",

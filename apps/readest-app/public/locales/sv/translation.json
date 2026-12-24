@@ -64,6 +64,8 @@
   "From Local File": "Från lokal fil",
   "Search in {{count}} Book(s)..._one": "Sök i {{count}} bok...",
   "Search in {{count}} Book(s)..._other": "Sök i {{count}} böcker...",
+  "{{count}} book(s)_one": "{{count}} bok",
+  "{{count}} book(s)_other": "{{count}} böcker",
   "Search Books...": "Sök böcker...",
   "Clear Search": "Rensa sökning",
   "Select Books": "Välj böcker",

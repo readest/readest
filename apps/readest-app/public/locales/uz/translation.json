@@ -101,6 +101,8 @@
   "OPDS Catalogs": "OPDS kataloglari",
   "Search in {{count}} Book(s)..._one": "{{count}} ta kitobda qidirish...",
   "Search in {{count}} Book(s)..._other": "{{count}} ta kitoblarda qidirish...",
+  "{{count}} book(s)_one": "{{count}} ta kitob",
+  "{{count}} book(s)_other": "{{count}} ta kitob",
   "Search Books...": "Kitoblarni qidirish...",
   "Clear Search": "Qidiruvni tozalash",
   "Select Books": "Kitoblarni tanlash",
