@@ -191,7 +191,15 @@ export const fetchOpdsAudioBlob = async (
   return new Blob([await res.arrayBuffer()], { type: mimeType });
 };
 
+/** Listed in Manage Cache too (CacheManagerWindow.tsx). */
 const AUDIO_DIR = 'opds-audio';
+
+/** The download under way, if any. */
+let running: {
+  file: string;
+  done: Promise<void>;
+  onPercent: (percent: number | null) => void;
+} | null = null;
 
 /**
  * Download a track for the native player and return the file's path. The last
@@ -214,26 +222,43 @@ export const downloadOpdsAudioFile = async (input: {
   const path = await appService.resolveFilePath(file, 'Cache');
   if (await appService.exists(file, 'Cache')) return path;
 
-  let over = false;
   onPercent(INDETERMINATE_PROGRESS);
-  try {
-    // There is none before the first download.
-    await appService.deleteDir(AUDIO_DIR, 'Cache', true).catch(() => {});
-    await appService.createDir(AUDIO_DIR, 'Cache', true);
-    await tauriDownload(
-      href,
-      path,
-      // The last of these can come after the download's own answer.
-      (progress) => !over && onPercent(Math.round(toProgressPercent(progress))),
-      trackHeaders(href, auth),
-      undefined,
-      true,
-      trackAllowsSelfSignedCert(href, auth),
-    );
-  } finally {
-    over = true;
-    onPercent(null);
+  if (running?.file === file) {
+    // The book was stopped during its download, and opened again.
+    running.onPercent = onPercent;
+    await running.done;
+    return path;
   }
+  const download = { file, onPercent, done: Promise.resolve() };
+  running = download;
+  download.done = (async () => {
+    try {
+      // There is none before the first download.
+      await appService.deleteDir(AUDIO_DIR, 'Cache', true).catch(() => {});
+      await appService.createDir(AUDIO_DIR, 'Cache', true);
+      const headers = await tauriDownload(
+        href,
+        path,
+        // The last of these can come after the download's own answer.
+        (progress) => {
+          if (running === download) download.onPercent(Math.round(toProgressPercent(progress)));
+        },
+        trackHeaders(href, auth),
+        undefined,
+        true,
+        trackAllowsSelfSignedCert(href, auth),
+      );
+      if (headers['content-type']?.startsWith('text/html')) {
+        // A login page, say. Kept, it would be taken for the track every time.
+        await appService.deleteFile(file, 'Cache');
+        throw new Error('The catalog sent a web page for the track');
+      }
+    } finally {
+      if (running === download) running = null;
+      download.onPercent(null);
+    }
+  })();
+  await download.done;
   return path;
 };
 

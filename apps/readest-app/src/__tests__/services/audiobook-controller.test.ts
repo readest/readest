@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { AudiobookController } from '@/services/audiobook/AudiobookController';
 import { SKIP_FORWARD_SEC } from '@/services/playback/playbackSource';
 import type { AudiobookClock } from '@/services/audiobook/AudiobookClock';
 import type { ABSChapter, ABSTrack } from '@/types/audiobookshelf';
+import { eventDispatcher } from '@/utils/event';
 
 class FakeClock implements AudiobookClock {
   currentTime = 0;
@@ -242,6 +243,106 @@ describe('AudiobookController', () => {
     expect(onPause).toHaveBeenCalledWith(42);
     await controller.seekToTime(120);
     expect(onSeek).toHaveBeenCalledWith(120);
+  });
+
+  // A track that has to be downloaded can take minutes, or fail (#9474).
+  describe('while a track downloads', () => {
+    let land: () => void;
+    let play: ReturnType<typeof vi.spyOn>;
+    const download = () => {
+      vi.spyOn(clock, 'load').mockReturnValue(new Promise<void>((done) => (land = done)));
+      controller.setDownloadPercent(10);
+    };
+    beforeEach(() => {
+      play = vi.spyOn(clock, 'play');
+    });
+
+    it('waits for it when Play is pressed', async () => {
+      download();
+      const starts = [controller.start(), controller.start()];
+      await new Promise((done) => setTimeout(done));
+      expect(play).not.toHaveBeenCalled();
+      expect(controller.state).toBe('stopped');
+      land();
+      await Promise.all(starts);
+      expect(controller.state).toBe('playing');
+    });
+
+    it('stays paused after it when paused meanwhile', async () => {
+      download();
+      const starts = [controller.start(), controller.start()];
+      await controller.pause();
+      land();
+      await Promise.all(starts);
+      expect(play).not.toHaveBeenCalled();
+      expect(controller.state).toBe('paused');
+    });
+
+    it('plays after it when paused and played meanwhile', async () => {
+      download();
+      const starts = [controller.start()];
+      await controller.pause();
+      starts.push(controller.start());
+      land();
+      await Promise.all(starts);
+      expect(controller.state).toBe('playing');
+    });
+  });
+
+  describe('when a track fails to load', () => {
+    const toasts: string[] = [];
+    const onToast = (e: CustomEvent) => {
+      toasts.push(e.detail.message);
+    };
+    beforeEach(() => {
+      toasts.length = 0;
+      eventDispatcher.on('toast', onToast);
+    });
+    afterEach(() => {
+      eventDispatcher.off('toast', onToast);
+    });
+
+    it('says so when it is the first one', async () => {
+      vi.spyOn(clock, 'load').mockRejectedValue(new Error('404'));
+      await controller.start();
+      expect(controller.terminated).toBe(true);
+      expect(toasts).toEqual(['Failed to load the audiobook.']);
+    });
+
+    it('says nothing when the session was shut down meanwhile', async () => {
+      let fail = (_: Error) => {};
+      vi.spyOn(clock, 'load').mockReturnValue(new Promise<void>((_, no) => (fail = no)));
+      const starting = controller.start();
+      await controller.shutdown();
+      fail(new Error('404'));
+      await starting;
+      expect(toasts).toEqual([]);
+    });
+
+    it('keeps the position for the next Play when a retry fails', async () => {
+      await controller.start();
+      clock.currentTime = 40;
+      await controller.pause();
+      clock.emit('error');
+      const load = vi.spyOn(clock, 'load').mockRejectedValueOnce(new Error('404'));
+      await controller.start();
+      expect(controller.state).toBe('paused');
+      await controller.start();
+      expect(load).toHaveBeenLastCalledWith('http://x/f/1?token=t', 40);
+      expect(controller.state).toBe('playing');
+    });
+
+    it('pauses at the target when a seek into it fails', async () => {
+      await controller.start();
+      const load = vi.spyOn(clock, 'load').mockRejectedValueOnce(new Error('404'));
+      await controller.seekToTime(150);
+      expect(controller.state).toBe('paused');
+      expect(toasts).toEqual(['Playback interrupted, tap play to retry']);
+      await controller.start();
+      expect(load).toHaveBeenLastCalledWith('http://x/f/2?token=t', 50);
+      expect(controller.state).toBe('playing');
+      await controller.shutdown();
+    });
   });
 
   // A track that has to be downloaded can take minutes, and another book may be

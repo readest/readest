@@ -63,6 +63,7 @@ vi.mock('@/services/audiobook/openAudiobook', () => ({
 }));
 
 import PlayerView from '@/app/player/components/PlayerView';
+import { Toast } from '@/components/Toast';
 
 const book: Book = {
   hash: 'h1',
@@ -144,6 +145,38 @@ describe('PlayerView while a track downloads', () => {
     expect(screen.getByText('Downloading… {{percent}}%')).toBeTruthy();
     setPercent(null);
     expect(screen.queryByText(/Downloading/)).toBeNull();
+  });
+});
+
+// The player leaves with the session, and a toast shown on it would go too.
+describe('PlayerView when the first track fails to load', () => {
+  afterEach(cleanup);
+
+  const failAt = (episodeId?: string) => {
+    const controller = new FakeController(episodeId);
+    const { unmount } = render(
+      <PlayerView
+        book={book}
+        bookKey='h1-1'
+        controller={asController(controller)}
+        onGoBack={vi.fn()}
+        onSelectEpisode={vi.fn()}
+        pendingEpisodeId={null}
+      />,
+    );
+    controller.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason: 'error' } }));
+    unmount();
+    render(<Toast />);
+  };
+
+  it('says so on the page it goes back to', () => {
+    failAt();
+    expect(screen.getByText('Failed to load the audiobook.')).toBeTruthy();
+  });
+
+  it('leaves it to the toast here for an episode, which stays on the page', () => {
+    failAt('ep1');
+    expect(screen.queryByText('Failed to load the audiobook.')).toBeNull();
   });
 });
 

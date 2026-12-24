@@ -144,9 +144,11 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     this.#trackIndex += 1;
   };
 
-  #onError = (): void => {
+  #onError = (): void => this.#interrupt(this.#position());
+
+  /** Stop at `pos` after an error there. The next start() loads it again. */
+  #interrupt(pos: number): void {
     if (this.#terminated) return;
-    const pos = this.#position();
     const wasPlaying = this.#state === 'playing';
     const recovered =
       this.#lastErrorPos === null || Math.abs(pos - this.#lastErrorPos) >= ERROR_RECOVERY_SEC;
@@ -166,7 +168,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
         void this.start();
       }, ERROR_RETRY_MS);
     }
-  };
+  }
 
   #onTimeUpdate = (): void => {
     if (this.#terminated) return;
@@ -225,11 +227,21 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       clearTimeout(this.#retryTimer);
       this.#retryTimer = null;
     }
+    // A pause made from here on holds: while the track loads, or in play(),
+    // which after a native resume reads where the audio got to, and can raise a
+    // chapter stop (#8141).
+    const pauses = this.#pauses;
     if (!this.#started) {
       this.#started = true;
       try {
         await this.#loadGlobal(this.#source.startAt);
       } catch {
+        if (!this.#terminated) {
+          eventDispatcher.dispatch('toast', {
+            message: _('Failed to load the audiobook.'),
+            type: 'error',
+          });
+        }
         // Unrecoverable setup failure (e.g. the initial resolveUrl/load
         // rejects) — unlike a transient clock 'error' mid-playback, there is
         // no position to resume from, so the session ends.
@@ -241,14 +253,23 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       // (covers a rotated auth token) at the position the error caught us at.
       const resumeAt = this.#errorResumeAt;
       this.#errorResumeAt = null;
-      await this.#loadGlobal(resumeAt);
+      try {
+        await this.#loadGlobal(resumeAt);
+      } catch {
+        this.#interrupt(resumeAt);
+        return;
+      }
+    } else if (this.#downloadPercent !== null) {
+      // Nothing to play yet. Whatever started the download handles its failure.
+      try {
+        await this.#loading;
+      } catch {
+        return;
+      }
     }
     // Shut down while the track loaded: playing now would take the player from
     // whatever has it since.
-    if (this.#terminated) return;
-    // After a native resume, play() reads where the audio got to, and a chapter
-    // stop that reading raises must hold (#8141).
-    const pauses = this.#pauses;
+    if (this.#terminated || this.#pauses !== pauses) return;
     try {
       await this.#clock.play();
     } catch {
@@ -309,7 +330,12 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     if (trackIndex === this.#trackIndex) {
       this.#clock.currentTime = offset;
     } else {
-      await this.#loadGlobal(clamped);
+      try {
+        await this.#loadGlobal(clamped);
+      } catch {
+        this.#interrupt(clamped);
+        return;
+      }
       if (this.#terminated) return;
     }
     if (this.#state === 'playing') {

@@ -614,6 +614,7 @@ describe('downloadOpdsAudioFile', () => {
       deleteDir: async (dir: string) => {
         for (const file of [...files]) if (file.startsWith(dir)) files.delete(file);
       },
+      deleteFile: async (path: string) => void files.delete(path),
       createDir: async () => {},
       resolveFilePath: async (path: string) => `/cache/${path}`,
     };
@@ -621,6 +622,7 @@ describe('downloadOpdsAudioFile', () => {
     h.tauriDownload.mockImplementation(async (_url: string, path: string, onProgress) => {
       onProgress({ progress: 30, total: 120, transferSpeed: 1 });
       files.add(path.replace('/cache/', ''));
+      return {};
     });
     const onPercent = vi.fn();
     const download = async (href: string, duration = 60, auth = authed) => {
@@ -658,10 +660,46 @@ describe('downloadOpdsAudioFile', () => {
     h.tauriDownload.mockImplementation(async (_url: string, _path: string, onProgress) => {
       report = onProgress;
       if (how === 'failed') throw new Error('404');
+      return {};
     });
     await download(CATALOG).catch(() => {});
     report({ progress: 120, total: 120 });
     expect(onPercent.mock.calls).toEqual([[-1], [null]]);
+  });
+
+  // The listener stopped the book and opened it again.
+  it('joins a download of the same track still running', async () => {
+    const { files, download, onPercent } = setup();
+    let land = () => {};
+    let report = (_: { progress: number; total: number }) => {};
+    h.tauriDownload.mockImplementation(async (_url: string, path: string, onProgress) => {
+      report = onProgress;
+      await new Promise<void>((done) => (land = done));
+      files.add(path.replace('/cache/', ''));
+      return {};
+    });
+    const first = download(CATALOG);
+    await vi.waitFor(() => expect(h.tauriDownload).toHaveBeenCalled());
+    const second = download(CATALOG);
+    await new Promise((done) => setTimeout(done));
+    onPercent.mockClear();
+    report({ progress: 60, total: 120 });
+    expect(onPercent.mock.calls).toEqual([[50]]);
+    land();
+    expect(await second).toBe(await first);
+    expect(h.tauriDownload).toHaveBeenCalledTimes(1);
+    expect(onPercent.mock.calls.slice(1)).toEqual([[null]]);
+  });
+
+  // A proxy whose sign-in ran out answers with its login page.
+  it('does not keep a web page it got for the track', async () => {
+    const { files, download } = setup();
+    h.tauriDownload.mockImplementation(async (_url: string, path: string) => {
+      files.add(path.replace('/cache/', ''));
+      return { 'content-type': 'text/html; charset=utf-8' };
+    });
+    await expect(download(CATALOG)).rejects.toThrow();
+    expect(files.size).toBe(0);
   });
 
   it('keeps the last track, and only that one', async () => {
