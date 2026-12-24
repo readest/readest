@@ -499,9 +499,9 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         val callback = object : Choreographer.FrameCallback {
             override fun doFrame(now: Long) {
                 if (animationPending !== p || !p.live) return
-                // Draw a pose every vsync, but hold the clock while the last
-                // one still waits for the GL worker: a stall must not spend
-                // the entire animation on unseen frames.
+                // Draw a pose every vsync, but hold the clock while an earlier
+                // one has yet to reach the screen: a stall must not spend the
+                // entire animation on unseen frames.
                 if (view?.behind == true) { choreographer.postFrameCallback(this); return }
                 if (last != 0L) elapsed += ((now - last) / 1_000_000f).coerceIn(0f, 100f / 6f)
                 last = now

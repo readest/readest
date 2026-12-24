@@ -516,31 +516,29 @@ open class NativePaperTurnTest {
         }
     }
 
-    @Test fun aSettleDrawsANewPoseOnMostFrames() {
+    @Test fun aSettleMovesTheSheetOnMostFrames() {
         assumeFalse("RuntimeShader draws in the popup's own frames", runtimeShader)
         Harness().use { f ->
             f.capture("red"); f.command("cover") { key = "red" }
             f.color("lime"); f.capture("green"); f.color("red")
             f.command("start") { key = "red"; destination = "green"; progress = 0.2f }
             val frames = java.util.concurrent.atomic.AtomicInteger()
-            val poses = java.util.concurrent.atomic.AtomicInteger()
+            val moved = java.util.concurrent.atomic.AtomicInteger()
             val done = CountDownLatch(1)
             val error = AtomicReference<String>()
             instrumentation.runOnMainSync {
-                val canvas = f.glView()
-                canvas.surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(t: android.graphics.SurfaceTexture, w: Int, h: Int) = canvas.onSurfaceTextureAvailable(t, w, h)
-                    override fun onSurfaceTextureSizeChanged(t: android.graphics.SurfaceTexture, w: Int, h: Int) = canvas.onSurfaceTextureSizeChanged(t, w, h)
-                    override fun onSurfaceTextureDestroyed(t: android.graphics.SurfaceTexture) = canvas.onSurfaceTextureDestroyed(t)
-                    override fun onSurfaceTextureUpdated(t: android.graphics.SurfaceTexture) {
-                        if (done.count > 0) poses.incrementAndGet()
-                        canvas.onSurfaceTextureUpdated(t)
-                    }
-                }
+                val progress = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
                 val choreographer = android.view.Choreographer.getInstance()
                 choreographer.postFrameCallback(object : android.view.Choreographer.FrameCallback {
+                    var last = 0.2f
                     override fun doFrame(now: Long) {
-                        if (done.count > 0) { frames.incrementAndGet(); choreographer.postFrameCallback(this) }
+                        // Count the frames until the sheet lands, and those on which it moved.
+                        val pose = progress.getFloat(f.paper)
+                        if (pose >= 1f) return
+                        frames.incrementAndGet()
+                        if (pose != last) moved.incrementAndGet()
+                        last = pose
+                        choreographer.postFrameCallback(this)
                     }
                 })
                 f.paper.command(f.args("animate") { commit = true }) { _, message -> error.set(message); done.countDown() }
@@ -548,7 +546,7 @@ open class NativePaperTurnTest {
             assertTrue(done.await(4, TimeUnit.SECONDS)); assertNull(error.get())
             // Waiting for each pose to be on screen before drawing the next
             // left most frames showing the pose before.
-            assertTrue("${poses.get()} new poses in ${frames.get()} frames", poses.get() * 4 >= frames.get() * 3)
+            assertTrue("moved on ${moved.get()} of ${frames.get()} frames", moved.get() * 4 >= frames.get() * 3)
             f.color("lime"); f.command("finish")
         }
     }

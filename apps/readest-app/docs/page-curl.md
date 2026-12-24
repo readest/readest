@@ -63,7 +63,7 @@ after WebKit's next presentation update, followed by one display refresh.
 Android tracks MotionEvents and uses Choreographer to settle a released sheet.
 EGL rendering runs on a dedicated thread. Settlement draws a pose on every
 display refresh through the same coalesced path as finger-follow updates, and
-holds its clock while the previous pose still waits for the EGL thread. Delayed
+holds its clock while an earlier pose has yet to reach the hardware layer. Delayed
 frames advance the animation clock by at most 1/6 of the minimum 100 ms
 duration, preserving intermediate poses under GPU load. Before the turn
 completes, the final pose's EGL presentation timestamp is checked against the

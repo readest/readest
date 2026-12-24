@@ -15,7 +15,7 @@ internal interface PaperSurface {
     val supportsFlip: Boolean
     /** Draws in the popup's own HWUI frames on the UI thread, not on a GL worker. */
     val usesRuntimeShader: Boolean get() = false
-    /** The last pose drawn still waits for the GL worker to take it. */
+    /** A pose drawn before the last one has yet to reach the screen. */
     val behind: Boolean get() = false
 
     fun upload(key: String, bitmap: Bitmap, valid: () -> Boolean, done: (Boolean, List<String>, Exception?) -> Unit)
