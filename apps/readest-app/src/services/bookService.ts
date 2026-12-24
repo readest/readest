@@ -502,14 +502,12 @@ export async function mergeBooks(
   const allCandidates = [book, ...duplicates];
   const configs: Array<{ book: Book; config: Partial<BookConfig> }> = [];
   for (const candidate of allCandidates) {
-    const configPath = getConfigFilename(candidate);
-    if (await fs.exists(configPath, 'Books')) {
-      try {
-        const str = (await fs.readFile(configPath, 'Books', 'text')) as string;
-        configs.push({ book: candidate, config: JSON.parse(str) });
-      } catch {
-        /* ignore corrupt configs */
-      }
+    const str = await readBookConfig(fs, candidate);
+    if (str === null) continue;
+    try {
+      configs.push({ book: candidate, config: JSON.parse(str) });
+    } catch {
+      /* ignore corrupt configs */
     }
   }
 
@@ -1374,6 +1372,21 @@ export async function resolveNativeBookFilePath(
   }
 }
 
+/**
+ * A book's saved config, or null when it has none. One that is there but can't
+ * be read throws: taken for none, the next save would replace the book's notes
+ * and position.
+ */
+async function readBookConfig(fs: FileSystem, book: Book): Promise<string | null> {
+  const path = getConfigFilename(book);
+  try {
+    return (await fs.readFile(path, 'Books', 'text')) as string;
+  } catch (error) {
+    if (await fs.exists(path, 'Books')) throw error;
+    return null;
+  }
+}
+
 export async function loadBookConfig(
   fs: FileSystem,
   book: Book,
@@ -1383,11 +1396,8 @@ export async function loadBookConfig(
     ...settings.globalViewSettings,
     ...(FIXED_LAYOUT_FORMATS.has(book.format) ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS : {}),
   };
+  const str = (await readBookConfig(fs, book)) ?? '{}';
   try {
-    let str = '{}';
-    if (await fs.exists(getConfigFilename(book), 'Books')) {
-      str = (await fs.readFile(getConfigFilename(book), 'Books', 'text')) as string;
-    }
     return deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
   } catch {
     return deserializeConfig('{}', globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);

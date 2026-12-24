@@ -93,8 +93,10 @@ const getSeriesFit = async (book: Book, appService: AppService, settings: System
     .sort((a, b) => b.updatedAt - a.updatedAt);
   for (const volume of volumes) {
     // Read on another device only, it has no settings here.
-    const { location, viewSettings } = await appService.loadBookConfig(volume, settings);
-    if (!location || !viewSettings) continue;
+    // One that can't be read doesn't keep this book from opening.
+    const config = await appService.loadBookConfig(volume, settings).catch(() => null);
+    if (!config?.location || !config.viewSettings) continue;
+    const { viewSettings } = config;
     return { zoomMode: viewSettings.zoomMode, writingMode: viewSettings.writingMode };
   }
   return undefined;

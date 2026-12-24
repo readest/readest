@@ -82,6 +82,16 @@ describe('opening a new volume of a series', () => {
     expect(await open([volume('one', read(5))], { new: own, one: tall })).toEqual(DEFAULTS);
   });
 
+  test("opens although another volume's settings can't be read", async () => {
+    const others = [volume('one', read(5)), volume('two', read(9))];
+    const failed = Object.defineProperty({ one: tall }, 'two', {
+      get: () => {
+        throw new Error('cannot be read');
+      },
+    });
+    expect(await open(others, failed)).toEqual(followed);
+  });
+
   test('ignores other series, other formats, deleted books and reflowable books', async () => {
     const others = [
       volume('one', read(5), 'Another Series'),
