@@ -18,7 +18,11 @@ const h = vi.hoisted(() => {
   };
 
   const state = {
-    config: { location: 'cfi-loc', updatedAt: 1000 } as { location: string; updatedAt: number },
+    config: { location: 'cfi-loc', updatedAt: 1000 } as {
+      location: string;
+      updatedAt: number;
+      positionTime?: { location: string; at: number };
+    },
     progress: { location: 'cfi-loc' } as Progress,
     previewMode: false,
   };
@@ -39,6 +43,9 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: h.makeStore({
     getConfig: () => h.state.config,
+    setConfig: (_key: string, patch: Partial<typeof h.state.config>) => {
+      h.state.config = { ...h.state.config, ...patch };
+    },
     saveConfig: h.saveConfigMock,
   }),
   // Named export consumed by the hook for unmount-time best-effort flush.
@@ -274,5 +281,34 @@ describe('useProgressAutoSave', () => {
     await backgroundApp();
 
     expect(h.saveConfigMock).not.toHaveBeenCalled();
+  });
+
+  test('keeps the time a page was turned to apart from what else is saved (#9374)', async () => {
+    const page = 'epubcfi(/6/8!/4,/20/1:247,/30/1:323)';
+    const largerFont = 'epubcfi(/6/8!/4,/18/1:0,/24/1:50)';
+    const nextPage = 'epubcfi(/6/8!/4,/30/1:323,/44/1:12)';
+    const show = async (location: string) => {
+      h.state.config = { ...h.state.config, location };
+      h.state.progress = { location };
+      rerender();
+      await flushDebouncedSave();
+    };
+    h.state.config = { location: page, updatedAt: 1000 };
+    h.state.progress = { location: page };
+    const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+    await flushDebouncedSave();
+    expect(h.state.config.positionTime).toEqual({ location: page, at: 1000 });
+
+    await show(largerFont);
+    expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+    expect(h.state.config.positionTime).toEqual({ location: page, at: 1000 });
+
+    const before = Date.now();
+    await show(nextPage);
+    expect(h.state.config.positionTime?.location).toBe(nextPage);
+    expect(h.state.config.positionTime?.at).toBeGreaterThanOrEqual(before);
+    expect(h.saveConfigMock.mock.calls.at(-1)?.[2]).toMatchObject({
+      positionTime: h.state.config.positionTime,
+    });
   });
 });
