@@ -3293,5 +3293,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "Για μετάφραση με μια υπηρεσία, επιλέξτε την ως «Υπηρεσία μετάφρασης» στη «Γλώσσα»",
   "Use AI models with your own API key": "Χρησιμοποιήστε μοντέλα ΤΝ με το δικό σας κλειδί API",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Χρησιμοποιήστε το δικό σας κλειδί API με μια υπηρεσία συμβατή με OpenAI. Τα αιτήματα στέλνονται απευθείας από αυτή τη συσκευή στην υπηρεσία.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "Χρησιμοποιήστε το δικό σας κλειδί API του DeepL. Τα αιτήματα στέλνονται απευθείας από αυτή τη συσκευή στην υπηρεσία."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "Χρησιμοποιήστε το δικό σας κλειδί API του DeepL. Τα αιτήματα στέλνονται απευθείας από αυτή τη συσκευή στην υπηρεσία.",
+  "Rate Readest on Google Play": "Αξιολογήστε το Readest στο Google Play",
+  "Rate Readest on the App Store": "Αξιολογήστε το Readest στο App Store"
 }

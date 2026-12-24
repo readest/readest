@@ -3293,5 +3293,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "სერვისით სათარგმნად აირჩიეთ ის ველში „თარგმნის სერვისი“ განყოფილებაში „ენა“",
   "Use AI models with your own API key": "გამოიყენეთ AI მოდელები საკუთარი API გასაღებით",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "გამოიყენეთ თქვენი საკუთარი API გასაღები OpenAI-თან თავსებად სერვისთან. მოთხოვნები პირდაპირ ამ მოწყობილობიდან იგზავნება სერვისზე.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "გამოიყენეთ თქვენი საკუთარი DeepL API გასაღები. მოთხოვნები პირდაპირ ამ მოწყობილობიდან იგზავნება სერვისზე."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "გამოიყენეთ თქვენი საკუთარი DeepL API გასაღები. მოთხოვნები პირდაპირ ამ მოწყობილობიდან იგზავნება სერვისზე.",
+  "Rate Readest on Google Play": "შეაფასეთ Readest Google Play-ში",
+  "Rate Readest on the App Store": "შეაფასეთ Readest App Store-ში"
 }

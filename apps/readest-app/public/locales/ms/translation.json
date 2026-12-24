@@ -3212,5 +3212,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "Untuk menterjemah dengan sesuatu perkhidmatan, pilihnya sebagai Perkhidmatan Terjemahan dalam Bahasa",
   "Use AI models with your own API key": "Gunakan model AI dengan kunci API anda sendiri",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Gunakan kunci API anda sendiri dengan perkhidmatan serasi OpenAI. Permintaan dihantar terus dari peranti ini ke perkhidmatan.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "Gunakan kunci API DeepL anda sendiri. Permintaan dihantar terus dari peranti ini ke perkhidmatan."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "Gunakan kunci API DeepL anda sendiri. Permintaan dihantar terus dari peranti ini ke perkhidmatan.",
+  "Rate Readest on Google Play": "Nilai Readest di Google Play",
+  "Rate Readest on the App Store": "Nilai Readest di App Store"
 }

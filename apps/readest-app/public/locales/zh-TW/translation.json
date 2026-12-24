@@ -3212,5 +3212,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "要使用某個服務翻譯，請在「語言」中將其選為「翻譯服務」",
   "Use AI models with your own API key": "使用自己的 API 金鑰連接 AI 模型",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "您可以搭配 OpenAI 相容服務使用自己的 API 金鑰。請求會直接從此裝置傳送至該服務。",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "使用自己的 DeepL API 金鑰。請求會直接從此裝置傳送至該服務。"
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "使用自己的 DeepL API 金鑰。請求會直接從此裝置傳送至該服務。",
+  "Rate Readest on Google Play": "在 Google Play 上為 Readest 評分",
+  "Rate Readest on the App Store": "在 App Store 上為 Readest 評分"
 }

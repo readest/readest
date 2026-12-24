@@ -3212,5 +3212,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "서비스로 번역하려면 언어의 번역 서비스에서 선택하세요",
   "Use AI models with your own API key": "본인의 API 키로 AI 모델 사용",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI 호환 서비스에서 본인의 API 키를 사용하세요. 요청은 이 기기에서 서비스로 직접 전송됩니다.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "본인의 DeepL API 키를 사용하세요. 요청은 이 기기에서 서비스로 직접 전송됩니다."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "본인의 DeepL API 키를 사용하세요. 요청은 이 기기에서 서비스로 직접 전송됩니다.",
+  "Rate Readest on Google Play": "Google Play에서 Readest 평가하기",
+  "Rate Readest on the App Store": "App Store에서 Readest 평가하기"
 }
