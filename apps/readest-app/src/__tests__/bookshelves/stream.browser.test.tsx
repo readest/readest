@@ -325,6 +325,42 @@ describe('mixed bookshelf stream in Chromium', () => {
       }
     });
   }
+  for (const layout of ['grid', 'list'] as const) {
+    it(`pages back to where the last ${layout} page began`, async () => {
+      document.documentElement.setAttribute('data-eink', 'true');
+      const { container } = render(
+        <div style={{ width: 900, height: 600 }}>
+          <BookshelfStream
+            pageNavigation
+            sections={[section('books', layout, 120)]}
+            autoColumns={false}
+            fixedColumns={3}
+            renderItem={renderItem}
+          />
+        </div>,
+      );
+      const scroller = container.querySelector<HTMLElement>('[data-virtuoso-scroller]')!;
+      const firstBook = () => {
+        const { top } = scroller.getBoundingClientRect();
+        const books = Array.from(container.querySelectorAll('[data-book]'));
+        return books.find((el) => el.getBoundingClientRect().top >= top - 1)?.textContent;
+      };
+      const turn = async (key: 'PageDown' | 'PageUp') => {
+        const from = scroller.scrollTop;
+        fireEvent.keyDown(window, { key, code: key });
+        await waitFor(() => expect(scroller.scrollTop).not.toBe(from));
+        // Virtuoso mounts and drops rows once the scroll lands.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return firstBook();
+      };
+      await waitFor(() => expect(firstBook()).toBe('Book 0'));
+      const pages = [firstBook()];
+      for (let i = 0; i < 4; i++) pages.push(await turn('PageDown'));
+      const back = [pages.at(-1)];
+      for (let i = 0; i < 4; i++) back.unshift(await turn('PageUp'));
+      expect(back).toEqual(pages);
+    });
+  }
   for (const width of [375, 900]) {
     for (const scenario of ['carousel', 'grid', 'eink-carousel'] as const) {
       const eink = scenario === 'eink-carousel';
