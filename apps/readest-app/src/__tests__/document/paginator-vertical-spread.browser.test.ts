@@ -1,6 +1,19 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BookDoc } from '@/libs/document';
+import type { ViewSettings } from '@/types/book';
 import type { Renderer } from '@/types/view';
+import { applyScrollModeClass, getStyles } from '@/utils/style';
+import {
+  DEFAULT_BOOK_FONT,
+  DEFAULT_BOOK_LAYOUT,
+  DEFAULT_BOOK_STYLE,
+  DEFAULT_BOOK_LANGUAGE,
+  DEFAULT_VIEW_CONFIG,
+  DEFAULT_TTS_CONFIG,
+  DEFAULT_TRANSLATOR_CONFIG,
+  DEFAULT_ANNOTATOR_CONFIG,
+  DEFAULT_SCREEN_CONFIG,
+} from '@/services/constants';
 
 // readest#8265: in a landscape spread a vertical book shows two pages side by
 // side, the right one first in vertical-rl, the way a printed one opens. Its
@@ -31,6 +44,30 @@ const TEXT = Array.from(
 const IMG = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"/>',
 )}`;
+
+// The styles the reader gives a vertical book, which cap an image at the page height
+const READER_STYLES = getStyles(
+  {
+    ...DEFAULT_BOOK_FONT,
+    ...DEFAULT_BOOK_LAYOUT,
+    ...DEFAULT_BOOK_STYLE,
+    ...DEFAULT_BOOK_LANGUAGE,
+    ...DEFAULT_VIEW_CONFIG,
+    ...DEFAULT_TTS_CONFIG,
+    ...DEFAULT_TRANSLATOR_CONFIG,
+    ...DEFAULT_ANNOTATOR_CONFIG,
+    ...DEFAULT_SCREEN_CONFIG,
+    vertical: true,
+  } as ViewSettings,
+  undefined,
+  [],
+);
+const picture = (width: number, height: number) =>
+  `<img id="img" alt="" src="data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`,
+  )}"/>`;
+// Fills the height of a page before it fills the width
+const PLATE = picture(1400, 2000);
 
 const waitForStabilized = (el: HTMLElement, timeout = 10000) =>
   new Promise<void>((resolve, reject) => {
@@ -80,6 +117,7 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
       dir = 'rtl',
       more = [] as string[],
       attrs = {} as Record<string, string>,
+      styles = '',
     } = {},
   ) => {
     const el = document.createElement('foliate-paginator') as Renderer;
@@ -97,7 +135,11 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
     el.setAttribute('max-column-count', String(columns));
     for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
     const sections = [body, ...more].map(makeSection);
+    el.addEventListener('load', (e) =>
+      applyScrollModeClass((e as CustomEvent<{ doc: Document }>).detail.doc, false),
+    );
     el.open({ dir, sections } as unknown as BookDoc);
+    if (styles) el.setStyles?.(styles);
     const stabilized = waitForStabilized(el);
     await el.goTo({ index: 0 });
     await stabilized;
@@ -262,6 +304,66 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
     );
     const frame = doc(el).defaultView!.frameElement!.getBoundingClientRect();
     expect(frame.width).toBeLessThanOrEqual(container(el).getBoundingClientRect().width);
+  });
+
+  /** The space above and below an image, within the page's margins. */
+  const roomAround = (el: Renderer) => {
+    const d = doc(el);
+    const { paddingTop, paddingBottom } = getComputedStyle(d.documentElement);
+    const { top, bottom } = d.getElementById('img')!.getBoundingClientRect();
+    const { clientHeight } = d.documentElement;
+    return [top - parseFloat(paddingTop), clientHeight - parseFloat(paddingBottom) - bottom];
+  };
+
+  // An image was capped at the whole page height, so whatever its box put above
+  // it pushed its end past the page (readest#9390)
+  it.each([
+    ['a figure', `<figure>${PLATE}</figure>`, 40],
+    ['a figure after text', `${TEXT}<figure>${PLATE}</figure>`, 40],
+    ['nested boxes', `<div style="padding: 1em"><figure>${PLATE}</figure></div>`, 56],
+    [
+      'a frame',
+      `<div style="border: 4px solid; padding: 10px; box-sizing: border-box">${PLATE}</div>`,
+      14,
+    ],
+    ['its own margin', `<div>${PLATE.replace('<img ', '<img style="margin: 1em" ')}</div>`, 16],
+    [
+      'an inline box',
+      `<div><span style="display: inline-block; margin: 1em">${PLATE}</span></div>`,
+      16,
+    ],
+  ])('keeps a page-tall illustration in %s on its page', async (_, body, space) => {
+    const el = await open(body, { styles: READER_STYLES });
+    expect(el.columnCount).toBe(2);
+    const [above, below] = roomAround(el);
+    expect(above).toBeCloseTo(space, 0);
+    expect(below).toBeCloseTo(space, 0);
+  });
+
+  it('gives a page-tall illustration with nothing around it the whole page', async () => {
+    const el = await open(`<div>${PLATE}</div>`, { styles: READER_STYLES });
+    const [above, below] = roomAround(el);
+    expect(above).toBeCloseTo(0, 0);
+    expect(below).toBeCloseTo(0, 0);
+  });
+
+  it('leaves an image that fits its page at its own size', async () => {
+    const cell = `<table><tr><td>${picture(200, 300)}</td><td>${LINE.repeat(4)}</td></tr></table>`;
+    const el = await open(cell, { styles: READER_STYLES });
+    const { width, height } = doc(el).getElementById('img')!.getBoundingClientRect();
+    expect([width, height]).toEqual([200, 300]);
+  });
+
+  it('fits an illustration again after a restyle grows the space around it', async () => {
+    const el = await open(`<figure>${PLATE}</figure>`, { styles: READER_STYLES });
+    for (const margin of [80, 0, 60]) {
+      el.setStyles?.(`${READER_STYLES} figure { margin: ${margin}px !important; }`);
+      await doc(el).fonts.ready;
+      await frames(10);
+      const [above, below] = roomAround(el);
+      expect(above).toBeCloseTo(margin, 0);
+      expect(below).toBeCloseTo(margin, 0);
+    }
   });
 
   it('stacks the pages of a vertical-rl book whose spine pages left to right', async () => {
