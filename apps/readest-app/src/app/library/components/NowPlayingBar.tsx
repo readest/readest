@@ -202,7 +202,7 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
           <>
             {/* Said once, not at every percent. */}
             <span className='sr-only'>{_('Downloading…')}</span>
-            <span aria-hidden='true' className='shrink-0 text-xs tabular-nums opacity-70'>
+            <span aria-hidden='true' className='not-eink:opacity-70 shrink-0 text-xs tabular-nums'>
               {downloadLabel}
             </span>
           </>

@@ -115,7 +115,9 @@ describe('NowPlayingBar', () => {
     session.controller.downloadPercent = 45;
     mockManager.session = session;
     render(<NowPlayingBar isSelectMode={false} />);
-    expect(screen.getByText('Downloading… {{percent}}%')).toBeTruthy();
+    // E-ink can't draw faded text.
+    const label = screen.getByText('Downloading… {{percent}}%');
+    expect([...label.classList].filter((c) => /^opacity-/.test(c))).toEqual([]);
 
     act(() => {
       session.controller.downloadPercent = null;
