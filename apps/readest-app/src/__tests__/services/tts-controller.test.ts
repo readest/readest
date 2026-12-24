@@ -2505,11 +2505,17 @@ describe('TTSController', () => {
         });
 
         test('a step still waiting when the session closes loads nothing', async () => {
+          let loaded = () => {};
+          const page = new Promise<void>((resolve) => (loaded = resolve));
+          load = async (index) => {
+            if (index === 2) await page;
+          };
           const first = controller.forward();
           await wait(2);
           const second = controller.forward();
           await wait(2);
           await controller.shutdown();
+          loaded();
           await Promise.all([first, second]);
           expect(loads).toEqual([2]);
         });

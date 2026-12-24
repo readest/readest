@@ -10,7 +10,8 @@ use md5::Context;
 use once_cell::sync::Lazy;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
-use zip::ZipArchive;
+use zip::read::{ArchiveOffset, Config, ZipArchive};
+use zip::result::ZipResult;
 
 use crate::pdf::{open_pdf, render_pdf_page};
 
@@ -23,13 +24,23 @@ static CACHE_DIR: Lazy<Option<std::path::PathBuf>> = Lazy::new(|| {
     })
 });
 
+/// Open the archive of a book. Offset detection scans the entire file, so try
+/// the recorded directory position first, keeping detection for ZIPs with
+/// prepended data.
+fn open_zip<R: Read + Seek + Clone>(file: R) -> ZipResult<ZipArchive<R>> {
+    let config = Config {
+        archive_offset: ArchiveOffset::Known(0),
+    };
+    ZipArchive::with_config(config, file.clone()).or_else(|_| ZipArchive::new(file))
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // EPUB extraction
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Extract cover image bytes from an EPUB file.
-pub fn extract_epub_cover_bytes<R: Read + Seek>(reader: R) -> Result<Vec<u8>> {
-    let mut archive = ZipArchive::new(reader)?;
+pub fn extract_epub_cover_bytes<R: Read + Seek + Clone>(reader: R) -> Result<Vec<u8>> {
+    let mut archive = open_zip(reader)?;
 
     // Pass 1: Look for files with "cover" in the name
     let mut candidates: Vec<(usize, String, u64)> = Vec::new();
@@ -247,8 +258,8 @@ pub fn extract_mobi_cover_bytes<R: Read + Seek>(mut reader: R) -> Result<Vec<u8>
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Extract cover image from CBZ (comic book ZIP) file.
-pub fn extract_cbz_cover_bytes<R: Read + Seek>(reader: R) -> Result<Vec<u8>> {
-    let mut archive = ZipArchive::new(reader)?;
+pub fn extract_cbz_cover_bytes<R: Read + Seek + Clone>(reader: R) -> Result<Vec<u8>> {
+    let mut archive = open_zip(reader)?;
 
     let mut images: Vec<(usize, String)> = Vec::new();
     for i in 0..archive.len() {
@@ -369,9 +380,9 @@ pub fn extract_txt_cover_bytes<R: Read>(mut reader: R, size: u32) -> Result<Vec<
 pub fn extract_cover_bytes_by_ext(path: &Path, ext: &str) -> Result<Vec<u8>> {
     let file = std::fs::File::open(path)?;
     match ext.to_lowercase().as_str() {
-        "epub" => extract_epub_cover_bytes(file),
+        "epub" => extract_epub_cover_bytes(&file),
         "mobi" | "azw" | "azw3" | "kf8" | "prc" => extract_mobi_cover_bytes(file),
-        "cbz" | "cbr" => extract_cbz_cover_bytes(file),
+        "cbz" | "cbr" => extract_cbz_cover_bytes(&file),
         "fb2" => extract_fb2_cover_bytes(file),
         "txt" => extract_txt_cover_bytes(file, 256),
         "pdf" => render_pdf_page(&open_pdf(path)?, 0, 1024, 1024),
@@ -648,4 +659,69 @@ fn find_first_image_in_manifest(opf: &str) -> Option<String> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::io::{self, Write};
+    use std::rc::Rc;
+    use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+
+    #[derive(Clone)]
+    struct CountedFile<'a> {
+        data: Cursor<&'a [u8]>,
+        read: Rc<Cell<usize>>,
+    }
+    impl<'a> CountedFile<'a> {
+        fn new(data: &'a [u8]) -> Self {
+            Self {
+                data: Cursor::new(data),
+                read: Rc::default(),
+            }
+        }
+    }
+    impl Read for CountedFile<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let count = self.data.read(buf)?;
+            self.read.set(self.read.get() + count);
+            Ok(count)
+        }
+    }
+    impl Seek for CountedFile<'_> {
+        fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+            self.data.seek(pos)
+        }
+    }
+
+    #[test]
+    fn finds_a_cover_without_reading_the_whole_book() {
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, bytes) in [
+            ("cover.jpg", b"cover".as_slice()),
+            ("page.jpg", &vec![0; 4 * 1024 * 1024]),
+        ] {
+            zip.start_file(name, stored).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        let book = zip.finish().unwrap().into_inner();
+        let prefixed = [b"prefix".as_slice(), &book].concat();
+
+        for (kind, extract) in [
+            ("EPUB", extract_epub_cover_bytes as fn(_) -> _),
+            ("CBZ", extract_cbz_cover_bytes),
+        ] {
+            let file = CountedFile::new(&book);
+            assert_eq!(extract(file.clone()).unwrap(), b"cover");
+            let read = file.read.get();
+            assert!(
+                read < book.len() / 100,
+                "the {kind} cover read {read} of {} bytes",
+                book.len()
+            );
+            assert_eq!(extract(CountedFile::new(&prefixed)).unwrap(), b"cover");
+        }
+    }
 }

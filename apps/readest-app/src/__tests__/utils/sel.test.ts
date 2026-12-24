@@ -340,6 +340,51 @@ describe('sel utilities', () => {
       expect(result.point.x).toBeGreaterThan(0);
     });
 
+    // #9388: vertical text always anchored to the selection's first line, also
+    // when that line was on the page before: the popup was clamped to the edge
+    // of the page, level with a line that isn't there.
+    describe('vertical text', () => {
+      const cell: Rect = { top: 0, right: 1000, bottom: 800, left: 0 };
+      const line = (left: number, top: number, bottom: number) => ({
+        left,
+        right: left + 20,
+        top,
+        bottom,
+      });
+      const place = async (...lines: Rect[]) => {
+        const { getPosition } = await import('@/utils/sel');
+        const range = {
+          getClientRects: () => lines as unknown as DOMRectList,
+          commonAncestorContainer: document.createElement('div'),
+        } as unknown as Range;
+        return getPosition(range, cell, 10, true);
+      };
+
+      it.each([
+        ['above', line(100, -700, -100)],
+        ['to the right', line(1050, 100, 700)],
+      ])('anchors to the end of a selection that starts on the page %s', async (_, start) => {
+        expect(await place(start, line(900, 20, 780), line(860, 20, 220))).toEqual({
+          point: { x: 854, y: 120 },
+          dir: 'left',
+        });
+      });
+
+      it('anchors to the last visible line when both ends are on other pages', async () => {
+        const lines = [line(100, -700, -100), line(900, 20, 780), line(300, 20, 420)];
+        expect(await place(...lines, line(900, 820, 1500))).toEqual({
+          point: { x: 326, y: 220 },
+          dir: 'right',
+        });
+      });
+
+      it('stays at the start of a selection that starts on the page', async () => {
+        const start = { point: { x: 594, y: 500 }, dir: 'left' };
+        expect(await place(line(600, 300, 700), line(560, 20, 220))).toEqual(start);
+        expect(await place(line(600, 300, 700), line(900, 820, 1500))).toEqual(start);
+      });
+    });
+
     it("anchors a multi-page selection to the last segment, in that segment's frame", async () => {
       const { getPosition } = await import('@/utils/sel');
       // Two PDF page iframes stacked in scrolled mode; the selection starts on
