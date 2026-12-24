@@ -189,5 +189,36 @@ describe('useToolbarKeyNavigation', () => {
       const { stopPropagationCalled } = pressKey(headerBtn, 'ArrowDown');
       expect(stopPropagationCalled).toBe(true);
     });
+
+    it('does not steal focus when a modal dialog opens before the auto-focus timer fires', async () => {
+      vi.useFakeTimers();
+      try {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        render(<TestToolbar isVisible={true} />);
+
+        // Simulate CommandPalette opening 50 ms later and focusing its search input
+        act(() => {
+          vi.advanceTimersByTime(50);
+        });
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+        const input = document.createElement('input');
+        dialog.appendChild(input);
+        document.body.appendChild(dialog);
+        input.focus();
+        expect(document.activeElement).toBe(input);
+
+        // Toolbar's 100 ms timer fires 50 ms later — focus must stay on the dialog input
+        act(() => {
+          vi.advanceTimersByTime(60);
+        });
+        expect(document.activeElement).toBe(input);
+
+        dialog.remove();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
