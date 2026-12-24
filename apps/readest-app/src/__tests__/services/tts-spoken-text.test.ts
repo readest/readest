@@ -70,7 +70,7 @@ describe('getSpokenText', () => {
     'Cererea dvs. de ieri.',
     'Versiunea 1.2.2024.5',
     'Americanul X a citit romanul V. de Pynchon.',
-    'Popescu și col. (2010), col. 3, Univ. București, 5 lt. de vin.',
+    'Popescu și col. (2010), col. 3, col. IV, Univ. București, 5 lt. de vin.',
     'Echipa de la nº 5 din São Paulo.',
     'Lângă Þingvellir.',
     'Dădu din cap. I-a spus.',

@@ -78,7 +78,8 @@ const BEFORE_NAME = {
   'jud.': 'județul',
   'com.': 'comuna',
 };
-const NAME = '(?=\\s*(?:\\p{Lu}|(?:dr|prof|conf|lect|ing|arh|av|col|lt)\\.))';
+const NAME =
+  '(?=\\s*(?:(?![IVXLCDM]{2,}(?!\\p{L}))\\p{Lu}|(?:dr|prof|conf|lect|ing|arh|av|col|lt)\\.))';
 
 // A street can start with a number: str. 1 Decembrie.
 const STREETS = {
