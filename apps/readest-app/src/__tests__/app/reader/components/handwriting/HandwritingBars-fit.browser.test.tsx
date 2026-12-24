@@ -72,6 +72,8 @@ const showBars = (cell: Screen, on: object = {}, insets = NO_INSETS) => {
 
 describe('drawing bars on every screen', () => {
   const screens: [string, Screen][] = [
+    ['the smaller side of a split tablet', { width: 164, height: 1180 }],
+    ['the smaller side of a split window', { width: 200, height: 700 }],
     ['the smallest phone', { width: 320, height: 568 }],
     ['a phone', { width: 390, height: 844 }],
     ['a phone in landscape', { width: 740, height: 360 }],
@@ -330,10 +332,11 @@ describe('bar beside selected ink', () => {
 
 describe('the width handle of a margin note', () => {
   const rect = { left: 200, top: 300, width: 100, height: 60 };
-  const show = async (side: 'L' | 'R') => {
+  const show = async (side: 'L' | 'R', at = rect) => {
     await page.viewport(390, 700);
     const onSetNoteWidth = vi.fn();
-    render(
+    const onLayoutChange = vi.fn();
+    const selection = (rect: typeof at) => (
       <HandwritingSelection
         cellRect={{ left: 0, top: 0, width: 390, height: 700 }}
         gridInsets={NO_INSETS}
@@ -343,12 +346,14 @@ describe('the width handle of a margin note', () => {
         onSetNoteWidth={onSetNoteWidth}
         onSelectColor={noop}
         onDelete={noop}
-        onLayoutChange={noop}
-      />,
+        onLayoutChange={onLayoutChange}
+      />
     );
+    const { rerender } = render(selection(at));
     const grip = screen.getByRole('slider', { name: 'Note Width' });
     grip.setPointerCapture = () => {};
-    return { grip, onSetNoteWidth };
+    const move = (rect: typeof at) => rerender(selection(rect));
+    return { grip, onSetNoteWidth, onLayoutChange, move };
   };
   const pointer = { pointerId: 1, clientY: 330 };
 
@@ -369,6 +374,30 @@ describe('the width handle of a margin note', () => {
     expect(onSetNoteWidth).toHaveBeenLastCalledWith(130, true);
     fireEvent.pointerMove(grip, { ...pointer, clientX: 300 });
     expect(onSetNoteWidth, 'after it is let go').toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['R', { ...rect, left: 200, width: 185 }],
+    ['L', { ...rect, left: 5, width: 100 }],
+  ] as const)('stays on the page beside a note near its edge, %s', async (side, at) => {
+    const box = rectOf((await show(side, at)).grip);
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(390);
+    expect(box.width).toBe(32);
+  });
+
+  // The BOOX pen draws natively, but for the areas it was last told of.
+  it('says when it moved, though the bar over the note did not', async () => {
+    const high = { ...rect, left: 0, width: 60 };
+    const { grip, onLayoutChange, move } = await show('R', high);
+    const bar = () => rectOf(screen.getByRole('button', { name: 'Delete' }).closest('div')!);
+    const [before, barBefore] = [rectOf(grip).left, bar().left];
+    onLayoutChange.mockClear();
+    move({ ...high, width: 80 });
+    expect([rectOf(grip).left - before, bar().left - barBefore]).toEqual([20, 0]);
+    expect(onLayoutChange).toHaveBeenCalledTimes(1);
+    move({ ...high, width: 80 });
+    expect(onLayoutChange, 'only when it moved').toHaveBeenCalledTimes(1);
   });
 
   it('works from the keyboard, and says how wide the note is', async () => {

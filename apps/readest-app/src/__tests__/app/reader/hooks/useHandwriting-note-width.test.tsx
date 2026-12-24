@@ -149,6 +149,21 @@ const widthOf = ({ result }: Awaited<ReturnType<typeof selectNote>>) => {
 };
 
 describe('the width of a margin note', () => {
+  // Taken for the notes the editor has, the pulled stroke never showed, and the
+  // next edit of the drawing recorded it as erased.
+  it('leaves ink pulled just before for the editor to take up', async () => {
+    const hook = await selectNote();
+    const [note] = h.config.booknotes as BookNote[];
+    const pulled = { ...note!.ink![0]!, id: 'pulled', t: 5 };
+    h.config = { booknotes: [{ ...note!, ink: [...note!.ink!, pulled] }] };
+    act(() => hook.result.current.setNoteWidth(90, true));
+    hook.rerender();
+    await settle();
+    const shown = hook.result.current.layers.flatMap(({ strokes }) => strokes.map(({ id }) => id));
+    expect(shown).toContain('pulled');
+    expect((h.config.booknotes[0] as BookNote).inkMeta!.wrap!.width).toBe(4.5);
+  });
+
   it('goes back when drawing ends in the middle of dragging it', async () => {
     const hook = await selectNote();
     const before = widthOf(hook);

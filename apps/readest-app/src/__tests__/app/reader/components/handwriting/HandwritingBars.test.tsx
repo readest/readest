@@ -244,5 +244,8 @@ describe('where the drawing bars are', () => {
     const insets = { top: 44, right: 0, bottom: 34, left: 0 };
     expect(insideDrawingBars(PHONE, insets)).toEqual({ top: 100, right: 0, bottom: 90, left: 0 });
     expect(insideDrawingBars(TABLET, none)).toEqual({ top: 56, right: 56, bottom: 0, left: 56 });
+    // Two rows each beside a wider book.
+    const split = { width: 200, height: 700 };
+    expect(insideDrawingBars(split, none)).toEqual({ top: 104, right: 0, bottom: 104, left: 0 });
   });
 });

@@ -183,9 +183,10 @@ export function useHandwriting(bookKey: string) {
     const config = getConfig(bookKey);
     if (config) void saveConfig(envConfig, bookKey, config, useSettingsStore.getState().settings);
   }, [bookKey, envConfig, getConfig, saveConfig]);
+  // `known`: the notes the editor has, when they aren't all of these.
   const write = useCallback(
-    (booknotes: BookNote[]) => {
-      booknotesRef.current = booknotes;
+    (booknotes: BookNote[], known: BookNote[] | undefined = booknotes) => {
+      booknotesRef.current = known;
       setConfig(bookKey, { booknotes });
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(saveNow, SAVE_DELAY_MS);
@@ -221,9 +222,8 @@ export function useHandwriting(bookKey: string) {
       });
       if (!isStale) return write(written);
       const drawn = written.filter(({ id }) => edited.has(id));
-      write(joinInk({ booknotes }, drawn).booknotes);
       // Still not what the editor has, so the next render reloads it.
-      booknotesRef.current = written;
+      write(joinInk({ booknotes }, drawn).booknotes, written);
     });
   }, [editorVersion, bookKey, getConfig, getView, isFixedLayout, write]);
 
@@ -666,6 +666,7 @@ export function useHandwriting(bookKey: string) {
         const wrap = { width: Math.round(width * 100) / 100, t: updatedAt };
         return { ...note, inkMeta: { ...note.inkMeta, wrap }, updatedAt };
       }),
+      booknotesRef.current,
     );
   };
 

@@ -11,6 +11,8 @@ import InkColors from './InkColors';
 
 /** Space (CSS px) between the bar and the selection, and the bar and the cell's edges. */
 const GAP = 8;
+/** How wide the width handle is to grab (CSS px). */
+const GRIP = 32;
 
 interface HandwritingSelectionProps {
   cellRect: PageRect;
@@ -75,8 +77,22 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
     if (done) dragRef.current = null;
   };
 
+  // The width handle is beside the note, or over its edge where the page ends.
+  const gripFor = ({ left, top, width, height }: PageRect) => {
+    const beside = (out > 0 ? left + width : left - GRIP) - cellRect.left;
+    return {
+      left: Math.max(0, Math.min(beside, cellRect.width - GRIP)),
+      top: top - cellRect.top + Math.min(0, (height - 44) / 2),
+      height: Math.max(44, height),
+    };
+  };
+  const grip = shown && noteWidth ? gripFor(shown.rect) : null;
+
   const hasBar = !!shown;
-  useEffect(() => onLayoutChange(), [hasBar, bar, onLayoutChange]);
+  useEffect(
+    () => onLayoutChange(),
+    [hasBar, bar, grip?.left, grip?.top, grip?.height, onLayoutChange],
+  );
 
   if (!outline) return null;
   return (
@@ -93,7 +109,7 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
         {/* Not `bg-primary/10`: engines without color-mix() paint that solid, over the ink. */}
         <div className='bg-primary eink:hidden h-full opacity-10' />
       </div>
-      {shown && noteWidth && (
+      {noteWidth && grip && (
         <div
           data-ink-exclude
           role='slider'
@@ -102,13 +118,8 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
           aria-valuemin={Math.round(noteWidth.min)}
           aria-valuemax={Math.round(noteWidth.max)}
           aria-valuenow={Math.round(noteWidth.value)}
-          className='absolute z-20 in-data-under-toolbar:z-0 flex w-8 cursor-ew-resize touch-none items-center justify-center'
-          style={{
-            left:
-              (out > 0 ? shown.rect.left + shown.rect.width : shown.rect.left - 32) - cellRect.left,
-            top: shown.rect.top - cellRect.top + Math.min(0, (shown.rect.height - 44) / 2),
-            height: Math.max(44, shown.rect.height),
-          }}
+          className='absolute z-20 in-data-under-toolbar:z-0 flex cursor-ew-resize touch-none items-center justify-center'
+          style={{ ...grip, width: GRIP }}
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);
             dragRef.current = { x: event.clientX, width: noteWidth.value };

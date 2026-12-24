@@ -45,10 +45,12 @@ export const drawingBarsFor = ({ width, height }: { width: number; height: numbe
 /** The space inside the drawing bars, for what goes beside the ink. */
 export const insideDrawingBars = (cell: { width: number; height: number }, insets: Insets) => {
   const { vertical } = drawingBarsFor(cell);
+  // A split can leave a book narrower than the bars, which take two rows then.
+  const rows = cell.width < 320 ? 2 : 1;
   const side = vertical ? BAR + GAP : 0;
   return {
-    top: insets.top + BAR + GAP,
-    bottom: insets.bottom + (vertical ? 0 : BAR + GAP),
+    top: insets.top + BAR * rows + GAP,
+    bottom: insets.bottom + (vertical ? 0 : BAR * rows + GAP),
     left: insets.left + side,
     right: insets.right + side,
   };
@@ -163,13 +165,15 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
       className={clsx(
         FLOATING,
-        'flex items-center gap-0.5 rounded-full p-0.75',
-        vertical ? 'top-1/2 -translate-y-1/2 flex-col' : 'left-1/2 -translate-x-1/2',
+        'flex items-center gap-0.5 rounded-3xl p-0.75',
+        vertical
+          ? 'top-1/2 -translate-y-1/2 flex-col'
+          : 'left-1/2 w-max -translate-x-1/2 flex-wrap justify-center',
       )}
       style={
         vertical
           ? { insetInlineStart: Math.max(insets.left, insets.right) + GAP }
-          : { bottom: insets.bottom + GAP }
+          : { bottom: insets.bottom + GAP, maxWidth: cell.width - GAP * 2 }
       }
     >
       {TOOLS.map(({ tool: value, label, Icon }) => {
@@ -236,6 +240,7 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
             'rounded-2xl px-3 py-2',
             vertical ? 'start-full top-0 ms-2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2',
           )}
+          style={vertical ? undefined : { width: 'max-content', maxWidth: cell.width - GAP * 2 }}
         >
           <HandwritingOptions
             tool={tool}
@@ -291,10 +296,14 @@ export const HandwritingActions: React.FC<HandwritingActionsProps> = ({
   return (
     <div
       data-ink-exclude
-      className={clsx(FLOATING, 'flex items-center gap-0.5 rounded-full p-0.75')}
+      className={clsx(
+        FLOATING,
+        'flex flex-wrap items-center justify-end gap-0.5 rounded-3xl p-0.75',
+      )}
       style={{
         top: insets.top + GAP,
         insetInlineEnd: Math.max(insets.left, insets.right) + GAP,
+        maxWidth: `calc(100% - ${(Math.max(insets.left, insets.right) + GAP) * 2}px)`,
       }}
     >
       {!turnsBySwipe && (

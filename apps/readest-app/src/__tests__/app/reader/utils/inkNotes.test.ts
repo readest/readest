@@ -119,6 +119,26 @@ describe('margin notes', () => {
     expect(moved!.rect.top).toBeGreaterThanOrEqual(90);
   });
 
+  it('folds a note as it was written that one above it pushes off the page', () => {
+    const [above] = new InkNotes().place([note(400, { wrap: 8 })], false, true);
+    const end = above!.rect.top + above!.rect.height;
+    const at = frame(400, { bottom: end + 20 });
+    const wrapped = note(400, { wrap: 8, frame: at });
+    const tick = strokesAt(20, 0, 'b').slice(0, 1);
+    const below = note(400, {
+      id: 'ink-b',
+      strokes: tick,
+      frame: { ...at, top: end + 20 - boundsOf(written[0]!).height - written[0]![0]![1] },
+    });
+    const [alone] = new InkNotes().place([below], false, true);
+    expect(alone!.folded, 'it fits by itself').toBe(false);
+    const placed = new InkNotes().place([wrapped, below], false, true);
+    for (const { folded, rect } of placed) {
+      expect(folded || rect.top + rect.height <= at.bottom! + 0.1).toBe(true);
+    }
+    expect(placed.map(({ folded }) => folded)).toEqual([false, true]);
+  });
+
   it('leaves two notes as they were written, even where they touch', () => {
     const over = note(400, { id: 'ink-b', strokes: strokesAt(20, 40, 'b') });
     const [, b] = new InkNotes().place([note(400), over], false, true);

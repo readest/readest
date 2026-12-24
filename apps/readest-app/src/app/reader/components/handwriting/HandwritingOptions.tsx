@@ -25,7 +25,7 @@ const HandwritingOptions: React.FC<HandwritingOptionsProps> = ({
 
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex items-center empty:hidden'>
+      <div className='flex flex-wrap items-center empty:hidden'>
         <InkColors marker={tool === 'marker'} color={color} onSelectColor={onSelectColor} />
       </div>
       <input
@@ -36,7 +36,7 @@ const HandwritingOptions: React.FC<HandwritingOptionsProps> = ({
         step={0.0005}
         value={width}
         onChange={(event) => onSelectWidth(Number(event.target.value))}
-        className='range range-xs eink-bordered w-40'
+        className='range range-xs eink-bordered w-40 max-w-full'
       />
     </div>
   );

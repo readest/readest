@@ -113,7 +113,7 @@ export class InkNotes {
           if (layout.relaid) top = Math.max(last.bottom, Math.min(top, end - box.height - GAP));
           layout.down = top - box.top;
           const isCut = top + box.height > end || (top < box.top && top < pageTop);
-          layout.crowded = layout.relaid && isCut;
+          layout.crowded = isCut && (layout.relaid || top > box.top);
         }
         if (layout.folded || layout.crowded) {
           return { ...note, rect: markOf(note), scale: 1, folded: true, points: [] };
