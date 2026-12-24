@@ -224,24 +224,24 @@ describe('paginator reopens a place on the spread it was saved from (browser)', 
     });
   });
 
-  it('swipes back a whole spread past a slow load of the section after', async () => {
-    const ltr = LAYOUTS.ltr;
-    const sections = ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => makeSection(fill(n, 1, ltr), ltr));
-    // More pages after the target, so that only the section after them is slow
-    sections[4] = makeSection(fill('e', 4, ltr), ltr);
-    const slow = sections[5]!;
-    const src = slow.load();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    let asked = false;
-    slow.load = (() => {
-      asked = true;
-      return gate.then(() => src);
-    }) as unknown as typeof slow.load;
-    const { el } = open(sections);
-    el.setAttribute('animated', '');
-    await el.goTo({ index: 4, anchor: rangeOf('e-0') });
-    await vi.waitFor(() => expect(asked).toBe(true));
+  // A section whose content comes only once released, or fails to
+  const hold = (section: Section) => {
+    const src = section.load();
+    let settle!: { resolve: (src: string) => void; reject: (error: Error) => void };
+    const gate = new Promise<string>((resolve, reject) => (settle = { resolve, reject }));
+    const held = {
+      asked: 0,
+      release: () => settle.resolve(src),
+      fail: () => settle.reject(new Error('held')),
+    };
+    section.load = (() => {
+      held.asked++;
+      return gate;
+    }) as unknown as typeof section.load;
+    return held;
+  };
+
+  const swipeBack = async (el: Renderer) => {
     const touch = (type: string, screenX: number) => {
       const at = new Touch({ identifier: 1, target: el, screenX, screenY: 300 });
       const touches = type === 'touchend' ? [] : [at];
@@ -255,9 +255,122 @@ describe('paginator reopens a place on the spread it was saved from (browser)', 
       touch('touchmove', x);
     }
     touch('touchend', 700);
+  };
+
+  it('swipes back a whole spread past a slow load of the section after', async () => {
+    const ltr = LAYOUTS.ltr;
+    const sections = ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => makeSection(fill(n, 1, ltr), ltr));
+    // More pages after the target, so that only the section after them is slow
+    sections[4] = makeSection(fill('e', 4, ltr), ltr);
+    const slow = hold(sections[5]!);
+    const { el } = open(sections);
+    el.setAttribute('animated', '');
+    await el.goTo({ index: 4, anchor: rangeOf('e-0') });
+    await vi.waitFor(() => expect(slow.asked).toBe(1));
+    await swipeBack(el);
     await vi.waitFor(() => expect(sideOf(el, 'e-0')).toBe(2), { timeout: 3000 });
     expect(['c-0', 'd-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([0, 1, 2]);
-    release();
+    slow.release();
+  });
+
+  // Hold a section's iframe load: its view stays blank until released
+  const holdRender = (section: Section) => {
+    const src = section.load();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const add = HTMLIFrameElement.prototype.addEventListener;
+    HTMLIFrameElement.prototype.addEventListener = function (
+      this: HTMLIFrameElement,
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if (type === 'load' && typeof listener === 'function') {
+        const onLoad = listener;
+        listener = (e: Event) => {
+          if (this.src === src) void gate.then(() => onLoad.call(this, e));
+          else onLoad.call(this, e);
+        };
+      }
+      if (listener) add.call(this, type, listener, options);
+    } as typeof add;
+    return {
+      release,
+      restore: () => {
+        HTMLIFrameElement.prototype.addEventListener = add;
+        release();
+      },
+    };
+  };
+
+  // The section before is in, on the second page of the spread before, and the
+  // one that fills its first page still loads
+  describe.each([
+    ['key', (el: Renderer) => void el.prev()],
+    ['swipe', (el: Renderer) => void swipeBack(el)],
+  ])('turning back by %s onto a spread whose first page still loads', (_, turn) => {
+    const openOnE = async () => {
+      const ltr = LAYOUTS.ltr;
+      const sections = ['a', 'b', 'c', 'd', 'e'].map((n) => makeSection(fill(n, 1, ltr), ltr));
+      sections.push(makeSection(fill('f', 12, ltr), ltr));
+      const c = hold(sections[2]!);
+      const { el, relocates } = open(sections);
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 4, anchor: rangeOf('e-0') });
+      await vi.waitFor(() => expect(c.asked).toBeGreaterThan(0), { timeout: 3000 });
+      expect(['d-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([-1, 0]);
+      relocates.length = 0;
+      return { el, relocates, c };
+    };
+
+    it('saves where the spread starts', async () => {
+      const { el, relocates, c } = await openOnE();
+      turn(el);
+      await frames(30);
+      c.release();
+      await vi.waitFor(() => expect(sideOf(el, 'c-0')).toBe(0), { timeout: 3000 });
+      await frames(30);
+      expect(['c-0', 'd-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([0, 1, 2]);
+      expect(relocates.at(-1)!.index).toBe(2);
+      expect(c.asked, 'loaded again for the turn').toBe(1);
+    });
+
+    it('saves where the spread starts once that section is in but not drawn', async () => {
+      const ltr = LAYOUTS.ltr;
+      const sections = ['a', 'b', 'c', 'd', 'e'].map((n) => makeSection(fill(n, 1, ltr), ltr));
+      sections.push(makeSection(fill('f', 12, ltr), ltr));
+      const held = holdRender(sections[2]!);
+      try {
+        const { el, relocates } = open(sections);
+        el.setAttribute('animated', '');
+        await el.goTo({ index: 4, anchor: rangeOf('e-0') });
+        await vi.waitFor(() => expect(el.getContents().map((c) => c.index)).toContain(2), {
+          timeout: 3000,
+        });
+        await frames(5);
+        relocates.length = 0;
+        turn(el);
+        await frames(30);
+        held.release();
+        await vi.waitFor(() => expect(sideOf(el, 'c-0')).toBe(0), { timeout: 3000 });
+        await frames(30);
+        expect(['c-0', 'd-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([0, 1, 2]);
+        expect(relocates.at(-1)!.index).toBe(2);
+      } finally {
+        held.restore();
+      }
+    });
+
+    it('still turns when that section fails to load', async () => {
+      const { el, relocates, c } = await openOnE();
+      turn(el);
+      await frames(5);
+      c.fail();
+      await vi.waitFor(() => expect(sideOf(el, 'd-0')).toBe(1), { timeout: 3000 });
+      await frames(30);
+      expect(['d-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([1, 2]);
+      expect(relocates.at(-1)!.index).toBe(3);
+    });
   });
 
   it('keeps a one-page section where it is on a second jump to it', async () => {
