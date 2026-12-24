@@ -690,9 +690,12 @@ const FoliateViewer: React.FC<{
         .find((content) => content.index === renderer?.primaryIndex)?.doc;
       const speaksForBook = !primaryDoc || primaryDoc === detail.doc;
       if (speaksForBook && (viewSettings.vertical !== newVertical || viewSettings.rtl !== newRtl)) {
+        const turned = viewSettings.vertical !== newVertical;
         viewSettings.vertical = newVertical;
         viewSettings.rtl = newRtl;
         setViewSettings(bookKey, { ...viewSettings });
+        // The renderer styled this section for the other direction (#9436).
+        if (turned) renderer?.setStyles?.(getStyles(viewSettings, undefined, getLoadedFonts()));
       }
 
       if (!bookData?.isFixedLayout) {
