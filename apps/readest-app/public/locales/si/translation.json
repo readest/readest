@@ -3293,5 +3293,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "සේවාවකින් පරිවර්තනය කිරීමට, භාෂාව තුළ එය පරිවර්තන සේවාව ලෙස තෝරන්න",
   "Use AI models with your own API key": "ඔබේම API යතුර සමඟ AI ආකෘති භාවිත කරන්න",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI-ගැළපෙන සේවාවක් සමඟ ඔබේම API යතුර භාවිත කරන්න. ඉල්ලීම් මෙම උපාංගයෙන් කෙළින්ම සේවාවට යවයි.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "ඔබේම DeepL API යතුර භාවිත කරන්න. ඉල්ලීම් මෙම උපාංගයෙන් කෙළින්ම සේවාවට යවයි."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "ඔබේම DeepL API යතුර භාවිත කරන්න. ඉල්ලීම් මෙම උපාංගයෙන් කෙළින්ම සේවාවට යවයි.",
+  "Rate Readest on Google Play": "Google Play හි Readest ශ්‍රේණිගත කරන්න",
+  "Rate Readest on the App Store": "App Store හි Readest ශ්‍රේණිගත කරන්න"
 }

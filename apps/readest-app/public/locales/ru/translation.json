@@ -3455,5 +3455,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "Чтобы переводить с помощью сервиса, выберите его в поле «Сервис перевода» в разделе «Язык»",
   "Use AI models with your own API key": "Используйте модели ИИ с собственным ключом API",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Используйте собственный ключ API с OpenAI-совместимым сервисом. Запросы отправляются напрямую с этого устройства в сервис.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "Используйте собственный ключ API DeepL. Запросы отправляются напрямую с этого устройства в сервис."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "Используйте собственный ключ API DeepL. Запросы отправляются напрямую с этого устройства в сервис.",
+  "Rate Readest on Google Play": "Оценить Readest в Google Play",
+  "Rate Readest on the App Store": "Оценить Readest в App Store"
 }

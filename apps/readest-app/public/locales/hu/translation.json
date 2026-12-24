@@ -3293,5 +3293,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "Ha egy szolgáltatással szeretne fordítani, válassza ki itt: Nyelv › Fordítási szolgáltatás",
   "Use AI models with your own API key": "MI-modellek használata saját API-kulccsal",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Használja a saját API-kulcsát egy OpenAI-kompatibilis szolgáltatással. A kérések közvetlenül erről az eszközről mennek a szolgáltatáshoz.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "Használja a saját DeepL API-kulcsát. A kérések közvetlenül erről az eszközről mennek a szolgáltatáshoz."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "Használja a saját DeepL API-kulcsát. A kérések közvetlenül erről az eszközről mennek a szolgáltatáshoz.",
+  "Rate Readest on Google Play": "A Readest értékelése a Google Playen",
+  "Rate Readest on the App Store": "A Readest értékelése az App Store-ban"
 }

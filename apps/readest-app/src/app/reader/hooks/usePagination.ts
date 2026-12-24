@@ -267,6 +267,18 @@ const noteEinkPageTurn = (
   }
 };
 
+// How much of the last screen a turn of a scrolled fixed-layout book shows again.
+// On e-ink a swipe turns too, so nobody can drag a line cut at the edge into
+// view: with no overlap set, a line of the page is repeated. The page doesn't
+// say how tall its lines are; 1/30 of its width holds one of common body text.
+const getScrollingOverlap = ({ renderer }: FoliateView, viewSettings: ViewSettings) => {
+  const { scrollingOverlap, isEink } = viewSettings;
+  if (scrollingOverlap || !isEink || renderer.sideProp !== 'height') return scrollingOverlap;
+  const page = renderer.getContents().find(({ index }) => index === renderer.primaryIndex);
+  const frame = page?.doc.defaultView?.frameElement;
+  return Math.round((frame?.getBoundingClientRect().width ?? 0) / 30);
+};
+
 export const viewPagination = (
   view: FoliateView | null,
   viewSettings: ViewSettings | null | undefined,
@@ -298,7 +310,7 @@ export const viewPagination = (
     const isFixedLayout = view.book.rendition?.layout === 'pre-paginated';
     // Overlap is a fixed-layout (PDF) setting: reflowable turns snap to whole
     // lines below, which already keeps the cut line on the next view.
-    const scrollingOverlap = isFixedLayout ? viewSettings.scrollingOverlap : 0;
+    const scrollingOverlap = isFixedLayout ? getScrollingOverlap(view, viewSettings) : 0;
     const distance = size - scrollingOverlap;
     switch (mode) {
       case 'section':

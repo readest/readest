@@ -3212,5 +3212,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "หากต้องการแปลด้วยบริการใด ให้เลือกเป็นบริการแปลในภาษา",
   "Use AI models with your own API key": "ใช้โมเดล AI ด้วยคีย์ API ของคุณเอง",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "ใช้คีย์ API ของคุณเองกับบริการที่รองรับ OpenAI คำขอจะถูกส่งจากอุปกรณ์นี้ไปยังบริการโดยตรง",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "ใช้คีย์ API ของ DeepL ของคุณเอง คำขอจะถูกส่งจากอุปกรณ์นี้ไปยังบริการโดยตรง"
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "ใช้คีย์ API ของ DeepL ของคุณเอง คำขอจะถูกส่งจากอุปกรณ์นี้ไปยังบริการโดยตรง",
+  "Rate Readest on Google Play": "ให้คะแนน Readest บน Google Play",
+  "Rate Readest on the App Store": "ให้คะแนน Readest บน App Store"
 }

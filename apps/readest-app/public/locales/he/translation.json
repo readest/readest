@@ -3374,5 +3374,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "כדי לתרגם באמצעות שירות, בחרו בו בשדה \"שירות תרגום\" תחת \"שפה\"",
   "Use AI models with your own API key": "שימוש במודלים של בינה מלאכותית עם מפתח ה-API שלכם",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "השתמשו במפתח ה-API שלכם עם שירות תואם OpenAI. הבקשות נשלחות ישירות מהמכשיר הזה אל השירות.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "השתמשו במפתח ה-API שלכם של DeepL. הבקשות נשלחות ישירות מהמכשיר הזה אל השירות."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "השתמשו במפתח ה-API שלכם של DeepL. הבקשות נשלחות ישירות מהמכשיר הזה אל השירות.",
+  "Rate Readest on Google Play": "דרגו את Readest ב-Google Play",
+  "Rate Readest on the App Store": "דרגו את Readest ב-App Store"
 }

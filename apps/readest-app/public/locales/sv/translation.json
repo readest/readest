@@ -3293,5 +3293,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "För att översätta med en tjänst väljer du den som Översättningstjänst under Språk",
   "Use AI models with your own API key": "Använd AI-modeller med din egen API-nyckel",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Använd din egen API-nyckel med en OpenAI-kompatibel tjänst. Förfrågningar skickas direkt från den här enheten till tjänsten.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "Använd din egen DeepL-API-nyckel. Förfrågningar skickas direkt från den här enheten till tjänsten."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "Använd din egen DeepL-API-nyckel. Förfrågningar skickas direkt från den här enheten till tjänsten.",
+  "Rate Readest on Google Play": "Betygsätt Readest på Google Play",
+  "Rate Readest on the App Store": "Betygsätt Readest i App Store"
 }

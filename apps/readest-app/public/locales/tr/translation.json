@@ -3293,5 +3293,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "Bir hizmetle çeviri yapmak için onu Dil bölümünde Çeviri Hizmeti olarak seçin",
   "Use AI models with your own API key": "Yapay zekâ modellerini kendi API anahtarınızla kullanın",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI uyumlu bir hizmetle kendi API anahtarınızı kullanın. İstekler doğrudan bu cihazdan hizmete gönderilir.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "Kendi DeepL API anahtarınızı kullanın. İstekler doğrudan bu cihazdan hizmete gönderilir."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "Kendi DeepL API anahtarınızı kullanın. İstekler doğrudan bu cihazdan hizmete gönderilir.",
+  "Rate Readest on Google Play": "Readest'i Google Play'de değerlendirin",
+  "Rate Readest on the App Store": "Readest'i App Store'da değerlendirin"
 }

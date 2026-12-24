@@ -3212,5 +3212,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "ཞབས་ཞུ་ཞིག་གིས་སྒྱུར་བཅོས་བྱེད་པར། དེ་ཉིད་སྐད་ཡིག་ནང་གི་སྒྱུར་བཅོས་ཞབས་ཞུར་འདེམས་རོགས།",
   "Use AI models with your own API key": "ཁྱེད་རང་གི་ API ལྡེ་མིག་གིས་ AI དཔེ་གཟུགས་བེད་སྤྱོད་བྱོས།",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI དང་མཐུན་པའི་ཞབས་ཞུ་དང་མཉམ་དུ་ཁྱེད་རང་གི་ API ལྡེ་མིག་སྤྱོད་རོགས། རེ་ཞུ་ནི་ཐབས་འཕྲུལ་འདི་ནས་ཞབས་ཞུར་ཐད་ཀར་སྐྱེལ་འདོན་བྱེད།",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "ཁྱེད་རང་གི་ DeepL API ལྡེ་མིག་སྤྱོད་རོགས། རེ་ཞུ་ནི་ཐབས་འཕྲུལ་འདི་ནས་ཞབས་ཞུར་ཐད་ཀར་སྐྱེལ་འདོན་བྱེད།"
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "ཁྱེད་རང་གི་ DeepL API ལྡེ་མིག་སྤྱོད་རོགས། རེ་ཞུ་ནི་ཐབས་འཕྲུལ་འདི་ནས་ཞབས་ཞུར་ཐད་ཀར་སྐྱེལ་འདོན་བྱེད།",
+  "Rate Readest on Google Play": "Google Play ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།",
+  "Rate Readest on the App Store": "App Store ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།"
 }

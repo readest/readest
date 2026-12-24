@@ -1,5 +1,6 @@
 import type { BookDoc, SectionItem } from '@/libs/document';
 import type { FoliateView, Renderer } from '@/types/view';
+import { paintPdfSelection } from '@/utils/pdfSelection';
 import { getImageMargins } from './imageMargins';
 import { pageMargins, setPageSize, type Crop, type Margins } from './pageMargins';
 
@@ -65,6 +66,7 @@ export const cropPDFPage = (doc: Document, crop: Crop) => {
       position: 'absolute',
       inset: `${scaled(-top)} auto auto ${scaled(-left)}`,
     });
+  paintPdfSelection(doc);
 };
 
 const trimPage = (doc: Document, margins: Margins) => {

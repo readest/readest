@@ -3212,5 +3212,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "Để dịch bằng một dịch vụ, hãy chọn dịch vụ đó làm Dịch vụ dịch thuật trong Ngôn ngữ",
   "Use AI models with your own API key": "Dùng mô hình AI với khóa API của riêng bạn",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Dùng khóa API của riêng bạn với dịch vụ tương thích OpenAI. Yêu cầu được gửi trực tiếp từ thiết bị này đến dịch vụ.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "Dùng khóa API DeepL của riêng bạn. Yêu cầu được gửi trực tiếp từ thiết bị này đến dịch vụ."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "Dùng khóa API DeepL của riêng bạn. Yêu cầu được gửi trực tiếp từ thiết bị này đến dịch vụ.",
+  "Rate Readest on Google Play": "Đánh giá Readest trên Google Play",
+  "Rate Readest on the App Store": "Đánh giá Readest trên App Store"
 }
