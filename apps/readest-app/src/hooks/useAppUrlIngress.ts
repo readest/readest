@@ -8,6 +8,7 @@ import { eventDispatcher } from '@/utils/event';
 import { isGoogleOAuthRedirectUrl } from '@/services/sync/providers/gdrive/auth/reverseDnsRedirect';
 import { isOneDriveOAuthRedirectUrl } from '@/services/sync/providers/onedrive/microsoftOAuthConfig';
 import { isDropboxOAuthRedirectUrl } from '@/services/sync/providers/dropbox/dropboxOAuthConfig';
+import { isAniListOAuthRedirectUrl } from '@/services/anilist/anilistOAuth';
 import { isOPDSAuthCallbackUrl } from '@/app/opds/utils/opdsAuth';
 
 interface SingleInstancePayload {
@@ -86,6 +87,7 @@ export function useAppUrlIngress() {
           !isGoogleOAuthRedirectUrl(url) &&
           !isOneDriveOAuthRedirectUrl(url) &&
           !isDropboxOAuthRedirectUrl(url) &&
+          !isAniListOAuthRedirectUrl(url) &&
           !isOPDSAuthCallbackUrl(url),
       );
       if (!appUrls.length) return;

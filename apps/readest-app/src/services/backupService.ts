@@ -87,6 +87,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'hardcover.lastSyncedAt',
   'pagebound.lastSyncedAt',
   'neodb.lastSyncedAt',
+  'anilist.lastSyncedAt',
   'notion.lastSyncedAt',
   'googleDrive.deviceId',
   'googleDrive.lastSyncedAt',
@@ -189,6 +190,10 @@ const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
   {
     connection: ['neodb.enabled', 'neodb.server', 'neodb.username'],
     credentials: ['neodb.accessToken', 'neodb.client'],
+  },
+  {
+    connection: ['anilist.enabled', 'anilist.username'],
+    credentials: ['anilist.accessToken'],
   },
 ] as const;
 
@@ -362,6 +367,8 @@ export function mergeRestoredSettings(
     });
   }
   const merged = deepMerge(base, source) as unknown as SystemSettings;
+  // The counts sent may be about another account now, so AniList is asked again.
+  for (const link of Object.values(merged.anilist?.series ?? {})) link.progress = 0;
   if (current.bookshelves || backup.bookshelves)
     merged.bookshelves = mergeBookshelfStates(current.bookshelves, backup.bookshelves);
   return merged;

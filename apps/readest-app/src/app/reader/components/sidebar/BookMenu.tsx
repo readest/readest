@@ -15,6 +15,7 @@ import { isWebAppPlatform } from '@/services/environment';
 import { eventDispatcher } from '@/utils/event';
 import { canPairAudiobook } from '@/utils/audiobook';
 import { DOWNLOAD_READEST_URL } from '@/services/constants';
+import { getChapterSeries } from '@/services/anilist';
 import { saveViewSettings } from '@/helpers/settings';
 import { setProofreadRulesVisibility } from '@/app/reader/components/ProofreadRules';
 import { setAboutDialogVisible } from '@/components/AboutWindow';
@@ -200,6 +201,18 @@ const BookMenu: React.FC<BookMenuProps> = ({
   const neodbEnabled = !!(settings.neodb?.enabled && settings.neodb.accessToken);
   const neodbLink =
     bookConfig?.neodb?.server === settings.neodb?.server ? bookConfig?.neodb : undefined;
+  const handlePushAniListProgress = () => {
+    eventDispatcher.dispatch('anilist-push-progress', { bookKey: sideBarBookKey });
+    setIsDropdownOpen?.(false);
+  };
+  const handleLinkAniListSeries = () => {
+    eventDispatcher.dispatch('anilist-link-series', { bookKey: sideBarBookKey });
+    setIsDropdownOpen?.(false);
+  };
+  const anilistEnabled = !!(settings.anilist?.enabled && settings.anilist.accessToken);
+  const anilistSeries =
+    anilistEnabled && bookData?.book ? getChapterSeries(bookData.book) : undefined;
+  const anilistLink = anilistSeries ? settings.anilist.series[anilistSeries] : undefined;
   const obsidianEnabled = !!(settings.obsidian?.enabled && settings.obsidian.folder);
   const bookOrbitProgressSync = settings.bookorbit.enabled && settings.bookorbit.syncProgress;
   const grimmoryProgressSync = settings.grimmory.enabled && settings.grimmory.syncProgress;
@@ -267,6 +280,7 @@ const BookMenu: React.FC<BookMenuProps> = ({
         settings.hardcover.enabled ||
         pageboundEnabled ||
         neodbEnabled ||
+        anilistSeries ||
         obsidianEnabled ||
         (settings.notion.enabled && settings.notion.accessToken && settings.notion.databaseId)) && (
         <hr aria-hidden='true' className='border-base-200 my-1' />
@@ -354,6 +368,21 @@ const BookMenu: React.FC<BookMenuProps> = ({
               description={neodbLink?.title}
               noIcon
               onClick={handleLinkNeoDBBook}
+            />
+          </ul>
+        </MenuItem>
+      )}
+      {anilistSeries && (
+        <MenuItem label={_('AniList Sync')} detailsOpen={false} buttonClass='py-2'>
+          <ul className='flex flex-col ps-1'>
+            {anilistLink && (
+              <MenuItem label={_('Push Progress')} noIcon onClick={handlePushAniListProgress} />
+            )}
+            <MenuItem
+              label={_('Link Series')}
+              description={anilistLink?.title}
+              noIcon
+              onClick={handleLinkAniListSeries}
             />
           </ul>
         </MenuItem>
