@@ -69,6 +69,8 @@ const unpackPoints = (text: string): InkPoint[] => {
     }
     value = shift = 0;
   }
+  // Damaged text decodes too, but to points that don't pack back to it.
+  if (packPoints(points as InkPoint[]) !== text) throw new Error('Damaged points');
   return points as InkPoint[];
 };
 

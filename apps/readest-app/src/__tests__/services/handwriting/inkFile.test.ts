@@ -66,6 +66,21 @@ describe('the ink file format', () => {
     ];
     expect(unpackInkNotes(packInkNotes([drawing('ink-1', odd)]))[0]!.ink).toEqual(odd);
   });
+
+  // Read as fewer or other points, the next save would write those over the file.
+  it.each([
+    ['cut off within a number', '2g'],
+    ['cut off within a point', '2CEC'],
+    ['cut off before the first point', '2'],
+    ['with a character that is no digit', '2C*'],
+    ['without its number of values', 'CE'],
+    ['with a number too long to be one', '2ggggggggCE'],
+  ])('takes points %s for damaged', (_name, points) => {
+    const text = packInkNotes([drawing('ink-1', [stroke('a', [[0.5, 0.25]])])]);
+    const damaged = text.replace(/"points":"[^"]+"/, `"points":"${points}"`);
+    expect(damaged).not.toBe(text);
+    expect(() => unpackInkNotes(damaged)).toThrow('Damaged');
+  });
 });
 
 const book = { hash: 'h', format: 'EPUB' } as Book;
@@ -149,6 +164,16 @@ describe('a book with drawings on disk', () => {
     await save({ ...config, booknotes: [a] });
     expect(files.get('h/ink.json')).toBe('{"version":1,"notes":[{"id":"ink-0"');
     expect((await load()).booknotes).toEqual([a]);
+  });
+
+  it('leaves a file with damaged points alone too', async () => {
+    await save({ booknotes: [a] } as unknown as BookConfig);
+    const damaged = files.get('h/ink.json')!.replace(/"points":"[^"]+"/, '"points":"2g"');
+    files.set('h/ink.json', damaged);
+    const config = await load();
+    expect(config.booknotes ?? []).toEqual([]);
+    await save({ ...config, booknotes: [{ ...a, id: 'ink-2' }] });
+    expect(files.get('h/ink.json')).toBe(damaged);
   });
 
   it('takes a read that failed for an error, like the config, not for a book without any', async () => {

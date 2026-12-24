@@ -87,3 +87,20 @@ it('restores the drawings of a backup without the config of their book', async (
   const config = JSON.parse(files[`${HASH}/config.json`]!);
   expect(config).toMatchObject({ progress: [3, 9], booknotes: [drawing('s1', 10)] });
 });
+
+// The app keeps a drawings file it can't read, so a backup can hold one.
+it('restores the rest of a backup with a damaged drawings file', async () => {
+  vi.spyOn(StatisticsDb, 'open').mockRejectedValue(new Error('no statistics.db'));
+  const highlight = { ...drawing('s1', 10), id: 'h1', type: 'annotation', ink: undefined };
+  const backup = {
+    [`${HASH}/config.json`]: JSON.stringify({ booknotes: [highlight] }),
+    [`${HASH}/ink.json`]: packInkNotes([drawing('s1', 10)]).replace(/"2[^"]+"/, '"2g"'),
+  };
+  const zip = await createBackupZip(makeAppService(backup), { includeSettings: false });
+  const files: Record<string, string> = { [`${HASH}/config.json`]: '{"booknotes":[]}' };
+
+  await restoreFromBackupZip(makeAppService(files), new Blob([zip]));
+
+  const { booknotes } = JSON.parse(files[`${HASH}/config.json`]!);
+  expect(booknotes.map(({ id }: BookNote) => id)).toEqual(['h1']);
+});
