@@ -234,6 +234,7 @@ describe('probeAudioDurations', () => {
     static duration = 120;
     preload = '';
     duration = NaN;
+    canPlayType = () => 'maybe';
     set src(_url: string) {
       queueMicrotask(() => {
         this.duration = FakeAudio.duration;
@@ -432,6 +433,109 @@ describe('probeAudioDurations fallback', () => {
     expect(
       await probeAudioDurations([CATALOG], [{ href: CATALOG, auth: authed, mimeType }]),
     ).toEqual([120]);
+    vi.unstubAllGlobals();
+  });
+});
+
+// #9410: the media element cannot ask a catalog that needs a password, so a
+// track's own header is the only place its length can come from.
+describe('probeAudioDurations for a non-MP3 track on an authenticated catalog', () => {
+  const ascii = (text: string) => Array.from(text, (c) => c.charCodeAt(0));
+  const be32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  const box = (type: string, body: number[]) => [...be32(body.length + 8), ...ascii(type), ...body];
+  // 30 s, with the movie header behind 40 KB of audio.
+  const m4b = new Uint8Array([
+    ...box('ftyp', ascii('M4B ')),
+    ...box('mdat', new Array(40_000).fill(0)),
+    ...box('moov', box('mvhd', [...new Array(12).fill(0), ...be32(600), ...be32(18_000)])),
+    ...new Array(80).fill(0),
+  ]);
+
+  // Its encoder left the audio size out, so the length needs the file size.
+  const wav = new Uint8Array([
+    ...[...ascii('RIFF'), 0, 0, 0, 0, ...ascii('WAVE'), ...ascii('fmt '), 16, 0, 0, 0],
+    ...[1, 0, 1, 0, 0x40, 0x1f, 0, 0, 0x80, 0x3e, 0, 0, 2, 0, 16, 0],
+    ...[...ascii('data'), 0xff, 0xff, 0xff, 0xff, ...new Array(40_000).fill(0)],
+  ]);
+
+  // 100 s of Vorbis at 100 Hz: a page every second, 1000 bytes each.
+  const oggPage = (second: number, body: number[]) => [
+    ...[...ascii('OggS'), 0, 0, (second * 100) & 255, (second * 100) >> 8, 0, 0, 0, 0, 0, 0],
+    ...[1, 0, 0, 0, ...new Array(8).fill(0), 4, 255, 255, 255, 235, ...body],
+    ...new Array(1000 - body.length).fill(0),
+  ];
+  const ogg = new Uint8Array([
+    ...oggPage(0, [1, ...ascii('vorbis'), 0, 0, 0, 0, 1, 100, 0, 0, 0]),
+    ...Array.from({ length: 100 }, (_, i) => oggPage(i + 1, [])).flat(),
+  ]);
+
+  /** `ranges: false` answers every request with the whole file, a piece at a time. */
+  const serve = (file: Uint8Array<ArrayBuffer>, { ranges = true, contentRange = true } = {}) => {
+    const requests: Record<string, string>[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+        requests.push(init.headers);
+        const [start, end] = /(\d+)-(\d+)/.exec(init.headers['Range']!)!.slice(1).map(Number);
+        const body = ranges ? file.slice(start, end! + 1) : file;
+        const headers = new Headers({ 'Content-Length': `${body.length}` });
+        if (ranges && contentRange) {
+          headers.set('Content-Range', `bytes ${start}-${end}/${file.length}`);
+        }
+        let sent = 0;
+        const stream = new ReadableStream<Uint8Array>({
+          pull: (controller) => {
+            if (sent >= body.length) return controller.close();
+            controller.enqueue(body.slice(sent, sent + 8192));
+            sent += 8192;
+          },
+        });
+        return new Response(stream, { status: ranges ? 206 : 200, headers });
+      }),
+    );
+    return requests;
+  };
+  /** `decodes`: what this WebView's media element says of AAC. */
+  const probe = async (decodes = 'probably') => {
+    vi.stubGlobal(
+      'Audio',
+      class {
+        canPlayType = (type: string) => (type.includes('mp4a') ? decodes : 'maybe');
+      },
+    );
+    const { probeAudioDurations } = await import('@/services/opds/audioStream');
+    return probeAudioDurations([CATALOG], [{ href: CATALOG, auth: authed, mimeType: 'audio/mp4' }]);
+  };
+
+  it("reads its header, sending the catalog's credentials each time", async () => {
+    const requests = serve(m4b);
+    expect(await probe()).toEqual([30]);
+    expect(requests.map((headers) => headers['Authorization'])).toEqual(['Basic abc', 'Basic abc']);
+    vi.unstubAllGlobals();
+  });
+
+  // The Linux app's WebView has no AAC decoder: a length would open the player
+  // and fetch the whole file, only to fail.
+  it("reports no length for a format the WebView can't decode", async () => {
+    const requests = serve(m4b);
+    expect(await probe('')).toEqual([NaN]);
+    expect(requests).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
+  // Its answer starts at byte 0, whatever the request asked for.
+  it('does not take a whole-file answer for the part it asked for', async () => {
+    serve(ogg);
+    expect(await probe()).toEqual([100]);
+    serve(ogg, { ranges: false });
+    expect(await probe()).toEqual([NaN]);
+    vi.unstubAllGlobals();
+  });
+
+  // A catalog on another origin has to expose Content-Range to the web app.
+  it('does not take the size of the part for the size of the file', async () => {
+    serve(wav, { contentRange: false });
+    expect(await probe()).toEqual([NaN]);
     vi.unstubAllGlobals();
   });
 });
