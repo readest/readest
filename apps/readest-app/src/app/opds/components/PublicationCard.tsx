@@ -3,10 +3,11 @@
 import { useMemo } from 'react';
 import { MdCheckCircle, MdCheckCircleOutline } from 'react-icons/md';
 import { useLongPress } from '@/hooks/useLongPress';
-import { getOPDSLocalizedText } from '@/services/opds/metadata';
+import { getOPDSLocalizedText, getOPDSSeries } from '@/services/opds/metadata';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
 import { getFormatExt } from '@/services/opds/formats';
+import { formatSeries } from '@/utils/book';
 import { getURLFilename } from '@/utils/path';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatContributorName } from '../utils/opdsUtils';
@@ -74,6 +75,16 @@ export function PublicationCard({
   });
   const pressHandlers = onLongPress ? handlers : { onClick };
   const title = publicationTitle || _('Untitled');
+  const series = getOPDSSeries(publication.metadata?.belongsTo?.series);
+  const seriesLabel = series && formatSeries(series.name, series.index);
+  const seriesLine = seriesLabel && (
+    <span
+      dir='auto'
+      className='text-base-content/70 block truncate text-xs [text-align:-webkit-match-parent] [text-align:match-parent]'
+    >
+      {seriesLabel}
+    </span>
+  );
   const selectionMark = selected !== undefined && !disabled && (
     <SelectionMark selected={selected} />
   );
@@ -108,6 +119,7 @@ export function PublicationCard({
           {authors && authors.length > 0 && (
             <span className='text-base-content/70 block text-xs'>{authors.join(' & ')}</span>
           )}
+          {seriesLine}
         </span>
       </button>
     );
@@ -116,7 +128,7 @@ export function PublicationCard({
   return (
     <button
       type='button'
-      aria-label={title}
+      aria-label={seriesLabel ? `${title}, ${seriesLabel}` : title}
       aria-pressed={selected}
       disabled={disabled}
       className='card w-full cursor-pointer text-start transition-shadow disabled:cursor-default disabled:opacity-50'
@@ -154,6 +166,7 @@ export function PublicationCard({
             {authors.join(' & ')}
           </span>
         )}
+        {seriesLine}
       </span>
     </button>
   );
