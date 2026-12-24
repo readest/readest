@@ -226,6 +226,10 @@ describe('PDF dark mode (#6548)', () => {
     const dark = tint({ ...white, applyThemeToPDF: true }, darkTheme);
     expect(dark).not.toBe(light);
     expect(tint({ ...white, invertImgColorInDark: true }, darkTheme)).toBe(dark);
+    // Override Book Color blends the page into a dark background, but not a black one
+    const override = { ...white, overrideColor: true };
+    expect(tint(override, darkTheme)).toBe(dark);
+    expect(tint(override, { ...darkTheme, bg: '#000000' })).toBe(light);
     // E-ink has no colors: grey that is seen on the page
     expect(tint({ ...white, isEink: true }, darkTheme)).toBe('rgb(0 0 0 / .25)');
     expect(tint({ isEink: true, applyThemeToPDF: true }, darkTheme)).toBe('rgb(255 255 255 / .25)');

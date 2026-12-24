@@ -179,11 +179,20 @@ describe('mouse drag on a PDF page', () => {
   test('goes by where the lines are once the page is zoomed', async () => {
     const { selector } = setup();
     selector.handlePointerDown(doc, 0, mouse(50, 56));
-    selector.handlePointerMove(doc, 0, mouse(300, 96)); // beside "third line"
+    selector.handlePointerMove(doc, 0, mouse(300, 104)); // beside "third line"
     await frame();
     expect(selection().toString()).toBe('first lineshortthird line');
-    scale = 1.4;
-    selector.handlePointerMove(doc, 0, mouse(300, 106)); // beside "short" now
+    scale = 1.4; // which puts "short" beside the pointer
+    await frame();
+    expect(selection().toString()).toBe('first lineshort');
+  });
+
+  test('ends when the button was released out of sight', async () => {
+    const { selector } = setup();
+    selector.handlePointerDown(doc, 0, mouse(50, 56));
+    selector.handlePointerMove(doc, 0, mouse(300, 76));
+    await frame();
+    selector.handlePointerMove(doc, 0, mouse(300, 96, { buttons: 0 }));
     await frame();
     expect(selection().toString()).toBe('first lineshort');
   });

@@ -136,6 +136,17 @@ const growColumn = (line: PrintedLine, lines: PrintedLine[]) => {
 /** Whether other lines come between the runs of this one in the file. */
 const isTorn = ({ runs }: PrintedLine) => runs.at(-1)!.index - runs[0]!.index >= runs.length;
 
+const isRtl = ({ runs }: PrintedLine) => runs.some(({ el }) => (el as HTMLElement).dir === 'rtl');
+
+/** Whether text of this line is printed before what the file has before it. A
+ * line can also be torn when it is two, of columns close to each other. */
+const isFilledIn = (line: PrintedLine) => {
+  const runs = [...line.runs].sort((a, b) => a.box.left - b.box.left);
+  return (
+    !isRtl(line) && isTorn(line) && runs.some((run, i) => i > 0 && run.index < runs[i - 1]!.index)
+  );
+};
+
 /**
  * The lines in the order they are read. A browser writes a page's formulas to a
  * PDF after its text, so the file's order is kept only for the lines that follow
@@ -226,11 +237,9 @@ const measure = (layer: Element): PdfPage => {
   };
 
   let sortedLines: PrintedLine[] | null = null;
-  if (text.some(isTorn)) {
-    for (const line of lines) {
-      const isRtl = line.runs.some(({ el }) => (el as HTMLElement).dir === 'rtl');
-      if (isTorn(line) && !isRtl) line.runs.sort((a, b) => a.box.left - b.box.left);
-    }
+  if (text.some(isFilledIn)) {
+    for (const line of lines)
+      if (isTorn(line) && !isRtl(line)) line.runs.sort((a, b) => a.box.left - b.box.left);
     sortedLines = sortLines(lines, getTextColumn);
   }
   return {
@@ -283,10 +292,8 @@ export const getSliceRange = ({ run: { el }, from, to }: PdfSlice): Range => {
   return range;
 };
 
-/** The text between the two ends of `range` as the page is read. */
-export const getPdfSlices = (range: Range, page: PdfPage): PdfSlice[] => {
-  const { runs } = page;
-  if (!runs.length) return [];
+/** The two ends of `range` as places in the page as it is read. */
+const getPlaces = (range: Range, { runs }: PdfPage) => {
   const places = new Map(runs.map((run, i) => [run.el, i]));
   const inFile = [...runs].sort((a, b) => a.index - b.index);
 
@@ -316,17 +323,23 @@ export const getPdfSlices = (range: Range, page: PdfPage): PdfSlice[] => {
     return { place, at: textOf(runs[place]!).length };
   };
 
-  const ends = [
-    locate(range.startContainer, range.startOffset, true),
-    locate(range.endContainer, range.endOffset, false),
-  ];
-  const [start, end] = ends;
-  if (!start || !end) return [];
-  const [first, last] =
-    start.place < end.place || (start.place === end.place && start.at <= end.at)
-      ? [start, end]
-      : [end, start];
-  return runs
+  const start = locate(range.startContainer, range.startOffset, true);
+  const end = locate(range.endContainer, range.endOffset, false);
+  if (!start || !end) return null;
+  const isReversed = start.place > end.place || (start.place === end.place && start.at > end.at);
+  return { first: isReversed ? end : start, last: isReversed ? start : end, isReversed };
+};
+
+/** Whether the end of `range` is read before its start. */
+export const isReadReversed = (range: Range, page: PdfPage) =>
+  !!page.sortedLines && !!getPlaces(range, page)?.isReversed;
+
+/** The text between the two ends of `range` as the page is read. */
+export const getPdfSlices = (range: Range, page: PdfPage): PdfSlice[] => {
+  const places = getPlaces(range, page);
+  if (!places) return [];
+  const { first, last } = places;
+  return page.runs
     .slice(first.place, last.place + 1)
     .map((run, i) => ({
       run,

@@ -9,7 +9,10 @@ import { makePDF } from 'foliate-js/pdf.js';
 import * as CFI from 'foliate-js/epubcfi.js';
 import type { ViewSettings } from '@/types/book';
 import { attachPdfSelection, getPdfSelectionPath } from '@/utils/pdfSelection';
-import { getPdfTextFromRange } from '@/utils/pdfText';
+import { getPdfCfiRange, getPdfTextFromRange } from '@/utils/pdfText';
+import { snapRangeToWords } from '@/utils/sel';
+import { buildCrossDocSegments, getDocTextBounds } from '@/app/reader/utils/crossDocSelection';
+import { cropPDFPage } from '@/app/reader/utils/trimPDFMargins';
 import { applyFixedlayoutStyles } from '@/utils/style';
 import { handleA11yNavigation } from '@/utils/a11y';
 import type { FoliateView } from '@/types/view';
@@ -234,16 +237,95 @@ describe('formulas a file has after its text', () => {
     expect(await text(EXPORTED, 'uphill', 'L(w)')).toBe('small. The gradient points ');
   });
 
+  it('are not where the text of the page ends', async () => {
+    const { doc, layer, rangeOf } = await open(EXPORTED);
+    const { start, end } = getDocTextBounds(doc)!;
+    expect(start.node.textContent).toMatch(/^We/);
+    expect(end.node.textContent).toMatch(/rate\.$/);
+    // A selection that goes on onto the next page has the rest of this one
+    const { startContainer: node, startOffset: offset } = rangeOf('uphill', 'uphill');
+    const next = { doc: document, index: 1, pos: { node: document.body, offset: 0 } };
+    const contents = [{ doc, index: 0 }];
+    const textFrom = (pos: { node: Node; offset: number }) => {
+      const [part] = buildCrossDocSegments({ doc, index: 0, pos }, next, contents);
+      const range = doc.createRange();
+      range.setStart(part!.start.node, part!.start.offset);
+      if (range.comparePoint(part!.end.node, part!.end.offset) < 0)
+        range.setStart(part!.end.node, part!.end.offset);
+      else range.setEnd(part!.end.node, part!.end.offset);
+      return getPdfTextFromRange(range, layer);
+    };
+    expect(textFrom({ node, offset })).toBe(
+      'uphill, so we step the other way with a learning rate.',
+    );
+    const formula = rangeOf('L(w)', 'L(w)');
+    expect(textFrom({ node: formula.startContainer, offset: 0 })).toMatch(/^L\(w\) small\. The/);
+  });
+
+  it('do not make a highlight cover text that is not selected', async () => {
+    const { rangeOf } = await open(EXPORTED);
+    // A CFI is one range of the file, and between these two it has all the text
+    const { startContainer, startOffset } = rangeOf('We want', 'We want');
+    const { endContainer, endOffset } = rangeOf('L(w)', 'L(w)');
+    const range = startContainer.ownerDocument!.createRange();
+    range.setStart(startContainer, startOffset);
+    range.setEnd(endContainer, endOffset);
+    expect(`${getPdfCfiRange(range)}`).toBe('We want the weights that make the loss');
+    // From the formula to the next line
+    expect(`${getPdfCfiRange(rangeOf('uphill', 'L(w)'))}`).toBe('small.The gradient points ');
+    // What needs no change
+    expect(`${getPdfCfiRange(rangeOf('gradient', 'step the'))}`).toBe(
+      'gradient points uphill, so we step the',
+    );
+    expect(`${getPdfCfiRange(rangeOf('L(w)', 'L(w)'))}`).toBe('L(w)');
+  });
+
+  it('take in the words at both ends as they are read', async () => {
+    const { layer, rangeOf } = await open(EXPORTED);
+    // From the formula to the middle of "uphill", which the file has before it
+    const range = rangeOf('hill', 'L(w)');
+    range.setEnd(range.endContainer, 0);
+    snapRangeToWords(range);
+    expect(getPdfTextFromRange(range, layer)).toBe('L(w) small. The gradient points uphill');
+  });
+
+  it('do not join two paragraphs of which little is selected', async () => {
+    const long = (text: string) => `${text} and goes on to the edge of the column`;
+    expect(
+      await text(
+        [...EXPORTED, [60, 160, 14, long('Its last line')], [60, 200, 14, long('The next one')]],
+        'Its last',
+        'The next',
+      ),
+    ).toBe('Its last line and goes on to the edge of the column\nThe next');
+  });
+
+  it('are not seen in two columns close to each other', async () => {
+    const column = (x: number, texts: string[]) =>
+      texts.map((text, i): Run => [x, 100 + i * 18, 14, text]);
+    const { layer, rangeOf } = await open([
+      ...column(60, ['Text of a column that', 'is set beside another', 'one of the same page']),
+      ...column(200, ['with a gutter that is', 'less than a letter of', 'its text is high here']),
+    ]);
+    const right = layer.children[0]!.getBoundingClientRect().right;
+    expect(rangeOf('with', 'with').getBoundingClientRect().left - right).toBeLessThan(14);
+    expect(getPdfTextFromRange(rangeOf('Text', 'same'), layer)).toBe(
+      'Text of a column that is set beside another one of the same',
+    );
+  });
+
   it('leave a line set from right to left in the order of its file', async () => {
     const { layer, rangeOf } = await open([
-      [240, 100, 14, 'first words'],
-      [60, 100, 14, 'and the words after them'],
-      [60, 120, 14, 'The next line of the text'],
-      [222, 100, 14, 'w'],
+      ...EXPORTED,
+      [240, 180, 14, 'first words'],
+      [60, 180, 14, 'and the words after them'],
+      [60, 200, 14, 'Another line of the text'],
+      [222, 180, 14, 'v'],
     ]);
-    for (const span of layer.querySelectorAll<HTMLElement>('span')) span.dir = 'rtl';
-    expect(getPdfTextFromRange(rangeOf('first', 'The next'), layer)).toBe(
-      'first words and the words after them w The next',
+    for (const text of ['first', 'and the', 'v'])
+      rangeOf(text, text).startContainer.parentElement!.closest('span')!.dir = 'rtl';
+    expect(getPdfTextFromRange(rangeOf('first', 'v'), layer)).toBe(
+      'first words and the words after them v',
     );
   });
 
@@ -283,6 +365,32 @@ describe('a PDF page with its selection drawn', () => {
     selection.removeAllRanges();
     await settle();
     expect(shape.checkVisibility()).toBe(false);
+  });
+
+  it('draws it on both halves of a page shown one half at a time', async () => {
+    const { doc, rangeOf } = await open([
+      [60, 100, 14, 'left half'],
+      [360, 100, 14, 'right half'],
+    ]);
+    const half = { top: 0, width: 300, height: 400 };
+    cropPDFPage(doc, { ...half, left: 0 });
+    attachPdfSelection(doc);
+    const shape = doc.querySelector<HTMLElement>('.pdf-selection')!;
+    // Whether the shape is at a point of the half that is shown
+    const isDrawn = (x: number, y: number) => {
+      const { left, top, right, bottom } = shape.getBoundingClientRect();
+      const path = shape.style.clipPath.match(/"(.*)"/)?.[1] ?? '';
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      const isInBox = x > left && x < right && y > top && y < bottom;
+      return isInBox && ctx.isPointInPath(new Path2D(path), x - left, y - top);
+    };
+    cropPDFPage(doc, { ...half, left: 300 });
+    doc.getSelection()!.addRange(rangeOf('right half', 'right half'));
+    await settle();
+    expect(isDrawn(75, 95)).toBe(true);
+    // Turned back, the text goes out of view and the shape with it
+    cropPDFPage(doc, { ...half, left: 0 });
+    expect(isDrawn(75, 95)).toBe(false);
   });
 
   it('draws nothing for a selection without letters', async () => {

@@ -2,6 +2,7 @@ import {
   getPdfCaretPosition,
   getPdfTextFromRange,
   getPdfTextLayer,
+  isPdfRangeReversed,
   type PdfDrag,
 } from '@/utils/pdfText';
 import { findZhWord, isJiebaReady } from '@/utils/jieba';
@@ -597,46 +598,25 @@ export const snapRangeToWords = (range: Range): void => {
 
   const isPunctuation = (ch: string) => /^\p{P}|\p{S}$/u.test(ch);
 
-  const snapStartToWordBoundary = () => {
-    const node = range.startContainer;
-    if (node.nodeType !== Node.TEXT_NODE) return;
+  // The start or the end of the word that an end of the range is in
+  const snap = (node: Node, offset: number, toEnd: boolean): number => {
+    if (node.nodeType !== Node.TEXT_NODE) return offset;
     const text = node.textContent ?? '';
-    const offset = range.startOffset;
-    if (offset === 0 || offset >= text.length) return;
-
-    const charAtOffset = text[offset] ?? '';
-    if (isPunctuation(charAtOffset)) return;
+    if (offset === 0 || offset >= text.length) return offset;
+    if (isPunctuation(text[toEnd ? offset - 1 : offset] ?? '')) return offset;
 
     const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
     for (const seg of segmenter.segment(text)) {
-      if (seg.isWordLike && seg.index < offset && seg.index + seg.segment.length > offset) {
-        range.setStart(node, seg.index);
-        break;
-      }
+      const end = seg.index + seg.segment.length;
+      if (seg.isWordLike && seg.index < offset && end > offset) return toEnd ? end : seg.index;
     }
+    return offset;
   };
 
-  const snapEndToWordBoundary = () => {
-    const node = range.endContainer;
-    if (node.nodeType !== Node.TEXT_NODE) return;
-    const text = node.textContent ?? '';
-    const offset = range.endOffset;
-    if (offset === 0 || offset >= text.length) return;
-
-    const charBeforeOffset = text[offset - 1] ?? '';
-    if (isPunctuation(charBeforeOffset)) return;
-
-    const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
-    for (const seg of segmenter.segment(text)) {
-      if (seg.isWordLike && seg.index < offset && seg.index + seg.segment.length > offset) {
-        range.setEnd(node, seg.index + seg.segment.length);
-        break;
-      }
-    }
-  };
-
-  snapStartToWordBoundary();
-  snapEndToWordBoundary();
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  const isReversed = isPdfRangeReversed(range);
+  range.setStart(startContainer, snap(startContainer, startOffset, isReversed));
+  range.setEnd(endContainer, snap(endContainer, endOffset, !isReversed));
 };
 
 // Android ships ICU without its Chinese dictionary, so Intl.Segmenter and the

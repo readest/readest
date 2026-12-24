@@ -1,5 +1,6 @@
 import { Point } from '@/utils/sel';
-import { getPdfCaretPosition, type PdfDrag } from '@/utils/pdfText';
+import { measurePdfPage } from '@/utils/pdfLayout';
+import { getPdfCaretPosition, getTextNodes, type PdfDrag } from '@/utils/pdfText';
 
 // A selection that runs across section documents (#5809). Fixed-layout books
 // render every PDF page in its own iframe, and a DOM Selection cannot leave its
@@ -18,7 +19,7 @@ export interface SectionDoc {
 }
 
 export interface SectionAnchor extends SectionDoc {
-  pos: DocPosition;
+  pos: DocPosition & PdfDrag;
 }
 
 export interface CrossDocSegment extends SectionDoc {
@@ -125,11 +126,18 @@ export const getDocTextBounds = (
     acceptNode: (node) =>
       node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
   });
-  const first = walker.nextNode() as Text | null;
+  let first = walker.nextNode() as Text | null;
   if (!first) return null;
   let last = first;
   let next: Node | null;
   while ((next = walker.nextNode())) last = next as Text;
+  // A page can be read in another order than its file's
+  const layer = doc.querySelector('.textLayer');
+  const sorted = layer && measurePdfPage(layer);
+  if (sorted?.sortedLines) {
+    first = getTextNodes(sorted.runs[0]!.el)[0]!;
+    last = getTextNodes(sorted.runs.at(-1)!.el).at(-1)!;
+  }
   return { start: { node: first, offset: 0 }, end: { node: last, offset: last.length } };
 };
 
@@ -203,7 +211,7 @@ export const buildCrossDocSegments = (
   const [lo, hi] = anchor.index < target.index ? [anchor, target] : [target, anchor];
   const segments: CrossDocSegment[] = [];
   const push = (doc: Document, index: number, start: DocPosition, end: DocPosition) => {
-    if (rangeFromPositions(doc, start, end)) segments.push({ doc, index, start, end });
+    if (rangeBetweenPositions(doc, start, end)) segments.push({ doc, index, start, end });
   };
   const loBounds = getDocTextBounds(lo.doc);
   if (loBounds) push(lo.doc, lo.index, lo.pos, loBounds.end);

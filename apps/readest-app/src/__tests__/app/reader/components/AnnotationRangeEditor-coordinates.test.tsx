@@ -90,5 +90,5 @@ it.each([
   // One object for the whole drag, which keeps the column it is in
   fireEvent(handle, pointer('pointermove'));
   expect(h.caret.mock.calls.at(-1)![5]).toBe(h.caret.mock.calls.at(-2)![5]);
-  expect(h.caret.mock.calls.at(-1)![5]).toMatchObject({ node: text });
+  expect(h.caret.mock.calls.at(-1)![5]).toMatchObject({ node: text, last: text });
 });

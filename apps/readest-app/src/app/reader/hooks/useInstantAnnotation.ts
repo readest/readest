@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { BookNote } from '@/types/book';
 import { Point, TextSelection, getWordRangeFromPoint, snapRangeToWords } from '@/utils/sel';
-import { getPdfCaretPosition, type PdfDrag } from '@/utils/pdfText';
+import { getPdfCaretPosition, getPdfCfiRange, type PdfDrag } from '@/utils/pdfText';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -279,7 +279,7 @@ export const useInstantAnnotation = ({
     (doc: Document, index: number, newRange: Range, dragPoint: Point): boolean => {
       const view = getView(bookKey);
       if (!view) return false;
-      const cfi = view.getCFI(index, newRange);
+      const cfi = view.getCFI(index, getPdfCfiRange(newRange));
       if (!cfi) return false;
 
       clearPreviewAnnotation();
@@ -496,7 +496,7 @@ export const useInstantAnnotation = ({
       }
 
       const text = await getAnnotationText(newRange);
-      const cfi = previewed?.cfi ?? view.getCFI(index, newRange);
+      const cfi = previewed?.cfi ?? view.getCFI(index, getPdfCfiRange(newRange));
 
       if (!text || !cfi || text.trim().length === 0) {
         clearInstantAnnotationState();

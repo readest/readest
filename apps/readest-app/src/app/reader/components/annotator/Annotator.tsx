@@ -55,6 +55,7 @@ import { useXRayAutoUpdate } from '../../hooks/useXRayAutoUpdate';
 import { useXRayNames } from '../../hooks/useXRayNames';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
 import KOSyncConflictResolver from '../KOSyncResolver';
+import { getPdfCfiRange } from '@/utils/pdfText';
 import { placeToolbar, Point, Position, Rect, TextSelection } from '@/utils/sel';
 import {
   getPopupPosition,
@@ -1812,7 +1813,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // popup mapped into the pristine section (absent for data-attribute
     // footnotes, which have no real text node to anchor to). Resolve it
     // before the toast so an unanchorable excerpt isn't reported as saved.
-    const cfi = selection.popup ? selection.cfi : view?.getCFI(selection.index, selection.range);
+    const cfi = selection.popup
+      ? selection.cfi
+      : view?.getCFI(selection.index, getPdfCfiRange(selection.range));
     if (!cfi) return;
 
     const { booknotes: annotations = [] } = config;
@@ -1866,7 +1869,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const getSelectionLink = (linkType: AnnotationLinkType): string | null => {
     if (!selection) return null;
     const cfi =
-      selection.cfi || (selection.popup ? null : view?.getCFI(selection.index, selection.range));
+      selection.cfi ||
+      (selection.popup ? null : view?.getCFI(selection.index, getPdfCfiRange(selection.range)));
     if (!cfi) return null;
     const noteId = config.booknotes?.find((note) => note.cfi === cfi && !note.deletedAt)?.id;
     return buildAnnotationUrl(
@@ -2000,7 +2004,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const parts = selection.segments ?? [selection];
     const keepCfi = keepsSelectionCfi(selection);
     const cfis = parts.map((part) =>
-      keepCfi ? selection.cfi : view?.getCFI(part.index, part.range),
+      keepCfi ? selection.cfi : view?.getCFI(part.index, getPdfCfiRange(part.range)),
     );
     const findExisting = (cfi: string) =>
       annotations.findIndex(
@@ -2176,7 +2180,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const created = handleHighlight(false, undefined, true);
     const cfi = keepsSelectionCfi(selection)
       ? selection.cfi
-      : view?.getCFI(selection.index, selection.range);
+      : view?.getCFI(selection.index, getPdfCfiRange(selection.range));
     const target =
       created[0] ??
       getConfig(bookKey)?.booknotes?.find(

@@ -29,7 +29,7 @@ import {
   widenToChineseWord,
 } from '@/utils/sel';
 import { paintPdfSelection } from '@/utils/pdfSelection';
-import { getPdfCaretPosition } from '@/utils/pdfText';
+import { getPdfCaretPosition, getPdfCfiRange } from '@/utils/pdfText';
 import { Corner, useAutoPageTurn } from './useAutoPageTurn';
 import { useInstantAnnotation } from './useInstantAnnotation';
 import {
@@ -42,7 +42,6 @@ import {
   getCaretPositionInText,
   isTextAtPoint,
   rangeBetweenPositions,
-  rangeFromPositions,
   SectionAnchor,
   SelectionBounds,
   setNativeDragFrozen,
@@ -231,8 +230,7 @@ export const useTextSelector = (
     doc: Document;
     anchor: DocPosition;
     caret: DocPosition;
-    // The page point `caret` was found for, once the drag moves.
-    point?: Point;
+    hasMoved?: boolean;
   } | null>(null);
   // Live state while the pointer/finger is over a page other than the anchor's.
   // `frozen`: the anchor page's native drag has been frozen (mouse path).
@@ -316,7 +314,7 @@ export const useTextSelector = (
     const publication = ++selectionPublicationId.current;
     const parts: { range: Range; index: number; text: string }[] = [];
     for (const segment of segments) {
-      const range = rangeFromPositions(segment.doc, segment.start, segment.end);
+      const range = rangeBetweenPositions(segment.doc, segment.start, segment.end);
       if (!range) continue;
       const text = await getAnnotationText(range);
       if (!text.trim()) continue;
@@ -329,7 +327,7 @@ export const useTextSelector = (
     setSelection({
       key: bookKey,
       text: parts.map((part) => part.text).join(' '),
-      cfi: view?.getCFI(first.index, first.range),
+      cfi: view?.getCFI(first.index, getPdfCfiRange(first.range)),
       page: bookData?.isFixedLayout ? first.index + 1 : progress?.page || 0,
       range: first.range,
       index: first.index,
@@ -642,7 +640,7 @@ export const useTextSelector = (
     setSelection({
       key: bookKey,
       text,
-      cfi: view?.getCFI(index, range),
+      cfi: view?.getCFI(index, getPdfCfiRange(range)),
       page: bookData?.isFixedLayout ? index + 1 : progress?.page || 0,
       range,
       index,
@@ -932,11 +930,9 @@ export const useTextSelector = (
     const point = toDocPoint(doc, pointerPos.current);
     const sel = doc.getSelection();
     if (!point || !sel) return;
-    if (point.x !== drag.point?.x || point.y !== drag.point.y) {
-      drag.point = point;
-      drag.caret = getPdfCaretPosition(doc, point.x, point.y, anchor) ?? drag.caret;
-    }
-    const { caret } = drag;
+    // Also with the pointer held still, as the page can be zoomed under it
+    const caret = getPdfCaretPosition(doc, point.x, point.y, anchor) ?? drag.caret;
+    drag.caret = caret;
     if (
       sel.anchorNode !== anchor.node ||
       sel.anchorOffset !== anchor.offset ||
@@ -949,13 +945,13 @@ export const useTextSelector = (
 
   const runPdfDrag = () => {
     const drag = pdfDragRef.current;
-    if (!drag || drag.point) return;
+    if (!drag || drag.hasMoved) return;
     const tick = () => {
       if (pdfDragRef.current !== drag) return;
       extendPdfDrag();
       requestAnimationFrame(tick);
     };
-    drag.point = { x: NaN, y: NaN };
+    drag.hasMoved = true;
     requestAnimationFrame(tick);
   };
 
@@ -1026,6 +1022,8 @@ export const useTextSelector = (
       }
     }
     if (ev.buttons & 1) runPdfDrag();
+    // Released where the page didn't see it, as in a menu
+    else pdfDragRef.current = null;
 
     // Pointer-driven auto page-turn (#1354) for web/desktop/iOS, where the
     // pointer is the reliable, stable signal at the corner. Android uses the
@@ -1210,7 +1208,7 @@ export const useTextSelector = (
     const mouseDoubleClick = mouseDoubleClickRef.current;
     mouseDoubleClickRef.current = null;
     dragAnchorRef.current = null;
-    if (pdfDragRef.current?.point) extendPdfDrag();
+    if (pdfDragRef.current?.hasMoved) extendPdfDrag();
     pdfDragRef.current = null;
 
     // Cross-page drag (#5809): the release ends the drag; commit the per-page

@@ -6,12 +6,14 @@ import {
   getSliceRange,
   heightOf,
   isInColumn,
+  isReadReversed,
   measurePdfPage,
   middleY,
   nearest,
   overlapX,
   overlapY,
   type PdfPage,
+  type PdfSlice,
   type PrintedLine,
 } from '@/utils/pdfLayout';
 
@@ -237,11 +239,11 @@ export const getPdfTextLayer = (range: Range): Element | null => {
 /** A drag on a PDF page, by the text at its fixed end. */
 export interface PdfDrag {
   node: Node;
-  /** The text it was at last, noted here as it goes. */
+  /** The text its other end was at last, noted here as it goes. */
   last?: Node;
 }
 
-const textNodesOf = (el: Element): Text[] => {
+export const getTextNodes = (el: Element): Text[] => {
   const nodes: Text[] = [];
   const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode())
@@ -320,7 +322,7 @@ export const getPdfCaretPosition = (
     }
     // Along the line first: an exponent is no closer for being higher up
     const distance = (rect: DOMRect) => distanceX(rect, x) + distanceY(rect, y) / 2;
-    const node = nearest(findLine()?.runs.flatMap(({ el }) => textNodesOf(el)) ?? [], (text) => {
+    const node = nearest(findLine()?.runs.flatMap(({ el }) => getTextNodes(el)) ?? [], (text) => {
       probe.selectNodeContents(text);
       return distance(probe.getBoundingClientRect());
     });
@@ -354,11 +356,12 @@ export const getPdfCaretPosition = (
 // A page read in another order than its file's: its printed lines are the rows.
 const getSortedText = (range: Range, page: PdfPage, sortedLines: PrintedLine[]): string => {
   const slices = new Map(getPdfSlices(range, page).map((slice) => [slice.run, slice]));
-  const lines = sortedLines.filter((line) => line.runs.some((run) => slices.has(run)));
-  const rows = lines.map(({ runs }) => ({ spans: runs.map(({ el }) => el), br: null }));
+  const rows = sortedLines.map(({ runs }) => ({ spans: runs.map(({ el }) => el), br: null }));
   const breaks = classifyPdfLineBreaks(rows.map(measureRow));
+  const isSelected = (line?: PrintedLine) => line?.runs.some((run) => slices.has(run));
   let text = '';
-  lines.forEach((line, i) => {
+  sortedLines.forEach((line, i) => {
+    if (!isSelected(line)) return;
     let last: Box | undefined;
     for (const run of line.runs) {
       const slice = slices.get(run);
@@ -369,12 +372,45 @@ const getSortedText = (range: Range, page: PdfPage, sortedLines: PrintedLine[]):
       text += piece;
       last = run.box;
     }
-    const kind = breaks[i];
+    const kind = isSelected(sortedLines[i + 1]) && breaks[i];
     if (kind === 'dehyphenate') text = text.replace(HYPHEN_AT_END, '');
     else if (kind === 'paragraph') text = `${text.trimEnd()}\n`;
     else if (kind === 'space') text += ' ';
   });
   return text;
+};
+
+/** Whether the end of `range` is read before its start, as a file can have a
+ * formula after text that follows it. */
+export const isPdfRangeReversed = (range: Range): boolean => {
+  const layer = getPdfTextLayer(range);
+  return !!layer && isReadReversed(range, measurePdfPage(layer));
+};
+
+/**
+ * What a CFI can hold of a selection. It is one range of the file, and where a
+ * formula comes after the page's text there, that range has all the text between
+ * them too. Leave such a formula out then, rather than take in what isn't
+ * selected.
+ */
+export const getPdfCfiRange = (range: Range): Range => {
+  const layer = getPdfTextLayer(range);
+  const page = layer && measurePdfPage(layer);
+  if (!page?.sortedLines) return range;
+  const slices = getPdfSlices(range, page).sort((a, b) => a.run.index - b.run.index);
+  const parts: { slices: PdfSlice[]; length: number }[] = [];
+  slices.forEach((slice, i) => {
+    if (slice.run.index - 1 !== slices[i - 1]?.run.index) parts.push({ slices: [], length: 0 });
+    const part = parts.at(-1)!;
+    part.slices.push(slice);
+    part.length += slice.to - slice.from;
+  });
+  const part = nearest(parts, ({ length }) => -length)?.slices;
+  if (!part) return range;
+  const covered = getSliceRange(part[0]!);
+  const end = getSliceRange(part.at(-1)!);
+  covered.setEnd(end.endContainer, end.endOffset);
+  return covered;
 };
 
 /** Text of `range` with the text layer's line wraps joined back into paragraphs. */
