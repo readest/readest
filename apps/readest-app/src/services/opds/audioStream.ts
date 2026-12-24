@@ -33,6 +33,8 @@ import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { isTauriAppPlatform } from '@/services/environment';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getOPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
+import { readContainerDuration } from '@/utils/containerDuration';
+import type { FilePart } from '@/utils/containerDuration';
 import { id3TagSize, parseMp3Duration } from '@/utils/mp3Duration';
 import { getAudioFormat } from '@/services/opds/formats';
 import { allowsSelfSignedCert, tlsFetch } from '@/utils/tls';
@@ -185,7 +187,10 @@ export const fetchOpdsAudioBlob = async (
 /** How long to wait for one file's metadata before giving up on it. */
 const PROBE_TIMEOUT_MS = 20000;
 
-/** Enough of an MP3 to carry the ID3 tag, first frame header and Xing tag. */
+/**
+ * Enough of an MP3 to carry the ID3 tag, first frame header and Xing tag, and
+ * of the other formats to carry the header that gives their length.
+ */
 const HEAD_PROBE_BYTES = 16384;
 
 /**
@@ -199,7 +204,7 @@ const readRange = async (
   auth: OpdsAudioAuth,
   start: number,
   length: number,
-): Promise<{ bytes: Uint8Array; total: number } | null> => {
+): Promise<FilePart | null> => {
   const controller = new AbortController();
   // The abort below only fires once bytes arrive. A server that accepts the
   // request and then stalls would otherwise hold the whole session open, since
@@ -218,12 +223,20 @@ const readRange = async (
       trackAllowsSelfSignedCert(url, auth),
     );
     if (!res.ok) return null;
+    const ranged = res.status === 206;
+    // A server that ignored the range sends the file from its first byte, not
+    // from `start`.
+    if (!ranged && start > 0) {
+      controller.abort();
+      return null;
+    }
 
     // `Content-Range: bytes 0-16383/31255480` carries the real total; a server
-    // that ignored the range reports it in Content-Length instead.
-    const contentRange = res.headers.get('Content-Range');
-    const total = contentRange
-      ? Number(contentRange.split('/')[1])
+    // that ignored the range reports it in Content-Length instead. In a ranged
+    // answer that is only the size of the part, so a Content-Range the web app
+    // isn't allowed to see leaves the total unknown.
+    const total = ranged
+      ? Number(res.headers.get('Content-Range')?.split('/')[1])
       : Number(res.headers.get('Content-Length'));
 
     const body = res.body as ReadableStream<Uint8Array> | null;
@@ -248,7 +261,7 @@ const readRange = async (
       }
       return { bytes, total };
     }
-    if (res.status === 206) {
+    if (ranged) {
       return { bytes: new Uint8Array(await res.arrayBuffer()), total };
     }
     // No stream to stop and no range honoured: reading the body here would
@@ -277,9 +290,20 @@ const readRange = async (
 export const probeAudioDurationFromHead = async (
   url: string,
   auth: OpdsAudioAuth,
+  mimeType?: string,
 ): Promise<number> => {
   const first = await readRange(url, auth, 0, HEAD_PROBE_BYTES);
   if (!first) return NaN;
+
+  const contained = await readContainerDuration(first, (start, length) =>
+    readRange(url, auth, start, length),
+  );
+  if (Number.isFinite(contained)) return contained;
+
+  // Any bytes can look like an MP3 frame header, so only a track that may be
+  // MP3 is read as one (#9299).
+  const format = getAudioFormat({ href: url, type: mimeType });
+  if (format !== '' && format !== 'mp3') return NaN;
 
   const direct = parseMp3Duration(first.bytes, first.total);
   if (Number.isFinite(direct) && direct > 0) return direct;
@@ -338,14 +362,10 @@ export const probeAudioDurations = async (
   const durations: number[] = [];
   for (let i = 0; i < urls.length; i++) {
     // Cheap path first: a few KB off the catalog rather than the whole track.
-    // It reads the bytes as MP3, so it is kept to tracks that may be MP3: in
-    // a WAV or M4B, samples can look like an MP3 frame header (#9299).
     const source = sources?.[i];
-    const format = source ? getAudioFormat({ href: source.href, type: source.mimeType }) : '';
-    const fromHead =
-      source && (format === '' || format === 'mp3')
-        ? await probeAudioDurationFromHead(source.href, source.auth)
-        : NaN;
+    const fromHead = source
+      ? await probeAudioDurationFromHead(source.href, source.auth, source.mimeType)
+      : NaN;
     if (Number.isFinite(fromHead) && fromHead > 0) {
       durations.push(fromHead);
       continue;
