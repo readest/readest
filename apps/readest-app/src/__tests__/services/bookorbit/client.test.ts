@@ -34,6 +34,12 @@ const json = (body: unknown, status = 200) =>
     headers: { get: () => null },
   }) as unknown as Response;
 
+const tauriDownload = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/transfer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/transfer')>()),
+  tauriDownload,
+}));
+
 let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -305,5 +311,60 @@ describe('BookOrbitClient library endpoints', () => {
       )
       .mockResolvedValueOnce(json({ items: [], page: 1, size: 2 }));
     expect((await client.getLibraryBooks(1, 2)).map((b) => b.id)).toEqual([1, 2]);
+  });
+
+  describe('downloadAsset', () => {
+    const PATH = '/api/v1/audiobooks/9/assets/a1/content';
+    const refused = 'request failed with status code 401: Unauthorized';
+    const progress = vi.fn();
+    const sentHeaders = () => tauriDownload.mock.calls.map((call) => call[3]);
+
+    beforeEach(() => {
+      tauriDownload.mockReset();
+      tauriDownload.mockResolvedValue({ 'content-type': 'audio/mp4' });
+    });
+
+    it("downloads with the server's sign-in, headers and certificate setting", async () => {
+      const client = new BookOrbitClient(
+        { ...server, customHeaders: { 'X-Proxy-Auth': 's3cret' } },
+        { onTokensUpdated: vi.fn() },
+      );
+
+      expect(await client.downloadAsset(PATH, '/cache/a.m4b', progress)).toEqual({
+        'content-type': 'audio/mp4',
+      });
+      expect(tauriDownload).toHaveBeenCalledExactlyOnceWith(
+        `http://localhost:13380${PATH}`,
+        '/cache/a.m4b',
+        progress,
+        { 'X-Proxy-Auth': 's3cret', Authorization: 'Bearer stale-token' },
+        undefined,
+        true,
+        true,
+      );
+    });
+
+    // The token lasts 15 minutes, less than most tracks.
+    it('signs in again when the token has expired', async () => {
+      tauriDownload.mockRejectedValueOnce(refused);
+      fetchMock.mockResolvedValueOnce(json({ accessToken: 'fresh' }));
+      const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+
+      await client.downloadAsset(PATH, '/cache/a.m4b', progress);
+
+      expect(sentHeaders()).toMatchObject([
+        { Authorization: 'Bearer stale-token' },
+        { Authorization: 'Bearer fresh' },
+      ]);
+    });
+
+    it('passes on any other failure', async () => {
+      tauriDownload.mockRejectedValueOnce('request failed with status code 404: Not Found');
+      const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+
+      await expect(client.downloadAsset(PATH, '/cache/a.m4b', progress)).rejects.toMatch(/404/);
+      expect(tauriDownload).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

@@ -15,6 +15,7 @@ import { withOriginSuppressed } from '@/app/opds/utils/opdsReq';
 import { isTauriAppPlatform } from '@/services/environment';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { tlsFetch } from '@/utils/tls';
+import { isUnauthorizedDownload, tauriDownload, type ProgressHandler } from '@/utils/transfer';
 import type { BookOrbitSettings } from '@/types/settings';
 import { isSupportedManifest } from './manifest';
 import type { BookOrbitManifest } from './manifest';
@@ -398,5 +399,31 @@ export class BookOrbitClient {
       res = await this.#fetch(contentPath, init);
     }
     return res;
+  }
+
+  /** An asset's bytes into a file, for a player that can't stream them (apps only). */
+  async downloadAsset(
+    contentPath: string,
+    path: string,
+    onProgress: ProgressHandler,
+  ): Promise<Record<string, string>> {
+    const download = () =>
+      tauriDownload(
+        `${this.#base}${contentPath}`,
+        path,
+        onProgress,
+        { ...this.customHeaders, Authorization: `Bearer ${this.accessToken}` },
+        undefined,
+        // One request: a slow download outlasts the token, which lasts 15 minutes.
+        true,
+        this.allowSelfSignedCert,
+      );
+    try {
+      return await download();
+    } catch (error) {
+      if (!isUnauthorizedDownload(error)) throw error;
+      await this.refreshAccessToken();
+      return await download();
+    }
   }
 }
