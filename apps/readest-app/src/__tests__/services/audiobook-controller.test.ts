@@ -332,6 +332,30 @@ describe('AudiobookController', () => {
       expect(controller.state).toBe('playing');
     });
 
+    // #9487: a skip made while the stream is still failing must not be
+    // undone when playback resumes. The retry has already consumed the error
+    // position, so the skip would move the clock directly — but a clock whose
+    // stream has died cannot be trusted to apply it, and its next error
+    // snapshots the stale spot over the place the listener asked for.
+    it('loads the target when the listener skips inside a still-failing stream', async () => {
+      vi.useFakeTimers();
+      await controller.start();
+      clock.currentTime = 5;
+      clock.emit('error');
+      await vi.advanceTimersByTimeAsync(3000); // the automatic retry plays on from 5
+      expect(controller.state).toBe('playing');
+
+      const load = vi.spyOn(clock, 'load');
+      await controller.seekToTime(60);
+      expect(load).toHaveBeenCalledWith('http://x/f/1?token=t', 60);
+      expect(controller.getPlaybackInfo()?.position).toBe(60);
+
+      clock.emit('error'); // the re-established stream dies again where it stands
+      await controller.start();
+      expect(controller.getPlaybackInfo()?.position).toBe(60);
+      expect(controller.state).toBe('playing');
+    });
+
     it('shows and saves the place to retry, not where the clock stands', async () => {
       const onEnd = vi.fn();
       controller = new AudiobookController(source(), clock, { onEnd });

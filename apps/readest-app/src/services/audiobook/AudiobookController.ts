@@ -172,7 +172,13 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
 
   #onTimeUpdate = (): void => {
     if (this.#terminated) return;
-    const chapter = this.#timeline.chapterAt(this.#position());
+    const pos = this.#position();
+    // Audio has carried on this far past the last error: the stream
+    // recovered, and a seek may move the clock directly again (#9487).
+    if (this.#lastErrorPos !== null && Math.abs(pos - this.#lastErrorPos) >= ERROR_RECOVERY_SEC) {
+      this.#lastErrorPos = null;
+    }
+    const chapter = this.#timeline.chapterAt(pos);
     if (chapter === this.#lastChapter) return;
     this.#emitMark();
     if (this.stopAtChapterEnd) {
@@ -331,7 +337,13 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     // is where the listener goes now.
     const failed = this.#errorResumeAt !== null;
     this.#errorResumeAt = null;
-    if (trackIndex === this.#trackIndex && !failed) {
+    // While the stream is still inside an error episode (#lastErrorPos set),
+    // a bare currentTime move cannot be trusted: a clock whose stream has
+    // died may never apply it, and its next error would then snapshot that
+    // stale spot over the place the listener asked for (#9487). Load the
+    // target instead — a fresh resolveUrl and a track that stands there.
+    const recovered = this.#lastErrorPos === null;
+    if (trackIndex === this.#trackIndex && !failed && recovered) {
       this.#clock.currentTime = offset;
     } else {
       try {
