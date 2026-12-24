@@ -26,6 +26,9 @@ use serde::Serialize;
 use std::fs::File;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
+use zip::read::{ArchiveOffset, Config};
+use zip::result::ZipResult;
+use zip::ZipArchive;
 
 /// Cover thumbnail target. Sized for the library grid (~250-300px @2x)
 /// and the reader-sidebar / detail-view rows (which are smaller still).
@@ -109,6 +112,16 @@ pub fn maybe_resize_cover(bytes: Vec<u8>, hint_mime: &str) -> (Vec<u8>, String) 
     (out, "image/jpeg".to_string())
 }
 
+/// Open the archive of a book. Offset detection scans the entire file, so try
+/// the recorded directory position first, keeping detection for ZIPs with
+/// prepended data.
+pub fn open_zip<R: Read + Seek + Clone>(file: R) -> ZipResult<ZipArchive<R>> {
+    let config = Config {
+        archive_offset: ArchiveOffset::Known(0),
+    };
+    ZipArchive::with_config(config, file.clone()).or_else(|_| ZipArchive::new(file))
+}
+
 /// Mirror of `utils/md5.ts::partialMD5`:
 ///
 /// ```ts
@@ -166,6 +179,30 @@ pub fn compute_partial_md5_file(file: &mut File) -> std::io::Result<String> {
     }
 
     Ok(format!("{:x}", hasher.finalize()))
+}
+
+/// A file that adds up the bytes read from it, its clones included.
+#[cfg(test)]
+#[derive(Clone)]
+pub struct CountedFile<'a> {
+    pub data: Cursor<&'a [u8]>,
+    pub read: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+#[cfg(test)]
+impl Read for CountedFile<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.data.read(buf)?;
+        self.read.set(self.read.get() + n);
+        Ok(n)
+    }
+}
+
+#[cfg(test)]
+impl Seek for CountedFile<'_> {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        self.data.seek(pos)
+    }
 }
 
 /// A 1200x800 JPEG, red on the left and blue on the right, whose EXIF tag says
