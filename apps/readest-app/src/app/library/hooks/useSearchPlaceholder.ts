@@ -17,6 +17,7 @@ export const useSearchPlaceholder = (
   useLayoutEffect(() => {
     const input = inputRef.current;
     if (!isShown || !input) return;
+    // Readest Lite has no canvas: it keeps the first text.
     const context = document.createElement('canvas').getContext('2d');
     if (!context) return;
     const measure = () => {
@@ -36,7 +37,17 @@ export const useSearchPlaceholder = (
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(input);
-    return () => observer.disconnect();
+    // Inter replaces the fallback font once it is loaded, at another width.
+    // WebKit never fires loadingdone, so wait for the font itself.
+    let isStale = false;
+    document.fonts.load(context.font).then(
+      () => !isStale && measure(),
+      () => {},
+    );
+    return () => {
+      isStale = true;
+      observer.disconnect();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [texts.join('\n'), count, isShown]);
 

@@ -77,6 +77,7 @@ describe('library search book count in every language', () => {
   const instances = new Map<string, i18n>();
 
   beforeAll(async () => {
+    await document.fonts.load('300 14px Inter');
     await Promise.all(
       LANGS.map(async (lng) => {
         const translation = await (await fetch(`/locales/${lng}/translation.json`)).json();
@@ -132,5 +133,30 @@ describe('library search book count in every language', () => {
     await vi.waitFor(() => expect(input.placeholder).toBe('Rechercher dans 128 Livres...'));
     await act(() => page.viewport(390, 900));
     await vi.waitFor(() => expect(input.placeholder).toBe('128 livres'));
+  });
+
+  it('keeps the number whole when a wider font arrives late', async () => {
+    ui.i18n = instances.get('de')!;
+    setBookCount(128);
+    await page.viewport(361, 900);
+    document.documentElement.style.setProperty('--font-sans', 'LateFont, sans-serif');
+    const style = document.createElement('style');
+    style.textContent = `@font-face {
+      font-family: LateFont;
+      src: url('/fonts/InterVariable.woff2');
+      font-display: swap;
+      size-adjust: 150%;
+    }`;
+    document.head.append(style);
+    try {
+      const input = renderHeader('books').getByRole('textbox') as HTMLInputElement;
+      expect(getComputedStyle(input).fontFamily).toContain('LateFont');
+      expect(input.placeholder).toBe('Suche in 128 Büchern...');
+      await vi.waitFor(() => expect(input.placeholder).toBe('128 Bücher'));
+      expect(cutCount(input, 128)).toBeNull();
+    } finally {
+      style.remove();
+      document.documentElement.style.removeProperty('--font-sans');
+    }
   });
 });
