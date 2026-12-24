@@ -30,11 +30,12 @@ const TICK_INTERVAL_MS = 15_000;
 // token, network blip), fired this long after the error hit while playing.
 const ERROR_RETRY_MS = 3_000;
 
-// A repeat error within this long of the previous one counts as the same
+// A repeat error within this far of the previous one counts as the same
 // still-broken episode and does not re-arm the auto-retry, so a persistently
 // broken stream doesn't retry (and toast) forever. A stream that recovers and
-// plays for at least this long before dropping again gets a fresh retry.
-const ERROR_RECOVERY_MS = 30_000;
+// plays at least this much before dropping again gets a fresh retry. Measured
+// in audio, not time: a stall takes a while to be noticed (#9452).
+const ERROR_RECOVERY_SEC = 30;
 
 export interface AudiobookSource {
   itemId: string;
@@ -99,8 +100,8 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   // Position to resume from after a transient clock error; also doubles as
   // the "did the last start() follow an error" flag (non-null = yes).
   #errorResumeAt: number | null = null;
-  // Wall-clock time of the last clock 'error', used to gate auto-retry re-arm.
-  #lastErrorAt: number | null = null;
+  // Position of the last clock 'error', used to gate auto-retry re-arm.
+  #lastErrorPos: number | null = null;
   #lastChapter: ABSChapter | null = null;
   #tickTimer: ReturnType<typeof setInterval> | null = null;
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -142,9 +143,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     if (this.#terminated) return;
     const pos = this.#position();
     const wasPlaying = this.#state === 'playing';
-    const now = Date.now();
-    const recovered = this.#lastErrorAt === null || now - this.#lastErrorAt >= ERROR_RECOVERY_MS;
-    this.#lastErrorAt = now;
+    const recovered =
+      this.#lastErrorPos === null || Math.abs(pos - this.#lastErrorPos) >= ERROR_RECOVERY_SEC;
+    this.#lastErrorPos = pos;
     this.#errorResumeAt = pos;
     this.#stopTicking();
     this.#clock.pause();
@@ -182,6 +183,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     this.#timeline = new AudiobookTimeline(source.tracks, source.chapters);
     this.#clock.addEventListener('ended', this.#onEnded);
     this.#clock.addEventListener('error', this.#onError);
+    this.#clock.onStall = this.#onError;
     this.#clock.addEventListener('timeupdate', this.#onTimeUpdate);
     this.#clock.addEventListener('advance', this.#onAdvance);
   }
