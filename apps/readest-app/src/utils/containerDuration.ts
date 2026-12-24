@@ -46,25 +46,31 @@ const createViewAt = (head: FilePart, read: ReadPart): ViewAt => {
 /** The movie header (`moov` > `mvhd`), which can sit before or after the audio. */
 const mp4Duration = async (viewAt: ViewAt): Promise<number> => {
   let at = 0;
-  for (;;) {
+  let end = Infinity;
+  let seconds = NaN;
+  while (at < end) {
     const box = await viewAt(at, 16);
-    if (!box) return NaN;
+    if (!box) break;
     const size32 = box.getUint32(0);
     const headerSize = size32 === 1 ? 16 : 8;
+    const size = size32 === 1 ? Number(box.getBigUint64(8)) : size32;
+    if (size < headerSize) break; // runs to the end of the file, or corrupt
     const type = box.getUint32(4);
+    // More audio follows in fragments, which the movie header may not count.
+    if (type === tag('mvex')) return NaN;
     if (type === tag('mvhd')) {
       const body = await viewAt(at + headerSize, 32);
-      if (!body) return NaN;
+      if (!body) break;
       const wide = body.getUint8(0) === 1;
       const duration = wide ? body.getBigUint64(24) : BigInt(body.getUint32(16));
       // All ones means the length is unknown.
       if (duration === (wide ? 0xffffffffffffffffn : 0xffffffffn)) return NaN;
-      return Number(duration) / body.getUint32(wide ? 20 : 12);
+      seconds = Number(duration) / body.getUint32(wide ? 20 : 12);
     }
-    const size = size32 === 1 ? Number(box.getBigUint64(8)) : size32;
-    if (size < headerSize) return NaN; // runs to the end of the file, or corrupt
+    if (type === tag('moov')) end = at + size;
     at += type === tag('moov') ? headerSize : size;
   }
+  return seconds;
 };
 
 const wavDuration = async (viewAt: ViewAt, total: number): Promise<number> => {
@@ -78,7 +84,8 @@ const wavDuration = async (viewAt: ViewAt, total: number): Promise<number> => {
     at += 8;
     if (id === tag('data')) {
       // An encoder that couldn't go back to fill the size in left 0 or all ones.
-      return Math.min(size || Infinity, total - at) / byteRate;
+      const stated = size && size !== 0xffffffff ? size : Infinity;
+      return Math.min(stated, total > 0 ? total - at : Infinity) / byteRate;
     }
     if (id === tag('fmt ')) byteRate = (await viewAt(at, 12))?.getUint32(8, true) ?? 0;
     at += size + (size % 2);

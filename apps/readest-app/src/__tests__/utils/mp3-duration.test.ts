@@ -65,6 +65,28 @@ describe('parseMp3Duration', () => {
     expect(duration).toBeCloseTo(26.12, 1);
   });
 
+  it('needs no file size when the Xing tag counts the frames', () => {
+    const tag = [
+      ...FRAME,
+      ...new Array(17).fill(0),
+      0x58,
+      0x69,
+      0x6e,
+      0x67,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      3,
+      232,
+    ];
+    // 1000 frames of 1152 samples at 44.1 kHz.
+    expect(parseMp3Duration(bytes([...tag, ...new Array(100).fill(0)]), NaN)).toBeCloseTo(26.12, 2);
+    expect(parseMp3Duration(bytes(FRAME), NaN)).toBeNaN();
+  });
+
   it('returns NaN when there is no usable frame header', () => {
     expect(Number.isNaN(parseMp3Duration(new Uint8Array(512), 1000))).toBe(true);
     expect(Number.isNaN(parseMp3Duration(bytes(FRAME), 0))).toBe(true);

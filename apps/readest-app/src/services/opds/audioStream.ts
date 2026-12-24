@@ -237,7 +237,7 @@ const readRange = async (
     // isn't allowed to see leaves the total unknown.
     const total = ranged
       ? Number(res.headers.get('Content-Range')?.split('/')[1])
-      : Number(res.headers.get('Content-Length'));
+      : Number(res.headers.get('Content-Length') ?? NaN);
 
     const body = res.body as ReadableStream<Uint8Array> | null;
     if (body?.getReader) {
@@ -275,6 +275,17 @@ const readRange = async (
   }
 };
 
+const AAC = 'audio/mp4; codecs="mp4a.40.2"';
+
+/** What to ask the media element about each format. MP3 and WAV play everywhere. */
+const PLAYED_AS: Record<string, string> = {
+  m4b: AAC,
+  m4a: AAC,
+  flac: 'audio/flac',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg; codecs="opus"',
+};
+
 /**
  * Duration read from the file's own header, or NaN when that isn't possible.
  *
@@ -292,6 +303,13 @@ export const probeAudioDurationFromHead = async (
   auth: OpdsAudioAuth,
   mimeType?: string,
 ): Promise<number> => {
+  // A length opens the player, so a format this WebView has no decoder for
+  // (AAC on Linux, OGG on older Apple systems) must not get one: the whole file
+  // would be fetched, only to fail.
+  const format = getAudioFormat({ href: url, type: mimeType });
+  const playedAs = PLAYED_AS[format];
+  if (playedAs && new Audio().canPlayType(playedAs) === '') return NaN;
+
   const first = await readRange(url, auth, 0, HEAD_PROBE_BYTES);
   if (!first) return NaN;
 
@@ -302,7 +320,6 @@ export const probeAudioDurationFromHead = async (
 
   // Any bytes can look like an MP3 frame header, so only a track that may be
   // MP3 is read as one (#9299).
-  const format = getAudioFormat({ href: url, type: mimeType });
   if (format !== '' && format !== 'mp3') return NaN;
 
   const direct = parseMp3Duration(first.bytes, first.total);

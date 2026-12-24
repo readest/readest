@@ -53,6 +53,20 @@ describe('readContainerDuration for M4B and M4A', () => {
     expect(await serve([...ftyp, ...box('moov', header)]).duration()).toBeNaN();
   });
 
+  // ffmpeg -movflags frag_keyframe: the movie header counts the first fragment
+  // alone, and a box after the tracks says that more follow.
+  it('reports no length for a file whose movie header counts one fragment', async () => {
+    const moov = [...mvhd(1000, be(5016, 4)), ...box('trak', zeros(20_000)), ...box('mvex', [])];
+    expect(await serve([...ftyp, ...box('moov', moov), ...zeros(100)]).duration()).toBeNaN();
+  });
+
+  it('keeps the length of a file with more tracks than it reads', async () => {
+    const traks = Array.from({ length: 20 }, () => box('trak', zeros(17_000))).flat();
+    const file = serve([...ftyp, ...box('moov', [...mvhd(1000, be(5000, 4)), ...traks])]);
+    expect(await file.duration()).toBe(5);
+    expect(file.reads.length).toBeLessThan(10);
+  });
+
   it('gives up on a file that would take many reads', async () => {
     const junk = Array.from({ length: 20 }, () => box('free', zeros(17_000))).flat();
     const file = serve([...ftyp, ...junk, ...box('moov', mvhd(1000, be(1000, 4)))]);
@@ -72,9 +86,9 @@ describe('readContainerDuration for WAV', () => {
     ...[...ascii('fmt '), ...le(16, 4)],
     ...[...le(1, 2), ...le(1, 2), ...le(8000, 4), ...le(16_000, 4), ...le(2, 2), ...le(16, 2)],
   ];
-  const wav = (before: number[], dataSize: number, audio = 48_000) => [
+  const wav = (before: number[], dataSize: number) => [
     ...[...ascii('RIFF'), ...zeros(4), ...ascii('WAVE')],
-    ...[...before, ...ascii('data'), ...le(dataSize, 4), ...zeros(audio)],
+    ...[...before, ...ascii('data'), ...le(dataSize, 4), ...zeros(48_000)],
   ];
 
   it('divides the audio size by the byte rate', async () => {
@@ -92,6 +106,11 @@ describe('readContainerDuration for WAV', () => {
 
   it.each([0, 0xffffffff])('uses the file size when the encoder left %i', async (size) => {
     expect(await serve(wav(fmt, size)).duration()).toBe(3);
+  });
+
+  it('needs no file size when the header has the audio size', async () => {
+    expect(await serve(wav(fmt, 48_000), NaN).duration()).toBe(3);
+    expect(await serve(wav(fmt, 0xffffffff), NaN).duration()).toBeNaN();
   });
 
   it('reports no length without a format', async () => {

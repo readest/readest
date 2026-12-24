@@ -234,6 +234,7 @@ describe('probeAudioDurations', () => {
     static duration = 120;
     preload = '';
     duration = NaN;
+    canPlayType = () => 'maybe';
     set src(_url: string) {
       queueMicrotask(() => {
         this.duration = FakeAudio.duration;
@@ -494,7 +495,14 @@ describe('probeAudioDurations for a non-MP3 track on an authenticated catalog', 
     );
     return requests;
   };
-  const probe = async () => {
+  /** `decodes`: what this WebView's media element says of AAC. */
+  const probe = async (decodes = 'probably') => {
+    vi.stubGlobal(
+      'Audio',
+      class {
+        canPlayType = (type: string) => (type.includes('mp4a') ? decodes : 'maybe');
+      },
+    );
     const { probeAudioDurations } = await import('@/services/opds/audioStream');
     return probeAudioDurations([CATALOG], [{ href: CATALOG, auth: authed, mimeType: 'audio/mp4' }]);
   };
@@ -503,6 +511,15 @@ describe('probeAudioDurations for a non-MP3 track on an authenticated catalog', 
     const requests = serve(m4b);
     expect(await probe()).toEqual([30]);
     expect(requests.map((headers) => headers['Authorization'])).toEqual(['Basic abc', 'Basic abc']);
+    vi.unstubAllGlobals();
+  });
+
+  // The Linux app's WebView has no AAC decoder: a length would open the player
+  // and fetch the whole file, only to fail.
+  it("reports no length for a format the WebView can't decode", async () => {
+    const requests = serve(m4b);
+    expect(await probe('')).toEqual([NaN]);
+    expect(requests).toHaveLength(0);
     vi.unstubAllGlobals();
   });
 
