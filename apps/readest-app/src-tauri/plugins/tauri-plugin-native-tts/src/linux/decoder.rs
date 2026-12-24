@@ -3,10 +3,12 @@ use super::zip_source::{invalid, AudioSource, Cancellation};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+use symphonia::core::codecs::audio::well_known::CODEC_ID_OPUS;
 use symphonia::core::codecs::audio::{
     AudioCodecParameters, AudioDecoder as Decoder, AudioDecoderOptions,
 };
+use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::common::Limit;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
@@ -14,9 +16,24 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{TimeBase, Timestamp};
 
+/// Symphonia's own decoders, and libopus: it has none for Opus.
+static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
+    let mut codecs = CodecRegistry::new();
+    symphonia::default::register_enabled_codecs(&mut codecs);
+    codecs.register_audio_decoder::<symphonia_adapter_libopus::OpusDecoder>();
+    codecs
+});
+
 fn make_decoder(params: &AudioCodecParameters) -> Result<Box<dyn Decoder>, String> {
-    symphonia::default::get_codecs()
-        .make_audio_decoder(params, &AudioDecoderOptions::default())
+    let mut params = params.clone();
+    if params.codec == CODEC_ID_OPUS {
+        // From this header the adapter cuts the encoder delay off the first
+        // packet it decodes, also after a seek, and the packet's timestamp
+        // no longer fits. `Edit` cuts the delay instead.
+        params.extra_data = None;
+    }
+    CODECS
+        .make_audio_decoder(&params, &AudioDecoderOptions::default())
         .map_err(|e| e.to_string())
 }
 
@@ -335,6 +352,11 @@ impl AudioDecoder {
         let time_base = track.time_base.ok_or("missing audio time base")?;
         let duration = track.duration;
         let start_ts = track.start_ts;
+        // An Ogg Opus stream counts its encoder delay in timestamps and length.
+        let delay = match params.codec {
+            CODEC_ID_OPUS => u64::from(track.delay.unwrap_or(0)),
+            _ => 0,
+        };
         let mut decoder = make_decoder(&params)?;
         // The first decoded packet supplies authoritative AAC layout and rate.
         let (rate, channels, packet, packet_ts) = loop {
@@ -373,9 +395,9 @@ impl AudioDecoder {
             edit
         } else {
             Edit {
-                start: to_frames(start_ts.get().max(0) as u64, time_base, rate)?,
+                start: to_frames(start_ts.get().max(0) as u64, time_base, rate)? + delay,
                 silence: 0,
-                frames,
+                frames: frames.map(|n| n.saturating_sub(delay)),
             }
         };
         let packet_start = to_frames(packet_ts, time_base, rate)?;
@@ -531,6 +553,11 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
     const AAC: &[u8] =
         include_bytes!("../../../../../src/__tests__/fixtures/data/audiobook/chapters-leading.m4b");
+    // Both are 2 s of a 440 Hz tone at 0.4, mono, after 312 samples of encoder delay.
+    const OGG_OPUS: &[u8] =
+        include_bytes!("../../../../../src/__tests__/fixtures/data/audiobook/tone-opus.opus");
+    const MP4_OPUS: &[u8] =
+        include_bytes!("../../../../../src/__tests__/fixtures/data/audiobook/tone-opus.mp4");
     static NEXT: AtomicU64 = AtomicU64::new(0);
     struct Fixture(PathBuf);
     impl Fixture {
@@ -730,6 +757,31 @@ mod tests {
         decoder.seek(713.0 / f64::from(rate)).unwrap();
         let got = decoder.next_samples().unwrap().unwrap();
         assert_eq!(got, samples[1426..1426 + got.len()]);
+    }
+    #[test]
+    fn opus_plays_without_its_encoder_delay_and_seeks_to_the_sample() {
+        for (bytes, extension) in [(OGG_OPUS, "opus"), (MP4_OPUS, "mp4")] {
+            let fixture = Fixture::new(bytes, extension);
+            let mut decoder = fixture.decoder();
+            assert_eq!((decoder.sample_rate(), decoder.channels()), (48000, 1));
+            assert_eq!(decoder.duration_seconds(), 2.0, "{extension}");
+            let samples = all(&mut decoder);
+            assert_eq!(samples.len(), 96000, "{extension}");
+            // With the encoder delay left in, it would be up to 0.7 off.
+            let check = |samples: &[f32], frame: usize| {
+                for (n, sample) in samples.iter().enumerate() {
+                    let time = (frame + n) as f64 / 48000.0;
+                    let tone = 0.4 * (std::f64::consts::TAU * 440.0 * time).sin();
+                    let error = (f64::from(*sample) - tone).abs();
+                    assert!(error < 0.1, "{extension} at {frame}+{n}: off by {error}");
+                }
+            };
+            check(&samples, 0);
+            for frame in [50_003usize, 0, 95_000, 700, 24_321] {
+                decoder.seek(frame as f64 / 48000.0).unwrap();
+                check(&decoder.next_samples().unwrap().unwrap(), frame);
+            }
+        }
     }
     #[test]
     fn malformed_aac_packet_error_is_not_skipped() {
