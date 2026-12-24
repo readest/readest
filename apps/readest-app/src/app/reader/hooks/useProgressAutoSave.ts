@@ -53,13 +53,19 @@ export const useProgressAutoSave = (bookKey: string) => {
   const persistProgressRef = useRef(persistProgress);
   persistProgressRef.current = persistProgress;
 
+  // Each page turn puts the save off. maxWait saves during a long run of turns
+  // too: an app killed in the foreground gets none of the events below.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const saveBookConfig = useCallback(
-    debounce(() => {
-      setTimeout(() => {
-        void persistProgressRef.current();
-      }, 500);
-    }, 1000),
+    debounce(
+      () => {
+        setTimeout(() => {
+          void persistProgressRef.current();
+        }, 500);
+      },
+      1000,
+      { emitLast: true, maxWait: 5000 },
+    ),
     [],
   );
 

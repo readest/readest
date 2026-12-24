@@ -26,7 +26,9 @@ const h = vi.hoisted(() => {
   return {
     makeStore,
     state,
-    saveConfigMock: vi.fn(async () => {}),
+    saveConfigMock: vi.fn(
+      async (_env: unknown, _bookKey: string, _config: { location: string }) => {},
+    ),
   };
 });
 
@@ -137,6 +139,25 @@ describe('useProgressAutoSave', () => {
     await flushDebouncedSave();
 
     expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('saves while page turns keep coming, as a killed app gets no chance to', async () => {
+    // Every turn puts the save off again, and nothing fires when the app is
+    // killed in the foreground: the book reopened where the turns began.
+    const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+    await flushDebouncedSave();
+
+    for (let turn = 1; turn <= 10; turn++) {
+      h.state.config = { location: `cfi-turn-${turn}`, updatedAt: 1000 };
+      h.state.progress = { location: `cfi-turn-${turn}` };
+      rerender();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(700);
+      });
+    }
+
+    const saved = h.saveConfigMock.mock.calls.map(([, , config]) => config.location);
+    expect(saved).toEqual(['cfi-turn-8']);
   });
 
   test('saves when applyRemoteProgress moves the view to a newer remote location', async () => {
