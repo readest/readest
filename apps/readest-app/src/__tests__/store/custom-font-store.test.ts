@@ -220,6 +220,21 @@ describe('customFontStore', () => {
       expect(imported.bundleDir).toBe('bundle-2');
     });
 
+    // Names are parsed in the UI language, so the same file can be named
+    // differently on the device that shared it.
+    test('importing the file of a listed font keeps it with the rest of its family', () => {
+      const names = { name: '霞鹜文楷 常规', family: '霞鹜文楷' };
+      useCustomFontStore.getState().setFonts([cloudFont(names)]);
+
+      expect(importCharis()).toMatchObject({ id: 'bundle-1', ...names });
+    });
+
+    test('importing a font whose listed entry was deleted names it anew', () => {
+      useCustomFontStore.getState().setFonts([cloudFont({ name: '霞鹜文楷', deletedAt: 1 })]);
+
+      expect(importCharis().name).toBe('Charis');
+    });
+
     test('importing over a cloud-only font that kept its local id clears the flag', () => {
       const { id } = importCharis();
       useCustomFontStore.getState().setFonts([cloudFont({ id })]);

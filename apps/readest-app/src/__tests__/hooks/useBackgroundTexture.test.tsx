@@ -9,7 +9,12 @@ import { CustomTexture } from '@/styles/textures';
 import { SystemSettings } from '@/types/settings';
 import { ViewSettings } from '@/types/book';
 import { EnvConfigType } from '@/services/environment';
+import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
 
+vi.mock('@/services/sync/replicaPublish', () => ({
+  publishReplicaUpsert: vi.fn(),
+  publishReplicaDelete: vi.fn(),
+}));
 vi.mock('@/styles/textures', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/styles/textures')>();
   return {
@@ -97,6 +102,36 @@ describe('useBackgroundTexture', () => {
       expect(unmountBackgroundTexture).toHaveBeenCalled();
     });
     expect(mountBackgroundTexture).not.toHaveBeenCalled();
+  });
+
+  // Applying a background is not an import: only an import may bring back an
+  // image another device deleted, or send it to the account again (#9441).
+  test('does not bring back a selected texture that was deleted', () => {
+    const deleted = { ...SAVED_TEXTURE, contentId: 'cid', deletedAt: 1 };
+    useCustomTextureStore.getState().setTextures([deleted]);
+    useSettingsStore.setState({
+      settings: { customTextures: [deleted] } as unknown as SystemSettings,
+    });
+
+    const { result } = renderHook(() => useBackgroundTexture());
+    result.current.applyBackgroundTexture(createMockEnvConfig(), makeViewSettings());
+
+    expect(useCustomTextureStore.getState().textures).toEqual([deleted]);
+    expect(publishReplicaUpsert).not.toHaveBeenCalled();
+  });
+
+  test('leaves a selected texture that is already in the store alone', () => {
+    const loaded = { ...SAVED_TEXTURE, contentId: 'cid', loaded: true, blobUrl: 'blob:shown' };
+    useCustomTextureStore.getState().setTextures([loaded]);
+    useSettingsStore.setState({
+      settings: { customTextures: [loaded] } as unknown as SystemSettings,
+    });
+
+    const { result } = renderHook(() => useBackgroundTexture());
+    result.current.applyBackgroundTexture(createMockEnvConfig(), makeViewSettings());
+
+    expect(useCustomTextureStore.getState().textures).toEqual([loaded]);
+    expect(publishReplicaUpsert).not.toHaveBeenCalled();
   });
 
   test('does nothing when textureId is "none"', () => {

@@ -94,9 +94,9 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
     const font = createCustomFont(path, options);
     // A font pulled from another device sits under a random id: match it by its
     // contentId, so importing the file fills the placeholder in (#9441).
-    const existingFont =
-      get().fonts.find((f) => f.id === font.id) ??
-      (font.contentId ? get().findByContentId(font.contentId) : undefined);
+    const sameId = get().fonts.find((f) => f.id === font.id);
+    const sameFile = !sameId && font.contentId ? get().findByContentId(font.contentId) : undefined;
+    const existingFont = sameId ?? sameFile;
     if (existingFont) {
       // Re-import of an existing font. Under CRDT remove-wins, a plain
       // upsert can't revive a server-side tombstone — the next pull would
@@ -120,6 +120,9 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
       get().updateFont(existingFont.id, {
         ...font,
         id: existingFont.id,
+        // Names are parsed in the UI language: a listed font keeps the ones its
+        // other weights are listed under.
+        ...(sameFile && !sameFile.deletedAt && { name: sameFile.name, family: sameFile.family }),
         path: font.path,
         downloadedAt: Date.now(),
         deletedAt: undefined,

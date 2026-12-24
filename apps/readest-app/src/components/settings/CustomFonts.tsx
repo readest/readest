@@ -128,10 +128,19 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
 
   // The faces this device lacks. A listed face can also be here as the user's
   // own import of another file, which leaves nothing to download (#9441).
+  // The name alone can't tell: some fonts name every weight alike.
   const getCloudFonts = (family: FontFamily) =>
     family.fonts.filter(
       (font) =>
-        font.unavailable && !family.fonts.some((f) => !f.unavailable && f.name === font.name),
+        font.unavailable &&
+        !family.fonts.some(
+          (f) =>
+            !f.unavailable &&
+            f.name === font.name &&
+            f.weight === font.weight &&
+            f.style === font.style &&
+            !!f.variable === !!font.variable,
+        ),
     );
 
   const isFamilyDownloading = (family: FontFamily) =>
