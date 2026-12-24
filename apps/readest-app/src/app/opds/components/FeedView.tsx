@@ -13,7 +13,7 @@ import { IoAdd, IoChevronBack, IoChevronForward, IoFilter } from 'react-icons/io
 import { MdCheckCircle } from 'react-icons/md';
 import { PiSelectionAll } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
-import { getOPDSLocalizedText, getOPDSSeries } from '@/services/opds/metadata';
+import { getOPDSLocalizedText } from '@/services/opds/metadata';
 import {
   OPDSFeed,
   OPDSGenericLink,
@@ -21,7 +21,7 @@ import {
   OPDSNavigationItem,
   OPDSPublication,
 } from '@/types/opds';
-import { PublicationCard } from './PublicationCard';
+import { countDetailLines, PublicationCard } from './PublicationCard';
 import {
   BatchDownloadDialog,
   getBatchDownloadLinks,
@@ -230,8 +230,8 @@ export function FeedView({
     );
   }, [publications, !!onDownloadBatch]);
   // The grid and the carousels size every card by the first one they render.
-  const hasSeries = useMemo(
-    () => publications.some(({ metadata }) => getOPDSSeries(metadata?.belongsTo?.series)),
+  const detailLines = useMemo(
+    () => publications.reduce((lines, pub) => Math.max(lines, countDetailLines(pub)), 0),
     [publications],
   );
 
@@ -270,7 +270,7 @@ export function FeedView({
           key={itemIndex}
           publication={publication}
           list={list}
-          reserveSeries={!list && hasSeries}
+          detailLines={list ? 0 : detailLines}
           baseURL={baseURL}
           onClick={() =>
             selected ? updateSelection(true) : onPublicationSelect(groupIndex, itemIndex)
@@ -285,9 +285,9 @@ export function FeedView({
     },
     [
       baseURL,
+      detailLines,
       downloadable,
       feed,
-      hasSeries,
       onGenerateCachedImageUrl,
       onPublicationSelect,
       resolveURL,

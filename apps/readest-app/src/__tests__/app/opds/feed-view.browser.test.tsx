@@ -162,6 +162,58 @@ describe('OPDS publication cards in Chromium', () => {
     expect(new Set(rows.map((row) => row.getBoundingClientRect().height)).size).toBe(1);
   });
 
+  it('keeps grid rows equally tall when some books have no author', async () => {
+    await page.viewport(390, 844);
+    onTestFinished(() => page.viewport(1920, 1080));
+    const publications = someInSeries(60, (index) => index >= 6);
+    // A row with neither line, a row with an author, then rows with a series only.
+    const feed = {
+      metadata: { title: 'Catalog' },
+      links: [],
+      publications: publications.map((publication, index) =>
+        index >= 3 && index < 6
+          ? publication
+          : { ...publication, metadata: { ...publication.metadata, author: undefined } },
+      ),
+    };
+    const { container } = renderFeed(feed, undefined, false, 390);
+    await waitFor(() => expect(container.textContent).toContain('Saga #6'), WAIT);
+    const rows = Array.from(container.querySelectorAll('[data-index]'));
+
+    expect(new Set(rows.map((row) => row.getBoundingClientRect().height)).size).toBe(1);
+    // The empty line goes below the series, not between it and the title.
+    const card = container.querySelector('[data-index="6"]')!;
+    const [title, series] = ['Book 6', 'Saga'].map((text) =>
+      Array.from(card.querySelectorAll('span'))
+        .find((span) => span.textContent === text)!
+        .getBoundingClientRect(),
+    );
+    expect(series!.top - title!.bottom).toBeLessThan(4);
+  });
+
+  it('shows an author that only a later carousel card has', async () => {
+    const [first, ...rest] = titled(['Emma', 'Persuasion', 'Sanditon']);
+    const { container, getAllByRole } = renderFeed({
+      metadata: { title: 'Catalog' },
+      links: [],
+      groups: ['Popular', 'Recent'].map((group) => ({
+        metadata: { title: group },
+        links: [],
+        publications: [{ ...first!, metadata: { title: 'Emma' } }, ...rest],
+      })),
+    });
+    const card = await waitFor(() => getAllByRole('button', { name: 'Persuasion' })[0]!, WAIT);
+    const scroller = scrollerOf(container.querySelector('[data-testid="group-carousel"]')!);
+
+    await waitFor(
+      () =>
+        expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+          scroller.getBoundingClientRect().bottom,
+        ),
+      WAIT,
+    );
+  });
+
   it('shows a series that only a later carousel card has (#9431)', async () => {
     const { container, getAllByRole } = renderFeed({
       metadata: { title: 'Catalog' },

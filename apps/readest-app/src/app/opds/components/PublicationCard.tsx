@@ -16,8 +16,8 @@ interface PublicationCardProps {
   publication: OPDSPublication;
   /** A full-width row with a thumbnail and the whole title, for the list view. */
   list?: boolean;
-  /** Leaves the series line empty on a book without one, so a grid's cards are equally tall. */
-  reserveSeries?: boolean;
+  /** Fills the card up to this many lines below the title, so a grid's cards are equally tall. */
+  detailLines?: number;
   baseURL: string;
   onClick: () => void;
   onLongPress?: () => void;
@@ -28,10 +28,22 @@ interface PublicationCardProps {
   onGenerateCachedImageUrl: (url: string, cacheVersion?: string) => Promise<string>;
 }
 
+const getAuthorNames = ({ metadata }: OPDSPublication) =>
+  [metadata?.author ?? []]
+    .flat()
+    .map((a) => getOPDSLocalizedText(typeof a === 'string' ? a : a?.name))
+    .filter((name): name is string => Boolean(name))
+    .map(formatContributorName);
+
+/** The lines a card shows below the title: the authors and the series. */
+export const countDetailLines = (publication: OPDSPublication) =>
+  Number(getAuthorNames(publication).length > 0) +
+  Number(!!getOPDSSeries(publication.metadata?.belongsTo?.series));
+
 export function PublicationCard({
   publication,
   list = false,
-  reserveSeries = false,
+  detailLines = 0,
   baseURL,
   onClick,
   onLongPress,
@@ -59,17 +71,7 @@ export function PublicationCard({
   const imageLink = list ? thumbnailImage || coverImage : coverImage || thumbnailImage;
   const imageUrl = imageLink?.href ? resolveURL(imageLink.href, baseURL) : null;
 
-  const authors = useMemo(() => {
-    const author = publication.metadata?.author;
-    if (!author) return undefined;
-
-    const authorList = Array.isArray(author) ? author : [author];
-
-    return authorList
-      .map((a) => getOPDSLocalizedText(typeof a === 'string' ? a : a?.name))
-      .filter((name): name is string => Boolean(name))
-      .map(formatContributorName);
-  }, [publication.metadata?.author]);
+  const authors = useMemo(() => getAuthorNames(publication), [publication]);
 
   const { handlers } = useLongPress({
     onTap: onClick,
@@ -82,20 +84,17 @@ export function PublicationCard({
   const seriesLabel = series && formatSeries(series.name, series.index);
   const seriesIndex = getSeriesIndex(series?.index);
   // Only the name is cut: the number is what tells volumes apart.
-  const seriesLine = (series || reserveSeries) && (
+  const seriesLine = series && (
     <span className='text-base-content/70 flex text-xs'>
-      {series ? (
-        <span dir='auto' className='flex min-w-0'>
-          <span className='truncate'>{series.name}</span>
-          {seriesIndex !== undefined && (
-            <span className='shrink-0 whitespace-pre'>{` #${seriesIndex}`}</span>
-          )}
-        </span>
-      ) : (
-        '\u00a0'
-      )}
+      <span dir='auto' className='flex min-w-0'>
+        <span className='truncate'>{series.name}</span>
+        {seriesIndex !== undefined && (
+          <span className='shrink-0 whitespace-pre'>{` #${seriesIndex}`}</span>
+        )}
+      </span>
     </span>
   );
+  const emptyLines = Math.max(0, detailLines - countDetailLines(publication));
   const selectionMark = selected !== undefined && !disabled && (
     <SelectionMark selected={selected} />
   );
@@ -127,7 +126,7 @@ export function PublicationCard({
           {filename && filename !== title && (
             <span className='text-base-content/70 block text-xs'>{filename}</span>
           )}
-          {authors && authors.length > 0 && (
+          {authors.length > 0 && (
             <span className='text-base-content/70 block text-xs'>{authors.join(' & ')}</span>
           )}
           {seriesLine}
@@ -169,7 +168,7 @@ export function PublicationCard({
         >
           {title}
         </span>
-        {authors && authors.length > 0 && (
+        {authors.length > 0 && (
           <span
             dir='auto'
             className='text-base-content/70 line-clamp-1 text-xs [text-align:-webkit-match-parent] [text-align:match-parent]'
@@ -178,6 +177,11 @@ export function PublicationCard({
           </span>
         )}
         {seriesLine}
+        {Array.from({ length: emptyLines }, (_, line) => (
+          <span key={line} className='block text-xs'>
+            {'\u00a0'}
+          </span>
+        ))}
       </span>
     </button>
   );
