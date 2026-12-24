@@ -33,12 +33,16 @@ const book: Book = {
   progress: [12, 300],
 };
 
-const renderItem = (mode: LibraryViewModeType, coverFit: LibraryCoverFitType = 'crop') =>
+const renderItem = (
+  mode: LibraryViewModeType,
+  coverFit: LibraryCoverFitType = 'crop',
+  item: Book = book,
+) =>
   render(
     <div style={{ width: mode === 'grid' ? 160 : 600 }}>
       <BookshelfItem
         mode={mode}
-        item={book}
+        item={item}
         coverFit={coverFit}
         isSelectMode={false}
         itemSelected={false}
@@ -179,6 +183,17 @@ describe('the Opening badge', () => {
     expect(band.right).toBeCloseTo(cover.right - 1, 0);
     expect(band.bottom).toBeCloseTo(cover.bottom - 1, 0);
     expect(band.height).toBeLessThan(cover.height / 5);
+  });
+
+  // The button is taller than the band, so its top edge would show above it.
+  it('takes the place of the cloud button on a phone cover', async () => {
+    await page.viewport(390, 844);
+    renderItem('grid', 'crop', { ...book, uploadedAt: 1 });
+    const cloudButtons = () => document.querySelectorAll('.book-cloud-badge').length;
+    expect(cloudButtons()).toBe(1);
+    tap();
+    await waitFor(() => expect(badge()).not.toBeNull());
+    expect(cloudButtons()).toBe(0);
   });
 
   it('spans the bottom of a list row', async () => {

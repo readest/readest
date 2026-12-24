@@ -250,6 +250,7 @@ const BookItem: React.FC<BookItemProps> = ({
           {mode === 'grid' &&
             !coverOnly &&
             !isSelectMode &&
+            !opening &&
             hasCloudAction &&
             !isAbsEbook(book) && (
               // On a phone the grid shows the cloud state as a badge on the cover
