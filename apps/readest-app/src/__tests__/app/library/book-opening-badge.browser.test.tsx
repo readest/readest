@@ -193,8 +193,13 @@ describe('the Opening badge', () => {
     return badge()!.getBoundingClientRect();
   };
 
-  it.each(['crop', 'fit'] as const)('spans the bottom of a grid cover (%s)', async (coverFit) => {
-    const band = await openIn('grid', coverFit);
+  it.each([
+    ['grid', 'crop'],
+    ['grid', 'fit'],
+    ['list', 'crop'],
+    ['list', 'fit'],
+  ] as const)('spans the bottom of the cover (%s, %s)', async (mode, coverFit) => {
+    const band = await openIn(mode, coverFit);
     const cover = box('.bookitem-main');
     // The cover has a 1px border in e-ink mode.
     expect(band.left).toBeCloseTo(cover.left + 1, 0);
@@ -212,15 +217,6 @@ describe('the Opening badge', () => {
     tap();
     await waitFor(() => expect(badge()).not.toBeNull());
     expect(cloudButtons()).toBe(0);
-  });
-
-  it('spans the bottom of a list row', async () => {
-    const band = await openIn('list');
-    const row = box('.book-item');
-    expect(band.left).toBeCloseTo(row.left, 0);
-    expect(band.right).toBeCloseTo(row.right, 0);
-    expect(band.bottom).toBeCloseTo(row.bottom, 0);
-    expect(band.height).toBeLessThan(row.height / 4);
   });
 
   it.each(['default-light', 'default-dark'])('is ink with paper text (%s)', async (theme) => {
