@@ -220,3 +220,22 @@ describe('WebSpeechClient Chinese voices tagged chn or cmn', () => {
     expect((await client.getAllVoices()).map((voice) => voice.lang)).toEqual(['zh', 'zh', 'en-US']);
   });
 });
+
+describe('WebSpeechClient text', () => {
+  test('speaks Romanian abbreviations spelled out', async () => {
+    const speak = vi.fn((utterance: SpeechSynthesisUtterance) =>
+      utterance.onend?.({} as SpeechSynthesisEvent),
+    );
+    vi.stubGlobal('SpeechSynthesisUtterance', class {});
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: { getVoices: () => [makeVoice('Ioana', 'ro-RO')], cancel: vi.fn(), speak },
+      configurable: true,
+    });
+    const client = new WebSpeechClient();
+    await client.init();
+    const ssml = '<speak version="1.0" xml:lang="ro"><mark name="0"/>dl. Pop</speak>';
+    for await (const _ of client.speak(ssml, new AbortController().signal));
+    expect(speak.mock.calls[0]![0].text).toBe('domnul Pop');
+    vi.unstubAllGlobals();
+  });
+});

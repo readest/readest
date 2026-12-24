@@ -699,6 +699,21 @@ describe('sentence segmentation', () => {
     ]);
   });
 
+  it('keeps Romanian abbreviations inside the sentence', () => {
+    const text =
+      'Dl. Popescu stă pe str. Mihai Eminescu, ap. 12. Biserica Sf. Nicolae e din sec. XIX. Dădu din cap. Apoi plecă.';
+    expect(sentencesOf(text, 'ro')).toEqual([
+      'Dl. Popescu stă pe str. Mihai Eminescu, ap. 12.',
+      'Biserica Sf. Nicolae e din sec. XIX.',
+      'Dădu din cap.',
+      'Apoi plecă.',
+    ]);
+    expect(sentencesOf('Vezi art. 5 alin. (2) și cap. XC. Atât.', 'ro')).toEqual([
+      'Vezi art. 5 alin. (2) și cap. XC.',
+      'Atât.',
+    ]);
+  });
+
   // #8217: with no space after 。！？ the segmenter ended a sentence after the
   // opening quote or bracket of the next one.
   it('puts an opening quote after a CJK sentence end in the next sentence', () => {

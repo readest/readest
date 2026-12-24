@@ -27,6 +27,26 @@ describe('NativeTTSClient Linux rate', () => {
   });
 });
 
+describe('NativeTTSClient text', () => {
+  test('sends Romanian abbreviations spelled out', async () => {
+    vi.mocked(invoke).mockImplementation((command) =>
+      command === 'plugin:native-tts|speak'
+        ? Promise.reject(new Error('stop here'))
+        : Promise.resolve(undefined),
+    );
+    const client = new NativeTTSClient();
+    vi.spyOn(client, 'getVoiceIdFromLang').mockResolvedValue('voice');
+    const mark = { name: 'sentence', text: 'dl. Pop', language: 'ro', offset: 0 };
+    await client
+      .speakMark(mark, false, new AbortController().signal)
+      .next()
+      .catch(() => {});
+    expect(invoke).toHaveBeenCalledWith('plugin:native-tts|speak', {
+      payload: { text: 'domnul Pop', preload: false },
+    });
+  });
+});
+
 describe('NativeTTSClient event delivery', () => {
   const listener = {
     plugin: 'native-tts',
