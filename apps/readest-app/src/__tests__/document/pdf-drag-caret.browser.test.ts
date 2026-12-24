@@ -7,7 +7,9 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { makePDF } from 'foliate-js/pdf.js';
+import { getCaretPositionInText } from '@/app/reader/utils/crossDocSelection';
 import { getPdfCaretPosition } from '@/utils/pdfText';
+import { rangeFromAnchorToPoint } from '@/utils/sel';
 
 type Page = {
   load: () => Promise<{
@@ -66,12 +68,17 @@ const open = async (runs: Run[]) => {
   await section.onZoom({ doc, scale: 1, pageColors: undefined });
   const span = (text: string) =>
     [...doc.querySelectorAll('.textLayer span')].find((el) => el.textContent?.startsWith(text))!;
-  // The text of the caret's run up to the caret
-  const caretAt = (x: number, y: number, from?: string) => {
-    const caret = getPdfCaretPosition(doc, x, y, from ? span(from) : undefined)!;
-    return `${caret.node.textContent!.slice(0, caret.offset)}|`;
+  // The text of the caret's run up to the caret. foliate-js can set each word of
+  // a run in a node of its own, depending on the fonts of the system.
+  const textUpTo = (caret: { node: Node; offset: number }) => {
+    const range = doc.createRange();
+    range.selectNodeContents(caret.node.parentElement!.closest('.textLayer > span')!);
+    range.setEnd(caret.node, caret.offset);
+    return `${range}|`;
   };
-  return { span, caretAt, doc };
+  const caretAt = (x: number, y: number, from?: string) =>
+    textUpTo(getPdfCaretPosition(doc, x, y, from ? { node: span(from) } : undefined)!);
+  return { span, caretAt, textUpTo, doc };
 };
 
 const TITLE: Run = [60, 40, 18, 'A title that runs across the two columns of this page'];
@@ -123,6 +130,31 @@ describe('PDF caret beside the text (drag selection)', () => {
     // In the gap below the line, so nothing is hit
     expect(caretAt(left + 1, bottom + 2, 'Left two')).toBe('|');
     expect(caretAt(left - 6, bottom + 2, 'Left two')).toBe('Left three|');
+  });
+
+  it('stays in the column a drag has reached, whatever is dragged', async () => {
+    const { span, textUpTo, doc } = await open(COLUMNS);
+    const start = { node: span('Left one').firstChild!, offset: 0 };
+    const over = span('Right two').getBoundingClientRect();
+    const next = span('Right three').getBoundingClientRect();
+    // Over the letters of the other column, then beside its next line
+    const path = [
+      [over.left + 40, (over.top + over.bottom) / 2],
+      [next.left - 10, (next.top + next.bottom) / 2],
+    ] as const;
+    const endOf = (range: Range) => textUpTo({ node: range.endContainer, offset: range.endOffset });
+    const drags: Record<string, (x: number, y: number, drag: typeof start) => string> = {
+      mouse: (x, y, drag) => textUpTo(getPdfCaretPosition(doc, x, y, drag)!),
+      'selection handle': (x, y, drag) => textUpTo(getCaretPositionInText(doc, x, y, drag)!),
+      'highlight handle': (x, y, drag) =>
+        endOf(rangeFromAnchorToPoint(doc, drag.node, drag.offset, x, y, drag)!),
+    };
+    for (const [name, find] of Object.entries(drags)) {
+      const drag = { ...start };
+      const [, beside] = path.map(([x, y]) => find(x, y, drag));
+      // The start of "Right three", or the end of the line before it by the word
+      expect(['|', 'Right two is a full line|'], name).toContain(beside);
+    }
   });
 
   it('goes to the nearest line in a line gap', async () => {

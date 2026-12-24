@@ -1,5 +1,5 @@
 import { Point } from '@/utils/sel';
-import { getPdfCaretPosition } from '@/utils/pdfText';
+import { getPdfCaretPosition, type PdfDrag } from '@/utils/pdfText';
 
 // A selection that runs across section documents (#5809). Fixed-layout books
 // render every PDF page in its own iframe, and a DOM Selection cannot leave its
@@ -137,7 +137,12 @@ export const getDocTextBounds = (
 // it is the start of the page's text, below the bottom-most glyph its end.
 // pdf.js positions every glyph run absolutely, so the browser's own caret
 // lookup over a blank margin snaps to some run mid-page instead.
-export const getCaretPositionInText = (doc: Document, x: number, y: number): DocPosition | null => {
+export const getCaretPositionInText = (
+  doc: Document,
+  x: number,
+  y: number,
+  drag?: PdfDrag,
+): DocPosition | null => {
   const bounds = getDocTextBounds(doc);
   if (!bounds) return null;
   const probe = doc.createRange();
@@ -157,7 +162,7 @@ export const getCaretPositionInText = (doc: Document, x: number, y: number): Doc
   }
   if (y < top) return bounds.start;
   if (y > bottom) return bounds.end;
-  return getPdfCaretPosition(doc, x, y) ?? getCaretPosition(doc, x, y);
+  return getPdfCaretPosition(doc, x, y, drag) ?? getCaretPosition(doc, x, y);
 };
 
 // The range between two positions of a document, whichever comes first.

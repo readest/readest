@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { BookNote } from '@/types/book';
 import { Point, TextSelection, getWordRangeFromPoint, snapRangeToWords } from '@/utils/sel';
-import { getPdfCaretPosition } from '@/utils/pdfText';
+import { getPdfCaretPosition, type PdfDrag } from '@/utils/pdfText';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -85,8 +85,8 @@ export const useInstantAnnotation = ({
     setExternalDragPoint(null);
   }, [clearPreviewAnnotation, setEditingAnnotation, setSelection, setExternalDragPoint]);
 
-  const findPositionAtPoint = useCallback((doc: Document, x: number, y: number, from?: Node) => {
-    const pdfCaret = getPdfCaretPosition(doc, x, y, from);
+  const findPositionAtPoint = useCallback((doc: Document, x: number, y: number, drag?: PdfDrag) => {
+    const pdfCaret = getPdfCaretPosition(doc, x, y, drag);
     if (pdfCaret) return pdfCaret;
     if (doc.caretPositionFromPoint) {
       const pos = doc.caretPositionFromPoint(x, y);
@@ -202,7 +202,7 @@ export const useInstantAnnotation = ({
         (startPointRef.current
           ? findPositionAtPoint(doc, startPointRef.current.x, startPointRef.current.y)
           : null);
-      const endPos = findPositionAtPoint(doc, endPoint.x, endPoint.y, startPos?.node);
+      const endPos = findPositionAtPoint(doc, endPoint.x, endPoint.y, startPos ?? undefined);
       // Both ends must lie in this page's content: a page hidden by a turn
       // resolves any point to its document node, and a turn re-renders a PDF
       // page's text layer, detaching the start; neither can extend the range.

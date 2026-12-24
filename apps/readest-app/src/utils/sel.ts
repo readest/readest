@@ -1,4 +1,9 @@
-import { getPdfCaretPosition, getPdfTextFromRange, getPdfTextLayer } from '@/utils/pdfText';
+import {
+  getPdfCaretPosition,
+  getPdfTextFromRange,
+  getPdfTextLayer,
+  type PdfDrag,
+} from '@/utils/pdfText';
 import { findZhWord, isJiebaReady } from '@/utils/jieba';
 
 export interface Frame {
@@ -228,11 +233,10 @@ export const getRangeTextStyleInWebview = (range: Range): RangeTextStyle | null 
   };
 };
 
-export const isPointerInsideSelection = (selection: Selection, ev: PointerEvent) => {
+export const isPointerInsideSelection = (selection: Selection, ev: PointerEvent, padding = 50) => {
   if (selection.rangeCount === 0) return false;
   const range = selection.getRangeAt(0);
   const rects = range.getClientRects();
-  const padding = 50;
   for (let i = 0; i < rects.length; i++) {
     const rect = rects[i]!;
     if (
@@ -1044,10 +1048,11 @@ export const rangeFromAnchorToPoint = (
   anchorOffset: number,
   x: number,
   y: number,
+  drag: PdfDrag = { node: anchorNode },
 ): Range | null => {
   let pointNode: Node | null = null;
   let pointOffset = 0;
-  const pdfCaret = getPdfCaretPosition(doc, x, y, anchorNode);
+  const pdfCaret = getPdfCaretPosition(doc, x, y, drag);
   if (pdfCaret) {
     pointNode = pdfCaret.node;
     pointOffset = pdfCaret.offset;

@@ -10,6 +10,7 @@ import { cleanup, renderHook } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
   contents: [] as { doc: Document; index: number }[],
+  scrolled: false,
   view: {
     getCFI: vi.fn(() => 'cfi'),
     renderer: { containerPosition: 0, getContents: () => h.contents },
@@ -22,7 +23,7 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     getView: () => h.view,
-    getViewSettings: () => ({ scrolled: false }),
+    getViewSettings: () => ({ scrolled: h.scrolled }),
     getProgress: () => null,
   }),
 }));
@@ -46,32 +47,40 @@ const box = (left: number, top: number, width: number, height: number) =>
 
 let doc: Document;
 let texts: Text[];
+let places: [left: number, top: number][];
+let scale: number;
+
+const place = (text: string, left: number, top: number) => {
+  const span = doc.createElement('span');
+  span.textContent = text;
+  span.getBoundingClientRect = () => scaled(left, top, text.length * CHAR);
+  doc.querySelector('.textLayer')!.append(span);
+  texts.push(span.firstChild as Text);
+  places.push([left, top]);
+};
+const scaled = (left: number, top: number, width: number, height = 12) =>
+  box(left * scale, top * scale, width * scale, height * scale);
 
 beforeEach(() => {
   document.body.innerHTML = '';
   const iframe = document.createElement('iframe');
   document.body.append(iframe);
   doc = iframe.contentDocument!;
-  doc.body.innerHTML = `<div class="textLayer">${LINES.map((l) => `<span>${l}</span>`).join('')}</div>`;
+  doc.body.innerHTML = '<div class="textLayer"></div>';
+  [texts, places, scale, h.scrolled] = [[], [], 1, false];
+  doc.querySelector('.textLayer')!.getBoundingClientRect = () => scaled(0, 0, 400, 400);
   iframe.getBoundingClientRect = () => box(0, 0, 400, 400);
   Object.defineProperty(iframe, 'clientWidth', { value: 400 });
   Object.defineProperty(iframe, 'clientHeight', { value: 400 });
   // Lines 20px apart from x=50, 10px a letter
-  const spans = [...doc.querySelectorAll('span')];
-  texts = spans.map((span) => span.firstChild as Text);
-  spans.forEach((span, i) => {
-    span.getBoundingClientRect = () => box(50, 50 + i * 20, LINES[i]!.length * CHAR, 12);
-  });
+  LINES.forEach((line, i) => place(line, 50, 50 + i * 20));
   const { Range } = doc.defaultView as Window & typeof globalThis;
   const rectOf = (range: Range) => {
     const i = Math.max(0, texts.indexOf(range.startContainer as Text));
     const end = range.endContainer === range.startContainer ? range.endOffset : texts[i]!.length;
-    return box(
-      50 + range.startOffset * CHAR,
-      50 + i * 20,
-      (end - range.startOffset) * CHAR || 0,
-      12,
-    );
+    const [left, top] = places[i]!;
+    const width = (end - range.startOffset) * CHAR || 0;
+    return scaled(left + range.startOffset * CHAR, top, width);
   };
   Range.prototype.getBoundingClientRect = function () {
     return rectOf(this);
@@ -167,6 +176,27 @@ describe('mouse drag on a PDF page', () => {
     expect(selection().toString()).toBe('firs');
   });
 
+  test('goes by where the lines are once the page is zoomed', async () => {
+    const { selector } = setup();
+    selector.handlePointerDown(doc, 0, mouse(50, 56));
+    selector.handlePointerMove(doc, 0, mouse(300, 96)); // beside "third line"
+    await frame();
+    expect(selection().toString()).toBe('first lineshortthird line');
+    scale = 1.4;
+    selector.handlePointerMove(doc, 0, mouse(300, 106)); // beside "short" now
+    await frame();
+    expect(selection().toString()).toBe('first lineshort');
+  });
+
+  test('selects from a press on a line next to the selected text', async () => {
+    const { selector } = setup();
+    browserSelects(0, 5);
+    selector.handlePointerDown(doc, 0, mouse(50, 76));
+    selector.handlePointerMove(doc, 0, mouse(300, 96)); // beside "third line"
+    await frame();
+    expect(selection().toString()).toBe('shortthird line');
+  });
+
   test('leaves a drag of the selected text to the browser', async () => {
     const { selector } = setup();
     browserSelects(0, 5);
@@ -174,5 +204,29 @@ describe('mouse drag on a PDF page', () => {
     selector.handlePointerMove(doc, 0, mouse(300, 76));
     await frame();
     expect(selection().toString()).toBe('first');
+  });
+});
+
+describe('a drag into the other column of a PDF page', () => {
+  test.each([
+    'the mouse',
+    'a handle',
+    'a handle in Scrolled Mode',
+  ])('stays in it between the columns, with %s', async (how) => {
+    h.scrolled = how.endsWith('Scrolled Mode');
+    ['right one', 'right two', 'right end'].forEach((line, i) => place(line, 220, 50 + i * 20));
+    const { selector } = setup();
+    const anchor = { doc, index: 0, pos: { node: texts[0]!, offset: 0 } };
+    if (how === 'the mouse') selector.handlePointerDown(doc, 0, mouse(50, 56));
+    // Over "right one", then between "short" and "right two"
+    for (const [x, y] of [
+      [290, 56],
+      [205, 76],
+    ] as const) {
+      if (how === 'the mouse') selector.handlePointerMove(doc, 0, mouse(x, y));
+      else await selector.dragSelectionTo(anchor, { x, y }, false);
+      await frame();
+    }
+    expect(selection().toString()).toBe('first lineshortthird lineright one');
   });
 });

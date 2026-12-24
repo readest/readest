@@ -227,7 +227,10 @@ const measure = (layer: Element): PdfPage => {
 
   let sortedLines: PrintedLine[] | null = null;
   if (text.some(isTorn)) {
-    for (const line of lines) if (isTorn(line)) line.runs.sort((a, b) => a.box.left - b.box.left);
+    for (const line of lines) {
+      const isRtl = line.runs.some(({ el }) => (el as HTMLElement).dir === 'rtl');
+      if (isTorn(line) && !isRtl) line.runs.sort((a, b) => a.box.left - b.box.left);
+    }
     sortedLines = sortLines(lines, getTextColumn);
   }
   return {

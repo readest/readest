@@ -1,4 +1,5 @@
 import {
+  type Box,
   distanceX,
   distanceY,
   getPdfSlices,
@@ -8,6 +9,7 @@ import {
   measurePdfPage,
   middleY,
   nearest,
+  overlapX,
   overlapY,
   type PdfPage,
   type PrintedLine,
@@ -232,8 +234,12 @@ export const getPdfTextLayer = (range: Range): Element | null => {
   return el?.closest('.textLayer') ?? null;
 };
 
-type Caret = { node: Node; offset: number };
-export type PdfCaretFinder = (x: number, y: number, from?: Node | null) => Caret | null;
+/** A drag on a PDF page, by the text at its fixed end. */
+export interface PdfDrag {
+  node: Node;
+  /** The text it was at last, noted here as it goes. */
+  last?: Node;
+}
 
 const textNodesOf = (el: Element): Text[] => {
   const nodes: Text[] = [];
@@ -247,15 +253,21 @@ const textNodesOf = (el: Element): Text[] => {
  * Finds the caret for a point on a PDF page from where its text is drawn. Off
  * the letters the browser has none to give: `.endOfContent` covers the gaps and
  * hit-tests to the end of the selection, so a drag stalls there. Such a point
- * belongs to the line level with it, in the column of `from`, the caret the drag
- * was at, until it reaches the text of another column.
+ * belongs to the line level with it, in the column `drag` is in, until that
+ * reaches the text of another column.
  */
-export const createPdfCaretFinder = (doc: Document): PdfCaretFinder | null => {
+export const getPdfCaretPosition = (
+  doc: Document,
+  x: number,
+  y: number,
+  drag?: PdfDrag,
+): { node: Node; offset: number } | null => {
   const layer = doc.querySelector('.textLayer');
   if (!layer) return null;
   const { lines, getColumn } = measurePdfPage(layer);
 
-  const findLine = (x: number, y: number, from?: Node | null) => {
+  const findLine = () => {
+    const from = drag && (drag.last ?? drag.node);
     const start =
       lines.find((l) => l.runs.some(({ el }) => from && el.contains(from))) ??
       nearest(lines, (l) => distanceX(l, x) + 4 * distanceY(l, y));
@@ -288,7 +300,7 @@ export const createPdfCaretFinder = (doc: Document): PdfCaretFinder | null => {
     );
   };
 
-  return (x, y, from) => {
+  const findCaret = () => {
     const probe = doc.createRange();
     const nativePosition = doc.caretPositionFromPoint?.(x, y);
     const nativeRange = nativePosition ? null : doc.caretRangeFromPoint?.(x, y);
@@ -308,13 +320,10 @@ export const createPdfCaretFinder = (doc: Document): PdfCaretFinder | null => {
     }
     // Along the line first: an exponent is no closer for being higher up
     const distance = (rect: DOMRect) => distanceX(rect, x) + distanceY(rect, y) / 2;
-    const node = nearest(
-      findLine(x, y, from)?.runs.flatMap(({ el }) => textNodesOf(el)) ?? [],
-      (text) => {
-        probe.selectNodeContents(text);
-        return distance(probe.getBoundingClientRect());
-      },
-    );
+    const node = nearest(findLine()?.runs.flatMap(({ el }) => textNodesOf(el)) ?? [], (text) => {
+      probe.selectNodeContents(text);
+      return distance(probe.getBoundingClientRect());
+    });
     if (!node) return null;
     // Collapsed ranges give the engine's caret positions, including RTL runs.
     // Inspect only the closest run; do not measure every character on the page.
@@ -336,10 +345,11 @@ export const createPdfCaretFinder = (doc: Document): PdfCaretFinder | null => {
     }
     return { node, offset };
   };
-};
 
-export const getPdfCaretPosition = (doc: Document, x: number, y: number, from?: Node | null) =>
-  createPdfCaretFinder(doc)?.(x, y, from) ?? null;
+  const caret = findCaret();
+  if (drag && caret) drag.last = caret.node;
+  return caret;
+};
 
 // A page read in another order than its file's: its printed lines are the rows.
 const getSortedText = (range: Range, page: PdfPage, sortedLines: PrintedLine[]): string => {
@@ -349,15 +359,15 @@ const getSortedText = (range: Range, page: PdfPage, sortedLines: PrintedLine[]):
   const breaks = classifyPdfLineBreaks(rows.map(measureRow));
   let text = '';
   lines.forEach((line, i) => {
-    let right = Infinity;
+    let last: Box | undefined;
     for (const run of line.runs) {
       const slice = slices.get(run);
       if (!slice) continue;
       const piece = getSliceRange(slice).toString();
-      const isApart = run.box.left - right > WORD_SPACE_EM * 0.5 * heightOf(run.box);
+      const isApart = last && -overlapX(run.box, last) > WORD_SPACE_EM * 0.5 * heightOf(run.box);
       if (isApart && !/\s$/u.test(text) && !/^\s/u.test(piece)) text += ' ';
       text += piece;
-      right = run.box.right;
+      last = run.box;
     }
     const kind = breaks[i];
     if (kind === 'dehyphenate') text = text.replace(HYPHEN_AT_END, '');

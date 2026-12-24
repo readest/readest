@@ -283,7 +283,8 @@ export const attachPdfSelection = (doc: Document) => {
   shape.className = 'pdf-selection';
   shape.hidden = true;
   shape.setAttribute('cfi-inert', '');
-  doc.body.append(shape);
+  // Not last: the link to the next section goes into the page's last element
+  layer.before(shape);
   doc.addEventListener('selectionchange', () => paintPdfSelection(doc));
   // The selection stays when the page is zoomed
   new ResizeObserver(() => paintPdfSelection(doc)).observe(layer);

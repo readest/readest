@@ -250,6 +250,7 @@ const AnnotationRangeEditor: React.FC<AnnotationRangeEditorProps> = ({
         anchor.offset,
         localPoint.x,
         localPoint.y + yBias,
+        anchor,
       );
       if (!built) return;
       lastBuiltRef.current = { range: built, index: selection.index };

@@ -11,6 +11,8 @@ import type { ViewSettings } from '@/types/book';
 import { attachPdfSelection, getPdfSelectionPath } from '@/utils/pdfSelection';
 import { getPdfTextFromRange } from '@/utils/pdfText';
 import { applyFixedlayoutStyles } from '@/utils/style';
+import { handleA11yNavigation } from '@/utils/a11y';
+import type { FoliateView } from '@/types/view';
 
 type Page = {
   load: () => Promise<{
@@ -40,7 +42,7 @@ const makeFixture = (runs: Run[]) => {
   const body = runs
     .map(
       ([x, y, size, text, font = 'F1']) =>
-        `BT /${font} ${size} Tf 1 0 0 1 ${x} ${400 - y} Tm (${text.replace(/[()]/g, '\\$&')}) Tj ET`,
+        `BT /${font} ${size} Tf 1 0 0 1 ${x} ${400 - y} Tm (${text.replace(/[\\()]/g, '\\$&')}) Tj ET`,
     )
     .join('\n');
   const font = [...atob(TALL_FONT)].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'));
@@ -83,19 +85,24 @@ const open = async (runs: Run[]) => {
   const zoom = (scale: number) => section.onZoom({ doc, scale, pageColors: undefined });
   await zoom(1);
   const layer = doc.querySelector('.textLayer')!;
+  // The first and the last letter of a text. foliate-js can set each word of a
+  // run in a node of its own, depending on the fonts of the system.
   const find = (text: string) => {
-    const walker = doc.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const at = node.textContent!.indexOf(text);
-      if (at >= 0) return { node, at };
-    }
-    throw new Error(`"${text}" is not in one text node`);
+    const runs = [...layer.querySelectorAll('span')];
+    const run = runs.find((el) => el.textContent!.includes(text));
+    if (!run) throw new Error(`"${text}" is not in one run`);
+    const letters: [node: Node, at: number][] = [];
+    const walker = doc.createTreeWalker(run, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      for (let at = 0; at < node.textContent!.length; at++) letters.push([node, at]);
+    const start = run.textContent!.indexOf(text);
+    return { first: letters[start]!, last: letters[start + text.length - 1]! };
   };
   const rangeOf = (from: string, to: string) => {
     const range = doc.createRange();
-    const [start, end] = [find(from), find(to)];
-    range.setStart(start.node, start.at);
-    range.setEnd(end.node, end.at + to.length);
+    range.setStart(...find(from).first);
+    const [node, at] = find(to).last;
+    range.setEnd(node, at + 1);
     return range;
   };
   const ctx = document.createElement('canvas').getContext('2d')!;
@@ -227,6 +234,19 @@ describe('formulas a file has after its text', () => {
     expect(await text(EXPORTED, 'uphill', 'L(w)')).toBe('small. The gradient points ');
   });
 
+  it('leave a line set from right to left in the order of its file', async () => {
+    const { layer, rangeOf } = await open([
+      [240, 100, 14, 'first words'],
+      [60, 100, 14, 'and the words after them'],
+      [60, 120, 14, 'The next line of the text'],
+      [222, 100, 14, 'w'],
+    ]);
+    for (const span of layer.querySelectorAll<HTMLElement>('span')) span.dir = 'rtl';
+    expect(getPdfTextFromRange(rangeOf('first', 'The next'), layer)).toBe(
+      'first words and the words after them w The next',
+    );
+  });
+
   it('are where they are read when all is selected', async () => {
     const { layer, doc } = await open(EXPORTED);
     const range = doc.createRange();
@@ -289,6 +309,13 @@ describe('a PDF page with its selection drawn', () => {
     touchPoints.mockReturnValue(0);
     attachPdfSelection(doc);
     expect(doc.querySelector('.pdf-selection')).not.toBeNull();
+  });
+
+  it('leaves the link to the next section where a screen reader finds it', async () => {
+    const { doc } = await open([[60, 100, 14, 'A line of text']]);
+    attachPdfSelection(doc);
+    handleA11yNavigation({} as FoliateView, doc);
+    expect(doc.querySelector('#readest-skip-link-next-section')!.checkVisibility()).toBe(true);
   });
 
   it('keeps the CFIs of its text', async () => {

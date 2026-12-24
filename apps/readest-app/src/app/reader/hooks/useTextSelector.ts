@@ -29,7 +29,7 @@ import {
   widenToChineseWord,
 } from '@/utils/sel';
 import { paintPdfSelection } from '@/utils/pdfSelection';
-import { createPdfCaretFinder, type PdfCaretFinder } from '@/utils/pdfText';
+import { getPdfCaretPosition } from '@/utils/pdfText';
 import { Corner, useAutoPageTurn } from './useAutoPageTurn';
 import { useInstantAnnotation } from './useInstantAnnotation';
 import {
@@ -229,7 +229,6 @@ export const useTextSelector = (
   // The mouse drag selecting on a PDF page: where it started and where it is.
   const pdfDragRef = useRef<{
     doc: Document;
-    findCaret: PdfCaretFinder;
     anchor: DocPosition;
     caret: DocPosition;
     // The page point `caret` was found for, once the drag moves.
@@ -393,6 +392,7 @@ export const useTextSelector = (
             anchor.pos.offset,
             localPoint.x,
             localPoint.y,
+            anchor.pos,
           )
         : null;
       if (!range) return commit ? commitLive() : null;
@@ -404,7 +404,7 @@ export const useTextSelector = (
     if (target.doc === anchor.doc) {
       clearCrossDoc();
       const local = toDocPoint(anchor.doc, point);
-      const caret = local && getCaretPositionInText(anchor.doc, local.x, local.y);
+      const caret = local && getCaretPositionInText(anchor.doc, local.x, local.y, anchor.pos);
       const range = caret && rangeBetweenPositions(anchor.doc, anchor.pos, caret);
       if (!range) return commit ? commitLive() : null;
       await applyProgrammaticSelection(range, anchor.index, commit);
@@ -896,14 +896,13 @@ export const useTextSelector = (
       bookData?.isFixedLayout &&
       isTextAtPoint(doc, ev.clientX, ev.clientY)
     ) {
-      const findCaret = createPdfCaretFinder(doc);
-      const pdfCaret = findCaret?.(ev.clientX, ev.clientY);
+      const pdfCaret = getPdfCaretPosition(doc, ev.clientX, ev.clientY);
       const pos = pdfCaret ?? getCaretPosition(doc, ev.clientX, ev.clientY);
       if (pos && crossPageEnabled()) dragAnchorRef.current = { doc, index, pos };
       // A press on selected text drags that text.
       const sel = doc.getSelection()!;
-      if (findCaret && pdfCaret && !(isValidSelection(sel) && isPointerInsideSelection(sel, ev)))
-        pdfDragRef.current = { doc, findCaret, anchor: pdfCaret, caret: pdfCaret };
+      if (pdfCaret && !(isValidSelection(sel) && isPointerInsideSelection(sel, ev, 0)))
+        pdfDragRef.current = { doc, anchor: pdfCaret, caret: pdfCaret };
     }
   };
 
@@ -935,7 +934,7 @@ export const useTextSelector = (
     if (!point || !sel) return;
     if (point.x !== drag.point?.x || point.y !== drag.point.y) {
       drag.point = point;
-      drag.caret = drag.findCaret(point.x, point.y, drag.caret.node) ?? drag.caret;
+      drag.caret = getPdfCaretPosition(doc, point.x, point.y, anchor) ?? drag.caret;
     }
     const { caret } = drag;
     if (
