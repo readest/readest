@@ -311,7 +311,8 @@ interface VirtuosoShelfProps {
   rows: StreamRow[];
   rowKeys: string;
   scale: number;
-  overscan: number | { main: number; reverse: number };
+  overscan: number;
+  pageNavigation: boolean;
   footerHeight: number;
   importAction?: ReactNode;
   handleScrollerRef: (element: HTMLElement | Window | null) => void;
@@ -325,6 +326,7 @@ const VirtuosoShelf = ({
   rowKeys,
   scale,
   overscan,
+  pageNavigation,
   footerHeight,
   importAction,
   handleScrollerRef,
@@ -375,7 +377,9 @@ const VirtuosoShelf = ({
         initialScrollTop={restore.scrollTop}
         style={scale !== 1 ? { overflowX: 'hidden' } : undefined}
         data={rows}
-        overscan={overscan}
+        // `overscan` only adds rows once the ones ahead run out; paging needs them on both sides.
+        overscan={pageNavigation ? 0 : overscan}
+        increaseViewportBy={pageNavigation ? overscan : 0}
         defaultItemHeight={200}
         context={context}
         components={COMPONENTS}
@@ -540,7 +544,8 @@ export default function BookshelfStream({
           rows={rows}
           rowKeys={rowKeys}
           scale={scale}
-          overscan={pageNavigation ? { main: overscan, reverse: overscan } : overscan}
+          overscan={overscan}
+          pageNavigation={pageNavigation}
           footerHeight={footerHeight}
           importAction={importAction}
           handleScrollerRef={handleScrollerRef}

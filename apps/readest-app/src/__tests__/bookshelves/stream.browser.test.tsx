@@ -354,9 +354,11 @@ describe('mixed bookshelf stream in Chromium', () => {
         return firstBook();
       };
       await waitFor(() => expect(firstBook()).toBe('Book 0'));
-      const pages = [await turn('PageDown'), await turn('PageDown'), await turn('PageDown')];
-      expect(await turn('PageUp')).toBe(pages[1]);
-      expect(await turn('PageUp')).toBe(pages[0]);
+      const pages = [firstBook()];
+      for (let i = 0; i < 4; i++) pages.push(await turn('PageDown'));
+      const back = [pages.at(-1)];
+      for (let i = 0; i < 4; i++) back.unshift(await turn('PageUp'));
+      expect(back).toEqual(pages);
     });
   }
   for (const width of [375, 900]) {
