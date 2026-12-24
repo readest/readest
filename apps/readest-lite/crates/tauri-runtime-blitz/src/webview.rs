@@ -395,6 +395,7 @@ impl BlitzWebview {
                         crate::display::Input::Move { x, y } => {
                             Message::PointerMove { webview, x, y }
                         }
+                        crate::display::Input::Key(name) => Message::Key { webview, name },
                         crate::display::Input::Close => Message::Exit(0),
                     });
                 },
@@ -856,6 +857,15 @@ impl BlitzWebview {
             y / self.scale,
             Touch::Move,
         );
+        self.input = true;
+    }
+
+    /// A key pressed and released in the display window.
+    pub fn key(&mut self, name: &str) {
+        let Some(doc) = self.doc.as_mut() else { return };
+        for down in [true, false] {
+            send_key(doc, name, down);
+        }
         self.input = true;
     }
 

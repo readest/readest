@@ -1,10 +1,11 @@
 //! `BLITZ_TAURI_WINDOW=1|gray` (cargo feature `window`): shows each painted frame in an X11 window
 //! (XWayland works) so a person can use the page. Mouse clicks become pointer events at the same
 //! device pixels, and moves with the button held (a finger dragging on the Kindle) pointer moves;
-//! the wheel, arrow keys, Space and Page Up/Down click the right or left third (the
-//! reader's page-turn zones). `gray` shows frames as an e-ink screen would; an 8-bit gray screen
-//! (Kindle's X server) always gets gray. The window keeps the last frame for exposes and never
-//! paints on its own: what you see is what the runtime painted.
+//! the wheel clicks the right or left third (the reader's page-turn zones), and the arrow keys,
+//! Space and Page Up/Down (a Kindle's page buttons) are key presses. `gray` shows frames as an
+//! e-ink screen would; an 8-bit gray screen (Kindle's X server) always gets gray. The window keeps
+//! the last frame for exposes and never paints on its own: what you see is what the runtime
+//! painted.
 use std::sync::{Arc, Mutex};
 
 use x11rb::connection::{Connection, RequestConnection as _};
@@ -30,6 +31,8 @@ pub(crate) enum Input {
         x: f32,
         y: f32,
     },
+    /// A key pressed, by its name in the DOM.
+    Key(&'static str),
     Close,
 }
 
@@ -166,6 +169,10 @@ impl Display {
                         finger_down = down;
                     }
                     on_input(input);
+                    continue;
+                }
+                if let Some(key) = key_name(&ev) {
+                    on_input(Input::Key(key));
                     continue;
                 }
                 if let Some(forward) = page_turn(&ev, finger_down) {
@@ -334,11 +341,27 @@ fn pointer_input(ev: &Event) -> Option<Input> {
     }
 }
 
-/// Whether a wheel turn or key turns the page forward (`true`, a click on the right third) or
-/// back (a click on the left third). The wheel: 4 up = back, 5 down = forward (press only);
-/// evdev keycodes: Left 113, Up 111, Page Up 112 back; Right 114, Down 116, Page Down 117,
-/// Space 65 forward. Never while a finger is down: the Kindle's touch driver adds wheel presses
-/// to a quick swipe, whose moves the page already gets, and a click there would end the swipe.
+/// The key an X key press is, by its name in the DOM (evdev keycodes). A Kindle's page buttons
+/// are Page Up and Page Down: its window manager passes them on, swapped where the model or the
+/// reader's setting asks for it, to a window with `WT:true` in its title.
+fn key_name(ev: &Event) -> Option<&'static str> {
+    let Event::KeyPress(e) = ev else { return None };
+    Some(match e.detail {
+        65 => " ",
+        111 => "ArrowUp",
+        112 => "PageUp",
+        113 => "ArrowLeft",
+        114 => "ArrowRight",
+        116 => "ArrowDown",
+        117 => "PageDown",
+        _ => return None,
+    })
+}
+
+/// Whether a wheel turn turns the page forward (`true`, a click on the right third) or back (a
+/// click on the left third): 4 up = back, 5 down = forward (press only). Never while a finger is
+/// down: the Kindle's touch driver adds wheel presses to a quick swipe, whose moves the page
+/// already gets, and a click there would end the swipe.
 fn page_turn(ev: &Event, finger_down: bool) -> Option<bool> {
     if finger_down {
         return None;
@@ -346,11 +369,6 @@ fn page_turn(ev: &Event, finger_down: bool) -> Option<bool> {
     match ev {
         Event::ButtonPress(e) if e.detail == 4 => Some(false),
         Event::ButtonPress(e) if e.detail == 5 => Some(true),
-        Event::KeyPress(e) => match e.detail {
-            111..=113 => Some(false),
-            114 | 116 | 117 | 65 => Some(true),
-            _ => None,
-        },
         _ => None,
     }
 }
@@ -401,17 +419,18 @@ fn put(
 
 #[cfg(test)]
 mod tests {
-    use super::{Input, PixelFormat, convert, page_turn, pointer_input, update};
+    use super::{Input, PixelFormat, convert, key_name, page_turn, pointer_input, update};
     use x11rb::protocol::Event;
     use x11rb::protocol::xproto::{
-        BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ButtonPressEvent, KeyButMask, MotionNotifyEvent,
+        BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ButtonPressEvent, KeyButMask, KeyPressEvent,
+        MotionNotifyEvent,
     };
 
     // The Kindle's touch driver adds a wheel press to a quick swipe while the finger is down (the
     // trace logged a swipe from (464, 861) to (484, 1115) with a back-turn click at (179, 724)
     // between its press and release): the click reset the pan and clicked what lay under it.
     #[test]
-    fn a_wheel_or_key_turns_the_page_only_with_no_finger_down() {
+    fn a_wheel_turns_the_page_only_with_no_finger_down() {
         let wheel = |detail| {
             Event::ButtonPress(ButtonPressEvent {
                 response_type: BUTTON_PRESS_EVENT,
@@ -419,18 +438,32 @@ mod tests {
                 ..Default::default()
             })
         };
+        let events = [wheel(4), wheel(5)];
+        assert_eq!(
+            events.each_ref().map(|e| page_turn(e, false)),
+            [Some(false), Some(true)]
+        );
+        assert_eq!(events.each_ref().map(|e| page_turn(e, true)), [None; 2]);
+    }
+
+    // A Kindle's page buttons were clicks at the sides of the screen, which open a book in the
+    // library and turn backwards with Swap Click Sides.
+    #[test]
+    fn a_page_button_is_a_key_press_not_a_click() {
         let key = |detail| {
-            Event::KeyPress(x11rb::protocol::xproto::KeyPressEvent {
+            Event::KeyPress(KeyPressEvent {
                 detail,
                 ..Default::default()
             })
         };
-        let events = [wheel(4), wheel(5), key(113), key(117)];
         assert_eq!(
-            events.each_ref().map(|e| page_turn(e, false)),
-            [Some(false), Some(true), Some(false), Some(true)]
+            [112, 117, 73].map(|code| key_name(&key(code))),
+            [Some("PageUp"), Some("PageDown"), None]
         );
-        assert_eq!(events.each_ref().map(|e| page_turn(e, true)), [None; 4]);
+        assert_eq!(
+            [112, 117].map(|code| page_turn(&key(code), false)),
+            [None; 2]
+        );
     }
 
     // A drag on the Kindle's touch screen: the finger lands, moves with the button held, lifts.
