@@ -270,6 +270,17 @@ it('leaves a series linked to another manga meanwhile as the reader linked it', 
   expect(stored().series['Vinland Saga']).toEqual(relinked);
 });
 
+it('keeps what went to one account off the links of another', async () => {
+  setUp({}, [saga('2')]);
+  anilist.before = () => {
+    const { settings } = useSettingsStore.getState();
+    const anilistSettings = { ...settings.anilist, accessToken: 'other' };
+    useSettingsStore.setState({ settings: { ...settings, anilist: anilistSettings } });
+  };
+  await syncFinishedChapters(envConfig);
+  expect(stored().series['Vinland Saga']!.progress).toBe(0);
+});
+
 it('stays on this device: Readest’s settings sync carries nothing of it', () => {
   expect(SETTINGS_WHITELIST.filter((path) => path.startsWith('anilist'))).toEqual([]);
 });

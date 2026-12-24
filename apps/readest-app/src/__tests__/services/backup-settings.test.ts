@@ -473,6 +473,26 @@ describe('mergeRestoredSettings', () => {
     });
   });
 
+  it('asks AniList about every linked series again after a restore', () => {
+    const anilist = { enabled: true, username: 'me', lastSyncedAt: 0 };
+    const own = { mediaId: 30642, title: 'Vinland Saga', progress: 6 };
+    const theirs = { mediaId: 30002, title: 'Berserk', progress: 12 };
+    const backup = sanitizeSettingsForBackup(
+      makeSettings({ anilist: { ...anilist, accessToken: 'theirs', series: { Berserk: theirs } } }),
+      { includeCredentials: true },
+    );
+    const merged = mergeRestoredSettings(
+      makeSettings({
+        anilist: { ...anilist, accessToken: 'mine', series: { 'Vinland Saga': own } },
+      }),
+      backup,
+    );
+    expect(merged.anilist).toMatchObject({
+      accessToken: 'theirs',
+      series: { 'Vinland Saga': { ...own, progress: 0 }, Berserk: { ...theirs, progress: 0 } },
+    });
+  });
+
   it('restores a NeoDB connection whole, never with this device’s app credentials', () => {
     const current = makeSettings({
       neodb: {

@@ -269,8 +269,6 @@ export function sanitizeSettingsForBackup(
     for (const path of BACKUP_SETTINGS_CREDENTIAL_FIELDS) {
       deletePath(clone, path);
     }
-    // What was sent is about the account left out: the one restored to is asked again.
-    for (const link of Object.values(clone.anilist?.series ?? {})) link.progress = 0;
     if (Array.isArray(clone.opdsCatalogs)) {
       clone.opdsCatalogs = clone.opdsCatalogs.map((catalog) => {
         const {
@@ -369,6 +367,8 @@ export function mergeRestoredSettings(
     });
   }
   const merged = deepMerge(base, source) as unknown as SystemSettings;
+  // The counts sent may be about another account now, so AniList is asked again.
+  for (const link of Object.values(merged.anilist?.series ?? {})) link.progress = 0;
   if (current.bookshelves || backup.bookshelves)
     merged.bookshelves = mergeBookshelfStates(current.bookshelves, backup.bookshelves);
   return merged;

@@ -79,11 +79,11 @@ const runSync = async (envConfig: EnvConfigType, checked?: string): Promise<AniL
     const flow = { connector: 'anilist', direction: 'push', kind: 'progress' } as const;
     try {
       const { progress, updated } = await client.advanceTo(link.mediaId, chapter);
-      const current = useSettingsStore.getState().settings.anilist.series;
-      // Linked to another manga, or unlinked, while this was on its way.
-      if (current[name]?.mediaId === link.mediaId) {
+      const current = useSettingsStore.getState().settings.anilist;
+      // Another account, or the series linked elsewhere, while this was on its way.
+      if (current.accessToken === accessToken && current.series[name]?.mediaId === link.mediaId) {
         await saveAniListSettings(envConfig, {
-          series: { ...current, [name]: { ...link, progress: Math.max(progress, chapter) } },
+          series: { ...current.series, [name]: { ...link, progress: Math.max(progress, chapter) } },
           lastSyncedAt: Date.now(),
         });
       }

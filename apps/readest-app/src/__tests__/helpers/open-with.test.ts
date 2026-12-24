@@ -354,3 +354,11 @@ test('a sign-in answer never reaches the log, which crash reports carry', async 
   const logged = [...vi.mocked(console.log).mock.calls, ...vi.mocked(console.info).mock.calls];
   expect(JSON.stringify(logged)).not.toContain('secret');
 });
+
+test('a sign-in answer that starts the app is not a file to open', async () => {
+  const answer = 'readest://anilist-auth#access_token=secret&state=s';
+  window.OPEN_WITH_FILES = [answer];
+  expect(await parseOpenWithFiles(null)).toEqual([]);
+  window.OPEN_WITH_FILES = ['/path/to/book.epub', answer];
+  expect(await parseOpenWithFiles(null)).toEqual(['/path/to/book.epub']);
+});
