@@ -54,7 +54,9 @@ It is a full-screen window on the Kindle's X server at scale 2, in Readest's e-i
 Readest's own on-screen keyboard (`READEST_LITE_NO_KEYBOARD`, set by the build). Chinese, Japanese
 and Korean are drawn in the Kindle's own fonts, read from `/usr/java/lib/fonts`. The library stays
 in `/mnt/us/readest-lite`, Import starts in `/mnt/us/documents`, the log is
-`/mnt/us/readest-lite/readest-lite.log`, and Readest's close button quits.
+`/mnt/us/readest-lite/readest-lite.log`, and Readest's close button quits. A Voyage's page
+buttons turn pages as Page Up and Page Down: the Kindle's window manager sends them to a window with
+`WT:true` in its title. An Oasis's take the same way (not tried).
 
 Tests for `src/`: `node --test apps/readest-lite/src/*.test.js` (from the repository root).
 
@@ -73,7 +75,7 @@ blitz-qjs-script, which takes blitz-dom without them, cargo builds blitz-dom wit
 
 | Variable | Effect |
 | --- | --- |
-| `BLITZ_TAURI_WINDOW=1\|gray` | Show frames in an X11 window (feature `window`); clicks, wheel and arrow keys are input |
+| `BLITZ_TAURI_WINDOW=1\|gray` | Show frames in an X11 window (feature `window`); clicks, the wheel, arrow keys, Space and Page Up/Down are input |
 | `BLITZ_TAURI_WM_NAME` | The X11 window's title instead of the app's (Kindle's window manager places windows by title) |
 | `BLITZ_TAURI_OUT=DIR` | Write each frame as `DIR/<label>-NNN.pgm` |
 | `BLITZ_TAURI_SIZE=WxH`, `BLITZ_TAURI_SCALE` | Viewport in device pixels (default 1236x1648, a Paperwhite 5) and scale (2.5) |
