@@ -109,11 +109,12 @@ export class InkNotes {
           // Two notes as they were written never move each other.
           let top = box.top;
           if (layout.relaid || last.relaid) top = Math.max(top, last.bottom + GAP);
-          // One taller than what is left of the page moves up to stay on it.
-          if (layout.relaid) top = Math.max(last.bottom, Math.min(top, end - box.height - GAP));
+          // One laid out again stays on the page, moving up from its end if it must.
+          if (layout.relaid) {
+            top = Math.max(last.bottom, pageTop, Math.min(top, end - box.height - GAP));
+          }
           layout.down = top - box.top;
-          const isCut = top + box.height > end || (top < box.top && top < pageTop);
-          layout.crowded = isCut && (layout.relaid || top > box.top);
+          layout.crowded = top + box.height > end && (layout.relaid || top > box.top);
         }
         if (layout.folded || layout.crowded) {
           return { ...note, rect: markOf(note), scale: 1, folded: true, points: [] };

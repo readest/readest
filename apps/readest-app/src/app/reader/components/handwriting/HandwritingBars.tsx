@@ -31,6 +31,13 @@ const WIDTHS = { pen: [0.002, 0.006, 0.012], marker: MARKER_WIDTHS };
 const BAR = 48;
 const GAP = 8;
 
+/** Between the insets at the sides, no wider than that; its margins say where. */
+const between = ({ left, right }: Insets) => ({
+  left: left + GAP,
+  right: right + GAP,
+  maxWidth: `calc(100% - ${left + right + GAP * 2}px)`,
+});
+
 const FLOATING =
   'eink-bordered bg-base-100 border-base-300/50 not-eink:shadow-md absolute z-30 in-data-under-toolbar:z-0 border';
 
@@ -46,7 +53,7 @@ export const drawingBarsFor = ({ width, height }: { width: number; height: numbe
 export const insideDrawingBars = (cell: { width: number; height: number }, insets: Insets) => {
   const { vertical } = drawingBarsFor(cell);
   // A split can leave a book narrower than the bars, which take two rows then.
-  const rows = cell.width < 320 ? 2 : 1;
+  const rows = cell.width - insets.left - insets.right < 320 ? 2 : 1;
   const side = vertical ? BAR + GAP : 0;
   return {
     top: insets.top + BAR * rows + GAP,
@@ -166,14 +173,12 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
       className={clsx(
         FLOATING,
         'flex items-center gap-0.5 rounded-3xl p-0.75',
-        vertical
-          ? 'top-1/2 -translate-y-1/2 flex-col'
-          : 'left-1/2 w-max -translate-x-1/2 flex-wrap justify-center',
+        vertical ? 'top-1/2 -translate-y-1/2 flex-col' : 'mx-auto w-max flex-wrap justify-center',
       )}
       style={
         vertical
           ? { insetInlineStart: Math.max(insets.left, insets.right) + GAP }
-          : { bottom: insets.bottom + GAP, maxWidth: cell.width - GAP * 2 }
+          : { bottom: insets.bottom + GAP, ...between(insets) }
       }
     >
       {TOOLS.map(({ tool: value, label, Icon }) => {
@@ -298,13 +303,9 @@ export const HandwritingActions: React.FC<HandwritingActionsProps> = ({
       data-ink-exclude
       className={clsx(
         FLOATING,
-        'flex flex-wrap items-center justify-end gap-0.5 rounded-3xl p-0.75',
+        'ms-auto flex w-max flex-wrap items-center justify-end gap-0.5 rounded-3xl p-0.75',
       )}
-      style={{
-        top: insets.top + GAP,
-        insetInlineEnd: Math.max(insets.left, insets.right) + GAP,
-        maxWidth: `calc(100% - ${(Math.max(insets.left, insets.right) + GAP) * 2}px)`,
-      }}
+      style={{ top: insets.top + GAP, ...between(insets) }}
     >
       {!turnsBySwipe && (
         // Pages turn by their on-screen side, like the reader's own buttons.

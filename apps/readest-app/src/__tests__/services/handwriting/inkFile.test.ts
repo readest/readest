@@ -81,6 +81,13 @@ describe('the ink file format', () => {
     expect(damaged).not.toBe(text);
     expect(() => unpackInkNotes(damaged)).toThrow('Damaged');
   });
+
+  it('takes a stroke without points for damaged, which could not be saved again', () => {
+    const text = packInkNotes([drawing('ink-1', [stroke('a', [])])]);
+    const damaged = text.replace('"points":[]', '"points":null');
+    expect(damaged).not.toBe(text);
+    expect(() => unpackInkNotes(damaged)).toThrow('Damaged');
+  });
 });
 
 const book = { hash: 'h', format: 'EPUB' } as Book;

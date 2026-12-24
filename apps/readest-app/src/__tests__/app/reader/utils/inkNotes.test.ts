@@ -122,6 +122,18 @@ describe('margin notes', () => {
     expect(moved!.rect.top).toBeGreaterThanOrEqual(90);
   });
 
+  it('moves a wrapped note that began over the first line down onto the page', () => {
+    const at = frame(200, { pageTop: 100 });
+    const high = note(200, { strokes: strokesAt(20, -60), frame: at });
+    const [placed] = new InkNotes().place([high], false, true);
+    expect(placed!.folded).toBe(false);
+    expect(placed!.rect.top).toBeGreaterThanOrEqual(100);
+    expect(boundsOf(placed!.points.flat()).top).toBeCloseTo(placed!.rect.top, 5);
+    // One with the room it was written in stays where it was put.
+    const [written] = new InkNotes().place([{ ...high, frame: frame(400) }], false, true);
+    expect(written!.rect.top).toBeLessThan(100);
+  });
+
   it('folds a note as it was written that one above it pushes off the page', () => {
     const [above] = new InkNotes().place([note(400, { wrap: 8 })], false, true);
     const end = above!.rect.top + above!.rect.height;

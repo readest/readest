@@ -89,7 +89,19 @@ it('restores the drawings of a backup without the config of their book', async (
 });
 
 // The app keeps a drawings file it can't read, so a backup can hold one.
-it('restores the rest of a backup with a damaged drawings file', async () => {
+it.each([
+  ['with damaged points', (zip: Blob) => zip],
+  [
+    'that does not unzip',
+    async (zip: Blob) => {
+      const bytes = new Uint8Array(await zip.arrayBuffer());
+      // The entry's own header, 30 bytes before its name.
+      const name = new TextDecoder('latin1').decode(bytes).indexOf(`${HASH}/ink.json`);
+      bytes[name - 30] = 0;
+      return new Blob([bytes]);
+    },
+  ],
+])('restores the rest of a backup with a drawings file %s', async (_name, damage) => {
   vi.spyOn(StatisticsDb, 'open').mockRejectedValue(new Error('no statistics.db'));
   const highlight = { ...drawing('s1', 10), id: 'h1', type: 'annotation', ink: undefined };
   const backup = {
@@ -99,7 +111,7 @@ it('restores the rest of a backup with a damaged drawings file', async () => {
   const zip = await createBackupZip(makeAppService(backup), { includeSettings: false });
   const files: Record<string, string> = { [`${HASH}/config.json`]: '{"booknotes":[]}' };
 
-  await restoreFromBackupZip(makeAppService(files), new Blob([zip]));
+  await restoreFromBackupZip(makeAppService(files), await damage(new Blob([zip])));
 
   const { booknotes } = JSON.parse(files[`${HASH}/config.json`]!);
   expect(booknotes.map(({ id }: BookNote) => id)).toEqual(['h1']);

@@ -117,6 +117,22 @@ describe('drawing bars on every screen', () => {
     expect(pen().right).toBeGreaterThan(cell.width / 2);
   });
 
+  it.each([
+    ['ltr', { left: 47 }],
+    ['ltr', { right: 47 }],
+    ['rtl', { left: 47 }],
+    ['rtl', { right: 47 }],
+  ])('lie clear of the notch beside a split book, %s %o', async (direction, notch) => {
+    const cell = { width: 260, height: 390 };
+    await page.viewport(cell.width, cell.height);
+    root.setAttribute('dir', direction);
+    const insets = { ...NO_INSETS, ...notch };
+    for (const b of showBars(cell, {}, insets)) {
+      expect(b.left, `${b.name}`).toBeGreaterThanOrEqual(insets.left);
+      expect(b.right, `${b.name}`).toBeLessThanOrEqual(cell.width - insets.right);
+    }
+  });
+
   it.each(['ltr', 'rtl'])('keep the options on screen, %s', async (direction) => {
     root.setAttribute('dir', direction);
     for (const [, cell] of screens) {
@@ -336,13 +352,13 @@ describe('the width handle of a margin note', () => {
     await page.viewport(390, 700);
     const onSetNoteWidth = vi.fn();
     const onLayoutChange = vi.fn();
-    const selection = (rect: typeof at) => (
+    const selection = (rect: typeof at | null) => (
       <HandwritingSelection
         cellRect={{ left: 0, top: 0, width: 390, height: 700 }}
         gridInsets={NO_INSETS}
         box={null}
-        selection={{ ids: ['a'], rect, marker: false }}
-        noteWidth={{ side, value: 100, min: 60, max: 180 }}
+        selection={rect && { ids: ['a'], rect, marker: false }}
+        noteWidth={rect && { side, value: 100, min: 60, max: 180 }}
         onSetNoteWidth={onSetNoteWidth}
         onSelectColor={noop}
         onDelete={noop}
@@ -350,10 +366,16 @@ describe('the width handle of a margin note', () => {
       />
     );
     const { rerender } = render(selection(at));
-    const grip = screen.getByRole('slider', { name: 'Note Width' });
-    grip.setPointerCapture = () => {};
-    const move = (rect: typeof at) => rerender(selection(rect));
-    return { grip, onSetNoteWidth, onLayoutChange, move };
+    // No pointer is down for the made-up events.
+    const gripOf = () => {
+      const grip = screen.getByRole('slider', { name: 'Note Width' });
+      const captured = new Set<number>();
+      grip.setPointerCapture = (id) => void captured.add(id);
+      grip.hasPointerCapture = (id) => captured.has(id);
+      return grip;
+    };
+    const move = (rect: typeof at | null) => rerender(selection(rect));
+    return { grip: gripOf(), gripOf, onSetNoteWidth, onLayoutChange, move };
   };
   const pointer = { pointerId: 1, clientY: 330 };
 
@@ -398,6 +420,29 @@ describe('the width handle of a margin note', () => {
     expect(onLayoutChange).toHaveBeenCalledTimes(1);
     move({ ...high, width: 80 });
     expect(onLayoutChange, 'only when it moved').toHaveBeenCalledTimes(1);
+  });
+
+  it('follows the finger that took it, not a second one', async () => {
+    const { grip, onSetNoteWidth } = await show('R');
+    fireEvent.pointerDown(grip, { ...pointer, clientX: 304 });
+    fireEvent.pointerDown(grip, { ...pointer, pointerId: 2, clientX: 324 });
+    fireEvent.pointerMove(grip, { ...pointer, pointerId: 2, clientX: 360 });
+    fireEvent.pointerUp(grip, { ...pointer, pointerId: 2, clientX: 360 });
+    expect(onSetNoteWidth).not.toHaveBeenCalled();
+    fireEvent.pointerUp(grip, { ...pointer, clientX: 304 });
+    expect(onSetNoteWidth.mock.calls).toEqual([[100, true]]);
+  });
+
+  it('works again after the note went away in a drag', async () => {
+    const { grip, gripOf, onSetNoteWidth, move } = await show('R');
+    fireEvent.pointerDown(grip, { ...pointer, clientX: 304 });
+    move(null);
+    move(rect);
+    const next = gripOf();
+    expect(next).not.toBe(grip);
+    fireEvent.pointerDown(next, { ...pointer, pointerId: 2, clientX: 304 });
+    fireEvent.pointerUp(next, { ...pointer, pointerId: 2, clientX: 314 });
+    expect(onSetNoteWidth.mock.calls).toEqual([[110, true]]);
   });
 
   it('works from the keyboard, and says how wide the note is', async () => {

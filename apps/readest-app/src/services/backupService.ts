@@ -852,9 +852,8 @@ async function restoreLibraryEntries(
     let backupConfig: Partial<BookConfig> = config ? JSON.parse(await readText(config)) : {};
     // Merged drawings go in the config: opening the book moves them to their file.
     if (ink) {
-      const text = await readText(ink);
       try {
-        backupConfig = joinInk(backupConfig, unpackInkNotes(text));
+        backupConfig = joinInk(backupConfig, unpackInkNotes(await readText(ink)));
       } catch (error) {
         console.warn('Failed to read the drawings of a book in the backup:', ink.filename, error);
       }

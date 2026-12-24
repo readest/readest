@@ -68,12 +68,13 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
     setBar((prev) => (prev.left === left && prev.top === top ? prev : { left, top }));
   }, [shown, cellRect, gridInsets]);
 
-  const dragRef = useRef<{ x: number; width: number } | null>(null);
+  const dragRef = useRef<{ pointerId: number; x: number; width: number } | null>(null);
   /** Out from the text is wider. */
   const out = noteWidth?.side === 'L' ? -1 : 1;
   const dragTo = (event: React.PointerEvent, done: boolean) => {
     const start = dragRef.current;
-    if (start) onSetNoteWidth(start.width + (event.clientX - start.x) * out, done);
+    if (start?.pointerId !== event.pointerId) return;
+    onSetNoteWidth(start.width + (event.clientX - start.x) * out, done);
     if (done) dragRef.current = null;
   };
 
@@ -121,8 +122,13 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
           className='absolute z-20 in-data-under-toolbar:z-0 flex cursor-ew-resize touch-none items-center justify-center'
           style={{ ...grip, width: GRIP }}
           onPointerDown={(event) => {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            dragRef.current = { x: event.clientX, width: noteWidth.value };
+            const { pointerId, clientX, currentTarget } = event;
+            // Another finger has it. A drag whose note went away has let go.
+            if (dragRef.current && currentTarget.hasPointerCapture(dragRef.current.pointerId)) {
+              return;
+            }
+            currentTarget.setPointerCapture(pointerId);
+            dragRef.current = { pointerId, x: clientX, width: noteWidth.value };
           }}
           onPointerMove={(event) => dragTo(event, false)}
           onPointerUp={(event) => dragTo(event, true)}
@@ -135,7 +141,7 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
             onSetNoteWidth(noteWidth.value + step * 12, true);
           }}
         >
-          <span className='bg-primary eink:bg-base-content h-8 w-1.5 rounded-full' />
+          <span className='bg-base-content h-8 w-1.5 rounded-full' />
         </div>
       )}
       {shown && (

@@ -97,10 +97,12 @@ export const unpackInkNotes = (text: string): BookNote[] => {
   const { notes } = JSON.parse(text) as { notes: BookNote[] };
   return notes.map((note) => ({
     ...note,
-    ink: note.ink!.map((stroke) => ({
-      ...stroke,
-      points: typeof stroke.points === 'string' ? unpackPoints(stroke.points) : stroke.points,
-    })),
+    ink: note.ink!.map((stroke) => {
+      const points =
+        typeof stroke.points === 'string' ? unpackPoints(stroke.points) : stroke.points;
+      if (!Array.isArray(points)) throw new Error('Damaged points');
+      return { ...stroke, points };
+    }),
   }));
 };
 
