@@ -45,7 +45,7 @@ const bookPage = (paragraph: string) => {
 
 type Point = [node: Node, offset: number];
 
-/** The book's text before a point, which tells every point of a page apart. */
+/** The book's text before a point: its place on the page, whichever node it is given in. */
 const textBefore = (doc: Document, [node, offset]: Point) => {
   const range = doc.createRange();
   range.setStart(doc.body, 0);
