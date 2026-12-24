@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   openAudiobookSession: vi.fn(),
   openBookOrbitAudiobookSession: vi.fn(),
   openM4bAudiobookSession: vi.fn(),
+  openOpdsAudiobookSession: vi.fn(),
   loadAbsEpisodes: vi.fn(),
   getSessionByHash: vi.fn(() => null as { bookKey: string; controller: unknown } | null),
   // A real listener set (not a mock fn) so tests can simulate the manager
@@ -82,6 +83,11 @@ vi.mock('@/services/bookorbit/openBookOrbitAudiobook', () => ({
 
 vi.mock('@/services/audiobook/openM4bAudiobook', () => ({
   openM4bAudiobookSession: mocks.openM4bAudiobookSession,
+}));
+
+vi.mock('@/services/opds/openOpdsAudiobook', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/opds/openOpdsAudiobook')>()),
+  openOpdsAudiobookSession: mocks.openOpdsAudiobookSession,
 }));
 
 vi.mock('@/services/tts/TTSSessionManager', () => ({
@@ -144,6 +150,7 @@ import { showToastAfterNavigation } from '@/components/Toast';
 import { navigateToLibrary } from '@/utils/nav';
 import { eventDispatcher } from '@/utils/event';
 import { BookOrbitAuthError } from '@/services/bookorbit/client';
+import { OpdsAudioIncompleteError, OpdsAudioWebAuthError } from '@/services/opds/openOpdsAudiobook';
 import PlayerPage from '@/app/player/page';
 
 const book: Book = {
@@ -858,31 +865,214 @@ describe('PlayerPage with a podcast show', () => {
   });
 });
 
-describe('PlayerPage with a BookOrbit audiobook', () => {
+// Leaving takes this page's Toast with it, so a `toast` event sent right
+// before is never seen: the error has to be left for the library (#9411).
+describe('PlayerPage going back to the library with an error', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.loadAbsEpisodes.mockReset();
+    mocks.id = 'h1';
+    mocks.getSessionByHash.mockReturnValue(null);
+    mocks.sessionListeners.clear();
+  });
+
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     useLibraryStore.getState().setLibrary([]);
   });
 
-  // A revoked or expired API key, one sent to a server before BookOrbit 3.8,
-  // or a password that is not the account's: the server refuses the sign-in.
-  // The route used to keep spinning with nothing said (#7508).
-  it('says the sign-in failed and returns to the library', async () => {
-    useLibraryStore
-      .getState()
-      .setLibrary([{ ...book, format: 'BOOKORBIT', filePath: 'bookorbit://9' }]);
-    mocks.openBookOrbitAudiobookSession.mockRejectedValue(new BookOrbitAuthError());
+  const failures = [
+    // A revoked or expired API key, one sent to a server before BookOrbit
+    // 3.8, or a password that is not the account's (#7508).
+    {
+      name: 'a refused BookOrbit sign-in',
+      source: { format: 'BOOKORBIT', filePath: 'bookorbit://9' } as const,
+      open: mocks.openBookOrbitAudiobookSession,
+      error: new BookOrbitAuthError(),
+      message: 'Could not sign in to BookOrbit for audiobooks',
+    },
+    {
+      name: 'an OPDS catalog with a password on the web',
+      source: { format: 'OPDSAUDIO', filePath: 'opdsaudio://x' } as const,
+      open: mocks.openOpdsAudiobookSession,
+      error: new OpdsAudioWebAuthError(),
+      message: 'Playing this catalog requires the desktop or mobile app',
+    },
+    {
+      name: 'an OPDS track with no known length',
+      source: { format: 'OPDSAUDIO', filePath: 'opdsaudio://x' } as const,
+      open: mocks.openOpdsAudiobookSession,
+      error: new OpdsAudioIncompleteError(),
+      message: 'Could not read the length of every track in this audiobook',
+    },
+  ];
+
+  it.each(failures)('shows $name in the library', async ({ source, open, error, message }) => {
+    open.mockRejectedValue(error);
+    useLibraryStore.getState().setLibrary([{ ...book, ...source }]);
     const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
 
     render(<PlayerPage />);
 
     await waitFor(() => expect(navigateToLibrary).toHaveBeenCalled());
-    expect(dispatch).toHaveBeenCalledWith(
-      'toast',
-      expect.objectContaining({
-        type: 'error',
-        message: 'Could not sign in to BookOrbit for audiobooks',
-      }),
+    expect(showToastAfterNavigation).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error', message }),
     );
+    expect(dispatch).not.toHaveBeenCalledWith('toast', expect.anything());
+  });
+
+  it.each(failures)('says nothing about $name once the listener has left', async (failure) => {
+    let fail: (error: Error) => void = () => {};
+    const opening = new Promise((_resolve, reject) => {
+      fail = reject;
+    });
+    failure.open.mockReturnValue(opening);
+    useLibraryStore.getState().setLibrary([{ ...book, ...failure.source }]);
+
+    const { unmount } = render(<PlayerPage />);
+    await waitFor(() => expect(failure.open).toHaveBeenCalled());
+    unmount();
+    fail(failure.error);
+    await opening.catch(() => {});
+    await Promise.resolve();
+
+    expect(showToastAfterNavigation).not.toHaveBeenCalled();
+  });
+
+  type ShowError = (message: string) => void;
+
+  it('shows why an Audiobookshelf book did not open in the library', async () => {
+    mocks.openAudiobookSession.mockImplementation(
+      async ({ showError }: { showError?: ShowError }) => {
+        showError?.('Unable to connect to Home');
+        return null;
+      },
+    );
+    useLibraryStore.getState().setLibrary([book]);
+
+    render(<PlayerPage />);
+
+    await waitFor(() => expect(navigateToLibrary).toHaveBeenCalled());
+    expect(showToastAfterNavigation).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error', message: 'Unable to connect to Home' }),
+    );
+  });
+
+  const failEpisodes = () =>
+    mocks.loadAbsEpisodes.mockImplementation(
+      async (_appService: unknown, _book: Book, showError?: ShowError) => {
+        showError?.('Unable to connect to Home');
+        return null;
+      },
+    );
+
+  it("shows why a podcast's episodes did not load in the library", async () => {
+    failEpisodes();
+    useLibraryStore.getState().setLibrary([podcastBook]);
+
+    render(<PlayerPage />);
+
+    await waitFor(() => expect(navigateToLibrary).toHaveBeenCalled());
+    expect(showToastAfterNavigation).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error', message: 'Unable to connect to Home' }),
+    );
+  });
+
+  it("shows why a podcast's episodes did not reload after one ended in the library", async () => {
+    failEpisodes();
+    mocks.getSessionByHash.mockReturnValue({
+      bookKey: 'h1-live',
+      controller: { kind: 'audiobook', state: 'playing', getEpisodeId: () => 'ep1' },
+    });
+    useLibraryStore.getState().setLibrary([podcastBook]);
+
+    render(<PlayerPage />);
+    await waitFor(() => expect(mocks.sessionListeners.size).toBe(1));
+    mocks.getSessionByHash.mockReturnValue(null);
+    act(() => {
+      mocks.sessionListeners.forEach((fn) => fn());
+    });
+
+    await waitFor(() => expect(navigateToLibrary).toHaveBeenCalled());
+    expect(showToastAfterNavigation).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error', message: 'Unable to connect to Home' }),
+    );
+  });
+
+  it("shows why a podcast's episodes did not load after switching away and back", async () => {
+    const fails: Array<() => void> = [];
+    mocks.loadAbsEpisodes.mockImplementation(
+      (_appService: unknown, _book: Book, showError?: ShowError) =>
+        new Promise((resolve) => {
+          fails.push(() => {
+            showError?.('Unable to connect to Home');
+            resolve(null);
+          });
+        }),
+    );
+    mocks.openAudiobookSession.mockReturnValue(new Promise(() => {}));
+    useLibraryStore.getState().setLibrary([podcastBook, { ...book, hash: 'h2' }]);
+
+    const { rerender } = render(<PlayerPage />);
+    await waitFor(() => expect(fails).toHaveLength(1));
+    mocks.id = 'h2';
+    rerender(<PlayerPage />);
+    await waitFor(() => expect(mocks.openAudiobookSession).toHaveBeenCalled());
+    mocks.id = 'h1';
+    rerender(<PlayerPage />);
+    await act(async () => {});
+    fails.forEach((fail) => fail());
+
+    await waitFor(() => expect(navigateToLibrary).toHaveBeenCalled());
+    expect(showToastAfterNavigation).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'error', message: 'Unable to connect to Home' }),
+    );
+  });
+
+  it('leaves a listener who has left where they are when the episodes do not reload', async () => {
+    let fail: () => void = () => {};
+    const reload = new Promise((resolve) => {
+      fail = () => resolve(null);
+    });
+    mocks.loadAbsEpisodes.mockReturnValue(reload);
+    mocks.getSessionByHash.mockReturnValue({
+      bookKey: 'h1-live',
+      controller: { kind: 'audiobook', state: 'playing', getEpisodeId: () => 'ep1' },
+    });
+    useLibraryStore.getState().setLibrary([podcastBook]);
+
+    const { unmount } = render(<PlayerPage />);
+    await waitFor(() => expect(mocks.sessionListeners.size).toBe(1));
+    mocks.getSessionByHash.mockReturnValue(null);
+    act(() => {
+      mocks.sessionListeners.forEach((fn) => fn());
+    });
+    await waitFor(() => expect(mocks.loadAbsEpisodes).toHaveBeenCalled());
+    unmount();
+    fail();
+    await act(async () => {
+      await reload;
+    });
+
+    expect(navigateToLibrary).not.toHaveBeenCalled();
+  });
+
+  // The episode list stays up when a tapped episode fails, so its error shows
+  // on this page, the default.
+  it('leaves the error of a tapped episode on this page', async () => {
+    mocks.loadAbsEpisodes.mockResolvedValue({
+      episodes: [episode1],
+      progressByEpisodeId: new Map(),
+    });
+    mocks.openAudiobookSession.mockResolvedValue(null);
+    useLibraryStore.getState().setLibrary([podcastBook]);
+
+    render(<PlayerPage />);
+    fireEvent.click(await screen.findByText('Episode One'));
+
+    await waitFor(() => expect(mocks.openAudiobookSession).toHaveBeenCalled());
+    expect(mocks.openAudiobookSession.mock.calls[0]![0].showError).toBeUndefined();
+    expect(navigateToLibrary).not.toHaveBeenCalled();
   });
 });

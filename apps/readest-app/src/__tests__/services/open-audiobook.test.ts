@@ -173,6 +173,18 @@ describe('openAudiobookSession', () => {
     expect(mocks.getItemExpanded).not.toHaveBeenCalled();
   });
 
+  // For a caller that leaves the page on a failure: its toasts go with it (#9411).
+  it('hands the error to showError instead of toasting', async () => {
+    mocks.getItemExpanded.mockRejectedValue(new Error('network down'));
+    const toastSpy = vi.spyOn(eventDispatcher, 'dispatch').mockClear();
+    const showError = vi.fn();
+
+    expect(await openAudiobookSession({ appService, book, showError })).toBeNull();
+
+    expect(showError).toHaveBeenCalledExactlyOnceWith('Unable to connect to Home');
+    expect(toastSpy).not.toHaveBeenCalledWith('toast', expect.anything());
+  });
+
   it('resolves the server from settings when the in-memory store has not been hydrated yet', async () => {
     // Reproduces the fresh-boot bug: useABSServerStore is still empty (no
     // IntegrationsPanel mount, no replica pull), but the server is already
@@ -683,6 +695,17 @@ describe('loadAbsEpisodes', () => {
       'toast',
       expect.objectContaining({ type: 'error', message: 'Unable to connect to Home' }),
     );
+  });
+
+  it('hands the error to showError instead of toasting (#9411)', async () => {
+    mocks.getItemExpanded.mockRejectedValue(new Error('network down'));
+    const toastSpy = vi.spyOn(eventDispatcher, 'dispatch').mockClear();
+    const showError = vi.fn();
+
+    expect(await loadAbsEpisodes(appService, podcastBook, showError)).toBeNull();
+
+    expect(showError).toHaveBeenCalledExactlyOnceWith('Unable to connect to Home');
+    expect(toastSpy).not.toHaveBeenCalledWith('toast', expect.anything());
   });
 });
 
