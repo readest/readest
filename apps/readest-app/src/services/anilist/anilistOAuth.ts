@@ -13,6 +13,8 @@ const AUTHORIZE_URL = 'https://anilist.co/api/v2/oauth/authorize';
 const APP_CLIENT_ID = '61367';
 /** The app's own scheme: Readest already handles `readest://` on every platform. */
 export const ANILIST_APP_REDIRECT_URI = 'readest://anilist-auth';
+export const isAniListOAuthRedirectUrl = (url: string) =>
+  url.toLowerCase().startsWith(ANILIST_APP_REDIRECT_URI);
 const WEB_CLIENT_ID = '61414';
 const PENDING_KEY = 'anilist_web_oauth_pending';
 
