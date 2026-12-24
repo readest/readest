@@ -707,7 +707,7 @@ describe('sentence segmentation', () => {
     ['He read it (Prof. Lang had not) twice.', 'en'],
     ['“J. R. R. Tolkien wrote it.”', 'en'],
     ['The rates fell (Fig. 3).', 'en'],
-    ['He lived (No. 5) there.', 'en'],
+    ['“No. 31 Lyon Place, Camberwell.”', 'en'],
     ['»Dr. Müller ist da«, sagte er.', 'de'],
   ])('keeps an abbreviation after an opening quote, bracket or dash inside: %s', (text, lang) => {
     expect(sentencesOf(text, lang)).toEqual([text]);
@@ -720,6 +720,7 @@ describe('sentence segmentation', () => {
     [['“DON’T.', 'STOP.”']],
     [["“DON'T.", 'STOP.”']],
     [['He said “Go home.”', 'Mr. Bennet left.']],
+    [['“No. 31.', 'He said.”']],
   ])('ends a sentence that only looks like an abbreviation: %j', (sentences) => {
     expect(sentencesOf(sentences.join(' '))).toEqual(sentences);
   });
