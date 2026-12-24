@@ -9,6 +9,7 @@
 import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
 import { AudiobookController } from '@/services/audiobook/AudiobookController';
 import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
+import { NativeAudiobookClock } from '@/services/audiobook/NativeAudiobookClock';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
 import { withReadingStatus } from '@/app/library/utils/libraryUtils';
@@ -20,7 +21,9 @@ import { buildOpdsAudioTracks, parseOpdsAudioFilePath } from './audiobook';
 import {
   buildOpdsAudioUrl,
   canStreamOpdsAudio,
+  downloadOpdsAudioFile,
   fetchOpdsAudioBlob,
+  needsNativePlayer,
   opdsAudioBlocker,
   probeAudioDurations,
   resolveOpdsAudioAuth,
@@ -151,6 +154,9 @@ export const openOpdsAudiobookSession = async (input: {
   // requests straight to the catalog and playback starts on the first few KB.
   // Otherwise the bytes come through a headered fetch first (native only).
   const streamable = canStreamOpdsAudio(auth);
+  // One clock plays the whole book, and the native player on Linux has no MP3
+  // or OGG decoder.
+  const native = data.tracks.every(needsNativePlayer);
 
   // Durations come from each file's header (a few KB), so nothing has to be
   // downloaded to build the timeline. That is what lets the non-streamable
@@ -159,7 +165,7 @@ export const openOpdsAudiobookSession = async (input: {
   const playUrls = data.tracks.map((track) => buildOpdsAudioUrl(track.href));
   const durations = await probeAudioDurations(
     playUrls,
-    data.tracks.map((track) => ({ href: track.href, auth, mimeType: track.mimeType })),
+    data.tracks.map((track) => ({ href: track.href, auth, mimeType: track.mimeType, native })),
   );
   const tracks = buildOpdsAudioTracks(data.tracks, durations);
   // A track whose duration could not be read is dropped by the layout above,
@@ -169,6 +175,7 @@ export const openOpdsAudiobookSession = async (input: {
   if (tracks.length !== data.tracks.length) throw new OpdsAudioIncompleteError();
 
   const mimeByHref = new Map(data.tracks.map((track) => [track.href, track.mimeType]));
+  const durationByHref = new Map(tracks.map((track) => [track.contentUrl, track.duration]));
 
   const totalDuration = tracks.reduce((sum, track) => sum + track.duration, 0);
 
@@ -181,8 +188,8 @@ export const openOpdsAudiobookSession = async (input: {
     // back to track boundaries, which for a per-chapter-file audiobook (the
     // common shape) is the same thing.
     chapters: [],
-    // Both clocks take the catalog href as-is: the streaming clock loads it
-    // directly, the blob clock hands it to the loader below.
+    // Every clock takes the catalog href as-is: the streaming clock loads it
+    // directly, the others hand it to their loader below.
     resolveUrl: (contentPath: string) => contentPath,
     startAt: readLocalPosition(book, totalDuration),
   };
@@ -195,13 +202,24 @@ export const openOpdsAudiobookSession = async (input: {
   // No CORS mode here: a catalog that plays on the web app today does so
   // through a Cross-Origin-Resource-Policy header, which a CORS request would
   // not satisfy.
-  const clock = streamable
-    ? new HtmlAudioClock({ cors: false })
-    : new BlobAudioClock((href) =>
-        fetchOpdsAudioBlob(href, auth, mimeByHref.get(href) ?? 'audio/mpeg'),
-      );
+  const clock = native
+    ? new NativeAudiobookClock({
+        getFile: (href) =>
+          downloadOpdsAudioFile({
+            appService,
+            href,
+            duration: durationByHref.get(href) ?? 0,
+            auth,
+            onPercent: (percent) => controller.setDownloadPercent(percent),
+          }),
+      })
+    : streamable
+      ? new HtmlAudioClock({ cors: false })
+      : new BlobAudioClock((href) =>
+          fetchOpdsAudioBlob(href, auth, mimeByHref.get(href) ?? 'audio/mpeg'),
+        );
 
-  const controller = new AudiobookController(source, clock, {
+  const controller: AudiobookController = new AudiobookController(source, clock, {
     onTick: (position) => saveProgress(position, false),
     onSeek: (position) => saveProgress(position, false),
     onPause: (position) => saveProgress(position, true),

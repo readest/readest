@@ -37,6 +37,8 @@ export class NativeAudiobookClock implements AudiobookClock {
   readonly nativePlayout = true;
   // The player plays on into the tracks set after the current one (iOS).
   readonly queuesNext: boolean;
+  // Gets the file to play for a URL, where the player can't stream it (Linux).
+  readonly #getFile: ((url: string) => Promise<string>) | undefined;
   #nativeSession: Promise<number> | null = null;
   #resolvedSession: number | null = null;
   #listener: PluginListener | null = null;
@@ -63,8 +65,12 @@ export class NativeAudiobookClock implements AudiobookClock {
   #timeupdateListeners = new Set<() => void>();
   #advanceListeners = new Set<() => void>();
 
-  constructor({ queuesNext = false }: { queuesNext?: boolean } = {}) {
+  constructor({
+    queuesNext = false,
+    getFile,
+  }: { queuesNext?: boolean; getFile?: (url: string) => Promise<string> } = {}) {
     this.queuesNext = queuesNext;
+    this.#getFile = getFile;
   }
 
   get paused(): boolean {
@@ -124,10 +130,21 @@ export class NativeAudiobookClock implements AudiobookClock {
     const loads = ++this.#loads;
     this.#ended = false;
     this.#failed = false;
+    let path = url;
+    if (this.#getFile) {
+      // This can take minutes: silence the track before it, whose end a poll
+      // would report again, and read the new position meanwhile.
+      this.#stopPolling();
+      this.#cache = { mediaSec: Math.max(0, startAt), playing: false, at: performance.now() };
+      await invoke('plugin:native-tts|playout_control', { payload: { action: 'abort' } });
+      path = await this.#getFile(url);
+      // Destroyed meanwhile: another book may have the player.
+      if (loads !== this.#loads) return;
+    }
     await this.#ensureReady();
     const positionMs = Math.max(0, startAt) * 1000;
     await invoke('plugin:native-tts|playout_control', {
-      payload: { action: 'load', path: url, positionMs },
+      payload: { action: 'load', path, positionMs },
     });
     // #rate is the authoritative value: a setRate() call before this load()
     // (e.g. page.tsx carrying a previous episode's rate onto a freshly
@@ -218,6 +235,7 @@ export class NativeAudiobookClock implements AudiobookClock {
   }
 
   destroy(): void {
+    this.#loads++;
     this.pause();
     this.#nativeSession = null;
     this.#resolvedSession = null;

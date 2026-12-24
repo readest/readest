@@ -111,6 +111,15 @@ const PlayerView = ({
     return () => controller.removeEventListener('tts-state-change', update);
   }, [controller]);
 
+  // A track that can't be streamed is downloaded before it plays (#9474).
+  const [downloadPercent, setDownloadPercent] = useState(controller.downloadPercent);
+  useEffect(() => {
+    const update = () => setDownloadPercent(controller.downloadPercent);
+    update();
+    controller.addEventListener('tts-download-progress', update);
+    return () => controller.removeEventListener('tts-download-progress', update);
+  }, [controller]);
+
   // Chapter line: 'tts-speak-mark' fires on every chapter boundary, seek,
   // and start, plus a ~15s tick while playing - good enough freshness for a
   // label, no need for a dedicated poll.
@@ -272,6 +281,13 @@ const PlayerView = ({
           {currentChapter && (
             <span className='text-base-content/60 line-clamp-1 text-sm'>
               {currentChapter.title}
+            </span>
+          )}
+          {downloadPercent !== null && (
+            <span className='text-base-content/60 text-sm'>
+              {downloadPercent < 0
+                ? _('Downloading…')
+                : _('Downloading… {{percent}}%', { percent: downloadPercent })}
             </span>
           )}
         </div>

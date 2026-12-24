@@ -105,6 +105,11 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #lastChapter: ABSChapter | null = null;
   #tickTimer: ReturnType<typeof setInterval> | null = null;
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * How much of the track is downloaded, while one that can't be streamed is
+   * (-1 when its size is unknown). 'tts-download-progress' tells of a change.
+   */
+  #downloadPercent: number | null = null;
 
   #onEnded = (): void => {
     if (this.#terminated) return;
@@ -200,6 +205,16 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     return this.#clock.playbackRate;
   }
 
+  get downloadPercent(): number | null {
+    return this.#downloadPercent;
+  }
+
+  setDownloadPercent(percent: number | null): void {
+    if (percent === this.#downloadPercent) return;
+    this.#downloadPercent = percent;
+    this.dispatchEvent(new CustomEvent('tts-download-progress'));
+  }
+
   // Not after a clock error: start() reloads the track before playing it.
   get nativePlayout(): boolean {
     return this.#clock.nativePlayout === true && this.#errorResumeAt === null;
@@ -228,6 +243,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#errorResumeAt = null;
       await this.#loadGlobal(resumeAt);
     }
+    // Shut down while the track loaded: playing now would take the player from
+    // whatever has it since.
+    if (this.#terminated) return;
     // After a native resume, play() reads where the audio got to, and a chapter
     // stop that reading raises must hold (#8141).
     const pauses = this.#pauses;
@@ -292,6 +310,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#clock.currentTime = offset;
     } else {
       await this.#loadGlobal(clamped);
+      if (this.#terminated) return;
     }
     if (this.#state === 'playing') {
       await this.#clock.play();

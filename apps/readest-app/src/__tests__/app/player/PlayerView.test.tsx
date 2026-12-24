@@ -83,6 +83,7 @@ class FakeController extends EventTarget {
   readonly kind = 'audiobook' as const;
   state = 'playing';
   rate = 1;
+  downloadPercent: number | null = null;
   #episodeId?: string;
   constructor(episodeId?: string) {
     super();
@@ -113,6 +114,38 @@ class FakeController extends EventTarget {
 }
 
 const asController = (c: FakeController) => c as unknown as AudiobookController;
+
+// A track the player can't stream is downloaded first, which can take minutes
+// (#9474).
+describe('PlayerView while a track downloads', () => {
+  afterEach(cleanup);
+
+  it('says so until it is done', () => {
+    const controller = new FakeController();
+    const setPercent = (percent: number | null) =>
+      act(() => {
+        controller.downloadPercent = percent;
+        controller.dispatchEvent(new CustomEvent('tts-download-progress'));
+      });
+    render(
+      <PlayerView
+        book={book}
+        bookKey='h1-1'
+        controller={asController(controller)}
+        onGoBack={vi.fn()}
+        onSelectEpisode={vi.fn()}
+        pendingEpisodeId={null}
+      />,
+    );
+    expect(screen.queryByText(/Downloading/)).toBeNull();
+    setPercent(-1);
+    expect(screen.getByText('Downloading…')).toBeTruthy();
+    setPercent(45);
+    expect(screen.getByText('Downloading… {{percent}}%')).toBeTruthy();
+    setPercent(null);
+    expect(screen.queryByText(/Downloading/)).toBeNull();
+  });
+});
 
 describe('PlayerView session-ended guard', () => {
   beforeEach(() => {

@@ -244,6 +244,20 @@ describe('AudiobookController', () => {
     expect(onSeek).toHaveBeenCalledWith(120);
   });
 
+  // A track that has to be downloaded can take minutes, and another book may be
+  // playing on the same native player by the time it lands (#9474).
+  it.each(['start', 'seek'])('does not play when shut down during the load of a %s', async (by) => {
+    if (by === 'seek') await controller.start();
+    let land = () => {};
+    vi.spyOn(clock, 'load').mockReturnValue(new Promise<void>((done) => (land = done)));
+    const play = vi.spyOn(clock, 'play');
+    const loading = by === 'seek' ? controller.seekToTime(150) : controller.start();
+    await controller.shutdown();
+    land();
+    await loading;
+    expect(play).not.toHaveBeenCalled();
+  });
+
   it('shutdown after a natural end does not re-fire onEnd, and stops listening on the clock', async () => {
     const onEnd = vi.fn();
     controller = new AudiobookController(source(), clock, { onEnd });
