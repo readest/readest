@@ -630,7 +630,10 @@ describe('importBook metaHash deduplication', () => {
       setupMockBookDoc();
       const fs = service.getFs();
       fs.exists.mockImplementation(async (path: string) => path in files || hashes.includes(path));
-      fs.readFile.mockImplementation(async (path: string) => files[path]);
+      fs.readFile.mockImplementation(async (path: string) => {
+        if (files[path]) return files[path];
+        throw new Error(`cannot read ${path}`);
+      });
       const mockFile = new File(['new content'], 'test.epub', { type: 'application/epub+zip' });
       await service.importBook(
         mockFile,
@@ -655,7 +658,14 @@ describe('importBook metaHash deduplication', () => {
       expect(removed).toEqual([...hashes].sort());
     });
 
-    it('stay on disk when they cannot be read', async () => {
+    it('stop the import when reading them fails, which leaves it all as it was', async () => {
+      const files = { 'old-hash-123/config.json': '{"booknotes":[]}', 'old-hash-123/ink.json': '' };
+      await expect(importOver(files)).rejects.toThrow('cannot read old-hash-123/ink.json');
+      const removed = service.getFs().removeDir.mock.calls.map(([path]) => path);
+      expect(removed.filter((path) => hashes.includes(path))).toEqual([]);
+    });
+
+    it('stay on disk when they are cut short', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { removed } = await importOver({
         'old-hash-123/config.json': '{"booknotes":[]}',
@@ -1077,6 +1087,30 @@ describe('importBook metaHash aggregation', () => {
     const shared = notes.find((n) => n.id === 'note-shared');
     expect(shared!.note).toBe('newer');
     expect(shared!.updatedAt).toBe(5);
+  });
+
+  // The merge deletes the duplicate's folder, and with it notes nobody read.
+  it("keeps a duplicate whose config can't be read", async () => {
+    const metaHash = getMetadataHash(TEST_METADATA);
+    const book1 = makeBook({ hash: 'hash-1', metaHash });
+    const book2 = makeBook({ hash: 'hash-2', metaHash });
+    mockPartialMD5.mockResolvedValue('new-hash');
+    setupMockBookDoc();
+
+    const fs = service.getFs();
+    fs.exists.mockImplementation(
+      async (path: string) => path.endsWith('/config.json') || ['hash-1', 'hash-2'].includes(path),
+    );
+    fs.readFile.mockImplementation(async (path: string) => {
+      if (path === 'hash-2/config.json') throw new Error('cannot be read');
+      return '{}';
+    });
+
+    const mockFile = new File(['content'], 'test.epub', { type: 'application/epub+zip' });
+    await expect(service.importBook(mockFile, [book1, book2])).rejects.toThrow('cannot be read');
+    expect(fs.removeDir).not.toHaveBeenCalled();
+    expect(book1).toMatchObject({ hash: 'hash-1', deletedAt: null });
+    expect(book2.deletedAt).toBeNull();
   });
 
   it('should handle configs with missing progress when merging', async () => {

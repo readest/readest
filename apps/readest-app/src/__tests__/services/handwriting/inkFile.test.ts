@@ -75,16 +75,22 @@ describe('a book with drawings on disk', () => {
   let files: Map<string, string>;
   let fs: FileSystem;
   const writeFile = vi.fn();
+  const readFile = vi.fn();
 
   beforeEach(() => {
     files = new Map();
+    readFile.mockReset();
+    readFile.mockImplementation(async (path: string) => {
+      if (!files.has(path)) throw new Error(`no ${path}`);
+      return files.get(path);
+    });
     writeFile.mockReset();
     writeFile.mockImplementation(async (path: string, _base: string, content: string) => {
       files.set(path, content);
     });
     fs = {
       exists: async (path: string) => files.has(path),
-      readFile: async (path: string) => files.get(path)!,
+      readFile,
       writeFile,
     } as unknown as FileSystem;
   });
@@ -142,6 +148,17 @@ describe('a book with drawings on disk', () => {
     expect(config.booknotes ?? []).toEqual([]);
     await save({ ...config, booknotes: [a] });
     expect(files.get('h/ink.json')).toBe('{"version":1,"notes":[{"id":"ink-0"');
+    expect((await load()).booknotes).toEqual([a]);
+  });
+
+  it('takes a read that failed for an error, like the config, not for a book without any', async () => {
+    await save({ booknotes: [a] } as unknown as BookConfig);
+    readFile.mockImplementation(async (path: string) => {
+      if (path === 'h/ink.json') throw new Error('cannot be read');
+      return files.get(path);
+    });
+    await expect(load()).rejects.toThrow('cannot be read');
+    readFile.mockImplementation(async (path: string) => files.get(path));
     expect((await load()).booknotes).toEqual([a]);
   });
 

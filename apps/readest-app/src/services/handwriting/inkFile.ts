@@ -135,9 +135,11 @@ export const withStoredInk = async <T extends Partial<BookConfig>>(
   const known = onDiskOf(fs);
   known.delete(path);
   if (!(await fs.exists(path, 'Books'))) return config;
+  // A read that fails is an error, as it is for the config beside it.
+  const text = (await fs.readFile(path, 'Books', 'text')) as string;
   let stored: BookNote[];
   try {
-    stored = unpackInkNotes((await fs.readFile(path, 'Books', 'text')) as string);
+    stored = unpackInkNotes(text);
   } catch (error) {
     console.warn('Failed to read the drawings of a book:', path, error);
     known.set(path, null);
@@ -147,7 +149,7 @@ export const withStoredInk = async <T extends Partial<BookConfig>>(
   return joinInk(config, stored);
 };
 
-/** Whether a book's drawings are on disk but couldn't be read. */
+/** Whether a book has a file of drawings on disk that nothing could be made of. */
 export const hasUnreadInk = (fs: FileSystem, book: Pick<Book, 'hash'>) =>
   onDiskOf(fs).get(inkPath(book)) === null;
 

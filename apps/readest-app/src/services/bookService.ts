@@ -504,14 +504,12 @@ export async function mergeBooks(
   const allCandidates = [book, ...duplicates];
   const configs: Array<{ book: Book; config: Partial<BookConfig> }> = [];
   for (const candidate of allCandidates) {
-    const configPath = getConfigFilename(candidate);
+    const str = await readBookConfig(fs, candidate);
     let stored: Partial<BookConfig> | undefined;
-    if (await fs.exists(configPath, 'Books')) {
-      try {
-        stored = JSON.parse((await fs.readFile(configPath, 'Books', 'text')) as string);
-      } catch {
-        /* ignore corrupt configs */
-      }
+    try {
+      if (str !== null) stored = JSON.parse(str);
+    } catch {
+      /* ignore corrupt configs */
     }
     // Its drawings have a file of their own, which can be there without a config.
     const config = await withStoredInk(fs, candidate, stored ?? {});
@@ -1232,7 +1230,7 @@ export async function importBook(
     }
     cleanupDirectories.delete(getDir(book));
     for (const directory of cleanupDirectories) {
-      // Drawings that couldn't be read didn't come along: this is the only copy.
+      // Drawings nothing could be made of didn't come along: this is the only copy.
       if (hasUnreadInk(fs, { hash: directory })) continue;
       try {
         if (await fs.exists(directory, 'Books')) {
@@ -1390,6 +1388,21 @@ export async function resolveNativeBookFilePath(
   }
 }
 
+/**
+ * A book's saved config, or null when it has none. One that is there but can't
+ * be read throws: taken for none, the next save would replace the book's notes
+ * and position.
+ */
+async function readBookConfig(fs: FileSystem, book: Book): Promise<string | null> {
+  const path = getConfigFilename(book);
+  try {
+    return (await fs.readFile(path, 'Books', 'text')) as string;
+  } catch (error) {
+    if (await fs.exists(path, 'Books')) throw error;
+    return null;
+  }
+}
+
 export async function loadBookConfig(
   fs: FileSystem,
   book: Book,
@@ -1399,12 +1412,9 @@ export async function loadBookConfig(
     ...settings.globalViewSettings,
     ...(FIXED_LAYOUT_FORMATS.has(book.format) ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS : {}),
   };
+  const str = (await readBookConfig(fs, book)) ?? '{}';
   let config: BookConfig;
   try {
-    let str = '{}';
-    if (await fs.exists(getConfigFilename(book), 'Books')) {
-      str = (await fs.readFile(getConfigFilename(book), 'Books', 'text')) as string;
-    }
     config = deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
   } catch {
     config = deserializeConfig('{}', globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);

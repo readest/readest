@@ -7,7 +7,7 @@ import { WebAppService } from '@/services/webAppService';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
-import { getCoverFilename, getLocalBookFilename } from '@/utils/book';
+import { getConfigFilename, getCoverFilename, getLocalBookFilename } from '@/utils/book';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
@@ -387,6 +387,26 @@ describe('WebAppService', () => {
       expect(await service.readFile(path, 'Books', 'text')).toBe('{"v":1}');
       await saved;
       expect(await service.readFile(path, 'Books', 'text')).toBe('{"v":2}');
+    });
+
+    it("doesn't take a config it can't look up or read for a book without one", async () => {
+      const book = (await service.importBook(await getBookFile('sample-alice.epub'), []))!;
+      const settings = await service.loadSettings();
+      const load = () => service.loadBookConfig(book, settings);
+      await service.saveBookConfig(book, { ...(await load()), location: 'saved' }, settings);
+
+      const interrupted = new DOMException('lookup interrupted', 'AbortError');
+      vi.spyOn(FileSystemDirectoryHandle.prototype, 'getFileHandle').mockRejectedValueOnce(
+        interrupted,
+      );
+      await expect(load()).rejects.toThrow();
+      const unreadable = new DOMException('cannot be read', 'NotReadableError');
+      vi.spyOn(FileSystemFileHandle.prototype, 'getFile').mockRejectedValueOnce(unreadable);
+      await expect(load()).rejects.toBe(unreadable);
+
+      expect((await load()).location).toBe('saved');
+      await service.deleteFile(getConfigFilename(book), 'Books');
+      expect((await load()).location).toBeUndefined();
     });
 
     it("keeps another write's file when a write to the same path fails", async () => {

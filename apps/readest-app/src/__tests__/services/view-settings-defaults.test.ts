@@ -44,6 +44,7 @@ describe('view settings defaults', () => {
     const settings = { globalViewSettings } as SystemSettings;
     expect((await loadBookConfig(fs, book, settings)).viewSettings?.spreadMode).toBe('none');
     fs.exists = async () => false;
+    fs.readFile = () => Promise.reject(new Error('not found'));
     expect((await loadBookConfig(fs, book, settings)).viewSettings?.spreadMode).toBe('auto');
     settings.globalViewSettings.spreadMode = 'none';
     expect((await loadBookConfig(fs, book, settings)).viewSettings?.spreadMode).toBe('none');
