@@ -9,7 +9,12 @@ import {
 import { applyBookmarkResult, buildBookmarkExchangeBook } from './bookmarkExchange';
 import type { BookOrbitClient } from './BookOrbitClient';
 import type { BookOrbitNoteIdentity, BookOrbitWatermarkKind } from './BookOrbitSyncStore';
-import { formatKoDate, formatKoDatetime, readingStatusToBookOrbit } from './noteMapping';
+import {
+  formatKoDate,
+  formatKoDatetime,
+  readingStatusToBookOrbit,
+  shortenKoAnnotation,
+} from './noteMapping';
 import type { ExchangeKey, KoAnnotation, KoBookmark } from './types';
 
 const MAX_CHANGES_PER_REQUEST = 50;
@@ -183,6 +188,11 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
     await store.flush();
   };
 
+  const capabilities = await client
+    .getVersion()
+    .then((version) => version.capabilities)
+    .catch(() => null);
+
   // Annotations.
   {
     const watermark = await store.getWatermark(hash, 'annotations');
@@ -194,10 +204,19 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
       watermark,
       Number.MAX_SAFE_INTEGER,
     );
+    let changes = request.changes;
+    if (!capabilities?.includes('annotationExchangeLongText')) {
+      changes = changes.map(shortenKoAnnotation);
+      // Shortened for a server that takes it in full, the text would be lost
+      // there and on the other devices.
+      if (!capabilities && changes.some((change, i) => change !== request.changes[i])) {
+        throw new Error('BookOrbit did not say whether it takes long notes');
+      }
+    }
     await runPhase<KoAnnotation>({
       kind: 'annotations',
       keys: request.keys,
-      changes: request.changes,
+      changes,
       keyToNote,
       exchange: async (chunkRequest) => {
         const response = await client.exchangeAnnotations([chunkRequest]);
@@ -234,11 +253,7 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   }
 
   // Bookmarks, only against servers that advertise the capability.
-  const capabilities = await client
-    .getVersion()
-    .then((version) => version.capabilities)
-    .catch((): string[] => []);
-  if (capabilities.includes('bookmarkSync')) {
+  if (capabilities?.includes('bookmarkSync')) {
     const watermark = await store.getWatermark(hash, 'bookmarks');
     const { request, keyToNote } = buildBookmarkExchangeBook(
       hash,

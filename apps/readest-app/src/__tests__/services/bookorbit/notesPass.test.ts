@@ -450,6 +450,54 @@ describe('runBookOrbitNotesPass', () => {
 
   // BookOrbit deletes an acked note that a later complete key list leaves out,
   // so a pull lost to a kill before it was saved is deleted on every device.
+  // BookOrbit up to 3.13 answers 400 to the whole request over one long note,
+  // and the pass repeated it forever (#9373).
+  describe('a highlight or note longer than BookOrbit takes', () => {
+    const pushing = (capabilities: string[] | null) => {
+      const deps = makeDeps({
+        getNotes: () => [
+          makeNote({ id: 'long', text: 't'.repeat(10_001), note: `${'n'.repeat(4_999)}😀 end` }),
+          makeNote({ id: 'short', xpointer0: '/body/DocFragment[4]/body/p[2]/text().0' }),
+        ],
+      });
+      const getVersion = deps.client.getVersion as ReturnType<typeof vi.fn>;
+      if (capabilities) {
+        getVersion.mockResolvedValue({ pluginVersion: '1', serverVersion: '1', capabilities });
+      } else {
+        getVersion.mockRejectedValue(new Error('offline'));
+      }
+      const sent = () =>
+        (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mock.calls.flatMap(
+          (call) => (call[0] as { changes: { text?: string; note?: string }[] }[])[0]!.changes,
+        );
+      return { deps, sent };
+    };
+
+    it('goes out shortened, with the others', async () => {
+      const { deps, sent } = pushing(['bookmarkSync']);
+      await runBookOrbitNotesPass(deps);
+      expect(sent()).toHaveLength(2);
+      expect(sent()[0]!.text).toHaveLength(10_000);
+      // Not cut through the emoji.
+      expect(sent()[0]!.note).toBe('n'.repeat(4_999));
+      expect(sent()[1]!.text).toBe('quote');
+    });
+
+    it('goes out in full to a server that takes it', async () => {
+      const { deps, sent } = pushing(['annotationExchangeLongText']);
+      await runBookOrbitNotesPass(deps);
+      expect(sent()[0]!.text).toHaveLength(10_001);
+      expect(sent()[0]!.note).toContain('😀 end');
+    });
+
+    it('waits while the server has not said which it is', async () => {
+      const { deps, sent } = pushing(null);
+      await expect(runBookOrbitNotesPass(deps)).rejects.toThrow('long notes');
+      expect(sent()).toEqual([]);
+      expect(deps.store.setWatermark).not.toHaveBeenCalled();
+    });
+  });
+
   describe('acks a pull only once it is saved', () => {
     const annotationAdd = {
       serverId: 12,

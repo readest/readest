@@ -3,6 +3,9 @@ import {
   bookOrbitKey,
   bookOrbitNoteId,
   colorForKoColor,
+  keepFullText,
+  MAX_LEGACY_NOTE_LENGTH,
+  MAX_LEGACY_TEXT_LENGTH,
   noteToKoAnnotation,
   parseKoDatetime,
   styleForDrawer,
@@ -152,8 +155,8 @@ export const applyAnnotationResult = async (
       ...local,
       style: styleForDrawer(edit.drawer),
       color: colorForKoColor(edit.color) ?? local.color,
-      text: edit.text || local.text,
-      note: edit.note ?? '',
+      text: edit.text ? keepFullText(edit.text, local.text, MAX_LEGACY_TEXT_LENGTH) : local.text,
+      note: keepFullText(edit.note ?? '', local.note, MAX_LEGACY_NOTE_LENGTH),
       updatedAt: now,
     });
     applied.push({ serverId: edit.serverId, version: edit.version, status: 'applied' });
