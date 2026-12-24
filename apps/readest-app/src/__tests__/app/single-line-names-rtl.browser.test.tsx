@@ -177,7 +177,8 @@ const surfaces: Record<string, (dir: 'ltr' | 'rtl', name: string) => Promise<voi
 
 const LONG = {
   rtl: 'Standard Ebooks Catalog of Public Domain Classics and Rare Editions',
-  ltr: 'فهرس الكتب الإلكترونية المجانية للأعمال الكلاسيكية والطبعات النادرة',
+  // Keep the catalog header overflowing even with narrow Arabic fallback fonts.
+  ltr: 'فهرس الكتب الإلكترونية المجانية للأعمال الكلاسيكية والطبعات النادرة من مختلف أنحاء العالم ضمن مجموعة مختارة للقراء والباحثين',
 };
 
 const textBox = (line: HTMLElement, end?: number) => {
