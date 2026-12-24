@@ -9,13 +9,14 @@
 // failure or cancel skips every file that already landed.
 
 import { rename } from '@tauri-apps/plugin-fs';
+import type { ABSClient } from '@/services/audiobookshelf/client';
 import { createAbsClient } from '@/services/audiobookshelf/createClient';
 import { downloadFile } from '@/libs/storage';
 import { findABSServerById } from '@/store/absServerStore';
 import { getAbsOfflineDir, isAbsEbook, parseAbsFilePath } from '@/utils/audiobook';
 import { getLocalBookFilename } from '@/utils/book';
 import { makeSafeFilename } from '@/utils/misc';
-import type { ProgressHandler } from '@/utils/transfer';
+import { isUnauthorizedDownload, type ProgressHandler } from '@/utils/transfer';
 import type { ABSChapter, ABSServer, ABSTrack } from '@/types/audiobookshelf';
 import type { AppService } from '@/types/system';
 import type { Book } from '@/types/book';
@@ -51,8 +52,45 @@ export const loadAbsOfflineManifest = async (
   }
 };
 
-const isUnauthorized = (error: unknown): boolean =>
-  String(error instanceof Error ? error.message : error).includes('status code 401');
+/**
+ * Download a file of an item to `dst`, as the listener is signed in now: a
+ * refresh (ours or the library sync's) rotates the access token meanwhile.
+ */
+export const downloadAbsFile = async (input: {
+  appService: AppService;
+  client: ABSClient;
+  server: ABSServer;
+  /** Server-relative path, e.g. `/api/items/<id>/file/<ino>`. */
+  contentPath: string;
+  dst: string;
+  /** In one request, so a token that expires meanwhile doesn't fail the rest. */
+  singleThreaded?: boolean;
+  onProgress?: ProgressHandler;
+}): Promise<Record<string, string>> => {
+  const { appService, client, server, contentPath, dst, singleThreaded, onProgress } = input;
+  const fetchFile = () => {
+    const live = findABSServerById(server.id) ?? server;
+    return downloadFile({
+      appService,
+      dst,
+      cfp: '',
+      url: `${live.url}${contentPath}`,
+      headers: { Authorization: `Bearer ${live.accessToken ?? ''}` },
+      // Self-hosted servers often use self-signed certificates; follow the
+      // server's opt-in like absFetch does.
+      skipSslVerification: allowsSelfSignedCert(live),
+      singleThreaded,
+      onProgress,
+    });
+  };
+  try {
+    return await fetchFile();
+  } catch (error) {
+    if (!isUnauthorizedDownload(error)) throw error;
+    await client.refreshOrRelogin();
+    return await fetchFile();
+  }
+};
 
 export const downloadAbsForOffline = async (
   appService: AppService,
@@ -93,37 +131,23 @@ export const downloadAbsForOffline = async (
 
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
   let doneBytes = 0;
-  // Re-read the server row per request: a refresh (ours or the library
-  // sync's) rotates the access token mid-download.
-  const liveServer = (): ABSServer => findABSServerById(server.id) ?? server;
   for (const file of files) {
     if (signal?.aborted) throw new Error('Download cancelled');
     if (!(await appService.exists(file.path, 'Books'))) {
       const dst = await appService.resolveFilePath(file.path, 'Books');
-      const fetchFile = () =>
-        downloadFile({
-          appService,
-          dst: `${dst}.part`,
-          cfp: '',
-          url: `${liveServer().url}${file.contentPath}`,
-          headers: { Authorization: `Bearer ${liveServer().accessToken ?? ''}` },
-          // Self-hosted servers often use self-signed certificates; follow the
-          // server's opt-in like absFetch does.
-          skipSslVerification: allowsSelfSignedCert(liveServer()),
-          onProgress: (p) =>
-            onProgress?.({
-              progress: doneBytes + p.progress,
-              total: Math.max(totalBytes, doneBytes + p.total),
-              transferSpeed: p.transferSpeed,
-            }),
-        });
-      try {
-        await fetchFile();
-      } catch (error) {
-        if (!isUnauthorized(error)) throw error;
-        await client.refreshOrRelogin();
-        await fetchFile();
-      }
+      await downloadAbsFile({
+        appService,
+        client,
+        server,
+        contentPath: file.contentPath,
+        dst: `${dst}.part`,
+        onProgress: (p) =>
+          onProgress?.({
+            progress: doneBytes + p.progress,
+            total: Math.max(totalBytes, doneBytes + p.total),
+            transferSpeed: p.transferSpeed,
+          }),
+      });
       await rename(`${dst}.part`, dst);
     }
     doneBytes += file.size;

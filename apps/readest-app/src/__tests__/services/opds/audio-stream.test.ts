@@ -574,7 +574,7 @@ describe('probeAudioDurations for a non-MP3 track on an authenticated catalog', 
 });
 
 // #9474
-describe('needsNativePlayer', () => {
+describe('needsNativeOpdsPlayer', () => {
   afterEach(() => {
     h.isTauri = false;
   });
@@ -588,8 +588,8 @@ describe('needsNativePlayer', () => {
         canPlayType = () => aac;
       },
     );
-    const { needsNativePlayer } = await import('@/services/opds/audioStream');
-    return needsNativePlayer({ href: CATALOG, mimeType });
+    const { needsNativeOpdsPlayer } = await import('@/services/opds/audioStream');
+    return needsNativeOpdsPlayer({ href: CATALOG, mimeType });
   };
 
   it('is for an M4B or M4A in a Linux app without AAC', async () => {

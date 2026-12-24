@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppService, OsPlatform } from '@/types/system';
 import type { Book } from '@/types/book';
 import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
-import type { ABSLibraryItem, ABSMediaProgress, ABSServer } from '@/types/audiobookshelf';
+import type { ABSLibraryItem, ABSMediaProgress, ABSServer, ABSTrack } from '@/types/audiobookshelf';
 import { makeAbsFilePath } from '@/utils/audiobook';
 
 // vi.mock factories are hoisted above const initializers, so shared spies
@@ -18,19 +18,37 @@ const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
   getSessionByHash: vi.fn(() => null as { bookKey: string; controller: unknown } | null),
   controllerCtor: vi.fn(),
+  setDownloadPercent: vi.fn(),
   getOSPlatform: vi.fn((): OsPlatform => 'macos'),
   isTauriAppPlatform: vi.fn(() => false),
   loadAbsOfflineManifest: vi.fn(async () => null as unknown),
   getMediaProxyBase: vi.fn(async (): Promise<string | null> => null),
+  downloadFile: vi.fn(
+    async (_: {
+      url: string;
+      dst: string;
+      onProgress: (progress: { progress: number; total: number; transferSpeed: number }) => void;
+    }): Promise<Record<string, string>> => ({}),
+  ),
+  refreshOrRelogin: vi.fn(async () => {}),
+  invoke: vi.fn(async (_cmd: string, _args?: unknown) => ({ session: 1 })),
 }));
 
-vi.mock('@/services/audiobookshelf/offline', () => ({
+vi.mock('@/services/audiobookshelf/offline', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/audiobookshelf/offline')>()),
   loadAbsOfflineManifest: mocks.loadAbsOfflineManifest,
 }));
 
+vi.mock('@/libs/storage', () => ({ downloadFile: mocks.downloadFile }));
+
 vi.mock('@tauri-apps/api/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tauri-apps/api/core')>();
-  return { ...actual, convertFileSrc: (path: string) => `asset://localhost${path}` };
+  return {
+    ...actual,
+    convertFileSrc: (path: string) => `asset://localhost${path}`,
+    invoke: mocks.invoke,
+    addPluginListener: async () => ({ unregister: () => {} }),
+  };
 });
 
 vi.mock('@/services/audiobookshelf/client', () => ({
@@ -38,7 +56,12 @@ vi.mock('@/services/audiobookshelf/client', () => ({
     this: Record<string, unknown>,
     server: ABSServer,
   ) {
-    Object.assign(this, { server, getItemExpanded: mocks.getItemExpanded, getMe: mocks.getMe });
+    Object.assign(this, {
+      server,
+      getItemExpanded: mocks.getItemExpanded,
+      getMe: mocks.getMe,
+      refreshOrRelogin: mocks.refreshOrRelogin,
+    });
   }),
 }));
 
@@ -70,6 +93,7 @@ vi.mock('@/services/audiobook/AudiobookController', () => ({
     Object.assign(this, {
       kind: 'audiobook',
       getCurrentChapter: vi.fn(() => ({ title: 'Chapter One' })),
+      setDownloadPercent: mocks.setDownloadPercent,
     });
   }),
 }));
@@ -830,5 +854,155 @@ describe('openAudiobookSession — offline download (#6256)', () => {
     await openAudiobookSession({ appService: localAppService, book });
 
     expect(mocks.loadAbsOfflineManifest).not.toHaveBeenCalled();
+  });
+});
+
+// #9490: the web view of the Linux app has no AAC decoder. Its native player
+// has one, but plays files only.
+describe('openAudiobookSession — AAC in the Linux app', () => {
+  const aac = (contentUrl: string, codec: string | undefined = 'aac') => ({
+    index: 1,
+    startOffset: 0,
+    duration: 18000,
+    contentUrl,
+    mimeType: 'audio/mp4',
+    codec,
+  });
+  const mp3 = { ...aac('/api/items/item1/file/2', 'mp3'), index: 2, mimeType: 'audio/mpeg' };
+  const m4bItem = (tracks: ABSTrack[]) => ({ ...item, media: { ...item.media, tracks } });
+  const files = new Set<string>();
+  const localAppService = {
+    exists: async (path: string) => files.has(`/cache/${path}`),
+    deleteDir: async () => files.clear(),
+    createDir: async () => {},
+    resolveFilePath: async (path: string, base: string) =>
+      base === 'Cache' ? `/cache/${path}` : `/data/Books/${path}`,
+  } as unknown as AppService;
+
+  const open = async (tracks: ABSTrack[], overrides: Partial<Book> = {}) => {
+    mocks.getItemExpanded.mockResolvedValue(m4bItem(tracks));
+    await openAudiobookSession({ appService: localAppService, book: { ...book, ...overrides } });
+    const [source, clock] = mocks.controllerCtor.mock.calls[0]! as [AudiobookSource, unknown];
+    return { source, clock };
+  };
+  /** The file the native player is told to play for the first track. */
+  const playedFile = async ({ source, clock }: Awaited<ReturnType<typeof open>>) => {
+    await (clock as NativeAudiobookClock).load(source.resolveUrl(source.tracks[0]!.contentUrl), 5);
+    const payloads = mocks.invoke.mock.calls.map(
+      ([, args]) => (args as { payload: { action: string; path?: string } }).payload,
+    );
+    return payloads.find(({ action }) => action === 'load')?.path;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    files.clear();
+    mocks.getSessionByHash.mockReturnValue(null);
+    mocks.syncerBegin.mockResolvedValue(42);
+    mocks.getOSPlatform.mockReturnValue('linux');
+    mocks.isTauriAppPlatform.mockReturnValue(true);
+    mocks.getMediaProxyBase.mockResolvedValue('http://127.0.0.1:9/secret');
+    mocks.downloadFile.mockImplementation(async ({ dst }) => {
+      files.add(dst);
+      return {};
+    });
+    useABSServerStore.setState({ servers: [server] });
+    useSettingsStore.setState({ settings: { absServers: [] } as unknown as SystemSettings });
+    vi.stubGlobal(
+      'Audio',
+      class {
+        canPlayType = (type: string) => (/mp4a|alac/.test(type) ? '' : 'probably');
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    useABSServerStore.setState({ servers: [] });
+  });
+
+  it('downloads a streamed track for the native player, with the current token', async () => {
+    const opened = await open([aac('/api/items/item1/file/1')]);
+    expect(opened.clock).toBeInstanceOf(NativeAudiobookClock);
+    useABSServerStore.setState({ servers: [{ ...server, accessToken: 'token-2' }] });
+
+    const file = await playedFile(opened);
+
+    expect(file).toMatch(/^\/cache\/.+/);
+    expect(mocks.downloadFile).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        url: 'http://abs.local:13378/api/items/item1/file/1',
+        dst: file,
+        headers: { Authorization: 'Bearer token-2' },
+        // Parts requested after the token expired would be refused.
+        singleThreaded: true,
+      }),
+    );
+  });
+
+  it('says how much of the track is downloaded', async () => {
+    mocks.downloadFile.mockImplementation(async ({ onProgress }) => {
+      onProgress({ progress: 30, total: 120, transferSpeed: 1 });
+      return {};
+    });
+    await playedFile(await open([aac('/api/items/item1/file/1')]));
+
+    expect(mocks.setDownloadPercent.mock.calls).toEqual([[-1], [25], [null]]);
+  });
+
+  // A listener who paused for hours and then went to another track.
+  it('signs in again when the token has expired', async () => {
+    mocks.downloadFile.mockRejectedValueOnce(new Error('request failed with status code 401: '));
+
+    expect(await playedFile(await open([aac('/api/items/item1/file/1')]))).toBeDefined();
+    expect(mocks.refreshOrRelogin).toHaveBeenCalledTimes(1);
+    expect(mocks.downloadFile).toHaveBeenCalledTimes(2);
+  });
+
+  it('plays a book downloaded for offline use from its own file', async () => {
+    mocks.loadAbsOfflineManifest.mockResolvedValue({
+      itemId: 'item1',
+      duration: 18000,
+      chapters: [],
+      tracks: [aac('h1/abs-offline/1-Book.m4b')],
+    });
+    const opened = await open([], { absDownloadedAt: 1 });
+
+    expect(await playedFile(opened)).toBe('/data/Books/h1/abs-offline/1-Book.m4b');
+    expect(mocks.downloadFile).not.toHaveBeenCalled();
+  });
+
+  it('plays a podcast episode in AAC the same way', async () => {
+    const episode = { id: 'ep1', title: 'One', audioTrack: aac('/api/items/item1/file/7') };
+    mocks.getItemExpanded.mockResolvedValue({
+      ...item,
+      media: { ...item.media, episodes: [episode] },
+    });
+    await openAudiobookSession({
+      appService: localAppService,
+      book: { ...book, absMediaType: 'podcast' },
+      episodeId: 'ep1',
+    });
+
+    expect(mocks.controllerCtor.mock.calls[0]![1]).toBeInstanceOf(NativeAudiobookClock);
+  });
+
+  // One player plays the whole book, and the native one decodes MP3 as well.
+  it('plays a book of AAC and MP3 files with the native player', async () => {
+    expect((await open([mp3, aac('/api/items/item1/file/1')])).clock).toBeInstanceOf(
+      NativeAudiobookClock,
+    );
+  });
+
+  it.each([
+    ['MP3', [mp3], 'linux'],
+    ['Opus in an MP4 file', [aac('/api/items/item1/file/1', 'opus')], 'linux'],
+    ['AAC on Windows', [aac('/api/items/item1/file/1')], 'windows'],
+  ] as const)('streams %s through the web view as before', async (_, tracks, os) => {
+    mocks.getOSPlatform.mockReturnValue(os);
+    const { source, clock } = await open([...tracks]);
+
+    expect(clock).toBeInstanceOf(HtmlAudioClock);
+    expect(source.resolveUrl('/x')).toContain('http://127.0.0.1:9/secret/media?u=');
   });
 });
