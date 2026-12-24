@@ -227,7 +227,8 @@ describe('AudiobookController', () => {
     clock.currentTime = 100; // end of track 2 (last track)
     clock.emit('ended');
     await vi.waitFor(() => expect(controller.terminated).toBe(true));
-    expect(onEnd).toHaveBeenCalledTimes(1);
+    // `true`: played to its end, not shut down there (#9435).
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(200, true);
 
     await controller.shutdown();
     expect(onEnd).toHaveBeenCalledTimes(1); // not re-fired by shutdown

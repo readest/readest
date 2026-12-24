@@ -91,8 +91,8 @@ export const openM4bAudiobookSession = async (input: {
     onTick: (position) => saveProgress(position, false),
     onSeek: (position) => saveProgress(position, false),
     onPause: (position) => saveProgress(position, true),
-    onEnd: (position) => {
-      if (position !== null) saveProgress(position, true);
+    onEnd: (position, ended) => {
+      if (position !== null) saveProgress(position, true, ended);
     },
   });
 

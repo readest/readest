@@ -3,7 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppService, OsPlatform } from '@/types/system';
 import type { Book } from '@/types/book';
-import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
+import type {
+  AudiobookProgressHooks,
+  AudiobookSource,
+} from '@/services/audiobook/AudiobookController';
 
 const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
@@ -47,6 +50,7 @@ vi.mock('@/services/environment', async (importOriginal) => {
 import { openM4bAudiobookSession } from '@/services/audiobook/openM4bAudiobook';
 import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
 import { NativeAudiobookClock } from '@/services/audiobook/NativeAudiobookClock';
+import { useLibraryStore } from '@/store/libraryStore';
 
 const book = {
   hash: 'm4b-hash',
@@ -81,6 +85,7 @@ const makeAppService = async (nativePath = '/data/Books/m4b-hash/Songbook.m4b') 
 
 const openedSource = () => mocks.controllerCtor.mock.calls[0]![0] as AudiobookSource;
 const openedClock = () => mocks.controllerCtor.mock.calls[0]![1];
+const openedHooks = () => mocks.controllerCtor.mock.calls[0]![2] as AudiobookProgressHooks;
 
 describe('openM4bAudiobookSession (#9153)', () => {
   beforeEach(() => {
@@ -105,6 +110,17 @@ describe('openM4bAudiobookSession (#9153)', () => {
     ]);
     expect(source.startAt).toBe(4);
     expect(mocks.claim).toHaveBeenCalledOnce();
+  });
+
+  it('marks the book finished when it plays to the end (#9435)', async () => {
+    useLibraryStore.getState().setLibrary([book]);
+    await openM4bAudiobookSession({ appService: await makeAppService(), book });
+
+    openedHooks().onTick!(9);
+    expect(useLibraryStore.getState().library[0]!.readingStatus).toBeUndefined();
+
+    openedHooks().onEnd!(10, true);
+    expect(useLibraryStore.getState().library[0]!.readingStatus).toBe('finished');
   });
 
   it('plays from a blob URL on the web, which has no file URL', async () => {
