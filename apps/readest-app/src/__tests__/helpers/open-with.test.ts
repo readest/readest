@@ -347,3 +347,10 @@ describe('shouldOpenTransient', () => {
     expect(shouldOpenTransient(undefined, true)).toBe(false);
   });
 });
+
+test('a sign-in answer never reaches the log, which crash reports carry', async () => {
+  mockGetCurrent.mockResolvedValue(['readest://anilist-auth#access_token=secret&state=s']);
+  await parseOpenWithFiles(null);
+  const logged = [...vi.mocked(console.log).mock.calls, ...vi.mocked(console.info).mock.calls];
+  expect(JSON.stringify(logged)).not.toContain('secret');
+});

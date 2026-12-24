@@ -125,6 +125,8 @@ describe('which chapter goes out', () => {
     setUp({}, [
       comic('Vinland Saga', 'Vinland Saga 004.cbz', '4'),
       comic('Vinland Saga', 'Vinland Saga v07.cbz', '7'),
+      // Imported before file names were kept.
+      comic('Vinland Saga', 'Vinland Saga v06.cbz', '6', { originalFilename: undefined }),
       comic('Vinland Saga', 'Vinland Saga 8.epub', '8', { format: 'EPUB' }),
       comic('Berserk', 'Berserk c012.cbz', '12'),
     ]);
@@ -215,6 +217,27 @@ describe('when a request fails', () => {
     };
     await expect(syncFinishedChapters(envConfig)).rejects.toThrow(AniListAuthError);
     expect(stored().accessToken).toBe('new');
+  });
+
+  it.each([
+    ['signs out', { accessToken: '', series: {} }],
+    ['turns sync off', { enabled: false }],
+    ['unlinks the next series', { series: {} }],
+  ])('sends no more once the reader %s', async (_name, patch) => {
+    const berserk = { mediaId: 30002, title: 'Berserk', progress: 0 };
+    const link = { mediaId: SAGA, title: 'Vinland Saga', progress: 0 };
+    setUp({ series: { 'Vinland Saga': link, Berserk: berserk } }, [
+      saga('2'),
+      comic('Berserk', 'Berserk c012.cbz', '12'),
+    ]);
+    anilist.before = () => {
+      const { settings } = useSettingsStore.getState();
+      useSettingsStore.setState({
+        settings: { ...settings, anilist: { ...settings.anilist, ...patch } },
+      });
+    };
+    await syncFinishedChapters(envConfig);
+    expect(anilist.saves.map((save) => save.mediaId)).toEqual([SAGA]);
   });
 
   it('goes on to the other series when one manga is gone from AniList', async () => {

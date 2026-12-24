@@ -78,19 +78,21 @@ const parseIntentOpenWithFiles = async (appService: AppService | null) => {
     return null;
   }
   if (urls && urls.length > 0) {
-    console.log('Intent Open with URL:', urls);
     return urls
       .map((url) => {
         if (url.startsWith('file://')) {
+          console.log('Intent Open with URL:', url);
           if (appService?.isIOSApp) {
             return url;
           } else {
             return decodeFileUrlPath(url);
           }
         } else if (url.startsWith('content://')) {
+          console.log('Intent Open with URL:', url);
           return url;
         } else {
-          console.info('Skip non-file URL:', url);
+          // It can be a sign-in's answer, token included, and crash reports carry the log.
+          console.info('Skip non-file URL:', url.split(':')[0]);
           return null;
         }
       })

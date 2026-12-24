@@ -269,6 +269,8 @@ export function sanitizeSettingsForBackup(
     for (const path of BACKUP_SETTINGS_CREDENTIAL_FIELDS) {
       deletePath(clone, path);
     }
+    // What was sent is about the account left out: the one restored to is asked again.
+    for (const link of Object.values(clone.anilist?.series ?? {})) link.progress = 0;
     if (Array.isArray(clone.opdsCatalogs)) {
       clone.opdsCatalogs = clone.opdsCatalogs.map((catalog) => {
         const {

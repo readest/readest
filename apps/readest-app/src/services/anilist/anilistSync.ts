@@ -45,7 +45,9 @@ export const connectAniList = async (envConfig: EnvConfigType, accessToken: stri
 
 /** The series whose chapters `book` is one of, if it is a comic chapter. */
 export const getChapterSeries = (book: Book): string | undefined => {
-  if (book.format !== 'CBZ' || comicReleaseKind(book.originalFilename ?? '') === 'volume') return;
+  // A comic imported before file names were kept may still have its own as the title.
+  const filename = book.originalFilename ?? book.sourceTitle ?? book.title;
+  if (book.format !== 'CBZ' || comicReleaseKind(filename) === 'volume') return;
   if (parseSeriesPosition(seriesLabel(book)) === undefined) return;
   return book.metadata?.series?.trim() || undefined;
 };
@@ -66,7 +68,12 @@ const runSync = async (envConfig: EnvConfigType, checked?: string): Promise<AniL
   if (!enabled || !accessToken) return [];
   const client = new AniListClient(accessToken);
   const updates: AniListUpdate[] = [];
-  for (const [name, link] of Object.entries(series)) {
+  for (const name of Object.keys(series)) {
+    // The reader can sign out, turn sync off or unlink while an earlier one goes out.
+    const now = useSettingsStore.getState().settings.anilist;
+    if (!now.enabled || now.accessToken !== accessToken) break;
+    const link = now.series[name];
+    if (!link) continue;
     const chapter = getLastFinishedChapter(name, useLibraryStore.getState().library);
     if (!chapter || (chapter <= link.progress && name !== checked)) continue;
     const flow = { connector: 'anilist', direction: 'push', kind: 'progress' } as const;

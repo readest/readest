@@ -458,13 +458,19 @@ describe('mergeRestoredSettings', () => {
       series: {},
       lastSyncedAt: 0,
     };
-    const series = { 'Vinland Saga': { mediaId: 30642, title: 'Vinland Saga', progress: 6 } };
+    const link = { mediaId: 30642, title: 'Vinland Saga' };
+    const series = { 'Vinland Saga': { ...link, progress: 6 } };
     const backup = sanitizeSettingsForBackup(
       makeSettings({ anilist: { ...anilist, accessToken: 'x', username: 'other', series } }),
     );
     expect(JSON.stringify(backup.anilist)).not.toMatch(/"x"|other/);
     const merged = mergeRestoredSettings(makeSettings({ anilist }), backup);
-    expect(merged.anilist).toMatchObject({ accessToken: 'device-token', username: 'me', series });
+    expect(merged.anilist).toMatchObject({
+      accessToken: 'device-token',
+      username: 'me',
+      // Chapter 6 went to the other account: this one's list has to be asked.
+      series: { 'Vinland Saga': { ...link, progress: 0 } },
+    });
   });
 
   it('restores a NeoDB connection whole, never with this device’s app credentials', () => {
