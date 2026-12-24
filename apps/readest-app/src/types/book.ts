@@ -1,5 +1,5 @@
 import type { TTSPacks } from '@/utils/ttsPacks';
-import type { InkStroke } from '@/services/handwriting/model';
+import type { InkMeta, InkStroke } from '@/services/handwriting/model';
 import { BookMetadata } from '@/libs/document';
 import { TTSHighlightOptions } from '@/services/tts/types';
 import { TTSHighlightGranularity } from '@/services/tts/types';
@@ -103,6 +103,12 @@ export interface ImportBookOptions {
   inPlace?: boolean;
   /** Pre-built lookup index for O(1) dedup during batch imports. */
   lookupIndex?: BookLookupIndex;
+  /**
+   * Collects the rows the import deletes: the old copy a newer file replaced
+   * and merged duplicates. Save them with the returned book, as the store can
+   * hold other rows than `books` by the time the import is done.
+   */
+  retired?: Book[];
 }
 
 export interface Book {
@@ -238,6 +244,8 @@ export interface BookNote {
    * services/handwriting.
    */
   ink?: InkStroke[];
+  /** What an `ink` note keeps to merge with other devices' strokes. */
+  inkMeta?: InkMeta;
   /**
    * Where a CrossPoint reader anchors this highlight, the way `xpointer0` is
    * KOReader's. Set on a clipping a reader synced, or by a Readest app for a

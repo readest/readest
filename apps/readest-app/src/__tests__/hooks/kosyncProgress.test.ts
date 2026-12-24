@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   isXPointerProgress,
   getRemoteFraction,
+  getRemotePage,
   getRemoteTotalPages,
 } from '@/app/reader/hooks/kosyncProgress';
 
@@ -36,7 +37,8 @@ describe('isXPointerProgress', () => {
 });
 
 describe('getRemoteFraction', () => {
-  it('returns the percentage as a 0–1 fraction', () => {
+  it('returns the percentage as a 0-1 fraction including 0', () => {
+    expect(getRemoteFraction({ percentage: 0 })).toBe(0);
     expect(getRemoteFraction({ percentage: 0.5 })).toBe(0.5);
   });
 
@@ -46,7 +48,6 @@ describe('getRemoteFraction', () => {
 
   it('returns undefined when there is no usable percentage', () => {
     expect(getRemoteFraction({})).toBeUndefined();
-    expect(getRemoteFraction({ percentage: 0 })).toBeUndefined();
     expect(getRemoteFraction({ percentage: -0.2 })).toBeUndefined();
     expect(getRemoteFraction({ percentage: NaN })).toBeUndefined();
     expect(getRemoteFraction({ percentage: Infinity })).toBeUndefined();
@@ -97,5 +98,12 @@ describe('getRemoteTotalPages', () => {
     expect(getRemoteTotalPages(2, -0.2, 11, true)).toBeUndefined();
     expect(getRemoteTotalPages(2, NaN, 11, true)).toBeUndefined();
     expect(getRemoteTotalPages(2, Infinity, 11, true)).toBeUndefined();
+  });
+});
+
+describe('getRemotePage', () => {
+  it('maps a percentage-only 0% report to page 1 when totalPages is positive', () => {
+    expect(getRemotePage({ progress: undefined, percentage: 0 }, 70)).toBe(1);
+    expect(getRemotePage({ progress: undefined, percentage: 0 }, 0)).toBeUndefined();
   });
 });

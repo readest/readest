@@ -4,6 +4,7 @@ import { BookNote, HighlightColor, HighlightStyle } from '@/types/book';
 import { uniqueId } from '@/utils/misc';
 import { collectAllTocItems } from '@/services/nav/grouping';
 import { MrexptEntry } from '@/utils/mrexpt';
+import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 
 /**
  * Result of converting an mrexpt entry to a BookNote, including diagnostic
@@ -58,10 +59,22 @@ export const mergeImportedBookNotes = (
   let updated = 0;
 
   const importedAt = Date.now();
+  // Strokes have stamps of their own: a deletion older than the import would take them.
+  const drawnNow = (note: BookNote, prev?: BookNote) =>
+    note.ink && {
+      ink: note.ink.map((stroke) => ({ ...stroke, t: importedAt })),
+      inkMeta: { ...prev?.inkMeta, ...note.inkMeta },
+    };
+  const withImported = (prev: BookNote, note: BookNote): BookNote => {
+    const imported = new Set(note.ink!.map(({ id }) => id));
+    const merged = mergeInkNotes(prev, note);
+    const ink = merged.ink!.map((s) => (imported.has(s.id) ? { ...s, t: importedAt } : s));
+    return { ...merged, ink };
+  };
   for (const note of incoming) {
     const prev = byId.get(note.id);
     if (!prev) {
-      const fresh: BookNote = { ...note, updatedAt: importedAt };
+      const fresh: BookNote = { ...note, updatedAt: importedAt, ...drawnNow(note) };
       byId.set(note.id, fresh);
       added += 1;
       applied.push(fresh);
@@ -71,12 +84,16 @@ export const mergeImportedBookNotes = (
         ...note,
         deletedAt: null,
         updatedAt: importedAt,
+        ...drawnNow(note, prev),
       };
       byId.set(note.id, resurrected);
       added += 1;
       applied.push(resurrected);
     } else if (prev.updatedAt < note.updatedAt) {
-      const merged: BookNote = { ...prev, ...note, updatedAt: importedAt };
+      const merged: BookNote = {
+        ...(note.ink ? withImported(prev, note) : { ...prev, ...note }),
+        updatedAt: importedAt,
+      };
       byId.set(note.id, merged);
       updated += 1;
       applied.push(merged);

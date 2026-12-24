@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { AudiobookController } from '@/services/audiobook/AudiobookController';
 import { SKIP_FORWARD_SEC } from '@/services/playback/playbackSource';
 import type { AudiobookClock } from '@/services/audiobook/AudiobookClock';
 import type { ABSChapter, ABSTrack } from '@/types/audiobookshelf';
+import { eventDispatcher } from '@/utils/event';
 
 class FakeClock implements AudiobookClock {
   currentTime = 0;
@@ -186,6 +187,33 @@ describe('AudiobookController', () => {
     expect(clock.currentTime).toBe(42);
   });
 
+  // #9452: a stalled stream takes a while to be noticed, so time passing between
+  // two errors doesn't mean the stream played in between.
+  it('retries a dropped stream by itself once, and again only after it has played on', async () => {
+    vi.useFakeTimers();
+    try {
+      await controller.start();
+      clock.currentTime = 5;
+      clock.emit('error');
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(controller.state).toBe('playing');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      clock.emit('error');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(controller.state).toBe('paused');
+
+      await controller.start();
+      clock.currentTime = 40;
+      clock.emit('error');
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(controller.state).toBe('playing');
+    } finally {
+      await controller.shutdown();
+      vi.useRealTimers();
+    }
+  });
+
   // #8141: Android's media service resumes the native player itself while the
   // WebView is frozen, but a pause after a clock error needs the page to
   // reload the track first.
@@ -217,6 +245,168 @@ describe('AudiobookController', () => {
     expect(onSeek).toHaveBeenCalledWith(120);
   });
 
+  // A track that has to be downloaded can take minutes, or fail (#9474).
+  describe('while a track loads', () => {
+    let land: () => void;
+    let play: ReturnType<typeof vi.spyOn>;
+    const download = () => {
+      vi.spyOn(clock, 'load').mockReturnValue(new Promise<void>((done) => (land = done)));
+    };
+    beforeEach(() => {
+      play = vi.spyOn(clock, 'play');
+    });
+
+    it('waits for it when Play is pressed', async () => {
+      download();
+      const starts = [controller.start(), controller.start()];
+      await new Promise((done) => setTimeout(done));
+      expect(play).not.toHaveBeenCalled();
+      expect(controller.state).toBe('stopped');
+      land();
+      await Promise.all(starts);
+      expect(controller.state).toBe('playing');
+    });
+
+    it('stays paused after it when paused meanwhile', async () => {
+      download();
+      const starts = [controller.start(), controller.start()];
+      await controller.pause();
+      land();
+      await Promise.all(starts);
+      expect(play).not.toHaveBeenCalled();
+      expect(controller.state).toBe('paused');
+    });
+
+    it('plays after it when paused and played meanwhile', async () => {
+      download();
+      const starts = [controller.start()];
+      await controller.pause();
+      starts.push(controller.start());
+      land();
+      await Promise.all(starts);
+      expect(controller.state).toBe('playing');
+    });
+  });
+
+  describe('when a track fails to load', () => {
+    const toasts: string[] = [];
+    const onToast = (e: CustomEvent) => {
+      toasts.push(e.detail.message);
+    };
+    beforeEach(() => {
+      toasts.length = 0;
+      eventDispatcher.on('toast', onToast);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      eventDispatcher.off('toast', onToast);
+    });
+
+    it('says so when it is the first one', async () => {
+      vi.spyOn(clock, 'load').mockRejectedValue(new Error('404'));
+      await controller.start();
+      expect(controller.terminated).toBe(true);
+      expect(toasts).toEqual(['Failed to load the audiobook.']);
+    });
+
+    it('says nothing when the session was shut down meanwhile', async () => {
+      let fail = (_: Error) => {};
+      vi.spyOn(clock, 'load').mockReturnValue(new Promise<void>((_, no) => (fail = no)));
+      const starting = controller.start();
+      await controller.shutdown();
+      fail(new Error('404'));
+      await starting;
+      expect(toasts).toEqual([]);
+    });
+
+    it('keeps the position for the next Play when a retry fails', async () => {
+      await controller.start();
+      clock.currentTime = 40;
+      await controller.pause();
+      clock.emit('error');
+      const load = vi.spyOn(clock, 'load').mockRejectedValueOnce(new Error('404'));
+      await controller.start();
+      expect(controller.state).toBe('paused');
+      await controller.start();
+      expect(load).toHaveBeenLastCalledWith('http://x/f/1?token=t', 40);
+      expect(controller.state).toBe('playing');
+    });
+
+    it('shows and saves the place to retry, not where the clock stands', async () => {
+      const onEnd = vi.fn();
+      controller = new AudiobookController(source(), clock, { onEnd });
+      await controller.start();
+      clock.currentTime = 40;
+      vi.spyOn(clock, 'load').mockRejectedValueOnce(new Error('404'));
+      await controller.seekToTime(150);
+      expect(controller.getPlaybackInfo()?.position).toBe(150);
+      await controller.shutdown();
+      expect(onEnd).toHaveBeenCalledWith(150);
+    });
+
+    describe('and the listener then goes elsewhere', () => {
+      const failInTrack2 = async () => {
+        await controller.start();
+        vi.spyOn(clock, 'load').mockRejectedValueOnce(new Error('404'));
+        await controller.seekToTime(150);
+      };
+      const at = () => [clock.url, clock.currentTime, controller.state];
+
+      it('plays from there when Play is pressed', async () => {
+        await failInTrack2();
+        await controller.pause();
+        await controller.seekToTime(20);
+        expect(controller.getPlaybackInfo()?.position).toBe(20);
+        await controller.start();
+        expect(at()).toEqual(['http://x/f/1?token=t', 20, 'playing']);
+        await controller.shutdown();
+      });
+
+      it('retries there by itself when it was playing', async () => {
+        vi.useFakeTimers();
+        await failInTrack2();
+        await controller.seekToTime(20);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(at()).toEqual(['http://x/f/1?token=t', 20, 'playing']);
+        await controller.shutdown();
+      });
+
+      it('loads the failed track again for another place in it', async () => {
+        await failInTrack2();
+        await controller.seekToTime(170);
+        await controller.start();
+        expect(at()).toEqual(['http://x/f/2?token=t', 70, 'playing']);
+        await controller.shutdown();
+      });
+    });
+
+    it('pauses at the target when a seek into it fails', async () => {
+      await controller.start();
+      const load = vi.spyOn(clock, 'load').mockRejectedValueOnce(new Error('404'));
+      await controller.seekToTime(150);
+      expect(controller.state).toBe('paused');
+      expect(toasts).toEqual(['Playback interrupted, tap play to retry']);
+      await controller.start();
+      expect(load).toHaveBeenLastCalledWith('http://x/f/2?token=t', 50);
+      expect(controller.state).toBe('playing');
+      await controller.shutdown();
+    });
+  });
+
+  // A track that has to be downloaded can take minutes, and another book may be
+  // playing on the same native player by the time it lands (#9474).
+  it.each(['start', 'seek'])('does not play when shut down during the load of a %s', async (by) => {
+    if (by === 'seek') await controller.start();
+    let land = () => {};
+    vi.spyOn(clock, 'load').mockReturnValue(new Promise<void>((done) => (land = done)));
+    const play = vi.spyOn(clock, 'play');
+    const loading = by === 'seek' ? controller.seekToTime(150) : controller.start();
+    await controller.shutdown();
+    land();
+    await loading;
+    expect(play).not.toHaveBeenCalled();
+  });
+
   it('shutdown after a natural end does not re-fire onEnd, and stops listening on the clock', async () => {
     const onEnd = vi.fn();
     controller = new AudiobookController(source(), clock, { onEnd });
@@ -227,7 +417,8 @@ describe('AudiobookController', () => {
     clock.currentTime = 100; // end of track 2 (last track)
     clock.emit('ended');
     await vi.waitFor(() => expect(controller.terminated).toBe(true));
-    expect(onEnd).toHaveBeenCalledTimes(1);
+    // `true`: played to its end, not shut down there (#9435).
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(200, true);
 
     await controller.shutdown();
     expect(onEnd).toHaveBeenCalledTimes(1); // not re-fired by shutdown
@@ -470,5 +661,17 @@ describe('AudiobookController', () => {
       expect(loads).toBe(1);
       expect(onSeek).not.toHaveBeenCalled();
     });
+  });
+
+  it('updates rate and emits tts-rate-change on setRate', async () => {
+    controller = new AudiobookController(source(), clock);
+    await controller.start();
+    const rateChanged = vi.fn();
+    controller.addEventListener('tts-rate-change', rateChanged);
+
+    await controller.setRate(1.5);
+    expect(controller.rate).toBe(1.5);
+    expect(rateChanged).toHaveBeenCalledTimes(1);
+    expect((rateChanged.mock.calls[0]![0] as CustomEvent).detail).toEqual({ rate: 1.5 });
   });
 });

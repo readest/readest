@@ -1,4 +1,10 @@
-import { getPdfCaretPosition, getPdfTextFromRange, getPdfTextLayer } from '@/utils/pdfText';
+import {
+  getPdfCaretPosition,
+  getPdfTextFromRange,
+  getPdfTextLayer,
+  isPdfRangeReversed,
+  type PdfDrag,
+} from '@/utils/pdfText';
 import { findZhWord, isJiebaReady } from '@/utils/jieba';
 
 export interface Frame {
@@ -228,11 +234,10 @@ export const getRangeTextStyleInWebview = (range: Range): RangeTextStyle | null 
   };
 };
 
-export const isPointerInsideSelection = (selection: Selection, ev: PointerEvent) => {
+export const isPointerInsideSelection = (selection: Selection, ev: PointerEvent, padding = 50) => {
   if (selection.rangeCount === 0) return false;
   const range = selection.getRangeAt(0);
   const rects = range.getClientRects();
-  const padding = 50;
   for (let i = 0; i < rects.length; i++) {
     const rect = rects[i]!;
     if (
@@ -256,6 +261,17 @@ const getFrameTransform = (target: Range | Element) => {
   const [sx, , , sy] = match?.[1]?.split(/\s*,\s*/)?.map((x) => parseFloat(x)) ?? [];
   const frame = frameElement?.getBoundingClientRect() ?? { top: 0, left: 0 };
   return { frame, sx, sy };
+};
+
+// The boxes of ruby text (furigana) around a range, in webview coordinates.
+const getRubyTextRects = (target: Range | Element): Rect[] => {
+  if ('nodeType' in target) return [];
+  const root = target.commonAncestorContainer;
+  if (root.nodeType !== Node.ELEMENT_NODE) return [];
+  const { frame, sx, sy } = getFrameTransform(target);
+  return Array.from((root as Element).querySelectorAll('rt, rtc')).flatMap((el) =>
+    Array.from(el.getClientRects()).map((rect) => frameRect(frame, rect, sx, sy)),
+  );
 };
 
 // A target's line rects in webview coordinates (an element's padding excluded).
@@ -312,20 +328,45 @@ export const getPosition = (
   } else {
     rects = ranges.flatMap(getWebviewRects);
   }
+  const midX = (r: Rect) => (r.left + r.right) / 2;
+  const midY = (r: Rect) => (r.top + r.bottom) / 2;
+  // Furigana has boxes of its own beside the line, and a selection dragged past
+  // a ruby word can start or end with one: anchor to the text it belongs to
+  // (#9388). Tested only on the boxes looked at, as a chapter has thousands.
+  const rubyText = targetRect ? [] : ranges.flatMap(getRubyTextRects);
+  const isBaseText = (r: Rect) =>
+    !rubyText.some((box) => isPointInRect({ x: midX(r), y: midY(r) }, box, 0));
   const zero = { left: 0, right: 0, top: 0, bottom: 0 };
-  const first = rects[0] ?? zero;
-  const last = rects.at(-1) ?? zero;
+  const first = rects.find(isBaseText) ?? rects[0] ?? zero;
+  const fromEnd = [...rects].reverse();
+  const last = fromEnd.find(isBaseText) ?? fromEnd[0] ?? zero;
+  // Decide which selection end is on-screen by testing its UNCLAMPED line-rect
+  // midpoint against the READING FRAME (`rect`) — not the window. A cross-page
+  // selection's off-screen start maps to a negative/sidebar x that is still
+  // inside the window, so a window-based check would wrongly read it "in view"
+  // and pin the popup off the visible page (#1354).
+  const inFrame = (px: number, py: number) =>
+    px > rect.left && px < rect.right && py > rect.top && py < rect.bottom;
+  const startInView = inFrame(midX(first), midY(first));
+  const endInView = inFrame(midX(last), midY(last));
+  // Multi-page selection: both ends are off the visible page, but the middle
+  // may cross it. Anchor to the last on-screen line so the popup tracks the
+  // visible part of the selection.
+  const visible = fromEnd.find((r) => inFrame(midX(r), midY(r)) && isBaseText(r));
 
   if (isVertical) {
-    const leftSpace = first.left - rect.left;
-    const rightSpace = rect.right - first.right;
+    // The start of the selection, or the visible part of one that starts on
+    // another page (#9388).
+    const anchor = startInView ? first : endInView ? last : (visible ?? first);
+    const leftSpace = anchor.left - rect.left;
+    const rightSpace = rect.right - anchor.right;
     const roomier = leftSpace > rightSpace ? 'left' : 'right';
     const dir = roomier === avoidDir ? (roomier === 'left' ? 'right' : 'left') : roomier;
     const position = {
       point: constrainPointWithinRect(
         {
-          x: dir === 'left' ? first.left - rect.left - 6 : first.right - rect.left + 6,
-          y: (first.top + first.bottom) / 2 - rect.top,
+          x: dir === 'left' ? anchor.left - rect.left - 6 : anchor.right - rect.left + 6,
+          y: midY(anchor) - rect.top,
         },
         rect,
         paddingPx,
@@ -352,35 +393,18 @@ export const getPosition = (
     ),
     dir: 'down',
   } as Position;
-  // Decide which selection end is on-screen by testing its UNCLAMPED line-rect
-  // midpoint against the READING FRAME (`rect`) — not the window. A cross-page
-  // selection's off-screen start maps to a negative/sidebar x that is still
-  // inside the window, so a window-based check would wrongly read it "in view"
-  // and pin the popup off the visible page (#1354).
-  const midX = (r: Rect) => (r.left + r.right) / 2;
-  const midY = (r: Rect) => (r.top + r.bottom) / 2;
-  const inFrame = (px: number, py: number) =>
-    px > rect.left && px < rect.right && py > rect.top && py < rect.bottom;
-  const startInView = inFrame(midX(first), midY(first));
-  const endInView = inFrame(midX(last), midY(last));
-  if (!startInView && !endInView) {
-    // Multi-page selection: both ends are off the visible page, but the middle
-    // may cross it. Anchor to the last on-screen line so the popup tracks the
-    // visible part of the selection.
-    const v = rects.filter((r) => inFrame(midX(r), midY(r))).at(-1);
-    if (v) {
-      return {
-        point: constrainPointWithinRect(
-          { x: midX(v) - rect.left, y: v.bottom - rect.top + 6 },
-          rect,
-          paddingPx,
-        ),
-        dir: 'down',
-      } as Position;
-    }
-    // Otherwise fall through and anchor to an end so the popup still shows
-    // (the constrained points are always within the frame, never {0,0}).
+  if (!startInView && !endInView && visible) {
+    return {
+      point: constrainPointWithinRect(
+        { x: midX(visible) - rect.left, y: visible.bottom - rect.top + 6 },
+        rect,
+        paddingPx,
+      ),
+      dir: 'down',
+    } as Position;
   }
+  // With nothing on-screen, anchor to an end so the popup still shows (the
+  // constrained points are always within the frame, never {0,0}).
   if (!startInView) return end;
   if (!endInView) return start;
   if (avoidDir === 'down') return start;
@@ -593,46 +617,25 @@ export const snapRangeToWords = (range: Range): void => {
 
   const isPunctuation = (ch: string) => /^\p{P}|\p{S}$/u.test(ch);
 
-  const snapStartToWordBoundary = () => {
-    const node = range.startContainer;
-    if (node.nodeType !== Node.TEXT_NODE) return;
+  // The start or the end of the word that an end of the range is in
+  const snap = (node: Node, offset: number, toEnd: boolean): number => {
+    if (node.nodeType !== Node.TEXT_NODE) return offset;
     const text = node.textContent ?? '';
-    const offset = range.startOffset;
-    if (offset === 0 || offset >= text.length) return;
-
-    const charAtOffset = text[offset] ?? '';
-    if (isPunctuation(charAtOffset)) return;
+    if (offset === 0 || offset >= text.length) return offset;
+    if (isPunctuation(text[toEnd ? offset - 1 : offset] ?? '')) return offset;
 
     const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
     for (const seg of segmenter.segment(text)) {
-      if (seg.isWordLike && seg.index < offset && seg.index + seg.segment.length > offset) {
-        range.setStart(node, seg.index);
-        break;
-      }
+      const end = seg.index + seg.segment.length;
+      if (seg.isWordLike && seg.index < offset && end > offset) return toEnd ? end : seg.index;
     }
+    return offset;
   };
 
-  const snapEndToWordBoundary = () => {
-    const node = range.endContainer;
-    if (node.nodeType !== Node.TEXT_NODE) return;
-    const text = node.textContent ?? '';
-    const offset = range.endOffset;
-    if (offset === 0 || offset >= text.length) return;
-
-    const charBeforeOffset = text[offset - 1] ?? '';
-    if (isPunctuation(charBeforeOffset)) return;
-
-    const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
-    for (const seg of segmenter.segment(text)) {
-      if (seg.isWordLike && seg.index < offset && seg.index + seg.segment.length > offset) {
-        range.setEnd(node, seg.index + seg.segment.length);
-        break;
-      }
-    }
-  };
-
-  snapStartToWordBoundary();
-  snapEndToWordBoundary();
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  const isReversed = isPdfRangeReversed(range);
+  range.setStart(startContainer, snap(startContainer, startOffset, isReversed));
+  range.setEnd(endContainer, snap(endContainer, endOffset, !isReversed));
 };
 
 // Android ships ICU without its Chinese dictionary, so Intl.Segmenter and the
@@ -1044,10 +1047,11 @@ export const rangeFromAnchorToPoint = (
   anchorOffset: number,
   x: number,
   y: number,
+  drag: PdfDrag = { node: anchorNode },
 ): Range | null => {
   let pointNode: Node | null = null;
   let pointOffset = 0;
-  const pdfCaret = getPdfCaretPosition(doc, x, y);
+  const pdfCaret = getPdfCaretPosition(doc, x, y, drag);
   if (pdfCaret) {
     pointNode = pdfCaret.node;
     pointOffset = pdfCaret.offset;

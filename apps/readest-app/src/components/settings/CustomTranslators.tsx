@@ -1,6 +1,4 @@
-import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
-import { MdAdd } from 'react-icons/md';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
@@ -11,41 +9,16 @@ import { DEFAULT_PROMPT_ID, DEFAULT_TRANSLATION_PROMPT } from '@/services/transl
 import type { TranslationPrompt } from '@/types/translation';
 import { BoxedList, NavigationRow, SettingLabel, Tips } from './primitives';
 import SubPageHeader from './SubPageHeader';
+import AddButton from './AddButton';
+import AIServices from './AIServices';
+import AIServicesRow from './AIServicesRow';
 import CustomTranslatorEditor from './CustomTranslatorEditor';
 
 type Page =
   | { kind: 'list' }
+  | { kind: 'services' }
   | { kind: 'translator'; id?: string }
   | { kind: 'prompt'; id?: string; template?: string };
-
-export const AddButton: React.FC<{ label: string; onClick: () => void }> = ({ label, onClick }) => (
-  <button
-    type='button'
-    onClick={onClick}
-    className={clsx(
-      'eink-bordered group flex h-11 items-center justify-center gap-2.5',
-      'border-base-200 bg-base-100 rounded-lg border px-4',
-      'text-base-content text-sm font-medium',
-      'transition-colors duration-150',
-      'hover:border-base-300 hover:bg-base-300/40',
-      'active:bg-base-200/80',
-      'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
-    )}
-  >
-    <span
-      className={clsx(
-        'eink-inverted',
-        'flex h-5 w-5 items-center justify-center rounded-full',
-        'bg-base-200 text-base-content/60',
-        'transition-colors duration-150',
-        'group-hover:bg-base-content group-hover:text-base-100',
-      )}
-    >
-      <MdAdd className='h-3.5 w-3.5' />
-    </span>
-    <span className='line-clamp-1'>{label}</span>
-  </button>
-);
 
 interface PromptEditorProps {
   prompt?: TranslationPrompt;
@@ -183,7 +156,9 @@ const CustomTranslators: React.FC<CustomTranslatorsProps> = ({ targetLang, onBac
   const _ = useTranslation();
   const { envConfig } = useEnv();
   const [page, setPage] = useState<Page>({ kind: 'list' });
-  const translators = useCustomTranslatorStore((s) => s.translators).filter((t) => !t.deletedAt);
+  const translators = useCustomTranslatorStore((s) => s.translators).filter(
+    (t) => !t.deletedAt && t.type === 'deepl',
+  );
   const prompts = useCustomTranslatorStore((s) => s.prompts).filter((p) => !p.deletedAt);
   const backToList = () => setPage({ kind: 'list' });
 
@@ -191,11 +166,17 @@ const CustomTranslators: React.FC<CustomTranslatorsProps> = ({ targetLang, onBac
     ensureCustomTranslatorsLoaded(envConfig);
   }, [envConfig]);
 
+  if (page.kind === 'services') {
+    return <AIServices parentLabel={_('Custom Translators')} onBack={backToList} />;
+  }
+
   if (page.kind === 'translator') {
     return (
       <CustomTranslatorEditor
         key={page.id ?? 'new'}
         translator={translators.find((t) => t.id === page.id)}
+        newType='deepl'
+        parentLabel={_('Custom Translators')}
         targetLang={targetLang}
         onBack={backToList}
       />
@@ -227,29 +208,22 @@ const CustomTranslators: React.FC<CustomTranslatorsProps> = ({ targetLang, onBac
       />
 
       <div className='space-y-2'>
-        {translators.length > 0 && (
-          <BoxedList title={_('Translators')} cardClassName='overflow-hidden'>
-            {translators.map((t) => (
-              <NavigationRow
-                key={t.id}
-                title={t.name}
-                status={[
-                  t.type === 'deepl'
-                    ? 'DeepL'
-                    : t.type === 'apple-intelligence'
-                      ? _('On-Device')
-                      : t.model,
-                  t.disabled ? _('Disabled') : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                onClick={() => setPage({ kind: 'translator', id: t.id })}
-              />
-            ))}
-          </BoxedList>
-        )}
+        <BoxedList title={_('Translators')} cardClassName='overflow-hidden'>
+          <AIServicesRow translating onOpen={() => setPage({ kind: 'services' })} />
+          {translators.map((t) => (
+            <NavigationRow
+              key={t.id}
+              title={t.name}
+              status={['DeepL', t.disabled ? _('Disabled') : ''].filter(Boolean).join(' · ')}
+              onClick={() => setPage({ kind: 'translator', id: t.id })}
+            />
+          ))}
+        </BoxedList>
         <div className='grid grid-cols-1'>
-          <AddButton label={_('Add Translator')} onClick={() => setPage({ kind: 'translator' })} />
+          <AddButton
+            label={_('Add DeepL Translator')}
+            onClick={() => setPage({ kind: 'translator' })}
+          />
         </div>
       </div>
 

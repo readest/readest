@@ -136,6 +136,112 @@ describe('OPDS publication cards in Chromium', () => {
     await waitFor(() => expect(Math.abs(centerY(arrow) - centerY(cover))).toBeLessThan(1), WAIT);
   });
 
+  // The grid lays every row out at the height of the first one it renders, and
+  // a carousel is as tall as its first card.
+  const someInSeries = (count: number, inSeries: (index: number) => boolean) =>
+    titled(Array.from({ length: count }, (_, i) => `Book ${i}`)).map((publication, i) => ({
+      ...publication,
+      metadata: {
+        ...publication.metadata,
+        ...(inSeries(i) && { belongsTo: { series: { name: 'Saga', position: i } } }),
+      },
+    }));
+
+  it('keeps grid rows equally tall when only some books are in a series (#9431)', async () => {
+    await page.viewport(390, 844);
+    onTestFinished(() => page.viewport(1920, 1080));
+    const feed = {
+      metadata: { title: 'Catalog' },
+      links: [],
+      publications: someInSeries(60, (index) => index >= 3),
+    };
+    const { container } = renderFeed(feed, undefined, false, 390);
+    await waitFor(() => expect(container.textContent).toContain('Saga #3'), WAIT);
+    const rows = Array.from(container.querySelectorAll('[data-index]'));
+
+    expect(new Set(rows.map((row) => row.getBoundingClientRect().height)).size).toBe(1);
+  });
+
+  it('keeps grid rows equally tall when some books have no author', async () => {
+    await page.viewport(390, 844);
+    onTestFinished(() => page.viewport(1920, 1080));
+    const publications = someInSeries(60, (index) => index >= 6);
+    // A row with blank author names, a row with authors, then rows with a series only.
+    const feed = {
+      metadata: { title: 'Catalog' },
+      links: [],
+      publications: publications.map((publication, index) =>
+        index >= 3 && index < 6
+          ? publication
+          : {
+              ...publication,
+              metadata: {
+                ...publication.metadata,
+                author: index < 3 ? [{ name: ' ', links: [] }] : undefined,
+              },
+            },
+      ),
+    };
+    const { container } = renderFeed(feed, undefined, false, 390);
+    await waitFor(() => expect(container.textContent).toContain('Saga #6'), WAIT);
+    const rows = Array.from(container.querySelectorAll('[data-index]'));
+
+    expect(new Set(rows.map((row) => row.getBoundingClientRect().height)).size).toBe(1);
+    // The empty line goes below the series, not between it and the title.
+    const card = container.querySelector('[data-index="6"]')!;
+    const [title, series] = ['Book 6', 'Saga'].map((text) =>
+      Array.from(card.querySelectorAll('span'))
+        .find((span) => span.textContent === text)!
+        .getBoundingClientRect(),
+    );
+    expect(series!.top - title!.bottom).toBeLessThan(4);
+  });
+
+  it('shows an author that only a later carousel card has', async () => {
+    const [first, ...rest] = titled(['Emma', 'Persuasion', 'Sanditon']);
+    const { container, getAllByRole } = renderFeed({
+      metadata: { title: 'Catalog' },
+      links: [],
+      groups: ['Popular', 'Recent'].map((group) => ({
+        metadata: { title: group },
+        links: [],
+        publications: [{ ...first!, metadata: { title: 'Emma' } }, ...rest],
+      })),
+    });
+    const card = await waitFor(() => getAllByRole('button', { name: 'Persuasion' })[0]!, WAIT);
+    const scroller = scrollerOf(container.querySelector('[data-testid="group-carousel"]')!);
+
+    await waitFor(
+      () =>
+        expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+          scroller.getBoundingClientRect().bottom,
+        ),
+      WAIT,
+    );
+  });
+
+  it('shows a series that only a later carousel card has (#9431)', async () => {
+    const { container, getAllByRole } = renderFeed({
+      metadata: { title: 'Catalog' },
+      links: [],
+      groups: ['Popular', 'Recent'].map((group) => ({
+        metadata: { title: group },
+        links: [],
+        publications: someInSeries(3, (index) => index === 1),
+      })),
+    });
+    const card = await waitFor(() => getAllByRole('button', { name: 'Book 1, Saga #1' })[0]!, WAIT);
+    const scroller = scrollerOf(container.querySelector('[data-testid="group-carousel"]')!);
+
+    await waitFor(
+      () =>
+        expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+          scroller.getBoundingClientRect().bottom,
+        ),
+      WAIT,
+    );
+  });
+
   it('keeps the selection bar on a narrow phone', async () => {
     const { getByRole } = render(
       <div style={{ width: 320, height: 600 }}>

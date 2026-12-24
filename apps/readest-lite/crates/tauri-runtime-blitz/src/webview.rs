@@ -395,6 +395,7 @@ impl BlitzWebview {
                         crate::display::Input::Move { x, y } => {
                             Message::PointerMove { webview, x, y }
                         }
+                        crate::display::Input::Key(name) => Message::Key { webview, name },
                         crate::display::Input::Close => Message::Exit(0),
                     });
                 },
@@ -859,6 +860,15 @@ impl BlitzWebview {
         self.input = true;
     }
 
+    /// A key pressed and released in the display window.
+    pub fn key(&mut self, name: &str) {
+        let Some(doc) = self.doc.as_mut() else { return };
+        for down in [true, false] {
+            send_key(doc, name, down);
+        }
+        self.input = true;
+    }
+
     fn report_js(&mut self) {
         let Some(doc) = self.doc.as_mut() else { return };
         for e in doc.take_js_errors() {
@@ -943,8 +953,11 @@ impl BlitzWebview {
             (Some(s), Some((w, h, last))) if (*w, *h) == (self.w, self.h) => {
                 let box_ =
                     crate::frame::changed(last, &commands, &mut |g| self.caches.glyph_box(g));
-                // and the pixels antialiasing touches around it
-                let r = box_.map_or(Rect::ZERO, |r| r.inflate(1.0, 1.0).expand().intersect(all));
+                // and the pixels antialiasing touches around it, if any of them are on the screen
+                let r = box_
+                    .map(|r| r.inflate(1.0, 1.0).expand())
+                    .filter(|r| r.overlaps(all))
+                    .map_or(Rect::ZERO, |r| r.intersect(all));
                 (s, r)
             }
             _ => (
@@ -2068,6 +2081,53 @@ mod tests {
                 );
             }
         }
+    }
+
+    // Only the end of a line that runs past the screen's right edge changed: the box to draw started
+    // past that edge, and comparing its pixels with the window's ended the app.
+    #[test]
+    fn a_change_off_the_screen_draws_nothing() {
+        let dir = std::env::temp_dir().join(format!("blitz-off-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("off.html");
+        std::fs::write(
+            &file,
+            format!(
+                "<!DOCTYPE html><html><body style='margin: 0'>
+            <p style='white-space: nowrap'>{}<span id='end'>to its end</span></p>
+            <script>globalThis.next = () => {{
+              document.getElementById('end').style.color = 'red';
+              return 0;
+            }}</script></body></html>",
+                "A line that runs past the edge ".repeat(40)
+            ),
+        )
+        .unwrap();
+        let mut wv = BlitzWebview::new(WebviewInit {
+            id: 0,
+            label: "test".into(),
+            url: Arc::new(Mutex::new(String::new())),
+            protocols: Arc::new(HashMap::new()),
+            ipc: None,
+            init_scripts: Vec::new(),
+            page_load: None,
+            tx: std::sync::mpsc::channel().0,
+            data_dir: None,
+        });
+        wv.navigate(Url::from_file_path(&file).unwrap().as_str());
+        let frames = |wv: &mut BlitzWebview| {
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_millis(400) {
+                wv.tick();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            wv.frames
+        };
+        let first = frames(&mut wv);
+        let _: f64 = wv.doc.as_mut().unwrap().call_global("next", ()).unwrap();
+        assert!(frames(&mut wv) > first, "the change made no frame");
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(wv.drawn, Rect::ZERO);
     }
 
     // On e-ink a spinner turns in steps(8): it changes every 250 ms, and the loop woke for its

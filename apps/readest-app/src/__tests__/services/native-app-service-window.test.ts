@@ -250,7 +250,7 @@ describe('NativeAppService cover optimization', () => {
 
   test("names each cover's cached thumbnail without listing the cache (#8223)", async () => {
     const hash = '0123456789abcdef0123456789abcdef';
-    const thumbnailDir = '/tmp/app-cache/cover-thumbnails/v1';
+    const thumbnailDir = '/tmp/app-cache/cover-thumbnails/v3';
     invokeMock.mockClear();
     const service = await loadServiceWithOS('windows');
     service.localBooksDir = '/tmp/books';

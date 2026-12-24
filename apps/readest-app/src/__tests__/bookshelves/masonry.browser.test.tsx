@@ -289,11 +289,14 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
     const scroller = scrollerOf(container);
     const previous = getByRole('button', { name: 'Previous page' });
     const next = getByRole('button', { name: 'Next page' });
-    // Page down to the bottom first, so every cover is measured.
+    // Page down with DOM clicks to measure every cover before exercising the
+    // Previous page button with browser clicks.
     await waitFor(() => expect(next.hasAttribute('disabled')).toBe(false));
     for (let i = 0; i < 40 && !next.hasAttribute('disabled'); i++) {
       const before = scroller.scrollTop;
-      await userEvent.click(next);
+      next.click();
+      // Let the tiles render and be measured: a DOM click can outrun them and skip covers.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await waitFor(() =>
         expect(scroller.scrollTop > before || next.hasAttribute('disabled')).toBe(true),
       );

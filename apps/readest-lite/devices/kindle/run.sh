@@ -18,9 +18,10 @@ done
 # No screensaver while Lite is open; on exit, put back what the reader had (the ~ds command, say).
 SAVER=$(lipc-get-prop com.lab126.powerd preventScreenSaver 2>/dev/null)
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 2>/dev/null
+# WT:true in the window's title: the page buttons are Lite's (a Voyage's sensors are off without it).
 HOME="$DATA" TMPDIR="$DATA/tmp" DISPLAY=:0 \
 	BLITZ_TAURI_WINDOW=1 BLITZ_TAURI_SIZE="${SIZE:-1072x1448}" BLITZ_TAURI_SCALE="${READEST_LITE_SCALE:-2}" \
-	BLITZ_TAURI_WM_NAME='L:A_N:application_ID:com.bilingify.readest-lite_PC:N_O:U' \
+	BLITZ_TAURI_WM_NAME='L:A_N:application_ID:com.bilingify.readest-lite_PC:N_O:U_WT:true' \
 	BLITZ_FONTS="$FONTS" READEST_LITE_DOCUMENTS=/mnt/us/documents READEST_LITE_EINK=1 READEST_LITE_DEVICE=Kindle \
 	"$EXT/bin/readest-lite" "$@" > "$DATA/readest-lite.log" 2>&1
 lipc-set-prop com.lab126.powerd preventScreenSaver "${SAVER:-0}" 2>/dev/null

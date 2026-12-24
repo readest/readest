@@ -5,6 +5,7 @@ import { parseSSMLMarks } from '@/utils/ssml';
 import { TTSGranularity, TTSMark, TTSVoice, TTSVoicesGroup } from './types';
 import { WEB_SPEECH_BLACKLISTED_VOICES } from './TTSData';
 import { TTSController } from './TTSController';
+import { getSpokenText } from './spokenText';
 import { TTSUtils } from './TTSUtils';
 
 interface TTSBoundaryEvent {
@@ -33,7 +34,7 @@ async function* speakWithMarks(
   for (const mark of marks) {
     const { language: voiceLang } = mark;
     dispatchSpeakMark(mark);
-    utterance.text = mark.text;
+    utterance.text = getSpokenText(mark.text, voiceLang)?.text ?? mark.text;
     utterance.rate = getRate();
     utterance.pitch = getPitch();
     const voice = await getVoice(voiceLang);

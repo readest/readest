@@ -3,7 +3,15 @@ package com.readest.native_bridge
 import kotlin.math.*
 
 /*
- * Page Flip physics, adapted from page-turn-core (rolled-page-strip.ts,
+ * Page Flip physics, the Kotlin twin of the browser `pageFlipModel.ts` and
+ * the iOS `PageFlipModel.swift`.
+ *
+ * The motion follows the page turn of Folio (github.com/proclus381/folio):
+ * a sheet that swings from the spine while its free edge rides on it as a
+ * damped spring. Written from that idea, not from Folio's code.
+ *
+ * The profile [frame] writes for the Page Flip shaders, its projection and
+ * the cast shadow are adapted from page-turn-core (rolled-page-strip.ts,
  * page-turn-worklet.ts) of react-native-natural-page-turn:
  *
  * MIT License
@@ -30,13 +38,20 @@ import kotlin.math.*
  */
 
 /**
- * An inextensible paper sheet seen from the side, turning forward over a
- * spine at its left edge. The fold is vertical; the profile carries a pinned
- * elastica bow while held and relaxes toward a cylinder once released.
+ * A paper sheet seen from the side, turning forward over a spine at its left
+ * edge. Its shape is the paper's angle from the page along its length s
+ * (0 at the spine, 1 at the free edge):
  *
- * Coordinates are in page widths: material 0 is the spine, 1 the free edge.
- * x runs right, z towards the viewer. A backward turn is the same motion
- * mirrored about the spine (see [frame]).
+ *   θ(s) = π·t + bend·s² + curl·roll(s), held between the stacks at 0 and π
+ *
+ * t is the turn, 0 to 1. The bend carries the free edge ahead of the sheet
+ * or behind it; the curl rolls the paper beyond a fold up, away from the
+ * stack beneath. A hand sets the bend while it holds the sheet; let go, the
+ * bend springs, so the edge trails a fast sheet, whips over as it lands and
+ * comes to rest on the stack.
+ *
+ * Coordinates are in page widths: x runs right, z towards the viewer. A
+ * backward turn is the same motion mirrored about the spine (see [frame]).
  */
 internal class PageFlipModel {
     companion object {
@@ -45,87 +60,73 @@ internal class PageFlipModel {
         const val RUNS = 4
         /** Floats [frame] writes: the profile, its runs, then the cast shadow. */
         const val FRAME_SIZE = POINTS * 4 + RUNS * 4 + 4
+        /** Where a backward drag's finger starts: the sheet stands just short of upright, so it shows from the first move. */
         const val MIN_PRESSED_EDGE_X = 0.14
-        private const val PRESSED_SURFACE_CLEARANCE = 0.015
-        private val INVERSE_BESSEL = doubleArrayOf(
-            2.1667709839070377, -0.18629174453685354, 0.02265270180455248,
-            -0.0037165828681793253, 0.0007038952663799921, -0.00014500246546194032,
-            0.000031566578791633, -0.000007135535298704449, 0.0000016623788064225635,
-            -0.0000003841457726910674, 0.00000009309814723863693)
-        private const val INVERSE_BESSEL_MIN_CHORD = 0.035
-        private const val MAX_PROFILE_BEND_AMPLITUDE = 2.147033481101353
-        private const val GESTURE_LIFT_START_X = 0.36
-        private const val GESTURE_ROLL_TILT_RATE = 0.4
-        private const val GESTURE_HINGE_BEND_AMPLITUDE = 2.1266855842119465
-        private const val FULL_GESTURE_START_MIN_X = 0.25
-        private const val WEAK_GRIP_MAX_COMPRESSION = 0.04
-        private const val WEAK_GRIP_COMPRESSION_PER_PAGE = 0.2
+        /** Seconds a tapped turn takes to swing over. */
+        private const val TAP_SECONDS = 0.72
+        /** Of a tapped turn, where the hand lets go of the edge. */
+        private const val TAP_LET_GO = 0.4
+        /** How far a tap lifts the edge ahead of the sheet, and a held sheet bends it ahead, in radians. */
+        private const val TAP_LEAD = 0.55
+        private const val HELD_LEAD = 0.35
+        /** Bisection steps that find the turn putting the point held under the finger. */
+        private const val HELD_SOLVE_STEPS = 24
+        /** A finger that takes the sheet nearer the spine than this has no grip on it: the sheet stays put. */
+        private const val WEAK_GRIP_X = 0.25
+        /** How far the paper beyond [CURL_FOLD] rolls up off the stack, in radians. */
+        private const val TAP_CURL = 0.9
+        private const val HELD_CURL = 1.1
+        private const val CURL_FOLD = 0.68
+        /** How fast the curl lies down while a released sheet falls, and once it lands, per second. */
+        private const val CURL_RELAXATION = 7.0
+        private const val LANDED_CURL_RELAXATION = 30.0
+        /** Seconds a released sheet takes to fall onto a stack (critically damped). */
+        private const val FALL_SECONDS = 0.14
+        /** The fall aims this far past the stack, so the sheet lands with speed. */
+        private const val FALL_OVERSHOOT = 0.08
         private const val VELOCITY_TIME_CONSTANT = 0.045
-        private const val MAX_TRACKED_VELOCITY = 6.0
-        private const val MIN_REVERT_INITIAL_SPEED = 0.65
-        private const val MAX_REVERT_INITIAL_SPEED = 6.3
-        private const val REVERT_EASE_OUT_INITIAL_SLOPE = 3.0
-        /** Seconds to unwind a whole released turn back to the fold. */
-        private const val UNTURN_DURATION = 0.8
-        private const val PRESS_DURATION = 0.12
-        private const val PROPAGATION_SPEED_SCALE = 1.15
-        // Drag tuning; a tap uses the automatic-turn tuning in play().
-        private const val RELEASE_X = 0.72
-        private const val LIFT_VELOCITY = 1.35
-        private const val LIFT_TO_LEFT = 2.0
-        private const val CURVATURE_RELAXATION = 7.0
-        private const val MIN_SPEED_SCALE = 0.95
-        private const val MAX_SPEED_SCALE = 2.0
-        private const val VELOCITY_GAIN = 0.6
+        /** Fastest turn a finger is tracked at, in turns per second. */
+        private const val MAX_TRACKED_SPEED = 6.0
         private const val IDLE_DECAY_SECONDS = 0.09
-        /** A tap plays the automatic turn this many times its natural pace. */
-        private const val TAP_PLAYBACK = 1.6
+        // The free edge: a damped spring on the bend, pushed by the swing's air drag
+        // and inertia and pulled down by its weight. The stacks stop it with a bounce.
+        private const val EDGE_FREQUENCY = 20.0
+        private const val EDGE_DAMPING = 0.3
+        private const val EDGE_INERTIA = 0.012
+        private const val EDGE_AIR = 0.05
+        private const val EDGE_WEIGHT = 0.12
+        private const val EDGE_MAX_PUSH = 0.6
+        private const val EDGE_BOUNCE = 0.3
+        private const val EDGE_STEPS_PER_SECOND = 240.0
+        private const val ACCELERATION_TIME_CONSTANT = 0.012
+        /** Longest an edge may take to come to rest once its sheet has landed. */
+        private const val MAX_REST_SECONDS = 0.4
+        private const val MAX_CURVATURE = 2.15
         private const val CAMERA_DISTANCE = 4.0
         private const val MAX_PERSPECTIVE_SCALE = 1.34
         private const val MIN_SHADOW_WIDTH = 0.045
         private const val MAX_SHADOW_WIDTH = 0.28
         private const val MAX_SHADOW_STRENGTH = 0.34
 
-        private val MAX_PRESSED_ROLL_TILT = max(0.0, PI - bendAmplitudeForChord(MIN_PRESSED_EDGE_X) - PRESSED_SURFACE_CLEARANCE)
-        private val HINGE_ROTATION = MAX_PRESSED_ROLL_TILT * GESTURE_ROLL_TILT_RATE
-        private val HINGE_CHORD_X = MIN_PRESSED_EDGE_X / cos(HINGE_ROTATION)
-        private val QUADRATURE_OFFSET = 0.5 / sqrt(3.0)
-        private val QUADRATURE = DoubleArray(SEGMENTS * 2) { i ->
-            (i / 2 + 0.5 + (if (i % 2 == 0) -1 else 1) * QUADRATURE_OFFSET) / SEGMENTS
-        }
-
-        /** Inverse of the symmetric elastica chord (Chebyshev fit of inverse J0). */
-        private fun bendAmplitudeForChord(chord: Double): Double {
-            if (chord >= 0.999999) return 0.0
-            val safe = chord.coerceIn(MIN_PRESSED_EDGE_X, 0.999999)
-            val x = 2 * (safe - INVERSE_BESSEL_MIN_CHORD) / (1 - INVERSE_BESSEL_MIN_CHORD) - 1
-            var beforePrevious = 0.0; var previous = 0.0
-            for (i in INVERSE_BESSEL.size - 1 downTo 1) {
-                val current = 2 * x * previous - beforePrevious + INVERSE_BESSEL[i]
-                beforePrevious = previous; previous = current
-            }
-            return (x * previous - beforePrevious + INVERSE_BESSEL[0]) * sqrt(max(0.0, 1 - safe))
+        private fun smoothstep(from: Double, to: Double, value: Double): Double {
+            val t = ((value - from) / (to - from)).coerceIn(0.0, 1.0)
+            return t * t * (3 - 2 * t)
         }
     }
 
-    private enum class Phase { IDLE, DRAG, PRESS, TURN, UNTURN, REVERT, COMPLETED }
-    private var phase = Phase.IDLE
-    private var releaseX = RELEASE_X; private var liftVelocity = LIFT_VELOCITY
-    private var liftToLeft = LIFT_TO_LEFT; private var relaxation = CURVATURE_RELAXATION
-    private var playback = 1.0
+    private enum class Mode { IDLE, DRAG, TAP, FALL, DONE }
+    private var mode = Mode.IDLE
 
     /** Physical profile: x, z, normalX, normalZ per point. */
     private val profile = FloatArray(POINTS * 4)
     private val previousX = FloatArray(POINTS)
     private val previousZ = FloatArray(POINTS)
 
-    private var startBookX = 1.0; private var lastBookX = 1.0; private var lastTime = 0.0
-    private var velocityX = 0.0; private var velocityY = 0.0; private var lastBookY = 0.5
-    private var fingerX = 1.0; private var pressedEdgeX = 1.0; private var heldRollTilt = 0.0
-    private var weakGrip = false; private var dragTurnProgress = 0.0
-    private var driveElapsed = 0.0; private var driveStartX = RELEASE_X; private var driveSpeedScale = 1.0
-    private var driveStartProgress = 0.0; private var driveStartRotation = 0.0
-    private var revertStartX = RELEASE_X; private var revertCompleteness = 0.0; private var revertStartRotation = 0.0
+    private var grabX = 1.0; private var weakGrip = false; private var lastTime = 0.0
+    private var turn = 0.0; private var turnSpeed = 0.0; private var goal = 0.0
+    private var age = 0.0; private var restingFor = 0.0; private var curl = 0.0
+    private var bend = 0.0; private var bendSpeed = 0.0
+    private var swing = 0.0; private var swingSpeed = 0.0; private var swingAcceleration = 0.0
     private var maxLift = 0.0; private var meanSpeed = 0.0; private var edgeVelocityX = 0.0
     private var curvature = 0.0; private var flatteningRate = 0.0
 
@@ -133,7 +134,9 @@ internal class PageFlipModel {
 
     /** Lay the sheet flat and idle. */
     fun reset() {
-        phase = Phase.IDLE; dragTurnProgress = 0.0; driveElapsed = 0.0
+        mode = Mode.IDLE
+        turn = 0.0; turnSpeed = 0.0; goal = 0.0; age = 0.0; restingFor = 0.0; curl = 0.0
+        bend = 0.0; bendSpeed = 0.0; swing = 0.0; swingSpeed = 0.0; swingAcceleration = 0.0
         for (i in 0 until POINTS) {
             val material = i.toFloat() / SEGMENTS
             profile[i * 4] = material; profile[i * 4 + 1] = 0f; profile[i * 4 + 2] = 0f; profile[i * 4 + 3] = 1f
@@ -142,193 +145,167 @@ internal class PageFlipModel {
         maxLift = 0.0; meanSpeed = 0.0; edgeVelocityX = 0.0; curvature = 0.0; flatteningRate = 0.0
     }
 
-    /** A finger takes the sheet at [x], [y] (page fractions from the spine); time in seconds. */
+    /** A finger takes the sheet at [x] (page widths from the spine); time in seconds. */
+    @Suppress("UNUSED_PARAMETER")
     fun beginDrag(x: Double, y: Double, time: Double) {
         reset()
-        releaseX = RELEASE_X; liftVelocity = LIFT_VELOCITY; liftToLeft = LIFT_TO_LEFT
-        relaxation = CURVATURE_RELAXATION; playback = 1.0
-        phase = Phase.DRAG
-        startBookX = x; lastBookX = x; lastBookY = y; lastTime = time
-        velocityX = 0.0; velocityY = 0.0
-        fingerX = 1.0; pressedEdgeX = 1.0; heldRollTilt = 0.0
-        weakGrip = x < FULL_GESTURE_START_MIN_X
-        applyDraggedProfile(x, 0.0)
+        mode = Mode.DRAG
+        grabX = x; weakGrip = x < WEAK_GRIP_X; lastTime = time
+        hold(x, 0.0)
     }
 
-    /** The finger moves to [x], [y]. Past [MIN_PRESSED_EDGE_X] the sheet leaves its fold and turns. */
+    /** The finger moves to [x]. The sheet swings so the point it holds stays under the finger. */
+    @Suppress("UNUSED_PARAMETER")
     fun moveDrag(x: Double, y: Double, time: Double) {
-        if (phase != Phase.DRAG) return
+        if (mode != Mode.DRAG) return
         val dt = max(0.001, time - lastTime)
-        val vx = ((x - lastBookX) / dt).coerceIn(-MAX_TRACKED_VELOCITY, MAX_TRACKED_VELOCITY)
-        val vy = ((y - lastBookY) / dt).coerceIn(-MAX_TRACKED_VELOCITY, MAX_TRACKED_VELOCITY)
-        val blend = 1 - exp(-dt / VELOCITY_TIME_CONSTANT)
-        velocityX += (vx - velocityX) * blend
-        velocityY += (vy - velocityY) * blend
-        lastBookX = x; lastBookY = y; lastTime = time
-        applyDraggedProfile(x, dt)
+        val before = turn
+        hold(x, dt)
+        val speed = ((turn - before) / dt).coerceIn(-MAX_TRACKED_SPEED, MAX_TRACKED_SPEED)
+        turnSpeed += (speed - turnSpeed) * (1 - exp(-dt / VELOCITY_TIME_CONSTANT))
+        lastTime = time
     }
 
-    /** End a drag with the caller's outcome, carrying the held pose into the drive. A tap plays the whole turn. */
+    /** End a drag with the caller's outcome: the sheet falls on with its speed. A tap, or a drag with no grip, plays the whole turn. */
     fun release(commit: Boolean, time: Double) {
-        if (phase != Phase.DRAG) { if (commit) play() else reset(); return }
-        val decay = exp(-max(0.0, time - lastTime) / IDLE_DECAY_SECONDS)
-        val throwSpeed = throwVelocity() * decay
-        driveElapsed = 0.0
-        if (commit) {
-            phase = Phase.TURN
-            driveStartX = pressedEdgeX; driveStartProgress = dragTurnProgress; driveStartRotation = heldRollTilt
-            driveSpeedScale = (MIN_SPEED_SCALE + max(0.0, throwSpeed) * VELOCITY_GAIN).coerceIn(MIN_SPEED_SCALE, MAX_SPEED_SCALE)
-        } else if (dragTurnProgress > 0) {
-            // Past the fold, wind the turn back to it before relaxing.
-            phase = Phase.UNTURN; driveStartProgress = dragTurnProgress
-        } else beginRevert(pressedEdgeX, heldRollTilt)
+        if (mode != Mode.DRAG || weakGrip) {
+            reset()
+            if (commit) mode = Mode.TAP
+            return
+        }
+        turnSpeed *= exp(-max(0.0, time - lastTime) / IDLE_DECAY_SECONDS)
+        mode = Mode.FALL
+        goal = if (commit) 1.0 else 0.0
+        swing = PI * turn; swingSpeed = PI * turnSpeed
+        bendSpeed = HELD_LEAD * PI * cos(swing) * turnSpeed
     }
 
-    private fun play() {
-        reset()
-        releaseX = 0.9; liftVelocity = 0.5; liftToLeft = 4.0; relaxation = 10.0
-        playback = TAP_PLAYBACK
-        phase = Phase.PRESS
-    }
-
-    /** Advance a driven phase; returns true while still moving. */
+    /** Advance a released sheet by [deltaTime] seconds; returns true while still moving. */
     fun advance(deltaTime: Double): Boolean {
-        var remaining = (deltaTime * playback).coerceIn(0.0, 0.25)
-        while (remaining > 0 && moving()) {
-            val step = min(0.05, remaining)
+        var remaining = deltaTime.coerceIn(0.0, 0.25)
+        // A frame cut into whole steps can leave a rounding residue: stepping it would divide by almost nothing.
+        while (remaining > 1e-9 && moving()) {
+            val step = min(1 / 60.0, remaining)
             step(step); remaining -= step
         }
         return moving()
     }
 
-    private fun moving() = phase == Phase.PRESS || phase == Phase.TURN || phase == Phase.UNTURN || phase == Phase.REVERT
+    private fun moving() = mode == Mode.TAP || mode == Mode.FALL
+
+    private fun hold(x: Double, dt: Double) {
+        if (weakGrip) return
+        val rigid = acos((x / grabX).coerceIn(-1.0, 1.0)) / PI
+        bend = HELD_LEAD * sin(PI * rigid)
+        curl = HELD_CURL * smoothstep(0.0, 0.3, grabX - x) * (0.35 + 0.65 * sin(PI * rigid))
+        turn = rigid
+        // Held inside its edge, the sheet swings less than a rigid one would, so
+        // the point held stays under the finger on screen while the paper beyond
+        // it lifts. Held by the very edge (a backward drag, which callers start
+        // past upright so it shows from the first move), it swings rigidly.
+        if (grabX < 1) {
+            var low = 0.0; var high = 1.0
+            repeat(HELD_SOLVE_STEPS) {
+                turn = (low + high) / 2
+                if (heldScreenX() > x) low = turn else high = turn
+            }
+        }
+        build(dt)
+    }
+
+    /** Where the point held lies on screen, for the current turn, bend and curl. */
+    private fun heldScreenX(): Double {
+        val swing = PI * turn
+        val away = 1 - 2 * smoothstep(0.42, 0.58, turn)
+        val held = (grabX * SEGMENTS).roundToInt()
+        var x = 0.0; var z = 0.0
+        for (segment in 0 until held) {
+            val s = (segment + 0.5) / SEGMENTS
+            val roll = max(0.0, (s - CURL_FOLD) / (1 - CURL_FOLD))
+            val angle = (swing + bend * s * s + away * curl * roll).coerceIn(0.0, PI)
+            x += cos(angle) / SEGMENTS; z += sin(angle) / SEGMENTS
+        }
+        val scale = min(MAX_PERSPECTIVE_SCALE, CAMERA_DISTANCE / (CAMERA_DISTANCE - z))
+        return 0.5 + (x - 0.5) * scale
+    }
 
     private fun step(dt: Double) {
-        driveElapsed += dt
-        when (phase) {
-            Phase.PRESS -> {
-                val progress = min(1.0, driveElapsed / PRESS_DURATION)
-                rebuildPressed(1 + (releaseX - 1) * progress, 0.0, dt)
-                if (progress >= 1) {
-                    phase = Phase.TURN; driveElapsed = 0.0
-                    driveStartX = releaseX; driveStartProgress = 0.0; driveStartRotation = 0.0; driveSpeedScale = 1.0
-                }
+        var held: Double? = null
+        val landed: Boolean
+        if (mode == Mode.TAP) {
+            age += dt
+            val tau = min(1.0, age / TAP_SECONDS)
+            turn = 0.5 - 0.5 * cos(PI * tau)
+            curl = TAP_CURL * sin(PI * min(1.0, tau / 0.66)).pow(0.8) * (1 - tau).pow(0.7)
+            // The hand lifts the corner, so the edge leads; then the sheet falls and the edge trails.
+            if (tau < TAP_LET_GO) held = TAP_LEAD * sin(2 * PI * tau) * (1 - 0.35 * tau)
+            landed = tau >= 1
+        } else {
+            fall(dt)
+            landed = turn == goal
+            curl *= exp(-dt * (if (landed) LANDED_CURL_RELAXATION else CURL_RELAXATION))
+        }
+        flex(dt, held)
+        if (landed) {
+            restingFor += dt
+            val resting = abs(bend) < 0.01 && abs(bendSpeed) < 0.3 && curl < 0.02
+            if (resting || restingFor > MAX_REST_SECONDS) { mode = Mode.DONE; bend = 0.0; curl = 0.0 }
+        }
+        build(dt)
+    }
+
+    /** A critically damped fall (Game Programming Gems 4, 1.10) aimed past the goal's stack, which stops it dead. */
+    private fun fall(dt: Double) {
+        val target = goal + if (goal > 0) FALL_OVERSHOOT else -FALL_OVERSHOOT
+        val omega = 2 / FALL_SECONDS
+        val x = omega * dt
+        val decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
+        val change = turn - target
+        val pull = (turnSpeed + omega * change) * dt
+        turn = (target + (change + pull) * decay).coerceIn(0.0, 1.0)
+        turnSpeed = (turnSpeed - omega * pull) * decay
+        if (turn == 0.0 || turn == 1.0) turnSpeed = 0.0
+    }
+
+    /** Move the free edge: set by the hand while [held], else a spring riding on the swing. */
+    private fun flex(dt: Double, held: Double?) {
+        val swing = PI * turn
+        val swingSpeed = (swing - this.swing) / dt
+        swingAcceleration += ((swingSpeed - this.swingSpeed) / dt - swingAcceleration) *
+            (1 - exp(-dt / ACCELERATION_TIME_CONSTANT))
+        this.swing = swing; this.swingSpeed = swingSpeed
+        if (held != null) { bendSpeed = (held - bend) / dt; bend = held; return }
+        val push = EDGE_MAX_PUSH * tanh((EDGE_INERTIA * swingAcceleration + EDGE_AIR * swingSpeed) / EDGE_MAX_PUSH)
+        val rest = -push - EDGE_WEIGHT * cos(swing)
+        val stiffness = EDGE_FREQUENCY * EDGE_FREQUENCY
+        val damping = 2 * EDGE_DAMPING * EDGE_FREQUENCY
+        val steps = ceil(dt * EDGE_STEPS_PER_SECOND).toInt()
+        val h = dt / steps
+        repeat(steps) {
+            bendSpeed += (stiffness * (rest - bend) - damping * bendSpeed) * h
+            bend += bendSpeed * h
+            if (swing + bend < 0) {
+                bend = -swing
+                if (bendSpeed < 0) bendSpeed *= -EDGE_BOUNCE
+            } else if (swing + bend > PI) {
+                bend = PI - swing
+                if (bendSpeed > 0) bendSpeed *= -EDGE_BOUNCE
             }
-            Phase.TURN -> {
-                val propagation = liftVelocity * liftToLeft * PROPAGATION_SPEED_SCALE * driveSpeedScale
-                val fullDuration = (driveStartX + 1) * ((PI - driveStartRotation) / PI) / max(0.1, propagation)
-                val duration = max(1e-6, (1 - driveStartProgress) * fullDuration)
-                val progress = driveStartProgress + (1 - driveStartProgress) * min(1.0, driveElapsed / duration)
-                rebuildTurn(progress, driveStartX, driveStartRotation, dt)
-                if (progress >= 1) { phase = Phase.COMPLETED; meanSpeed = 0.0; edgeVelocityX = 0.0; flatteningRate = 0.0 }
-            }
-            Phase.UNTURN -> {
-                val progress = (driveElapsed / max(1e-6, UNTURN_DURATION * driveStartProgress)).coerceIn(0.0, 1.0)
-                rebuildTurn(driveStartProgress * (1 - progress).pow(3), HINGE_CHORD_X, HINGE_ROTATION, dt)
-                if (progress >= 1) { driveElapsed = 0.0; beginRevert(HINGE_CHORD_X, HINGE_ROTATION) }
-            }
-            Phase.REVERT -> {
-                val distance = max(0.0, 1 - revertStartX.coerceIn(0.0, 1.0))
-                val speed = MIN_REVERT_INITIAL_SPEED + (MAX_REVERT_INITIAL_SPEED - MIN_REVERT_INITIAL_SPEED) * revertCompleteness.coerceIn(0.0, 1.0)
-                val duration = if (distance <= 1e-8) 0.0 else REVERT_EASE_OUT_INITIAL_SLOPE * distance / speed
-                val progress = (driveElapsed / max(1e-8, duration)).coerceIn(0.0, 1.0)
-                val eased = 1 - (1 - progress).pow(3)
-                rebuildPressed(revertStartX + (1 - revertStartX) * eased, revertStartRotation * (1 - eased), dt)
-                if (driveElapsed >= duration) { reset(); phase = Phase.COMPLETED }
-            }
-            else -> {}
         }
     }
 
-    private fun beginRevert(edgeX: Double, rotation: Double) {
-        val edge = edgeX.coerceIn(MIN_PRESSED_EDGE_X, 1.0)
-        phase = Phase.REVERT
-        revertStartX = edge; revertCompleteness = pressedRollCompleteness(edge); revertStartRotation = rotation
-    }
-
-    private fun throwVelocity() = hypot(max(0.0, -velocityX), max(0.0, -velocityY) * 0.75)
-
-    private fun pressedRollCompleteness(edgeX: Double): Double {
-        val safe = edgeX.coerceIn(MIN_PRESSED_EDGE_X, 1.0)
-        if (safe >= 0.999999) return 0.0
-        return (bendAmplitudeForChord(safe) / bendAmplitudeForChord(MIN_PRESSED_EDGE_X)).coerceIn(0.0, 1.0)
-    }
-
-    private fun applyDraggedProfile(bookX: Double, dt: Double) {
-        if (weakGrip) {
-            fingerX = 1.0
-            pressedEdgeX = 1 - min(WEAK_GRIP_MAX_COMPRESSION, max(0.0, startBookX - bookX) * WEAK_GRIP_COMPRESSION_PER_PAGE)
-            heldRollTilt = 0.0; dragTurnProgress = 0.0
-            rebuildPressed(pressedEdgeX, 0.0, dt)
-            return
-        }
-        fingerX = (1 + bookX - startBookX).coerceIn(-1.0, 1.0)
-        heldRollTilt = if (fingerX <= MIN_PRESSED_EDGE_X) HINGE_ROTATION
-            else MAX_PRESSED_ROLL_TILT * GESTURE_ROLL_TILT_RATE *
-                ((GESTURE_LIFT_START_X - fingerX) / (GESTURE_LIFT_START_X - MIN_PRESSED_EDGE_X)).coerceIn(0.0, 1.0)
-        pressedEdgeX = if (fingerX <= MIN_PRESSED_EDGE_X) HINGE_CHORD_X
-            else (fingerX.coerceIn(MIN_PRESSED_EDGE_X, 1.0) / max(0.000001, cos(heldRollTilt))).coerceIn(MIN_PRESSED_EDGE_X, 1.0)
-        dragTurnProgress = postHingeTurnProgress(fingerX)
-        if (dragTurnProgress > 0) rebuildTurn(dragTurnProgress, HINGE_CHORD_X, HINGE_ROTATION, dt)
-        else rebuildPressed(pressedEdgeX, heldRollTilt, dt)
-    }
-
-    /** Past the fold, the finger position maps onto the released turn's progress. */
-    private fun postHingeTurnProgress(finger: Double): Double {
-        val safeStart = startBookX.coerceIn(0.0, 1.0)
-        val linear = ((MIN_PRESSED_EDGE_X - finger.coerceIn(-1.0, 1.0)) / (MIN_PRESSED_EDGE_X + safeStart)).coerceIn(0.0, 1.0)
-        if (linear <= 0 || linear >= 1) return linear
-        val desired = HINGE_ROTATION + (PI - HINGE_ROTATION) * linear
-        val rootTangent = HINGE_ROTATION + GESTURE_HINGE_BEND_AMPLITUDE
-        val swingAngle = max(0.0, PI - rootTangent)
-        val swing = swingAngle / PI
-        val landingStart = swing / (swing + 1)
-        if (desired <= PI - GESTURE_HINGE_BEND_AMPLITUDE && swingAngle > 1e-9)
-            return landingStart * ((desired - HINGE_ROTATION) / swingAngle)
-        val retention = ((PI - desired) / GESTURE_HINGE_BEND_AMPLITUDE).coerceIn(0.0, 1.0)
-        val landed = 1 - retention.pow(1 / (1 + relaxation / 14))
-        return landingStart + landed * (1 - landingStart)
-    }
-
-    private fun rebuildPressed(edgeX: Double, rotation: Double, dt: Double) =
-        rebuild(rotation.coerceIn(0.0, MAX_PRESSED_ROLL_TILT), bendAmplitudeForChord(edgeX.coerceIn(MIN_PRESSED_EDGE_X, 1.0)), 0.0, 0.0, dt)
-
-    /** Swing about the spine until the sheet leaves along the landing page, then lay paper down. */
-    private fun rebuildTurn(progress: Double, startX: Double, startRotation: Double, dt: Double) {
-        val p = progress.coerceIn(0.0, 1.0)
-        val startAmplitude = bendAmplitudeForChord(startX.coerceIn(MIN_PRESSED_EDGE_X, 1.0))
-        val rootTangent = startRotation + startAmplitude
-        val swing = ((PI - rootTangent) / PI).coerceIn(0.0, 1.0)
-        val landingStart = swing / (swing + 1)
-        val landing = p > landingStart
-        val landed = if (landing) (p - landingStart) / (1 - landingStart) else 0.0
-        val retention = (1 - landed).coerceIn(0.0, 1.0).pow(1 + relaxation / 14)
-        val amplitude = startAmplitude * retention
-        val swung = if (landingStart > 0) startRotation + (PI - rootTangent) * (p / landingStart) else PI - amplitude
-        rebuild(if (landing) PI - amplitude else swung, amplitude, 1 - retention * retention * retention, landed, dt)
-    }
-
-    private fun tangent(material: Double, rotation: Double, amplitude: Double, uniformity: Double, landed: Double): Double {
-        val airborne = 1 - landed
-        if (landed > 0 && (material <= landed || airborne <= 1e-9)) return PI
-        val curl = if (landed > 0) (material - landed) / airborne else material
-        val pinned = cos(PI * curl)
-        return rotation + amplitude * (pinned + uniformity * (1 - 2 * curl - pinned))
-    }
-
-    private fun rebuild(rotation: Double, bendAmplitude: Double, uniformity: Double, landedLength: Double, dt: Double) {
-        val previousCurvature = curvature
+    private fun build(dt: Double) {
+        val swing = PI * turn
+        // The roll turns over as the sheet passes upright: always away from the stack beneath.
+        val away = 1 - 2 * smoothstep(0.42, 0.58, turn)
         for (i in 0 until POINTS) { previousX[i] = profile[i * 4]; previousZ[i] = profile[i * 4 + 1] }
-        val amplitude = bendAmplitude.coerceIn(0.0, MAX_PROFILE_BEND_AMPLITUDE)
-        val u = uniformity.coerceIn(0.0, 1.0); val landed = landedLength.coerceIn(0.0, 1.0)
-        val weight = 0.5 / SEGMENTS
         var x = 0.0; var z = 0.0; var lift = 0.0
         profile[0] = 0f; profile[1] = 0f
-        // Two-point Gauss-Legendre quadrature of the tangent along each segment.
         for (segment in 0 until SEGMENTS) {
-            val a = tangent(QUADRATURE[segment * 2], rotation, amplitude, u, landed)
-            val b = tangent(QUADRATURE[segment * 2 + 1], rotation, amplitude, u, landed)
-            x += (cos(a) + cos(b)) * weight; z += (sin(a) + sin(b)) * weight
+            val s = (segment + 0.5) / SEGMENTS
+            val roll = max(0.0, (s - CURL_FOLD) / (1 - CURL_FOLD))
+            val angle = (swing + bend * s * s + away * curl * roll).coerceIn(0.0, PI)
+            x += cos(angle) / SEGMENTS; z += sin(angle) / SEGMENTS
             val o = (segment + 1) * 4
             profile[o] = if (abs(x) < 1e-10) 0f else x.toFloat()
             profile[o + 1] = if (abs(z) < 1e-10) 0f else z.toFloat()
@@ -342,11 +319,12 @@ internal class PageFlipModel {
             profile[i * 4 + 2] = -tz / length; profile[i * 4 + 3] = tx / length
             if (dt > 0) speedSum += hypot(profile[i * 4] - previousX[i], profile[i * 4 + 1] - previousZ[i]) / dt
         }
+        val newCurvature = min(MAX_CURVATURE, abs(bend) + curl)
+        flatteningRate = if (dt > 0) max(0.0, (curvature - newCurvature) / dt) else 0.0
+        curvature = newCurvature
         maxLift = lift
         meanSpeed = if (dt > 0) speedSum / POINTS else 0.0
         edgeVelocityX = if (dt > 0) (profile[SEGMENTS * 4] - previousX[SEGMENTS]) / dt else 0.0
-        curvature = abs(bendAmplitude)
-        flatteningRate = if (dt > 0) max(0.0, (previousCurvature - curvature) / dt) else 0.0
     }
 
     /**
@@ -386,7 +364,7 @@ internal class PageFlipModel {
         out[o] = start.toFloat(); out[o + 1] = SEGMENTS.toFloat(); out[o + 2] = (if (direction == 0) 1 else direction).toFloat(); out[o + 3] = 1f
 
         val shadow = runs + RUNS * 4
-        val curl = (curvature / MAX_PROFILE_BEND_AMPLITUDE).coerceIn(0.0, 1.0)
+        val curl = (curvature / MAX_CURVATURE).coerceIn(0.0, 1.0)
         val flattening = 1 - exp(-max(0.0, flatteningRate) / 8)
         val outwardPush = 1 - exp(-max(0.0, edgeVelocityX) / 1.8)
         val leftwardSpeed = max(0.0, -edgeVelocityX)
@@ -394,7 +372,7 @@ internal class PageFlipModel {
         val edge = side * profile[SEGMENTS * 4].toDouble()
         val presence = ((edge + 0.035) / 0.135).coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
         val compression = curl * flattening * (0.62 + outwardPush * 0.38)
-        val strength = if (phase == Phase.COMPLETED) 0.0 else
+        val strength = if (mode == Mode.IDLE || mode == Mode.DONE) 0.0 else
             ((0.018 + maxLift * 0.28 + meanSpeed * 0.011 + compression * 0.12) * presence / (1 + leftwardSpeed * 0.14))
                 .coerceIn(0.0, MAX_SHADOW_STRENGTH)
         out[shadow] = maxX.toFloat()

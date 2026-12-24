@@ -91,6 +91,12 @@ pub(crate) enum Message {
         x: f32,
         y: f32,
     },
+    /// A key pressed in the display window, by its name in the DOM.
+    #[cfg_attr(not(feature = "window"), allow(dead_code))]
+    Key {
+        webview: u32,
+        name: &'static str,
+    },
     /// An `EventLoopProxy` user event; the loop downcasts it to its `T`.
     UserEvent(Box<dyn Any + Send>),
     Exit(i32),
@@ -1484,6 +1490,7 @@ impl<T: UserEvent> Runtime<T> for BlitzRuntime {
                     Message::PointerMove { webview, x, y } => {
                         with_webview(webview, &mut |wv| wv.pointer_move(x, y))
                     }
+                    Message::Key { webview, name } => with_webview(webview, &mut |wv| wv.key(name)),
                     Message::UserEvent(event) => {
                         if let Ok(event) = event.downcast::<T>() {
                             callback(RunEvent::UserEvent(*event));

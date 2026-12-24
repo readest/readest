@@ -1,9 +1,10 @@
 # Readest Lite
 
 readest-app's React UI on a Tauri runtime with no browser engine, for e-ink readers with 512 MB
-of RAM (Kindle, Kobo). The page is a [Blitz](https://github.com/DioxusLabs/blitz) document (Stylo
-CSS, Taffy layout, Parley text) scripted by QuickJS-NG and painted by cairo; Tauri's commands,
-plugins, events and IPC run unchanged.
+of RAM. It runs on Kindles; [PORTING.md](PORTING.md) says what another device needs. The page is a
+[Blitz](https://github.com/DioxusLabs/blitz) document (Stylo CSS, Taffy layout, Parley text)
+scripted by QuickJS-NG and painted by cairo; Tauri's commands, plugins, events and IPC run
+unchanged.
 
 Status: a baseline. readest-app's Tauri export reaches its library page on the host in about 1.2 s
 (debug build). On an emulated armv7 (QEMU, 512 MB) the same page took 25–28 s on 2026-11-07,
@@ -46,15 +47,17 @@ After editing anything under `vendor/`, `scripts/vendor.sh diff` rewrites `patch
 
 ### On a Kindle
 
-A jailbroken Kindle with KUAL; tried on a Voyage (firmware 5.13.6). `scripts/build-kindle.sh`
-builds one static armv7 binary; `KINDLE_FONTS=DIR scripts/deploy-kindle.sh BINARY` installs it
-with `kindle/` (the KUAL menu and `run.sh`) and the fonts in DIR as
+A jailbroken Kindle with KUAL; tried on a Voyage (firmware 5.13.6). `devices/kindle/build.sh`
+builds one static armv7 binary; `KINDLE_FONTS=DIR devices/kindle/deploy.sh BINARY` installs it
+with the KUAL menu and `run.sh` beside it and the fonts in DIR as
 `/mnt/us/extensions/readest-lite`, over KOReader's SSH server. Start it from KUAL: Readest Lite.
 It is a full-screen window on the Kindle's X server at scale 2, in Readest's e-ink mode, with
 Readest's own on-screen keyboard (`READEST_LITE_NO_KEYBOARD`, set by the build). Chinese, Japanese
 and Korean are drawn in the Kindle's own fonts, read from `/usr/java/lib/fonts`. The library stays
 in `/mnt/us/readest-lite`, Import starts in `/mnt/us/documents`, the log is
-`/mnt/us/readest-lite/readest-lite.log`, and Readest's close button quits.
+`/mnt/us/readest-lite/readest-lite.log`, and Readest's close button quits. A Voyage's page
+buttons turn pages as Page Up and Page Down: the Kindle's window manager sends them to a window with
+`WT:true` in its title. An Oasis's take the same way (not tried).
 
 Tests for `src/`: `node --test apps/readest-lite/src/*.test.js` (from the repository root).
 
@@ -73,7 +76,7 @@ blitz-qjs-script, which takes blitz-dom without them, cargo builds blitz-dom wit
 
 | Variable | Effect |
 | --- | --- |
-| `BLITZ_TAURI_WINDOW=1\|gray` | Show frames in an X11 window (feature `window`); clicks, wheel and arrow keys are input |
+| `BLITZ_TAURI_WINDOW=1\|gray` | Show frames in an X11 window (feature `window`); clicks, the wheel, arrow keys, Space and Page Up/Down are input |
 | `BLITZ_TAURI_WM_NAME` | The X11 window's title instead of the app's (Kindle's window manager places windows by title) |
 | `BLITZ_TAURI_OUT=DIR` | Write each frame as `DIR/<label>-NNN.pgm` |
 | `BLITZ_TAURI_SIZE=WxH`, `BLITZ_TAURI_SCALE` | Viewport in device pixels (default 1236x1648, a Paperwhite 5) and scale (2.5) |

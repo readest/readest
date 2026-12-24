@@ -11,6 +11,7 @@ import { createCrossPointConverter } from '@/utils/crosspointClipping';
 import { getIndexFromCfi } from '@/utils/cfi';
 import { getCFIFromPageText, needsPageTextAnchor } from '@/utils/pageTextAnchor';
 import { incomingNoteWins, latestChangeAt, nextBooknoteStamp } from '@/utils/booknoteStamp';
+import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { removeBookNoteOverlays } from '../utils/annotatorUtil';
 
 export const useNotesSync = (bookKey: string) => {
@@ -311,6 +312,8 @@ export const useNotesSync = (bookKey: string) => {
       const oldNotes = config?.booknotes ?? [];
       const existingNote = oldNotes.find((oldNote) => oldNote.id === note.id);
       if (existingNote) {
+        // Strokes drawn since the push merge into the reply like any others.
+        if (existingNote.type === 'ink' && note.inkMeta) return mergeInkNotes(existingNote, note);
         const pushedAt = pushedAtRef.current.get(note.id);
         if (
           pushedAt !== undefined &&
@@ -335,6 +338,7 @@ export const useNotesSync = (bookKey: string) => {
             note,
           );
         }
+        if (existingNote.type === 'ink') return mergeInkNotes(existingNote, note);
         if (incomingNoteWins(existingNote, note)) {
           // A tombstone from KOReader carries no cfi; keep the local anchor or
           // setConfig discards the note instead of recording the deletion. The

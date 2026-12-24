@@ -8,6 +8,12 @@ export interface AudiobookClock {
   readonly paused: boolean;
   /** Plays in the native-tts plugin's playout player rather than the WebView. */
   readonly nativePlayout?: boolean;
+  /**
+   * Called when a playing stream goes silent without an 'error' (#9452). Set by
+   * AudiobookController only: narration, which shares HtmlAudioClock, leaves a
+   * stream that is slow to start alone.
+   */
+  onStall?: () => void;
   /** Point the clock at a track URL and position; resolves when seekable. */
   load(url: string, startAt: number): Promise<void>;
   /**
@@ -41,9 +47,18 @@ export const mediaCrossOrigin = (url: string): 'anonymous' | null => {
   return /^https?:$/.test(protocol) && origin !== globalThis.location.origin ? 'anonymous' : null;
 };
 
+// A playing stream whose position and buffer both stand still for this many
+// polls has gone silent. WebKit fires no error for one that never started, and
+// never asks for the rest (#9452). Counted in polls, not by the clock on the
+// wall, which runs on while the computer sleeps.
+const STALL_POLL_MS = 2_000;
+const STALL_POLLS = 10;
+
 export class HtmlAudioClock implements AudiobookClock {
   #audio: HTMLAudioElement;
   #cors: boolean;
+  #stallTimer: ReturnType<typeof setInterval> | undefined;
+  onStall?: () => void;
 
   /** `cors: false` keeps every track in the default request mode (OPDS catalogs). */
   constructor({ cors = true }: { cors?: boolean } = {}) {
@@ -84,11 +99,33 @@ export class HtmlAudioClock implements AudiobookClock {
   }
 
   play() {
+    this.#watchForStall();
     return this.#audio.play();
   }
 
   pause() {
+    clearInterval(this.#stallTimer);
     this.#audio.pause();
+  }
+
+  // A slow stream can hold the position for a minute while it buffers, so only
+  // one whose buffer has stopped growing too counts as stalled.
+  #watchForStall() {
+    clearInterval(this.#stallTimer);
+    if (!this.onStall) return;
+    let last = '';
+    let still = 0;
+    this.#stallTimer = setInterval(() => {
+      const { paused, networkState, currentTime, buffered } = this.#audio;
+      const ends = Array.from({ length: buffered.length }, (_, i) => buffered.end(i));
+      const progress = [currentTime, ...ends].join();
+      const waiting = !paused && networkState === HTMLMediaElement.NETWORK_LOADING;
+      still = waiting && progress === last ? still + 1 : 0;
+      last = progress;
+      if (still < STALL_POLLS) return;
+      clearInterval(this.#stallTimer);
+      this.onStall?.();
+    }, STALL_POLL_MS);
   }
 
   addEventListener(type: 'ended' | 'error' | 'timeupdate', fn: () => void) {
@@ -100,6 +137,7 @@ export class HtmlAudioClock implements AudiobookClock {
   }
 
   destroy() {
+    clearInterval(this.#stallTimer);
     this.#audio.pause();
     this.#audio.removeAttribute('src');
     this.#audio.load();

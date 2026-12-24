@@ -139,4 +139,18 @@ describe('usePlaybackInfo', () => {
     });
     expect(result.current.position).toBe(15);
   });
+
+  test('exact narration timelines reflect short backward skips (< 3s) immediately', () => {
+    const get = vi.fn().mockReturnValue({ ...info(20, 100, 1), exact: true });
+    const { result } = renderHook(() =>
+      usePlaybackInfo({ bookKey: 'b1', isEink: false, onGetPlaybackInfo: get }),
+    );
+    expect(result.current.position).toBe(20);
+
+    get.mockReturnValue({ ...info(18.5, 100, 1), exact: true });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(result.current.position).toBe(18.5);
+  });
 });

@@ -214,6 +214,7 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 | Build on the device | `md5sum bin/readest-lite` | Matches the stripped build |
 | Book opens, spinner clean | `lp.sh start`, stream `/dev/fb0` during the open | No pixels beyond the arc (no box trace) |
 | Page turns: tap and swipe | `tap.lua` at the side zones, `drag.lua` swipe | One page per input |
+| Page buttons | Press each one in a book and in the library (or write Page Up 104 and Page Down 109 to their input device) | One page per press; `fsrkeypadEnable`, `fsrkeypadPrevEnable` and `fsrkeypadNextEnable` of `com.lab126.deviced` are 1 while Lite is open |
 | Long press, handle drag, Highlight | `drag.lua X Y X Y 10 … 80`, `drag.lua` on the end handle, `tap.lua` Highlight | Range extends, highlight drawn |
 | Scrolling a long menu | `drag.lua` in Advanced Settings | Scrolls, no tap fires |
 | Taps near the top edge | `tap.lua` at y ≥ 50 | Header buttons respond |
@@ -377,7 +378,7 @@ a dropped entry Lite doesn't answer). In order:
   answers Unsupported, as on Linux.
 - G. Discord Rich Presence; `plugin:deep-link|get_current` and readest:// links; sign-in through
   `plugin:oauth` where a browser exists.
-- H. LocalSend (the Kindle's firewall opened for it in kindle/run.sh).
+- H. LocalSend (the Kindle's firewall opened for it in devices/kindle/run.sh).
 - I. Audio in Lite (none today), then Edge TTS (`plugin:websocket`), system voices
   (`plugin:native-tts`, speech-dispatcher) and the audiobook media proxy.
 - J. `clip_url` as a plain fetch (pages that need no script); `fetch_web_browser_resource`.

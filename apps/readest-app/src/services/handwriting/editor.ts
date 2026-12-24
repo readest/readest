@@ -10,7 +10,6 @@ interface PageState {
   strokes: InkStroke[];
   undo: Snapshot[];
   redo: Snapshot[];
-  updatedAt: number;
 }
 
 export type Seg = [number, number, number, number];
@@ -40,7 +39,7 @@ const segDist = (a: Seg, b: Seg) =>
         pointSegDist(b[2], b[3], a),
       );
 
-const segments = (pts: ArrayLike<InkPoint>): Seg[] => {
+export const segments = (pts: ArrayLike<InkPoint>): Seg[] => {
   if (pts.length === 1) return [[pts[0]![0], pts[0]![1], pts[0]![0], pts[0]![1]]];
   const out: Seg[] = [];
   for (let i = 1; i < pts.length; i++) {
@@ -49,38 +48,35 @@ const segments = (pts: ArrayLike<InkPoint>): Seg[] => {
   return out;
 };
 
-/** Where a stroke is drawn now, as polylines; null when it isn't shown. */
-export type PlaceStroke = (stroke: InkStroke) => InkPoint[][] | null;
+/** The ink annotation a stroke belongs to. */
+export const drawingOf = ({ session, id }: InkStroke) => session ?? `ink-${id}`;
 
-const asStored: PlaceStroke = (stroke) => [stroke.points];
-
-/** Whether a path (eraser sweep or tap) comes within `radius` of the placed stroke. */
+/** Whether a path (eraser sweep, box or tap) comes within `radius` of a stroke. */
 export const touches = (
-  stroke: InkStroke,
-  placed: InkPoint[][],
-  pathSegs: Seg[],
+  { points, width }: Pick<InkStroke, 'points' | 'width'>,
+  path: Seg[],
   radius: number,
 ) => {
-  const reach = radius + stroke.width / 2;
-  return placed.some((points) => {
-    const strokeSegs = segments(points);
-    return pathSegs.some((e) => strokeSegs.some((s) => segDist(e, s) <= reach));
-  });
+  const reach = radius + width / 2;
+  const strokeSegs = segments(points);
+  return path.some((e) => strokeSegs.some((s) => segDist(e, s) <= reach));
 };
 
 /**
  * Pure in-memory ink store with per-page undo/redo. Every mutation snapshots
- * the page's stroke list, so add, erase and clear all undo the same way.
+ * the page's stroke list, so all of them undo the same way.
  * Strokes are treated as immutable.
  */
 export class HandwritingEditor {
   private pages = new Map<string, PageState>();
   private listeners = new Set<() => void>();
   private step = 0;
+  /** The drawings changed since they were last taken to be saved. */
+  private edited = new Set<string>();
 
   constructor(pages?: Record<string, InkPage>) {
     for (const [key, page] of Object.entries(pages ?? {})) {
-      this.pages.set(key, { strokes: page.strokes, undo: [], redo: [], updatedAt: page.updatedAt });
+      this.pages.set(key, { strokes: page.strokes, undo: [], redo: [] });
     }
   }
 
@@ -93,6 +89,13 @@ export class HandwritingEditor {
     return [...this.pages].filter(([, state]) => state.strokes.length).map(([key]) => key);
   }
 
+  /** The drawings changed since the last call, by the id their strokes carry. */
+  takeEdited(): Set<string> {
+    const { edited } = this;
+    this.edited = new Set();
+    return edited;
+  }
+
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -101,34 +104,6 @@ export class HandwritingEditor {
   addStroke(page: string, stroke: InkStroke) {
     if (stroke.points.length === 0) return;
     this.commit(new Map([[page, [...this.strokes(page), stroke]]]));
-  }
-
-  /** Removes every stroke touched by the eraser path; returns how many. */
-  erase(
-    page: string,
-    path: ArrayLike<InkPoint> | [number, number][],
-    radius: number,
-    place: PlaceStroke = asStored,
-  ): number {
-    const eraserSegs = segments(path as InkPoint[]);
-    if (eraserSegs.length === 0) return 0;
-    const current = this.strokes(page);
-    const kept = current.filter((stroke) => {
-      const placed = place(stroke);
-      return !placed || !touches(stroke, placed, eraserSegs, radius);
-    });
-    const removed = current.length - kept.length;
-    if (removed > 0) this.commit(new Map([[page, kept]]));
-    return removed;
-  }
-
-  /** Whether any stroke on the page lies within `radius` of the point. */
-  hits(page: string, point: InkPoint, radius: number, place: PlaceStroke = asStored): boolean {
-    const tap = segments([point]);
-    return this.strokes(page).some((stroke) => {
-      const placed = place(stroke);
-      return !!placed && touches(stroke, placed, tap, radius);
-    });
   }
 
   /** Gives strokes a color, on whichever pages they are; returns the pages changed. */
@@ -157,19 +132,25 @@ export class HandwritingEditor {
     return [...edits.keys()];
   }
 
-  clear(page: string) {
-    if (this.strokes(page).length > 0) this.commit(new Map([[page, []]]));
-  }
-
   /** Takes back the last edit of these pages, and what the same edit did on others. */
   undo(...pages: string[]) {
     this.revert(this.lastEdit(pages), 'undo', 'redo');
   }
 
   redo(...pages: string[]) {
-    const step = Math.min(...this.steps(pages, 'redo'));
-    // What was undone before a newer edit is gone.
-    if (step > this.lastEdit(pages)) this.revert(step, 'redo', 'undo');
+    if (this.canRedo(...pages)) {
+      this.revert(Math.min(...this.steps(pages, 'redo')), 'redo', 'undo');
+    }
+  }
+
+  canUndo(...pages: string[]) {
+    return this.steps(pages, 'undo').length > 0;
+  }
+
+  /** What was undone before a newer edit is gone. */
+  canRedo(...pages: string[]) {
+    const steps = this.steps(pages, 'redo');
+    return steps.length > 0 && Math.min(...steps) > this.lastEdit(pages);
   }
 
   /** The step each page would take back, or make again, next. */
@@ -187,8 +168,7 @@ export class HandwritingEditor {
     for (const state of states) {
       const { strokes } = state[from].pop()!;
       state[to].push({ strokes: state.strokes, step });
-      state.strokes = strokes;
-      state.updatedAt = Date.now();
+      this.replace(state, strokes);
     }
     this.notify();
   }
@@ -196,14 +176,20 @@ export class HandwritingEditor {
   private commit(edits: Map<string, InkStroke[]>) {
     const step = ++this.step;
     for (const [page, strokes] of edits) {
-      const state = this.pages.get(page) ?? { strokes: [], undo: [], redo: [], updatedAt: 0 };
+      const state = this.pages.get(page) ?? { strokes: [], undo: [], redo: [] };
       state.undo.push({ strokes: state.strokes, step });
       this.dropRedo(state);
-      state.strokes = strokes;
-      state.updatedAt = Date.now();
+      this.replace(state, strokes);
       this.pages.set(page, state);
     }
     this.notify();
+  }
+
+  private replace(state: PageState, strokes: InkStroke[]) {
+    const [before, after] = [new Set(state.strokes), new Set(strokes)];
+    for (const stroke of before) if (!after.has(stroke)) this.edited.add(drawingOf(stroke));
+    for (const stroke of after) if (!before.has(stroke)) this.edited.add(drawingOf(stroke));
+    state.strokes = strokes;
   }
 
   /** Forgets what a page could redo from an edit on, also where other pages shared it. */

@@ -1,4 +1,4 @@
-import type { Transformer } from './types';
+import type { TransformContext, Transformer } from './types';
 
 // Only curly quotes need a vertical form. Corner quotes already take their
 // vertical shape in vertical text, and replacing them too would lose which
@@ -15,6 +15,16 @@ const verticalQuotationsMapHant: Record<string, string> = {
   '”': '﹂',
   '‘': '﹃',
   '’': '﹄',
+};
+
+const getVerticalQuotationsMap = (
+  ctx: Pick<TransformContext, 'primaryLanguage' | 'userLocale'>,
+) => {
+  const traditionalChineseLocales = ['zh-Hant', 'zh-TW', 'zh_TW'];
+  return traditionalChineseLocales.includes(ctx.primaryLanguage || '') ||
+    traditionalChineseLocales.includes(ctx.userLocale)
+    ? verticalQuotationsMapHant
+    : verticalQuotationsMapHans;
 };
 
 const quotationsMapHans2Hant = {
@@ -49,15 +59,7 @@ export const punctuationTransformer: Transformer = {
 
     const shouldTransformVertical = ctx.viewSettings.vertical;
     if (shouldTransformVertical) {
-      const traditionalChineseLocales = ['zh-Hant', 'zh-TW', 'zh_TW'];
-      let punctuationMap: Record<string, string> = verticalQuotationsMapHans;
-      if (
-        traditionalChineseLocales.includes(ctx.primaryLanguage || '') ||
-        traditionalChineseLocales.includes(ctx.userLocale)
-      ) {
-        punctuationMap = verticalQuotationsMapHant;
-      }
-      for (const [original, vertical] of Object.entries(punctuationMap)) {
+      for (const [original, vertical] of Object.entries(getVerticalQuotationsMap(ctx))) {
         if (ctx.reversePunctuationTransform) {
           result = result.replace(new RegExp(vertical, 'g'), original);
         } else {
@@ -68,4 +70,23 @@ export const punctuationTransformer: Transformer = {
 
     return result;
   },
+};
+
+/**
+ * The vertical step of the transform above, on a loaded section. A section is
+ * transformed before its styles say how it is set, so one that turns the book
+ * vertical (the first open, a chapter after a horizontal cover) still has its
+ * curly quotes. One character for one, so positions in the text hold.
+ */
+export const applyVerticalQuotationMarks = (
+  doc: Document,
+  ctx: Pick<TransformContext, 'primaryLanguage' | 'userLocale'>,
+) => {
+  const punctuationMap = getVerticalQuotationsMap(ctx);
+  const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = walker.currentNode as Text;
+    const replaced = text.data.replace(/[“”‘’]/g, (quote) => punctuationMap[quote]!);
+    if (replaced !== text.data) text.data = replaced;
+  }
 };

@@ -219,6 +219,7 @@ export const transformBookNoteToDB = (bookNote: unknown, userId: string): DBBook
     note,
     global,
     ink,
+    inkMeta,
     crosspoint,
     createdAt,
     updatedAt,
@@ -242,6 +243,8 @@ export const transformBookNoteToDB = (bookNote: unknown, userId: string): DBBook
     global,
     // Absent for other notes, so an upsert never clears stored strokes.
     ink,
+    // Absent for a drawing an app from before stroke merging saved: it counts whole.
+    ink_meta: inkMeta,
     // Absent until a reader or app anchors the highlight for CrossPoint.
     crosspoint,
     created_at: new Date(createdAt ?? Date.now()).toISOString(),
@@ -267,6 +270,7 @@ export const transformBookNoteFromDB = (dbBookNote: DBBookNote): BookNote => {
     note,
     global,
     ink,
+    ink_meta,
     crosspoint,
     created_at,
     updated_at,
@@ -290,6 +294,7 @@ export const transformBookNoteFromDB = (dbBookNote: DBBookNote): BookNote => {
     // No key without strokes: a pulled note is merged over the local one, and
     // a server without the column must not wipe strokes held locally.
     ...(ink ? { ink } : {}),
+    ...(ink_meta ? { inkMeta: ink_meta } : {}),
     ...(crosspoint ? { crosspoint } : {}),
     createdAt: new Date(created_at!).getTime(),
     updatedAt: new Date(updated_at!).getTime(),

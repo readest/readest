@@ -11,10 +11,12 @@ interface InkColorsProps {
   /** The color in use; no swatch is checked without one. */
   color?: string;
   onSelectColor: (color: string) => void;
+  /** Offers only this many, the one in use among them. */
+  count?: number;
 }
 
 /** Swatches of the pen's or marker's colors, for a flex row. B&W e-ink has none to offer. */
-const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor }) => {
+const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor, count }) => {
   const _ = useTranslation();
   const { settings } = useSettingsStore();
   const { isEink, isColorEink } = settings.globalViewSettings;
@@ -22,9 +24,12 @@ const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor }) =
   const checkSize = useResponsiveSize(10);
   if (isEink && !isColorEink) return null;
 
+  const colors: readonly string[] = marker ? MARKER_COLORS : HANDWRITING_COLORS;
+  const offered = colors.slice(0, count);
+  if (color && colors.includes(color) && !offered.includes(color)) offered.splice(-1, 1, color);
   return (
     <>
-      {(marker ? MARKER_COLORS : HANDWRITING_COLORS).map((hex) => (
+      {offered.map((hex) => (
         <button
           key={hex}
           type='button'

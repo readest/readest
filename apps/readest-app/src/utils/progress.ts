@@ -1,3 +1,4 @@
+import { collectAllTocItems } from '@/services/nav/grouping';
 import { localizeNumber } from './number';
 import type { BookProgress } from '@/types/book';
 import type { TOCItem } from '@/libs/document';
@@ -6,12 +7,6 @@ interface ChapterTickSource {
   getSectionFractions: () => number[];
   resolveNavigation: (href: string) => { index?: number } | null | undefined;
 }
-
-const flattenTOCHrefs = (items: TOCItem[]): string[] =>
-  items.flatMap((item) => [
-    ...(item.href ? [item.href] : []),
-    ...(item.subitems?.length ? flattenTOCHrefs(item.subitems) : []),
-  ]);
 
 /**
  * Reading-fraction positions (0..1) of chapter boundaries for the sticky
@@ -25,6 +20,7 @@ const flattenTOCHrefs = (items: TOCItem[]): string[] =>
 export function getChapterTickFractions(
   view: ChapterTickSource | null | undefined,
   toc: TOCItem[] | null | undefined,
+  comic = false,
 ): number[] {
   if (!view || !toc?.length) return [];
   const sectionFractions = view.getSectionFractions();
@@ -33,8 +29,13 @@ export function getChapterTickFractions(
   // sectionFractions[i]. Keep interior starts only (1 .. length-2).
   const lastIndex = sectionFractions.length - 1;
   const ticks = new Set<number>();
-  for (const href of flattenTOCHrefs(toc)) {
-    const index = view.resolveNavigation(href)?.index;
+  // Comic pages and folders already carry their page index. Like resolveHref,
+  // take the first occurrence when an archive repeats a name.
+  const seen = comic ? new Set<string>() : undefined;
+  for (const { href, index: page } of collectAllTocItems(toc)) {
+    if (!href || seen?.has(href)) continue;
+    seen?.add(href);
+    const index = comic && page != null ? page : view.resolveNavigation(href)?.index;
     if (typeof index === 'number' && index >= 1 && index < lastIndex) {
       ticks.add(sectionFractions[index]!);
     }

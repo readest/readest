@@ -91,68 +91,92 @@ export const hasVerticalPanning = (
 };
 
 // In scrolled mode, snap the page-scroll distance to whole lines so the new view
-// tiles cleanly: forward, the new view's top aligns to the first line that wasn't
-// fully visible (so no already-shown line repeats and lines aren't cut at the top);
-// backward, the new view's bottom aligns to the last such line. `distance` is a
+// tiles cleanly: forward, the new view starts with the first line that wasn't
+// fully visible (so no already-shown line repeats and lines aren't cut at its start);
+// backward, the new view ends with the last such line. `distance` is a
 // positive scroll amount. Falls back to `distance` if the geometry is unavailable.
 const snapScrolledDistanceToLines = (
   view: FoliateView,
   distance: number,
   forward: boolean,
+  vertical: boolean,
 ): number => {
   try {
-    const visible = view.renderer.getContents().find((c) => {
-      const f = c.doc?.defaultView?.frameElement?.getBoundingClientRect();
-      return !!f && f.bottom > 1 && f.top < window.innerHeight;
-    });
-    const frameEl = visible?.doc?.defaultView?.frameElement as HTMLElement | undefined;
-    if (!visible || !frameEl) return distance;
-    let container: Element | null = frameEl;
+    const contents = view.renderer.getContents();
+    let container = contents[0]?.doc?.defaultView?.frameElement ?? null;
     while (container && container.id !== 'container') container = container.parentElement;
-    if (!(container instanceof HTMLElement)) return distance;
+    if (!container) return distance;
+    const page = container.getBoundingClientRect();
+    const size = vertical ? page.width : page.height;
 
-    const cRect = container.getBoundingClientRect();
-    const frameRect = frameEl.getBoundingClientRect();
-    const size = cRect.height;
-    const scrollTop = container.scrollTop;
-
-    const range = visible.doc.createRange();
-    range.selectNodeContents(visible.doc.body);
-    const rects = Array.from(range.getClientRects()).filter((r) => r.width > 2 && r.height > 2);
+    // Line boxes of every section on screen, from where the view starts, in
+    // reading order. Vertical text scrolls to the left.
+    const rects = contents.flatMap(({ doc }) => {
+      const frame = doc?.defaultView?.frameElement?.getBoundingClientRect();
+      if (!frame) return [];
+      // `from` and `to` are the sides across the way the text scrolls.
+      const place = (r: DOMRect, { left, top } = { left: 0, top: 0 }) =>
+        vertical
+          ? {
+              start: page.right - left - r.right,
+              end: page.right - left - r.left,
+              from: top + r.top,
+              to: top + r.bottom,
+            }
+          : {
+              start: top + r.top - page.top,
+              end: top + r.bottom - page.top,
+              from: left + r.left,
+              to: left + r.right,
+            };
+      const section = place(frame);
+      if (section.end < 0 || section.start > size) return [];
+      const range = doc.createRange();
+      range.selectNodeContents(doc.body);
+      // A range gives the text and the outermost boxes only, not a picture in a wrapper.
+      const pictures = Array.from(doc.querySelectorAll('img, svg'), (el) =>
+        el.getBoundingClientRect(),
+      );
+      return [...Array.from(range.getClientRects()), ...pictures]
+        .filter((r) => r.width > 2 && r.height > 2)
+        .map((r) => place(r, frame));
+    });
     if (rects.length < 2) return distance;
-    const heights = rects.map((r) => r.height).sort((a, b) => a - b);
-    const maxLineHeight = (heights[Math.floor(heights.length / 2)] ?? 0) * 1.8;
-
-    // Line boxes in content (scroll) coordinates, sorted top-to-bottom (skip
-    // block/container boxes that are much taller than a line).
-    const toContent = (localY: number) => localY + frameRect.top - cRect.top + scrollTop;
-    const lines = rects
-      .filter((r) => r.height <= maxLineHeight)
-      .map((r) => ({ top: toContent(r.top), bottom: toContent(r.bottom) }))
-      .sort((a, b) => a.top - b.top);
+    const thickness = (r: { start: number; end: number }) => r.end - r.start;
+    const thicknesses = rects.map(thickness).sort((a, b) => a - b);
+    // Where most boxes are pictures, the median is one too: a row is never over half a page.
+    const maxLine = Math.min(thicknesses[Math.floor(thicknesses.length / 2)]! * 1.8, size / 2);
+    const lines = rects.filter((r) => thickness(r) <= maxLine);
+    // A thicker box is a row too where it holds no lines (a heading, a picture with or without text
+    // beside it). Only those at the edge matter.
+    const edge = forward ? size : 0;
+    const blocks = rects.filter(
+      (r) =>
+        thickness(r) > maxLine &&
+        thickness(r) < size / 2 &&
+        r.start < edge &&
+        r.end > edge &&
+        !lines.some(
+          (l) =>
+            l.start > r.start - 1 && l.end < r.end + 1 && l.from > r.from - 1 && l.to < r.to + 1,
+        ),
+    );
+    const rows = [...lines, ...blocks].sort((a, b) => a.start - b.start);
 
     let snapped: number;
     if (forward) {
-      // First line not fully visible at the bottom -> it becomes the new view's top.
-      const bottomEdge = scrollTop + size;
-      const next = lines.find((l) => l.bottom > bottomEdge + 1);
+      // First row not fully visible at the end -> it becomes the new view's start.
+      const next = rows.find((r) => r.end > size + 1);
       if (!next) return distance;
-      snapped = next.top - scrollTop;
+      snapped = next.start;
     } else {
-      // Last line not fully visible at the top -> it becomes the new view's bottom.
-      const topEdge = scrollTop;
-      let prev: { top: number; bottom: number } | undefined;
-      for (let i = lines.length - 1; i >= 0; i--) {
-        if (lines[i]!.top < topEdge - 1) {
-          prev = lines[i]!;
-          break;
-        }
-      }
-      if (!prev) return distance;
-      snapped = scrollTop + size - prev.bottom;
+      // The furthest end of the rows not fully visible at the start -> the new view's end.
+      const cut = rows.filter((r) => r.start < -1 && r.end > 0);
+      if (!cut.length) return distance;
+      snapped = size - Math.max(...cut.map((r) => r.end));
     }
-    // Guard against degenerate snaps; keep within roughly one page.
-    return snapped > size * 0.4 && snapped < size * 1.6 ? snapped : distance;
+    // Past one page would skip what lies between, such as the rest of a tall picture.
+    return Math.min(snapped, distance);
   } catch {
     return distance;
   }
@@ -243,6 +267,18 @@ const noteEinkPageTurn = (
   }
 };
 
+// How much of the last screen a turn of a scrolled fixed-layout book shows again.
+// On e-ink a swipe turns too, so nobody can drag a line cut at the edge into
+// view: with no overlap set, a line of the page is repeated. The page doesn't
+// say how tall its lines are; 1/30 of its width holds one of common body text.
+const getScrollingOverlap = ({ renderer }: FoliateView, viewSettings: ViewSettings) => {
+  const { scrollingOverlap, isEink } = viewSettings;
+  if (scrollingOverlap || !isEink || renderer.sideProp !== 'height') return scrollingOverlap;
+  const page = renderer.getContents().find(({ index }) => index === renderer.primaryIndex);
+  const frame = page?.doc.defaultView?.frameElement;
+  return Math.round((frame?.getBoundingClientRect().width ?? 0) / 30);
+};
+
 export const viewPagination = (
   view: FoliateView | null,
   viewSettings: ViewSettings | null | undefined,
@@ -274,7 +310,7 @@ export const viewPagination = (
     const isFixedLayout = view.book.rendition?.layout === 'pre-paginated';
     // Overlap is a fixed-layout (PDF) setting: reflowable turns snap to whole
     // lines below, which already keeps the cut line on the next view.
-    const scrollingOverlap = isFixedLayout ? viewSettings.scrollingOverlap : 0;
+    const scrollingOverlap = isFixedLayout ? getScrollingOverlap(view, viewSettings) : 0;
     const distance = size - scrollingOverlap;
     switch (mode) {
       case 'section':
@@ -287,12 +323,10 @@ export const viewPagination = (
       case 'page':
       default: {
         const forward = !(side === 'left' || side === 'up');
-        // Snap so the view's bottom edge lands between lines (not for vertical flow).
-        const snapped =
-          viewSettings.vertical ||
-          (viewSettings.scrolledDirection === 'horizontal' && isFixedLayout)
-            ? distance
-            : snapScrolledDistanceToLines(view, distance, forward);
+        // Snap so the view's edge lands between lines.
+        const snapped = isFixedLayout
+          ? distance
+          : snapScrolledDistanceToLines(view, distance, forward, viewSettings.vertical);
         // In scrolled mode 'pan' and 'page' both advance a full viewport (the
         // caller's panDistance is ignored here; short pans only exist on the
         // non-scrolled panning path below, which deliberately does not count).

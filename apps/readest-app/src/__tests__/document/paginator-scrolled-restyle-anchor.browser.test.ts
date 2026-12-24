@@ -185,4 +185,50 @@ describe('Scrolled mode keeps the text in view across a restyle (browser)', () =
     await settled();
     expect(topInViewport(range)).toBeCloseTo(before, 0);
   }, 30000);
+
+  it('stays where a jump went when its section is restyled as it loads (#9436)', async () => {
+    // FoliateViewer restyles the first vertical section of a book from `load`.
+    const page = (css: string) => {
+      const lines = Array.from(
+        { length: 80 },
+        (_, i) => `<p id="p${i}">縦書きの本文です。${i}</p>`,
+      );
+      const html = `<!doctype html><style>${css}</style>${lines.join('')}`;
+      return URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    };
+    const urls = [page(''), page('html { writing-mode: vertical-rl }')];
+    const line = (id: string) => (doc: Document) => {
+      const range = doc.createRange();
+      range.selectNodeContents(doc.getElementById(id)!);
+      return range;
+    };
+    paginator = document.createElement('foliate-paginator') as Renderer;
+    Object.assign(paginator.style, { width: '800px', height: '600px', display: 'block' });
+    document.body.appendChild(paginator);
+    paginator.setAttribute('flow', 'scrolled');
+    paginator.open({
+      dir: 'rtl',
+      sections: urls.map((url, i) => ({ id: `${i}`, linear: 'yes', size: 1, load: () => url })),
+    } as unknown as Parameters<Renderer['open']>[0]);
+    paginator.setStyles?.('p { margin: 8px 0 }');
+    // The section's fonts load after the jump has landed.
+    let loadFonts = () => {};
+    paginator.addEventListener('load', (event) => {
+      const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail;
+      if (index !== 1) return;
+      const ready = new Promise<void>((resolve) => (loadFonts = resolve));
+      Object.defineProperty(doc.fonts, 'ready', { value: ready });
+      paginator.setStyles?.('p { margin: 0 24px }');
+    });
+    await paginator.goTo({ index: 0, anchor: line('p0') });
+    await paginator.goTo({ index: 1, anchor: line('p50') });
+    const container = paginator.shadowRoot!.getElementById('container')!;
+    const place = container.scrollLeft;
+    expect(place).toBeLessThan(-600);
+
+    loadFonts();
+    await settled();
+    expect(container.scrollLeft).toBeCloseTo(place, 0);
+    for (const url of urls) URL.revokeObjectURL(url);
+  }, 30000);
 });

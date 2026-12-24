@@ -263,7 +263,9 @@ describe('From Image Folder (#9245)', () => {
   it('keeps the details edited in Book Details', async () => {
     const book = await importNew([page('1.jpg'), page('3.jpg')]);
     const edited = { title: 'Berserk, Ch. 1', author: 'Kentaro Miura' };
-    Object.assign(book, edited, { metadata: { ...book.metadata, ...edited, series: 'Berserk' } });
+    const original = { title: 'Chapter 1', author: '', series: null };
+    const metadata = { ...book.metadata, ...edited, series: 'Berserk', original };
+    Object.assign(book, edited, { metadata });
 
     for (const names of [
       ['1.jpg', '3.jpg'],
@@ -275,7 +277,7 @@ describe('From Image Folder (#9245)', () => {
       );
       expect(live()).toEqual([book]);
       expect(book).toMatchObject({ ...edited, pageCount: names.length });
-      expect(book.metadata).toMatchObject({ ...edited, series: 'Berserk' });
+      expect(book.metadata).toEqual(metadata);
     }
   });
 

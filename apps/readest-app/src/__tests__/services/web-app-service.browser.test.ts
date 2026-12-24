@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { zipSync } from 'fflate';
 import { cdp } from 'vitest/browser';
+import environmentConfig from '@/services/environment';
+import { readWebCover } from '@/services/webBookCovers';
 import { WebAppService } from '@/services/webAppService';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
-import { getLocalBookFilename } from '@/utils/book';
+import { getConfigFilename, getCoverFilename, getLocalBookFilename } from '@/utils/book';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
@@ -80,6 +82,72 @@ describe('WebAppService', () => {
 
   describe('book files in OPFS (#8367)', () => {
     afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ['a scan', [2000, 3000], [768, 1152]],
+      // Wide enough to fill a cropped tile.
+      ['a webtoon strip', [1000, 8000], [768, 6144]],
+      ['a small cover', [600, 900], [600, 900]],
+    ])('scales %s down for the shelf and keeps the full cover', async (_, full, shelf) => {
+      const web = await environmentConfig.getAppService();
+      const page = new OffscreenCanvas(full[0]!, full[1]!);
+      page.getContext('2d')!.fillRect(0, 0, full[0]!, full[1]!);
+      const png = new Uint8Array(await (await page.convertToBlob()).arrayBuffer());
+      const cbz = new File([zipSync({ '001.png': png })], `${full}.cbz`);
+      const book = (await web.importBook(cbz, []))!;
+
+      const size = async (cover: File | null | undefined) => {
+        const { width, height } = await createImageBitmap(cover!);
+        return [width, height];
+      };
+      expect(await size(await readWebCover(book, true))).toEqual(shelf);
+      expect(await size(await readWebCover(book))).toEqual(full);
+    });
+
+    it('saves a scaled cover for later visits until the cover or the book goes', async () => {
+      const web = await environmentConfig.getAppService();
+      const scan = async (color: string) => {
+        const page = new OffscreenCanvas(1000, 1500);
+        const context = page.getContext('2d')!;
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1000, 1500);
+        return new Uint8Array(await (await page.convertToBlob()).arrayBuffer());
+      };
+      const cbz = new File([zipSync({ '001.png': await scan('red') })], 'Saved.cbz');
+      const book = (await web.importBook(cbz, []))!;
+      const folder = `cover-thumbnails/${book.hash}`;
+      const saved = async () => (await web.readDirectory(folder, 'Cache')).map(({ path }) => path);
+      // A later visit has nothing in memory: another blob URL stands in for it.
+      let visit = 0;
+      const open = () => readWebCover({ ...book, coverImageUrl: `blob:${++visit}` }, true);
+      const red = async () => {
+        const cover = await createImageBitmap((await open())!);
+        const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+        context.drawImage(cover, 0, 0);
+        return context.getImageData(0, 0, 1, 1).data[0]! > 128;
+      };
+      expect(await red()).toBe(true);
+      await expect.poll(saved).toHaveLength(1);
+
+      const decode = vi.spyOn(window, 'createImageBitmap');
+      expect((await open())!.size).toBeGreaterThan(0);
+      expect(decode).not.toHaveBeenCalled();
+      decode.mockRestore();
+
+      // The file changes before the book's cover hash does, as in an edit or a sync.
+      const [before] = await saved();
+      await web.writeFile(getCoverFilename(book), 'Books', (await scan('blue')).buffer);
+      expect(await red()).toBe(false);
+      await expect
+        .poll(async () => {
+          const paths = await saved();
+          return paths.length === 1 && paths[0] !== before;
+        })
+        .toBe(true);
+
+      await web.deleteBook(book, 'purge');
+      expect(await saved()).toEqual([]);
+    });
 
     it('reopens a comic saved under its filename without scanning the folder', async ({
       onTestFinished,
@@ -299,6 +367,46 @@ describe('WebAppService', () => {
         service.writeFile('late/new.epub', 'Books', new LateUnlockFile([], 'new.epub')),
       ).rejects.toThrow('connection lost');
       expect(await service.exists('late/new.epub', 'Books')).toBe(false);
+    });
+
+    it('reads a file whole while it is saved again (#9397)', async () => {
+      const path = 'busy/config.json';
+      await service.writeFile(path, 'Books', '{"v":1}');
+      // A save that comes once the read has the file, as Chromium then fails the read.
+      const { getFile } = FileSystemFileHandle.prototype;
+      let saved: Promise<void> | undefined;
+      vi.spyOn(FileSystemFileHandle.prototype, 'getFile').mockImplementationOnce(async function (
+        this: FileSystemFileHandle,
+      ) {
+        const file = await getFile.call(this);
+        saved = service.writeFile(path, 'Books', '{"v":2}');
+        await Promise.race([saved, new Promise((r) => setTimeout(r, 200))]);
+        return file;
+      });
+
+      expect(await service.readFile(path, 'Books', 'text')).toBe('{"v":1}');
+      await saved;
+      expect(await service.readFile(path, 'Books', 'text')).toBe('{"v":2}');
+    });
+
+    it("doesn't take a config it can't look up or read for a book without one", async () => {
+      const book = (await service.importBook(await getBookFile('sample-alice.epub'), []))!;
+      const settings = await service.loadSettings();
+      const load = () => service.loadBookConfig(book, settings);
+      await service.saveBookConfig(book, { ...(await load()), location: 'saved' }, settings);
+
+      const interrupted = new DOMException('lookup interrupted', 'AbortError');
+      vi.spyOn(FileSystemDirectoryHandle.prototype, 'getFileHandle').mockRejectedValueOnce(
+        interrupted,
+      );
+      await expect(load()).rejects.toThrow();
+      const unreadable = new DOMException('cannot be read', 'NotReadableError');
+      vi.spyOn(FileSystemFileHandle.prototype, 'getFile').mockRejectedValueOnce(unreadable);
+      await expect(load()).rejects.toBe(unreadable);
+
+      expect((await load()).location).toBe('saved');
+      await service.deleteFile(getConfigFilename(book), 'Books');
+      expect((await load()).location).toBeUndefined();
     });
 
     it("keeps another write's file when a write to the same path fails", async () => {

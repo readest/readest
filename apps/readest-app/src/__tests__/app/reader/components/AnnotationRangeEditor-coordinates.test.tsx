@@ -87,4 +87,8 @@ it.each([
   expect(x).toBeCloseTo(inFrame ? 200 : 130);
   expect(y).toBeCloseTo(inFrame ? 80 / 0.6 - 2 : 98);
   expect(h.apply).toHaveBeenCalledWith(range, 0, false, true);
+  // One object for the whole drag, which keeps the column it is in
+  fireEvent(handle, pointer('pointermove'));
+  expect(h.caret.mock.calls.at(-1)![5]).toBe(h.caret.mock.calls.at(-2)![5]);
+  expect(h.caret.mock.calls.at(-1)![5]).toMatchObject({ node: text, last: text });
 });

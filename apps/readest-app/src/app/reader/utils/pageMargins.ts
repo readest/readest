@@ -42,8 +42,8 @@ export const originalPageRect = (
   return rects[second && y >= rect.top + second.y * rect.height ? 1 : 0]!;
 };
 
-// A spread shares one ink rectangle. Keep the inside edges together
-// and both pages vertically centred, even when their margins differ.
+// Keep the inside edges of a spread together and both pages vertically
+// centred, even when their margins differ.
 export const pageMargins = (book: BookDoc, renderer: Renderer, index: number, edges: Margins) => {
   if (!edges || renderer.scrolled || renderer.getAttribute('spread') !== 'auto') return edges;
   // Fixed layout shows a portrait box one page at a time.

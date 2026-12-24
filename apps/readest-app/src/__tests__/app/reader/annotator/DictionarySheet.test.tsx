@@ -147,7 +147,10 @@ vi.mock('@/services/dictionaries/providers/contextProvider', async () => {
       label: 'Context Dictionary',
       lookup: contextLookup,
     },
-    getContextTranslator: () => {
+    chooseContextService: (id: string) =>
+      useCustomDictionaryStore.getState().setContextTranslatorId(id),
+    getAIServices: getLLMTranslators,
+    getAIService: () => {
       const translators = getLLMTranslators();
       const id = useCustomDictionaryStore.getState().settings.contextTranslatorId;
       return translators.find((t) => t.id === id) ?? translators[0];
@@ -727,7 +730,7 @@ describe('DictionarySheet — context dictionary AI translator (#7669)', () => {
       expect(screen.getByText('CMU American English spelling')).toBeTruthy(),
     );
     const lookupsBefore = starDictLookups;
-    const picker = screen.getByLabelText('AI Translator') as HTMLSelectElement;
+    const picker = screen.getByLabelText('AI Service') as HTMLSelectElement;
     expect(picker.value).toBe('gpt');
     const contextCard = picker.closest('[data-testid="dict-card"]')!;
     const expanded = contextCard.getAttribute('aria-expanded');
@@ -784,7 +787,7 @@ describe('DictionarySheet — context dictionary AI translator (#7669)', () => {
     renderSheet({ word: 'hello' });
 
     await waitFor(() => expect(screen.getByText('gpt explains hello')).toBeTruthy());
-    const picker = screen.getByLabelText('AI Translator') as HTMLSelectElement;
+    const picker = screen.getByLabelText('AI Service') as HTMLSelectElement;
     const contextCard = picker.closest('[data-testid="dict-card"]')!;
     const otherCards = () =>
       screen.getAllByTestId('dict-card').filter((card) => card !== contextCard);
@@ -808,7 +811,7 @@ describe('DictionarySheet — context dictionary AI translator (#7669)', () => {
       'false',
       'false',
     ]);
-    expect(screen.getByLabelText('AI Translator')).toBe(picker);
+    expect(screen.getByLabelText('AI Service')).toBe(picker);
     expect(document.activeElement).toBe(picker);
     expect(contextCard.querySelector('[data-testid="dict-card-skeleton"]')).not.toBeNull();
 
@@ -833,7 +836,7 @@ describe('DictionarySheet — context dictionary AI translator (#7669)', () => {
     renderSheet({ word: 'hello' });
 
     await waitFor(() => expect(screen.getByText('gpt explains hello')).toBeTruthy());
-    expect(screen.queryByLabelText('AI Translator')).toBeNull();
+    expect(screen.queryByLabelText('AI Service')).toBeNull();
   });
 });
 

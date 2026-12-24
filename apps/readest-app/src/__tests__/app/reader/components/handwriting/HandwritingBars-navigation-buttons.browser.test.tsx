@@ -30,6 +30,11 @@ vi.mock('@/app/reader/hooks/useHandwriting', () => {
     attach: noop,
     detach: noop,
     setErasing: noop,
+    openNote: null,
+    noteWidth: null,
+    turnsBySwipe: false,
+    canUndo: true,
+    canRedo: true,
     selecting: false,
     selectBox: null,
     selection: null,
@@ -54,31 +59,19 @@ const { default: HandwritingOverlay } = await import(
 const CELL = { width: 360, height: 360 };
 const none: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-const Book = ({
-  gridInsets = none,
-  buttonInsets,
-}: {
-  gridInsets?: Insets;
-  buttonInsets?: Insets;
-}) => (
+const Book = ({ gridInsets = none }: { gridInsets?: Insets }) => (
   <div style={{ position: 'fixed', left: 0, top: 0, ...CELL }}>
-    <HandwritingOverlay bookKey='book' gridInsets={gridInsets} buttonInsets={buttonInsets} />
+    <HandwritingOverlay bookKey='book' gridInsets={gridInsets} />
   </div>
 );
 
-const bar = () => {
-  const dock = document.querySelector('[data-ink-exclude]')!;
-  const { left, right, top, bottom } = dock.getBoundingClientRect();
-  const icons = screen.getAllByRole('button').map((button) => button.getBoundingClientRect());
-  return {
-    box: { left, right, top, bottom },
-    icons: {
-      left: Math.min(...icons.map((rect) => rect.left)),
-      right: Math.max(...icons.map((rect) => rect.right)),
-      bottom: Math.max(...icons.map((rect) => rect.bottom)),
-    },
-  };
-};
+/** The tools' bar and the one with Done. */
+const bars = () =>
+  ['Pen', 'Done'].map((name) => {
+    const bar = screen.getByRole('button', { name }).closest('[data-ink-exclude]')!;
+    const { left, right, top, bottom } = bar.getBoundingClientRect();
+    return { left, right, top, bottom };
+  });
 
 beforeEach(async () => {
   await page.viewport(720, 360);
@@ -86,39 +79,34 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
-describe('the drawing bar while another book shows the navigation buttons', () => {
-  it('moves above buttons at the bottom, and back when they hide', () => {
+describe('the drawing bars while another book shows the navigation buttons', () => {
+  it('move above buttons at the bottom, and back when they hide', () => {
     const { rerender } = render(<Book />);
-    const hidden = bar();
-    const bottom = { ...none, bottom: 48 };
-    rerender(<Book gridInsets={bottom} buttonInsets={bottom} />);
-    const shown = bar();
-    expect(shown.icons.bottom).toBeCloseTo(hidden.icons.bottom - 48, 1);
-    // It reaches under them, so the pen does not draw there either.
-    expect(shown.box.bottom).toBe(CELL.height);
+    const [tools, actions] = bars();
+    rerender(<Book gridInsets={{ ...none, bottom: 48 }} />);
+    expect(bars()[0]!.bottom).toBeCloseTo(tools!.bottom - 48, 1);
+    expect(bars()[1], 'nothing covers the top').toEqual(actions);
     rerender(<Book />);
-    expect(bar()).toEqual(hidden);
+    expect(bars()).toEqual([tools, actions]);
   });
 
-  it.each(['left', 'right'] as const)('ends beside buttons at the %s', (side) => {
-    render(<Book buttonInsets={{ ...none, [side]: 48 }} />);
-    const { box, icons } = bar();
-    const clear = { left: 0, right: CELL.width };
-    clear[side] += side === 'left' ? 48 : -48;
-    expect({ left: box.left, right: box.right }).toEqual(clear);
-    expect(icons.left).toBeGreaterThanOrEqual(clear.left);
-    expect(icons.right).toBeLessThanOrEqual(clear.right);
+  it.each(['left', 'right'] as const)('stay clear of buttons at the %s', (side) => {
+    render(<Book gridInsets={{ ...none, [side]: 48 }} />);
+    for (const { left, right } of bars()) {
+      expect(left).toBeGreaterThanOrEqual(side === 'left' ? 48 : 0);
+      expect(right).toBeLessThanOrEqual(CELL.width - (side === 'right' ? 48 : 0));
+    }
   });
 
-  // The BOOX pen draws everywhere but on the bar, as it was last measured.
+  // The BOOX pen draws everywhere but on the bars, as they were last measured.
   it.each([
     ['the bottom', { ...none, bottom: 48 }],
     ['a side', { ...none, right: 48 }],
-  ])('tells the pen where it went for buttons at %s', (_name, insets) => {
+  ])('tell the pen where they went for buttons at %s', (_name, insets) => {
     const { rerender } = render(<Book />);
-    let measured: ReturnType<typeof bar>['box'] | null = null;
-    h.refreshObstructions.mockImplementation(() => (measured = bar().box));
-    rerender(<Book gridInsets={insets} buttonInsets={insets} />);
-    expect(measured).toEqual(bar().box);
+    let measured: ReturnType<typeof bars> | null = null;
+    h.refreshObstructions.mockImplementation(() => (measured = bars()));
+    rerender(<Book gridInsets={insets} />);
+    expect(measured).toEqual(bars());
   });
 });

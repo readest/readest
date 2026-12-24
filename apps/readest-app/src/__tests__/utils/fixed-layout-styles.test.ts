@@ -202,4 +202,36 @@ describe('PDF dark mode (#6548)', () => {
     // the invert toggle has no effect in light mode
     expect(getPDFPageColors(vs, makeThemeCode())?.keepImages).toBe(true);
   });
+
+  it('keeps the letters of a selection black on a white PDF page', () => {
+    const vs = makeViewSettings({ applyThemeToPDF: false, invertImgColorInDark: false });
+    const multiplies = /\.pdf-selection \{[^}]*mix-blend-mode: multiply;/;
+    for (const theme of [makeThemeCode(), darkTheme])
+      expect(fixedLayoutCss(vs, theme)).toMatch(multiplies);
+    // On a dark page it would hide the tint
+    expect(fixedLayoutCss({ ...vs, invertImgColorInDark: true }, darkTheme)).not.toMatch(
+      multiplies,
+    );
+  });
+
+  it('tints a PDF selection for the page it is on, white or dark', () => {
+    const tint = (settings: Partial<ViewSettings>, theme: ThemeCode) =>
+      fixedLayoutCss(makeViewSettings(settings), theme).match(
+        /\.pdf-selection \{[^}]*background: ([^;]+);/,
+      )?.[1];
+    const light = tint({}, makeThemeCode());
+    // The page stays white in a dark theme unless it is themed or inverted
+    const white = { applyThemeToPDF: false, invertImgColorInDark: false };
+    expect(tint(white, darkTheme)).toBe(light);
+    const dark = tint({ ...white, applyThemeToPDF: true }, darkTheme);
+    expect(dark).not.toBe(light);
+    expect(tint({ ...white, invertImgColorInDark: true }, darkTheme)).toBe(dark);
+    // Override Book Color blends the page into a dark background, but not a black one
+    const override = { ...white, overrideColor: true };
+    expect(tint(override, darkTheme)).toBe(dark);
+    expect(tint(override, { ...darkTheme, bg: '#000000' })).toBe(light);
+    // E-ink has no colors: grey that is seen on the page
+    expect(tint({ ...white, isEink: true }, darkTheme)).toBe('rgb(0 0 0 / .25)');
+    expect(tint({ isEink: true, applyThemeToPDF: true }, darkTheme)).toBe('rgb(255 255 255 / .25)');
+  });
 });

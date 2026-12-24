@@ -69,7 +69,8 @@ const loadFileSystem = async (os: string, writer?: FakeFileWriter) => {
   return { fs: nativeFileSystem, NativeFile };
 };
 
-describe('writing bytes from the page on Android', () => {
+// The first test to load the native app service takes 3 s for it.
+describe('writing bytes from the page on Android', { timeout: 30000 }, () => {
   let writer: FakeFileWriter;
   let stored: Map<string, Buffer>;
 
