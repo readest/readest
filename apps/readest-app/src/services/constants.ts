@@ -19,6 +19,7 @@ import {
 } from '@/types/book';
 import {
   HardcoverSettings,
+  AniListSettings,
   NeoDBSettings,
   PageboundSettings,
   BookOrbitSettings,
@@ -173,6 +174,14 @@ export const DEFAULT_NEODB_SETTINGS = {
   lastSyncedAt: 0,
   autoSync: false,
 } as NeoDBSettings;
+
+export const DEFAULT_ANILIST_SETTINGS: AniListSettings = {
+  enabled: false,
+  accessToken: '',
+  username: '',
+  series: {},
+  lastSyncedAt: 0,
+};
 
 export const NOTION_API_BASE_URL = 'https://api.notion.com/v1';
 export const NOTION_API_VERSION = '2026-03-11';
@@ -337,6 +346,7 @@ export const DEFAULT_SYSTEM_SETTINGS: Partial<SystemSettings> = {
   hardcover: DEFAULT_HARDCOVER_SETTINGS,
   pagebound: DEFAULT_PAGEBOUND_SETTINGS,
   neodb: DEFAULT_NEODB_SETTINGS,
+  anilist: DEFAULT_ANILIST_SETTINGS,
   notion: DEFAULT_NOTION_SETTINGS,
   obsidian: DEFAULT_OBSIDIAN_SETTINGS,
   webdav: DEFAULT_WEBDAV_SETTINGS,

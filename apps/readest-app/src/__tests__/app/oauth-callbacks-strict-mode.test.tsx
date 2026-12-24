@@ -36,6 +36,7 @@ vi.mock('@/services/neodb', () => ({
     getMe = async () => ({ username: 'reader' });
   },
 }));
+vi.mock('@/services/anilist', () => ({ connectAniList: async () => {} }));
 vi.mock('@/components/settings/integrations/cloudSync', () => ({
   persistCloudProviderEnabled,
 }));
@@ -44,6 +45,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import GDriveCallback from '@/app/gdrive-callback/page';
 import OneDriveCallback from '@/app/onedrive-callback/page';
 import NeoDBCallback from '@/app/neodb-callback/page';
+import AniListCallback from '@/app/anilist-callback/page';
 
 const pages: { name: string; Page: FC; url: string; stash: Record<string, string> }[] = [
   {
@@ -73,6 +75,14 @@ const pages: { name: string; Page: FC; url: string; stash: Record<string, string
         state: 's1',
         returnPath: '/library',
       }),
+    },
+  },
+  {
+    name: '/anilist-callback',
+    Page: AniListCallback,
+    url: '/anilist-callback#access_token=a&token_type=Bearer&state=s1',
+    stash: {
+      anilist_web_oauth_pending: JSON.stringify({ state: 's1', returnPath: '/library' }),
     },
   },
 ];

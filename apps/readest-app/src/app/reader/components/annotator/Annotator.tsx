@@ -48,6 +48,7 @@ import { useReadwiseSync } from '../../hooks/useReadwiseSync';
 import { useHardcoverSync } from '../../hooks/useHardcoverSync';
 import { usePageboundSync } from '../../hooks/usePageboundSync';
 import { useNeoDBSync } from '../../hooks/useNeoDBSync';
+import { useAniListSync } from '../../hooks/useAniListSync';
 import { useNotionSync } from '../../hooks/useNotionSync';
 import { useObsidianSync } from '../../hooks/useObsidianSync';
 import { useTextSelector } from '../../hooks/useTextSelector';
@@ -189,6 +190,7 @@ const PositionFollowers: React.FC<{
   const { pullPrompt, resolvePull } = useHardcoverSync(bookKey);
   usePageboundSync(bookKey);
   useNeoDBSync(bookKey);
+  useAniListSync(bookKey);
 
   useEffect(() => {
     if (!progress) return;

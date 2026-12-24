@@ -1,4 +1,5 @@
 import { isWebAppPlatform, hasCli } from '@/services/environment';
+import { isAniListOAuthRedirectUrl } from '@/services/anilist/anilistOAuth';
 import { AppService } from '@/types/system';
 import { getCurrent } from '@tauri-apps/plugin-deep-link';
 
@@ -78,19 +79,21 @@ const parseIntentOpenWithFiles = async (appService: AppService | null) => {
     return null;
   }
   if (urls && urls.length > 0) {
-    console.log('Intent Open with URL:', urls);
     return urls
       .map((url) => {
         if (url.startsWith('file://')) {
+          console.log('Intent Open with URL:', url);
           if (appService?.isIOSApp) {
             return url;
           } else {
             return decodeFileUrlPath(url);
           }
         } else if (url.startsWith('content://')) {
+          console.log('Intent Open with URL:', url);
           return url;
         } else {
-          console.info('Skip non-file URL:', url);
+          // It can be a sign-in's answer, token included, and crash reports carry the log.
+          console.info('Skip non-file URL:', url.split(':')[0]);
           return null;
         }
       })
@@ -126,5 +129,6 @@ export const parseOpenWithFiles = async (appService: AppService | null) => {
   if (!files || files.length === 0) {
     files = await parseIntentOpenWithFiles(appService);
   }
-  return files;
+  // Closed while the reader was signing in, the app is started by the answer.
+  return files && files.filter((file) => !isAniListOAuthRedirectUrl(file));
 };
