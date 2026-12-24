@@ -39,11 +39,10 @@ class MediaArtworkFilesTest {
         val artworkFiles = MediaArtworkFiles()
         assertNull(artworkFiles.libraryCover(cacheDir, "book.jpg"))
 
-        thumbnail("v1").apply { parentFile!!.mkdirs() }.writeText("old")
-        assertEquals(thumbnail("v1"), artworkFiles.libraryCover(cacheDir, "book.jpg"))
-
-        thumbnail("v2").apply { parentFile!!.mkdirs() }.writeText("new")
-        assertEquals(thumbnail("v2"), artworkFiles.libraryCover(cacheDir, "book.jpg"))
+        for (version in listOf("v1", "v2", "v3")) {
+            thumbnail(version).apply { parentFile!!.mkdirs() }.writeText(version)
+            assertEquals(thumbnail(version), artworkFiles.libraryCover(cacheDir, "book.jpg"))
+        }
     }
 
     @Test

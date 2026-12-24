@@ -17,7 +17,10 @@
 // turn it back into a `Uint8Array` before persisting through the existing
 // `Books/<hash>/cover.<ext>` path.
 
-use image::{codecs::jpeg::JpegEncoder, imageops::FilterType, GenericImageView};
+use image::{
+    codecs::jpeg::JpegEncoder, imageops::FilterType, metadata::Orientation, DynamicImage,
+    GenericImageView, ImageDecoder, ImageReader, ImageResult,
+};
 use md5::{Digest, Md5};
 use serde::Serialize;
 use std::fs::File;
@@ -50,17 +53,30 @@ pub struct RawCoverImage {
     pub mime: String,
 }
 
+/// Decode a cover and turn it the way its EXIF tag says, as a browser does. A
+/// re-encoded cover has no tag, so without this a phone's photo ends up sideways.
+pub fn decode_cover(bytes: &[u8]) -> ImageResult<DynamicImage> {
+    let mut image = image::load_from_memory(bytes)?;
+    let orientation = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()?
+        .into_decoder()
+        .and_then(|mut decoder| decoder.orientation())
+        .unwrap_or(Orientation::NoTransforms);
+    image.apply_orientation(orientation);
+    Ok(image)
+}
+
 /// Decode `bytes`, and if the long edge exceeds [`COVER_MAX_LONG_EDGE`],
 /// resize ([`COVER_RESIZE_FILTER`], aspect ratio preserved) and re-encode
 /// as JPEG at [`COVER_JPEG_QUALITY`].
 ///
 /// On any decode/encode failure we fall back to the original bytes + the
 /// caller-provided MIME so a malformed (but viewable) cover still makes it
-/// to disk. `hint_mime` is informative only — `image::load_from_memory`
+/// to disk. `hint_mime` is informative only — `decode_cover`
 /// sniffs the actual format from the magic bytes, so misclaimed MIMEs in
 /// the source container don't trip us up.
 pub fn maybe_resize_cover(bytes: Vec<u8>, hint_mime: &str) -> (Vec<u8>, String) {
-    let img = match image::load_from_memory(&bytes) {
+    let img = match decode_cover(&bytes) {
         Ok(i) => i,
         Err(_) => return (bytes, hint_mime.to_string()),
     };
@@ -150,4 +166,37 @@ pub fn compute_partial_md5_file(file: &mut File) -> std::io::Result<String> {
     }
 
     Ok(format!("{:x}", hasher.finalize()))
+}
+
+/// A 1200x800 JPEG, red on the left and blue on the right, whose EXIF tag says
+/// to turn it a quarter to the right: upright it is 800x1200 with red on top.
+#[cfg(test)]
+pub fn sideways_photo() -> Vec<u8> {
+    const EXIF_ORIENTATION_6: &[u8] =
+        b"\xff\xe1\x00\x22Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+    let photo = image::RgbImage::from_fn(1200, 800, |x, _| {
+        image::Rgb(if x < 600 {
+            [220, 20, 20]
+        } else {
+            [20, 20, 220]
+        })
+    });
+    let mut jpeg = Vec::new();
+    JpegEncoder::new(&mut jpeg).encode_image(&photo).unwrap();
+    jpeg.splice(2..2, EXIF_ORIENTATION_6.iter().copied());
+    jpeg
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_resized_photo_cover_stays_upright() {
+        let (cover, _) = maybe_resize_cover(sideways_photo(), "image/jpeg");
+        let cover = image::load_from_memory(&cover).unwrap().into_rgb8();
+        assert_eq!(cover.dimensions(), (341, 512));
+        assert!(cover.get_pixel(170, 50)[0] > 150, "red is on top");
+        assert!(cover.get_pixel(170, 460)[2] > 150, "blue is at the bottom");
+    }
 }
