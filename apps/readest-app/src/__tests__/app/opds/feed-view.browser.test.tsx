@@ -166,14 +166,20 @@ describe('OPDS publication cards in Chromium', () => {
     await page.viewport(390, 844);
     onTestFinished(() => page.viewport(1920, 1080));
     const publications = someInSeries(60, (index) => index >= 6);
-    // A row with neither line, a row with an author, then rows with a series only.
+    // A row with blank author names, a row with authors, then rows with a series only.
     const feed = {
       metadata: { title: 'Catalog' },
       links: [],
       publications: publications.map((publication, index) =>
         index >= 3 && index < 6
           ? publication
-          : { ...publication, metadata: { ...publication.metadata, author: undefined } },
+          : {
+              ...publication,
+              metadata: {
+                ...publication.metadata,
+                author: index < 3 ? [{ name: ' ', links: [] }] : undefined,
+              },
+            },
       ),
     };
     const { container } = renderFeed(feed, undefined, false, 390);

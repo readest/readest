@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { MdCheckCircle, MdCheckCircleOutline } from 'react-icons/md';
 import { useLongPress } from '@/hooks/useLongPress';
-import { getOPDSLocalizedText, getOPDSSeries } from '@/services/opds/metadata';
+import { getOPDSLocalizedText, getOPDSSeries, personNames } from '@/services/opds/metadata';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
 import { getFormatExt } from '@/services/opds/formats';
@@ -29,11 +29,7 @@ interface PublicationCardProps {
 }
 
 const getAuthorNames = ({ metadata }: OPDSPublication) =>
-  [metadata?.author ?? []]
-    .flat()
-    .map((a) => getOPDSLocalizedText(typeof a === 'string' ? a : a?.name))
-    .filter((name): name is string => Boolean(name))
-    .map(formatContributorName);
+  personNames(metadata?.author).map(formatContributorName);
 
 /** The lines a card shows below the title: the authors and the series. */
 export const countDetailLines = (publication: OPDSPublication) =>

@@ -38,7 +38,7 @@ export function getOPDSLocalizedText(value: unknown): string | undefined {
 // given as a language map.
 type PersonLike = string | { name?: string | LanguageMap } | undefined;
 
-const personNames = (value: PersonLike | PersonLike[] | undefined): string[] => {
+export const personNames = (value: PersonLike | PersonLike[] | undefined): string[] => {
   const values = Array.isArray(value) ? value : [value];
   return values
     .map((v) => (getOPDSLocalizedText(typeof v === 'string' ? v : v?.name) ?? '').trim())
