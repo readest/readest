@@ -13,9 +13,10 @@ const h = vi.hoisted(() => ({
   library: [] as Array<Record<string, unknown>>,
   clockOptions: undefined as unknown,
   hooks: null as {
+    onTick?: (position: number) => void;
     onSeek?: (position: number) => void;
     onPause?: (position: number) => void;
-    onEnd?: (position: number | null) => void;
+    onEnd?: (position: number | null, ended?: boolean) => void;
   } | null,
 }));
 
@@ -206,7 +207,7 @@ describe('session end', () => {
     h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
     await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
 
-    h.hooks!.onEnd!(20);
+    h.hooks!.onEnd!(20, true);
 
     expect(h.library[0]!['readingStatus']).toBe('finished');
     expect(h.library[0]!['readingStatusUpdatedAt']).toBeTypeOf('number');
@@ -221,27 +222,30 @@ describe('session end', () => {
     expect(h.library[0]!['readingStatus']).toBeUndefined();
   });
 
-  // The saved position is rounded; 19.6 s of a 20 s book is not the end.
-  it('does not mark the book finished just short of the end', async () => {
+  // The length can be an estimate (an MP3 without a Xing header), and the
+  // native clock runs on while the app sleeps: neither position is the end.
+  it('does not mark the book finished from a position alone', async () => {
     h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
     await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
 
-    h.hooks!.onPause!(19.6);
+    h.hooks!.onSeek!(20);
+    h.hooks!.onTick!(25);
+    h.hooks!.onPause!(25);
+    h.hooks!.onEnd!(25);
 
     expect(h.library[0]!['readingStatus']).toBeUndefined();
   });
 
-  // Marked unread from the library while the session is still open at the end:
-  // the session's last save must not mark it finished again.
-  it('keeps a status the listener changed after the book was finished', async () => {
+  it('marks the book finished at its end after a seek to the end was undone', async () => {
     h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
     await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
     h.hooks!.onSeek!(20);
     h.library = [{ ...h.library[0]!, readingStatus: 'unread' }];
+    h.hooks!.onSeek!(5);
 
-    h.hooks!.onEnd!(20);
+    h.hooks!.onEnd!(20, true);
 
-    expect(h.library[0]!['readingStatus']).toBe('unread');
+    expect(h.library[0]!['readingStatus']).toBe('finished');
   });
 });
 

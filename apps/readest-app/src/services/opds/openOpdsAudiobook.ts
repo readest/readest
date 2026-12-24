@@ -92,8 +92,7 @@ export const recordDuration = (
 
 export const makeProgressSaver = (appService: AppService, bookHash: string, duration: number) => {
   let lastPersistAt = 0;
-  let reachedEnd = false;
-  return (positionSec: number, force: boolean): void => {
+  return (positionSec: number, force: boolean, ended = false): void => {
     const { library, setLibrary } = useLibraryStore.getState();
     const idx = library.findIndex((b) => b.hash === bookHash);
     if (idx === -1) return;
@@ -103,10 +102,10 @@ export const makeProgressSaver = (appService: AppService, bookHash: string, dura
     // same way the reader's progress saves do for regular books.
     const newLibrary = library.slice();
     const updated: Book = { ...library[idx]!, progress, updatedAt: now };
-    // Played to the end: finished, as an ebook is at 100% (#9435). Only once
-    // per session, so a status changed since then is kept.
-    const finished = !reachedEnd && positionSec >= duration && updated.readingStatus !== 'finished';
-    if (positionSec >= duration) reachedEnd = true;
+    // Played to the end: finished, as an ebook is at 100% (#9435). Never told
+    // from the position: the duration can be an estimate, and the native clock
+    // runs on while the app sleeps.
+    const finished = ended && updated.readingStatus !== 'finished';
     newLibrary[idx] = finished ? withReadingStatus(updated, 'finished') : updated;
     setLibrary(newLibrary);
 
@@ -206,8 +205,8 @@ export const openOpdsAudiobookSession = async (input: {
     onTick: (position) => saveProgress(position, false),
     onSeek: (position) => saveProgress(position, false),
     onPause: (position) => saveProgress(position, true),
-    onEnd: (position) => {
-      if (position !== null) saveProgress(position, true);
+    onEnd: (position, ended) => {
+      if (position !== null) saveProgress(position, true, ended);
     },
   });
 

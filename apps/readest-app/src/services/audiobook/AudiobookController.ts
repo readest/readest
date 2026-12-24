@@ -66,7 +66,8 @@ export interface AudiobookProgressHooks {
   onSeek?: (positionSec: number) => void;
   // Shutdown / natural end. Null when no track ever loaded: there is no
   // position to save, and the listener's progress must stay as it was (#8872).
-  onEnd?: (positionSec: number | null) => void;
+  // `ended` only when the last track played to its end.
+  onEnd?: (positionSec: number | null, ended?: boolean) => void;
 }
 
 export class AudiobookController extends EventTarget implements PlaybackSource {
@@ -468,7 +469,8 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     this.#clock.pause();
     this.#setState('stopped');
     this.#terminated = true;
-    this.#hooks?.onEnd?.(reason === 'ended' ? this.#timeline.duration : this.#endPosition());
+    if (reason === 'ended') this.#hooks?.onEnd?.(this.#timeline.duration, true);
+    else this.#hooks?.onEnd?.(this.#endPosition());
     queueMicrotask(() => {
       this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason } }));
     });
