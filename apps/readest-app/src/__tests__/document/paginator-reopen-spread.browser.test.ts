@@ -370,6 +370,67 @@ describe('paginator reopens a place on the spread it was saved from (browser)', 
       }
     });
 
+    it('saves where the spread starts when that section goes in during the wait', async () => {
+      const ltr = LAYOUTS.ltr;
+      const sections = ['a', 'b', 'c', 'd', 'e'].map((n) => makeSection(fill(n, 1, ltr), ltr));
+      sections.push(makeSection(fill('f', 12, ltr), ltr));
+      const c = holdRender(sections[2]!);
+      const d = holdRender(sections[3]!);
+      try {
+        const { el, relocates } = open(sections);
+        el.setAttribute('animated', '');
+        await el.goTo({ index: 4, anchor: rangeOf('e-0') });
+        const loaded = () => el.getContents().map((content) => content.index);
+        await vi.waitFor(() => expect(loaded()).toContain(3), { timeout: 3000 });
+        await frames(5);
+        relocates.length = 0;
+        turn(el);
+        await frames(10);
+        // d draws, and c goes in before the turn: it waits for c too
+        d.release();
+        await vi.waitFor(() => expect(loaded()).toContain(2), { timeout: 3000 });
+        await frames(40);
+        expect(sideOf(el, 'e-0'), 'turned onto a blank page').toBe(0);
+        c.release();
+        await vi.waitFor(() => expect(sideOf(el, 'c-0')).toBe(0), { timeout: 3000 });
+        await frames(30);
+        expect(['c-0', 'd-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([0, 1, 2]);
+        expect(relocates.at(-1)!.index).toBe(2);
+      } finally {
+        d.restore();
+        c.restore();
+      }
+    });
+
+    it('pairs the pages again when the fill loads the section before that one too', async () => {
+      const ltr = LAYOUTS.ltr;
+      const sections = ['a', 'b', 'c', 'd', 'e'].map((n) => makeSection(fill(n, 1, ltr), ltr));
+      sections.push(makeSection(fill('f', 12, ltr), ltr));
+      const f = hold(sections[5]!);
+      const d = holdRender(sections[3]!);
+      try {
+        const { el, relocates } = open(sections);
+        el.setAttribute('animated', '');
+        await el.goTo({ index: 4, anchor: rangeOf('e-0') });
+        await vi.waitFor(() => expect(f.asked).toBeGreaterThan(0), { timeout: 3000 });
+        relocates.length = 0;
+        // The turn loads d while the fill loads f, and the fill then loads c
+        turn(el);
+        await vi.waitFor(() => expect(el.getContents().map((c) => c.index)).toContain(3), {
+          timeout: 3000,
+        });
+        f.release();
+        await frames(30);
+        d.release();
+        await vi.waitFor(() => expect(sideOf(el, 'c-0')).toBe(0), { timeout: 3000 });
+        await frames(30);
+        expect(['c-0', 'd-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([0, 1, 2]);
+        expect(relocates.at(-1)!.index).toBe(2);
+      } finally {
+        d.restore();
+      }
+    });
+
     it('still turns when that section fails to load', async () => {
       const { el, relocates, c } = await openOnE();
       turn(el);
@@ -380,6 +441,32 @@ describe('paginator reopens a place on the spread it was saved from (browser)', 
       expect(['d-0', 'e-0'].map((id) => sideOf(el, id))).toEqual([1, 2]);
       expect(relocates.at(-1)!.index).toBe(3);
     });
+  });
+
+  it('turns past a section with no page to show while a finger holds back its removal', async () => {
+    const ltr = LAYOUTS.ltr;
+    const sections = ['a', 'b', 'c', 'd', 'e'].map((n) => makeSection(fill(n, 1, ltr), ltr));
+    sections.push(makeSection(fill('f', 12, ltr), ltr));
+    const src = URL.createObjectURL(new Blob(['<x/>'], { type: 'application/xml' }));
+    sections[2]!.load = () => src;
+    const c = holdRender(sections[2]!);
+    try {
+      const { el } = open(sections);
+      await el.goTo({ index: 4, anchor: rangeOf('e-0') });
+      const loaded = () => el.getContents().map((content) => content.index);
+      await vi.waitFor(() => expect(loaded()).toContain(2), { timeout: 3000 });
+      await frames(5);
+      const at = new Touch({ identifier: 1, target: el, screenX: 300, screenY: 300 });
+      el.dispatchEvent(new TouchEvent('touchstart', { touches: [at], changedTouches: [at] }));
+      c.release();
+      await frames(10);
+      expect(loaded(), 'removed under the finger').toContain(2);
+      void el.prev();
+      await vi.waitFor(() => expect([0, 1]).toContain(sideOf(el, 'd-0')), { timeout: 3000 });
+      el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [at] }));
+    } finally {
+      c.restore();
+    }
   });
 
   it('keeps a one-page section where it is on a second jump to it', async () => {
