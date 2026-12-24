@@ -355,9 +355,11 @@ export class NativeAudiobookClock implements AudiobookClock {
     if (pos.session !== this.#resolvedSession || loads !== this.#loads) return;
     const ended = pos.index < 0 && pos.endedIndex !== undefined;
     const failed = pos.index < 0 && pos.failedIndex !== undefined;
-    // A track it played on into failed: take the position there.
-    const failedAhead = failed && (pos.failedIndex ?? -1) > this.#index;
-    if (pos.index >= 0 || ended || failedAhead) {
+    // Take the position a track failed at, also one it played on into: this page
+    // may have slept since the last poll. The current track reads 0 if it never
+    // opened, and then the position it was sent to holds.
+    const failedAt = failed && ((pos.failedIndex ?? -1) > this.#index || pos.positionMs > 0);
+    if (pos.index >= 0 || ended || failedAt) {
       this.#cache = {
         mediaSec: pos.positionMs / 1000,
         playing: pos.playing && !this.#userPaused,

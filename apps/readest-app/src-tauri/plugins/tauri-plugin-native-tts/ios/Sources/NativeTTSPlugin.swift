@@ -294,6 +294,7 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
     shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest
   ) -> Bool {
     guard !closed, RemoteStreamLoader.grant(for: upstream.absoluteString) != nil else {
+      dropped = true
       return false
     }
     start(loadingRequest, retried: false)
@@ -417,9 +418,10 @@ final class RemoteStreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSess
   }
 
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    guard let load = loads[dataTask.taskIdentifier] else { return }
     received += Int64(data.count)
     dropped = false
-    loads[dataTask.taskIdentifier]?.request.dataRequest?.respond(with: data)
+    load.request.dataRequest?.respond(with: data)
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

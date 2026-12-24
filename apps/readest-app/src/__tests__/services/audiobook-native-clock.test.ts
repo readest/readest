@@ -461,6 +461,19 @@ describe('NativeAudiobookClock', () => {
       expect(controlCalls.map((call) => call['action'])).toEqual(['load', 'set-rate']);
     });
 
+    // The page sleeps under the screen lock while the player plays on.
+    test('reads where the audio got to when the track fails', async () => {
+      const { clock } = await playing();
+      const error = vi.fn(() => clock.currentTime);
+      clock.addEventListener('error', error);
+      position = { session: 5, index: 0, positionMs: 10_000, playing: true };
+      await vi.advanceTimersByTimeAsync(250);
+      position = { session: 5, index: -1, positionMs: 900_000, playing: false, failedIndex: 0 };
+      await vi.advanceTimersByTimeAsync(250);
+
+      expect(error).toHaveReturnedWith(900);
+    });
+
     test('plays on from the same spot through the controller', async () => {
       const controller = new AudiobookController(
         {
