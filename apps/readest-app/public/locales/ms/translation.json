@@ -3235,5 +3235,6 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Gunakan kunci API DeepL anda sendiri. Permintaan dihantar terus dari peranti ini ke perkhidmatan.",
   "Rate Readest on Google Play": "Nilai Readest di Google Play",
   "Rate Readest on the App Store": "Nilai Readest di App Store",
-  "Note Width": "Lebar nota"
+  "Note Width": "Lebar nota",
+  "This audio file can't be played": "Fail audio ini tidak boleh dimainkan"
 }

@@ -261,7 +261,17 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             if (playoutCurrentIndex < 0) return
             Log.e(TAG, "Native narration playback failed", error)
             playoutCurrentIndex = -1
-            emitPlayoutEvent("error", 0)
+            // An error in the file itself starts like this for the player UI
+            // (NativeAudiobookClock.ts): playing it again won't help.
+            val undecodable = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "Undecodable audio: "
+                else -> ""
+            }
+            emitPlayoutEvent("error", 0, message = undecodable + error.errorCodeName)
         }
     }
 
@@ -1029,12 +1039,18 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         playoutLoadedKeys.clear()
     }
 
-    private fun emitPlayoutEvent(type: String, index: Int? = null, positionMs: Long? = null) {
+    private fun emitPlayoutEvent(
+        type: String,
+        index: Int? = null,
+        positionMs: Long? = null,
+        message: String? = null,
+    ) {
         trigger("playout_events", JSObject().apply {
             put("type", type)
             put("session", playoutSession)
             index?.let { put("index", it) }
             positionMs?.let { put("positionMs", it) }
+            message?.let { put("message", it) }
         })
     }
     

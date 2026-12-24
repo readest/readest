@@ -3235,5 +3235,6 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "ཁྱེད་རང་གི་ DeepL API ལྡེ་མིག་སྤྱོད་རོགས། རེ་ཞུ་ནི་ཐབས་འཕྲུལ་འདི་ནས་ཞབས་ཞུར་ཐད་ཀར་སྐྱེལ་འདོན་བྱེད།",
   "Rate Readest on Google Play": "Google Play ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།",
   "Rate Readest on the App Store": "App Store ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།",
-  "Note Width": "ཟིན་བྲིས་ཀྱི་ཞེང་ཚད།"
+  "Note Width": "ཟིན་བྲིས་ཀྱི་ཞེང་ཚད།",
+  "This audio file can't be played": "སྒྲའི་ཡིག་ཆ་འདི་གཏོང་མི་ཐུབ།"
 }

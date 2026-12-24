@@ -3317,5 +3317,6 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "از کلید API خودتان برای DeepL استفاده کنید. درخواست‌ها مستقیماً از این دستگاه به سرویس ارسال می‌شوند.",
   "Rate Readest on Google Play": "به Readest در Google Play امتیاز دهید",
   "Rate Readest on the App Store": "به Readest در App Store امتیاز دهید",
-  "Note Width": "عرض یادداشت"
+  "Note Width": "عرض یادداشت",
+  "This audio file can't be played": "این فایل صوتی قابل پخش نیست"
 }

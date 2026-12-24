@@ -3235,5 +3235,6 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "ใช้คีย์ API ของ DeepL ของคุณเอง คำขอจะถูกส่งจากอุปกรณ์นี้ไปยังบริการโดยตรง",
   "Rate Readest on Google Play": "ให้คะแนน Readest บน Google Play",
   "Rate Readest on the App Store": "ให้คะแนน Readest บน App Store",
-  "Note Width": "ความกว้างของบันทึก"
+  "Note Width": "ความกว้างของบันทึก",
+  "This audio file can't be played": "ไม่สามารถเล่นไฟล์เสียงนี้ได้"
 }

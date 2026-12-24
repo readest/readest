@@ -3399,5 +3399,6 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "השתמשו במפתח ה-API שלכם של DeepL. הבקשות נשלחות ישירות מהמכשיר הזה אל השירות.",
   "Rate Readest on Google Play": "דרגו את Readest ב-Google Play",
   "Rate Readest on the App Store": "דרגו את Readest ב-App Store",
-  "Note Width": "רוחב ההערה"
+  "Note Width": "רוחב ההערה",
+  "This audio file can't be played": "לא ניתן להשמיע את קובץ השמע הזה"
 }

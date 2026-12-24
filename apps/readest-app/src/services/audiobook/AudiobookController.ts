@@ -150,6 +150,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #interrupt(pos: number): void {
     if (this.#terminated) return;
     const wasPlaying = this.#state === 'playing';
+    const { undecodable } = this.#clock;
     const recovered =
       this.#lastErrorPos === null || Math.abs(pos - this.#lastErrorPos) >= ERROR_RECOVERY_SEC;
     this.#lastErrorPos = pos;
@@ -159,10 +160,12 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     this.#setState('paused');
     this.#hooks?.onPause?.(pos);
     eventDispatcher.dispatch('toast', {
-      message: _('Playback interrupted, tap play to retry'),
+      message: undecodable
+        ? _("This audio file can't be played")
+        : _('Playback interrupted, tap play to retry'),
       type: 'error',
     });
-    if (wasPlaying && recovered && !this.#retryTimer) {
+    if (wasPlaying && recovered && !undecodable && !this.#retryTimer) {
       this.#retryTimer = setTimeout(() => {
         this.#retryTimer = null;
         void this.start();
@@ -238,7 +241,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       } catch {
         if (!this.#terminated) {
           eventDispatcher.dispatch('toast', {
-            message: _('Failed to load the audiobook.'),
+            message: this.#clock.undecodable
+              ? _("This audio file can't be played")
+              : _('Failed to load the audiobook.'),
             type: 'error',
           });
         }

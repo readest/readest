@@ -3317,5 +3317,6 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "உங்கள் சொந்த DeepL API விசையைப் பயன்படுத்தவும். கோரிக்கைகள் இந்தச் சாதனத்திலிருந்து நேரடியாகச் சேவைக்குச் செல்லும்.",
   "Rate Readest on Google Play": "Google Play-இல் Readest-ஐ மதிப்பிடுங்கள்",
   "Rate Readest on the App Store": "App Store-இல் Readest-ஐ மதிப்பிடுங்கள்",
-  "Note Width": "குறிப்பின் அகலம்"
+  "Note Width": "குறிப்பின் அகலம்",
+  "This audio file can't be played": "இந்த ஆடியோ கோப்பை இயக்க முடியாது"
 }

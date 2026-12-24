@@ -21,6 +21,7 @@ describe('NativeAudiobookClock', () => {
     playing: boolean;
     endedIndex?: number;
     failedIndex?: number;
+    undecodable?: boolean;
     receivedBytes?: number;
   };
   let unregister: ReturnType<typeof vi.fn>;
@@ -274,6 +275,54 @@ describe('NativeAudiobookClock', () => {
 
     playoutEvents!({ type: 'error', session: 5, index: 0 });
     expect(error).toHaveBeenCalledOnce();
+  });
+
+  // #9511: the players that can tell say when the file itself is at fault.
+  describe('undecodable', () => {
+    test.each([
+      ['Undecodable audio: ERROR_CODE_DECODING_FAILED', true],
+      ['ERROR_CODE_IO_FILE_NOT_FOUND', false],
+      // Linux, headphones unplugged
+      ['The requested device is no longer available', false],
+      [undefined, false],
+    ])('goes by the message of an error event: %s', async (message, undecodable) => {
+      const clock = new NativeAudiobookClock();
+      const seen: unknown[] = [];
+      clock.addEventListener('error', () => seen.push(clock.undecodable));
+      await clock.load('/books/1.m4b', 0);
+      playoutEvents!({ type: 'error', session: 5, index: 0, message });
+      expect(seen).toEqual([undecodable]);
+    });
+
+    test.each([
+      ['Native tts error: Undecodable audio: no supported audio track', true],
+      ['Native tts error: No audio output device', false],
+    ])('goes by the reason a load is refused for: %s', async (reason, undecodable) => {
+      const clock = new NativeAudiobookClock();
+      await clock.load('/books/1.m4b', 0);
+      const play = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+        const { payload } = (args ?? {}) as { payload?: { action?: string } };
+        if (payload?.action === 'load') throw reason;
+        return play(cmd, args);
+      });
+      await expect(clock.load('/books/2.opus', 0)).rejects.toBe(reason);
+      expect(clock.undecodable).toBe(undecodable);
+      vi.mocked(invoke).mockImplementation(play);
+      await clock.load('/books/1.m4b', 0);
+      expect(clock.undecodable).toBe(false);
+    });
+
+    test.each([true, undefined])('goes by the position read on iOS: %s', async (undecodable) => {
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const seen: unknown[] = [];
+      clock.addEventListener('error', () => seen.push(clock.undecodable));
+      await clock.load('https://abs.example/f/1', 0);
+      position = { session: 5, index: -1, positionMs: 0, playing: false, failedIndex: 0 };
+      position.undecodable = undecodable;
+      playoutEvents!({ type: 'error', session: 5, index: 0 });
+      await vi.waitFor(() => expect(seen).toEqual([undecodable === true]));
+    });
   });
 
   // Single error signaling: a load() that the plugin itself rejects must only

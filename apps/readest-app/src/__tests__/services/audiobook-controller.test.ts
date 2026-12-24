@@ -10,6 +10,7 @@ class FakeClock implements AudiobookClock {
   currentTime = 0;
   playbackRate = 1;
   paused = true;
+  undecodable = false;
   url: string | null = null;
   #listeners = new Map<string, Set<() => void>>();
   async load(url: string, startAt: number) {
@@ -342,6 +343,38 @@ describe('AudiobookController', () => {
       expect(controller.getPlaybackInfo()?.position).toBe(150);
       await controller.shutdown();
       expect(onEnd).toHaveBeenCalledWith(150);
+    });
+
+    // #9511: trying the same file again can't help.
+    it("says a file that can't be decoded can't be played, and leaves it at that", async () => {
+      vi.useFakeTimers();
+      await controller.start();
+      clock.currentTime = 40;
+      const load = vi.spyOn(clock, 'load');
+      clock.undecodable = true;
+      clock.emit('error');
+      expect(toasts).toEqual(["This audio file can't be played"]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(controller.state).toBe('paused');
+      expect(load).not.toHaveBeenCalled();
+      await controller.shutdown();
+    });
+
+    it('says so when the first one, or one it moves on to, fails to load that way', async () => {
+      const undecodable = async () => {
+        clock.undecodable = true;
+        throw new Error('unsupported');
+      };
+      await controller.start();
+      vi.spyOn(clock, 'load').mockImplementationOnce(undecodable);
+      clock.emit('ended');
+      await vi.waitFor(() => expect(toasts).toEqual(["This audio file can't be played"]));
+
+      vi.spyOn(clock, 'load').mockImplementationOnce(undecodable);
+      controller = new AudiobookController(source(), clock);
+      await controller.start();
+      expect(controller.terminated).toBe(true);
+      expect(toasts[1]).toBe("This audio file can't be played");
     });
 
     describe('and the listener then goes elsewhere', () => {

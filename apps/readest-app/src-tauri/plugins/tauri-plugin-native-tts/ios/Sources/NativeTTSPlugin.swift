@@ -477,6 +477,8 @@ struct PlayoutPositionResponse: Encodable {
   let endedIndex: Int?
   // The item that failed, once nothing is current.
   let failedIndex: Int?
+  // It failed because it can't be decoded.
+  let undecodable: Bool?
   // The bytes that have come in for the item, while it waits for data.
   let receivedBytes: Int64?
 }
@@ -1665,6 +1667,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   private var playoutEndedIndex = -1
   // The item that failed: JS may wake to it some tracks on.
   private var playoutFailedIndex = -1
+  private var playoutUndecodable = false
 
   @objc public func playout_control(_ invoke: Invoke) {
     do {
@@ -1860,6 +1863,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     playoutNextPaths.removeAll()
     playoutEndedIndex = -1
     playoutFailedIndex = -1
+    playoutUndecodable = false
 
     // Same path already loaded: seek in place so paragraph handovers and
     // discontinuity seeks don't rebuild the item (audible glitch). Playback
@@ -1937,13 +1941,15 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     // sits on a dead item forever instead of surfacing a playback error.
     playoutItemFailedObserver = NotificationCenter.default.addObserver(
       forName: .AVPlayerItemFailedToPlayToEndTime, object: playerItem, queue: .main
-    ) { [weak self] _ in
-      self?.playoutContinuousFailed()
+    ) { [weak self] note in
+      self?.playoutContinuousFailed(
+        note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)
     }
     playoutItemStatusObserver = playerItem.observe(\.status, options: [.new]) {
       [weak self] item, _ in
       guard item.status == .failed else { return }
-      DispatchQueue.main.async { self?.playoutContinuousFailed() }
+      let error = item.error
+      DispatchQueue.main.async { self?.playoutContinuousFailed(error) }
     }
     playoutPlayer?.replaceCurrentItem(with: playerItem)
     return true
@@ -1986,8 +1992,27 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     emitPlayoutEvent("ended", index: 0)
   }
 
-  private func playoutContinuousFailed() {
+  // The file itself is at fault. A lost connection is an NSURLErrorDomain error;
+  // a file type or codec AVPlayer doesn't know is an unknown error over the audio
+  // file status that says so.
+  private static func isUndecodable(_ error: Error?) -> Bool {
+    guard let error = error as NSError?, error.domain == AVFoundationErrorDomain else {
+      return false
+    }
+    switch AVError.Code(rawValue: error.code) {
+    case .fileFormatNotRecognized, .decoderNotFound, .decodeFailed, .failedToParse:
+      return true
+    default:
+      let status = (error.userInfo[NSUnderlyingErrorKey] as? NSError)?.code
+      return status == Int(kAudioFileUnsupportedFileTypeError)
+        || status == Int(kAudioFileUnsupportedDataFormatError)
+    }
+  }
+
+  private func playoutContinuousFailed(_ error: Error? = nil) {
     guard playoutLoadedPath != nil else { return }
+    // Told twice of one failure, keep what the first said
+    if playoutCurrentIndex >= 0 { playoutUndecodable = Self.isUndecodable(error) }
     if playoutCurrentIndex >= 0 { playoutFailedIndex = playoutCurrentIndex }
     playoutCurrentIndex = -1
     playoutPlayer?.pause()
@@ -2022,6 +2047,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
             ? self.playoutEndedIndex : nil,
           failedIndex: self.playoutCurrentIndex < 0 && self.playoutFailedIndex >= 0
             ? self.playoutFailedIndex : nil,
+          undecodable: self.playoutCurrentIndex < 0 && self.playoutUndecodable ? true : nil,
           receivedBytes: self.playoutReceivedBytes()
         ))
     }
@@ -2193,6 +2219,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     playoutNextPaths.removeAll()
     playoutEndedIndex = -1
     playoutFailedIndex = -1
+    playoutUndecodable = false
     playoutCurrentIndex = -1
     playoutSessionEnded = false
     playoutPendingAdvance = false
