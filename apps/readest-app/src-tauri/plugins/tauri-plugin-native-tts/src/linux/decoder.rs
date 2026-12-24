@@ -37,6 +37,21 @@ fn make_decoder(params: &AudioCodecParameters) -> Result<Box<dyn Decoder>, Strin
         .map_err(|e| e.to_string())
 }
 
+/// The output gain in an Opus header, as a factor: the adapter ignores it. The
+/// header's numbers are big-endian in an MP4 file.
+fn opus_gain(params: &AudioCodecParameters, mp4: bool) -> f32 {
+    let bytes = match params.extra_data.as_deref() {
+        Some(head) if params.codec == CODEC_ID_OPUS && head.len() >= 18 => [head[16], head[17]],
+        _ => return 1.0,
+    };
+    let gain = if mp4 {
+        i16::from_be_bytes(bytes)
+    } else {
+        i16::from_le_bytes(bytes)
+    };
+    10f32.powf(f32::from(gain) / (20.0 * 256.0))
+}
+
 #[derive(Clone, Copy)]
 struct Atom {
     kind: [u8; 4],
@@ -278,6 +293,7 @@ pub(crate) struct AudioDecoder {
     track: u32,
     rate: u32,
     channels: usize,
+    gain: f32,
     edit: Edit,
     cursor: u64,
     packet: Vec<f32>,
@@ -357,6 +373,7 @@ impl AudioDecoder {
             CODEC_ID_OPUS => u64::from(track.delay.unwrap_or(0)),
             _ => 0,
         };
+        let gain = opus_gain(&params, mp4.is_some());
         let mut decoder = make_decoder(&params)?;
         // The first decoded packet supplies authoritative AAC layout and rate.
         let (rate, channels, packet, packet_ts) = loop {
@@ -373,6 +390,7 @@ impl AudioDecoder {
             let channels = audio.spec().channels().count();
             let mut samples = Vec::<f32>::new();
             audio.copy_to_vec_interleaved(&mut samples);
+            samples.iter_mut().for_each(|sample| *sample *= gain);
             break (rate, channels, samples, packet.pts.get().max(0) as u64);
         };
         if rate == 0 || !(1..=32).contains(&channels) {
@@ -409,6 +427,7 @@ impl AudioDecoder {
             track: id,
             rate,
             channels,
+            gain,
             edit,
             cursor: 0,
             packet,
@@ -504,6 +523,8 @@ impl AudioDecoder {
                 return Err("audio format changed during playback".into());
             }
             audio.copy_to_vec_interleaved(&mut self.packet);
+            let gain = self.gain;
+            self.packet.iter_mut().for_each(|sample| *sample *= gain);
             self.packet_start =
                 to_frames(packet.pts.get().max(0) as u64, self.time_base, self.rate)?;
             if !self.packet.is_empty() {
@@ -780,6 +801,37 @@ mod tests {
             for frame in [50_003usize, 0, 95_000, 700, 24_321] {
                 decoder.seek(frame as f64 / 48000.0).unwrap();
                 check(&decoder.next_samples().unwrap().unwrap(), frame);
+            }
+        }
+    }
+    #[test]
+    fn opus_output_gain_is_applied() {
+        // About -6 dB, in 1/256 dB: half as loud.
+        let gain = -1541i16;
+        let mut ogg = OGG_OPUS.to_vec();
+        let head = ogg.windows(8).position(|w| w == b"OpusHead").unwrap();
+        ogg[head + 16..head + 18].copy_from_slice(&gain.to_le_bytes());
+        // The first page holds only this header, and its checksum covers it.
+        ogg[22..26].fill(0);
+        let checksum = ogg[..head + 19].iter().fold(0u32, |crc, byte| {
+            (0..8).fold(crc ^ u32::from(*byte) << 24, |crc, _| {
+                crc << 1 ^ if crc >> 31 == 1 { 0x04c1_1db7 } else { 0 }
+            })
+        });
+        ogg[22..26].copy_from_slice(&checksum.to_le_bytes());
+        let mut mp4 = MP4_OPUS.to_vec();
+        let dops = mp4.windows(4).position(|w| w == b"dOps").unwrap() + 4;
+        mp4[dops + 8..dops + 10].copy_from_slice(&gain.to_be_bytes());
+        for (plain, quiet, extension) in [(OGG_OPUS, ogg, "opus"), (MP4_OPUS, mp4, "mp4")] {
+            let expected = all(&mut Fixture::new(plain, extension).decoder());
+            let got = all(&mut Fixture::new(&quiet, extension).decoder());
+            assert_eq!(got.len(), expected.len(), "{extension}");
+            for (n, (got, expected)) in got.iter().zip(&expected).enumerate() {
+                let expected = expected * 0.5;
+                assert!(
+                    (got - expected).abs() < 0.001,
+                    "{extension} at {n}: {got}, not {expected}"
+                );
             }
         }
     }
