@@ -47,9 +47,9 @@ After editing anything under `vendor/`, `scripts/vendor.sh diff` rewrites `patch
 
 ### On a Kindle
 
-A jailbroken Kindle with KUAL; tried on a Voyage (firmware 5.13.6). `scripts/build-kindle.sh`
-builds one static armv7 binary; `KINDLE_FONTS=DIR scripts/deploy-kindle.sh BINARY` installs it
-with `kindle/` (the KUAL menu and `run.sh`) and the fonts in DIR as
+A jailbroken Kindle with KUAL; tried on a Voyage (firmware 5.13.6). `devices/kindle/build.sh`
+builds one static armv7 binary; `KINDLE_FONTS=DIR devices/kindle/deploy.sh BINARY` installs it
+with the KUAL menu and `run.sh` beside it and the fonts in DIR as
 `/mnt/us/extensions/readest-lite`, over KOReader's SSH server. Start it from KUAL: Readest Lite.
 It is a full-screen window on the Kindle's X server at scale 2, in Readest's e-ink mode, with
 Readest's own on-screen keyboard (`READEST_LITE_NO_KEYBOARD`, set by the build). Chinese, Japanese

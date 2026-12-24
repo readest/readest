@@ -51,7 +51,7 @@ tauri-build = { path = "../vendor/tauri/crates/tauri-build" }
 
 [features]
 default = ["system-fonts"]
-# Fonts from fontconfig when BLITZ_FONTS is unset. scripts/build-kindle.sh builds without it.
+# Fonts from fontconfig when BLITZ_FONTS is unset. devices/kindle/build.sh builds without it.
 system-fonts = ["tauri-runtime-blitz/system-fonts"]
 # A desktop window to use the UI (BLITZ_TAURI_WINDOW=1): `cargo run --features window`.
 window = ["tauri-runtime-blitz/window"]

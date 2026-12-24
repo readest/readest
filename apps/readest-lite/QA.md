@@ -378,7 +378,7 @@ a dropped entry Lite doesn't answer). In order:
   answers Unsupported, as on Linux.
 - G. Discord Rich Presence; `plugin:deep-link|get_current` and readest:// links; sign-in through
   `plugin:oauth` where a browser exists.
-- H. LocalSend (the Kindle's firewall opened for it in kindle/run.sh).
+- H. LocalSend (the Kindle's firewall opened for it in devices/kindle/run.sh).
 - I. Audio in Lite (none today), then Edge TTS (`plugin:websocket`), system voices
   (`plugin:native-tts`, speech-dispatcher) and the audiobook media proxy.
 - J. `clip_url` as a plain fetch (pages that need no script); `fetch_web_browser_resource`.
