@@ -2583,7 +2583,6 @@
   "Redo": "გამეორება",
   "Ink Color": "მელნის ფერი",
   "Pen Size": "კალმის ზომა",
-  "Drawing saved": "ნახატი შენახულია",
   "Drawing": "ნახატი",
   "TTS Services": "TTS სერვისები",
   "Custom text-to-speech services and (encrypted) API keys": "მორგებული ტექსტიდან მეტყველების სერვისები და (დაშიფრული) API გასაღებები",
@@ -3295,5 +3294,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "გამოიყენეთ თქვენი საკუთარი API გასაღები OpenAI-თან თავსებად სერვისთან. მოთხოვნები პირდაპირ ამ მოწყობილობიდან იგზავნება სერვისზე.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "გამოიყენეთ თქვენი საკუთარი DeepL API გასაღები. მოთხოვნები პირდაპირ ამ მოწყობილობიდან იგზავნება სერვისზე.",
   "Rate Readest on Google Play": "შეაფასეთ Readest Google Play-ში",
-  "Rate Readest on the App Store": "შეაფასეთ Readest App Store-ში"
+  "Rate Readest on the App Store": "შეაფასეთ Readest App Store-ში",
+  "Note Width": "შენიშვნის სიგანე"
 }

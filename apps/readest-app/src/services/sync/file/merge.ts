@@ -4,6 +4,7 @@ import { resolveReferencePageCount } from '@/utils/progress';
 import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
 import { bookGroupDiffers, pickFresherGroup } from '@/utils/book';
 import { incomingNoteWins } from '@/utils/booknoteStamp';
+import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { RemoteBookConfig } from './wire';
 
 /**
@@ -27,7 +28,7 @@ import { RemoteBookConfig } from './wire';
  * Per-note merge: pick the locally-stored copy or the remote copy of each
  * note by `incomingNoteWins`, the rule `useNotesSync.ts` applies too, so
  * users get the same semantics regardless of which sync backend produced
- * the row. A note is keyed by `id`.
+ * the row. A note is keyed by `id`. A drawing merges stroke by stroke.
  */
 export const mergeNotes = (local: BookNote[], remote: BookNote[]): BookNote[] => {
   const byId = new Map<string, BookNote>();
@@ -36,6 +37,10 @@ export const mergeNotes = (local: BookNote[], remote: BookNote[]): BookNote[] =>
     const l = byId.get(r.id);
     if (!l) {
       byId.set(r.id, r);
+      continue;
+    }
+    if (l.type === 'ink') {
+      byId.set(r.id, mergeInkNotes(l, r));
       continue;
     }
     const [winner, loser] = incomingNoteWins(l, r) ? [r, l] : [l, r];

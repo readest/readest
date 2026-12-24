@@ -2518,7 +2518,6 @@
   "Redo": "重做",
   "Ink Color": "墨水颜色",
   "Pen Size": "笔触大小",
-  "Drawing saved": "绘图已保存",
   "Drawing": "绘图",
   "TTS Services": "语音朗读服务",
   "Custom text-to-speech services and (encrypted) API keys": "自定义语音朗读服务及（加密的）API 密钥",
@@ -3214,5 +3213,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "您可以在兼容 OpenAI 的服务中使用自己的 API 密钥。请求将直接从此设备发送到该服务。",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "使用自己的 DeepL API 密钥。请求将直接从此设备发送到该服务。",
   "Rate Readest on Google Play": "在 Google Play 上为 Readest 评分",
-  "Rate Readest on the App Store": "在 App Store 上为 Readest 评分"
+  "Rate Readest on the App Store": "在 App Store 上为 Readest 评分",
+  "Note Width": "笔记宽度"
 }

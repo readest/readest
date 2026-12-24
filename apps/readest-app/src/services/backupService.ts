@@ -20,6 +20,8 @@ import {
   writeVocabularyFile,
 } from '@/services/vocabulary/persistence';
 import { useVocabularyStore } from '@/store/vocabularyStore';
+import { INK_FILENAME, joinInk, unpackInkNotes } from '@/services/handwriting/inkFile';
+import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { hasCustomHeaders } from '@/utils/customHeaders';
 
 /** Book file extensions for identifying book files in backup directories. */
@@ -386,7 +388,9 @@ export function mergeBookConfigs(
   }
   for (const note of backup.booknotes ?? []) {
     const existing = noteMap.get(note.id);
-    if (!existing || (note.updatedAt || 0) > (existing.updatedAt || 0)) {
+    if (existing && note.type === 'ink') {
+      noteMap.set(note.id, mergeInkNotes(existing, note));
+    } else if (!existing || (note.updatedAt || 0) > (existing.updatedAt || 0)) {
       noteMap.set(note.id, note);
     }
   }
@@ -762,6 +766,8 @@ async function restoreLibraryEntries(
   // book already in the library is merged in JS, every other entry is
   // extracted in one pass, then orphan books are imported from disk.
   const configMerges: FileEntry[] = [];
+  // The drawings of those books, merged with their configs, by path.
+  const inkEntries = new Map<string, FileEntry>();
   const bulkEntries: FileEntry[] = [];
   const orphanImports: FileEntry[] = [];
 
@@ -775,7 +781,8 @@ async function restoreLibraryEntries(
     if (existingBook) {
       // Update: override book file and cover, merge config
       for (const entry of bookFileEntries) {
-        (entry.filename.endsWith('/config.json') ? configMerges : bulkEntries).push(entry);
+        if (entry.filename === `${bookDir}/${INK_FILENAME}`) inkEntries.set(entry.filename, entry);
+        else (entry.filename.endsWith('/config.json') ? configMerges : bulkEntries).push(entry);
       }
 
       // Merge book metadata (timestamps, deletedAt reconciliation). A book
@@ -837,7 +844,13 @@ async function restoreLibraryEntries(
     } catch {
       /* use empty config if current doesn't exist */
     }
-    const backupConfig: Partial<BookConfig> = JSON.parse(new TextDecoder().decode(data));
+    let backupConfig: Partial<BookConfig> = JSON.parse(new TextDecoder().decode(data));
+    // Merged drawings go in the config: opening the book moves them to their file.
+    const inkEntry = inkEntries.get(entry.filename.replace(/config\.json$/, INK_FILENAME));
+    if (inkEntry) {
+      const ink = await inkEntry.getData!(new Uint8ArrayWriter());
+      backupConfig = joinInk(backupConfig, unpackInkNotes(new TextDecoder().decode(ink)));
+    }
     const mergedConfig = mergeBookConfigs(currentConfig, backupConfig);
     mergedConfigs.push({ filename: entry.filename, json: JSON.stringify(mergedConfig) });
   }

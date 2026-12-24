@@ -2520,7 +2520,6 @@
   "Redo": "やり直す",
   "Ink Color": "インクの色",
   "Pen Size": "ペンサイズ",
-  "Drawing saved": "描画を保存しました",
   "Drawing": "描画",
   "TTS Services": "TTSサービス",
   "Custom text-to-speech services and (encrypted) API keys": "カスタム音声読み上げサービスと（暗号化された）APIキー",
@@ -3216,5 +3215,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI互換サービスでご自身のAPIキーを使用できます。リクエストはこのデバイスからサービスへ直接送信されます。",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "ご自身のDeepL APIキーを使用できます。リクエストはこのデバイスからサービスへ直接送信されます。",
   "Rate Readest on Google Play": "Google PlayでReadestを評価",
-  "Rate Readest on the App Store": "App StoreでReadestを評価"
+  "Rate Readest on the App Store": "App StoreでReadestを評価",
+  "Note Width": "メモの幅"
 }

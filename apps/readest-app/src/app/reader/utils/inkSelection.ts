@@ -1,11 +1,14 @@
 import { boundsOf } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
-import { touches, type Seg } from '@/services/handwriting/editor';
+import { segments, touches, type Seg } from '@/services/handwriting/editor';
 import type { InkPoint } from '@/services/handwriting/model';
 import { isOnScreen, type InkLayer, type PlacedStroke } from './inkSheets';
 
 /** How close (CSS px) a tap must land to a stroke to select it. */
 const TAP_SLOP = 12;
+
+/** Whether a dragged box is too small to be a drag. */
+export const isTap = ({ width, height }: PageRect) => Math.max(width, height) < TAP_SLOP;
 
 /** The strokes shown, in viewport coordinates. */
 const shownStrokes = (layers: InkLayer[]): PlacedStroke[] =>
@@ -32,17 +35,38 @@ const meets = (box: PageRect, stroke: PlacedStroke, reach = 0) => {
     [left, bottom, left, top],
   ];
   const holds = ([x, y]: InkPoint) => x >= left && x <= right && y >= top && y <= bottom;
-  return stroke.points.some(holds) || touches(stroke, [stroke.points], edges, reach);
+  return stroke.points.some(holds) || touches(stroke, edges, reach);
 };
 
 /**
  * Ids of the strokes shown that a box holds or crosses, on whichever pages
- * they are. A box too small to be a drag is a tap, on the stroke there.
+ * they are. A box too small to be a drag is a tap, on the stroke there or the mark
+ * of a folded note.
  */
 export const inkInBox = (layers: InkLayer[], box: PageRect): string[] => {
-  const reach = Math.max(box.width, box.height) < TAP_SLOP ? TAP_SLOP : 0;
+  const tap = isTap(box);
   return shownStrokes(layers)
-    .filter((stroke) => meets(box, stroke, reach))
+    .filter((stroke) => (tap || !stroke.folded) && meets(box, stroke, tap ? TAP_SLOP : 0))
+    .map(({ id }) => id);
+};
+
+/** Ids of the strokes shown within `reach` of a path in viewport coordinates. */
+export const inkOnPath = (layers: InkLayer[], path: InkPoint[], reach: number): string[] => {
+  const along = segments(path);
+  const around = boundsOf(path);
+  return shownStrokes(layers)
+    .filter((stroke) => {
+      const { left, top, width, height } = boundsOf(stroke.points);
+      const near = reach + stroke.width / 2;
+      return (
+        !stroke.folded &&
+        left - near <= around.left + around.width &&
+        left + width + near >= around.left &&
+        top - near <= around.top + around.height &&
+        top + height + near >= around.top &&
+        touches(stroke, along, reach)
+      );
+    })
     .map(({ id }) => id);
 };
 

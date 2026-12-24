@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { inkInBox, inkSelectionOf } from '@/app/reader/utils/inkSelection';
+import { inkInBox, inkOnPath, inkSelectionOf } from '@/app/reader/utils/inkSelection';
 import type { InkLayer, PlacedStroke } from '@/app/reader/utils/inkSheets';
 import type { InkPoint } from '@/services/handwriting/model';
 
@@ -29,6 +29,38 @@ const box = (left: number, top: number, right: number, bottom: number) => ({
   top,
   width: right - left,
   height: bottom - top,
+});
+
+describe('inkOnPath', () => {
+  // 'mid' runs across x 100..200 at y 400, 4 px wide.
+  const layers: InkLayer[] = [
+    { rect: first, strokes: [line('mid', 0.5)] },
+    { rect: second, strokes: [line('next', 0.05)] },
+  ];
+
+  it('takes the strokes the eraser crosses or comes near, on any page', () => {
+    const down = (x: number): InkPoint[] => [
+      [x, 300],
+      [x, 900],
+    ];
+    expect(inkOnPath(layers, down(150), 5)).toEqual(['mid', 'next']);
+    expect(inkOnPath(layers, down(206), 5)).toEqual(['mid', 'next']);
+    expect(inkOnPath(layers, down(208), 5)).toEqual([]);
+    expect(inkOnPath(layers, [[150, 408]], 5)).toEqual([]);
+    expect(inkOnPath(layers, [[150, 406]], 5)).toEqual(['mid']);
+  });
+
+  it('leaves out ink that is not shown, and the mark of a folded note', () => {
+    const strokes = [
+      line('hidden', 0.5, { screen: { rect: first, shown: false } }),
+      line('mark', 0.5, { folded: true }),
+    ];
+    const folded: InkLayer[] = [{ rect: first, strokes }];
+    expect(inkOnPath(folded, [[150, 400]], 5)).toEqual([]);
+    // A tap opens the note; a box around its mark selects nothing.
+    expect(inkInBox(folded, box(150, 400, 150, 400))).toEqual(['mark']);
+    expect(inkInBox(folded, box(50, 300, 300, 500))).toEqual([]);
+  });
 });
 
 describe('inkInBox', () => {

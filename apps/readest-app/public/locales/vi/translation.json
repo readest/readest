@@ -2518,7 +2518,6 @@
   "Redo": "Làm lại",
   "Ink Color": "Màu mực",
   "Pen Size": "Cỡ bút",
-  "Drawing saved": "Đã lưu bản vẽ",
   "Drawing": "Bản vẽ",
   "TTS Services": "Dịch vụ TTS",
   "Custom text-to-speech services and (encrypted) API keys": "Dịch vụ chuyển văn bản thành giọng nói tùy chỉnh và khóa API (đã mã hóa)",
@@ -3214,5 +3213,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Dùng khóa API của riêng bạn với dịch vụ tương thích OpenAI. Yêu cầu được gửi trực tiếp từ thiết bị này đến dịch vụ.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Dùng khóa API DeepL của riêng bạn. Yêu cầu được gửi trực tiếp từ thiết bị này đến dịch vụ.",
   "Rate Readest on Google Play": "Đánh giá Readest trên Google Play",
-  "Rate Readest on the App Store": "Đánh giá Readest trên App Store"
+  "Rate Readest on the App Store": "Đánh giá Readest trên App Store",
+  "Note Width": "Chiều rộng ghi chú"
 }

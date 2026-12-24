@@ -308,3 +308,76 @@ describe('a section in quirks mode, its frame wider than its root (#8982)', () =
     );
   });
 });
+
+// The first letter after a hyphen that the browser put at a line's end has two
+// rects, the hyphen's on the line above and its own. A note measured by both was
+// written on a letter two lines tall, and shrank once the word was on one line.
+describe('a margin note beside a line that ends in a hyphen', () => {
+  const words =
+    'All this has nothing to do with what is dig\u00ADnified by a long name in any town.';
+  const style = (right: number) =>
+    `margin:0;padding:0 ${right}px 0 20px;font:20px/30px sans-serif;text-align:justify`;
+
+  /** The rects of the letter after the hyphen's place. */
+  const letterOf = (text: Text) => {
+    const letter = text.ownerDocument.createRange();
+    letter.setStart(text, text.data.indexOf('\u00AD') + 1);
+    letter.setEnd(text, text.data.indexOf('\u00AD') + 2);
+    return [...letter.getClientRects()];
+  };
+
+  it('keeps its size when the word is on one line again', async () => {
+    const { doc, view, text } = await setup({ body: `<p>${words}</p>`, style: '' });
+    let right = 150;
+    // The widest column that breaks the word at the hyphen.
+    for (; right < 400; right++) {
+      doc.body.setAttribute('style', style(right));
+      if (letterOf(text).length > 1) break;
+    }
+    const [hyphen, own] = letterOf(text);
+    expect(own!.top, 'the word breaks at its hyphen').toBeGreaterThan(hyphen!.top);
+    const x = PAGE.width - right + 20;
+    const y = hyphen!.top + hyphen!.height / 2;
+    const drawn = toPage(STEPS.map((d, i) => [x + d, y + (i % 2 ? -8 : 8)]));
+
+    const pinned = createInkAnchoring(view, 0, PAGE)!.pin(drawn)!;
+
+    expect(pinned.shape).toBe('noteR');
+    const stroke = { ...pinned, id: 'a', color: '#000', width: 0.01 };
+    const written = createInkAnchoring(view, 0, PAGE)!.noteFrameOf(stroke)!;
+    expect(written.unit, 'it is measured by one line').toBeCloseTo(own!.height, 1);
+    expect(written.top, 'it goes with the line it is beside').toBeCloseTo(hyphen!.top, 0);
+
+    doc.body.setAttribute('style', style(60));
+    expect(letterOf(text), 'the word is on one line').toHaveLength(1);
+    const relaid = createInkAnchoring(view, 0, PAGE)!.noteFrameOf(stroke)!;
+    expect(relaid.unit, 'it keeps its size').toBeCloseTo(written.unit, 1);
+  });
+});
+
+describe('ink that starts on the text and ends in the margin', () => {
+  const style = 'margin:0;padding:0 200px 0 20px;font:20px/30px sans-serif;text-align:justify';
+  const EDGE = PAGE.width - 200;
+  const page = {
+    body: `<p style="margin:0">${'All the words of a line reach its end. '.repeat(6)}</p>`,
+    style,
+  };
+
+  /** From `on` px inside the text to `out` px past its edge, along the first line. */
+  const arrow = (on: number, out: number) =>
+    toPage(STEPS.map((_, i) => [EDGE - on + ((on + out) * i) / 5, 12 + (i % 2 ? 6 : 0)]));
+
+  it('stays with the words it is drawn from', async () => {
+    const { anchoring } = await setup(page);
+    expect(anchoring.pin(arrow(30, 120))!.shape).not.toMatch(/^note/);
+    // A straight one is stored as its two ends.
+    const ends = arrow(30, 120).filter((_, i) => i % 5 === 0);
+    expect(anchoring.pin(ends)!.shape).not.toMatch(/^note/);
+  });
+
+  it('is a note when it only brushes them, or misses them', async () => {
+    const { anchoring } = await setup(page);
+    expect(anchoring.pin(arrow(3, 40))!.shape).toBe('noteR');
+    expect(anchoring.pin(arrow(-8, 40))!.shape).toBe('noteR');
+  });
+});

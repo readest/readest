@@ -2713,7 +2713,6 @@
   "Redo": "Uveljavi",
   "Ink Color": "Barva črnila",
   "Pen Size": "Velikost peresa",
-  "Drawing saved": "Risba shranjena",
   "Drawing": "Risba",
   "TTS Services": "Storitve TTS",
   "Custom text-to-speech services and (encrypted) API keys": "Storitve za pretvorbo besedila v govor po meri in (šifrirani) ključi API",
@@ -3457,5 +3456,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Uporabite lasten ključ API s storitvijo, združljivo z OpenAI. Zahtevki se pošiljajo neposredno iz te naprave storitvi.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Uporabite lasten ključ API za DeepL. Zahtevki se pošiljajo neposredno iz te naprave storitvi.",
   "Rate Readest on Google Play": "Ocenite Readest v Google Play",
-  "Rate Readest on the App Store": "Ocenite Readest v App Store"
+  "Rate Readest on the App Store": "Ocenite Readest v App Store",
+  "Note Width": "Širina opombe"
 }

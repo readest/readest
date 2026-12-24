@@ -2518,7 +2518,6 @@
   "Redo": "다시 실행",
   "Ink Color": "잉크 색상",
   "Pen Size": "펜 크기",
-  "Drawing saved": "그림이 저장됨",
   "Drawing": "그림",
   "TTS Services": "TTS 서비스",
   "Custom text-to-speech services and (encrypted) API keys": "사용자 지정 음성 합성 서비스 및 (암호화된) API 키",
@@ -3214,5 +3213,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI 호환 서비스에서 본인의 API 키를 사용하세요. 요청은 이 기기에서 서비스로 직접 전송됩니다.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "본인의 DeepL API 키를 사용하세요. 요청은 이 기기에서 서비스로 직접 전송됩니다.",
   "Rate Readest on Google Play": "Google Play에서 Readest 평가하기",
-  "Rate Readest on the App Store": "App Store에서 Readest 평가하기"
+  "Rate Readest on the App Store": "App Store에서 Readest 평가하기",
+  "Note Width": "노트 너비"
 }

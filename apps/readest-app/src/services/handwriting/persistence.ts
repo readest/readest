@@ -1,19 +1,20 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import type { BookNote } from '@/types/book';
-import { HandwritingEditor } from './editor';
+import { nextBooknoteStamp } from '@/utils/booknoteStamp';
+import { drawingOf, HandwritingEditor } from './editor';
+import { sameData } from './inkMerge';
 import type { InkPage, InkStroke } from './model';
 import { fixedPageKey, parsePageKey, sectionPageKey } from './pageKey';
 
 /**
- * Handwriting is stored as `ink` booknotes: everything drawn in one session
- * of drawing mode is one annotation, listed in the sidebar like any other.
- * Each stroke keeps its own place: its text anchor in a reflowable book, its
- * page in a fixed-layout one. The editor works on page keys in memory; these
- * convert between the two.
+ * Handwriting is stored as `ink` booknotes: a drawing is one annotation,
+ * listed in the sidebar like any other. Each stroke keeps its own place: its
+ * text anchor in a reflowable book, its page in a fixed-layout one. The editor
+ * works on page keys in memory; these convert between the two.
  */
 
 /** The spine index a CFI points into. */
-const sectionOf = (cfi: string): number | null => {
+export const sectionOf = (cfi: string): number | null => {
   try {
     const parts = CFI.parse(cfi);
     const index = CFI.fake.toIndex((parts.parent ?? parts).shift());
@@ -23,13 +24,8 @@ const sectionOf = (cfi: string): number | null => {
   }
 };
 
-/** Ink as JSON with sorted keys: the server's jsonb hands strokes back in its own key order. */
-const inkJson = (value: unknown) =>
-  JSON.stringify(value, (_key, v) =>
-    v && typeof v === 'object' && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : v,
-  );
+/** The stored form of each stroke in an editor, so that only a changed one is made again. */
+const stored = new WeakMap<InkStroke, InkStroke>();
 
 export const loadInkEditor = (notes: BookNote[], fixedLayout: boolean): HandwritingEditor => {
   const pages: Record<string, InkPage> = {};
@@ -41,9 +37,9 @@ export const loadInkEditor = (notes: BookNote[], fixedLayout: boolean): Handwrit
         : sectionOf(stroke.anchor ?? note.cfi);
       if (index === null) continue;
       const key = fixedLayout ? fixedPageKey(index) : sectionPageKey(index);
-      const page = (pages[key] ??= { strokes: [], updatedAt: note.updatedAt });
-      page.strokes.push({ ...stroke, session: note.id });
-      page.updatedAt = Math.max(page.updatedAt, note.updatedAt);
+      const drawn = { ...stroke, session: note.id };
+      stored.set(drawn, stroke);
+      (pages[key] ??= { strokes: [] }).strokes.push(drawn);
     }
   }
   return new HandwritingEditor(pages);
@@ -54,73 +50,114 @@ export interface InkNoteContext {
   cfiOf: (sectionIndex: number) => string;
   /** The text a drawing marks, shown in the sidebar. */
   describe: (cfi: string) => string;
+  /** Fixed layout: a page's height over its width, when it is on screen. */
+  ratioOf: (sectionIndex: number) => number | undefined;
   now?: number;
 }
 
 /**
- * The booknotes with the editor's ink written in: one `ink` note per drawing
- * session, placed at its first stroke, kept as is when its ink didn't change,
- * and tombstoned once its ink is gone so the deletion syncs.
+ * The booknotes with the `edited` drawings written in from the editor: one
+ * `ink` note each, placed at its first stroke, and tombstoned once its ink is
+ * gone so the deletion syncs. Each stroke says when it was drawn or changed,
+ * and the note which strokes were erased, for merging (see inkMerge.ts).
  */
 export const withInkNotes = (
   notes: BookNote[],
   editor: HandwritingEditor,
-  { cfiOf, describe, now = Date.now() }: InkNoteContext,
+  edited: ReadonlySet<string>,
+  { cfiOf, describe, ratioOf, now = Date.now() }: InkNoteContext,
 ): BookNote[] => {
-  const sessions = new Map<string, { strokes: InkStroke[]; cfi: string; page?: number }>();
-  for (const key of editor.pageKeys()) {
-    const parsed = parsePageKey(key);
-    if (!parsed) continue;
-    const fixed = parsed.kind === 'page';
-    for (const { session, page: _page, ...stroke } of editor.strokes(key)) {
-      const id = session ?? `ink-${stroke.id}`;
-      let group = sessions.get(id);
-      if (!group) {
-        const cfi = !fixed && stroke.anchor ? stroke.anchor : cfiOf(parsed.index);
-        group = { strokes: [], cfi, ...(fixed ? { page: parsed.index + 1 } : {}) };
-        sessions.set(id, group);
-      }
-      group.strokes.push(fixed ? { ...stroke, page: parsed.index } : stroke);
-    }
-  }
+  const result = [...notes];
+  for (const id of edited) {
+    const at = notes.findIndex((note) => note.id === id);
+    const prev = notes[at];
+    const left = new Map((prev?.ink ?? []).map((stroke) => [stroke.id, stroke]));
+    const erased = { ...prev?.inkMeta?.erased };
+    const cleared = prev?.deletedAt && left.size ? prev.deletedAt : (prev?.inkMeta?.cleared ?? 0);
 
-  const previous = new Map(notes.filter((n) => n.type === 'ink').map((n) => [n.id, n]));
-  const result = notes.filter((n) => n.type !== 'ink');
-  for (const [id, { strokes, cfi, page }] of sessions) {
-    const prev = previous.get(id);
-    previous.delete(id);
-    if (prev && !prev.deletedAt && inkJson(prev.ink) === inkJson(strokes)) {
-      result.push(prev);
+    const ink: InkStroke[] = [];
+    let cfi: string | undefined;
+    let page: number | undefined;
+    for (const key of editor.pageKeys()) {
+      const parsed = parsePageKey(key);
+      if (!parsed) continue;
+      const fixed = parsed.kind === 'page';
+      for (const drawn of editor.strokes(key)) {
+        if (drawingOf(drawn) !== id) continue;
+        cfi ??= (!fixed && drawn.anchor) || cfiOf(parsed.index);
+        if (fixed) page ??= parsed.index;
+        const before = left.get(drawn.id);
+        left.delete(drawn.id);
+        let stroke = stored.get(drawn);
+        if (!stroke || !before || !sameData(stroke, before)) {
+          // Drawn, changed or brought back by an undo: newer than what it was
+          // before, by a clock that may be ahead of this device's.
+          const last = Math.max(before?.t ?? 0, erased[drawn.id] ?? 0, cleared);
+          const { session: _session, page: _page, t: _t, ...rest } = drawn;
+          stroke = { ...rest, ...(fixed && { page: parsed.index }), t: Math.max(now, last + 1) };
+          stored.set(drawn, stroke);
+          delete erased[drawn.id];
+        }
+        ink.push(stroke);
+      }
+    }
+    for (const [gone, { t = 0 }] of left) erased[gone] = Math.max(now, t + 1);
+
+    const { erased: _erased, ...kept } = prev?.inkMeta ?? {};
+    const ratio = page === undefined ? undefined : ratioOf(page);
+    const inkMeta = {
+      ...kept,
+      ...(cleared ? { cleared } : {}),
+      ...(Object.keys(erased).length ? { erased } : {}),
+      ...(ratio ? { ratio } : {}),
+    };
+    const updatedAt = prev ? nextBooknoteStamp(prev, now) : now;
+    if (!cfi) {
+      if (prev) result[at] = { ...prev, ink, inkMeta, updatedAt, deletedAt: updatedAt };
       continue;
     }
-    result.push({
+    const note: BookNote = {
+      ...prev,
       id,
       type: 'ink',
       cfi,
-      ...(page ? { page } : {}),
+      ...(page === undefined ? {} : { page: page + 1 }),
       text: (prev?.cfi === cfi && prev.text) || describe(cfi),
       note: prev?.note ?? '',
-      ink: strokes,
-      createdAt: prev && !prev.deletedAt ? prev.createdAt : now,
-      updatedAt: now,
-    });
-  }
-  for (const gone of previous.values()) {
-    result.push(gone.deletedAt ? gone : { ...gone, ink: [], deletedAt: now, updatedAt: now });
+      ink,
+      inkMeta,
+      createdAt: prev?.createdAt ?? now,
+      updatedAt,
+      ...(prev ? { deletedAt: null } : {}),
+    };
+    if (prev) result[at] = note;
+    else result.push(note);
   }
   return result;
 };
 
+const sameInk = (a: InkStroke[] = [], b: InkStroke[] = []) => {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  const byId = new Map(b.map((stroke) => [stroke.id, stroke]));
+  return a.every((stroke) => sameData(stroke, byId.get(stroke.id)));
+};
+
 /**
- * The book's ink as drawn, to tell outside edits from our own. Stamps are left
- * out: sync restamps a drawing it pushed without changing its strokes, and
- * reloading for that would drop the stroke being drawn and the undo history.
+ * Whether two lists of booknotes hold the same ink, to tell outside edits from
+ * our own. Stamps are left out: sync restamps a drawing it pushed without
+ * changing its strokes, and reloading for that would drop the stroke being
+ * drawn and the undo history.
  */
-export const inkSignature = (notes: BookNote[] | undefined) =>
-  inkJson(
-    (notes ?? [])
-      .filter((n) => n.type === 'ink')
-      // Sync moves the notes it returns to the end of the list.
-      .sort((a, b) => (a.id < b.id ? -1 : 1))
-      .map((n) => [n.id, n.deletedAt ?? 0, n.ink]),
+export const sameInkNotes = (a: BookNote[] = [], b: BookNote[] = []) => {
+  if (a === b) return true;
+  const drawings = (notes: BookNote[]) => notes.filter((note) => note.type === 'ink');
+  const [x, y] = [drawings(a), new Map(drawings(b).map((note) => [note.id, note]))];
+  return (
+    x.length === y.size &&
+    x.every((note) => {
+      const other = y.get(note.id);
+      return !!other && !note.deletedAt === !other.deletedAt && sameInk(note.ink, other.ink);
+    })
   );
+};

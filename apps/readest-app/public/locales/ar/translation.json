@@ -2843,7 +2843,6 @@
   "Redo": "إعادة",
   "Ink Color": "لون الحبر",
   "Pen Size": "حجم القلم",
-  "Drawing saved": "تم حفظ الرسم",
   "Drawing": "رسم",
   "TTS Services": "خدمات TTS",
   "Custom text-to-speech services and (encrypted) API keys": "خدمات مخصصة لتحويل النص إلى كلام ومفاتيح API (مشفرة)",
@@ -3619,5 +3618,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "استخدم مفتاح API الخاص بك مع خدمة متوافقة مع OpenAI. تُرسل الطلبات مباشرة من هذا الجهاز إلى الخدمة.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "استخدم مفتاح DeepL API الخاص بك. تُرسل الطلبات مباشرة من هذا الجهاز إلى الخدمة.",
   "Rate Readest on Google Play": "قيّم ريديست على Google Play",
-  "Rate Readest on the App Store": "قيّم ريديست على App Store"
+  "Rate Readest on the App Store": "قيّم ريديست على App Store",
+  "Note Width": "عرض الملاحظة"
 }

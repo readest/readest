@@ -2713,7 +2713,6 @@
   "Redo": "Повторить",
   "Ink Color": "Цвет чернил",
   "Pen Size": "Размер пера",
-  "Drawing saved": "Рисунок сохранён",
   "Drawing": "Рисунок",
   "TTS Services": "Сервисы TTS",
   "Custom text-to-speech services and (encrypted) API keys": "Собственные сервисы синтеза речи и (зашифрованные) ключи API",
@@ -3457,5 +3456,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Используйте собственный ключ API с OpenAI-совместимым сервисом. Запросы отправляются напрямую с этого устройства в сервис.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Используйте собственный ключ API DeepL. Запросы отправляются напрямую с этого устройства в сервис.",
   "Rate Readest on Google Play": "Оценить Readest в Google Play",
-  "Rate Readest on the App Store": "Оценить Readest в App Store"
+  "Rate Readest on the App Store": "Оценить Readest в App Store",
+  "Note Width": "Ширина заметки"
 }

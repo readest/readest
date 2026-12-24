@@ -5,7 +5,7 @@ import type { Insets } from '@/types/misc';
 import type { PageRect } from '@/services/handwriting/coords';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { InkSelection } from '../../utils/inkSelection';
-import { getDrawingDockClearance } from '../../utils/drawingDock';
+import { insideDrawingBars } from './HandwritingBars';
 import AnnotationToolButton from '../annotator/AnnotationToolButton';
 import InkColors from './InkColors';
 
@@ -18,6 +18,10 @@ interface HandwritingSelectionProps {
   /** The box being dragged, in viewport coordinates. */
   box: PageRect | null;
   selection: InkSelection | null;
+  /** The width of a margin note selected whole, and how far it goes. In CSS px. */
+  noteWidth: { side: 'L' | 'R'; value: number; min: number; max: number } | null;
+  /** `done` once a drag ends, or for each press of a key. */
+  onSetNoteWidth: (width: number, done: boolean) => void;
   onSelectColor: (color: string) => void;
   onDelete: () => void;
   /** The area the bar covers changed: it moved, came or went. */
@@ -30,6 +34,8 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
   gridInsets,
   box,
   selection,
+  noteWidth,
+  onSetNoteWidth,
   onSelectColor,
   onDelete,
   onLayoutChange,
@@ -47,17 +53,27 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
     const x = shown.rect.left - cellRect.left + (shown.rect.width - offsetWidth) / 2;
     const above = shown.rect.top - cellRect.top - offsetHeight - GAP;
     const below = above + shown.rect.height + offsetHeight + GAP * 2;
-    // Over the ink, or under it near the top; never under the notch, the dock or
-    // Android's navigation buttons.
-    const leftmost = gridInsets.left + GAP;
-    const rightmost = cellRect.width - gridInsets.right - offsetWidth - GAP;
+    // Over the ink, or under it near the top; never under the notch, the drawing
+    // bars or Android's navigation buttons.
+    const inside = insideDrawingBars(cellRect, gridInsets);
+    const leftmost = inside.left + GAP;
+    const rightmost = cellRect.width - inside.right - offsetWidth - GAP;
     const left = Math.round(Math.max(leftmost, Math.min(x, rightmost)));
-    const highest = gridInsets.top + GAP;
-    const lowest = cellRect.height - getDrawingDockClearance(gridInsets).bottom - offsetHeight;
+    const highest = inside.top + GAP;
+    const lowest = cellRect.height - inside.bottom - offsetHeight - GAP;
     const beside = above >= highest ? above : below;
     const top = Math.round(Math.max(highest, Math.min(beside, lowest)));
     setBar((prev) => (prev.left === left && prev.top === top ? prev : { left, top }));
   }, [shown, cellRect, gridInsets]);
+
+  const dragRef = useRef<{ x: number; width: number } | null>(null);
+  /** Out from the text is wider. */
+  const out = noteWidth?.side === 'L' ? -1 : 1;
+  const dragTo = (event: React.PointerEvent, done: boolean) => {
+    const start = dragRef.current;
+    if (start) onSetNoteWidth(start.width + (event.clientX - start.x) * out, done);
+    if (done) dragRef.current = null;
+  };
 
   const hasBar = !!shown;
   useEffect(() => onLayoutChange(), [hasBar, bar, onLayoutChange]);
@@ -77,6 +93,40 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
         {/* Not `bg-primary/10`: engines without color-mix() paint that solid, over the ink. */}
         <div className='bg-primary eink:hidden h-full opacity-10' />
       </div>
+      {shown && noteWidth && (
+        <div
+          data-ink-exclude
+          role='slider'
+          tabIndex={0}
+          aria-label={_('Note Width')}
+          aria-valuemin={Math.round(noteWidth.min)}
+          aria-valuemax={Math.round(noteWidth.max)}
+          aria-valuenow={Math.round(noteWidth.value)}
+          className='absolute z-20 in-data-under-toolbar:z-0 flex w-6 cursor-ew-resize touch-none items-center justify-center'
+          style={{
+            left:
+              (out > 0 ? shown.rect.left + shown.rect.width : shown.rect.left - 24) - cellRect.left,
+            top: shown.rect.top - cellRect.top + Math.min(0, (shown.rect.height - 44) / 2),
+            height: Math.max(44, shown.rect.height),
+          }}
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            dragRef.current = { x: event.clientX, width: noteWidth.value };
+          }}
+          onPointerMove={(event) => dragTo(event, false)}
+          onPointerUp={(event) => dragTo(event, true)}
+          onPointerCancel={(event) => dragTo(event, true)}
+          onKeyDown={(event) => {
+            const step = { ArrowLeft: -out, ArrowRight: out }[event.key];
+            if (!step) return;
+            event.preventDefault();
+            event.stopPropagation();
+            onSetNoteWidth(noteWidth.value + step * 12, true);
+          }}
+        >
+          <span className='bg-primary eink:bg-base-content h-8 w-1.5 rounded-full' />
+        </div>
+      )}
       {shown && (
         <div
           ref={barRef}

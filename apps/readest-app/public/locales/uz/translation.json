@@ -2583,7 +2583,6 @@
   "Redo": "Qaytarish",
   "Ink Color": "Siyoh rangi",
   "Pen Size": "Qalam o‘lchami",
-  "Drawing saved": "Chizma saqlandi",
   "Drawing": "Chizma",
   "TTS Services": "TTS xizmatlari",
   "Custom text-to-speech services and (encrypted) API keys": "Maxsus matnni nutqqa aylantirish xizmatlari va (shifrlangan) API kalitlari",
@@ -3295,5 +3294,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI bilan mos xizmat bilan oʻzingizning API kalitingizdan foydalaning. Soʻrovlar bevosita shu qurilmadan xizmatga yuboriladi.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Oʻzingizning DeepL API kalitingizdan foydalaning. Soʻrovlar bevosita shu qurilmadan xizmatga yuboriladi.",
   "Rate Readest on Google Play": "Readest-ni Google Play-da baholang",
-  "Rate Readest on the App Store": "Readest-ni App Store-da baholang"
+  "Rate Readest on the App Store": "Readest-ni App Store-da baholang",
+  "Note Width": "Eslatma kengligi"
 }

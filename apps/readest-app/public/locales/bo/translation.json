@@ -2518,7 +2518,6 @@
   "Redo": "བསྐྱར་བཟོ།",
   "Ink Color": "སྣག་ཚའི་ཚོན་མདོག",
   "Pen Size": "སྨྱུ་གུའི་ཆེ་ཆུང་།",
-  "Drawing saved": "རི་མོ་ཉར་ཚགས་བྱས་ཟིན།",
   "Drawing": "རི་མོ།",
   "TTS Services": "TTS ཞབས་ཞུ།",
   "Custom text-to-speech services and (encrypted) API keys": "རང་སྒྲིག་ཡི་གེ་སྐད་སྒྲར་བསྒྱུར་བའི་ཞབས་ཞུ་དང་(གསང་སྣོན་བྱས་པའི་) API ལྡེ་མིག",
@@ -3214,5 +3213,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI དང་མཐུན་པའི་ཞབས་ཞུ་དང་མཉམ་དུ་ཁྱེད་རང་གི་ API ལྡེ་མིག་སྤྱོད་རོགས། རེ་ཞུ་ནི་ཐབས་འཕྲུལ་འདི་ནས་ཞབས་ཞུར་ཐད་ཀར་སྐྱེལ་འདོན་བྱེད།",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "ཁྱེད་རང་གི་ DeepL API ལྡེ་མིག་སྤྱོད་རོགས། རེ་ཞུ་ནི་ཐབས་འཕྲུལ་འདི་ནས་ཞབས་ཞུར་ཐད་ཀར་སྐྱེལ་འདོན་བྱེད།",
   "Rate Readest on Google Play": "Google Play ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།",
-  "Rate Readest on the App Store": "App Store ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།"
+  "Rate Readest on the App Store": "App Store ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།",
+  "Note Width": "ཟིན་བྲིས་ཀྱི་ཞེང་ཚད།"
 }

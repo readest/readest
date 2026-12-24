@@ -87,7 +87,7 @@ const { default: BooksGrid } = await import('@/app/reader/components/BooksGrid')
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 const drawingBarProps = () => {
   const [props] = h.handwriting.mock.lastCall as unknown as [
-    { bookKey: string; gridInsets: Insets; buttonInsets?: Insets },
+    { bookKey: string; gridInsets: Insets },
   ];
   return props;
 };
@@ -166,7 +166,6 @@ describe('BooksGrid with Android navigation buttons', () => {
     expect(drawingBarProps()).toEqual({
       bookKey: 'b',
       gridInsets: none,
-      buttonInsets: undefined,
     });
     cleanup();
     h.hoveredBookKey = 'a';
@@ -174,7 +173,6 @@ describe('BooksGrid with Android navigation buttons', () => {
     expect(drawingBarProps()).toEqual({
       bookKey: 'b',
       gridInsets: buttons,
-      buttonInsets: buttons,
     });
   });
 
@@ -195,7 +193,6 @@ describe('BooksGrid with Android navigation buttons', () => {
     expect(drawingBarProps()).toEqual({
       bookKey: 'b',
       gridInsets: pinned ? buttons : none,
-      buttonInsets: pinned ? buttons : undefined,
     });
   });
 

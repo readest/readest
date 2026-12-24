@@ -48,6 +48,8 @@ import {
 } from './constants';
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
+import { storeInk, withStoredInk } from '@/services/handwriting/inkFile';
+import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { ClosableFile, readAndClose } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
@@ -506,7 +508,8 @@ export async function mergeBooks(
     if (await fs.exists(configPath, 'Books')) {
       try {
         const str = (await fs.readFile(configPath, 'Books', 'text')) as string;
-        configs.push({ book: candidate, config: JSON.parse(str) });
+        const config = await withStoredInk(fs, candidate, JSON.parse(str) as Partial<BookConfig>);
+        configs.push({ book: candidate, config });
       } catch {
         /* ignore corrupt configs */
       }
@@ -527,7 +530,9 @@ export async function mergeBooks(
     for (const { config } of configs) {
       for (const note of config.booknotes ?? []) {
         const existing = noteMap.get(note.id);
-        if (!existing || (note.updatedAt || 0) > (existing.updatedAt || 0)) {
+        if (existing && note.type === 'ink') {
+          noteMap.set(note.id, mergeInkNotes(existing, note));
+        } else if (!existing || (note.updatedAt || 0) > (existing.updatedAt || 0)) {
           noteMap.set(note.id, note);
         }
       }
@@ -1172,7 +1177,12 @@ export async function importBook(
         const oldConfigPath = `${oldBookDir}/config.json`;
         if (await fs.exists(oldConfigPath, 'Books')) {
           const configData = (await fs.readFile(oldConfigPath, 'Books', 'text')) as string;
-          const config = await prepareConfig(configData, oldBookDir);
+          const oldConfig = await withStoredInk(
+            fs,
+            { hash: oldBookDir },
+            JSON.parse(configData) as Partial<BookConfig>,
+          );
+          const config = await prepareConfig(JSON.stringify(oldConfig), oldBookDir);
           await fs.writeFile(getConfigFilename(book), 'Books', serializeRawConfig(config));
         } else {
           await saveBookConfigFn(book, INIT_BOOK_CONFIG);
@@ -1383,15 +1393,17 @@ export async function loadBookConfig(
     ...settings.globalViewSettings,
     ...(FIXED_LAYOUT_FORMATS.has(book.format) ? DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS : {}),
   };
+  let config: BookConfig;
   try {
     let str = '{}';
     if (await fs.exists(getConfigFilename(book), 'Books')) {
       str = (await fs.readFile(getConfigFilename(book), 'Books', 'text')) as string;
     }
-    return deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
+    config = deserializeConfig(str, globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
   } catch {
-    return deserializeConfig('{}', globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
+    config = deserializeConfig('{}', globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
   }
+  return withStoredInk(fs, book, config);
 }
 
 export async function saveBookConfig(
@@ -1400,6 +1412,7 @@ export async function saveBookConfig(
   config: BookConfig,
   settings?: SystemSettings,
 ): Promise<void> {
+  config = await storeInk(fs, book, config);
   let serializedConfig: string;
   if (settings) {
     const globalViewSettings = {

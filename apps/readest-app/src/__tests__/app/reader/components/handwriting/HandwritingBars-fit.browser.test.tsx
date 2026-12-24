@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
-import { HandwritingDock } from '@/app/reader/components/handwriting/HandwritingBars';
+import {
+  HandwritingActions,
+  HandwritingTools,
+} from '@/app/reader/components/handwriting/HandwritingBars';
 import HandwritingSelection from '@/app/reader/components/handwriting/HandwritingSelection';
 import { MARKER_COLORS } from '@/services/handwriting/model';
 
@@ -24,93 +27,144 @@ afterEach(() => {
 const noop = () => {};
 const rectOf = (el: Element) => el.getBoundingClientRect();
 
-describe('drawing dock on a phone', () => {
-  for (const width of [320, 360, 390]) {
-    for (const direction of ['ltr', 'rtl']) {
-      it(`fits every button at ${width}px, ${direction}`, async () => {
-        await page.viewport(width, 640);
-        root.setAttribute('dir', direction);
-        render(
-          <HandwritingDock
-            erasing={false}
-            onToggleErase={noop}
-            selecting
-            onToggleSelect={noop}
-            onUndo={noop}
-            onRedo={noop}
-            onTurnLeft={noop}
-            onTurnRight={noop}
-            penColor='#1a1a1a'
-            penWidth={0.006}
-            onSelectColor={noop}
-            onSelectWidth={noop}
-            onSave={noop}
-            onClose={noop}
-            tool='pen'
-            onSelectTool={noop}
-          />,
-        );
-        const buttons = screen.getAllByRole('button').map(rectOf);
-        expect(buttons).toHaveLength(10);
-        expect(Math.min(...buttons.map(({ left }) => left))).toBeGreaterThanOrEqual(0);
-        expect(Math.max(...buttons.map(({ right }) => right))).toBeLessThanOrEqual(width);
-        const sorted = buttons.sort((a, b) => a.left - b.left);
-        sorted.slice(1).forEach((b, i) => expect(b.left).toBeGreaterThanOrEqual(sorted[i]!.right));
-      });
-    }
-  }
-});
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
-describe('drawing dock as its tools turn on and off', () => {
+type Screen = { width: number; height: number };
+const showBars = (cell: Screen, on: object = {}, insets = NO_INSETS) => {
+  render(
+    <div style={{ position: 'fixed', inset: 0 }}>
+      <HandwritingTools
+        cell={cell}
+        insets={insets}
+        tool='pen'
+        onSelectTool={noop}
+        erasing={false}
+        onToggleErase={noop}
+        selecting={false}
+        onToggleSelect={noop}
+        penColor='#1a1a1a'
+        penWidth={0.006}
+        onSelectColor={noop}
+        onSelectWidth={noop}
+        onLayoutChange={noop}
+        {...on}
+      />
+      <HandwritingActions
+        insets={insets}
+        canUndo
+        canRedo
+        onUndo={noop}
+        onRedo={noop}
+        turnsBySwipe={false}
+        onTurnLeft={noop}
+        onTurnRight={noop}
+        onDone={noop}
+        onLayoutChange={noop}
+      />
+    </div>,
+  );
+  return screen.getAllByRole('button').map((button) => {
+    const { left, top, right, bottom } = rectOf(button);
+    return { name: button.getAttribute('aria-label'), left, top, right, bottom };
+  });
+};
+
+describe('drawing bars on every screen', () => {
+  const screens: [string, Screen][] = [
+    ['the smallest phone', { width: 320, height: 568 }],
+    ['a phone', { width: 390, height: 844 }],
+    ['a phone in landscape', { width: 740, height: 360 }],
+    ['a tablet', { width: 820, height: 1180 }],
+    ['a desktop window', { width: 1280, height: 720 }],
+  ];
+  for (const [name, cell] of screens) {
+    it.each(['ltr', 'rtl'])(`keep every button on ${name} and apart, %s`, async (direction) => {
+      await page.viewport(cell.width, cell.height);
+      root.setAttribute('dir', direction);
+      const buttons = showBars(cell);
+      for (const b of buttons) {
+        expect(b.left, `${b.name}`).toBeGreaterThanOrEqual(0);
+        expect(b.top, `${b.name}`).toBeGreaterThanOrEqual(0);
+        expect(b.right, `${b.name}`).toBeLessThanOrEqual(cell.width);
+        expect(b.bottom, `${b.name}`).toBeLessThanOrEqual(cell.height);
+      }
+      const overlaps = buttons.flatMap((a, i) =>
+        buttons
+          .slice(i + 1)
+          .filter(
+            (b) =>
+              a.left < b.right - 0.5 &&
+              b.left < a.right - 0.5 &&
+              a.top < b.bottom - 0.5 &&
+              b.top < a.bottom - 0.5,
+          )
+          .map((b) => `${a.name} / ${b.name}`),
+      );
+      expect(overlaps).toEqual([]);
+    });
+  }
+
+  it('stand the tools at the start of the line, clear of the notch', async () => {
+    const cell = { width: 844, height: 390 };
+    await page.viewport(cell.width, cell.height);
+    const pen = () => showBars(cell, {}, { ...NO_INSETS, left: 47 }).find((b) => b.name === 'Pen')!;
+    expect(pen().left).toBeGreaterThanOrEqual(47);
+    cleanup();
+    root.setAttribute('dir', 'rtl');
+    expect(pen().right).toBeGreaterThan(cell.width / 2);
+  });
+
+  it.each(['ltr', 'rtl'])('keep the options on screen, %s', async (direction) => {
+    root.setAttribute('dir', direction);
+    for (const [, cell] of screens) {
+      await page.viewport(cell.width, cell.height);
+      showBars(cell);
+      fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
+      const options = rectOf(screen.getByRole('slider').closest('[data-ink-exclude]')!);
+      expect(options.left, `${cell.width}`).toBeGreaterThanOrEqual(0);
+      expect(options.top, `${cell.width}`).toBeGreaterThanOrEqual(0);
+      expect(options.right, `${cell.width}`).toBeLessThanOrEqual(cell.width);
+      expect(options.bottom, `${cell.width}`).toBeLessThanOrEqual(cell.height);
+      cleanup();
+    }
+  });
+
   it.each([
     [false, 'ltr'],
     [true, 'ltr'],
     [true, 'rtl'],
-  ])('keeps every button in place, e-ink %s, %s', async (eink, direction) => {
-    await page.viewport(674, 896);
+  ])('keep every button in place as tools turn on, e-ink %s, %s', async (eink, direction) => {
+    const cell = { width: 674, height: 896 };
+    await page.viewport(cell.width, cell.height);
+    h.isEink = eink;
     root.setAttribute('data-eink', String(eink));
     root.setAttribute('dir', direction);
-    const placed = (on: { erasing?: boolean; selecting?: boolean }) => {
-      render(
-        <HandwritingDock
-          erasing={false}
-          onToggleErase={noop}
-          selecting={false}
-          onToggleSelect={noop}
-          onUndo={noop}
-          onRedo={noop}
-          onTurnLeft={noop}
-          onTurnRight={noop}
-          penColor='#1a1a1a'
-          penWidth={0.006}
-          onSelectColor={noop}
-          onSelectWidth={noop}
-          onSave={noop}
-          onClose={noop}
-          tool='pen'
-          onSelectTool={noop}
-          {...on}
-        />,
-      );
-      const buttons = screen.getAllByRole('button').map((button) => {
-        const { left, top, width, height } = rectOf(button);
-        return [button.getAttribute('aria-label'), left, top, width, height];
-      });
+    const placed = (on: object) => {
+      const buttons = showBars(cell, on);
       cleanup();
       return buttons;
     };
     const drawing = placed({});
-    expect(drawing).toHaveLength(10);
     expect(placed({ selecting: true })).toEqual(drawing);
     expect(placed({ erasing: true })).toEqual(drawing);
+  });
+
+  it('are outlined on e-ink, with no shadow', async () => {
+    root.setAttribute('data-eink', 'true');
+    showBars({ width: 820, height: 1180 });
+    for (const name of ['Pen', 'Undo']) {
+      const bar = screen.getByRole('button', { name }).closest('[data-ink-exclude]')!;
+      expect(getComputedStyle(bar).borderTopWidth, name).toBe('1px');
+      expect(getComputedStyle(bar).boxShadow, name).toMatch(/^none$|rgba\(0, 0, 0, 0\)/);
+    }
   });
 });
 
 describe('bar beside selected ink', () => {
   const cell = { left: 0, top: 0, width: 390, height: 700 };
   const insets = { top: 44, right: 0, bottom: 34, left: 0 };
-  // The dock's own height over the bottom inset.
-  const dockTop = cell.height - insets.bottom - 52;
+  // The tools' bar and its gap over the bottom inset.
+  const barTop = cell.height - insets.bottom - 56;
   const show = async (rect: typeof cell, eink = false, gridInsets = insets, cellRect = cell) => {
     await page.viewport(cell.width, cell.height);
     h.isEink = eink;
@@ -121,6 +175,8 @@ describe('bar beside selected ink', () => {
         gridInsets={gridInsets}
         box={null}
         selection={{ ids: ['a'], rect, marker: false }}
+        noteWidth={null}
+        onSetNoteWidth={noop}
         onSelectColor={noop}
         onDelete={noop}
         onLayoutChange={noop}
@@ -176,9 +232,9 @@ describe('bar beside selected ink', () => {
     expect(bar.top).toBeGreaterThanOrEqual(insets.top);
   });
 
-  it('stays off the dock when most of the ink is scrolled off the bottom', async () => {
+  it('stays off the tools when most of the ink is scrolled off the bottom', async () => {
     const bar = await show({ left: 0, top: 690, width: 40, height: 110 });
-    expect(bar.bottom).toBeLessThanOrEqual(dockTop);
+    expect(bar.bottom).toBeLessThanOrEqual(barTop);
   });
 
   it('gives each color and Delete at least 32px to tap', async () => {
@@ -188,10 +244,10 @@ describe('bar beside selected ink', () => {
     expect(Math.min(...sizes.flatMap(({ width, height }) => [width, height]))).toBe(32);
   });
 
-  it('stays on screen and off the dock when the ink fills the page', async () => {
+  it('stays on screen and off the tools when the ink fills the page', async () => {
     const bar = await show({ left: -10, top: 0, width: 420, height: 700 });
     expect(bar.top).toBeGreaterThanOrEqual(insets.top);
-    expect(bar.bottom).toBeLessThanOrEqual(dockTop);
+    expect(bar.bottom).toBeLessThanOrEqual(barTop);
     expect(bar.right).toBeLessThanOrEqual(cell.width);
   });
 
@@ -218,6 +274,8 @@ describe('bar beside selected ink', () => {
           marker: true,
           color: MARKER_COLORS[0],
         }}
+        noteWidth={null}
+        onSetNoteWidth={noop}
         onSelectColor={onSelectColor}
         onDelete={noop}
         onLayoutChange={noop}
@@ -249,6 +307,8 @@ describe('bar beside selected ink', () => {
         gridInsets={insets}
         box={box}
         selection={null}
+        noteWidth={null}
+        onSetNoteWidth={noop}
         onSelectColor={noop}
         onDelete={noop}
         onLayoutChange={noop}
@@ -264,5 +324,69 @@ describe('bar beside selected ink', () => {
     );
     expect(solid).toEqual([]);
     expect(painted.some(([color]) => color !== 'rgba(0, 0, 0, 0)')).toBe(true);
+  });
+});
+
+describe('the width handle of a margin note', () => {
+  const rect = { left: 200, top: 300, width: 100, height: 60 };
+  const show = async (side: 'L' | 'R') => {
+    await page.viewport(390, 700);
+    const onSetNoteWidth = vi.fn();
+    render(
+      <HandwritingSelection
+        cellRect={{ left: 0, top: 0, width: 390, height: 700 }}
+        gridInsets={NO_INSETS}
+        box={null}
+        selection={{ ids: ['a'], rect, marker: false }}
+        noteWidth={{ side, value: 100, min: 60, max: 180 }}
+        onSetNoteWidth={onSetNoteWidth}
+        onSelectColor={noop}
+        onDelete={noop}
+        onLayoutChange={noop}
+      />,
+    );
+    const grip = screen.getByRole('slider', { name: 'Note Width' });
+    grip.setPointerCapture = () => {};
+    return { grip, onSetNoteWidth };
+  };
+  const pointer = { pointerId: 1, clientY: 330 };
+
+  it.each([
+    ['R', 1],
+    ['L', -1],
+  ] as const)('is at the outer side of a note at the %s, and widens it outward', async (side, out) => {
+    const { grip, onSetNoteWidth } = await show(side);
+    const box = rectOf(grip);
+    if (side === 'R') expect(box.left).toBeGreaterThanOrEqual(rect.left + rect.width);
+    else expect(box.right).toBeLessThanOrEqual(rect.left);
+    expect(box.height, 'enough to grab').toBeGreaterThanOrEqual(44);
+    fireEvent.pointerDown(grip, { ...pointer, clientX: 300 });
+    fireEvent.pointerMove(grip, { ...pointer, clientX: 300 + 20 * out });
+    expect(onSetNoteWidth).toHaveBeenLastCalledWith(120, false);
+    fireEvent.pointerUp(grip, { ...pointer, clientX: 300 + 30 * out });
+    expect(onSetNoteWidth).toHaveBeenLastCalledWith(130, true);
+    fireEvent.pointerMove(grip, { ...pointer, clientX: 300 });
+    expect(onSetNoteWidth, 'after it is let go').toHaveBeenCalledTimes(2);
+  });
+
+  it('works from the keyboard, and says how wide the note is', async () => {
+    const { grip, onSetNoteWidth } = await show('L');
+    expect(['min', 'now', 'max'].map((v) => grip.getAttribute(`aria-value${v}`))).toEqual([
+      '60',
+      '100',
+      '180',
+    ]);
+    fireEvent.keyDown(grip, { key: 'ArrowLeft' });
+    expect(onSetNoteWidth).toHaveBeenLastCalledWith(112, true);
+    fireEvent.keyDown(grip, { key: 'ArrowRight' });
+    expect(onSetNoteWidth).toHaveBeenLastCalledWith(88, true);
+  });
+
+  it('is out of the way of the bar over the note', async () => {
+    const { grip } = await show('R');
+    const bar = rectOf(
+      screen.getByRole('button', { name: 'Delete' }).closest('[data-ink-exclude]')!,
+    );
+    expect(rectOf(grip).top).toBeGreaterThanOrEqual(bar.bottom);
   });
 });

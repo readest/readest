@@ -8,7 +8,7 @@ import {
   HighlightColor,
   HighlightStyle,
 } from '@/types/book';
-import type { InkStroke } from '@/services/handwriting/model';
+import type { InkMeta, InkStroke } from '@/services/handwriting/model';
 
 /** Magic marker so an import can tell our own file from any other JSON. */
 export const READEST_ANNOTATION_FORMAT = 'readest-annotations';
@@ -34,6 +34,8 @@ export interface ReadestAnnotationEntry {
   xpointer1?: string;
   /** Strokes of a drawing (`ink`), each holding its own anchor or page. */
   ink?: InkStroke[];
+  /** How a margin note is wrapped and the shape of a drawing's page. */
+  inkMeta?: Pick<InkMeta, 'wrap' | 'ratio'>;
   createdAt: number;
   updatedAt: number;
 }
@@ -92,6 +94,10 @@ export const buildAnnotationExport = ({
       if (note.xpointer0) entry.xpointer0 = note.xpointer0;
       if (note.xpointer1) entry.xpointer1 = note.xpointer1;
       if (note.ink) entry.ink = note.ink;
+      if (note.inkMeta) {
+        const { wrap, ratio } = note.inkMeta;
+        entry.inkMeta = { ...(wrap && { wrap }), ...(ratio && { ratio }) };
+      }
       annotations.push(entry);
     }
   }
@@ -138,7 +144,7 @@ const isInkPoint = (value: unknown): boolean => {
 
 const isInkStroke = (value: unknown): value is InkStroke => {
   if (!isRecord(value)) return false;
-  const { id, color, width, anchor, page, points } = value;
+  const { id, color, width, anchor, page, points, t } = value;
   return (
     !!asString(id) &&
     !!asString(color) &&
@@ -147,10 +153,23 @@ const isInkStroke = (value: unknown): value is InkStroke => {
     width <= 1 &&
     (anchor === undefined || !!asString(anchor)) &&
     (page === undefined || (Number.isInteger(page) && Number(page) >= 0)) &&
+    (t === undefined || Number.isFinite(t)) &&
     Array.isArray(points) &&
     points.length > 0 &&
     points.every(isInkPoint)
   );
+};
+
+const parseInkMeta = (value: unknown): ReadestAnnotationEntry['inkMeta'] => {
+  if (!isRecord(value)) return undefined;
+  const { wrap, ratio } = value;
+  const isSize = (n: unknown): n is number => Number.isFinite(n) && Number(n) > 0;
+  return {
+    ...(isRecord(wrap) && isSize(wrap['width']) && isSize(wrap['t'])
+      ? { wrap: { width: wrap['width'], t: wrap['t'] } }
+      : {}),
+    ...(isSize(ratio) ? { ratio } : {}),
+  };
 };
 
 const parseEntry = (value: unknown): ReadestAnnotationEntry | null => {
@@ -183,6 +202,8 @@ const parseEntry = (value: unknown): ReadestAnnotationEntry | null => {
     const strokes = value['ink'];
     entry.ink = Array.isArray(strokes) ? strokes.filter(isInkStroke) : [];
     if (!entry.ink.length) return null;
+    const inkMeta = parseInkMeta(value['inkMeta']);
+    if (inkMeta) entry.inkMeta = inkMeta;
   }
   return entry;
 };
@@ -479,6 +500,7 @@ export const convertAnnotationExportToBookNotes = async (
     if (entry.color) note.color = entry.color;
     if (entry.global) note.global = true;
     if (ink) note.ink = ink;
+    if (entry.inkMeta) note.inkMeta = entry.inkMeta;
     // XPointers describe the *old* book's DOM; they're only still true when we
     // kept the original CFI.
     if (!moved) {

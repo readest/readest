@@ -130,6 +130,33 @@ describe('BooknoteItem', () => {
     ).toBeTruthy();
   });
 
+  it('shows what was drawn on a page, but not marks that need their text', () => {
+    const drawing = (ink: object) =>
+      makeItem({
+        type: 'ink',
+        text: 'Page 3',
+        ink: [
+          {
+            id: 's',
+            color: '#1a1a1a',
+            width: 0.01,
+            points: [
+              [0.1, 0.1],
+              [0.2, 0.2],
+            ],
+            ...ink,
+          },
+        ],
+      });
+    renderItem(drawing({ page: 2 }));
+    expect(document.querySelector('.booknote-text')!.textContent).toBe('Page 3');
+    expect(document.querySelectorAll('svg path[stroke="#1a1a1a"]')).toHaveLength(1);
+    cleanup();
+
+    renderItem(drawing({ anchor: 'epubcfi(/6/4!/4/2/1:5)', shape: 'flow' }));
+    expect(document.querySelectorAll('svg path[stroke="#1a1a1a"]')).toHaveLength(0);
+  });
+
   it('refreshes the relative time every minute without remounting the item', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-20T10:00:00Z'));

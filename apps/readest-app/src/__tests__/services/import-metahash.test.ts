@@ -41,6 +41,7 @@ vi.mock('@/libs/storage', () => ({
 import { BaseAppService } from '@/services/appService';
 import { WebAppService } from '@/services/webAppService';
 import { buildBookLookupIndex, refreshBookMetadata } from '@/services/bookService';
+import { packInkNotes } from '@/services/handwriting/inkFile';
 import { applyOPDSMetadata } from '@/services/opds/metadata';
 import { markMetadataEdits } from '@/utils/metadataEdits';
 
@@ -580,6 +581,34 @@ describe('importBook metaHash deduplication', () => {
     expect(writtenConfig.readProgress).toBe(0.5);
     // Should have removed old directory
     expect(fs.removeDir).toHaveBeenCalledWith('old-hash-123', 'Books', true);
+  });
+
+  it('takes the drawings in the old directory along', async () => {
+    const existingBook = makeBook({ metaHash: getMetadataHash(TEST_METADATA) });
+    mockPartialMD5.mockResolvedValue('new-hash-456');
+    setupMockBookDoc();
+    const drawing = {
+      id: 'ink-1',
+      type: 'ink' as const,
+      cfi: 'epubcfi(/6/8!/4/2)',
+      note: '',
+      ink: [{ id: 's', color: '#000', width: 0.004, points: [[0.1, 0.2]] as [number, number][] }],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const files: Record<string, string> = {
+      'old-hash-123/config.json': '{"booknotes":[]}',
+      'old-hash-123/ink.json': packInkNotes([drawing]),
+    };
+    const fs = service.getFs();
+    fs.exists.mockImplementation(async (path: string) => path in files);
+    fs.readFile.mockImplementation(async (path: string) => files[path]);
+
+    const mockFile = new File(['new content'], 'test.epub', { type: 'application/epub+zip' });
+    await service.importBook(mockFile, [existingBook]);
+
+    const written = fs.writeFile.mock.calls.find(([path]) => path === 'new-hash-456/config.json');
+    expect(JSON.parse(written![2] as string).booknotes).toEqual([drawing]);
   });
 
   it('copies paired audiobook files and rewrites their paths before removing the old hash', async () => {

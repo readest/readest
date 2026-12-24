@@ -27,6 +27,7 @@ import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
 import { useInlineTextEditor } from '../../hooks/useInlineTextEditor';
 import TextButton from '@/components/TextButton';
 import TextEditor from '@/components/TextEditor';
+import InkPreview from '../handwriting/InkPreview';
 import { BooknoteTimeLabel } from './BooknoteTime';
 
 /** The icon and name that lead an item, by what it is. */
@@ -357,6 +358,7 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
               >
                 {text || (item.type === 'ink' ? _('Drawing') : '')}
               </span>
+              {item.type === 'ink' && <InkPreview drawing={item} maxHeight={80} />}
             </div>
           </div>
         </div>
