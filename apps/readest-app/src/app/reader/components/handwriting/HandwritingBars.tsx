@@ -52,8 +52,9 @@ export const drawingBarsFor = ({ width, height }: { width: number; height: numbe
 /** The space inside the drawing bars, for what goes beside the ink. */
 export const insideDrawingBars = (cell: { width: number; height: number }, insets: Insets) => {
   const { vertical } = drawingBarsFor(cell);
-  // A split can leave a book narrower than the bars, which take two rows then.
-  const rows = cell.width - insets.left - insets.right < 320 ? 2 : 1;
+  // A split can leave a book narrower than the bars, which take more rows then.
+  const room = cell.width - insets.left - insets.right;
+  const rows = room < 150 ? 3 : room < 320 ? 2 : 1;
   const side = vertical ? BAR + GAP : 0;
   return {
     top: insets.top + BAR * rows + GAP,
@@ -245,7 +246,14 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
             'rounded-2xl px-3 py-2',
             vertical ? 'start-full top-0 ms-2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2',
           )}
-          style={vertical ? undefined : { width: 'max-content', maxWidth: cell.width - GAP * 2 }}
+          style={
+            vertical
+              ? undefined
+              : {
+                  width: 'max-content',
+                  maxWidth: cell.width - insets.left - insets.right - GAP * 2,
+                }
+          }
         >
           <HandwritingOptions
             tool={tool}

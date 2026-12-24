@@ -4,6 +4,7 @@ import { page } from 'vitest/browser';
 import {
   HandwritingActions,
   HandwritingTools,
+  insideDrawingBars,
 } from '@/app/reader/components/handwriting/HandwritingBars';
 import HandwritingSelection from '@/app/reader/components/handwriting/HandwritingSelection';
 import { MARKER_COLORS } from '@/services/handwriting/model';
@@ -123,13 +124,26 @@ describe('drawing bars on every screen', () => {
     ['rtl', { left: 47 }],
     ['rtl', { right: 47 }],
   ])('lie clear of the notch beside a split book, %s %o', async (direction, notch) => {
-    const cell = { width: 260, height: 390 };
-    await page.viewport(cell.width, cell.height);
     root.setAttribute('dir', direction);
     const insets = { ...NO_INSETS, ...notch };
-    for (const b of showBars(cell, {}, insets)) {
-      expect(b.left, `${b.name}`).toBeGreaterThanOrEqual(insets.left);
-      expect(b.right, `${b.name}`).toBeLessThanOrEqual(cell.width - insets.right);
+    for (const width of [260, 200, 164]) {
+      const cell = { width, height: 390 };
+      await page.viewport(cell.width, cell.height);
+      const buttons = showBars(cell, {}, insets);
+      fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
+      const options = rectOf(screen.getByRole('slider').closest('[data-ink-exclude]')!);
+      for (const b of [...buttons, { name: 'options', left: options.left, right: options.right }]) {
+        expect(b.left, `${b.name} at ${width}`).toBeGreaterThanOrEqual(insets.left);
+        expect(b.right, `${b.name} at ${width}`).toBeLessThanOrEqual(width - insets.right);
+      }
+      // What goes beside the ink stays off both bars, however many rows they take.
+      const inside = insideDrawingBars(cell, insets);
+      const bars = ['Pen', 'Undo'].map((name) =>
+        rectOf(screen.getByRole('button', { name }).closest('[data-ink-exclude]')!),
+      );
+      expect(bars[0]!.top, `${width}`).toBeGreaterThanOrEqual(cell.height - inside.bottom - 1);
+      expect(bars[1]!.bottom, `${width}`).toBeLessThanOrEqual(inside.top + 1);
+      cleanup();
     }
   });
 
@@ -352,12 +366,12 @@ describe('the width handle of a margin note', () => {
     await page.viewport(390, 700);
     const onSetNoteWidth = vi.fn();
     const onLayoutChange = vi.fn();
-    const selection = (rect: typeof at | null) => (
+    const selection = (rect: typeof at | null, id = 'a') => (
       <HandwritingSelection
         cellRect={{ left: 0, top: 0, width: 390, height: 700 }}
         gridInsets={NO_INSETS}
         box={null}
-        selection={rect && { ids: ['a'], rect, marker: false }}
+        selection={rect && { ids: [id], rect, marker: false }}
         noteWidth={rect && { side, value: 100, min: 60, max: 180 }}
         onSetNoteWidth={onSetNoteWidth}
         onSelectColor={noop}
@@ -369,12 +383,11 @@ describe('the width handle of a margin note', () => {
     // No pointer is down for the made-up events.
     const gripOf = () => {
       const grip = screen.getByRole('slider', { name: 'Note Width' });
-      const captured = new Set<number>();
-      grip.setPointerCapture = (id) => void captured.add(id);
-      grip.hasPointerCapture = (id) => captured.has(id);
+
+      grip.setPointerCapture = noop;
       return grip;
     };
-    const move = (rect: typeof at | null) => rerender(selection(rect));
+    const move = (rect: typeof at | null, id?: string) => rerender(selection(rect, id));
     return { grip: gripOf(), gripOf, onSetNoteWidth, onLayoutChange, move };
   };
   const pointer = { pointerId: 1, clientY: 330 };
@@ -431,6 +444,15 @@ describe('the width handle of a margin note', () => {
     expect(onSetNoteWidth).not.toHaveBeenCalled();
     fireEvent.pointerUp(grip, { ...pointer, clientX: 304 });
     expect(onSetNoteWidth.mock.calls).toEqual([[100, true]]);
+  });
+
+  it('leaves alone a note that is selected during the drag of another', async () => {
+    const { grip, onSetNoteWidth, move } = await show('R');
+    fireEvent.pointerDown(grip, { ...pointer, clientX: 304 });
+    move(rect, 'b');
+    fireEvent.pointerMove(grip, { ...pointer, clientX: 330 });
+    fireEvent.pointerUp(grip, { ...pointer, clientX: 330 });
+    expect(onSetNoteWidth).not.toHaveBeenCalled();
   });
 
   it('works again after the note went away in a drag', async () => {

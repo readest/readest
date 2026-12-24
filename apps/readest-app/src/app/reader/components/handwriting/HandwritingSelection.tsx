@@ -69,6 +69,14 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
   }, [shown, cellRect, gridInsets]);
 
   const dragRef = useRef<{ pointerId: number; x: number; width: number } | null>(null);
+  // A drag ends with the note it is for: selected no more, or another in its place.
+  const dragged = noteWidth ? shown?.ids.join() : undefined;
+  useEffect(
+    () => () => {
+      dragRef.current = null;
+    },
+    [dragged],
+  );
   /** Out from the text is wider. */
   const out = noteWidth?.side === 'L' ? -1 : 1;
   const dragTo = (event: React.PointerEvent, done: boolean) => {
@@ -122,12 +130,9 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
           className='absolute z-20 in-data-under-toolbar:z-0 flex cursor-ew-resize touch-none items-center justify-center'
           style={{ ...grip, width: GRIP }}
           onPointerDown={(event) => {
-            const { pointerId, clientX, currentTarget } = event;
-            // Another finger has it. A drag whose note went away has let go.
-            if (dragRef.current && currentTarget.hasPointerCapture(dragRef.current.pointerId)) {
-              return;
-            }
-            currentTarget.setPointerCapture(pointerId);
+            if (dragRef.current) return;
+            const { pointerId, clientX } = event;
+            event.currentTarget.setPointerCapture(pointerId);
             dragRef.current = { pointerId, x: clientX, width: noteWidth.value };
           }}
           onPointerMove={(event) => dragTo(event, false)}

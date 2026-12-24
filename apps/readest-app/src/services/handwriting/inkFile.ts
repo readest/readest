@@ -100,7 +100,7 @@ export const unpackInkNotes = (text: string): BookNote[] => {
     ink: note.ink!.map((stroke) => {
       const points =
         typeof stroke.points === 'string' ? unpackPoints(stroke.points) : stroke.points;
-      if (!Array.isArray(points)) throw new Error('Damaged points');
+      if (!Array.isArray(points) || !points.every(Array.isArray)) throw new Error('Damaged points');
       return { ...stroke, points };
     }),
   }));
