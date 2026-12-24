@@ -3,6 +3,8 @@ import type { EnvConfigType } from '@/services/environment';
 import type {
   TTSRoleCharacter,
   TTSRoleGender,
+  TTSRolePoolCategory,
+  TTSRolePoolItem,
   TTSRoleSpeakerMap,
   TTSRoleTable,
   TTSRoleVoice,
@@ -12,10 +14,13 @@ import { saveViewSettings } from '@/helpers/settings';
 import { useBookDataStore } from './bookDataStore';
 import {
   activeRoleTables,
+  assignRoleVoices,
   bookHashOf,
   createRoleCharacter,
   createRoleTable,
   normalizeRoleConfig,
+  normalizeRolePool,
+  poolFallbackVoice,
   voiceForLang,
   type RoleVoiceSource,
 } from '@/services/tts/roleStore';
@@ -76,27 +81,37 @@ export const getActiveRoleVoiceConfig = (
 
 export const roleVoiceSignature = (bookKey: string | null): string => {
   const { tables } = getActiveRoleVoiceConfig(bookKey);
-  return JSON.stringify(
-    tables.map((table) => ({
+  return JSON.stringify({
+    tables: tables.map((table) => ({
       id: table.id,
       updatedAt: table.updatedAt,
       characters: table.characters.map((character) => [character.id, character.voiceByLang]),
       blocks: table.speakerMap?.blocks ?? [],
     })),
-  );
+    pool: (globalConfigOf().pool ?? []).map((item) => [
+      item.engineId,
+      item.voiceUri,
+      item.category,
+      item.lang,
+    ]),
+  });
 };
 
 export const buildRoleVoiceSource = (bookKey: string | null): RoleVoiceSource | null => {
   const { enabled, tables } = getActiveRoleVoiceConfig(bookKey);
-  if (!enabled || tables.length === 0) return null;
+  // Pools also serve books that never named a character: the narrator and
+  // generic-dialogue buckets still colour narration and unassigned speech.
+  if (!enabled) return null;
   const byId = new Map<string, TTSRoleCharacter>();
   for (const table of tables) {
     for (const character of table.characters) byId.set(character.id, character);
   }
   const blocks = tables.flatMap((table) => table.speakerMap?.blocks ?? []);
+  const pool = globalConfigOf().pool ?? [];
   return {
     tables,
     voiceFor: (roleId, lang) => voiceForLang(byId.get(roleId), lang),
+    fallbackFor: (kind, lang) => poolFallbackVoice(pool, kind, lang),
     ...(blocks.length ? { speakerMap: { savedAt: Date.now(), blocks } } : {}),
     signature: roleVoiceSignature(bookKey),
   };
@@ -144,6 +159,14 @@ interface TTSRoleStore {
     tableId: string,
     blocks: TTSRoleSpeakerMap['blocks'],
   ) => void;
+  addPoolItems: (envConfig: EnvConfigType | null, items: TTSRolePoolItem[]) => void;
+  removePoolItem: (
+    envConfig: EnvConfigType | null,
+    engineId: string,
+    voiceUri: string,
+    category: TTSRolePoolCategory,
+  ) => void;
+  assignVoices: (envConfig: EnvConfigType | null, tableId: string, lang: string) => number;
 }
 
 export const useTTSRoleStore = create<TTSRoleStore>((set, get) => {
@@ -277,6 +300,27 @@ export const useTTSRoleStore = create<TTSRoleStore>((set, get) => {
         ...table,
         speakerMap: { savedAt: Date.now(), blocks },
       })),
+
+    addPoolItems: (envConfig, items) => {
+      const pool = normalizeRolePool([...(get().globalConfig.pool ?? []), ...items]);
+      persistGlobal(envConfig, { ...get().globalConfig, pool });
+    },
+
+    removePoolItem: (envConfig, engineId, voiceUri, category) => {
+      const pool = (get().globalConfig.pool ?? []).filter(
+        (item) =>
+          !(item.engineId === engineId && item.voiceUri === voiceUri && item.category === category),
+      );
+      persistGlobal(envConfig, { ...get().globalConfig, pool });
+    },
+
+    assignVoices: (envConfig, tableId, lang) => {
+      const table = (get().globalConfig.tables ?? []).find((item) => item.id === tableId);
+      if (!table) return 0;
+      const result = assignRoleVoices(table, get().globalConfig.pool ?? [], lang);
+      mutateTable(envConfig, tableId, () => result.table);
+      return result.assigned;
+    },
   };
 });
 

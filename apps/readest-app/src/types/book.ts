@@ -973,8 +973,21 @@ export interface TTSRoleTable {
   speakerMap?: TTSRoleSpeakerMap;
 }
 
-// The per-book master switch (opt-in) plus the global table registry.
+export type TTSRolePoolCategory = 'narrator' | 'dialogue' | 'female' | 'male';
+
+// A voice candidate in the library-wide pool. Category 'narrator' and
+// 'dialogue' provide playback fallbacks; 'female' and 'male' feed one-click
+// assignment for characters whose gender is known.
+export interface TTSRolePoolItem extends TTSRoleVoice {
+  name: string;
+  gender: TTSRoleGender;
+  lang: string;
+  category: TTSRolePoolCategory;
+}
+
+// The per-book master switch (opt-in), global table registry and voice pool.
 export interface TTSRoleVoicesConfig {
   enabled?: boolean;
   tables?: TTSRoleTable[];
+  pool?: TTSRolePoolItem[];
 }

@@ -14,10 +14,10 @@ import { useSidebarStore } from '@/store/sidebarStore';
 import { getEnabledCustomTTSServices } from '@/store/customTTSStore';
 import { isCustomTTSAllowed } from '@/utils/access';
 import { loadVoiceLibrary, type VoiceLibrary } from '@/services/tts/voiceLibrary';
-import { activeRoleTables } from '@/services/tts/roleStore';
+import { activeRoleTables, voiceGenderOf } from '@/services/tts/roleStore';
 import { paragraphsOfContents } from '@/services/tts/chapterText';
 import { isBookRoleEnabled, useTTSRoleStore } from '@/store/ttsRoleStore';
-import type { TTSRoleVoice } from '@/types/book';
+import type { TTSRolePoolCategory, TTSRoleVoice } from '@/types/book';
 
 const DIALOG_ID = 'roles_dialog_window';
 export const ROLES_DIALOG_RESTORE_EVENT = 'roles-dialog-closed-for-player';
@@ -48,7 +48,11 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
   const globalConfig = useTTSRoleStore((s) => s.globalConfig);
   const store = useTTSRoleStore();
   const aiSettings = useSettingsStore((s) => s.settings?.aiSettings ?? DEFAULT_AI_SETTINGS);
-  const [voiceOptions, setVoiceOptions] = useState<{ key: string; label: string }[]>([]);
+  const [voiceOptions, setVoiceOptions] = useState<
+    { key: string; label: string; voice: TTSRoleVoice }[]
+  >([]);
+  const [poolKey, setPoolKey] = useState('');
+  const [poolCategory, setPoolCategory] = useState<TTSRolePoolCategory>('dialogue');
   const [aiStatus, setAiStatus] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
 
@@ -122,6 +126,7 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
           group.voices.map((voice) => ({
             key: voiceKey({ engineId: group.engine || group.id, voiceUri: voice.id }),
             label: `${voice.name} · ${group.name}`,
+            voice: { engineId: group.engine || group.id, voiceUri: voice.id },
           })),
         ),
       );
@@ -163,6 +168,84 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
         </div>
       </BoxedList>
 
+      <BoxedList
+        title={_('Voice Pool')}
+        description={_('Fallback voices for narration and characters.')}
+      >
+        <div className='flex flex-wrap items-center gap-2 px-4 py-3'>
+          <select
+            className='select select-sm min-w-0 flex-1'
+            aria-label={_('Voice')}
+            value={poolKey}
+            onChange={(e) => setPoolKey(e.target.value)}
+          >
+            <option value=''>{_('Select a voice')}</option>
+            {voiceOptions.map((option) => (
+              <option key={option.key} value={option.key}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <select
+            className='select select-sm'
+            aria-label={_('Category')}
+            value={poolCategory}
+            onChange={(e) => setPoolCategory(e.target.value as TTSRolePoolCategory)}
+          >
+            <option value='narrator'>{_('Narrator')}</option>
+            <option value='dialogue'>{_('Generic Dialogue')}</option>
+            <option value='female'>{_('Female')}</option>
+            <option value='male'>{_('Male')}</option>
+          </select>
+          <button
+            type='button'
+            className='btn btn-outline btn-sm'
+            disabled={!poolKey}
+            onClick={() => {
+              const option = voiceOptions.find((item) => item.key === poolKey);
+              if (!option) return;
+              store.addPoolItems(envConfig, [
+                {
+                  ...option.voice,
+                  name: option.label.split(' · ')[0] || option.voice.voiceUri,
+                  gender:
+                    poolCategory === 'female'
+                      ? 'female'
+                      : poolCategory === 'male'
+                        ? 'male'
+                        : voiceGenderOf(option.label, option.voice.voiceUri),
+                  lang,
+                  category: poolCategory,
+                },
+              ]);
+              setPoolKey('');
+            }}
+          >
+            <PiPlus /> {_('Add')}
+          </button>
+        </div>
+        {(globalConfig.pool ?? []).map((item) => (
+          <div
+            key={`${item.engineId}\u0000${item.voiceUri}\u0000${item.category}`}
+            className='flex items-center justify-between gap-2 border-t border-base-300 px-4 py-2 text-xs'
+          >
+            <span className='min-w-0 truncate'>
+              {item.name} <span className='text-base-content/60'>({item.category})</span>
+            </span>
+            <button
+              type='button'
+              className='btn btn-ghost btn-sm text-error'
+              aria-label={_('Remove')}
+              onClick={() =>
+                store.removePoolItem(envConfig, item.engineId, item.voiceUri, item.category)
+              }
+            >
+              <PiTrash />
+            </button>
+          </div>
+        ))}
+      </BoxedList>
+
       {tables.map((table) => (
         <BoxedList
           key={table.id}
@@ -170,13 +253,29 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
           description={_('Bind a voice to each character for this book.')}
         >
           <div className='flex items-center justify-between px-4 py-2'>
-            <button
-              type='button'
-              className='btn btn-ghost btn-sm gap-1'
-              onClick={() => store.addCharacter(envConfig, table.id, _('New Character'))}
-            >
-              <PiPlus /> {_('Add Character')}
-            </button>
+            <div className='flex items-center gap-1'>
+              <button
+                type='button'
+                className='btn btn-ghost btn-sm gap-1'
+                onClick={() => store.addCharacter(envConfig, table.id, _('New Character'))}
+              >
+                <PiPlus /> {_('Add Character')}
+              </button>
+              <button
+                type='button'
+                className='btn btn-outline btn-sm'
+                disabled={!(globalConfig.pool ?? []).length || !lang}
+                onClick={() =>
+                  setAiStatus(
+                    _('Assigned {{count}} voices', {
+                      count: store.assignVoices(envConfig, table.id, lang),
+                    }),
+                  )
+                }
+              >
+                {_('Assign Voices')}
+              </button>
+            </div>
             <button
               type='button'
               className='btn btn-ghost btn-sm gap-1 text-error'

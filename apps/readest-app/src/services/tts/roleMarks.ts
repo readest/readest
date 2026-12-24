@@ -1,4 +1,4 @@
-import type { TTSRoleSpeakerMap, TTSRoleTable, TTSRoleVoice } from '@/types/book';
+import type { TTSRoleGender, TTSRoleSpeakerMap, TTSRoleTable, TTSRoleVoice } from '@/types/book';
 import { createRoleDetectCarry, detectRolesInParagraph } from './roleDetect';
 
 // Add a voice attribute to the marks that a role table resolved. The engine
@@ -30,6 +30,10 @@ export const resolveRoleVoices = (
   voiceFor: (roleId: string, lang: string) => TTSRoleVoice | null,
   speakerMap?: TTSRoleSpeakerMap,
   defaultLang = 'en',
+  fallbackFor?: (
+    kind: 'narration' | 'dialogue' | TTSRoleGender,
+    lang: string,
+  ) => TTSRoleVoice | null,
 ): Map<string, string> => {
   const detected = detectRolesInParagraph(
     sentences.map(({ name, text }) => ({ name, text })),
@@ -48,10 +52,10 @@ export const resolveRoleVoices = (
   const voices = new Map<string, string>();
   for (let i = 0; i < detected.length; i += 1) {
     const item = detected[i]!;
-    if (!item.dialogue) continue;
     const sentence = sentences[i];
     const lang = sentence?.language || defaultLang;
-    let voice: TTSRoleVoice | null = item.roleId ? voiceFor(item.roleId, lang) : null;
+    let dialogue = item.dialogue;
+    let voice: TTSRoleVoice | null = dialogue && item.roleId ? voiceFor(item.roleId, lang) : null;
     // An AI "narration" (null speaker) answer clears a rule-layer guess.
     const answer = speakerMap?.blocks.find((block) => sentence?.text.includes(block.core));
     if (answer) {
@@ -59,7 +63,16 @@ export const resolveRoleVoices = (
       // The rule layer's listener veto ("X认为…"): an answer naming X is dropped.
       if (!character || character.id !== item.avoidId) {
         voice = character ? voiceFor(character.id, lang) : null;
+        // The AI settled the line as narration: its fallback is the narrator
+        // bucket, not the dialogue bucket the rule layer guessed.
+        if (!character) dialogue = false;
       }
+    }
+    // Fall back to the pool's narration / gender / generic-dialogue buckets.
+    if (!voice?.voiceUri && fallbackFor) {
+      voice = dialogue
+        ? (fallbackFor(item.gender || 'dialogue', lang) ?? fallbackFor('dialogue', lang))
+        : fallbackFor('narration', lang);
     }
     if (voice?.voiceUri) voices.set(item.name, voice.voiceUri);
     else voices.delete(item.name);

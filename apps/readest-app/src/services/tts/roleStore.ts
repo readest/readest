@@ -1,6 +1,8 @@
 import type {
   TTSRoleCharacter,
   TTSRoleGender,
+  TTSRolePoolCategory,
+  TTSRolePoolItem,
   TTSRoleSpeakerMap,
   TTSRoleTable,
   TTSRoleVoice,
@@ -20,6 +22,10 @@ export const bookHashOf = (bookKey: string | null | undefined): string => {
 export interface RoleVoiceSource {
   tables: TTSRoleTable[];
   voiceFor: (roleId: string, lang: string) => TTSRoleVoice | null;
+  fallbackFor?: (
+    kind: 'narration' | 'dialogue' | TTSRoleGender,
+    lang: string,
+  ) => TTSRoleVoice | null;
   speakerMap?: TTSRoleSpeakerMap;
   signature: string;
 }
@@ -116,13 +122,138 @@ export const normalizeRoleTable = (raw: Partial<TTSRoleTable> | null): TTSRoleTa
   };
 };
 
+export const ROLE_POOL_CATEGORIES: readonly TTSRolePoolCategory[] = [
+  'narrator',
+  'dialogue',
+  'female',
+  'male',
+];
+
+// Infer a blank pool entry's gender from its voice name/ID so one-click
+// assignment can use it without making the user tag every candidate.
+export const voiceGenderOf = (name: string, voiceUri: string): TTSRoleGender => {
+  const text = `${name} ${voiceUri}`.toLowerCase();
+  if (/female|woman|girl|女|少女|阿姨|太太|小姐|妈妈|奶奶/.test(text)) return 'female';
+  if (/male|man|boy|男|少年|大叔|爷爷|先生|爸爸/.test(text)) return 'male';
+  return '';
+};
+
+const voiceLangOf = (voiceUri: string, lang = ''): string => {
+  const explicit = String(lang || '')
+    .split('-')[0]!
+    .toLowerCase();
+  if (explicit) return explicit;
+  const matched = /^(zh|en|ja|ko|fr|de|es|it|pt|ru|ar|th)[-_]/i.exec(voiceUri);
+  return matched ? matched[1]!.toLowerCase() : '';
+};
+
+export const normalizeRolePool = (raw: unknown): TTSRolePoolItem[] => {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const record = item as Record<string, unknown>;
+      const voiceUri = String(record['voiceUri'] ?? '');
+      if (!voiceUri) return null;
+      const category = ROLE_POOL_CATEGORIES.includes(record['category'] as TTSRolePoolCategory)
+        ? (record['category'] as TTSRolePoolCategory)
+        : 'dialogue';
+      const name = String(record['name'] ?? voiceUri).slice(0, 80);
+      const gender =
+        record['gender'] === 'female' || record['gender'] === 'male'
+          ? record['gender']
+          : voiceGenderOf(name, voiceUri);
+      return {
+        engineId: String(record['engineId'] ?? ''),
+        voiceUri,
+        name,
+        gender,
+        lang: voiceLangOf(voiceUri, String(record['lang'] ?? '')),
+        category,
+      };
+    })
+    .filter((item): item is TTSRolePoolItem => !!item);
+};
+
 export const normalizeRoleConfig = (
   raw: Partial<TTSRoleVoicesConfig> | undefined | null,
 ): TTSRoleVoicesConfig => ({
   tables: (Array.isArray(raw?.tables) ? raw.tables : [])
     .map((table) => normalizeRoleTable(table))
     .filter((table): table is TTSRoleTable => !!table),
+  pool: normalizeRolePool(raw?.pool),
 });
+
+const poolLangMatches = (item: TTSRolePoolItem, lang: string): boolean => {
+  const code = String(lang || '')
+    .split('-')[0]!
+    .toLowerCase();
+  return !code || !item.lang || item.lang === code;
+};
+
+/** Narrator / generic-dialogue / gender fallback for a language. */
+export const poolFallbackVoice = (
+  pool: readonly TTSRolePoolItem[],
+  kind: 'narration' | 'dialogue' | TTSRoleGender,
+  lang: string,
+): TTSRoleVoice | null => {
+  const candidates = pool.filter((item) => poolLangMatches(item, lang));
+  const priority: readonly TTSRolePoolCategory[] =
+    kind === 'narration'
+      ? ['narrator', 'dialogue']
+      : kind === 'dialogue'
+        ? ['dialogue', 'narrator']
+        : [kind === 'female' ? 'female' : 'male', 'dialogue', 'narrator'];
+  for (const category of priority) {
+    const match = candidates.find((item) => item.category === category);
+    if (match) return { engineId: match.engineId, voiceUri: match.voiceUri };
+  }
+  return null;
+};
+
+/**
+ * One-off assignment from the pool to characters. Gender-matched candidates
+ * win and each voice is handed out at most once; hand-picked voices are kept.
+ */
+export const assignRoleVoices = (
+  table: TTSRoleTable,
+  pool: readonly TTSRolePoolItem[],
+  lang: string,
+): { table: TTSRoleTable; assigned: number } => {
+  const code = String(lang || '')
+    .split('-')[0]!
+    .toLowerCase();
+  // Without a language there is no voiceByLang bucket to write into.
+  if (!code) return { table, assigned: 0 };
+  const usable = pool.filter((item) => poolLangMatches(item, lang));
+  const used = new Set<string>(
+    table.characters
+      .map((character) => voiceForLang(character, code)?.voiceUri)
+      .filter((uri): uri is string => !!uri),
+  );
+  let assigned = 0;
+  const characters = table.characters.map((character) => {
+    if (voiceForLang(character, code)?.voiceUri) return character;
+    const gender = character.gender;
+    const candidates = usable.filter(
+      (item) =>
+        item.category !== 'narrator' &&
+        item.category !== 'dialogue' &&
+        !used.has(item.voiceUri) &&
+        (!gender || item.gender === gender || !item.gender),
+    );
+    const exact = candidates.find((item) => gender && item.gender === gender);
+    const picked = exact ?? candidates[0];
+    if (!picked) return character;
+    used.add(picked.voiceUri);
+    assigned += 1;
+    return setVoiceForLang(character, code, {
+      engineId: picked.engineId,
+      voiceUri: picked.voiceUri,
+    });
+  });
+  return { table: { ...table, characters, updatedAt: Date.now() }, assigned };
+};
 
 export const listRoleTables = (tables: TTSRoleTable[] | undefined): TTSRoleTable[] =>
   (tables ?? [])

@@ -2524,6 +2524,7 @@ export class TTSController extends EventTarget {
       source.voiceFor,
       source.speakerMap,
       this.ttsLang || 'en',
+      source.fallbackFor,
     );
 
     if (this.#roleVoiceCache.size > 200) this.#roleVoiceCache.clear();

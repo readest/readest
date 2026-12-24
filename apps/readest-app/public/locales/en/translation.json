@@ -186,6 +186,18 @@
   "AI request failed": "AI request failed",
   "Add a character table first": "Add a character table first",
   "Voice": "Voice",
+  "Voice Pool": "Voice Pool",
+  "Fallback voices for narration and characters.": "Fallback voices for narration and characters.",
+  "Select a voice": "Select a voice",
+  "Category": "Category",
+  "Narrator": "Narrator",
+  "Generic Dialogue": "Generic Dialogue",
+  "Female": "Female",
+  "Male": "Male",
+  "Add": "Add",
+  "Remove": "Remove",
+  "Assign Voices": "Assign Voices",
+  "Assigned {{count}} voices": "Assigned {{count}} voices",
   "{{count}} new_one": "{{count}} new",
   "{{count}} new_other": "{{count}} new"
 }
