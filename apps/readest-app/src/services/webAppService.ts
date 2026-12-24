@@ -350,10 +350,15 @@ const webFileSystem: FileSystem = {
     await this.writeFile(dstPath, dstBase, await this.openFile(srcPath, srcBase));
   },
   async readFile(path: string, base: BaseDir, mode: 'text' | 'binary') {
-    const entry = await getOpfsEntry(this.resolvePath(path, base).fp);
+    const { fp } = this.resolvePath(path, base);
+    const entry = await getOpfsEntry(fp);
     if (entry?.kind === 'file') {
-      const file = await entry.getFile();
-      return mode === 'text' ? file.text() : file.arrayBuffer();
+      // Writes wait for the read: Chromium fails the read of a file replaced
+      // after getFile(), and a book's config then opened as an empty one.
+      return navigator.locks.request(`opfs:${fp}`, { mode: 'shared' }, async () => {
+        const file = await entry.getFile();
+        return mode === 'text' ? file.text() : file.arrayBuffer();
+      });
     }
     return indexedDBFileSystem.readFile(path, base, mode);
   },
