@@ -287,6 +287,8 @@
   "Sort TOC by Page": "TOC nach Seite sortieren",
   "Search in {{count}} Book(s)..._one": "Suche in {{count}} Buch...",
   "Search in {{count}} Book(s)..._other": "Suche in {{count}} Büchern...",
+  "{{count}} book(s)_one": "{{count}} Buch",
+  "{{count}} book(s)_other": "{{count}} Bücher",
   "Sign in to Sync": "Anmelden zum Synchronisieren",
   "Never synced": "Nie synchronisiert",
   "Override Book Color": "Farbe des Buches überschreiben",

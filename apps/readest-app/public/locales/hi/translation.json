@@ -289,6 +289,8 @@
   "Sort TOC by Page": "सामग्री को पृष्ठ द्वारा क्रमबद्ध करें",
   "Search in {{count}} Book(s)..._one": "{{count}} पुस्तक में खोजें...",
   "Search in {{count}} Book(s)..._other": "{{count}} पुस्तकों में खोजें...",
+  "{{count}} book(s)_one": "{{count}} पुस्तक",
+  "{{count}} book(s)_other": "{{count}} पुस्तकें",
   "Sign in to Sync": "सिंक करने के लिए साइन इन करें",
   "Never synced": "कभी सिंक नहीं किया गया",
   "Override Book Color": "पुस्तक रंग ओवरराइड करें",

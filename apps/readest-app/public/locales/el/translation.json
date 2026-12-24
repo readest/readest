@@ -289,6 +289,8 @@
   "Sort TOC by Page": "Ταξινόμηση TOC κατά σελίδα",
   "Search in {{count}} Book(s)..._one": "Αναζήτηση σε {{count}} Βιβλίο...",
   "Search in {{count}} Book(s)..._other": "Αναζήτηση σε {{count}} Βιβλία...",
+  "{{count}} book(s)_one": "{{count}} βιβλίο",
+  "{{count}} book(s)_other": "{{count}} βιβλία",
   "Sign in to Sync": "Σύνδεση για συγχρονισμό",
   "Never synced": "Ποτέ δεν συγχρονίστηκε",
   "Override Book Color": "Παράκαμψη χρώματος βιβλίου",

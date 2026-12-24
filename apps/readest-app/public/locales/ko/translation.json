@@ -287,6 +287,7 @@
   "Enable only if you trust the file.": "파일을 신뢰하는 경우에만 활성화하세요.",
   "Sort TOC by Page": "목차를 페이지별로 정렬",
   "Search in {{count}} Book(s)..._other": "{{count}}권의 책에서 검색...",
+  "{{count}} book(s)_other": "{{count}}권",
   "Sign in to Sync": "동기화를 위해 로그인하세요",
   "Never synced": "동기화된 적 없음",
   "Override Book Color": "책 색상 덮어쓰기",

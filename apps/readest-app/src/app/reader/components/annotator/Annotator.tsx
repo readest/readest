@@ -1404,8 +1404,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     //  - Batch the saveConfig write at the end (one IPC instead of N).
     //  - Skip entirely if there are no annotations missing a page.
     const config = getConfig(bookKey);
-    const allAnnotations = config?.booknotes ?? [];
-    const pending = allAnnotations.filter((a) => !a.deletedAt && a.cfi && !a.page);
+    const pending = (config?.booknotes ?? []).filter((a) => !a.deletedAt && a.cfi && !a.page);
     if (pending.length === 0) return;
     pending.sort((a, b) => CFI.compare(a.cfi, b.cfi));
 
@@ -1444,11 +1443,19 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         return;
       }
       const annotation = pending[i++];
-      if (annotation && !annotation.page) {
+      if (annotation) {
         try {
           const progress = await view.getCFIProgress(annotation.cfi);
-          if (!cancelled && progress) {
-            annotation.page = progress.location.current + 1;
+          // The note as it is now: since the book opened it may have been changed
+          // or moved. It goes straight into the current list, which closing the
+          // book saves, and is a new object, or a drawing's file isn't written.
+          const booknotes = getConfig(bookKey)?.booknotes ?? [];
+          const at = booknotes.findIndex(
+            ({ id, cfi }) => id === annotation.id && cfi === annotation.cfi,
+          );
+          const note = booknotes[at];
+          if (!cancelled && progress && note && !note.page) {
+            booknotes[at] = { ...note, page: progress.location.current + 1 };
             touched = true;
           }
         } catch (err) {
@@ -1459,7 +1466,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       if (i < pending.length) {
         scheduledHandle = setTimeout(tick, TICK_GAP_MS);
       } else if (touched) {
-        const updatedConfig = updateBooknotes(bookKey, allAnnotations);
+        const updatedConfig = updateBooknotes(bookKey, getConfig(bookKey)?.booknotes ?? []);
         if (updatedConfig) {
           saveConfig(envConfig, bookKey, updatedConfig, settings);
         }

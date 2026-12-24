@@ -287,6 +287,8 @@
   "Sort TOC by Page": "مرتب‌سازی فهرست مطالب بر اساس صفحه",
   "Search in {{count}} Book(s)..._one": "جستجو در {{count}} کتاب...",
   "Search in {{count}} Book(s)..._other": "جستجو در {{count}} کتاب...",
+  "{{count}} book(s)_one": "{{count}} کتاب",
+  "{{count}} book(s)_other": "{{count}} کتاب",
   "Sign in to Sync": "برای همگام‌سازی وارد شوید",
   "Never synced": "هرگز همگام‌سازی نشده",
   "Override Book Color": "جایگزینی رنگ کتاب",

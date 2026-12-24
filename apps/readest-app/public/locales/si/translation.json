@@ -62,6 +62,8 @@
   "From Local File": "දේශීය ගොනුවෙන්",
   "Search in {{count}} Book(s)..._one": "පොතක සොයන්න...",
   "Search in {{count}} Book(s)..._other": "පොත් {{count}} කින් සොයන්න...",
+  "{{count}} book(s)_one": "{{count}} පොත",
+  "{{count}} book(s)_other": "{{count}} පොත්",
   "Search Books...": "පොත් සොයන්න...",
   "Clear Search": "සෙවීම මකන්න",
   "Import Books": "පොත් ආයාත කරන්න",
