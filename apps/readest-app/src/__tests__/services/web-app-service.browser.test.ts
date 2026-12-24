@@ -369,6 +369,26 @@ describe('WebAppService', () => {
       expect(await service.exists('late/new.epub', 'Books')).toBe(false);
     });
 
+    it('reads a file whole while it is saved again (#9397)', async () => {
+      const path = 'busy/config.json';
+      await service.writeFile(path, 'Books', '{"v":1}');
+      // A save that comes once the read has the file, as Chromium then fails the read.
+      const { getFile } = FileSystemFileHandle.prototype;
+      let saved: Promise<void> | undefined;
+      vi.spyOn(FileSystemFileHandle.prototype, 'getFile').mockImplementationOnce(async function (
+        this: FileSystemFileHandle,
+      ) {
+        const file = await getFile.call(this);
+        saved = service.writeFile(path, 'Books', '{"v":2}');
+        await Promise.race([saved, new Promise((r) => setTimeout(r, 200))]);
+        return file;
+      });
+
+      expect(await service.readFile(path, 'Books', 'text')).toBe('{"v":1}');
+      await saved;
+      expect(await service.readFile(path, 'Books', 'text')).toBe('{"v":2}');
+    });
+
     it("keeps another write's file when a write to the same path fails", async () => {
       // Folder imports of identical bytes write the same Books/<hash>/ files at
       // once. The failed one's cleanup must not delete what the other saved.
