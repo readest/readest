@@ -791,7 +791,8 @@ describe('epubcfi cfi-inert element filtering', () => {
   // yet (before 569cc06), the relocate range's START could anchor on the
   // skip-link. fromRange asks for the skip-link's index, getChildNodes filters it
   // out, findIndex returns -1, the `.filter(x => x.index !== -1)` drops the step,
-  // and the start collapses to the body boundary -> empty start `/4,,`.
+  // and the start collapsed to the body boundary -> empty start `/4,,`. fromRange
+  // now moves such a start out of the skip-link; synced CFIs still hold the form.
   describe('empty-start range CFI from a skip-link-anchored visible range', () => {
     // body: [skip-link(cfi-inert), p×9, last]; with cfi-inert filtered the 10
     // real element children sit at /2../20, so /20 == the section's last block.
@@ -809,12 +810,15 @@ describe('epubcfi cfi-inert element filtering', () => {
         </body>
       </html>`);
 
-    it('generates an empty-start (`,,`) CFI when the range start anchors on the skip-link', () => {
+    it('no longer generates one when the range start anchors on the skip-link (#9389)', () => {
       const doc = page();
       const range = doc.createRange();
       range.setStart(doc.getElementById('skip-link')!, 0);
       range.setEnd(doc.getElementById('last')!.firstChild!, 58);
-      expect(CFI.fromRange(range)).toBe('epubcfi(/4,,/20[last]/1:58)');
+      const cfi = CFI.fromRange(range);
+      // the body's leading whitespace, before the first paragraph
+      expect(cfi).toBe('epubcfi(/4,/1:11,/20[last]/1:58)');
+      expect(isMalformedLocationCfi(cfi)).toBe(false);
     });
 
     it('resolves the empty-start CFI to a range from the section start to the last element', () => {
