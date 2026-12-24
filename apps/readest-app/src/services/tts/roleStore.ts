@@ -1,6 +1,7 @@
 import type {
   TTSRoleCharacter,
   TTSRoleGender,
+  TTSRoleSpeakerMap,
   TTSRoleTable,
   TTSRoleVoice,
   TTSRoleVoicesConfig,
@@ -19,6 +20,7 @@ export const bookHashOf = (bookKey: string | null | undefined): string => {
 export interface RoleVoiceSource {
   tables: TTSRoleTable[];
   voiceFor: (roleId: string, lang: string) => TTSRoleVoice | null;
+  speakerMap?: TTSRoleSpeakerMap;
   signature: string;
 }
 
@@ -79,6 +81,20 @@ export const normalizeRoleCharacter = (raw: Partial<TTSRoleCharacter>): TTSRoleC
   return character;
 };
 
+const normalizeSpeakerMap = (raw: unknown): TTSRoleSpeakerMap | undefined => {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const record = raw as Partial<TTSRoleSpeakerMap>;
+  if (!Array.isArray(record.blocks)) return undefined;
+  const blocks = record.blocks
+    .map((block) => ({
+      core: String(block?.core ?? '').trim(),
+      speaker: block?.speaker ? String(block.speaker).trim() || null : null,
+    }))
+    .filter((block) => !!block.core);
+  if (!blocks.length) return undefined;
+  return { savedAt: Number(record.savedAt) || Date.now(), blocks };
+};
+
 export const normalizeRoleTable = (raw: Partial<TTSRoleTable> | null): TTSRoleTable | null => {
   if (!raw || typeof raw !== 'object') return null;
   const characters = (Array.isArray(raw.characters) ? raw.characters : [])
@@ -87,11 +103,13 @@ export const normalizeRoleTable = (raw: Partial<TTSRoleTable> | null): TTSRoleTa
   for (const character of characters) {
     character.aliases = sanitizeAliases(character.aliases, character, characters);
   }
+  const speakerMap = normalizeSpeakerMap(raw.speakerMap);
   return {
     id: String(raw.id || makeRoleId()),
     title: String(raw.title || '').slice(0, 60),
     updatedAt: Number(raw.updatedAt) || Date.now(),
     characters,
+    ...(speakerMap ? { speakerMap } : {}),
     ...(raw.bookKey !== undefined ? { bookKey: String(raw.bookKey || '') } : {}),
     ...(raw.scope === 'global' || raw.scope === 'book' ? { scope: raw.scope } : {}),
     ...(raw.enabled !== undefined ? { enabled: raw.enabled !== false } : {}),

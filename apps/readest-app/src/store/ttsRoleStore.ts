@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import type { EnvConfigType } from '@/services/environment';
 import type {
   TTSRoleCharacter,
+  TTSRoleGender,
+  TTSRoleSpeakerMap,
   TTSRoleTable,
   TTSRoleVoice,
   TTSRoleVoicesConfig,
@@ -22,6 +24,7 @@ import {
   loadGlobalRoleData,
   saveGlobalRoleData,
 } from '@/services/tts/roleDataFile';
+import { sanitizeAliases } from '@/services/tts/roleAliases';
 
 // Global character tables live in Data/tts-roles/roles.json; each book keeps
 // only its master switch in its own config.json (viewSettings.ttsRoleVoices).
@@ -78,6 +81,7 @@ export const roleVoiceSignature = (bookKey: string | null): string => {
       id: table.id,
       updatedAt: table.updatedAt,
       characters: table.characters.map((character) => [character.id, character.voiceByLang]),
+      blocks: table.speakerMap?.blocks ?? [],
     })),
   );
 };
@@ -89,9 +93,11 @@ export const buildRoleVoiceSource = (bookKey: string | null): RoleVoiceSource | 
   for (const table of tables) {
     for (const character of table.characters) byId.set(character.id, character);
   }
+  const blocks = tables.flatMap((table) => table.speakerMap?.blocks ?? []);
   return {
     tables,
     voiceFor: (roleId, lang) => voiceForLang(byId.get(roleId), lang),
+    ...(blocks.length ? { speakerMap: { savedAt: Date.now(), blocks } } : {}),
     signature: roleVoiceSignature(bookKey),
   };
 };
@@ -106,10 +112,19 @@ interface TTSRoleStore {
     bookKey: string | null,
     enabled: boolean,
   ) => void;
-  addTable: (envConfig: EnvConfigType | null, bookKey: string | null, title: string) => void;
+  addTable: (
+    envConfig: EnvConfigType | null,
+    bookKey: string | null,
+    title: string,
+  ) => TTSRoleTable;
   updateTable: (envConfig: EnvConfigType | null, table: TTSRoleTable) => void;
   deleteTable: (envConfig: EnvConfigType | null, tableId: string) => void;
   addCharacter: (envConfig: EnvConfigType | null, tableId: string, name: string) => void;
+  addCharacters: (
+    envConfig: EnvConfigType | null,
+    tableId: string,
+    suggestions: { name: string; aliases: string[]; gender: TTSRoleGender }[],
+  ) => number;
   updateCharacter: (
     envConfig: EnvConfigType | null,
     tableId: string,
@@ -123,6 +138,11 @@ interface TTSRoleStore {
     characterId: string,
     lang: string,
     voice: TTSRoleVoice | null,
+  ) => void;
+  setSpeakerMap: (
+    envConfig: EnvConfigType | null,
+    tableId: string,
+    blocks: TTSRoleSpeakerMap['blocks'],
   ) => void;
 }
 
@@ -181,6 +201,7 @@ export const useTTSRoleStore = create<TTSRoleStore>((set, get) => {
     addTable: (envConfig, bookKey, title) => {
       const table = createRoleTable(title, bookKey ?? undefined);
       persistGlobal(envConfig, { tables: [...(get().globalConfig.tables ?? []), table] });
+      return table;
     },
 
     updateTable: (envConfig, table) => mutateTable(envConfig, table.id, () => table),
@@ -195,6 +216,32 @@ export const useTTSRoleStore = create<TTSRoleStore>((set, get) => {
         ...table,
         characters: [...table.characters, createRoleCharacter(name)],
       })),
+
+    addCharacters: (envConfig, tableId, suggestions) => {
+      let addedCount = 0;
+      mutateTable(envConfig, tableId, (table) => {
+        const known = new Set(table.characters.map((character) => character.name.toLowerCase()));
+        const added: TTSRoleCharacter[] = [];
+        for (const suggestion of suggestions) {
+          const name = String(suggestion.name || '').trim();
+          if (!name || known.has(name.toLowerCase())) continue;
+          known.add(name.toLowerCase());
+          added.push(
+            createRoleCharacter(name, { aliases: suggestion.aliases, gender: suggestion.gender }),
+          );
+        }
+        addedCount = added.length;
+        const characters = [...table.characters, ...added];
+        return {
+          ...table,
+          characters: characters.map((character) => ({
+            ...character,
+            aliases: sanitizeAliases(character.aliases, character, characters),
+          })),
+        };
+      });
+      return addedCount;
+    },
 
     updateCharacter: (envConfig, tableId, characterId, patch) =>
       mutateTable(envConfig, tableId, (table) => ({
@@ -223,6 +270,12 @@ export const useTTSRoleStore = create<TTSRoleStore>((set, get) => {
           else voiceByLang[code] = voice;
           return { ...character, voiceByLang };
         }),
+      })),
+
+    setSpeakerMap: (envConfig, tableId, blocks) =>
+      mutateTable(envConfig, tableId, (table) => ({
+        ...table,
+        speakerMap: { savedAt: Date.now(), blocks },
       })),
   };
 });

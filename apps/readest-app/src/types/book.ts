@@ -953,6 +953,14 @@ export interface TTSRoleCharacter {
   voiceByLang: Record<string, TTSRoleVoice>;
 }
 
+// AI speaker answers for the quoted blocks of this table's book. Keyed by the
+// quote's own words so an answer survives paragraph text differing between the
+// rendered document and the SSML playback builds.
+export interface TTSRoleSpeakerMap {
+  savedAt: number;
+  blocks: { core: string; speaker: string | null }[];
+}
+
 export interface TTSRoleTable {
   id: string;
   title: string;
@@ -962,6 +970,7 @@ export interface TTSRoleTable {
   bookKey?: string;
   scope?: 'book' | 'global';
   enabled?: boolean;
+  speakerMap?: TTSRoleSpeakerMap;
 }
 
 // The per-book master switch (opt-in) plus the global table registry.

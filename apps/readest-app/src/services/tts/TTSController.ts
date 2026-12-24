@@ -15,9 +15,8 @@ import {
   parseSSMLMarks,
   truncateSSMLAfterMark,
 } from '@/utils/ssml';
-import { createRoleDetectCarry, detectRolesInParagraph } from './roleDetect';
 import type { RoleVoiceSource } from './roleStore';
-import { injectMarkVoices } from './roleMarks';
+import { injectMarkVoices, resolveRoleVoices } from './roleMarks';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
@@ -2519,20 +2518,13 @@ export class TTSController extends EventTarget {
 
     const { marks } = parseSSMLMarks(ssml, this.ttsLang);
     if (marks.length === 0) return ssml;
-    const carry = createRoleDetectCarry();
-    const detected = detectRolesInParagraph(
-      marks.map((mark) => ({ name: mark.name, text: mark.text })),
+    const voices = resolveRoleVoices(
+      marks,
       source.tables,
-      carry,
+      source.voiceFor,
+      source.speakerMap,
+      this.ttsLang || 'en',
     );
-    const voices = new Map<string, string>();
-    for (let i = 0; i < detected.length; i += 1) {
-      const item = detected[i]!;
-      if (!item.dialogue || !item.roleId) continue;
-      const lang = marks[i]?.language || this.ttsLang || 'en';
-      const voice = source.voiceFor(item.roleId, lang);
-      if (voice?.voiceUri) voices.set(item.name, voice.voiceUri);
-    }
 
     if (this.#roleVoiceCache.size > 200) this.#roleVoiceCache.clear();
     this.#roleVoiceCache.set(ssml, { signature: source.signature, voices });

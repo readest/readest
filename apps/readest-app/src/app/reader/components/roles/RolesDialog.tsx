@@ -7,11 +7,15 @@ import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useBookData } from '@/store/bookDataStore';
+import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import { DEFAULT_AI_SETTINGS } from '@/services/ai/constants';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { getEnabledCustomTTSServices } from '@/store/customTTSStore';
 import { isCustomTTSAllowed } from '@/utils/access';
 import { loadVoiceLibrary, type VoiceLibrary } from '@/services/tts/voiceLibrary';
 import { activeRoleTables } from '@/services/tts/roleStore';
+import { paragraphsOfContents } from '@/services/tts/chapterText';
 import { isBookRoleEnabled, useTTSRoleStore } from '@/store/ttsRoleStore';
 import type { TTSRoleVoice } from '@/types/book';
 
@@ -43,13 +47,70 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
   const bookKey = useSidebarStore((s) => s.sideBarBookKey);
   const globalConfig = useTTSRoleStore((s) => s.globalConfig);
   const store = useTTSRoleStore();
+  const aiSettings = useSettingsStore((s) => s.settings?.aiSettings ?? DEFAULT_AI_SETTINGS);
   const [voiceOptions, setVoiceOptions] = useState<{ key: string; label: string }[]>([]);
+  const [aiStatus, setAiStatus] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
 
   const enabled = useTTSRoleStore((s) => isBookRoleEnabled(s, bookKey));
   const tables = useMemo(
     () => activeRoleTables(globalConfig.tables, bookKey),
     [globalConfig.tables, bookKey],
   );
+
+  const currentParagraphs = () => {
+    const contents = useReaderStore.getState().getView(bookKey)?.renderer?.getContents();
+    return paragraphsOfContents(contents);
+  };
+
+  const runAi = async (kind: 'cast' | 'speakers') => {
+    if (!aiSettings.enabled || aiBusy) {
+      setAiStatus(_('Enable AI Assistant in Settings first'));
+      return;
+    }
+    const paragraphs = currentParagraphs();
+    if (!paragraphs.length) {
+      setAiStatus(_('No readable text in this section'));
+      return;
+    }
+    setAiBusy(true);
+    setAiStatus(kind === 'cast' ? _('Extracting characters...') : _('Identifying speakers...'));
+    try {
+      // Loaded on demand: the AI provider pulls in @ai-sdk/gateway, which
+      // cannot be imported at module load in browser-only test runtimes.
+      const { aiCreateCast, aiDetectSpeakers, mergeSpeakerBlocks } = await import(
+        '@/services/tts/roleAiCore'
+      );
+      if (kind === 'cast') {
+        const suggestions = await aiCreateCast(aiSettings, paragraphs);
+        if (!suggestions.length) {
+          setAiStatus(_('Added {{count}} characters', { count: 0 }));
+          return;
+        }
+        const table = tables[0] ?? store.addTable(envConfig, bookKey, _('Character Table'));
+        const added = store.addCharacters(envConfig, table.id, suggestions);
+        setAiStatus(_('Added {{count}} characters', { count: added }));
+      } else {
+        const table = tables[0];
+        if (!table) {
+          setAiStatus(_('Add a character table first'));
+          return;
+        }
+        const castNames = table.characters.flatMap((c) => [c.name, ...c.aliases]);
+        const answers = await aiDetectSpeakers(aiSettings, paragraphs, castNames);
+        store.setSpeakerMap(
+          envConfig,
+          table.id,
+          mergeSpeakerBlocks(table.speakerMap?.blocks ?? [], answers, paragraphs),
+        );
+        setAiStatus(_('Attributed {{count}} quoted blocks', { count: answers.length }));
+      }
+    } catch (err) {
+      setAiStatus(err instanceof Error ? err.message : _('AI request failed'));
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!library) return;
@@ -78,6 +139,28 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
           checked={enabled}
           onChange={() => store.setBookEnabled(envConfig, bookKey, !enabled)}
         />
+      </BoxedList>
+
+      <BoxedList title={_('AI Recognition')}>
+        <div className='flex flex-wrap items-center gap-2 px-4 py-3'>
+          <button
+            type='button'
+            className='btn btn-outline btn-sm'
+            disabled={aiBusy}
+            onClick={() => void runAi('cast')}
+          >
+            {_('Extract Characters')}
+          </button>
+          <button
+            type='button'
+            className='btn btn-outline btn-sm'
+            disabled={aiBusy}
+            onClick={() => void runAi('speakers')}
+          >
+            {_('Identify Speakers')}
+          </button>
+          {aiStatus && <span className='text-base-content/60 text-xs'>{aiStatus}</span>}
+        </div>
       </BoxedList>
 
       {tables.map((table) => (

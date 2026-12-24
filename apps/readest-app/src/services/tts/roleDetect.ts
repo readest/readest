@@ -15,7 +15,7 @@ const QUOTE_RE = /[“”「」『』"]/;
 // 嘟哝 sits beside 嘟囔/咕哝/嘀咕 — it was the one
 // common form missing, so 「“臭小子。”王德贵先生嘟哝了一句」 carried no tag here
 // either and the line fell to the generic dialogue voice when the AI answer was
-// empty. Keep this list in step with `SPEECH_TAG_VERB` in roleAi.ts.
+// empty.
 const SPEAK =
   '说|道|问|答|喊|叫|嚷|吼|回应|回答|追问|反|嘟囔|嘟哝|嘀咕|低声|轻声|笑道|叹道|冷笑|大声|咆哮|咆哮着|咯咯地笑|咯咯笑|笑|哼道|抱怨|插嘴|接着说|建议|提醒|打断|咕哝|低语|怒吼|嚷道';
 const FORWARD_RE = new RegExp(`(.{0,24}?)(?:${SPEAK})`);
