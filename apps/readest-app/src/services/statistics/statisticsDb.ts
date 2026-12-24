@@ -402,32 +402,35 @@ export class StatisticsDb {
   /**
    * The speed v0.12.26 saved, which no page event carries (#9395), each sample
    * on the event it was read in: its book's latest to have started by then.
+   * The server never replaces speed, so only events without any can take it.
    */
   async getOldSpeedEvents(): Promise<PageStatEvent[]> {
-    const samples = await this.db.select<PageSpeed & { md5: string }>(
-      `SELECT book_md5 AS md5, lang, unit, count, duration_ms AS durationMs,
-              start_time_ms AS startTimeMs
-       FROM readest_reading_speed ORDER BY start_time_ms`,
-    );
-    if (!samples.length) return [];
-    const firstSecond = Math.floor(samples[0]!.startTimeMs / 1000);
-    const { events } = await this.getEventsForPush(firstSecond - MAX_PAGE_SECONDS);
-    const keyOf = (md5: string, s: PageSpeed) => `${md5}:${s.startTimeMs}:${s.unit}`;
-    const carried = new Set(events.flatMap((e) => e.speed?.map((s) => keyOf(e.bookMd5, s)) ?? []));
-    const byBook = new Map<string, PageStatEvent[]>();
-    for (const e of events) {
-      const pages = byBook.get(e.bookMd5);
-      if (pages) pages.push(e);
-      else byBook.set(e.bookMd5, [e]);
-    }
-    const speeds = new Map<PageStatEvent, PageSpeed[]>();
-    for (const { md5, ...sample } of samples) {
-      const pages = byBook.get(md5);
-      if (!pages || carried.has(keyOf(md5, sample))) continue;
-      const page = pages.findLast((e) => e.startTime * 1000 <= sample.startTimeMs) ?? pages[0]!;
-      speeds.set(page, [...(speeds.get(page) ?? []), sample]);
-    }
-    return [...speeds].map(([event, speed]) => ({ ...event, speed }));
+    // Under one lock: a merge between the reads would move a book's events.
+    return this.exclusive(async () => {
+      const books = await this.db.select<{ md5: string }>(
+        'SELECT DISTINCT book_md5 AS md5 FROM readest_reading_speed ORDER BY book_md5',
+      );
+      const old: PageStatEvent[] = [];
+      for (const { md5 } of books) {
+        const samples = await this.db.select<PageSpeed>(
+          `SELECT lang, unit, count, duration_ms AS durationMs, start_time_ms AS startTimeMs
+           FROM readest_reading_speed WHERE book_md5 = ? ORDER BY start_time_ms`,
+          [md5],
+        );
+        const events = await this.selectBookEvents(md5);
+        const keyOf = (s: PageSpeed) => `${s.startTimeMs}:${s.unit}`;
+        const carried = new Set(events.flatMap((e) => e.speed?.map(keyOf) ?? []));
+        const free = events.filter((e) => !e.speed);
+        let i = 0;
+        for (const sample of samples) {
+          if (!free.length || carried.has(keyOf(sample))) continue;
+          while (i + 1 < free.length && free[i + 1]!.startTime * 1000 <= sample.startTimeMs) i++;
+          (free[i]!.speed ??= []).push(sample);
+        }
+        old.push(...free.filter((e) => e.speed));
+      }
+      return old;
+    });
   }
 
   // The statistics connection is shared across ReadingStatsTracker instances

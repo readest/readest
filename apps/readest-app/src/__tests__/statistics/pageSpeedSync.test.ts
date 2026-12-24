@@ -6,7 +6,7 @@ import { getMigrations } from '@/services/database/migrations';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import { mergeBookStats, pullStats, pushStats } from '@/services/statistics/statsSync';
 import type { StatBookRecord, StatPageRecord, SyncData } from '@/libs/sync';
-import type { PageSpeed } from '@/types/statistics';
+import type { PageSpeed, PageStatEvent } from '@/types/statistics';
 
 // Reading speed syncs with the page events (#8023): each event carries the
 // speed read while it was open in `ext`, and every device works speed out
@@ -157,26 +157,31 @@ describe('reading speed in page events', () => {
 
 // v0.12.26 saved speed only on the device that read it, on no page event (#9395).
 describe('reading speed saved by v0.12.26', () => {
+  const OTHER = { bookMd5: 'm2', title: 'Other', authors: 'B' };
   const page = (startTime: number) => ({ page: startTime, startTime, duration: 60, totalPages: 9 });
 
-  async function oldDevice(cloud: ReturnType<typeof server>) {
+  async function oldDatabase(samples: [startMs: number, md5: string, count: number][]) {
     const d = await NodeDatabaseService.open(':memory:');
     await migrate(d, getMigrations('statistics'));
-    const stats = StatisticsDb.from(d);
-    await stats.recordEvents(BOOK, [page(100), page(160), page(220)]);
-    await stats.recordEvents({ bookMd5: 'm2', title: 'Other', authors: 'B' }, [page(170)]);
-    for (const [startMs, md5, count] of [
+    for (const sample of samples) {
+      await d.execute(
+        `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms)
+         VALUES (?, ?, 'words', ?, 60000)`,
+        sample,
+      );
+    }
+    return StatisticsDb.from(d);
+  }
+
+  async function oldDevice(cloud: ReturnType<typeof server>) {
+    const stats = await oldDatabase([
       [100_400, 'm1', 200],
       [160_400, 'm1', 210],
       [170_400, 'm2', 220],
       [190_000, 'm1', 230], // after an idle pause, on the page still open
-    ]) {
-      await d.execute(
-        `INSERT INTO readest_reading_speed (start_time_ms, book_md5, unit, count, duration_ms)
-         VALUES (?, ?, 'words', ?, 60000)`,
-        [startMs!, md5!, count!],
-      );
-    }
+    ]);
+    await stats.recordEvents(BOOK, [page(100), page(160), page(220)]);
+    await stats.recordEvents(OTHER, [page(170)]);
     // its events were already pushed, without speed
     const speedless = await stats.getEventsForPush(0);
     await cloud.pushChanges({
@@ -240,5 +245,39 @@ describe('reading speed saved by v0.12.26', () => {
     await pushStats(a, cloud);
     expect(push).toHaveBeenCalledTimes(1);
     expect(push.mock.calls[0]![0].statPages).toHaveLength(2);
+  });
+
+  const placed = (events: PageStatEvent[]) =>
+    events.map((e) => [e.bookMd5, e.startTime, e.speed?.map((s) => s.count)]);
+
+  it('goes on an event without speed, which is the only kind that can take it', async () => {
+    // another device was reading the book when this one came back to its page
+    const stats = await oldDatabase([[190_000, 'm1', 230]]);
+    await stats.recordEvents(BOOK, [page(100), { ...page(180), speed: [en] }, page(250)]);
+    expect(placed(await stats.getOldSpeedEvents())).toEqual([['m1', 100, [230]]]);
+  });
+
+  it('goes on an event that started long before any speed was measured', async () => {
+    const stats = await oldDatabase([
+      [1_000_000, 'm1', 200],
+      [5_000_000, 'm2', 220],
+    ]);
+    await stats.recordEvents(BOOK, [page(1000)]);
+    await stats.recordEvents(OTHER, [page(100)]);
+    expect(placed(await stats.getOldSpeedEvents())).toEqual([
+      ['m1', 1000, [200]],
+      ['m2', 100, [220]],
+    ]);
+  });
+
+  it('is all found while books are being merged', async () => {
+    const stats = await oldDatabase([
+      [100_400, 'm1', 200],
+      [170_400, 'm2', 220],
+    ]);
+    await stats.recordEvents(BOOK, [page(100)]);
+    await stats.recordEvents(OTHER, [page(170)]);
+    const [events] = await Promise.all([stats.getOldSpeedEvents(), stats.mergeBook('m2', BOOK)]);
+    expect(events.flatMap((e) => e.speed!.map((s) => s.count))).toEqual([200, 220]);
   });
 });
