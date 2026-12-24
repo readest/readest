@@ -450,6 +450,23 @@ describe('mergeRestoredSettings', () => {
     });
   });
 
+  it('leaves the AniList sign-in out of a backup, and this device’s alone on restore', () => {
+    const anilist = {
+      enabled: true,
+      accessToken: 'device-token',
+      username: 'me',
+      series: {},
+      lastSyncedAt: 0,
+    };
+    const series = { 'Vinland Saga': { mediaId: 30642, title: 'Vinland Saga', progress: 6 } };
+    const backup = sanitizeSettingsForBackup(
+      makeSettings({ anilist: { ...anilist, accessToken: 'x', username: 'other', series } }),
+    );
+    expect(JSON.stringify(backup.anilist)).not.toMatch(/"x"|other/);
+    const merged = mergeRestoredSettings(makeSettings({ anilist }), backup);
+    expect(merged.anilist).toMatchObject({ accessToken: 'device-token', username: 'me', series });
+  });
+
   it('restores a NeoDB connection whole, never with this device’s app credentials', () => {
     const current = makeSettings({
       neodb: {

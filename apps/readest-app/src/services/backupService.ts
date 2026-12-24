@@ -87,6 +87,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'hardcover.lastSyncedAt',
   'pagebound.lastSyncedAt',
   'neodb.lastSyncedAt',
+  'anilist.lastSyncedAt',
   'notion.lastSyncedAt',
   'googleDrive.deviceId',
   'googleDrive.lastSyncedAt',
@@ -189,6 +190,10 @@ const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
   {
     connection: ['neodb.enabled', 'neodb.server', 'neodb.username'],
     credentials: ['neodb.accessToken', 'neodb.client'],
+  },
+  {
+    connection: ['anilist.enabled', 'anilist.username'],
+    credentials: ['anilist.accessToken'],
   },
 ] as const;
 

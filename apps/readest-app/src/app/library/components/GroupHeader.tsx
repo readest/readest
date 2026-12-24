@@ -8,12 +8,10 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { isAbsBookOrphaned, useABSServerStore } from '@/store/absServerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { navigateToLibrary } from '@/utils/nav';
-import { formatLanguage, seriesLabel } from '@/utils/book';
-import { comicReleaseKind } from '@/utils/comicFilename';
+import { seriesLabel } from '@/utils/book';
 import { seriesProgress } from '@/utils/series';
 import type { Book } from '@/types/book';
 import { LibraryGroupByType } from '@/types/settings';
-import ChapterTracker from './ChapterTracker';
 import SeriesOffline from './SeriesOffline';
 
 interface GroupHeaderProps {
@@ -56,15 +54,6 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({
   );
   const next = progress?.upcoming[0];
   const number = next && seriesLabel(next);
-  const edition = formatLanguage(progress?.language);
-  const chapters = useMemo(
-    () =>
-      progress?.release.filter(
-        (book) =>
-          book.format === 'CBZ' && comicReleaseKind(book.originalFilename ?? '') !== 'volume',
-      ),
-    [progress],
-  );
 
   const handleBack = () => {
     const params = new URLSearchParams(window.location.search);
@@ -133,13 +122,6 @@ const GroupHeader: React.FC<GroupHeaderProps> = ({
               })}
             </span>
           </div>
-          {chapters && chapters.length > 0 && (
-            <ChapterTracker
-              key={JSON.stringify([groupName.trim(), edition])}
-              books={chapters}
-              edition={edition}
-            />
-          )}
           {books && onRemoveCopies && (
             <SeriesOffline series={groupName} books={books} onRemoveCopies={onRemoveCopies} />
           )}

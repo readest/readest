@@ -15,17 +15,12 @@ const readNumbers = (filename: string) => {
   const stem = stripDuplicateMarker(filename)
     .replace(/\.[^.]+$/, '')
     .replace(TAGS, '');
-  const marked = stem.match(CHAPTER) ?? stem.match(/第(\d+)話/);
   return {
     stem,
     volume: stem.match(VOLUME) ?? stem.match(/第(\d+)巻/),
-    chapter: marked ?? stem.match(PLAIN),
-    markedChapter: marked?.[1],
+    chapter: stem.match(CHAPTER) ?? stem.match(/第(\d+)話/) ?? stem.match(PLAIN),
   };
 };
-
-/** A bare number orders the shelf but might refer to a whole volume. */
-export const markedComicChapter = (filename: string) => readNumbers(filename).markedChapter;
 
 /** Whether a comic's file name says it is a whole volume or one chapter of it. */
 export const comicReleaseKind = (filename: string) => {

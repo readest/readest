@@ -135,7 +135,7 @@ export const seriesProgress = (books: Book[]) => {
     if (!last || lastRead(book) >= lastRead(last)) last = book;
   }
   const from = last ?? series[0];
-  if (!from) return { finished: 0, total: 0, upcoming: [], started: false, release: [] };
+  if (!from) return { finished: 0, total: 0, upcoming: [], started: false };
 
   const release = releaseOf(from, series);
   const open = (some: Book[]) =>
@@ -147,8 +147,6 @@ export const seriesProgress = (books: Book[]) => {
   // Books skipped on the way come last, once nothing is left ahead.
   const ahead = open(release.slice(last && release.indexOf(last)));
   return {
-    release,
-    language: languageOf(from),
     finished: release.filter(isFinished).length,
     total: release.length,
     upcoming: ahead.length ? ahead : open(release),
