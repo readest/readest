@@ -37,6 +37,19 @@ describe('getSpokenText', () => {
     ['ªtiinþa ºi viaþa în þarã', 'Știința și viața în țară'],
     ['Voi sînteţi ca ţînţarii, şi hotărîţi.', 'Voi sunteţi ca ţânţarii, şi hotărâţi.'],
     ['Sf. Împărtăşanie, Şt. Pop, ş.a.', 'Sfânta Împărtăşanie, Ștefan Pop, și altele.'],
+    ['Opere, vol. I-V', 'Opere, volumul I-V'],
+    ['S-a născut pe 3.5.1950.', 'S-a născut pe 3 mai 1950.'],
+    ['Dna prof. Ionescu și dl dr. Pop', 'Doamna profesor Ionescu și domnul doctor Pop'],
+    [
+      'prof. univ. dr. Ion Pop, lt. col. Ene',
+      'profesor universitar doctor Ion Pop, locotenent colonel Ene',
+    ],
+    ['str. 1 Decembrie 1918 nr. 3', 'strada 1 Decembrie 1918 numărul 3'],
+    [
+      'Sf. Evanghelie, Sf. Apostoli, Sf. Trei Ierarhi',
+      'Sfânta Evanghelie, Sfinții Apostoli, Sfinții Trei Ierarhi',
+    ],
+    ['De\n      ex. în 44 î.\n    Hr. a fost', 'De exemplu în 44 înainte de Hristos a fost'],
   ])('%s', (source, spoken) => {
     expect(speak(source)).toBe(spoken);
   });
@@ -55,6 +68,12 @@ describe('getSpokenText', () => {
     'Partea C',
     'Cererea dvs. de ieri.',
     'Versiunea 1.2.2024.5',
+    'Americanul X a citit romanul V. de Pynchon.',
+    'Popescu și col. (2010), col. 3, Univ. București, 5 lt. de vin.',
+    'Echipa de la nº 5 din São Paulo.',
+    'Lângă Þingvellir.',
+    'Dădu din cap. I-a spus.',
+    'Handbuch, Bd. 6, Berlin.',
   ])('leaves "%s" alone', (source) => {
     expect(getSpokenText(source, 'ro')).toBeNull();
   });

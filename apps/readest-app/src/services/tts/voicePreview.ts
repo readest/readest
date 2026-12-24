@@ -9,6 +9,7 @@ import {
   OpenAICompatibleSpeechProvider,
 } from './providers/openaiCompatible';
 import { fetchReadestVoicePreview } from './providers/readest';
+import { getSpokenText } from './spokenText';
 import { asTTSController, ttsSessionManager } from './TTSSessionManager';
 
 // Voice previews: a short passage spoken by one voice, straight from its
@@ -147,7 +148,7 @@ const speakWebSpeech = ({ voiceId, lang, text }: VoicePreview, rate: number, sig
   new Promise<void>((resolve, reject) => {
     const synth = window.speechSynthesis;
     const voice = synth.getVoices().find((v) => (v.voiceURI || v.name) === voiceId);
-    const current = new SpeechSynthesisUtterance(text);
+    const current = new SpeechSynthesisUtterance(getSpokenText(text, lang)?.text ?? text);
     if (voice) current.voice = voice;
     current.lang = voice?.lang ?? lang;
     current.rate = rate;

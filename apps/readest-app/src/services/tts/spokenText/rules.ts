@@ -5,14 +5,14 @@
 // whole source, or null to leave it.
 export type Rule = [RegExp, (span: string, rest: string, source: string) => string | null];
 
-// The start of a word. A captured character, as WebKit's older versions can't
-// parse a lookbehind.
-export const BEFORE = '(^|[^\\p{L}\\p{N}.-])';
+// The start of a word, to capture: WebKit's older versions can't parse a
+// lookbehind.
+export const BEFORE = '(?:^|[^\\p{L}\\p{N}.-])';
 
 export const capitalizeLike = (word: string, source: string) =>
   /^\p{Lu}/u.test(source) ? word[0]!.toUpperCase() + word.slice(1) : word;
 
-const abbreviationKey = (word: string) => word.replace(/\.\s/g, '.').replace(/\s/g, ' ');
+const abbreviationKey = (word: string) => word.replace(/\.\s+/g, '.').replace(/\s+/g, ' ');
 
 // A rule that spells out the abbreviations of `words` where the pattern `next`
 // follows. They match as listed or capitalised, never in capitals (Romanian DNA
@@ -27,12 +27,12 @@ export const abbreviations = (words: Record<string, string>, next: string): Rule
       const rest = word
         .slice(1)
         .replace(/[\\.]/g, '\\$&')
-        .replace(/\.(?=.)/g, '.\\s?')
-        .replace(/ /g, '\\s');
+        .replace(/\.(?=.)/g, '.\\s*')
+        .replace(/ /g, '\\s+');
       return `[${word[0]}${word[0]!.toUpperCase()}]${rest}`;
     });
   return [
-    new RegExp(`${BEFORE}(${patterns.join('|')})${next}`, 'gu'),
+    new RegExp(`(${BEFORE})(${patterns.join('|')})${next}`, 'gu'),
     (span) => {
       const key = abbreviationKey(span);
       return capitalizeLike(

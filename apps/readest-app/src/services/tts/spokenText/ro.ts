@@ -24,12 +24,12 @@ const WORDS = {
   'dra.': 'domnișoara',
   'dr.': 'doctor',
   'prof.': 'profesor',
-  'univ.': 'universitar',
+  'prof. univ.': 'profesor universitar',
+  'conf. univ.': 'conferențiar universitar',
+  'lect. univ.': 'lector universitar',
   'ing.': 'inginer',
   'arh.': 'arhitect',
   'av.': 'avocat',
-  'col.': 'colonel',
-  'lt.': 'locotenent',
   'gh.': 'Gheorghe',
   'șt.': 'Ștefan',
   'şt.': 'Ștefan',
@@ -68,15 +68,23 @@ const BEFORE_NUMBER = {
   'ap.': 'apartamentul',
 };
 
-// Without a dot, dl is also a decilitre.
+// Without a dot, dl is also a decilitre; lt. is also litres, and col. co-authors
+// or a column.
 const BEFORE_NAME = {
   dl: 'domnul',
   dna: 'doamna',
+  'col.': 'colonel',
+  'lt.': 'locotenent',
+  'jud.': 'județul',
+  'com.': 'comuna',
+};
+const NAME = '(?=\\s*(?:\\p{Lu}|(?:dr|prof|conf|lect|ing|arh|av|col|lt)\\.))';
+
+// A street can start with a number: str. 1 Decembrie.
+const STREETS = {
   'str.': 'strada',
   'bd.': 'bulevardul',
   'b-dul': 'bulevardul',
-  'jud.': 'județul',
-  'com.': 'comuna',
   'șos.': 'șoseaua',
   'şos.': 'șoseaua',
 };
@@ -86,8 +94,10 @@ const MONTHS =
     ' ',
   );
 
-const FEMALE_SAINT = /^(?:Treime|Cruce|Liturghie|Vineri|Împărt[ăa][șş]anie)$|[aă]$/iu;
+const FEMALE_SAINT =
+  /^(?:Treime|Cruce|Liturghie|Vineri|Evanghelie|Carte|Împărt[ăa][șş]anie)$|[aă]$/iu;
 const MALE_SAINT = /^(?:Toma|Luca|Mina|Sava|Nichita|Zaharia|Ilia|Anania|Iona|Varnava)$/i;
+const SAINTS = /^(?:Apostoli|Arhangheli|Împăra[țţ]i|Mucenici|Părin[țţ]i|Trei)$/iu;
 
 // Fonts from before Unicode: books made with them hold ª º þ Þ for Ș ș ț Ț.
 const LEGACY_LETTERS: Record<string, string> = {
@@ -98,7 +108,9 @@ const LEGACY_LETTERS: Record<string, string> = {
   ã: 'ă',
   Ã: 'Ă',
 };
-const LEGACY_WORD = /[þÞ]|[ªº]\p{L}|\p{L}[ªº]/u;
+const LEGACY_WORD = /[þÞ]|[ªº]\p{L}|[aeiouãâî]º/iu;
+// Text that has these is not from such a font: a Þ in it is Icelandic.
+const UNICODE_LETTER = /[ășțşţ]/i;
 
 const modernizeWord = (word: string, legacy: boolean) => {
   if (legacy) word = word.replace(/[ªºþÞãÃ]/g, (c) => LEGACY_LETTERS[c]!);
@@ -120,7 +132,7 @@ export const romanianRules: Rule[] = [
   ],
   [
     new RegExp(
-      `((?:capitolul|cap\\.|volumul|vol\\.|partea|cartea|actul|scena|tomul|anul)\\s+)(?=[IVX]|[LCDM][IVXLCDM])(${ROMAN})(?![\\p{L}\\p{N}-])`,
+      `(${BEFORE}(?:(?:sub)?capitolul|cap\\.|volumul|vol\\.|partea|cartea|actul|scena|tomul|anul)\\s+)(?=[IVX]|[LCDM][IVXLCDM])(${ROMAN})(?![\\p{L}\\p{N}-])`,
       'giu',
     ),
     (roman) =>
@@ -128,24 +140,30 @@ export const romanianRules: Rule[] = [
   ],
   abbreviations({ 'sec.': 'secolul' }, '(?=\\s*[IVX]+(?![\\p{L}\\p{N}]))'),
   [
-    new RegExp(`${BEFORE}([Ss]f\\.)(?=\\s*\\p{Lu})`, 'gu'),
+    new RegExp(`(${BEFORE})([Ss]f\\.)(?=\\s*\\p{Lu})`, 'gu'),
     (word, rest) => {
       const name = rest.match(/^\s*(\p{L}+)/u)?.[1] ?? '';
+      if (SAINTS.test(name)) return capitalizeLike('sfinții', word);
       const female = FEMALE_SAINT.test(name) && !MALE_SAINT.test(name);
       return capitalizeLike(female ? 'sfânta' : 'sfântul', word);
     },
   ],
   [
-    new RegExp(`${BEFORE}(\\d{1,2}\\.(?:0?[1-9]|1[0-2])\\.\\d{4})(?![\\p{N}.])`, 'gu'),
+    new RegExp(`(${BEFORE})(\\d{1,2}\\.(?:0?[1-9]|1[0-2])\\.\\d{4})(?!\\.?\\p{N})`, 'gu'),
     (date) => {
       const [day, month, year] = date.split('.').map(Number);
       return `${day} ${MONTHS[month! - 1]} ${year}`;
     },
   ],
-  abbreviations(BEFORE_NUMBER, '(?=\\s*(?:\\d|(?:[IVXL]|[IVXLCDM]{2,})(?!\\p{L})))'),
+  abbreviations(BEFORE_NUMBER, '(?=\\s*(?:\\d|(?:[IVXL]|[IVXLCDM]{2,})(?!\\p{L}|-\\p{Ll})))'),
   abbreviations({ 'alin.': 'alineatul' }, '(?=\\s*\\(\\d)'),
   abbreviations({ 'lit.': 'litera' }, '(?=\\s*\\p{Ll}\\))'),
-  abbreviations(BEFORE_NAME, '(?=\\s*\\p{Lu})'),
+  abbreviations(BEFORE_NAME, NAME),
+  abbreviations(STREETS, '(?=\\s*(?:\\d+\\s+)?\\p{Lu})'),
   abbreviations(WORDS, '(?=\\p{Lu}|[^\\p{L}\\p{N}-]|$)'),
-  [/()(\p{L}+)/gu, (word, _rest, source) => modernizeWord(word, LEGACY_WORD.test(source))],
+  [
+    /()(\p{L}+)/gu,
+    (word, _rest, source) =>
+      modernizeWord(word, LEGACY_WORD.test(source) && !UNICODE_LETTER.test(source)),
+  ],
 ];

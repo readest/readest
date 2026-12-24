@@ -732,6 +732,28 @@ describe('sentence segmentation', () => {
     ]);
   });
 
+  // I-a, L-am and I se are how a sentence starts, not numerals.
+  it('does not take a Romanian pronoun for a numeral', () => {
+    for (const next of [
+      'I-a spus că vine.',
+      'L-am privit.',
+      'V-am auzit.',
+      'I se păru.',
+      'I s-a dat.',
+    ]) {
+      expect(sentencesOf(`Dădu din cap. ${next}`, 'ro')).toEqual(['Dădu din cap.', next]);
+    }
+    for (const text of [
+      'Vezi cap. I din lege.',
+      'Vezi vol. V.',
+      'Vezi cap. I, II.',
+      'Vezi vol. I-V.',
+      'În 44 î. Hr. și 9 d. Hr. a fost.',
+    ]) {
+      expect(sentencesOf(text, 'ro')).toEqual([text]);
+    }
+  });
+
   it('applies the abbreviations of a language to that language only, whichever code it has', () => {
     const text = 'A venit dl. Pop.';
     for (const lang of ['ro', 'ro-RO', 'ron', 'rum']) {
