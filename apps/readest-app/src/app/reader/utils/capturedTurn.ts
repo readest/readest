@@ -22,7 +22,8 @@ import { measurePageTurn, type PageTurnMeasurement } from './pageTurnDiagnostics
  *
  * A backward curl returns the previous sheet around the same book spine.
  * It captures that sheet underneath the outgoing cover before reversing the
- * deformation. Slide and push keep their mirrored outgoing-page motion.
+ * deformation. Slide and push mirror the outgoing page's motion, as does the
+ * curl where the host can't cover the page for that capture.
  *
  * The controller only orchestrates DOM + rendering; the host callbacks
  * supply the platform pieces (native capture, instant navigation,
@@ -91,7 +92,8 @@ export interface CapturedTurnHost {
   /**
    * Freeze the on-screen pixels of `rect` (viewport CSS px) behind a native
    * layer that `capture` does not see. The two-column curl uses it to capture
-   * the incoming inner column under the overlay without ever showing it.
+   * the incoming inner column, and a backward curl the previous page, under
+   * the overlay without ever showing them.
    * Resolves to the function that removes the layer again.
    */
   coverRegion?: (rect: CaptureRect) => Promise<() => Promise<void>>;
@@ -850,6 +852,9 @@ export class CapturedPageTurn {
     overlay.dataset['capturedTurnPrepared'] = 'false';
     overlay.style.opacity = '1';
 
+    // Capturing the previous page exposes the live view, which the reader
+    // would see flash up without a native cover (#9364).
+    const returns = style === 'curl' && !forward && !!this.#host.coverRegion;
     const active: ActiveTurn = {
       measurement: null,
       surface,
@@ -857,10 +862,10 @@ export class CapturedPageTurn {
       renderer,
       style,
       forward,
-      // Book direction fixes the curl's spine. Backward changes the sheet
-      // and reverses its deformation, rather than mirroring the book.
-      rendererRtl: style === 'curl' ? rtl : forward ? rtl : !rtl,
-      waitingForReturning: style === 'curl' && !forward,
+      // Book direction fixes the spine of a returning sheet: it reverses the
+      // deformation, rather than mirroring the book.
+      rendererRtl: forward || returns ? rtl : !rtl,
+      waitingForReturning: returns,
       deferredNavigation: false,
       columns: style === 'curl' && (this.#host.getColumnCount?.() ?? 1) >= 2 ? 2 : 1,
       incoming: null,
@@ -973,7 +978,7 @@ export class CapturedPageTurn {
 
   /** Capture the previous sheet under the cover for backward navigation. */
   async #captureReturning(active: ActiveTurn, rect: CaptureRect) {
-    const uncover = await this.#host.coverRegion?.(rect);
+    const uncover = await this.#host.coverRegion!(rect);
     let image: ArrayBuffer | ImageBitmap | null = null;
     const check = () => {
       if (this.#active !== active || this.#host.isCaptureAllowed?.() === false) {
@@ -1006,7 +1011,7 @@ export class CapturedPageTurn {
       discardCapture(image);
       active.overlay.style.visibility = '';
       await waitForPaint();
-      await uncover?.();
+      await uncover();
     }
     if (this.#active === active && active.waitingForReturning) {
       throw new Error('Previous page capture was invalidated');
