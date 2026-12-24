@@ -51,6 +51,13 @@ def clear(path, name, ref, main_root, dry):
         return f"ERROR {name}: git status failed: {status.stderr.strip()[-300:]}"
     if status.stdout:
         return f"KEPT {name} ({ref}): {len(status.stdout.splitlines())} uncommitted change(s)"
+    # A file marked skip-worktree (S) or assume-unchanged (lowercase) never shows in the status.
+    files = run("git", "ls-files", "-v", "--recurse-submodules", cwd=path)
+    if files.returncode != 0:
+        return f"ERROR {name}: git ls-files failed: {files.stderr.strip()[-300:]}"
+    hidden = [line for line in files.stdout.splitlines() if line[0] == "S" or line[0].islower()]
+    if hidden:
+        return f"KEPT {name} ({ref}): git hides edits to {len(hidden)} file(s)"
     if dry:
         return f"WOULD REMOVE {name} ({ref})"
     # Not `pnpm worktree:rm`: it takes a name, which can be another worktree's in another folder.

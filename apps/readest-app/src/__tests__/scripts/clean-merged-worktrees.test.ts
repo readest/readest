@@ -45,7 +45,9 @@ const sweep = (args: string[] = [], prepare?: (main: string) => void) => {
   fs.mkdirSync(main);
   fs.mkdirSync(bin);
   git(main, 'init -q -b main');
-  git(main, 'commit -q --allow-empty -m first');
+  fs.writeFileSync(path.join(main, 'file.txt'), 'committed');
+  git(main, 'add file.txt');
+  git(main, 'commit -q -m first');
   git(main, 'worktree add -q -b fix/x ../readest-fix-x');
   const pr = JSON.stringify([{ merged_at: '2026-01-01', sha: git(main, 'rev-parse HEAD') }]);
   fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho '${pr}'\n`, { mode: 0o755 });
@@ -91,6 +93,16 @@ describe('clean-merged-worktrees', () => {
     });
     expect(result.kept).toBe(true);
     expect(result.stdout).toBe('KEPT readest-fix-x (fix/x): 1 uncommitted change(s)\n');
+  });
+
+  it.each(['--skip-worktree', '--assume-unchanged'])('keeps a file edited under %s', (flag) => {
+    const result = sweep([], (main) => {
+      const worktree = path.join(main, '../readest-fix-x');
+      git(worktree, `update-index ${flag} file.txt`);
+      fs.writeFileSync(path.join(worktree, 'file.txt'), 'not committed');
+    });
+    expect(result.kept).toBe(true);
+    expect(result.stdout).toBe('KEPT readest-fix-x (fix/x): git hides edits to 1 file(s)\n');
   });
 
   it('reports a worktree whose folder is gone and goes on', () => {
