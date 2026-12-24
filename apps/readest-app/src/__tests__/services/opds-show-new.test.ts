@@ -26,6 +26,12 @@ vi.mock('@/services/opds/sourceMap', () => ({
   findBookByOPDSSources: vi.fn().mockResolvedValue(null),
 }));
 
+// A feed over the real limit takes jsdom seconds to parse.
+vi.mock('@/services/opds/types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/opds/types')>()),
+  MAX_KNOWN_ENTRIES: 20,
+}));
+
 import { fetchWithAuth } from '@/app/opds/utils/opdsReq';
 import { downloadFile } from '@/libs/storage';
 import {
