@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookNote } from '@/types/book';
 import { FoliateView, NOTE_PREFIX } from '@/types/view';
+import { getPdfCfiRange } from '@/utils/pdfText';
 import { TextSelection } from '@/utils/sel';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
@@ -95,7 +96,7 @@ export const useAnnotationEditor = ({
       // the popup can map back into the section.
       const newCfi = selection.popup
         ? selection.getPopupCfi?.(newRange)
-        : view.getCFI(targetIndex, newRange);
+        : view.getCFI(targetIndex, getPdfCfiRange(newRange));
       const newText = await getAnnotationText(newRange);
       // A later drag or pointer-up commit owns the range. Applying a late
       // preview could otherwise paint a CFI that no longer matches the saved

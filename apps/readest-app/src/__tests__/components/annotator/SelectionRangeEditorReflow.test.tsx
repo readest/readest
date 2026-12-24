@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * The drag handles Readest draws for a selection once a lookup popup has shed
@@ -33,6 +33,7 @@ vi.mock('@/store/readerStore', () => ({
 
 import SelectionRangeEditor from '@/app/reader/components/annotator/SelectionRangeEditor';
 import { TextSelection } from '@/utils/sel';
+import type { SectionAnchor } from '@/app/reader/utils/crossDocSelection';
 
 const BOOK_KEY = 'book-1';
 
@@ -56,14 +57,14 @@ const makeSelection = (): TextSelection => {
   return { key: BOOK_KEY, text: 'finger', range, index: 3, page: 8, handlesSuppressed: true };
 };
 
-const renderEditor = () =>
+const renderEditor = (selection = makeSelection(), onDragTo = vi.fn(async () => null)) =>
   render(
     <SelectionRangeEditor
       bookKey={BOOK_KEY}
       isVertical={false}
-      selection={makeSelection()}
+      selection={selection}
       handleColor={'#ffcc00'}
-      onDragTo={vi.fn(async () => null)}
+      onDragTo={onDragTo}
       onStartDrag={vi.fn()}
       noteAutoTurnPoint={vi.fn()}
       cancelAutoTurn={vi.fn()}
@@ -104,6 +105,29 @@ describe('SelectionRangeEditor after the text moves', () => {
     const [start, end] = handleLefts();
     expect(start).toBe(startBefore! - (660 - 257));
     expect(end).toBe(endBefore! - (660 - 257));
+  });
+
+  it('drags a handle from the text it is at', () => {
+    const selection = makeSelection();
+    const other = document.createTextNode('thumb');
+    document.body.appendChild(other);
+    selection.range.setEnd(other, 5);
+    const onDragTo = vi.fn(async (..._: unknown[]) => null);
+    renderEditor(selection, onDragTo as never);
+    const [start, end] = screen.getAllByTestId('selection-handle');
+    const { startContainer } = selection.range;
+    for (const [handle, fixed, dragged] of [
+      [end!, startContainer, other],
+      [start!, other, startContainer],
+    ] as const) {
+      handle.setPointerCapture = vi.fn();
+      handle.releasePointerCapture = vi.fn();
+      for (const type of ['pointerdown', 'pointermove', 'pointerup'])
+        fireEvent(handle, new MouseEvent(type, { bubbles: true, clientX: 100, clientY: 100 }));
+      const { pos } = onDragTo.mock.lastCall![0] as SectionAnchor;
+      expect(pos.node).toBe(fixed);
+      expect(pos.last).toBe(dragged);
+    }
   });
 
   it('moves the handles with the word when the reader scrolls', async () => {

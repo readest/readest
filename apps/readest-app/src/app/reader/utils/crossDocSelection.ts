@@ -1,5 +1,6 @@
 import { Point } from '@/utils/sel';
-import { getPdfCaretPosition } from '@/utils/pdfText';
+import { measurePdfPage } from '@/utils/pdfLayout';
+import { getPdfCaretPosition, getTextNodes, type PdfDrag } from '@/utils/pdfText';
 
 // A selection that runs across section documents (#5809). Fixed-layout books
 // render every PDF page in its own iframe, and a DOM Selection cannot leave its
@@ -18,7 +19,7 @@ export interface SectionDoc {
 }
 
 export interface SectionAnchor extends SectionDoc {
-  pos: DocPosition;
+  pos: DocPosition & PdfDrag;
 }
 
 export interface CrossDocSegment extends SectionDoc {
@@ -99,7 +100,7 @@ export const getCaretPosition = (doc: Document, x: number, y: number): DocPositi
 // to sit on (or right next to) the glyph it resolved to.
 const TEXT_HIT_TOLERANCE_PX = 12;
 export const isTextAtPoint = (doc: Document, x: number, y: number): boolean => {
-  const pos = getCaretPosition(doc, x, y);
+  const pos = getPdfCaretPosition(doc, x, y) ?? getCaretPosition(doc, x, y);
   if (!pos || pos.node.nodeType !== Node.TEXT_NODE) return false;
   const text = pos.node as Text;
   if (text.length === 0) return false;
@@ -125,11 +126,18 @@ export const getDocTextBounds = (
     acceptNode: (node) =>
       node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
   });
-  const first = walker.nextNode() as Text | null;
+  let first = walker.nextNode() as Text | null;
   if (!first) return null;
   let last = first;
   let next: Node | null;
   while ((next = walker.nextNode())) last = next as Text;
+  // A page can be read in another order than its file's
+  const layer = doc.querySelector('.textLayer');
+  const sorted = layer && measurePdfPage(layer);
+  if (sorted?.sortedLines) {
+    first = getTextNodes(sorted.runs[0]!.el)[0]!;
+    last = getTextNodes(sorted.runs.at(-1)!.el).at(-1)!;
+  }
   return { start: { node: first, offset: 0 }, end: { node: last, offset: last.length } };
 };
 
@@ -137,7 +145,12 @@ export const getDocTextBounds = (
 // it is the start of the page's text, below the bottom-most glyph its end.
 // pdf.js positions every glyph run absolutely, so the browser's own caret
 // lookup over a blank margin snaps to some run mid-page instead.
-export const getCaretPositionInText = (doc: Document, x: number, y: number): DocPosition | null => {
+export const getCaretPositionInText = (
+  doc: Document,
+  x: number,
+  y: number,
+  drag?: PdfDrag,
+): DocPosition | null => {
   const bounds = getDocTextBounds(doc);
   if (!bounds) return null;
   const probe = doc.createRange();
@@ -157,7 +170,7 @@ export const getCaretPositionInText = (doc: Document, x: number, y: number): Doc
   }
   if (y < top) return bounds.start;
   if (y > bottom) return bounds.end;
-  return getPdfCaretPosition(doc, x, y) ?? getCaretPosition(doc, x, y);
+  return getPdfCaretPosition(doc, x, y, drag) ?? getCaretPosition(doc, x, y);
 };
 
 // The range between two positions of a document, whichever comes first.
@@ -198,7 +211,7 @@ export const buildCrossDocSegments = (
   const [lo, hi] = anchor.index < target.index ? [anchor, target] : [target, anchor];
   const segments: CrossDocSegment[] = [];
   const push = (doc: Document, index: number, start: DocPosition, end: DocPosition) => {
-    if (rangeFromPositions(doc, start, end)) segments.push({ doc, index, start, end });
+    if (rangeBetweenPositions(doc, start, end)) segments.push({ doc, index, start, end });
   };
   const loBounds = getDocTextBounds(lo.doc);
   if (loBounds) push(lo.doc, lo.index, lo.pos, loBounds.end);

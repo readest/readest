@@ -8,7 +8,7 @@ import { cleanup, renderHook } from '@testing-library/react';
 // stay put so the range spans both pages.
 
 const h = vi.hoisted(() => ({
-  view: { getCFI: vi.fn(() => 'cfi'), addAnnotation: vi.fn() },
+  view: { getCFI: vi.fn((_index: number, _range: Range) => 'cfi'), addAnnotation: vi.fn() },
 }));
 
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
@@ -424,6 +424,45 @@ describe('useInstantAnnotation drag leaving the start page', () => {
     expect(captured.selection?.range).toBe(previewed);
   });
 
+  // Over a gap in a PDF page the browser gives the caret of an unrelated spot.
+  test('a move beside a short line of a PDF page ends the highlight on that line', () => {
+    const { result, captured } = setup();
+    const box = (left: number, top: number, width: number) =>
+      ({ left, top, width, height: 12, right: left + width, bottom: top + 12 }) as DOMRect;
+    document.body.innerHTML =
+      '<div class="textLayer"><span>first line</span><span>short</span><span>right one</span><span>right two</span></div>';
+    const spans = [...document.querySelectorAll('span')];
+    const texts = spans.map((span) => span.firstChild as Text);
+    // Two lines in each of two columns
+    const leftOf = (i: number) => (i < 2 ? 50 : 220);
+    const topOf = (i: number) => 50 + (i % 2) * 20;
+    spans.forEach((span, i) => {
+      span.getBoundingClientRect = () => box(leftOf(i), topOf(i), span.textContent!.length * 10);
+    });
+    const rectOf = (range: Range) => {
+      const i = texts.indexOf(range.startContainer as Text);
+      return box(leftOf(i) + range.startOffset * 10, topOf(i), 0);
+    };
+    Range.prototype.getClientRects = function () {
+      return [rectOf(this)] as unknown as DOMRectList;
+    };
+    Range.prototype.getBoundingClientRect = function () {
+      return rectOf(this);
+    };
+    (document as unknown as { caretPositionFromPoint: unknown }).caretPositionFromPoint = () => ({
+      offsetNode: texts[0],
+      offset: 2,
+    });
+
+    result.current.handleInstantAnnotationPointerDown(document, 0, pointer(50, 56));
+    result.current.handleInstantAnnotationPointerMove(document, 0, pointer(205, 76));
+    expect(captured.selection?.range?.toString()).toBe('first lineshort');
+    // Once over the other column, it stays in that one
+    result.current.handleInstantAnnotationPointerMove(document, 0, pointer(290, 56));
+    result.current.handleInstantAnnotationPointerMove(document, 0, pointer(205, 76));
+    expect(captured.selection?.range?.toString()).toBe('first lineshortright one');
+  });
+
   // A reflowable section is one document for every page, so a point past its
   // frame (the corner the dwell turn holds) still extends the range onto the
   // clamped text.
@@ -466,5 +505,32 @@ describe('useInstantAnnotation drag leaving the start page', () => {
     expect(h.view.getCFI).not.toHaveBeenCalled();
     expect(getAnnotationText.mock.lastCall?.[0].toString()).toBe('first page');
     expect(stores.updateBooknotes).toHaveBeenCalled();
+  });
+
+  test('a re-rendered PDF page commits the text its highlight covers', async () => {
+    const { result, getAnnotationText } = setup();
+    // The formula ends the first line, but follows the second one in the file
+    document.body.innerHTML =
+      '<div class="textLayer"><span>We want the loss</span><span>to go down</span><span>L(w)</span></div>';
+    const spans = [...document.querySelectorAll('span')];
+    const boxes = [
+      new DOMRect(50, 50, 160, 12),
+      new DOMRect(50, 70, 100, 12),
+      new DOMRect(214, 50, 40, 12),
+    ];
+    const boxOf = (el: Element | null) => boxes[spans.indexOf(el as HTMLSpanElement)]!;
+    for (const span of spans) span.getBoundingClientRect = () => boxOf(span);
+    Range.prototype.getBoundingClientRect = function () {
+      return boxOf(this.startContainer.parentElement);
+    };
+    (document as unknown as { caretPositionFromPoint: unknown }).caretPositionFromPoint = (
+      x: number,
+    ) => ({ offsetNode: spans[x < 200 ? 0 : 2]!.firstChild, offset: x < 200 ? 0 : 4 });
+
+    result.current.handleInstantAnnotationPointerDown(document, 0, pointer(51, 56));
+    result.current.handleInstantAnnotationPointerMove(document, 0, pointer(253, 56));
+    for (const span of spans) span.remove();
+    await result.current.handleInstantAnnotationPointerUp(document, 0, pointer(253, 56));
+    expect(getAnnotationText.mock.lastCall?.[0].toString()).toBe('We want the loss');
   });
 });
