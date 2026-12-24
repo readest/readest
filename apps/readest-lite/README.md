@@ -1,9 +1,10 @@
 # Readest Lite
 
 readest-app's React UI on a Tauri runtime with no browser engine, for e-ink readers with 512 MB
-of RAM (Kindle, Kobo). The page is a [Blitz](https://github.com/DioxusLabs/blitz) document (Stylo
-CSS, Taffy layout, Parley text) scripted by QuickJS-NG and painted by cairo; Tauri's commands,
-plugins, events and IPC run unchanged.
+of RAM. It runs on Kindles; [PORTING.md](PORTING.md) says what another device needs. The page is a
+[Blitz](https://github.com/DioxusLabs/blitz) document (Stylo CSS, Taffy layout, Parley text)
+scripted by QuickJS-NG and painted by cairo; Tauri's commands, plugins, events and IPC run
+unchanged.
 
 Status: a baseline. readest-app's Tauri export reaches its library page on the host in about 1.2 s
 (debug build). On an emulated armv7 (QEMU, 512 MB) the same page took 25–28 s on 2026-11-07,
