@@ -2583,7 +2583,6 @@
   "Redo": "மீண்டும் செய்",
   "Ink Color": "மை நிறம்",
   "Pen Size": "பேனா அளவு",
-  "Drawing saved": "வரைபடம் சேமிக்கப்பட்டது",
   "Drawing": "வரைபடம்",
   "TTS Services": "TTS சேவைகள்",
   "Custom text-to-speech services and (encrypted) API keys": "தனிப்பயன் உரை-பேச்சு சேவைகள் மற்றும் (குறியாக்கப்பட்ட) API விசைகள்",
@@ -3295,5 +3294,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI-இணக்கமான சேவையுடன் உங்கள் சொந்த API விசையைப் பயன்படுத்தவும். கோரிக்கைகள் இந்தச் சாதனத்திலிருந்து நேரடியாகச் சேவைக்குச் செல்லும்.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "உங்கள் சொந்த DeepL API விசையைப் பயன்படுத்தவும். கோரிக்கைகள் இந்தச் சாதனத்திலிருந்து நேரடியாகச் சேவைக்குச் செல்லும்.",
   "Rate Readest on Google Play": "Google Play-இல் Readest-ஐ மதிப்பிடுங்கள்",
-  "Rate Readest on the App Store": "App Store-இல் Readest-ஐ மதிப்பிடுங்கள்"
+  "Rate Readest on the App Store": "App Store-இல் Readest-ஐ மதிப்பிடுங்கள்",
+  "Note Width": "குறிப்பின் அகலம்"
 }

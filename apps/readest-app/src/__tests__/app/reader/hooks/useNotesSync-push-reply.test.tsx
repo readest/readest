@@ -172,6 +172,39 @@ describe('useNotesSync push reply', () => {
     expect(mergedDrawing().deletedAt).toBe(6000);
   });
 
+  test('merges a drawing changed here and on another device, and pushes the result', async () => {
+    const pen = (id: string, t: number) => ({ ...h.drawing([id], 0).ink[0]!, t });
+    const local = { ...h.drawing([], 3000), ink: [pen('a', 1000), pen('b', 3000)], inkMeta: {} };
+    h.state.config = { ...h.state.config, booknotes: [local] };
+    const { rerender } = renderHook(() => useNotesSync('h1-key'));
+    await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalled());
+
+    // The other device erased the first stroke and drew one of its own.
+    h.state.syncedNotes = [
+      { ...h.drawing([], 4000), ink: [pen('c', 4000)], inkMeta: { erased: { a: 3900 } } },
+    ];
+    rerender();
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
+    const merged = mergedDrawing();
+    expect(merged.ink!.map((s) => s.id)).toEqual(['b', 'c']);
+    expect(merged.updatedAt).toBeGreaterThan(4000);
+  });
+
+  test('keeps a drawing deleted while its push was in flight deleted', async () => {
+    const pushed = { ...h.drawing(['a'], 3000), inkMeta: {} };
+    h.state.config = { ...h.state.config, booknotes: [pushed] };
+    const { rerender } = renderHook(() => useNotesSync('h1-key'));
+    await waitFor(() => expect(h.syncNotesMock).toHaveBeenCalled());
+
+    h.state.config.booknotes[0] = { ...pushed, deletedAt: 3500 };
+    h.state.syncedNotes = [{ ...pushed, updatedAt: 4000 }];
+    rerender();
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
+    expect(mergedDrawing().deletedAt).toBeTruthy();
+  });
+
   const highlight = (updatedAt: number, deletedAt?: number): BookNote => ({
     id: 'hl-1',
     type: 'annotation',

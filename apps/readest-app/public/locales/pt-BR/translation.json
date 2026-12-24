@@ -2648,7 +2648,6 @@
   "Redo": "Refazer",
   "Ink Color": "Cor da tinta",
   "Pen Size": "Tamanho da caneta",
-  "Drawing saved": "Desenho salvo",
   "Drawing": "Desenho",
   "TTS Services": "Serviços de TTS",
   "Custom text-to-speech services and (encrypted) API keys": "Serviços de texto para fala personalizados e chaves de API (criptografadas)",
@@ -3376,5 +3375,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Use sua própria chave de API com um serviço compatível com OpenAI. As solicitações vão diretamente deste dispositivo para o serviço.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Use sua própria chave de API do DeepL. As solicitações vão diretamente deste dispositivo para o serviço.",
   "Rate Readest on Google Play": "Avaliar o Readest no Google Play",
-  "Rate Readest on the App Store": "Avaliar o Readest na App Store"
+  "Rate Readest on the App Store": "Avaliar o Readest na App Store",
+  "Note Width": "Largura da nota"
 }

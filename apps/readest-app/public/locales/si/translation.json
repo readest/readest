@@ -2583,7 +2583,6 @@
   "Redo": "යළි කරන්න",
   "Ink Color": "තීන්ත වර්ණය",
   "Pen Size": "පෑනේ ප්‍රමාණය",
-  "Drawing saved": "ඇඳීම සුරැකිණි",
   "Drawing": "ඇඳීම",
   "TTS Services": "TTS සේවා",
   "Custom text-to-speech services and (encrypted) API keys": "අභිරුචි පෙළ-කථන සේවා සහ (සංකේතනය කළ) API යතුරු",
@@ -3295,5 +3294,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI-ගැළපෙන සේවාවක් සමඟ ඔබේම API යතුර භාවිත කරන්න. ඉල්ලීම් මෙම උපාංගයෙන් කෙළින්ම සේවාවට යවයි.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "ඔබේම DeepL API යතුර භාවිත කරන්න. ඉල්ලීම් මෙම උපාංගයෙන් කෙළින්ම සේවාවට යවයි.",
   "Rate Readest on Google Play": "Google Play හි Readest ශ්‍රේණිගත කරන්න",
-  "Rate Readest on the App Store": "App Store හි Readest ශ්‍රේණිගත කරන්න"
+  "Rate Readest on the App Store": "App Store හි Readest ශ්‍රේණිගත කරන්න",
+  "Note Width": "සටහනේ පළල"
 }

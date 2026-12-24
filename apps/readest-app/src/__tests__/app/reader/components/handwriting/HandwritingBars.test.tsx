@@ -4,7 +4,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { PiSelectionAll, PiSelectionAllFill } from 'react-icons/pi';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { HandwritingDock } from '@/app/reader/components/handwriting/HandwritingBars';
+import {
+  drawingBarsFor,
+  HandwritingActions,
+  HandwritingTools,
+  insideDrawingBars,
+} from '@/app/reader/components/handwriting/HandwritingBars';
 import QuickActionMenu from '@/app/reader/components/annotator/QuickActionMenu';
 import { HANDWRITING_COLORS, MARKER_COLORS } from '@/services/handwriting/model';
 
@@ -47,64 +52,71 @@ describe('Draw in the instant annotation tools', () => {
   });
 });
 
-describe('drawing bars', () => {
-  const dockProps = () => ({
+const none = { top: 0, right: 0, bottom: 0, left: 0 };
+const TABLET = { width: 820, height: 1180 };
+const PHONE = { width: 390, height: 844 };
+
+describe('drawing tools', () => {
+  const toolProps = () => ({
+    cell: TABLET,
+    insets: none,
+    tool: 'pen' as const,
+    onSelectTool: vi.fn(),
     erasing: false,
     onToggleErase: vi.fn(),
     selecting: false,
     onToggleSelect: vi.fn(),
-    onUndo: vi.fn(),
-    onRedo: vi.fn(),
-    onTurnLeft: vi.fn(),
-    onTurnRight: vi.fn(),
     penColor: '#1a1a1a',
-    penWidth: 0.004,
+    penWidth: 0.006,
     onSelectColor: vi.fn(),
     onSelectWidth: vi.fn(),
-    onSave: vi.fn(),
-    onClose: vi.fn(),
-    tool: 'pen' as const,
-    onSelectTool: vi.fn(),
+    onLayoutChange: vi.fn(),
   });
 
-  it('saves the drawing, then closes from its last button', () => {
-    const props = dockProps();
-    render(<HandwritingDock {...props} />);
-    const labels = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-    expect(labels.slice(-2)).toEqual(['Save', 'Close']);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(props.onSave).toHaveBeenCalled();
-    expect(props.onClose).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(props.onClose).toHaveBeenCalled();
-  });
-
-  it('fills the bottom safe area with its own background instead of floating above it', () => {
-    const { container } = render(<HandwritingDock {...dockProps()} bottomInset={34} />);
-    const dock = container.firstElementChild as HTMLElement;
-    expect(dock.className).toContain('bottom-0');
-    expect(dock.className).toContain('box-content');
-    expect(dock.style.bottom).toBe('');
-    expect(dock.style.paddingBottom).toBe('34px');
-  });
-
-  it('offers the pen, marker and eraser side by side', () => {
-    const props = dockProps();
-    render(<HandwritingDock {...props} />);
-    expect(screen.getByRole('button', { name: 'Pen' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Eraser' })).toBeTruthy();
+  it('offers the pen, marker, eraser and Select side by side', () => {
+    const props = toolProps();
+    render(<HandwritingTools {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Marker' }));
     expect(props.onSelectTool).toHaveBeenCalledWith('marker');
+    fireEvent.click(screen.getByRole('button', { name: 'Eraser' }));
+    expect(props.onToggleErase).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    expect(props.onToggleSelect).toHaveBeenCalled();
+  });
+
+  it('picks a color or a width in one tap on a tablet', () => {
+    const props = toolProps();
+    render(<HandwritingTools {...props} />);
+    const swatches = screen.getAllByRole('button', { name: 'Ink Color' });
+    expect(swatches).toHaveLength(3);
+    fireEvent.click(swatches[1]!);
+    expect(props.onSelectColor).toHaveBeenCalledWith(HANDWRITING_COLORS[1]);
+    const widths = screen.getAllByRole('button', { name: /^Pen Size \d$/ });
+    expect(widths.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    fireEvent.click(widths[2]!);
+    expect(props.onSelectWidth).toHaveBeenCalledWith(0.012);
+  });
+
+  it('keeps the color in use at hand, whichever it is', () => {
+    render(<HandwritingTools {...toolProps()} penColor={HANDWRITING_COLORS.at(-1)!} />);
+    const swatches = screen.getAllByRole('button', { name: 'Ink Color' });
+    expect(swatches).toHaveLength(3);
+    expect(swatches.filter((b) => b.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
+  });
+
+  it('has one button for the color and width on a phone, which opens all of them', () => {
+    render(<HandwritingTools {...toolProps()} cell={PHONE} />);
+    expect(screen.queryAllByRole('button', { name: 'Ink Color' })).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Pen Size' }));
+    expect(screen.getAllByRole('button', { name: 'Ink Color' })).toHaveLength(
+      HANDWRITING_COLORS.length,
+    );
+    expect(screen.getByRole('slider', { name: 'Pen Size' })).toBeTruthy();
   });
 
   it('selects ink with a tool of its own, in place of the pen', () => {
-    const props = dockProps();
-    render(<HandwritingDock {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
-    expect(props.onToggleSelect).toHaveBeenCalled();
-    cleanup();
-
-    render(<HandwritingDock {...props} selecting />);
+    const props = toolProps();
+    render(<HandwritingTools {...props} selecting />);
     expect(screen.getByRole('button', { name: 'Pen' }).getAttribute('aria-pressed')).toBe('false');
     // The pen comes back on a tap instead of opening its options.
     fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
@@ -114,7 +126,7 @@ describe('drawing bars', () => {
 
   it('shows whether Select is on in its icon, as the library does', () => {
     const icon = (selecting: boolean) => {
-      render(<HandwritingDock {...dockProps()} selecting={selecting} />);
+      render(<HandwritingTools {...toolProps()} selecting={selecting} />);
       const button = screen.getByRole('button', { name: 'Select' });
       const found = [button.getAttribute('aria-pressed'), button.innerHTML];
       cleanup();
@@ -124,52 +136,116 @@ describe('drawing bars', () => {
     expect(icon(true)).toEqual(['true', renderToStaticMarkup(<PiSelectionAllFill />)]);
   });
 
-  it('opens the active tool options with its own palette', () => {
-    render(<HandwritingDock {...dockProps()} />);
+  it('opens the options of the tool in use, with its own palette', () => {
+    render(<HandwritingTools {...toolProps()} cell={PHONE} />);
     fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
     expect(screen.getAllByRole('button', { name: 'Ink Color' })).toHaveLength(
       HANDWRITING_COLORS.length,
     );
     cleanup();
 
-    render(<HandwritingDock {...dockProps()} tool='marker' penColor={MARKER_COLORS[0]} />);
+    const marker = { tool: 'marker' as const, penColor: MARKER_COLORS[0]! };
+    render(<HandwritingTools {...toolProps()} cell={PHONE} {...marker} />);
     fireEvent.click(screen.getByRole('button', { name: 'Marker' }));
     const swatches = screen.getAllByRole('button', { name: 'Ink Color' });
     expect(swatches).toHaveLength(MARKER_COLORS.length);
     expect(swatches[0]!.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('draws every dock button in the same square, tools included', () => {
-    render(<HandwritingDock {...dockProps()} />);
-    for (const button of screen.getAllByRole('button')) {
-      expect(button.className).toContain('h-8');
-      expect(button.className).toContain('w-8');
-    }
-  });
-
-  it('wires the dock tools', () => {
-    const props = dockProps();
-    render(<HandwritingDock {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Eraser' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Previous Page' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }));
-    expect(props.onToggleErase).toHaveBeenCalled();
-    expect(props.onUndo).toHaveBeenCalled();
-    expect(props.onRedo).toHaveBeenCalled();
-    expect(props.onTurnLeft).toHaveBeenCalled();
-    expect(props.onTurnRight).toHaveBeenCalled();
-  });
-
-  it('keeps the width slider open while choosing a fine pen width', () => {
-    const props = dockProps();
-    render(<HandwritingDock {...props} />);
+  it('keeps the slider open while a width is chosen, and puts it away for the next stroke', () => {
+    const props = toolProps();
+    render(<HandwritingTools {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
     const slider = screen.getByRole('slider', { name: 'Pen Size' });
     expect(Number(slider.getAttribute('min'))).toBeLessThan(0.004);
+    fireEvent.pointerDown(slider);
     fireEvent.change(slider, { target: { value: '0.001' } });
     expect(props.onSelectWidth).toHaveBeenCalledWith(0.001);
     expect(screen.getByRole('slider', { name: 'Pen Size' })).toBeTruthy();
+    // The pen must know where the options are, and that they are gone.
+    props.onLayoutChange.mockClear();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(props.onLayoutChange).toHaveBeenCalled();
+  });
+});
+
+describe('drawing actions', () => {
+  const actionProps = () => ({
+    insets: none,
+    canUndo: true,
+    canRedo: true,
+    onUndo: vi.fn(),
+    onRedo: vi.fn(),
+    turnsBySwipe: false,
+    rtl: false,
+    onTurnLeft: vi.fn(),
+    onTurnRight: vi.fn(),
+    onDone: vi.fn(),
+    onLayoutChange: vi.fn(),
+  });
+
+  it('ends with one Done button, in place of Save and Close', () => {
+    const props = actionProps();
+    render(<HandwritingActions {...props} />);
+    expect(screen.getAllByRole('button').at(-1)!.textContent).toBe('Done');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(props.onDone).toHaveBeenCalled();
+  });
+
+  it('turns pages, undoes and redoes', () => {
+    const props = actionProps();
+    render(<HandwritingActions {...props} />);
+    for (const [name, handler] of [
+      ['Undo', props.onUndo],
+      ['Redo', props.onRedo],
+      ['Previous Page', props.onTurnLeft],
+      ['Next Page', props.onTurnRight],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(handler, name).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('names the page arrows by where a right-to-left book goes', () => {
+    const props = actionProps();
+    render(<HandwritingActions {...props} rtl />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }));
+    expect(props.onTurnLeft).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Previous Page' }));
+    expect(props.onTurnRight).toHaveBeenCalledTimes(1);
+  });
+
+  it('dims Undo and Redo with nothing to undo or redo', () => {
+    render(<HandwritingActions {...actionProps()} canUndo={false} canRedo={false} />);
+    for (const name of ['Undo', 'Redo']) {
+      expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+  });
+
+  it('drops the page arrows once fingers turn the page', () => {
+    render(<HandwritingActions {...actionProps()} turnsBySwipe />);
+    expect(screen.queryByRole('button', { name: 'Next Page' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+  });
+});
+
+describe('where the drawing bars are', () => {
+  it('stands the tools at the side of a tablet, and lays them along the bottom of a phone', () => {
+    expect(drawingBarsFor(TABLET)).toEqual({ vertical: true, compact: false });
+    expect(drawingBarsFor(PHONE)).toEqual({ vertical: false, compact: true });
+    // A phone in landscape has no height for all of them.
+    expect(drawingBarsFor({ width: 844, height: 390 })).toEqual({ vertical: true, compact: true });
+  });
+
+  it('leaves the space inside the bars and the screen insets', () => {
+    const insets = { top: 44, right: 0, bottom: 34, left: 0 };
+    expect(insideDrawingBars(PHONE, insets)).toEqual({ top: 100, right: 0, bottom: 90, left: 0 });
+    expect(insideDrawingBars(TABLET, none)).toEqual({ top: 56, right: 56, bottom: 0, left: 56 });
+    // Two rows each beside a wider book.
+    const split = { width: 200, height: 700 };
+    expect(insideDrawingBars(split, none)).toEqual({ top: 104, right: 0, bottom: 104, left: 0 });
   });
 });

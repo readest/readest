@@ -71,6 +71,7 @@ const stored = (id: string, columns: Row = {}): Row => ({
   note: '',
   global: null,
   ink: null,
+  ink_meta: null,
   crosspoint: null,
   created_at: new Date(STORED_AT).toISOString(),
   updated_at: new Date(STORED_AT).toISOString(),
@@ -239,5 +240,81 @@ describe('a progress push from KOReader', () => {
       search_config: '{"scope":"section"}',
       view_settings: '{"referencePageCount":200}',
     });
+  });
+});
+
+// Two devices draw on one page offline, then sync.
+describe('a drawing pushed over another version of it', () => {
+  const pen = (id: string, t?: number) => ({
+    id,
+    color: '#000',
+    width: 0.004,
+    points: [[0.1, 0.2]],
+    ...(t ? { t } : {}),
+  });
+  const drawing = (columns: Row): Row => ({ type: 'ink', text: '', ...columns });
+  const strokeIds = () =>
+    (db.rows.get('ink-p3')!['ink'] as { id: string }[]).map(({ id }) => id).sort();
+
+  it('keeps the strokes of both, though the pushed copy is older', async () => {
+    db.rows.set(
+      'ink-p3',
+      stored('ink-p3', drawing({ ink: [pen('s1'), pen('s2', STORED_AT)], ink_meta: {} })),
+    );
+    const response = await push([
+      edit(
+        'ink-p3',
+        drawing({
+          ink: [pen('s1'), pen('s3', STORED_AT - 5000)],
+          inkMeta: {},
+          updatedAt: STORED_AT - 5000,
+        }),
+      ),
+    ]);
+    expect(strokeIds()).toEqual(['s1', 's2', 's3']);
+    // Newer than either copy, so every device pulls it.
+    const [note] = ((await response.json()) as { notes: { updated_at: string }[] }).notes;
+    expect(Date.parse(note!.updated_at)).toBeGreaterThan(STORED_AT);
+  });
+
+  // Notes are pulled by updated_at, so ink stored under a stamp from before
+  // another device's last pull would never reach it.
+  it('stamps what it adds with the time it was stored', async () => {
+    db.rows.set('ink-p3', stored('ink-p3', drawing({ ink: [pen('s1')], ink_meta: {} })));
+    const ink = [pen('s1'), pen('s2', STORED_AT)];
+    for (const updatedAt of [STORED_AT, STORED_AT + 1000]) {
+      const before = Date.now();
+      await push([edit('ink-p3', drawing({ ink, inkMeta: {}, updatedAt }))]);
+      expect(strokeIds()).toEqual(['s1', 's2']);
+      const at = Date.parse(db.rows.get('ink-p3')!['updated_at'] as string);
+      expect(at).toBeGreaterThanOrEqual(Math.max(before, STORED_AT + 1));
+      db.rows.set('ink-p3', stored('ink-p3', drawing({ ink: [pen('s1')], ink_meta: {} })));
+    }
+  });
+
+  it('writes nothing when the stored one has it all', async () => {
+    const columns = { ink: [pen('s1'), pen('s2', STORED_AT)], ink_meta: { erased: { s0: 5 } } };
+    db.rows.set('ink-p3', stored('ink-p3', drawing(columns)));
+    await push([
+      edit('ink-p3', drawing({ ink: [pen('s1')], inkMeta: {}, updatedAt: STORED_AT - 5000 })),
+    ]);
+    expect(db.writes).toEqual([]);
+  });
+
+  it('erases what a newer copy from an app without stroke merging no longer has', async () => {
+    db.rows.set(
+      'ink-p3',
+      stored('ink-p3', drawing({ ink: [pen('s1'), pen('s2', 7)], ink_meta: {} })),
+    );
+    await push([edit('ink-p3', drawing({ ink: [pen('s1')] }))]);
+    expect(strokeIds()).toEqual(['s1']);
+    expect(db.rows.get('ink-p3')!['ink_meta']).toEqual({ erased: { s2: STORED_AT + 1000 } });
+  });
+
+  it('stays last-writer-wins between two apps that save it whole', async () => {
+    db.rows.set('ink-p3', stored('ink-p3', drawing({ ink: [pen('s1'), pen('s2')] })));
+    await push([edit('ink-p3', drawing({ ink: [pen('s3')] }))]);
+    expect(strokeIds()).toEqual(['s3']);
+    expect(db.rows.get('ink-p3')!['ink_meta']).toBeNull();
   });
 });

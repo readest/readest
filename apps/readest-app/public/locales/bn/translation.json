@@ -2583,7 +2583,6 @@
   "Redo": "পুনরায় করুন",
   "Ink Color": "কালির রং",
   "Pen Size": "কলমের আকার",
-  "Drawing saved": "অঙ্কন সংরক্ষিত হয়েছে",
   "Drawing": "অঙ্কন",
   "TTS Services": "TTS পরিষেবা",
   "Custom text-to-speech services and (encrypted) API keys": "কাস্টম টেক্সট-টু-স্পিচ পরিষেবা এবং (এনক্রিপ্ট করা) API কী",
@@ -3295,5 +3294,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI-সামঞ্জস্যপূর্ণ সেবার সাথে আপনার নিজের API কী ব্যবহার করুন। অনুরোধ সরাসরি এই ডিভাইস থেকে সেবায় পাঠানো হয়।",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "আপনার নিজের DeepL API কী ব্যবহার করুন। অনুরোধ সরাসরি এই ডিভাইস থেকে সেবায় পাঠানো হয়।",
   "Rate Readest on Google Play": "Google Play-তে রিডেস্টকে রেটিং দিন",
-  "Rate Readest on the App Store": "App Store-এ রিডেস্টকে রেটিং দিন"
+  "Rate Readest on the App Store": "App Store-এ রিডেস্টকে রেটিং দিন",
+  "Note Width": "নোটের প্রস্থ"
 }

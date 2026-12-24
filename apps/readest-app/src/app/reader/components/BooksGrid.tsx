@@ -410,7 +410,6 @@ const BookCellInner: React.FC<BookCellProps> = ({
           <HandwritingOverlay
             bookKey={bookKey}
             gridInsets={liftDrawingBar ? popupInsets : gridInsets}
-            buttonInsets={liftDrawingBar ? buttonInsets : undefined}
           />
           <BookmarkPullDown bookKey={bookKey} ribbonHidden={!!hoveredBookKey} slideRef={slideRef} />
           <PageNavigationButtons bookKey={bookKey} isDropdownOpen={isDropdownOpen} />

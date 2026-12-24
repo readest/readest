@@ -196,7 +196,10 @@ describe('HandwritingService on the BOOX path', () => {
     h.onPenBatch!({ kind: 'DRAW_END', points });
     service.setEraseMode(true);
     expect(h.startRawDrawing).toHaveBeenLastCalledWith(expect.objectContaining({ erasing: true }));
+    const erased = vi.fn(() => editor.strokes('page:1').map(({ id }) => id));
+    service.setPages(() => null, erased);
     h.onPenBatch!({ kind: 'DRAW_END', points });
+    expect(erased).toHaveBeenCalledOnce();
     expect(editor.strokes('page:1')).toHaveLength(0);
     h.startRawDrawing.mockClear();
     service.setEraseMode(true);

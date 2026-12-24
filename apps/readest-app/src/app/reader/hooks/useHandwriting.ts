@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useBookDataStore, useBookConfig, useBookData } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
@@ -7,21 +7,33 @@ import { useBookProgressValue } from '@/store/readerProgressStore';
 import { useEnv } from '@/context/EnvContext';
 import { saveSysSettings } from '@/helpers/settings';
 import { HandwritingEditor } from '@/services/handwriting/editor';
-import { HandwritingService, nextInkSession } from '@/services/handwriting/handwritingService';
-import { inkSignature, loadInkEditor, withInkNotes } from '@/services/handwriting/persistence';
-import { fixedPageKey, sectionPageKey } from '@/services/handwriting/pageKey';
-import { createInkAnchoring } from '../utils/inkAnchoring';
-import { originalPageRect, originalPageRects } from '../utils/pageMargins';
-import { inkHostOf, toRect, type InkLayer, type PlacedStroke } from '../utils/inkSheets';
-import { inkInBox, inkSelectionOf } from '../utils/inkSelection';
-import { boundsOf } from '@/services/handwriting/anchor';
+import { HandwritingService, type InkTarget } from '@/services/handwriting/handwritingService';
+import { joinInk } from '@/services/handwriting/inkFile';
+import { loadInkEditor, sameInkNotes, withInkNotes } from '@/services/handwriting/persistence';
+import { fixedPageKey, pageDrawingId, sectionPageKey } from '@/services/handwriting/pageKey';
+import { boxAround, splitSpreadInk, type ShownPage } from '@/services/handwriting/spreadInk';
+import { boundsOf, isNoteShape } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
-import type { InkStroke, InkTool } from '@/services/handwriting/model';
+import type { InkPoint, InkStroke, InkTool } from '@/services/handwriting/model';
+import type { BookNote } from '@/types/book';
 import type { ReadSettings } from '@/types/settings';
 import type { FoliateView } from '@/types/view';
+import { nextBooknoteStamp } from '@/utils/booknoteStamp';
+import { isCJKLang } from '@/utils/lang';
+import { isCJKEnv } from '@/utils/misc';
+import { createInkAnchoring } from '../utils/inkAnchoring';
+import { viewPagination } from './usePagination';
+import { InkNotes, foldMark, roomOf, type MarginNote, type PlacedNote } from '../utils/inkNotes';
+import { originalPageRect, originalPageRects } from '../utils/pageMargins';
+import { inkHostOf, toRect, type InkLayer, type PlacedStroke } from '../utils/inkSheets';
+import { inkInBox, inkOnPath, inkSelectionOf, isTap } from '../utils/inkSelection';
 
 const EMPTY_RECT: PageRect = { left: 0, top: 0, width: 0, height: 0 };
 const SAVE_DELAY_MS = 1000;
+/** The narrowest (CSS px) a margin note can be set to. */
+const MIN_NOTE_WIDTH = 80;
+
+const hasId = (id: string) => (stroke: InkStroke) => stroke.id === id;
 
 /** The text an ink annotation marks, for its sidebar entry. */
 const describeInk = (view: FoliateView, cfi: string): string => {
@@ -38,29 +50,34 @@ const describeInk = (view: FoliateView, cfi: string): string => {
 const sameRect = (a: PageRect, b: PageRect) =>
   a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
 
-/** The frames of a fixed-layout page (two in a spread), as on screen now. */
-const pageFrames = (view: FoliateView | null): Element[] =>
-  (view?.renderer.getContents() ?? []).flatMap(({ doc }) => {
+/** The sections on screen and near it, each in its frame; a fixed-layout page is one. */
+const framesOf = (view: FoliateView | null) =>
+  (view?.renderer.getContents() ?? []).flatMap(({ doc, index }) => {
     const frame = doc?.defaultView?.frameElement;
-    return frame ? [frame] : [];
+    return frame && index !== undefined ? [{ doc, index, frame }] : [];
   });
 
 /**
- * Bounds of the fixed-layout page (or spread) on screen. Ink is normalized to
- * the page itself, so zoom, pan, rotation and window size never move it
- * relative to the page content.
+ * The fixed-layout pages on screen, two in a spread. Ink is normalized to the
+ * page itself, so zoom, pan, rotation and window size never move it relative
+ * to the page content.
  */
-const measureFixedPage = (view: FoliateView | null): PageRect | null => {
-  const rects = pageFrames(view)
-    .map((frame) => originalPageRect(frame))
-    .filter((r) => r.width && r.height);
-  if (rects.length === 0) return null;
-  const left = Math.min(...rects.map((r) => r.left));
-  const top = Math.min(...rects.map((r) => r.top));
-  const right = Math.max(...rects.map((r) => r.right));
-  const bottom = Math.max(...rects.map((r) => r.bottom));
-  return { left, top, width: right - left, height: bottom - top };
-};
+const shownPages = (view: FoliateView | null): ShownPage[] =>
+  framesOf(view)
+    .map(({ index, frame }) => ({ index, rect: toRect(originalPageRect(frame)) }))
+    .filter(({ rect }) => rect.width && rect.height);
+
+/** Whether handwriting beside a section is wrapped by words; other scripts shrink. */
+const wrapsByWords = ({ documentElement: { lang, dir } }: Document) =>
+  dir !== 'rtl' && !isCJKLang(lang) && !isCJKEnv();
+
+/** A section's ink where it is now, kept until the ink or the layout changes. */
+interface PlacedSection {
+  key: unknown[];
+  strokes: PlacedStroke[];
+  margin: InkNotes;
+  notes: PlacedNote[];
+}
 
 export function useHandwriting(bookKey: string) {
   const getConfig = useBookDataStore((s) => s.getConfig);
@@ -80,8 +97,8 @@ export function useHandwriting(bookKey: string) {
   const penWidth = marker ? readSettings.handwritingMarkerWidth : readSettings.handwritingWidth;
 
   const editorRef = useRef<HandwritingEditor | null>(null);
-  // The ink notes as this hook last wrote or read them.
-  const inkSignatureRef = useRef('');
+  // The booknotes as this hook last wrote or read them.
+  const booknotesRef = useRef<BookNote[] | undefined>(undefined);
   const serviceRef = useRef<HandwritingService | null>(null);
   const [cellEl, setCellEl] = useState<HTMLDivElement | null>(null);
   const cellElRef = useRef(cellEl);
@@ -92,7 +109,6 @@ export function useHandwriting(bookKey: string) {
   const [, forceRender] = useState(0);
   // Bumped when content moves without a page change (scroll, pinch preview).
   const [layoutTick, setLayoutTick] = useState(0);
-  // In the reader store so the viewer can make room for the drawing bars.
   const enabled = useReaderStore((state) => !!state.viewStates[bookKey]?.drawingEnabled);
   const setDrawingEnabled = useReaderStore((state) => state.setDrawingEnabled);
   const setEnabled = useCallback(
@@ -105,11 +121,14 @@ export function useHandwriting(bookKey: string) {
   const setErasing = useCallback((on: boolean) => setMode(on ? 'erase' : 'draw'), []);
   const setSelecting = useCallback((on: boolean) => setMode(on ? 'select' : 'draw'), []);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // The folded margin note that is open, and the width one is being dragged to.
+  const [openNoteId, setOpenNoteId] = useState<string | null>(null);
+  const [draftWrap, setDraftWrap] = useState<{ id: string; width: number } | null>(null);
   const committedRef = useRef<InkLayer[]>([]);
 
   const loadEditor = useCallback(() => {
     const booknotes = getConfig(bookKey)?.booknotes;
-    inkSignatureRef.current = inkSignature(booknotes);
+    booknotesRef.current = booknotes;
     editorRef.current = loadInkEditor(booknotes ?? [], isFixedLayout);
   }, [bookKey, getConfig, isFixedLayout]);
 
@@ -141,14 +160,6 @@ export function useHandwriting(bookKey: string) {
     if (!editable) setEnabled(false);
   }, [editable]);
 
-  // Each visit to drawing mode is one drawing session: one ink annotation.
-  useEffect(() => {
-    if (enabled) serviceRef.current?.setSession(nextInkSession());
-  }, [enabled]);
-
-  /** Finish the drawing as one annotation and keep drawing; true when it had ink. */
-  const saveDrawing = useCallback(() => serviceRef.current?.endSession() ?? false, []);
-
   /** Re-read the ink from the booknotes after they changed elsewhere. */
   const reload = useCallback(() => {
     loadEditor();
@@ -160,40 +171,61 @@ export function useHandwriting(bookKey: string) {
   // changes the notes without this hook; pick it up.
   const booknotes = useBookConfig(bookKey)?.booknotes;
   useEffect(() => {
-    if (inkSignature(booknotes) !== inkSignatureRef.current) reload();
+    if (!sameInkNotes(booknotes, booknotesRef.current)) reload();
   }, [booknotes, reload]);
 
   // Write to the store on every committed edit, and to disk shortly after, so
   // ink survives the app being killed before the next page turn.
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveNow = useCallback(() => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
+    const config = getConfig(bookKey);
+    if (config) void saveConfig(envConfig, bookKey, config, useSettingsStore.getState().settings);
+  }, [bookKey, envConfig, getConfig, saveConfig]);
+  // `known`: the notes the editor has, when they aren't all of these.
+  const write = useCallback(
+    (booknotes: BookNote[], known: BookNote[] | undefined = booknotes) => {
+      booknotesRef.current = known;
+      setConfig(bookKey, { booknotes });
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(saveNow, SAVE_DELAY_MS);
+    },
+    [bookKey, setConfig, saveNow],
+  );
+  useEffect(
+    () => () => {
+      if (saveTimerRef.current) saveNow();
+    },
+    [saveNow],
+  );
   useEffect(() => {
     const editor = editorRef.current!;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const save = () => {
-      timer = null;
-      const config = getConfig(bookKey);
-      if (config) void saveConfig(envConfig, bookKey, config, useSettingsStore.getState().settings);
-    };
-    const unsubscribe = editor.subscribe(() => {
+    return editor.subscribe(() => {
       const config = getConfig(bookKey);
       const view = getView(bookKey);
       if (!config || !view) return;
-      const booknotes = withInkNotes(config.booknotes ?? [], editor, {
+      const pages = isFixedLayout ? shownPages(view) : [];
+      const edited = editor.takeEdited();
+      const { booknotes = [] } = config;
+      const known = booknotesRef.current ?? [];
+      // Ink from sync that this editor hasn't taken up yet isn't ink it erased:
+      // what was drawn goes with the notes it knows, and merges into the rest.
+      const isStale = !sameInkNotes(booknotes, known);
+      const written = withInkNotes(isStale ? known : booknotes, editor, edited, {
         cfiOf: (index) => view.getCFI(index),
         describe: (cfi) => describeInk(view, cfi),
+        ratioOf: (index) => {
+          const rect = pages.find((page) => page.index === index)?.rect;
+          return rect && Math.round((rect.height / rect.width) * 1e4) / 1e4;
+        },
       });
-      inkSignatureRef.current = inkSignature(booknotes);
-      setConfig(bookKey, { booknotes });
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(save, SAVE_DELAY_MS);
+      if (!isStale) return write(written);
+      const drawn = written.filter(({ id }) => edited.has(id));
+      // Still not what the editor has, so the next render reloads it.
+      write(joinInk({ booknotes }, drawn).booknotes, written);
     });
-    return () => {
-      unsubscribe();
-      if (timer) {
-        clearTimeout(timer);
-        save();
-      }
-    };
-  }, [editorVersion, bookKey, envConfig, getConfig, getView, setConfig, saveConfig]);
+  }, [editorVersion, bookKey, getConfig, getView, isFixedLayout, write]);
 
   // The rects last measured. An unchanged rect sets no state: right after a
   // render React can't drop an equal update unseen, and each took a commit.
@@ -203,7 +235,8 @@ export function useHandwriting(bookKey: string) {
     const cell = toRect(cellEl.getBoundingClientRect());
     // A scrolled view shows many pages: input spans the whole view and each
     // stroke is routed to the page it is drawn over.
-    const page = (isFixedLayout && !scrolled && measureFixedPage(getView(bookKey))) || cell;
+    const pages = isFixedLayout && !scrolled ? shownPages(getView(bookKey)) : [];
+    const page = pages.length ? boxAround(pages.map(({ rect }) => rect)) : cell;
     const rects = rectsRef.current;
     if (!sameRect(rects.cell, cell)) setCellRect((rects.cell = cell));
     if (!sameRect(rects.page, page)) setPageRect((rects.page = page));
@@ -229,7 +262,7 @@ export function useHandwriting(bookKey: string) {
     ro.observe(cellEl);
     const view = activeView;
     const renderer = view?.renderer;
-    for (const frame of isFixedLayout ? pageFrames(view) : []) ro.observe(frame);
+    for (const { frame } of isFixedLayout ? framesOf(view) : []) ro.observe(frame);
     renderer?.addEventListener('scroll', update);
     const mo = new MutationObserver(update);
     // A push page turn slides the whole view in and writes its resting
@@ -250,30 +283,71 @@ export function useHandwriting(bookKey: string) {
     };
   }, [cellEl, measure, isFixedLayout, activeView, location, sectionIndex, needsAnchoring]);
 
+  // Ink drawn over two pages at once used to be kept as if they were one: the
+  // first time both are on screen, each stroke goes to the page it is over.
+  useEffect(() => {
+    if (!isFixedLayout || scrolled || sectionIndex === undefined || !needsAnchoring) return;
+    const view = getView(bookKey);
+    const booknotes = getConfig(bookKey)?.booknotes;
+    const pages = shownPages(view);
+    if (!view || !booknotes || pages.length < 2) return;
+    if (!pages.some(({ index }) => index === sectionIndex)) return;
+    const converted = splitSpreadInk(booknotes, sectionIndex, pages, (i) => view.getCFI(i));
+    if (converted === booknotes) return;
+    write(converted);
+    reload();
+  }, [
+    isFixedLayout,
+    scrolled,
+    sectionIndex,
+    needsAnchoring,
+    pageRect,
+    booknotes,
+    getView,
+    getConfig,
+    bookKey,
+    write,
+    reload,
+  ]);
+
+  // How wide the reader set each margin note.
+  const wraps = useMemo(
+    () =>
+      new Map(
+        booknotes?.flatMap(({ id, inkMeta }) => (inkMeta?.wrap ? [[id, inkMeta.wrap.width]] : [])),
+      ),
+    [booknotes],
+  );
+  const wrapOf = (id: string) => (draftWrap?.id === id ? draftWrap.width : wraps.get(id));
+
   /**
    * Every loaded page or section shows its ink, placed from its own frame or
    * text, with the element it is painted in so the two move as one.
    */
-  const placedRef = useRef(new Map<Element, { key: unknown[]; strokes: PlacedStroke[] }>());
+  const placedRef = useRef(new Map<Element, PlacedSection>());
+  const placedNotes = useCallback(
+    () => [...placedRef.current.values()].flatMap(({ notes }) => notes),
+    [],
+  );
+  const isFolded = useCallback(
+    (id: string) => placedNotes().some((note) => note.folded && note.id === id),
+    [placedNotes],
+  );
   const committedLayers = (): InkLayer[] => {
     const view = getView(bookKey);
     const editor = editorRef.current;
     if (!view || !editor || !cellRect.width) return [];
-    if (isFixedLayout && !scrolled) {
-      // A spread keeps its ink under one key, across both of its pages.
-      const strokes = editor.strokes(pageKey);
-      const rect = strokes.length ? measureFixedPage(view) : null;
-      if (!rect) return [];
-      return [{ strokes: [...strokes], rect, hosts: pageFrames(view).flatMap(inkHostOf) }];
+    const sections = framesOf(view);
+    const frames = new Set(sections.map(({ frame }) => frame));
+    for (const frame of placedRef.current.keys()) {
+      if (!frames.has(frame)) placedRef.current.delete(frame);
     }
-    const contents = view.renderer.getContents();
-    const frames = new Set<Element>();
-    const layers = contents.flatMap(({ doc, index }, i): InkLayer[] => {
-      const frame = doc?.defaultView?.frameElement;
-      if (index === undefined || !frame) return [];
+    return sections.flatMap(({ doc, index, frame }, i): InkLayer[] => {
       const strokes = editor.strokes(isFixedLayout ? fixedPageKey(index) : sectionPageKey(index));
-      if (!strokes.length) return [];
-      frames.add(frame);
+      if (!strokes.length) {
+        placedRef.current.delete(frame);
+        return [];
+      }
       const hosts = inkHostOf(frame);
       if (isFixedLayout) {
         // A wide page split in two has the ink of each half on that half: placed
@@ -295,14 +369,9 @@ export function useHandwriting(bookKey: string) {
       // A huge section is rendered as chunks, each a document of its own with
       // the text of a part of it: its ink lands in the one holding its text.
       // Ink with no text goes in the one being read, listed first.
-      const first = contents.findIndex((c) => c.index === index) === i;
-      const placed = placeIn(view, index, doc, frame, strokes, first);
-      return [{ strokes: placed, rect: cellRect, hosts }];
+      const first = sections.findIndex((section) => section.index === index) === i;
+      return [{ strokes: placeIn(view, index, doc, frame, strokes, first), rect: cellRect, hosts }];
     });
-    for (const frame of placedRef.current.keys()) {
-      if (!frames.has(frame)) placedRef.current.delete(frame);
-    }
-    return layers;
   };
 
   /**
@@ -319,20 +388,55 @@ export function useHandwriting(bookKey: string) {
     unanchored: boolean,
   ): PlacedStroke[] => {
     const { left, top, width, height } = frame.getBoundingClientRect();
-    const key = [strokes, cellRect, location, layoutTick, scrolled, left, top, width, height];
+    const layout = [cellRect, location, layoutTick, scrolled, left, top, width, height];
+    const key = [strokes, enabled, [...wraps].join(), draftWrap, ...layout];
     const kept = placedRef.current.get(frame);
     if (kept?.key.every((value, i) => value === key[i])) return kept.strokes;
+    const margin = kept?.margin ?? new InkNotes();
     const anchoring = createInkAnchoring(view, index, cellRect, doc);
     if (!anchoring) return [];
     // Ink with no text to pin it to stays where it was drawn on the page; a
     // scrolled view has no such place.
     const fallback = unanchored && !scrolled;
-    const placed = strokes.flatMap((stroke) => {
+    const marginNotes = new Map<string, MarginNote>();
+    const placed = strokes.flatMap((stroke): PlacedStroke[] => {
+      const id = stroke.session!;
+      const note = marginNotes.get(id);
+      const noteFrame = note ? note.frame : anchoring.noteFrameOf(stroke);
+      if (noteFrame && isNoteShape(stroke.shape)) {
+        if (note) note.strokes.push(stroke);
+        else marginNotes.set(id, { id, strokes: [stroke], frame: noteFrame, wrap: wrapOf(id) });
+        return [];
+      }
       const at = stroke.anchor ? anchoring.place(stroke) : fallback ? [stroke.points] : null;
       const screen = at && anchoring.screenOf(stroke);
       return (at ?? []).map((points) => ({ ...stroke, points, ...(screen && { screen }) }));
     });
-    placedRef.current.set(frame, { key, strokes: placed });
+    const toCell = (points: InkPoint[]) =>
+      points.map(([x, y, p]): InkPoint => {
+        const at: InkPoint = [
+          (x - cellRect.left) / cellRect.width,
+          (y - cellRect.top) / cellRect.height,
+        ];
+        return p === undefined ? at : [at[0], at[1], p];
+      });
+    const notes = margin.place([...marginNotes.values()], enabled, wrapsByWords(doc));
+    for (const note of notes) {
+      const screen = anchoring.screenOf(note.strokes[0]!);
+      const on = screen && { screen };
+      if (note.folded) {
+        const { points, width } = foldMark(note);
+        const { color } = note.strokes[0]!;
+        const mark = { id: note.id, color, width: width / cellRect.width, points: toCell(points) };
+        placed.push({ ...mark, ...on, folded: true });
+      } else {
+        note.strokes.forEach((stroke, i) => {
+          const width = stroke.width * note.scale;
+          placed.push({ ...stroke, width, points: toCell(note.points[i]!), ...on });
+        });
+      }
+    }
+    placedRef.current.set(frame, { key, strokes: placed, margin, notes });
     return placed;
   };
 
@@ -357,25 +461,6 @@ export function useHandwriting(bookKey: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageKey, pageRect]);
 
-  // Re-resolve text anchors whenever the layout may have moved them: a page
-  // turn, a relayout (font, margins, spacing) or a resize.
-  useEffect(() => {
-    if (isFixedLayout || sectionIndex === undefined || !needsAnchoring) return;
-    const view = getView(bookKey);
-    serviceRef.current?.setAnchoring(
-      view && pageRect.width ? createInkAnchoring(view, sectionIndex, pageRect) : null,
-    );
-  }, [
-    isFixedLayout,
-    sectionIndex,
-    location,
-    pageRect,
-    layoutTick,
-    needsAnchoring,
-    getView,
-    bookKey,
-  ]);
-
   // Pen choice is a device-wide setting, so a change here retargets the live
   // session without disturbing the ink already committed.
   useEffect(() => {
@@ -387,21 +472,35 @@ export function useHandwriting(bookKey: string) {
     await serviceRef.current.attach(el);
   }, []);
 
-  /** Whether a window point (CSS px) lands on ink shown on this page. */
-  const hitTest = useCallback(
-    (x: number, y: number) => serviceRef.current?.hitTest(x, y) ?? false,
-    [],
+  /**
+   * A tap at a window point (CSS px) while reading: on ink it starts drawing,
+   * on a folded margin note it opens the note. False when it hits neither.
+   */
+  const tapInk = useCallback(
+    (x: number, y: number) => {
+      const [hit] = inkInBox(committedRef.current, { left: x, top: y, width: 0, height: 0 });
+      if (!hit) return false;
+      if (isFolded(hit)) setOpenNoteId(hit);
+      else setEnabled(true);
+      return true;
+    },
+    [setEnabled, isFolded],
   );
+  const closeNote = useCallback(() => setOpenNoteId(null), []);
 
   /** Turn the page (or scroll a screen) from drawing mode, by its on-screen side. */
   const turnPage = useCallback(
     (side: 'left' | 'right') => {
-      const view = getView(bookKey);
-      if (scrolled) void (side === 'left' ? view?.prev() : view?.next());
-      else if (side === 'left') view?.goLeft();
-      else view?.goRight();
+      void viewPagination(
+        getView(bookKey),
+        getViewSettings(bookKey),
+        side,
+        'page',
+        undefined,
+        true,
+      );
     },
-    [getView, bookKey, scrolled],
+    [getView, getViewSettings, bookKey],
   );
 
   useEffect(() => {
@@ -418,44 +517,51 @@ export function useHandwriting(bookKey: string) {
     });
   }, [scrolled, getView, bookKey]);
 
-  // Scrolled views show several sections or pages at once: send each stroke
-  // to the one it is drawn over, pinned to that section's text or page.
+  // Several sections or pages can be on screen: each stroke goes to the one it
+  // is drawn over, pinned to that section's text or normalized to that page.
   useEffect(() => {
-    const service = serviceRef.current;
-    if (!service) return;
-    if (!scrolled) {
-      service.setRouter(null);
-      return;
-    }
-    service.setRouter((points) => {
+    const target = (points: InkPoint[]): InkTarget | null => {
       const view = getView(bookKey);
-      if (!view || !points.length || !cellRect.width) return null;
+      if (!view || !cellRect.width) return null;
       const box = boundsOf(points);
-      const [cx, cy] = [box.left + box.width / 2, box.top + box.height / 2];
-      let best: { index: number; rect: PageRect } | null = null;
-      let bestDistance = Infinity;
-      for (const { doc, index } of view.renderer.getContents()) {
-        const frame = doc?.defaultView?.frameElement;
-        if (!frame || index === undefined) continue;
-        const rect = frame.getBoundingClientRect();
-        const dx = Math.max(rect.left - cx, 0, cx - (rect.left + rect.width));
-        const dy = Math.max(rect.top - cy, 0, cy - (rect.top + rect.height));
-        const distance = Math.hypot(dx, dy);
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          // Route by the visible frame, then save in the original page.
-          best = { index, rect: isFixedLayout ? originalPageRect(frame, rect, cy) : rect };
-        }
+      let cx = box.left + box.width / 2;
+      const cy = box.top + box.height / 2;
+      const sections = framesOf(view);
+      const pages = sections[0]?.frame.parentElement?.parentElement?.getBoundingClientRect();
+      if (!isFixedLayout && !scrolled && pages) {
+        // Beside the pages lie the frames of sections not shown.
+        cx = Math.max(pages.left + 1, Math.min(cx, pages.right - 1));
+      }
+      let best: { section: (typeof sections)[0]; rect: DOMRect } | null = null;
+      let nearest = Infinity;
+      for (const section of sections) {
+        const rect = section.frame.getBoundingClientRect();
+        const dx = Math.max(rect.left - cx, 0, cx - rect.right);
+        const dy = Math.max(rect.top - cy, 0, cy - rect.bottom);
+        if (Math.hypot(dx, dy) >= nearest) continue;
+        nearest = Math.hypot(dx, dy);
+        best = { section, rect };
       }
       if (!best) return null;
-      return isFixedLayout
-        ? { page: fixedPageKey(best.index), rect: best.rect, anchoring: null }
-        : {
-            page: sectionPageKey(best.index),
-            rect: cellRect,
-            anchoring: createInkAnchoring(view, best.index, cellRect),
-          };
-    });
+      const { index, frame, doc } = best.section;
+      if (isFixedLayout) {
+        return {
+          page: fixedPageKey(index),
+          // Route by the visible frame, then save in the original page.
+          rect: toRect(originalPageRect(frame, best.rect, cy)),
+          drawing: pageDrawingId(index),
+        };
+      }
+      const margin = placedRef.current.get(frame)?.margin;
+      return {
+        page: sectionPageKey(index),
+        rect: cellRect,
+        anchoring: createInkAnchoring(view, index, cellRect, doc, margin),
+      };
+    };
+    serviceRef.current?.setPages(target, (path, reach) =>
+      inkOnPath(committedRef.current, path, reach),
+    );
   }, [scrolled, isFixedLayout, cellRect, getView, bookKey]);
 
   const detach = useCallback(async () => {
@@ -465,9 +571,23 @@ export function useHandwriting(bookKey: string) {
   useEffect(() => {
     serviceRef.current?.setEraseMode(erasing);
     serviceRef.current?.setSelectMode(selecting);
-    serviceRef.current?.onSelect((box) => setSelectedIds(inkInBox(committedRef.current, box)));
+    serviceRef.current?.onSelect((box) => {
+      const ids = inkInBox(committedRef.current, box);
+      const tapped = isTap(box) ? ids.at(-1) : undefined;
+      if (tapped && isFolded(tapped)) {
+        setOpenNoteId(tapped);
+        setSelectedIds([]);
+        return;
+      }
+      // A tap takes a margin note whole.
+      const note = tapped && placedNotes().find(({ strokes }) => strokes.some(hasId(tapped)));
+      setSelectedIds(note ? note.strokes.map(({ id }) => id) : ids);
+    });
     setSelectedIds([]);
-  }, [erasing, selecting]);
+  }, [erasing, selecting, isFolded, placedNotes]);
+
+  // A width being dragged goes with its handle, which hides with the selection.
+  useEffect(() => setDraftWrap(null), [enabled, selectedIds]);
 
   const refreshObstructions = useCallback(() => serviceRef.current?.refreshObstructions(), []);
 
@@ -516,6 +636,42 @@ export function useHandwriting(bookKey: string) {
 
   const selection = inkSelectionOf(committed, selectedIds, cellRect);
 
+  // A margin note selected whole can be set to another width.
+  const selectedNote =
+    selection &&
+    placedNotes().find(
+      ({ folded, strokes }) =>
+        !folded &&
+        strokes.length === selection.ids.length &&
+        strokes.every(({ id }) => selection.ids.includes(id)),
+    );
+  const noteWidth = selectedNote && {
+    side: selectedNote.frame.side,
+    value: selectedNote.rect.width,
+    max: Math.max(MIN_NOTE_WIDTH, roomOf(selectedNote.frame)),
+    min: MIN_NOTE_WIDTH,
+  };
+  /** Sets the selected note's width (CSS px); it is saved once the drag ends. */
+  const setNoteWidth = (px: number, done: boolean) => {
+    if (!selectedNote || !noteWidth) return;
+    const { id, frame } = selectedNote;
+    const width = Math.max(noteWidth.min, Math.min(px, noteWidth.max)) / frame.unit;
+    setDraftWrap(done ? null : { id, width });
+    const notes = getConfig(bookKey)?.booknotes;
+    if (!done || !notes) return;
+    write(
+      notes.map((note) => {
+        if (note.id !== id) return note;
+        const updatedAt = nextBooknoteStamp(note);
+        const wrap = { width: Math.round(width * 100) / 100, t: updatedAt };
+        return { ...note, inkMeta: { ...note.inkMeta, wrap }, updatedAt };
+      }),
+      booknotesRef.current,
+    );
+  };
+
+  const openNote = placedNotes().find(({ id, folded }) => folded && id === openNoteId) ?? null;
+
   return {
     layers,
     outer,
@@ -525,7 +681,9 @@ export function useHandwriting(bookKey: string) {
     attach,
     detach,
     refreshObstructions,
-    hitTest,
+    tapInk,
+    openNote,
+    closeNote,
     turnPage,
     visible,
     editable,
@@ -549,7 +707,12 @@ export function useHandwriting(bookKey: string) {
     selectPenWidth,
     tool,
     selectTool,
-    saveDrawing,
+    noteWidth: noteWidth ?? null,
+    setNoteWidth,
+    turnsBySwipe: serviceRef.current?.turnsBySwipe() ?? false,
+    rtl: !!getViewSettings(bookKey)?.rtl,
+    canUndo: serviceRef.current?.canUndo() ?? false,
+    canRedo: serviceRef.current?.canRedo() ?? false,
     undo: () => serviceRef.current?.undo(),
     redo: () => serviceRef.current?.redo(),
   };

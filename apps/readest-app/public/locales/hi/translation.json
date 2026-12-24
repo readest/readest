@@ -2583,7 +2583,6 @@
   "Redo": "फिर से करें",
   "Ink Color": "स्याही का रंग",
   "Pen Size": "पेन का आकार",
-  "Drawing saved": "चित्र सहेजा गया",
   "Drawing": "चित्र",
   "TTS Services": "TTS सेवाएँ",
   "Custom text-to-speech services and (encrypted) API keys": "कस्टम टेक्स्ट-टू-स्पीच सेवाएँ और (एन्क्रिप्टेड) API कुंजियाँ",
@@ -3295,5 +3294,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI-संगत सेवा के साथ अपनी API कुंजी का उपयोग करें। अनुरोध सीधे इस डिवाइस से सेवा को भेजे जाते हैं।",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "अपनी DeepL API कुंजी का उपयोग करें। अनुरोध सीधे इस डिवाइस से सेवा को भेजे जाते हैं।",
   "Rate Readest on Google Play": "Google Play पर Readest को रेट करें",
-  "Rate Readest on the App Store": "App Store पर Readest को रेट करें"
+  "Rate Readest on the App Store": "App Store पर Readest को रेट करें",
+  "Note Width": "टिप्पणी की चौड़ाई"
 }

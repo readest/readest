@@ -2583,7 +2583,6 @@
   "Redo": "Mégis",
   "Ink Color": "Tinta színe",
   "Pen Size": "Tollméret",
-  "Drawing saved": "Rajz mentve",
   "Drawing": "Rajz",
   "TTS Services": "TTS-szolgáltatások",
   "Custom text-to-speech services and (encrypted) API keys": "Egyéni szövegfelolvasó szolgáltatások és (titkosított) API-kulcsok",
@@ -3295,5 +3294,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Használja a saját API-kulcsát egy OpenAI-kompatibilis szolgáltatással. A kérések közvetlenül erről az eszközről mennek a szolgáltatáshoz.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Használja a saját DeepL API-kulcsát. A kérések közvetlenül erről az eszközről mennek a szolgáltatáshoz.",
   "Rate Readest on Google Play": "A Readest értékelése a Google Playen",
-  "Rate Readest on the App Store": "A Readest értékelése az App Store-ban"
+  "Rate Readest on the App Store": "A Readest értékelése az App Store-ban",
+  "Note Width": "Jegyzet szélessége"
 }

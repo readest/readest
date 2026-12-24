@@ -2,39 +2,33 @@ import React, { useEffect } from 'react';
 
 import { Insets } from '@/types/misc';
 import { eventDispatcher } from '@/utils/event';
-import { useTranslation } from '@/hooks/useTranslation';
 import { useReaderStore } from '@/store/readerStore';
 import { useHandwriting } from '../../hooks/useHandwriting';
 import HandwritingCanvas from './HandwritingCanvas';
-import { HandwritingDock } from './HandwritingBars';
+import { HandwritingActions, HandwritingTools } from './HandwritingBars';
 import HandwritingSelection from './HandwritingSelection';
+import InkNotePopup from './InkNotePopup';
 
 interface HandwritingOverlayProps {
   bookKey: string;
+  /** Android's navigation buttons included, while they show. */
   gridInsets: Insets;
-  /** What Android's navigation buttons cover of the book, while they show. */
-  buttonInsets?: Insets;
 }
 
 /**
  * Ink layer for one open book. Always paints the page's ink; while drawing
  * (started from the header's pen button, or by tapping existing ink) it takes
- * pen input and swaps the reader's header and footer for its own bars.
+ * pen input and floats its own bars over the page.
  */
-const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({
-  bookKey,
-  gridInsets,
-  buttonInsets,
-}) => {
-  const _ = useTranslation();
+const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({ bookKey, gridInsets }) => {
   const hw = useHandwriting(bookKey);
-  const { visible, editable, enabled, setEnabled, setErasing, hitTest } = hw;
+  const { visible, editable, enabled, setEnabled, setErasing, tapInk } = hw;
   const { setHoveredBookKey } = useReaderStore();
 
   // Drawing is started from the header's instant annotation tools, which
-  // leaves the reader's header and footer up; the dock takes their place, and
-  // the canvas takes the tap that would hide them. Each session starts with the pen: an eraser
-  // left on last time would silently wipe ink instead of drawing.
+  // leaves the reader's header and footer up; the bars take their place, and
+  // the canvas takes the tap that would hide them. Drawing starts with the pen:
+  // an eraser left on last time would silently wipe ink instead of drawing.
   useEffect(() => {
     if (!enabled) return;
     setHoveredBookKey(null);
@@ -53,7 +47,7 @@ const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({
     };
   }, [bookKey, enabled, setEnabled]);
 
-  // A tap on existing ink opens it for editing instead of turning the page.
+  // A tap on existing ink opens it instead of turning the page.
   useEffect(() => {
     if (!editable || enabled) return;
     const onTap = (event: CustomEvent) => {
@@ -67,15 +61,13 @@ const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({
         windowY?: number;
       };
       if (target !== bookKey || windowX === undefined || windowY === undefined) return false;
-      if (!hitTest(windowX, windowY)) return false;
-      setEnabled(true);
-      return true;
+      return tapInk(windowX, windowY);
     };
     eventDispatcher.onSync('iframe-single-click', onTap);
     return () => {
       eventDispatcher.offSync('iframe-single-click', onTap);
     };
-  }, [bookKey, editable, enabled, hitTest, setEnabled]);
+  }, [bookKey, editable, enabled, tapInk]);
 
   if (!visible) return null;
 
@@ -96,39 +88,51 @@ const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({
           gridInsets={gridInsets}
           box={hw.selectBox}
           selection={hw.selection}
+          noteWidth={hw.noteWidth}
+          onSetNoteWidth={hw.setNoteWidth}
           onSelectColor={hw.recolorSelected}
           onDelete={hw.deleteSelected}
           onLayoutChange={hw.refreshObstructions}
         />
       )}
       {hw.enabled && (
-        <HandwritingDock
-          bottomInset={gridInsets.bottom}
-          buttonInsets={buttonInsets}
-          onLayoutChange={hw.refreshObstructions}
+        <HandwritingTools
+          cell={hw.cellRect}
+          insets={gridInsets}
+          tool={hw.tool}
+          onSelectTool={hw.selectTool}
           erasing={hw.erasing}
           onToggleErase={() => hw.setErasing(!hw.erasing)}
           selecting={hw.selecting}
           onToggleSelect={() => hw.setSelecting(!hw.selecting)}
-          onUndo={hw.undo}
-          onRedo={hw.redo}
-          onTurnLeft={() => hw.turnPage('left')}
-          onTurnRight={() => hw.turnPage('right')}
           penColor={hw.penColor}
           penWidth={hw.penWidth}
           onSelectColor={hw.selectPenColor}
           onSelectWidth={hw.selectPenWidth}
-          onSave={() => {
-            if (!hw.saveDrawing()) return;
-            eventDispatcher.dispatch('toast', {
-              type: 'info',
-              timeout: 1500,
-              message: _('Drawing saved'),
-            });
-          }}
-          onClose={() => setEnabled(false)}
-          tool={hw.tool}
-          onSelectTool={hw.selectTool}
+          onLayoutChange={hw.refreshObstructions}
+        />
+      )}
+      {hw.enabled && (
+        <HandwritingActions
+          insets={gridInsets}
+          canUndo={hw.canUndo}
+          canRedo={hw.canRedo}
+          onUndo={hw.undo}
+          onRedo={hw.redo}
+          turnsBySwipe={hw.turnsBySwipe}
+          rtl={hw.rtl}
+          onTurnLeft={() => hw.turnPage('left')}
+          onTurnRight={() => hw.turnPage('right')}
+          onDone={() => setEnabled(false)}
+          onLayoutChange={hw.refreshObstructions}
+        />
+      )}
+      {hw.openNote && (
+        <InkNotePopup
+          note={hw.openNote}
+          cellRect={hw.cellRect}
+          gridInsets={gridInsets}
+          onClose={hw.closeNote}
         />
       )}
     </>

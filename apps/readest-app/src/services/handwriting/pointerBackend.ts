@@ -26,8 +26,8 @@ export class PointerHandwritingBackend {
   private activePointerType: string | null = null;
   private erasing = false;
 
-  // Once a stylus is seen, fingers navigate instead of leaving palm marks.
-  private penSeen = false;
+  /** Once a stylus is seen, fingers navigate instead of leaving palm marks. */
+  penSeen = false;
   private gestureListener: ((gesture: InkGesture) => void) | null = null;
   private touches = new Map<number, { x: number; y: number }>();
   private touchStart = { x: 0, y: 0, at: 0 };

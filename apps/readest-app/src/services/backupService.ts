@@ -20,6 +20,8 @@ import {
   writeVocabularyFile,
 } from '@/services/vocabulary/persistence';
 import { useVocabularyStore } from '@/store/vocabularyStore';
+import { INK_FILENAME, joinInk, unpackInkNotes } from '@/services/handwriting/inkFile';
+import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { hasCustomHeaders } from '@/utils/customHeaders';
 
 /** Book file extensions for identifying book files in backup directories. */
@@ -386,7 +388,9 @@ export function mergeBookConfigs(
   }
   for (const note of backup.booknotes ?? []) {
     const existing = noteMap.get(note.id);
-    if (!existing || (note.updatedAt || 0) > (existing.updatedAt || 0)) {
+    if (existing && note.type === 'ink') {
+      noteMap.set(note.id, mergeInkNotes(existing, note));
+    } else if (!existing || (note.updatedAt || 0) > (existing.updatedAt || 0)) {
       noteMap.set(note.id, note);
     }
   }
@@ -758,10 +762,10 @@ async function restoreLibraryEntries(
   let booksAdded = 0;
   let booksUpdated = 0;
   const revivedBooks: RevivedBook[] = [];
-  // Plan first so progress can count the whole job: the config.json of a
-  // book already in the library is merged in JS, every other entry is
-  // extracted in one pass, then orphan books are imported from disk.
-  const configMerges: FileEntry[] = [];
+  // Plan first so progress can count the whole job: the config.json and the
+  // drawings of a book already in the library are merged in JS, every other
+  // entry is extracted in one pass, then orphan books are imported from disk.
+  const configMerges = new Map<string, { config?: FileEntry; ink?: FileEntry }>();
   const bulkEntries: FileEntry[] = [];
   const orphanImports: FileEntry[] = [];
 
@@ -775,7 +779,14 @@ async function restoreLibraryEntries(
     if (existingBook) {
       // Update: override book file and cover, merge config
       for (const entry of bookFileEntries) {
-        (entry.filename.endsWith('/config.json') ? configMerges : bulkEntries).push(entry);
+        const isInk = entry.filename === `${bookDir}/${INK_FILENAME}`;
+        if (isInk || entry.filename.endsWith('/config.json')) {
+          const path = isInk ? `${bookDir}/config.json` : entry.filename;
+          const merge = configMerges.get(path);
+          configMerges.set(path, { ...merge, [isInk ? 'ink' : 'config']: entry });
+        } else {
+          bulkEntries.push(entry);
+        }
       }
 
       // Merge book metadata (timestamps, deletedAt reconciliation). A book
@@ -820,32 +831,41 @@ async function restoreLibraryEntries(
     orphanImports.push(bookEntry);
   }
 
-  const total = configMerges.length + bulkEntries.length + orphanImports.length;
+  const total = configMerges.size + bulkEntries.length + orphanImports.length;
   let done = 0;
   const tick = (name: string) => onProgress?.(++done, total, name);
 
   // Merged configs are written only once the book files they describe are
   // on disk, so a failed extraction leaves the current configs untouched.
   const mergedConfigs: { filename: string; json: string }[] = [];
-  for (const entry of configMerges) {
-    tick(entry.filename);
-    const data = await entry.getData!(new Uint8ArrayWriter());
+  const readText = async (entry: FileEntry) =>
+    new TextDecoder().decode(await entry.getData!(new Uint8ArrayWriter()));
+  for (const [filename, { config, ink }] of configMerges) {
+    tick(filename);
     let currentConfig: Partial<BookConfig> = {};
     try {
-      const str = (await appService.readFile(entry.filename, 'Books', 'text')) as string;
+      const str = (await appService.readFile(filename, 'Books', 'text')) as string;
       currentConfig = JSON.parse(str);
     } catch {
       /* use empty config if current doesn't exist */
     }
-    const backupConfig: Partial<BookConfig> = JSON.parse(new TextDecoder().decode(data));
+    let backupConfig: Partial<BookConfig> = config ? JSON.parse(await readText(config)) : {};
+    // Merged drawings go in the config: opening the book moves them to their file.
+    if (ink) {
+      try {
+        backupConfig = joinInk(backupConfig, unpackInkNotes(await readText(ink)));
+      } catch (error) {
+        console.warn('Failed to read the drawings of a book in the backup:', ink.filename, error);
+      }
+    }
     const mergedConfig = mergeBookConfigs(currentConfig, backupConfig);
-    mergedConfigs.push({ filename: entry.filename, json: JSON.stringify(mergedConfig) });
+    mergedConfigs.push({ filename, json: JSON.stringify(mergedConfig) });
   }
 
   await extractEntries(appService, bulkEntries, source, (current, _bulkTotal, name) => {
-    onProgress?.(configMerges.length + current, total, name);
+    onProgress?.(configMerges.size + current, total, name);
   });
-  done = configMerges.length + bulkEntries.length;
+  done = configMerges.size + bulkEntries.length;
   for (const { filename, json } of mergedConfigs) {
     await appService.writeFile(filename, 'Books', json);
   }

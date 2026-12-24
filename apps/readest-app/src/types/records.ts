@@ -1,4 +1,4 @@
-import type { InkStroke } from '@/services/handwriting/model';
+import type { InkMeta, InkStroke } from '@/services/handwriting/model';
 import type { CrossPointAnchor } from '@/types/book';
 export interface DBBook {
   user_id: string;
@@ -63,6 +63,8 @@ export interface DBBookNote {
   global?: boolean;
   /** Handwriting strokes of an `ink` note; null for every other type. */
   ink?: InkStroke[] | null;
+  /** How an `ink` note merges with other devices' strokes; null when an older app saved it. */
+  ink_meta?: InkMeta | null;
   /** Where a CrossPoint reader anchors the highlight; null until one is known. */
   crosspoint?: CrossPointAnchor | null;
 

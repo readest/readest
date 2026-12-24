@@ -57,7 +57,9 @@ vi.mock('@/store/readerProgressStore', () => {
   };
 });
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
-const createInkAnchoring = vi.hoisted(() => vi.fn(() => ({ place: () => null })));
+const createInkAnchoring = vi.hoisted(() =>
+  vi.fn(() => ({ place: () => null, noteFrameOf: () => null, screenOf: () => null })),
+);
 vi.mock('@/app/reader/utils/inkAnchoring', () => ({ createInkAnchoring }));
 
 vi.stubGlobal(
@@ -68,7 +70,7 @@ vi.stubGlobal(
   },
 );
 
-/** A reflowable view: the paginator with its shadow root. */
+/** A reflowable view: the paginator with its shadow root, and the section in it. */
 const mountView = () => {
   const view = document.createElement('foliate-view') as HTMLElement & {
     renderer: HTMLElement & { getContents: () => unknown[] };
@@ -80,7 +82,10 @@ const mountView = () => {
   view.appendChild(renderer);
   view.renderer = renderer;
   document.body.appendChild(view);
-  renderer.getContents = () => [];
+  const frameElement = document.createElement('div');
+  container.appendChild(frameElement);
+  const doc = { documentElement: { lang: 'en', dir: 'ltr' }, defaultView: { frameElement } };
+  renderer.getContents = () => [{ index: 1, doc }];
   return { view, container };
 };
 
@@ -155,8 +160,8 @@ describe('useHandwriting on a layout change', () => {
     expect(anchorings).toBeGreaterThan(0);
   });
 
-  it('re-anchors for new strokes while the pen is on', async () => {
+  it('follows the page while the pen is on, for the ink to come', async () => {
     h.readerState.viewStates['book-1'].drawingEnabled = true;
-    expect((await renderAndTurn()).anchorings).toBeGreaterThan(0);
+    expect((await renderAndTurn()).renders).toBeGreaterThan(0);
   });
 });

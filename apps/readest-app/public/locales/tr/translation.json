@@ -2590,7 +2590,6 @@
   "Redo": "Yinele",
   "Ink Color": "Mürekkep rengi",
   "Pen Size": "Kalem boyutu",
-  "Drawing saved": "Çizim kaydedildi",
   "Drawing": "Çizim",
   "TTS Services": "TTS hizmetleri",
   "Custom text-to-speech services and (encrypted) API keys": "Özel metin okuma hizmetleri ve (şifrelenmiş) API anahtarları",
@@ -3295,5 +3294,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI uyumlu bir hizmetle kendi API anahtarınızı kullanın. İstekler doğrudan bu cihazdan hizmete gönderilir.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Kendi DeepL API anahtarınızı kullanın. İstekler doğrudan bu cihazdan hizmete gönderilir.",
   "Rate Readest on Google Play": "Readest'i Google Play'de değerlendirin",
-  "Rate Readest on the App Store": "Readest'i App Store'da değerlendirin"
+  "Rate Readest on the App Store": "Readest'i App Store'da değerlendirin",
+  "Note Width": "Not genişliği"
 }

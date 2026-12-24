@@ -2518,7 +2518,6 @@
   "Redo": "Ulangi",
   "Ink Color": "Warna tinta",
   "Pen Size": "Ukuran pena",
-  "Drawing saved": "Gambar disimpan",
   "Drawing": "Gambar",
   "TTS Services": "Layanan TTS",
   "Custom text-to-speech services and (encrypted) API keys": "Layanan teks-ke-ucapan khusus dan kunci API (terenkripsi)",
@@ -3214,5 +3213,6 @@
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "Gunakan kunci API Anda sendiri dengan layanan yang kompatibel dengan OpenAI. Permintaan dikirim langsung dari perangkat ini ke layanan.",
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Gunakan kunci API DeepL Anda sendiri. Permintaan dikirim langsung dari perangkat ini ke layanan.",
   "Rate Readest on Google Play": "Beri nilai Readest di Google Play",
-  "Rate Readest on the App Store": "Beri nilai Readest di App Store"
+  "Rate Readest on the App Store": "Beri nilai Readest di App Store",
+  "Note Width": "Lebar catatan"
 }

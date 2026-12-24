@@ -5,7 +5,8 @@ import { PostgrestError } from '@supabase/supabase-js';
 import { createSupabaseClient } from '@/utils/supabase';
 import { BookConfig, BookDataRecord } from '@/types/book';
 import { transformBookConfigToDB } from '@/utils/transform';
-import { transformBookNoteToDB } from '@/utils/transform';
+import { transformBookNoteFromDB, transformBookNoteToDB } from '@/utils/transform';
+import { mergeInkNotes, sameData } from '@/services/handwriting/inkMerge';
 import { sanitizeString, transformBookToDB } from '@/utils/transform';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 import {
@@ -139,6 +140,7 @@ export function keepOmittedNoteColumns(client: DBBookNote, server: DBBookNote): 
     cfi: client.cfi === undefined ? keptCfi : client.cfi,
     global: client.global === undefined ? server.global : client.global,
     ink: client.ink === undefined ? server.ink : client.ink,
+    ink_meta: client.ink_meta === undefined ? server.ink_meta : client.ink_meta,
     crosspoint: client.crosspoint === undefined ? keptAnchor : client.crosspoint,
   };
 }
@@ -155,6 +157,22 @@ export function keepOmittedConfigColumns(client: DBBookConfig, server: DBBookCon
     search_config: client.search_config === undefined ? server.search_config : client.search_config,
     view_settings: client.view_settings === undefined ? server.view_settings : client.view_settings,
   };
+}
+
+/**
+ * A pushed drawing merged into the stored one stroke by stroke, whichever is
+ * newer; null when the stored one already has all of it. Notes are pulled by
+ * updated_at, so what the merge adds is stamped with the time it is stored: a
+ * device that pulled since it was drawn would never get it. Two drawings from
+ * apps that save them whole stay last-writer-wins, as undefined says.
+ */
+export function mergeInkRows(client: DBBookNote, server: DBBookNote) {
+  if (client.type !== 'ink' || !(client.ink_meta || server.ink_meta)) return undefined;
+  const stored = transformBookNoteFromDB(server);
+  const merged = mergeInkNotes(stored, transformBookNoteFromDB(client));
+  if (sameData({ ...stored, ...merged }, stored)) return null;
+  merged.updatedAt = Math.max(Date.now(), merged.updatedAt, latestChangeMs(server) + 1);
+  return keepOmittedNoteColumns(transformBookNoteToDB(merged, server.user_id), server);
 }
 
 /**
@@ -1104,7 +1122,12 @@ export async function POST(req: NextRequest) {
           } else if (table === 'book_notes') {
             const clientNote = dbRec as DBBookNote;
             const serverNote = serverData as unknown as DBBookNote;
-            if (clientIsNewer) {
+            const drawing = mergeInkRows(clientNote, serverNote);
+            if (drawing) {
+              toUpdate.push(drawing);
+            } else if (drawing === null) {
+              batchAuthoritativeRecords.push(serverData);
+            } else if (clientIsNewer) {
               toUpdate.push(keepOmittedNoteColumns(clientNote, serverNote));
             } else if (takesNoteAnchor(clientNote, serverNote)) {
               toUpdate.push({ ...serverNote, crosspoint: clientNote.crosspoint });
