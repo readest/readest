@@ -22,7 +22,10 @@ export const useBackgroundTexture = () => {
         const settings = useSettingsStore.getState().settings;
         const customTexture = settings.customTextures?.find((t) => t.id === textureId);
 
-        if (customTexture) {
+        // Only a texture the store lacks: addTexture is an import, so it would
+        // bring a deleted image back on every device (#9441).
+        const isInStore = !!useCustomTextureStore.getState().getTexture(textureId);
+        if (customTexture && !customTexture.deletedAt && !isInStore) {
           // Carry replica-sync metadata (contentId / bundleDir / byteSize)
           // through addTexture so the boot-time "ensure selected texture
           // is in the store" path doesn't drop them and silently un-

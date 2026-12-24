@@ -90,7 +90,11 @@ export const useCustomTextureStore = create<TextureStoreState>((set, get) => ({
 
   addTexture: (path, options) => {
     const texture = createCustomTexture(path, options);
-    const existingTexture = get().textures.find((t) => t.id === texture.id);
+    // An image pulled from another device sits under a random id: match it by its
+    // contentId, as addFont does (#9441).
+    const existingTexture =
+      get().textures.find((t) => t.id === texture.id) ??
+      (texture.contentId ? get().findByContentId(texture.contentId) : undefined);
 
     if (existingTexture) {
       // Re-import of an existing texture. Under CRDT remove-wins, a plain
@@ -112,11 +116,13 @@ export const useCustomTextureStore = create<TextureStoreState>((set, get) => ({
         (shouldMintReincarnation
           ? Math.random().toString(36).slice(2)
           : existingTexture.reincarnation);
-      get().updateTexture(texture.id, {
+      get().updateTexture(existingTexture.id, {
         ...texture,
+        id: existingTexture.id,
         path: texture.path,
         downloadedAt: Date.now(),
         deletedAt: undefined,
+        unavailable: undefined,
         reincarnation,
         loaded: false,
         blobUrl: undefined,
@@ -125,7 +131,7 @@ export const useCustomTextureStore = create<TextureStoreState>((set, get) => ({
       set((state) => ({
         textures: [...state.textures],
       }));
-      const refreshed = get().getTexture(texture.id) ?? existingTexture;
+      const refreshed = get().getTexture(existingTexture.id) ?? existingTexture;
       publishTextureUpsert(refreshed);
       return refreshed;
     }

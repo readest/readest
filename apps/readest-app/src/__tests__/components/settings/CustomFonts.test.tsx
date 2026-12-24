@@ -203,6 +203,91 @@ describe('CustomFonts download on demand', () => {
     expect(screen.queryByRole('status', { name: 'Downloading…' })).not.toBeNull();
   });
 
+  // Issue #9441: the user's own copy of a font that is also listed from another
+  // device can be a different file, so the listed one stays next to it.
+  it('uses a face that is on this device instead of downloading its cloud copy', () => {
+    const face = { style: 'normal', weight: 400 };
+    const imported = cloudFont({
+      ...face,
+      id: 'imported',
+      contentId: 'hash-imported',
+      variable: false,
+      unavailable: undefined,
+    });
+    useCustomFontStore.setState({ fonts: [cloudFont(face), imported] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+
+    expect(screen.queryByRole('img', { name: 'Download from Cloud' })).toBeNull();
+    fireEvent.click(screen.getByText('Inter'));
+    expect(runFileFontDownload).not.toHaveBeenCalled();
+    expect(queueReplicaBinaryDownload).not.toHaveBeenCalled();
+    expect(saveViewSettings).toHaveBeenCalledWith({}, '', 'sansSerifFont', 'Inter');
+  });
+
+  it('still downloads a missing weight that has the same name as one on this device', async () => {
+    // A font with Chinese style names is named by its family alone, so every
+    // weight has the same name.
+    const face = { name: '思源宋体', family: '思源宋体', style: 'normal' };
+    const regular = cloudFont({ ...face, weight: 400, variable: false, unavailable: undefined });
+    const bold = cloudFont({ ...face, id: 'bold', contentId: 'hash-bold', weight: 700 });
+    useCustomFontStore.setState({ fonts: [regular, bold] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('思源宋体'));
+
+    await waitFor(() => expect(saveViewSettings).toHaveBeenCalled());
+    expect(vi.mocked(queueReplicaBinaryDownload).mock.calls.map(([, f]) => f.contentId)).toEqual([
+      'hash-bold',
+    ]);
+  });
+
+  it('downloads the cloud copy when the local file cannot be opened', async () => {
+    const broken = cloudFont({
+      id: 'imported',
+      contentId: 'hash-imported',
+      unavailable: undefined,
+      error: 'No such file or directory (os error 2)',
+    });
+    vi.mocked(queueReplicaBinaryDownload).mockResolvedValueOnce(null);
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    useCustomFontStore.setState({ fonts: [cloudFont(), broken] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('Inter'));
+
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith('toast', expect.anything()));
+    expect(vi.mocked(queueReplicaBinaryDownload).mock.calls.map(([, f]) => f.contentId)).toEqual([
+      'hash-regular',
+    ]);
+    expect(saveViewSettings).not.toHaveBeenCalled();
+  });
+
+  it('selects a family that is partly on this device when the rest cannot be downloaded', async () => {
+    vi.mocked(queueReplicaBinaryDownload).mockResolvedValueOnce(null);
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const bold = cloudFont({ id: 'inter-bold', contentId: 'hash-bold', name: 'Inter Bold' });
+    useCustomFontStore.setState({ fonts: [cloudFont({ unavailable: undefined }), bold] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('Inter'));
+
+    await waitFor(() => expect(saveViewSettings).toHaveBeenCalled());
+    expect(saveViewSettings).toHaveBeenCalledWith({}, '', 'sansSerifFont', 'Inter');
+    expect(dispatch).toHaveBeenCalledWith('toast', { type: 'error', message: 'Download failed' });
+  });
+
+  it('does not select a family with no face on this device when its download fails', async () => {
+    vi.mocked(queueReplicaBinaryDownload).mockResolvedValueOnce(null);
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    useCustomFontStore.setState({ fonts: [cloudFont()] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('Inter'));
+
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith('toast', expect.anything()));
+    expect(saveViewSettings).not.toHaveBeenCalled();
+  });
+
   it('does not download a family that is already on this device', () => {
     useCustomFontStore.setState({ fonts: [cloudFont({ unavailable: undefined })] });
     render(<CustomFonts bookKey='' onBack={vi.fn()} />);
