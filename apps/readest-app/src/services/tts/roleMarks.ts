@@ -56,8 +56,15 @@ export const resolveRoleVoices = (
     const lang = sentence?.language || defaultLang;
     let dialogue = item.dialogue;
     let voice: TTSRoleVoice | null = dialogue && item.roleId ? voiceFor(item.roleId, lang) : null;
-    // An AI "narration" (null speaker) answer clears a rule-layer guess.
-    const answer = speakerMap?.blocks.find((block) => sentence?.text.includes(block.core));
+    // Manual per-line corrections win over AI answers; a null manual value
+    // marks narration. Otherwise the AI answer overrides the rule layer.
+    const manualCore =
+      speakerMap?.manual &&
+      Object.keys(speakerMap.manual).find((core) => sentence?.text.includes(core));
+    const answer =
+      manualCore !== undefined
+        ? { core: manualCore, speaker: speakerMap!.manual![manualCore]! }
+        : speakerMap?.blocks.find((block) => sentence?.text.includes(block.core));
     if (answer) {
       const character = answer.speaker ? byName.get(answer.speaker.toLowerCase()) : undefined;
       // The rule layer's listener veto ("X认为…"): an answer naming X is dropped.

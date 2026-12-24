@@ -97,8 +97,20 @@ const normalizeSpeakerMap = (raw: unknown): TTSRoleSpeakerMap | undefined => {
       speaker: block?.speaker ? String(block.speaker).trim() || null : null,
     }))
     .filter((block) => !!block.core);
-  if (!blocks.length) return undefined;
-  return { savedAt: Number(record.savedAt) || Date.now(), blocks };
+  const manual: Record<string, string | null> = {};
+  if (record.manual && typeof record.manual === 'object') {
+    for (const [core, speaker] of Object.entries(record.manual)) {
+      const key = core.trim();
+      if (key) manual[key] = speaker ? String(speaker).trim() || null : null;
+    }
+  }
+  // A table can hold manual corrections before any AI pass has run.
+  if (!blocks.length && !Object.keys(manual).length) return undefined;
+  return {
+    savedAt: Number(record.savedAt) || Date.now(),
+    blocks,
+    ...(Object.keys(manual).length ? { manual } : {}),
+  };
 };
 
 export const normalizeRoleTable = (raw: Partial<TTSRoleTable> | null): TTSRoleTable | null => {

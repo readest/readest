@@ -2,6 +2,9 @@ import { generateText } from 'ai';
 import { getAIProvider } from '@/services/ai/providers';
 import type { AISettings } from '@/services/ai/types';
 import type { TTSRoleGender } from '@/types/book';
+import { quoteBlocksOf, type QuoteBlock } from './roleScan';
+
+export { quoteBlocksOf, type QuoteBlock };
 
 // AI assistance for multi-role narration. Uses the provider configured in
 // Settings → AI Assistant; no extra keys or local relay are introduced.
@@ -10,12 +13,6 @@ export interface AiCastSuggestion {
   name: string;
   aliases: string[];
   gender: TTSRoleGender;
-}
-
-export interface QuoteBlock {
-  core: string;
-  paragraph: string;
-  paragraphIndex: number;
 }
 
 export interface SpeakerAnswer {
@@ -30,38 +27,6 @@ Use the name the text itself uses, keep aliases short, and do not invent charact
 const AI_SPEAKER_SYSTEM_PROMPT = `You attribute quoted dialogue in a novel to its speaker.
 You are given numbered quoted blocks. Return ONLY a JSON array with one entry per block, in the same order: the character's name as a string, or null when the quote is narration / the speaker cannot be determined.
 Use only names from the supplied cast. Do not add explanations.`;
-
-const QUOTE_RE = /[“「『"]([^”」』"]{1,200})[”」』"]/g;
-
-/** Every quoted run across the paragraphs, in reading order. */
-export const quoteBlocksOf = (paragraphs: readonly string[]): QuoteBlock[] => {
-  const blocks: QuoteBlock[] = [];
-  for (let i = 0; i < paragraphs.length; i += 1) {
-    const paragraph = paragraphs[i]!;
-    for (const match of paragraph.matchAll(QUOTE_RE)) {
-      const core = match[1]!.trim();
-      if (core) blocks.push({ core, paragraph, paragraphIndex: i });
-    }
-  }
-  return blocks;
-};
-
-/**
- * Fold a fresh pass into the stored blocks. Only the quotes present in this
- * pass are replaced, so attributing the current section never erases the
- * answers saved for other sections.
- */
-export const mergeSpeakerBlocks = (
-  existing: readonly { core: string; speaker: string | null }[],
-  fresh: readonly SpeakerAnswer[],
-  paragraphs: readonly string[],
-): { core: string; speaker: string | null }[] => {
-  const replaced = new Set(quoteBlocksOf(paragraphs).map((block) => block.core));
-  return [
-    ...existing.filter((block) => !replaced.has(block.core)),
-    ...fresh.map((answer) => ({ core: answer.core, speaker: answer.speaker })),
-  ];
-};
 
 const extractJsonArray = (raw: string): unknown[] | null => {
   const start = raw.indexOf('[');

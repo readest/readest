@@ -959,6 +959,9 @@ export interface TTSRoleCharacter {
 export interface TTSRoleSpeakerMap {
   savedAt: number;
   blocks: { core: string; speaker: string | null }[];
+  // Per-line manual corrections keyed by the quote's own words. Kept apart
+  // from `blocks` so an AI re-scan does not overwrite a reader's fix.
+  manual?: Record<string, string | null>;
 }
 
 export interface TTSRoleTable {

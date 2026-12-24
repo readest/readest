@@ -198,6 +198,11 @@
   "Remove": "Remove",
   "Assign Voices": "Assign Voices",
   "Assigned {{count}} voices": "Assigned {{count}} voices",
+  "Review Dialogue": "Review Dialogue",
+  "Scan Book": "Scan Book",
+  "Scanning book...": "Scanning book...",
+  "Back": "Back",
+  "Speaker": "Speaker",
   "{{count}} new_one": "{{count}} new",
   "{{count}} new_other": "{{count}} new"
 }

@@ -10,7 +10,6 @@ vi.mock('@/services/ai/providers', () => ({
 import {
   aiCreateCast,
   aiDetectSpeakers,
-  mergeSpeakerBlocks,
   parseCastAnswer,
   parseSpeakerAnswer,
   quoteBlocksOf,
@@ -51,21 +50,6 @@ describe('roleAiCore parsers', () => {
       { core: '走吧。', paragraphIndex: 0 },
       { core: '我来了。', paragraphIndex: 1 },
       { core: '小心。', paragraphIndex: 1 },
-    ]);
-  });
-
-  it('keeps stored answers for other sections when folding a fresh pass', () => {
-    const merged = mergeSpeakerBlocks(
-      [
-        { core: '前情提要。', speaker: '林岚' },
-        { core: '走吧。', speaker: '苏棠' },
-      ],
-      [{ core: '走吧。', speaker: '林岚' }],
-      ['林岚说：“走吧。”'],
-    );
-    expect(merged).toEqual([
-      { core: '前情提要。', speaker: '林岚' },
-      { core: '走吧。', speaker: '林岚' },
     ]);
   });
 });

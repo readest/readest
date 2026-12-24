@@ -87,6 +87,7 @@ export const roleVoiceSignature = (bookKey: string | null): string => {
       updatedAt: table.updatedAt,
       characters: table.characters.map((character) => [character.id, character.voiceByLang]),
       blocks: table.speakerMap?.blocks ?? [],
+      manual: table.speakerMap?.manual ?? {},
     })),
     pool: (globalConfigOf().pool ?? []).map((item) => [
       item.engineId,
@@ -107,12 +108,28 @@ export const buildRoleVoiceSource = (bookKey: string | null): RoleVoiceSource | 
     for (const character of table.characters) byId.set(character.id, character);
   }
   const blocks = tables.flatMap((table) => table.speakerMap?.blocks ?? []);
+  // Tables are ordered by priority (own before global): keep the first manual
+  // correction for a quote so a global override cannot shadow the book's own.
+  const manual: Record<string, string | null> = {};
+  for (const table of tables) {
+    for (const [core, speaker] of Object.entries(table.speakerMap?.manual ?? {})) {
+      if (!(core in manual)) manual[core] = speaker;
+    }
+  }
   const pool = globalConfigOf().pool ?? [];
   return {
     tables,
     voiceFor: (roleId, lang) => voiceForLang(byId.get(roleId), lang),
     fallbackFor: (kind, lang) => poolFallbackVoice(pool, kind, lang),
-    ...(blocks.length ? { speakerMap: { savedAt: Date.now(), blocks } } : {}),
+    ...(blocks.length || Object.keys(manual).length
+      ? {
+          speakerMap: {
+            savedAt: Date.now(),
+            blocks,
+            ...(Object.keys(manual).length ? { manual } : {}),
+          },
+        }
+      : {}),
     signature: roleVoiceSignature(bookKey),
   };
 };
@@ -158,6 +175,12 @@ interface TTSRoleStore {
     envConfig: EnvConfigType | null,
     tableId: string,
     blocks: TTSRoleSpeakerMap['blocks'],
+  ) => void;
+  setManualSpeaker: (
+    envConfig: EnvConfigType | null,
+    tableId: string,
+    core: string,
+    speaker: string | null,
   ) => void;
   addPoolItems: (envConfig: EnvConfigType | null, items: TTSRolePoolItem[]) => void;
   removePoolItem: (
@@ -298,8 +321,28 @@ export const useTTSRoleStore = create<TTSRoleStore>((set, get) => {
     setSpeakerMap: (envConfig, tableId, blocks) =>
       mutateTable(envConfig, tableId, (table) => ({
         ...table,
-        speakerMap: { savedAt: Date.now(), blocks },
+        speakerMap: { savedAt: Date.now(), blocks, manual: table.speakerMap?.manual },
       })),
+
+    setManualSpeaker: (envConfig, tableId, core, speaker) =>
+      mutateTable(envConfig, tableId, (table) => {
+        const key = core.trim();
+        if (!key) return table;
+        // A null value is a deliberate narration override, not a missing entry:
+        // keep it so a later AI answer cannot speak the line instead.
+        const manual = {
+          ...(table.speakerMap?.manual ?? {}),
+          [key]: speaker && speaker.trim() ? speaker.trim() : null,
+        };
+        return {
+          ...table,
+          speakerMap: {
+            savedAt: Date.now(),
+            blocks: table.speakerMap?.blocks ?? [],
+            manual,
+          },
+        };
+      }),
 
     addPoolItems: (envConfig, items) => {
       const pool = normalizeRolePool([...(get().globalConfig.pool ?? []), ...items]);

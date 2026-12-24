@@ -16,6 +16,12 @@ import { isCustomTTSAllowed } from '@/utils/access';
 import { loadVoiceLibrary, type VoiceLibrary } from '@/services/tts/voiceLibrary';
 import { activeRoleTables, voiceGenderOf } from '@/services/tts/roleStore';
 import { paragraphsOfContents } from '@/services/tts/chapterText';
+import {
+  chunkParagraphs,
+  mergeSpeakerBlocks,
+  quoteBlocksOf,
+  reviewSpeakerOptions,
+} from '@/services/tts/roleScan';
 import { isBookRoleEnabled, useTTSRoleStore } from '@/store/ttsRoleStore';
 import type { TTSRolePoolCategory, TTSRoleVoice } from '@/types/book';
 
@@ -55,6 +61,8 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
   const [poolCategory, setPoolCategory] = useState<TTSRolePoolCategory>('dialogue');
   const [aiStatus, setAiStatus] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const [view, setView] = useState<'main' | 'review'>('main');
+  const [scanStatus, setScanStatus] = useState('');
 
   const enabled = useTTSRoleStore((s) => isBookRoleEnabled(s, bookKey));
   const tables = useMemo(
@@ -82,9 +90,7 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
     try {
       // Loaded on demand: the AI provider pulls in @ai-sdk/gateway, which
       // cannot be imported at module load in browser-only test runtimes.
-      const { aiCreateCast, aiDetectSpeakers, mergeSpeakerBlocks } = await import(
-        '@/services/tts/roleAiCore'
-      );
+      const { aiCreateCast, aiDetectSpeakers } = await import('@/services/tts/roleAiCore');
       if (kind === 'cast') {
         const suggestions = await aiCreateCast(aiSettings, paragraphs);
         if (!suggestions.length) {
@@ -105,7 +111,7 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
         store.setSpeakerMap(
           envConfig,
           table.id,
-          mergeSpeakerBlocks(table.speakerMap?.blocks ?? [], answers, paragraphs),
+          mergeSpeakerBlocks(table.speakerMap?.blocks ?? [], answers),
         );
         setAiStatus(_('Attributed {{count}} quoted blocks', { count: answers.length }));
       }
@@ -136,6 +142,100 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
     };
   }, [library, lang]);
 
+  const reviewParagraphs = () =>
+    paragraphsOfContents(useReaderStore.getState().getView(bookKey)?.renderer?.getContents());
+
+  const runBookScan = async () => {
+    if (!aiSettings.enabled || aiBusy) {
+      setScanStatus(_('Enable AI Assistant in Settings first'));
+      return;
+    }
+    const paragraphs = reviewParagraphs();
+    if (!paragraphs.length) {
+      setScanStatus(_('No readable text in this section'));
+      return;
+    }
+    const table = tables[0];
+    if (!table) {
+      setScanStatus(_('Add a character table first'));
+      return;
+    }
+    setAiBusy(true);
+    setScanStatus(_('Scanning book...'));
+    try {
+      // Loaded on demand so @ai-sdk/gateway stays out of the initial bundle.
+      const { aiDetectSpeakers } = await import('@/services/tts/roleAiCore');
+      const castNames = reviewSpeakerOptions(tables);
+      let merged = table.speakerMap?.blocks ?? [];
+      for (const batch of chunkParagraphs(paragraphs)) {
+        const answers = await aiDetectSpeakers(aiSettings, batch, castNames);
+        merged = mergeSpeakerBlocks(
+          merged,
+          answers.map((answer) => ({ core: answer.core, speaker: answer.speaker })),
+        );
+      }
+      store.setSpeakerMap(envConfig, table.id, merged);
+      setScanStatus(_('Attributed {{count}} quoted blocks', { count: merged.length }));
+    } catch (err) {
+      setScanStatus(err instanceof Error ? err.message : _('AI request failed'));
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  if (view === 'review') {
+    const table = tables[0];
+    const speakerOptions = reviewSpeakerOptions(tables);
+    const cores = Array.from(new Set(quoteBlocksOf(reviewParagraphs()).map((block) => block.core)));
+    return (
+      <div className='my-4 w-full space-y-4'>
+        <div className='flex items-center justify-between px-4'>
+          <button type='button' className='btn btn-ghost btn-sm' onClick={() => setView('main')}>
+            {_('Back')}
+          </button>
+          <button
+            type='button'
+            className='btn btn-outline btn-sm'
+            disabled={aiBusy || !table}
+            onClick={() => void runBookScan()}
+          >
+            {_('Scan Book')}
+          </button>
+        </div>
+        {scanStatus && <div className='px-4 text-base-content/60 text-xs'>{scanStatus}</div>}
+        {cores.map((core) => {
+          const manual = table?.speakerMap?.manual?.[core];
+          const value =
+            manual !== undefined
+              ? (manual ?? '')
+              : (table?.speakerMap?.blocks.find((block) => block.core === core)?.speaker ?? '');
+          return (
+            <div key={core} className='space-y-1 border-t border-base-300 px-4 py-2'>
+              <div className='text-xs'>{core}</div>
+              <select
+                className='select select-sm w-full'
+                aria-label={_('Speaker')}
+                disabled={!table}
+                value={value}
+                onChange={(e) => {
+                  if (!table) return;
+                  store.setManualSpeaker(envConfig, table.id, core, e.target.value || null);
+                }}
+              >
+                <option value=''>{_('Narrator')}</option>
+                {speakerOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div className='my-4 w-full space-y-4'>
       <BoxedList title={_('Multi-role Narration')}>
@@ -163,6 +263,13 @@ const RolesDialogContent: React.FC<{ library: VoiceLibrary | null; lang: string 
             onClick={() => void runAi('speakers')}
           >
             {_('Identify Speakers')}
+          </button>
+          <button
+            type='button'
+            className='btn btn-outline btn-sm'
+            onClick={() => setView('review')}
+          >
+            {_('Review Dialogue')}
           </button>
           {aiStatus && <span className='text-base-content/60 text-xs'>{aiStatus}</span>}
         </div>
