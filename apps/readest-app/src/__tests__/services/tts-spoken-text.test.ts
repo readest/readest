@@ -38,6 +38,8 @@ describe('getSpokenText', () => {
     ['Voi sînteţi ca ţînţarii, şi hotărîţi.', 'Voi sunteţi ca ţânţarii, şi hotărâţi.'],
     ['Sf. Împărtăşanie, Şt. Pop, ş.a.', 'Sfânta Împărtăşanie, Ștefan Pop, și altele.'],
     ['Vezi cap.XII și vol.IV', 'Vezi capitolul 12 și volumul 4'],
+    ['Stă în jud. VL, com. MICA', 'Stă în județul VL, comuna MICA'],
+    ['A venit col. MIC cu col. I. Pop', 'A venit colonel MIC cu colonel I. Pop'],
     ['Opere, vol. I-V', 'Opere, volumul I-V'],
     ['S-a născut pe 3.5.1950.', 'S-a născut pe 3 mai 1950.'],
     ['Dna prof. Ionescu și dl dr. Pop', 'Doamna profesor Ionescu și domnul doctor Pop'],

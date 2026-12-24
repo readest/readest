@@ -68,18 +68,17 @@ const BEFORE_NUMBER = {
   'ap.': 'apartamentul',
 };
 
-// Without a dot, dl is also a decilitre; lt. is also litres, and col. co-authors
-// or a column.
+// Without a dot, dl is also a decilitre; lt. is also litres.
 const BEFORE_NAME = {
   dl: 'domnul',
   dna: 'doamna',
-  'col.': 'colonel',
   'lt.': 'locotenent',
   'jud.': 'județul',
   'com.': 'comuna',
 };
-const NAME =
-  '(?=\\s*(?:(?![IVXLCDM]{2,}(?!\\p{L}))\\p{Lu}|(?:dr|prof|conf|lect|ing|arh|av|col|lt)\\.))';
+const NAME = '(?=\\s*(?:\\p{Lu}|(?:dr|prof|conf|lect|ing|arh|av|col|lt)\\.))';
+// col. is also co-authors, or a column: col. IV.
+const NOT_NUMERAL = `(?!\\s*(?=[IVXLCDM]{2})${ROMAN}(?!\\p{L}))`;
 
 // A street can start with a number: str. 1 Decembrie.
 const STREETS = {
@@ -160,6 +159,7 @@ export const romanianRules: Rule[] = [
   abbreviations({ 'alin.': 'alineatul' }, '(?=\\s*\\(\\d)'),
   abbreviations({ 'lit.': 'litera' }, '(?=\\s*\\p{Ll}\\))'),
   abbreviations(BEFORE_NAME, NAME),
+  abbreviations({ 'col.': 'colonel' }, NOT_NUMERAL + NAME),
   abbreviations(STREETS, '(?=\\s*(?:\\d+\\s+)?\\p{Lu})'),
   abbreviations(WORDS, '(?=\\p{Lu}|[^\\p{L}\\p{N}-]|$)'),
   [
