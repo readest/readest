@@ -38,6 +38,8 @@ interface BookItemProps {
   coverOnly?: boolean;
   isSelectMode: boolean;
   bookSelected: boolean;
+  /** Tapped and on its way to the reader (e-ink mode only, see useBookTap). */
+  opening?: boolean;
   transferProgress: number | null;
   handleBookUpload: (book: Book) => void;
   handleBookDownload: (book: Book, options?: { redownload?: boolean; queued?: boolean }) => void;
@@ -58,6 +60,7 @@ const BookItem: React.FC<BookItemProps> = ({
   coverOnly = false,
   isSelectMode,
   bookSelected,
+  opening = false,
   transferProgress,
   handleBookUpload,
   handleBookDownload,
@@ -167,6 +170,14 @@ const BookItem: React.FC<BookItemProps> = ({
   // instead of the duration/remaining-time label audiobooks get.
   const episodeCountLabel = _('{{count}} episodes', { count: book.episodeCount ?? 0 });
 
+  // Along the bottom of the cover in a grid, and of the whole row in a list,
+  // where a cover is too narrow for the word in many languages.
+  const openingBadge = opening && (
+    <span className='eink-inverted absolute inset-x-0 bottom-0 truncate px-1 text-center text-xs font-semibold leading-5'>
+      {_('Opening')}
+    </span>
+  );
+
   return (
     <div
       role='none'
@@ -177,7 +188,7 @@ const BookItem: React.FC<BookItemProps> = ({
         // row under it. Cards start at the top of their grid row, so covers stay
         // level and a one-line title reserves no empty second line.
         mode === 'grid' && 'max-sm:justify-start',
-        mode === 'list' && 'min-h-28 flex-row gap-4',
+        mode === 'list' && 'relative min-h-28 flex-row gap-4',
         mode === 'list' ? 'library-list-item' : 'library-grid-item',
         appService?.hasContextMenu ? 'cursor-pointer' : '',
       )}
@@ -280,6 +291,7 @@ const BookItem: React.FC<BookItemProps> = ({
               )}
             </div>
           )}
+          {mode === 'grid' && openingBadge}
         </div>
       </div>
       {!coverOnly && (
@@ -455,6 +467,7 @@ const BookItem: React.FC<BookItemProps> = ({
           </div>
         </div>
       )}
+      {mode === 'list' && openingBadge}
     </div>
   );
 };

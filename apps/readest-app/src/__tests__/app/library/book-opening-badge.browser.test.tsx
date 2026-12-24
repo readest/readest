@@ -1,0 +1,201 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { page } from 'vitest/browser';
+import type { Book } from '@/types/book';
+import type { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
+
+vi.mock('@tauri-apps/api/menu', () => ({ Menu: { new: vi.fn() }, MenuItem: { new: vi.fn() } }));
+vi.mock('@tauri-apps/plugin-opener', () => ({ revealItemInDir: vi.fn(), openUrl: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {}, appService: null }) }));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
+const settings = vi.hoisted(() => ({ globalViewSettings: { isEink: true } }));
+vi.mock('@/store/settingsStore', () => ({ useSettingsStore: () => ({ settings }) }));
+vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
+vi.mock('@/hooks/useMedianPageDurationSecs', () => ({
+  useMedianPageDurationSecs: () => undefined,
+}));
+const openBook = vi.hoisted(() => vi.fn<(book: Book) => Promise<boolean>>());
+vi.mock('@/app/library/hooks/useOpenBook', () => ({ useOpenBook: () => ({ openBook }) }));
+vi.mock('@/components/BookCover', () => ({ default: () => null }));
+
+const { default: BookshelfItem } = await import('@/app/library/components/BookshelfItem');
+const { default: RecentShelf } = await import('@/app/library/components/RecentShelf');
+await import('@/styles/globals.css');
+
+const book: Book = {
+  hash: 'moby',
+  title: 'Moby Dick',
+  author: 'Herman Melville',
+  format: 'EPUB',
+  createdAt: 1,
+  updatedAt: 1,
+  progress: [12, 300],
+};
+
+const renderItem = (mode: LibraryViewModeType, coverFit: LibraryCoverFitType = 'crop') =>
+  render(
+    <div style={{ width: mode === 'grid' ? 160 : 600 }}>
+      <BookshelfItem
+        mode={mode}
+        item={book}
+        coverFit={coverFit}
+        isSelectMode={false}
+        itemSelected={false}
+        transferProgress={null}
+        setLoading={vi.fn()}
+        toggleSelection={vi.fn()}
+        handleGroupBooks={vi.fn()}
+        handleBookUpload={vi.fn()}
+        handleBookDownload={vi.fn()}
+        handleBookDelete={vi.fn()}
+        handleSetSelectMode={vi.fn()}
+        handleShowDetailsBook={vi.fn()}
+        handleLibraryNavigation={vi.fn()}
+        handleUpdateReadingStatus={vi.fn()}
+        showTimeRemaining={false}
+      />
+    </div>,
+  );
+
+const renderRecentShelf = () =>
+  render(
+    <RecentShelf
+      books={[book]}
+      coverFit='crop'
+      autoColumns
+      fixedColumns={6}
+      handleBookUpload={vi.fn()}
+      handleBookDownload={vi.fn()}
+      showBookDetailsModal={vi.fn()}
+      showTimeRemaining={false}
+      isSelectMode={false}
+      selectedBooks={new Set<string>()}
+      toggleSelection={vi.fn()}
+      handleSetSelectMode={vi.fn()}
+      transferProgress={{}}
+      onOpenBook={openBook}
+    />,
+  );
+
+const tap = () => {
+  const item = screen.getByRole('button', { name: 'Moby Dick' });
+  const point = { pointerId: 1, clientX: 50, clientY: 50, pointerType: 'touch' };
+  fireEvent.pointerDown(item, point);
+  fireEvent.pointerUp(item, point);
+};
+const badge = () => screen.queryByText('Opening');
+const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+const themeColor = (name: string) => {
+  const probe = document.createElement('div');
+  probe.style.color = `var(--color-${name})`;
+  document.body.append(probe);
+  const { color } = getComputedStyle(probe);
+  probe.remove();
+  return color;
+};
+
+const setEink = (on: boolean) => {
+  settings.globalViewSettings.isEink = on;
+  document.documentElement.dataset['eink'] = String(on);
+};
+
+beforeEach(async () => {
+  await page.viewport(1024, 768);
+  openBook.mockReset();
+  // Leaving for the reader: the shelf stays up until the reader replaces it.
+  openBook.mockResolvedValue(true);
+  setEink(true);
+});
+
+afterEach(() => {
+  cleanup();
+  delete document.documentElement.dataset['eink'];
+  delete document.documentElement.dataset['theme'];
+});
+
+describe.each([
+  { name: 'shelf', renderShelf: () => renderItem('grid') },
+  { name: 'recently read strip', renderShelf: renderRecentShelf },
+])('opening a book from the $name on e-ink', ({ renderShelf }) => {
+  it('says so on the book before the reader starts to load, and until it shows', async () => {
+    renderShelf();
+    expect(badge()).toBeNull();
+    let framesWithBadge = 0;
+    const countFrames = () => {
+      if (badge()) framesWithBadge++;
+      requestAnimationFrame(countFrames);
+    };
+    requestAnimationFrame(countFrames);
+    let framesBeforeOpening = 0;
+    openBook.mockImplementation(async () => {
+      framesBeforeOpening = framesWithBadge;
+      return true;
+    });
+
+    tap();
+
+    await waitFor(() => expect(openBook).toHaveBeenCalledExactlyOnceWith(book));
+    expect(framesBeforeOpening, 'frames that showed the badge').toBeGreaterThan(0);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(badge()).not.toBeNull();
+  });
+
+  it('takes it away when the book does not open', async () => {
+    openBook.mockResolvedValue(false);
+    renderShelf();
+
+    tap();
+
+    expect(badge()).not.toBeNull();
+    await waitFor(() => expect(openBook).toHaveBeenCalled());
+    await waitFor(() => expect(badge()).toBeNull());
+  });
+
+  it('opens at once with no badge outside e-ink mode', async () => {
+    setEink(false);
+    renderShelf();
+
+    tap();
+
+    expect(openBook).toHaveBeenCalledExactlyOnceWith(book);
+    expect(badge()).toBeNull();
+  });
+});
+
+describe('the Opening badge', () => {
+  const openIn = async (mode: LibraryViewModeType, coverFit?: LibraryCoverFitType) => {
+    renderItem(mode, coverFit);
+    tap();
+    await waitFor(() => expect(openBook).toHaveBeenCalled());
+    return badge()!.getBoundingClientRect();
+  };
+
+  it.each(['crop', 'fit'] as const)('spans the bottom of a grid cover (%s)', async (coverFit) => {
+    const band = await openIn('grid', coverFit);
+    const cover = box('.bookitem-main');
+    // The cover has a 1px border in e-ink mode.
+    expect(band.left).toBeCloseTo(cover.left + 1, 0);
+    expect(band.right).toBeCloseTo(cover.right - 1, 0);
+    expect(band.bottom).toBeCloseTo(cover.bottom - 1, 0);
+    expect(band.height).toBeLessThan(cover.height / 5);
+  });
+
+  it('spans the bottom of a list row', async () => {
+    const band = await openIn('list');
+    const row = box('.book-item');
+    expect(band.left).toBeCloseTo(row.left, 0);
+    expect(band.right).toBeCloseTo(row.right, 0);
+    expect(band.bottom).toBeCloseTo(row.bottom, 0);
+    expect(band.height).toBeLessThan(row.height / 4);
+  });
+
+  it.each(['default-light', 'default-dark'])('is ink with paper text (%s)', async (theme) => {
+    document.documentElement.dataset['theme'] = theme;
+    await openIn('grid');
+    const style = getComputedStyle(badge()!);
+    expect(style.backgroundColor).toBe(themeColor('base-content'));
+    expect(style.color).toBe(themeColor('base-100'));
+    expect(style.color).not.toBe(style.backgroundColor);
+  });
+});

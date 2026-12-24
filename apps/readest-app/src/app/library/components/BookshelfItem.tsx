@@ -171,7 +171,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
     handleShowDetailsBook(book);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const tapBook = useBookTap(openBook, showBookDetailsModal);
+  const { tapBook, opening } = useBookTap(openBook, showBookDetailsModal);
   const focusBook = useBookFocus(showBookDetailsModal);
 
   const handleBookClick = useCallback(
@@ -568,6 +568,7 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
               coverOnly={coverOnly}
               isSelectMode={isSelectMode}
               bookSelected={itemSelected}
+              opening={opening}
               transferProgress={transferProgress ?? queuedProgress}
               handleBookUpload={handleBookUpload}
               handleBookDownload={handleBookDownload}
