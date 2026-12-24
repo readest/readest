@@ -1404,8 +1404,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     //  - Batch the saveConfig write at the end (one IPC instead of N).
     //  - Skip entirely if there are no annotations missing a page.
     const config = getConfig(bookKey);
-    const allAnnotations = config?.booknotes ?? [];
-    const pending = allAnnotations.filter((a) => !a.deletedAt && a.cfi && !a.page);
+    const pending = (config?.booknotes ?? []).filter((a) => !a.deletedAt && a.cfi && !a.page);
     if (pending.length === 0) return;
     pending.sort((a, b) => CFI.compare(a.cfi, b.cfi));
 
@@ -1432,7 +1431,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       pendingStabilizedHandler = null;
     };
 
-    let touched = false;
+    const pageKey = ({ id, cfi }: BookNote) => `${id} ${cfi}`;
+    const pages = new Map<string, number>();
     let i = 0;
     const tick = async () => {
       if (cancelled) return;
@@ -1444,12 +1444,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         return;
       }
       const annotation = pending[i++];
-      if (annotation && !annotation.page) {
+      if (annotation) {
         try {
           const progress = await view.getCFIProgress(annotation.cfi);
           if (!cancelled && progress) {
-            annotation.page = progress.location.current + 1;
-            touched = true;
+            pages.set(pageKey(annotation), progress.location.current + 1);
           }
         } catch (err) {
           console.warn('Failed to back-fill annotation page', err);
@@ -1458,8 +1457,14 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       if (cancelled) return;
       if (i < pending.length) {
         scheduledHandle = setTimeout(tick, TICK_GAP_MS);
-      } else if (touched) {
-        const updatedConfig = updateBooknotes(bookKey, allAnnotations);
+      } else if (pages.size) {
+        // The notes as they are now: this took seconds, and some may have been
+        // added, changed or deleted since.
+        const booknotes = (getConfig(bookKey)?.booknotes ?? []).map((note) => {
+          const page = note.page ? undefined : pages.get(pageKey(note));
+          return page ? { ...note, page } : note;
+        });
+        const updatedConfig = updateBooknotes(bookKey, booknotes);
         if (updatedConfig) {
           saveConfig(envConfig, bookKey, updatedConfig, settings);
         }
