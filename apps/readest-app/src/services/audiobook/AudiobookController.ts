@@ -327,7 +327,11 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   async #seek(seconds: number): Promise<void> {
     const clamped = Math.max(0, Math.min(seconds, this.#timeline.duration));
     const { trackIndex, offset } = this.#timeline.locate(clamped);
-    if (trackIndex === this.#trackIndex) {
+    // After an error the clock has no track to move in, and the place to retry
+    // is where the listener goes now.
+    const failed = this.#errorResumeAt !== null;
+    this.#errorResumeAt = null;
+    if (trackIndex === this.#trackIndex && !failed) {
       this.#clock.currentTime = offset;
     } else {
       try {

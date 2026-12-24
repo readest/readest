@@ -299,6 +299,7 @@ describe('AudiobookController', () => {
       eventDispatcher.on('toast', onToast);
     });
     afterEach(() => {
+      vi.useRealTimers();
       eventDispatcher.off('toast', onToast);
     });
 
@@ -330,6 +331,42 @@ describe('AudiobookController', () => {
       await controller.start();
       expect(load).toHaveBeenLastCalledWith('http://x/f/1?token=t', 40);
       expect(controller.state).toBe('playing');
+    });
+
+    describe('and the listener then goes elsewhere', () => {
+      const failInTrack2 = async () => {
+        await controller.start();
+        vi.spyOn(clock, 'load').mockRejectedValueOnce(new Error('404'));
+        await controller.seekToTime(150);
+      };
+      const at = () => [clock.url, clock.currentTime, controller.state];
+
+      it('plays from there when Play is pressed', async () => {
+        await failInTrack2();
+        await controller.pause();
+        await controller.seekToTime(20);
+        expect(controller.getPlaybackInfo()?.position).toBe(20);
+        await controller.start();
+        expect(at()).toEqual(['http://x/f/1?token=t', 20, 'playing']);
+        await controller.shutdown();
+      });
+
+      it('retries there by itself when it was playing', async () => {
+        vi.useFakeTimers();
+        await failInTrack2();
+        await controller.seekToTime(20);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(at()).toEqual(['http://x/f/1?token=t', 20, 'playing']);
+        await controller.shutdown();
+      });
+
+      it('loads the failed track again for another place in it', async () => {
+        await failInTrack2();
+        await controller.seekToTime(170);
+        await controller.start();
+        expect(at()).toEqual(['http://x/f/2?token=t', 70, 'playing']);
+        await controller.shutdown();
+      });
     });
 
     it('pauses at the target when a seek into it fails', async () => {
