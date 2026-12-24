@@ -67,7 +67,7 @@ const setUp = (settings: Partial<AniListSettings>, library: Book[]) => {
       },
     } as unknown as SystemSettings,
   });
-  useLibraryStore.setState({ visibleLibrary: library });
+  useLibraryStore.getState().setLibrary(library);
 };
 const stored = () => useSettingsStore.getState().settings.anilist;
 
@@ -160,6 +160,12 @@ describe('which chapter goes out', () => {
     await syncFinishedChapters(envConfig);
     expect(anilist.requests).toBe(0);
   });
+
+  it('sends a chapter that is not on the shelf: opened from a file, streamed or removed', async () => {
+    setUp({}, [saga('2'), saga('3', { deletedAt: 1 })]);
+    await syncFinishedChapters(envConfig);
+    expect(anilist.saves.map((save) => save.chapter)).toEqual([3]);
+  });
 });
 
 describe('when a request fails', () => {
@@ -181,7 +187,7 @@ describe('when a request fails', () => {
   it('forgets a refused token but not the links, and checks them all after signing in again', async () => {
     setUp({}, [saga('2')]);
     await syncFinishedChapters(envConfig);
-    useLibraryStore.setState({ visibleLibrary: [saga('2'), saga('3')] });
+    useLibraryStore.getState().setLibrary([saga('2'), saga('3')]);
     anilist.tokens = ['other'];
     await expect(syncFinishedChapters(envConfig)).rejects.toThrow(AniListAuthError);
     expect(stored()).toMatchObject({
@@ -191,7 +197,7 @@ describe('when a request fails', () => {
 
     // Another account: chapter 2 is not on its list, though this device sent it before.
     anilist.list = {};
-    useLibraryStore.setState({ visibleLibrary: [saga('2')] });
+    useLibraryStore.getState().setLibrary([saga('2')]);
     await connectAniList(envConfig, 'other');
     expect(stored()).toMatchObject({ enabled: true, accessToken: 'other', username: 'other' });
     anilist.saves = [];

@@ -34,7 +34,7 @@ const AniListLinkDialog = ({ bookKey, onClose }: AniListLinkDialogProps) => {
   const { envConfig } = useEnv();
   const { settings } = useSettingsStore();
   const book = useBookDataStore((state) => state.getBookData(bookKey)?.book);
-  const library = useLibraryStore((state) => state.visibleLibrary);
+  const library = useLibraryStore((state) => state.library);
   const series = (book && getChapterSeries(book)) ?? '';
   const linked = settings.anilist.series[series];
   const finished = getLastFinishedChapter(series, library);

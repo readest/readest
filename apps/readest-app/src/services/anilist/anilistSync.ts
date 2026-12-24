@@ -50,7 +50,11 @@ export const getChapterSeries = (book: Book): string | undefined => {
   return book.metadata?.series?.trim() || undefined;
 };
 
-/** The last chapter of `series` finished in `library`; an extra such as 5.5 leaves it at 5. */
+/**
+ * The last chapter of `series` finished in `library`; an extra such as 5.5 leaves
+ * it at 5. Pass the whole library: a chapter opened from a file, streamed from a
+ * catalog or removed since isn't on the shelf, but it was read.
+ */
 export const getLastFinishedChapter = (series: string, library: Book[]): number =>
   library
     .filter((book) => book.readingStatus === 'finished' && getChapterSeries(book) === series)
@@ -63,7 +67,7 @@ const runSync = async (envConfig: EnvConfigType, checked?: string): Promise<AniL
   const client = new AniListClient(accessToken);
   const updates: AniListUpdate[] = [];
   for (const [name, link] of Object.entries(series)) {
-    const chapter = getLastFinishedChapter(name, useLibraryStore.getState().visibleLibrary);
+    const chapter = getLastFinishedChapter(name, useLibraryStore.getState().library);
     if (!chapter || (chapter <= link.progress && name !== checked)) continue;
     const flow = { connector: 'anilist', direction: 'push', kind: 'progress' } as const;
     try {

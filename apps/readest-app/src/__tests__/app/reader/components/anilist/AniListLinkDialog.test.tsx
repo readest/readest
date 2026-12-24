@@ -49,7 +49,7 @@ const onClose = vi.fn();
 
 const open = async (library: Book[]) => {
   h.book = library[0];
-  useLibraryStore.setState({ visibleLibrary: library });
+  useLibraryStore.getState().setLibrary(library);
   render(<AniListLinkDialog bookKey='h1-1' onClose={onClose} />);
   await screen.findByText('Makoto Yukimura · 2005');
 };
@@ -76,7 +76,8 @@ afterEach(() => {
 });
 
 test('says which chapter linking sends, and sends it only once a manga is picked', async () => {
-  await open([chapter(1, 'finished'), chapter(2, 'finished'), chapter(3)]);
+  // Chapter 2 isn't on the shelf: it was opened from a file, or removed since.
+  await open([chapter(1, 'finished'), { ...chapter(2, 'finished'), deletedAt: 1 }, chapter(3)]);
   expect(h.search).toHaveBeenCalledWith('Vinland Saga');
   expect(screen.getByText(/updated to chapter 2, the last one you finished/)).toBeTruthy();
   expect(push).not.toHaveBeenCalled();
