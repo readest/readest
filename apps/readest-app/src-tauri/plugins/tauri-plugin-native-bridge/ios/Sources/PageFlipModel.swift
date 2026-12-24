@@ -74,6 +74,8 @@ final class PageFlipModel {
   /// How far a tap lifts the edge ahead of the sheet, and a held sheet bends it ahead, in radians.
   private static let tapLead = 0.55
   private static let heldLead = 0.35
+  /// Bisection steps that find the turn putting the point held under the finger.
+  private static let heldSolveSteps = 24
   /// How far the paper beyond `curlFold` rolls up off the stack, in radians.
   private static let tapCurl = 0.9
   private static let heldCurl = 1.1
@@ -218,11 +220,43 @@ final class PageFlipModel {
   private func moving() -> Bool { mode == .tap || mode == .fall }
 
   private func hold(_ x: Double, _ dt: Double) {
-    turn = acos(clamp(x / grabX, -1, 1)) / Double.pi
-    bend = Self.heldLead * sin(Double.pi * turn)
+    let rigid = acos(clamp(x / grabX, -1, 1)) / Double.pi
+    bend = Self.heldLead * sin(Double.pi * rigid)
     curl =
-      Self.heldCurl * smoothstep(0, 0.3, grabX - x) * (0.35 + 0.65 * sin(Double.pi * turn))
+      Self.heldCurl * smoothstep(0, 0.3, grabX - x) * (0.35 + 0.65 * sin(Double.pi * rigid))
+    turn = rigid
+    // Held inside its edge, the sheet swings less than a rigid one would, so
+    // the point held stays under the finger on screen while the paper beyond
+    // it lifts. Held by the very edge (a backward drag, which callers start
+    // past upright so it shows from the first move), it swings rigidly.
+    if grabX < 1 {
+      var low = 0.0
+      var high = 1.0
+      for _ in 0..<Self.heldSolveSteps {
+        turn = (low + high) / 2
+        if heldScreenX() > x { low = turn } else { high = turn }
+      }
+    }
     build(dt)
+  }
+
+  /// Where the point held lies on screen, for the current turn, bend and curl.
+  private func heldScreenX() -> Double {
+    let segments = Self.segments
+    let swing = Double.pi * turn
+    let away = 1 - 2 * smoothstep(0.42, 0.58, turn)
+    let held = Int((grabX * Double(segments)).rounded())
+    var x = 0.0
+    var z = 0.0
+    for segment in 0..<held {
+      let s = (Double(segment) + 0.5) / Double(segments)
+      let roll = max(0, (s - Self.curlFold) / (1 - Self.curlFold))
+      let angle = clamp(swing + bend * s * s + away * curl * roll, 0, Double.pi)
+      x += cos(angle) / Double(segments)
+      z += sin(angle) / Double(segments)
+    }
+    let scale = min(Self.maxPerspectiveScale, Self.cameraDistance / (Self.cameraDistance - z))
+    return 0.5 + (x - 0.5) * scale
   }
 
   private func step(_ dt: Double) {

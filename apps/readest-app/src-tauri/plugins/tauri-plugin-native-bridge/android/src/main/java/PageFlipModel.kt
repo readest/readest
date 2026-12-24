@@ -69,6 +69,8 @@ internal class PageFlipModel {
         /** How far a tap lifts the edge ahead of the sheet, and a held sheet bends it ahead, in radians. */
         private const val TAP_LEAD = 0.55
         private const val HELD_LEAD = 0.35
+        /** Bisection steps that find the turn putting the point held under the finger. */
+        private const val HELD_SOLVE_STEPS = 24
         /** How far the paper beyond [CURL_FOLD] rolls up off the stack, in radians. */
         private const val TAP_CURL = 0.9
         private const val HELD_CURL = 1.1
@@ -189,10 +191,38 @@ internal class PageFlipModel {
     private fun moving() = mode == Mode.TAP || mode == Mode.FALL
 
     private fun hold(x: Double, dt: Double) {
-        turn = acos((x / grabX).coerceIn(-1.0, 1.0)) / PI
-        bend = HELD_LEAD * sin(PI * turn)
-        curl = HELD_CURL * smoothstep(0.0, 0.3, grabX - x) * (0.35 + 0.65 * sin(PI * turn))
+        val rigid = acos((x / grabX).coerceIn(-1.0, 1.0)) / PI
+        bend = HELD_LEAD * sin(PI * rigid)
+        curl = HELD_CURL * smoothstep(0.0, 0.3, grabX - x) * (0.35 + 0.65 * sin(PI * rigid))
+        turn = rigid
+        // Held inside its edge, the sheet swings less than a rigid one would, so
+        // the point held stays under the finger on screen while the paper beyond
+        // it lifts. Held by the very edge (a backward drag, which callers start
+        // past upright so it shows from the first move), it swings rigidly.
+        if (grabX < 1) {
+            var low = 0.0; var high = 1.0
+            repeat(HELD_SOLVE_STEPS) {
+                turn = (low + high) / 2
+                if (heldScreenX() > x) low = turn else high = turn
+            }
+        }
         build(dt)
+    }
+
+    /** Where the point held lies on screen, for the current turn, bend and curl. */
+    private fun heldScreenX(): Double {
+        val swing = PI * turn
+        val away = 1 - 2 * smoothstep(0.42, 0.58, turn)
+        val held = (grabX * SEGMENTS).roundToInt()
+        var x = 0.0; var z = 0.0
+        for (segment in 0 until held) {
+            val s = (segment + 0.5) / SEGMENTS
+            val roll = max(0.0, (s - CURL_FOLD) / (1 - CURL_FOLD))
+            val angle = (swing + bend * s * s + away * curl * roll).coerceIn(0.0, PI)
+            x += cos(angle) / SEGMENTS; z += sin(angle) / SEGMENTS
+        }
+        val scale = min(MAX_PERSPECTIVE_SCALE, CAMERA_DISTANCE / (CAMERA_DISTANCE - z))
+        return 0.5 + (x - 0.5) * scale
     }
 
     private fun step(dt: Double) {

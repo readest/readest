@@ -42,6 +42,16 @@ describe('PageFlipModel', () => {
     expect(whip).toBeGreaterThan(0.1);
   });
 
+  it('keeps the point held under the finger as a forward drag swings the sheet', () => {
+    const model = new PageFlipModel();
+    model.beginDrag(0.9, 0.5, 0);
+    for (const finger of [0.7, 0.5, 0.3, 0.1]) {
+      model.moveDrag(finger, 0.5, 1 - finger);
+      model.frame(out, false);
+      expect(out[Math.round(0.9 * 64) * 4], `finger at ${finger}`).toBeCloseTo(finger, 2);
+    }
+  });
+
   it('lands the free edge after the sheet when a drag falls back', () => {
     const model = new PageFlipModel();
     model.beginDrag(0.9, 0.5, 0);

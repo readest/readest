@@ -47,6 +47,17 @@ final class PageFlipModelTests: XCTestCase {
     XCTAssertGreaterThan(whip, 0.1, "the edge whipped over")
   }
 
+  func testAForwardDragKeepsThePointHeldUnderTheFinger() {
+    let model = PageFlipModel()
+    model.beginDrag(0.9, 0.5, 0)
+    for finger in [0.7, 0.5, 0.3, 0.1] {
+      model.moveDrag(finger, 0.5, 1 - finger)
+      model.frame(&out, false)
+      let held = Double(out[Int((0.9 * 64).rounded()) * 4])
+      XCTAssertEqual(held, finger, accuracy: 0.005, "finger at \(finger)")
+    }
+  }
+
   func testADragThatFallsBackLandsItsFreeEdgeAfterTheSheet() {
     let model = PageFlipModel()
     model.beginDrag(0.9, 0.5, 0)

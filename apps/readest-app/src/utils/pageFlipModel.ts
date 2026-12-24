@@ -47,6 +47,8 @@ const TAP_LET_GO = 0.4;
 /** How far a tap lifts the edge ahead of the sheet, and a held sheet bends it ahead, in radians. */
 const TAP_LEAD = 0.55;
 const HELD_LEAD = 0.35;
+/** Bisection steps that find the turn putting the point held under the finger. */
+const HELD_SOLVE_STEPS = 24;
 /** How far the paper beyond `CURL_FOLD` rolls up off the stack, in radians. */
 const TAP_CURL = 0.9;
 const HELD_CURL = 1.1;
@@ -214,13 +216,43 @@ export class PageFlipModel {
   }
 
   private hold(x: number, dt: number) {
-    this.turn = Math.acos(clamp(x / this.grabX, -1, 1)) / Math.PI;
-    this.bend = HELD_LEAD * Math.sin(Math.PI * this.turn);
+    const rigid = Math.acos(clamp(x / this.grabX, -1, 1)) / Math.PI;
+    this.bend = HELD_LEAD * Math.sin(Math.PI * rigid);
     this.curl =
-      HELD_CURL *
-      smoothstep(0, 0.3, this.grabX - x) *
-      (0.35 + 0.65 * Math.sin(Math.PI * this.turn));
+      HELD_CURL * smoothstep(0, 0.3, this.grabX - x) * (0.35 + 0.65 * Math.sin(Math.PI * rigid));
+    this.turn = rigid;
+    // Held inside its edge, the sheet swings less than a rigid one would, so
+    // the point held stays under the finger on screen while the paper beyond
+    // it lifts. Held by the very edge (a backward drag, which callers start
+    // past upright so it shows from the first move), it swings rigidly.
+    if (this.grabX < 1) {
+      let low = 0;
+      let high = 1;
+      for (let i = 0; i < HELD_SOLVE_STEPS; i++) {
+        this.turn = (low + high) / 2;
+        if (this.heldScreenX() > x) low = this.turn;
+        else high = this.turn;
+      }
+    }
     this.build(dt);
+  }
+
+  /** Where the point held lies on screen, for the current turn, bend and curl. */
+  private heldScreenX() {
+    const swing = Math.PI * this.turn;
+    const away = 1 - 2 * smoothstep(0.42, 0.58, this.turn);
+    const held = Math.round(this.grabX * SEGMENTS);
+    let x = 0;
+    let z = 0;
+    for (let segment = 0; segment < held; segment++) {
+      const s = (segment + 0.5) / SEGMENTS;
+      const roll = Math.max(0, (s - CURL_FOLD) / (1 - CURL_FOLD));
+      const angle = clamp(swing + this.bend * s * s + away * this.curl * roll, 0, Math.PI);
+      x += Math.cos(angle) / SEGMENTS;
+      z += Math.sin(angle) / SEGMENTS;
+    }
+    const scale = Math.min(MAX_PERSPECTIVE_SCALE, CAMERA_DISTANCE / (CAMERA_DISTANCE - z));
+    return 0.5 + (x - 0.5) * scale;
   }
 
   private step(dt: number) {

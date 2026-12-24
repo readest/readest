@@ -44,6 +44,16 @@ class PageFlipModelTest {
         assertTrue("the edge whipped over by $whip", whip > 0.1)
     }
 
+    @Test fun aForwardDragKeepsThePointHeldUnderTheFinger() {
+        val model = PageFlipModel()
+        model.beginDrag(0.9, 0.5, 0.0)
+        for (finger in listOf(0.7, 0.5, 0.3, 0.1)) {
+            model.moveDrag(finger, 0.5, 1 - finger)
+            model.frame(out, false)
+            assertEquals("finger at $finger", finger, out[Math.round(0.9 * 64).toInt() * 4].toDouble(), 0.005)
+        }
+    }
+
     @Test fun aDragThatFallsBackLandsItsFreeEdgeAfterTheSheet() {
         val model = PageFlipModel()
         model.beginDrag(0.9, 0.5, 0.0)
