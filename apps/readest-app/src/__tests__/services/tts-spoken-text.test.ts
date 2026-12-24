@@ -37,6 +37,7 @@ describe('getSpokenText', () => {
     ['ªtiinþa ºi viaþa în þarã', 'Știința și viața în țară'],
     ['Voi sînteţi ca ţînţarii, şi hotărîţi.', 'Voi sunteţi ca ţânţarii, şi hotărâţi.'],
     ['Sf. Împărtăşanie, Şt. Pop, ş.a.', 'Sfânta Împărtăşanie, Ștefan Pop, și altele.'],
+    ['Vezi cap.XII și vol.IV', 'Vezi capitolul 12 și volumul 4'],
     ['Opere, vol. I-V', 'Opere, volumul I-V'],
     ['S-a născut pe 3.5.1950.', 'S-a născut pe 3 mai 1950.'],
     ['Dna prof. Ionescu și dl dr. Pop', 'Doamna profesor Ionescu și domnul doctor Pop'],
@@ -92,6 +93,7 @@ describe('getSpokenText', () => {
       ['γυναίκα', 'el'],
       ['зелёный чай', 'ru'],
       ['がっこう', 'ja'],
+      ['한글 읽기', 'ko'],
     ] as const) {
       expect(speak(text.normalize('NFD'), lang)).toBe(text);
     }
@@ -149,6 +151,11 @@ describe('getSpokenText', () => {
       boundaries.map((b) => b.text),
     );
     expect(offsets.map((o) => o && page.slice(o.start, o.end))).toEqual(['Vezi', 'de ex.', 'aici']);
+    expect(computeWordOffsets('de ex. și de\u00a0ex.', ['de\u00a0ex.', 'și', 'de ex.'])).toEqual([
+      { start: 0, end: 6 },
+      { start: 7, end: 9 },
+      { start: 10, end: 16 },
+    ]);
   });
 
   test('keeps several spoken words on their one abbreviation', () => {

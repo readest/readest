@@ -100,10 +100,13 @@ const applyEdits = (source: string, edits: Edit[]): SpokenText => {
   return { text, toSourceBoundaries };
 };
 
+// A letter and its marks, or the letters of a Hangul syllable.
+const DECOMPOSED = /\p{L}\p{M}+|[\u1100-\u1112][\u1161-\u1175][\u11A8-\u11C2]?/gu;
+
 /** The text to speak instead of `source`, or null when it is fine as it is. */
 export const getSpokenText = (source: string, lang: string): SpokenText | null => {
   const composing: Edit[] = [];
-  for (const { 0: letter, index } of source.matchAll(/\p{L}\p{M}+/gu)) {
+  for (const { 0: letter, index } of source.matchAll(DECOMPOSED)) {
     const text = letter.normalize('NFC');
     // Not shorter: letters that NFC takes apart (Hindi ड़) or only reorders.
     if (text.length < letter.length)

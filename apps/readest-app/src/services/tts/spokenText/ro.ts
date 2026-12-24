@@ -132,7 +132,7 @@ export const romanianRules: Rule[] = [
   ],
   [
     new RegExp(
-      `(${BEFORE}(?:(?:sub)?capitolul|cap\\.|volumul|vol\\.|partea|cartea|actul|scena|tomul|anul)\\s+)(?=[IVX]|[LCDM][IVXLCDM])(${ROMAN})(?![\\p{L}\\p{N}-])`,
+      `(${BEFORE}(?:(?:cap|vol)\\.\\s*|(?:(?:sub)?capitolul|volumul|partea|cartea|actul|scena|tomul|anul)\\s+))(?=[IVX]|[LCDM][IVXLCDM])(${ROMAN})(?![\\p{L}\\p{N}-])`,
       'giu',
     ),
     (roman) =>

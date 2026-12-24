@@ -64,15 +64,13 @@ export const computeWordOffsets = (text: string, words: string[]): (TTSWordOffse
     }
     let index = text.indexOf(trimmed, cursor);
     let length = trimmed.length;
-    if (index === -1 && /\s/.test(trimmed)) {
+    if (/\s/.test(trimmed)) {
       // Cached boundaries can come from a copy of the sentence with other
       // whitespace in it ("de ex." with a no-break space).
       const words = trimmed.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
       const match = new RegExp(words.join('\\s+')).exec(text.slice(cursor));
-      if (match) {
-        index = cursor + match.index;
-        length = match[0].length;
-      }
+      index = match ? cursor + match.index : -1;
+      length = match?.[0].length ?? 0;
     }
     if (index === -1) {
       offsets.push(null);
