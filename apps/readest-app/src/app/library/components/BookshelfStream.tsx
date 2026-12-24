@@ -311,7 +311,7 @@ interface VirtuosoShelfProps {
   rows: StreamRow[];
   rowKeys: string;
   scale: number;
-  overscan: number;
+  overscan: number | { main: number; reverse: number };
   footerHeight: number;
   importAction?: ReactNode;
   handleScrollerRef: (element: HTMLElement | Window | null) => void;
@@ -439,7 +439,7 @@ export default function BookshelfStream({
     return () => observer.disconnect();
   }, []);
   const columns = bookshelfColumns(width / scale, autoColumns, fixedColumns);
-  // E-ink paging needs the next page's rows mounted before it turns.
+  // E-ink paging needs the rows of the next and the previous page mounted before it turns.
   const overscan = pageNavigation ? Math.max(400, height) : 400;
   const includeImport = !!importTile;
   const rows = useMemo(
@@ -540,7 +540,7 @@ export default function BookshelfStream({
           rows={rows}
           rowKeys={rowKeys}
           scale={scale}
-          overscan={overscan}
+          overscan={pageNavigation ? { main: overscan, reverse: overscan } : overscan}
           footerHeight={footerHeight}
           importAction={importAction}
           handleScrollerRef={handleScrollerRef}
