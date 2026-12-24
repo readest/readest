@@ -131,9 +131,9 @@ migration files, and apply the new ones yourself before you start the newer clie
 or update the Readest apps that sync with this server:
 
 ```bash
-git pull
-cd docker
-docker compose pull &&
+git pull &&
+  cd docker &&
+  docker compose pull &&
   docker compose up -d --wait db &&
   docker compose exec db /docker-entrypoint-initdb.d/zz-readest-migrations.sh &&
   docker compose up -d
