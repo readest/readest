@@ -126,6 +126,8 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
     }
   };
 
+  const isOnDevice = (font: CustomFont) => !font.unavailable && !font.error;
+
   // The faces this device lacks. A listed face can also be here as the user's
   // own import of another file, which leaves nothing to download (#9441).
   // The name alone can't tell: some fonts name every weight alike.
@@ -135,7 +137,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
         font.unavailable &&
         !family.fonts.some(
           (f) =>
-            !f.unavailable &&
+            isOnDevice(f) &&
             f.name === font.name &&
             f.weight === font.weight &&
             f.style === font.style &&
@@ -167,7 +169,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
       ).finally(() => setFileDownload((shown) => (shown?.selection === selection ? null : shown)));
       if (!queued.some(Boolean)) {
         eventDispatcher.dispatch('toast', { type: 'error', message: _('Download failed') });
-        if (family.fonts.every((f) => f.unavailable)) return;
+        if (!family.fonts.some(isOnDevice)) return;
       }
       // A family picked while this one downloaded keeps the selection.
       if (selection !== latestSelection.current) return;

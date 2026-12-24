@@ -241,6 +241,27 @@ describe('CustomFonts download on demand', () => {
     ]);
   });
 
+  it('downloads the cloud copy when the local file cannot be opened', async () => {
+    const broken = cloudFont({
+      id: 'imported',
+      contentId: 'hash-imported',
+      unavailable: undefined,
+      error: 'No such file or directory (os error 2)',
+    });
+    vi.mocked(queueReplicaBinaryDownload).mockResolvedValueOnce(null);
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    useCustomFontStore.setState({ fonts: [cloudFont(), broken] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('Inter'));
+
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith('toast', expect.anything()));
+    expect(vi.mocked(queueReplicaBinaryDownload).mock.calls.map(([, f]) => f.contentId)).toEqual([
+      'hash-regular',
+    ]);
+    expect(saveViewSettings).not.toHaveBeenCalled();
+  });
+
   it('selects a family that is partly on this device when the rest cannot be downloaded', async () => {
     vi.mocked(queueReplicaBinaryDownload).mockResolvedValueOnce(null);
     const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
