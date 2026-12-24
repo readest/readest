@@ -117,7 +117,9 @@ describe('NowPlayingBar', () => {
     render(<NowPlayingBar isSelectMode={false} />);
     // E-ink can't draw faded text.
     const label = screen.getByText('Downloading… {{percent}}%');
-    expect([...label.classList].filter((c) => /^opacity-/.test(c))).toEqual([]);
+    expect([...label.classList].filter((c) => c.includes('opacity'))).toEqual([
+      'not-eink:opacity-70',
+    ]);
 
     act(() => {
       session.controller.downloadPercent = null;
