@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
   handleTouchStart: vi.fn(),
   handleMouseDown: vi.fn(),
   handleContextmenu: vi.fn(),
+  getAnnotationText: null as null | ((range: Range) => Promise<string>),
 }));
 
 const settings = {
@@ -149,34 +150,37 @@ vi.mock('@/app/reader/hooks/useRendererInputListeners', () => ({
 }));
 
 vi.mock('@/app/reader/hooks/useTextSelector', () => ({
-  useTextSelector: () => ({
-    isTextSelected: { current: false },
-    isInstantAnnotating: { current: false },
-    handleScroll: vi.fn(),
-    handleTouchStart: h.handleTouchStart,
-    handleTouchMove: vi.fn(),
-    handleTouchEnd: vi.fn(),
-    handleMouseDown: h.handleMouseDown,
-    handlePointerDown: vi.fn(),
-    handlePointerMove: vi.fn(),
-    handleNativeTouchMove: vi.fn(),
-    handlePointerCancel: vi.fn(),
-    handlePointerUp: vi.fn(),
-    handleDoubleClick: vi.fn(),
-    handleSelectionchange: vi.fn(),
-    handleShowPopup: vi.fn(),
-    handleUpToPopup: vi.fn(),
-    handleContextmenu: h.handleContextmenu,
-    dragSelectionTo: vi.fn(),
-    suppressNativeSelectionHandles: vi.fn(),
-    noteAutoTurnPoint: { current: null },
-    cancelAutoTurn: vi.fn(),
-    onAutoTurn: vi.fn(),
-  }),
+  useTextSelector: (...args: Parameters<typeof useTextSelector>) => {
+    h.getAnnotationText = args[5];
+    return {
+      isTextSelected: { current: false },
+      isInstantAnnotating: { current: false },
+      handleScroll: vi.fn(),
+      handleTouchStart: h.handleTouchStart,
+      handleTouchMove: vi.fn(),
+      handleTouchEnd: vi.fn(),
+      handleMouseDown: h.handleMouseDown,
+      handlePointerDown: vi.fn(),
+      handlePointerMove: vi.fn(),
+      handleNativeTouchMove: vi.fn(),
+      handlePointerCancel: vi.fn(),
+      handlePointerUp: vi.fn(),
+      handleDoubleClick: vi.fn(),
+      handleSelectionchange: vi.fn(),
+      handleShowPopup: vi.fn(),
+      handleUpToPopup: vi.fn(),
+      handleContextmenu: h.handleContextmenu,
+      dragSelectionTo: vi.fn(),
+      suppressNativeSelectionHandles: vi.fn(),
+      noteAutoTurnPoint: { current: null },
+      cancelAutoTurn: vi.fn(),
+      onAutoTurn: vi.fn(),
+    };
+  },
 }));
 
 vi.mock('@/services/transformService', () => ({
-  transformContent: ({ content }: { content: string }) => Promise.resolve(content),
+  transformContent: vi.fn(({ content }: { content: string }) => Promise.resolve(content)),
 }));
 
 vi.mock('@/utils/clipboard', () => ({
@@ -196,6 +200,8 @@ vi.mock('@/app/reader/components/annotator/ImportAnnotationsDialog', () => ({
 }));
 
 import Annotator from '@/app/reader/components/annotator/Annotator';
+import type { useTextSelector } from '@/app/reader/hooks/useTextSelector';
+import { transformContent } from '@/services/transformService';
 
 const highlight = (id: string, cfi: string) => ({
   id,
@@ -258,5 +264,21 @@ describe('Annotator mounted after the first page', () => {
     page.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
 
     expect(h.handleContextmenu).toHaveBeenCalledTimes(1);
+  });
+
+  // A horizontal cover comes before a vertical chapter: the quotes shown there
+  // are turned back into the book's own by the settings as they are by then.
+  test("reads the selected text by the settings in effect and the book's language", async () => {
+    const { viewSettings } = h;
+    renderAnnotator();
+    h.viewSettings = { ...viewSettings, vertical: true };
+    const page = document.implementation.createHTMLDocument('vertical');
+    await h.getAnnotationText!(page.createRange());
+    h.viewSettings = viewSettings;
+
+    expect(vi.mocked(transformContent).mock.lastCall![0]).toMatchObject({
+      viewSettings: { vertical: true },
+      primaryLanguage: 'en',
+    });
   });
 });

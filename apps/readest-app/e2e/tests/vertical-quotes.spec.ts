@@ -24,4 +24,10 @@ test.describe('Vertical quotation marks', () => {
       await expect.poll(() => reader.readClipboard()).toBe(text);
     });
   }
+
+  // The section is prepared before it says that the book is vertical.
+  test('shows the vertical forms the first time the book is opened', async ({ openBook }) => {
+    const reader = await openBook(VERTICAL_QUOTES_EPUB);
+    await expect(reader.bookElement('#curly')).toHaveText('他說：﹃外﹁內﹂外﹄。');
+  });
 });
