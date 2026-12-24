@@ -1431,8 +1431,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       pendingStabilizedHandler = null;
     };
 
-    const pageKey = ({ id, cfi }: BookNote) => `${id} ${cfi}`;
-    const pages = new Map<string, number>();
+    let touched = false;
     let i = 0;
     const tick = async () => {
       if (cancelled) return;
@@ -1447,8 +1446,14 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       if (annotation) {
         try {
           const progress = await view.getCFIProgress(annotation.cfi);
-          if (!cancelled && progress) {
-            pages.set(pageKey(annotation), progress.location.current + 1);
+          // The note as it is now: since the book opened it may have been changed
+          // or moved. Set in place, so that a save under way still knows it.
+          const note = getConfig(bookKey)?.booknotes?.find(
+            ({ id, cfi }) => id === annotation.id && cfi === annotation.cfi,
+          );
+          if (!cancelled && progress && note && !note.page) {
+            note.page = progress.location.current + 1;
+            touched = true;
           }
         } catch (err) {
           console.warn('Failed to back-fill annotation page', err);
@@ -1457,14 +1462,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       if (cancelled) return;
       if (i < pending.length) {
         scheduledHandle = setTimeout(tick, TICK_GAP_MS);
-      } else if (pages.size) {
-        // The notes as they are now: this took seconds, and some may have been
-        // added, changed or deleted since.
-        const booknotes = (getConfig(bookKey)?.booknotes ?? []).map((note) => {
-          const page = note.page ? undefined : pages.get(pageKey(note));
-          return page ? { ...note, page } : note;
-        });
-        const updatedConfig = updateBooknotes(bookKey, booknotes);
+      } else if (touched) {
+        const updatedConfig = updateBooknotes(bookKey, getConfig(bookKey)?.booknotes ?? []);
         if (updatedConfig) {
           saveConfig(envConfig, bookKey, updatedConfig, settings);
         }

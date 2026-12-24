@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 // Notes without a page number get one some seconds after the book opens. What
@@ -204,6 +204,7 @@ vi.mock('@/app/reader/components/annotator/ImportAnnotationsDialog', () => ({
 }));
 
 import Annotator from '@/app/reader/components/annotator/Annotator';
+import { useSaveBooknoteNoteText } from '@/app/reader/hooks/useSaveBooknoteNoteText';
 import type { useTextSelector } from '@/app/reader/hooks/useTextSelector';
 import type { BookNote } from '@/types/book';
 
@@ -271,5 +272,33 @@ describe('notes without a page number', () => {
     h.config = { ...h.config, booknotes: [{ ...a, cfi: note('a', 40).cfi }, ...rest] };
     await finish();
     expect(h.config.booknotes[0]!.page).toBeUndefined();
+  });
+
+  test('keep the ones found before the book is closed', async () => {
+    h.getCFIProgress.mockImplementationOnce(async () => {
+      setTimeout(cleanup, 100);
+      return { location: { current: 8 } };
+    });
+    await finish();
+    expect(h.getCFIProgress).toHaveBeenCalledTimes(1);
+    expect(pagesOf()).toEqual([
+      ['a', 9],
+      ['b', undefined],
+      ['c', 7],
+    ]);
+  });
+
+  test('get one without keeping a text that then fails to save', async () => {
+    let fail = () => {};
+    h.saveConfig.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (fail = () => reject(new Error('disk full')))),
+    );
+    const { result } = renderHook(() => useSaveBooknoteNoteText('book-1'));
+    const saved = result.current('a', 'new text');
+    await finish();
+    expect(h.config.booknotes[0]).toMatchObject({ note: 'new text', page: 9 });
+    fail();
+    expect(await saved).toBe(false);
+    expect(h.config.booknotes[0]!.note).toBe('');
   });
 });
