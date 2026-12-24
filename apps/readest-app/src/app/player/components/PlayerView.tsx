@@ -21,6 +21,7 @@ import type { AudiobookController } from '@/services/audiobook/AudiobookControll
 import { loadAbsEpisodes } from '@/services/audiobook/openAudiobook';
 import { ttsSessionManager, TTS_STOP_AT_CHAPTER_END } from '@/services/tts/TTSSessionManager';
 import { useEnv } from '@/context/EnvContext';
+import { useAudiobookDownload } from '@/hooks/useAudiobookDownload';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -32,6 +33,7 @@ import { getTTSTimeoutOptions } from '@/app/reader/components/tts/TTSPlayerSheet
 import { useCountdownLabel } from '@/app/reader/components/tts/useCountdownLabel';
 import Dialog from '@/components/Dialog';
 import Spinner from '@/components/Spinner';
+import { showToastAfterNavigation } from '@/components/Toast';
 import EpisodesView from './EpisodesView';
 import PlayerHeader from './PlayerHeader';
 
@@ -100,6 +102,7 @@ const PlayerView = ({
     () => ttsSessionManager.getSleepTimer()?.firesAt ?? 0,
   );
   const timerLabel = useCountdownLabel(timeoutTimestamp);
+  const downloadLabel = useAudiobookDownload(controller);
 
   // Playback state: the controller is the single source of truth, and
   // 'tts-state-change' is the same event the lock screen / NowPlayingBar
@@ -150,6 +153,18 @@ const PlayerView = ({
     ttsSessionManager.addEventListener('session-changed', onSessionChanged);
     return () => ttsSessionManager.removeEventListener('session-changed', onSessionChanged);
   }, [book.hash, controller, onGoBack]);
+
+  // The first track could not be loaded. The session's end leaves this page
+  // (above), and the controller's toast would go with it (#9474).
+  useEffect(() => {
+    const onSessionEnded = (e: Event) => {
+      const { reason } = (e as CustomEvent<{ reason: 'ended' | 'error' }>).detail;
+      if (reason !== 'error' || controller.getEpisodeId()) return;
+      showToastAfterNavigation({ type: 'error', message: _('Failed to load the audiobook.') });
+    };
+    controller.addEventListener('tts-session-ended', onSessionEnded);
+    return () => controller.removeEventListener('tts-session-ended', onSessionEnded);
+  }, [controller, _]);
 
   // The embedded Episodes subview loads (and reloads, for fresh progress)
   // each time it's opened, mirroring how the main scrubber always reflects
@@ -272,6 +287,15 @@ const PlayerView = ({
           {currentChapter && (
             <span className='text-base-content/60 line-clamp-1 text-sm'>
               {currentChapter.title}
+            </span>
+          )}
+          {/* Said once, not at every percent. */}
+          <span role='status' className='sr-only'>
+            {downloadLabel && _('Downloading…')}
+          </span>
+          {downloadLabel && (
+            <span aria-hidden='true' className='text-base-content/60 text-sm'>
+              {downloadLabel}
             </span>
           )}
         </div>

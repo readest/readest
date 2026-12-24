@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Audio must never be relayed through Readest's own proxy: an audiobook is
 // hundreds of MB of the user's private, self-hosted library, and a shared
@@ -17,8 +17,24 @@ vi.mock('@/store/settingsStore', () => ({
   },
 }));
 
+vi.mock('@/utils/misc', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/misc')>()),
+  getOSPlatform: () => h.os,
+}));
+vi.mock('@/services/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/environment')>()),
+  isTauriAppPlatform: () => h.isTauri,
+}));
+vi.mock('@/utils/transfer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/transfer')>()),
+  tauriDownload: async (...args: unknown[]) => h.tauriDownload(...args),
+}));
+
 const h = vi.hoisted(() => ({
   isWeb: false,
+  isTauri: false,
+  os: 'linux',
+  tauriDownload: vi.fn(),
   probeImpl: (): string | null => null,
   catalog: undefined as Record<string, unknown> | undefined,
 }));
@@ -50,6 +66,10 @@ const headered = {
   origin: ORIGIN,
   allowSelfSignedCert: false,
 };
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('buildOpdsAudioUrl', () => {
   it('always hands back the catalog URL, never a proxied one', () => {
@@ -523,6 +543,19 @@ describe('probeAudioDurations for a non-MP3 track on an authenticated catalog', 
     vi.unstubAllGlobals();
   });
 
+  it('reads it all the same for the native player, which decodes it', async () => {
+    serve(m4b);
+    vi.stubGlobal(
+      'Audio',
+      class {
+        canPlayType = () => '';
+      },
+    );
+    const { probeAudioDurations } = await import('@/services/opds/audioStream');
+    const source = { href: CATALOG, auth: authed, mimeType: 'audio/mp4', native: true };
+    expect(await probeAudioDurations([CATALOG], [source])).toEqual([30]);
+  });
+
   // Its answer starts at byte 0, whatever the request asked for.
   it('does not take a whole-file answer for the part it asked for', async () => {
     serve(ogg);
@@ -537,6 +570,149 @@ describe('probeAudioDurations for a non-MP3 track on an authenticated catalog', 
     serve(wav, { contentRange: false });
     expect(await probe()).toEqual([NaN]);
     vi.unstubAllGlobals();
+  });
+});
+
+// #9474
+describe('needsNativePlayer', () => {
+  afterEach(() => {
+    h.isTauri = false;
+  });
+
+  const needs = async (mimeType: string, { os = 'linux', tauri = true, aac = '' } = {}) => {
+    h.os = os;
+    h.isTauri = tauri;
+    vi.stubGlobal(
+      'Audio',
+      class {
+        canPlayType = () => aac;
+      },
+    );
+    const { needsNativePlayer } = await import('@/services/opds/audioStream');
+    return needsNativePlayer({ href: CATALOG, mimeType });
+  };
+
+  it('is for an M4B or M4A in a Linux app without AAC', async () => {
+    expect(await needs('audio/x-m4b')).toBe(true);
+    expect(await needs('audio/m4a')).toBe(true);
+  });
+
+  it('is for nothing else', async () => {
+    expect(await needs('audio/mpeg')).toBe(false);
+    expect(await needs('audio/ogg')).toBe(false);
+    expect(await needs('audio/x-m4b', { aac: 'probably' })).toBe(false);
+    expect(await needs('audio/x-m4b', { os: 'windows' })).toBe(false);
+    expect(await needs('audio/x-m4b', { tauri: false })).toBe(false);
+  });
+});
+
+describe('downloadOpdsAudioFile', () => {
+  const setup = () => {
+    const files = new Set<string>();
+    const appService = {
+      exists: async (path: string) => files.has(path),
+      deleteDir: async (dir: string) => {
+        for (const file of [...files]) if (file.startsWith(dir)) files.delete(file);
+      },
+      deleteFile: async (path: string) => void files.delete(path),
+      createDir: async () => {},
+      resolveFilePath: async (path: string) => `/cache/${path}`,
+    };
+    h.tauriDownload.mockReset();
+    h.tauriDownload.mockImplementation(async (_url: string, path: string, onProgress) => {
+      onProgress({ progress: 30, total: 120, transferSpeed: 1 });
+      files.add(path.replace('/cache/', ''));
+      return {};
+    });
+    const onPercent = vi.fn();
+    const download = async (href: string, duration = 60, auth = authed) => {
+      const { downloadOpdsAudioFile } = await import('@/services/opds/audioStream');
+      return downloadOpdsAudioFile({
+        appService: appService as never,
+        href,
+        duration,
+        auth,
+        onPercent,
+      });
+    };
+    return { files, download, onPercent };
+  };
+
+  it("downloads with the catalog's credentials, to the catalog alone", async () => {
+    const { download, onPercent } = setup();
+    const path = await download(CATALOG, 60, { ...authed, allowSelfSignedCert: true });
+    await download('https://evil.example.net/a.m4b', 60, { ...authed, allowSelfSignedCert: true });
+
+    expect(path).toMatch(/^\/cache\/opds-audio\/\w+\.m4b$/);
+    const [own, foreign] = h.tauriDownload.mock.calls as [unknown[], unknown[]];
+    expect(own.slice(0, 2)).toEqual([CATALOG, path]);
+    expect(own[3]).toMatchObject({ Authorization: 'Basic abc' });
+    expect(own[6]).toBe(true);
+    expect(foreign[3]).not.toHaveProperty('Authorization');
+    expect(foreign[6]).toBe(false);
+    expect(onPercent.mock.calls.slice(0, 2)).toEqual([[-1], [25]]);
+  });
+
+  // Progress comes by another way than the answer, so it can come after it.
+  it.each(['done', 'failed'])('says it is over once it is %s, and nothing after', async (how) => {
+    const { download, onPercent } = setup();
+    let report = (_: { progress: number; total: number }) => {};
+    h.tauriDownload.mockImplementation(async (_url: string, _path: string, onProgress) => {
+      report = onProgress;
+      if (how === 'failed') throw new Error('404');
+      return {};
+    });
+    await download(CATALOG).catch(() => {});
+    report({ progress: 120, total: 120 });
+    expect(onPercent.mock.calls).toEqual([[-1], [null]]);
+  });
+
+  // The listener stopped the book and opened it again.
+  it('joins a download of the same track still running', async () => {
+    const { files, download, onPercent } = setup();
+    let land = () => {};
+    let report = (_: { progress: number; total: number }) => {};
+    h.tauriDownload.mockImplementation(async (_url: string, path: string, onProgress) => {
+      report = onProgress;
+      await new Promise<void>((done) => (land = done));
+      files.add(path.replace('/cache/', ''));
+      return {};
+    });
+    const first = download(CATALOG);
+    await vi.waitFor(() => expect(h.tauriDownload).toHaveBeenCalled());
+    const second = download(CATALOG);
+    await new Promise((done) => setTimeout(done));
+    onPercent.mockClear();
+    report({ progress: 60, total: 120 });
+    expect(onPercent.mock.calls).toEqual([[50]]);
+    land();
+    expect(await second).toBe(await first);
+    expect(h.tauriDownload).toHaveBeenCalledTimes(1);
+    expect(onPercent.mock.calls.slice(1)).toEqual([[null]]);
+  });
+
+  // A proxy whose sign-in ran out answers with its login page.
+  it('does not keep a web page it got for the track', async () => {
+    const { files, download } = setup();
+    h.tauriDownload.mockImplementation(async (_url: string, path: string) => {
+      files.add(path.replace('/cache/', ''));
+      return { 'content-type': 'text/html; charset=utf-8' };
+    });
+    await expect(download(CATALOG)).rejects.toThrow();
+    expect(files.size).toBe(0);
+  });
+
+  it('keeps the last track, and only that one', async () => {
+    const { files, download, onPercent } = setup();
+    const first = await download(CATALOG);
+    onPercent.mockClear();
+    expect(await download(CATALOG)).toBe(first);
+    expect(h.tauriDownload).toHaveBeenCalledTimes(1);
+    expect(onPercent).not.toHaveBeenCalled();
+    // Another recording at the same address.
+    expect(await download(CATALOG, 61)).not.toBe(first);
+    expect(h.tauriDownload).toHaveBeenCalledTimes(2);
+    expect(files.size).toBe(1);
   });
 });
 

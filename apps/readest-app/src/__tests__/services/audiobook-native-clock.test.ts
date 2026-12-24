@@ -64,6 +64,82 @@ describe('NativeAudiobookClock', () => {
     expect(clock.currentTime).toBe(12.5);
   });
 
+  // The Linux player can't stream, so a catalog's track is downloaded first
+  // (#9474), which can take minutes.
+  describe('with a file to fetch first', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const fetching = () => {
+      const files: Record<string, (path: string) => void> = {};
+      const getFile = (url: string) => new Promise<string>((done) => (files[url] = done));
+      const land = async (n: number) => {
+        await vi.waitFor(() => expect(files[`http://x/${n}.m4b`]).toBeDefined());
+        files[`http://x/${n}.m4b`]!(`/cache/${n}.m4b`);
+      };
+      return { land, clock: new NativeAudiobookClock({ getFile }) };
+    };
+    const loaded = () => controlCalls.filter((c) => c['action'] === 'load').map((c) => c['path']);
+
+    test('loads the file, and reads the start position until then', async () => {
+      const { land, clock } = fetching();
+      const loading = clock.load('http://x/1.m4b', 90);
+      expect(clock.currentTime).toBe(90);
+      // A pause meanwhile saves this position.
+      clock.pause();
+      expect(clock.currentTime).toBe(90);
+      expect(loaded()).toEqual([]);
+
+      await land(1);
+      await loading;
+      expect(loaded()).toEqual(['/cache/1.m4b']);
+      expect(clock.currentTime).toBe(90);
+    });
+
+    test('does not end the last track again while the next one is fetched', async () => {
+      vi.useFakeTimers();
+      const { land, clock } = fetching();
+      const ended = vi.fn();
+      clock.addEventListener('ended', ended);
+      const first = clock.load('http://x/1.m4b', 0);
+      await land(1);
+      await first;
+      await clock.play();
+      position = { session: 5, index: -1, positionMs: 60_000, playing: false, endedIndex: 0 };
+      await vi.advanceTimersByTimeAsync(300);
+      expect(ended).toHaveBeenCalledTimes(1);
+
+      const next = clock.load('http://x/2.m4b', 0);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(ended).toHaveBeenCalledTimes(1);
+      expect(clock.currentTime).toBe(0);
+      await land(2);
+      await next;
+      clock.destroy();
+    });
+
+    // Between the file and the load another book may take the player.
+    test('leaves nothing to set up between the file and the load', async () => {
+      const { land, clock } = fetching();
+      const actions = () => controlCalls.map((c) => c['action']);
+      const loading = clock.load('http://x/1.m4b', 0);
+      await vi.waitFor(() => expect(actions()).toEqual(['start-session', 'abort']));
+      await land(1);
+      await loading;
+      expect(actions()).toEqual(['start-session', 'abort', 'load', 'set-rate']);
+    });
+
+    test('plays nothing when it was destroyed meanwhile', async () => {
+      const { land, clock } = fetching();
+      const loading = clock.load('http://x/1.m4b', 0);
+      clock.destroy();
+      await land(1);
+      await loading;
+      expect(loaded()).toEqual([]);
+    });
+  });
+
   test('load() resolves once the plugin accepts it, not once it starts buffering', async () => {
     const clock = new NativeAudiobookClock();
     // The mocked invoke resolves synchronously (no separate "ready" event is

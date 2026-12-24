@@ -63,6 +63,7 @@ vi.mock('@/services/audiobook/openAudiobook', () => ({
 }));
 
 import PlayerView from '@/app/player/components/PlayerView';
+import { Toast } from '@/components/Toast';
 
 const book: Book = {
   hash: 'h1',
@@ -83,6 +84,7 @@ class FakeController extends EventTarget {
   readonly kind = 'audiobook' as const;
   state = 'playing';
   rate = 1;
+  downloadPercent: number | null = null;
   #episodeId?: string;
   constructor(episodeId?: string) {
     super();
@@ -113,6 +115,74 @@ class FakeController extends EventTarget {
 }
 
 const asController = (c: FakeController) => c as unknown as AudiobookController;
+
+// A track the player can't stream is downloaded first, which can take minutes
+// (#9474).
+describe('PlayerView while a track downloads', () => {
+  afterEach(cleanup);
+
+  it('says so until it is done', () => {
+    const controller = new FakeController();
+    const setPercent = (percent: number | null) =>
+      act(() => {
+        controller.downloadPercent = percent;
+        controller.dispatchEvent(new CustomEvent('tts-download-progress'));
+      });
+    render(
+      <PlayerView
+        book={book}
+        bookKey='h1-1'
+        controller={asController(controller)}
+        onGoBack={vi.fn()}
+        onSelectEpisode={vi.fn()}
+        pendingEpisodeId={null}
+      />,
+    );
+    expect(screen.queryByText(/Downloading/)).toBeNull();
+    // A screen reader hears it once, not at every percent.
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    setPercent(-1);
+    expect(status.textContent).toBe('Downloading…');
+    setPercent(45);
+    expect(screen.getByText('Downloading… {{percent}}%').getAttribute('aria-hidden')).toBe('true');
+    expect(status.textContent).toBe('Downloading…');
+    setPercent(null);
+    expect(screen.queryByText(/Downloading/)).toBeNull();
+  });
+});
+
+// The player leaves with the session, and a toast shown on it would go too.
+describe('PlayerView when the first track fails to load', () => {
+  afterEach(cleanup);
+
+  const failAt = (episodeId?: string) => {
+    const controller = new FakeController(episodeId);
+    const { unmount } = render(
+      <PlayerView
+        book={book}
+        bookKey='h1-1'
+        controller={asController(controller)}
+        onGoBack={vi.fn()}
+        onSelectEpisode={vi.fn()}
+        pendingEpisodeId={null}
+      />,
+    );
+    controller.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason: 'error' } }));
+    unmount();
+    render(<Toast />);
+  };
+
+  it('says so on the page it goes back to', () => {
+    failAt();
+    expect(screen.getByText('Failed to load the audiobook.')).toBeTruthy();
+  });
+
+  it('leaves it to the toast here for an episode, which stays on the page', () => {
+    failAt('ep1');
+    expect(screen.queryByText('Failed to load the audiobook.')).toBeNull();
+  });
+});
 
 describe('PlayerView session-ended guard', () => {
   beforeEach(() => {

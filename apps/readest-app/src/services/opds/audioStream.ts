@@ -18,6 +18,9 @@
 //                      client is not bound by CORS, so the file is fetched with
 //                      the auth header and played from a blob. Correct, though
 //                      the whole file lands before playback.
+//   M4B and M4A on Linux -> the WebView has no AAC decoder, and the native
+//                      player that has one plays files only. The track is
+//                      downloaded, with the headers if there are any (#9474).
 //   credentials, web -> not possible. A cross-origin fetch needs CORS the
 //                      catalog almost never sends, and the element cannot
 //                      authenticate. Callers surface this rather than falling
@@ -31,11 +34,15 @@ import {
 } from '@/app/opds/utils/opdsReq';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { isTauriAppPlatform } from '@/services/environment';
+import type { AppService } from '@/types/system';
 import { useSettingsStore } from '@/store/settingsStore';
 import { getOPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
 import { readContainerDuration } from '@/utils/containerDuration';
 import type { FilePart } from '@/utils/containerDuration';
+import { md5 } from '@/utils/md5';
+import { getOSPlatform } from '@/utils/misc';
 import { id3TagSize, parseMp3Duration } from '@/utils/mp3Duration';
+import { INDETERMINATE_PROGRESS, tauriDownload, toProgressPercent } from '@/utils/transfer';
 import { getAudioFormat } from '@/services/opds/formats';
 import { allowsSelfSignedCert, tlsFetch } from '@/utils/tls';
 import type { CustomHeaders } from '@/utils/customHeaders';
@@ -184,6 +191,77 @@ export const fetchOpdsAudioBlob = async (
   return new Blob([await res.arrayBuffer()], { type: mimeType });
 };
 
+/** Listed in Manage Cache too (CacheManagerWindow.tsx). */
+const AUDIO_DIR = 'opds-audio';
+
+/** The download under way, if any. */
+let running: {
+  file: string;
+  done: Promise<void>;
+  onPercent: (percent: number | null) => void;
+} | null = null;
+
+/**
+ * Download a track for the native player and return the file's path. The last
+ * one is kept, so opening the book again doesn't fetch it again.
+ */
+export const downloadOpdsAudioFile = async (input: {
+  appService: AppService;
+  href: string;
+  /** Tells apart two recordings a catalog served at the same address. */
+  duration: number;
+  auth: OpdsAudioAuth;
+  /**
+   * -1 while the size is unknown, null once it is over. Not called when the
+   * file is already here.
+   */
+  onPercent: (percent: number | null) => void;
+}): Promise<string> => {
+  const { appService, href, duration, auth, onPercent } = input;
+  const file = `${AUDIO_DIR}/${md5(`${href} ${duration}`)}.m4b`;
+  const path = await appService.resolveFilePath(file, 'Cache');
+  if (await appService.exists(file, 'Cache')) return path;
+
+  onPercent(INDETERMINATE_PROGRESS);
+  if (running?.file === file) {
+    // The book was stopped during its download, and opened again.
+    running.onPercent = onPercent;
+    await running.done;
+    return path;
+  }
+  const download = { file, onPercent, done: Promise.resolve() };
+  running = download;
+  download.done = (async () => {
+    try {
+      // There is none before the first download.
+      await appService.deleteDir(AUDIO_DIR, 'Cache', true).catch(() => {});
+      await appService.createDir(AUDIO_DIR, 'Cache', true);
+      const headers = await tauriDownload(
+        href,
+        path,
+        // The last of these can come after the download's own answer.
+        (progress) => {
+          if (running === download) download.onPercent(Math.round(toProgressPercent(progress)));
+        },
+        trackHeaders(href, auth),
+        undefined,
+        true,
+        trackAllowsSelfSignedCert(href, auth),
+      );
+      if (headers['content-type']?.startsWith('text/html')) {
+        // A login page, say. Kept, it would be taken for the track every time.
+        await appService.deleteFile(file, 'Cache');
+        throw new Error('The catalog sent a web page for the track');
+      }
+    } finally {
+      if (running === download) running = null;
+      download.onPercent(null);
+    }
+  })();
+  await download.done;
+  return path;
+};
+
 /** How long to wait for one file's metadata before giving up on it. */
 const PROBE_TIMEOUT_MS = 20000;
 
@@ -286,6 +364,16 @@ const PLAYED_AS: Record<string, string> = {
   opus: 'audio/ogg; codecs="opus"',
 };
 
+const canDecode = (format: string): boolean =>
+  !PLAYED_AS[format] || new Audio().canPlayType(PLAYED_AS[format]) !== '';
+
+/** A track the Linux app can play only as a file, with its native player. */
+export const needsNativePlayer = (track: { href: string; mimeType?: string }): boolean => {
+  if (!isTauriAppPlatform() || getOSPlatform() !== 'linux') return false;
+  const format = getAudioFormat({ href: track.href, type: track.mimeType });
+  return (format === 'm4b' || format === 'm4a') && !canDecode(format);
+};
+
 /**
  * Duration read from the file's own header, or NaN when that isn't possible.
  *
@@ -302,13 +390,13 @@ export const probeAudioDurationFromHead = async (
   url: string,
   auth: OpdsAudioAuth,
   mimeType?: string,
+  native = false,
 ): Promise<number> => {
-  // A length opens the player, so a format this WebView has no decoder for
-  // (AAC on Linux, OGG on older Apple systems) must not get one: the whole file
-  // would be fetched, only to fail.
+  // A length opens the player, so a format nothing here can decode (OGG on
+  // older Apple systems) must not get one: the whole file would be fetched,
+  // only to fail.
   const format = getAudioFormat({ href: url, type: mimeType });
-  const playedAs = PLAYED_AS[format];
-  if (playedAs && new Audio().canPlayType(playedAs) === '') return NaN;
+  if (!native && !canDecode(format)) return NaN;
 
   const first = await readRange(url, auth, 0, HEAD_PROBE_BYTES);
   if (!first) return NaN;
@@ -374,14 +462,14 @@ export const probeAudioDuration = (url: string): Promise<number> =>
  */
 export const probeAudioDurations = async (
   urls: string[],
-  sources?: { href: string; auth: OpdsAudioAuth; mimeType?: string }[],
+  sources?: { href: string; auth: OpdsAudioAuth; mimeType?: string; native?: boolean }[],
 ): Promise<number[]> => {
   const durations: number[] = [];
   for (let i = 0; i < urls.length; i++) {
     // Cheap path first: a few KB off the catalog rather than the whole track.
     const source = sources?.[i];
     const fromHead = source
-      ? await probeAudioDurationFromHead(source.href, source.auth, source.mimeType)
+      ? await probeAudioDurationFromHead(source.href, source.auth, source.mimeType, source.native)
       : NaN;
     if (Number.isFinite(fromHead) && fromHead > 0) {
       durations.push(fromHead);

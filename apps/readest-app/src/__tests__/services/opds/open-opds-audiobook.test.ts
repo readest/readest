@@ -12,6 +12,10 @@ const h = vi.hoisted(() => ({
   durations: null as number[] | null,
   library: [] as Array<Record<string, unknown>>,
   clockOptions: undefined as unknown,
+  nativeOptions: undefined as { getFile: (href: string) => Promise<string> } | undefined,
+  sources: [] as { native?: boolean }[],
+  downloads: [] as Record<string, unknown>[],
+  percents: [] as (number | null)[],
   hooks: null as {
     onTick?: (position: number) => void;
     onSeek?: (position: number) => void;
@@ -39,7 +43,24 @@ vi.mock('@/services/opds/audioStream', () => ({
   fetchOpdsAudioBlob: async () => new Blob(),
   opdsAudioBlocker: () => null,
   needsAudioAuth: () => false,
-  probeAudioDurations: async (urls: string[]) => urls.map((_, i) => h.durations?.[i] ?? 20),
+  probeAudioDurations: async (urls: string[], sources: typeof h.sources) => {
+    h.sources = sources;
+    return urls.map((_, i) => h.durations?.[i] ?? 20);
+  },
+  needsNativePlayer: (link: { href: string }) => link.href.endsWith('.m4b'),
+  downloadOpdsAudioFile: async (input: { onPercent: (percent: number) => void }) => {
+    h.downloads.push(input);
+    input.onPercent(50);
+    return '/cache/opds-audio/x.m4b';
+  },
+}));
+
+vi.mock('@/services/audiobook/NativeAudiobookClock', () => ({
+  NativeAudiobookClock: class {
+    constructor(options: typeof h.nativeOptions) {
+      h.nativeOptions = options;
+    }
+  },
 }));
 
 vi.mock('@/services/audiobook/AudiobookClock', () => ({
@@ -59,6 +80,9 @@ vi.mock('@/services/audiobook/AudiobookController', () => ({
     }
     getCurrentChapter() {
       return null;
+    }
+    setDownloadPercent(percent: number | null) {
+      h.percents.push(percent);
     }
   },
 }));
@@ -102,6 +126,45 @@ beforeEach(() => {
   h.session = null;
   h.claimed = [];
   h.durations = null;
+  h.clockOptions = undefined;
+  h.nativeOptions = undefined;
+  h.downloads = [];
+  h.percents = [];
+});
+
+// #9474: the Linux app's WebView can't decode an M4B, and its native player
+// plays files only.
+describe('a book only the native player can play', () => {
+  const withTracks = (...hrefs: string[]) =>
+    ({
+      ...(book as unknown as Record<string, unknown>),
+      filePath: makeOpdsAudioFilePath({
+        catalogId: 'c',
+        title: 'T',
+        author: 'A',
+        tracks: hrefs.map((href) => ({ href, mimeType: 'audio/mp4' })),
+      }),
+    }) as never;
+
+  it('downloads each track for the native player, and says how far it is', async () => {
+    await openOpdsAudiobookSession({ appService, book: withTracks('http://x/1.m4b') });
+
+    expect(h.sources).toMatchObject([{ native: true }]);
+    expect(h.clockOptions).toBeUndefined();
+    expect(await h.nativeOptions!.getFile('http://x/1.m4b')).toBe('/cache/opds-audio/x.m4b');
+    expect(h.downloads).toMatchObject([{ href: 'http://x/1.m4b', duration: 20 }]);
+    expect(h.percents).toEqual([50]);
+  });
+
+  // It plays neither MP3 nor OGG, so such a book stays with the media element.
+  it('leaves a book with other tracks to the media element', async () => {
+    const mixed = withTracks('http://x/1.m4b', 'http://x/2.mp3');
+    await openOpdsAudiobookSession({ appService, book: mixed });
+
+    expect(h.sources).toMatchObject([{ native: false }, { native: false }]);
+    expect(h.nativeOptions).toBeUndefined();
+    expect(h.clockOptions).toEqual({ cors: false });
+  });
 });
 
 // #9199: the listener left this book's player while it was opening, and may
