@@ -17,7 +17,6 @@ vi.mock('@/hooks/useMedianPageDurationSecs', () => ({
 }));
 const openBook = vi.hoisted(() => vi.fn<(book: Book) => Promise<boolean>>());
 vi.mock('@/app/library/hooks/useOpenBook', () => ({ useOpenBook: () => ({ openBook }) }));
-vi.mock('@/components/BookCover', () => ({ default: () => null }));
 
 const { default: BookshelfItem } = await import('@/app/library/components/BookshelfItem');
 const { default: RecentShelf } = await import('@/app/library/components/RecentShelf');
@@ -193,19 +192,43 @@ describe('the Opening badge', () => {
     return badge()!.getBoundingClientRect();
   };
 
-  it.each([
-    ['grid', 'crop'],
-    ['grid', 'fit'],
-    ['list', 'crop'],
-    ['list', 'fit'],
-  ] as const)('spans the bottom of the cover (%s, %s)', async (mode, coverFit) => {
-    const band = await openIn(mode, coverFit);
-    const cover = box('.bookitem-main');
+  const shapes = { portrait: [400, 600], square: [400, 400], wide: [600, 400], narrow: [300, 600] };
+  const covers = Object.entries(shapes).flatMap(([shape, [width, height]]) =>
+    (['grid', 'list'] as const).flatMap((mode) =>
+      (['crop', 'fit'] as const).map((coverFit) => ({
+        shape,
+        mode,
+        coverFit,
+        width: width!,
+        height: height!,
+      })),
+    ),
+  );
+
+  it.each(covers)('spans the bottom of a $shape cover ($mode, $coverFit)', async (cover) => {
+    const picture = document.createElement('canvas');
+    picture.width = cover.width;
+    picture.height = cover.height;
+    renderItem(cover.mode, cover.coverFit, { ...book, coverImageUrl: picture.toDataURL() });
+    // Grid (Fit) gives the cover its picture's shape; elsewhere all covers are alike.
+    const ratio =
+      cover.mode === 'grid' && cover.coverFit === 'fit' ? cover.width / cover.height : 28 / 41;
+    await waitFor(() => {
+      const { width, height } = box('.bookitem-main');
+      expect(width / height).toBeCloseTo(ratio, 1);
+    });
+    const before = box('.bookitem-main');
+
+    tap();
+    await waitFor(() => expect(badge()).not.toBeNull());
+
+    const band = badge()!.getBoundingClientRect();
     // The cover has a 1px border in e-ink mode.
-    expect(band.left).toBeCloseTo(cover.left + 1, 0);
-    expect(band.right).toBeCloseTo(cover.right - 1, 0);
-    expect(band.bottom).toBeCloseTo(cover.bottom - 1, 0);
-    expect(band.height).toBeLessThan(cover.height / 5);
+    expect(band.left).toBeCloseTo(before.left + 1, 0);
+    expect(band.right).toBeCloseTo(before.right - 1, 0);
+    expect(band.bottom).toBeCloseTo(before.bottom - 1, 0);
+    expect(band.height).toBeLessThan(before.height / 4);
+    expect(box('.bookitem-main')).toEqual(before);
   });
 
   // The button is taller than the band, so its top edge would show above it.
