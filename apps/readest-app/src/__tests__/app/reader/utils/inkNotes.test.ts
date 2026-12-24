@@ -41,9 +41,12 @@ const note = (room: number, change: Partial<MarginNote> = {}): MarginNote => ({
 });
 const drawnAt = (dx: number, dy: number) =>
   written.map((points) => points.map(([x, y]) => [x + dx, y + dy]));
+/** How many values each point has, so a missing stroke, point or pressure shows. */
+const shape = (drawn: number[][][]) =>
+  JSON.stringify(drawn.map((ink) => ink.map((point) => point.length)));
 /** Whether `a` holds the points of `b`, all of them, give or take a rounding. */
 const close = (a: number[][][], b: number[][][]) =>
-  JSON.stringify(a.map((ink) => ink.length)) === JSON.stringify(b.map((ink) => ink.length)) &&
+  shape(a) === shape(b) &&
   a.every((ink, i) =>
     ink.every(([x, y], j) => Math.hypot(x! - b[i]![j]![0]!, y! - b[i]![j]![1]!) < 0.01),
   );
