@@ -934,6 +934,8 @@ describe('openAudiobookSession — AAC in the Linux app', () => {
         url: 'http://abs.local:13378/api/items/item1/file/1',
         dst: file,
         headers: { Authorization: 'Bearer token-2' },
+        // Parts requested after the token expired would be refused.
+        singleThreaded: true,
       }),
     );
   });

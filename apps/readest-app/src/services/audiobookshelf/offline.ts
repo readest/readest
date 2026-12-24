@@ -63,9 +63,11 @@ export const downloadAbsFile = async (input: {
   /** Server-relative path, e.g. `/api/items/<id>/file/<ino>`. */
   contentPath: string;
   dst: string;
+  /** In one request, so a token that expires meanwhile doesn't fail the rest. */
+  singleThreaded?: boolean;
   onProgress?: ProgressHandler;
 }): Promise<Record<string, string>> => {
-  const { appService, client, server, contentPath, dst, onProgress } = input;
+  const { appService, client, server, contentPath, dst, singleThreaded, onProgress } = input;
   const fetchFile = () => {
     const live = findABSServerById(server.id) ?? server;
     return downloadFile({
@@ -77,6 +79,7 @@ export const downloadAbsFile = async (input: {
       // Self-hosted servers often use self-signed certificates; follow the
       // server's opt-in like absFetch does.
       skipSslVerification: allowsSelfSignedCert(live),
+      singleThreaded,
       onProgress,
     });
   };

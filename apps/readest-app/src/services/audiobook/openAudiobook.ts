@@ -254,7 +254,15 @@ export const openAudiobookSession = async (input: {
         url: `${server.url}${contentPath}`,
         duration: tracks.find((track) => track.contentUrl === contentPath)?.duration ?? 0,
         download: (dst, onProgress) =>
-          downloadAbsFile({ appService, client, server, contentPath, dst, onProgress }),
+          downloadAbsFile({
+            appService,
+            client,
+            server,
+            contentPath,
+            dst,
+            singleThreaded: true,
+            onProgress,
+          }),
         onPercent: (percent) => controller.setDownloadPercent(percent),
       });
     const clock = nativeClock
