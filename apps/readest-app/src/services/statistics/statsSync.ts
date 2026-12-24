@@ -27,11 +27,26 @@ const PUSH_CHUNK = 500;
 const PULL_PAGE = 1000;
 
 /**
+ * Send the speed v0.12.26 kept on this device (#9395), once, with the page
+ * events it was read in. The server adds it to the ones it holds (migration
+ * 039), and this device gets it back on them with its next pull.
+ */
+async function pushOldSpeed(stats: StatisticsDb, client: PushClient): Promise<void> {
+  if (await stats.getCursor('old-speed-push')) return;
+  const events = await stats.getOldSpeedEvents();
+  for (let i = 0; i < events.length; i += PUSH_CHUNK) {
+    await client.pushChanges({ statPages: events.slice(i, i + PUSH_CHUNK).map(toWirePage) });
+  }
+  await stats.setCursor('old-speed-push', 1);
+}
+
+/**
  * Push local events newer than the push cursor, in bounded chunks. The cursor
  * advances per successful chunk, so an interrupted push (e.g. a 1000-event
  * backlog over flaky network) resumes from the last chunk rather than restarting.
  */
 export async function pushStats(stats: StatisticsDb, client: PushClient): Promise<void> {
+  await pushOldSpeed(stats, client);
   const cursor = await stats.getCursor('push');
   const { events, books } = await stats.getEventsForPush(cursor);
   if (events.length === 0) return;

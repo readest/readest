@@ -1248,8 +1248,9 @@ export async function POST(req: NextRequest) {
 
     if (statPages.length > 0) {
       // The "longer-duration-wins" merge (new keys insert, existing keys update
-      // only when the incoming duration is strictly longer) runs inside the
-      // upsert_stat_pages RPC (migration 019) as one INSERT ... ON CONFLICT.
+      // only when the incoming duration is strictly longer, or brings an ext
+      // they lack) runs inside the upsert_stat_pages RPC (migrations 019 and
+      // 039) as one INSERT ... ON CONFLICT.
       // The RPC stamps user_id (auth.uid()) and updated_at (now()) itself.
       // Batches only bound the statement size; clients already chunk at 500.
       const BATCH = 500;
