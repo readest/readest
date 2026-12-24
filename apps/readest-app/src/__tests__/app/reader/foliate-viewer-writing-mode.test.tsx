@@ -253,3 +253,38 @@ it('restyles the book when the section being read turns its writing mode', async
   load(false);
   expect(h.setStyles).toHaveBeenLastCalledWith('horizontal');
 });
+
+// The quotes are given their vertical forms as a section is prepared, before it
+// says how it is set, so a vertical book kept the flat ones until it was opened
+// again.
+it('gives a section that turns out vertical its vertical quotes', async () => {
+  const settings = { writingMode: 'auto', vertical: false, rtl: false };
+  h.settings = { ...settings, replaceQuotationMarks: true } as typeof h.settings;
+  h.contents = [];
+  vi.mocked(useFoliateEvents).mockClear();
+  const props = {
+    bookKey: 'quoted-book',
+    bookDoc: { metadata: {} },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(vi.mocked(useFoliateEvents).mock.calls.some(([v]) => v)).toBe(true));
+  const onLoad = vi.mocked(useFoliateEvents).mock.calls.find(([view]) => view)![1]!.onLoad!;
+  const load = (vertical: boolean) => {
+    const doc = Object.assign(document.implementation.createHTMLDocument('section'), {
+      isEventListenersAdded: true,
+    });
+    doc.body.innerHTML = '<p>他說：“外<b>‘內’</b>外”。</p>';
+    h.directions.set(doc, { vertical, rtl: vertical });
+    onLoad(new CustomEvent('load', { detail: { doc, index: 0 } }));
+    return doc.body.textContent;
+  };
+
+  expect(load(false)).toBe('他說：“外‘內’外”。');
+  expect(load(true)).toBe('他說：﹃外﹁內﹂外﹄。');
+
+  h.settings = { ...settings, replaceQuotationMarks: false } as typeof h.settings;
+  expect(load(true)).toBe('他說：“外‘內’外”。');
+});
