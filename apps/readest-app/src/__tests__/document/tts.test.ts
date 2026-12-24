@@ -699,6 +699,31 @@ describe('sentence segmentation', () => {
     ]);
   });
 
+  it.each([
+    ['“Mr. Bennet, how can you abuse your own children?”', 'en'],
+    ['"Dr. Watson, I presume," he said.', 'en'],
+    ['‘Mrs. Long told me so.’', 'en'],
+    ['It was—Mr. Darcy himself.', 'en'],
+    ['He read it (Prof. Lang had not) twice.', 'en'],
+    ['“J. R. R. Tolkien wrote it.”', 'en'],
+    ['The rates fell (Fig. 3).', 'en'],
+    ['He lived (No. 5) there.', 'en'],
+    ['»Dr. Müller ist da«, sagte er.', 'de'],
+  ])('keeps an abbreviation after an opening quote, bracket or dash inside: %s', (text, lang) => {
+    expect(sentencesOf(text, lang)).toEqual([text]);
+  });
+
+  it.each([
+    [['“No.', 'I will not go.”']],
+    [['“No.', 'I won’t.”']],
+    [['He took vitamin-C.', 'Then he slept.']],
+    [['“DON’T.', 'STOP.”']],
+    [["“DON'T.", 'STOP.”']],
+    [['He said “Go home.”', 'Mr. Bennet left.']],
+  ])('ends a sentence that only looks like an abbreviation: %j', (sentences) => {
+    expect(sentencesOf(sentences.join(' '))).toEqual(sentences);
+  });
+
   it('keeps Romanian abbreviations inside the sentence', () => {
     const text =
       'Dl. Popescu stă pe str. Mihai Eminescu, ap. 12. Biserica Sf. Nicolae e din sec. XIX. Dădu din cap. Apoi plecă.';
