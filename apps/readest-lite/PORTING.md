@@ -46,12 +46,13 @@ and `scripts/build-frontend.sh` as in the [README](README.md#build-and-run):
 
 ```sh
 READEST_LITE_NO_KEYBOARD=1 cargo build --release --features window
-HOME=$(mktemp -d) READEST_LITE_EINK=1 \
+env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_CACHE_HOME HOME=$(mktemp -d) READEST_LITE_EINK=1 \
   BLITZ_TAURI_WINDOW=gray BLITZ_TAURI_SIZE=1404x1872 BLITZ_TAURI_SCALE=2 \
   target/release/readest-lite
 ```
 
-The scale is device pixels per CSS pixel. The Voyage (300 pixels per inch) uses 2.
+The scratch `HOME` keeps the run away from your own library; a set `XDG_*_HOME` would win over it. The
+scale is device pixels per CSS pixel. The Voyage (300 pixels per inch) uses 2.
 
 ### 3. Build for its processor
 
@@ -76,7 +77,8 @@ and `PageDown` keys, not as taps: Readest handles them itself, in the library an
 
 ### 5. Start it, and look after the device
 
-Write the device's own `run.sh`. It sets the screen size and scale, `HOME` and `TMPDIR` on storage with
+Write the device's own `run.sh`. It sets `BLITZ_TAURI_WINDOW` (`1` for X11, or your display's own value;
+without it Lite runs with no window), the screen size and scale, `HOME` and `TMPDIR` on storage with
 room, `BLITZ_FONTS`, `READEST_LITE_DOCUMENTS` (where Import starts), `READEST_LITE_EINK=1` and
 `READEST_LITE_DEVICE` (the name in Readest's list of devices).
 
@@ -87,8 +89,9 @@ turns Wi-Fi off while Lite is open, the port has to add what it needs.
 
 Go through the checks in [Device QA](QA.md#5-device-qa-kindle-voyage) with a scratch `HOME`, and add what
 your device has that a Voyage doesn't. The scripts named there were made for the Voyage and aren't in the
-repository; by hand is fine. In the pull request, say which model and firmware you used, and what you
-couldn't try.
+repository; by hand is fine. The `fsrkeypad` settings are the Kindle's. A first build has no earlier one to
+compare speed and memory with, so write its numbers down for the next. In the pull request, say which
+model and firmware you used, and what you couldn't try.
 
 ## An example
 
