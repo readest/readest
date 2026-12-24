@@ -49,6 +49,8 @@ const TAP_LEAD = 0.55;
 const HELD_LEAD = 0.35;
 /** Bisection steps that find the turn putting the point held under the finger. */
 const HELD_SOLVE_STEPS = 24;
+/** A finger that takes the sheet nearer the spine than this has no grip on it: the sheet stays put. */
+const WEAK_GRIP_X = 0.25;
 /** How far the paper beyond `CURL_FOLD` rolls up off the stack, in radians. */
 const TAP_CURL = 0.9;
 const HELD_CURL = 1.1;
@@ -116,6 +118,7 @@ export class PageFlipModel {
   private previousZ = new Float32Array(FLIP_POINTS);
 
   private grabX = 1;
+  private weakGrip = false;
   private lastTime = 0;
   private turn = 0;
   private turnSpeed = 0;
@@ -170,6 +173,7 @@ export class PageFlipModel {
     this.reset();
     this.mode = 'drag';
     this.grabX = x;
+    this.weakGrip = x < WEAK_GRIP_X;
     this.lastTime = time;
     this.hold(x, 0);
   }
@@ -185,9 +189,9 @@ export class PageFlipModel {
     this.lastTime = time;
   }
 
-  /** End a drag with the caller's outcome: the sheet falls on with its speed. A tap plays the whole turn. */
+  /** End a drag with the caller's outcome: the sheet falls on with its speed. A tap, or a drag with no grip, plays the whole turn. */
   release(commit: boolean, time: number) {
-    if (this.mode !== 'drag') {
+    if (this.mode !== 'drag' || this.weakGrip) {
       this.reset();
       if (commit) this.mode = 'tap';
       return;
@@ -203,7 +207,8 @@ export class PageFlipModel {
   /** Advance a released sheet by `deltaTime` seconds; returns true while still moving. */
   advance(deltaTime: number) {
     let remaining = clamp(deltaTime, 0, 0.25);
-    while (remaining > 0 && this.moving()) {
+    // A frame cut into whole steps can leave a rounding residue: stepping it would divide by almost nothing.
+    while (remaining > 1e-9 && this.moving()) {
       const step = Math.min(1 / 60, remaining);
       this.step(step);
       remaining -= step;
@@ -216,6 +221,7 @@ export class PageFlipModel {
   }
 
   private hold(x: number, dt: number) {
+    if (this.weakGrip) return;
     const rigid = Math.acos(clamp(x / this.grabX, -1, 1)) / Math.PI;
     this.bend = HELD_LEAD * Math.sin(Math.PI * rigid);
     this.curl =

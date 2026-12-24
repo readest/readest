@@ -71,6 +71,8 @@ internal class PageFlipModel {
         private const val HELD_LEAD = 0.35
         /** Bisection steps that find the turn putting the point held under the finger. */
         private const val HELD_SOLVE_STEPS = 24
+        /** A finger that takes the sheet nearer the spine than this has no grip on it: the sheet stays put. */
+        private const val WEAK_GRIP_X = 0.25
         /** How far the paper beyond [CURL_FOLD] rolls up off the stack, in radians. */
         private const val TAP_CURL = 0.9
         private const val HELD_CURL = 1.1
@@ -120,7 +122,7 @@ internal class PageFlipModel {
     private val previousX = FloatArray(POINTS)
     private val previousZ = FloatArray(POINTS)
 
-    private var grabX = 1.0; private var lastTime = 0.0
+    private var grabX = 1.0; private var weakGrip = false; private var lastTime = 0.0
     private var turn = 0.0; private var turnSpeed = 0.0; private var goal = 0.0
     private var age = 0.0; private var restingFor = 0.0; private var curl = 0.0
     private var bend = 0.0; private var bendSpeed = 0.0
@@ -148,7 +150,7 @@ internal class PageFlipModel {
     fun beginDrag(x: Double, y: Double, time: Double) {
         reset()
         mode = Mode.DRAG
-        grabX = x; lastTime = time
+        grabX = x; weakGrip = x < WEAK_GRIP_X; lastTime = time
         hold(x, 0.0)
     }
 
@@ -164,9 +166,9 @@ internal class PageFlipModel {
         lastTime = time
     }
 
-    /** End a drag with the caller's outcome: the sheet falls on with its speed. A tap plays the whole turn. */
+    /** End a drag with the caller's outcome: the sheet falls on with its speed. A tap, or a drag with no grip, plays the whole turn. */
     fun release(commit: Boolean, time: Double) {
-        if (mode != Mode.DRAG) {
+        if (mode != Mode.DRAG || weakGrip) {
             reset()
             if (commit) mode = Mode.TAP
             return
@@ -181,7 +183,8 @@ internal class PageFlipModel {
     /** Advance a released sheet by [deltaTime] seconds; returns true while still moving. */
     fun advance(deltaTime: Double): Boolean {
         var remaining = deltaTime.coerceIn(0.0, 0.25)
-        while (remaining > 0 && moving()) {
+        // A frame cut into whole steps can leave a rounding residue: stepping it would divide by almost nothing.
+        while (remaining > 1e-9 && moving()) {
             val step = min(1 / 60.0, remaining)
             step(step); remaining -= step
         }
@@ -191,6 +194,7 @@ internal class PageFlipModel {
     private fun moving() = mode == Mode.TAP || mode == Mode.FALL
 
     private fun hold(x: Double, dt: Double) {
+        if (weakGrip) return
         val rigid = acos((x / grabX).coerceIn(-1.0, 1.0)) / PI
         bend = HELD_LEAD * sin(PI * rigid)
         curl = HELD_CURL * smoothstep(0.0, 0.3, grabX - x) * (0.35 + 0.65 * sin(PI * rigid))

@@ -76,6 +76,9 @@ final class PageFlipModel {
   private static let heldLead = 0.35
   /// Bisection steps that find the turn putting the point held under the finger.
   private static let heldSolveSteps = 24
+  /// A finger that takes the sheet nearer the spine than this has no grip on it: the sheet stays
+  /// put.
+  private static let weakGripX = 0.25
   /// How far the paper beyond `curlFold` rolls up off the stack, in radians.
   private static let tapCurl = 0.9
   private static let heldCurl = 1.1
@@ -120,6 +123,7 @@ final class PageFlipModel {
   private var previousZ = [Float](repeating: 0, count: points)
 
   private var grabX = 1.0
+  private var weakGrip = false
   private var lastTime = 0.0
   private var turn = 0.0
   private var turnSpeed = 0.0
@@ -175,6 +179,7 @@ final class PageFlipModel {
     reset()
     mode = .drag
     grabX = x
+    weakGrip = x < Self.weakGripX
     lastTime = time
     hold(x, 0)
   }
@@ -190,10 +195,10 @@ final class PageFlipModel {
     lastTime = time
   }
 
-  /// End a drag with the caller's outcome: the sheet falls on with its speed. A tap plays the
-  /// whole turn.
+  /// End a drag with the caller's outcome: the sheet falls on with its speed. A tap, or a drag
+  /// with no grip, plays the whole turn.
   func release(_ commit: Bool, _ time: Double) {
-    guard mode == .drag else {
+    guard mode == .drag && !weakGrip else {
       reset()
       if commit { mode = .tap }
       return
@@ -209,7 +214,9 @@ final class PageFlipModel {
   /// Advance a released sheet by `deltaTime` seconds; returns true while still moving.
   func advance(_ deltaTime: Double) -> Bool {
     var remaining = clamp(deltaTime, 0, 0.25)
-    while remaining > 0 && moving() {
+    // A frame cut into whole steps can leave a rounding residue: stepping it would divide by
+    // almost nothing.
+    while remaining > 1e-9 && moving() {
       let dt = min(1.0 / 60, remaining)
       step(dt)
       remaining -= dt
@@ -220,6 +227,7 @@ final class PageFlipModel {
   private func moving() -> Bool { mode == .tap || mode == .fall }
 
   private func hold(_ x: Double, _ dt: Double) {
+    if weakGrip { return }
     let rigid = acos(clamp(x / grabX, -1, 1)) / Double.pi
     bend = Self.heldLead * sin(Double.pi * rigid)
     curl =

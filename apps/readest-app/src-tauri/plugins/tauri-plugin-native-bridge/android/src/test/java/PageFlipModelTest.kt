@@ -54,6 +54,43 @@ class PageFlipModelTest {
         }
     }
 
+    @Test fun aSheetTakenNearTheSpineStaysFlatWhileItDragsThenTurnsLikeATap() {
+        val flat = xs(PageFlipModel(), false)
+        for (grab in listOf(0.0, 0.1)) {
+            val model = PageFlipModel()
+            model.beginDrag(grab, 0.5, 0.0)
+            for (finger in listOf(grab - 0.05, grab - 0.2, -0.5)) {
+                model.moveDrag(finger, 0.5, 0.1)
+                assertEquals("grab $grab, finger at $finger", 0f, maxJump(xs(model, false), flat))
+            }
+            model.release(true, 0.2)
+            val tap = PageFlipModel()
+            tap.release(true, 0.0)
+            var frames = 0
+            while (tap.advance(tick)) {
+                assertTrue(model.advance(tick))
+                assertEquals("grab $grab, frame $frames", 0f, maxJump(xs(model, false), xs(tap, false)))
+                frames++
+            }
+        }
+    }
+
+    @Test fun theSameSheetTurnsHoweverItsFramesAreCut() {
+        // A long frame of 0.05 s is three steps of 1/60 s, and a stall is cut to 0.25 s, fifteen of them.
+        for ((frame, steps) in listOf(0.05 to 3, 0.25 to 15)) {
+            val whole = PageFlipModel()
+            val cut = PageFlipModel()
+            whole.release(true, 0.0)
+            cut.release(true, 0.0)
+            var frames = 0
+            while (whole.advance(frame)) {
+                repeat(steps) { cut.advance(1 / 60.0) }
+                assertTrue("$frame s frame $frames", maxJump(xs(whole, false), xs(cut, false)) < 1e-4f)
+                frames++
+            }
+        }
+    }
+
     @Test fun aDragThatFallsBackLandsItsFreeEdgeAfterTheSheet() {
         val model = PageFlipModel()
         model.beginDrag(0.9, 0.5, 0.0)

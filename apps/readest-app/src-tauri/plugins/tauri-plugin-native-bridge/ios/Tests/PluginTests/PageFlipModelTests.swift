@@ -58,6 +58,46 @@ final class PageFlipModelTests: XCTestCase {
     }
   }
 
+  func testASheetTakenNearTheSpineStaysFlatWhileItDragsThenTurnsLikeATap() {
+    let flat = xs(PageFlipModel(), false)
+    for grab in [0.0, 0.1] {
+      let model = PageFlipModel()
+      model.beginDrag(grab, 0.5, 0)
+      for finger in [grab - 0.05, grab - 0.2, -0.5] {
+        model.moveDrag(finger, 0.5, 0.1)
+        XCTAssertEqual(maxJump(xs(model, false), flat), 0, "grab \(grab), finger at \(finger)")
+      }
+      model.release(true, 0.2)
+      let tap = PageFlipModel()
+      tap.release(true, 0)
+      var frames = 0
+      while tap.advance(tick) {
+        XCTAssertTrue(model.advance(tick))
+        XCTAssertEqual(
+          maxJump(xs(model, false), xs(tap, false)), 0, "grab \(grab), frame \(frames)")
+        frames += 1
+      }
+    }
+  }
+
+  func testTheSameSheetTurnsHoweverItsFramesAreCut() {
+    // A long frame of 0.05 s is three steps of 1/60 s, and a stall is cut to 0.25 s, fifteen of
+    // them.
+    for (frame, steps) in [(0.05, 3), (0.25, 15)] {
+      let whole = PageFlipModel()
+      let cut = PageFlipModel()
+      whole.release(true, 0)
+      cut.release(true, 0)
+      var frames = 0
+      while whole.advance(frame) {
+        for _ in 0..<steps { _ = cut.advance(1.0 / 60) }
+        XCTAssertLessThan(
+          maxJump(xs(whole, false), xs(cut, false)), 1e-4, "\(frame) s frame \(frames)")
+        frames += 1
+      }
+    }
+  }
+
   func testADragThatFallsBackLandsItsFreeEdgeAfterTheSheet() {
     let model = PageFlipModel()
     model.beginDrag(0.9, 0.5, 0)

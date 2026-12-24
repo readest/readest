@@ -52,6 +52,45 @@ describe('PageFlipModel', () => {
     }
   });
 
+  it('keeps a sheet taken near the spine flat while it drags, then turns it like a tap', () => {
+    const flat = xs(new PageFlipModel(), false);
+    for (const grab of [0, 0.1]) {
+      const model = new PageFlipModel();
+      model.beginDrag(grab, 0.5, 0);
+      for (const finger of [grab - 0.05, grab - 0.2, -0.5]) {
+        model.moveDrag(finger, 0.5, 0.1);
+        expect(maxJump(xs(model, false), flat), `grab ${grab}, finger at ${finger}`).toBe(0);
+      }
+      model.release(true, 0.2);
+      const tap = new PageFlipModel();
+      tap.release(true, 0);
+      for (let frames = 0; tap.advance(tick); frames++) {
+        expect(model.advance(tick)).toBe(true);
+        expect(maxJump(xs(model, false), xs(tap, false)), `grab ${grab}, frame ${frames}`).toBe(0);
+      }
+    }
+  });
+
+  it('turns the same sheet however its frames are cut', () => {
+    // A long frame of 0.05 s is three steps of 1/60 s, and a stall is cut to 0.25 s, fifteen of them.
+    for (const [frame, steps] of [
+      [0.05, 3],
+      [0.25, 15],
+    ] as const) {
+      const whole = new PageFlipModel();
+      const cut = new PageFlipModel();
+      whole.release(true, 0);
+      cut.release(true, 0);
+      for (let frames = 0; whole.advance(frame); frames++) {
+        for (let k = 0; k < steps; k++) cut.advance(1 / 60);
+        expect(
+          maxJump(xs(whole, false), xs(cut, false)),
+          `${frame} s frame ${frames}`,
+        ).toBeLessThan(1e-4);
+      }
+    }
+  });
+
   it('lands the free edge after the sheet when a drag falls back', () => {
     const model = new PageFlipModel();
     model.beginDrag(0.9, 0.5, 0);
