@@ -522,6 +522,8 @@ async fn send_with_timeout(
             Err(StatusCode::GATEWAY_TIMEOUT)
         }
         Ok(Err(e)) => {
+            // The URL in the error carries the access token.
+            let e = e.without_url();
             log::warn!("media proxy: {host} unreachable: {e}");
             Err(StatusCode::BAD_GATEWAY)
         }
@@ -971,6 +973,35 @@ mod tests {
             .unwrap_err();
 
         assert_eq!(err, StatusCode::GATEWAY_TIMEOUT);
+    }
+
+    static LOGGED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+    struct Recorder;
+
+    impl log::Log for Recorder {
+        fn enabled(&self, _: &log::Metadata) -> bool {
+            true
+        }
+        fn log(&self, record: &log::Record) {
+            LOGGED.lock().unwrap().push(record.args().to_string());
+        }
+        fn flush(&self) {}
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_upstream_is_logged_without_its_token() {
+        log::set_logger(&Recorder).unwrap();
+        log::set_max_level(log::LevelFilter::Warn);
+
+        let url = "http://127.0.0.1:1/api/items/i1/file/2?token=unlogged";
+        send_with_timeout(test_client().get(url), HEADER_TIMEOUT, "abs.test")
+            .await
+            .unwrap_err();
+
+        let logged = LOGGED.lock().unwrap().clone();
+        let line = logged.iter().find(|l| l.contains("abs.test")).unwrap();
+        assert!(!line.contains("unlogged"), "{line}");
     }
 
     #[tokio::test]
