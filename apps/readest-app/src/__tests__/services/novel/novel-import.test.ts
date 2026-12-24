@@ -655,3 +655,19 @@ it('rejects a private table of contents before fetching', async () => {
   );
   expect(fetchPage).not.toHaveBeenCalled();
 });
+
+it('takes the story over a longer author note next to it', () => {
+  const paragraphs = (label: string, count: number) =>
+    Array.from(
+      { length: count },
+      (_, i) => `<p>${label} ${i}, thank you, with enough words, commas, and text to score.</p>`,
+    ).join('');
+  const page = `<!DOCTYPE html><html><head><style>.cnX1 { display: none; speak: never; }</style></head><body>
+<div class="chapter-inner chapter-content">${paragraphs('Story line', 3)}<p class="cnX1">Stolen content warning.</p></div>
+<div class="portlet author-note-portlet"><div class="author-note">${paragraphs('Patron', 40)}</div></div>
+</body></html>`;
+  const html = extractChapterHtml(page, 'Chapter 377', 'https://www.royalroad.com/c/377');
+  expect(html).toContain('Story line 2');
+  expect(html).not.toContain('Patron');
+  expect(html).not.toContain('Stolen content');
+});

@@ -317,11 +317,33 @@ const CHAPTER_CONTENT_SELECTORS = [
   '.content',
 ];
 
+// Markup that unambiguously holds the story, so it wins over Readability. Royal
+// Road puts author notes in sibling boxes that can outscore a chapter's prose.
+const EXACT_CHAPTER_SELECTOR = '.chapter-inner';
+
+/**
+ * The exact chapter container's markup, minus anything the page's own
+ * stylesheet hides: Royal Road plants anti-piracy paragraphs that way.
+ */
+const extractExactChapter = (pageHtml: string, pageUrl: string): string | null => {
+  const body = parsePageDocument(pageHtml, pageUrl).querySelector(EXACT_CHAPTER_SELECTOR);
+  if (!body) return null;
+  // Read the stylesheets from the raw page, which sanitizing may not preserve.
+  const raw = new DOMParser().parseFromString(pageHtml, 'text/html');
+  for (const style of raw.querySelectorAll('style')) {
+    const rules = style.textContent?.matchAll(/\.([\w-]+)\s*\{[^}]*\bdisplay\s*:\s*none\b/gi);
+    for (const [, className] of rules ?? []) {
+      body.querySelectorAll(`.${CSS.escape(className!)}`).forEach((el) => el.remove());
+    }
+  }
+  return body.innerHTML;
+};
+
 const normalizeTitle = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /**
- * Extract one chapter's prose. Readability first, known content selectors as
- * fallback; assets are bundled separately and the TOC's chapter title is prepended as the
+ * Extract one chapter's prose. Exact site markup first, then Readability, then
+ * known content selectors as fallback; assets are bundled separately and the TOC's chapter title is prepended as the
  * canonical heading.
  */
 export function extractChapterHtml(
@@ -329,13 +351,15 @@ export function extractChapterHtml(
   chapterTitle: string,
   pageUrl: string,
 ): string | null {
-  let content: string | null = null;
-  try {
-    // Readability mutates the document it scores, so give it its own parse.
-    const doc = parsePageDocument(pageHtml, pageUrl);
-    content = new Readability(doc).parse()?.content ?? null;
-  } catch {
-    content = null;
+  let content = extractExactChapter(pageHtml, pageUrl);
+  if (!content || stripTags(content).length < CHAPTER_QUALITY_FLOOR) {
+    try {
+      // Readability mutates the document it scores, so give it its own parse.
+      const doc = parsePageDocument(pageHtml, pageUrl);
+      content = new Readability(doc).parse()?.content ?? null;
+    } catch {
+      content = null;
+    }
   }
   if (!content || stripTags(content).length < CHAPTER_QUALITY_FLOOR) {
     const doc = parsePageDocument(pageHtml, pageUrl);
