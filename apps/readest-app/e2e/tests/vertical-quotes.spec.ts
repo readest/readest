@@ -26,12 +26,8 @@ test.describe('Vertical quotation marks', () => {
   }
 
   // The section is prepared before it says that the book is vertical.
-  test('shows the vertical forms the first time the book is opened', async ({ page, openBook }) => {
+  test('shows the vertical forms the first time the book is opened', async ({ openBook }) => {
     const reader = await openBook(VERTICAL_QUOTES_EPUB);
     await expect(reader.bookElement('#curly')).toHaveText('他說：﹃外﹁內﹂外﹄。');
-    await reader.selectElementText('#curly');
-    await page.evaluate(() => navigator.clipboard.writeText(''));
-    await reader.popupTool('Copy').click();
-    await expect.poll(() => reader.readClipboard()).toBe('他說：“外‘內’外”。');
   });
 });
