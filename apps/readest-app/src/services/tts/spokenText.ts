@@ -96,8 +96,8 @@ const MONTHS =
     ' ',
   );
 
-const FEMALE_SAINT = /^(?:Treime|Cruce|Liturghie|Vineri|Împărtășanie)$|[aă]$/;
-const MALE_SAINT = /^(?:Toma|Luca|Mina|Sava|Nichita|Zaharia|Ilia|Anania|Iona|Varnava)$/;
+const FEMALE_SAINT = /^(?:Treime|Cruce|Liturghie|Vineri|Împărtășanie)$|[aă]$/iu;
+const MALE_SAINT = /^(?:Toma|Luca|Mina|Sava|Nichita|Zaharia|Ilia|Anania|Iona|Varnava)$/i;
 
 // The start of a word. A captured character, as WebKit's older versions can't
 // parse a lookbehind.
@@ -106,7 +106,10 @@ const alternatives = (words: Record<string, string>) =>
   Object.keys(words)
     .sort((a, b) => b.length - a.length)
     .map((word) => {
-      const escaped = word.replace(/\./g, '\\.').replace(/ /g, '\\s').replace('hr', '\\s?[Hh]r');
+      const escaped = word
+        .replace(/[\\.]/g, '\\$&')
+        .replace(/ /g, '\\s')
+        .replace('hr', '\\s?[Hh]r');
       const first = escaped[0]!;
       // Lowercase or capitalised only: DNA is not "doamna".
       return `[${first}${first.toUpperCase()}${first === 'ș' ? 'şŞ' : ''}]${escaped.slice(1)}`;
@@ -295,7 +298,7 @@ const applyEdits = (source: string, edits: Edit[]): SpokenText => {
 /** The text to speak instead of `source`, or null when it is fine as it is. */
 export const getSpokenText = (source: string, lang: string): SpokenText | null => {
   const composing: Edit[] = [];
-  for (const { 0: letter, index } of source.matchAll(/\p{Script=Latin}\p{M}+/gu)) {
+  for (const { 0: letter, index } of source.matchAll(/\p{L}\p{M}+/gu)) {
     const text = letter.normalize('NFC');
     if (text !== letter) composing.push({ start: index!, end: index! + letter.length, text });
   }

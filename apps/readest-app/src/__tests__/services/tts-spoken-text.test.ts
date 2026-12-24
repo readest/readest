@@ -11,6 +11,7 @@ describe('getSpokenText', () => {
     ['Str. Mihai Eminescu nr. 5, ap. 12', 'Strada Mihai Eminescu numărul 5, apartamentul 12'],
     ['Biserica Sf. Nicolae și Sf. Maria', 'Biserica Sfântul Nicolae și Sfânta Maria'],
     ['Sf. Luca, Sf. Treime', 'Sfântul Luca, Sfânta Treime'],
+    ['Sf. MARIA, Sf. TREIME, Sf. LUCA', 'Sfânta MARIA, Sfânta TREIME, Sfântul LUCA'],
     [
       'În 44 î.Hr. și în 100 d. Hr. a fost',
       'În 44 înainte de Hristos și în 100 după Hristos a fost',
@@ -66,6 +67,13 @@ describe('getSpokenText', () => {
     expect(speak('Știința'.normalize('NFD'))).toBe('Știința');
     expect(speak('café'.normalize('NFD'), 'fr')).toBe('café');
     expect(getSpokenText('café', 'fr')).toBeNull();
+    for (const [text, lang] of [
+      ['γυναίκα', 'el'],
+      ['зелёный чай', 'ru'],
+      ['がっこう', 'ja'],
+    ] as const) {
+      expect(speak(text.normalize('NFD'), lang)).toBe(text);
+    }
   });
 
   // Word highlighting looks the reported words up in the text on the page.
@@ -99,6 +107,17 @@ describe('getSpokenText', () => {
     expect(highlighted(nfd).words).toEqual(
       ['Știința', 'dlui', 'dl.', 'Țară'].map((w) => w.normalize('NFD')),
     );
+  });
+
+  // The audio cache takes sentences that differ only in whitespace as one.
+  test('finds an abbreviation the page has with another space in it', () => {
+    const { boundaries } = highlighted('Vezi, de\u00a0ex. aici.');
+    const page = 'Vezi, de ex. aici.';
+    const offsets = computeWordOffsets(
+      page,
+      boundaries.map((b) => b.text),
+    );
+    expect(offsets.map((o) => o && page.slice(o.start, o.end))).toEqual(['Vezi', 'de ex.', 'aici']);
   });
 
   test('keeps several spoken words on their one abbreviation', () => {
