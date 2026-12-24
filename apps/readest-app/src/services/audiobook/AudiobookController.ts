@@ -259,8 +259,8 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
         this.#interrupt(resumeAt);
         return;
       }
-    } else if (this.#downloadPercent !== null) {
-      // Nothing to play yet. Whatever started the download handles its failure.
+    } else if (this.#loading) {
+      // Nothing to play yet. Whatever started the load handles its failure.
       try {
         await this.#loading;
       } catch {
@@ -416,6 +416,8 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   #position(): number {
+    // After an error the clock may still stand in the track before.
+    if (this.#errorResumeAt !== null) return this.#errorResumeAt;
     return this.#timeline.toGlobal(this.#trackIndex, this.#clock.currentTime);
   }
 

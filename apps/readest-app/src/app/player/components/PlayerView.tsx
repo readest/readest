@@ -289,7 +289,15 @@ const PlayerView = ({
               {currentChapter.title}
             </span>
           )}
-          {downloadLabel && <span className='text-base-content/60 text-sm'>{downloadLabel}</span>}
+          {/* Said once, not at every percent. */}
+          <span role='status' className='sr-only'>
+            {downloadLabel && _('Downloading…')}
+          </span>
+          {downloadLabel && (
+            <span aria-hidden='true' className='text-base-content/60 text-sm'>
+              {downloadLabel}
+            </span>
+          )}
         </div>
         <div className='w-full max-w-md'>
           <TTSScrubber

@@ -139,10 +139,14 @@ describe('PlayerView while a track downloads', () => {
       />,
     );
     expect(screen.queryByText(/Downloading/)).toBeNull();
+    // A screen reader hears it once, not at every percent.
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
     setPercent(-1);
-    expect(screen.getByText('Downloading…')).toBeTruthy();
+    expect(status.textContent).toBe('Downloading…');
     setPercent(45);
-    expect(screen.getByText('Downloading… {{percent}}%')).toBeTruthy();
+    expect(screen.getByText('Downloading… {{percent}}%').getAttribute('aria-hidden')).toBe('true');
+    expect(status.textContent).toBe('Downloading…');
     setPercent(null);
     expect(screen.queryByText(/Downloading/)).toBeNull();
   });

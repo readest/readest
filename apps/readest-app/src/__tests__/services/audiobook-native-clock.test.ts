@@ -118,6 +118,17 @@ describe('NativeAudiobookClock', () => {
       clock.destroy();
     });
 
+    // Between the file and the load another book may take the player.
+    test('leaves nothing to set up between the file and the load', async () => {
+      const { land, clock } = fetching();
+      const actions = () => controlCalls.map((c) => c['action']);
+      const loading = clock.load('http://x/1.m4b', 0);
+      await vi.waitFor(() => expect(actions()).toEqual(['start-session', 'abort']));
+      await land(1);
+      await loading;
+      expect(actions()).toEqual(['start-session', 'abort', 'load', 'set-rate']);
+    });
+
     test('plays nothing when it was destroyed meanwhile', async () => {
       const { land, clock } = fetching();
       const loading = clock.load('http://x/1.m4b', 0);

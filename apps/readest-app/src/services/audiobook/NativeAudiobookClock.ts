@@ -136,12 +136,14 @@ export class NativeAudiobookClock implements AudiobookClock {
       // would report again, and read the new position meanwhile.
       this.#stopPolling();
       this.#cache = { mediaSec: Math.max(0, startAt), playing: false, at: performance.now() };
+    }
+    await this.#ensureReady();
+    if (this.#getFile) {
       await invoke('plugin:native-tts|playout_control', { payload: { action: 'abort' } });
       path = await this.#getFile(url);
       // Destroyed meanwhile: another book may have the player.
       if (loads !== this.#loads) return;
     }
-    await this.#ensureReady();
     const positionMs = Math.max(0, startAt) * 1000;
     await invoke('plugin:native-tts|playout_control', {
       payload: { action: 'load', path, positionMs },

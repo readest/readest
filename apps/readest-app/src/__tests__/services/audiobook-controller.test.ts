@@ -246,12 +246,11 @@ describe('AudiobookController', () => {
   });
 
   // A track that has to be downloaded can take minutes, or fail (#9474).
-  describe('while a track downloads', () => {
+  describe('while a track loads', () => {
     let land: () => void;
     let play: ReturnType<typeof vi.spyOn>;
     const download = () => {
       vi.spyOn(clock, 'load').mockReturnValue(new Promise<void>((done) => (land = done)));
-      controller.setDownloadPercent(10);
     };
     beforeEach(() => {
       play = vi.spyOn(clock, 'play');
@@ -331,6 +330,18 @@ describe('AudiobookController', () => {
       await controller.start();
       expect(load).toHaveBeenLastCalledWith('http://x/f/1?token=t', 40);
       expect(controller.state).toBe('playing');
+    });
+
+    it('shows and saves the place to retry, not where the clock stands', async () => {
+      const onEnd = vi.fn();
+      controller = new AudiobookController(source(), clock, { onEnd });
+      await controller.start();
+      clock.currentTime = 40;
+      vi.spyOn(clock, 'load').mockRejectedValueOnce(new Error('404'));
+      await controller.seekToTime(150);
+      expect(controller.getPlaybackInfo()?.position).toBe(150);
+      await controller.shutdown();
+      expect(onEnd).toHaveBeenCalledWith(150);
     });
 
     describe('and the listener then goes elsewhere', () => {

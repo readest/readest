@@ -199,7 +199,13 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
         </BookCoverImage>
         <span className='min-w-0 flex-1 truncate text-sm'>{title}</span>
         {downloadLabel && (
-          <span className='shrink-0 text-xs tabular-nums opacity-70'>{downloadLabel}</span>
+          <>
+            {/* Said once, not at every percent. */}
+            <span className='sr-only'>{_('Downloading…')}</span>
+            <span aria-hidden='true' className='shrink-0 text-xs tabular-nums opacity-70'>
+              {downloadLabel}
+            </span>
+          </>
         )}
         {timerLabel && (
           <span className='shrink-0 text-xs tabular-nums opacity-70'>{timerLabel}</span>
