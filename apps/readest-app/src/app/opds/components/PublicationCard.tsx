@@ -7,7 +7,7 @@ import { getOPDSLocalizedText, getOPDSSeries } from '@/services/opds/metadata';
 import { CachedImage } from '@/components/CachedImage';
 import { OPDSPublication, REL } from '@/types/opds';
 import { getFormatExt } from '@/services/opds/formats';
-import { formatSeries } from '@/utils/book';
+import { formatSeries, getSeriesIndex } from '@/utils/book';
 import { getURLFilename } from '@/utils/path';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatContributorName } from '../utils/opdsUtils';
@@ -16,6 +16,8 @@ interface PublicationCardProps {
   publication: OPDSPublication;
   /** A full-width row with a thumbnail and the whole title, for the list view. */
   list?: boolean;
+  /** Leaves the series line empty on a book without one, so a grid's cards are equally tall. */
+  reserveSeries?: boolean;
   baseURL: string;
   onClick: () => void;
   onLongPress?: () => void;
@@ -29,6 +31,7 @@ interface PublicationCardProps {
 export function PublicationCard({
   publication,
   list = false,
+  reserveSeries = false,
   baseURL,
   onClick,
   onLongPress,
@@ -77,12 +80,20 @@ export function PublicationCard({
   const title = publicationTitle || _('Untitled');
   const series = getOPDSSeries(publication.metadata?.belongsTo?.series);
   const seriesLabel = series && formatSeries(series.name, series.index);
-  const seriesLine = seriesLabel && (
-    <span
-      dir='auto'
-      className='text-base-content/70 block truncate text-xs [text-align:-webkit-match-parent] [text-align:match-parent]'
-    >
-      {seriesLabel}
+  const seriesIndex = getSeriesIndex(series?.index);
+  // Only the name is cut: the number is what tells volumes apart.
+  const seriesLine = (series || reserveSeries) && (
+    <span className='text-base-content/70 flex text-xs'>
+      {series ? (
+        <span dir='auto' className='flex min-w-0'>
+          <span className='truncate'>{series.name}</span>
+          {seriesIndex !== undefined && (
+            <span className='shrink-0 whitespace-pre'>{` #${seriesIndex}`}</span>
+          )}
+        </span>
+      ) : (
+        '\u00a0'
+      )}
     </span>
   );
   const selectionMark = selected !== undefined && !disabled && (

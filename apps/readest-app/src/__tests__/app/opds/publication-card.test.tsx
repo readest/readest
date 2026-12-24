@@ -149,6 +149,9 @@ describe('PublicationCard series (#9431)', () => {
       />,
     );
 
-    expect(screen.getByRole('button').textContent).toBe(`VolumeWriter${expected}`);
+    const card = screen.getByRole('button');
+    expect(card.textContent).toBe(`VolumeWriter${expected}`);
+    // A row is named by its text; a grid card names itself.
+    if (!list) expect(card.getAttribute('aria-label')).toBe(`Volume, ${expected}`);
   });
 });

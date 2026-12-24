@@ -13,7 +13,7 @@ import { IoAdd, IoChevronBack, IoChevronForward, IoFilter } from 'react-icons/io
 import { MdCheckCircle } from 'react-icons/md';
 import { PiSelectionAll } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
-import { getOPDSLocalizedText } from '@/services/opds/metadata';
+import { getOPDSLocalizedText, getOPDSSeries } from '@/services/opds/metadata';
 import {
   OPDSFeed,
   OPDSGenericLink,
@@ -216,16 +216,24 @@ export function FeedView({
   const [selection, setSelection] = useState<{ feed: OPDSFeed; books: Set<OPDSPublication> }>();
   const [showBatchFor, setShowBatchFor] = useState<OPDSFeed>();
   const selected = selection?.feed === feed ? selection.books : undefined;
-  const downloadable = useMemo(() => {
-    if (!onDownloadBatch) return new Set<OPDSPublication>();
-    const publications = [
+  const publications = useMemo(
+    () => [
       ...(feed.publications ?? []),
       ...(feed.groups ?? []).flatMap((group) => group.publications ?? []),
-    ];
+    ],
+    [feed],
+  );
+  const downloadable = useMemo(() => {
+    if (!onDownloadBatch) return new Set<OPDSPublication>();
     return new Set(
       publications.filter((publication) => getBatchDownloadLinks(publication).length > 0),
     );
-  }, [feed, !!onDownloadBatch]);
+  }, [publications, !!onDownloadBatch]);
+  // The grid and the carousels size every card by the first one they render.
+  const hasSeries = useMemo(
+    () => publications.some(({ metadata }) => getOPDSSeries(metadata?.belongsTo?.series)),
+    [publications],
+  );
 
   const hasFacets = feed.facets && feed.facets.length > 0;
 
@@ -262,6 +270,7 @@ export function FeedView({
           key={itemIndex}
           publication={publication}
           list={list}
+          reserveSeries={!list && hasSeries}
           baseURL={baseURL}
           onClick={() =>
             selected ? updateSelection(true) : onPublicationSelect(groupIndex, itemIndex)
@@ -278,6 +287,7 @@ export function FeedView({
       baseURL,
       downloadable,
       feed,
+      hasSeries,
       onGenerateCachedImageUrl,
       onPublicationSelect,
       resolveURL,
