@@ -117,3 +117,41 @@ describe('PublicationCard list row (#8127)', () => {
     );
   });
 });
+
+describe('PublicationCard series (#9431)', () => {
+  afterEach(cleanup);
+
+  it.each([
+    { list: false, series: { name: 'Example Series', position: 2 }, expected: 'Example Series #2' },
+    { list: true, series: [{ name: { en: 'Prelude' }, position: 0 }], expected: 'Prelude #0' },
+    { list: false, series: 'The Trilogy', expected: 'The Trilogy' },
+    { list: true, series: { name: ' ', position: 3 }, expected: '' },
+  ])('shows the catalog series after the author (list=$list, "$expected")', ({
+    list,
+    series,
+    expected,
+  }) => {
+    render(
+      <PublicationCard
+        list={list}
+        publication={{
+          ...publication,
+          metadata: {
+            title: 'Volume',
+            author: [{ name: 'Writer', links: [] }],
+            belongsTo: { series },
+          },
+        }}
+        baseURL='https://catalog.example.com/opds'
+        onClick={vi.fn()}
+        resolveURL={(href) => href}
+        onGenerateCachedImageUrl={vi.fn(async (url: string) => url)}
+      />,
+    );
+
+    const card = screen.getByRole('button');
+    expect(card.textContent).toBe(`VolumeWriter${expected}`);
+    // A row is named by its text; a grid card names itself.
+    if (!list) expect(card.getAttribute('aria-label')).toBe(`Volume, ${expected}`);
+  });
+});
