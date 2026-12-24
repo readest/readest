@@ -206,6 +206,8 @@ vi.mock('@/app/reader/components/annotator/ImportAnnotationsDialog', () => ({
 import Annotator from '@/app/reader/components/annotator/Annotator';
 import { useSaveBooknoteNoteText } from '@/app/reader/hooks/useSaveBooknoteNoteText';
 import type { useTextSelector } from '@/app/reader/hooks/useTextSelector';
+import { storeInk } from '@/services/handwriting/inkFile';
+import type { FileSystem } from '@/types/system';
 import type { BookNote } from '@/types/book';
 
 const note = (id: string, chapter: number, more: Partial<BookNote> = {}): BookNote => ({
@@ -288,6 +290,17 @@ describe('notes without a page number', () => {
     ]);
   });
 
+  test("get one that is saved in a drawing's file too", async () => {
+    const writeFile = vi.fn();
+    const fs = { exists: async () => false, writeFile } as unknown as FileSystem;
+    h.config.booknotes[0] = note('a', 8, { type: 'ink', ink: [] });
+    await storeInk(fs, { hash: 'book' }, h.config);
+    await finish();
+    await storeInk(fs, { hash: 'book' }, h.config);
+    expect(writeFile).toHaveBeenCalledTimes(2);
+    expect(writeFile.mock.calls[1]![2]).toContain('"page":9');
+  });
+
   test('get one without keeping a text that then fails to save', async () => {
     let fail = () => {};
     h.saveConfig.mockImplementationOnce(
@@ -299,6 +312,6 @@ describe('notes without a page number', () => {
     expect(h.config.booknotes[0]).toMatchObject({ note: 'new text', page: 9 });
     fail();
     expect(await saved).toBe(false);
-    expect(h.config.booknotes[0]!.note).toBe('');
+    expect(h.config.booknotes[0]).toMatchObject({ note: '', updatedAt: 1, page: 9 });
   });
 });

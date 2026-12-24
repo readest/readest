@@ -1447,12 +1447,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         try {
           const progress = await view.getCFIProgress(annotation.cfi);
           // The note as it is now: since the book opened it may have been changed
-          // or moved. Set in place, so that a save under way still knows it.
-          const note = getConfig(bookKey)?.booknotes?.find(
+          // or moved. It goes straight into the current list, which closing the
+          // book saves, and is a new object, or a drawing's file isn't written.
+          const booknotes = getConfig(bookKey)?.booknotes ?? [];
+          const at = booknotes.findIndex(
             ({ id, cfi }) => id === annotation.id && cfi === annotation.cfi,
           );
+          const note = booknotes[at];
           if (!cancelled && progress && note && !note.page) {
-            note.page = progress.location.current + 1;
+            booknotes[at] = { ...note, page: progress.location.current + 1 };
             touched = true;
           }
         } catch (err) {
