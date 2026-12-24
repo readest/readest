@@ -176,6 +176,22 @@ describe('paginator reopens a place on the spread it was saved from (browser)', 
     });
   });
 
+  it.each(
+    Object.entries(LAYOUTS),
+  )('reopens a one-page section on the same spread (%s)', async (_, layout) => {
+    // Title, copyright and dedication pages: read from the start, c starts
+    // the second spread, with d beside it.
+    const pages = () => ['a', 'b', 'c', 'd'].map((n) => makeSection(fill(n, 1, layout), layout));
+    const toC = { index: 2, anchor: rangeOf('c-0') };
+    const { el } = open(pages(), layout);
+    await goTo(el, toC);
+    const pairs = () => ['a-0', 'b-0', 'c-0', 'd-0'].map((id) => sideOf(el, id));
+    // a, two sections back, loads last
+    await vi.waitFor(() => expect(pageOf(el, 'a-0')).not.toBeNaN(), { timeout: 5000 });
+    await frames(4);
+    expect(pairs()).toEqual([-2, -1, 0, 1]);
+  });
+
   it('keeps the fraction when a page break needs a blank page in only one pairing', async () => {
     // b's header breaks after itself, so b-0 starts a spread: read from the
     // start, the header is on the second page of the first spread; reopened
