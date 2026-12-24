@@ -199,6 +199,7 @@ export class NativeAudiobookClock implements AudiobookClock {
       playing: this.#cache.playing,
       at: performance.now(),
     };
+    this.#waitingAt = null;
     await this.#nativeSession;
     await invoke('plugin:native-tts|playout_control', {
       payload: { action: 'seek', positionMs: Math.max(0, seconds) * 1000 },

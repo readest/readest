@@ -2038,7 +2038,9 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       let item = player.currentItem, item.status == .readyToPlay
     else { return nil }
     if let stream = playoutRemoteStream { return stream.progress.received }
-    return item.accessLog()?.events.reduce(0) { $0 + $1.numberOfBytesTransferred }
+    let counts = item.accessLog()?.events.map(\.numberOfBytesTransferred) ?? []
+    // A negative count is an unknown one.
+    return counts.isEmpty || counts.contains { $0 < 0 } ? nil : counts.reduce(0, +)
   }
 
   // End of the last sample above the speech threshold, plus a pad for a natural

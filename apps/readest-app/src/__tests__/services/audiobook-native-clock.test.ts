@@ -435,6 +435,22 @@ describe('NativeAudiobookClock', () => {
       expect(stall).not.toHaveBeenCalled();
     });
 
+    // A poll sent before the seek still reads the old position.
+    test('starts counting again after a seek', async () => {
+      const { clock, stall } = await playing();
+      position = {
+        session: 5,
+        index: 0,
+        positionMs: 42_000,
+        playing: false,
+        receivedBytes: 680_000,
+      };
+      await vi.advanceTimersByTimeAsync(19_000);
+      await clock.seek(100);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(stall).not.toHaveBeenCalled();
+    });
+
     // The player seeks in place when told to load the file it holds, and goes on
     // waiting on a connection that hangs.
     test('loads the same track into a new session after a stall', async () => {
@@ -448,6 +464,12 @@ describe('NativeAudiobookClock', () => {
       };
       await vi.advanceTimersByTimeAsync(21_000);
 
+      const answer = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+        const res = await answer(cmd, args);
+        const action = (args as { payload?: Record<string, unknown> })?.payload?.['action'];
+        return action === 'start-session' ? { session: 6 } : res;
+      });
       controlCalls = [];
       await clock.load(URL_1, 42);
       expect(controlCalls.map((call) => call['action'])).toEqual([
@@ -459,6 +481,15 @@ describe('NativeAudiobookClock', () => {
       controlCalls = [];
       await clock.load(URL_1, 50);
       expect(controlCalls.map((call) => call['action'])).toEqual(['load', 'set-rate']);
+
+      // The dead stream's position no longer counts, the new one's does.
+      await clock.play();
+      position = { session: 5, index: 0, positionMs: 7_000, playing: false };
+      await vi.advanceTimersByTimeAsync(250);
+      expect(clock.currentTime).toBeGreaterThanOrEqual(50);
+      position = { session: 6, index: 0, positionMs: 60_000, playing: false };
+      await vi.advanceTimersByTimeAsync(250);
+      expect(clock.currentTime).toBe(60);
     });
 
     // The page sleeps under the screen lock while the player plays on.
