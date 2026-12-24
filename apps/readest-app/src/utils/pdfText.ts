@@ -400,7 +400,12 @@ export const getPdfCfiRange = (range: Range): Range => {
   const slices = getPdfSlices(range, page).sort((a, b) => a.run.index - b.run.index);
   const parts: { slices: PdfSlice[]; length: number }[] = [];
   slices.forEach((slice, i) => {
-    if (slice.run.index - 1 !== slices[i - 1]?.run.index) parts.push({ slices: [], length: 0 });
+    const last = slices[i - 1];
+    const follows =
+      last?.run.index === slice.run.index - 1 &&
+      last.to === last.run.el.textContent!.length &&
+      slice.from === 0;
+    if (!follows) parts.push({ slices: [], length: 0 });
     const part = parts.at(-1)!;
     part.slices.push(slice);
     part.length += slice.to - slice.from;

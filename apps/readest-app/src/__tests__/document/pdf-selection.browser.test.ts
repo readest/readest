@@ -280,6 +280,30 @@ describe('formulas a file has after its text', () => {
     expect(`${getPdfCfiRange(rangeOf('L(w)', 'L(w)'))}`).toBe('L(w)');
   });
 
+  it('do not make a highlight cover the rest of two runs selected in part', async () => {
+    const { rangeOf } = await open([
+      [60, 100, 14, 'We want the loss'],
+      [205, 100, 14, 'to be as small'],
+      [60, 120, 14, 'as it can be made here'],
+      [172, 100, 14, 'L(w)'],
+    ]);
+    // From inside the formula, which follows the next line in the file
+    const covered = `${getPdfCfiRange(rangeOf('be made', 'L('))}`;
+    expect(covered).toMatch(/^to be as small\s*as it can $/);
+  });
+
+  it('are read with their line when all of them end one', async () => {
+    const runs: Run[] = [
+      [60, 100, 14, 'We want the weights'],
+      [193, 100, 14, 'that make the loss'],
+      [60, 120, 14, 'The gradient points uphill, so we step'],
+      [313, 100, 14, 'L(w)'],
+    ];
+    expect(await text(runs, 'We want', 'The gradient')).toBe(
+      'We want the weights that make the loss L(w) The gradient',
+    );
+  });
+
   it('take in the words at both ends as they are read', async () => {
     const { layer, rangeOf } = await open(EXPORTED);
     // From the formula to the middle of "uphill", which the file has before it
@@ -305,10 +329,10 @@ describe('formulas a file has after its text', () => {
       texts.map((text, i): Run => [x, 100 + i * 18, 14, text]);
     const { layer, rangeOf } = await open([
       ...column(60, ['Text of a column that', 'is set beside another', 'one of the same page']),
-      ...column(200, ['with a gutter that is', 'less than a letter of', 'its text is high here']),
+      ...column(204, ['with a gutter that is', 'less than a letter of', 'its text is high here']),
     ]);
-    const right = layer.children[0]!.getBoundingClientRect().right;
-    expect(rangeOf('with', 'with').getBoundingClientRect().left - right).toBeLessThan(14);
+    const { right } = rangeOf('one of', 'page').getBoundingClientRect();
+    expect(rangeOf('its', 'its').getBoundingClientRect().left - right).toBeLessThan(10);
     expect(getPdfTextFromRange(rangeOf('Text', 'same'), layer)).toBe(
       'Text of a column that is set beside another one of the same',
     );

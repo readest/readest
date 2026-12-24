@@ -279,7 +279,8 @@ export const useInstantAnnotation = ({
     (doc: Document, index: number, newRange: Range, dragPoint: Point): boolean => {
       const view = getView(bookKey);
       if (!view) return false;
-      const cfi = view.getCFI(index, getPdfCfiRange(newRange));
+      const covered = getPdfCfiRange(newRange);
+      const cfi = view.getCFI(index, covered);
       if (!cfi) return false;
 
       clearPreviewAnnotation();
@@ -287,7 +288,7 @@ export const useInstantAnnotation = ({
       const views = getViewsById(bookKey.split('-')[0]!);
       views.forEach((v) => v?.addAnnotation(annotation));
       previewAnnotationRef.current = annotation;
-      previewRangeRef.current = { range: newRange, cfi, contents: newRange.cloneContents() };
+      previewRangeRef.current = { range: newRange, cfi, contents: covered.cloneContents() };
 
       const progress = getProgress(bookKey);
       setEditingAnnotation(annotation);

@@ -138,13 +138,18 @@ const isTorn = ({ runs }: PrintedLine) => runs.at(-1)!.index - runs[0]!.index >=
 
 const isRtl = ({ runs }: PrintedLine) => runs.some(({ el }) => (el as HTMLElement).dir === 'rtl');
 
-/** Whether text of this line is printed before what the file has before it. A
- * line can also be torn when it is two, of columns close to each other. */
+/** Whether text of this line comes later in the file than text after it, or ends
+ * the line a word space away. A line can also be torn when it is two, of columns
+ * close to each other. */
 const isFilledIn = (line: PrintedLine) => {
   const runs = [...line.runs].sort((a, b) => a.box.left - b.box.left);
-  return (
-    !isRtl(line) && isTorn(line) && runs.some((run, i) => i > 0 && run.index < runs[i - 1]!.index)
-  );
+  const isLate = (run: PdfRun, i: number) => {
+    const last = runs[i - 1];
+    if (!last || run.index === last.index + 1) return false;
+    const em = Math.min(heightOf(run.box), heightOf(last.box));
+    return run.index < last.index || run.box.left - last.box.right < em / 2;
+  };
+  return !isRtl(line) && isTorn(line) && runs.some(isLate);
 };
 
 /**

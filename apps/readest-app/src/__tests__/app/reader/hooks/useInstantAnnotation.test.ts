@@ -8,7 +8,7 @@ import { cleanup, renderHook } from '@testing-library/react';
 // stay put so the range spans both pages.
 
 const h = vi.hoisted(() => ({
-  view: { getCFI: vi.fn(() => 'cfi'), addAnnotation: vi.fn() },
+  view: { getCFI: vi.fn((_index: number, _range: Range) => 'cfi'), addAnnotation: vi.fn() },
 }));
 
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
@@ -505,5 +505,32 @@ describe('useInstantAnnotation drag leaving the start page', () => {
     expect(h.view.getCFI).not.toHaveBeenCalled();
     expect(getAnnotationText.mock.lastCall?.[0].toString()).toBe('first page');
     expect(stores.updateBooknotes).toHaveBeenCalled();
+  });
+
+  test('a re-rendered PDF page commits the text its highlight covers', async () => {
+    const { result, getAnnotationText } = setup();
+    // The formula ends the first line, but follows the second one in the file
+    document.body.innerHTML =
+      '<div class="textLayer"><span>We want the loss</span><span>to go down</span><span>L(w)</span></div>';
+    const spans = [...document.querySelectorAll('span')];
+    const boxes = [
+      new DOMRect(50, 50, 160, 12),
+      new DOMRect(50, 70, 100, 12),
+      new DOMRect(214, 50, 40, 12),
+    ];
+    const boxOf = (el: Element | null) => boxes[spans.indexOf(el as HTMLSpanElement)]!;
+    for (const span of spans) span.getBoundingClientRect = () => boxOf(span);
+    Range.prototype.getBoundingClientRect = function () {
+      return boxOf(this.startContainer.parentElement);
+    };
+    (document as unknown as { caretPositionFromPoint: unknown }).caretPositionFromPoint = (
+      x: number,
+    ) => ({ offsetNode: spans[x < 200 ? 0 : 2]!.firstChild, offset: x < 200 ? 0 : 4 });
+
+    result.current.handleInstantAnnotationPointerDown(document, 0, pointer(51, 56));
+    result.current.handleInstantAnnotationPointerMove(document, 0, pointer(253, 56));
+    for (const span of spans) span.remove();
+    await result.current.handleInstantAnnotationPointerUp(document, 0, pointer(253, 56));
+    expect(getAnnotationText.mock.lastCall?.[0].toString()).toBe('We want the loss');
   });
 });
