@@ -65,6 +65,12 @@ export const mergeImportedBookNotes = (
       ink: note.ink.map((stroke) => ({ ...stroke, t: importedAt })),
       inkMeta: { ...prev?.inkMeta, ...note.inkMeta },
     };
+  const withImported = (prev: BookNote, note: BookNote): BookNote => {
+    const imported = new Set(note.ink!.map(({ id }) => id));
+    const merged = mergeInkNotes(prev, note);
+    const ink = merged.ink!.map((s) => (imported.has(s.id) ? { ...s, t: importedAt } : s));
+    return { ...merged, ink };
+  };
   for (const note of incoming) {
     const prev = byId.get(note.id);
     if (!prev) {
@@ -85,7 +91,7 @@ export const mergeImportedBookNotes = (
       applied.push(resurrected);
     } else if (prev.updatedAt < note.updatedAt) {
       const merged: BookNote = {
-        ...(note.ink ? mergeInkNotes(prev, note) : { ...prev, ...note }),
+        ...(note.ink ? withImported(prev, note) : { ...prev, ...note }),
         updatedAt: importedAt,
       };
       byId.set(note.id, merged);

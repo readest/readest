@@ -70,3 +70,20 @@ it('merges the drawings of a backup into those of a book in the library', async 
   expect(files[`${HASH}/ink.json`]).toBe(own);
   expect(JSON.parse(files[`${HASH}/config.json`]!).booknotes).toEqual([drawing('s1', 10)]);
 });
+
+it('restores the drawings of a backup without the config of their book', async () => {
+  vi.spyOn(StatisticsDb, 'open').mockRejectedValue(new Error('no statistics.db'));
+  const backup = { [`${HASH}/ink.json`]: packInkNotes([drawing('s1', 10)]) };
+  const zip = await createBackupZip(makeAppService(backup), { includeSettings: false });
+  const own = packInkNotes([drawing('s2', 20)]);
+  const files: Record<string, string> = {
+    [`${HASH}/config.json`]: '{"progress":[3,9],"booknotes":[]}',
+    [`${HASH}/ink.json`]: own,
+  };
+
+  await restoreFromBackupZip(makeAppService(files), new Blob([zip]));
+
+  expect(files[`${HASH}/ink.json`]).toBe(own);
+  const config = JSON.parse(files[`${HASH}/config.json`]!);
+  expect(config).toMatchObject({ progress: [3, 9], booknotes: [drawing('s1', 10)] });
+});

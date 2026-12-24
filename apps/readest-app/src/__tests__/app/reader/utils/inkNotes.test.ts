@@ -41,8 +41,12 @@ const note = (room: number, change: Partial<MarginNote> = {}): MarginNote => ({
 });
 const drawnAt = (dx: number, dy: number) =>
   written.map((points) => points.map(([x, y]) => [x + dx, y + dy]));
+/** Whether `a` holds the points of `b`, all of them, give or take a rounding. */
 const close = (a: number[][][], b: number[][][]) =>
-  a.every((ink, i) => ink.every((p, j) => p.every((v, k) => Math.abs(v - b[i]![j]![k]!) < 0.01)));
+  JSON.stringify(a.map((ink) => ink.length)) === JSON.stringify(b.map((ink) => ink.length)) &&
+  a.every((ink, i) =>
+    ink.every(([x, y], j) => Math.hypot(x! - b[i]![j]![0]!, y! - b[i]![j]![1]!) < 0.01),
+  );
 
 describe('margin notes', () => {
   it('shows a note where it was written while the margin has the room', () => {
@@ -101,6 +105,18 @@ describe('margin notes', () => {
     // With no room left on the page it folds rather than run off it.
     const all = new InkNotes().place([below, note(200), last], false, true);
     expect(all.map(({ folded }) => folded)).toEqual([false, false, true]);
+  });
+
+  it('folds a note taller than the page once it is wrapped, not cut off at its top', () => {
+    const [tall] = new InkNotes().place([note(200)], false, true);
+    const short = frame(200, { pageTop: 90, bottom: 90 + tall!.rect.height - 5 });
+    const [placed] = new InkNotes().place([note(200, { frame: short })], false, true);
+    expect(placed).toMatchObject({ folded: true, points: [] });
+    // One that fits still moves up to stay on the page.
+    const room = frame(200, { pageTop: 90, bottom: 90 + tall!.rect.height + 15 });
+    const [moved] = new InkNotes().place([note(200, { frame: room })], false, true);
+    expect(moved!.folded).toBe(false);
+    expect(moved!.rect.top).toBeGreaterThanOrEqual(90);
   });
 
   it('leaves two notes as they were written, even where they touch', () => {

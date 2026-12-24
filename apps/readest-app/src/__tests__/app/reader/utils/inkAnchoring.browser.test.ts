@@ -309,35 +309,38 @@ describe('a section in quirks mode, its frame wider than its root (#8982)', () =
   });
 });
 
-// The first letter after a hyphen that the browser put at a line's end has two
-// rects, the hyphen's on the line above and its own. A note measured by both was
-// written on a letter two lines tall, and shrank once the word was on one line.
+// Chromium gives the first letter after a hyphen at a line's end two rects, the
+// hyphen's on the line above and its own; WebKit only its own. A note measured
+// by both was written on a letter two lines tall, and shrank once the word was on
+// one line.
 describe('a margin note beside a line that ends in a hyphen', () => {
   const words =
     'All this has nothing to do with what is dig\u00ADnified by a long name in any town.';
   const style = (right: number) =>
     `margin:0;padding:0 ${right}px 0 20px;font:20px/30px sans-serif;text-align:justify`;
 
-  /** The rects of the letter after the hyphen's place. */
-  const letterOf = (text: Text) => {
-    const letter = text.ownerDocument.createRange();
-    letter.setStart(text, text.data.indexOf('\u00AD') + 1);
-    letter.setEnd(text, text.data.indexOf('\u00AD') + 2);
-    return [...letter.getClientRects()];
-  };
+  /** The letters before and after the hyphen's place, each on its own line. */
+  const lettersOf = (text: Text) =>
+    [-1, 1].map((step) => {
+      const at = text.data.indexOf('\u00AD') + step;
+      const letter = text.ownerDocument.createRange();
+      letter.setStart(text, at);
+      letter.setEnd(text, at + 1);
+      return [...letter.getClientRects()].at(-1)!;
+    }) as [DOMRect, DOMRect];
 
   it('keeps its size when the word is on one line again', async () => {
     const { doc, view, text } = await setup({ body: `<p>${words}</p>`, style: '' });
     let right = 150;
+    let [before, after] = lettersOf(text);
     // The widest column that breaks the word at the hyphen.
-    for (; right < 400; right++) {
+    for (; right < 400 && after.top <= before.top; right++) {
       doc.body.setAttribute('style', style(right));
-      if (letterOf(text).length > 1) break;
+      [before, after] = lettersOf(text);
     }
-    const [hyphen, own] = letterOf(text);
-    expect(own!.top, 'the word breaks at its hyphen').toBeGreaterThan(hyphen!.top);
+    expect(after.top, 'the word breaks at its hyphen').toBeGreaterThan(before.top);
     const x = PAGE.width - right + 20;
-    const y = hyphen!.top + hyphen!.height / 2;
+    const y = before.top + before.height / 2;
     const drawn = toPage(STEPS.map((d, i) => [x + d, y + (i % 2 ? -8 : 8)]));
 
     const pinned = createInkAnchoring(view, 0, PAGE)!.pin(drawn)!;
@@ -345,11 +348,12 @@ describe('a margin note beside a line that ends in a hyphen', () => {
     expect(pinned.shape).toBe('noteR');
     const stroke = { ...pinned, id: 'a', color: '#000', width: 0.01 };
     const written = createInkAnchoring(view, 0, PAGE)!.noteFrameOf(stroke)!;
-    expect(written.unit, 'it is measured by one line').toBeCloseTo(own!.height, 1);
-    expect(written.top, 'it goes with the line it is beside').toBeCloseTo(hyphen!.top, 0);
+    expect(written.unit, 'it is measured by one line').toBeCloseTo(before.height, 1);
+    expect(written.top, 'it goes with the line it is beside').toBeCloseTo(before.top, 0);
 
     doc.body.setAttribute('style', style(60));
-    expect(letterOf(text), 'the word is on one line').toHaveLength(1);
+    [before, after] = lettersOf(text);
+    expect(after.top, 'the word is on one line').toBe(before.top);
     const relaid = createInkAnchoring(view, 0, PAGE)!.noteFrameOf(stroke)!;
     expect(relaid.unit, 'it keeps its size').toBeCloseTo(written.unit, 1);
   });

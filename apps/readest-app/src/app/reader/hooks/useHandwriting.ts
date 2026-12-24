@@ -8,6 +8,7 @@ import { useEnv } from '@/context/EnvContext';
 import { saveSysSettings } from '@/helpers/settings';
 import { HandwritingEditor } from '@/services/handwriting/editor';
 import { HandwritingService, type InkTarget } from '@/services/handwriting/handwritingService';
+import { joinInk } from '@/services/handwriting/inkFile';
 import { loadInkEditor, sameInkNotes, withInkNotes } from '@/services/handwriting/persistence';
 import { fixedPageKey, pageDrawingId, sectionPageKey } from '@/services/handwriting/pageKey';
 import { boxAround, splitSpreadInk, type ShownPage } from '@/services/handwriting/spreadInk';
@@ -21,6 +22,7 @@ import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { isCJKLang } from '@/utils/lang';
 import { isCJKEnv } from '@/utils/misc';
 import { createInkAnchoring } from '../utils/inkAnchoring';
+import { viewPagination } from './usePagination';
 import { InkNotes, foldMark, roomOf, type MarginNote, type PlacedNote } from '../utils/inkNotes';
 import { originalPageRect, originalPageRects } from '../utils/pageMargins';
 import { inkHostOf, toRect, type InkLayer, type PlacedStroke } from '../utils/inkSheets';
@@ -203,16 +205,25 @@ export function useHandwriting(bookKey: string) {
       const view = getView(bookKey);
       if (!config || !view) return;
       const pages = isFixedLayout ? shownPages(view) : [];
-      write(
-        withInkNotes(config.booknotes ?? [], editor, editor.takeEdited(), {
-          cfiOf: (index) => view.getCFI(index),
-          describe: (cfi) => describeInk(view, cfi),
-          ratioOf: (index) => {
-            const rect = pages.find((page) => page.index === index)?.rect;
-            return rect && Math.round((rect.height / rect.width) * 1e4) / 1e4;
-          },
-        }),
-      );
+      const edited = editor.takeEdited();
+      const { booknotes = [] } = config;
+      const known = booknotesRef.current ?? [];
+      // Ink from sync that this editor hasn't taken up yet isn't ink it erased:
+      // what was drawn goes with the notes it knows, and merges into the rest.
+      const isStale = !sameInkNotes(booknotes, known);
+      const written = withInkNotes(isStale ? known : booknotes, editor, edited, {
+        cfiOf: (index) => view.getCFI(index),
+        describe: (cfi) => describeInk(view, cfi),
+        ratioOf: (index) => {
+          const rect = pages.find((page) => page.index === index)?.rect;
+          return rect && Math.round((rect.height / rect.width) * 1e4) / 1e4;
+        },
+      });
+      if (!isStale) return write(written);
+      const drawn = written.filter(({ id }) => edited.has(id));
+      write(joinInk({ booknotes }, drawn).booknotes);
+      // Still not what the editor has, so the next render reloads it.
+      booknotesRef.current = written;
     });
   }, [editorVersion, bookKey, getConfig, getView, isFixedLayout, write]);
 
@@ -480,12 +491,16 @@ export function useHandwriting(bookKey: string) {
   /** Turn the page (or scroll a screen) from drawing mode, by its on-screen side. */
   const turnPage = useCallback(
     (side: 'left' | 'right') => {
-      const view = getView(bookKey);
-      if (scrolled) void (side === 'left' ? view?.prev() : view?.next());
-      else if (side === 'left') view?.goLeft();
-      else view?.goRight();
+      void viewPagination(
+        getView(bookKey),
+        getViewSettings(bookKey),
+        side,
+        'page',
+        undefined,
+        true,
+      );
     },
-    [getView, bookKey, scrolled],
+    [getView, getViewSettings, bookKey],
   );
 
   useEffect(() => {
@@ -570,6 +585,9 @@ export function useHandwriting(bookKey: string) {
     });
     setSelectedIds([]);
   }, [erasing, selecting, isFolded, placedNotes]);
+
+  // A width being dragged goes with its handle, which hides with the selection.
+  useEffect(() => setDraftWrap(null), [enabled, selectedIds]);
 
   const refreshObstructions = useCallback(() => serviceRef.current?.refreshObstructions(), []);
 
@@ -691,6 +709,7 @@ export function useHandwriting(bookKey: string) {
     noteWidth: noteWidth ?? null,
     setNoteWidth,
     turnsBySwipe: serviceRef.current?.turnsBySwipe() ?? false,
+    rtl: !!getViewSettings(bookKey)?.rtl,
     canUndo: serviceRef.current?.canUndo() ?? false,
     canRedo: serviceRef.current?.canRedo() ?? false,
     undo: () => serviceRef.current?.undo(),

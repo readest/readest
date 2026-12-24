@@ -120,6 +120,7 @@ const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({ bookKey, gridIn
           onUndo={hw.undo}
           onRedo={hw.redo}
           turnsBySwipe={hw.turnsBySwipe}
+          rtl={hw.rtl}
           onTurnLeft={() => hw.turnPage('left')}
           onTurnRight={() => hw.turnPage('right')}
           onDone={() => setEnabled(false)}

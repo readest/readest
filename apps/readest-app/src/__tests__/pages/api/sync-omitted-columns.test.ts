@@ -277,6 +277,21 @@ describe('a drawing pushed over another version of it', () => {
     expect(Date.parse(note!.updated_at)).toBeGreaterThan(STORED_AT);
   });
 
+  // Notes are pulled by updated_at, so ink stored under a stamp from before
+  // another device's last pull would never reach it.
+  it('stamps what it adds with the time it was stored', async () => {
+    db.rows.set('ink-p3', stored('ink-p3', drawing({ ink: [pen('s1')], ink_meta: {} })));
+    const ink = [pen('s1'), pen('s2', STORED_AT)];
+    for (const updatedAt of [STORED_AT, STORED_AT + 1000]) {
+      const before = Date.now();
+      await push([edit('ink-p3', drawing({ ink, inkMeta: {}, updatedAt }))]);
+      expect(strokeIds()).toEqual(['s1', 's2']);
+      const at = Date.parse(db.rows.get('ink-p3')!['updated_at'] as string);
+      expect(at).toBeGreaterThanOrEqual(Math.max(before, STORED_AT + 1));
+      db.rows.set('ink-p3', stored('ink-p3', drawing({ ink: [pen('s1')], ink_meta: {} })));
+    }
+  });
+
   it('writes nothing when the stored one has it all', async () => {
     const columns = { ink: [pen('s1'), pen('s2', STORED_AT)], ink_meta: { erased: { s0: 5 } } };
     db.rows.set('ink-p3', stored('ink-p3', drawing(columns)));

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
+import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import type { InkStroke } from '@/services/handwriting/model';
 import { splitSpreadInk } from '@/services/handwriting/spreadInk';
 import type { BookNote } from '@/types/book';
@@ -58,8 +59,8 @@ describe('ink drawn across two pages', () => {
     const [l, r] = converted!.ink!;
 
     expect([l, r]).toMatchObject([
-      { id: 'l', page: 2, space: 'page', width: 0.02, t: 100 },
-      { id: 'r', page: 3, space: 'page', width: 0.02, t: 100 },
+      { id: 'l', page: 2, space: 'page', width: 0.02 },
+      { id: 'r', page: 3, space: 'page', width: 0.02 },
     ]);
     // The box around both pages is 800 x 600 at (100, 50).
     expect(onScreen(l!)).toEqual([
@@ -93,7 +94,7 @@ describe('ink drawn across two pages', () => {
       3,
     );
     const [converted] = splitSpreadInk([note([own])], 2, pages, cfiOf, 100);
-    expect(converted!.ink).toEqual([{ ...own, space: 'page', t: 100 }]);
+    expect(converted!.ink).toEqual([{ ...own, space: 'page' }]);
   });
 
   it('happens once, and only to ink on these pages', () => {
@@ -107,5 +108,35 @@ describe('ink drawn across two pages', () => {
     expect(once.slice(1).every((n, i) => n === notes[i + 1])).toBe(true);
     expect(splitSpreadInk(once, 2, pages, cfiOf, 200)).toBe(once);
     expect(splitSpreadInk(once, 3, pages, cfiOf, 200)).toBe(once);
+  });
+
+  // A second device opens the book, and converts its copy, before it pulls what
+  // was done on the first one.
+  describe('on a second device, later', () => {
+    const old = note([stroke('a', [[0.1, 0.5]], 2), stroke('b', [[0.6, 0.5]], 2)]);
+    const convert = (now: number) => splitSpreadInk([old], 2, pages, cfiOf, now)[0]!;
+    const first = convert(40);
+    const second = convert(100);
+    const both = (a: BookNote, b: BookNote) => [mergeInkNotes(a, b), mergeInkNotes(b, a)];
+
+    it('keeps erased ink gone', () => {
+      const erased = { ...first, ink: [first.ink![0]!], inkMeta: { erased: { b: 50 } } };
+      for (const merged of both({ ...erased, updatedAt: 50 }, second)) {
+        expect(merged.ink!.map(({ id }) => id)).toEqual(['a']);
+      }
+    });
+
+    it('keeps ink where it was moved to', () => {
+      const moved = { ...first.ink![0]!, points: [[0.9, 0.9]] as InkStroke['points'], t: 50 };
+      const edited = { ...first, ink: [moved, first.ink![1]!], updatedAt: 50 };
+      for (const merged of both(edited, second)) expect(merged.ink![0]).toEqual(moved);
+    });
+
+    it('takes the place of the copy that was not converted', () => {
+      for (const merged of both(old, second)) expect(merged.ink).toEqual(second.ink);
+      for (const merged of both({ ...old, inkMeta: {} }, second)) {
+        expect(merged.ink).toEqual(second.ink);
+      }
+    });
   });
 });

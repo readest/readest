@@ -178,6 +178,7 @@ describe('drawing actions', () => {
     onUndo: vi.fn(),
     onRedo: vi.fn(),
     turnsBySwipe: false,
+    rtl: false,
     onTurnLeft: vi.fn(),
     onTurnRight: vi.fn(),
     onDone: vi.fn(),
@@ -206,6 +207,15 @@ describe('drawing actions', () => {
       fireEvent.click(screen.getByRole('button', { name }));
       expect(handler, name).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it('names the page arrows by where a right-to-left book goes', () => {
+    const props = actionProps();
+    render(<HandwritingActions {...props} rtl />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }));
+    expect(props.onTurnLeft).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Previous Page' }));
+    expect(props.onTurnRight).toHaveBeenCalledTimes(1);
   });
 
   it('dims Undo and Redo with nothing to undo or redo', () => {

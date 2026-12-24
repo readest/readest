@@ -81,6 +81,13 @@ describe('mergeInkNotes', () => {
     expect(mergeInkNotes(b, deleted)).toMatchObject({ updatedAt: 12, deletedAt: 30 });
   });
 
+  // Both set right after a stamp ahead of their clocks, so one past it is the same.
+  it('gives one width of two set at the same time', () => {
+    const a = drawing([stroke('s1', 5)], 10, { inkMeta: { wrap: { width: 4, t: 10 } } });
+    const b = drawing([stroke('s1', 5)], 10, { inkMeta: { wrap: { width: 8, t: 10 } } });
+    expect(mergeInkNotes(a, b).inkMeta!.wrap).toEqual(mergeInkNotes(b, a).inkMeta!.wrap);
+  });
+
   describe('with an app that saves a drawing whole', () => {
     const { inkMeta: _none, ...plain } = drawing([], 0);
 
@@ -103,6 +110,14 @@ describe('mergeInkNotes', () => {
       expect(merged.inkMeta!.erased).toEqual({ s0: 3, s2: 20 });
       const third = drawing([stroke('s1', 5), stroke('s2', 6), stroke('s3', 21)], 21);
       expect(ids(mergeInkNotes(third, merged))).toEqual(['s1', 's3']);
+    });
+
+    it('stamps the strokes it adds, so an older deletion leaves them', () => {
+      const ours = drawing([stroke('s1', 5)], 10);
+      const theirs: BookNote = { ...plain, ink: [stroke('s2')], updatedAt: 30 };
+      const deleted = drawing([stroke('s1', 5)], 10, { deletedAt: 20 });
+      expect(ids(mergeInkNotes(mergeInkNotes(ours, theirs), deleted))).toEqual(['s2']);
+      expect(ids(mergeInkNotes(mergeInkNotes(ours, deleted), theirs))).toEqual(['s2']);
     });
 
     it('takes from its older copy only strokes nobody erased', () => {

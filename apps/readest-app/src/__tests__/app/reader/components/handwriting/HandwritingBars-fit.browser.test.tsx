@@ -56,6 +56,7 @@ const showBars = (cell: Screen, on: object = {}, insets = NO_INSETS) => {
         onUndo={noop}
         onRedo={noop}
         turnsBySwipe={false}
+        rtl={false}
         onTurnLeft={noop}
         onTurnRight={noop}
         onDone={noop}
@@ -360,6 +361,7 @@ describe('the width handle of a margin note', () => {
     if (side === 'R') expect(box.left).toBeGreaterThanOrEqual(rect.left + rect.width);
     else expect(box.right).toBeLessThanOrEqual(rect.left);
     expect(box.height, 'enough to grab').toBeGreaterThanOrEqual(44);
+    expect(box.width, 'enough to grab').toBeGreaterThanOrEqual(32);
     fireEvent.pointerDown(grip, { ...pointer, clientX: 300 });
     fireEvent.pointerMove(grip, { ...pointer, clientX: 300 + 20 * out });
     expect(onSetNoteWidth).toHaveBeenLastCalledWith(120, false);

@@ -14,7 +14,8 @@ export interface NoteFrame {
   /** The top of the line it is beside, and that line's height, a note's unit. */
   top: number;
   unit: number;
-  /** Where the page ends; none in a scrolled view. */
+  /** Where the page starts and ends; none in a scrolled view. */
+  pageTop?: number;
   bottom?: number;
 }
 
@@ -102,7 +103,7 @@ export class InkNotes {
       })
       .sort((a, b) => a.box.top - b.box.top)
       .map(({ note, layout, points, box }): PlacedNote => {
-        const { side, column, bottom: end = Infinity } = note.frame;
+        const { side, column, pageTop = -Infinity, bottom: end = Infinity } = note.frame;
         const last = above.get(`${column}${side}`) ?? { bottom: -Infinity, relaid: false };
         if (!drawing) {
           // Two notes as they were written never move each other.
@@ -111,7 +112,8 @@ export class InkNotes {
           // One taller than what is left of the page moves up to stay on it.
           if (layout.relaid) top = Math.max(last.bottom, Math.min(top, end - box.height - GAP));
           layout.down = top - box.top;
-          layout.crowded = layout.relaid && top + box.height > end;
+          const isCut = top + box.height > end || (top < box.top && top < pageTop);
+          layout.crowded = layout.relaid && isCut;
         }
         if (layout.folded || layout.crowded) {
           return { ...note, rect: markOf(note), scale: 1, folded: true, points: [] };

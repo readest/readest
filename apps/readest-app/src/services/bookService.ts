@@ -48,7 +48,7 @@ import {
 } from './constants';
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
-import { storeInk, withStoredInk } from '@/services/handwriting/inkFile';
+import { hasUnreadInk, storeInk, withStoredInk } from '@/services/handwriting/inkFile';
 import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { ClosableFile, readAndClose } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
@@ -505,15 +505,17 @@ export async function mergeBooks(
   const configs: Array<{ book: Book; config: Partial<BookConfig> }> = [];
   for (const candidate of allCandidates) {
     const configPath = getConfigFilename(candidate);
+    let stored: Partial<BookConfig> | undefined;
     if (await fs.exists(configPath, 'Books')) {
       try {
-        const str = (await fs.readFile(configPath, 'Books', 'text')) as string;
-        const config = await withStoredInk(fs, candidate, JSON.parse(str) as Partial<BookConfig>);
-        configs.push({ book: candidate, config });
+        stored = JSON.parse((await fs.readFile(configPath, 'Books', 'text')) as string);
       } catch {
         /* ignore corrupt configs */
       }
     }
+    // Its drawings have a file of their own, which can be there without a config.
+    const config = await withStoredInk(fs, candidate, stored ?? {});
+    if (stored || config.booknotes) configs.push({ book: candidate, config });
   }
 
   let mergedConfigData: string | undefined;
@@ -1175,13 +1177,15 @@ export async function importBook(
         await fs.writeFile(getConfigFilename(book), 'Books', serializeRawConfig(config));
       } else {
         const oldConfigPath = `${oldBookDir}/config.json`;
-        if (await fs.exists(oldConfigPath, 'Books')) {
-          const configData = (await fs.readFile(oldConfigPath, 'Books', 'text')) as string;
-          const oldConfig = await withStoredInk(
-            fs,
-            { hash: oldBookDir },
-            JSON.parse(configData) as Partial<BookConfig>,
-          );
+        const configData = (await fs.exists(oldConfigPath, 'Books'))
+          ? ((await fs.readFile(oldConfigPath, 'Books', 'text')) as string)
+          : undefined;
+        const oldConfig = await withStoredInk(
+          fs,
+          { hash: oldBookDir },
+          JSON.parse(configData ?? '{}') as Partial<BookConfig>,
+        );
+        if (configData || oldConfig.booknotes) {
           const config = await prepareConfig(JSON.stringify(oldConfig), oldBookDir);
           await fs.writeFile(getConfigFilename(book), 'Books', serializeRawConfig(config));
         } else {
@@ -1228,6 +1232,8 @@ export async function importBook(
     }
     cleanupDirectories.delete(getDir(book));
     for (const directory of cleanupDirectories) {
+      // Drawings that couldn't be read didn't come along: this is the only copy.
+      if (hasUnreadInk(fs, { hash: directory })) continue;
       try {
         if (await fs.exists(directory, 'Books')) {
           await fs.removeDir(directory, 'Books', true);

@@ -261,6 +261,8 @@ interface HandwritingActionsProps {
   onRedo: () => void;
   /** Fingers turn the page once a pen draws; until then it takes these buttons. */
   turnsBySwipe: boolean;
+  /** Whether the book goes from right to left. */
+  rtl: boolean;
   onTurnLeft: () => void;
   onTurnRight: () => void;
   /** Leaves drawing mode; every stroke is already saved as it is drawn. */
@@ -276,6 +278,7 @@ export const HandwritingActions: React.FC<HandwritingActionsProps> = ({
   onUndo,
   onRedo,
   turnsBySwipe,
+  rtl,
   onTurnLeft,
   onTurnRight,
   onDone,
@@ -297,10 +300,10 @@ export const HandwritingActions: React.FC<HandwritingActionsProps> = ({
       {!turnsBySwipe && (
         // Pages turn by their on-screen side, like the reader's own buttons.
         <div className='flex' dir='ltr'>
-          <BarButton label={_('Previous Page')} onClick={onTurnLeft}>
+          <BarButton label={rtl ? _('Next Page') : _('Previous Page')} onClick={onTurnLeft}>
             <RiArrowLeftSLine />
           </BarButton>
-          <BarButton label={_('Next Page')} onClick={onTurnRight}>
+          <BarButton label={rtl ? _('Previous Page') : _('Next Page')} onClick={onTurnRight}>
             <RiArrowRightSLine />
           </BarButton>
         </div>

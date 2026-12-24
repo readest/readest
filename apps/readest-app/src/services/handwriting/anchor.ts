@@ -35,11 +35,14 @@ const withPressure = (point: InkPoint, p: number | undefined): InkPoint =>
   p === undefined ? point : [point[0], point[1], p];
 
 export const boundsOf = (points: InkPoint[]): AnchorBox => {
-  const xs = points.map((p) => p[0]);
-  const ys = points.map((p) => p[1]);
-  const left = Math.min(...xs);
-  const top = Math.min(...ys);
-  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of points) {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  }
+  return { left, top, width: right - left, height: bottom - top };
 };
 
 const union = (a: AnchorBox, b: AnchorBox): AnchorBox => {

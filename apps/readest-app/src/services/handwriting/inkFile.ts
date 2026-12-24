@@ -147,6 +147,10 @@ export const withStoredInk = async <T extends Partial<BookConfig>>(
   return joinInk(config, stored);
 };
 
+/** Whether a book's drawings are on disk but couldn't be read. */
+export const hasUnreadInk = (fs: FileSystem, book: Pick<Book, 'hash'>) =>
+  onDiskOf(fs).get(inkPath(book)) === null;
+
 /**
  * Writes the drawings of a config to their file, if any changed, and returns
  * what is left for the config's own. They stay in the config while the file

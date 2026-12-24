@@ -246,6 +246,7 @@ export const createInkAnchoring = (
       right: right - outer.right - inner.right,
       start: isFirst ? left - (pages.left - cellStart) : left,
       end: isLast ? right + (cellEnd - pagesEnd) : right,
+      top: across ? pages.top : from,
       bottom: across ? pages.top + pages.height : from + size,
     };
   };
@@ -456,19 +457,21 @@ export const createInkAnchoring = (
     const { column, side } = margin;
     const [x, y] = ink[0]!;
     const middle = (column.left + column.right) / 2;
-    const beside =
+    let beside =
       contentToward(side === 'L' ? column.left + 1 : column.right - 1, y, middle, y) ??
       contentToward(x, y, middle, centerY);
     if (!beside || !isCharacter(beside)) return null;
-    // The letter before a hyphen at the line's end is the one on this line.
-    if (beside.getClientRects().length > 1 && characterBox(beside)!.top > y) {
+    // The caret after a hyphen at the line's end is at the first letter of the
+    // next line; the one before the hyphen is on this line.
+    if ((characterBox(beside)?.top ?? y) > y) {
       const { data } = beside.startContainer as Text;
       let before = beside.startOffset - 1;
       while (data[before] === '\u00AD') before--;
-      if (before >= 0) {
-        beside.setStart(beside.startContainer, before);
-        beside.setEnd(beside.startContainer, before + 1);
-      }
+      const previous = beside.cloneRange();
+      previous.setStart(beside.startContainer, Math.max(0, before));
+      previous.setEnd(beside.startContainer, Math.max(0, before) + 1);
+      const line = characterBox(previous);
+      if (line && line.top <= y && line.top + line.height >= y) beside = previous;
     }
     const box = characterBox(beside);
     if (!box) return null;
@@ -603,6 +606,7 @@ export const createInkAnchoring = (
         limit,
         top: box.top,
         unit: box.height,
+        pageTop: column.top,
         bottom: column.bottom,
       };
     },

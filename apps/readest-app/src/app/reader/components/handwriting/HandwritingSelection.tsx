@@ -102,10 +102,10 @@ const HandwritingSelection: React.FC<HandwritingSelectionProps> = ({
           aria-valuemin={Math.round(noteWidth.min)}
           aria-valuemax={Math.round(noteWidth.max)}
           aria-valuenow={Math.round(noteWidth.value)}
-          className='absolute z-20 in-data-under-toolbar:z-0 flex w-6 cursor-ew-resize touch-none items-center justify-center'
+          className='absolute z-20 in-data-under-toolbar:z-0 flex w-8 cursor-ew-resize touch-none items-center justify-center'
           style={{
             left:
-              (out > 0 ? shown.rect.left + shown.rect.width : shown.rect.left - 24) - cellRect.left,
+              (out > 0 ? shown.rect.left + shown.rect.width : shown.rect.left - 32) - cellRect.left,
             top: shown.rect.top - cellRect.top + Math.min(0, (shown.rect.height - 44) / 2),
             height: Math.max(44, shown.rect.height),
           }}

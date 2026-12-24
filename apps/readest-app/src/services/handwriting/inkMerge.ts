@@ -26,9 +26,15 @@ const sortedJson = (stroke: InkStroke) =>
 
 const isLater = (a: InkStroke, b: InkStroke) => {
   const [at, bt] = [a.t ?? 0, b.t ?? 0];
+  if (at !== bt) return at > bt;
+  // Converting old ink to its own page (see spreadInk.ts) is no change of it.
+  if (!a.space !== !b.space) return !!a.space;
   // Two changes in one millisecond: any rule does, as long as it's the same everywhere.
-  return at !== bt ? at > bt : !sameData(a, b) && sortedJson(a) > sortedJson(b);
+  return !sameData(a, b) && sortedJson(a) > sortedJson(b);
 };
+
+const isLaterWrap = (a: InkMeta['wrap'], b: InkMeta['wrap']) =>
+  !!a && (!b || a.t > b.t || (a.t === b.t && a.width > b.width));
 
 interface InkState {
   ink: InkStroke[];
@@ -49,7 +55,7 @@ const merge = (...copies: InkState[]): InkState => {
       erased.set(id, Math.max(at, erased.get(id) ?? 0));
     }
     cleared = Math.max(cleared, meta.cleared ?? 0);
-    if (meta.wrap && meta.wrap.t > (kept.wrap?.t ?? -1)) kept.wrap = meta.wrap;
+    if (isLaterWrap(meta.wrap, kept.wrap)) kept.wrap = meta.wrap;
     if (meta.ratio) kept.ratio ??= meta.ratio;
   }
   const ink = [...strokes.values()]
@@ -86,7 +92,7 @@ const editsOf = (note: BookNote, known: InkState): InkState => {
     left.delete(stroke.id);
     if (same) return sameData(same, stroke) ? stroke : { ...stroke, t: at };
     const goneAt = Math.max(gone.erased?.[stroke.id] ?? -1, gone.cleared ?? -1);
-    return (stroke.t ?? 0) > goneAt ? stroke : { ...stroke, t: at };
+    return (stroke.t ?? -1) > goneAt ? stroke : { ...stroke, t: at };
   });
   const erased = [...left].map(([id, { t = 0 }]) => [id, Math.max(at, t)]);
   return { ink, meta: erased.length ? { erased: Object.fromEntries(erased) } : {} };

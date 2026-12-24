@@ -13,11 +13,12 @@ import type { BookNote } from '@/types/book';
 
 const h = vi.hoisted(() => ({
   config: { booknotes: [] as unknown[] },
+  viewSettings: { scrolled: false, rtl: false },
   readerState: {
     viewStates: { 'book-1': { drawingEnabled: true } },
     setDrawingEnabled: () => {},
     getView: (): unknown => null,
-    getViewSettings: () => ({ scrolled: false }),
+    getViewSettings: () => h.viewSettings,
   },
   settingsState: {
     settings: {
@@ -138,6 +139,7 @@ afterEach(() => {
   cleanup();
   document.body.innerHTML = '';
   h.config = { booknotes: [] };
+  h.viewSettings = { scrolled: false, rtl: false };
 });
 
 describe('ink in two-page view', () => {
@@ -165,6 +167,33 @@ describe('ink in two-page view', () => {
       [0, 1],
       [400, 1],
     ]);
+  });
+
+  // The editor takes up pulled ink a render after the book does. A stroke that
+  // ends in between is written by an editor that never had that ink.
+  it('keeps what sync brought in just before a stroke ended', async () => {
+    const { draw } = await openBook([LEFT, RIGHT]);
+    await draw([
+      [100, 300],
+      [200, 330],
+    ]);
+    const [drawn] = inkNotes();
+    const pulled: InkStroke = { ...drawn!.ink![0]!, id: 'pulled', t: 5 };
+    h.config = { booknotes: [{ ...drawn!, ink: [...drawn!.ink!, pulled] }] };
+    await draw([
+      [100, 400],
+      [200, 430],
+    ]);
+    const [merged] = inkNotes();
+    expect(merged!.ink).toHaveLength(3);
+    expect(merged!.ink!.map(({ id }) => id)).toContain('pulled');
+    expect(merged!.inkMeta!.erased).toBeUndefined();
+    // The editor has it from then on.
+    await draw([
+      [100, 500],
+      [200, 530],
+    ]);
+    expect(inkNotes()[0]!.ink).toHaveLength(4);
   });
 
   const line = (u: number): InkPoint[] => [
@@ -200,5 +229,24 @@ describe('ink in two-page view', () => {
     h.config = { booknotes: old() };
     await openBook([LEFT]);
     expect(h.config.booknotes).toEqual(old());
+  });
+});
+
+describe('the page arrows while drawing', () => {
+  // The reader's own buttons do this; in scrolled mode the left one went back.
+  it.each([
+    false,
+    true,
+  ])('go on at the left of a right-to-left book, scrolled: %s', async (scrolled) => {
+    h.viewSettings = { scrolled, rtl: true };
+    const { result } = await openBook([LEFT]);
+    const [next, prev] = [vi.fn(async () => {}), vi.fn(async () => {})];
+    const view = h.readerState.getView() as { renderer: object };
+    Object.assign(view, { next, prev, goLeft: next, goRight: prev, book: {} });
+    Object.assign(view.renderer, { scrolled, size: 600 });
+    result.current.turnPage('left');
+    expect([next.mock.calls.length, prev.mock.calls.length]).toEqual([1, 0]);
+    result.current.turnPage('right');
+    expect([next.mock.calls.length, prev.mock.calls.length]).toEqual([1, 1]);
   });
 });

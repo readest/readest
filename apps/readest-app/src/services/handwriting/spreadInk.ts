@@ -29,7 +29,8 @@ export const boxAround = (rects: PageRect[]): PageRect => {
  * over both pages as one: each stroke goes to the page it is over, where it
  * shows now. Nothing says whether it was drawn that way or on the page alone.
  * What is stored for the other page didn't show here: it stays as it shows
- * there. The same list comes back when there is nothing to convert.
+ * there. No stroke gets a new time: another device may have erased or moved it
+ * since. The same list comes back when there is nothing to convert.
  */
 export const splitSpreadInk = (
   notes: BookNote[],
@@ -40,7 +41,7 @@ export const splitSpreadInk = (
 ): BookNote[] => {
   const both = boxAround(pages.map(({ rect }) => rect));
   const convert = (stroke: InkStroke, index: number): InkStroke => {
-    const changed = { ...stroke, space: 'page' as const, t: Math.max(now, (stroke.t ?? 0) + 1) };
+    const changed = { ...stroke, space: 'page' as const };
     if (index !== current) return changed;
     const x = (u: number) => both.left + u * both.width;
     const y = (v: number) => both.top + v * both.height;

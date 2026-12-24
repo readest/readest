@@ -137,6 +137,15 @@ describe('an imported drawing', () => {
     }
   });
 
+  test('survives that deletion when it is added to a drawing here, but not what was erased', () => {
+    const deleted = drawing({ deletedAt: Date.now() - 1000 });
+    const here = drawing({ inkMeta: { erased: { s0: 2000 } } });
+    const newer = drawing({ ink: [pen('s0'), pen('s1'), pen('s2', 1500)], updatedAt: 1500 });
+    const { merged } = mergeImportedBookNotes([here], [newer]);
+    const synced = mergeNotes(merged, [deleted])[0]!;
+    expect(synced.ink!.map((s) => s.id)).toEqual(['s1', 's2']);
+  });
+
   test('adds the strokes of a newer copy to those here', () => {
     const existing = [drawing({ ink: [pen('s1'), pen('s2', 900)] })];
     const newer = drawing({ ink: [pen('s1'), pen('s3', 1500)], updatedAt: 1500 });

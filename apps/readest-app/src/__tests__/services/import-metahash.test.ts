@@ -611,6 +611,61 @@ describe('importBook metaHash deduplication', () => {
     expect(JSON.parse(written![2] as string).booknotes).toEqual([drawing]);
   });
 
+  describe.each([
+    ['one copy', ['old-hash-123']],
+    ['two copies', ['old-hash-123', 'dup-hash']],
+  ])('drawings of %s the import retires', (_name, hashes) => {
+    const drawing = (id: string) => ({
+      id,
+      type: 'ink' as const,
+      cfi: 'epubcfi(/6/8!/4/2)',
+      note: '',
+      ink: [{ id: 's', color: '#000', width: 0.004, points: [[0.1, 0.2]] as [number, number][] }],
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const importOver = async (files: Record<string, string>) => {
+      const metaHash = getMetadataHash(TEST_METADATA);
+      mockPartialMD5.mockResolvedValue('new-hash-456');
+      setupMockBookDoc();
+      const fs = service.getFs();
+      fs.exists.mockImplementation(async (path: string) => path in files || hashes.includes(path));
+      fs.readFile.mockImplementation(async (path: string) => files[path]);
+      const mockFile = new File(['new content'], 'test.epub', { type: 'application/epub+zip' });
+      await service.importBook(
+        mockFile,
+        hashes.map((hash) => makeBook({ hash, metaHash })),
+      );
+      const written = fs.writeFile.mock.calls.find(([path]) => path === 'new-hash-456/config.json');
+      const { booknotes = [] } = JSON.parse(written![2] as string) as {
+        booknotes?: { id: string }[];
+      };
+      return {
+        drawings: booknotes.map(({ id }) => id).sort(),
+        removed: fs.removeDir.mock.calls.map(([path]) => path).sort(),
+      };
+    };
+
+    it('come along without a config beside them', async () => {
+      const files = Object.fromEntries(
+        hashes.map((hash) => [`${hash}/ink.json`, packInkNotes([drawing(hash)])]),
+      );
+      const { drawings, removed } = await importOver(files);
+      expect(drawings).toEqual([...hashes].sort());
+      expect(removed).toEqual([...hashes].sort());
+    });
+
+    it('stay on disk when they cannot be read', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { removed } = await importOver({
+        'old-hash-123/config.json': '{"booknotes":[]}',
+        'old-hash-123/ink.json': '{"version":1,"notes":[{"id":"cut o',
+      });
+      expect(removed).toEqual(hashes.filter((hash) => hash !== 'old-hash-123'));
+      warn.mockRestore();
+    });
+  });
+
   it('copies paired audiobook files and rewrites their paths before removing the old hash', async () => {
     const metaHash = getMetadataHash(TEST_METADATA);
     const existingBook = makeBook({ hash: 'old-hash-123', metaHash });
