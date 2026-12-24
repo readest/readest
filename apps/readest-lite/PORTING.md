@@ -108,8 +108,9 @@ Lite has no code for these. The port adds what its device needs:
 - **Color.** In e-ink mode highlights are black and white. For a color screen Readest has Color E-Ink Mode
   in its settings, off at first. `run.sh` can turn it on by writing `settings.json` before the first
   start: `{"globalViewSettings": {"isColorEink": true}, "telemetryEnabled": false}`, in
-  `$HOME/.config/com.bilingify.readest-lite/`. Keep the second part: Readest takes a settings file that is
-  already there for an earlier reader's, and would turn usage statistics on without asking.
+  `$HOME/.config/com.bilingify.readest-lite/`, with `XDG_CONFIG_HOME` unset (it would win over `HOME`). Keep
+  the second part: Readest takes a settings file that is already there for an earlier reader's, and would
+  turn usage statistics on without asking.
 
 ### 6. Test on the device
 
