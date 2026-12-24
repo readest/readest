@@ -3214,5 +3214,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "サービスで翻訳するには、「言語」の「翻訳サービス」で選択してください",
   "Use AI models with your own API key": "ご自身のAPIキーでAIモデルを使う",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI互換サービスでご自身のAPIキーを使用できます。リクエストはこのデバイスからサービスへ直接送信されます。",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "ご自身のDeepL APIキーを使用できます。リクエストはこのデバイスからサービスへ直接送信されます。"
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "ご自身のDeepL APIキーを使用できます。リクエストはこのデバイスからサービスへ直接送信されます。",
+  "Rate Readest on Google Play": "Google PlayでReadestを評価",
+  "Rate Readest on the App Store": "App StoreでReadestを評価"
 }

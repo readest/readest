@@ -3293,5 +3293,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "किसी सेवा से अनुवाद करने के लिए उसे भाषा में अनुवाद सेवा के रूप में चुनें",
   "Use AI models with your own API key": "अपनी API कुंजी के साथ AI मॉडल का उपयोग करें",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "OpenAI-संगत सेवा के साथ अपनी API कुंजी का उपयोग करें। अनुरोध सीधे इस डिवाइस से सेवा को भेजे जाते हैं।",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "अपनी DeepL API कुंजी का उपयोग करें। अनुरोध सीधे इस डिवाइस से सेवा को भेजे जाते हैं।"
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "अपनी DeepL API कुंजी का उपयोग करें। अनुरोध सीधे इस डिवाइस से सेवा को भेजे जाते हैं।",
+  "Rate Readest on Google Play": "Google Play पर Readest को रेट करें",
+  "Rate Readest on the App Store": "App Store पर Readest को रेट करें"
 }

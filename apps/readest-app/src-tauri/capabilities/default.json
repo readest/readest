@@ -159,6 +159,9 @@
       "allow": [
         {
           "url": "alipays:*"
+        },
+        {
+          "url": "macappstore://apps.apple.com/app/id6738622779*"
         }
       ]
     },

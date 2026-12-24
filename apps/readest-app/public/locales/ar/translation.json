@@ -3617,5 +3617,7 @@
   "To translate with a service, choose it as the Translation Service in Language": "للترجمة باستخدام خدمة، اخترها بوصفها «خدمة الترجمة» في «اللغة»",
   "Use AI models with your own API key": "استخدم نماذج الذكاء الاصطناعي بمفتاح API الخاص بك",
   "Use your own API key with an OpenAI-compatible service. Requests go directly from this device to the service.": "استخدم مفتاح API الخاص بك مع خدمة متوافقة مع OpenAI. تُرسل الطلبات مباشرة من هذا الجهاز إلى الخدمة.",
-  "Use your own DeepL API key. Requests go directly from this device to the service.": "استخدم مفتاح DeepL API الخاص بك. تُرسل الطلبات مباشرة من هذا الجهاز إلى الخدمة."
+  "Use your own DeepL API key. Requests go directly from this device to the service.": "استخدم مفتاح DeepL API الخاص بك. تُرسل الطلبات مباشرة من هذا الجهاز إلى الخدمة.",
+  "Rate Readest on Google Play": "قيّم ريديست على Google Play",
+  "Rate Readest on the App Store": "قيّم ريديست على App Store"
 }
