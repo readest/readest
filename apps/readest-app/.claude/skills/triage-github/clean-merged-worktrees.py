@@ -7,15 +7,13 @@ worktree is removed only when its PR is merged, its HEAD and branch both sit
 at the PR's merged head sha, and `git status --porcelain` (submodules
 included) prints nothing. Everything else is kept and printed with the reason.
 Only a PR's merge state and head sha are read, never its text.
-
-Usage: clean-merged-worktrees.py [--dry-run]
 """
 
+import argparse
 import json
 import os
 import re
 import subprocess
-import sys
 
 REPO = "readest/readest"
 
@@ -40,7 +38,9 @@ def find_pr(branch):
 
 
 def main():
-    dry = "--dry-run" in sys.argv
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dry-run", action="store_true", help="print what would be removed, and remove nothing")
+    dry = ap.parse_args().dry_run
     entries = [b.split("\n") for b in git("worktree", "list", "--porcelain").split("\n\n") if b]
     main_root = entries[0][0].removeprefix("worktree ")
     removed = 0
@@ -63,9 +63,12 @@ def main():
         if head != pr["sha"] or tip != pr["sha"]:
             print(f"KEPT {name} ({ref}): HEAD {head[:9]} / branch {tip[:9]} differ from merged head {pr['sha'][:9]}")
             continue
-        status = git("status", "--porcelain", cwd=path)
-        if status:
-            print(f"KEPT {name} ({ref}): {len(status.splitlines())} uncommitted change(s)")
+        status = run("git", "status", "--porcelain", cwd=path)
+        if status.returncode != 0:
+            print(f"ERROR {name}: git status failed: {status.stderr.strip()[-300:]}")
+            continue
+        if status.stdout:
+            print(f"KEPT {name} ({ref}): {len(status.stdout.splitlines())} uncommitted change(s)")
             continue
         if dry:
             print(f"WOULD REMOVE {name} ({ref})")
@@ -79,8 +82,6 @@ def main():
         print(f"REMOVED {name} ({ref})")
         removed += 1
     if removed:
-        # worktree:rm deinits submodules in the config the main checkout shares; restore it.
-        git("submodule", "init", cwd=main_root)
         git("worktree", "prune", cwd=main_root)
 
 
