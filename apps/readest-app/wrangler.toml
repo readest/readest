@@ -53,6 +53,9 @@ STATS_COMPACT_USERS_PER_RUN = "100"
 # Sync API throttle, volume tier: MB of GET /api/sync responses one account may
 # pull per UTC day before its pulls answer 429 until midnight. Unset = off.
 SYNC_PULL_DAILY_BUDGET_MB = "3072"
+# AniList off switch for every installed version: `wrangler secret put
+# ANILIST_DISABLED` with "true" works at once and survives deploys. Unset = on.
+# See src/app/api/anilist/route.ts.
 
 # Readest Voice: the readest-voice Worker (readest/readest-voice repo) runs the
 # dispatcher, RunPod and the download workers; the /api/tts/readest routes
