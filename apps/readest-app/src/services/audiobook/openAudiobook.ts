@@ -54,33 +54,25 @@ const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-const notifyConnectionError = (serverName: string): void => {
-  eventDispatcher.dispatch('toast', {
-    message: _('Unable to connect to {{server}}').replace('{{server}}', serverName),
-    type: 'error',
-  });
+// Shows an error on the current page. A caller that leaves the page on a
+// failure passes its own instead: the page's toasts go with it (#9411).
+type ShowError = (message: string) => void;
+const showErrorToast: ShowError = (message) => {
+  eventDispatcher.dispatch('toast', { message, type: 'error' });
 };
 
-const notifyServerNotFound = (): void => {
-  eventDispatcher.dispatch('toast', {
-    message: _('Audiobookshelf server not found'),
-    type: 'error',
-  });
-};
+const connectionError = (serverName: string): string =>
+  _('Unable to connect to {{server}}').replace('{{server}}', serverName);
 
-const notifyEpisodeNotFound = (): void => {
-  eventDispatcher.dispatch('toast', {
-    message: _('Episode not found'),
-    type: 'error',
-  });
-};
-
-/** Resolves the server config for a library book, toasting when it's gone. */
-const resolveServer = (book: Book): { itemId: string; server: ABSServer } | null => {
+/** Resolves the server config for a library book, showing an error when it's gone. */
+const resolveServer = (
+  book: Book,
+  showError: ShowError,
+): { itemId: string; server: ABSServer } | null => {
   const parsed = parseAbsFilePath(book.filePath);
   const server = parsed ? findABSServerById(parsed.serverId) : undefined;
   if (!parsed || !server) {
-    notifyServerNotFound();
+    showError(_('Audiobookshelf server not found'));
     return null;
   }
   return { itemId: parsed.itemId, server };
@@ -103,8 +95,9 @@ export const openAudiobookSession = async (input: {
   // False once the listener has left this book's player: the open then drops
   // out instead of claiming the session (#9199).
   isCurrent?: () => boolean;
+  showError?: ShowError;
 }): Promise<{ bookKey: string; controller: AudiobookController } | null> => {
-  const { appService, book, isCurrent = () => true } = input;
+  const { appService, book, isCurrent = () => true, showError = showErrorToast } = input;
   const episodeId = input.episodeId || undefined;
 
   if (book.absMediaType === 'podcast' && !episodeId) {
@@ -124,7 +117,7 @@ export const openAudiobookSession = async (input: {
     }
   }
 
-  const resolved = resolveServer(book);
+  const resolved = resolveServer(book, showError);
   if (!resolved) return null;
   const { itemId, server } = resolved;
 
@@ -157,7 +150,7 @@ export const openAudiobookSession = async (input: {
       const item = await client.getItemExpanded(itemId);
       const episode = item.media.episodes?.find((e) => e.id === episodeId);
       if (!episode?.audioTrack) {
-        notifyEpisodeNotFound();
+        showError(_('Episode not found'));
         return null;
       }
       tracks = [episode.audioTrack];
@@ -279,7 +272,7 @@ export const openAudiobookSession = async (input: {
     return { bookKey, controller };
   } catch (error) {
     console.warn('[ABS] failed to open audiobook session:', error);
-    notifyConnectionError(server.name);
+    showError(connectionError(server.name));
     return null;
   }
 };
@@ -293,11 +286,12 @@ export const openAudiobookSession = async (input: {
 export const loadAbsEpisodes = async (
   appService: AppService,
   book: Book,
+  showError: ShowError = showErrorToast,
 ): Promise<{
   episodes: ABSEpisode[];
   progressByEpisodeId: Map<string, ABSMediaProgress>;
 } | null> => {
-  const resolved = resolveServer(book);
+  const resolved = resolveServer(book, showError);
   if (!resolved) return null;
   const { itemId, server } = resolved;
 
@@ -318,7 +312,7 @@ export const loadAbsEpisodes = async (
     return { episodes, progressByEpisodeId };
   } catch (error) {
     console.warn('[ABS] failed to load episodes:', error);
-    notifyConnectionError(server.name);
+    showError(connectionError(server.name));
     return null;
   }
 };

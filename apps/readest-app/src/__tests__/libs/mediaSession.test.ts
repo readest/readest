@@ -477,18 +477,43 @@ describe('IOSCompositeMediaSession', () => {
     );
   });
 
-  test('mirrors playback state and position into navigator.mediaSession', async () => {
+  test('mirrors playback state, rate, and position into navigator.mediaSession', async () => {
     const web = makeWebSession();
     const session = new IOSCompositeMediaSession(web as unknown as MediaSession);
-    await session.updatePlaybackState({ playing: true, position: 5000, duration: 10000 });
+    await session.updatePlaybackState({
+      playing: true,
+      position: 5000,
+      duration: 10000,
+      playbackRate: 1.5,
+      skipBackwardSec: 15,
+      skipForwardSec: 30,
+    });
     expect(web.playbackState).toBe('playing');
     expect(web.setPositionState).toHaveBeenCalledWith({
       duration: 10,
       position: 5,
-      playbackRate: 1,
+      playbackRate: 1.5,
     });
-    await session.updatePlaybackState({ playing: false, position: 6000, duration: 10000 });
+    expect(invoke).toHaveBeenCalledWith('plugin:native-tts|update_media_session_state', {
+      payload: expect.objectContaining({
+        playing: true,
+        playbackRate: 1.5,
+        skipBackwardSec: 15,
+        skipForwardSec: 30,
+      }),
+    });
+    await session.updatePlaybackState({
+      playing: false,
+      position: 6000,
+      duration: 10000,
+      playbackRate: 1.5,
+    });
     expect(web.playbackState).toBe('paused');
+    expect(web.setPositionState).toHaveBeenLastCalledWith({
+      duration: 10,
+      position: 6,
+      playbackRate: 0,
+    });
   });
 
   test('mirrors handlers, converts seekto seconds to ms, and skips toggle', () => {

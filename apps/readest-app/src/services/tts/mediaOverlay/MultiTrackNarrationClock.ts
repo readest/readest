@@ -80,6 +80,10 @@ export class MultiTrackNarrationClock implements NarrationClock {
     return this.#userPaused;
   }
 
+  get sentTo(): number {
+    return this.#target;
+  }
+
   addEventListener(type: ClockEvent, fn: () => void): void {
     this.#listeners[type].add(fn);
   }
@@ -110,7 +114,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
     this.#userPaused = false;
     if (this.#index < 0) {
       const { index, offset } = this.#locate(this.#target);
-      await this.#load(index, offset);
+      await this.#loadToPlay(index, offset);
       return;
     }
     if (this.#pending) await this.#pending;
@@ -149,7 +153,7 @@ export class MultiTrackNarrationClock implements NarrationClock {
 
   async #load(index: number, offset: number): Promise<void> {
     const track = this.#tracks[index]!;
-    this.#loads += 1;
+    const loads = ++this.#loads;
     this.#index = index;
     this.#target = track.startOffset + offset;
     const pending = (async () => {
@@ -163,23 +167,33 @@ export class MultiTrackNarrationClock implements NarrationClock {
     this.#pending = pending;
     try {
       await pending;
+    } catch (error) {
+      // Keep reporting #target (the failed transition position) instead of
+      // adding the new track's startOffset to the previous track's currentTime.
+      if (this.#loads === loads) this.#index = -1;
+      throw error;
     } finally {
       if (this.#pending === pending) this.#pending = null;
     }
   }
 
+  // A file that can't be read (a dropped connection, a local file gone) ends
+  // playback with an error instead of leaving it waiting, unless the reader
+  // paused or moved on meanwhile.
+  #loadToPlay(index: number, offset: number): Promise<void> {
+    const load = this.#load(index, offset);
+    const loads = this.#loads;
+    load.catch(() => {
+      if (this.#loads !== loads || this.#userPaused) return;
+      this.#userPaused = true;
+      this.#emit('error');
+    });
+    return load;
+  }
+
   #advance(): void {
     if (this.#index < this.#tracks.length - 1) {
-      // A next file that can't be read (a dropped connection, a local file
-      // gone) ends playback with an error instead of leaving it waiting,
-      // unless the reader paused or moved on meanwhile.
-      const load = this.#load(this.#index + 1, 0);
-      const loads = this.#loads;
-      load.catch(() => {
-        if (this.#loads !== loads || this.#userPaused) return;
-        this.#userPaused = true;
-        this.#emit('error');
-      });
+      void this.#loadToPlay(this.#index + 1, 0);
       return;
     }
     this.#userPaused = true;

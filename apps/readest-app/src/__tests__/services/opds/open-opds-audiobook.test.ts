@@ -72,7 +72,9 @@ vi.mock('@/store/libraryStore', () => ({
   },
 }));
 
-const { openOpdsAudiobookSession } = await import('@/services/opds/openOpdsAudiobook');
+const { openOpdsAudiobookSession, OpdsAudioIncompleteError } = await import(
+  '@/services/opds/openOpdsAudiobook'
+);
 const { makeOpdsAudioFilePath } = await import('@/services/opds/audiobook');
 
 const makeBook = (progress?: [number, number]) => ({
@@ -267,6 +269,16 @@ describe('incomplete timeline', () => {
 
     await expect(openOpdsAudiobookSession({ appService, book: twoTrackBook })).rejects.toThrow(
       /incomplete/,
+    );
+  });
+
+  // Every track of a single-file audiobook: the open used to end with no
+  // error, and the player left without a reason (#9411).
+  it('refuses to open when no track duration could be read', async () => {
+    h.durations = [NaN];
+
+    await expect(openOpdsAudiobookSession({ appService, book })).rejects.toThrow(
+      OpdsAudioIncompleteError,
     );
   });
 });

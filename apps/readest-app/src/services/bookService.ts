@@ -577,6 +577,29 @@ export interface ImportBookInternalOptions extends ImportBookOptions {
 // the first's copy, still partway, for a file an interrupted import left short.
 const bookFilesBeingWritten = new Set<string>();
 
+// The latest import of each book, until it is done.
+const bookImports = new Map<string, Promise<void>>();
+
+/**
+ * Wait until no other import of the same book is running. An import looks the
+ * book up first and saves its row, files and config last, so a second one
+ * would miss the row or take the config before it is there. Call the returned
+ * function to let the next import go.
+ */
+async function waitForBookImport(key: string): Promise<() => void> {
+  const previous = bookImports.get(key);
+  let finish!: () => void;
+  const current = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  bookImports.set(key, current);
+  await previous;
+  return () => {
+    if (bookImports.get(key) === current) bookImports.delete(key);
+    finish();
+  };
+}
+
 /** Fill in the series the file names, or else the one in a comic's file name (#9239). */
 function setSeriesFromFile(book: Book, currentFilename?: string) {
   const metadata = book.metadata;
@@ -655,6 +678,7 @@ export async function importBook(
   // past the rollback point below, so the deletion carries the commit's clock
   // — a peer touching the book mid-import must still lose LWW to it.
   let retiredTombstone: Book | undefined;
+  let finishBookImport: (() => void) | undefined;
   const rememberBookState = (book: Book) => {
     if (rollbackBook) return;
     rollbackBook = book;
@@ -818,19 +842,21 @@ export async function importBook(
     }
 
     const hash = isPseStream ? md5(file as string) : (nativeHash ?? (await partialMD5(fileobj!)));
+    const fileMetaHash = getMetadataHash(
+      loadedBook.metadata,
+      isFilenameSalted(format) ? getBaseFilename(filename) : undefined,
+    );
+    const stableHash = hasVolatileIdentifiers(format)
+      ? getStableMetadataHash(loadedBook.metadata)
+      : undefined;
+    if (!transient) {
+      finishBookImport = await waitForBookImport(`${stableHash ?? fileMetaHash}:${format}`);
+    }
     let existingBook = lookupIndex
       ? lookupIndex.byHash.get(hash)
       : books.find((b) => b.hash === hash);
     const metaHash =
-      isFilenameSalted(format) && existingBook?.metaHash
-        ? existingBook.metaHash
-        : getMetadataHash(
-            loadedBook.metadata,
-            isFilenameSalted(format) ? getBaseFilename(filename) : undefined,
-          );
-    const stableHash = hasVolatileIdentifiers(format)
-      ? getStableMetadataHash(loadedBook.metadata)
-      : undefined;
+      isFilenameSalted(format) && existingBook?.metaHash ? existingBook.metaHash : fileMetaHash;
     let metaHashMatch = false;
     let oldBookDir: string | undefined;
     if (existingBook) {
@@ -1277,6 +1303,8 @@ export async function importBook(
         await openedSource.close();
       } catch {}
     }
+    // As a new task, so the caller first gets to set the book's folder and tags.
+    if (finishBookImport) setTimeout(finishBookImport);
   }
 }
 

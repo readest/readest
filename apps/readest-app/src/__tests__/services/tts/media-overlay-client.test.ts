@@ -1285,3 +1285,641 @@ describe('MediaOverlayClient transport', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:audio');
   });
 });
+
+describe('MediaOverlayClient paused position across handover', () => {
+  test('reports the paused clock for the target mark after handover stop when within clip span', async () => {
+    const [sec, bk] = await makeSection(par('w1', 0, 10) + par('w2', 10, 20));
+    const cli = new MediaOverlayClient({ dispatchSpeakMark: vi.fn() } as unknown as TTSController);
+    await cli.init();
+    cli.attachBook(bk);
+    cli.setSection(sec);
+
+    const abort = new AbortController();
+    const iter = cli.speak(sec.ssmlForBlock(0)!, abort.signal);
+    await iter.next();
+    const el = FakeAudio.instances.at(-1)!;
+    el.currentTime = 4.5;
+
+    // Simulate a handover stop followed by pause before the next speak() sets #currentPar.
+    abort.abort();
+    await cli.stop(true);
+    await cli.pause();
+
+    expect(cli.getChunkPosition('0')).toBeCloseTo(4.5, 5);
+    // Out-of-span mark must not report a bogus offset.
+    expect(cli.getChunkPosition('1')).toBeNull();
+    await cli.shutdown();
+  });
+});
+
+describe('MediaOverlayClient transient stream retry', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // A streaming source that can go down, or fail its first few loads.
+  const attachStream = ({ failures = 0 } = {}) => {
+    const stream = {
+      down: false,
+      resolveUrl: vi.fn(async () => {
+        if (stream.down || failures-- > 0) throw new Error('offline');
+        return 'https://stream.example/ch1.m4b';
+      }),
+    };
+    client.attachSource({
+      streaming: true,
+      loadBlob: async () => {
+        throw new Error('offline');
+      },
+      resolveUrl: stream.resolveUrl,
+    });
+    return stream;
+  };
+
+  test('retries mid-stream errors on a streaming source and resumes at the interrupted position', async () => {
+    vi.useFakeTimers();
+    await setup();
+    let generation = 0;
+    const resolveUrl = vi.fn(async () => `https://stream.example/ch1.m4b?v=${++generation}`);
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      resolveUrl,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const first = await iter.next();
+    expect(first.value).toMatchObject({ code: 'boundary', mark: '0' });
+
+    const waiting = iter.next();
+    audio().advanceTo(0.6);
+    audio().fireError();
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    expect(audio().src).toBe('https://stream.example/ch1.m4b?v=2');
+    expect(audio().seeks.at(-1)).toBeCloseTo(0.6, 5);
+    expect(audio().paused).toBe(false);
+
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+
+  test('wakes immediately on the online event during retry backoff', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const resolveUrl = vi.fn(async () => 'https://stream.example/ch1.m4b');
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      resolveUrl,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    audio().advanceTo(0.4);
+    audio().fireError();
+
+    // Let #resetAudioForRetry() settle so #waitForRetry() registers its 'online' listener.
+    await vi.advanceTimersByTimeAsync(0);
+    globalThis.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+
+  test('yields error after exhausting bounded retries on a persistent outage', async () => {
+    vi.useFakeTimers();
+    await setup();
+    let calls = 0;
+    const resolveUrl = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) return 'https://stream.example/ch1.m4b';
+      throw new Error('offline');
+    });
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => {
+        throw new Error('offline');
+      }),
+      resolveUrl,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const failed = iter.next();
+    audio().fireError();
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect((await failed).value).toMatchObject({ code: 'error' });
+    expect(resolveUrl).toHaveBeenCalledTimes(4); // 1 initial + 3 retries
+  });
+
+  test('stops cleanly without retrying when aborted during backoff', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const resolveUrl = vi.fn(async () => 'https://stream.example/ch1.m4b');
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      resolveUrl,
+    });
+
+    const ac = new AbortController();
+    const iter = client.speak(section.ssmlForBlock(0)!, ac.signal);
+    await iter.next();
+    const pending = iter.next();
+    audio().fireError();
+
+    ac.abort();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await pending).done).toBe(true);
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not retry local non-streaming sources on playback error', async () => {
+    await setup();
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const failed = iter.next();
+    audio().fireError();
+    expect((await failed).value).toMatchObject({ code: 'error' });
+    expect(book.loadBlob).toHaveBeenCalledTimes(1);
+  });
+
+  test('preserves pause intent during retry backoff and waits for resume before playing', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const resolveUrl = vi.fn(async () => 'https://stream.example/ch1.m4b');
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      resolveUrl,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    audio().advanceTo(0.5);
+    audio().fireError();
+
+    await vi.advanceTimersByTimeAsync(0);
+    await client.pause();
+    await vi.advanceTimersByTimeAsync(1_500);
+
+    // The reload is held for resume() too: the outage may outlast the pause.
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+    expect(audio().paused).toBe(true);
+
+    await client.resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    expect(audio().paused).toBe(false);
+    expect(audio().playCalls).toBe(1);
+
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+
+  test('resumes at the failed track transition offset instead of adding the prior track time', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 0, 30));
+    let track2Loads = 0;
+    const loadTrack = vi.fn(async (path: string) => {
+      if (path === '/tracks/t2' && ++track2Loads === 1) {
+        throw new Error('transient network error');
+      }
+      return new Blob([new Uint8Array(8)], { type: 'audio/mpeg' });
+    });
+    const resolveTracks = vi.fn(async () => [
+      { url: '/tracks/t1', startOffset: 0, duration: 10 },
+      { url: '/tracks/t2', startOffset: 10, duration: 20 },
+    ]);
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(async () => {
+        throw new Error('unused');
+      }),
+      resolveTracks,
+      loadTrack,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+
+    // Track 1 ends at 10s, triggering transition to track 2 (which fails once).
+    audio().advanceTo(10);
+    audio().fireEnded();
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(resolveTracks).toHaveBeenCalledTimes(2);
+    expect(loadTrack).toHaveBeenLastCalledWith('/tracks/t2');
+    // Seek target on track 2 must be offset 0 (global 10s), not offset 10 (global 20s).
+    expect(audio().currentTime).toBe(0);
+    expect(audio().paused).toBe(false);
+
+    audio().advanceTo(20);
+    expect((await waiting).value).toMatchObject({ code: 'end' });
+  });
+
+  test('retries a stream that is down when playback starts, from the requested position', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream({ failures: 1 });
+
+    client.setNextChunkPosition(0.4);
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const first = iter.next();
+    await vi.advanceTimersByTimeAsync(1_500);
+
+    expect((await first).value).toMatchObject({ code: 'boundary', mark: '0' });
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    expect(audio().seeks).toEqual([0.4]);
+  });
+
+  test('a pause that outlasts the outage leaves Play able to go on', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const stream = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    stream.down = true;
+    audio().advanceTo(0.5);
+    audio().fireError();
+    await vi.advanceTimersByTimeAsync(0);
+    await client.pause();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    stream.down = false;
+    await client.resume();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(audio().paused).toBe(false);
+    expect(audio().currentTime).toBe(0.5);
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+
+  test('reports the interrupted position while the stream is down', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 100, 700));
+    attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    audio().advanceTo(400);
+    audio().fireError();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(client.getChunkPosition()).toBe(300);
+    expect(client.getChunkProgress()).toBe(0.5);
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    audio().advanceTo(460);
+    expect(client.getChunkPosition()).toBe(360);
+    audio().advanceTo(700);
+    expect((await waiting).value).toMatchObject({ code: 'end' });
+  });
+
+  test('each drop in a long clip gets its own retries once playback has moved on', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 0, 3600));
+    attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    for (let drop = 1; drop <= 6; drop++) {
+      audio().advanceTo(drop * 300);
+      audio().fireError();
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(audio().currentTime).toBe(drop * 300);
+      expect(audio().paused).toBe(false);
+    }
+    audio().advanceTo(3600);
+    expect((await waiting).value).toMatchObject({ code: 'end' });
+  });
+
+  test('stops retrying a stream that fails at the same spot each time', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 0, 3600));
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const failed = iter.next();
+    for (const delay of [1_500, 3_000, 5_000, 0]) {
+      audio().advanceTo(300);
+      audio().fireError();
+      await vi.advanceTimersByTimeAsync(delay);
+    }
+    expect((await failed).value).toMatchObject({ code: 'error' });
+    expect(resolveUrl).toHaveBeenCalledTimes(4);
+  });
+
+  // iOS reports no error when the connection drops: its player waits for data
+  // that never comes, also once the server is back.
+  test('reloads a stream that stands still', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    audio().advanceTo(0.5);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    expect(audio().currentTime).toBe(0.5);
+    expect(audio().paused).toBe(false);
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+
+  test('reloads a stream that stands still where the next line starts', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const next = iter.next();
+    audio().advanceTo(0.5);
+    await vi.advanceTimersByTimeAsync(100);
+    audio().advanceTo(1.0);
+    expect((await next).value).toMatchObject({ code: 'boundary', mark: '1' });
+    void iter.next();
+    await vi.advanceTimersByTimeAsync(12_000);
+
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+    expect(audio().currentTime).toBe(1.0);
+  });
+
+  test('a reset while play() starts keeps the recording silent', async () => {
+    vi.useFakeTimers();
+    await setup();
+    attachStream();
+    const play = vi.spyOn(FakeAudio.prototype, 'play').mockImplementationOnce(async function (
+      this: FakeAudio,
+    ) {
+      client.invalidatePlayback();
+      this.paused = false;
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const element = iter.next().then(() => audio());
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await element).paused).toBe(true);
+    play.mockRestore();
+  });
+
+  // The controller speaks again from the target when the client can't seek.
+  test('leaves a scrub while the stream reloads to the controller', async () => {
+    vi.useFakeTimers();
+    await setup();
+    attachStream();
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().advanceTo(0.5);
+    audio().fireError();
+
+    const seeked: boolean[] = [];
+    const proto = FakeAudio.prototype as FakeAudio & { setRate?: () => Promise<void> };
+    proto.setRate = async () => {
+      seeked.push(await client.seekToChunkPosition(0.2));
+    };
+    await vi.advanceTimersByTimeAsync(1_500);
+    delete proto.setRate;
+    expect(seeked).toEqual([false]);
+  });
+
+  test('leaves a paused, a starting and a local recording that stand still alone', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const starting = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await starting.next();
+    void starting.next();
+    await vi.advanceTimersByTimeAsync(60_000);
+    audio().advanceTo(0.5);
+    await client.pause();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+
+    await setup();
+    const local = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await local.next();
+    const settled = vi.fn();
+    void local.next().then(settled);
+    audio().advanceTo(0.5);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).not.toHaveBeenCalled();
+  });
+
+  // The native clock estimates the time between reads: it runs ahead on Play and
+  // falls back once a read says nothing plays yet.
+  test('waits for a slow stream whose clock ran ahead', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().currentTime = 0.2;
+    await vi.advanceTimersByTimeAsync(100);
+    audio().currentTime = 0;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+  });
+
+  test('waits for a stream that is slow to play on from a scrub', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().advanceTo(0.2);
+    await vi.advanceTimersByTimeAsync(100);
+    await client.seekToChunkPosition(0.8);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+  });
+
+  test('reloads a stream that stops right after it started', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().advanceTo(0.2);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+  });
+
+  test('waits for the next file when it is slow to start', async () => {
+    vi.useFakeTimers();
+    await setup(par('w1', 5, 6) + par('w2', 6, 7) + par('w3', 7, 8) + par('p2', 0, 4, 'ch2.mp3'));
+    const { resolveUrl } = attachStream();
+
+    const stop = new AbortController();
+    await client.speak(section.ssmlForBlock(0)!, stop.signal).next();
+    stop.abort();
+    const iter = client.speak(section.ssmlForBlock(1)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(resolveUrl.mock.calls).toEqual([['OEBPS/ch1.mp3'], ['OEBPS/ch2.mp3']]);
+  });
+
+  test('waits for the next track while it downloads', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 0, 30));
+    const loadTrack = vi.fn((path: string) =>
+      path === '/tracks/t2'
+        ? new Promise<Blob>(() => {})
+        : Promise.resolve(new Blob([new Uint8Array(8)], { type: 'audio/mpeg' })),
+    );
+    client.attachSource({
+      streaming: true,
+      loadBlob: vi.fn(),
+      resolveTracks: async () => [
+        { url: '/tracks/t1', startOffset: 0, duration: 10 },
+        { url: '/tracks/t2', startOffset: 10, duration: 20 },
+      ],
+      loadTrack,
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().advanceTo(10);
+    audio().fireEnded();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(loadTrack.mock.calls).toEqual([['/tracks/t1'], ['/tracks/t2']]);
+  });
+
+  // The iOS player takes the track before any of it has arrived.
+  test('waits for the next track when it is slow to start', async () => {
+    vi.useFakeTimers();
+    await setup(par('p2', 0, 30));
+    const resolveTracks = vi.fn(async () => [
+      { url: 'https://stream.example/t1.m4a', startOffset: 0, duration: 10 },
+      { url: 'https://stream.example/t2.m4a', startOffset: 10, duration: 20 },
+    ]);
+    client.attachSource({ streaming: true, loadBlob: vi.fn(), resolveTracks });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    void iter.next();
+    audio().advanceTo(10);
+    audio().fireEnded();
+    audio().currentTime = 0;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(audio().src).toBe('https://stream.example/t2.m4a');
+    expect(resolveTracks).toHaveBeenCalledTimes(1);
+
+    audio().advanceTo(1);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(resolveTracks).toHaveBeenCalledTimes(2);
+  });
+
+  test('a stream that starts on its last try gets no new ones at the same spot', async () => {
+    vi.useFakeTimers();
+    await setup();
+    const { resolveUrl } = attachStream({ failures: 3 });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const first = iter.next();
+    await vi.advanceTimersByTimeAsync(9_500);
+    expect((await first).value).toMatchObject({ code: 'boundary', mark: '0' });
+
+    const failed = iter.next();
+    audio().fireError();
+    await vi.advanceTimersByTimeAsync(9_500);
+    expect(resolveUrl).toHaveBeenCalledTimes(4);
+    expect((await failed).value).toMatchObject({ code: 'error' });
+  });
+
+  // The native player sends its resume once its session is up, which can be
+  // after the pause.
+  test('a pause while play() starts holds once it has started', async () => {
+    vi.useFakeTimers();
+    await setup();
+    attachStream();
+    const play = vi.spyOn(FakeAudio.prototype, 'play').mockImplementationOnce(async function (
+      this: FakeAudio,
+    ) {
+      await client.pause();
+      this.paused = false;
+    });
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const first = iter.next();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio().paused).toBe(true);
+
+    await client.resume();
+    expect((await first).value).toMatchObject({ code: 'boundary', mark: '0' });
+    expect(audio().paused).toBe(false);
+    play.mockRestore();
+  });
+
+  test('reports a local play() aborted by anything but a pause', async () => {
+    await setup();
+    const play = vi
+      .spyOn(FakeAudio.prototype, 'play')
+      .mockRejectedValueOnce(new DOMException('interrupted by a new load request', 'AbortError'));
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    const first = await iter.next();
+    play.mockRestore();
+    expect(first.value).toMatchObject({ code: 'error' });
+  });
+
+  test('a pause while the reloaded stream buffers waits for Play', async () => {
+    vi.useFakeTimers();
+    await setup();
+    attachStream();
+
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+    const waiting = iter.next();
+    audio().advanceTo(0.5);
+    audio().fireError();
+
+    // A browser rejects a play() still buffering with AbortError on pause().
+    const play = vi.spyOn(FakeAudio.prototype, 'play').mockImplementationOnce(async () => {
+      await client.pause();
+      throw new DOMException('interrupted by a call to pause()', 'AbortError');
+    });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(audio().paused).toBe(true);
+
+    await client.resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(play).toHaveBeenCalledTimes(2);
+    play.mockRestore();
+    audio().advanceTo(1.0);
+    expect((await waiting).value).toMatchObject({ code: 'boundary', mark: '1' });
+  });
+});

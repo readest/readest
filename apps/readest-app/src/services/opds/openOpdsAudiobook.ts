@@ -163,7 +163,6 @@ export const openOpdsAudiobookSession = async (input: {
     data.tracks.map((track) => ({ href: track.href, auth, mimeType: track.mimeType })),
   );
   const tracks = buildOpdsAudioTracks(data.tracks, durations);
-  if (tracks.length === 0) return null;
   // A track whose duration could not be read is dropped by the layout above,
   // which closes the gap and shifts every later track earlier. Playing that
   // silently would lose a chapter and put every seek and saved position in the

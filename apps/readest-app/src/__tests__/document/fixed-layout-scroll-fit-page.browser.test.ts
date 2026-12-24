@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { cdp } from 'vitest/browser';
 
 import 'foliate-js/fixed-layout.js';
 
@@ -84,6 +85,31 @@ const wheel = (deltaY: number) => {
   return event;
 };
 
+/** Swipes up by `distance` px, or down by a negative one, lifting while moving. */
+const swipe = async (distance: number) => {
+  const point = (at: number) => {
+    let [x, y] = [WIDTH / 2, HEIGHT / 2 + distance / 2 - at];
+    for (let w: Window = window; w !== w.parent; w = w.parent) {
+      const rect = w.frameElement!.getBoundingClientRect();
+      const scale = rect.width / (w.frameElement as HTMLElement).offsetWidth || 1;
+      [x, y] = [rect.left + x * scale, rect.top + y * scale];
+    }
+    return { x, y };
+  };
+  // Timed, so that a flick is one on a busy machine too.
+  let timestamp = Date.now() / 1000;
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
+    cdp().send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: at === undefined ? [] : [point(at)],
+      timestamp: (timestamp += 0.012),
+    });
+  await touch('touchStart', 0);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', (distance * i) / 8);
+  await touch('touchEnd');
+  await settle();
+};
+
 const wholePage = (page: number) => [{ page, left: 30, top: 0, width: 240, height: 400 }];
 
 describe('Fit Page in vertical scrolling', () => {
@@ -163,6 +189,57 @@ describe('Fit Page in vertical scrolling', () => {
     renderer.prev(300);
     await settle();
     expect(top()).toMatchObject({ page: 0, top: -400 });
+  });
+
+  // 10% too tall, the finger lifts past the end of the page.
+  it.each([
+    110, 200,
+  ])('swipes through a page at %i percent zoom before the next one', async (zoom) => {
+    await mount({ 'scale-factor': `${zoom}` });
+    const end = HEIGHT - (HEIGHT * zoom) / 100;
+    const read = [];
+    for (const distance of [300, 300, 300, 300, -300, -300, -300, -300]) {
+      await swipe(distance);
+      const { page, top } = shown()[0]!;
+      read.push([page, top]);
+    }
+    expect(read).toEqual([
+      [0, end],
+      [1, 0],
+      [1, end],
+      [2, 0],
+      [1, end],
+      [1, 0],
+      [0, end],
+      [0, 0],
+    ]);
+  });
+
+  // Chrome 124 rests a swipe up to 3 px off its stop.
+  it('swipes on from a zoomed page that rests just off its end', async () => {
+    await mount({ 'scale-factor': '200' });
+    await renderer.goTo({ index: 1 });
+    await settle();
+    renderer.scrollTop += 3;
+    await settle();
+    await swipe(-300);
+    expect(shown()[0]).toMatchObject({ page: 0, top: -400 });
+
+    renderer.scrollTop -= 3;
+    await settle();
+    await swipe(300);
+    expect(shown()[0]).toMatchObject({ page: 1, top: 0 });
+  });
+
+  it('stays where a slow swipe leaves a page zoomed taller than the view', async () => {
+    await mount({ 'scale-factor': '400' });
+    renderer.scrollTop += 500;
+    await settle();
+    await swipe(60);
+    const { page, top } = shown()[0]!;
+    expect(page).toBe(0);
+    expect(top).toBeLessThan(-540);
+    expect(top).toBeGreaterThan(-1200);
   });
 
   it('stays where a jump lands while the pages around it come and go', async () => {

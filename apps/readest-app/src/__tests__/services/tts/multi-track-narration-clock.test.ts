@@ -150,6 +150,24 @@ describe('MultiTrackNarrationClock', () => {
   // The reader skips back a file and forward again while the first load of
   // the next file is still out: that load failing late must not stop the
   // second one, which plays.
+  // The next track failed while the reader had it paused; Play tries it again.
+  test('reports an error when Play cannot load the track either', async () => {
+    const { player, clock } = setup();
+    await clock.seek(90);
+    await clock.play();
+    const error = vi.fn();
+    clock.addEventListener('error', error);
+    vi.spyOn(player, 'load').mockRejectedValue(new Error('offline'));
+    clock.pause();
+    player.emit('ended');
+    await flush();
+    expect(error).not.toHaveBeenCalled();
+
+    await expect(clock.play()).rejects.toThrow('offline');
+    expect(error).toHaveBeenCalledOnce();
+    expect(clock.currentTime).toBe(100);
+  });
+
   test('a failed load the reader already moved past is not reported', async () => {
     const { player, clock } = setup();
     const error = vi.fn();

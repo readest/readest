@@ -24,7 +24,6 @@ import { useLibrary } from '@/hooks/useLibrary';
 import { useOpenLaunchLinks } from '@/hooks/useOpenLaunchLinks';
 import { useTheme } from '@/hooks/useTheme';
 import { useTranslation } from '@/hooks/useTranslation';
-import { eventDispatcher } from '@/utils/event';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useThemeStore } from '@/store/themeStore';
 import { isAudiobook } from '@/utils/audiobook';
@@ -98,7 +97,10 @@ const PlayerRoute = () => {
     null,
   );
   // Same StrictMode-safe caching, for the podcast episode-list fetch.
-  const episodesRef = useRef<{ hash: string; promise: Promise<EpisodesResult> } | null>(null);
+  const episodesRef = useRef<{
+    selection: object | null;
+    promise: Promise<EpisodesResult>;
+  } | null>(null);
   // False once the listener leaves this route. An open still in flight then
   // drops out instead of claiming the session, which would stop whatever
   // they chose since (#9199). StrictMode's replay sets it back before any
@@ -117,6 +119,12 @@ const PlayerRoute = () => {
   const isCurrentSelection = () => {
     const selection = selectionRef.current;
     return () => mountedRef.current && selectionRef.current === selection;
+  };
+  // For an error that sends the listener back to the library: a `toast` event
+  // would go with this page before it could be read (#9411). One who has left
+  // already is told nothing.
+  const errorInLibrary = (isCurrent: () => boolean) => (message: string) => {
+    if (isCurrent()) showToastAfterNavigation({ type: 'error', message, timeout: 5000 });
   };
 
   useEffect(() => {
@@ -156,12 +164,13 @@ const PlayerRoute = () => {
         return;
       }
 
-      if (episodesRef.current?.hash !== resolvedBook.hash) {
+      if (episodesRef.current?.selection !== selectionRef.current) {
+        const showError = errorInLibrary(isCurrentSelection());
         episodesRef.current = {
-          hash: resolvedBook.hash,
+          selection: selectionRef.current,
           promise: (async (): Promise<EpisodesResult> => {
             const activeAppService = appService ?? (await envConfig.getAppService());
-            const result = await loadAbsEpisodes(activeAppService, resolvedBook);
+            const result = await loadAbsEpisodes(activeAppService, resolvedBook, showError);
             return { result };
           })(),
         };
@@ -184,6 +193,7 @@ const PlayerRoute = () => {
 
     if (openingRef.current?.selection !== selectionRef.current) {
       const isCurrent = isCurrentSelection();
+      const showError = errorInLibrary(isCurrent);
       openingRef.current = {
         selection: selectionRef.current,
         promise: (async (): Promise<OpenResult> => {
@@ -198,13 +208,7 @@ const PlayerRoute = () => {
                 // A file gone from the device: say so and go back to the
                 // library, as when a server can't be reached.
                 console.warn('Failed to open the M4B audiobook:', error);
-                if (isCurrent()) {
-                  showToastAfterNavigation({
-                    type: 'error',
-                    message: _('Failed to open the book file'),
-                    timeout: 5000,
-                  });
-                }
+                showError(_('Failed to open the book file'));
                 return null;
               }),
             };
@@ -226,11 +230,7 @@ const PlayerRoute = () => {
               // A refused API key or password would otherwise leave the
               // spinner up with nothing said.
               if (error instanceof BookOrbitAuthError) {
-                eventDispatcher.dispatch('toast', {
-                  type: 'error',
-                  message: _('Could not sign in to BookOrbit for audiobooks'),
-                  timeout: 5000,
-                });
+                showError(_('Could not sign in to BookOrbit for audiobooks'));
                 return { result: null };
               }
               throw error;
@@ -249,21 +249,13 @@ const PlayerRoute = () => {
               // A password-protected catalog has no playable route on the web
               // build; say so instead of bouncing silently to the library.
               if (error instanceof OpdsAudioWebAuthError) {
-                eventDispatcher.dispatch('toast', {
-                  type: 'error',
-                  message: _('Playing this catalog requires the desktop or mobile app'),
-                  timeout: 5000,
-                });
+                showError(_('Playing this catalog requires the desktop or mobile app'));
                 return { result: null };
               }
               // Some track's length could not be read, so the timeline would be
               // short by a chapter and every position in it wrong.
               if (error instanceof OpdsAudioIncompleteError) {
-                eventDispatcher.dispatch('toast', {
-                  type: 'error',
-                  message: _('Could not read the length of every track in this audiobook'),
-                  timeout: 5000,
-                });
+                showError(_('Could not read the length of every track in this audiobook'));
                 return { result: null };
               }
               throw error;
@@ -273,6 +265,7 @@ const PlayerRoute = () => {
             appService: activeAppService,
             book: resolvedBook,
             isCurrent,
+            showError,
           });
           return { result };
         })(),
@@ -313,10 +306,10 @@ const PlayerRoute = () => {
   // user is still mid-show, just between episodes. Only listens while a
   // podcast session is actually live, so an unrelated session ending
   // elsewhere doesn't spuriously refetch this show's episodes. A failed
-  // refetch (server gone, fetch error - already toasted inside
-  // loadAbsEpisodes) bounces to the library exactly like the initial-load
-  // path below: swallowing it would strand the route on the bare spinner
-  // fallback forever, since `episodes` would never become non-null again.
+  // refetch (server gone, fetch error) bounces to the library exactly like
+  // the initial-load path below: swallowing it would strand the route on the
+  // bare spinner fallback forever, since `episodes` would never become
+  // non-null again.
   useEffect(() => {
     if (!book || book.absMediaType !== 'podcast' || !session) return;
     // Latches after the first "this show's session is gone" observation so
@@ -330,9 +323,12 @@ const PlayerRoute = () => {
       if (ttsSessionManager.getSessionByHash(book.hash)) return;
       didEnd = true;
       setSession(null);
+      const isCurrent = isCurrentSelection();
+      const showError = errorInLibrary(isCurrent);
       void (async () => {
         const activeAppService = appService ?? (await envConfig.getAppService());
-        const result = await loadAbsEpisodes(activeAppService, book);
+        const result = await loadAbsEpisodes(activeAppService, book, showError);
+        if (!isCurrent()) return;
         if (result) {
           setEpisodes(result);
         } else {
