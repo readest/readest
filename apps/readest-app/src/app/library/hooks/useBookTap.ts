@@ -48,6 +48,8 @@ export const useBookTap = (
         void openBook(book);
         return;
       }
+      // A repeated tap: the first one is still opening the book.
+      if (opening) return;
       setOpening(true);
       // Loading the reader blocks painting, so the badge has to be painted first.
       await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
@@ -58,7 +60,7 @@ export const useBookTap = (
         if (!leaving) setOpening(false);
       }
     },
-    [isEink, openBook],
+    [isEink, opening, openBook],
   );
 
   const tapBook = useCallback(

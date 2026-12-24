@@ -125,22 +125,20 @@ describe.each([
   it('says so on the book before the reader starts to load, and until it shows', async () => {
     renderShelf();
     expect(badge()).toBeNull();
-    let framesWithBadge = 0;
-    const countFrames = () => {
-      if (badge()) framesWithBadge++;
-      requestAnimationFrame(countFrames);
-    };
-    requestAnimationFrame(countFrames);
-    let framesBeforeOpening = 0;
+    // A timer set in a frame runs once that frame is painted. This frame is asked for before the
+    // tap's, so its timer is first, unless the tap doesn't wait for the paint.
+    let painted = false;
+    requestAnimationFrame(() => setTimeout(() => (painted = badge() !== null)));
+    let paintedFirst = false;
     openBook.mockImplementation(async () => {
-      framesBeforeOpening = framesWithBadge;
+      paintedFirst = painted;
       return true;
     });
 
     tap();
 
     await waitFor(() => expect(openBook).toHaveBeenCalledExactlyOnceWith(book));
-    expect(framesBeforeOpening, 'frames that showed the badge').toBeGreaterThan(0);
+    expect(paintedFirst, 'the badge was painted before the book opened').toBe(true);
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(badge()).not.toBeNull();
   });
@@ -154,6 +152,26 @@ describe.each([
     expect(badge()).not.toBeNull();
     await waitFor(() => expect(openBook).toHaveBeenCalled());
     await waitFor(() => expect(badge()).toBeNull());
+  });
+
+  it('opens it once for repeated taps, and again after it did not open', async () => {
+    let settle = (_leaving: boolean) => {};
+    openBook.mockImplementation(() => new Promise((resolve) => (settle = resolve)));
+    renderShelf();
+
+    tap();
+    await waitFor(() => expect(openBook).toHaveBeenCalledTimes(1));
+    // The shelf takes no more than one tap in 100 ms.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    tap();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(openBook).toHaveBeenCalledTimes(1);
+    expect(badge()).not.toBeNull();
+
+    await act(async () => settle(false));
+    expect(badge()).toBeNull();
+    tap();
+    await waitFor(() => expect(openBook).toHaveBeenCalledTimes(2));
   });
 
   it('opens at once with no badge outside e-ink mode', async () => {
