@@ -178,9 +178,10 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   // The info sits on a reserved bottom band (paginated, sticky bar, or Solid
   // Footer in scrolled mode, #6793) rather than over the text.
   const bandReserved = footerReservesBand(viewSettings) && !isVertical;
+  const comic = (bookData?.docFormat ?? bookData?.book?.format) === 'CBZ';
   const tickFractions = useMemo(
-    () => (stickyBarActive ? getChapterTickFractions(view, bookData?.bookDoc?.toc) : []),
-    [stickyBarActive, view, bookData?.bookDoc?.toc],
+    () => (stickyBarActive ? getChapterTickFractions(view, bookData?.bookDoc?.toc, comic) : []),
+    [stickyBarActive, view, bookData?.bookDoc?.toc, comic],
   );
   // Same size-domain as the chapter ticks; falls back to the page fraction
   // before the first relocate has populated progress.fraction.
@@ -371,6 +372,9 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
       dir='ltr'
       className={clsx(
         'progressinfo pointer-events-none absolute bottom-0 z-10 in-data-under-toolbar:z-0 flex items-center justify-between font-sans',
+        // Stays below the divider between two books, which goes below the toolbars
+        // while they show (#9306).
+        'in-data-divider-under-bars:z-[9]',
         isEink ? 'font-normal' : 'font-extralight',
         // The blend keeps the info legible over an unthemed fixed-layout page,
         // but it composites the whole container as a group -- with the pills on

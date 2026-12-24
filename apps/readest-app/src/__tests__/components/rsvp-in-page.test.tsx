@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   view: null as unknown,
   visibleRange: null as Range | null,
   isEink: false,
+  vertical: false,
   autoScroll: false,
 }));
 
@@ -34,6 +35,7 @@ vi.mock('@/store/readerStore', () => {
       scrollingOverlap: 0,
       isEink: h.isEink,
       isColorEink: false,
+      vertical: h.vertical,
     }),
   };
   return {
@@ -138,6 +140,7 @@ beforeEach(() => {
   };
   h.view = paginatedView();
   h.isEink = false;
+  h.vertical = false;
   h.autoScroll = false;
   // happy-dom lays nothing out: give every range a box on the page.
   vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([
@@ -378,5 +381,28 @@ describe('RSVPInPage', () => {
       />,
     );
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('passes vertical: true to Overlayer.highlight in vertical-rl documents', () => {
+    controller.words = makeWords(['One', 'two']);
+    showFirstWords(controller.words, 2);
+    const spy = vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      writingMode: 'vertical-rl',
+    } as CSSStyleDeclaration);
+    try {
+      mount();
+      expect(overlayer.add.mock.calls[0]![3]).toEqual({ color: '#808080', vertical: true });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('falls back to viewSettings.vertical when computed writingMode is empty', () => {
+    h.vertical = true;
+    controller.words = makeWords(['One', 'two']);
+    showFirstWords(controller.words, 2);
+    mount();
+
+    expect(overlayer.add.mock.calls[0]![3]).toEqual({ color: '#808080', vertical: true });
   });
 });

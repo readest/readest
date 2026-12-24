@@ -115,6 +115,19 @@ describe('useWebBrowserDownloads', () => {
     );
   });
 
+  it('saves the deletion of the copy a newer file replaced', async () => {
+    const book = { hash: 'new', title: 'Dune' };
+    const replaced = { hash: 'old', title: 'Dune', deletedAt: 1 };
+    ingestMock.mockImplementation(async ({ retired }) => {
+      retired?.push(replaced);
+      return book;
+    });
+    const handler = await mountAndGetHandler();
+    handler({ url: 'u', path: '/cache/dune.epub', filename: 'dune.epub', success: true });
+    await waitFor(() => expect(updateBooksMock).toHaveBeenCalled());
+    expect(updateBooksMock).toHaveBeenCalledWith(expect.anything(), [replaced, book]);
+  });
+
   // Audiobookshelf serves every folder item as `<title>.zip` (#6256).
   it('imports the books unpacked from a downloaded zip archive', async () => {
     extractMock.mockResolvedValue(['/cache/Dune.epub', '/cache/Dune Maps.pdf']);

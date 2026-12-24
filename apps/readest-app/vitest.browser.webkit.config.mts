@@ -34,6 +34,8 @@ export default defineConfig({
       'src/__tests__/document/pdf-line-start-word.browser.test.ts',
       // WebKit gives the space that ends a wrapped word a box of its own
       'src/__tests__/document/pdf-word-positions.browser.test.ts',
+      // WebKit says it anchors the scrolled strip, and doesn't
+      'src/__tests__/document/paginator-scrolled-strip-position.browser.test.ts',
       // WebKit can scroll for focus after the next frame (#8972)
       'src/__tests__/document/paginator-focus.browser.test.ts',
     ],

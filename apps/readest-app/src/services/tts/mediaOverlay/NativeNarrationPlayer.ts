@@ -524,12 +524,12 @@ export class NativeNarrationPlayer {
     this.#stopPolling();
     this.#playlist = [];
     this.#nativeIndex = -1;
-    await this.#pruneStaged();
     this.#nativeSession = null;
     this.#resolvedSession = null;
     await invoke('plugin:native-tts|playout_control', { payload: { action: 'abort' } }).catch(
       () => {},
     );
+    await this.#pruneStaged();
   }
 
   async shutdown(): Promise<void> {

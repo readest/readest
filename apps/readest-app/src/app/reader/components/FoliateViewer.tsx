@@ -23,6 +23,7 @@ import { useMouseEvent, useTouchEvent, useOpenMediaEvent } from '../hooks/useIfr
 import { useCapturedTurn, applyPageTurnAttributes } from '../hooks/useCapturedTurn';
 import { useBrightnessGesture } from '../hooks/useBrightnessGesture';
 import { registerBookmarkPullDoc } from '../utils/bookmarkPullGesture';
+import { claimScrolledBook } from '../utils/scrolledSwipe';
 import { captureImageRenderStyle, type ImageRenderStyle } from '../utils/imageRenderStyle';
 import BrightnessOverlay from './BrightnessOverlay';
 import { usePagination, viewPagination } from '../hooks/usePagination';
@@ -70,6 +71,7 @@ import {
   transformStylesheet,
 } from '@/utils/style';
 import { applyScrollableStyle, applyTableTouchScroll } from '@/utils/scrollable';
+import { type ClaimSwipe, watchSwipes } from '@/utils/swipePaging';
 import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
 import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
@@ -716,6 +718,8 @@ const FoliateViewer: React.FC<{
     viewPagination(view, viewSettings, 'down', 'section');
   }, [bookKey]);
 
+  const claimSwipe: ClaimSwipe = (target, dx, dy) =>
+    claimScrolledBook(viewRef.current, getViewSettings(bookKey), target, dx, dy);
   const docLoadHandler = (event: Event) => {
     docLoaded.current = true;
     if (bookDoc.rendition?.layout === 'pre-paginated') {
@@ -901,6 +905,7 @@ const FoliateViewer: React.FC<{
           passive: false,
         });
         detail.doc.addEventListener('touchcancel', handleTouchCancel.bind(null, bookKey));
+        if (detail.doc.defaultView) watchSwipes(detail.doc.defaultView, claimSwipe);
         registerBrightnessListeners(detail.doc);
         registerSpeedListeners(detail.doc);
         registerBookmarkPullDoc(bookKey, detail.doc);
@@ -1692,6 +1697,13 @@ const FoliateViewer: React.FC<{
     viewSettings?.hideScrollbar,
     viewSettings?.isEink,
   ]);
+
+  // A finger on the margins around the pages scrolls the book too.
+  useEffect(() => {
+    if (!containerRef.current || !viewSettings?.isEink) return;
+    return watchSwipes(containerRef.current, claimSwipe);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookKey, viewSettings?.isEink]);
 
   // The annotation overlay lives outside the content iframe, so its blend mode
   // has to follow the page the highlight sits on rather than the app theme: a

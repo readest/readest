@@ -631,8 +631,9 @@ export const applyAheadMask = (
     }
   }
 };
-export const clearAheadMask = (view: AheadMaskView): void => {
-  for (const { overlayer } of view.renderer.getContents()) {
-    if (overlayer) removeMasks(overlayer as AheadMaskOverlayer);
+// From every section shown, or only from those before `beforeIndex`.
+export const clearAheadMask = (view: AheadMaskView, beforeIndex = Infinity): void => {
+  for (const { index = 0, overlayer } of view.renderer.getContents()) {
+    if (overlayer && index < beforeIndex) removeMasks(overlayer as AheadMaskOverlayer);
   }
 };

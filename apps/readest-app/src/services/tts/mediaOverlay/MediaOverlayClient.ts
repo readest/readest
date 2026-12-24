@@ -62,6 +62,26 @@ const HANDOVER_GRACE_MS = 1000;
 // having failed to jump, and the end of B is taken from the clock after all.
 const NATIVE_LOOP_FALLBACK_SEC = 0.75;
 
+// Waits before each reload of a dropped stream (a Wi-Fi/cellular handoff, a VPN
+// reconnect). An 'online' event ends a wait early.
+const STREAM_RETRY_DELAYS_MS = [1_500, 3_000, 5_000];
+
+// Playback this far past the last drop makes the next one a new drop, with
+// tries of its own: a paired audiobook plays a whole chapter as one clip.
+const STREAM_RECOVERED_SEC = 5;
+
+// A stream that played and then stands still this long has dropped: iOS reports
+// no error for it and waits for good, also once the server is back (#9382).
+const STREAM_STALL_MS = 10_000;
+
+// How far off a clock may read once it is sent somewhere. Seeks are exact.
+const SEEK_TOLERANCE_SEC = 0.05;
+
+const isDomError = (error: unknown, name: string): boolean =>
+  error instanceof DOMException && error.name === name;
+
+const anyAborted = (signals: AbortSignal[]): boolean => signals.some((signal) => signal.aborted);
+
 // Container blobs come out of the zip with no MIME type, and a media element
 // given a typeless blob URL refuses to decode it ("Format error"), so the type
 // has to be supplied from the file name. Covers the formats EPUB Media Overlays
@@ -94,6 +114,9 @@ interface ClipRun {
 export interface NarrationAudioSource extends NativeNarrationSource {
   narrator?: string;
   textHighlight?: boolean;
+  // Audio streamed over the network (Audiobookshelf, BookOrbit): a dropped
+  // connection is retried instead of ending playback.
+  streaming?: boolean;
   resolveUrl?: (href: string) => Promise<string | null>;
   // A recording split across several streamable files, timed on one global
   // clock. Takes precedence over the single-file resolvers when it returns
@@ -191,6 +214,14 @@ export class MediaOverlayClient implements TTSClient {
   // must join the recording where it is rather than seek.
   #loopedBack = false;
   #handoverTimer: ReturnType<typeof setTimeout> | null = null;
+  // Where a dropped stream will play on, while it has no clock to say so.
+  #recovering: { par: NarrationPar; at: number } | null = null;
+  // Where the clock was last sent. A stream standing still there may just be
+  // slow to start.
+  #sentTo = 0;
+  #paused = false;
+  #pauseCount = 0;
+  #resumeWaiters = new Set<() => void>();
   #rate = 1;
   #lang = 'en';
 
@@ -318,7 +349,9 @@ export class MediaOverlayClient implements TTSClient {
     const promise = this.#loadAudio(href, abort.signal);
     this.#audioLoad = { href, promise, abort };
     try {
-      return await promise;
+      const audio = await promise;
+      this.#sentTo = audio.currentTime;
+      return audio;
     } finally {
       if (this.#audioLoad?.promise === promise) this.#audioLoad = null;
     }
@@ -356,7 +389,7 @@ export class MediaOverlayClient implements TTSClient {
         player = nativeTrackPlayer(this.#player, href);
         native = true;
       } else {
-        this.#releaseAudio();
+        void this.#releaseAudio();
         player = loadTrack && !streamable ? new BlobAudioClock(loadTrack) : new HtmlAudioClock();
       }
       const clock = new MultiTrackNarrationClock(tracks, player);
@@ -412,7 +445,7 @@ export class MediaOverlayClient implements TTSClient {
     // A Stop while the native player was declining the file must not leave
     // this element playing in place of the session.
     wanted.throwIfAborted();
-    this.#releaseAudio();
+    void this.#releaseAudio();
     let url = directUrl ?? mediaUrl;
     if (!url) {
       const blob =
@@ -450,7 +483,9 @@ export class MediaOverlayClient implements TTSClient {
     this.#handoverTimer = null;
   }
 
-  #releaseAudio(): void {
+  // Resolves once the native player has let go: its abort must not reach a
+  // session started after it.
+  async #releaseAudio(): Promise<void> {
     this.#cancelHandover();
     this.#audio?.pause();
     this.#audio?.destroy?.();
@@ -461,14 +496,108 @@ export class MediaOverlayClient implements TTSClient {
     this.#playedPar = null;
     this.#rolledInto = null;
     if (this.#player && (this.#player.supportsStreaming || this.#player.href)) {
-      void this.#player.release();
+      await this.#player.release();
     }
+  }
+
+  #setPaused(paused: boolean): void {
+    this.#paused = paused;
+    if (paused) this.#pauseCount++;
+    else for (const wake of [...this.#resumeWaiters]) wake();
+  }
+
+  // Resolves after `delayMs` or once online again; without a delay, on Resume.
+  // False once playback is no longer wanted.
+  #waitFor(delayMs: number | null, signals: AbortSignal[]): Promise<boolean> {
+    return new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        this.#resumeWaiters.delete(finish);
+        globalThis.removeEventListener('online', finish);
+        for (const signal of signals) signal.removeEventListener('abort', finish);
+        resolve(!anyAborted(signals));
+      };
+      const timer = delayMs === null ? undefined : setTimeout(finish, delayMs);
+      if (delayMs === null) this.#resumeWaiters.add(finish);
+      else globalThis.addEventListener('online', finish);
+      for (const signal of signals) signal.addEventListener('abort', finish);
+      if (anyAborted(signals)) finish();
+    });
+  }
+
+  async #waitWhilePaused(signals: AbortSignal[]): Promise<boolean> {
+    while (this.#paused && !anyAborted(signals)) {
+      await this.#waitFor(null, signals);
+    }
+    return !anyAborted(signals);
+  }
+
+  async #sendClock(audio: NarrationClock, seconds: number): Promise<void> {
+    this.#sentTo = seconds;
+    await seekClock(audio, seconds);
+  }
+
+  // Play `audio`, unless the listener paused while it loaded: there was no
+  // clock to pause then. A Pause while it buffers makes play() reject with
+  // AbortError. Both wait for Resume. False once playback is no longer wanted.
+  async #playUnlessPaused(audio: NarrationClock, signals: AbortSignal[]): Promise<boolean> {
+    for (;;) {
+      if (!(await this.#waitWhilePaused(signals))) {
+        audio.pause();
+        return false;
+      }
+      const pauseCount = this.#pauseCount;
+      try {
+        await audio.play();
+        if (pauseCount === this.#pauseCount && !anyAborted(signals)) return true;
+        audio.pause();
+      } catch (e) {
+        if (!isDomError(e, 'AbortError') || pauseCount === this.#pauseCount) throw e;
+      }
+    }
+  }
+
+  // Load the dropped stream of `par` again and play on from `at`, with the
+  // tries left after `tried`. Null once playback is no longer wanted. Throws
+  // when the stream stays down, or for audio that isn't streamed.
+  async #recoverStream(
+    par: NarrationPar,
+    at: number,
+    signals: AbortSignal[],
+    error: unknown,
+    tried = 0,
+  ): Promise<{ audio: NarrationClock; tried: number } | null> {
+    let lastError = error;
+    while (this.#source?.streaming && !isDomError(lastError, 'NotAllowedError')) {
+      // A pause can outlast the outage, so it uses up no tries.
+      if (this.#paused) tried = 0;
+      const delay = STREAM_RETRY_DELAYS_MS[tried++];
+      if (delay === undefined) break;
+      this.#recovering = { par, at };
+      await this.#releaseAudio();
+      if (!(await this.#waitFor(delay, signals))) return null;
+      if (this.#paused) tried = 1;
+      if (!(await this.#waitWhilePaused(signals))) return null;
+      try {
+        const audio = await this.#ensureAudio(par.audioHref);
+        if (anyAborted(signals)) return null;
+        await setClockRate(audio, this.#rate);
+        await this.#sendClock(audio, at);
+        this.#recovering = null;
+        return (await this.#playUnlessPaused(audio, signals)) ? { audio, tried } : null;
+      } catch (e) {
+        if (anyAborted(signals)) return null;
+        lastError = e;
+      }
+    }
+    throw lastError;
   }
 
   // Drop the cached clock without tearing the client down. Needed when another
   // TTS engine takes the shared iOS playout AVPlayer (Edge abort): otherwise
   // speak() reuses a dead session and plays silence after switching back.
   invalidatePlayback(): void {
+    this.#setPaused(false);
     this.#playback.abort();
     this.#playback = new AbortController();
     this.#cancelHandover();
@@ -478,6 +607,7 @@ export class MediaOverlayClient implements TTSClient {
     this.#audio?.pause();
     this.#audio?.destroy?.();
     this.#currentPar = null;
+    this.#recovering = null;
     this.#playedPar = null;
     this.#rolledInto = null;
     this.#leaveLoadBehind();
@@ -556,7 +686,24 @@ export class MediaOverlayClient implements TTSClient {
       const onError = () => finish('error');
       const onAbort = () => finish('aborted');
 
-      const timer = setInterval(check, CLOCK_POLL_MS);
+      // Counted in polls, not by the clock on the wall: that runs on while the
+      // WebView is suspended.
+      let lastTime = audio.currentTime;
+      let stalledPolls = 0;
+      const poll = () => {
+        check();
+        const time = audio.currentTime;
+        const stalled =
+          this.#source?.streaming &&
+          !this.#paused &&
+          time === lastTime &&
+          Math.abs(time - (audio.sentTo ?? this.#sentTo)) > SEEK_TOLERANCE_SEC;
+        stalledPolls = stalled ? stalledPolls + 1 : 0;
+        lastTime = time;
+        if (stalledPolls * CLOCK_POLL_MS >= STREAM_STALL_MS) finish('error');
+      };
+
+      const timer = setInterval(poll, CLOCK_POLL_MS);
       audio.addEventListener('timeupdate', check);
       audio.addEventListener('ended', onEnded);
       audio.addEventListener('error', onError);
@@ -651,6 +798,7 @@ export class MediaOverlayClient implements TTSClient {
       return;
     }
 
+    this.#setPaused(false);
     const runs = toRuns(pars);
     const loopedBack = this.#loopedBack;
     this.#loopedBack = false;
@@ -668,80 +816,81 @@ export class MediaOverlayClient implements TTSClient {
         if (!hasRequestedStart && this.#player.playedPast(run.audioHref)) continue;
       }
 
-      const playbackSignal = this.#playback.signal;
-      let audio: NarrationClock;
-      try {
-        audio = await this.#ensureAudio(run.audioHref);
-      } catch (e) {
-        if (
-          signal.aborted ||
-          playbackSignal.aborted ||
-          (e instanceof DOMException && e.name === 'AbortError')
-        ) {
-          return;
-        }
-        yield { code: 'error', message: e instanceof Error ? e.message : 'Narration unavailable' };
-        return;
-      }
-      if (signal.aborted) return;
-      this.#queueNextInSection(run.audioHref);
-      await this.refreshLoop();
-
-      this.#cancelHandover();
-      await setClockRate(audio, this.#rate);
-      // Sequential narration needs no seeking: Media Overlay clips are contiguous
-      // and in document order, so the element can simply keep rolling while
-      // boundaries are reported as the clock passes each clip. Seeking to
-      // clipBegin on every paragraph replayed the milliseconds that clip-end
-      // detection had already overshot into the next clip — heard as a stutter on
-      // the paragraph's first word ("me me"). Move the playhead only for a real
-      // discontinuity: session start, a sentence skip, a scrub, a new audio file.
+      const signals = [signal, this.#playback.signal];
       const first = run.pars[0]!;
       const requestedPosition = hasRequestedStart
         ? first.clipBegin + Math.min(Math.max(requestedStart, 0), first.clipEnd - first.clipBegin)
         : null;
-      const playhead = audio.currentTime;
-      const alreadyRolling =
-        playhead >= first.clipBegin - CLIP_CONTINUITY_TOLERANCE_SEC && playhead < first.clipEnd;
-      // ...and the recording can be further along still. The native mobile
-      // player runs in-process rather than in the WebView, so it keeps playing
-      // while the WebView's main thread is stalled or its timers throttled (a
-      // page-turn relayout, a section preload, the screen off) and the block
-      // cursor — advanced by a JS poll of this clock — falls a paragraph or
-      // more behind. Seeking back to clipBegin then replays audio the listener
-      // has already heard. The recording is the master clock: leave it rolling
-      // and let the marks catch up as the clip loop walks the passed pars.
-      // Only clips strictly after the last one played count, so a deliberate
-      // backward navigation — and a replay of the par just heard — still seeks.
-      const ranPastWhileStalled =
-        playhead >= first.clipEnd &&
-        (this.#rolledInto === first.audioHref ||
-          (this.#playedPar?.audioHref === first.audioHref &&
-            first.clipBegin > this.#playedPar.clipBegin));
-      // Back to A after B while the native player repeats the span: it has
-      // jumped to A already and may be well into the span by now, if the
-      // WebView fell behind it. Seeking would restart the span mid-way.
-      const loop = this.#nativeLoopFor(audio, run.audioHref);
-      const loopingNatively =
-        runIndex === 0 &&
-        loopedBack &&
-        !!loop &&
-        Math.abs(first.clipBegin - loop.begin) < 1e-3 &&
-        playhead >= loop.begin - CLIP_CONTINUITY_TOLERANCE_SEC &&
-        playhead < loop.end;
-      if (
-        requestedPosition !== null ||
-        !(alreadyRolling || ranPastWhileStalled || loopingNatively)
-      ) {
-        await seekClock(audio, requestedPosition ?? first.clipBegin);
-      }
+      let audio: NarrationClock;
+      let loaded = false;
+      let droppedAt = requestedPosition ?? first.clipBegin;
+      let tried = 0;
       try {
-        await audio.play();
+        audio = await this.#ensureAudio(run.audioHref);
+        loaded = true;
+        if (signal.aborted) return;
+        this.#queueNextInSection(run.audioHref);
+        await this.refreshLoop();
+
+        this.#cancelHandover();
+        await setClockRate(audio, this.#rate);
+        // Sequential narration needs no seeking: Media Overlay clips are contiguous
+        // and in document order, so the element can simply keep rolling while
+        // boundaries are reported as the clock passes each clip. Seeking to
+        // clipBegin on every paragraph replayed the milliseconds that clip-end
+        // detection had already overshot into the next clip — heard as a stutter on
+        // the paragraph's first word ("me me"). Move the playhead only for a real
+        // discontinuity: session start, a sentence skip, a scrub, a new audio file.
+        const playhead = audio.currentTime;
+        const alreadyRolling =
+          playhead >= first.clipBegin - CLIP_CONTINUITY_TOLERANCE_SEC && playhead < first.clipEnd;
+        // ...and the recording can be further along still. The native mobile
+        // player runs in-process rather than in the WebView, so it keeps playing
+        // while the WebView's main thread is stalled or its timers throttled (a
+        // page-turn relayout, a section preload, the screen off) and the block
+        // cursor — advanced by a JS poll of this clock — falls a paragraph or
+        // more behind. Seeking back to clipBegin then replays audio the listener
+        // has already heard. The recording is the master clock: leave it rolling
+        // and let the marks catch up as the clip loop walks the passed pars.
+        // Only clips strictly after the last one played count, so a deliberate
+        // backward navigation — and a replay of the par just heard — still seeks.
+        const ranPastWhileStalled =
+          playhead >= first.clipEnd &&
+          (this.#rolledInto === first.audioHref ||
+            (this.#playedPar?.audioHref === first.audioHref &&
+              first.clipBegin > this.#playedPar.clipBegin));
+        // Back to A after B while the native player repeats the span: it has
+        // jumped to A already and may be well into the span by now, if the
+        // WebView fell behind it. Seeking would restart the span mid-way.
+        const loop = this.#nativeLoopFor(audio, run.audioHref);
+        const loopingNatively =
+          runIndex === 0 &&
+          loopedBack &&
+          !!loop &&
+          Math.abs(first.clipBegin - loop.begin) < 1e-3 &&
+          playhead >= loop.begin - CLIP_CONTINUITY_TOLERANCE_SEC &&
+          playhead < loop.end;
+        if (
+          requestedPosition !== null ||
+          !(alreadyRolling || ranPastWhileStalled || loopingNatively)
+        ) {
+          await this.#sendClock(audio, requestedPosition ?? first.clipBegin);
+        }
+        if (!(await this.#playUnlessPaused(audio, signals))) return;
       } catch (e) {
-        // An autoplay rejection is terminal for this attempt; the session's
-        // gesture-time unblockAudio() is what normally prevents it.
-        yield { code: 'error', message: e instanceof Error ? e.message : 'Playback blocked' };
-        return;
+        // A load is only aborted for a Stop; play() can be for other reasons.
+        if (anyAborted(signals) || (!loaded && isDomError(e, 'AbortError'))) return;
+        try {
+          const recovered = await this.#recoverStream(first, droppedAt, signals, e);
+          if (!recovered) return;
+          ({ audio, tried } = recovered);
+        } catch (error) {
+          yield {
+            code: 'error',
+            message: error instanceof Error ? error.message : 'Narration unavailable',
+          };
+          return;
+        }
       }
 
       for (const par of run.pars) {
@@ -760,20 +909,31 @@ export class MediaOverlayClient implements TTSClient {
         });
         yield { code: 'boundary', mark: par.markName, message: 'narration' };
 
-        const outcome = await this.#waitUntil(
-          audio,
-          par.clipEnd,
-          signal,
-          run.audioHref,
-          par.clipBegin,
-        );
+        const sounding = () =>
+          this.#waitUntil(audio, par.clipEnd, signal, run.audioHref, par.clipBegin);
+        let outcome = await sounding();
+        while (outcome === 'error') {
+          const at = Math.min(Math.max(audio.currentTime, par.clipBegin), par.clipEnd);
+          if (at - droppedAt > STREAM_RECOVERED_SEC) tried = 0;
+          droppedAt = at;
+          try {
+            const failure = new Error('Narration playback failed');
+            const recovered = await this.#recoverStream(par, at, signals, failure, tried);
+            if (!recovered) return;
+            ({ audio, tried } = recovered);
+          } catch (e) {
+            yield {
+              code: 'error',
+              message: e instanceof Error ? e.message : 'Narration playback failed',
+            };
+            return;
+          }
+          this.#playedPar = par;
+          outcome = await sounding();
+        }
         if (outcome === 'looped') this.#loopedBack = true;
         if (outcome === 'aborted') {
           audio.pause();
-          return;
-        }
-        if (outcome === 'error') {
-          yield { code: 'error', message: 'Narration playback failed' };
           return;
         }
         // Rolled on into the next queued file: the rest of this run was heard.
@@ -797,22 +957,28 @@ export class MediaOverlayClient implements TTSClient {
   }
 
   async pause(): Promise<boolean> {
+    this.#setPaused(true);
     this.#cancelHandover();
     this.#audio?.pause();
     return true;
   }
 
   async resume(): Promise<boolean> {
+    // The utterance held for this plays its clock itself.
+    const held = this.#resumeWaiters.size > 0;
+    this.#setPaused(false);
     // A position is queued for the next utterance (a picked line paused while
     // it loaded): that utterance seeks there and plays. Playing now would sound
     // where the element was first.
-    if (this.#nextChunkPosition !== null) return true;
+    if (held || this.#nextChunkPosition !== null) return true;
     await this.#audio?.play().catch(() => undefined);
     return true;
   }
 
   async stop(handover = false): Promise<void> {
+    this.#setPaused(false);
     this.#currentPar = null;
+    this.#recovering = null;
     // The controller hands over once more just before speak consumes the
     // queued offset. Only an explicit stop should discard that offset.
     if (!handover) this.#nextChunkPosition = null;
@@ -910,30 +1076,43 @@ export class MediaOverlayClient implements TTSClient {
     return this.#nextChunkPosition;
   }
 
-  getChunkPosition(): number | null {
+  getChunkPosition(markName?: string): number | null {
     // A paused seek still positions the transport before it starts playing.
     if (this.#nextChunkPosition !== null) return this.#nextChunkPosition;
-    if (!this.#audio || !this.#currentPar) return null;
-    const { clipBegin, clipEnd } = this.#currentPar;
-    const position = this.#audio.currentTime - clipBegin;
-    return Math.min(Math.max(position, 0), clipEnd - clipBegin);
+    const playhead = this.#playhead(markName);
+    if (!playhead) return null;
+    const { clipBegin, clipEnd } = playhead.par;
+    return Math.min(Math.max(playhead.at - clipBegin, 0), clipEnd - clipBegin);
+  }
+
+  // Where the recording is. Between two lines no clip is current: `markName`
+  // then says which one the clock is parked in.
+  #playhead(markName?: string): { par: NarrationPar; at: number } | null {
+    if (this.#recovering) return this.#recovering;
+    if (!this.#audio) return null;
+    const at = this.#audio.currentTime;
+    if (this.#currentPar) return { par: this.#currentPar, at };
+    const par = markName ? this.#section?.parByMark(markName) : undefined;
+    if (!par || (this.#audioHref && par.audioHref !== this.#audioHref)) return null;
+    return at >= par.clipBegin && at <= par.clipEnd ? { par, at } : null;
   }
 
   getChunkProgress(): number | null {
-    if (!this.#audio || !this.#currentPar) return null;
-    const { clipBegin, clipEnd } = this.#currentPar;
+    const playhead = this.#playhead();
+    if (!playhead) return null;
+    const { clipBegin, clipEnd } = playhead.par;
     const duration = clipEnd - clipBegin;
     if (duration <= 0) return null;
-    const elapsed = this.#audio.currentTime - clipBegin;
+    const elapsed = playhead.at - clipBegin;
     return Math.min(Math.max(elapsed / duration, 0), 1);
   }
 
   async seekToChunkPosition(seconds: number): Promise<boolean> {
     const audio = this.#audio;
     const par = this.#currentPar;
-    if (!audio || !par) return false;
+    if (!audio || !par || this.#recovering) return false;
     const within = Math.min(Math.max(seconds, 0), par.clipEnd - par.clipBegin);
-    await seekClock(audio, par.clipBegin + within);
+    await this.#sendClock(audio, par.clipBegin + within);
     return true;
   }
 
@@ -946,15 +1125,17 @@ export class MediaOverlayClient implements TTSClient {
   }
 
   async shutdown(): Promise<void> {
+    this.#setPaused(false);
     this.#playback.abort();
     this.#playback = new AbortController();
     this.#leaveLoadBehind();
     this.initialized = false;
     const player = this.#player;
     this.#player = null;
-    this.#releaseAudio();
+    void this.#releaseAudio();
     if (player) await player.shutdown();
     this.#currentPar = null;
+    this.#recovering = null;
     this.#section = null;
     this.#source = null;
     this.#nextChunkPosition = null;

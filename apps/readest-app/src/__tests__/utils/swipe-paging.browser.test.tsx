@@ -73,23 +73,28 @@ describe('swipe paging', () => {
     expect(scroller.scrollTop).toBe(0);
   });
 
+  /** Sends what the browser does of a finger on `el`, and returns whether it was cancelled. */
+  const send = (el: Element, type: string, screenY: number, fingers = 1) => {
+    const touches = Array.from(
+      { length: fingers },
+      (_, identifier) => new Touch({ identifier, target: el, screenX: 50, screenY }),
+    );
+    const event = new TouchEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      touches: type === 'touchend' ? [] : touches,
+      changedTouches: touches,
+    });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
   it('takes the first move Android sends, 8px on', () => {
     const scroller = list();
-    const move = (type: string, clientY: number) => {
-      const touch = new Touch({ identifier: 0, target: scroller, clientX: 50, clientY });
-      const event = new TouchEvent(type, {
-        bubbles: true,
-        cancelable: true,
-        touches: type === 'touchend' ? [] : [touch],
-        changedTouches: [touch],
-      });
-      scroller.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-    move('touchstart', 200);
+    send(scroller, 'touchstart', 200);
     // else it scrolls, and no later move can stop that
-    expect(move('touchmove', 192)).toBe(true);
-    move('touchend', 100);
+    expect(send(scroller, 'touchmove', 192)).toBe(true);
+    send(scroller, 'touchend', 100);
     expect(scroller.scrollTop).toBe(300);
   });
 
@@ -109,6 +114,15 @@ describe('swipe paging', () => {
     const scroller = show(`<div style="height:100px;overflow:hidden">${dialog}</div>`);
     await swipe(scroller, { dy: -100 });
     expect(scroller.scrollTop).toBe(300);
+  });
+
+  it('leaves a pinch alone whose second finger, on another page, shows in a move', () => {
+    const scroller = list();
+    send(scroller, 'touchstart', 200);
+    send(scroller, 'touchmove', 180);
+    send(scroller, 'touchmove', 150, 2);
+    send(scroller, 'touchend', 100);
+    expect(scroller.scrollTop).toBe(0);
   });
 
   it('stays when the finger comes back', async () => {

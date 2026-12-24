@@ -97,6 +97,12 @@ pub struct UpdateMediaSessionStateRequest {
     pub session_id: Option<String>,
     pub position: Option<f64>,
     pub duration: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback_rate: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_backward_sec: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_forward_sec: Option<f64>,
     pub can_highlight_passage: Option<bool>,
     // Android: Play and Pause may act on the native playout player directly.
     pub native_playout: Option<bool>,
@@ -286,5 +292,31 @@ mod tests {
             "https://home.example/bookorbit/api/v1/auth/login"
         );
         assert_eq!(forwarded["loginBody"], "{}");
+    }
+
+    #[test]
+    fn media_session_state_keeps_playback_rate_and_skip_intervals() {
+        let request: UpdateMediaSessionStateRequest = serde_json::from_value(serde_json::json!({
+            "playing": true,
+            "position": 12000.0,
+            "duration": 60000.0,
+            "playbackRate": 1.5,
+            "skipBackwardSec": 15.0,
+            "skipForwardSec": 30.0,
+        }))
+        .unwrap();
+        let forwarded = serde_json::to_value(&request).unwrap();
+        assert_eq!(forwarded["playbackRate"], 1.5);
+        assert_eq!(forwarded["skipBackwardSec"], 15.0);
+        assert_eq!(forwarded["skipForwardSec"], 30.0);
+
+        let minimal: UpdateMediaSessionStateRequest = serde_json::from_value(serde_json::json!({
+            "playing": false,
+        }))
+        .unwrap();
+        let minimal_json = serde_json::to_value(&minimal).unwrap();
+        assert!(minimal_json.get("playbackRate").is_none());
+        assert!(minimal_json.get("skipBackwardSec").is_none());
+        assert!(minimal_json.get("skipForwardSec").is_none());
     }
 }

@@ -460,6 +460,47 @@ describe('NativeAudiobookClock', () => {
       }
     });
 
+    // Headphones unplugged behind the lock screen, one track further than JS
+    // knew: the Pause that follows saves the position (#9367).
+    test('saves a native pause in the track it happened in', async () => {
+      armNext();
+      const onPause = vi.fn();
+      const controller = new AudiobookController(
+        {
+          itemId: 'i1',
+          title: 'Book',
+          author: 'A',
+          tracks: [
+            { index: 1, startOffset: 0, duration: 100, contentUrl: '/f/1', mimeType: 'audio/mp4' },
+            {
+              index: 2,
+              startOffset: 100,
+              duration: 100,
+              contentUrl: '/f/2',
+              mimeType: 'audio/mp4',
+            },
+          ],
+          chapters: [] as ABSChapter[],
+          resolveUrl: (p: string) => `https://abs.example${p}`,
+          startAt: 90,
+        },
+        new NativeAudiobookClock({ queuesNext: true }),
+        { onPause },
+      );
+      await controller.start();
+      await vi.waitFor(() =>
+        expect(controlCalls.some((c) => c['action'] === 'set-next')).toBe(true),
+      );
+
+      position = { session: 5, index: 1, positionMs: 20_000, playing: false };
+      playoutEvents!({ type: 'item-ended', session: 5, index: 0 });
+      playoutEvents!({ type: 'paused', session: 5, index: 1, positionMs: 20_000 });
+      await controller.pause();
+
+      expect(onPause).toHaveBeenCalledExactlyOnceWith(120);
+      controller.shutdown();
+    });
+
     // A track it played on into failed, e.g. its token expired: the retry
     // must start there, not back on the track JS last knew of.
     test('goes to the track that failed before reporting the error', async () => {

@@ -856,6 +856,24 @@ describe('importBook metaHash aggregation', () => {
     expect(unrelated.deletedAt).toBeNull();
   });
 
+  it('hands over the rows it deletes, for a caller whose library has moved on', async () => {
+    const metaHash = getMetadataHash(TEST_METADATA);
+    const updated = makeBook({ hash: 'hash-1', metaHash });
+    const duplicate = makeBook({ hash: 'hash-2', metaHash });
+    mockPartialMD5.mockResolvedValue('new-hash');
+    setupMockBookDoc();
+
+    const retired: Book[] = [];
+    const mockFile = new File(['content'], 'test.epub', { type: 'application/epub+zip' });
+    await service.importBook(mockFile, [updated, duplicate], { retired });
+
+    expect(retired.map((b) => [b.hash, !!b.deletedAt])).toEqual([
+      ['hash-1', true],
+      ['hash-2', true],
+    ]);
+    expect(updated.hash).toBe('new-hash');
+  });
+
   it('should select base config with largest progress pagenum', async () => {
     const metaHash = getMetadataHash(TEST_METADATA);
 

@@ -58,9 +58,15 @@ type ProxyBody = BoxBody<Bytes, std::io::Error>;
 // How long to wait for the upstream to send response HEADERS. `connect_timeout`
 // on the client bounds only the TCP/TLS handshake; an upstream that completes
 // it then withholds headers would otherwise park `send()` (and the WebView
-// request) forever. The response BODY is never timed out - a long track stream
-// is expected.
+// request) forever.
 const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
+// How long a streaming response body may go without delivering a chunk before
+// failing as stalled. Long tracks remain unrestricted as long as bytes keep
+// arriving.
+#[cfg(not(test))]
+const STREAM_READ_TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const STREAM_READ_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// How the proxy may reach one upstream origin.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -247,6 +253,9 @@ impl Clients {
                 .danger_accept_invalid_hostnames(accept_invalid)
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(10))
+                // Ending a stalled stream must close its connection. HTTP/2
+                // would keep the dead one and send the player's retry on it.
+                .http1_only()
                 .build()
                 .map_err(|e| format!("media proxy: client: {e}"))
         };
@@ -377,16 +386,22 @@ fn serve_file(
     id: &str,
     files: &Files,
 ) -> Result<Response<ProxyBody>, StatusCode> {
-    if req.method() != Method::GET {
+    if !matches!(*req.method(), Method::GET | Method::HEAD) {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
+    let is_head = req.method() == Method::HEAD;
     let window = files
         .read()
         .ok()
         .and_then(|files| files.get(id).cloned())
         .ok_or(StatusCode::NOT_FOUND)?;
     let len = window.end - window.start;
-    let range = req.headers().get(RANGE).and_then(|v| v.to_str().ok());
+    // RFC 9110 section 14.2 defines Range only for GET; ignore it on HEAD.
+    let range = if is_head {
+        None
+    } else {
+        req.headers().get(RANGE).and_then(|v| v.to_str().ok())
+    };
     let builder = Response::builder()
         .header(CONTENT_TYPE, window.content_type.as_str())
         .header(ACCEPT_RANGES, "bytes")
@@ -412,9 +427,14 @@ fn serve_file(
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR);
         }
     };
+    let body = if is_head {
+        BoxBody::new(Empty::<Bytes>::new().map_err(|never| match never {}))
+    } else {
+        file_body(window.path, window.start + first, count)
+    };
     builder
         .header(CONTENT_LENGTH, count)
-        .body(file_body(window.path, window.start + first, count))
+        .body(body)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
@@ -488,9 +508,9 @@ fn origin_grant(url: &Url, origins: &RwLock<HashMap<String, Grant>>) -> Option<G
     }
 }
 
-/// Send the request, bounding only the wait for response HEADERS: a 504 when
-/// the upstream withholds them past `timeout`, a 502 when the connection
-/// itself fails. The returned response's body is left unbounded on purpose.
+/// Send the request, bounding the wait for response HEADERS: a 504 when the
+/// upstream withholds them past `timeout`, a 502 when the connection itself
+/// fails. Mid-stream body stalls are bounded separately by `idle_timed_stream`.
 async fn send_with_timeout(
     request: reqwest::RequestBuilder,
     timeout: Duration,
@@ -502,11 +522,45 @@ async fn send_with_timeout(
             Err(StatusCode::GATEWAY_TIMEOUT)
         }
         Ok(Err(e)) => {
+            // The URL in the error carries the access token.
+            let e = e.without_url();
             log::warn!("media proxy: {host} unreachable: {e}");
             Err(StatusCode::BAD_GATEWAY)
         }
         Ok(Ok(res)) => Ok(res),
     }
+}
+
+/// Wraps a chunk stream with a per-chunk idle timeout. A long stream succeeds
+/// as long as chunks keep arriving within `timeout`; a silent stall yields a
+/// single `TimedOut` error and then ends the stream.
+fn idle_timed_stream<S, E>(
+    stream: S,
+    timeout: Duration,
+    host: String,
+) -> impl futures_util::Stream<Item = Result<Frame<Bytes>, std::io::Error>>
+where
+    S: futures_util::Stream<Item = Result<Bytes, E>> + Unpin,
+    E: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    futures_util::stream::unfold((Some(stream), host), move |(stream, host)| async move {
+        let mut stream = stream?;
+        match tokio::time::timeout(timeout, stream.next()).await {
+            Ok(Some(Ok(chunk))) => Some((Ok(Frame::data(chunk)), (Some(stream), host))),
+            Ok(Some(Err(e))) => Some((Err(std::io::Error::other(e)), (None, host))),
+            Ok(None) => None,
+            Err(_) => {
+                log::warn!("media proxy: {host} stalled mid-stream past {timeout:?}");
+                Some((
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        format!("media proxy: upstream stalled past {timeout:?}"),
+                    )),
+                    (None, host),
+                ))
+            }
+        }
+    })
 }
 
 async fn forward(
@@ -515,9 +569,10 @@ async fn forward(
     clients: &Clients,
     origins: &Origins,
 ) -> Result<Response<ProxyBody>, StatusCode> {
-    if req.method() != Method::GET {
+    if !matches!(*req.method(), Method::GET | Method::HEAD) {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
+    let is_head = req.method() == Method::HEAD;
     if req.uri().path() != format!("/{secret}/media") {
         return Err(StatusCode::NOT_FOUND);
     }
@@ -531,15 +586,19 @@ async fn forward(
     };
     let host = target.host_str().unwrap_or_default().to_owned();
 
-    let mut upstream = clients.for_grant(&grant).get(target.clone());
+    let mut upstream = clients
+        .for_grant(&grant)
+        .request(req.method().clone(), target.clone());
     for (name, value) in &grant.headers {
         upstream = upstream.header(name, value);
     }
     if let Some(value) = grant.auth {
         upstream = upstream.header(AUTHORIZATION, value);
     }
-    if let Some(range) = req.headers().get(RANGE) {
-        upstream = upstream.header(RANGE, range.clone());
+    if !is_head {
+        if let Some(range) = req.headers().get(RANGE) {
+            upstream = upstream.header(RANGE, range.clone());
+        }
     }
     let res = send_with_timeout(upstream, HEADER_TIMEOUT, &host).await?;
 
@@ -569,12 +628,17 @@ async fn forward(
             builder = builder.header(name, value.clone());
         }
     }
-    let body = StreamBody::new(
-        res.bytes_stream()
-            .map(|chunk| chunk.map(Frame::data).map_err(std::io::Error::other)),
-    );
+    let body: ProxyBody = if is_head {
+        BoxBody::new(Empty::<Bytes>::new().map_err(|never| match never {}))
+    } else {
+        BoxBody::new(StreamBody::new(idle_timed_stream(
+            res.bytes_stream(),
+            STREAM_READ_TIMEOUT,
+            host,
+        )))
+    };
     builder
-        .body(BoxBody::new(body))
+        .body(body)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
@@ -911,6 +975,35 @@ mod tests {
         assert_eq!(err, StatusCode::GATEWAY_TIMEOUT);
     }
 
+    static LOGGED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+    struct Recorder;
+
+    impl log::Log for Recorder {
+        fn enabled(&self, _: &log::Metadata) -> bool {
+            true
+        }
+        fn log(&self, record: &log::Record) {
+            LOGGED.lock().unwrap().push(record.args().to_string());
+        }
+        fn flush(&self) {}
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_upstream_is_logged_without_its_token() {
+        log::set_logger(&Recorder).unwrap();
+        log::set_max_level(log::LevelFilter::Warn);
+
+        let url = "http://127.0.0.1:1/api/items/i1/file/2?token=unlogged";
+        send_with_timeout(test_client().get(url), HEADER_TIMEOUT, "abs.test")
+            .await
+            .unwrap_err();
+
+        let logged = LOGGED.lock().unwrap().clone();
+        let line = logged.iter().find(|l| l.contains("abs.test")).unwrap();
+        assert!(!line.contains("unlogged"), "{line}");
+    }
+
     #[tokio::test]
     async fn reports_an_unreachable_upstream_as_bad_gateway() {
         let base = spawn_proxy(&["http://127.0.0.1:1".into()]).await;
@@ -925,17 +1018,194 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_serves_get() {
+    async fn only_serves_get_and_head() {
         let track_url = spawn_upstream().await;
         let base = spawn_proxy(&[origin_of(&track_url)]).await;
+        let (file_url, _, _) = spawn_file_proxy("method").await;
+        let client = test_client();
 
-        let res = test_client()
+        let media_post = client
             .post(proxied(&base, &track_url))
             .send()
             .await
             .unwrap();
+        assert_eq!(media_post.status(), 405);
 
-        assert_eq!(res.status(), 405);
+        let file_post = client.post(&file_url).send().await.unwrap();
+        assert_eq!(file_post.status(), 405);
+    }
+
+    #[tokio::test]
+    async fn head_forwards_method_and_returns_headers_without_body() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let svc = service_fn(|req: Request<Incoming>| async move {
+                        if req.method() != Method::HEAD {
+                            return Ok::<_, Infallible>(
+                                Response::builder()
+                                    .status(405)
+                                    .body(Full::new(Bytes::new()))
+                                    .unwrap(),
+                            );
+                        }
+                        upstream(req).await
+                    });
+                    let _ = http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), svc)
+                        .await;
+                });
+            }
+        });
+        let track_url = format!("http://127.0.0.1:{port}/api/items/i1/file/2?token={TOKEN}");
+        let base = spawn_proxy(&[origin_of(&track_url)]).await;
+        let client = test_client();
+
+        let whole = client
+            .head(proxied(&base, &track_url))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(whole.status(), 200);
+        assert_eq!(whole.headers()[CONTENT_TYPE], "audio/mpeg");
+        assert_eq!(whole.headers()[ACCEPT_RANGES], "bytes");
+        assert_eq!(whole.headers()[CONTENT_LENGTH], "1000");
+        assert_eq!(
+            whole.headers()["cross-origin-resource-policy"],
+            "cross-origin"
+        );
+        assert!(whole.bytes().await.unwrap().is_empty());
+
+        let ranged = client
+            .head(proxied(&base, &track_url))
+            .header(RANGE, "bytes=100-199")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ranged.status(), 200);
+        assert!(ranged.headers().get(CONTENT_RANGE).is_none());
+        assert_eq!(ranged.headers()[CONTENT_LENGTH], "1000");
+        assert!(ranged.bytes().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn head_returns_headers_without_body_for_file_window() {
+        let (url, _, _) = spawn_file_proxy("head").await;
+        let client = test_client();
+
+        let whole = client.head(&url).send().await.unwrap();
+        assert_eq!(whole.status(), 200);
+        assert_eq!(whole.headers()[CONTENT_TYPE], "audio/mpeg");
+        assert_eq!(whole.headers()[ACCEPT_RANGES], "bytes");
+        assert_eq!(whole.headers()[CONTENT_LENGTH], "500");
+        assert_eq!(
+            whole.headers()["cross-origin-resource-policy"],
+            "cross-origin"
+        );
+        assert!(whole.bytes().await.unwrap().is_empty());
+
+        let ranged = client
+            .head(&url)
+            .header(RANGE, "bytes=10-19")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ranged.status(), 200);
+        assert!(ranged.headers().get(CONTENT_RANGE).is_none());
+        assert_eq!(ranged.headers()[CONTENT_LENGTH], "500");
+        assert!(ranged.bytes().await.unwrap().is_empty());
+
+        let oob = client
+            .head(&url)
+            .header(RANGE, "bytes=500-")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(oob.status(), 200);
+        assert_eq!(oob.headers()[CONTENT_LENGTH], "500");
+        assert!(oob.bytes().await.unwrap().is_empty());
+    }
+
+    /// Answers every request with `len` as the body length but sends only
+    /// `sent` bytes of it, then holds the connection open in silence.
+    async fn spawn_partial_upstream(len: usize, sent: usize) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let _ = stream.read(&mut [0; 4096]).await;
+                    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {len}\r\n\r\n");
+                    let _ = stream.write_all(head.as_bytes()).await;
+                    let _ = stream.write_all(&vec![7; sent]).await;
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                });
+            }
+        });
+        format!("http://127.0.0.1:{port}/api/items/i1/file/2?token={TOKEN}")
+    }
+
+    #[tokio::test]
+    async fn ends_a_response_whose_upstream_stalls_mid_body() {
+        let track_url = spawn_partial_upstream(TRACK_LEN, 100).await;
+        let base = spawn_proxy(&[origin_of(&track_url)]).await;
+
+        let res = test_client()
+            .get(proxied(&base, &track_url))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 200);
+
+        let body = tokio::time::timeout(STREAM_READ_TIMEOUT * 5, res.bytes())
+            .await
+            .expect("the stalled response was never ended");
+        assert!(body.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_player_that_stops_reading_is_not_a_stall() {
+        // Far more than the socket buffers hold, so the proxy has to wait for
+        // the reader, as it does while playback is paused.
+        const LEN: usize = 64 * 1024 * 1024;
+        let track_url = spawn_partial_upstream(LEN, LEN).await;
+        let base = spawn_proxy(&[origin_of(&track_url)]).await;
+
+        let mut res = test_client()
+            .get(proxied(&base, &track_url))
+            .send()
+            .await
+            .unwrap();
+        let first = res.chunk().await.unwrap().unwrap().len();
+        tokio::time::sleep(STREAM_READ_TIMEOUT * 2).await;
+
+        assert_eq!(first + res.bytes().await.unwrap().len(), LEN);
+    }
+
+    #[tokio::test]
+    async fn idle_timed_stream_times_out_when_upstream_stalls_mid_body() {
+        let stalled = futures_util::stream::once(async {
+            Ok::<_, std::io::Error>(Bytes::from_static(b"head"))
+        })
+        .chain(futures_util::stream::pending());
+        let mut timed = Box::pin(idle_timed_stream(
+            Box::pin(stalled),
+            Duration::from_millis(50),
+            "h".to_string(),
+        ));
+
+        let first = timed.next().await.unwrap().unwrap();
+        assert_eq!(first.into_data().unwrap().as_ref(), b"head");
+
+        let err = timed.next().await.unwrap().unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+
+        assert!(timed.next().await.is_none());
     }
 
     #[tokio::test]

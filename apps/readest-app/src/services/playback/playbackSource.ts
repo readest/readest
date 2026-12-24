@@ -62,6 +62,10 @@ export interface PlaybackSource extends EventTarget {
    * media service can then pause and resume while this page is frozen.
    */
   readonly nativePlayout?: boolean;
+  /** Current playback speed multiplier (unscaled audiobook clock). */
+  readonly rate?: number;
+  /** Whether small skips step by recording seconds (15s/30s) instead of sentences. */
+  usesAudioTransport?(): boolean;
   stopAtChapterEnd: boolean;
   start(): Promise<void>;
   pause(): Promise<void>;

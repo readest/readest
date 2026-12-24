@@ -103,6 +103,12 @@ export interface ImportBookOptions {
   inPlace?: boolean;
   /** Pre-built lookup index for O(1) dedup during batch imports. */
   lookupIndex?: BookLookupIndex;
+  /**
+   * Collects the rows the import deletes: the old copy a newer file replaced
+   * and merged duplicates. Save them with the returned book, as the store can
+   * hold other rows than `books` by the time the import is done.
+   */
+  retired?: Book[];
 }
 
 export interface Book {

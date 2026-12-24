@@ -178,21 +178,39 @@ describe('importBook with a book file already at its path', () => {
     expect(book?.uploadedAt).toBeNull();
   });
 
-  // The folder-import pool runs imports of identical bytes at once (#5601).
-  it('leaves a book file that another import is still writing', async () => {
+  // The folder-import pool runs imports of identical bytes at once (#5601). The
+  // second EPUB waits for the first. A PDF counts as another book when its file
+  // name differs, so it doesn't wait and finds the first one's copy partway.
+  it.each([
+    ['EPUB', 'epub'],
+    ['PDF', 'pdf'],
+  ])('leaves a book file that another import is still writing (%s)', async (format, ext) => {
     const fs = service.getFs();
-    let copying = false;
+    const isBookFile = (path: string) => path.endsWith(`.${ext}`);
+    const content = '0123456789'.repeat(10);
+    let copiedSize = 0;
     let finishCopy = () => {};
     let copyStarted = () => {};
     const started = new Promise<void>((resolve) => (copyStarted = resolve));
     const copied = new Promise<void>((resolve) => (finishCopy = resolve));
-    fs.exists.mockImplementation(async (path: string) => path.endsWith('.epub') && copying);
-    fs.stats.mockResolvedValue({ size: 40 });
+    mockOpen.mockImplementation(async () => ({
+      book: {
+        metadata: { title: 'HP1', author: 'Author', language: 'en' },
+        getCover: vi.fn().mockResolvedValue(null),
+      },
+      format,
+    }));
+    fs.openFile
+      .mockResolvedValueOnce(new File([content], `HP1.${ext}`))
+      .mockResolvedValueOnce(new File([content], `Harry Potter.${ext}`));
+    fs.exists.mockImplementation(async (path: string) => isBookFile(path) && copiedSize > 0);
+    fs.stats.mockImplementation(async () => ({ size: copiedSize }));
     fs.writeFile.mockImplementation(async (path: string) => {
-      if (!path.endsWith('.epub')) return;
-      copying = true;
+      if (!isBookFile(path)) return;
+      copiedSize = 40;
       copyStarted();
       await copied;
+      copiedSize = content.length;
     });
 
     const first = service.importBook(PICKED_URI, []);
@@ -203,6 +221,6 @@ describe('importBook with a book file already at its path', () => {
     finishCopy();
     await Promise.all([first, second]);
 
-    expect(bookFileWrites()).toHaveLength(1);
+    expect(fs.writeFile.mock.calls.filter(([path]) => isBookFile(String(path)))).toHaveLength(1);
   });
 });

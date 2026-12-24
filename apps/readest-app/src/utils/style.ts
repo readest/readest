@@ -897,6 +897,10 @@ const getPageLayoutStyles = (
 // and the book's own paragraph formatting takes over.
 const CJK_LANGS = ['zh', 'ja', 'ko'];
 const CJK_LANG_SELECTOR = CJK_LANGS.map((lang) => `:lang(${lang})`).join(', ');
+// What a text line in a vertical book holds besides INLINE_FORMATTING_TAGS,
+// which is also the translation sanitizer's allowlist and can't grow for this.
+// :where() keeps the image classes from raising a selector's specificity.
+const VERTICAL_LINE_SELECTOR = `${INLINE_FORMATTING_SELECTOR}, code, s, ruby, rb, rt, rtc, rp, br, :where(img[class*="gaiji"], img.has-text-siblings)`;
 const getParagraphLayoutStyles = (
   overrideLayout: boolean,
   paragraphMargin: number,
@@ -907,7 +911,17 @@ const getParagraphLayoutStyles = (
   justify: boolean,
   hyphenate: boolean,
   vertical: boolean,
-) => `
+  writingMode: string,
+) => {
+  // A book set in vertical text positions its lines with first-line indents,
+  // top and bottom margins and left (top) alignment, and wraps scenes in divs:
+  // Override Book Layout treats those as it does when off (#9387). In a book
+  // the reader turned vertical they were written for horizontal lines, so they
+  // are still overridden there.
+  const verticalBook = overrideLayout && vertical && writingMode === 'auto';
+  const overrideLine = overrideLayout && !verticalBook ? '!important' : '';
+  const inlineSelector = verticalBook ? VERTICAL_LINE_SELECTOR : INLINE_FORMATTING_SELECTOR;
+  return `
   html {
     --default-text-align: ${justify ? 'justify' : 'start'};
     hanging-punctuation: allow-end last;
@@ -944,11 +958,11 @@ const getParagraphLayoutStyles = (
      a11y skip link — must use a tag from that list, or the enclosing div drops
      this whole rule and reverts to the book's default line spacing, indent and
      hyphenation. */
-  p, blockquote, dd, div:not(:has(*:not(${INLINE_FORMATTING_SELECTOR}))) {
+  p, blockquote, dd, div:not(:has(*:not(${inlineSelector}))) {
     line-height: ${lineSpacing} ${overrideLayout ? '!important' : ''};
     word-spacing: ${wordSpacing}px ${overrideLayout ? '!important' : ''};
     letter-spacing: ${letterSpacing}px ${overrideLayout ? '!important' : ''};
-    text-indent: ${textIndent}em ${overrideLayout ? '!important' : ''};
+    text-indent: ${textIndent}em ${overrideLine};
     -webkit-hyphens: ${hyphenate ? 'auto' : 'manual'} ${overrideLayout ? '!important' : ''};
     hyphens: ${hyphenate ? 'auto' : 'manual'} ${overrideLayout ? '!important' : ''};
     -webkit-hyphenate-limit-before: 3;
@@ -976,7 +990,7 @@ const getParagraphLayoutStyles = (
   }
   p.aligned-left, blockquote.aligned-left,
   dd.aligned-left, div.aligned-left {
-    ${justify && overrideLayout ? 'text-align: justify !important;' : ''}
+    ${justify && overrideLine ? 'text-align: justify !important;' : ''}
   }
   p.aligned-right, blockquote.aligned-right,
   dd.aligned-right, div.aligned-right {
@@ -1003,17 +1017,17 @@ const getParagraphLayoutStyles = (
   /* Some converted books use an inline-only <blockquote> for every paragraph
      (#6656); under override it is spaced like a <p>, while a quote wrapping
      block content keeps its indent. */
-  p${overrideLayout ? `, blockquote:not(:has(*:not(${INLINE_FORMATTING_SELECTOR})))` : ''} {
+  p${overrideLayout ? `, blockquote:not(:has(*:not(${inlineSelector})))` : ''} {
     ${vertical ? `margin-left: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${vertical ? `margin-right: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
-    ${vertical ? `margin-top: unset ${overrideLayout ? '!important' : ''};` : ''}
-    ${vertical ? `margin-bottom: unset ${overrideLayout ? '!important' : ''};` : ''}
+    ${vertical ? `margin-top: unset ${overrideLine};` : ''}
+    ${vertical ? `margin-bottom: unset ${overrideLine};` : ''}
     ${!vertical ? `margin-top: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-bottom: ${paragraphMargin}em ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-left: unset ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-right: unset ${overrideLayout ? '!important' : ''};` : ''}
   }
-  div {
+  div${verticalBook ? `:where(:not(:has(*:not(${inlineSelector}))))` : ''} {
     ${vertical && overrideLayout ? `margin-left: ${paragraphMargin}em !important;` : ''}
     ${vertical && overrideLayout ? `margin-right: ${paragraphMargin}em !important;` : ''}
     ${!vertical && overrideLayout ? `margin-top: ${paragraphMargin}em !important;` : ''}
@@ -1046,6 +1060,7 @@ const getParagraphLayoutStyles = (
     text-indent: unset !important;
   }
 `;
+};
 
 // Zero-specificity fallback for the paragraph chunk's CJK widow/orphan lift
 // above. Use Book Layout skips that chunk wholesale, taking the lift with it,
@@ -1404,6 +1419,7 @@ export const getStyles = (
           viewSettings.fullJustification!,
           viewSettings.hyphenation!,
           viewSettings.vertical!,
+          viewSettings.writingMode!,
         ),
       );
   const fontStyles = getFontStyles(
