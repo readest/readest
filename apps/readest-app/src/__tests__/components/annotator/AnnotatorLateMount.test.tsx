@@ -268,7 +268,7 @@ describe('Annotator mounted after the first page', () => {
 
   // A horizontal cover comes before a vertical chapter: the quotes shown there
   // are turned back into the book's own by the settings as they are by then.
-  test('reads the selected text by the settings in effect', async () => {
+  test("reads the selected text by the settings in effect and the book's language", async () => {
     const { viewSettings } = h;
     renderAnnotator();
     h.viewSettings = { ...viewSettings, vertical: true };
@@ -276,6 +276,9 @@ describe('Annotator mounted after the first page', () => {
     await h.getAnnotationText!(page.createRange());
     h.viewSettings = viewSettings;
 
-    expect(vi.mocked(transformContent).mock.lastCall![0].viewSettings.vertical).toBe(true);
+    expect(vi.mocked(transformContent).mock.lastCall![0]).toMatchObject({
+      viewSettings: { vertical: true },
+      primaryLanguage: 'en',
+    });
   });
 });

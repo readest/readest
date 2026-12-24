@@ -714,6 +714,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     async (range: Range) => {
       transformCtx['content'] = getTextFromRange(range, ['rt', 'rp', 'rtc']);
       transformCtx['viewSettings'] = getViewSettings(bookKey)!;
+      transformCtx['primaryLanguage'] = primaryLang;
       return await transformContent(transformCtx);
     },
     [primaryLang, transformCtx],
