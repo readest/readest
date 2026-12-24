@@ -35,8 +35,7 @@ const SCRIPT = path.resolve(
   '../../../.claude/skills/triage-github/clean-merged-worktrees.py',
 );
 
-// A repo with one worktree whose PR is merged. `gh` and `pnpm` are stand-ins:
-// one reports the merged PR, the other removes the temp worktree.
+// A temp repo with one worktree. The stand-in `gh` reports its PR as merged.
 const sweep = (args: string[] = [], prepare?: (main: string) => void) => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clean-merged-')));
   dirs.push(root);
@@ -49,10 +48,7 @@ const sweep = (args: string[] = [], prepare?: (main: string) => void) => {
   git(main, 'commit -q --allow-empty -m first');
   git(main, 'worktree add -q -b fix/x ../readest-fix-x');
   const pr = JSON.stringify([{ merged_at: '2026-01-01', sha: git(main, 'rev-parse HEAD') }]);
-  const stub = (name: string, line: string) =>
-    fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${line}\n`, { mode: 0o755 });
-  stub('gh', `echo '${pr}'`);
-  stub('pnpm', 'git worktree remove --force "../readest-$3"');
+  fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho '${pr}'\n`, { mode: 0o755 });
   prepare?.(main);
 
   const { status, stdout, stderr } = spawnSync('python3', ['-I', SCRIPT, ...args], {
@@ -86,6 +82,38 @@ describe('clean-merged-worktrees', () => {
     );
     expect(result.kept).toBe(true);
     expect(result.stdout).toContain('ERROR readest-fix-x: git status failed');
+  });
+
+  it('keeps uncommitted work that the git config hides', () => {
+    const result = sweep([], (main) => {
+      git(main, 'config status.showUntrackedFiles no');
+      fs.writeFileSync(path.join(main, '../readest-fix-x/new.txt'), 'not committed');
+    });
+    expect(result.kept).toBe(true);
+    expect(result.stdout).toBe('KEPT readest-fix-x (fix/x): 1 uncommitted change(s)\n');
+  });
+
+  it('reports a worktree whose folder is gone and goes on', () => {
+    const result = sweep([], (main) => {
+      git(main, 'worktree add -q -b fix/a ../readest-fix-a');
+      fs.rmSync(path.join(main, '../readest-fix-a'), { recursive: true });
+    });
+    expect(result.stdout).toContain('ERROR readest-fix-a:');
+    expect(result.stdout).toContain('REMOVED readest-fix-x (fix/x)');
+  });
+
+  it('removes the worktree it checked, not one with the same name elsewhere', () => {
+    let edited = '';
+    let merged = '';
+    sweep([], (main) => {
+      git(main, 'worktree add -q -b fix/y ../elsewhere/readest-fix-y');
+      git(main, 'worktree add -q -b fix/y-2 ../readest-fix-y');
+      merged = path.join(main, '../elsewhere/readest-fix-y');
+      edited = path.join(main, '../readest-fix-y/new.txt');
+      fs.writeFileSync(edited, 'not committed');
+    });
+    expect(fs.existsSync(edited)).toBe(true);
+    expect(fs.existsSync(merged)).toBe(false);
   });
 
   it('prints the usage and removes nothing with --help', () => {

@@ -331,10 +331,9 @@ close, no merge. List them in the report so the owner sees them.
 Every tick, run `python3 -I <this dir>/clean-merged-worktrees.py` from the
 main checkout (`--dry-run` only lists). It sweeps `git worktree list`, not the
 watch list, so worktrees made by interactive sessions and
-`pnpm worktree:new <N>` checkouts are cleared too. It removes a worktree
-(`pnpm worktree:rm`, `git branch -D`) only when its PR is merged, both `HEAD`
-and the branch are the PR's merged head sha, and `git status --porcelain`
-prints nothing.
+`pnpm worktree:new <N>` checkouts are cleared too. It removes a worktree and
+its branch only when its PR is merged, both `HEAD` and the branch are the PR's
+merged head sha, and `git status --porcelain` prints nothing.
 Submodules count there, so a foliate-js fix can't be lost; ignored files
 (node_modules, `.env`, public/vendor) don't. It reads only a PR's merge state
 and head sha, never its text. Every `KEPT` line for a merged PR, and every
