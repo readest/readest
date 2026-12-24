@@ -58,7 +58,7 @@ export const observeCoverForThumbnail = (
 };
 
 /** The worker's cache layout, from src-tauri/src/cover_thumbnail.rs. */
-export const COVER_THUMBNAIL_CACHE_DIR = 'cover-thumbnails/v2';
+export const COVER_THUMBNAIL_CACHE_DIR = 'cover-thumbnails/v3';
 
 // Older subscriptions could cache the generated image under the custom cover's
 // hash. A local edit or successful download can repair it without changing that hash.
