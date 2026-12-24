@@ -186,6 +186,33 @@ describe('AudiobookController', () => {
     expect(clock.currentTime).toBe(42);
   });
 
+  // #9452: a stalled stream takes a while to be noticed, so time passing between
+  // two errors doesn't mean the stream played in between.
+  it('retries a dropped stream by itself once, and again only after it has played on', async () => {
+    vi.useFakeTimers();
+    try {
+      await controller.start();
+      clock.currentTime = 5;
+      clock.emit('error');
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(controller.state).toBe('playing');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      clock.emit('error');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(controller.state).toBe('paused');
+
+      await controller.start();
+      clock.currentTime = 40;
+      clock.emit('error');
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(controller.state).toBe('playing');
+    } finally {
+      await controller.shutdown();
+      vi.useRealTimers();
+    }
+  });
+
   // #8141: Android's media service resumes the native player itself while the
   // WebView is frozen, but a pause after a clock error needs the page to
   // reload the track first.
