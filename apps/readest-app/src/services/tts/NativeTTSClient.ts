@@ -6,6 +6,7 @@ import { parseSSMLMarks } from '@/utils/ssml';
 import { stubTranslation as _ } from '@/utils/misc';
 import { TTSCapabilities, TTSClient, TTSMessageEvent } from './TTSClient';
 import { TTSGranularity, TTSMark, TTSVoice, TTSVoicesGroup } from './types';
+import { getSpokenText } from './spokenText';
 import { TTSUtils } from './TTSUtils';
 import { TTSController } from './TTSController';
 
@@ -139,7 +140,7 @@ export class NativeTTSClient implements TTSClient {
     this.#pendingSpeakEvents.add(pendingEvents);
     try {
       const result = await invoke<{ utteranceId: string }>('plugin:native-tts|speak', {
-        payload: { text: mark.text, preload },
+        payload: { text: getSpokenText(mark.text, voiceLang)?.text ?? mark.text, preload },
       });
 
       const utteranceId = result.utteranceId;
