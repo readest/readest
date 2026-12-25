@@ -44,7 +44,10 @@ const toBatches = (paragraphs: readonly Dialogue[]): Batch[] => {
     if (!near.has(index)) return;
     const { text, quotes, speakers } = paragraph;
     if (tokens > BATCH_TOKENS && isOpen(paragraph)) {
-      const before = paragraphs.slice(Math.max(0, index - BEFORE), index).map(({ text }) => text);
+      const textOf = (from: number, to: number) =>
+        paragraphs.slice(from, to).map(({ text }) => text);
+      batches.at(-1)?.text.push(...textOf(index, index + AFTER));
+      const before = textOf(Math.max(0, index - BEFORE), index);
       batches.push({ text: before, quotes: [] });
       tokens = estimateTokens(before.join(''));
     }
