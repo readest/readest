@@ -20,6 +20,8 @@ const PICTURE = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1000"><rect width="600" height="1000" fill="teal"/></svg>',
 )}`;
 const TEXT = '<p style="position:absolute;left:200px;top:180px;margin:0;font-size:200px">Text</p>';
+const DRAWING =
+  '<svg style="position:absolute;left:0;top:0" width="600" height="1000"><rect width="600" height="1000" fill="teal"/></svg>';
 
 let renderer: Renderer | null = null;
 
@@ -152,5 +154,71 @@ describe('dragging a zoomed picture with the mouse', () => {
     doc.querySelector('img')!.dispatchEvent(start);
     await mouse('mouseReleased', 200, 300, 0);
     expect(start.defaultPrevented).toBe(true);
+  });
+
+  // A menu can take the release, as one opened by Ctrl and a click does on macOS.
+  // Chromium then ends the drag itself, so the move after it is made up here.
+  it('lets go once the button is up, though the page saw no release', async () => {
+    const { doc } = await mount(ZOOMED);
+    let pointerId = 0;
+    doc.addEventListener('pointerdown', (e) => (pointerId = e.pointerId));
+    await mouse('mouseMoved', 200, 300, 0);
+    await mouse('mousePressed', 200, 300);
+    await mouse('mouseMoved', 190, 280);
+    expect(position()).toEqual([110, 220]);
+    const at = { screenX: 0, screenY: 0, buttons: 0, pointerId, pointerType: 'mouse' };
+    doc
+      .querySelector('img')!
+      .dispatchEvent(new PointerEvent('pointermove', { ...at, bubbles: true }));
+    expect(position()).toEqual([110, 220]);
+    await mouse('mouseMoved', 170, 230);
+    expect(position()).toEqual([110, 220]);
+    await mouse('mouseReleased', 170, 230, 0);
+  });
+
+  it('clears the selected text on a click on a drawing', async () => {
+    const { doc } = await mount(ZOOMED, `${DRAWING}${TEXT}`);
+    doc.getSelection()!.selectAllChildren(doc.querySelector('p')!);
+    expect(doc.getSelection()!.toString()).toBe('Text');
+    await drag([200, 400]);
+    expect(doc.getSelection()!.toString()).toBe('');
+  });
+
+  it('leaves a picture that can be dragged by itself to the book', async () => {
+    const { doc } = await mount(ZOOMED);
+    const img = doc.querySelector('img')!;
+    img.draggable = true;
+    await mouse('mouseMoved', 200, 300, 0);
+    await mouse('mousePressed', 200, 300);
+    const start = new DragEvent('dragstart', { bubbles: true, cancelable: true });
+    img.dispatchEvent(start);
+    await mouse('mouseReleased', 200, 300, 0);
+    expect(start.defaultPrevented).toBe(false);
+  });
+
+  it('leaves a picture whose press the book has taken to the book', async () => {
+    const { doc } = await mount(ZOOMED);
+    const img = doc.querySelector('img')!;
+    for (const type of ['pointerdown', 'dragstart'])
+      img.addEventListener(type, (e) => e.preventDefault());
+    await drag([200, 300], [190, 280], [170, 230]);
+    expect(position()).toEqual([100, 200]);
+  });
+
+  it('settles on a page of Fit Page once let go, not while it is held', async () => {
+    await mount({ flow: 'scrolled', 'scroll-zoom': 'fit-page' });
+    const rest = () => new Promise((resolve) => setTimeout(resolve, 700));
+    renderer!.scrollTo(0, 0);
+    await rest();
+    const [, start] = position();
+    await mouse('mouseMoved', 180, 300, 0);
+    await mouse('mousePressed', 180, 300);
+    await mouse('mouseMoved', 180, 250);
+    await mouse('mouseMoved', 180, 200);
+    await rest();
+    expect(position()[1]).toBe(start! + 100);
+    await mouse('mouseReleased', 180, 200, 0);
+    await rest();
+    expect(position()[1]).toBe(start);
   });
 });
