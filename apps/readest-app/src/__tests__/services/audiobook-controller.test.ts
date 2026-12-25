@@ -5,6 +5,7 @@ import { SKIP_FORWARD_SEC } from '@/services/playback/playbackSource';
 import type { AudiobookClock } from '@/services/audiobook/AudiobookClock';
 import type { ABSChapter, ABSTrack } from '@/types/audiobookshelf';
 import { eventDispatcher } from '@/utils/event';
+import i18n from '@/i18n/i18n';
 
 class FakeClock implements AudiobookClock {
   currentTime = 0;
@@ -375,6 +376,34 @@ describe('AudiobookController', () => {
       await controller.start();
       expect(controller.terminated).toBe(true);
       expect(toasts[1]).toBe("This audio file can't be played");
+    });
+
+    it('cancels the retry of a lost connection when the listener moves on to such a file', async () => {
+      vi.useFakeTimers();
+      await controller.start();
+      clock.emit('error');
+      const load = vi.spyOn(clock, 'load').mockImplementation(async () => {
+        clock.undecodable = true;
+        throw new Error('unsupported');
+      });
+      await controller.seekToTime(150);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(toasts).toEqual([
+        'Playback interrupted, tap play to retry',
+        "This audio file can't be played",
+      ]);
+      await controller.shutdown();
+    });
+
+    it("speaks the listener's language", async () => {
+      const t = vi.spyOn(i18n, 't').mockImplementation(((key: string) => `de: ${key}`) as never);
+      await controller.start();
+      clock.undecodable = true;
+      clock.emit('error');
+      t.mockRestore();
+      expect(toasts).toEqual(["de: This audio file can't be played"]);
+      await controller.shutdown();
     });
 
     describe('and the listener then goes elsewhere', () => {

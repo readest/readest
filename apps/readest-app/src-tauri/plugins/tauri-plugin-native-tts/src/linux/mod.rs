@@ -116,8 +116,12 @@ impl Drop for Player {
     }
 }
 /// Starts the message of an error in the file itself, which the player UI looks
-/// for (NativeAudiobookClock.ts): one in the sound output can pass.
+/// for (NativeAudiobookClock.ts): one in the sound output can pass, and so can
+/// one of the system's, such as a missing file or a network drive that is gone.
 fn undecodable(error: String) -> String {
+    if error.contains("(os error ") {
+        return error;
+    }
     format!("Undecodable audio: {error}")
 }
 struct Worker {
@@ -205,8 +209,6 @@ impl Worker {
                 self.pending_offset = 0;
                 self.finished = false;
                 let path = PathBuf::from(request.path.ok_or("Missing narration path")?);
-                // A file that isn't there is no undecodable one.
-                std::fs::File::open(&path).map_err(|e| e.to_string())?;
                 let mut decoder = AudioDecoder::open_with_cancel(
                     path,
                     request.start,
@@ -369,7 +371,7 @@ mod tests {
     }
     // #9511: the player UI offers no retry for an undecodable file.
     #[test]
-    fn only_a_file_that_is_there_is_undecodable() {
+    fn only_a_file_that_can_be_read_is_undecodable() {
         let player = Player::new(Listeners::default());
         let load = |path: PathBuf| {
             let (reply, result) = mpsc::sync_channel(1);
@@ -385,6 +387,8 @@ mod tests {
         let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
         assert!(load(source.clone()).starts_with("Undecodable audio: "));
         assert!(!load(source.with_file_name("missing.m4b")).contains("Undecodable"));
+        // Opens, but fails when it is read.
+        assert!(!load(source.with_file_name("src")).contains("Undecodable"));
     }
 }
 fn seconds(milliseconds: Option<f64>) -> Result<f64, String> {

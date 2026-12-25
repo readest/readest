@@ -158,9 +158,16 @@ const PlayerView = ({
   // (above), and the controller's toast would go with it (#9474).
   useEffect(() => {
     const onSessionEnded = (e: Event) => {
-      const { reason } = (e as CustomEvent<{ reason: 'ended' | 'error' }>).detail;
+      const { reason, undecodable } = (
+        e as CustomEvent<{ reason: 'ended' | 'error'; undecodable?: boolean }>
+      ).detail;
       if (reason !== 'error' || controller.getEpisodeId()) return;
-      showToastAfterNavigation({ type: 'error', message: _('Failed to load the audiobook.') });
+      showToastAfterNavigation({
+        type: 'error',
+        message: undecodable
+          ? _("This audio file can't be played")
+          : _('Failed to load the audiobook.'),
+      });
     };
     controller.addEventListener('tts-session-ended', onSessionEnded);
     return () => controller.removeEventListener('tts-session-ended', onSessionEnded);

@@ -18,8 +18,11 @@ import type {
 import type { ABSChapter, ABSTrack } from '@/types/audiobookshelf';
 import type { TTSMark } from '@/services/tts/types';
 import { eventDispatcher } from '@/utils/event';
-import { stubTranslation as _ } from '@/utils/misc';
+import i18n from '@/i18n/i18n';
 import { SKIP_BACKWARD_SEC, SKIP_FORWARD_SEC } from '@/services/playback/playbackSource';
+
+// A toast shows its message as it is, so it is translated here.
+const _ = (key: string) => i18n.t(key, { defaultValue: key });
 
 // How often 'tts-speak-mark' is re-emitted while playing, so the lock-screen
 // position stays honest even when the rate isn't 1 (mirrors the TTS bridge's
@@ -165,12 +168,20 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
         : _('Playback interrupted, tap play to retry'),
       type: 'error',
     });
-    if (wasPlaying && recovered && !undecodable && !this.#retryTimer) {
+    if (undecodable) {
+      this.#cancelRetry();
+    } else if (wasPlaying && recovered && !this.#retryTimer) {
       this.#retryTimer = setTimeout(() => {
         this.#retryTimer = null;
         void this.start();
       }, ERROR_RETRY_MS);
     }
+  }
+
+  #cancelRetry(): void {
+    if (!this.#retryTimer) return;
+    clearTimeout(this.#retryTimer);
+    this.#retryTimer = null;
   }
 
   #onTimeUpdate = (): void => {
@@ -226,10 +237,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async start(): Promise<void> {
-    if (this.#retryTimer) {
-      clearTimeout(this.#retryTimer);
-      this.#retryTimer = null;
-    }
+    this.#cancelRetry();
     // A pause made from here on holds: while the track loads, or in play(),
     // which after a native resume reads where the audio got to, and can raise a
     // chapter stop (#8141).
@@ -409,10 +417,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     }
     this.#terminated = true;
     this.#stopTicking();
-    if (this.#retryTimer) {
-      clearTimeout(this.#retryTimer);
-      this.#retryTimer = null;
-    }
+    this.#cancelRetry();
     this.#clock.removeEventListener('ended', this.#onEnded);
     this.#clock.removeEventListener('error', this.#onError);
     this.#clock.removeEventListener('timeupdate', this.#onTimeUpdate);
@@ -520,17 +525,15 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #finish(reason: 'ended' | 'error'): void {
     if (this.#terminated) return;
     this.#stopTicking();
-    if (this.#retryTimer) {
-      clearTimeout(this.#retryTimer);
-      this.#retryTimer = null;
-    }
+    this.#cancelRetry();
     this.#clock.pause();
     this.#setState('stopped');
     this.#terminated = true;
     if (reason === 'ended') this.#hooks?.onEnd?.(this.#timeline.duration, true);
     else this.#hooks?.onEnd?.(this.#endPosition());
+    const { undecodable } = this.#clock;
     queueMicrotask(() => {
-      this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason } }));
+      this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason, undecodable } }));
     });
   }
 }
