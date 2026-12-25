@@ -432,9 +432,13 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
   // Manifest writes run one at a time: a sentence's key and the keys of the
   // parts before its last take several statements, which must not interleave.
   #writeManifest(write: () => Promise<void>): Promise<void> {
-    const run = this.#manifestWrites.catch(() => {}).then(write);
+    const run = this.#afterWrites(write);
     this.#manifestWrites = run;
     return run;
+  }
+
+  #afterWrites<T>(run: () => Promise<T>): Promise<T> {
+    return this.#manifestWrites.catch(() => {}).then(run);
   }
 
   async #registerSectionMarks(section: number, marks: SectionMark[]): Promise<void> {
@@ -1264,10 +1268,11 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     await this.#ensureSchema();
     const out = new Map<number, number>();
     const inVoices = `e.voice IN (${voices.map(() => '?').join(', ')})`;
-    const rows = await this.#db.select<
-      DatabaseRow & { ordinal: number; boundaries: string | null; duration_ms: number | null }
-    >(
-      `SELECT mm.ordinal, e.boundaries, e.duration_ms FROM manifest_marks mm
+    const rows = await this.#afterWrites(() =>
+      this.#db.select<
+        DatabaseRow & { ordinal: number; boundaries: string | null; duration_ms: number | null }
+      >(
+        `SELECT mm.ordinal, e.boundaries, e.duration_ms FROM manifest_marks mm
          JOIN entries e ON e.key = mm.key
         WHERE mm.section = ? AND ${inVoices}
        UNION ALL
@@ -1276,7 +1281,8 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
          JOIN entries e ON e.key = mm.key
          LEFT JOIN entries le ON le.key = lk.key
         WHERE lk.section = ? AND ${inVoices}`,
-      [section, ...voices, section, ...voices],
+        [section, ...voices, section, ...voices],
+      ),
     );
     for (const row of rows) {
       let seconds = row.duration_ms != null ? row.duration_ms / 1000 : 0;
