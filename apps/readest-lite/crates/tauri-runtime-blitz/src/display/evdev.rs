@@ -164,6 +164,15 @@ impl Touch {
         self.frame(panel, on_input);
     }
 
+    /// The page never hears of what is on the glass now, nor of its lift.
+    pub fn leave_out(&mut self) {
+        for c in &mut self.contacts {
+            if c.stage != Stage::Gone {
+                c.stage = Stage::LeftOut;
+            }
+        }
+    }
+
     /// Whatever landed before the panel showed that it has slots is in the first one.
     fn has_slots(&mut self) {
         if !std::mem::replace(&mut self.slots, true) {
@@ -499,6 +508,27 @@ mod tests {
                 want.into_iter().flatten().collect::<Vec<_>>()
             );
         }
+    }
+
+    // A thumb on the glass while the button wakes the device. Without slots each frame names it anew.
+    #[test]
+    fn a_finger_held_from_before_waking_is_no_tap() {
+        let (seen, mut touch) = (RefCell::new(Vec::new()), Touch::default());
+        let frame = |size, x, y| {
+            [(ID, 0), (MAJOR, size), (X, x), (Y, y)]
+                .map(|(c, v)| event(EV_ABS, c, v))
+                .into_iter()
+                .chain([event(EV_SYN, SYN_REPORT, 0)])
+        };
+        for e in frame(9, 5, 6) {
+            touch.event(e, &UPRIGHT, &|_| {});
+        }
+        touch.leave_out();
+        let held = frame(9, 5, 7).chain(frame(0, 5, 7));
+        for e in held.chain(frame(9, 1, 2)).chain(frame(0, 1, 2)) {
+            touch.event(e, &UPRIGHT, &|i| seen.borrow_mut().push(i));
+        }
+        assert_eq!(seen.into_inner(), [at(1., 2., true), at(1., 2., false)]);
     }
 
     // Most panels lie on their side, and a bezel hides the first rows of some screens.

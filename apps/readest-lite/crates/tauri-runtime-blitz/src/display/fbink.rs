@@ -414,7 +414,7 @@ impl Devices {
                     touch.event(e, panel, &|_| {});
                 }
             }
-            touch.cancel(panel, &|_| {});
+            touch.leave_out();
             if woken || heard.is_empty() && left.is_zero() {
                 return woken;
             }
