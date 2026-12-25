@@ -1941,24 +1941,23 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     // sits on a dead item forever instead of surfacing a playback error.
     playoutItemFailedObserver = NotificationCenter.default.addObserver(
       forName: .AVPlayerItemFailedToPlayToEndTime, object: playerItem, queue: .main
-    ) { [weak self] note in
-      self?.playoutContinuousFailed(
+    ) { [weak self, weak playerItem] note in
+      // Not for an item that a load has replaced since
+      guard let self = self, self.playoutPlayer?.currentItem === playerItem else { return }
+      self.playoutContinuousFailed(
         note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)
     }
     playoutItemStatusObserver = playerItem.observe(\.status, options: [.new]) {
       [weak self] item, _ in
-      if item.status == .readyToPlay, UndecodableAudio.isIn(item) {
-        DispatchQueue.main.async {
-          guard let self = self, self.playoutPlayer?.currentItem === item else { return }
-          self.playoutContinuousFailed(AVError(.decoderNotFound))
-          // Or a resume still on its way would run through it in silence
-          self.playoutPlayer?.replaceCurrentItem(with: nil)
-        }
-        return
+      let silent = item.status == .readyToPlay && UndecodableAudio.isIn(item)
+      guard silent || item.status == .failed else { return }
+      let error = silent ? AVError(.decoderNotFound) : item.error
+      DispatchQueue.main.async {
+        guard let self = self, self.playoutPlayer?.currentItem === item else { return }
+        self.playoutContinuousFailed(error)
+        // Or a resume still on its way would run through it in silence
+        if silent { self.playoutPlayer?.replaceCurrentItem(with: nil) }
       }
-      guard item.status == .failed else { return }
-      let error = item.error
-      DispatchQueue.main.async { self?.playoutContinuousFailed(error) }
     }
     playoutPlayer?.replaceCurrentItem(with: playerItem)
     return true

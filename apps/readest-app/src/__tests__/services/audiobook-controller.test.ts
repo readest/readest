@@ -411,6 +411,25 @@ describe('AudiobookController', () => {
       await controller.shutdown();
     });
 
+    it('does not show the first Play as playing once a second one reloads the track', async () => {
+      const release: (() => void)[] = [];
+      const wait = () => new Promise<void>((resolve) => release.push(resolve));
+      vi.spyOn(clock, 'play').mockImplementationOnce(wait);
+      const first = controller.start();
+      await vi.waitFor(() => expect(release).toHaveLength(1));
+      clock.emit('error');
+      vi.spyOn(clock, 'load').mockImplementationOnce(wait);
+      const second = controller.start();
+      await vi.waitFor(() => expect(release).toHaveLength(2));
+      release[0]!();
+      await first;
+      expect(controller.state).toBe('paused');
+      release[1]!();
+      await second;
+      expect(controller.state).toBe('playing');
+      await controller.shutdown();
+    });
+
     it("speaks the listener's language", async () => {
       const t = vi.spyOn(i18n, 't').mockImplementation(((key: string) => `de: ${key}`) as never);
       await controller.start();

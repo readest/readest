@@ -340,6 +340,15 @@ describe('NativeAudiobookClock', () => {
     }
   });
 
+  test('does not resume the player when paused before its session is ready', async () => {
+    const clock = new NativeAudiobookClock();
+    const playing = clock.play();
+    clock.pause();
+    await playing;
+    const sent = controlCalls.map((c) => c['action']);
+    expect(sent.filter((action) => action === 'pause' || action === 'resume')).toEqual(['pause']);
+  });
+
   // Single error signaling: a load() that the plugin itself rejects must only
   // reject the load() promise. It must never also drive the 'error'
   // listeners for the same failure - AudiobookController has no

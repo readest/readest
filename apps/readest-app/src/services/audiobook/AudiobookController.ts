@@ -152,6 +152,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   /** Stop at `pos` after an error there. The next start() loads it again. */
   #interrupt(pos: number): void {
     if (this.#terminated) return;
+    // A start() under way must not go on to play: a track can fail right after
+    // it has loaded.
+    this.#pauses++;
     const wasPlaying = this.#state === 'playing';
     const { undecodable } = this.#clock;
     const recovered =
@@ -282,9 +285,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     }
     // Shut down while the track loaded: playing now would take the player from
     // whatever has it since.
-    // An error since holds too: the track may fail as soon as it has loaded.
-    const stopped = () => this.#pauses !== pauses || this.#errorResumeAt !== null;
-    if (this.#terminated || stopped()) return;
+    if (this.#terminated || this.#pauses !== pauses) return;
     try {
       await this.#clock.play();
     } catch {
@@ -296,7 +297,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#setState('paused');
       return;
     }
-    if (stopped()) return;
+    if (this.#pauses !== pauses) return;
     this.#setState('playing');
     this.#startTicking();
     this.#emitMark();
