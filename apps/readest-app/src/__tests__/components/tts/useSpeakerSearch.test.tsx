@@ -203,6 +203,14 @@ describe('finding who speaks in the chapter being read', () => {
     expect(state.save).not.toHaveBeenCalled();
   });
 
+  test('stops when its service is gone', async () => {
+    const { result, rerender } = await start();
+    state.service = undefined;
+    await act(async () => rerender({ section: 2 }));
+    expect(signal().aborted).toBe(true);
+    expect(result.current).toBeUndefined();
+  });
+
   test('is not there without a service or a chapter', () => {
     const { result, rerender } = renderHook(
       ({ section }) => useSpeakerSearch('b1-view', section, list),
