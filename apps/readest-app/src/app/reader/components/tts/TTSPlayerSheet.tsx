@@ -468,7 +468,7 @@ const TTSPlayerSheet = ({
 
   const assigned =
     view === 'roles' && hasRoleVoices
-      ? assignVoices(roles.characters, roleLang, voiceGroups, TTSUtils.getFavoriteVoices(), [
+      ? assignVoices(roles.characters, roleLang, voiceGroups, [
           selectedVoice,
           TTSUtils.getDefaultVoice(roleLang)?.voiceId,
         ])
