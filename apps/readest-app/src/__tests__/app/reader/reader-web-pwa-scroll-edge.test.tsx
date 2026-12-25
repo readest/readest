@@ -66,7 +66,6 @@ vi.mock('@/components/KeyboardShortcutsHelp', () => ({ KeyboardShortcutsHelp: ()
 vi.mock('@/components/UpdaterWindow', () => ({ UpdaterWindow: () => null }));
 vi.mock('@/components/Toast', () => ({ Toast: () => null }));
 vi.mock('@/app/reader/components/ProofreadRules', () => ({ ProofreadRulesManager: () => null }));
-vi.mock('@/app/reader/components/roles/RolesDialog', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/ReaderContent', () => ({ default: () => null }));
 
 import Reader from '@/app/reader/components/Reader';

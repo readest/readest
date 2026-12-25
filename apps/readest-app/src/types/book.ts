@@ -1,7 +1,7 @@
 import type { TTSPacks } from '@/utils/ttsPacks';
 import type { InkMeta, InkStroke } from '@/services/handwriting/model';
 import { BookMetadata } from '@/libs/document';
-import { TTSHighlightOptions } from '@/services/tts/types';
+import { TTSHighlightOptions, type TTSRoles } from '@/services/tts/types';
 import { TTSHighlightGranularity } from '@/services/tts/types';
 import { TTSMediaMetadataMode } from '@/services/tts/types';
 import { TTSPlayerStyle } from '@/services/tts/types';
@@ -509,8 +509,8 @@ export interface TTSConfig {
   ttsPauseAfterSentence: boolean;
   // Progressive reveal: mask unread text ahead of the active highlight.
   ttsHideTextAhead: boolean;
-  // Per-book multi-role narration configuration (character tables and switch).
-  ttsRoleVoices?: TTSRoleVoicesConfig;
+  // This book's characters, read in voices of their own.
+  ttsRoles?: TTSRoles;
 }
 
 export interface TranslatorConfig {
@@ -938,67 +938,4 @@ export interface BooksGroup {
 export interface BookContent {
   book: Book;
   file: File;
-}
-
-// --- Multi-role narration --------------------------------------------------
-// A voice is always the (engine, voice) pair: a bare voice id goes mute as
-// soon as another engine speaks, so the owning engine travels with it.
-export interface TTSRoleVoice {
-  engineId: string;
-  voiceUri: string;
-}
-
-export type TTSRoleGender = '' | 'female' | 'male';
-
-export interface TTSRoleCharacter {
-  id: string;
-  name: string;
-  aliases: string[];
-  gender: TTSRoleGender;
-  // Palette key for this character's lyric-sheet tag; empty means "assign one".
-  color?: string;
-  // A character speaks a language-specific voice.
-  voiceByLang: Record<string, TTSRoleVoice>;
-}
-
-// AI speaker answers for the quoted blocks of this table's book. Keyed by the
-// quote's own words so an answer survives paragraph text differing between the
-// rendered document and the SSML playback builds.
-export interface TTSRoleSpeakerMap {
-  savedAt: number;
-  blocks: { core: string; speaker: string | null }[];
-  // Per-line manual corrections keyed by the quote's own words. Kept apart
-  // from `blocks` so an AI re-scan does not overwrite a reader's fix.
-  manual?: Record<string, string | null>;
-}
-
-export interface TTSRoleTable {
-  id: string;
-  title: string;
-  updatedAt: number;
-  characters: TTSRoleCharacter[];
-  // A table bound to one book, or shared across all books ('global').
-  bookKey?: string;
-  scope?: 'book' | 'global';
-  enabled?: boolean;
-  speakerMap?: TTSRoleSpeakerMap;
-}
-
-export type TTSRolePoolCategory = 'narrator' | 'dialogue' | 'female' | 'male';
-
-// A voice candidate in the library-wide pool. Category 'narrator' and
-// 'dialogue' provide playback fallbacks; 'female' and 'male' feed one-click
-// assignment for characters whose gender is known.
-export interface TTSRolePoolItem extends TTSRoleVoice {
-  name: string;
-  gender: TTSRoleGender;
-  lang: string;
-  category: TTSRolePoolCategory;
-}
-
-// The per-book master switch (opt-in), global table registry and voice pool.
-export interface TTSRoleVoicesConfig {
-  enabled?: boolean;
-  tables?: TTSRoleTable[];
-  pool?: TTSRolePoolItem[];
 }

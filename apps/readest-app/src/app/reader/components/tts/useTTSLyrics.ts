@@ -3,13 +3,7 @@ import { eventDispatcher } from '@/utils/event';
 
 // `sheet` names the document the lines come from: a section read in chunks
 // has one sheet per chunk, under the same section index.
-export type TTSLyrics = {
-  sectionIndex: number;
-  sheet?: number;
-  lines: string[];
-  // Real foliate mark name per line, for fragment-level highlighting.
-  markNames?: string[];
-};
+export type TTSLyrics = { sectionIndex: number; sheet?: number; lines: string[] };
 
 // The spoken line moves on sentence boundaries and 'tts-position' delivers
 // those, so this poll is only a backstop for a position event missed while the
@@ -32,11 +26,6 @@ type UseTTSLyricsOptions = {
   enabled: boolean;
   onGetLyrics: () => Promise<TTSLyrics | null>;
   onGetActiveIndex: () => number;
-  onGetActiveMark?: () => string;
-  // A change here forces a reload. The sheet passes the role config signature
-  // so a dialogue review / AI recognition fix (which changes speakerBlocks) refreshes labels
-  // without needing a chapter turn.
-  reloadKey?: string;
 };
 
 // Section transcript + live position for the Read Aloud lyric view (#5755).
@@ -48,16 +37,10 @@ export const useTTSLyrics = ({
   enabled,
   onGetLyrics,
   onGetActiveIndex,
-  onGetActiveMark,
-  reloadKey,
 }: UseTTSLyricsOptions) => {
   const [lyrics, setLyrics] = useState<TTSLyrics | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  // The spoken mark name (e.g. "12~1") tells the lyric sheet which FRAGMENT is
-  // sounding, not just which sentence. Polled with the same timer as the index
-  // and only when a getter is supplied, so single-role sessions pay nothing.
-  const [activeMark, setActiveMark] = useState('');
   const loadingRef = useRef(false);
   const reloadWantedRef = useRef(false);
 
@@ -83,10 +66,7 @@ export const useTTSLyrics = ({
             next &&
             prev.sectionIndex === next.sectionIndex &&
             prev.sheet === next.sheet &&
-            prev.lines.length === next.lines.length &&
-            // Mark names are block-scoped and can change when lines are the
-            // same length; dropping them would break fragment highlighting.
-            (prev.markNames?.join('\u0000') ?? '') === (next.markNames?.join('\u0000') ?? '')
+            prev.lines.length === next.lines.length
               ? prev
               : usable
                 ? next
@@ -111,16 +91,12 @@ export const useTTSLyrics = ({
   useEffect(() => {
     if (!enabled) return;
     void loadLyrics();
-  }, [enabled, loadLyrics, reloadKey]);
+  }, [enabled, loadLyrics]);
 
   const refreshState = useCallback(() => {
     const next = onGetActiveIndex();
     setActiveIndex((prev) => (prev === next ? prev : next));
-    if (onGetActiveMark) {
-      const mark = onGetActiveMark();
-      setActiveMark((prev) => (prev === mark ? prev : mark));
-    }
-  }, [onGetActiveIndex, onGetActiveMark]);
+  }, [onGetActiveIndex]);
 
   const sectionIndex = lyrics?.sectionIndex;
   const sheet = lyrics?.sheet;
@@ -148,11 +124,5 @@ export const useTTSLyrics = ({
     };
   }, [bookKey, enabled, refreshState, loadLyrics, sectionIndex, sheet]);
 
-  return {
-    lines: lyrics?.lines ?? NO_LINES,
-    markNames: lyrics?.markNames,
-    unavailable,
-    activeIndex,
-    activeMark,
-  };
+  return { lines: lyrics?.lines ?? NO_LINES, unavailable, activeIndex };
 };

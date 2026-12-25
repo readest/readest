@@ -13,11 +13,11 @@ import {
   filterSSMLWithLang,
   parseSSMLLang,
   parseSSMLMarks,
-  splitQuotedAttributionMarks,
   truncateSSMLAfterMark,
+  unescapeXMLText,
 } from '@/utils/ssml';
-import type { RoleVoiceSource } from './roleStore';
-import { injectMarkVoices, resolveRoleVoices } from './roleMarks';
+import { applyRoleVoices, type Dialogue, readDialogue } from './roleVoices';
+import { loadSectionSpeakers } from './speakerStore';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
@@ -29,6 +29,7 @@ import {
   TTSHighlightGranularity,
   TTSHighlightOptions,
   TTSMark,
+  TTSRoles,
   TTSVoice,
 } from './types';
 import { createTTSNodeFilter } from './nodeFilter';
@@ -47,7 +48,12 @@ import type { CustomTTSService } from '@/types/customTTS';
 import { getSignedInToken, isCustomTTSAllowed } from '@/utils/access';
 import { SectionTimeline, TimelineSentence } from './SectionTimeline';
 import { estimateSentenceSeconds, hydrateProvisionalDurations } from './ttsDuration';
-import { DownloadableSentence, SectionEnumerator, TTSDownloader } from './TTSDownloader';
+import {
+  DownloadableSentence,
+  SectionEnumerator,
+  SentencePart,
+  TTSDownloader,
+} from './TTSDownloader';
 import { TTSUtils } from './TTSUtils';
 import { TTSClient } from './TTSClient';
 import { startAudioKeepAlive, stopAudioKeepAlive } from './WebAudioPlayer';
@@ -58,7 +64,6 @@ import { normalizeLyricText } from '@/utils/ttsLyrics';
 import {
   computeWordOffsets,
   getTextSubRange,
-  locateTextSubRange,
   rangeTextExcludingInert,
   TTSWordOffset,
 } from './wordHighlight';
@@ -215,6 +220,7 @@ export interface TTSViewBindings {
   bookKey: string;
   preprocessCallback?: (ssml: string) => Promise<string>;
   onSectionChange?: (sectionIndex: number) => Promise<void>;
+  getRoles?: () => TTSRoles | undefined;
 }
 
 export { DEFAULT_PARAGRAPH_GAP_SEC };
@@ -226,6 +232,8 @@ const drawTint = (opacity: string) => (rects: DOMRectList, options: Record<strin
 };
 const drawLoopTint = drawTint(LOOP_TINT_OPACITY);
 const drawSentenceTint = drawTint(SENTENCE_TINT_OPACITY);
+
+type SpokenPart = { offset: number; text: string; range: Range; wordsFrom: number };
 
 export class TTSController extends EventTarget {
   // PlaybackSource tag: the media bridge and the session manager consume this
@@ -240,10 +248,10 @@ export class TTSController extends EventTarget {
   isAuthenticated: boolean = false;
   preprocessCallback?: (ssml: string) => Promise<string>;
   onSectionChange?: (sectionIndex: number) => Promise<void>;
-  // Resolved per paragraph by the reader's hook, so a table or voice edit
-  // lands on the next sentence without recreating the controller.
-  getRoleVoices?: () => RoleVoiceSource | null;
-  #roleVoiceCache = new Map<string, { signature: string; voices: Map<string, string> }>();
+  // The book's characters, asked for each paragraph so an edit applies to the
+  // next one. #roles are the last it gave, for reading on without a view.
+  getRoles?: () => TTSRoles | undefined;
+  #roles?: TTSRoles;
   // When true, the speak loop pauses at the end of the current chapter/section
   // instead of auto-advancing into the next one - driven by TTSSessionManager's
   // "stop at end of chapter" sleep-timer mode. Gates only the loop's own
@@ -337,10 +345,10 @@ export class TTSController extends EventTarget {
   // reveal it one by one.
   #markInWordMode = false;
   #speakWordBaseRange: Range | null = null;
-  // The sounding split run's own sub-range, for word matching/fallback. The
-  // parent sentence range stays for timeline/index/position lookups.
-  #speakRunRange: Range | null = null;
   #speakWordOffsets: (TTSWordOffset | null)[] = [];
+  // The part of a sentence being spoken, and where in the sentence's text its
+  // words start.
+  #speakPart?: SpokenPart;
   #speakWordRanges: (Range | null | undefined)[] = [];
   #suppressMarkHighlight = false;
   // The mark dispatchSpeakMark last set on the live TTS, so a look-ahead that
@@ -361,12 +369,6 @@ export class TTSController extends EventTarget {
   #highlightGranularity: TTSHighlightGranularity = 'word';
   // Whether the marked sentence's audio has words (see followsWords).
   #markHasWords = true;
-  // The current spoken mark name, for fragment-level lyric highlighting.
-  #currentLyricMarkName = '';
-  // Text of the split run now sounding (a quoted-attribution run), so the
-  // page highlight narrows to that run instead of the whole parent sentence.
-  // Empty for an ordinary unsplit mark.
-  #currentFragmentText = '';
 
   #state: TTSState = 'stopped';
   #terminated = false;
@@ -589,8 +591,7 @@ export class TTSController extends EventTarget {
     // viewSettings). Severed here, rebound by attachView.
     this.preprocessCallback = undefined;
     this.onSectionChange = undefined;
-    this.getRoleVoices = undefined;
-    this.#roleVoiceCache.clear();
+    this.getRoles = undefined;
   }
 
   // Adopt a freshly mounted view without touching in-flight audio. Async prep
@@ -653,6 +654,7 @@ export class TTSController extends EventTarget {
     this.bookKey = bindings.bookKey;
     this.preprocessCallback = bindings.preprocessCallback;
     this.onSectionChange = bindings.onSectionChange;
+    this.getRoles = bindings.getRoles;
     this.#attached = true;
     const markedRange = oldTts?.getLastRange?.();
     // Read from the text itself: #lastSetMark can still be another section's, or
@@ -682,10 +684,9 @@ export class TTSController extends EventTarget {
         const mark = ssml && markedRange && !narration ? parseSSMLMarks(ssml).marks[0] : undefined;
         if (mark) {
           this.#suppressMarkHighlight = true;
-          const markName = mark.originName ?? mark.name;
-          const range = newTts.setMark(markName);
+          const range = newTts.setMark(mark.name);
           this.#suppressMarkHighlight = false;
-          if (range) this.#lastSetMark = { name: markName, range };
+          if (range) this.#lastSetMark = { name: mark.name, range };
         }
         if (ssml) {
           this.#enteredTts = newTts;
@@ -1118,16 +1119,7 @@ export class TTSController extends EventTarget {
         return;
       }
       try {
-        // A split quoted-attribution run lights only its own words, not the
-        // whole parent sentence. If the fragment cannot be located (the spoken
-        // copy was rewritten), keep the whole sentence rather than guess.
-        let highlightRange = range;
-        const fragmentText = this.#currentFragmentText;
-        if (fragmentText) {
-          const sub = locateTextSubRange(range, fragmentText);
-          if (sub) highlightRange = sub;
-        }
-        const cfi = this.view.getCFI(index, expandRangeOverRuby(highlightRange));
+        const cfi = this.view.getCFI(index, expandRangeOverRuby(range));
         const visibleRange = this.view.resolveCFI(cfi).anchor(doc);
         // A stale range (re-applied after a relocate that changed the section
         // content) resolves to nothing in the current doc; overlayer.add would
@@ -1226,11 +1218,6 @@ export class TTSController extends EventTarget {
   // section on, and on the next start.
   setSkipEmbeddedTranslation(enabled: boolean) {
     this.#skipEmbeddedTranslation = enabled;
-  }
-
-  setRoleVoicesProvider(provider?: () => RoleVoiceSource | null) {
-    this.getRoleVoices = provider;
-    this.#roleVoiceCache.clear();
   }
 
   #createNodeFilter() {
@@ -1643,16 +1630,13 @@ export class TTSController extends EventTarget {
       // Marks by the label of their sentence, as playback locates them. A
       // sentence can have several (an <em> it starts in, or a span in
       // another language, splits it) or none (Read Aloud text left it out).
-      const parts = new Map<string, { lang: string; text: string }[]>();
+      const parts = new Map<string, SentencePart[]>();
       let raw = tts.start();
       for (let blockIndex = 0; raw; blockIndex++) {
-        const ssml = await this.#preprocessSSML(raw, true);
+        const ssml = await this.#preprocessSSML(raw, true, sectionIndex);
         for (const mark of ssml ? parseSSMLMarks(ssml, this.ttsLang || 'en').marks : []) {
-          // A quoted-attribution split keeps its runs under the parent
-          // sentence's manifest label, in speaking order, exactly as playback
-          // synthesizes them.
-          const label = `${blockIndex}:${mark.originName ?? mark.name}`;
-          const part = { lang: mark.language, text: mark.text };
+          const label = `${blockIndex}:${mark.name}`;
+          const part = { lang: mark.language, text: mark.text, voice: mark.voice };
           parts.set(label, [...(parts.get(label) ?? []), part]);
         }
         raw = tts.next();
@@ -1669,6 +1653,23 @@ export class TTSController extends EventTarget {
       console.warn('TTS enumeration failed for section', sectionIndex, err);
       return null;
     }
+  }
+
+  // The paragraphs of a section as they are read, for finding who says what no
+  // name next to it tells.
+  async listDialogue(sectionIndex: number): Promise<Dialogue[]> {
+    const section = this.view.book.sections?.[sectionIndex];
+    if (!section?.createDocument) return [];
+    const doc = await this.#createSectionDoc(section);
+    const { TTS } = await import('foliate-js/tts.js');
+    const { textWalker } = await import('foliate-js/text-walker.js');
+    const tts = new TTS(doc, textWalker, this.#createNodeFilter(), () => {}, 'sentence');
+    const characters = this.getRoles?.()?.characters ?? [];
+    const paragraphs: Dialogue[] = [];
+    for (let ssml = tts.start(); ssml; ssml = tts.next()) {
+      paragraphs.push(readDialogue(this.#readAloudText(ssml), characters));
+    }
+    return paragraphs;
   }
 
   getTTSDownloader(): TTSDownloader | null {
@@ -1768,12 +1769,7 @@ export class TTSController extends EventTarget {
 
   // The sentences of the section now playing, as display lines. Section-scoped
   // exactly like the scrubber: one chapter is one lyric sheet.
-  async getLyrics(): Promise<{
-    sectionIndex: number;
-    sheet: number;
-    lines: string[];
-    markNames?: string[];
-  } | null> {
+  async getLyrics(): Promise<{ sectionIndex: number; sheet: number; lines: string[] } | null> {
     if (!this.supportsLyrics()) return null;
     const timeline = await this.ensureTimeline();
     if (!timeline || timeline.length === 0) return null;
@@ -1783,11 +1779,7 @@ export class TTSController extends EventTarget {
       const sentence = narration ? narration.sentences[i] : timeline.sentenceAt(i);
       lines.push(normalizeLyricText(sentence?.text ?? ''));
     }
-    // Foliate restarts mark names per block, so the lyric sheet needs the real
-    // mark of each line to know which fragment is sounding. Keep it aligned
-    // 1:1 with `lines`.
-    const markNames = lines.map((_, i) => timeline.sentenceAt(i)?.markName ?? '');
-    return { sectionIndex: this.#ttsSectionIndex, sheet: this.#ttsDocSheet, lines, markNames };
+    return { sectionIndex: this.#ttsSectionIndex, sheet: this.#ttsDocSheet, lines };
   }
 
   // Ordinal of the sentence now sounding, or -1 while nothing is located —
@@ -2331,9 +2323,7 @@ export class TTSController extends EventTarget {
     for (let ssml = tts?.next(); ssml; ssml = tts?.next()) last = ssml;
     while (last && !this.#parseMarks(last).marks.length) last = tts?.prev();
     const mark = byMark && last ? this.#parseMarks(last).marks.at(-1) : undefined;
-    // A split run's own name is not a foliate mark; its parent `origin` is.
-    const markName = mark ? (mark.originName ?? mark.name) : undefined;
-    const ssml = markName && tts?.setMark(markName) ? tts.resume() : last;
+    const ssml = mark && tts?.setMark(mark.name) ? tts.resume() : last;
     if (paused && ssml) this.dispatchSpeakMark(this.#parseMarks(ssml).marks[0]);
     return ssml;
   }
@@ -2511,9 +2501,58 @@ export class TTSController extends EventTarget {
     }
   }
 
-  async #preprocessSSML(ssml?: string, forSynthesis = false) {
+  // What its paragraph says ahead of SSML that starts partway through it (Play
+  // after a pause, or one sentence at a time). Whose line it is can depend on
+  // that. foliate gives a whole paragraph only on moving to it, so step off
+  // this one and back, and return to the sentence being read.
+  #textBefore(ssml: string): string {
+    const rest = ssml.slice(ssml.indexOf('<mark'));
+    const name = /^<mark name="([^"]+)"/.exec(rest)?.[1];
+    const tts = this.#getTts();
+    if (!name || name === '0' || !tts) return '';
+    const reading = tts.getLastRange();
+    const paragraph = tts.next() ? tts.prev() : tts.prev() ? tts.next() : tts.start();
+    if (reading) {
+      this.#suppressMarkHighlight = true;
+      tts.setMark(name);
+      this.#suppressMarkHighlight = false;
+    }
+    // The text between the tags, never rendered.
+    const textOf = (part: string) =>
+      unescapeXMLText(
+        this.#readAloudText(part)
+          .split(/<[^>]*>/)
+          .join(''),
+      );
+    const all = textOf(paragraph ?? '');
+    const ahead = textOf(ssml);
+    return all.endsWith(ahead) ? all.slice(0, all.length - ahead.length) : '';
+  }
+
+  // The text of an SSML that is read, as the book has it.
+  #readAloudText(ssml: string) {
+    const text = ssml.replace(/<emphasis[^>]*>([^<]+)<\/emphasis>/g, '$1');
+    return this.ttsTargetLang ? filterSSMLWithLang(text, this.ttsTargetLang) : text;
+  }
+
+  async #preprocessSSML(ssml?: string, forSynthesis = false, sectionIndex = this.#ttsSectionIndex) {
     if (!ssml) return;
     if (!forSynthesis && this.narrationActive) return ssml;
+    if (this.getRoles) this.#roles = this.getRoles();
+    const characters = this.#roles?.enabled ? this.#roles.characters : undefined;
+    // Speakers come from the text that is read, and before the dashes some
+    // languages set dialogue with are replaced.
+    if (characters) {
+      const before = this.#textBefore(ssml);
+      const known =
+        this.appService && this.bookKey
+          ? await loadSectionSpeakers(this.appService, this.bookKey.split('-')[0]!, sectionIndex)
+          : undefined;
+      ssml = this.#readAloudText(ssml);
+      const lang = this.ttsTargetLang || parseSSMLLang(ssml, this.ttsLang);
+      ssml = applyRoleVoices(ssml, characters, speechLangCode(lang), before, known);
+    }
+
     ssml = ssml
       .replace(/<emphasis[^>]*>([^<]+)<\/emphasis>/g, '$1')
       .replace(/[–—]/g, ',')
@@ -2523,7 +2562,7 @@ export class TTSController extends EventTarget {
       .replace(/\*/g, ' ')
       .replace(/·/g, ' ');
 
-    if (this.ttsTargetLang) {
+    if (this.ttsTargetLang && !characters) {
       ssml = filterSSMLWithLang(ssml, this.ttsTargetLang);
     }
 
@@ -2535,41 +2574,7 @@ export class TTSController extends EventTarget {
       ssml = stripInlineReadingAnnotationsFromSSML(ssml);
     }
 
-    return this.#applyRoleVoices(ssml);
-  }
-
-  // Resolve the speaker of each mark in a paragraph and attach the character's
-  // voice as a `voice` attribute. The result is cached by the paragraph's SSML
-  // and the role signature, since preload and playback process the same text.
-  #applyRoleVoices(ssml: string): string {
-    if (!ssml.includes('<mark')) return ssml;
-    const source = this.getRoleVoices?.();
-    if (!source) return ssml;
-
-    // Split a sentence at quoted-attribution boundaries so the narration tag
-    // and each quoted run become their own mark with its own voice. Runs keep
-    // the shared parent in `origin` for page highlighting.
-    ssml = splitQuotedAttributionMarks(ssml);
-
-    const cached = this.#roleVoiceCache.get(ssml);
-    if (cached && cached.signature === source.signature) {
-      return cached.voices.size ? injectMarkVoices(ssml, cached.voices) : ssml;
-    }
-
-    const { marks } = parseSSMLMarks(ssml, this.ttsLang);
-    if (marks.length === 0) return ssml;
-    const voices = resolveRoleVoices(
-      marks,
-      source.tables,
-      source.voiceFor,
-      source.speakerMap,
-      this.ttsLang || 'en',
-      source.fallbackFor,
-    );
-
-    if (this.#roleVoiceCache.size > 200) this.#roleVoiceCache.clear();
-    this.#roleVoiceCache.set(ssml, { signature: source.signature, voices });
-    return voices.size ? injectMarkVoices(ssml, voices) : ssml;
+    return ssml;
   }
 
   async #waitForPlayback(signal: AbortSignal): Promise<boolean> {
@@ -2692,30 +2697,15 @@ export class TTSController extends EventTarget {
         // Only the native client surfaces an offline engine failure as a
         // terminal 'error' code (Edge/Web throw, which the catch below handles).
         const canSkipOnError = this.ttsClient === this.ttsNativeClient;
-        // Step mode stops after the first sentence, including every split run
-        // that belongs to it (`N`, `N~1`, …) — cutting at the first run alone
-        // would drop the rest of the sentence.
-        let stepEndMark = marks[0]!.name;
-        if (stepped && marks.length > 1) {
-          const firstGroup = marks[0]!.originName ?? marks[0]!.name;
-          for (const mark of marks) {
-            if ((mark.originName ?? mark.name) !== firstGroup) break;
-            stepEndMark = mark.name;
-          }
-        }
         const iter = await this.ttsClient.speak(
-          stepped ? truncateSSMLAfterMark(ssml, stepEndMark) : ssml,
+          stepped ? truncateSSMLAfterMark(ssml, marks[0]!.name) : ssml,
           signal,
         );
-        // A split sentence speaks as several marks (`N`, `N~1`, …); step mode
-        // and the A-B loop must treat all runs sharing the parent as ONE
-        // sentence, or they stop at the first run of the dialogue.
-        const markParents = new Map(marks.map((mark) => [mark.name, mark.originName ?? mark.name]));
         let lastCode;
         // A step mode switched on mid-paragraph still has to stop where the
         // sentence now sounding ends: on its 'end' (engines that speak mark by
         // mark), or else at the next sentence's boundary.
-        let sentenceGroup: string | undefined;
+        let sentenceMark: string | undefined;
         let sentenceRange: Range | undefined;
         let stepAfter: { range?: Range; advance: boolean; endedPaused?: boolean } | null = null;
         let preloadedNext = false;
@@ -2751,16 +2741,13 @@ export class TTSController extends EventTarget {
               stepAfter = { range, advance: true, endedPaused };
               break;
             }
-          } else if (code === 'boundary' && mark !== undefined) {
-            const group = markParents.get(mark) ?? mark;
-            if (group !== sentenceGroup) {
-              if (sentenceGroup !== undefined && this.#stopsAfter(sentenceRange)) {
-                stepAfter = { range: sentenceRange, advance: false };
-                break;
-              }
-              sentenceGroup = group;
-              sentenceRange = this.#getTts()?.getLastRange();
+          } else if (code === 'boundary' && mark !== sentenceMark) {
+            if (sentenceMark !== undefined && this.#stopsAfter(sentenceRange)) {
+              stepAfter = { range: sentenceRange, advance: false };
+              break;
             }
+            sentenceMark = mark;
+            sentenceRange = this.#getTts()?.getLastRange();
           }
         }
 
@@ -3511,8 +3498,13 @@ export class TTSController extends EventTarget {
     return tts.getLastRange();
   }
 
-  getCurrentLyricMark(): string {
-    return this.#currentLyricMarkName;
+  // Where a later part of the sentence goes on: after the words already spoken,
+  // which can be in it too. Without word times, all of the part's text was.
+  #endOfPart({ text, range, wordsFrom }: SpokenPart, words: (TTSWordOffset | null)[]): number {
+    if (words.length) return words.reduce((end, word) => word?.end ?? end, wordsFrom);
+    const [part] = computeWordOffsets(rangeTextExcludingInert(range), [text], wordsFrom);
+    // Not found where the spoken text differs from the page's (a comma for a dash).
+    return part?.end ?? wordsFrom + text.length;
   }
 
   dispatchSpeakMark(
@@ -3522,14 +3514,11 @@ export class TTSController extends EventTarget {
   ): { sectionIndex: number; ordinal: number } | null {
     // Where the audible sentence sits in the section manifest, for the cache.
     let located: { sectionIndex: number; ordinal: number } | null = null;
+    const last = this.#speakPart;
+    const lastWords = this.#speakWordOffsets;
+    this.#speakPart = undefined;
     this.#resetSpeakWords();
     this.#markHasWords = hasWords;
-    this.#currentLyricMarkName = mark?.name ?? '';
-    // Narrow the page highlight to the sounding split run (a quoted-attribution
-    // run carries `origin` or a `~k` name). A plain sentence mark clears it so
-    // the highlighter draws the whole sentence as before.
-    this.#currentFragmentText =
-      mark && (mark.name.includes('~') || Boolean(mark.originName)) ? String(mark.text || '') : '';
     // A recording can mark single words, but the notification names the sentence.
     const sentence = mark && this.#narratedSection?.sentenceByMark(mark.name);
     this.dispatchEvent(
@@ -3548,23 +3537,22 @@ export class TTSController extends EventTarget {
         const wordMode =
           this.ttsClient.getCapabilities().wordBoundaries && this.#highlightGranularity === 'word';
         this.#suppressMarkHighlight = wordMode;
-        // A split run carries `origin` — highlight the book's real sentence
-        // range under that parent name, not the synthetic run name.
-        const highlightName = mark.originName ?? mark.name;
-        const fragmentText = this.#currentFragmentText;
-        const range = this.#getTts()?.setMark(highlightName);
+        const range = this.#getTts()?.setMark(mark.name);
         this.#suppressMarkHighlight = false;
-        // Keep a separate sub-range for the sounding split run: word matching
-        // must start from the run (not the parent sentence, where a repeated
-        // word can match an earlier run), while navigation/timeline keep the
-        // parent range above.
-        this.#speakRunRange =
-          range && fragmentText ? locateTextSubRange(range, fragmentText) : null;
-        // In word mode the highlighter is suppressed at setMark and later word
-        // draws must not narrow their own range (the run range above already
-        // covers word matching): drop the sentence-level fragment hint.
-        if (wordMode) this.#currentFragmentText = '';
-        if (range) this.#lastSetMark = { name: highlightName, range };
+        if (range) {
+          this.#lastSetMark = { name: mark.name, range };
+          const goesOn =
+            !!last &&
+            range.startContainer === last.range.startContainer &&
+            range.startOffset === last.range.startOffset &&
+            mark.offset > last.offset;
+          this.#speakPart = {
+            offset: mark.offset,
+            text: mark.text.trim(),
+            range,
+            wordsFrom: goesOn ? this.#endOfPart(last, lastWords) : 0,
+          };
+        }
         this.#speakWordsArmed = !!range;
         this.#markInWordMode = wordMode;
         if (wordMode && range) {
@@ -3608,7 +3596,6 @@ export class TTSController extends EventTarget {
   #resetSpeakWords() {
     this.#speakWordsArmed = false;
     this.#speakWordBaseRange = null;
-    this.#speakRunRange = null;
     this.#speakWordOffsets = [];
     this.#speakWordRanges = [];
     this.#wordHighlightActive = false;
@@ -3692,7 +3679,7 @@ export class TTSController extends EventTarget {
         return;
       }
     }
-    const range = this.#speakRunRange ?? this.#getTts()?.getLastRange();
+    const range = this.#getTts()?.getLastRange();
     if (range) this.#getHighlighter()(range.cloneRange());
   }
 
@@ -3795,11 +3782,11 @@ export class TTSController extends EventTarget {
     // at mark dispatch (not suppressed), so there's nothing to do here — leave
     // word mode off even though the client reported word boundaries.
     if (this.#highlightGranularity === 'sentence') return;
-    const range = this.#speakRunRange ?? this.#getTts()?.getLastRange();
+    const range = this.#getTts()?.getLastRange();
     if (!range) return;
     this.#speakWordBaseRange = range;
     const matchText = rangeTextExcludingInert(range);
-    this.#speakWordOffsets = computeWordOffsets(matchText, words);
+    this.#speakWordOffsets = computeWordOffsets(matchText, words, this.#speakPart?.wordsFrom);
     this.#speakWordRanges = [];
     if (words.length === 0) {
       // No word boundaries for this chunk: the sentence highlight was

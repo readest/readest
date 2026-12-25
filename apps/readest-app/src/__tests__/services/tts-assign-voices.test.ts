@@ -1,0 +1,119 @@
+import { afterEach, describe, expect, test } from 'vitest';
+import { assignVoices } from '@/services/tts/assignVoices';
+import { TTSUtils } from '@/services/tts/TTSUtils';
+import type { TTSCharacter, TTSVoice, TTSVoicesGroup } from '@/services/tts/types';
+
+type Gender = 'female' | 'male';
+const who = (name: string, gender?: Gender, voice?: string): TTSCharacter => ({
+  id: name,
+  name,
+  aliases: [],
+  voices: voice ? { en: voice } : {},
+  ...(gender && { gender }),
+});
+const voice = (id: string, gender?: Gender, disabled = false): TTSVoice => ({
+  id,
+  name: id,
+  lang: 'en-US',
+  disabled,
+  ...(gender && { gender }),
+});
+const group = (...voices: TTSVoice[]): TTSVoicesGroup => ({
+  id: 'g',
+  name: 'G',
+  engine: 'edge-tts',
+  voices,
+});
+
+const assign = (
+  characters: TTSCharacter[],
+  groups: TTSVoicesGroup[],
+  reading: (string | undefined)[] = [],
+) =>
+  assignVoices(characters, 'en', groups, reading).map(({ name, voices }) => [name, voices['en']]);
+
+const VOICES = group(
+  voice('Aria', 'female'),
+  voice('Guy', 'male'),
+  voice('Jenny', 'female'),
+  voice('Eric', 'male'),
+);
+
+describe('giving characters voices', () => {
+  afterEach(() => localStorage.clear());
+
+  test('one each, of their gender', () => {
+    const cast = [who('Tom', 'male'), who('Anna', 'female'), who('Ivan', 'male')];
+    expect(assign(cast, [VOICES])).toEqual([
+      ['Tom', 'Guy'],
+      ['Anna', 'Aria'],
+      ['Ivan', 'Eric'],
+    ]);
+  });
+
+  test('neither the reading voice nor one a character has', () => {
+    const cast = [who('Tom', 'male', 'Guy'), who('Ivan', 'male'), who('Anna', 'female')];
+    expect(assign(cast, [VOICES], ['Aria', undefined])).toEqual([
+      ['Tom', 'Guy'],
+      ['Ivan', 'Eric'],
+      ['Anna', 'Jenny'],
+    ]);
+  });
+
+  test('a voice picked for another engine is kept', () => {
+    const cast = [who('Tom', 'male', 'other:Bob')];
+    expect(assignVoices(cast, 'en', [VOICES], [])).toBe(cast);
+  });
+
+  test('favorites first', () => {
+    const cast = [who('Anna', 'female'), who('Tom', 'male')];
+    TTSUtils.toggleFavoriteVoice('edge-tts', 'Jenny');
+    // Of another engine: not this voice.
+    TTSUtils.toggleFavoriteVoice('web-speech', 'Eric');
+    expect(assign(cast, [VOICES])).toEqual([
+      ['Anna', 'Jenny'],
+      ['Tom', 'Guy'],
+    ]);
+  });
+
+  test('a character of unknown gender takes what the others leave', () => {
+    const cast = [who('Sam'), who('Anna', 'female'), who('Eva', 'female')];
+    expect(assign(cast, [VOICES])).toEqual([
+      ['Sam', 'Guy'],
+      ['Anna', 'Aria'],
+      ['Eva', 'Jenny'],
+    ]);
+  });
+
+  test('a voice of unknown gender does for anyone, one of the other gender for nobody', () => {
+    const cast = [who('Anna', 'female'), who('Eva', 'female'), who('Mia', 'female')];
+    const voices = group(voice('Guy', 'male'), voice('Nova'), voice('Aria', 'female'));
+    expect(assign(cast, [voices])).toEqual([
+      ['Anna', 'Aria'],
+      ['Eva', 'Nova'],
+      ['Mia', undefined],
+    ]);
+  });
+
+  test('a voice listed twice is still one voice', () => {
+    const voices = group(voice('Guy', 'male'), voice('Guy', 'male'), voice('Eric', 'male'));
+    expect(assign([who('Tom'), who('Sam')], [voices])).toEqual([
+      ['Tom', 'Guy'],
+      ['Sam', 'Eric'],
+    ]);
+  });
+
+  test('only voices the reader can use', () => {
+    const groups = [{ ...VOICES, disabled: true }, group(voice('Paid', 'male', true))];
+    const cast = [who('Tom', 'male')];
+    expect(assignVoices(cast, 'en', groups, [])).toBe(cast);
+  });
+
+  test('voices for other languages stay', () => {
+    const cast = [{ ...who('Tom', 'male'), voices: { fr: 'Henri' } }];
+    expect(assignVoices(cast, 'en', [VOICES], [])[0]!.voices).toEqual({
+      fr: 'Henri',
+      en: 'Guy',
+    });
+  });
+});

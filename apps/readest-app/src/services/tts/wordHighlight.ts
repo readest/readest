@@ -53,9 +53,13 @@ export const rangeTextExcludingInert = (base: Range): string => {
   return out;
 };
 
-export const computeWordOffsets = (text: string, words: string[]): (TTSWordOffset | null)[] => {
+export const computeWordOffsets = (
+  text: string,
+  words: string[],
+  from = 0,
+): (TTSWordOffset | null)[] => {
   const offsets: (TTSWordOffset | null)[] = [];
-  let cursor = 0;
+  let cursor = from;
   for (const word of words) {
     const trimmed = word.trim();
     if (!trimmed) {
@@ -157,76 +161,4 @@ export const getTextSubRange = (base: Range, start: number, end: number): Range 
     pos += len;
   }
   return null;
-};
-
-// The spoken copy rewrites punctuation before synthesis (dash → comma, `...`
-// and `……` → spaces, `*`/`·` → spaces), while the page keeps the book's own
-// characters. Matching a spoken fragment literally fails on any paragraph with
-// a dash and falls back to the whole parent mark. Normalise both sides with the
-// same length-aware map so the fragment still lands on the exact page
-// characters.
-const normalizeHighlightText = (
-  text: string,
-): { text: string; starts: number[]; ends: number[] } => {
-  let out = '';
-  const starts: number[] = [];
-  const ends: number[] = [];
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i]!;
-    if (ch === '–' || ch === '—') {
-      out += ',';
-      starts.push(i);
-      ends.push(i + 1);
-    } else if (ch === '*' || ch === '·' || ch === '…') {
-      out += ' ';
-      starts.push(i);
-      ends.push(i + 1);
-    } else if (ch === '.') {
-      let j = i;
-      while (j < text.length && text[j] === '.') j += 1;
-      if (j - i >= 3) {
-        for (let k = 0; k < 3; k += 1) {
-          out += ' ';
-          starts.push(i);
-          ends.push(j);
-        }
-      } else {
-        for (let k = i; k < j; k += 1) {
-          out += '.';
-          starts.push(k);
-          ends.push(k + 1);
-        }
-      }
-      i = j - 1;
-    } else {
-      out += ch;
-      starts.push(i);
-      ends.push(i + 1);
-    }
-  }
-  return { text: out, starts, ends };
-};
-
-/**
- * The sub-range of `base` matching a sounding fragment. Exact text first; if
- * the spoken copy no longer matches (normalised dashes, ellipses), both sides
- * are tried with punctuation normalised. Returns null when neither locates, so
- * callers keep the whole-sentence highlight instead of guessing.
- */
-export const locateTextSubRange = (base: Range, fragment: string): Range | null => {
-  if (!fragment) return null;
-  // Use the same inert-excluding text the sub-range mapper walks, so a ruby
-  // gloss / cfi-inert annotation before the fragment does not shift offsets.
-  const sentence = rangeTextExcludingInert(base);
-  const exact = sentence.indexOf(fragment);
-  if (exact >= 0) return getTextSubRange(base, exact, exact + fragment.length);
-  const haystack = normalizeHighlightText(sentence);
-  const needle = normalizeHighlightText(fragment).text;
-  if (!needle) return null;
-  const at = haystack.text.indexOf(needle);
-  if (at < 0) return null;
-  const start = haystack.starts[at];
-  const end = haystack.ends[at + needle.length - 1];
-  if (start === undefined || end === undefined || end <= start) return null;
-  return getTextSubRange(base, start, end);
 };
