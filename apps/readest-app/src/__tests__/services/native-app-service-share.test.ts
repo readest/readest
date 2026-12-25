@@ -28,7 +28,7 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
   remove: (...args: unknown[]) => removeMock(...args),
   copyFile: (...args: unknown[]) => copyFileMock(...args),
   stat: vi.fn().mockResolvedValue({ size: 0 }),
-  BaseDirectory: {},
+  BaseDirectory: { AppCache: 16, Temp: 12 },
 }));
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -317,6 +317,9 @@ describe('NativeAppService.saveFile share gating', () => {
     const bytes = new Uint8Array([1, 2, 3]).buffer;
     await service.saveFile('image.png', bytes, { share: true, mimeType: 'image/png' });
 
+    expect(writeFileMock).toHaveBeenCalledWith('shared/image.png', expect.any(Uint8Array), {
+      baseDir: 16, // AppCache
+    });
     expect(shareFileMock.mock.calls[0]![0]).toBe('/tmp/app-cache/shared/image.png');
   });
 
