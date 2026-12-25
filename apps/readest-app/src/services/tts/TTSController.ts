@@ -3485,9 +3485,15 @@ export class TTSController extends EventTarget {
   // which can be in it too. Without word times, all of the part's text was.
   #endOfPart({ text, range, wordsFrom }: SpokenPart, words: (TTSWordOffset | null)[]): number {
     if (words.length) return words.reduce((end, word) => word?.end ?? end, wordsFrom);
-    const [part] = computeWordOffsets(rangeTextExcludingInert(range), [text], wordsFrom);
-    // Not found where the spoken text differs from the page's (a comma for a dash).
-    return part?.end ?? wordsFrom + text.length;
+    const sentence = rangeTextExcludingInert(range);
+    const [part] = computeWordOffsets(sentence, [text], wordsFrom);
+    if (part) return part.end;
+    // Not found where the spoken text has other punctuation than the page's (a
+    // comma for a dash): as many letters on.
+    const letter = /[\p{L}\p{N}]/gu;
+    const count = text.match(letter)?.length ?? 0;
+    const last = [...sentence.slice(wordsFrom).matchAll(letter)].slice(0, count).at(-1);
+    return last ? wordsFrom + last.index + last[0].length : wordsFrom;
   }
 
   dispatchSpeakMark(
