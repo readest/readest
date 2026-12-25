@@ -69,6 +69,7 @@ describe('undecodable', () => {
       this: HTMLMediaElement,
     ) {
       element = this;
+      Reflect.deleteProperty(this, 'error'); // as a real one does
     });
   });
 
@@ -111,6 +112,7 @@ describe('undecodable', () => {
     await expect(clock.load('/2', 0)).rejects.toThrow('offline');
     expect(clock.undecodable).toBe(false);
     await clock.load('/3', 0);
+    expect(clock.undecodable).toBe(false);
     fail(4);
     expect(clock.undecodable).toBe(true);
   });
