@@ -24,12 +24,13 @@ export interface SpeakerSearch extends Record<Scope, SearchAction> {
 
 /**
  * Finds who says the quotes that no name next to them tells, in the chapter
- * being read or the whole book, until the book is closed.
+ * being read or the whole book, until the book is closed. Without Read Aloud,
+ * it can't go on into another chapter.
  */
 export const useSpeakerSearch = (
   bookKey: string,
   section: number | null,
-  onListDialogue: (section: number) => Promise<Dialogue[]>,
+  onListDialogue: (section: number) => Promise<Dialogue[] | null>,
 ): SpeakerSearch | undefined => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
@@ -76,6 +77,7 @@ export const useSpeakerSearch = (
       for (const [i, each] of sections.entries()) {
         if (scope === 'book') say(`${i} / ${sections.length}`);
         const paragraphs = await onListDialogue(each);
+        if (!paragraphs) return setStatus(undefined);
         signal.throwIfAborted();
         if (scope === 'book') {
           const { found } = await loadSectionSpeakers(appService, book.hash, each);

@@ -12,7 +12,9 @@ type TTSSpeakersViewProps = {
   bookHash: string;
   section: number;
   characters: TTSCharacter[];
-  onListDialogue: (section: number) => Promise<Dialogue[]>;
+  /** Changes when a search has saved more of them. */
+  searched?: string;
+  onListDialogue: (section: number) => Promise<Dialogue[] | null>;
 };
 
 /** The quotes of a chapter, and who says each: the reader can pick someone else. */
@@ -20,39 +22,27 @@ export const TTSSpeakersView = ({
   bookHash,
   section,
   characters,
+  searched,
   onListDialogue,
 }: TTSSpeakersViewProps) => {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const [chapter, setChapter] = useState<{ paragraphs: Dialogue[]; known: KnownSpeakers }>();
+  const [paragraphs, setParagraphs] = useState<Dialogue[] | null>(null);
+  const [known, setKnown] = useState<KnownSpeakers>();
 
   useEffect(() => {
-    let current = true;
-    setChapter(undefined);
-    void (async () => {
-      const paragraphs = await onListDialogue(section);
-      const known = await loadSectionSpeakers(appService!, bookHash, section);
-      if (current) setChapter({ paragraphs, known });
-    })();
-    return () => {
-      current = false;
-    };
-  }, [appService, bookHash, section, onListDialogue]);
+    void onListDialogue(section).then(setParagraphs);
+  }, [section, onListDialogue]);
+  useEffect(() => {
+    void loadSectionSpeakers(appService!, bookHash, section).then(setKnown);
+  }, [appService, bookHash, section, searched]);
 
-  if (!chapter) return <Spinner loading />;
-  const { paragraphs, known } = chapter;
+  if (!paragraphs || !known) return <Spinner loading />;
 
   const pick = async (paragraph: Dialogue, at: number, id: string) => {
-    // Whom it would be anyway needs no pick.
-    const automatic = whoSpeaks(paragraph, characters, { found: known.found });
-    const speaker = id === (automatic[at]?.id ?? '') ? null : id;
     try {
-      const key = paragraphKey(paragraph.text);
-      await pickSpeaker(appService!, bookHash, section, key, at, speaker);
-      setChapter({
-        paragraphs,
-        known: await loadSectionSpeakers(appService!, bookHash, section),
-      });
+      await pickSpeaker(appService!, bookHash, section, paragraphKey(paragraph.text), at, id);
+      setKnown(await loadSectionSpeakers(appService!, bookHash, section));
     } catch (err) {
       eventDispatcher.dispatch('toast', {
         type: 'error',
@@ -85,7 +75,9 @@ export const TTSSpeakersView = ({
     <div className='settings-content flex w-full flex-col gap-4 pb-4 pt-1'>
       <BoxedList
         description={
-          rows.length ? _('Pick someone else where a speaker is wrong.') : _('No quotes in this chapter.')
+          rows.length
+            ? _('Pick someone else where a speaker is wrong.')
+            : _('No quotes in this chapter.')
         }
       >
         {rows}
