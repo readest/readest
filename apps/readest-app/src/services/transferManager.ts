@@ -337,6 +337,7 @@ class TransferManager {
       if (t.replicaKind !== kind || t.replicaId !== replicaId || t.type !== type) continue;
       if (t.status !== 'in_progress' && t.status !== 'completed') removeTransfer(t.id);
     }
+    this.persistQueue();
   }
 
   queueReplicaUpload(

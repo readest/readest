@@ -1563,6 +1563,9 @@ describe('TransferManager', () => {
       expect(types()).toEqual(['upload', 'delete']);
       expect(upload()).toBe(running);
       expect(types()).toEqual(['upload']);
+      // A reload before the upload ends must not bring the delete back.
+      const saved = JSON.parse(localStorage.getItem('readest_transfer_queue')!);
+      expect(Object.values<TransferItem>(saved.transfers).map((t) => t.type)).toEqual(['upload']);
     });
   });
 
