@@ -297,7 +297,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#setState('paused');
       return;
     }
-    if (this.#pauses !== pauses) return;
+    if (this.#terminated || this.#pauses !== pauses) return;
     this.#setState('playing');
     this.#startTicking();
     this.#emitMark();

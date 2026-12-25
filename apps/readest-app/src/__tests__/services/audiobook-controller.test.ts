@@ -430,6 +430,19 @@ describe('AudiobookController', () => {
       await controller.shutdown();
     });
 
+    it('does not start playing when closed while Play is under way', async () => {
+      let release!: () => void;
+      vi.spyOn(clock, 'play').mockImplementationOnce(
+        () => new Promise<void>((resolve) => (release = resolve)),
+      );
+      const starting = controller.start();
+      await vi.waitFor(() => expect(release).toBeDefined());
+      await controller.shutdown();
+      release();
+      await starting;
+      expect(controller.state).not.toBe('playing');
+    });
+
     it("speaks the listener's language", async () => {
       const t = vi.spyOn(i18n, 't').mockImplementation(((key: string) => `de: ${key}`) as never);
       await controller.start();
