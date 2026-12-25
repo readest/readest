@@ -3401,5 +3401,9 @@
   "Rate Readest on the App Store": "Avaliar o Readest na App Store",
   "Note Width": "Largura da nota",
   "Drag to move": "Arraste para mover",
-  "Damaged files left out: {{skipped}}": "Ficheiros danificados ignorados: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Ficheiros danificados ignorados: {{skipped}}",
+  "Multi-role Narration": "Narração a várias vozes",
+  "Add Character": "Adicionar personagem",
+  "Separate names with commas": "Separe os nomes com vírgulas",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Cada fala é lida com a voz da personagem nomeada ao lado. Adicione todos os que falam."
 }

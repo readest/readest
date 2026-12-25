@@ -239,3 +239,53 @@ describe('WebSpeechClient text', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('WebSpeechClient characters’ voices', () => {
+  const speak = async (voice: string) => {
+    const said: (string | undefined)[][] = [];
+    vi.stubGlobal('SpeechSynthesisUtterance', class {});
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => voices,
+        cancel: vi.fn(),
+        // One utterance is reused, so read it as it is spoken.
+        speak: (utterance: SpeechSynthesisUtterance) => {
+          said.push([utterance.voice?.name, utterance.text.trim()]);
+          utterance.onend?.({} as SpeechSynthesisEvent);
+        },
+      },
+      configurable: true,
+    });
+    const client = new WebSpeechClient();
+    await client.init();
+    client.setPrimaryLang('en');
+    await client.setVoice('en-US.Aria');
+    const ssml =
+      `<speak version="1.0" xml:lang="en"><mark name="0"/><voice name="${voice}">“Go,”</voice> ` +
+      'said Tom. <mark name="1"/>It was late.</speak>';
+    let ends = 0;
+    for await (const { code } of client.speak(ssml, new AbortController().signal)) {
+      if (code === 'end') ends++;
+    }
+    vi.unstubAllGlobals();
+    return { client, said, ends };
+  };
+
+  test('speaks a quote in its character’s voice, and ends the sentence once', async () => {
+    const { client, said, ends } = await speak('en-GB.Sonia');
+    const reader = said.at(-1)![0];
+    expect(reader).not.toBe('Sonia');
+    expect(said).toEqual([
+      ['Sonia', '“Go,”'],
+      [reader, 'said Tom.'],
+      [reader, 'It was late.'],
+    ]);
+    expect(ends).toBe(2);
+    expect(client.getVoiceId()).toBe(`en-US.${reader}`);
+  });
+
+  test('reads with the reading voice when the browser lacks the character’s', async () => {
+    const { said } = await speak('fr-FR.Denise');
+    expect(new Set(said.map(([name]) => name)).size).toBe(1);
+  });
+});

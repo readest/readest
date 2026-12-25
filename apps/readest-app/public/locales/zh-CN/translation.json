@@ -3237,5 +3237,9 @@
   "Rate Readest on the App Store": "在 App Store 上为 Readest 评分",
   "Note Width": "笔记宽度",
   "Drag to move": "拖动以移动",
-  "Damaged files left out: {{skipped}}": "已跳过的损坏文件：{{skipped}}"
+  "Damaged files left out: {{skipped}}": "已跳过的损坏文件：{{skipped}}",
+  "Multi-role Narration": "多角色朗读",
+  "Add Character": "添加人物",
+  "Separate names with commas": "用逗号分隔多个名字",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "引语会用旁边提到的人物的语音朗读。请添加所有说话的人物。"
 }

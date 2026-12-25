@@ -3401,5 +3401,9 @@
   "Rate Readest on the App Store": "Evaluați Readest în App Store",
   "Note Width": "Lățimea notei",
   "Drag to move": "Trage pentru a muta",
-  "Damaged files left out: {{skipped}}": "Fișiere deteriorate omise: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Fișiere deteriorate omise: {{skipped}}",
+  "Multi-role Narration": "Narațiune pe roluri",
+  "Add Character": "Adăugați personaj",
+  "Separate names with commas": "Separați numele prin virgule",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "O replică este citită cu vocea personajului numit lângă ea. Adăugați-i pe toți cei care vorbesc."
 }

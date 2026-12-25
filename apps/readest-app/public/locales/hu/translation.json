@@ -3319,5 +3319,9 @@
   "Rate Readest on the App Store": "A Readest értékelése az App Store-ban",
   "Note Width": "Jegyzet szélessége",
   "Drag to move": "Húzd az áthelyezéshez",
-  "Damaged files left out: {{skipped}}": "Kihagyott sérült fájlok: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Kihagyott sérült fájlok: {{skipped}}",
+  "Multi-role Narration": "Többszereplős narráció",
+  "Add Character": "Szereplő hozzáadása",
+  "Separate names with commas": "A neveket vesszővel válaszd el",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Az idézett szöveget a mellette megnevezett szereplő hangja olvassa. Add hozzá mindenkit, aki beszél."
 }

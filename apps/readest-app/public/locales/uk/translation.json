@@ -3483,5 +3483,9 @@
   "Rate Readest on the App Store": "Оцінити Readest в App Store",
   "Note Width": "Ширина примітки",
   "Drag to move": "Перетягніть, щоб перемістити",
-  "Damaged files left out: {{skipped}}": "Пропущено пошкоджених файлів: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Пропущено пошкоджених файлів: {{skipped}}",
+  "Multi-role Narration": "Озвучення за ролями",
+  "Add Character": "Додати персонажа",
+  "Separate names with commas": "Розділяйте імена комами",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Репліка читається голосом персонажа, названого поруч із нею. Додайте всіх, хто говорить."
 }

@@ -138,6 +138,7 @@ export const loadLibraryAudio = async (
     controller.setSkipInlineAnnotations(viewSettings.ttsSkipInlineAnnotations ?? false);
     controller.setSkipEmbeddedTranslation(viewSettings.hideEmbeddedTranslation ?? false);
     controller.setCustomTTSServices(getEnabledCustomTTSServices);
+    controller.getRoles = () => viewSettings.ttsRoles;
     const speaker = await controller.initDownloads(speechLanguage);
     return { controller, speaker, close };
   } catch (error) {

@@ -12,7 +12,6 @@ export const bookDataStoreHooks = <H extends Hook>(hook: H) => {
   const useBookDataStore = Object.assign(
     (selector?: (s: Stubs) => unknown) => (selector ? selector(stubs()) : stubs()),
     hook,
-    { getState: () => stubs() },
   );
   return {
     useBookDataStore,

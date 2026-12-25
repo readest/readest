@@ -3237,5 +3237,9 @@
   "Rate Readest on the App Store": "Đánh giá Readest trên App Store",
   "Note Width": "Chiều rộng ghi chú",
   "Drag to move": "Kéo để di chuyển",
-  "Damaged files left out: {{skipped}}": "Tệp bị hỏng đã bỏ qua: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Tệp bị hỏng đã bỏ qua: {{skipped}}",
+  "Multi-role Narration": "Lời kể nhiều vai",
+  "Add Character": "Thêm nhân vật",
+  "Separate names with commas": "Phân tách các tên bằng dấu phẩy",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Lời thoại được đọc bằng giọng của nhân vật được nêu tên bên cạnh. Hãy thêm tất cả những ai có lời thoại."
 }
