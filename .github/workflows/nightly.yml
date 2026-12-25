@@ -608,7 +608,6 @@ jobs:
     uses: ./.github/workflows/build-lite.yml
     with:
       version: ${{ needs.compute-version.outputs.nightly_version }}
-      ref: main
     secrets: inherit
 
   upload-lite:
