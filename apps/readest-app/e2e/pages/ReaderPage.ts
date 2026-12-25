@@ -202,7 +202,30 @@ export class ReaderPage extends BasePage {
   /** Open the sidebar and navigate to the TOC chapter at the given index. */
   async openTocChapter(index: number): Promise<void> {
     await this.openSidebarTab('TOC');
+    // The chapters around the new place load after it. A selection made from
+    // script meanwhile can lose its popup, so wait until they are quiet.
+    const jump = await this.foliateView.evaluateHandle((view) => ({
+      settled: new Promise<void>((resolve) => {
+        const listeners = new AbortController();
+        const { signal } = listeners;
+        let quiet: ReturnType<typeof setTimeout>;
+        const wait = () => {
+          clearTimeout(quiet);
+          quiet = setTimeout(() => {
+            listeners.abort();
+            resolve();
+          }, 500);
+        };
+        // Only what follows the click counts: the book may still be opening.
+        const onClick = () => {
+          view.addEventListener('relocate', wait, { signal });
+          view.addEventListener('load', wait, { signal });
+        };
+        document.addEventListener('click', onClick, { capture: true, once: true });
+      }),
+    }));
     await this.tocItems.nth(index).click();
+    await jump.evaluate(({ settled }) => settled);
   }
 
   /**
