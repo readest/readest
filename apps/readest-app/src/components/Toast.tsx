@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { IconType } from 'react-icons';
 import { MdCheckCircle, MdClose, MdError, MdInfo, MdWarning } from 'react-icons/md';
 import { useThemeStore } from '@/store/themeStore';
@@ -27,6 +27,7 @@ const TOAST_ICONS: Record<ToastType, { Icon: IconType; color: string }> = {
   // Not a cross: that is the close button's.
   error: { Icon: MdError, color: 'text-red-600 theme-dark:text-red-400' },
 };
+const TOAST_TIMEOUT = 5000;
 // Long enough to read the message and reach the action.
 const TOAST_ACTION_TIMEOUT = 8000;
 
@@ -39,6 +40,9 @@ interface ToastDetail {
   message: string;
   type?: ToastType;
   timeout?: number;
+  className?: string;
+  /** Runs when the toast's time is up, even if it was closed or replaced. */
+  callback?: () => void;
   /** A button, such as Undo. The toast then shows at the bottom, for 8 seconds. */
   action?: ToastAction;
 }
@@ -55,59 +59,37 @@ export const showToastAfterNavigation = (detail: ToastDetail) => {
 
 export const Toast = () => {
   const { safeAreaInsets, isIPhoneDuo } = useThemeStore();
-  const [toastMessage, setToastMessage] = useState('');
-  const [toastType, setToastType] = useState<ToastType>('info');
-  const [toastTimeout, setToastTimeout] = useState(5000);
-  const [toastAction, setToastAction] = useState<ToastAction>();
+  const [toast, setToast] = useState<ToastDetail | null>(null);
   const [isActionFocused, setIsActionFocused] = useState(false);
-  const [messageClass, setMessageClass] = useState('');
   const [isVisible, setIsVisible] = useState(false);
-  const toastDismissTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const hide = (faded: ToastDetail) => {
+    setIsVisible(false);
+    // Take away this toast only: another may have come while it faded out.
+    setTimeout(() => setToast((current) => (current === faded ? null : current)), 300);
+  };
 
   useEffect(() => {
-    if (toastMessage) {
-      setTimeout(() => {
-        setIsVisible(true);
-      }, 0);
-    }
-  }, [toastMessage]);
+    if (!toast) return;
+    const timer = setTimeout(() => setIsVisible(true), 0);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
-    if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
-    if (toastMessage && !isActionFocused) {
-      const timeout = setTimeout(
-        () => {
-          setIsVisible(false);
-          setTimeout(() => setToastMessage(''), 300);
-        },
-        toastAction ? TOAST_ACTION_TIMEOUT : toastTimeout,
-      );
-      toastDismissTimeout.current = timeout;
-      return () => {
-        if (timeout) clearTimeout(timeout);
-      };
-    }
-    return;
-  }, [toastMessage, toastTimeout, toastAction, isActionFocused]);
+    if (!toast || isActionFocused) return;
+    const timer = setTimeout(
+      () => hide(toast),
+      toast.action ? TOAST_ACTION_TIMEOUT : toast.timeout || TOAST_TIMEOUT,
+    );
+    return () => clearTimeout(timer);
+  }, [toast, isActionFocused]);
 
-  const handleShowToast = async (event: CustomEvent) => {
-    const {
-      message,
-      type = 'info',
-      timeout,
-      className = '',
-      callback = null,
-      action,
-    } = event.detail;
-    setToastMessage(message);
-    setToastType(type);
-    setToastAction(action);
+  const handleShowToast = async (event: CustomEvent<ToastDetail>) => {
+    const { callback, timeout } = event.detail;
+    // A copy, so that a repeated toast is a new one with its own time.
+    setToast({ ...event.detail });
     setIsActionFocused(false);
-    if (timeout) setToastTimeout(timeout);
-    if (callback && typeof callback === 'function') {
-      setTimeout(() => callback(), timeout || 5000);
-    }
-    setMessageClass(className);
+    if (callback) setTimeout(() => callback(), timeout || TOAST_TIMEOUT);
   };
 
   useEffect(() => {
@@ -121,12 +103,14 @@ export const Toast = () => {
     };
   }, []);
 
-  const handleDismiss = () => {
-    setIsVisible(false);
-    setTimeout(() => setToastMessage(''), 300);
-    if (toastDismissTimeout.current) clearTimeout(toastDismissTimeout.current);
-  };
+  if (!toast?.message) return null;
 
+  const {
+    message: toastMessage,
+    type: toastType = 'info',
+    className: messageClass,
+    action: toastAction,
+  } = toast;
   const { Icon, color } = TOAST_ICONS[toastType];
   // Not `toast-center`: daisyUI 5 pushes it off the start of a right-to-left screen.
   const positionClass = toastAction
@@ -136,99 +120,97 @@ export const Toast = () => {
       : 'toast-top sm:toast-end max-sm:inset-x-0 max-sm:mx-auto';
 
   return (
-    toastMessage && (
-      <div
-        data-capture-invalidating-overlay='true'
-        role={toastAction && 'alert'}
-        // Keep daisyUI's content-sized width, but retain the desktop cap
-        // without allowing it to override the mobile viewport gutters. Only the
-        // opacity may transition: the next toast reuses this element, and would
-        // fly over from where the last one was.
-        className={clsx(
-          'toast z-[130] max-w-[min(var(--breakpoint-sm),calc(100vw-2rem))] transition-opacity duration-300',
-          positionClass,
-          isVisible ? 'opacity-100' : 'opacity-0',
-        )}
-        style={{
-          top: positionClass.includes('toast-top')
-            ? `${(safeAreaInsets?.top || 0) + TOP_BAR_HEIGHT + TOAST_GAP}px`
+    <div
+      data-capture-invalidating-overlay='true'
+      role={toastAction && 'alert'}
+      // Keep daisyUI's content-sized width, but retain the desktop cap
+      // without allowing it to override the mobile viewport gutters. Only the
+      // opacity may transition: the next toast reuses this element, and would
+      // fly over from where the last one was.
+      className={clsx(
+        'toast z-[130] max-w-[min(var(--breakpoint-sm),calc(100vw-2rem))] transition-opacity duration-300',
+        positionClass,
+        isVisible ? 'opacity-100' : 'opacity-0',
+      )}
+      style={{
+        top: positionClass.includes('toast-top')
+          ? `${(safeAreaInsets?.top || 0) + TOP_BAR_HEIGHT + TOAST_GAP}px`
+          : undefined,
+        bottom: toastAction ? `${(safeAreaInsets?.bottom || 0) + TOAST_GAP}px` : undefined,
+        // Keep a trailing toast clear of a right-side status strip (iPhone
+        // Duo, #6307). Below `sm` the toast is centered, so leave `right`
+        // unset there or it fights the centering.
+        right:
+          positionClass.includes('toast-end') && window.innerWidth >= TOAST_SM_BREAKPOINT
+            ? getHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, TOAST_EDGE_GAP).paddingRight
             : undefined,
-          bottom: toastAction ? `${(safeAreaInsets?.bottom || 0) + TOAST_GAP}px` : undefined,
-          // Keep a trailing toast clear of a right-side status strip (iPhone
-          // Duo, #6307). Below `sm` the toast is centered, so leave `right`
-          // unset there or it fights the centering.
-          right:
-            positionClass.includes('toast-end') && window.innerWidth >= TOAST_SM_BREAKPOINT
-              ? getHorizontalInsetStyle(safeAreaInsets, isIPhoneDuo, TOAST_EDGE_GAP).paddingRight
-              : undefined,
-        }}
+      }}
+    >
+      <div
+        className={clsx(
+          'alert eink-bordered bg-base-100 border-base-300 flex gap-3 border shadow-lg',
+          'min-h-0 rounded-lg px-4 py-3',
+          toastAction ? 'items-center' : 'items-start',
+        )}
       >
-        <div
-          className={clsx(
-            'alert eink-bordered bg-base-100 border-base-300 flex gap-3 border shadow-lg',
-            'min-h-0 rounded-lg px-4 py-3',
-            toastAction ? 'items-center' : 'items-start',
-          )}
-        >
-          {/* Icon, centered on the first line of the message */}
-          {!toastAction && (
-            <span
-              className={clsx(
-                'flex h-6 shrink-0 items-center sm:h-5',
-                color,
-                'eink:text-base-content',
-              )}
-            >
-              <Icon className='h-5 w-5' aria-hidden='true' />
-            </span>
-          )}
-
-          {/* Message */}
+        {/* Icon, centered on the first line of the message */}
+        {!toastAction && (
           <span
             className={clsx(
-              'max-h-[50vh] flex-1 overflow-y-auto',
-              'font-sans text-base/6 font-medium sm:text-sm/5',
-              toastType === 'info'
-                ? toastAction
-                  ? 'break-words'
-                  : 'max-w-[60vw] truncate sm:max-w-[80vw]'
-                : 'min-w-[60vw] max-w-[80vw] whitespace-normal break-words sm:min-w-40 sm:max-w-80',
-              messageClass,
+              'flex h-6 shrink-0 items-center sm:h-5',
+              color,
+              'eink:text-base-content',
             )}
           >
-            {toastMessage.split('\n').map((line, idx) => (
-              <React.Fragment key={idx}>
-                {line || <>&nbsp;</>}
-                {idx < toastMessage.split('\n').length - 1 && <br />}
-              </React.Fragment>
-            ))}
+            <Icon className='h-5 w-5' aria-hidden='true' />
           </span>
+        )}
 
-          {toastAction && (
-            <button
-              className='btn btn-ghost eink-bordered -my-1 -me-2 h-11 shrink-0 px-3 text-base sm:text-sm'
-              onFocus={() => setIsActionFocused(true)}
-              onBlur={() => setIsActionFocused(false)}
-              onClick={() => {
-                toastAction.onClick();
-                handleDismiss();
-              }}
-            >
-              {toastAction.label}
-            </button>
+        {/* Message */}
+        <span
+          className={clsx(
+            'max-h-[50vh] flex-1 overflow-y-auto',
+            'font-sans text-base/6 font-medium sm:text-sm/5',
+            toastType === 'info'
+              ? toastAction
+                ? 'break-words'
+                : 'max-w-[60vw] truncate sm:max-w-[80vw]'
+              : 'min-w-[60vw] max-w-[80vw] whitespace-normal break-words sm:min-w-40 sm:max-w-80',
+            messageClass,
           )}
+        >
+          {toastMessage.split('\n').map((line, idx) => (
+            <React.Fragment key={idx}>
+              {line || <>&nbsp;</>}
+              {idx < toastMessage.split('\n').length - 1 && <br />}
+            </React.Fragment>
+          ))}
+        </span>
 
-          {toastType !== 'info' && (
-            <button
-              onClick={handleDismiss}
-              className='btn btn-ghost btn-circle touch-target -my-1 -me-1.5 h-8 min-h-8 w-8 shrink-0 p-0 sm:-my-1.5'
-              aria-label='Dismiss'
-            >
-              <MdClose className='h-4.5 w-4.5' aria-hidden='true' />
-            </button>
-          )}
-        </div>
+        {toastAction && (
+          <button
+            className='btn btn-ghost eink-bordered -my-1 -me-2 h-11 shrink-0 px-3 text-base sm:text-sm'
+            onFocus={() => setIsActionFocused(true)}
+            onBlur={() => setIsActionFocused(false)}
+            onClick={() => {
+              toastAction.onClick();
+              hide(toast);
+            }}
+          >
+            {toastAction.label}
+          </button>
+        )}
+
+        {toastType !== 'info' && (
+          <button
+            onClick={() => hide(toast)}
+            className='btn btn-ghost btn-circle touch-target -my-1 -me-1.5 h-8 min-h-8 w-8 shrink-0 p-0 sm:-my-1.5'
+            aria-label='Dismiss'
+          >
+            <MdClose className='h-4.5 w-4.5' aria-hidden='true' />
+          </button>
+        )}
       </div>
-    )
+    </div>
   );
 };
