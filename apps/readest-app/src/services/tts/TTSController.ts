@@ -14,10 +14,9 @@ import {
   parseSSMLLang,
   parseSSMLMarks,
   truncateSSMLAfterMark,
+  unescapeXMLText,
 } from '@/utils/ssml';
-import { createRoleDetectCarry, detectRolesInParagraph } from './roleDetect';
-import type { RoleVoiceSource } from './roleStore';
-import { injectMarkVoices } from './roleMarks';
+import { applyRoleVoices } from './roleVoices';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
@@ -29,6 +28,7 @@ import {
   TTSHighlightGranularity,
   TTSHighlightOptions,
   TTSMark,
+  TTSRoles,
   TTSVoice,
 } from './types';
 import { createTTSNodeFilter } from './nodeFilter';
@@ -47,7 +47,12 @@ import type { CustomTTSService } from '@/types/customTTS';
 import { getSignedInToken, isCustomTTSAllowed } from '@/utils/access';
 import { SectionTimeline, TimelineSentence } from './SectionTimeline';
 import { estimateSentenceSeconds, hydrateProvisionalDurations } from './ttsDuration';
-import { DownloadableSentence, SectionEnumerator, TTSDownloader } from './TTSDownloader';
+import {
+  DownloadableSentence,
+  SectionEnumerator,
+  SentencePart,
+  TTSDownloader,
+} from './TTSDownloader';
 import { TTSUtils } from './TTSUtils';
 import { TTSClient } from './TTSClient';
 import { startAudioKeepAlive, stopAudioKeepAlive } from './WebAudioPlayer';
@@ -214,6 +219,7 @@ export interface TTSViewBindings {
   bookKey: string;
   preprocessCallback?: (ssml: string) => Promise<string>;
   onSectionChange?: (sectionIndex: number) => Promise<void>;
+  getRoles?: () => TTSRoles | undefined;
 }
 
 export { DEFAULT_PARAGRAPH_GAP_SEC };
@@ -239,10 +245,10 @@ export class TTSController extends EventTarget {
   isAuthenticated: boolean = false;
   preprocessCallback?: (ssml: string) => Promise<string>;
   onSectionChange?: (sectionIndex: number) => Promise<void>;
-  // Resolved per paragraph by the reader's hook, so a table or voice edit
-  // lands on the next sentence without recreating the controller.
-  getRoleVoices?: () => RoleVoiceSource | null;
-  #roleVoiceCache = new Map<string, { signature: string; voices: Map<string, string> }>();
+  // The book's characters, asked for each paragraph so an edit applies to the
+  // next one. #roles are the last it gave, for reading on without a view.
+  getRoles?: () => TTSRoles | undefined;
+  #roles?: TTSRoles;
   // When true, the speak loop pauses at the end of the current chapter/section
   // instead of auto-advancing into the next one - driven by TTSSessionManager's
   // "stop at end of chapter" sleep-timer mode. Gates only the loop's own
@@ -337,6 +343,9 @@ export class TTSController extends EventTarget {
   #markInWordMode = false;
   #speakWordBaseRange: Range | null = null;
   #speakWordOffsets: (TTSWordOffset | null)[] = [];
+  // The part of a sentence being spoken, and where in the sentence's text its
+  // words start.
+  #speakPart?: { offset: number; range: Range; wordsFrom: number };
   #speakWordRanges: (Range | null | undefined)[] = [];
   #suppressMarkHighlight = false;
   // The mark dispatchSpeakMark last set on the live TTS, so a look-ahead that
@@ -579,8 +588,7 @@ export class TTSController extends EventTarget {
     // viewSettings). Severed here, rebound by attachView.
     this.preprocessCallback = undefined;
     this.onSectionChange = undefined;
-    this.getRoleVoices = undefined;
-    this.#roleVoiceCache.clear();
+    this.getRoles = undefined;
   }
 
   // Adopt a freshly mounted view without touching in-flight audio. Async prep
@@ -643,6 +651,7 @@ export class TTSController extends EventTarget {
     this.bookKey = bindings.bookKey;
     this.preprocessCallback = bindings.preprocessCallback;
     this.onSectionChange = bindings.onSectionChange;
+    this.getRoles = bindings.getRoles;
     this.#attached = true;
     const markedRange = oldTts?.getLastRange?.();
     // Read from the text itself: #lastSetMark can still be another section's, or
@@ -1208,11 +1217,6 @@ export class TTSController extends EventTarget {
     this.#skipEmbeddedTranslation = enabled;
   }
 
-  setRoleVoicesProvider(provider?: () => RoleVoiceSource | null) {
-    this.getRoleVoices = provider;
-    this.#roleVoiceCache.clear();
-  }
-
   #createNodeFilter() {
     return createTTSNodeFilter({ skipEmbeddedTranslation: this.#skipEmbeddedTranslation });
   }
@@ -1623,13 +1627,13 @@ export class TTSController extends EventTarget {
       // Marks by the label of their sentence, as playback locates them. A
       // sentence can have several (an <em> it starts in, or a span in
       // another language, splits it) or none (Read Aloud text left it out).
-      const parts = new Map<string, { lang: string; text: string }[]>();
+      const parts = new Map<string, SentencePart[]>();
       let raw = tts.start();
       for (let blockIndex = 0; raw; blockIndex++) {
         const ssml = await this.#preprocessSSML(raw, true);
         for (const mark of ssml ? parseSSMLMarks(ssml, this.ttsLang || 'en').marks : []) {
           const label = `${blockIndex}:${mark.name}`;
-          const part = { lang: mark.language, text: mark.text };
+          const part = { lang: mark.language, text: mark.text, voice: mark.voice };
           parts.set(label, [...(parts.get(label) ?? []), part]);
         }
         raw = tts.next();
@@ -2477,11 +2481,43 @@ export class TTSController extends EventTarget {
     }
   }
 
+  // What its paragraph says ahead of SSML that starts partway through it (Play
+  // after a pause, or one sentence at a time). Whose line it is can depend on
+  // that. foliate gives a whole paragraph only on moving to it, so step off
+  // this one and back, and return to the sentence being read.
+  #textBefore(ssml: string): string {
+    const rest = ssml.slice(ssml.indexOf('<mark'));
+    const name = /^<mark name="([^"]+)"/.exec(rest)?.[1];
+    const tts = this.#getTts();
+    if (!name || name === '0' || !tts) return '';
+    const reading = tts.getLastRange();
+    const paragraph = tts.next() ? tts.prev() : tts.prev() ? tts.next() : tts.start();
+    if (reading) {
+      this.#suppressMarkHighlight = true;
+      tts.setMark(name);
+      this.#suppressMarkHighlight = false;
+    }
+    const end = paragraph?.indexOf(rest) ?? -1;
+    return end < 0 ? '' : unescapeXMLText(paragraph!.slice(0, end).replace(/<[^>]*>/g, ''));
+  }
+
   async #preprocessSSML(ssml?: string, forSynthesis = false) {
     if (!ssml) return;
     if (!forSynthesis && this.narrationActive) return ssml;
+    if (this.getRoles) this.#roles = this.getRoles();
+    const characters = this.#roles?.enabled ? this.#roles.characters : undefined;
+    const before = characters ? this.#textBefore(ssml) : '';
+    ssml = ssml.replace(/<emphasis[^>]*>([^<]+)<\/emphasis>/g, '$1');
+
+    // Speakers come from the text that is read, and before the dashes some
+    // languages set dialogue with are replaced.
+    if (characters) {
+      if (this.ttsTargetLang) ssml = filterSSMLWithLang(ssml, this.ttsTargetLang);
+      const lang = this.ttsTargetLang || parseSSMLLang(ssml, this.ttsLang);
+      ssml = applyRoleVoices(ssml, characters, speechLangCode(lang), before);
+    }
+
     ssml = ssml
-      .replace(/<emphasis[^>]*>([^<]+)<\/emphasis>/g, '$1')
       .replace(/[–—]/g, ',')
       .replace('<break/>', ' ')
       .replace(/\.{3,}/g, '   ')
@@ -2489,7 +2525,7 @@ export class TTSController extends EventTarget {
       .replace(/\*/g, ' ')
       .replace(/·/g, ' ');
 
-    if (this.ttsTargetLang) {
+    if (this.ttsTargetLang && !characters) {
       ssml = filterSSMLWithLang(ssml, this.ttsTargetLang);
     }
 
@@ -2501,42 +2537,7 @@ export class TTSController extends EventTarget {
       ssml = stripInlineReadingAnnotationsFromSSML(ssml);
     }
 
-    return this.#applyRoleVoices(ssml);
-  }
-
-  // Resolve the speaker of each mark in a paragraph and attach the character's
-  // voice as a `voice` attribute. The result is cached by the paragraph's SSML
-  // and the role signature, since preload and playback process the same text.
-  #applyRoleVoices(ssml: string): string {
-    if (!ssml.includes('<mark')) return ssml;
-    const source = this.getRoleVoices?.();
-    if (!source) return ssml;
-
-    const cached = this.#roleVoiceCache.get(ssml);
-    if (cached && cached.signature === source.signature) {
-      return cached.voices.size ? injectMarkVoices(ssml, cached.voices) : ssml;
-    }
-
-    const { marks } = parseSSMLMarks(ssml, this.ttsLang);
-    if (marks.length === 0) return ssml;
-    const carry = createRoleDetectCarry();
-    const detected = detectRolesInParagraph(
-      marks.map((mark) => ({ name: mark.name, text: mark.text })),
-      source.tables,
-      carry,
-    );
-    const voices = new Map<string, string>();
-    for (let i = 0; i < detected.length; i += 1) {
-      const item = detected[i]!;
-      if (!item.dialogue || !item.roleId) continue;
-      const lang = marks[i]?.language || this.ttsLang || 'en';
-      const voice = source.voiceFor(item.roleId, lang);
-      if (voice?.voiceUri) voices.set(item.name, voice.voiceUri);
-    }
-
-    if (this.#roleVoiceCache.size > 200) this.#roleVoiceCache.clear();
-    this.#roleVoiceCache.set(ssml, { signature: source.signature, voices });
-    return voices.size ? injectMarkVoices(ssml, voices) : ssml;
+    return ssml;
   }
 
   async #waitForPlayback(signal: AbortSignal): Promise<boolean> {
@@ -3467,6 +3468,14 @@ export class TTSController extends EventTarget {
   ): { sectionIndex: number; ordinal: number } | null {
     // Where the audible sentence sits in the section manifest, for the cache.
     let located: { sectionIndex: number; ordinal: number } | null = null;
+    // A later part of a sentence goes on from the words already spoken, which
+    // can be in it too.
+    const last = this.#speakPart;
+    const wordsEnd = this.#speakWordOffsets.reduce(
+      (end, word) => word?.end ?? end,
+      last?.wordsFrom ?? 0,
+    );
+    this.#speakPart = undefined;
     this.#resetSpeakWords();
     this.#markHasWords = hasWords;
     // A recording can mark single words, but the notification names the sentence.
@@ -3489,7 +3498,15 @@ export class TTSController extends EventTarget {
         this.#suppressMarkHighlight = wordMode;
         const range = this.#getTts()?.setMark(mark.name);
         this.#suppressMarkHighlight = false;
-        if (range) this.#lastSetMark = { name: mark.name, range };
+        if (range) {
+          this.#lastSetMark = { name: mark.name, range };
+          const goesOn =
+            !!last &&
+            range.startContainer === last.range.startContainer &&
+            range.startOffset === last.range.startOffset &&
+            mark.offset > last.offset;
+          this.#speakPart = { offset: mark.offset, range, wordsFrom: goesOn ? wordsEnd : 0 };
+        }
         this.#speakWordsArmed = !!range;
         this.#markInWordMode = wordMode;
         if (wordMode && range) {
@@ -3723,7 +3740,7 @@ export class TTSController extends EventTarget {
     if (!range) return;
     this.#speakWordBaseRange = range;
     const matchText = rangeTextExcludingInert(range);
-    this.#speakWordOffsets = computeWordOffsets(matchText, words);
+    this.#speakWordOffsets = computeWordOffsets(matchText, words, this.#speakPart?.wordsFrom);
     this.#speakWordRanges = [];
     if (words.length === 0) {
       // No word boundaries for this chunk: the sentence highlight was

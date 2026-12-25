@@ -3236,5 +3236,9 @@
   "Rate Readest on Google Play": "ให้คะแนน Readest บน Google Play",
   "Rate Readest on the App Store": "ให้คะแนน Readest บน App Store",
   "Note Width": "ความกว้างของบันทึก",
-  "Drag to move": "ลากเพื่อย้าย"
+  "Drag to move": "ลากเพื่อย้าย",
+  "Multi-role Narration": "การบรรยายหลายตัวละคร",
+  "Add Character": "เพิ่มตัวละคร",
+  "Separate names with commas": "คั่นชื่อด้วยเครื่องหมายจุลภาค",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "คำพูดจะอ่านด้วยเสียงของตัวละครที่มีชื่ออยู่ข้างๆ เพิ่มทุกคนที่พูด"
 }

@@ -3318,5 +3318,9 @@
   "Rate Readest on Google Play": "Google Play-তে রিডেস্টকে রেটিং দিন",
   "Rate Readest on the App Store": "App Store-এ রিডেস্টকে রেটিং দিন",
   "Note Width": "নোটের প্রস্থ",
-  "Drag to move": "সরাতে টানুন"
+  "Drag to move": "সরাতে টানুন",
+  "Multi-role Narration": "বহু-চরিত্রের বর্ণনা",
+  "Add Character": "চরিত্র যোগ করুন",
+  "Separate names with commas": "কমা দিয়ে নামগুলি আলাদা করুন",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "উদ্ধৃতির পাশে যে চরিত্রের নাম থাকে, তার কণ্ঠে সেটি পড়া হয়। যারা কথা বলে তাদের সবাইকে যোগ করুন।"
 }

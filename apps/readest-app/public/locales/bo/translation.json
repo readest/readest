@@ -3236,5 +3236,9 @@
   "Rate Readest on Google Play": "Google Play ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།",
   "Rate Readest on the App Store": "App Store ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།",
   "Note Width": "ཟིན་བྲིས་ཀྱི་ཞེང་ཚད།",
-  "Drag to move": "སྤོ་བར་འཐེན།"
+  "Drag to move": "སྤོ་བར་འཐེན།",
+  "Multi-role Narration": "མི་སྣ་མང་པོའི་ཀློག་སྒྲ།",
+  "Add Character": "མི་སྣ་སྣོན་པ།",
+  "Separate names with commas": "མིང་བར་ལ་ཚེག་བསྐུངས་ (,) སྤྱོད་རོགས།",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "དྲངས་ཚིག་གི་འགྲམ་དུ་མིང་འཁོད་པའི་མི་སྣའི་སྐད་ཀྱིས་ཀློག་གི་རེད། སྐད་ཆ་བཤད་མཁན་ཚང་མ་སྣོན་རོགས།"
 }

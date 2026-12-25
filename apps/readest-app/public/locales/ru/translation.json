@@ -3482,5 +3482,9 @@
   "Rate Readest on Google Play": "Оценить Readest в Google Play",
   "Rate Readest on the App Store": "Оценить Readest в App Store",
   "Note Width": "Ширина заметки",
-  "Drag to move": "Перетащите для перемещения"
+  "Drag to move": "Перетащите для перемещения",
+  "Multi-role Narration": "Озвучка по ролям",
+  "Add Character": "Добавить персонажа",
+  "Separate names with commas": "Разделяйте имена запятыми",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Реплика читается голосом персонажа, названного рядом с ней. Добавьте всех, кто говорит."
 }
