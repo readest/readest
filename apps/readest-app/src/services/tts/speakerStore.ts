@@ -9,19 +9,27 @@ const pathOf = (bookHash: string) => `${bookHash}/speakers.json`;
 const books = new Map<string, Promise<BookSpeakers>>();
 
 const read = async (appService: AppService, bookHash: string): Promise<BookSpeakers> => {
+  const path = pathOf(bookHash);
+  if (!(await appService.exists(path, 'Books'))) return {};
+  const text = (await appService.readFile(path, 'Books', 'text')) as string;
   try {
-    const path = pathOf(bookHash);
-    if (!(await appService.exists(path, 'Books'))) return {};
-    return JSON.parse((await appService.readFile(path, 'Books', 'text')) as string);
-  } catch (err) {
-    console.warn('[TTS] could not read the speakers of', bookHash, err);
+    return JSON.parse(text);
+  } catch {
+    // Cut off by a crash.
     return {};
   }
 };
 
 export const loadSpeakers = (appService: AppService, bookHash: string): Promise<BookSpeakers> => {
   let speakers = books.get(bookHash);
-  if (!speakers) books.set(bookHash, (speakers = read(appService, bookHash)));
+  if (!speakers) {
+    speakers = read(appService, bookHash).catch((err) => {
+      console.warn('[TTS] could not read the speakers of', bookHash, err);
+      books.delete(bookHash);
+      return {};
+    });
+    books.set(bookHash, speakers);
+  }
   return speakers;
 };
 
@@ -31,7 +39,7 @@ export const addSpeakers = async (
   section: number,
   found: SectionSpeakers,
 ) => {
-  // From the file: another window may have added to it.
+  // From the file, or not at all: another window may have added to it.
   const speakers = await read(appService, bookHash);
   speakers[section] = { ...speakers[section], ...found };
   await appService.writeFile(pathOf(bookHash), 'Books', JSON.stringify(speakers));

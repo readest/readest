@@ -115,6 +115,16 @@ describe('finding who says a quote with the reader’s AI', () => {
     expect(await saved('“Come in.” The door shut. “Thank you.”')).toEqual([['t', 'a']]);
   });
 
+  test('asks only about the open quote of a paragraph with names in it', async () => {
+    generateChatText.mockResolvedValue(answer({ 1: 'Tom' }));
+    const text = '“Go,” said Tom. “No,” said Anna. “Why?”';
+
+    expect(await find([text])).toBe(1);
+    expect(prompts()[0]!.text).toBe('“Go,” said Tom. “No,” said Anna. [[1]]“Why?”');
+    const file = JSON.parse(files.get(`book${hash}/speakers.json`)!);
+    expect(file[4][paragraphKey(text)]).toEqual([null, null, 't']);
+  });
+
   test('leaves the same paragraph undecided when two people say it', async () => {
     generateChatText.mockResolvedValue(answer({ 1: 'Tom', 2: 'Anna', 3: 'Tom' }));
 
@@ -142,13 +152,39 @@ describe('finding who says a quote with the reader’s AI', () => {
 
   test('every open quote of a long chapter is asked about once', async () => {
     const texts = Array.from({ length: 60 }, (_, i) => `“Line ${i}, ${'and so on '.repeat(40)}.”`);
-    generateChatText.mockResolvedValue(answer({}));
+    generateChatText.mockResolvedValue(answer({ 1: 'Tom' }));
 
-    await find(texts);
+    // And what each part found is kept.
+    expect(await find(texts)).toBe(generateChatText.mock.calls.length);
+    const kept = Object.values((await loadSpeakers(appService, `book${hash}`))[4]!).flat();
+    expect(kept).toHaveLength(texts.length);
+    expect(kept.filter(Boolean)).toHaveLength(generateChatText.mock.calls.length);
     const asked = prompts().flatMap(({ text }) =>
       [...text.matchAll(/\]\]“Line (\d+),/g)].map(([, n]) => Number(n)),
     );
     expect(asked).toEqual(texts.map((_, i) => i));
+  });
+
+  test('answers that can’t be read now are not written over', async () => {
+    const path = `book${hash}/speakers.json`;
+    files.set(path, '{"1":{"k":["t"]}}');
+    const readFile = vi.spyOn(appService, 'readFile').mockRejectedValue(new Error('locked'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    generateChatText.mockResolvedValue(answer({ 1: 'Tom' }));
+
+    // Reading aloud goes on without them.
+    expect(await loadSpeakers(appService, `book${hash}`)).toEqual({});
+    await expect(find(['“Yes.”'])).rejects.toThrow('locked');
+    expect(files.get(path)).toBe('{"1":{"k":["t"]}}');
+    readFile.mockRestore();
+    expect(await loadSpeakers(appService, `book${hash}`)).toEqual({ 1: { k: ['t'] } });
+  });
+
+  test('a file cut off by a crash starts again', async () => {
+    files.set(`book${hash}/speakers.json`, '{"1":{"k":');
+    generateChatText.mockResolvedValue(answer({ 1: 'Tom' }));
+    expect(await find(['“Yes.”'])).toBe(1);
+    expect(await saved('“Yes.”')).toEqual([['t']]);
   });
 
   test('stops when cancelled', async () => {

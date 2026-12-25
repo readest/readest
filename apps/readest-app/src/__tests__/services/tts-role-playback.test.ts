@@ -313,6 +313,31 @@ describe('with speakers found for the book', () => {
     await controller.stop();
   });
 
+  test('a download reads another chapter with that chapter’s answers', async () => {
+    const body = BODY.slice(BODY.indexOf('</p>') + 4);
+    const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t'], 1), body);
+    controller.view.book.sections!.push({
+      createDocument: async () => parse(body),
+    } as unknown as NonNullable<FoliateView['book']['sections']>[number]);
+    const warmed = new Map<number, (string | undefined)[]>();
+    Object.assign(controller.ttsEdgeClient, {
+      initialized: true,
+      canDownload: () => true,
+      registerSectionManifest: vi.fn(),
+      compactCache: vi.fn(),
+      cachedSentences: undefined,
+      prefetchSentences: undefined,
+      warmSentence: async (section: number, _o: number, parts: { voice?: string }[]) => {
+        warmed.set(section, [...(warmed.get(section) ?? []), ...parts.map(({ voice }) => voice)]);
+        return true;
+      },
+    });
+    controller.ttsClient = controller.ttsEdgeClient;
+    await controller.getTTSDownloader()!.download([0, 1]);
+    expect(new Set(warmed.get(0))).toEqual(new Set([undefined]));
+    expect(new Set(warmed.get(1))).toEqual(new Set(['tom', undefined]));
+  });
+
   test('starting partway through the paragraph too', async () => {
     const body = BODY.slice(BODY.indexOf('</p>') + 4);
     const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t']), body);
