@@ -1,13 +1,13 @@
 import type { ViewSettings } from '@/types/book';
 import { getInsetEdges } from '@/utils/grid';
 
-/** Radii (px) of the rounded bottom screen corners a book cell meets. */
-export interface BottomCornerRadii {
+/** Radii (px) of the rounded screen corners a book cell meets at its top or bottom. */
+export interface CornerRadii {
   left: number;
   right: number;
 }
 
-export const NO_CORNERS: BottomCornerRadii = { left: 0, right: 0 };
+export const NO_CORNERS: CornerRadii = { left: 0, right: 0 };
 
 /**
  * Whether the footer currently displays any info widget, mirroring the
@@ -38,23 +38,23 @@ export const footerAtBottom = (viewSettings: ViewSettings, isFixedLayout = false
     footerReservesBand(viewSettings));
 
 /**
- * Inline padding (px) the footer needs so its text keeps clear of a rounded
- * screen corner of `radius` px, given the height (px above the screen bottom)
- * of the text's lowest point. At height h the corner arc reaches
+ * Inline padding (px) the footer or header needs so its text keeps clear of a
+ * rounded screen corner of `radius` px, given the distance (px) of the text's
+ * outermost point from the screen's bottom or top. At height h the corner arc reaches
  * R - sqrt(R^2 - (R - h)^2) px inward; a small gap is added on top. Zero when
  * there is no corner or the text sits above the arc.
  */
-export const getCornerClearance = (radius: number, textBottom: number): number => {
-  if (radius <= 0 || textBottom >= radius) return 0;
+export const getCornerClearance = (radius: number, textEdge: number): number => {
+  if (radius <= 0 || textEdge >= radius) return 0;
   const gap = 4;
-  const rise = radius - Math.max(0, textBottom);
+  const rise = radius - Math.max(0, textEdge);
   return radius - Math.sqrt(radius * radius - rise * rise) + gap;
 };
 
 /**
- * The rounded bottom corners a book cell shares with the screen. Only cells on
- * the bottom row meet them, and only on their outer side: next to another book
- * the edge sits mid-screen.
+ * The rounded bottom (or top) corners a book cell shares with the screen. Only
+ * cells on that row meet them, and only on their outer side: next to another
+ * book the edge sits mid-screen.
  */
 export const getCellCornerRadii = (
   index: number,
@@ -62,11 +62,12 @@ export const getCellCornerRadii = (
   aspectRatio: number,
   radius: number,
   rtl = false,
-): BottomCornerRadii => {
-  const { right, bottom, left } = getInsetEdges(index, count, aspectRatio, rtl);
+  edge: 'top' | 'bottom' = 'bottom',
+): CornerRadii => {
+  const { right, left, [edge]: meets } = getInsetEdges(index, count, aspectRatio, rtl);
   return {
-    left: bottom && left ? radius : 0,
-    right: bottom && right ? radius : 0,
+    left: meets && left ? radius : 0,
+    right: meets && right ? radius : 0,
   };
 };
 

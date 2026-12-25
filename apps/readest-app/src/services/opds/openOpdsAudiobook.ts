@@ -204,19 +204,20 @@ export const openOpdsAudiobookSession = async (input: {
   // not satisfy.
   const clock = native
     ? new NativeAudiobookClock({
-        getFile: (href) =>
+        getFile: (href, signal) =>
           downloadOpdsAudioFile({
             appService,
             href,
             duration: durationByHref.get(href) ?? 0,
             auth,
             onPercent: (percent) => controller.setDownloadPercent(percent),
+            signal,
           }),
       })
     : streamable
       ? new HtmlAudioClock({ cors: false })
-      : new BlobAudioClock((href) =>
-          fetchOpdsAudioBlob(href, auth, mimeByHref.get(href) ?? 'audio/mpeg'),
+      : new BlobAudioClock((href, signal) =>
+          fetchOpdsAudioBlob(href, auth, mimeByHref.get(href) ?? 'audio/mpeg', signal),
         );
 
   const controller: AudiobookController = new AudiobookController(source, clock, {

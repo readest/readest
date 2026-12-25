@@ -7,6 +7,7 @@ import { useReaderStore } from '@/store/readerStore';
 import { useBookProgressValue, usePagePreview } from '@/store/readerProgressStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
+import { type CornerRadii, getCornerClearance, NO_CORNERS } from '@/app/reader/utils/footerBand';
 import {
   getHeaderBandGeometry,
   getMarginalInlinePadding,
@@ -32,6 +33,8 @@ interface SectionInfoProps {
   gridInsets: Insets;
   // The spread's Column Gap (px) in effect, 0 when none (getSpreadColumnGap).
   columnGap?: number;
+  // Rounded screen corners the title runs into when it is lifted.
+  cornerRadii?: CornerRadii;
   // A fixed-layout page that runs past the viewport (usePageOverflow).
   hidden?: boolean;
 }
@@ -46,6 +49,7 @@ const SectionInfo: React.FC<SectionInfoProps> = ({
   contentInsets,
   gridInsets,
   columnGap = 0,
+  cornerRadii = NO_CORNERS,
   hidden = false,
 }) => {
   const _ = useTranslation();
@@ -86,6 +90,19 @@ const SectionInfo: React.FC<SectionInfoProps> = ({
   // it inverts their text color, and differencing a child that carries its own
   // background paints it solid black (#5342).
   const blended = !!bookData?.isFixedLayout && !isEink && !isChromeStyled(viewSettings);
+
+  // Per side: a Duo status strip widens only one inset (#6307). Half the page
+  // margin past the safe-area inset, matching the paginator's gutter, or the
+  // text's edge under a Column Gap; and clear of a rounded corner (#9580).
+  const textTop = band.top + (band.height - fontSize) / 2;
+  const sidePadding = (side: 'left' | 'right') =>
+    getMarginalInlinePadding(
+      horizontalGap,
+      isIPhoneDuo ? contentInsets[side] + gridInsets[side] : contentInsets.left,
+      columnGap,
+      isIPhoneDuo ? gridInsets[side] : 0,
+      getCornerClearance(cornerRadii[side], textTop),
+    );
 
   const handleNotchClick = () => {
     if (eventDispatcher.dispatchSync('iframe-single-click')) return;
@@ -157,32 +174,8 @@ const SectionInfo: React.FC<SectionInfoProps> = ({
               }
             : {
                 top: `${band.top}px`,
-                ...(isIPhoneDuo
-                  ? {
-                      // Per side: a Duo status strip widens only one inset
-                      // (#6307). Half the page margin past the safe-area inset,
-                      // matching the paginator's gutter, or the text's edge
-                      // under a Column Gap.
-                      paddingLeft: getMarginalInlinePadding(
-                        horizontalGap,
-                        contentInsets.left + gridInsets.left,
-                        columnGap,
-                        gridInsets.left,
-                      ),
-                      paddingRight: getMarginalInlinePadding(
-                        horizontalGap,
-                        contentInsets.right + gridInsets.right,
-                        columnGap,
-                        gridInsets.right,
-                      ),
-                    }
-                  : {
-                      paddingInline: getMarginalInlinePadding(
-                        horizontalGap,
-                        contentInsets.left,
-                        columnGap,
-                      ),
-                    }),
+                paddingLeft: sidePadding('left'),
+                paddingRight: sidePadding('right'),
                 width: '100%',
                 height: `${band.height}px`,
               }),

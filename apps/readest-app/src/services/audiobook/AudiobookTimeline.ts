@@ -3,6 +3,8 @@ import type { ABSChapter, ABSTrack } from '@/types/audiobookshelf';
 export class AudiobookTimeline {
   private sortedTracks: ABSTrack[];
   private sortedChapters: ABSChapter[];
+  /** Where the transport jumps go: the chapters, or the tracks of a book without any. */
+  private jumpStarts: number[];
   readonly duration: number;
 
   constructor(tracks: ABSTrack[], chapters: ABSChapter[]) {
@@ -11,6 +13,10 @@ export class AudiobookTimeline {
 
     // Sort chapters by start time
     this.sortedChapters = [...chapters].sort((a, b) => a.start - b.start);
+
+    this.jumpStarts = this.sortedChapters.length
+      ? this.sortedChapters.map(({ start }) => start)
+      : this.sortedTracks.map(({ startOffset }) => startOffset);
 
     // Duration is the sum of all track durations
     this.duration = this.sortedTracks.reduce((sum, track) => sum + track.duration, 0);
@@ -92,20 +98,11 @@ export class AudiobookTimeline {
 
   /**
    * Get the start of the next chapter for transport jumps.
-   * Returns null if at or after the last chapter's start.
+   * Returns null if at or after the last chapter's start, or the last track's
+   * in a book without chapters.
    */
   nextChapterStart(globalSec: number): number | null {
-    if (this.sortedChapters.length === 0) {
-      return null;
-    }
-
-    for (const chapter of this.sortedChapters) {
-      if (chapter.start > globalSec) {
-        return chapter.start;
-      }
-    }
-
-    return null;
+    return this.jumpStarts.find((start) => start > globalSec) ?? null;
   }
 
   /**
@@ -114,38 +111,8 @@ export class AudiobookTimeline {
    * Otherwise, jump to the previous chapter start, clamped to 0.
    */
   prevChapterStart(globalSec: number): number {
-    if (this.sortedChapters.length === 0) {
-      return 0;
-    }
-
-    // Find the current chapter
-    const currentChapter = this.chapterAt(globalSec);
-
-    if (!currentChapter) {
-      // Before any chapter
-      return 0;
-    }
-
-    const offsetIntoChapter = globalSec - currentChapter.start;
-
-    // If > 3s into the current chapter, restart it
-    if (offsetIntoChapter > 3) {
-      return currentChapter.start;
-    }
-
-    // Otherwise, jump to the previous chapter start
-    // Find the chapter before currentChapter
-    const currentIndex = this.sortedChapters.indexOf(currentChapter);
-
-    if (currentIndex <= 0) {
-      // No previous chapter, clamp to 0
-      return 0;
-    }
-
-    const prevChapter = this.sortedChapters[currentIndex - 1];
-    if (!prevChapter) {
-      return 0;
-    }
-    return prevChapter.start;
+    const passed = this.jumpStarts.filter((start) => start <= globalSec);
+    const current = passed.at(-1) ?? 0;
+    return globalSec - current > 3 ? current : (passed.at(-2) ?? 0);
   }
 }

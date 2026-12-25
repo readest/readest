@@ -164,6 +164,33 @@ describe('writing bytes from the page on Android', { timeout: 30000 }, () => {
     expect(fsWriteFileMock).toHaveBeenCalledTimes(1);
   });
 
+  // Rust holds each byte of the JSON list in about 24, so a whole CJK font ran a
+  // 1 GB device out of memory (#9565).
+  test('sends a large buffer in pieces where the channel is missing', async () => {
+    const { fs } = await loadFileSystem('android');
+    const bytes = Uint8Array.from({ length: 2 * MB + 5 }, (_, i) => (i * 31) % 256);
+
+    await fs.writeFile('hash/book.epub', 'Books', bytes.buffer);
+
+    const pieces = fsWriteFileMock.mock.calls.map(([path, piece, options]) => ({
+      path,
+      piece,
+      options,
+    }));
+    expect(pieces.map(({ piece }) => piece.length)).toEqual([MB, MB, 5]);
+    expect(pieces.map(({ options }) => !!options.append)).toEqual([false, true, true]);
+    expect(pieces.every(({ path, options }) => path === BOOK && options.baseDir === 14)).toBe(true);
+    expect(Buffer.concat(pieces.map(({ piece }) => piece)).equals(Buffer.from(bytes))).toBe(true);
+  });
+
+  test('sends a large buffer whole on other platforms', async () => {
+    const { fs } = await loadFileSystem('macos');
+
+    await fs.writeFile('hash/book.epub', 'Books', new ArrayBuffer(2 * MB + 5));
+
+    expect(fsWriteFileMock.mock.calls.map(([, piece]) => piece.length)).toEqual([2 * MB + 5]);
+  });
+
   // Streaming reads the same URI, so it only made a full disk take longer to report.
   test('reports why a native copy of a pick failed instead of streaming it', async () => {
     const { fs, NativeFile } = await loadFileSystem('android', writer);
