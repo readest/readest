@@ -119,6 +119,34 @@ describe('reading characters in their own voices', () => {
     expect(client.getVoiceId()).toBe('reader');
   });
 
+  test('a sentence in two voices is as long as its parts, once they are there', async () => {
+    const { controller } = await setUp(TEXT, () => roles());
+    void controller.start();
+    await flush();
+    const timeline = (await controller.ensureTimeline())!;
+    const { getMeasuredDuration } = await import('@/services/tts/ttsDuration');
+    const parts = [
+      getMeasuredDuration('tom', 'Go home'),
+      getMeasuredDuration('reader', 'said Tom'),
+    ];
+    expect(timeline.positionAt(1)).toBeCloseTo(parts[0]! + parts[1]!);
+    // The player's buffer bar goes on past it.
+    expect(timeline.getBufferedFraction(0)).toBe(1);
+    await controller.stop();
+  });
+
+  test('preparing the next paragraphs leaves the reading where it is', async () => {
+    const quotes = '<p>Tom sat. “Go home.” He left.</p><p>It rained. “Yes,” said Tom.</p>';
+    const { controller } = await setUp(quotes, () => roles());
+    const tts = controller.view.tts!;
+    tts.start();
+    controller.dispatchSpeakMark({ offset: 0, name: '1', text: '“Go home.”', language: 'en' });
+    await controller.preloadNextSSML();
+    expect(asked()).toContainEqual(['tom', '“Yes,”']);
+    expect(tts.getLastRange()!.toString().trim()).toBe('“Go home.”');
+    expect(tts.nextMark()).toContain('He left.');
+  });
+
   // The player names it, and picking a voice starts from it.
   test('the reading voice stays the session’s when a quote comes last', async () => {
     const { controller, client } = await setUp('<p>Tom sat down. “Go home.”</p>', () => roles());
