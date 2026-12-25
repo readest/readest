@@ -1544,7 +1544,8 @@ describe('TransferManager', () => {
       expect(waiting()).toEqual(['b delete', 'a upload']);
     });
 
-    test('a new upload clears an older delete, also a cancelled one or while it uploads', async () => {
+    // Retry All and a reload both bring unfinished transfers back.
+    test('a cancelled or running transfer is dropped once the opposite is asked for', async () => {
       await transferManager.initialize(makeAppService() as never, () => [], vi.fn(), translationFn);
       useTransferStore.setState({ isQueuePaused: true });
       const types = () => Object.values(useTransferStore.getState().transfers).map((t) => t.type);
@@ -1553,61 +1554,42 @@ describe('TransferManager', () => {
       const remove = () =>
         transferManager.queueReplicaDelete('texture', 'a', 'Paper', ['paper.png'])!;
 
-      // Retry All would run it after the upload.
       transferManager.cancelTransfer(remove());
       const running = upload();
       expect(types()).toEqual(['upload']);
 
       useTransferStore.getState().setTransferStatus(running, 'in_progress');
       remove();
-      expect(types()).toEqual(['upload', 'delete']);
-      expect(upload()).toBe(running);
-      expect(types()).toEqual(['upload']);
-      // A reload before the upload ends must not bring the delete back.
+      expect(types()).toEqual(['delete']);
       const saved = JSON.parse(localStorage.getItem('readest_transfer_queue')!);
-      expect(Object.values<TransferItem>(saved.transfers).map((t) => t.type)).toEqual(['upload']);
+      expect(Object.values<TransferItem>(saved.transfers).map((t) => t.type)).toEqual(['delete']);
     });
 
-    // A reload or a retry puts an upload that was running back beside a later delete.
-    test('runs the transfers of one replica one after the other, oldest first', async () => {
-      const row = (id: string, replicaId: string, overrides: Partial<TransferItem>) =>
-        makeTransferItem({
-          id,
-          kind: 'replica',
-          replicaKind: 'texture',
-          replicaId,
-          replicaFiles: [{ logical: 'paper.png', lfp: 'b/paper.png', byteSize: 4 }],
-          replicaBase: 'Images',
-          isBackground: true,
-          ...overrides,
-        });
-      const transfers = {
-        d: row('d', 'a', { type: 'delete', createdAt: 2 }),
-        u: row('u', 'a', { type: 'upload', status: 'in_progress', createdAt: 1 }),
-        o: row('o', 'b', { type: 'upload', createdAt: 3 }),
-      };
-      localStorage.setItem(
-        'readest_transfer_queue',
-        JSON.stringify({ transfers, isQueuePaused: false }),
-      );
+    test('an upload waits for a running delete of the same files to end', async () => {
       const calls: string[] = [];
       let finish = () => {};
       const appService = makeAppService();
-      appService['uploadReplicaFile'] = vi.fn((_kind: string, id: string) => {
-        calls.push(`upload ${id}`);
-        return id === 'a' ? new Promise<void>((resolve) => (finish = resolve)) : Promise.resolve();
+      appService['deleteReplicaBundle'] = vi.fn(() => {
+        calls.push('delete');
+        return new Promise<void>((resolve) => (finish = resolve));
       });
-      appService['deleteReplicaBundle'] = vi.fn(async (_kind: string, id: string) => {
-        calls.push(`delete ${id}`);
+      appService['uploadReplicaFile'] = vi.fn(async () => {
+        calls.push('upload');
       });
       await transferManager.initialize(appService as never, () => [], vi.fn(), translationFn);
+      transferManager.queueReplicaDelete('texture', 'a', 'Paper', ['paper.png']);
+      await vi.advanceTimersByTimeAsync(200);
 
+      transferManager.queueReplicaUpload('texture', 'a', 'Paper', [dictFiles[0]!], 'Images');
       await vi.advanceTimersByTimeAsync(500);
-      expect(calls).toEqual(['upload a', 'upload b']);
+      expect(calls).toEqual(['delete']);
 
       finish();
       await vi.advanceTimersByTimeAsync(500);
-      expect(calls).toEqual(['upload a', 'upload b', 'delete a']);
+      expect(calls).toEqual(['delete', 'upload']);
+      expect(
+        Object.values(useTransferStore.getState().transfers).map((t) => `${t.type} ${t.status}`),
+      ).toEqual(['upload completed']);
     });
   });
 

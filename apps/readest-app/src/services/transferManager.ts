@@ -327,15 +327,16 @@ class TransferManager {
   }
 
   /**
-   * Of an upload and a delete of the same files, the one asked for last
-   * replaces the other, also a failed or cancelled one that a retry would
-   * bring back.
+   * Of an upload and a delete of the same files, only the one asked for last
+   * counts. The other leaves the queue whatever its state, or a retry or a
+   * reload could run it again. If it is running, it still ends before the next
+   * transfer starts.
    */
   private dropReplicaTransfer(kind: string, replicaId: string, type: TransferType): void {
     const { transfers, removeTransfer } = useTransferStore.getState();
     for (const t of Object.values(transfers)) {
       if (t.replicaKind !== kind || t.replicaId !== replicaId || t.type !== type) continue;
-      if (t.status !== 'in_progress' && t.status !== 'completed') removeTransfer(t.id);
+      if (t.status !== 'completed') removeTransfer(t.id);
     }
     this.persistQueue();
   }
@@ -522,18 +523,7 @@ class TransferManager {
       return a.createdAt - b.createdAt;
     });
 
-    // An upload and a delete of the same replica must not overlap, or the
-    // older one could finish last: start one per replica, oldest first.
-    const replicas = new Set<string>();
-    const toProcess = sortedPending
-      .filter((t) => {
-        if (t.kind !== 'replica') return true;
-        const replica = `${t.replicaKind}/${t.replicaId}`;
-        if (replicas.has(replica)) return false;
-        replicas.add(replica);
-        return true;
-      })
-      .slice(0, availableSlots);
+    const toProcess = sortedPending.slice(0, availableSlots);
 
     await Promise.all(toProcess.map((transfer) => this.executeTransfer(transfer)));
 
