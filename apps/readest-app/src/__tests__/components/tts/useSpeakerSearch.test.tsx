@@ -42,7 +42,7 @@ import { useSpeakerSearch } from '@/app/reader/components/tts/useSpeakerSearch';
 
 describe('finding who speaks in the chapter being read', () => {
   const dialogue = [{ text: '“Yes.”', quotes: [{ start: 0, end: 6 }], speakers: [undefined] }];
-  const list = vi.fn(async () => dialogue);
+  const list = vi.fn(async (): Promise<typeof dialogue | null> => dialogue);
   type Found = { count: number; genders: Map<string, 'female' | 'male'> };
   let finish: { resolve: (found: Found) => void; reject: (error: Error) => void };
   const signal = () => state.find.mock.calls[0]![6] as AbortSignal;
@@ -169,6 +169,14 @@ describe('finding who speaks in the chapter being read', () => {
   test('cancelled, it asks about no more chapters', async () => {
     const { result } = await start('book');
     await act(async () => result.current!.book.onToggle!());
+    expect(result.current!.book).toMatchObject({ running: false, status: undefined });
+    expect(state.find).toHaveBeenCalledOnce();
+  });
+
+  test('ends when Read Aloud stops, and doesn’t say it went through the book', async () => {
+    const { result } = await start('book');
+    list.mockResolvedValueOnce(null);
+    await act(async () => finish.resolve({ count: 7, genders: new Map() }));
     expect(result.current!.book).toMatchObject({ running: false, status: undefined });
     expect(state.find).toHaveBeenCalledOnce();
   });

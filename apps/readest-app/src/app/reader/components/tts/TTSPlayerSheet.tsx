@@ -161,7 +161,7 @@ type TTSPlayerSheetProps = {
   downloads: UseTTSDownloadsResult;
   activeSectionIndex: number | null;
   speakerSearch?: SpeakerSearch;
-  onListDialogue: (section: number) => Promise<Dialogue[]>;
+  onListDialogue: (section: number) => Promise<Dialogue[] | null>;
 };
 
 // Lyric line sizes (px) the A−/A+ buttons step through; 14 is the old text-sm.
@@ -1169,9 +1169,11 @@ const TTSPlayerSheet = ({
       )}
       {view === 'speakers' && activeSectionIndex !== null && (
         <TTSSpeakersView
+          key={activeSectionIndex}
           bookHash={bookKey.split('-')[0]!}
           section={activeSectionIndex}
           characters={roles.characters}
+          searched={`${speakerSearch?.chapter.status} ${speakerSearch?.book.status}`}
           onListDialogue={onListDialogue}
         />
       )}

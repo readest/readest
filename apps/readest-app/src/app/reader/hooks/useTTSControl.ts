@@ -1422,7 +1422,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   }, []);
 
   const handleListDialogue = useCallback(
-    async (section: number) => (await ttsControllerRef.current?.listDialogue(section)) ?? [],
+    async (section: number) => (await ttsControllerRef.current?.listDialogue(section)) ?? null,
     [],
   );
 

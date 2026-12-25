@@ -185,6 +185,16 @@ describe('finding who says a quote with the reader’s AI', () => {
     expect(asked).toEqual(texts.map((_, i) => i));
   });
 
+  test('the last quotes of a part come with the text after them too', async () => {
+    const texts = Array.from({ length: 60 }, (_, i) => `“Line ${i}, ${'and so on '.repeat(40)}.”`);
+    generateChatText.mockResolvedValue(answer({}));
+    await find(texts);
+    const [first, second] = prompts().map(({ text }) => text.split('\n'));
+    const next = second!.find((line) => line.startsWith('[[1]]'))!.slice('[[1]]'.length);
+    expect(first!.slice(-3)).toEqual(texts.slice(texts.indexOf(next), texts.indexOf(next) + 3));
+    expect(first!.at(-4)).toMatch(/^\[\[\d+\]\]/);
+  });
+
   test('answers that can’t be read now are not written over', async () => {
     const path = `book${hash}/speakers.json`;
     files.set(path, '{"1":{"k":["t"]}}');
@@ -226,14 +236,14 @@ describe('finding who says a quote with the reader’s AI', () => {
       return whoSpeaks(paragraphs(text)[0]!, characters, known).map((speaker) => speaker?.id);
     };
     const text = '“No,” said Tom. “Why?” He left. “Yes?”';
-    const pick = (at: number, id: string | null) =>
+    const pick = (at: number, id: string) =>
       pickSpeaker(appService, `book${hash}`, 4, paragraphKey(text), at, id);
     // The reader picks while a search is saving: neither loses the other's.
     generateChatText.mockResolvedValue(answer({ 1: 'Tom', 2: 'Tom' }));
     await Promise.all([find(['“Yes.”']), pick(0, 'a'), pick(2, '')]);
     expect(await saved('“Yes.”')).toEqual([['t']]);
     expect(await who(text)).toEqual(['a', 't', undefined]);
-    await pick(0, null);
+    await pick(0, 'gone');
     await pick(2, 'gone');
     expect(await who(text)).toEqual(['t', 't', 't']);
   });

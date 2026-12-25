@@ -138,8 +138,10 @@ vi.mock('@/services/xray/xrayService', () => ({
 }));
 
 import TTSPlayerSheet from '@/app/reader/components/tts/TTSPlayerSheet';
-import { readDialogue } from '@/services/tts/roleVoices';
+import { paragraphKey, readDialogue } from '@/services/tts/roleVoices';
+import { addSpeakers } from '@/services/tts/speakerStore';
 import { TTSUtils } from '@/services/tts/TTSUtils';
+import type { AppService } from '@/types/system';
 
 const waitFor = <T,>(callback: () => T | Promise<T>) =>
   waitForWithOptions(callback, { interval: 1 });
@@ -155,6 +157,8 @@ const voiceGroups = [
     ],
   },
 ];
+
+type PlayerProps = React.ComponentProps<typeof TTSPlayerSheet>;
 
 const makeProps = (overrides: Record<string, unknown> = {}) => ({
   bookKey: 'b1',
@@ -1260,7 +1264,7 @@ describe('TTSPlayerSheet', () => {
         viewSettings[key] = value;
         changed();
       });
-      const Player = (extra: { isOpen?: boolean; voiceId?: string }) => {
+      const Player = (extra: Partial<PlayerProps>) => {
         const [, rerender] = React.useReducer((n: number) => n + 1, 0);
         changed = rerender;
         return <TTSPlayerSheet {...props} {...extra} />;
@@ -1273,6 +1277,8 @@ describe('TTSPlayerSheet', () => {
         props,
         close: () => view.rerender(<Player isOpen={false} />),
         readWith: (voiceId: string) => view.rerender(<Player voiceId={voiceId} />),
+        change: (extra: Partial<PlayerProps>) =>
+          act(async () => view.rerender(<Player {...extra} />)),
       };
     };
     const type = (label: string, value: string) =>
@@ -1521,9 +1527,9 @@ describe('TTSPlayerSheet', () => {
       expect(speakerOf('“No.”').value).toBe('a');
       await pick('“Go,”', '');
       expect(Object.values(picked())).toEqual([['a'], ['']]);
-      // Whom the name tells anyway needs no pick.
-      await pick('“Go,”', 't');
-      expect(Object.values(picked())).toEqual([['a'], [null]]);
+      // The reading voice is a pick too: a later search doesn't change it.
+      await pick('“No.”', '');
+      expect(Object.values(picked())).toEqual([[''], ['']]);
       fireEvent.click(screen.getByLabelText('Go Back'));
       expect(screen.getByText('Check Speakers in This Chapter')).toBeTruthy();
     });
@@ -1552,6 +1558,49 @@ describe('TTSPlayerSheet', () => {
       onGetLyrics.mockResolvedValue(lyricsWith('Anna'));
       for (let i = 0; i < 3; i++) back();
       expect(await screen.findByText('Anna')).toBeTruthy();
+    });
+
+    describe('while the speakers of a chapter are shown', () => {
+      const lines = (text: string) => [readDialogue(`<speak>${text}</speak>`, [tom, anna])];
+      const onListDialogue = vi.fn(async (section: number) =>
+        lines(section === 5 ? '“No.”' : '“Yes.”'),
+      );
+      const speakerOf = (quote: string) => screen.getByLabelText(quote) as HTMLSelectElement;
+      const show = async () => {
+        viewSettings['ttsRoles'] = { enabled: true, characters: [tom, anna] };
+        const { change } = await open({
+          onListDialogue,
+          activeSectionIndex: 5,
+          speakerSearch: searches(),
+        });
+        await act(async () => fireEvent.click(screen.getByText('Check Speakers in This Chapter')));
+        return change;
+      };
+
+      test('those a search finds appear', async () => {
+        const change = await show();
+        expect(speakerOf('“No.”').value).toBe('');
+        await addSpeakers(appService as unknown as AppService, 'b1', 5, {
+          [paragraphKey('“No.”')]: ['a'],
+        });
+        const chapter = { running: true, status: '1 / 2', onToggle: vi.fn() };
+        await change({ speakerSearch: searches({ chapter }) });
+        expect(speakerOf('“No.”').value).toBe('a');
+      });
+
+      test('a pick saved after the next chapter began leaves that one shown', async () => {
+        const change = await show();
+        let write = () => {};
+        vi.spyOn(appService, 'writeFile').mockImplementationOnce(
+          () => new Promise((resolve) => (write = () => resolve(files))),
+        );
+        await act(async () => fireEvent.change(speakerOf('“No.”'), { target: { value: 'a' } }));
+        await change({ activeSectionIndex: 6 });
+        expect(speakerOf('“Yes.”')).toBeTruthy();
+        await act(async () => write());
+        expect(speakerOf('“Yes.”')).toBeTruthy();
+        expect(screen.queryByLabelText('“No.”')).toBeNull();
+      });
     });
 
     test('a search under way shows how far it is, and can be cancelled', async () => {
