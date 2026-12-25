@@ -117,17 +117,21 @@ export class AniListClient {
   /**
    * Moves the reader's list on to `chapter` and resolves with the chapter it is
    * at. It never goes back, and a manga marked completed is left alone: reading
-   * it again finishes no new chapter.
+   * it again finishes no new chapter. The last chapter completes the manga, which
+   * AniList leaves to its apps; how many there are is known once it has ended.
    */
   async advanceTo(
     mediaId: number,
     chapter: number,
   ): Promise<{ progress: number; updated: boolean }> {
     const { Media } = await this.request<{
-      Media: { mediaListEntry: { progress: number; status: string } | null };
+      Media: {
+        chapters: number | null;
+        mediaListEntry: { progress: number; status: string } | null;
+      };
     }>(
       `query ($mediaId: Int) {
-        Media(id: $mediaId, type: MANGA) { mediaListEntry { progress status } }
+        Media(id: $mediaId, type: MANGA) { chapters mediaListEntry { progress status } }
       }`,
       { mediaId },
     );
@@ -135,11 +139,12 @@ export class AniListClient {
     if (entry && (entry.progress >= chapter || entry.status === 'COMPLETED')) {
       return { progress: entry.progress, updated: false };
     }
+    const status = Media.chapters && chapter >= Media.chapters ? 'COMPLETED' : 'CURRENT';
     const { SaveMediaListEntry } = await this.request<{ SaveMediaListEntry: { progress: number } }>(
       `mutation ($mediaId: Int, $chapter: Int, $status: MediaListStatus) {
         SaveMediaListEntry(mediaId: $mediaId, progress: $chapter, status: $status) { progress }
       }`,
-      { mediaId, chapter, status: entry?.status === 'REPEATING' ? 'REPEATING' : 'CURRENT' },
+      { mediaId, chapter, status: entry?.status === 'REPEATING' ? 'REPEATING' : status },
     );
     return { progress: SaveMediaListEntry.progress, updated: true };
   }

@@ -1,0 +1,13 @@
+# Cloudflare serves the static files itself: middleware.ts and the headers in
+# next.config.mjs never see them.
+
+# A cross-origin isolated page refuses a worker whose file doesn't send this.
+/*
+  Cross-Origin-Embedder-Policy: require-corp
+
+# The service worker also loads pictures from other sites, which this blocks.
+/sw.js
+  ! Cross-Origin-Embedder-Policy
+
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

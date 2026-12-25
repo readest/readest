@@ -3,6 +3,9 @@ import {
   bookOrbitKey,
   bookOrbitNoteId,
   colorForKoColor,
+  keepFullText,
+  MAX_LEGACY_NOTE_LENGTH,
+  MAX_LEGACY_TEXT_LENGTH,
   noteToKoAnnotation,
   parseKoDatetime,
   styleForDrawer,
@@ -87,6 +90,27 @@ export interface AnnotationApplyPlan {
   identities: { noteId: string; datetime: string; serverId: number }[];
 }
 
+/** Whether a note changed on this device after the pass read it. */
+export type ChangedHere = (noteId: string) => boolean;
+
+/**
+ * Leaves out what would replace a note changed here meanwhile. An add left out
+ * is still acked: the next pass then sends the edit under the add's identity,
+ * or leaves its key out so the server deletes it. A delete that came with it
+ * is left out too, or the note would be gone here and then on the server.
+ */
+export const keepLocalChanges = (
+  upserts: BookNote[],
+  deleteNoteIds: string[],
+  changedHere: ChangedHere,
+) => {
+  const kept = new Set(upserts.map((note) => note.id).filter(changedHere));
+  return {
+    upserts: upserts.filter((note) => !kept.has(note.id)),
+    deleteNoteIds: deleteNoteIds.filter((id) => !kept.has(id)),
+  };
+};
+
 /**
  * Turns one book's exchange result into local note mutations and the ack the
  * server needs. Pure aside from the injected position resolver.
@@ -97,6 +121,7 @@ export const applyAnnotationResult = async (
   keyToNote: Map<string, BookNote>,
   resolvePosition: PositionResolver,
   now: number,
+  changedHere: ChangedHere = () => false,
 ): Promise<AnnotationApplyPlan> => {
   const upserts: BookNote[] = [];
   const deleteNoteIds: string[] = [];
@@ -148,12 +173,15 @@ export const applyAnnotationResult = async (
       applied.push({ serverId: edit.serverId, version: edit.version, status: 'failed' });
       continue;
     }
+    // Not acked, so the server offers it again after it has taken the change
+    // made here, and joins the two field by field.
+    if (changedHere(local.id)) continue;
     upserts.push({
       ...local,
       style: styleForDrawer(edit.drawer),
       color: colorForKoColor(edit.color) ?? local.color,
-      text: edit.text || local.text,
-      note: edit.note ?? '',
+      text: edit.text ? keepFullText(edit.text, local.text, MAX_LEGACY_TEXT_LENGTH) : local.text,
+      note: keepFullText(edit.note ?? '', local.note, MAX_LEGACY_NOTE_LENGTH),
       updatedAt: now,
     });
     applied.push({ serverId: edit.serverId, version: edit.version, status: 'applied' });
@@ -167,8 +195,7 @@ export const applyAnnotationResult = async (
   });
 
   return {
-    upserts,
-    deleteNoteIds,
+    ...keepLocalChanges(upserts, deleteNoteIds, changedHere),
     ack: { hash: result.hash, applied, deleted },
     identities,
   };

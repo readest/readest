@@ -170,6 +170,26 @@ describe('BackupWindow backup options (#7752)', () => {
     expect(screen.queryByText(/books added/)).toBeNull();
   });
 
+  it.each([
+    [2, 'Damaged files left out: 2'],
+    [0, null],
+  ])('says how many damaged files a restore left out (%i)', async (filesSkipped, text) => {
+    mocks.selectFiles.mockResolvedValue({ files: [{ path: '/backup.zip' }] });
+    mocks.restoreFromBackupZip.mockResolvedValue({
+      booksAdded: 1,
+      booksUpdated: 0,
+      filesSkipped,
+      libraryRestored: true,
+      settingsRestored: false,
+    });
+    await open();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore from Backup' }));
+    });
+    expect(await screen.findByText(/books added/)).toBeTruthy();
+    expect(screen.queryByText(/Damaged files/)?.textContent ?? null).toBe(text);
+  });
+
   it('puts the restored settings into the running app', async () => {
     // The restore writes settings.json; without a reload the app keeps the old
     // settings in memory and its next save writes them back over the restore.

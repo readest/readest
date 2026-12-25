@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { CryptoSession } from '@/libs/crypto/session';
 import { HlcGenerator } from '@/libs/crdt';
 import { ReplicaSyncManager } from '@/services/sync/replicaSyncManager';
+import { eventDispatcher } from '@/utils/event';
+import i18n from '@/i18n/i18n';
 import {
   captureCipherTexts,
   cipherTextsChanged,
@@ -165,8 +167,24 @@ describe('replicaCryptoMiddleware', () => {
       const reader = new CryptoSession({ client, iterations: ITER });
       await reader.unlock('wrong');
       const fields: FieldsObject = { password: wrapField(cipher) };
+      const t = vi.spyOn(i18n, 't').mockImplementation(((key: string) => `de: ${key}`) as never);
+      const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
       await decryptRowFields(fields, ['password'], reader);
       expect(fields['password']).toBeUndefined();
+      expect(dispatch).toHaveBeenCalledWith('toast', {
+        type: 'error',
+        message: expect.stringMatching(/^de: Wrong sync passphrase/),
+      });
+
+      // i18next answers '' until it is set up, whatever the default.
+      t.mockReturnValue('' as never);
+      await decryptRowFields({ password: wrapField(cipher) }, ['password'], reader);
+      expect(dispatch).toHaveBeenLastCalledWith('toast', {
+        type: 'error',
+        message: expect.stringMatching(/^Wrong sync passphrase/),
+      });
+      dispatch.mockRestore();
+      t.mockRestore();
     });
 
     test('wrong-passphrase decrypt asks for a new passphrase and retries the field', async () => {

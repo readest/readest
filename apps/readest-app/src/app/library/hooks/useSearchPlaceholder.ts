@@ -23,8 +23,10 @@ export const useSearchPlaceholder = (
     const measure = () => {
       const style = getComputedStyle(input);
       context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      // Not clientWidth: newer Chromium (159, not 148) leaves the padding of an
+      // input out of it. The field has no border.
       const room =
-        input.clientWidth -
+        input.offsetWidth -
         Number.parseFloat(style.paddingLeft) -
         Number.parseFloat(style.paddingRight);
       const fitting = texts.findIndex((text) => {

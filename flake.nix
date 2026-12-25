@@ -68,6 +68,7 @@
             clang
             rust-analyzer-nightly
             pkg-config
+            cmake
             xdg-utils
             patchelf
             wrapGAppsHook4

@@ -396,7 +396,8 @@ const FoliateViewer: React.FC<{
     pendingRelocateRef.current = null;
     if (!event) return;
     const detail = event.detail;
-    const pageInfo = pageInfoAt(detail.location, viewRef.current?.renderer.atEnd || false);
+    const atEnd = viewRef.current?.renderer.atEnd || false;
+    const pageInfo = pageInfoAt(detail.location, atEnd);
     setProgress(
       bookKey,
       detail.cfi,
@@ -407,6 +408,7 @@ const FoliateViewer: React.FC<{
       detail.time,
       detail.range,
       detail.fraction,
+      atEnd,
     );
     // Only the primary view keeps its pan, as only it keeps its location.
     const panX = getViewState(bookKey)?.isPrimary

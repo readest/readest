@@ -6,10 +6,12 @@ import { useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
+import { getPositionTime, isStillOnPage } from '@/utils/positionTime';
 
 export const useProgressAutoSave = (bookKey: string) => {
   const { envConfig } = useEnv();
   const getConfig = useBookDataStore((s) => s.getConfig);
+  const setConfig = useBookDataStore((s) => s.setConfig);
   const saveConfig = useBookDataStore((s) => s.saveConfig);
   // Reactive subscription so the effect below fires the debounced save
   // whenever this book's progress changes. Reads from readerProgressStore.
@@ -43,7 +45,15 @@ export const useProgressAutoSave = (bookKey: string) => {
     }
     if (currentLocation === lastSavedLocationRef.current) return;
     const settings = useSettingsStore.getState().settings;
-    await saveConfig(envConfig, bookKey, config, settings);
+    let { positionTime } = config;
+    if (
+      currentLocation &&
+      !(positionTime && isStillOnPage(positionTime.location, currentLocation))
+    ) {
+      positionTime = { location: currentLocation, at: Date.now() };
+      setConfig(bookKey, { positionTime });
+    }
+    await saveConfig(envConfig, bookKey, { ...config, positionTime }, settings);
     lastSavedLocationRef.current = currentLocation;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKey]);
@@ -77,6 +87,11 @@ export const useProgressAutoSave = (bookKey: string) => {
       if (config) {
         initializedRef.current = true;
         lastSavedLocationRef.current = config.location ?? null;
+        // Before a setting or a note saved in this session moves updatedAt.
+        const { location, updatedAt } = config;
+        if (location && getPositionTime(config) === undefined) {
+          setConfig(bookKey, { positionTime: { location, at: updatedAt } });
+        }
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
