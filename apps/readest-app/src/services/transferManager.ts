@@ -1,6 +1,11 @@
 import { Book } from '@/types/book';
 import { AppService, BaseDir } from '@/types/system';
-import { useTransferStore, TransferItem, ReplicaTransferFile } from '@/store/transferStore';
+import {
+  useTransferStore,
+  TransferItem,
+  TransferType,
+  ReplicaTransferFile,
+} from '@/store/transferStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import {
   getActiveFileSyncBackends,
@@ -321,6 +326,21 @@ class TransferManager {
       .filter((id): id is string => id !== null);
   }
 
+  /**
+   * Of an upload and a delete of the same files, only the one asked for last
+   * counts. The other leaves the queue whatever its state, or a retry or a
+   * reload could run it again. If it is running, it still ends before the next
+   * transfer starts.
+   */
+  private dropReplicaTransfer(kind: string, replicaId: string, type: TransferType): void {
+    const { transfers, removeTransfer } = useTransferStore.getState();
+    for (const t of Object.values(transfers)) {
+      if (t.replicaKind !== kind || t.replicaId !== replicaId || t.type !== type) continue;
+      if (t.status !== 'completed') removeTransfer(t.id);
+    }
+    this.persistQueue();
+  }
+
   queueReplicaUpload(
     replicaKind: string,
     replicaId: string,
@@ -333,6 +353,7 @@ class TransferManager {
       console.warn('TransferManager not initialized');
       return null;
     }
+    this.dropReplicaTransfer(replicaKind, replicaId, 'delete');
     const store = useTransferStore.getState();
     const existing = store.getReplicaTransfer(replicaKind, replicaId, 'upload');
     if (existing) return existing.id;
@@ -394,6 +415,7 @@ class TransferManager {
       console.warn('TransferManager not initialized');
       return null;
     }
+    this.dropReplicaTransfer(replicaKind, replicaId, 'upload');
     const store = useTransferStore.getState();
     const existing = store.getReplicaTransfer(replicaKind, replicaId, 'delete');
     if (existing) return existing.id;
