@@ -219,9 +219,9 @@ impl Fbink {
                 self.0.lock().unwrap().sleep();
                 run("off");
                 // a key pressed meanwhile is read before the device goes down with it unheard
-                while !devices.woken(&mut power, SETTLE) {
+                while !devices.woken(&mut power, &mut touch, panel, SETTLE) {
                     run("sleep");
-                    if devices.woken(&mut power, UNASKED) {
+                    if devices.woken(&mut power, &mut touch, panel, UNASKED) {
                         break;
                     }
                 }
@@ -391,8 +391,15 @@ impl Devices {
         None
     }
 
-    /// Whether someone asks the sleeping device to wake within `wait`. Touches are none of that.
-    fn woken(&mut self, power: &mut Power, wait: Duration) -> bool {
+    /// Whether someone asks the sleeping device to wake within `wait`. Touches are none of that: the page
+    /// doesn't hear of them, only their place is kept for the next one.
+    fn woken(
+        &mut self,
+        power: &mut Power,
+        touch: &mut Touch,
+        panel: &Panel,
+        wait: Duration,
+    ) -> bool {
         let until = Instant::now() + wait;
         loop {
             let left = until.saturating_duration_since(Instant::now());
@@ -400,11 +407,14 @@ impl Devices {
                 return true;
             };
             let mut woken = false;
-            for (_, e) in &heard {
-                if let Some(turn) = power.event(*e) {
+            for &(touches, e) in &heard {
+                if let Some(turn) = power.event(e) {
                     woken = turn == Turn::Wake;
+                } else if touches {
+                    touch.event(e, panel, &|_| {});
                 }
             }
+            touch.cancel(panel, &|_| {});
             if woken || heard.is_empty() && left.is_zero() {
                 return woken;
             }
@@ -414,7 +424,43 @@ impl Devices {
 
 #[cfg(test)]
 mod tests {
-    use super::{scale, thick};
+    use std::cell::RefCell;
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    use std::time::Duration;
+
+    use super::super::evdev::{Event, Panel, Power, Touch};
+    use super::{Devices, Input, scale, thick};
+
+    // The kernel doesn't send the next finger what it shares with one that touched the sleeping device.
+    #[test]
+    fn a_touch_while_asleep_is_kept_from_the_page_and_not_forgotten() {
+        let panel = Panel {
+            swap: false,
+            mirror: (false, false),
+            size: (1072, 1448),
+            origin: (0, 0),
+        };
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        for (kind, code, value) in [(3u16, 57u16, 7i32), (3, 53, 500), (3, 54, 700), (0, 0, 0)] {
+            writer.write_all(&[0; Event::SIZE - 8]).unwrap();
+            writer.write_all(&kind.to_ne_bytes()).unwrap();
+            writer.write_all(&code.to_ne_bytes()).unwrap();
+            writer.write_all(&value.to_ne_bytes()).unwrap();
+        }
+        let (mut power, mut touch) = (Power::default(), Touch::default());
+        power.idle();
+        let mut devices = Devices(vec![(reader.as_raw_fd(), true)]);
+        assert!(!devices.woken(&mut power, &mut touch, &panel, Duration::from_millis(1)));
+
+        let seen = RefCell::new(Vec::new());
+        for (kind, code, value) in [(3, 57, -1), (0, 0, 0), (3, 57, 8), (3, 54, 900), (0, 0, 0)] {
+            let e = Event { kind, code, value };
+            touch.event(e, &panel, &|i| seen.borrow_mut().push(i));
+        }
+        let (x, y) = (500., 900.);
+        assert_eq!(seen.into_inner(), [Input::Pointer { x, y, down: true }]);
+    }
 
     #[test]
     fn a_line_is_refreshed_with_the_one_beside_it() {

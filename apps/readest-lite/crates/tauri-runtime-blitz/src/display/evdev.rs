@@ -88,6 +88,8 @@ pub(super) struct Touch {
     /// What is on the glass, and what was: a panel with slots leaves out what the next finger there has
     /// in common with the last one.
     contacts: Vec<Contact>,
+    /// The kernel dropped events: the rest of the frame they were in tells nothing.
+    lost: bool,
 }
 
 struct Contact {
@@ -108,6 +110,10 @@ enum Stage {
 
 impl Touch {
     pub fn event(&mut self, e: Event, panel: &Panel, on_input: &impl Fn(Input)) {
+        if self.lost {
+            self.lost = (e.kind, e.code) != (EV_SYN, SYN_REPORT);
+            return;
+        }
         match (e.kind, e.code) {
             (EV_ABS, ABS_MT_SLOT) => {
                 self.has_slots();
@@ -143,7 +149,10 @@ impl Touch {
                 }
             }
             (EV_KEY, BTN_TOUCH) if e.value == 0 => self.lift(),
-            (EV_SYN, SYN_DROPPED) => self.cancel(panel, on_input),
+            (EV_SYN, SYN_DROPPED) => {
+                self.cancel(panel, on_input);
+                self.lost = true;
+            }
             (EV_SYN, SYN_REPORT) => self.frame(panel, on_input),
             _ => {}
         }
@@ -436,7 +445,8 @@ mod tests {
         );
     }
 
-    // The kernel dropped events the app was slow to read: the lift may be among them.
+    // The kernel dropped events the app was slow to read: the lift may be among them, and the frame that
+    // was cut off has lost its start.
     #[test]
     fn a_finger_lifts_when_events_were_lost() {
         let (seen, mut touch) = (RefCell::new(Vec::new()), Touch::default());
@@ -446,6 +456,7 @@ mod tests {
             event(EV_ABS, Y, 2),
             event(EV_SYN, SYN_REPORT, 0),
             event(EV_SYN, SYN_DROPPED, 0),
+            event(EV_ABS, ID, 6),
             event(EV_ABS, X, 9),
             event(EV_SYN, SYN_REPORT, 0),
         ] {
@@ -465,7 +476,7 @@ mod tests {
         );
         let (first, next, other) = (finger(0, 1, 2), finger(1, 9, 8), finger(2, 90, 90));
         let lift = [event(EV_ABS, ID, -1)];
-        let start = [&first[..], &report, &lost, &next, &report].concat();
+        let start = [&first[..], &report, &lost, &report, &next, &report].concat();
         let alone = [&start[..], &lift, &report].concat();
         let beside = [
             &start[..],
