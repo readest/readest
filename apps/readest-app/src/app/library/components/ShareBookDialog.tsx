@@ -102,6 +102,7 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
     setGenerating(true);
     setErrorMessage(null);
     try {
+      transferManager.dropBookDelete(book.hash);
       // Upload first if the book isn't in Readest storage, which is what a share
       // link is served from. `uploadedAt` alone doesn't prove that: the file-sync
       // engine also stamps it for a book whose only cloud copy is on the selected
@@ -109,7 +110,6 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
       const inReadestStorage = !!book.uploadedAt && isReadestCloudStorageActive(settings);
       if (!inReadestStorage && appService) {
         try {
-          transferManager.dropBookDelete(book.hash);
           await appService.uploadBook(book, (progress) => {
             setUploadProgress((progress.progress / progress.total) * 100);
           });

@@ -190,7 +190,7 @@ class TransferManager {
     return this.readyPromise;
   }
 
-  /** For an upload: retried later, a failed delete would remove the new files. */
+  /** For an upload or a share: retried later, a failed delete would remove the files. */
   dropBookDelete(bookHash: string): void {
     const { transfers, removeTransfer } = useTransferStore.getState();
     for (const t of Object.values(transfers)) {

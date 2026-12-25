@@ -112,7 +112,8 @@ export async function deleteBook(
     }
   }
   if ((deleteAction === 'cloud' || deleteAction === 'both') && book.uploadedAt) {
-    const fps = [getRemoteBookFilename(book), getCoverFilename(book)];
+    // The book file goes last: uploadedAt stays if a delete fails, and stands for it.
+    const fps = [getCoverFilename(book), getRemoteBookFilename(book)];
     for (const fp of fps) {
       await deleteCloudFile(`${CLOUD_BOOKS_SUBDIR}/${fp}`);
     }
