@@ -370,13 +370,14 @@ export class BufferedTTSClient implements TTSClient {
     }
   }
 
-  // Parts of a sentence share its mark, one after another.
+  // Parts of a sentence share its mark, one after another. One a character says
+  // from start to end has a single part, in their voice.
   async #noteParts(marks: TTSMark[]): Promise<void> {
     let parts: { voiceId: string; text: string }[] = [];
     for (const [i, { name, language, voice, text }] of marks.entries()) {
       const isFirst = name !== marks[i - 1]?.name;
       const isLast = name !== marks[i + 1]?.name;
-      if (isFirst && isLast) continue;
+      if (isFirst && isLast && !voice) continue;
       if (isFirst) parts = [];
       parts.push({ voiceId: await this.#voiceFor(language, voice), text });
       if (isLast) recordParts(await this.getVoiceIdFromLang(language), parts);

@@ -1435,6 +1435,17 @@ describe('TTSPlayerSheet', () => {
       for (let i = 0; i < 2; i++) fireEvent.click(screen.getByLabelText('Go Back'));
       fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
       expect(saved()?.characters).toEqual([{ ...anna, voices: { en: expect.any(String) } }]);
+
+      // Deleting a character leads back to the list too.
+      const ivan = { id: 'i', name: 'Ivan', aliases: [], voices: {} };
+      viewSettings['ttsRoles'] = { enabled: false, characters: [anna, ivan] };
+      fireEvent.click(screen.getByText('Anna'));
+      fireEvent.click(screen.getByText('Voice'));
+      inFrench();
+      fireEvent.click(screen.getByLabelText('Go Back'));
+      fireEvent.click(screen.getByText('Delete'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      expect(saved()?.characters).toEqual([{ ...ivan, voices: { en: expect.any(String) } }]);
     });
 
     test('adds the characters the X-Ray knows and the list doesn’t', async () => {
