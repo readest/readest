@@ -483,6 +483,7 @@ const TTSPlayerSheet = ({
     view === 'roles' && hasRoleVoices
       ? assignVoices(roles.characters, roleLang, voiceGroups, [
           selectedVoice,
+          voiceId,
           TTSUtils.getDefaultVoice(roleLang)?.voiceId,
         ])
       : roles.characters;
@@ -494,10 +495,16 @@ const TTSPlayerSheet = ({
     setView('voice');
   };
 
+  // The list is about the language being read.
+  const openRoles = () => {
+    setRoleId('');
+    setVoiceLanguage('');
+    setView('roles');
+  };
+
   const handleBack = () => {
     if (view === 'role' || view === 'speakers') {
-      setRoleId('');
-      setView('roles');
+      openRoles();
     } else if (view === 'roles') {
       setRoleId(null);
       setView('voice');
@@ -1045,8 +1052,7 @@ const TTSPlayerSheet = ({
                 }
                 onClick={() => {
                   voicePreview.stop();
-                  setRoleId('');
-                  setView('roles');
+                  openRoles();
                 }}
               />
             </BoxedList>
