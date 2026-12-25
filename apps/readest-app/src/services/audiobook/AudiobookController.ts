@@ -289,6 +289,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     try {
       await this.#clock.play();
     } catch {
+      if (this.#terminated || this.#pauses !== pauses) return;
       // Chrome's autoplay policy rejects play() outright without ever firing
       // an element 'error' event, so #onError never runs: an unhandled
       // rejection escaped and the UI kept showing "playing" over silence.

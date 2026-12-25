@@ -430,17 +430,33 @@ describe('AudiobookController', () => {
       await controller.shutdown();
     });
 
-    it('does not start playing when closed while Play is under way', async () => {
-      let release!: () => void;
+    // Closing the player makes the element refuse a Play that is under way.
+    it.each([
+      'starts',
+      'is refused',
+    ])('stays silent when Play %s after it was closed', async (how) => {
+      vi.useFakeTimers();
+      const onPlay = vi.fn();
+      controller = new AudiobookController(source(), clock, { onPlay });
+      let settle!: () => void;
       vi.spyOn(clock, 'play').mockImplementationOnce(
-        () => new Promise<void>((resolve) => (release = resolve)),
+        () =>
+          new Promise<void>((resolve, reject) => {
+            settle = how === 'starts' ? resolve : () => reject(new Error('AbortError'));
+          }),
       );
       const starting = controller.start();
-      await vi.waitFor(() => expect(release).toBeDefined());
+      await vi.waitFor(() => expect(settle).toBeDefined());
       await controller.shutdown();
-      release();
+      const told = vi.fn();
+      controller.addEventListener('tts-state-change', told);
+      settle();
       await starting;
-      expect(controller.state).not.toBe('playing');
+      await Promise.resolve();
+      expect(told).not.toHaveBeenCalled();
+      expect(onPlay).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      vi.useRealTimers();
     });
 
     it("speaks the listener's language", async () => {
