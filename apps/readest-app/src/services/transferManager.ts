@@ -47,7 +47,7 @@ class TransferManager {
   private appService: AppService | null = null;
   private isProcessing = false;
   private abortControllers: Map<string, AbortController> = new Map();
-  private waitingRetries = new Set<string>();
+  private waitingRetries = new Map<string, ReturnType<typeof setTimeout>>();
   private isInitialized = false;
   private isInitializing = false;
   private getLibrary: (() => Book[]) | null = null;
@@ -443,6 +443,8 @@ class TransferManager {
       controller.abort();
       this.abortControllers.delete(transferId);
     }
+    clearTimeout(this.waitingRetries.get(transferId));
+    this.waitingRetries.delete(transferId);
 
     useTransferStore.getState().setTransferStatus(transferId, 'cancelled', undefined, 'user');
     this.persistQueue();
@@ -626,11 +628,13 @@ class TransferManager {
         );
 
         // The queue passes over it until then: it runs again after every transfer.
-        this.waitingRetries.add(transfer.id);
-        setTimeout(() => {
-          this.waitingRetries.delete(transfer.id);
-          this.processQueue();
-        }, delay);
+        this.waitingRetries.set(
+          transfer.id,
+          setTimeout(() => {
+            this.waitingRetries.delete(transfer.id);
+            this.processQueue();
+          }, delay),
+        );
       } else {
         // Background work fails quietly. The success path has always honoured
         // `isBackground`; the failure path did not, so a broken replica sync

@@ -1274,29 +1274,44 @@ describe('TransferManager', () => {
       expect(infoToasts).toHaveLength(0);
     });
 
-    test('retries wait 2, 4 and 8 seconds, unless asked for', async () => {
-      const book = makeBook({ hash: 'h1' });
-      const appService = makeAppService();
-      const start = Date.now();
-      const tries: number[] = [];
-      (appService['uploadBook'] as Mock).mockImplementation(async () => {
-        tries.push(Math.round((Date.now() - start) / 1000));
-        throw new Error('Network fail');
+    describe('waiting to retry a failed transfer', () => {
+      const setup = async () => {
+        const book = makeBook({ hash: 'h1' });
+        const appService = makeAppService();
+        const start = Date.now();
+        const tries: number[] = [];
+        (appService['uploadBook'] as Mock).mockImplementation(async () => {
+          tries.push(Math.round((Date.now() - start) / 1000));
+          throw new Error('Network fail');
+        });
+        await transferManager.initialize(
+          appService as never,
+          () => [book],
+          vi.fn().mockResolvedValue(undefined),
+          translationFn,
+        );
+        return { id: transferManager.queueUpload(book)!, tries };
+      };
+
+      test('retries wait 2, 4 and 8 seconds, unless asked for', async () => {
+        const { tries } = await setup();
+        await vi.advanceTimersByTimeAsync(30000);
+        expect(tries).toEqual([0, 2, 6, 14]);
+
+        transferManager.retryAllFailed();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(tries).toEqual([0, 2, 6, 14, 30]);
       });
-      await transferManager.initialize(
-        appService as never,
-        () => [book],
-        vi.fn().mockResolvedValue(undefined),
-        translationFn,
-      );
 
-      transferManager.queueUpload(book);
-      await vi.advanceTimersByTimeAsync(30000);
-      expect(tries).toEqual([0, 2, 6, 14]);
-
-      transferManager.retryAllFailed();
-      await vi.advanceTimersByTimeAsync(500);
-      expect(tries).toEqual([0, 2, 6, 14, 30]);
+      test('a transfer cancelled while it waits can be retried at once', async () => {
+        const { id, tries } = await setup();
+        await vi.advanceTimersByTimeAsync(1000);
+        transferManager.cancelTransfer(id);
+        transferManager.retryTransfer(id);
+        await vi.advanceTimersByTimeAsync(30000);
+        // The wait that was cancelled doesn't cut the next one short either.
+        expect(tries).toEqual([0, 1, 5, 13]);
+      });
     });
 
     test('failed transfer with retries schedules retry', async () => {
