@@ -1,6 +1,6 @@
 'use client';
 
-import posthog from 'posthog-js';
+import posthog, { type CaptureResult } from 'posthog-js';
 import { ReactNode } from 'react';
 import { PostHogProvider } from 'posthog-js/react';
 import { applyPostHogConsent, getTelemetryDecision } from '@/utils/telemetry';
@@ -14,6 +14,21 @@ const posthogKey =
   atob(process.env['NEXT_PUBLIC_DEFAULT_POSTHOG_KEY_BASE64']!);
 
 let initialized = false;
+
+/**
+ * PostHog adds the page's address to every event, in properties of several names.
+ * What comes after its path can be private.
+ */
+const cutPageAddresses = (event: CaptureResult | null) => {
+  for (const properties of [event?.properties, event?.$set, event?.$set_once]) {
+    for (const [name, value] of Object.entries(properties ?? {})) {
+      if (typeof value === 'string' && /^\w+:\/\//.test(value)) {
+        properties![name] = value.split(/[?#]/)[0];
+      }
+    }
+  }
+  return event;
+};
 
 /**
  * Start PostHog after the boot code has resolved the consent decision, so the
@@ -45,6 +60,7 @@ export const initPostHog = () => {
     disable_external_dependency_loading: true,
     disable_session_recording: true,
     disable_surveys: true,
+    before_send: cutPageAddresses,
   });
   // Apply the decision now that init has set the project token. PostHog keeps
   // consent under a token-specific key, so an older grant stored there would

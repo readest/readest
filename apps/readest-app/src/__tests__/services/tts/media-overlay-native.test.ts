@@ -146,8 +146,8 @@ describe('NativeNarrationPlayer source selection', () => {
     }
   });
 
-  // An .mp4 or .m4a does not say which codec it holds, and the Linux decoder
-  // has no Opus (#7560): the file is declined for the web view, which has.
+  // An .mp4 or .m4a does not say which codec it holds (#7560): one the Linux
+  // decoder lacks is declined for the web view, which may have it.
   test.each([
     ['a book entry', { getMediaSource: async () => WINDOW }],
     ['a paired audiobook', { resolvePath: async () => '/books/hash/audio.m4b' }],
@@ -232,8 +232,8 @@ describe('MediaOverlayClient on Linux Tauri', () => {
     expect(writeFile).not.toHaveBeenCalled();
   });
 
-  // The native load rejects as the Linux decoder does for Opus, once `gate`
-  // opens; the media proxy and each fallback element are recorded.
+  // The native load rejects as the Linux decoder does for a codec it lacks, once
+  // `gate` opens; the media proxy and each fallback element are recorded.
   const declineNativeLoad = (gate: Promise<void> = Promise.resolve()) => {
     const elements: Array<{ src: string }> = [];
     const proxyArgs: unknown[] = [];

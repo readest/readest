@@ -328,7 +328,7 @@ pub(crate) struct BlitzWebview {
     /// The window's visibility (shared with it): a hidden window runs its page but paints nothing,
     /// so an app with `"visible": false` shows its first frame when it calls `show()`.
     pub visible: Arc<std::sync::atomic::AtomicBool>,
-    /// BLITZ_TAURI_WINDOW: frames shown in an X11 window, its input sent back as `Message::Pointer`.
+    /// BLITZ_TAURI_WINDOW: frames shown on a screen, its input sent back as `Message::Pointer`.
     #[cfg(feature = "window")]
     display: Option<crate::display::Display>,
 }

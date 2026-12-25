@@ -55,8 +55,13 @@ const SQUARE = `data:image/svg+xml,${encodeURIComponent(
 const added: Element[] = [];
 
 // The book's CSS first, then the reader's, as the paginator injects them
-const render = async (bookCss: string, html: string, layout: Partial<ViewSettings> = {}) => {
-  for (const css of [bookCss, getStyles({ ...settings, ...layout }, themeCode)]) {
+const render = async (
+  bookCss: string,
+  html: string,
+  layout: Partial<ViewSettings> = {},
+  theme = themeCode,
+) => {
+  for (const css of [bookCss, getStyles({ ...settings, ...layout }, theme)]) {
     const style = document.createElement('style');
     style.textContent = css;
     document.head.appendChild(style);
@@ -159,6 +164,26 @@ describe('images inline with text', () => {
 
     expect(img.classList.contains('has-text-siblings')).toBe(true);
     expect(img.getBoundingClientRect().height).toBeCloseTo(20, 0);
+  });
+
+  // Taken for a glyph, a cover beside a hidden label was drawn as ink in the
+  // text color in dark mode, or shrank to 1em (#9489)
+  test.each([
+    ['display: none', '.label { display: none; }'],
+    [
+      'visually hidden',
+      '.label { position: absolute; width: 1px; height: 1px; overflow: hidden; }',
+    ],
+  ])('a cover beside a label with %s is drawn as it is (#9489)', async (_, css) => {
+    const img = await render(
+      css,
+      `<div><span class="label">Cover</span><img src="${SQUARE}"/></div>`,
+      {},
+      { ...themeCode, bg: '#222222', fg: '#e0e0e0', isDarkMode: true },
+    );
+
+    expect(getComputedStyle(img).filter).toBe('none');
+    expect(img.getBoundingClientRect().height).toBeCloseTo(200, 0);
   });
 
   test('a glyph image next to text is still clamped to 1em', async () => {

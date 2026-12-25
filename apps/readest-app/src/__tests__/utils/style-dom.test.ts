@@ -755,6 +755,27 @@ describe('applyImageStyle', () => {
     expect(img.classList.contains('has-text-siblings')).toBe(false);
   });
 
+  // A cover with a label for screen readers is not a glyph in a line of text:
+  // dark mode drew it as ink in the text color (#9489)
+  it.each([
+    ['hidden', 'display: none'],
+    ['visually hidden', 'position: absolute; width: 1px; height: 1px; overflow: hidden'],
+    ['fixed', 'position: fixed; left: -9999px'],
+  ])('does not add has-text-siblings for %s text beside an image (#9489)', (_, css) => {
+    document.body.innerHTML = `<div><span style="${css}">Cover</span><img src="cover.jpg"></div>`;
+    applyImageStyle(document);
+    const img = document.querySelector('img')!;
+    expect(img.classList.contains('has-text-siblings')).toBe(false);
+  });
+
+  it('still adds has-text-siblings for text past a hidden label (#9489)', () => {
+    document.body.innerHTML =
+      '<p><b>生</b><span style="display: none">note</span><img src="glyph.png"></p>';
+    applyImageStyle(document);
+    const img = document.querySelector('img')!;
+    expect(img.classList.contains('has-text-siblings')).toBe(true);
+  });
+
   it('still adds has-text-siblings to an inline-block image beside text (#8807)', () => {
     document.body.innerHTML = '<p>前<img src="glyph.png" style="display: inline-block">後</p>';
     applyImageStyle(document);

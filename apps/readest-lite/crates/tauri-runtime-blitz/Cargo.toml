@@ -40,14 +40,16 @@ ureq = "3.5"
 raw-window-handle = "0.6"
 log = "0.4"
 x11rb = { version = "0.13", optional = true }
+# AppLoad's socket (display/qtfb.rs).
+libc = { version = "0.2", optional = true }
 
 [features]
 default = ["system-fonts"]
 system-fonts = ["blitz-dom/system-fonts"]
 # Only to sit in a tauri build that has GTK on (the trait then has GTK methods); Blitz never uses it.
 gtk = ["dep:gtk", "tauri-runtime/gtk"]
-# BLITZ_TAURI_WINDOW: show frames in an X11 window and take mouse/keyboard input (display/x11.rs).
-window = ["dep:x11rb"]
+# BLITZ_TAURI_WINDOW: show frames in an X11 or AppLoad window and take its input (display.rs).
+window = ["dep:x11rb", "dep:libc"]
 # Mirrors tauri-runtime: the trait has `transparent` on macOS only with it.
 macos-private-api = ["tauri-runtime/macos-private-api"]
 

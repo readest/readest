@@ -44,6 +44,8 @@ const saga = (position: string, book?: Partial<Book>) =>
 /** A stand-in for AniList: the reader's list, and what a request does to it. */
 const anilist = {
   list: {} as Record<number, { progress: number; status: string }>,
+  /** How many chapters a manga has: AniList knows only once it has ended. */
+  chapters: null as number | null,
   gone: [] as number[],
   requests: 0,
   saves: [] as { mediaId: number; chapter: number; status: string }[],
@@ -74,6 +76,7 @@ const stored = () => useSettingsStore.getState().settings.anilist;
 beforeEach(() => {
   Object.assign(anilist, {
     list: {},
+    chapters: null,
     gone: [],
     requests: 0,
     saves: [],
@@ -96,7 +99,8 @@ beforeEach(() => {
       anilist.list[mediaId] = { progress: chapter, status };
       return answer(200, { data: { SaveMediaListEntry: { progress: chapter } } });
     }
-    return answer(200, { data: { Media: { mediaListEntry: anilist.list[mediaId] ?? null } } });
+    const { chapters, list } = anilist;
+    return answer(200, { data: { Media: { chapters, mediaListEntry: list[mediaId] ?? null } } });
   });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -153,6 +157,26 @@ describe('which chapter goes out', () => {
     setUp({}, [saga('2')]);
     await syncFinishedChapters(envConfig);
     expect(anilist.saves.map((save) => save.status)).toEqual(saved);
+  });
+
+  it.each([
+    ['its last chapter', '11', 'CURRENT', 'COMPLETED'],
+    ['a bonus chapter after it', '12', 'CURRENT', 'COMPLETED'],
+    ['the chapter before', '10', 'CURRENT', 'CURRENT'],
+    ['its last chapter again', '11', 'REPEATING', 'REPEATING'],
+  ])('a manga of 11 chapters, after %s', async (_name, chapter, status, saved) => {
+    anilist.chapters = 11;
+    anilist.list[SAGA] = { progress: 1, status };
+    setUp({}, [saga(chapter)]);
+    await syncFinishedChapters(envConfig);
+    expect(anilist.saves.map((save) => save.status)).toEqual([saved]);
+  });
+
+  it('completes a manga that was not on the list yet', async () => {
+    anilist.chapters = 1;
+    setUp({}, [saga('1')]);
+    await syncFinishedChapters(envConfig);
+    expect(anilist.saves).toEqual([{ mediaId: SAGA, chapter: 1, status: 'COMPLETED' }]);
   });
 
   it('sends nothing for a series that is not linked, or while sync is off', async () => {

@@ -59,16 +59,17 @@ export function middleware(request: NextRequest) {
   // of the top-level browsing context, determined by the document's headers.
   const response = NextResponse.next();
   response.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-  // The /s share landing embeds the book cover via an <img> that redirects to a
-  // cross-origin R2 presigned URL. Under COEP: require-corp the browser blocks
-  // that image, because R2 can't attach a Cross-Origin-Resource-Policy header to
-  // a presigned GET. `credentialless` keeps the page cross-origin isolated — so
-  // EnvContext can still boot the Turso replica (SharedArrayBuffer) here when the
-  // user has sync enabled — while dropping the CORP requirement for no-cors
-  // subresources, letting the cover load with no client-side change. Every other
-  // route keeps the stricter require-corp.
+  // Under COEP: require-corp the browser blocks an <img> from another site that
+  // sends no Cross-Origin-Resource-Policy header: a picture linked in a Markdown
+  // book (#9305), or the /s share landing's cover, which redirects to a
+  // cross-origin R2 presigned URL. `credentialless` loads them without cookies
+  // and keeps the page cross-origin isolated. A browser that doesn't know the
+  // value, such as Safari, would lose the isolation, so it keeps require-corp;
+  // /s, which has to show its cover, takes that loss.
   const path = request.nextUrl.pathname;
-  const coep = path === '/s' || path.startsWith('/s/') ? 'credentialless' : 'require-corp';
+  const chromium = /Chrome\/(\d+)/.exec(request.headers.get('user-agent') ?? '');
+  const isCredentialless = Number(chromium?.[1]) >= 96 || path === '/s' || path.startsWith('/s/');
+  const coep = isCredentialless ? 'credentialless' : 'require-corp';
   response.headers.set('Cross-Origin-Embedder-Policy', coep);
   return response;
 }
