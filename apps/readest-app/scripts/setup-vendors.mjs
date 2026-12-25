@@ -17,8 +17,8 @@ const source = 'node_modules/tesseract.js-core';
 const target = 'public/vendor/tesseract';
 mkdirSync(`${target}/core`, { recursive: true });
 mkdirSync(`${target}/dist`, { recursive: true });
-copyFileSync(`${source}/LICENSE`, `${target}/core/LICENSE`);
-for (const file of ['LICENSE.md', 'dist/worker.min.js', 'dist/worker.min.js.LICENSE.txt']) {
+copyFileSync(`${source}/LICENSE`, `${licenses}/LICENSE-APACHE-2.0.txt`);
+for (const file of ['dist/worker.min.js', 'dist/worker.min.js.LICENSE.txt']) {
   copyFileSync(`node_modules/tesseract.js/${file}`, `${target}/${file}`);
 }
 
