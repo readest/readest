@@ -52,12 +52,14 @@ const mount = async (attributes: Record<string, string> = {}) => {
   await pause(400);
 };
 
-/** Waits until the strip has stood still for longer than it takes to settle. */
+/**
+ * Waits until the strip has stood still for longer than it takes to settle, by
+ * looks: a browser that stalls lets time pass without moving the strip.
+ */
 const settle = async () => {
   let last = -1;
-  let still = performance.now();
-  while (performance.now() - still < 350) {
-    if (renderer.scrollTop !== last) still = performance.now();
+  for (let still = 0; still < 12; still++) {
+    if (renderer.scrollTop !== last) still = 0;
     last = renderer.scrollTop;
     await pause(30);
   }
