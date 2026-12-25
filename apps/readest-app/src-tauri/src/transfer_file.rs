@@ -314,8 +314,7 @@ static DOWNLOADS: LazyLock<Mutex<HashMap<u32, Arc<Notify>>>> = LazyLock::new(Def
 /// Runs a download until it ends or `cancel_download` is called with its id.
 /// Dropping it closes the connection and removes what it has written.
 async fn cancellable<T>(id: u32, download: impl Future<Output = Result<T>>) -> Result<T> {
-    let cancelled = Arc::new(Notify::new());
-    DOWNLOADS.lock().unwrap().insert(id, cancelled.clone());
+    let cancelled = DOWNLOADS.lock().unwrap().entry(id).or_default().clone();
     let result = tokio::select! {
         result = download => result,
         _ = cancelled.notified() => Err(Error::Cancelled),
@@ -326,9 +325,13 @@ async fn cancellable<T>(id: u32, download: impl Future<Output = Result<T>>) -> R
 
 #[command]
 pub fn cancel_download(id: u32) {
-    if let Some(cancelled) = DOWNLOADS.lock().unwrap().get(&id) {
-        cancelled.notify_one();
-    }
+    // It can overtake the download's own start, which then finds this waiting.
+    DOWNLOADS
+        .lock()
+        .unwrap()
+        .entry(id)
+        .or_default()
+        .notify_one();
 }
 
 #[command]
@@ -1287,6 +1290,18 @@ mod tests {
             matches!(&error, super::Error::Request(e) if e.is_timeout()),
             "{error:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_cancel_that_comes_before_its_download_still_counts() {
+        super::cancel_download(9);
+        let download = super::cancellable(9, std::future::pending::<super::Result<()>>());
+        let result = tokio::time::timeout(std::time::Duration::from_secs(1), download).await;
+        assert!(
+            matches!(result, Ok(Err(super::Error::Cancelled))),
+            "{result:?}"
+        );
+        assert!(!super::DOWNLOADS.lock().unwrap().contains_key(&9));
     }
 
     #[tokio::test]

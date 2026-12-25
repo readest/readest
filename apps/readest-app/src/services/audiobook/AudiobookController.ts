@@ -100,7 +100,8 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #loading: Promise<boolean> | null = null;
   #dropLoad: (() => void) | null = null;
   // Where it puts the listener. Until it lands the clock reads 0, or the last
-  // track's time (#8957). A seek within its track moves this.
+  // track's time (#8957). A seek within its track moves this. After a failed
+  // load, this is the place to retry.
   #loadingAt = 0;
   // The clock holds the track that was asked for last.
   #ready = false;
@@ -146,7 +147,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
         if (this.#terminated || this.#state !== 'playing') return;
         void this.#clock.play();
       })
-      .catch(() => this.#onError());
+      .catch(() => this.#interrupt(this.#loadingAt));
   };
 
   // The clock played on into the next track itself (#8686).
@@ -280,7 +281,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       try {
         await this.#loadGlobal(resumeAt);
       } catch {
-        this.#interrupt(resumeAt);
+        this.#interrupt(this.#loadingAt);
         return;
       }
     }
@@ -359,7 +360,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       try {
         if (!(await this.#loadGlobal(clamped))) return;
       } catch {
-        this.#interrupt(clamped);
+        this.#interrupt(this.#loadingAt);
         return;
       }
     } else if (this.#loading) {

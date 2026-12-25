@@ -174,9 +174,10 @@ export class NativeAudiobookClock implements AudiobookClock {
       this.#nativeSession = null;
     }
     await this.#ensureReady();
+    // A newer load may have reached the player already.
+    if (signal.aborted) return;
     if (this.#getFile) {
       await invoke('plugin:native-tts|playout_control', { payload: { action: 'abort' } });
-      // A newer load is on its way already.
       if (signal.aborted) return;
       try {
         path = await this.#getFile(url, signal);

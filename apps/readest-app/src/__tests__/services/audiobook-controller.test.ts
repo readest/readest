@@ -826,6 +826,32 @@ describe('AudiobookController', () => {
       expect(controller.getPlaybackInfo()!.position).toBe(150);
     });
 
+    it('stays at the last place asked for when the track fails', async () => {
+      const failAt = async (seconds: number) => {
+        const seek = controller.seekToTime(seconds);
+        fail(new Error('404'));
+        await seek;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      };
+      void controller.seekToTime(150);
+      await failAt(180);
+      expect(controller.getPlaybackInfo()!.position).toBe(180);
+
+      void controller.start(); // tries again
+      await failAt(170);
+      expect(controller.getPlaybackInfo()!.position).toBe(170);
+    });
+
+    it('stays at the start of the next track when that fails', async () => {
+      land();
+      await vi.waitFor(() => expect(controller.state).toBe('playing'));
+      clock.currentTime = 100; // the end of track 1
+      clock.emit('ended');
+      fail(new Error('404'));
+      await vi.waitFor(() => expect(controller.state).toBe('paused'));
+      expect(controller.getPlaybackInfo()!.position).toBe(100);
+    });
+
     it('ignores the end of the track before while the next one loads', async () => {
       const jump = controller.seekToTime(150);
       clock.emit('ended');

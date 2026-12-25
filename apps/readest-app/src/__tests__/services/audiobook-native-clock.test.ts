@@ -165,6 +165,26 @@ describe('NativeAudiobookClock', () => {
     });
   });
 
+  // A skip while the clock still registers its listener.
+  test.each([
+    'streams',
+    'fetches files',
+  ])('a load overtaken early sends the player nothing: %s', async (how) => {
+    let registered = () => {};
+    vi.mocked(addPluginListener).mockImplementationOnce(
+      () => new Promise((done) => (registered = () => done({ unregister } as never))),
+    );
+    const getFile = how === 'streams' ? undefined : async (url: string) => url;
+    const clock = new NativeAudiobookClock({ getFile });
+    const first = clock.load('http://x/1.m4b', 0);
+    await clock.load('http://x/2.m4b', 0);
+    const sent = controlCalls.length;
+
+    registered();
+    await first;
+    expect(controlCalls.slice(sent)).toEqual([]);
+  });
+
   test('load() resolves once the plugin accepts it, not once it starts buffering', async () => {
     const clock = new NativeAudiobookClock();
     // The mocked invoke resolves synchronously (no separate "ready" event is
