@@ -206,13 +206,22 @@ export class ReaderPage extends BasePage {
     // script meanwhile can lose its popup, so wait until they are quiet.
     const jump = await this.foliateView.evaluateHandle((view) => ({
       settled: new Promise<void>((resolve) => {
+        const listeners = new AbortController();
+        const { signal } = listeners;
         let quiet: ReturnType<typeof setTimeout>;
         const wait = () => {
           clearTimeout(quiet);
-          quiet = setTimeout(resolve, 500);
+          quiet = setTimeout(() => {
+            listeners.abort();
+            resolve();
+          }, 500);
         };
-        view.addEventListener('relocate', wait);
-        view.addEventListener('load', wait);
+        // Only what follows the click counts: the book may still be opening.
+        const onClick = () => {
+          view.addEventListener('relocate', wait, { signal });
+          view.addEventListener('load', wait, { signal });
+        };
+        document.addEventListener('click', onClick, { capture: true, once: true });
       }),
     }));
     await this.tocItems.nth(index).click();
