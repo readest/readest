@@ -640,7 +640,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       const isOwnReport =
         (!!remoteProgress.device_id && remoteProgress.device_id === config.deviceId) ||
         (isCfiProgress(remoteProgress.progress) &&
-          isCfiOnPage(remoteProgress.progress!, progress.location));
+          isStillOnPage(remoteProgress.progress!, progress.location));
       const localTimestamp =
         (isOwnReport ? undefined : getPositionTime(bookData?.config)) ||
         bookData?.config?.updatedAt ||
@@ -793,7 +793,14 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
   }, [syncState]);
 
   useEffect(() => {
-    if (progress?.location !== pageLeft.current) pageLeft.current = null;
+    const location = progress?.location;
+    if (location !== pageLeft.current) pageLeft.current = null;
+    // Coming back to the sent page is reading again, also when the pages in
+    // between were not sent.
+    const sent = lastSentPosition.current;
+    if (sent?.location && location && !isStillOnPage(sent.location, location)) {
+      sent.location = undefined;
+    }
   }, [progress?.location]);
 
   // A changed setting or leaving the window is no reading: sending the same

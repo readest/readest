@@ -2209,6 +2209,18 @@ describe('useKOSync — an older position never goes out first (#9374)', () => {
       expect(h.goTo).not.toHaveBeenCalled();
     });
 
+    test('and takes a report from where this page ends, which is the next page', async () => {
+      const page = 'epubcfi(/6/4!/4,/2/2,/2/8)';
+      savedSince(page);
+      h.config.positionTime = { location: page, at: Date.now() - 2 * HOUR };
+      h.localProgress = { ...h.localProgress, location: page };
+      const nextPage = 'epubcfi(/6/4!/4/2/8)';
+      h.remote['progress'] = nextPage;
+      renderHook(() => useKOSync('h1-view1'));
+      await settle();
+      expect(h.goTo).toHaveBeenCalledWith(nextPage);
+    });
+
     test('nor sends the same page again, as leaving the window does not either', async () => {
       h.settings.kosync.strategy = 'silent';
       h.getProgressMock.mockResolvedValue(null);
@@ -2228,6 +2240,21 @@ describe('useKOSync — an older position never goes out first (#9374)', () => {
       moveTo(THERE, rerender);
       await leaveWindow();
       expect(h.updateProgressMock).toHaveBeenCalledTimes(2);
+    });
+
+    test('but sends it after reading elsewhere, even if that was not sent', async () => {
+      h.settings.kosync.strategy = 'silent';
+      h.getProgressMock.mockResolvedValue(null);
+      const { rerender } = renderHook(() => useKOSync('h1-view1'));
+      await settle();
+      await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+
+      h.updateProgressMock.mockResolvedValueOnce(false);
+      moveTo(THERE, rerender);
+      await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+      moveTo(HERE, rerender);
+      await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+      expect(h.updateProgressMock).toHaveBeenCalledTimes(3);
     });
   });
 });
