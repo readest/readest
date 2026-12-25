@@ -245,13 +245,14 @@ leave them alone even when they get a new comment.
 ```bash
 gh search issues --repo readest/readest --state open --sort created --limit 10 \
   --json number,title,author,commentsCount,createdAt,updatedAt,url
-gh api 'repos/readest/readest/pulls?state=open&sort=updated&direction=desc&per_page=50' \
+gh api --paginate 'repos/readest/readest/pulls?state=open&per_page=100' \
   --jq ".[] | select(.updated_at >= \"$SINCE\") | \"#\(.number) \(.user.login)\""
 ```
 
 Go through all ten every tick, not only those updated since the last one: when
 an issue closes, an older one moves up into the list. The second command lists
-the PRs that changed, by number and author only.
+the PRs that changed, by number and author only; with no `since` yet, it lists
+every open PR.
 
 Split the PRs: `$OWNER`'s (followed under "Follow the loop's open PRs") and
 everyone else's (skipped unread, see Trust boundary). Skip an issue whose
