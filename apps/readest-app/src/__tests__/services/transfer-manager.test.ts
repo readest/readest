@@ -1334,6 +1334,31 @@ describe('TransferManager', () => {
       expect(transfer!.retryCount).toBeGreaterThanOrEqual(1);
     });
 
+    test('a failed cloud delete goes once its book is uploaded again', async () => {
+      const book = makeBook({ hash: 'h1' });
+      const appService = makeAppService();
+      (appService['deleteBook'] as Mock).mockRejectedValue(new Error('network error'));
+      const updateBook = vi.fn().mockResolvedValue(undefined);
+      await transferManager.initialize(
+        appService as never,
+        () => [book],
+        updateBook,
+        translationFn,
+      );
+
+      const deleteId = transferManager.queueDelete(book)!;
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(useTransferStore.getState().transfers[deleteId]!.status).toBe('failed');
+      (appService['deleteBook'] as Mock).mockClear();
+
+      transferManager.queueUpload(book);
+      transferManager.retryAllFailed();
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(appService['uploadBook']).toHaveBeenCalledTimes(1);
+      expect(appService['deleteBook']).not.toHaveBeenCalled();
+    });
+
     test('paused queue does not process transfers', async () => {
       const book = makeBook({ hash: 'h1', title: 'Paused Book' });
       const appService = makeAppService();

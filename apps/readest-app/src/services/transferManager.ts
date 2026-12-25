@@ -195,6 +195,16 @@ class TransferManager {
     return this.readyPromise;
   }
 
+  /** For an upload or a share: retried later, a failed delete would remove the files. */
+  dropBookDelete(bookHash: string): void {
+    const { transfers, removeTransfer } = useTransferStore.getState();
+    for (const t of Object.values(transfers)) {
+      if (t.kind !== 'book' || t.bookHash !== bookHash || t.type !== 'delete') continue;
+      if (t.status !== 'completed') removeTransfer(t.id);
+    }
+    this.persistQueue();
+  }
+
   queueUpload(book: Book, priority: number = 10): string | null {
     if (!this.isReady()) {
       console.warn('TransferManager not initialized');
@@ -219,6 +229,8 @@ class TransferManager {
     if (existing) {
       return existing.id;
     }
+
+    this.dropBookDelete(book.hash);
 
     const transferId = store.addTransfer(book.hash, book.title, 'upload', priority);
     this.persistQueue();
