@@ -28,6 +28,7 @@ import { openFeedBookDoc } from '@/services/rss/feedReader';
 import { computeBookNav, hydrateBookNav, isBookNavCacheCurrent, updateToc } from '@/services/nav';
 import {
   formatTitle,
+  getLocalBookFilename,
   getMetadataHash,
   getPrimaryLanguage,
   parseSeriesPosition,
@@ -445,7 +446,15 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       if (file && (!bookDoc.metadata.title || bookDoc.metadata.title === file.name)) {
         bookDoc.metadata.title = getBaseFilename(file.name);
       }
-      book.sourceTitle = formatTitle(bookDoc.metadata.title);
+      // The managed file is named after sourceTitle: keep one that still finds it.
+      const fileTitle = formatTitle(bookDoc.metadata.title);
+      if (
+        !book.sourceTitle ||
+        (book.sourceTitle !== fileTitle &&
+          !(await appService.exists(getLocalBookFilename(book), 'Books')))
+      ) {
+        book.sourceTitle = fileTitle;
+      }
       // Correct language codes mistakenly set with language names
       if (typeof bookDoc.metadata?.language === 'string') {
         if (bookDoc.metadata.language in SUPPORTED_LANGNAMES) {

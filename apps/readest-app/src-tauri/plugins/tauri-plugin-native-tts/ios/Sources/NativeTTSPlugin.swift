@@ -561,23 +561,12 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // restarts the audio itself.
   private var audioSessionObservers: [NSObjectProtocol] = []
 
-  // Timestamp of our own audio-session operations (claim/bounce). The system
-  // reacts to these with interruption notifications / pause commands aimed at
-  // the app itself; pause-like events inside this shadow window are
-  // self-inflicted churn, not user intent (device iOS 18.7: TTS died after
-  // one sentence — a pause landed right after the claim/re-claim at speech
-  // start). Real interruptions and user taps land outside the window.
-  private var lastSessionOpTime = Date.distantPast
   // Rate limit for the category tug-of-war with WebKit.
   private var lastReclaimTime = Date.distantPast
   // .ended is only acted on when its .began was actually forwarded to JS —
   // an interruption can outlast any time window (a phone call), so the pair
   // is matched by this flag, not by time.
   private var interruptionForwarded = false
-
-  private func withinSessionOpWindow() -> Bool {
-    return Date().timeIntervalSince(lastSessionOpTime) < 2.0
-  }
 
 
   // Silent in-process keep-alive. TTS audio renders inside WebKit's media
@@ -1018,7 +1007,6 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     keepAliveLog.log(
       "audio session after claim: category=\(session.category.rawValue) options=\(session.categoryOptions.rawValue)"
     )
-    lastSessionOpTime = Date()
     // Tell native-bridge's VolumeKeyHandler we own the shared session, so its
     // interception rides it as-is instead of flipping it to .mixWithOthers
     // (which would vacate the Now Playing slot).
@@ -1085,10 +1073,6 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     else { return }
     switch type {
     case .began:
-      if withinSessionOpWindow() {
-        keepAliveLog.log("interruption began IGNORED (self-inflicted session op)")
-        return
-      }
       // A paused player has nothing to resume when the interruption ends.
       let wasPlaying = isPlaybackActive
       interruptionForwarded = wasPlaying
@@ -1104,10 +1088,10 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       // never paused it: the webview never ran the forwarded pause because
       // its content process is suspended while the native player alone
       // carries the audio (an audiobook in CarPlay with the phone locked,
-      // #6444), or the .began fell inside the self-op window. The play event
-      // below would sit in the same queue, so the player has to be restarted
-      // here. Index -1 means the item already ended (inter-sentence gap);
-      // restarting it would replay its end and advance twice.
+      // #6444). The play event below would sit in the same queue, so the
+      // player has to be restarted here. Index -1 means the item already ended
+      // (inter-sentence gap); restarting it would replay its end and advance
+      // twice.
       let resumeNatively =
         playoutStarted && playoutCurrentIndex != -1 && playoutPlayer?.currentItem != nil
         && playoutPlayer?.rate == 0
@@ -1122,6 +1106,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
         setKeepAlivePlaying(true)
       }
       if wasForwarded {
+        // Until the page reports it: another interruption may begin first.
+        if coldReadAloud == nil { webViewPlaying = true }
         triggerMediaSession("media-session-play")
       }
     @unknown default:
@@ -1188,12 +1174,6 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     center.pauseCommand.isEnabled = true
     addRemoteTarget(center.pauseCommand) { [weak self] _ in
       guard let self = self else { return .success }
-      // The system fires pause commands at the now-playing client when its
-      // audio session churns — including churn WE cause (claim/bounce).
-      if self.withinSessionOpWindow() {
-        keepAliveLog.log("pauseCommand IGNORED (session-op window)")
-        return .success
-      }
       keepAliveLog.log("pauseCommand")
       // The driver's Pause cancels an interruption's pending resume.
       if self.coldReadAloud != nil { self.interruptionForwarded = false }
@@ -1206,10 +1186,6 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     center.togglePlayPauseCommand.isEnabled = true
     addRemoteTarget(center.togglePlayPauseCommand) { [weak self] _ in
       guard let self = self else { return .success }
-      if self.withinSessionOpWindow() {
-        keepAliveLog.log("toggleCommand IGNORED (session-op window)")
-        return .success
-      }
       keepAliveLog.log("toggleCommand")
       if self.coldReadAloud?.isPlaying == true { self.interruptionForwarded = false }
       self.triggerMediaSession("media-session-toggle")
@@ -1447,7 +1423,6 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           // the player to produce a fresh starts-playing edge.
           player.pause()
           player.play()
-          lastSessionOpTime = Date()
           keepAliveLog.log("bounced after reclaim")
         }
       } else if player.rate != 0 {

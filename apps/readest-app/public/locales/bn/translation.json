@@ -948,7 +948,7 @@
   "Embedding Model": "এম্বেডিং মডেল",
   "{{count}} book(s) synced_one": "{{count}}টি বই সিঙ্ক করা হয়েছে",
   "{{count}} book(s) synced_other": "{{count}}টি বই সিঙ্ক করা হয়েছে",
-  "Unable to start RSVP": "RSVP शुरू করতে অসমর্থ",
+  "Unable to start RSVP": "RSVP শুরু করতে অসমর্থ",
   "Select Chapter": "অধ্যায় নির্বাচন করুন",
   "Context": "প্রসঙ্গ",
   "Ready": "প্রস্তুত",
@@ -3319,5 +3319,6 @@
   "Rate Readest on the App Store": "App Store-এ রিডেস্টকে রেটিং দিন",
   "Note Width": "নোটের প্রস্থ",
   "Drag to move": "সরাতে টানুন",
+  "Damaged files left out: {{skipped}}": "ক্ষতিগ্রস্ত ফাইল বাদ দেওয়া হয়েছে: {{skipped}}",
   "This audio file can't be played": "এই অডিও ফাইলটি চালানো যাচ্ছে না"
 }

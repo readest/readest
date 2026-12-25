@@ -1,13 +1,17 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { formatKoDatetime } from '@/services/bookorbit/noteMapping';
+import { bookOrbitKey, bookOrbitNoteId, formatKoDatetime } from '@/services/bookorbit/noteMapping';
 import {
   isBookOrbitPassEnabled,
   runBookOrbitNotesPass,
   type NotesPassDeps,
 } from '@/services/bookorbit/notesPass';
 import type { BookOrbitSettings } from '@/types/settings';
-import type { BookmarkExchangeResponse, ExchangeResponse } from '@/services/bookorbit/types';
+import type {
+  BookmarkExchangeResponse,
+  ExchangeResponse,
+  KoAnnotation,
+} from '@/services/bookorbit/types';
 import type { BookNote } from '@/types/book';
 
 const HASH = 'd'.repeat(32);
@@ -450,6 +454,54 @@ describe('runBookOrbitNotesPass', () => {
 
   // BookOrbit deletes an acked note that a later complete key list leaves out,
   // so a pull lost to a kill before it was saved is deleted on every device.
+  // BookOrbit up to 3.13 answers 400 to the whole request over one long note,
+  // and the pass repeated it forever (#9373).
+  describe('a highlight or note longer than BookOrbit takes', () => {
+    const pushing = (capabilities: string[] | null) => {
+      const deps = makeDeps({
+        getNotes: () => [
+          makeNote({ id: 'long', text: 't'.repeat(10_001), note: `${'n'.repeat(4_999)}😀 end` }),
+          makeNote({ id: 'short', xpointer0: '/body/DocFragment[4]/body/p[2]/text().0' }),
+        ],
+      });
+      const getVersion = deps.client.getVersion as ReturnType<typeof vi.fn>;
+      if (capabilities) {
+        getVersion.mockResolvedValue({ pluginVersion: '1', serverVersion: '1', capabilities });
+      } else {
+        getVersion.mockRejectedValue(new Error('offline'));
+      }
+      const sent = () =>
+        (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mock.calls.flatMap(
+          (call) => (call[0] as { changes: { text?: string; note?: string }[] }[])[0]!.changes,
+        );
+      return { deps, sent };
+    };
+
+    it('goes out shortened, with the others', async () => {
+      const { deps, sent } = pushing(['bookmarkSync']);
+      await runBookOrbitNotesPass(deps);
+      expect(sent()).toHaveLength(2);
+      expect(sent()[0]!.text).toHaveLength(10_000);
+      // Not cut through the emoji.
+      expect(sent()[0]!.note).toBe('n'.repeat(4_999));
+      expect(sent()[1]!.text).toBe('quote');
+    });
+
+    it('goes out in full to a server that takes it', async () => {
+      const { deps, sent } = pushing(['annotationExchangeLongText']);
+      await runBookOrbitNotesPass(deps);
+      expect(sent()[0]!.text).toHaveLength(10_001);
+      expect(sent()[0]!.note).toContain('😀 end');
+    });
+
+    it('waits while the server has not said which it is', async () => {
+      const { deps, sent } = pushing(null);
+      await expect(runBookOrbitNotesPass(deps)).rejects.toThrow('long notes');
+      expect(sent()).toEqual([]);
+      expect(deps.store.setWatermark).not.toHaveBeenCalled();
+    });
+  });
+
   describe('acks a pull only once it is saved', () => {
     const annotationAdd = {
       serverId: 12,
@@ -644,6 +696,374 @@ describe('runBookOrbitNotesPass', () => {
         'edited mid-pass',
       );
     });
+  });
+
+  // The server's answer is as old as the request; what the reader did meanwhile
+  // is newer (#9371).
+  describe('keeps what changed here while the request was out', () => {
+    const POS = '/body/DocFragment[4]/body/p[1]/text().0';
+    const POS_END = '/body/DocFragment[4]/body/p[1]/text().9';
+    const CREATED = Date.UTC(2026, 7, 1);
+    const KEY = bookOrbitKey(formatKoDatetime(CREATED), POS);
+    const annotationId = bookOrbitNoteId(HASH, 'annotation', POS, POS_END);
+    const bookmarkId = bookOrbitNoteId(HASH, 'bookmark', POS);
+
+    const serverEdit = {
+      serverId: 7,
+      version: 3,
+      key: KEY,
+      datetime: null,
+      datetimeUpdated: '2026-08-05 11:00:00',
+      drawer: 'underscore',
+      color: 'blue',
+      text: 'quote',
+      note: 'edited on the server',
+      chapter: null,
+    };
+    const serverAdd = {
+      serverId: 8,
+      version: 1,
+      datetime: '2026-08-04 09:00:00',
+      datetimeUpdated: null,
+      drawer: 'lighten',
+      color: 'yellow',
+      text: 'quote',
+      note: 'from the server',
+      chapter: null,
+      posFormat: 'xpointer' as const,
+      pos0: POS,
+      pos1: POS_END,
+      pageno: null,
+    };
+
+    /** A reader with one note, whose store merges the way the reader's does. */
+    const reader = (note: BookNote) => {
+      const state = { clock: NOW, notes: [note] };
+      const deps = makeDeps({
+        getNotes: () => state.notes,
+        now: () => state.clock,
+        mergeNotes: vi.fn(async (upserts: BookNote[], deleteNoteIds: string[]) => {
+          const byId = new Map(state.notes.map((n) => [n.id, n]));
+          for (const id of deleteNoteIds) {
+            const existing = byId.get(id);
+            if (existing && !existing.deletedAt) {
+              byId.set(id, { ...existing, deletedAt: state.clock, updatedAt: state.clock });
+            }
+          }
+          for (const upsert of upserts) {
+            const existing = byId.get(upsert.id);
+            if (existing && !deleteNoteIds.includes(upsert.id)) {
+              if (existing.updatedAt > upsert.updatedAt) continue;
+            }
+            byId.set(upsert.id, { ...existing, ...upsert });
+          }
+          state.notes = [...byId.values()];
+        }),
+      });
+      (deps.client.getVersion as ReturnType<typeof vi.fn>).mockResolvedValue({
+        pluginVersion: '1',
+        serverVersion: '1',
+        capabilities: ['bookmarkSync'],
+      });
+      const change = (patch: (at: number) => Partial<BookNote>) => {
+        state.clock += 1000;
+        // Some of the reader's controls edit the note in place.
+        Object.assign(state.notes[0]!, patch(state.clock));
+        state.clock += 1000;
+      };
+      const annotationAnswer = (
+        toApply: Partial<ExchangeResponse['results'][number]['toApply']>,
+        meanwhile: () => void = () => {},
+        more = false,
+      ) =>
+        (deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>).mockImplementationOnce(
+          async () => {
+            meanwhile();
+            const response = emptyExchangeResponse();
+            Object.assign(response.results[0]!.toApply, toApply);
+            response.results[0]!.more = more;
+            return response;
+          },
+        );
+      const nextPass = async () => {
+        state.clock += 1000;
+        const exchange = deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>;
+        exchange.mockClear();
+        await runBookOrbitNotesPass(deps);
+        return exchange.mock.calls[0]![0][0] as { keys: { k: string }[]; changes: KoAnnotation[] };
+      };
+      return { state, deps, change, annotationAnswer, nextPass };
+    };
+
+    it('an edit, when the server edited the same highlight', async () => {
+      const r = reader(makeNote({ note: 'before' }));
+      r.annotationAnswer({ edit: [serverEdit] }, () =>
+        r.change((at) => ({ note: 'edited here', updatedAt: at })),
+      );
+
+      await runBookOrbitNotesPass(r.deps);
+
+      expect(r.state.notes[0]).toMatchObject({ note: 'edited here', style: 'highlight' });
+      // Not acked: the server then joins the two edits when this one arrives.
+      expect(r.deps.client.ackAnnotations).not.toHaveBeenCalled();
+      expect((await r.nextPass()).changes.map((c) => c.note)).toEqual(['edited here']);
+    });
+
+    it('a deletion, when the server edited the same highlight', async () => {
+      // A note that came from a sync carries a null deletedAt.
+      const r = reader(makeNote({ deletedAt: null }));
+      // The deletion replaces the note, as the sidebar does.
+      r.annotationAnswer({ edit: [serverEdit] }, () => {
+        r.state.clock += 1000;
+        r.state.notes = [{ ...r.state.notes[0]!, deletedAt: r.state.clock }];
+        r.state.clock += 1000;
+      });
+
+      await runBookOrbitNotesPass(r.deps);
+
+      expect(r.state.notes[0]!.deletedAt).toBeTruthy();
+      expect((await r.nextPass()).keys).toEqual([]);
+    });
+
+    it('a deletion, when the server offers the highlight or bookmark again', async () => {
+      for (const type of ['annotation', 'bookmark'] as const) {
+        const id = type === 'annotation' ? annotationId : bookmarkId;
+        const r = reader(makeNote({ id, type, createdAt: CREATED }));
+        const remove = () => r.change((at) => ({ deletedAt: at }));
+        const { client } = r.deps;
+        if (type === 'annotation') {
+          r.annotationAnswer({ add: [serverAdd] }, remove);
+        } else {
+          (client.exchangeBookmarks as ReturnType<typeof vi.fn>).mockImplementationOnce(
+            async () => {
+              remove();
+              const response = emptyBookmarkResponse();
+              response.results[0]!.toApply.add = [
+                { serverId: 8, pos: POS, pageno: null, title: 'Page 7' },
+              ];
+              return response;
+            },
+          );
+        }
+
+        await runBookOrbitNotesPass(r.deps);
+
+        expect(r.state.notes[0]!.deletedAt, type).toBeTruthy();
+        // Acked, so that its missing key tells the server to delete it too.
+        // Left unacked, the server would offer it again and bring it back.
+        const ack = type === 'annotation' ? client.ackAnnotations : client.ackBookmarks;
+        expect(ack, type).toHaveBeenCalledWith([
+          expect.objectContaining({
+            applied: [expect.objectContaining({ serverId: 8, status: 'applied' })],
+          }),
+        ]);
+      }
+    });
+
+    it('an edit, when the server replaced the highlight with one at the same position', async () => {
+      const r = reader(makeNote({ id: annotationId, note: 'before' }));
+      r.annotationAnswer(
+        { delete: [{ serverId: 7, key: KEY, datetime: null }], add: [serverAdd] },
+        () => r.change((at) => ({ note: 'edited here', updatedAt: at })),
+      );
+
+      await runBookOrbitNotesPass(r.deps);
+
+      expect(r.state.notes[0]).toMatchObject({ note: 'edited here' });
+      expect(r.state.notes[0]!.deletedAt).toBeFalsy();
+      const next = await r.nextPass();
+      expect(next.keys.map((key) => key.k)).toEqual([bookOrbitKey(serverAdd.datetime, POS)]);
+      expect(next.changes.map((c) => c.note)).toEqual(['edited here']);
+    });
+
+    it('but not what the pass itself pulled, so a later page can bring a highlight back', async () => {
+      const r = reader(makeNote({ id: annotationId, note: 'before' }));
+      r.annotationAnswer({ delete: [{ serverId: 7, key: KEY, datetime: null }] }, undefined, true);
+      r.annotationAnswer({ add: [serverAdd] });
+
+      await runBookOrbitNotesPass(r.deps);
+
+      expect(r.state.notes[0]).toMatchObject({ note: 'from the server', deletedAt: null });
+    });
+
+    it('without asking again and again for a page it can take nothing from', async () => {
+      const r = reader(makeNote({ note: 'before' }));
+      const edit = () => r.change((at) => ({ note: 'edited here', updatedAt: at }));
+      r.annotationAnswer({ edit: [serverEdit] }, edit, true);
+      r.annotationAnswer({ edit: [serverEdit] }, undefined, true);
+
+      await runBookOrbitNotesPass(r.deps);
+
+      expect(r.deps.client.exchangeAnnotations).toHaveBeenCalledTimes(2);
+      expect(r.state.notes[0]).toMatchObject({ note: 'edited here' });
+    });
+
+    it('and applies what a later page brings for a note an earlier page added', async () => {
+      const key = bookOrbitKey(serverAdd.datetime, POS);
+      for (const kind of ['edit', 'delete'] as const) {
+        const r = reader(makeNote({ xpointer0: `${POS}5` }));
+        r.annotationAnswer({ add: [serverAdd] }, undefined, true);
+        r.annotationAnswer(
+          kind === 'edit'
+            ? { edit: [{ ...serverEdit, serverId: 8, key }] }
+            : { delete: [{ serverId: 8, key, datetime: null }] },
+        );
+
+        await runBookOrbitNotesPass(r.deps);
+
+        const added = r.state.notes.find((note) => note.id === annotationId)!;
+        if (kind === 'edit') expect(added.note).toBe('edited on the server');
+        else expect(added.deletedAt).toBeTruthy();
+      }
+    });
+
+    it('and deletes a bookmark that an earlier page added', async () => {
+      const r = reader(makeNote({ xpointer0: `${POS}5` }));
+      const { client } = r.deps;
+      const exchange = client.exchangeBookmarks as ReturnType<typeof vi.fn>;
+      const first = emptyBookmarkResponse();
+      first.results[0]!.toApply.add = [{ serverId: 8, pos: POS, pageno: null, title: 'Page 7' }];
+      first.results[0]!.more = true;
+      exchange.mockResolvedValueOnce(first).mockImplementationOnce(async () => {
+        const [[acked]] = (client.ackBookmarks as ReturnType<typeof vi.fn>).mock.calls[0]!;
+        const second = emptyBookmarkResponse();
+        second.results[0]!.toApply.delete = [
+          { serverId: 8, key: acked.applied[0].key, datetime: null },
+        ];
+        return second;
+      });
+
+      await runBookOrbitNotesPass(r.deps);
+
+      expect(r.state.notes.find((note) => note.id === bookmarkId)!.deletedAt).toBeTruthy();
+    });
+  });
+
+  describe('asks for further pages (#9372)', () => {
+    const add = (serverId: number) => ({
+      serverId,
+      version: 1,
+      datetime: '2026-08-04 09:00:00',
+      datetimeUpdated: null,
+      drawer: 'lighten',
+      color: 'yellow',
+      text: 'quote',
+      note: null,
+      chapter: null,
+      posFormat: 'xpointer' as const,
+      pos0: `/body/DocFragment[7]/body/p[${serverId}]/text().0`,
+      pos1: null,
+      pageno: null,
+    });
+    /** Answers each request with `page`; one that never stops asking fails. */
+    const answer = (deps: NotesPassDeps, page: (request: number) => ExchangeResponse) => {
+      let requests = 0;
+      const exchange = deps.client.exchangeAnnotations as ReturnType<typeof vi.fn>;
+      exchange.mockImplementation(async () => {
+        if (requests === 40) throw new Error('still asking');
+        return page(requests++);
+      });
+      return exchange;
+    };
+    const page = (adds: ReturnType<typeof add>[], more: boolean) => {
+      const response = emptyExchangeResponse();
+      response.results[0]!.toApply.add = adds;
+      response.results[0]!.more = more;
+      return response;
+    };
+
+    it('until one repeats what could not be placed', async () => {
+      const deps = makeDeps({ resolvePosition: async () => null });
+      const exchange = answer(deps, () => page([add(1), add(2)], true));
+
+      await runBookOrbitNotesPass(deps);
+
+      expect(exchange).toHaveBeenCalledTimes(2);
+      expect(deps.store.setWatermark).toHaveBeenCalledWith(HASH, 'annotations', NOW);
+    });
+
+    it('for as long as each one brings something else', async () => {
+      const deps = makeDeps();
+      const exchange = answer(deps, (i) => page([add(1), add(i + 2)], i < 24));
+
+      expect((await runBookOrbitNotesPass(deps)).pulled).toBeGreaterThanOrEqual(26);
+
+      expect(exchange).toHaveBeenCalledTimes(25);
+    });
+
+    it('but not forever when they come back empty', async () => {
+      const deps = makeDeps();
+      const exchange = answer(deps, () => page([], true));
+
+      await runBookOrbitNotesPass(deps);
+
+      expect(exchange).toHaveBeenCalledTimes(10);
+    });
+
+    it('also when empty ones come in between', async () => {
+      const deps = makeDeps();
+      const exchange = answer(deps, (i) => page(i % 2 ? [] : [add(i + 1)], i < 24));
+
+      await runBookOrbitNotesPass(deps);
+
+      expect(exchange).toHaveBeenCalledTimes(25);
+    });
+
+    // Without its identity the note goes out under another key next time, and
+    // BookOrbit deletes the one it had.
+    it.each([
+      ['is unmatched', () => ({ results: [], unmatched: [HASH] })],
+      ['is left out', () => ({ results: [], unmatched: [] })],
+      [
+        'fails',
+        () => {
+          throw new Error('offline');
+        },
+      ],
+    ])('and saves what an earlier one added when a later one %s', async (_, later) => {
+      const deps = makeDeps();
+      answer(deps, (i) => (i === 0 ? page([add(1)], true) : later()));
+
+      await runBookOrbitNotesPass(deps).catch(() => {});
+
+      const [added] = (deps.store.setIdentity as ReturnType<typeof vi.fn>).mock.invocationCallOrder;
+      const flushed = (deps.store.flush as ReturnType<typeof vi.fn>).mock.invocationCallOrder;
+      expect(added).toBeDefined();
+      expect(flushed.some((at) => at > added!)).toBe(true);
+      expect(deps.store.setWatermark).not.toHaveBeenCalled();
+    });
+
+    it('and has not finished when the book is unmatched on the way', async () => {
+      const deps = makeDeps();
+      answer(deps, (i) => (i === 0 ? page([add(1)], true) : { results: [], unmatched: [HASH] }));
+
+      expect((await runBookOrbitNotesPass(deps)).unmatched).toBe(true);
+
+      expect(deps.onUnmatched).toHaveBeenCalledTimes(1);
+      expect(deps.store.setWatermark).not.toHaveBeenCalled();
+    });
+  });
+
+  it('sends the notes again when the server left the book out of its answer', async () => {
+    // As it does for a copy whose positions it can't place: nothing was taken.
+    const deps = makeDeps({
+      syncBookStates: true,
+      book: { hash: HASH, title: 'A Book', readingStatus: 'finished' },
+    });
+    const { client } = deps;
+    const leftOut = { results: [], unmatched: [] };
+    (client.exchangeAnnotations as ReturnType<typeof vi.fn>).mockResolvedValue(leftOut);
+    (client.exchangeBookmarks as ReturnType<typeof vi.fn>).mockResolvedValue(leftOut);
+    (client.getVersion as ReturnType<typeof vi.fn>).mockResolvedValue({
+      capabilities: ['bookmarkSync'],
+    });
+
+    expect(await runBookOrbitNotesPass(deps)).toEqual({ pushed: 0, pulled: 0 });
+
+    expect(client.exchangeBookmarks).toHaveBeenCalledTimes(1);
+    expect(deps.store.setWatermark).not.toHaveBeenCalled();
+    expect(deps.onUnmatched).not.toHaveBeenCalled();
+    expect(client.uploadBookStates).toHaveBeenCalledTimes(1);
   });
 
   it('merges only the notes that gained an xpointer, so a failed conversion writes nothing', async () => {

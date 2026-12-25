@@ -3239,5 +3239,6 @@
   "Rate Readest on the App Store": "App StoreでReadestを評価",
   "Note Width": "メモの幅",
   "Drag to move": "ドラッグで移動",
+  "Damaged files left out: {{skipped}}": "破損のため復元しなかったファイル: {{skipped}}",
   "This audio file can't be played": "この音声ファイルは再生できません"
 }

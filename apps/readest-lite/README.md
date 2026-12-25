@@ -11,6 +11,24 @@ Status: a baseline. readest-app's Tauri export reaches its library page on the h
 (debug build). On an emulated armv7 (QEMU, 512 MB) the same page took 25–28 s on 2026-11-07,
 nearly all of it QuickJS running Readest's startup JS. Performance work comes next.
 
+## Download (beta)
+
+Nightly builds, and releases after 0.12.26, come with Lite for two kinds of devices:
+
+- **Kindle**, jailbroken and with KUAL: unpack `Readest-Lite-<version>-beta-kindle.zip` onto the
+  Kindle's USB drive, which adds `extensions/readest-lite` there. Then open Readest Lite in KUAL.
+- **reMarkable Paper Pro and Paper Pro Move**, with AppLoad: with the tablet on USB, run the command
+  below, tap Reload in AppLoad, and open Readest Lite.
+
+  ```sh
+  ssh root@10.11.99.1 'tar -xzf - -C /home/root/xovi/exthome/appload' < Readest-Lite-<version>-beta-remarkable-paper-pro.tar.gz
+  ```
+
+Lite doesn't update itself. Close it and install a newer one the same way: the library and the settings
+stay. A nightly's files are in `https://download.readest.com/nightly/<version>/`, and
+[latest.json](https://download.readest.com/nightly/latest.json) there names the newest version.
+[Below](#on-a-kindle) is what each device needs and where Lite keeps its files.
+
 ## Layout
 
 | Path | What |
@@ -51,7 +69,8 @@ After editing anything under `vendor/`, `scripts/vendor.sh diff` rewrites `patch
 A jailbroken Kindle with KUAL; tried on a Voyage (firmware 5.13.6). `scripts/build-static.sh armv7`
 builds one static binary; `KINDLE_FONTS=DIR devices/kindle/deploy.sh BINARY` installs it
 with the KUAL menu and `run.sh` beside it and the fonts in DIR as
-`/mnt/us/extensions/readest-lite`, over KOReader's SSH server. Start it from KUAL: Readest Lite.
+`/mnt/us/extensions/readest-lite`, over KOReader's SSH server; `devices/kindle/package.sh BINARY OUT.zip`
+packs the same for the USB drive. Start it from KUAL: Readest Lite.
 It is a full-screen window on the Kindle's X server at scale 2, in Readest's e-ink mode, with
 Readest's own on-screen keyboard (`READEST_LITE_NO_KEYBOARD`, set by the build). Chinese, Japanese
 and Korean are drawn in the Kindle's own fonts, read from `/usr/java/lib/fonts`. The library stays
