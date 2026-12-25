@@ -158,10 +158,11 @@ impl Touch {
     /// Whatever landed before the panel showed that it has slots is in the first one.
     fn has_slots(&mut self) {
         if !std::mem::replace(&mut self.slots, true) {
-            if let Some(c) = self.contact() {
+            let id = std::mem::take(&mut self.current);
+            self.contacts.retain(|c| c.id == id);
+            for c in &mut self.contacts {
                 c.id = 0;
             }
-            self.current = 0;
         }
     }
 
@@ -451,6 +452,42 @@ mod tests {
             touch.event(e, &UPRIGHT, &|i| seen.borrow_mut().push(i));
         }
         assert_eq!(seen.into_inner(), [at(1.0, 2.0, true), at(1.0, 2.0, false)]);
+    }
+
+    // The lost finger was the first since the device started, number 0, which is also the first slot's.
+    #[test]
+    fn a_finger_after_a_lost_one_lifts() {
+        let finger = |id, x, y| [(ID, id), (X, x), (Y, y)].map(|(c, v)| event(EV_ABS, c, v));
+        let slot = |n| [event(EV_ABS, SLOT, n)];
+        let (report, lost) = (
+            [event(EV_SYN, SYN_REPORT, 0)],
+            [event(EV_SYN, SYN_DROPPED, 0)],
+        );
+        let (first, next, other) = (finger(0, 1, 2), finger(1, 9, 8), finger(2, 90, 90));
+        let lift = [event(EV_ABS, ID, -1)];
+        let start = [&first[..], &report, &lost, &next, &report].concat();
+        let alone = [&start[..], &lift, &report].concat();
+        let beside = [
+            &start[..],
+            &slot(1),
+            &other,
+            &report,
+            &slot(0),
+            &lift,
+            &report,
+        ]
+        .concat();
+        for events in [alone, beside] {
+            let (seen, mut touch) = (RefCell::new(Vec::new()), Touch::default());
+            for e in events {
+                touch.event(e, &UPRIGHT, &|i| seen.borrow_mut().push(i));
+            }
+            let want = [(1., 2.), (9., 8.)].map(|(x, y)| [at(x, y, true), at(x, y, false)]);
+            assert_eq!(
+                seen.into_inner(),
+                want.into_iter().flatten().collect::<Vec<_>>()
+            );
+        }
     }
 
     // Most panels lie on their side, and a bezel hides the first rows of some screens.
