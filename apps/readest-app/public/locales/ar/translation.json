@@ -3648,6 +3648,7 @@
   "Note Width": "عرض الملاحظة",
   "Drag to move": "اسحب للنقل",
   "Damaged files left out: {{skipped}}": "ملفات تالفة لم تتم استعادتها: {{skipped}}",
+  "This audio file can't be played": "لا يمكن تشغيل هذا الملف الصوتي",
   "Multi-role Narration": "سرد متعدد الأصوات",
   "Add Character": "إضافة شخصية",
   "Separate names with commas": "افصل بين الأسماء بفواصل",

@@ -3402,6 +3402,7 @@
   "Note Width": "Ancho de la nota",
   "Drag to move": "Arrastrar para mover",
   "Damaged files left out: {{skipped}}": "Archivos dañados omitidos: {{skipped}}",
+  "This audio file can't be played": "No se puede reproducir este archivo de audio",
   "Multi-role Narration": "Narración a varias voces",
   "Add Character": "Añadir personaje",
   "Separate names with commas": "Separa los nombres con comas",

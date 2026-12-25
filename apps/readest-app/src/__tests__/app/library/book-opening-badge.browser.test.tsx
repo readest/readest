@@ -213,9 +213,10 @@ describe('the Opening badge', () => {
     // Grid (Fit) gives the cover its picture's shape; elsewhere all covers are alike.
     const ratio =
       cover.mode === 'grid' && cover.coverFit === 'fit' ? cover.width / cover.height : 28 / 41;
+    // Close enough to tell a portrait picture from the shape a cover has before it loads.
     await waitFor(() => {
       const { width, height } = box('.bookitem-main');
-      expect(width / height).toBeCloseTo(ratio, 1);
+      expect(width / height).toBeCloseTo(ratio, 2);
     });
     const before = box('.bookitem-main');
 
