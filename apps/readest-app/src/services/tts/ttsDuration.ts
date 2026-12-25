@@ -109,6 +109,8 @@ export const recordMeasuredDuration = (voiceId: string, text: string, seconds: n
   const key = durationKey(voiceId, text);
   measured.set(key, seconds);
   provisional.delete(key);
+  // Read whole this time.
+  partsOf.delete(key);
 };
 
 // Word-boundary-derived durations are close but not canonical; keep them only
