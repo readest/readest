@@ -3318,5 +3318,6 @@
   "Rate Readest on Google Play": "A Readest értékelése a Google Playen",
   "Rate Readest on the App Store": "A Readest értékelése az App Store-ban",
   "Note Width": "Jegyzet szélessége",
-  "Drag to move": "Húzd az áthelyezéshez"
+  "Drag to move": "Húzd az áthelyezéshez",
+  "Damaged files left out: {{skipped}}": "Kihagyott sérült fájlok: {{skipped}}"
 }

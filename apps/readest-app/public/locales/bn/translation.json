@@ -3318,5 +3318,6 @@
   "Rate Readest on Google Play": "Google Play-তে রিডেস্টকে রেটিং দিন",
   "Rate Readest on the App Store": "App Store-এ রিডেস্টকে রেটিং দিন",
   "Note Width": "নোটের প্রস্থ",
-  "Drag to move": "সরাতে টানুন"
+  "Drag to move": "সরাতে টানুন",
+  "Damaged files left out: {{skipped}}": "ক্ষতিগ্রস্ত ফাইল বাদ দেওয়া হয়েছে: {{skipped}}"
 }

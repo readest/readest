@@ -3236,5 +3236,6 @@
   "Rate Readest on Google Play": "Google Play ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།",
   "Rate Readest on the App Store": "App Store ཐོག་ Readest ལ་གདེང་འཇོག་བྱེད།",
   "Note Width": "ཟིན་བྲིས་ཀྱི་ཞེང་ཚད།",
-  "Drag to move": "སྤོ་བར་འཐེན།"
+  "Drag to move": "སྤོ་བར་འཐེན།",
+  "Damaged files left out: {{skipped}}": "སྐྱོན་ཤོར་བའི་ཡིག་ཆ་བསྐྱུར་བ། {{skipped}}"
 }

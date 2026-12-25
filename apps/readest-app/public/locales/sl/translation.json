@@ -3482,5 +3482,6 @@
   "Rate Readest on Google Play": "Ocenite Readest v Google Play",
   "Rate Readest on the App Store": "Ocenite Readest v App Store",
   "Note Width": "Širina opombe",
-  "Drag to move": "Povleci za premik"
+  "Drag to move": "Povleci za premik",
+  "Damaged files left out: {{skipped}}": "Izpuščene poškodovane datoteke: {{skipped}}"
 }
