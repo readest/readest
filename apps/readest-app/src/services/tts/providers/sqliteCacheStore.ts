@@ -1257,31 +1257,38 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
   // Per-ordinal seconds for one voice's cached sentences of a section. Reads
   // boundaries/duration_ms only (audio stays untouched, packed or not):
   // decode-time duration when recorded, else the last word boundary's end.
+  // The other parts of a split sentence count too, in whatever voice they are;
+  // one that is stored no more leaves the sentence out.
   async getSectionDurations(section: number, voice: string): Promise<Map<number, number>> {
     await this.#ensureSchema();
     const out = new Map<number, number>();
     const rows = await this.#db.select<
-      DatabaseRow & { ordinal: number; boundaries: string; duration_ms: number | null }
+      DatabaseRow & { ordinal: number; boundaries: string | null; duration_ms: number | null }
     >(
       `SELECT mm.ordinal, e.boundaries, e.duration_ms FROM manifest_marks mm
          JOIN entries e ON e.key = mm.key
-        WHERE mm.section = ? AND e.voice = ?`,
-      [section, voice],
+        WHERE mm.section = ? AND e.voice = ?
+       UNION ALL
+       SELECT lk.ordinal, le.boundaries, le.duration_ms FROM manifest_lead_keys lk
+         JOIN manifest_marks mm ON mm.section = lk.section AND mm.ordinal = lk.ordinal
+         JOIN entries e ON e.key = mm.key
+         LEFT JOIN entries le ON le.key = lk.key
+        WHERE lk.section = ? AND e.voice = ?`,
+      [section, voice, section, voice],
     );
     for (const row of rows) {
       let seconds = row.duration_ms != null ? row.duration_ms / 1000 : 0;
       if (!(seconds > 0)) {
         try {
-          const boundaries = JSON.parse(row.boundaries) as TTSWordBoundary[];
+          const boundaries = JSON.parse(row.boundaries ?? '[]') as TTSWordBoundary[];
           const last = boundaries[boundaries.length - 1];
           // Boundary offsets are Edge wire ticks (100ns) from stream start.
           if (last) seconds = (last.offset + last.duration) / 10_000_000;
-        } catch {
-          continue;
-        }
+        } catch {}
       }
-      if (seconds > 0) out.set(row.ordinal, seconds);
+      out.set(row.ordinal, seconds > 0 ? (out.get(row.ordinal) ?? 0) + seconds : NaN);
     }
+    for (const [ordinal, seconds] of out) if (Number.isNaN(seconds)) out.delete(ordinal);
     return out;
   }
 

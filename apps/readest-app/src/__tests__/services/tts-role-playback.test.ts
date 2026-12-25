@@ -215,6 +215,22 @@ describe('reading characters in their own voices', () => {
     await controller.stop();
   });
 
+  test('and starting partway through it', async () => {
+    const translated = '<font lang="es">—Es tarde. Vete a casa —dijo Tom.</font>';
+    const { controller } = await setUp(`<p>“Go home,” said Tom.${translated}</p>`, () => ({
+      enabled: true,
+      characters: [{ id: 't', name: 'Tom', aliases: [], voices: { es: 'pablo' } }],
+    }));
+    controller.setTargetLang('es');
+    const tts = controller.view.tts!;
+    tts.start();
+    tts.setMark('1');
+    void controller.start();
+    await flush();
+    expect(asked()[0]).toEqual(['pablo', 'Vete a casa']);
+    await controller.stop();
+  });
+
   // What is read, and so the audio already stored for it, must not change.
   test.each([
     '<p>One. <font lang="fr">* * *</font> <font lang="fr">·</font></p>',

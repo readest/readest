@@ -43,6 +43,28 @@ describe('who says a quote', () => {
     ]);
   });
 
+  test('a name with a full stop in it doesn’t end its tag', () => {
+    const tom = { id: 't', name: 'Tom', aliases: ['Mr. Sawyer'], voices: { xx: 'voice-Tom' } };
+    const people = [tom, ...cast('Anna')];
+    expect(read('“Go,” said Mr. Sawyer. “Stay,” said Anna.', people)).toEqual([
+      ['Tom', '“Go,”'],
+      ['-', 'said Mr. Sawyer.'],
+      ['Anna', '“Stay,”'],
+      ['-', 'said Anna.'],
+    ]);
+    expect(read('Mr. Sawyer said, “Go!” Anna said, “Stay!”', people)).toEqual([
+      ['-', 'Mr. Sawyer said,'],
+      ['Tom', '“Go!”'],
+      ['-', 'Anna said,'],
+      ['Anna', '“Stay!”'],
+    ]);
+  });
+
+  test('a quote of any length', () => {
+    const quote = `“${'and so on '.repeat(400)}and on,”`;
+    expect(read(`${quote} said Tom.`, cast('Tom'))[0]![0]).toBe('Tom');
+  });
+
   test('a tag between two quotes', () => {
     expect(read('“Let’s go,” said Tom, “before it rains.”', cast('Tom', 'Anna'))).toEqual([
       ['Tom', '“Let’s go,”'],

@@ -2499,15 +2499,22 @@ export class TTSController extends EventTarget {
       tts.setMark(name);
       this.#suppressMarkHighlight = false;
     }
-    const end = paragraph?.indexOf(rest) ?? -1;
-    if (end < 0) return '';
     // The text between the tags, never rendered.
-    return unescapeXMLText(
-      paragraph!
-        .slice(0, end)
-        .split(/<[^>]*>/)
-        .join(''),
-    );
+    const textOf = (part: string) =>
+      unescapeXMLText(
+        this.#readAloudText(part)
+          .split(/<[^>]*>/)
+          .join(''),
+      );
+    const all = textOf(paragraph ?? '');
+    const ahead = textOf(ssml);
+    return all.endsWith(ahead) ? all.slice(0, all.length - ahead.length) : '';
+  }
+
+  // The text of an SSML that is read, as the book has it.
+  #readAloudText(ssml: string) {
+    const text = ssml.replace(/<emphasis[^>]*>([^<]+)<\/emphasis>/g, '$1');
+    return this.ttsTargetLang ? filterSSMLWithLang(text, this.ttsTargetLang) : text;
   }
 
   async #preprocessSSML(ssml?: string, forSynthesis = false) {

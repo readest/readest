@@ -6,7 +6,7 @@ import type { TTSCharacter } from './types';
 
 type Span = { start: number; end: number };
 
-const SENTENCE_END = /[.!?。！？…]/;
+const SENTENCE_END = /[.!?。！？…]/g;
 
 // A title or a word in quotes (read “The Times”) is not speech. Speech has
 // punctuation before its opening mark, or inside its closing one.
@@ -67,6 +67,17 @@ const findSpeakers = (
     }
     return found;
   };
+  // Its sentences: a full stop in a name (Mr. Baker) ends none.
+  const sentences = (narration: string) => {
+    const names = [...narration.matchAll(pattern)];
+    const ends = [...narration.matchAll(SENTENCE_END)].filter(
+      ({ index }) =>
+        !names.some((name) => index >= name.index && index < name.index + name[0].length),
+    );
+    return [...ends, { index: narration.length }].map(({ index }, i) =>
+      narration.slice(i ? ends[i - 1]!.index + 1 : 0, index),
+    );
+  };
   const only = (found: Set<TTSCharacter>) => (found.size === 1 ? [...found][0] : undefined);
 
   // Narration between the spans: gaps[i] is before span i, the last after them all.
@@ -76,7 +87,7 @@ const findSpeakers = (
   const tags = spans.map(({ start, end }, i) => {
     const before = gaps[i]!.trimEnd();
     // Tom said: “…”
-    const lead = /[:：,，]$/.test(before) ? before.split(SENTENCE_END).at(-1)! : '';
+    const lead = /[:：,，]$/.test(before) ? sentences(before).at(-1)! : '';
     const leading = named(lead);
     if (/[:：]$/.test(lead)) return leading;
     // “…,” said Tom. A full stop before the closing mark ends the sentence, so
@@ -85,7 +96,7 @@ const findSpeakers = (
     const after = gaps[i + 1]!;
     // Tom said, “…” Anna said, “…”
     if (leading.size && i + 1 < spans.length && /[:：,，]\s*$/.test(after)) return leading;
-    return new Set([...leading, ...named(after.split(SENTENCE_END)[0]!)]);
+    return new Set([...leading, ...named(sentences(after)[0]!)]);
   });
   const paragraph =
     only(new Set(tags.flatMap((tag) => [...tag]))) ??
