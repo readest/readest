@@ -24,15 +24,15 @@ const PAGE = `<!doctype html><html style="touch-action:none"><body style="margin
 
 // A 200px view onto a 600px page with a 100px gap above it, like the gap
 // between pages in scrolled mode.
-const mountPage = async () => {
+const mountPage = async (size = '200px') => {
   scroller = document.createElement('div');
   Object.assign(scroller.style, {
     position: 'fixed',
     left: '100px',
     top: '300px',
     overflow: 'auto',
-    width: '200px',
-    height: '200px',
+    width: size,
+    height: size,
   });
   const iframe = document.createElement('iframe');
   Object.assign(iframe.style, {
@@ -130,5 +130,45 @@ describe('pdf page panning by touch', () => {
     await touch('touchMove', ...at(390));
     await touch('touchEnd');
     expect(scroller!.scrollTop).toBe(200);
+  });
+});
+
+// The reader turns the page on a click near its side. A drag let go within half
+// a second was one, so panning a zoomed page quickly could turn it as well.
+describe('pdf page panning and clicks', () => {
+  const countClicks = (doc: Document) => {
+    const clicks = { count: 0 };
+    doc.addEventListener('click', () => clicks.count++);
+    return clicks;
+  };
+  const drag = async (...ys: number[]) => {
+    await mouse('mouseMoved', 200, ys[0]!, 0);
+    await mouse('mousePressed', 200, ys[0]!);
+    for (const y of ys.slice(1)) await mouse('mouseMoved', 200, y);
+    await mouse('mouseReleased', 200, ys.at(-1)!, 0);
+  };
+
+  it.each([
+    ['ends away from where it began', [450, 430, 410]],
+    ['comes back to where it began', [450, 410, 450]],
+  ])('takes no click from a pan that %s', async (_, ys) => {
+    const clicks = countClicks((await mountPage()).contentDocument!);
+    await drag(...ys);
+    expect(clicks.count).toBe(0);
+    // The next press is a click again.
+    await drag(450);
+    expect(clicks.count).toBe(1);
+  });
+
+  it('still takes a click from a press that barely moves', async () => {
+    const clicks = countClicks((await mountPage()).contentDocument!);
+    await drag(450, 448, 447);
+    expect(clicks.count).toBe(1);
+  });
+
+  it('leaves the click of a page with nothing to pan', async () => {
+    const clicks = countClicks((await mountPage('700px')).contentDocument!);
+    await drag(450, 430, 410);
+    expect(clicks.count).toBe(1);
   });
 });
