@@ -757,7 +757,7 @@
   "Cloud Storage Usage": "Використання хмарного сховища",
   "Rename Group": "Перейменувати групу",
   "From Directory": "З каталогу",
-  "Successfully imported {{count}} book(s)_one": "Успішно імпортовано 1 книгу",
+  "Successfully imported {{count}} book(s)_one": "Успішно імпортовано {{count}} книгу",
   "Successfully imported {{count}} book(s)_few": "Успішно імпортовано {{count}} книги",
   "Successfully imported {{count}} book(s)_many": "Успішно імпортовано {{count}} книги",
   "Successfully imported {{count}} book(s)_other": "Успішно імпортовано {{count}} книги",
