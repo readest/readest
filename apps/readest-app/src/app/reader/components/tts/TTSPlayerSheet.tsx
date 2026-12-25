@@ -613,7 +613,7 @@ const TTSPlayerSheet = ({
           <MdArrowBackIosNew size={iconSize24 * 0.8} className='rtl:-scale-x-100' />
         </button>
         <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-          <span className='line-clamp-1 text-center font-bold'>
+          <span dir='auto' className='line-clamp-1 text-center font-bold'>
             {view === 'speed'
               ? _('Speed')
               : view === 'role' || (view === 'voice' && role)

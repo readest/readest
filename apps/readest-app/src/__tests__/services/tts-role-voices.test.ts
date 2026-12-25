@@ -51,6 +51,37 @@ describe('who says a quote', () => {
     ]);
   });
 
+  test('tags before each quote, after a comma', () => {
+    expect(read('Tom said, “Go!” Anna said, “Stay!”', cast('Tom', 'Anna'))).toEqual([
+      ['-', 'Tom said,'],
+      ['Tom', '“Go!”'],
+      ['-', 'Anna said,'],
+      ['Anna', '“Stay!”'],
+    ]);
+    expect(read('林岚说，“走吧。”苏棠说，“不。”', cast('林岚', '苏棠'))).toEqual([
+      ['-', '林岚说，'],
+      ['林岚', '“走吧。”'],
+      ['-', '苏棠说，'],
+      ['苏棠', '“不。”'],
+    ]);
+  });
+
+  test('a comma before the quote and a name after it: either could speak', () => {
+    const body = 'When Anna came in, “Go!” said Tom.';
+    expect(read(body, cast('Tom', 'Anna'))).toEqual([['-', body]]);
+  });
+
+  test('a name two characters share is nobody’s', () => {
+    const [tom, thomas] = cast('Tom', 'Thomas');
+    const characters = [
+      { ...tom!, aliases: ['Tom', 'Tommy'] },
+      { ...thomas!, aliases: ['Tom'] },
+    ];
+    expect(read('“Go,” said Tom.', characters)).toEqual([['-', '“Go,” said Tom.']]);
+    expect(read('“Go,” said Tommy.', characters)[0]).toEqual(['Tom', '“Go,”']);
+    expect(read('“Go,” said Thomas.', characters)[0]).toEqual(['Thomas', '“Go,”']);
+  });
+
   test('a name inside the quote is not the speaker', () => {
     expect(read('“Tom, wait,” said Anna.', cast('Tom', 'Anna'))[0]).toEqual([
       'Anna',
@@ -134,6 +165,23 @@ describe('the paragraph around it', () => {
     expect(read('Run!” said Tom.', cast('Tom', 'Anna'), '“Go. ')).toEqual([
       ['Tom', 'Run!”'],
       ['-', 'said Tom.'],
+    ]);
+  });
+
+  test('words in another language are read in the character’s voice for it', () => {
+    const body = 'Tom said: “<lang xml:lang="fr-FR">Bonjour.</lang> Hello.”';
+    const [tom] = cast('Tom');
+    const voices = { fr: 'voice-Jean' };
+    expect(read(body, [{ ...tom!, voices: { ...tom!.voices, ...voices } }])).toEqual([
+      ['-', 'Tom said:'],
+      ['Jean', 'Bonjour.'],
+      ['Tom', 'Hello.”'],
+    ]);
+    // And only there without a voice for the paragraph's.
+    expect(read(body, [{ ...tom!, voices }])).toEqual([
+      ['-', 'Tom said: “'],
+      ['Jean', 'Bonjour.'],
+      ['-', 'Hello.”'],
     ]);
   });
 

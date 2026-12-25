@@ -1,5 +1,6 @@
 import { md5 } from 'js-md5';
 import { findDialogue } from '@/utils/dialogueHighlight';
+import { speechLangCode } from '@/utils/lang';
 import { escapeXML, unescapeXMLText } from '@/utils/ssml';
 import { namePattern, startsWord } from '@/services/xray/names';
 import type { TTSCharacter } from './types';
@@ -51,10 +52,10 @@ const findSpeakers = (
   spans: Span[],
   characters: TTSCharacter[],
 ): (TTSCharacter | undefined)[] => {
-  const byName = new Map<string, TTSCharacter>();
+  const byName = new Map<string, TTSCharacter[]>();
   for (const character of characters) {
-    for (const name of [character.name, ...character.aliases]) {
-      if (name.trim() && !byName.has(name.trim())) byName.set(name.trim(), character);
+    for (const name of [character.name, ...character.aliases].map((name) => name.trim())) {
+      if (name) byName.set(name, [...(byName.get(name) ?? []), character]);
     }
   }
   if (!byName.size) return [];
@@ -62,8 +63,8 @@ const findSpeakers = (
   const named = (narration: string) => {
     const found = new Set<TTSCharacter>();
     for (const match of narration.matchAll(pattern)) {
-      const character = byName.get(match[0].replace(/\s+/g, ' '));
-      if (character && startsWord(narration, match)) found.add(character);
+      if (!startsWord(narration, match)) continue;
+      for (const character of byName.get(match[0].replace(/\s+/g, ' ')) ?? []) found.add(character);
     }
     return found;
   };
@@ -76,11 +77,16 @@ const findSpeakers = (
   const tags = spans.map(({ start, end }, i) => {
     const before = gaps[i]!.trimEnd();
     // Tom said: “…”
-    if (/[:：]$/.test(before)) return named(before.split(SENTENCE_END).at(-1)!);
+    const lead = /[:：,，]$/.test(before) ? before.split(SENTENCE_END).at(-1)! : '';
+    const leading = named(lead);
+    if (/[:：]$/.test(lead)) return leading;
     // “…,” said Tom. A full stop before the closing mark ends the sentence, so
     // what follows is another; 。 doesn't (“走吧。”林岚说。).
-    if (/\.\P{L}*$/u.test(text.slice(start, end))) return new Set<TTSCharacter>();
-    return named(gaps[i + 1]!.split(SENTENCE_END)[0]!);
+    if (/\.\P{L}*$/u.test(text.slice(start, end))) return leading;
+    const after = gaps[i + 1]!;
+    // Tom said, “…” Anna said, “…”
+    if (leading.size && i + 1 < spans.length && /[:：,，]\s*$/.test(after)) return leading;
+    return new Set([...leading, ...named(after.split(SENTENCE_END)[0]!)]);
   });
   const paragraph =
     only(new Set(tags.flatMap((tag) => [...tag]))) ??
@@ -131,17 +137,25 @@ export const applyRoleVoices = (
   const key = paragraphKey(text);
   const voiced = spans.flatMap((span, i) => {
     const speaker = speakers[i] ?? characters.find(({ id }) => id === known[key]?.[i]);
-    const voice = speaker?.voices[lang];
-    return voice ? [{ ...span, voice }] : [];
+    return speaker ? [{ ...span, voices: speaker.voices }] : [];
   });
   if (!voiced.length) return ssml;
 
   let offset = before.length;
+  // The paragraph's language, and those of the <lang> blocks open in it.
+  const langs = [lang];
   return tokens
     .map((token, i) => {
+      const block = /^<lang\s+xml:lang="([^"]+)"/.exec(token);
+      if (block) langs.push(speechLangCode(block[1]!));
+      else if (token === '</lang>') langs.pop();
       const from = offset;
       offset += texts[i]!.length;
-      const cuts = voiced.filter(({ start, end }) => start < offset && end > from);
+      const cuts = voiced.flatMap(({ start, end, voices }) => {
+        // One for the paragraph can be multilingual.
+        const voice = voices[langs.at(-1)!] ?? voices[lang];
+        return voice && start < offset && end > from ? [{ start, end, voice }] : [];
+      });
       if (i % 2 || !cuts.length) return token;
       let out = '';
       let at = from;

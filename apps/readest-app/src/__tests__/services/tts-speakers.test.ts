@@ -35,13 +35,14 @@ const find = (
   texts: string[],
   signal = new AbortController().signal,
   onProgress?: (done: number, total: number) => void,
+  people = characters,
 ) =>
   findSpeakers(
     appService,
     { hash: `book${hash}`, title: 'Rain', author: 'Someone' },
     4,
     paragraphs(...texts),
-    characters,
+    people,
     translator,
     signal,
     onProgress,
@@ -94,6 +95,16 @@ describe('finding who says a quote with the reader’s AI', () => {
 
     expect(await find(['“One.”', '“Two.”', '“Three.”'])).toBe(1);
     expect(await saved('“One.”', '“Two.”', '“Three.”')).toEqual([['t'], [null], [null]]);
+  });
+
+  test('a name two characters share is nobody’s', async () => {
+    generateChatText.mockResolvedValue(answer({ 1: 'Tom', 2: 'Tommy' }));
+    const shared = [
+      { id: 't', name: 'Tom', aliases: ['tom', 'Tommy'], voices: {} },
+      { id: 'u', name: 'Uncle', aliases: ['Tom'], voices: {} },
+    ];
+    expect(await find(['“One.”', '“Two.”'], undefined, undefined, shared)).toBe(1);
+    expect(await saved('“One.”', '“Two.”')).toEqual([[null], ['t']]);
   });
 
   test('tells the quotes of a paragraph apart', async () => {

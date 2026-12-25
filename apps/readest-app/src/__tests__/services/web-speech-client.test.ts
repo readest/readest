@@ -5,6 +5,7 @@ vi.mock('@/utils/misc', () => ({
   getUserLocale: vi.fn((lang: string) => (lang === 'en' ? 'en-US' : lang)),
 }));
 
+import { TTSUtils } from '@/services/tts/TTSUtils';
 import { WebSpeechClient } from '@/services/tts/WebSpeechClient';
 
 const makeVoice = (name: string, lang: string) =>
@@ -259,7 +260,7 @@ describe('WebSpeechClient characters’ voices', () => {
     const client = new WebSpeechClient();
     await client.init();
     client.setPrimaryLang('en');
-    await client.setVoice('en-US.Aria');
+    TTSUtils.setPreferredVoice(client.name, 'en', 'en-US.Aria');
     const ssml =
       `<speak version="1.0" xml:lang="en"><mark name="0"/><voice name="${voice}">“Go,”</voice> ` +
       'said Tom. <mark name="1"/>It was late.</speak>';
@@ -268,24 +269,23 @@ describe('WebSpeechClient characters’ voices', () => {
       if (code === 'end') ends++;
     }
     vi.unstubAllGlobals();
+    localStorage.clear();
     return { client, said, ends };
   };
 
   test('speaks a quote in its character’s voice, and ends the sentence once', async () => {
     const { client, said, ends } = await speak('en-GB.Sonia');
-    const reader = said.at(-1)![0];
-    expect(reader).not.toBe('Sonia');
     expect(said).toEqual([
       ['Sonia', '“Go,”'],
-      [reader, 'said Tom.'],
-      [reader, 'It was late.'],
+      ['Aria', 'said Tom.'],
+      ['Aria', 'It was late.'],
     ]);
     expect(ends).toBe(2);
-    expect(client.getVoiceId()).toBe(`en-US.${reader}`);
+    expect(client.getVoiceId()).toBe('en-US.Aria');
   });
 
   test('reads with the reading voice when the browser lacks the character’s', async () => {
     const { said } = await speak('fr-FR.Denise');
-    expect(new Set(said.map(([name]) => name)).size).toBe(1);
+    expect(new Set(said.map(([name]) => name))).toEqual(new Set(['Aria']));
   });
 });

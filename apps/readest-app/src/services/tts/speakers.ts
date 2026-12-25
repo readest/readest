@@ -77,10 +77,12 @@ export const findSpeakers = async (
   onProgress: (done: number, total: number) => void = () => {},
 ): Promise<number> => {
   const system = toSystem(book.title, book.author);
-  const byName = new Map<string, string>();
+  // A name two characters share is nobody's.
+  const byName = new Map<string, string | null>();
   for (const { id, name, aliases } of characters) {
-    for (const other of [name, ...aliases]) {
-      if (!byName.has(xrayKey(other))) byName.set(xrayKey(other), id);
+    for (const key of [name, ...aliases].map(xrayKey)) {
+      const other = byName.get(key);
+      byName.set(key, other === undefined || other === id ? id : null);
     }
   }
   const people = characters.map(({ name, aliases }) => ({ name, aliases }));
