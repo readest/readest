@@ -3482,5 +3482,6 @@
   "Rate Readest on Google Play": "Оценить Readest в Google Play",
   "Rate Readest on the App Store": "Оценить Readest в App Store",
   "Note Width": "Ширина заметки",
-  "Drag to move": "Перетащите для перемещения"
+  "Drag to move": "Перетащите для перемещения",
+  "Damaged files left out: {{skipped}}": "Пропущено поврежденных файлов: {{skipped}}"
 }

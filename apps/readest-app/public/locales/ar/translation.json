@@ -3646,5 +3646,6 @@
   "Rate Readest on Google Play": "قيّم ريديست على Google Play",
   "Rate Readest on the App Store": "قيّم ريديست على App Store",
   "Note Width": "عرض الملاحظة",
-  "Drag to move": "اسحب للنقل"
+  "Drag to move": "اسحب للنقل",
+  "Damaged files left out: {{skipped}}": "ملفات تالفة لم تتم استعادتها: {{skipped}}"
 }
