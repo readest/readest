@@ -86,21 +86,30 @@ describe('SqliteTTSCacheStore', () => {
 
   test('a sentence stored in parts lasts as long as all of them', async () => {
     const store = makeStore(1024 * 1024);
-    const texts = ['“Go,” said Tom.', '“Stay.”', '“No,” said Anna.'];
+    const texts = ['“Go,” said Tom.', '“Stay.”', '“No,” said Anna.', 'Tom: “Yes.”'];
     await store.registerSectionMarks(
       5,
       texts.map((text, i) => ({ label: `${i}:0`, text })),
     );
     await putDurations(store, { kTag: 1000, kStay: 2000, kNo: 4000 });
-    await putDurations(store, { kGo: 3000 }, 'tom');
+    await putDurations(store, { kGo: 3000, kYes: 5000 }, 'tom');
     await store.recordMarkKey(5, 0, 'kTag', ['kGo']);
     await store.recordMarkKey(5, 1, 'kStay');
     // Its first part is stored no more.
     await store.recordMarkKey(5, 2, 'kNo', ['kGone']);
+    await store.recordMarkKey(5, 3, 'kYes', ['kTag']);
     expect(await store.getSectionDurations(5, 'v')).toEqual(
       new Map([
         [0, 4],
         [1, 2],
+      ]),
+    );
+    // One can end in a character's voice.
+    expect(await store.getSectionDurations(5, 'v', 'tom')).toEqual(
+      new Map([
+        [0, 4],
+        [1, 2],
+        [3, 6],
       ]),
     );
   });
