@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import HintInfo from '@/app/reader/components/HintInfo';
 import SectionInfo from '@/app/reader/components/SectionInfo';
 
 let currentMarginTopPx = 44;
+let uiDir = 'ltr';
+
+vi.mock('@/utils/rtl', () => ({ getDirFromUILanguage: () => uiDir }));
 
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ appService: { isAndroidApp: false, isMobile: true } }),
@@ -90,21 +93,36 @@ describe('HintInfo shares the header title band', () => {
 });
 
 describe('HintInfo at rounded screen corners (#9580)', () => {
+  const CLEAR = 'inset-inline-end: max(calc(0% + 0px), 50.4px)';
+  const REGULAR = 'inset-inline-end: calc(0% + 0px)';
+  const end = (marginTopPx: number, cornerRadii = { left: 62, right: 62 }) =>
+    render(
+      <HintInfo
+        {...baseProps}
+        horizontalGap={0}
+        gridInsets={{ top: 62, right: 0, bottom: 0, left: 0 }}
+        contentInsets={{ top: 62 + marginTopPx, right: 0, bottom: 0, left: 0 }}
+        cornerRadii={cornerRadii}
+      />,
+    )
+      .container.querySelector('.hintinfo')!
+      .getAttribute('style');
+
+  afterEach(() => {
+    uiDir = 'ltr';
+  });
+
   it('keeps clear of the corner arc once lifted into the notch', () => {
-    const end = (marginTopPx: number) =>
-      (
-        render(
-          <HintInfo
-            {...baseProps}
-            horizontalGap={0}
-            gridInsets={{ top: 62, right: 0, bottom: 0, left: 0 }}
-            contentInsets={{ top: 62 + marginTopPx, right: 0, bottom: 0, left: 0 }}
-            cornerRadii={{ left: 62, right: 62 }}
-          />,
-        ).container.querySelector('.hintinfo') as HTMLElement
-      ).getAttribute('style');
-    expect(end(-62)).toContain('inset-inline-end: max(calc(0% + 0px), 50.4px)');
-    expect(end(44)).toContain('inset-inline-end: calc(0% + 0px)');
+    expect(end(-62)).toContain(CLEAR);
+    expect(end(44)).toContain(REGULAR);
+  });
+
+  it('follows the corner on its own side only, next to another book', () => {
+    expect(end(-62, { left: 62, right: 0 })).toContain(REGULAR);
+    expect(end(-62, { left: 0, right: 62 })).toContain(CLEAR);
+    uiDir = 'rtl';
+    expect(end(-62, { left: 62, right: 0 })).toContain(CLEAR);
+    expect(end(-62, { left: 0, right: 62 })).toContain(REGULAR);
   });
 });
 

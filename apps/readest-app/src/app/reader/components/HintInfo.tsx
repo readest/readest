@@ -4,6 +4,7 @@ import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { eventDispatcher } from '@/utils/event';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { type CornerRadii, getCornerClearance, NO_CORNERS } from '@/app/reader/utils/footerBand';
 import {
   getHeaderBandGeometry,
@@ -50,9 +51,9 @@ const HintInfo: React.FC<SectionInfoProps> = ({
   const band = getHeaderBandGeometry(topInset, contentInsets.top - gridInsets.top);
   const sideBand = getVerticalChromeBand(gridInsets.right, contentInsets.right - gridInsets.right);
 
-  // Clear of a rounded corner like the title, whichever side the hint is on.
+  // Clear of the rounded corner on the hint's side, like the title.
   const cornerClearance = getCornerClearance(
-    Math.max(cornerRadii.left, cornerRadii.right),
+    getDirFromUILanguage() === 'rtl' ? cornerRadii.left : cornerRadii.right,
     band.top + (band.height - (isEink ? 14 : 12)) / 2,
   );
 
