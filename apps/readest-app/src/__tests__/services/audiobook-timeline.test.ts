@@ -66,7 +66,7 @@ describe('AudiobookTimeline', () => {
     expect(bare.nextChapterStart(100)).toBe(150);
     expect(bare.nextChapterStart(200)).toBeNull();
     expect(bare.prevChapterStart(170)).toBe(150); // 20s into the track -> restart it
-    expect(bare.prevChapterStart(151)).toBe(100); // 1s into it -> the one before
+    expect(bare.prevChapterStart(153)).toBe(100); // 3s into it -> the one before
     expect(bare.prevChapterStart(50)).toBe(0);
   });
 

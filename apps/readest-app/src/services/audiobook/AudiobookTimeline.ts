@@ -98,7 +98,8 @@ export class AudiobookTimeline {
 
   /**
    * Get the start of the next chapter for transport jumps.
-   * Returns null if at or after the last chapter's start.
+   * Returns null if at or after the last chapter's start, or the last track's
+   * in a book without chapters.
    */
   nextChapterStart(globalSec: number): number | null {
     return this.jumpStarts.find((start) => start > globalSec) ?? null;
