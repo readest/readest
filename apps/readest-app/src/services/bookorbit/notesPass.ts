@@ -16,6 +16,7 @@ import {
   formatKoDate,
   formatKoDatetime,
   readingStatusToBookOrbit,
+  shortenKoAnnotation,
 } from './noteMapping';
 import type { ExchangeKey, KoAnnotation, KoBookmark } from './types';
 
@@ -249,6 +250,11 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
     }
   };
 
+  const capabilities = await client
+    .getVersion()
+    .then((version) => version.capabilities)
+    .catch(() => null);
+
   // Annotations.
   {
     const watermark = await store.getWatermark(hash, 'annotations');
@@ -262,10 +268,19 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
       watermark,
       Number.MAX_SAFE_INTEGER,
     );
+    let changes = request.changes;
+    if (!capabilities?.includes('annotationExchangeLongText')) {
+      changes = changes.map(shortenKoAnnotation);
+      // Shortened for a server that takes it in full, the text would be lost
+      // there and on the other devices.
+      if (!capabilities && changes.some((change, i) => change !== request.changes[i])) {
+        throw new Error('BookOrbit did not say whether it takes long notes');
+      }
+    }
     await runPhase<KoAnnotation>({
       kind: 'annotations',
       keys: request.keys,
-      changes: request.changes,
+      changes,
       exchange: async (chunkRequest) => {
         const response = await client.exchangeAnnotations([chunkRequest]);
         if (response.unmatched.includes(hash)) return 'unmatched';
@@ -290,11 +305,7 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   }
 
   // Bookmarks, only against servers that advertise the capability.
-  const capabilities = await client
-    .getVersion()
-    .then((version) => version.capabilities)
-    .catch((): string[] => []);
-  if (capabilities.includes('bookmarkSync')) {
+  if (capabilities?.includes('bookmarkSync')) {
     const watermark = await store.getWatermark(hash, 'bookmarks');
     const local = watchLocalNotes();
     const bringsMore = watchPages();
