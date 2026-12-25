@@ -3235,5 +3235,6 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Gunakan kunci API DeepL Anda sendiri. Permintaan dikirim langsung dari perangkat ini ke layanan.",
   "Rate Readest on Google Play": "Beri nilai Readest di Google Play",
   "Rate Readest on the App Store": "Beri nilai Readest di App Store",
-  "Note Width": "Lebar catatan"
+  "Note Width": "Lebar catatan",
+  "Drag to move": "Seret untuk memindahkan"
 }

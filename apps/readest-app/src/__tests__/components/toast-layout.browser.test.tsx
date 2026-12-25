@@ -106,6 +106,35 @@ describe('Toast layout', () => {
     expect(box.right).toBeLessThanOrEqual(window.innerWidth - TOAST_GAP);
   });
 
+  // Every toast is drawn in the same element, so a transition that covers its
+  // position makes a new toast travel across the screen from the last one's place.
+  it.each([
+    [1024, 'info', { message: 'Syncing' }],
+    [390, 'info', { message: 'Syncing' }],
+    [1024, 'action', { message: 'Changed', action: { label: 'Undo', onClick: () => {} } }],
+  ])('shows an error in its own place at once (%i px, after an %s toast)', async (width, _, last) => {
+    await page.viewport(width, 768);
+    const toast = await showToast(last);
+    await act(async () => {
+      await eventDispatcher.dispatch('toast', { type: 'error', message: 'Something went wrong' });
+    });
+    await nextFrame();
+    const { left, top } = toast.getBoundingClientRect();
+    for (const animation of toast.getAnimations({ subtree: true })) animation.finish();
+    const end = toast.getBoundingClientRect();
+
+    expect({ left, top }).toEqual({ left: end.left, top: end.top });
+    expect(end.top).toBe(TOP_BAR + TOAST_GAP);
+  });
+
+  it.each(['info', 'error'])('centers an %s toast on a right-to-left phone', async (type) => {
+    await page.viewport(390, 844);
+    document.documentElement.setAttribute('dir', 'rtl');
+    const box = (await showToast({ type, message: 'Copied to clipboard' })).getBoundingClientRect();
+
+    expect(box.left + box.width / 2).toBeCloseTo(390 / 2, 0);
+  });
+
   it('keeps a long info toast within the desktop width cap', async () => {
     await page.viewport(1024, 768);
     const toast = await showToast({

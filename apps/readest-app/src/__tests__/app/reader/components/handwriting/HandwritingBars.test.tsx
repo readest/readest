@@ -70,6 +70,7 @@ describe('drawing tools', () => {
     penWidth: 0.006,
     onSelectColor: vi.fn(),
     onSelectWidth: vi.fn(),
+    onPlace: vi.fn(),
     onLayoutChange: vi.fn(),
   });
 
