@@ -57,8 +57,10 @@ fi
 echo "🔢 versionCode $VERSION_CODE for $VERSION (highest on Google Play: $LATEST_CODE)"
 
 echo "🚀 Running: pnpm tauri android build (googleplay flavor)"
+# Play forbids downloading native code, so its build doesn't list the WebViews.
 ORG_GRADLE_PROJECT_storeFlavor=googleplay pnpm tauri android build \
-  --config "{\"bundle\":{\"android\":{\"versionCode\":$VERSION_CODE}}}"
+  --config "{\"bundle\":{\"android\":{\"versionCode\":$VERSION_CODE}}}" \
+  --config '{"plugins":{"webview-upgrade":{"downloads":null}}}'
 
 # --- ADD PERMISSION BACK AFTER BUILD ---
 if ! grep -q 'REQUEST_INSTALL_PACKAGES' "$MANIFEST"; then
