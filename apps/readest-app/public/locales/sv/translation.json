@@ -3319,5 +3319,16 @@
   "Rate Readest on the App Store": "Betygsätt Readest i App Store",
   "Note Width": "Anteckningens bredd",
   "Drag to move": "Dra för att flytta",
-  "Damaged files left out: {{skipped}}": "Skadade filer som hoppades över: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Skadade filer som hoppades över: {{skipped}}",
+  "Multi-role Narration": "Uppläsning med flera röster",
+  "Add Character": "Lägg till person",
+  "Separate names with commas": "Avgränsa namn med kommatecken",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "En replik läses med rösten för den person som nämns intill. Lägg till alla som talar.",
+  "Add Characters from X-Ray": "Lägg till karaktärer från X-Ray",
+  "Find Speakers in This Chapter": "Hitta vem som talar i kapitlet",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "För repliker utan ett namn intill. Texten runt dem skickas till {{service}}.",
+  "Speakers found: {{number}}": "Hittade talare: {{number}}",
+  "Assign Voices": "Tilldela röster",
+  "Assign": "Tilldela",
+  "One each for characters without a voice, your favorites first.": "En var till karaktärer utan röst, dina favoriter först."
 }

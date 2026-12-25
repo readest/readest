@@ -11,6 +11,7 @@ import { Insets } from '@/types/misc';
 import { eventDispatcher } from '@/utils/event';
 import TTSMiniPlayer from './TTSMiniPlayer';
 import TTSPlayerSheet from './TTSPlayerSheet';
+import { useSpeakerSearch } from './useSpeakerSearch';
 import { useMiniPlayerAutoHide } from './useMiniPlayerAutoHide';
 
 interface TTSControlProps {
@@ -26,15 +27,6 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   useBookViewState(bookKey);
 
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);
-
-  // The player sheet hands over to the roles dialog and closes itself; the
-  // dialog signals when it closes so the sheet comes back.
-  useEffect(() => {
-    const restore = () => setShowPlayerSheet(true);
-    document.addEventListener('roles-dialog-closed-for-player', restore);
-    return () => document.removeEventListener('roles-dialog-closed-for-player', restore);
-  }, []);
-
   const [miniPlayerHovered, setMiniPlayerHovered] = useState(false);
   const [shouldMountBackButton, setShouldMountBackButton] = useState(false);
   const [isBackButtonVisible, setIsBackButtonVisible] = useState(false);
@@ -51,6 +43,8 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
     tts.ttsClientsInited,
   );
   const activeSectionIndex = tts.ttsSectionIndex;
+  // Here, not in the player: it goes on when the player is closed.
+  const speakerSearch = useSpeakerSearch(bookKey, activeSectionIndex, tts.handleListDialogue);
 
   const viewSettings = getViewSettings(bookKey);
   const isEink = viewSettings?.isEink ?? false;
@@ -213,6 +207,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           onPlayFromLyric={tts.handlePlayFromLyric}
           downloads={downloads}
           activeSectionIndex={activeSectionIndex}
+          speakerSearch={speakerSearch}
         />
       )}
     </>

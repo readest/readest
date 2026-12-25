@@ -3401,5 +3401,16 @@
   "Rate Readest on the App Store": "Valuta Readest sull'App Store",
   "Note Width": "Larghezza della nota",
   "Drag to move": "Trascina per spostare",
-  "Damaged files left out: {{skipped}}": "File danneggiati ignorati: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "File danneggiati ignorati: {{skipped}}",
+  "Multi-role Narration": "Narrazione a più voci",
+  "Add Character": "Aggiungi personaggio",
+  "Separate names with commas": "Separa i nomi con virgole",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Ogni battuta è letta con la voce del personaggio nominato accanto. Aggiungi tutti quelli che parlano.",
+  "Add Characters from X-Ray": "Aggiungi personaggi da X-Ray",
+  "Find Speakers in This Chapter": "Trova chi parla in questo capitolo",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Per le battute senza un nome accanto. Il testo che le circonda viene inviato a {{service}}.",
+  "Speakers found: {{number}}": "Parlanti trovati: {{number}}",
+  "Assign Voices": "Assegna voci",
+  "Assign": "Assegna",
+  "One each for characters without a voice, your favorites first.": "Una per ogni personaggio senza voce, prima le tue preferite."
 }

@@ -3237,5 +3237,16 @@
   "Rate Readest on the App Store": "App Store에서 Readest 평가하기",
   "Note Width": "노트 너비",
   "Drag to move": "드래그하여 이동",
-  "Damaged files left out: {{skipped}}": "손상되어 건너뛴 파일: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "손상되어 건너뛴 파일: {{skipped}}",
+  "Multi-role Narration": "다중 배역 낭독",
+  "Add Character": "등장인물 추가",
+  "Separate names with commas": "이름은 쉼표로 구분하세요",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "대사는 옆에 이름이 나온 등장인물의 음성으로 읽습니다. 말하는 인물을 모두 추가하세요.",
+  "Add Characters from X-Ray": "X-Ray에서 등장인물 추가",
+  "Find Speakers in This Chapter": "이 장의 화자 찾기",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "옆에 이름이 없는 대사에 사용합니다. 주변 본문을 {{service}}(으)로 보냅니다.",
+  "Speakers found: {{number}}": "찾은 화자: {{number}}",
+  "Assign Voices": "음성 지정",
+  "Assign": "지정",
+  "One each for characters without a voice, your favorites first.": "음성이 없는 등장인물에게 하나씩, 즐겨찾기부터 지정합니다."
 }

@@ -177,6 +177,9 @@ const findRegions = (text: string, blocks: TextBlock[]): Region[] => {
   return regions;
 };
 
+/** The quotes of one paragraph's text, in the marks of any language. */
+export const findDialogue = (text: string): Region[] => findRegions(text, []);
+
 const wrapSlice = (doc: Document, node: Text, start: number, end: number): void => {
   if (start >= end) return;
   if (end < node.length) node.splitText(end);

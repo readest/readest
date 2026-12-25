@@ -3237,5 +3237,16 @@
   "Rate Readest on the App Store": "Đánh giá Readest trên App Store",
   "Note Width": "Chiều rộng ghi chú",
   "Drag to move": "Kéo để di chuyển",
-  "Damaged files left out: {{skipped}}": "Tệp bị hỏng đã bỏ qua: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Tệp bị hỏng đã bỏ qua: {{skipped}}",
+  "Multi-role Narration": "Lời kể nhiều vai",
+  "Add Character": "Thêm nhân vật",
+  "Separate names with commas": "Phân tách các tên bằng dấu phẩy",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Lời thoại được đọc bằng giọng của nhân vật được nêu tên bên cạnh. Hãy thêm tất cả những ai có lời thoại.",
+  "Add Characters from X-Ray": "Thêm nhân vật từ X-Ray",
+  "Find Speakers in This Chapter": "Tìm người nói trong chương này",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Dành cho lời thoại không có tên bên cạnh. Văn bản xung quanh được gửi đến {{service}}.",
+  "Speakers found: {{number}}": "Số người nói tìm được: {{number}}",
+  "Assign Voices": "Gán giọng đọc",
+  "Assign": "Gán",
+  "One each for characters without a voice, your favorites first.": "Mỗi nhân vật chưa có giọng được một giọng, ưu tiên giọng yêu thích của bạn."
 }

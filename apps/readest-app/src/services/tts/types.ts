@@ -51,7 +51,24 @@ export type TTSMark = {
   name: string;
   text: string;
   language: string;
-  // Voice resolved for this sentence by a character table. Absent means the
-  // language's default voice.
+  // The voice of the character who says it (roleVoices.ts); the language's
+  // own reads the rest.
   voice?: string;
 };
+
+/** Someone who speaks in a book, and the voice that reads their lines. */
+export interface TTSCharacter {
+  id: string;
+  name: string;
+  aliases: string[];
+  /** As the AI that found who speaks read it, for giving them a voice. */
+  gender?: 'female' | 'male';
+  /** Voice id by language code (speechLangCode). */
+  voices: Record<string, string>;
+}
+
+/** A book's characters, each read in a voice of their own when `enabled`. */
+export interface TTSRoles {
+  enabled: boolean;
+  characters: TTSCharacter[];
+}
