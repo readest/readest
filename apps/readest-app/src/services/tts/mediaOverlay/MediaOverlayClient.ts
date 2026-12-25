@@ -298,6 +298,13 @@ export class MediaOverlayClient implements TTSClient {
     await this.#queue(next.pars[0]?.audioHref);
   }
 
+  // Take the next section's file back off the native player, for playback to
+  // stop at the end of this one. This section's own files stay queued.
+  async withdrawSection(): Promise<void> {
+    if (this.#section?.pars.at(-1)?.audioHref !== this.#audioHref) return;
+    if (this.#audio === this.#player) await this.#player?.withdrawQueued();
+  }
+
   // The same within a section recorded across several files: while one plays,
   // queue the file its last clip hands over to.
   #queueNextInSection(href: string): void {
@@ -390,7 +397,10 @@ export class MediaOverlayClient implements TTSClient {
         native = true;
       } else {
         void this.#releaseAudio();
-        player = loadTrack && !streamable ? new BlobAudioClock(loadTrack) : new HtmlAudioClock();
+        player =
+          loadTrack && !streamable
+            ? new BlobAudioClock((path) => loadTrack(path))
+            : new HtmlAudioClock();
       }
       const clock = new MultiTrackNarrationClock(tracks, player);
       await clock.setRate(this.#rate);
@@ -725,6 +735,15 @@ export class MediaOverlayClient implements TTSClient {
     return audio === this.#player && this.#player.playedPast(href);
   }
 
+  // Whether the player played on past `par` before JS got to it. A clip at or
+  // before the last one announced was stepped back to, to be heard again.
+  #heardUnseen(player: NativeNarrationPlayer, par: NarrationPar): boolean {
+    if (!player.playedPast(par.audioHref)) return false;
+    const last = this.#playedPar;
+    if (last?.audioHref === par.audioHref) return par.clipBegin > last.clipBegin;
+    return last?.audioHref !== player.href;
+  }
+
   async getPlaybackCatchUp(
     ssml: string,
     signal: AbortSignal,
@@ -813,7 +832,7 @@ export class MediaOverlayClient implements TTSClient {
       const hasRequestedStart = runIndex === 0 && requestedStart !== null;
       if (this.#player && this.#audio === this.#player) {
         await this.#player.sync().catch(() => undefined);
-        if (!hasRequestedStart && this.#player.playedPast(run.audioHref)) continue;
+        if (!hasRequestedStart && this.#heardUnseen(this.#player, run.pars[0]!)) continue;
       }
 
       const signals = [signal, this.#playback.signal];

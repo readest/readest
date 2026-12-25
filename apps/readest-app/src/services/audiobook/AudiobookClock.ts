@@ -19,7 +19,10 @@ export interface AudiobookClock {
    * stream that is slow to start alone.
    */
   onStall?: () => void;
-  /** Point the clock at a track URL and position; resolves when seekable. */
+  /**
+   * Point the clock at a track URL and position; resolves when seekable. A
+   * newer load, or destroy(), cancels the download a load waits for.
+   */
   load(url: string, startAt: number): Promise<void>;
   /**
    * The tracks after the current one, for the player to play on into without
@@ -173,14 +176,15 @@ export class HtmlAudioClock implements AudiobookClock {
  * it and released when the track changes or the clock is destroyed.
  */
 export class BlobAudioClock extends HtmlAudioClock {
-  #loadBlob: (path: string) => Promise<Blob>;
+  #loadBlob: (path: string, signal: AbortSignal) => Promise<Blob>;
+  #abort: AbortController | null = null;
   #path: string | null = null;
   #url: string | null = null;
   #loadSeq = 0;
   // Until the next track is here, the element holds the last one and its error.
   #fetching = false;
 
-  constructor(loadBlob: (path: string) => Promise<Blob>) {
+  constructor(loadBlob: (path: string, signal: AbortSignal) => Promise<Blob>) {
     super();
     this.#loadBlob = loadBlob;
   }
@@ -191,9 +195,19 @@ export class BlobAudioClock extends HtmlAudioClock {
 
   override async load(path: string, startAt: number): Promise<void> {
     const seq = ++this.#loadSeq;
+    this.#abort?.abort();
     if (path !== this.#path || !this.#url) {
+      this.#abort = new AbortController();
       this.#fetching = true;
-      const blob = await this.#loadBlob(path);
+      // The last track must not play on while this one downloads.
+      this.pause();
+      let blob: Blob;
+      try {
+        blob = await this.#loadBlob(path, this.#abort.signal);
+      } catch (error) {
+        if (seq !== this.#loadSeq) return;
+        throw error;
+      }
       // A newer load (a quick skip) already took over.
       if (seq !== this.#loadSeq) return;
       this.#release();
@@ -207,6 +221,7 @@ export class BlobAudioClock extends HtmlAudioClock {
   override destroy(): void {
     // A load still reading its blob must not resurrect the clock.
     this.#loadSeq++;
+    this.#abort?.abort();
     super.destroy();
     this.#release();
   }

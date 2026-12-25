@@ -289,6 +289,10 @@ function copyNativeFile(src: string, from: number | null, dst: ResolvedPath) {
   });
 }
 
+// Rust holds each number of the JSON list below in about 24 bytes: sent whole, a
+// CJK font ran a 1 GB device out of memory (#9565).
+const ANDROID_PIECE_BYTES = 1024 * 1024;
+
 // Android's IPC carries the fs plugin's bytes as a JSON list of numbers, at about
 // 1 MB/s. The channel takes them as they are but writes only to the cache, so the
 // fs plugin still checks where the file goes.
@@ -480,8 +484,15 @@ export const nativeFileSystem: FileSystem = {
 
       const channel = getFileWriterChannel();
       if (channel) return writeThroughChannel(channel, content, dst);
-      if (!(content instanceof File))
-        return writeFile(dst.fp, new Uint8Array(content), fileOptions);
+      if (!(content instanceof File)) {
+        const bytes = new Uint8Array(content);
+        const size = OS_TYPE === 'android' ? ANDROID_PIECE_BYTES : bytes.length;
+        await writeFile(dst.fp, bytes.subarray(0, size), fileOptions);
+        for (let at = size; at < bytes.length; at += size) {
+          await writeFile(dst.fp, bytes.subarray(at, at + size), { ...fileOptions, append: true });
+        }
+        return;
+      }
 
       // The stream overload preserves the old tail and serializes each byte as JSON.
       let append = false;
@@ -1035,7 +1046,7 @@ export class NativeAppService extends BaseAppService {
           if (typeof content === 'string') {
             await writeTextFile(shareablePath, content);
           } else if (content) {
-            await writeFile(shareablePath, new Uint8Array(content));
+            await this.writeFile(`shared/${filename}`, 'Temp', content);
           }
         }
         if (this.isIOSApp) {
@@ -1104,7 +1115,7 @@ export class NativeAppService extends BaseAppService {
     await mkdir(shareDir, { recursive: true });
     const srcPath = await this.resolveFilePath(`shared/${galleryName}`, 'Temp');
     try {
-      await writeFile(srcPath, new Uint8Array(content));
+      await this.writeFile(`shared/${galleryName}`, 'Temp', content);
       const res = await saveImageToGallery({
         srcPath,
         fileName: galleryName,

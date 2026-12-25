@@ -61,7 +61,10 @@ export async function importImage(
 }
 
 export async function deleteImage(fs: FileSystem, texture: CustomTextureInfo): Promise<void> {
-  await fs.removeFile(texture.path, 'Images');
+  // An image synced from another device may have no file here yet.
+  if (await fs.exists(texture.path, 'Images')) {
+    await fs.removeFile(texture.path, 'Images');
+  }
   // Also remove the per-texture bundle dir if it's now empty. Legacy
   // textures without bundleDir live at the flat `Images/<filename>`
   // path; nothing extra to clean up there.

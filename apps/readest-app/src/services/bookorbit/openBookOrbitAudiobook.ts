@@ -208,18 +208,20 @@ export const openBookOrbitAudiobookSession = async (input: {
   // WebKit element cannot own the app's non-mixable audio session.
   const clock = linuxNative
     ? new NativeAudiobookClock({
-        getFile: (contentPath) =>
+        getFile: (contentPath, signal) =>
           downloadTrack({
             appService,
             url: `${client.serverUrl}${contentPath}`,
             duration: tracks.find((track) => track.contentUrl === contentPath)?.duration ?? 0,
-            download: (path, onProgress) => client.downloadAsset(contentPath, path, onProgress),
+            download: (path, onProgress, signal) =>
+              client.downloadAsset(contentPath, path, onProgress, signal),
             onPercent: (percent) => controller.setDownloadPercent(percent),
+            signal,
           }),
       })
     : !streamUrl
-      ? new BlobAudioClock(async (contentPath) => {
-          const res = await client.fetchAsset(contentPath);
+      ? new BlobAudioClock(async (contentPath, signal) => {
+          const res = await client.fetchAsset(contentPath, undefined, signal);
           if (!res.ok) throw new Error(`BookOrbit asset fetch failed: ${res.status}`);
           return new Blob([await res.arrayBuffer()], {
             type: mimeByUrl.get(contentPath) ?? 'audio/mpeg',

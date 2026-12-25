@@ -6,6 +6,7 @@ import { CustomTexture } from '@/styles/textures';
 import { SystemSettings } from '@/types/settings';
 import { EnvConfigType } from '@/services/environment';
 import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
+import { queueReplicaBinaryDelete } from '@/services/sync/replicaBinaryUpload';
 
 // Mock textures module - we need createCustomTexture, and the mount/unmount functions
 vi.mock('@/styles/textures', async (importOriginal) => {
@@ -23,6 +24,8 @@ vi.mock('@/services/sync/replicaPublish', () => ({
   publishReplicaUpsert: vi.fn(),
   publishReplicaDelete: vi.fn(),
 }));
+
+vi.mock('@/services/sync/replicaBinaryUpload', () => ({ queueReplicaBinaryDelete: vi.fn() }));
 
 const mockPublishReplicaUpsert = vi.mocked(publishReplicaUpsert);
 
@@ -241,6 +244,17 @@ describe('customTextureStore', () => {
       const removed = useCustomTextureStore.getState().getTexture(tex.id);
       expect(removed?.blobUrl).toBeUndefined();
       expect(removed?.loaded).toBe(false);
+    });
+
+    test('deletes the cloud copy too', () => {
+      const tex = useCustomTextureStore
+        .getState()
+        .addTexture('bundle/water.png', { contentId: 'water-hash', bundleDir: 'bundle' });
+      useCustomTextureStore.getState().removeTexture(tex.id);
+      expect(vi.mocked(queueReplicaBinaryDelete)).toHaveBeenCalledWith(
+        'texture',
+        expect.objectContaining({ contentId: 'water-hash', path: 'bundle/water.png' }),
+      );
     });
   });
 

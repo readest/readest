@@ -1254,7 +1254,7 @@
   "Could not import shared book": "وارد کردن کتاب اشتراک‌گذاری شده امکان‌پذیر نبود",
   "Manage Shared Links": "مدیریت لینک‌های اشتراک‌گذاری",
   "Expires in": "منقضی می‌شود در",
-  "{{count}} days_one": "۱ روز",
+  "{{count}} days_one": "{{count}} روز",
   "{{count}} days_other": "{{count}} روز",
   "Expires in {{count}} days_one": "در ۱ روز منقضی می‌شود",
   "Expires in {{count}} days_other": "در {{count}} روز منقضی می‌شود",

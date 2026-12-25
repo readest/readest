@@ -27,7 +27,7 @@ import { useContentInsets } from '../hooks/useContentInsets';
 import { useFirstPageShown } from '../hooks/useFirstPageShown';
 import { usePageOverflow } from '../hooks/usePageOverflow';
 import {
-  type BottomCornerRadii,
+  type CornerRadii,
   footerReservesBand,
   getCellCornerRadii,
   NO_CORNERS,
@@ -110,8 +110,9 @@ interface BookCellProps {
   // Both of the cell's side edges are screen edges (a full-width cell).
   spansWidth: boolean;
   screenInsets: Insets;
-  // Rounded screen corners this cell's bottom edge meets.
-  cornerRadii: BottomCornerRadii;
+  // Rounded screen corners this cell's top and bottom edges meet.
+  topCornerRadii: CornerRadii;
+  bottomCornerRadii: CornerRadii;
   isTopLeft: boolean;
   appServiceHasRoundedWindow: boolean;
   isHoveredAnim: boolean;
@@ -129,7 +130,8 @@ const BookCellInner: React.FC<BookCellProps> = ({
   buttonInsets,
   spansWidth,
   screenInsets,
-  cornerRadii,
+  topCornerRadii,
+  bottomCornerRadii,
   isTopLeft,
   appServiceHasRoundedWindow,
   isHoveredAnim,
@@ -362,6 +364,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
             contentInsets={contentInsets}
             gridInsets={gridInsets}
             columnGap={columnGap}
+            cornerRadii={topCornerRadii}
             hidden={pageOverflowing}
           />
         )}
@@ -376,6 +379,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
             contentInsets={contentInsets}
             gridInsets={gridInsets}
             columnGap={columnGap}
+            cornerRadii={topCornerRadii}
           />
         )}
         {viewSettings.readingRulerEnabled && viewState?.inited && (
@@ -399,7 +403,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
             contentInsets={contentInsets}
             gridInsets={gridInsets}
             columnGap={columnGap}
-            cornerRadii={cornerRadii}
+            cornerRadii={bottomCornerRadii}
             hidden={pageOverflowing}
           />
         )}
@@ -615,11 +619,14 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
   ]);
 
   // Memoized like perBookGridInsets so the React.memo'd cells keep stable props.
-  const perBookCornerRadii = useMemo<BottomCornerRadii[]>(
+  // Phones round all four corners alike; only the bottom radius is reported.
+  const perBookCornerRadii = useMemo(
     () =>
-      bookKeys.map((_bookKey, index) =>
-        getCellCornerRadii(index, bookKeys.length, aspectRatio, screenCornerRadius, uiRtl),
-      ),
+      bookKeys.map((_bookKey, index) => {
+        const radii = (edge: 'top' | 'bottom') =>
+          getCellCornerRadii(index, bookKeys.length, aspectRatio, screenCornerRadius, uiRtl, edge);
+        return { top: radii('top'), bottom: radii('bottom') };
+      }),
     [bookKeys, screenCornerRadius, aspectRatio, uiRtl],
   );
 
@@ -672,7 +679,8 @@ const BooksGrid: React.FC<BooksGridProps> = ({ bookKeys, onCloseBook, onGoToLibr
           buttonInsets={perBookButtonInsets[index]}
           spansWidth={cellSpansWidth(index, bookKeys.length, aspectRatio)}
           screenInsets={chromeScreenInsets ?? screenInsets}
-          cornerRadii={perBookCornerRadii[index] ?? NO_CORNERS}
+          topCornerRadii={perBookCornerRadii[index]?.top ?? NO_CORNERS}
+          bottomCornerRadii={perBookCornerRadii[index]?.bottom ?? NO_CORNERS}
           isTopLeft={cellIsTopLeft(index, bookKeys.length, aspectRatio, uiRtl)}
           appServiceHasRoundedWindow={appServiceHasRoundedWindow}
           isHoveredAnim={isHoveredAnim}
