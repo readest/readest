@@ -39,6 +39,7 @@ interface ToastAction {
 interface ToastDetail {
   id?: string;
   progress?: number;
+  onDismiss?: () => void;
   message: string;
   type?: ToastType;
   timeout?: number;
@@ -196,11 +197,14 @@ export const Toast = () => {
               {idx < toastMessage.split('\n').length - 1 && <br />}
             </React.Fragment>
           ))}
-          {toast.progress !== undefined && (
+          {persistent && (
             <progress
               aria-label={toastMessage}
-              className='progress block h-1.5 w-full'
-              value={toast.progress}
+              className={clsx(
+                'progress block h-1.5 w-full',
+                toast.progress === undefined && 'invisible',
+              )}
+              value={toast.progress ?? 0}
               max={100}
             />
           )}
@@ -223,7 +227,7 @@ export const Toast = () => {
         {(persistent || toastType !== 'info') && (
           <button
             onClick={() => {
-              if (toast.id) void eventDispatcher.dispatch('toast-dismissed', { id: toast.id });
+              toast.onDismiss?.();
               hide(toast);
             }}
             className='btn btn-ghost btn-circle touch-target -my-1 -me-1.5 h-8 min-h-8 w-8 shrink-0 p-0 sm:-my-1.5'

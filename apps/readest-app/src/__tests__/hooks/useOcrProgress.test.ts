@@ -49,23 +49,23 @@ it('shows preparation once, monotonic page progress, then keeps background pages
   expect(dispatch.mock.calls.filter(([event]) => event === 'toast')).toHaveLength(4);
 });
 
-it('dismisses only its owned toast when disabled or unmounted', async () => {
+it('dismisses only its owned toast when disabled or unmounted', () => {
   const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
   const { result, rerender, unmount } = renderHook(({ enabled }) => useOcrProgress(enabled, 'ja'), {
     initialProps: { enabled: true },
   });
 
   result.current.onProgress({ status: 'loading model', progress: 1 });
-  const ocrToastId = (dispatch.mock.calls[0]?.[1] as { id?: string }).id;
-  expect(ocrToastId).toEqual(expect.any(String));
+  const { id, onDismiss } = dispatch.mock.calls[0]?.[1] as { id: string; onDismiss: () => void };
+  expect(id).toEqual(expect.any(String));
 
-  await eventDispatcher.dispatch('toast-dismissed', { id: ocrToastId });
+  onDismiss();
   result.current.onProgress({ status: 'recognizing text', progress: 0.6 });
   result.current.dismiss();
   expect(dispatch.mock.calls.filter(([event]) => event === 'toast')).toHaveLength(1);
 
   rerender({ enabled: false });
-  expect(dispatch).toHaveBeenCalledWith('toast-dismiss', { id: ocrToastId });
+  expect(dispatch).toHaveBeenCalledWith('toast-dismiss', { id });
 
   rerender({ enabled: true });
   result.current.onProgress({ status: 'loading model', progress: 1 });

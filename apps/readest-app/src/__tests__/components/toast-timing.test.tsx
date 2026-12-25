@@ -20,7 +20,12 @@ describe('how long a toast stays', () => {
   });
 
   it('keeps progress until closed and only dismisses its own message', async () => {
-    const detail = { id: 'ocr', timeout: 0, message: 'Preparing text recognition...' };
+    const detail = {
+      id: 'ocr',
+      timeout: 0,
+      message: 'Preparing text recognition...',
+      onDismiss: vi.fn(),
+    };
     const dismiss = () => act(() => eventDispatcher.dispatch('toast-dismiss', { id: detail.id }));
     await show(detail);
     await pass(60_000);
@@ -28,6 +33,7 @@ describe('how long a toast stays', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     await pass(300);
     expect(visibleText()).toBeNull();
+    expect(detail.onDismiss).toHaveBeenCalledOnce();
     await show(detail);
     await dismiss();
     expect(screen.queryByText(detail.message)).toBeNull();
