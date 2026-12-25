@@ -363,6 +363,19 @@ describe('with speakers found for the book', () => {
     expect((await controller.getLyrics())!.speakers).toBeUndefined();
   });
 
+  test('and in a translation read on its own', async () => {
+    const said = '“Vete”, dijo él.';
+    const { controller } = await setUpFound(
+      speakersFile(said, ['t']),
+      `<p>“Go,” he said. <font lang="es">${said}</font></p>`,
+    );
+    controller.setTargetLang('es');
+    expect(await controller.getLyrics()).toMatchObject({
+      lines: ['“Go,” he said.', said],
+      speakers: ['', 'Tom'],
+    });
+  });
+
   test('or in that of the one the reader picked instead', async () => {
     const file = {
       exists: async () => true,
