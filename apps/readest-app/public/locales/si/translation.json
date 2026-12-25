@@ -1254,7 +1254,7 @@
   "Could not import shared book": "බෙදාගත් පොත ආයාත කළ නොහැක",
   "Manage Shared Links": "බෙදාගැනීමේ සබැඳි කළමනාකරණය",
   "Expires in": "කල් ඉකුත් වේ",
-  "{{count}} days_one": "දින 1",
+  "{{count}} days_one": "දින {{count}}",
   "{{count}} days_other": "දින {{count}}",
   "Expires in {{count}} days_one": "දින 1කින් කල් ඉකුත් වේ",
   "Expires in {{count}} days_other": "දින {{count}}කින් කල් ඉකුත් වේ",
