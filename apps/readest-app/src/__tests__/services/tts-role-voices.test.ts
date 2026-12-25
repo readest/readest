@@ -43,6 +43,11 @@ describe('who says a quote', () => {
     ]);
   });
 
+  test('a name spaced otherwise than in the book', () => {
+    const jane = { id: 'j', name: 'Mary  Jane', aliases: [], voices: { xx: 'voice-Jane' } };
+    expect(read('“Go,” said Mary\nJane.', [jane])[0]).toEqual(['Jane', '“Go,”']);
+  });
+
   test('a name with a full stop in it doesn’t end its tag', () => {
     const tom = { id: 't', name: 'Tom', aliases: ['Mr. Sawyer'], voices: { xx: 'voice-Tom' } };
     const people = [tom, ...cast('Anna')];
@@ -61,8 +66,10 @@ describe('who says a quote', () => {
   });
 
   test('a quote of any length', () => {
-    const quote = `“${'and so on '.repeat(400)}and on,”`;
-    expect(read(`${quote} said Tom.`, cast('Tom'))[0]![0]).toBe('Tom');
+    const speech = `${'and so on '.repeat(400)}and on,`;
+    for (const quote of [`“${speech}”`, `‘${speech}’`]) {
+      expect(read(`${quote} said Tom.`, cast('Tom'))[0]).toEqual(['Tom', quote]);
+    }
   });
 
   test('a tag between two quotes', () => {
