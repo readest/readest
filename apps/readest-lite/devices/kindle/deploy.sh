@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs Readest Lite as a KUAL extension (/mnt/us/extensions/readest-lite) on a jailbroken
-# Kindle, over SSH: the binary from build.sh, the launcher in this folder and the fonts
-# in KINDLE_FONTS. KOReader's SSH server (empty root password) is enough; KINDLE_HOST and
+# Kindle, over SSH: the binary from scripts/build-static.sh armv7, the launcher in this folder and
+# the fonts in KINDLE_FONTS. KOReader's SSH server (empty root password) is enough; KINDLE_HOST and
 # KINDLE_PORT pick the device. scp is unreliable against its dropbear, so a tarball is streamed.
 #
 #   KINDLE_FONTS=DIR devices/kindle/deploy.sh BINARY
