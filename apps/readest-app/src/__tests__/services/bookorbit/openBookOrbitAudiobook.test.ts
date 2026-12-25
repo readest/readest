@@ -212,6 +212,7 @@ describe('BookOrbit session clock', () => {
       '/a/1',
       h.loaded,
       expect.any(Function),
+      expect.any(AbortSignal),
     );
   });
 });

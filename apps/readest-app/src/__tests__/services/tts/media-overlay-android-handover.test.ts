@@ -42,6 +42,8 @@ const native = {
   playing: false,
   // The item the playlist ended on, reported once nothing is current.
   endedIndex: -1,
+  // The iOS player: a load drops every file queued.
+  loadDropsQueue: false,
 };
 let calls: string[] = [];
 let emit: ((event: unknown) => void) | null = null;
@@ -77,7 +79,7 @@ const fakeInvoke = async (command: string, args?: unknown): Promise<unknown> => 
       beforeLoad = null;
       const path = String(p['path']);
       const index = native.items.indexOf(path);
-      native.items = index >= 0 ? native.items.slice(index) : [path];
+      native.items = index >= 0 && !native.loadDropsQueue ? native.items.slice(index) : [path];
       native.current = 0;
       native.positionMs = Number(p['positionMs'] ?? 0);
       calls.push(`load ${file(path)}`);
@@ -95,6 +97,12 @@ const fakeInvoke = async (command: string, args?: unknown): Promise<unknown> => 
       }
       calls.push(`queue ${file(path)}`);
       return { session: SESSION };
+    }
+    case 'set-next': {
+      const armed = native.current >= 0 && native.items[native.current] === p['path'];
+      if (armed) native.items = native.items.slice(0, native.current + 1);
+      calls.push(`set-next ${file(p['path'])} [${p['paths']}]`);
+      return { session: null, armed };
     }
     case 'seek':
       native.positionMs = Number(p['positionMs']);
@@ -155,6 +163,7 @@ const start = async (platform: Partial<AppService> = { isAndroidApp: true }) => 
   const a = await loadSection('poem1.mp3');
   const b = await loadSection('poem2.mp3');
   marks = [];
+  native.loadDropsQueue = !!platform.isIOSApp;
   client = new MediaOverlayClient(
     {
       dispatchSpeakMark: vi.fn((mark: { name: string }) => marks.push(mark.name)),
@@ -297,13 +306,88 @@ describe('Android narration handover to the next file', () => {
     await client.stop();
   });
 
-  test('does not queue on iOS, whose player has no playlist', async () => {
+  test('queues on iOS too, whose player also plays on under the screen lock (#9414)', async () => {
     const { a, b } = await start({ isIOSApp: true });
-    const gen = client.speak(a.ssmlForBlock(2)!, new AbortController().signal);
+    const { rest } = await playLastStanzaOfA(a, b);
+    expect(calls).toEqual(['load poem1.mp3', 'seek poem1.mp3 12s', 'queue poem2.mp3']);
+    rollOver(7000, { deliverEvent: false });
+    await rest;
+
+    calls = [];
+    client.setSection(b);
+    const gen = client.speak(b.ssmlForBlock(0)!, new AbortController().signal);
+    expect(await finishes(gen)).not.toBe('stuck');
+    expect(calls).toEqual([]);
+  });
+
+  test('on iOS, going back a file queues the next one again (#9414)', async () => {
+    const { a, b } = await start({ isIOSApp: true });
+    const { rest } = await playLastStanzaOfA(a, b);
+    rollOver(100);
+    await rest;
+
+    calls = [];
+    client.setSection(a);
+    client.setNextChunkPosition(0);
+    const gen = client.speak(a.ssmlForBlock(0)!, new AbortController().signal);
     await gen.next();
     await client.preloadSection(b);
+    expect(calls).toEqual(['load poem1.mp3', 'seek poem1.mp3 0s', 'queue poem2.mp3']);
+    await client.stop();
+  });
 
-    expect(calls.filter((call) => call.startsWith('queue'))).toEqual([]);
+  test('repeating a stanza of the file just played out returns to it', async () => {
+    const { a, b } = await start({ isIOSApp: true });
+    const { rest } = await playLastStanzaOfA(a, b);
+    rollOver(300);
+    await rest;
+
+    calls = [];
+    const gen = client.speak(a.ssmlForBlock(1)!, new AbortController().signal);
+    expect((await gen.next()).value).toMatchObject({ mark: a.pars[1]!.markName });
+    expect(calls).toEqual(['load poem1.mp3', 'seek poem1.mp3 6s']);
+    await client.stop();
+  });
+
+  test('a step back from the next section returns to the file before', async () => {
+    const { a, b } = await start({ isIOSApp: true });
+    const { rest } = await playLastStanzaOfA(a, b);
+    rollOver(300);
+    await rest;
+    client.setSection(b);
+    const next = client.speak(b.ssmlForBlock(0)!, new AbortController().signal);
+    await next.next();
+
+    calls = [];
+    client.setSection(a);
+    const gen = client.speak(a.ssmlForBlock(2)!, new AbortController().signal);
+    expect((await gen.next()).value).toMatchObject({ mark: a.pars[2]!.markName });
+    expect(calls).toEqual(['load poem1.mp3', 'seek poem1.mp3 12s']);
+    await client.stop();
+  });
+
+  test('takes back the next section, and queues it again when offered', async () => {
+    const { a, b } = await start({ isIOSApp: true });
+    const { rest } = await playLastStanzaOfA(a, b);
+    await client.withdrawSection();
+    expect(native.items.map(file)).toEqual(['poem1.mp3']);
+
+    calls = [];
+    await client.preloadSection(b);
+    expect(calls).toEqual(['queue poem2.mp3']);
+    rollOver(100);
+    await rest;
+  });
+
+  test("taking back the next section leaves this section's own next file queued", async () => {
+    await start({ isIOSApp: true });
+    const split = await loadSection('poem1', true);
+    client.setSection(split);
+    const gen = client.speak(split.ssmlForBlock(0)!, new AbortController().signal);
+    await gen.next();
+    await tick();
+    await client.withdrawSection();
+    expect(native.items.map(file)).toEqual(['poem1.mp3', 'poem1-c.mp3']);
     await client.stop();
   });
 

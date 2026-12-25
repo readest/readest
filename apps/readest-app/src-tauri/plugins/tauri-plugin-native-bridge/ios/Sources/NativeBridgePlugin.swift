@@ -1643,22 +1643,26 @@ class NativeBridgePlugin: Plugin {
     #endif
   }
 
+  /// The window's own effective radius is 0, but a window-sized child with a
+  /// container-concentric configuration resolves to the display radius.
+  static func bottomCornerRadius(of window: UIWindow) -> CGFloat {
+    guard #available(iOS 26.0, *) else { return 0 }
+    let probe = UIView(frame: window.bounds)
+    probe.cornerConfiguration = .corners(radius: .containerConcentric())
+    window.addSubview(probe)
+    defer { probe.removeFromSuperview() }
+    // Without a layout pass, iOS 27 still reports 0 here.
+    probe.layoutIfNeeded()
+    return probe.effectiveRadius(corner: [.bottomLeft, .bottomRight])
+  }
+
   @objc public func get_safe_area_insets(_ invoke: Invoke) {
     DispatchQueue.main.async {
       if let window = self.appWindow() {
         let insets = window.safeAreaInsets
         // Rounded screen corners are not part of the safe area; report the
-        // bottom radius so the reader footer can keep clear of the curve. The
-        // window's own effective radius is 0, but a window-sized child with a
-        // container-concentric configuration resolves to the display radius.
-        var bottomCornerRadius: CGFloat = 0
-        if #available(iOS 26.0, *) {
-          let probe = UIView(frame: window.bounds)
-          probe.cornerConfiguration = .corners(radius: .containerConcentric())
-          window.addSubview(probe)
-          bottomCornerRadius = probe.effectiveRadius(corner: [.bottomLeft, .bottomRight])
-          probe.removeFromSuperview()
-        }
+        // bottom radius so the reader footer can keep clear of the curve.
+        let bottomCornerRadius = NativeBridgePlugin.bottomCornerRadius(of: window)
         var response: [String: Any] = [
           "top": insets.top,
           "left": insets.left,

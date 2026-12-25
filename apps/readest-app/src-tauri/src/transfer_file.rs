@@ -13,6 +13,7 @@ use tauri_plugin_fs::FsExt;
 use tokio::{
     fs::File,
     io::{AsyncWriteExt, BufWriter},
+    sync::Notify,
 };
 use tokio_util::codec::{BytesCodec, FramedRead};
 
@@ -20,7 +21,11 @@ use read_progress_stream::ReadProgressStream;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    future::Future,
+    sync::{Arc, LazyLock, Mutex},
+};
 
 type Result<T> = std::result::Result<T, Error>;
 
@@ -86,6 +91,8 @@ pub enum Error {
     HttpErrorCode(u16, String),
     #[error("permission denied: path not in filesystem scope: {0}")]
     Forbidden(String),
+    #[error("the download was cancelled")]
+    Cancelled,
 }
 
 /// Reject paths the webview must not be allowed to target: relative paths and
@@ -301,10 +308,37 @@ async fn send(
     Err(Error::ContentLength("too many redirects".into()))
 }
 
+/// The downloads under way, by the id the webview gave them.
+static DOWNLOADS: LazyLock<Mutex<HashMap<u32, Arc<Notify>>>> = LazyLock::new(Default::default);
+
+/// Runs a download until it ends or `cancel_download` is called with its id.
+/// Dropping it closes the connection and removes what it has written.
+async fn cancellable<T>(id: u32, download: impl Future<Output = Result<T>>) -> Result<T> {
+    let cancelled = DOWNLOADS.lock().unwrap().entry(id).or_default().clone();
+    let result = tokio::select! {
+        result = download => result,
+        _ = cancelled.notified() => Err(Error::Cancelled),
+    };
+    DOWNLOADS.lock().unwrap().remove(&id);
+    result
+}
+
+#[command]
+pub fn cancel_download(id: u32) {
+    // It can overtake the download's own start, which then finds this waiting.
+    DOWNLOADS
+        .lock()
+        .unwrap()
+        .entry(id)
+        .or_default()
+        .notify_one();
+}
+
 #[command]
 #[allow(clippy::too_many_arguments)] // Tauri command surface mirrors the JS caller's options.
 pub async fn download_file<R: tauri::Runtime>(
     app: AppHandle<R>,
+    id: u32,
     url: &str,
     file_path: &str,
     headers: HashMap<String, String>,
@@ -314,7 +348,7 @@ pub async fn download_file<R: tauri::Runtime>(
     on_progress: Channel<ProgressPayload>,
 ) -> Result<HashMap<String, String>> {
     let allowed_path = ensure_path_allowed(&app, file_path)?;
-    download_to_path(
+    let download = download_to_path(
         url,
         &allowed_path,
         headers,
@@ -322,8 +356,8 @@ pub async fn download_file<R: tauri::Runtime>(
         single_threaded,
         skip_ssl_verification,
         on_progress,
-    )
-    .await
+    );
+    cancellable(id, download).await
 }
 
 // Never expose a partial download at the destination. The guard removes the
@@ -1256,6 +1290,50 @@ mod tests {
             matches!(&error, super::Error::Request(e) if e.is_timeout()),
             "{error:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_cancel_that_comes_before_its_download_still_counts() {
+        super::cancel_download(9);
+        let download = super::cancellable(9, std::future::pending::<super::Result<()>>());
+        let result = tokio::time::timeout(std::time::Duration::from_secs(1), download).await;
+        assert!(
+            matches!(result, Ok(Err(super::Error::Cancelled))),
+            "{result:?}"
+        );
+        assert!(!super::DOWNLOADS.lock().unwrap().contains_key(&9));
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_download_closes_its_connection_and_leaves_nothing_behind() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (started, has_started) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            read_request(&mut stream).await;
+            let head = b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc";
+            stream.write_all(head).await.unwrap();
+            started.send(()).unwrap();
+            // Ends when the client hangs up.
+            stream.read(&mut [0; 1]).await.unwrap_or(0)
+        });
+        let dir = TestDir::new();
+        let path = dir.join("track.m4b");
+        let url = format!("http://127.0.0.1:{port}/track");
+        let channel = tauri::ipc::Channel::new(|_| Ok(()));
+        let download =
+            download_to_path(&url, &path, HashMap::new(), None, Some(true), None, channel);
+        let cancel = async {
+            has_started.await.unwrap();
+            super::cancel_download(8); // another one
+            super::cancel_download(7);
+        };
+        let (result, _) = tokio::join!(super::cancellable(7, download), cancel);
+        assert!(matches!(result, Err(super::Error::Cancelled)), "{result:?}");
+        assert_eq!(finish_fixture(server).await, 0);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        assert!(!super::DOWNLOADS.lock().unwrap().contains_key(&7));
     }
 
     #[tokio::test]

@@ -14,33 +14,42 @@ vi.mock('@/utils/transfer', () => ({
   webDownload: vi.fn(),
 }));
 
-import { deleteFile } from '@/libs/storage';
+import { deleteFile, downloadFile } from '@/libs/storage';
 import { getUserID } from '@/utils/access';
 import { fetchWithAuth } from '@/utils/fetch';
+import { tauriDownload } from '@/utils/transfer';
+import type { AppService } from '@/types/system';
 
-describe('deleteFile (cloud) — best-effort cleanup (READEST-5)', () => {
+describe('deleteFile (cloud)', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  test('resolves without throwing when the delete request fails', async () => {
+  test('rejects when the delete request fails', async () => {
     vi.mocked(getUserID).mockResolvedValue('user-1');
     vi.mocked(fetchWithAuth).mockRejectedValue(new Error('network down'));
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    // Callers dispatch this without awaiting; a throw here becomes an unhandled
-    // rejection. It must swallow the failure and just log it.
-    await expect(deleteFile('books/x.epub')).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalled();
-
-    warn.mockRestore();
+    await expect(deleteFile('books/x.epub')).rejects.toThrow('network down');
   });
 
-  test('resolves without throwing when the user is not authenticated', async () => {
+  test('rejects when the user is not authenticated', async () => {
     vi.mocked(getUserID).mockResolvedValue(null);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(deleteFile('books/x.epub')).rejects.toThrow('Not authenticated');
+    expect(fetchWithAuth).not.toHaveBeenCalled();
+  });
+
+  // A book without a cover, or a retry after half of the files were deleted.
+  test('a file that is already gone counts as deleted', async () => {
+    vi.mocked(getUserID).mockResolvedValue('user-1');
+    vi.mocked(fetchWithAuth).mockRejectedValue(new Error('File not found'));
 
     await expect(deleteFile('books/x.epub')).resolves.toBeUndefined();
-    expect(fetchWithAuth).not.toHaveBeenCalled();
-
-    warn.mockRestore();
   });
+});
+
+// #9484
+test('downloadFile lets its caller cancel the download', async () => {
+  const { signal } = new AbortController();
+  const appService = {} as AppService;
+  await downloadFile({ appService, dst: '/cache/1.m4b', cfp: '', url: 'http://x/1.m4b', signal });
+  expect(vi.mocked(tauriDownload).mock.lastCall![7]).toBe(signal);
 });

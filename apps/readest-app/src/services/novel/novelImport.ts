@@ -8,6 +8,7 @@ import { buildEpub } from '@/services/send/conversion/buildEpub';
 import { generateCoverSvg } from '@/services/send/conversion/coverGenerator';
 import { fetchAuthorImage } from '@/services/send/conversion/faviconFetcher';
 import {
+  extractWithSiteRule,
   parsePageDocument,
   safeFileName,
   stableIdentifier,
@@ -18,6 +19,7 @@ import {
   isTransientUpstreamError,
   pageNavigateHeaders,
 } from '@/services/send/conversion/httpHeaders';
+import { findSiteRule } from '@/services/send/conversion/siteRules';
 import { ConversionError } from '@/services/send/conversion/types';
 import type { ConvertedBook, EpubChapter, EpubImage } from '@/services/send/conversion/types';
 import { parseChapterList, parseWorkMetadata } from './chapterList';
@@ -317,31 +319,6 @@ const CHAPTER_CONTENT_SELECTORS = [
   '.content',
 ];
 
-/**
- * The story of a Royal Road chapter page, read straight from its container.
- * Author notes sit in boxes beside it that can outscore the prose, and
- * Readability drops each paragraph whose random class happens to contain "rss".
- * Text the page's own stylesheet hides from readers is left out.
- */
-const extractRoyalRoadChapter = (pageHtml: string, pageUrl: string): string | null => {
-  if (!/(^|\.)royalroad\.com$/.test(new URL(pageUrl).hostname)) return null;
-  const body = parsePageDocument(pageHtml, pageUrl).querySelector('.chapter-inner');
-  if (!body) return null;
-  // Read the stylesheets from the raw page, which sanitizing may not preserve.
-  const raw = new DOMParser().parseFromString(pageHtml, 'text/html');
-  for (const style of raw.querySelectorAll('style')) {
-    const rules = style.textContent?.matchAll(/\.([\w-]+)\s*\{[^}]*\bdisplay\s*:\s*none\b/gi);
-    for (const [, className] of rules ?? []) {
-      body.querySelectorAll(`.${CSS.escape(className!)}`).forEach((el) => el.remove());
-    }
-  }
-  // `<base>` resolves a link's property, not the attribute that is serialized.
-  body
-    .querySelectorAll<HTMLAnchorElement>('a[href]')
-    .forEach((link) => link.setAttribute('href', link.href));
-  return body.innerHTML;
-};
-
 const normalizeTitle = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /**
@@ -354,7 +331,10 @@ export function extractChapterHtml(
   chapterTitle: string,
   pageUrl: string,
 ): string | null {
-  let content = extractRoyalRoadChapter(pageHtml, pageUrl);
+  const rule = findSiteRule(pageUrl);
+  let content =
+    (rule?.name === 'royalroad.com' && extractWithSiteRule(pageHtml, pageUrl, rule)?.content) ||
+    null;
   if (!content || stripTags(content).length < CHAPTER_QUALITY_FLOOR) {
     try {
       // Readability mutates the document it scores, so give it its own parse.

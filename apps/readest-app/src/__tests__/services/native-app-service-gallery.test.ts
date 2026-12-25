@@ -102,6 +102,17 @@ describe('NativeAppService.saveImageToGallery', () => {
     vi.restoreAllMocks();
   });
 
+  test('writes a large image in pieces (#9565)', async () => {
+    const service = await initAndroidService();
+    const { writeFile } = await import('@tauri-apps/plugin-fs');
+    vi.mocked(writeFile).mockClear();
+
+    await service.saveImageToGallery('image.png', new ArrayBuffer(1024 * 1024 + 3), 'image/png');
+
+    const sizes = vi.mocked(writeFile).mock.calls.map(([, piece]) => (piece as Uint8Array).length);
+    expect(sizes).toEqual([1024 * 1024, 3]);
+  });
+
   test('gives every saved image its own MediaStore display name', async () => {
     const service = await initAndroidService();
 

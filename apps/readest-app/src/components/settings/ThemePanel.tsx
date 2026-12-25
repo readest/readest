@@ -533,7 +533,8 @@ const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset
   };
 
   const handleDeleteCustomTexture = (textureId: string) => {
-    removeTexture(textureId);
+    const texture = customTextures.find((t) => t.id === textureId);
+    if (removeTexture(textureId) && texture) appService?.deleteImage(texture);
     const updatedTextures = customTextures.filter((t) => t.id !== textureId);
 
     settings.customTextures = updatedTextures;

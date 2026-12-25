@@ -34,6 +34,9 @@ export interface SiteRule {
   /** Selectors to remove from the content before bundling (e.g. "open in
    *  app" CTAs, QR codes, share buttons). */
   strip?: string[];
+  /** Take the body as the page shows it: without text its own stylesheet
+   *  hides, and with links that still work outside the page. */
+  asShown?: boolean;
 }
 
 const RULES: SiteRule[] = [
@@ -86,6 +89,17 @@ const RULES: SiteRule[] = [
       // that this group contains a "reply" button.
       '[role="group"]:has([data-testid="reply"])',
     ],
+  },
+  {
+    // The author notes beside a chapter can outscore the story, and
+    // Readability drops each paragraph whose random class happens to contain
+    // "rss". The page also slips notices into the story and hides them.
+    name: 'royalroad.com',
+    match: (u) => u.hostname === 'royalroad.com' || u.hostname.endsWith('.royalroad.com'),
+    content: '.chapter-inner',
+    title: '.fic-header h1',
+    byline: '.fic-header a[href*="/profile/"]',
+    asShown: true,
   },
 ];
 

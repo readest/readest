@@ -66,8 +66,10 @@ export const downloadAbsFile = async (input: {
   /** In one request, so a token that expires meanwhile doesn't fail the rest. */
   singleThreaded?: boolean;
   onProgress?: ProgressHandler;
+  signal?: AbortSignal;
 }): Promise<Record<string, string>> => {
-  const { appService, client, server, contentPath, dst, singleThreaded, onProgress } = input;
+  const { appService, client, server, contentPath, dst, singleThreaded, onProgress, signal } =
+    input;
   const fetchFile = () => {
     const live = findABSServerById(server.id) ?? server;
     return downloadFile({
@@ -81,6 +83,7 @@ export const downloadAbsFile = async (input: {
       skipSslVerification: allowsSelfSignedCert(live),
       singleThreaded,
       onProgress,
+      signal,
     });
   };
   try {
