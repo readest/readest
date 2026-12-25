@@ -1543,6 +1543,27 @@ describe('TransferManager', () => {
       upload();
       expect(waiting()).toEqual(['b delete', 'a upload']);
     });
+
+    test('a new upload clears an older delete, also a cancelled one or while it uploads', async () => {
+      await transferManager.initialize(makeAppService() as never, () => [], vi.fn(), translationFn);
+      useTransferStore.setState({ isQueuePaused: true });
+      const types = () => Object.values(useTransferStore.getState().transfers).map((t) => t.type);
+      const upload = () =>
+        transferManager.queueReplicaUpload('texture', 'a', 'Paper', dictFiles, 'Images')!;
+      const remove = () =>
+        transferManager.queueReplicaDelete('texture', 'a', 'Paper', ['paper.png'])!;
+
+      // Retry All would run it after the upload.
+      transferManager.cancelTransfer(remove());
+      const running = upload();
+      expect(types()).toEqual(['upload']);
+
+      useTransferStore.getState().setTransferStatus(running, 'in_progress');
+      remove();
+      expect(types()).toEqual(['upload', 'delete']);
+      expect(upload()).toBe(running);
+      expect(types()).toEqual(['upload']);
+    });
   });
 
   // Replica transfers are background sync (fonts / textures / dictionaries /

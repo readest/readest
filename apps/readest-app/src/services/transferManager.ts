@@ -328,12 +328,15 @@ class TransferManager {
 
   /**
    * Waiting transfers run side by side, so an upload and a delete of the same
-   * files could finish in either order. The one asked for last replaces the other.
+   * files could finish in either order. The one asked for last replaces the
+   * other, also a failed or cancelled one that a retry would bring back.
    */
-  private dropPendingReplicaTransfer(kind: string, replicaId: string, type: TransferType): void {
-    const store = useTransferStore.getState();
-    const transfer = store.getReplicaTransfer(kind, replicaId, type);
-    if (transfer?.status === 'pending') store.removeTransfer(transfer.id);
+  private dropReplicaTransfer(kind: string, replicaId: string, type: TransferType): void {
+    const { transfers, removeTransfer } = useTransferStore.getState();
+    for (const t of Object.values(transfers)) {
+      if (t.replicaKind !== kind || t.replicaId !== replicaId || t.type !== type) continue;
+      if (t.status !== 'in_progress' && t.status !== 'completed') removeTransfer(t.id);
+    }
   }
 
   queueReplicaUpload(
@@ -348,10 +351,10 @@ class TransferManager {
       console.warn('TransferManager not initialized');
       return null;
     }
+    this.dropReplicaTransfer(replicaKind, replicaId, 'delete');
     const store = useTransferStore.getState();
     const existing = store.getReplicaTransfer(replicaKind, replicaId, 'upload');
     if (existing) return existing.id;
-    this.dropPendingReplicaTransfer(replicaKind, replicaId, 'delete');
 
     const id = store.addReplicaTransfer(replicaKind, replicaId, displayTitle, 'upload', {
       priority: opts.priority,
@@ -410,10 +413,10 @@ class TransferManager {
       console.warn('TransferManager not initialized');
       return null;
     }
+    this.dropReplicaTransfer(replicaKind, replicaId, 'upload');
     const store = useTransferStore.getState();
     const existing = store.getReplicaTransfer(replicaKind, replicaId, 'delete');
     if (existing) return existing.id;
-    this.dropPendingReplicaTransfer(replicaKind, replicaId, 'upload');
 
     const id = store.addReplicaTransfer(replicaKind, replicaId, displayTitle, 'delete', {
       priority: opts.priority,
