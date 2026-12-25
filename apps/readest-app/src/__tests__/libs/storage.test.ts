@@ -14,9 +14,11 @@ vi.mock('@/utils/transfer', () => ({
   webDownload: vi.fn(),
 }));
 
-import { deleteFile } from '@/libs/storage';
+import { deleteFile, downloadFile } from '@/libs/storage';
 import { getUserID } from '@/utils/access';
 import { fetchWithAuth } from '@/utils/fetch';
+import { tauriDownload } from '@/utils/transfer';
+import type { AppService } from '@/types/system';
 
 describe('deleteFile (cloud) — best-effort cleanup (READEST-5)', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -43,4 +45,12 @@ describe('deleteFile (cloud) — best-effort cleanup (READEST-5)', () => {
 
     warn.mockRestore();
   });
+});
+
+// #9484
+test('downloadFile lets its caller cancel the download', async () => {
+  const { signal } = new AbortController();
+  const appService = {} as AppService;
+  await downloadFile({ appService, dst: '/cache/1.m4b', cfp: '', url: 'http://x/1.m4b', signal });
+  expect(vi.mocked(tauriDownload).mock.lastCall![7]).toBe(signal);
 });

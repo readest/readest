@@ -161,6 +161,8 @@ type DownloadFileParams = {
   singleThreaded?: boolean;
   skipSslVerification?: boolean;
   onProgress?: ProgressHandler;
+  /** Cancels it. Only the apps can. */
+  signal?: AbortSignal;
 };
 
 export const downloadFile = async ({
@@ -172,6 +174,7 @@ export const downloadFile = async ({
   singleThreaded,
   skipSslVerification,
   onProgress,
+  signal,
 }: DownloadFileParams) => {
   try {
     let downloadUrl = url;
@@ -218,6 +221,7 @@ export const downloadFile = async ({
         undefined,
         singleThreaded,
         skipSslVerification,
+        signal,
       );
     }
   } catch (error) {

@@ -253,12 +253,12 @@ export const openAudiobookSession = async (input: {
       startAt,
     };
 
-    const getFile = (contentPath: string) =>
+    const getFile = (contentPath: string, signal: AbortSignal) =>
       downloadTrack({
         appService,
         url: `${server.url}${contentPath}`,
         duration: tracks.find((track) => track.contentUrl === contentPath)?.duration ?? 0,
-        download: (dst, onProgress) =>
+        download: (dst, onProgress, signal) =>
           downloadAbsFile({
             appService,
             client,
@@ -267,8 +267,10 @@ export const openAudiobookSession = async (input: {
             dst,
             singleThreaded: true,
             onProgress,
+            signal,
           }),
         onPercent: (percent) => controller.setDownloadPercent(percent),
+        signal,
       });
     const clock = nativeClock
       ? new NativeAudiobookClock({

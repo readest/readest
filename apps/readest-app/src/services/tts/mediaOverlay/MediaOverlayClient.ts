@@ -390,7 +390,10 @@ export class MediaOverlayClient implements TTSClient {
         native = true;
       } else {
         void this.#releaseAudio();
-        player = loadTrack && !streamable ? new BlobAudioClock(loadTrack) : new HtmlAudioClock();
+        player =
+          loadTrack && !streamable
+            ? new BlobAudioClock((path) => loadTrack(path))
+            : new HtmlAudioClock();
       }
       const clock = new MultiTrackNarrationClock(tracks, player);
       await clock.setRate(this.#rate);

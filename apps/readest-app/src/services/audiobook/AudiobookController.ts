@@ -96,8 +96,15 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #started = false;
   // A track load has landed. Until then the clock reads 0, not the position.
   #loaded = false;
-  // The clock load in flight, if any. See #seekAfterLoad().
-  #loading: Promise<void> | null = null;
+  // The clock load in flight, if any: whether it landed, or another took over.
+  #loading: Promise<boolean> | null = null;
+  #dropLoad: (() => void) | null = null;
+  // Where it puts the listener. Until it lands the clock reads 0, or the last
+  // track's time (#8957). A seek within its track moves this. After a failed
+  // load, this is the place to retry.
+  #loadingAt = 0;
+  // The clock holds the track that was asked for last.
+  #ready = false;
   // Counts pause() calls, so start() can tell one landed while it awaited play().
   #pauses = 0;
   // Position to resume from after a transient clock error; also doubles as
@@ -115,7 +122,8 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #downloadPercent: number | null = null;
 
   #onEnded = (): void => {
-    if (this.#terminated) return;
+    // With a load in flight, that was the end of the track it replaces.
+    if (this.#terminated || this.#loading) return;
     const lastIndex = this.#tracks.length - 1;
     if (this.#trackIndex >= lastIndex) {
       this.#finish('ended');
@@ -127,8 +135,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       return;
     }
     this.#trackIndex += 1;
-    void this.#loadClock(this.#source.resolveUrl(track.contentUrl), 0)
-      .then(() => {
+    void this.#loadClock(track, 0)
+      .then((landed) => {
+        if (!landed) return;
         this.#setNext();
         // A pause() (or another 'error') landing between load() and its
         // resolution must not resume playback out from under it: the bridge's
@@ -138,7 +147,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
         if (this.#terminated || this.#state !== 'playing') return;
         void this.#clock.play();
       })
-      .catch(() => this.#onError());
+      .catch(() => this.#interrupt(this.#loadingAt));
   };
 
   // The clock played on into the next track itself (#8686).
@@ -272,17 +281,14 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       try {
         await this.#loadGlobal(resumeAt);
       } catch {
-        this.#interrupt(resumeAt);
-        return;
-      }
-    } else if (this.#loading) {
-      // Nothing to play yet. Whatever started the load handles its failure.
-      try {
-        await this.#loading;
-      } catch {
+        this.#interrupt(this.#loadingAt);
         return;
       }
     }
+    // Nothing to play yet: another start() loads the track, or a seek took over.
+    // Whatever started the load handles its failure.
+    while (this.#loading) await this.#loading.catch(() => {});
+    if (!this.#ready) return;
     // Shut down while the track loaded: playing now would take the player from
     // whatever has it since.
     if (this.#terminated || this.#pauses !== pauses) return;
@@ -315,7 +321,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async forward(byMark?: boolean): Promise<void> {
-    await this.#seekAfterLoad(() =>
+    await this.#seek(
       byMark
         ? this.#position() + SKIP_FORWARD_SEC
         : this.#timeline.nextChapterStart(this.#position()),
@@ -323,7 +329,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async backward(byMark?: boolean): Promise<void> {
-    await this.#seekAfterLoad(() =>
+    await this.#seek(
       byMark
         ? this.#position() - SKIP_BACKWARD_SEC
         : this.#timeline.prevChapterStart(this.#position()),
@@ -338,27 +344,32 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async seekToTime(seconds: number): Promise<void> {
-    await this.#seekAfterLoad(() => seconds);
+    await this.#seek(seconds);
   }
 
-  async #seek(seconds: number): Promise<void> {
+  // A null target is nowhere to go.
+  async #seek(seconds: number | null): Promise<void> {
+    if (seconds === null || this.#terminated) return;
     const clamped = Math.max(0, Math.min(seconds, this.#timeline.duration));
     const { trackIndex, offset } = this.#timeline.locate(clamped);
     // After an error the clock has no track to move in, and the place to retry
     // is where the listener goes now.
     const failed = this.#errorResumeAt !== null;
     this.#errorResumeAt = null;
-    if (trackIndex === this.#trackIndex && !failed) {
-      this.#clock.currentTime = offset;
-    } else {
+    if (trackIndex !== this.#trackIndex || failed) {
       try {
-        await this.#loadGlobal(clamped);
+        if (!(await this.#loadGlobal(clamped))) return;
       } catch {
-        this.#interrupt(clamped);
+        this.#interrupt(this.#loadingAt);
         return;
       }
-      if (this.#terminated) return;
+    } else if (this.#loading) {
+      this.#loadingAt = this.#timeline.toGlobal(trackIndex, offset);
+      if (!(await this.#loading.catch(() => false))) return;
+    } else {
+      this.#clock.currentTime = offset;
     }
+    if (this.#terminated) return;
     if (this.#state === 'playing') {
       await this.#clock.play();
     }
@@ -432,6 +443,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #position(): number {
     // After an error the clock may still stand in the track before.
     if (this.#errorResumeAt !== null) return this.#errorResumeAt;
+    if (this.#loading) return this.#loadingAt;
     return this.#timeline.toGlobal(this.#trackIndex, this.#clock.currentTime);
   }
 
@@ -439,10 +451,11 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     return this.#loaded ? this.#position() : null;
   }
 
-  async #loadGlobal(sec: number): Promise<void> {
+  /** False when another load took over: see #loadClock(). */
+  async #loadGlobal(sec: number): Promise<boolean> {
     const { trackIndex, offset } = this.#timeline.locate(sec);
     const track = this.#tracks[trackIndex];
-    if (!track) return;
+    if (!track) return false;
     this.#trackIndex = trackIndex;
     // A load means the clock now holds a real position, whether it came from
     // start() or a seek before start() was ever called. Marking #started here
@@ -450,9 +463,10 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     // it, the next start() would see #started still false and reload
     // source.startAt over the seek.
     this.#started = true;
-    await this.#loadClock(this.#source.resolveUrl(track.contentUrl), offset);
+    if (!(await this.#loadClock(track, offset))) return false;
     this.#loaded = true;
     this.#setNext();
+    return true;
   }
 
   #setNext(): void {
@@ -463,27 +477,28 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     void this.#clock.setNext(next).catch(() => {});
   }
 
-  #loadClock(url: string, offset: number): Promise<void> {
-    const loading = this.#clock.load(url, offset);
+  /**
+   * Put the clock into a track. A track can take minutes to download, so a load
+   * doesn't wait for the one before it, which resolves to false at once (#9484).
+   */
+  async #loadClock(track: ABSTrack, offset: number): Promise<boolean> {
+    this.#dropLoad?.();
+    this.#ready = false;
+    this.#loadingAt = track.startOffset + offset;
+    const loading = Promise.race([
+      this.#clock.load(this.#source.resolveUrl(track.contentUrl), offset).then(() => true),
+      new Promise<false>((resolve) => (this.#dropLoad = () => resolve(false))),
+    ]);
     this.#loading = loading;
-    const done = () => {
+    try {
+      if (!(await loading)) return false;
+      const at = this.#loadingAt - track.startOffset;
+      if (at !== offset && !this.#terminated) this.#clock.currentTime = at;
+      this.#ready = true;
+      return true;
+    } finally {
       if (this.#loading === loading) this.#loading = null;
-    };
-    loading.then(done, done);
-    return loading;
-  }
-
-  // A seek waits for the clock load in flight (#8957). Until it lands the
-  // clock reads 0, or the last track's time, so a skip or chapter jump counted
-  // from there, and the landing load puts the clock back where it was told to
-  // start, over a seek made meanwhile. The target is read in the same turn as
-  // the seek starts, so a control queued behind another counts from where
-  // that one went, and a session shut down meanwhile seeks nowhere.
-  async #seekAfterLoad(target: () => number | null): Promise<void> {
-    while (this.#loading) await this.#loading.catch(() => {});
-    const seconds = target();
-    if (seconds === null || this.#terminated) return;
-    await this.#seek(seconds);
+    }
   }
 
   #setState(next: PlaybackState): void {

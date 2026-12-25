@@ -55,7 +55,8 @@ export class NativeAudiobookClock implements AudiobookClock {
   // The player plays on into the tracks set after the current one (iOS).
   readonly queuesNext: boolean;
   // Gets the file to play for a URL, where the player can't stream it (Linux).
-  readonly #getFile: ((url: string) => Promise<string>) | undefined;
+  readonly #getFile: ((url: string, signal: AbortSignal) => Promise<string>) | undefined;
+  #abort: AbortController | null = null;
   onStall?: () => void;
   #nativeSession: Promise<number> | null = null;
   #resolvedSession: number | null = null;
@@ -91,7 +92,10 @@ export class NativeAudiobookClock implements AudiobookClock {
   constructor({
     queuesNext = false,
     getFile,
-  }: { queuesNext?: boolean; getFile?: (url: string) => Promise<string> } = {}) {
+  }: {
+    queuesNext?: boolean;
+    getFile?: (url: string, signal: AbortSignal) => Promise<string>;
+  } = {}) {
     this.queuesNext = queuesNext;
     this.#getFile = getFile;
   }
@@ -151,6 +155,8 @@ export class NativeAudiobookClock implements AudiobookClock {
   // already resolved.
   async load(url: string, startAt: number): Promise<void> {
     const loads = ++this.#loads;
+    this.#abort?.abort();
+    const { signal } = (this.#abort = new AbortController());
     this.#ended = false;
     this.#failed = false;
     this.undecodable = false;
@@ -168,9 +174,17 @@ export class NativeAudiobookClock implements AudiobookClock {
       this.#nativeSession = null;
     }
     await this.#ensureReady();
+    // A newer load may have reached the player already.
+    if (signal.aborted) return;
     if (this.#getFile) {
       await invoke('plugin:native-tts|playout_control', { payload: { action: 'abort' } });
-      path = await this.#getFile(url);
+      if (signal.aborted) return;
+      try {
+        path = await this.#getFile(url, signal);
+      } catch (error) {
+        if (loads !== this.#loads) return;
+        throw error;
+      }
       // Destroyed meanwhile: another book may have the player.
       if (loads !== this.#loads) return;
     }
@@ -275,6 +289,7 @@ export class NativeAudiobookClock implements AudiobookClock {
 
   destroy(): void {
     this.#loads++;
+    this.#abort?.abort();
     this.pause();
     this.#nativeSession = null;
     this.#resolvedSession = null;
