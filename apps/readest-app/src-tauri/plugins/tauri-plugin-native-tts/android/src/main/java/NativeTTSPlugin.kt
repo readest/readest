@@ -43,6 +43,7 @@ import android.os.IBinder
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -153,6 +154,9 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         private const val IDLE_TIMEOUT_MS = 30L * 60 * 1000 // 30 minutes
         // Longest sleep between A-B repeat checks.
         private const val LOOP_CHECK_MAX_MS = 200L
+        // How an error in the file itself starts, for the player UI
+        // (NativeAudiobookClock.ts): playing it again won't help.
+        private const val UNDECODABLE = "Undecodable audio: "
         var NOTIFICATION_TITLE = "Read Aloud"
         var NOTIFICATION_TEXT = "Ready to read aloud"
         var FOREGROUND_SERVICE_TITLE = "Read Aloud"
@@ -222,6 +226,21 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            // ExoPlayer raises no error for a file without an audio track it can
+            // play: it ends at once, or counts the time in silence, and the book
+            // was marked as finished (#9511). The tracks are known by then.
+            val player = playoutPlayer
+            if ((playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) &&
+                playoutCurrentIndex >= 0 && player != null &&
+                !player.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) {
+                Log.e(TAG, "Native narration has no audio track to play")
+                playoutLoadedKeys.clear()
+                playoutCurrentIndex = -1
+                // Or a resume still on its way would count on in silence
+                player.stop()
+                emitPlayoutEvent("error", 0, message = "${UNDECODABLE}no audio track")
+                return
+            }
             // The loop end was the file's very end and the file got there
             // between checks: back to A instead of ending.
             if (playbackState == Player.STATE_ENDED && playoutCurrentIndex >= 0 &&
@@ -261,7 +280,15 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             if (playoutCurrentIndex < 0) return
             Log.e(TAG, "Native narration playback failed", error)
             playoutCurrentIndex = -1
-            emitPlayoutEvent("error", 0)
+            val undecodable = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> UNDECODABLE
+                else -> ""
+            }
+            emitPlayoutEvent("error", 0, message = undecodable + error.errorCodeName)
         }
     }
 
@@ -1029,12 +1056,18 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         playoutLoadedKeys.clear()
     }
 
-    private fun emitPlayoutEvent(type: String, index: Int? = null, positionMs: Long? = null) {
+    private fun emitPlayoutEvent(
+        type: String,
+        index: Int? = null,
+        positionMs: Long? = null,
+        message: String? = null,
+    ) {
         trigger("playout_events", JSObject().apply {
             put("type", type)
             put("session", playoutSession)
             index?.let { put("index", it) }
             positionMs?.let { put("positionMs", it) }
+            message?.let { put("message", it) }
         })
     }
     

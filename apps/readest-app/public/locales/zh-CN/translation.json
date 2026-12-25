@@ -3238,6 +3238,7 @@
   "Note Width": "笔记宽度",
   "Drag to move": "拖动以移动",
   "Damaged files left out: {{skipped}}": "已跳过的损坏文件：{{skipped}}",
+  "This audio file can't be played": "无法播放此音频文件",
   "Multi-role Narration": "多角色朗读",
   "Add Character": "添加人物",
   "Separate names with commas": "用逗号分隔多个名字",
