@@ -661,12 +661,13 @@ describe('getColorStyles branches (via getStyles)', () => {
       expect(imgBlock).not.toContain('mix-blend-mode: multiply');
     });
 
-    it('keeps the grayscale + multiply treatment when invert is off in dark mode', () => {
+    // They turned gray and all but black on the dark page (#9520).
+    it('leaves pictures as they are when invert is off in dark mode', () => {
       const vs = makeViewSettings({ invertImgColorInDark: false, overrideColor: true });
       const theme = makeThemeCode({ isDarkMode: true, bg: '#1a1a1a', fg: '#e0e0e0' });
       const imgBlock = getImgBlock(getStyles(vs, theme));
-      expect(imgBlock).toContain('filter: grayscale(100%) contrast(1.2) brightness(1.2);');
-      expect(imgBlock).toContain('mix-blend-mode: multiply;');
+      expect(imgBlock).not.toContain('filter:');
+      expect(imgBlock).not.toContain('mix-blend-mode');
     });
 
     it('keeps multiply in light mode when overrideColor is on regardless of invert', () => {
