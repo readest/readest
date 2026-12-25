@@ -113,6 +113,15 @@ describe('NativeAppService.saveFile share gating', () => {
     removeMock.mockClear();
   });
 
+  test('writes a large shared file in pieces on Android (#9565)', async () => {
+    const service = await loadServiceWithOS('android');
+
+    await service.saveFile('card.png', new ArrayBuffer(1024 * 1024 + 3), { share: true });
+
+    expect(writeFileMock.mock.calls.map(([, piece]) => piece.length)).toEqual([1024 * 1024, 3]);
+    expect(shareFileMock).toHaveBeenCalledTimes(1);
+  });
+
   test.each([
     'content://com.android.externalstorage.documents/document/primary%3Aopaque-id',
     'content://com.android.providers.downloads.documents/document/7421',
@@ -283,7 +292,7 @@ describe('NativeAppService.saveFile share gating', () => {
     // `File(cacheDir, "image.png")` destination and truncates to 0 bytes.
     expect(sharedPath).not.toBe('/tmp/image.png');
     expect(sharedPath).toContain('/shared/');
-    expect(writeFileMock).toHaveBeenCalledWith(sharedPath, expect.any(Uint8Array));
+    expect(writeFileMock).toHaveBeenCalledWith(sharedPath, expect.any(Uint8Array), undefined);
     // The subdirectory is created before writing.
     expect(mkdirMock).toHaveBeenCalled();
   });
