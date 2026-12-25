@@ -17,6 +17,7 @@ import {
   calibrateVoiceRate,
   estimateSentenceSeconds,
   recordMeasuredDuration,
+  recordParts,
   recordProvisionalDuration,
 } from './ttsDuration';
 import { CachingProvider, type SectionMark } from './providers/cache';
@@ -369,6 +370,19 @@ export class BufferedTTSClient implements TTSClient {
     }
   }
 
+  // Parts of a sentence share its mark, one after another.
+  async #noteParts(marks: TTSMark[]): Promise<void> {
+    let parts: { voiceId: string; text: string }[] = [];
+    for (const [i, { name, language, voice, text }] of marks.entries()) {
+      const isFirst = name !== marks[i - 1]?.name;
+      const isLast = name !== marks[i + 1]?.name;
+      if (isFirst && isLast) continue;
+      if (isFirst) parts = [];
+      parts.push({ voiceId: await this.#voiceFor(language, voice), text });
+      if (isLast) recordParts(await this.getVoiceIdFromLang(language), parts);
+    }
+  }
+
   // Requests for marks, voices resolved exactly as playback does.
   async #requestsFor(marks: TTSMark[]): Promise<SpeechSynthesisRequest[]> {
     const reqs: SpeechSynthesisRequest[] = [];
@@ -411,6 +425,7 @@ export class BufferedTTSClient implements TTSClient {
   }
 
   async *#preload(marks: TTSMark[], signal: AbortSignal) {
+    await this.#noteParts(marks);
     // The lookahead cannot see past the current paragraph: hint each upcoming
     // paragraph's first minute at background priority, and let the scheduler's
     // lookahead do the rest once the paragraph starts.
@@ -488,6 +503,7 @@ export class BufferedTTSClient implements TTSClient {
   ): Promise<void> {
     const rate = this.#rate;
     try {
+      await this.#noteParts(marks);
       for (const [index, mark] of marks.entries()) {
         if (signal.aborted || this.#activeGeneration !== generation) return;
         await this.#prefetchAhead(marks, index, signal);
