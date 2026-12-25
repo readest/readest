@@ -3483,5 +3483,6 @@
   "Rate Readest on the App Store": "Оцінити Readest в App Store",
   "Note Width": "Ширина примітки",
   "Drag to move": "Перетягніть, щоб перемістити",
-  "Damaged files left out: {{skipped}}": "Пропущено пошкоджених файлів: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Пропущено пошкоджених файлів: {{skipped}}",
+  "This audio file can't be played": "Не вдається відтворити цей аудіофайл"
 }

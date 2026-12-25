@@ -36,6 +36,7 @@ impl Player {
             playing: false,
             ended_index: None,
             failed_index: None,
+            undecodable: None,
             received_bytes: None,
         }));
         let snapshot = position.clone();
@@ -104,6 +105,7 @@ impl Player {
             playing: p.playing,
             ended_index: p.ended_index,
             failed_index: None,
+            undecodable: None,
             received_bytes: None,
         }
     }
@@ -197,16 +199,18 @@ impl Worker {
                 self.pending.clear();
                 self.pending_offset = 0;
                 self.finished = false;
+                let path = PathBuf::from(request.path.ok_or("Missing narration path")?);
                 let mut decoder = AudioDecoder::open_with_cancel(
-                    PathBuf::from(request.path.ok_or("Missing narration path")?),
+                    path,
                     request.start,
                     request.end,
                     request.entry,
                     cancel.clone(),
-                )?;
+                )
+                .map_err(undecodable)?;
                 let seconds = seconds(request.position_ms)?;
                 if seconds > 0. {
-                    decoder.seek(seconds)?;
+                    decoder.seek(seconds).map_err(undecodable)?;
                 }
                 let position = decoder.position_seconds();
                 let output = Output::new(
@@ -279,7 +283,7 @@ impl Worker {
             output.pump();
             if !self.finished && output.needs_samples() {
                 if self.pending_offset == self.pending.len() {
-                    match decoder.next_samples()? {
+                    match decoder.next_samples().map_err(undecodable)? {
                         Some(samples) => {
                             self.pending = samples;
                             self.pending_offset = 0;
@@ -326,6 +330,15 @@ impl Worker {
             snapshot.ended_index = None;
         }
     }
+}
+/// Starts the message of an error in the file itself, which the player UI looks
+/// for (NativeAudiobookClock.ts): one in the sound output can pass, and so can
+/// one of the system's, such as a missing file or a network drive that is gone.
+fn undecodable(error: String) -> String {
+    if error.contains("(os error ") {
+        return error;
+    }
+    format!("Undecodable audio: {error}")
 }
 fn command_token(current: &mut Arc<AtomicBool>, action: &str) -> Arc<AtomicBool> {
     if matches!(action, "load" | "abort" | "start-session") {
