@@ -62,6 +62,15 @@ fn scale(dpi: u16) -> f32 {
     (f32::from(dpi) / 150.0 * 4.0).round().max(4.0) / 4.0
 }
 
+/// A side of a box, two pixels long at least: FBInk refreshes no thinner one, as some drivers hang on it.
+fn thick(from: usize, to: usize, end: usize) -> (usize, usize) {
+    match to - from {
+        1 if to < end => (from, to + 1),
+        1 => (from - 1, to),
+        _ => (from, to),
+    }
+}
+
 fn pixel_format(state: &sys::FBInkState) -> Option<PixelFormat> {
     Some(match state.pixel_format {
         sys::FBINK_PXFMT_Y8 => PixelFormat::Gray8 {
@@ -234,11 +243,13 @@ impl Screen {
         }
     }
 
-    fn put(&mut self, rows: &[u8], rect: Rect) -> Result<(), Box<dyn Error>> {
-        self.copy(rows, rect);
+    fn put(&mut self, rows: &[u8], (x0, y0, x1, y1): Rect) -> Result<(), Box<dyn Error>> {
         let (w, h) = self.size;
+        let ((x0, x1), (y0, y1)) = (thick(x0, x1, w), thick(y0, y1, h));
+        let rect = (x0, y0, x1, y1);
+        self.copy(rows, rect);
         // margins, and a header that stays, are not in the box of a page turn
-        let page = (rect.2 - rect.0) * (rect.3 - rect.1) * 2 >= w * h;
+        let page = (x1 - x0) * (y1 - y0) * 2 >= w * h;
         self.pages += u32::from(page);
         self.refresh(rect, page && self.pages.is_multiple_of(FLASH_EVERY))
     }
@@ -403,7 +414,14 @@ impl Devices {
 
 #[cfg(test)]
 mod tests {
-    use super::scale;
+    use super::{scale, thick};
+
+    #[test]
+    fn a_line_is_refreshed_with_the_one_beside_it() {
+        assert_eq!(thick(7, 9, 100), (7, 9));
+        assert_eq!(thick(7, 8, 100), (7, 9));
+        assert_eq!(thick(99, 100, 100), (98, 100));
+    }
 
     #[test]
     fn text_is_the_size_it_is_on_a_kindle() {

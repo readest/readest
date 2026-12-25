@@ -85,7 +85,8 @@ pub(super) struct Touch {
     slots: bool,
     /// The contact that the values to come are about.
     current: i32,
-    /// What is on the glass.
+    /// What is on the glass, and what was: a panel with slots leaves out what the next finger there has
+    /// in common with the last one.
     contacts: Vec<Contact>,
 }
 
@@ -98,6 +99,7 @@ struct Contact {
 
 #[derive(PartialEq)]
 enum Stage {
+    Gone,
     Landed,
     /// The page follows it, and has it here.
     Followed((f32, f32)),
@@ -108,29 +110,28 @@ impl Touch {
     pub fn event(&mut self, e: Event, panel: &Panel, on_input: &impl Fn(Input)) {
         match (e.kind, e.code) {
             (EV_ABS, ABS_MT_SLOT) => {
-                if !self.slots {
-                    // whatever landed before a slot was named is in the first one
-                    self.slots = true;
-                    if let Some(c) = self.contact() {
-                        c.id = 0;
-                    }
-                }
+                self.has_slots();
                 self.current = e.value;
             }
             (EV_ABS, ABS_MT_TRACKING_ID) if e.value >= 0 => {
                 if !self.slots {
                     self.current = e.value;
                 }
-                if self.contact().is_none() {
-                    self.contacts.push(Contact {
+                match self.contact() {
+                    Some(c) if c.stage == Stage::Gone => c.stage = Stage::Landed,
+                    Some(_) => {}
+                    None => self.contacts.push(Contact {
                         id: self.current,
                         at: (0, 0),
                         lifted: false,
                         stage: Stage::Landed,
-                    });
+                    }),
                 }
             }
             (EV_ABS, _) => {
+                if e.code == ABS_MT_TRACKING_ID {
+                    self.has_slots();
+                }
                 let slots = self.slots;
                 let Some(c) = self.contact() else { return };
                 match e.code {
@@ -152,6 +153,16 @@ impl Touch {
     pub fn cancel(&mut self, panel: &Panel, on_input: &impl Fn(Input)) {
         self.lift();
         self.frame(panel, on_input);
+    }
+
+    /// Whatever landed before the panel showed that it has slots is in the first one.
+    fn has_slots(&mut self) {
+        if !std::mem::replace(&mut self.slots, true) {
+            if let Some(c) = self.contact() {
+                c.id = 0;
+            }
+            self.current = 0;
+        }
     }
 
     fn contact(&mut self) -> Option<&mut Contact> {
@@ -180,8 +191,10 @@ impl Touch {
                     }
                 }
             }
+            if std::mem::take(&mut c.lifted) {
+                c.stage = Stage::Gone;
+            }
         }
-        self.contacts.retain(|c| !c.lifted);
         for c in &mut self.contacts {
             if c.stage == Stage::Landed {
                 c.stage = Stage::LeftOut;
@@ -293,6 +306,27 @@ mod tests {
         bytes.extend((-1i32).to_ne_bytes());
         let e = Event::read(&bytes.try_into().unwrap());
         assert_eq!((e.kind, e.code, e.value), (3, 57, -1));
+    }
+
+    // The kernel sends what changed in a slot, also from one finger there to the next. A single finger
+    // never names its slot.
+    #[test]
+    fn a_tap_beside_the_last_one_keeps_what_it_shares_with_it() {
+        let frames: &[&[_]] = &[
+            &[(ID, 57), (X, 100), (Y, 200)],
+            &[(ID, -1)],
+            &[(ID, 58), (Y, 300)],
+            &[(ID, -1)],
+            &[(ID, 59)],
+        ];
+        let want = [
+            at(100., 200., true),
+            at(100., 200., false),
+            at(100., 300., true),
+            at(100., 300., false),
+            at(100., 300., true),
+        ];
+        assert_eq!(inputs(&UPRIGHT, frames), want);
     }
 
     // Libra H2O, Clara HD, Elipsa: the tracking id is the finger's number, sent in every frame, and

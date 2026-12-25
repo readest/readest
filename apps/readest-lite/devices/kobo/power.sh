@@ -8,8 +8,12 @@
 # platform/kobo/disable-wifi.sh, AGPL-3.0). WIFI_MODULE, INTERFACE and PLATFORM are Nickel's.
 EXT=$(cd "$(dirname "$0")" && pwd)
 
+wifi_loaded() {
+	grep -q "^$WIFI_MODULE " /proc/modules
+}
+
 wifi_off() {
-	grep -q "^$WIFI_MODULE " /proc/modules || return
+	wifi_loaded || return
 	[ -x /sbin/dhcpcd ] && dhcpcd -k "$INTERFACE"
 	killall -q -TERM udhcpc default.script dhcpcd
 	wpa_cli -i "$INTERFACE" terminate
@@ -52,11 +56,12 @@ sleep)
 	for battery in /sys/class/power_supply/*/status; do
 		case $(cat "$battery") in Charging | Full | "Not charging") exit ;; esac
 	done
-	sync
-	if [ -e /sys/power/wakeup_count ]; then
-		count=$(cat /sys/power/wakeup_count)
-		echo "$count" > /sys/power/wakeup_count || exit
+	# a module that was in use the first time
+	if [ "$WIFI_MODULE" != wlan_drv_gen4m ]; then
+		wifi_off
+		wifi_loaded && exit
 	fi
+	sync
 	echo mem > /sys/power/state
 	;;
 on)

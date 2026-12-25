@@ -46,6 +46,8 @@ stop_nickel() {
 		usleep 250000
 		i=$((i + 1))
 	done
+	# two would draw on one screen
+	killall -q -KILL nickel
 	# udev would wait for Nickel to read it
 	rm -f /tmp/nickel-hardware-status /run/kobo/udev/fifo
 }
