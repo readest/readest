@@ -141,7 +141,9 @@ browser exposes `SharedArrayBuffer`, which the Turso WASM thread pool needs in
 order to run the in-browser replica database; without those headers
 `initThreadPool` hangs. `next.config.mjs` also applies COEP to `/_next/static/*`
 so bundled module workers inherit the isolation required by the database-backed
-dictionary plugin runtime.
+dictionary plugin runtime. On
+Cloudflare, static files are served without Next, so `public/_headers` sets the
+same headers there.
 
 `/runtime-config.js` is a server route that emits
 `window.__READEST_RUNTIME_CONFIG = {...}` as a JavaScript file. It is loaded as
