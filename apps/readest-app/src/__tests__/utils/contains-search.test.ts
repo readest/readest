@@ -88,4 +88,33 @@ describe('findContainsMatches', () => {
       ),
     ]).toEqual([{ start: 1, end: 2 }]);
   });
+
+  it.each([
+    // Turkish drops the dot of a decomposed İ.
+    ['tr', 'I\u0307stanbul bir liman.', 'LİMAN', 'liman'],
+    ['tr', 'Gezimiz I\u0307stanbul içinde.', 'istanbul', 'I\u0307stanbul'],
+    // Lithuanian adds one to an accented I, J or Į.
+    ['lt', 'I\u0301rašas yra uostas.', 'UOSTAS', 'uostas'],
+    ['lt', 'J\u0303 ir I\u0328\u0301 yra uostas.', 'uostas', 'uostas'],
+  ])('keeps source offsets after a capital its mark lowercases differently (%s: %j)', (locale, text, query, expected) => {
+    for (const matchDiacritics of [true, false]) {
+      const matches = [
+        ...findContainsMatches(text, query, { matchCase: false, matchDiacritics }, locale),
+      ];
+      expect(matches.map(({ start, end }) => text.slice(start, end))).toEqual([expected]);
+    }
+  });
+
+  it('still tells an accented capital from the plain letter with matchDiacritics', () => {
+    for (const locale of ['en', 'lt']) {
+      expect([
+        ...findContainsMatches(
+          'I\u0301 i',
+          'i',
+          { matchCase: false, matchDiacritics: true },
+          locale,
+        ),
+      ]).toEqual([{ start: 3, end: 4 }]);
+    }
+  });
 });

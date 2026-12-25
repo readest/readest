@@ -3317,5 +3317,6 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Kendi DeepL API anahtarınızı kullanın. İstekler doğrudan bu cihazdan hizmete gönderilir.",
   "Rate Readest on Google Play": "Readest'i Google Play'de değerlendirin",
   "Rate Readest on the App Store": "Readest'i App Store'da değerlendirin",
-  "Note Width": "Not genişliği"
+  "Note Width": "Not genişliği",
+  "Drag to move": "Taşımak için sürükleyin"
 }

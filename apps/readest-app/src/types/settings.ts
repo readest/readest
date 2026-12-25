@@ -78,6 +78,15 @@ export type KOSyncChecksumMethod = 'binary' | 'filename';
 export type KOSyncFilenameFormat = 'original' | 'author-title' | 'title-author';
 export type KOSyncStrategy = 'prompt' | 'silent' | 'send' | 'receive';
 
+/** How far along the room it has a bar lies: from 0 at the left or top to 1. */
+export interface BarPlace {
+  x: number;
+  y: number;
+}
+
+/** The drawing tools stand `upright` on a wide book and lie `flat` on a phone. */
+export type DrawingToolsPlaces = Partial<Record<'upright' | 'flat', BarPlace>>;
+
 export interface ReadSettings {
   sideBarWidth: string;
   isSideBarPinned: boolean;
@@ -108,6 +117,8 @@ export interface ReadSettings {
   handwritingTool: InkTool;
   handwritingMarkerColor: string;
   handwritingMarkerWidth: number;
+  /** Where the drawing tools were dragged to on this device. */
+  handwritingToolsPlaces?: DrawingToolsPlaces;
 }
 
 export interface KOSyncSettings {
