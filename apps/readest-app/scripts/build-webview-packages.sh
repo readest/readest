@@ -5,9 +5,9 @@
 #
 #   scripts/build-webview-packages.sh <output-dir>
 #
-# To update: run it, upload <output-dir>/webview to cdn.readest.com under
-# /webview/ (a published package never changes; a new version gets a new
-# folder), then replace the entries. Set Cache-Control to
+# To update: set the new commits at the end, run it, upload <output-dir>/webview
+# to cdn.readest.com under /webview/ (a published package never changes; a new
+# version gets a new folder), then replace the entries. Set Cache-Control to
 # "public, max-age=31536000, immutable" for the packages, and to
 # "public, max-age=3600, no-transform" for licenses.html, or Cloudflare rewrites
 # the email addresses in its copyright notices.
@@ -25,7 +25,9 @@ OUT="${1:?usage: $0 <output-dir>}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 BUILD_TOOLS="$(find "${ANDROID_HOME:?}/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)"
+# The file times and modes in the packages must not depend on this machine.
 export TZ=UTC
+umask 022
 
 notices() { # <version> <patches commit> <base.apk>
   local version="$1" dir="$OUT/webview/$1" repo=LineageOS/android_external_chromium-webview_patches
@@ -120,11 +122,12 @@ build() { # <arch> <abi> <commit> <patches commit>
   rm -rf "$work"
 }
 
-build arm armeabi-v7a main cdfc8e7298 &
-build arm64 arm64-v8a main cdfc8e7298 &
+jobs=()
+build arm armeabi-v7a 322d49c6d3 cdfc8e7298 & jobs+=($!)
+build arm64 arm64-v8a 64d4503059 cdfc8e7298 & jobs+=($!)
 # 138 is the last Chromium for Android 8 and 9.
-build arm armeabi-v7a b2639126d0 9cc3432cd8 &
-build arm64 arm64-v8a f6f994f991 9cc3432cd8 &
-for job in $(jobs -p); do wait "$job"; done
+build arm armeabi-v7a b2639126d0 9cc3432cd8 & jobs+=($!)
+build arm64 arm64-v8a f6f994f991 9cc3432cd8 & jobs+=($!)
+for job in "${jobs[@]}"; do wait "$job"; done
 
 jq -s 'sort_by(.abi, -.minSdk)' "$OUT"/*.json
