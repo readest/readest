@@ -233,6 +233,8 @@ const drawTint = (opacity: string) => (rects: DOMRectList, options: Record<strin
 const drawLoopTint = drawTint(LOOP_TINT_OPACITY);
 const drawSentenceTint = drawTint(SENTENCE_TINT_OPACITY);
 
+type SpokenPart = { offset: number; text: string; range: Range; wordsFrom: number };
+
 export class TTSController extends EventTarget {
   // PlaybackSource tag: the media bridge and the session manager consume this
   // controller through that seam, and TTS-only consumers narrow back with
@@ -346,7 +348,7 @@ export class TTSController extends EventTarget {
   #speakWordOffsets: (TTSWordOffset | null)[] = [];
   // The part of a sentence being spoken, and where in the sentence's text its
   // words start.
-  #speakPart?: { offset: number; length: number; range: Range; wordsFrom: number };
+  #speakPart?: SpokenPart;
   #speakWordRanges: (Range | null | undefined)[] = [];
   #suppressMarkHighlight = false;
   // The mark dispatchSpeakMark last set on the live TTS, so a look-ahead that
@@ -3495,6 +3497,15 @@ export class TTSController extends EventTarget {
     return tts.getLastRange();
   }
 
+  // Where a later part of the sentence goes on: after the words already spoken,
+  // which can be in it too. Without word times, all of the part's text was.
+  #endOfPart({ text, range, wordsFrom }: SpokenPart, words: (TTSWordOffset | null)[]): number {
+    const spoken = words.length
+      ? words
+      : computeWordOffsets(rangeTextExcludingInert(range), [text], wordsFrom);
+    return spoken.reduce((end, word) => word?.end ?? end, wordsFrom);
+  }
+
   dispatchSpeakMark(
     mark?: TTSMark,
     startingPlayback = false,
@@ -3502,14 +3513,8 @@ export class TTSController extends EventTarget {
   ): { sectionIndex: number; ordinal: number } | null {
     // Where the audible sentence sits in the section manifest, for the cache.
     let located: { sectionIndex: number; ordinal: number } | null = null;
-    // A later part of a sentence goes on from the words already spoken, which
-    // can be in it too.
     const last = this.#speakPart;
-    const wordsEnd = this.#speakWordOffsets.reduce(
-      (end, word) => word?.end ?? end,
-      // Without word times, all of its text was spoken.
-      (last?.wordsFrom ?? 0) + (this.#speakWordOffsets.length ? 0 : (last?.length ?? 0)),
-    );
+    const lastWords = this.#speakWordOffsets;
     this.#speakPart = undefined;
     this.#resetSpeakWords();
     this.#markHasWords = hasWords;
@@ -3542,9 +3547,9 @@ export class TTSController extends EventTarget {
             mark.offset > last.offset;
           this.#speakPart = {
             offset: mark.offset,
-            length: mark.text.trim().length,
+            text: mark.text.trim(),
             range,
-            wordsFrom: goesOn ? wordsEnd : 0,
+            wordsFrom: goesOn ? this.#endOfPart(last, lastWords) : 0,
           };
         }
         this.#speakWordsArmed = !!range;
