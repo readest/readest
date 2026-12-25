@@ -2,6 +2,7 @@ import type { BookNote, ReadingStatus } from '@/types/book';
 import type { BookOrbitSettings } from '@/types/settings';
 import { latestChangeAt } from '@/utils/booknoteStamp';
 import {
+  type AnnotationApplyPlan,
   applyAnnotationResult,
   buildAnnotationExchangeBook,
   type ChapterResolver,
@@ -10,10 +11,16 @@ import {
 import { applyBookmarkResult, buildBookmarkExchangeBook } from './bookmarkExchange';
 import type { BookOrbitClient } from './BookOrbitClient';
 import type { BookOrbitNoteIdentity, BookOrbitWatermarkKind } from './BookOrbitSyncStore';
-import { formatKoDate, formatKoDatetime, readingStatusToBookOrbit } from './noteMapping';
+import {
+  bookOrbitKey,
+  formatKoDate,
+  formatKoDatetime,
+  readingStatusToBookOrbit,
+} from './noteMapping';
 import type { ExchangeKey, KoAnnotation, KoBookmark } from './types';
 
 const MAX_CHANGES_PER_REQUEST = 50;
+const MAX_EMPTY_PAGES = 10;
 
 export interface NotesSyncStore {
   getIdentities(bookHash: string): Promise<Map<string, BookOrbitNoteIdentity>>;
@@ -86,17 +93,39 @@ const chunkChanges = <T>(changes: T[]): T[][] => {
   return chunks;
 };
 
+/**
+ * Whether another page can bring anything new. What this device couldn't take
+ * is offered again on every page, so a page of nothing else would come back
+ * forever (#9372). An empty page is the server still converting positions.
+ */
+const watchPages = () => {
+  const offered = new Set<string>();
+  let emptyPages = 0;
+  return (toApply: Record<string, { serverId: number; version?: number }[]>): boolean => {
+    const known = offered.size;
+    let isEmpty = true;
+    for (const [kind, entries] of Object.entries(toApply)) {
+      for (const { serverId, version } of entries) {
+        isEmpty = false;
+        offered.add(`${kind}:${serverId}:${version}`);
+      }
+    }
+    emptyPages = isEmpty ? emptyPages + 1 : 0;
+    return isEmpty ? emptyPages < MAX_EMPTY_PAGES : offered.size > known;
+  };
+};
+
 interface ExchangePhase<TChange> {
   kind: BookOrbitWatermarkKind;
   keys: ExchangeKey[];
   changes: TChange[];
-  keyToNote: Map<string, BookNote>;
+  /** Resolves to whether to ask for more, or why the server took nothing. */
   exchange: (request: {
     hash: string;
     keys: ExchangeKey[];
     keysComplete: boolean;
     changes: TChange[];
-  }) => Promise<{ more: boolean; unmatched: boolean } | null>;
+  }) => Promise<{ more: boolean } | 'unmatched' | 'left-out'>;
 }
 
 /** Annotation exchange (+ack), then bookmark exchange when the server supports it. */
@@ -173,46 +202,58 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   const identityOf = (note: BookNote): string =>
     identities.get(note.id)?.datetime ?? formatKoDatetime(note.createdAt);
 
+  // A later page of the phase can edit or delete what an earlier one added.
+  const rememberAdds = async (
+    adds: AnnotationApplyPlan['identities'],
+    keyToNote: Map<string, BookNote>,
+  ) => {
+    for (const { noteId, datetime, serverId } of adds) {
+      await store.setIdentity(hash, noteId, { datetime, serverId });
+      identities.set(noteId, { datetime, serverId });
+      const note = deps.getNotes().find((entry) => entry.id === noteId);
+      if (note?.xpointer0) keyToNote.set(bookOrbitKey(datetime, note.xpointer0), note);
+    }
+  };
+
   const runPhase = async <TChange extends KoAnnotation | KoBookmark>(
     phase: ExchangePhase<TChange>,
   ): Promise<void> => {
     const passStart = deps.now();
-    let unmatched = false;
-    let more = false;
-
     const chunks = chunkChanges(phase.changes);
-    for (let i = 0; i < chunks.length; i++) {
-      const outcome = await phase.exchange({
-        hash,
-        keys: i === 0 ? phase.keys : [],
-        keysComplete: i === 0,
-        changes: chunks[i]!,
-      });
-      if (!outcome) {
-        unmatched = true;
-        break;
+    let more = false;
+    try {
+      for (let i = 0; i < chunks.length || more; i++) {
+        const changes = chunks[i] ?? [];
+        const outcome = await phase.exchange({
+          hash,
+          keys: i === 0 ? phase.keys : [],
+          keysComplete: i === 0,
+          changes,
+        });
+        if (outcome === 'unmatched') {
+          deps.onUnmatched();
+          counts.unmatched = true;
+          return;
+        }
+        // BookOrbit has the book, but this copy differs from its own and it
+        // can't place the notes. They go again once it can.
+        if (outcome === 'left-out') return;
+        counts.pushed += changes.length;
+        more = outcome.more;
       }
-      counts.pushed += chunks[i]!.length;
-      more = outcome.more;
+      await store.setWatermark(hash, phase.kind, passStart);
+    } finally {
+      // However the phase ended: BookOrbit knows the notes that earlier pages
+      // added by these identities.
+      await store.flush();
     }
-    while (!unmatched && more) {
-      const outcome = await phase.exchange({ hash, keys: [], keysComplete: false, changes: [] });
-      if (!outcome) break;
-      more = outcome.more;
-    }
-    if (unmatched) {
-      deps.onUnmatched();
-      counts.unmatched = true;
-      return;
-    }
-    await store.setWatermark(hash, phase.kind, passStart);
-    await store.flush();
   };
 
   // Annotations.
   {
     const watermark = await store.getWatermark(hash, 'annotations');
     const local = watchLocalNotes();
+    const bringsMore = watchPages();
     const { request, keyToNote } = buildAnnotationExchangeBook(
       hash,
       currentNotes(),
@@ -225,12 +266,11 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
       kind: 'annotations',
       keys: request.keys,
       changes: request.changes,
-      keyToNote,
       exchange: async (chunkRequest) => {
         const response = await client.exchangeAnnotations([chunkRequest]);
-        if (response.unmatched.includes(hash)) return null;
+        if (response.unmatched.includes(hash)) return 'unmatched';
         const result = response.results.find((entry) => entry.hash === hash);
-        if (!result) return { more: false, unmatched: false };
+        if (!result) return 'left-out';
         const plan = await applyAnnotationResult(
           hash,
           result,
@@ -240,22 +280,11 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
           local.changedHere,
         );
         await local.merge(plan.upserts, plan.deleteNoteIds);
-        const acks = plan.ack.applied.length + plan.ack.deleted.length;
-        if (acks > 0) await client.ackAnnotations([plan.ack]);
-        for (const identity of plan.identities) {
-          await store.setIdentity(hash, identity.noteId, {
-            datetime: identity.datetime,
-            serverId: identity.serverId,
-          });
-          identities.set(identity.noteId, {
-            datetime: identity.datetime,
-            serverId: identity.serverId,
-          });
+        if (plan.ack.applied.length > 0 || plan.ack.deleted.length > 0) {
+          await client.ackAnnotations([plan.ack]);
         }
-        // A page of edits all left for later would come back as it is: the
-        // next pass asks again.
-        const allLeft = acks === 0 && result.toApply.edit.length > 0;
-        return { more: result.more && !allLeft, unmatched: false };
+        await rememberAdds(plan.identities, keyToNote);
+        return { more: result.more && bringsMore(result.toApply) };
       },
     });
   }
@@ -268,6 +297,7 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   if (capabilities.includes('bookmarkSync')) {
     const watermark = await store.getWatermark(hash, 'bookmarks');
     const local = watchLocalNotes();
+    const bringsMore = watchPages();
     const { request, keyToNote } = buildBookmarkExchangeBook(
       hash,
       currentNotes(),
@@ -280,12 +310,11 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
       kind: 'bookmarks',
       keys: request.keys,
       changes: request.changes,
-      keyToNote,
       exchange: async (chunkRequest) => {
         const response = await client.exchangeBookmarks([chunkRequest]);
-        if (response.unmatched.includes(hash)) return null;
+        if (response.unmatched.includes(hash)) return 'unmatched';
         const result = response.results.find((entry) => entry.hash === hash);
-        if (!result) return { more: false, unmatched: false };
+        if (!result) return 'left-out';
         const plan = await applyBookmarkResult(
           hash,
           result,
@@ -298,17 +327,8 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
         if (plan.ack.applied.length > 0 || plan.ack.deleted.length > 0) {
           await client.ackBookmarks([plan.ack]);
         }
-        for (const identity of plan.identities) {
-          await store.setIdentity(hash, identity.noteId, {
-            datetime: identity.datetime,
-            serverId: identity.serverId,
-          });
-          identities.set(identity.noteId, {
-            datetime: identity.datetime,
-            serverId: identity.serverId,
-          });
-        }
-        return { more: result.more, unmatched: false };
+        await rememberAdds(plan.identities, keyToNote);
+        return { more: result.more && bringsMore(result.toApply) };
       },
     });
   }
