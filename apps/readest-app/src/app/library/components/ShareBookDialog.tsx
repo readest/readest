@@ -20,6 +20,7 @@ import { ShareApiError, createShare, revokeShare } from '@/libs/share';
 import { formatBytes } from '@/utils/book';
 import { useSettingsStore } from '@/store/settingsStore';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
+import { transferManager } from '@/services/transferManager';
 
 interface ShareBookDialogProps {
   isOpen: boolean;
@@ -108,6 +109,7 @@ const ShareBookDialog: React.FC<ShareBookDialogProps> = ({ isOpen, book, cfi, on
       const inReadestStorage = !!book.uploadedAt && isReadestCloudStorageActive(settings);
       if (!inReadestStorage && appService) {
         try {
+          transferManager.dropBookDelete(book.hash);
           await appService.uploadBook(book, (progress) => {
             setUploadProgress((progress.progress / progress.total) * 100);
           });
