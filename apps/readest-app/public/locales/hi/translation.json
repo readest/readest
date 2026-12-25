@@ -1254,7 +1254,7 @@
   "Could not import shared book": "साझा पुस्तक आयात नहीं की जा सकी",
   "Manage Shared Links": "साझा लिंक प्रबंधित करें",
   "Expires in": "समाप्त होगा",
-  "{{count}} days_one": "1 दिन",
+  "{{count}} days_one": "{{count}} दिन",
   "{{count}} days_other": "{{count}} दिन",
   "Expires in {{count}} days_one": "1 दिन में समाप्त",
   "Expires in {{count}} days_other": "{{count}} दिनों में समाप्त",

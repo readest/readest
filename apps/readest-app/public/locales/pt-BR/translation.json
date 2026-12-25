@@ -185,7 +185,7 @@
   "Share revoked": "Compartilhamento revogado",
   "Could not revoke share": "Não foi possível revogar o compartilhamento",
   "Expires in": "Expira em",
-  "{{count}} days_one": "1 dia",
+  "{{count}} days_one": "{{count}} dia",
   "{{count}} days_many": "{{count}} dias",
   "{{count}} days_other": "{{count}} dias",
   "Share reading progress": "Compartilhar progresso de leitura",
