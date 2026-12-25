@@ -21,7 +21,8 @@ import { findABSServerById, useABSServerStore } from '@/store/absServerStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
 import { buildAbsMediaUrl, parseAbsFilePath } from '@/utils/audiobook';
-import { getOSPlatform, stubTranslation as _, uniqueId } from '@/utils/misc';
+import i18n from '@/i18n/i18n';
+import { getOSPlatform, uniqueId } from '@/utils/misc';
 import { isTauriAppPlatform } from '@/services/environment';
 import { eventDispatcher } from '@/utils/event';
 import type { AppService } from '@/types/system';
@@ -33,6 +34,9 @@ import type {
   ABSServer,
   ABSTrack,
 } from '@/types/audiobookshelf';
+
+const _ = (key: string, options?: Record<string, string>) =>
+  i18n.t(key, { defaultValue: key, ...options });
 
 // Android's WebView cannot seek media served by a custom scheme (Chromium
 // 40739128), so a downloaded track plays through the same native ExoPlayer
@@ -64,7 +68,7 @@ const showErrorToast: ShowError = (message) => {
 };
 
 const connectionError = (serverName: string): string =>
-  _('Unable to connect to {{server}}').replace('{{server}}', serverName);
+  _('Unable to connect to {{server}}', { server: serverName });
 
 /** Resolves the server config for a library book, showing an error when it's gone. */
 const resolveServer = (
