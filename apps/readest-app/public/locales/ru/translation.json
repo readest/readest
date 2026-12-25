@@ -3481,5 +3481,6 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Используйте собственный ключ API DeepL. Запросы отправляются напрямую с этого устройства в сервис.",
   "Rate Readest on Google Play": "Оценить Readest в Google Play",
   "Rate Readest on the App Store": "Оценить Readest в App Store",
-  "Note Width": "Ширина заметки"
+  "Note Width": "Ширина заметки",
+  "Drag to move": "Перетащите для перемещения"
 }

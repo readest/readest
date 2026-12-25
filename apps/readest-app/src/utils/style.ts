@@ -2334,7 +2334,14 @@ const hasTextOnLine = (img: Element, win: Window): boolean => {
   return false;
 };
 
-const hasInlineTextSibling = (container: Element, targetNode: Node): boolean => {
+// Text not shown, or taken out of the line, like a cover's label for screen
+// readers (#9489)
+const isOffLine = (el: Element, win: Window): boolean => {
+  const { display, position } = win.getComputedStyle(el);
+  return display === 'none' || position === 'absolute' || position === 'fixed';
+};
+
+const hasInlineTextSibling = (container: Element, targetNode: Node, win: Window): boolean => {
   const childNodes = Array.from(container.childNodes);
   const idx = childNodes.indexOf(targetNode as ChildNode);
   if (idx === -1) return false;
@@ -2351,7 +2358,7 @@ const hasInlineTextSibling = (container: Element, targetNode: Node): boolean => 
         if (tag === 'br' || el.querySelector('br')) {
           break;
         }
-        if (INLINE_IMAGE_CONTAINER_TAGS.has(tag) && el.textContent?.trim()) {
+        if (INLINE_IMAGE_CONTAINER_TAGS.has(tag) && el.textContent?.trim() && !isOffLine(el, win)) {
           return true;
         }
       }
@@ -2398,7 +2405,7 @@ export const applyImageStyle = (document: Document, isDarkMode = false, isFixedL
       let container: Element | null = parent as Element;
 
       while (container) {
-        if (hasInlineTextSibling(container, targetNode)) {
+        if (hasInlineTextSibling(container, targetNode, win)) {
           hasTextSiblings = true;
           break;
         }

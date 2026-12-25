@@ -1,12 +1,16 @@
 //! `BLITZ_TAURI_WINDOW` (cargo feature `window`): shows each painted frame on a screen and takes its
 //! input. This file has what any screen needs: the input the page gets, what a frame changed, and its
 //! pixels in the screen's own format. A screen of its own kind goes in a file under `display/`: it opens
-//! itself, passes its input to `on_input` from a thread, and puts a box of pixels. There is one,
-//! an X11 window (`x11.rs`).
+//! itself, passes its input to `on_input` from a thread, and puts a box of pixels. There are two: an X11
+//! window (`x11.rs`), and a window of AppLoad on a reMarkable (`qtfb.rs`).
 use std::sync::{Arc, Mutex};
 
+#[cfg(target_os = "linux")]
+mod qtfb;
 mod x11;
 
+#[cfg(target_os = "linux")]
+use qtfb::Qtfb;
 use x11::X11;
 
 /// Input for the page, in device pixels.
@@ -27,8 +31,14 @@ pub(crate) enum Input {
     Close,
 }
 
+enum Screen {
+    X11(X11),
+    #[cfg(target_os = "linux")]
+    Qtfb(Qtfb),
+}
+
 pub(crate) struct Display {
-    screen: X11,
+    screen: Screen,
     size: (usize, usize),
     format: PixelFormat,
     /// The last frame as sent (rows of the screen's pixels), for the screen to show again.
@@ -49,14 +59,14 @@ impl Display {
             .ok()
             .filter(|v| !v.is_empty() && v != "0")?;
         let last = Arc::<Mutex<Vec<u8>>>::default();
-        match X11::open(
-            w as u16,
-            h as u16,
-            title,
-            mode == "gray",
-            last.clone(),
-            on_input,
-        ) {
+        let (w16, h16) = (w as u16, h as u16);
+        let opened = match mode.as_str() {
+            #[cfg(target_os = "linux")]
+            "qtfb" => Qtfb::open(w16, h16, on_input).map(|q| (Screen::Qtfb(q), PixelFormat::Rgba)),
+            _ => X11::open(w16, h16, title, mode == "gray", last.clone(), on_input)
+                .map(|(x, format)| (Screen::X11(x), format)),
+        };
+        match opened {
             Ok((screen, format)) => Some(Self {
                 screen,
                 size: (w as usize, h as usize),
@@ -65,7 +75,7 @@ impl Display {
                 prev: Mutex::default(),
             }),
             Err(e) => {
-                log::error!("BLITZ_TAURI_WINDOW: no X11 window: {e}");
+                log::error!("BLITZ_TAURI_WINDOW: no window: {e}");
                 None
             }
         }
@@ -86,10 +96,15 @@ impl Display {
             within,
             self.format,
         );
-        if let Some(rect) = rect
-            && let Err(e) = self.screen.put(&shown, rect)
-        {
-            log::error!("BLITZ_TAURI_WINDOW: {e}");
+        if let Some(rect) = rect {
+            let sent = match &self.screen {
+                Screen::X11(x) => x.put(&shown, rect),
+                #[cfg(target_os = "linux")]
+                Screen::Qtfb(q) => q.put(&shown, rect),
+            };
+            if let Err(e) = sent {
+                log::error!("BLITZ_TAURI_WINDOW: {e}");
+            }
         }
         rect
     }
@@ -100,6 +115,9 @@ impl Display {
 enum PixelFormat {
     /// 32 bits per pixel, BGRX; `gray` shows the frame as an e-ink screen would.
     Bgrx { gray: bool },
+    /// 32 bits per pixel, RGBA with every pixel opaque (AppLoad).
+    #[cfg(target_os = "linux")]
+    Rgba,
     /// 8 bits per pixel on a StaticGray visual (Kindle's X server); `invert` when white is 0.
     Gray8 { invert: bool },
 }
@@ -108,7 +126,7 @@ impl PixelFormat {
     fn bytes(self) -> usize {
         match self {
             PixelFormat::Gray8 { .. } => 1,
-            PixelFormat::Bgrx { .. } => 4,
+            _ => 4,
         }
     }
 }
@@ -132,6 +150,12 @@ fn convert(src: &[u8], dst: &mut [u8], format: PixelFormat) {
             }
         }
         PixelFormat::Bgrx { gray: false } => dst.copy_from_slice(src.as_flattened()),
+        #[cfg(target_os = "linux")]
+        PixelFormat::Rgba => {
+            for (p, d) in src.iter().zip(dst.as_chunks_mut::<4>().0) {
+                *d = [p[2], p[1], p[0], 255];
+            }
+        }
     }
 }
 
@@ -269,5 +293,14 @@ mod tests {
         };
         assert_eq!(rows(false), [255, 76]);
         assert_eq!(rows(true), [0, 179]);
+    }
+
+    // AppLoad's window takes red first and an alpha: BGRX there swapped red and blue, on a clear page.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_appload_window_gets_opaque_rgba() {
+        let mut row = [0u8; 8];
+        convert(&[1, 2, 3, 0, 255, 255, 255, 0], &mut row, PixelFormat::Rgba);
+        assert_eq!(row, [3, 2, 1, 255, 255, 255, 255, 255]);
     }
 }

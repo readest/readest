@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { globSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import nextConfig from '../../next.config.mjs';
 import { SEND_INBOX_FILE_MAX_BYTES } from '@/services/constants';
@@ -26,6 +27,72 @@ describe('Next.js static asset headers', () => {
       key: 'Cross-Origin-Embedder-Policy',
       value: 'require-corp',
     });
+  });
+});
+
+describe('Cloudflare static asset headers', () => {
+  // What Cloudflare adds to a static file: every matching rule in
+  // public/_headers applies, and `! Name` takes a header off again.
+  const headersFor = (path: string) => {
+    const headers = new Map<string, string>();
+    let matches = false;
+    for (const line of readFileSync('public/_headers', 'utf8').split('\n')) {
+      if (!line.trim() || line.startsWith('#')) continue;
+      if (!/^\s/.test(line)) {
+        const [start, end] = line.trim().split('*');
+        matches =
+          end === undefined ? path === start : path.startsWith(start!) && path.endsWith(end);
+      } else if (matches) {
+        const [name, value] = line.trim().split(': ');
+        if (name!.startsWith('! ')) headers.delete(name!.slice(2));
+        else headers.set(name!, value!);
+      }
+    }
+    return headers;
+  };
+
+  test.each([
+    '/_next/static/media/worker.0a1b2c3d.js',
+    '/workers/library-search.worker.js',
+    '/vendor/pdfjs/pdf.worker.min.mjs',
+    '/swe-worker-0a1b2c3d.js',
+  ])('lets a cross-origin isolated page start %s', (path) => {
+    expect(headersFor(path).get('Cross-Origin-Embedder-Policy')).toBe('require-corp');
+  });
+
+  test('leaves the service worker free to load pictures from other sites', () => {
+    expect(headersFor('/sw.js').has('Cross-Origin-Embedder-Policy')).toBe(false);
+  });
+
+  test('caches only the hashed files for a year', () => {
+    const cached = 'public, max-age=31536000, immutable';
+    expect(headersFor('/_next/static/chunks/main-0a1b2c3d.js').get('Cache-Control')).toBe(cached);
+    expect(headersFor('/workers/library-search.worker.js').has('Cache-Control')).toBe(false);
+  });
+});
+
+describe('Service worker precache', () => {
+  afterEach(() => {
+    vi.doUnmock('@serwist/next');
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  // One file that can't be fetched fails the service worker's install, and
+  // Cloudflare answers 404 for the `_headers` file it reads.
+  test('takes every public file except the one Cloudflare keeps', async () => {
+    const init = vi.fn(
+      (_options: { globPublicPatterns?: string[] }) => (config: unknown) => config,
+    );
+    vi.doMock('@serwist/next', () => ({ default: init }));
+    await loadSelfHostedConfig();
+
+    const precached = globSync(init.mock.calls[0]![0].globPublicPatterns ?? ['**/*'], {
+      cwd: 'public',
+    });
+    const all = globSync('**/*', { cwd: 'public' });
+    expect(all).toContain('_headers');
+    expect(precached.sort()).toEqual(all.filter((file) => file !== '_headers').sort());
   });
 });
 
