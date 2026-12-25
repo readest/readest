@@ -45,6 +45,8 @@ interface VoiceCalibration {
 
 const measured = new LRUCache<string, number>(2048);
 const provisional = new Set<string>();
+// A sentence read in several parts, by its key: theirs.
+const partsOf = new LRUCache<string, string[]>(2048);
 // In-memory calibration mirror; localStorage is best-effort persistence.
 let calibrations: Record<string, VoiceCalibration> | null = null;
 
@@ -119,8 +121,23 @@ export const recordProvisionalDuration = (voiceId: string, text: string, seconds
   provisional.add(key);
 };
 
-export const getMeasuredDuration = (voiceId: string, text: string): number | undefined =>
-  measured.get(durationKey(voiceId, text));
+// A sentence that changes voice partway is measured part by part. It is
+// looked up under the reading voice, as a whole.
+export const recordParts = (voiceId: string, parts: { voiceId: string; text: string }[]): void => {
+  const text = parts.map((part) => part.text).join('');
+  partsOf.set(
+    durationKey(voiceId, text),
+    parts.map((part) => durationKey(part.voiceId, part.text)),
+  );
+};
+
+export const getMeasuredDuration = (voiceId: string, text: string): number | undefined => {
+  const key = durationKey(voiceId, text);
+  const parts = partsOf.get(key)?.map((part) => measured.get(part));
+  return parts?.every((seconds) => seconds !== undefined)
+    ? parts.reduce((sum, seconds) => sum! + seconds!, 0)
+    : measured.get(key);
+};
 
 // Bulk provisional hydration from the persistent audio cache: `durations`
 // maps a section's sentence ordinals to boundary-derived seconds. Lets a
