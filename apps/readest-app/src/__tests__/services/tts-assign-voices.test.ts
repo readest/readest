@@ -95,6 +95,14 @@ describe('giving characters voices', () => {
     ]);
   });
 
+  test('a voice listed twice is still one voice', () => {
+    const voices = group(voice('Guy', 'male'), voice('Guy', 'male'), voice('Eric', 'male'));
+    expect(assign([who('Tom'), who('Sam')], [voices])).toEqual([
+      ['Tom', 'Guy'],
+      ['Sam', 'Eric'],
+    ]);
+  });
+
   test('only voices the reader can use', () => {
     const groups = [{ ...VOICES, disabled: true }, group(voice('Paid', 'male', true))];
     const cast = [who('Tom', 'male')];

@@ -156,7 +156,7 @@ describe('PlayerView while a track downloads', () => {
 describe('PlayerView when the first track fails to load', () => {
   afterEach(cleanup);
 
-  const failAt = (episodeId?: string) => {
+  const failAt = (episodeId?: string, undecodable = false) => {
     const controller = new FakeController(episodeId);
     const { unmount } = render(
       <PlayerView
@@ -168,7 +168,9 @@ describe('PlayerView when the first track fails to load', () => {
         pendingEpisodeId={null}
       />,
     );
-    controller.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason: 'error' } }));
+    controller.dispatchEvent(
+      new CustomEvent('tts-session-ended', { detail: { reason: 'error', undecodable } }),
+    );
     unmount();
     render(<Toast />);
   };
@@ -176,6 +178,11 @@ describe('PlayerView when the first track fails to load', () => {
   it('says so on the page it goes back to', () => {
     failAt();
     expect(screen.getByText('Failed to load the audiobook.')).toBeTruthy();
+  });
+
+  it('says there that the file is what cannot be played', () => {
+    failAt(undefined, true);
+    expect(screen.getByText("This audio file can't be played")).toBeTruthy();
   });
 
   it('leaves it to the toast here for an episode, which stays on the page', () => {

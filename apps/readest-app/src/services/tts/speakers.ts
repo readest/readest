@@ -97,6 +97,10 @@ export const findSpeakers = async (
   }
   const people = characters.map(({ name, aliases }) => ({ name, aliases }));
   const batches = toBatches(paragraphs);
+  // A paragraph can come again in a later batch, said by someone else.
+  const lastBatch = new Map(
+    batches.flatMap(({ quotes }, i) => quotes.map(({ paragraph }) => [paragraph, i] as const)),
+  );
   const found: SectionSpeakers = {};
   const genders = new Map<string, 'female' | 'male'>();
   for (const [i, { text, quotes }] of batches.entries()) {
@@ -104,7 +108,7 @@ export const findSpeakers = async (
     const prompt = JSON.stringify({ characters: people, text: text.join('\n') });
     const parsed = await parseReply(stripReasoning(await ask(translator, system, prompt, signal)));
     const answers = parsed?.reply['speakers'] as Record<string, unknown> | undefined;
-    if (typeof answers !== 'object' || !answers) {
+    if (typeof answers !== 'object' || !answers || Array.isArray(answers)) {
       throw new Error(_('The AI provider returned an invalid reply.'));
     }
     const idOf = (name: unknown) => (typeof name === 'string' && byName.get(xrayKey(name))) || null;
@@ -115,17 +119,15 @@ export const findSpeakers = async (
         if (id && !genders.has(id)) genders.set(id, gender);
       }
     }
-    const inBatch = new Map<string, (string | null)[]>();
     quotes.forEach(({ paragraph, at }, n) => {
       const id = idOf(answers[n + 1]);
       const before = found[paragraph]?.[at];
       // The same paragraph twice in a chapter (“Yes.”): only if it's the same person.
       const speaker = before === undefined || before === id ? id : null;
-      const speakers = (found[paragraph] ??= []);
-      speakers[at] = speaker;
-      inBatch.set(paragraph, speakers);
+      (found[paragraph] ??= [])[at] = speaker;
     });
-    await addSpeakers(appService, book.hash, section, Object.fromEntries(inBatch));
+    const decided = Object.entries(found).filter(([paragraph]) => lastBatch.get(paragraph) === i);
+    await addSpeakers(appService, book.hash, section, Object.fromEntries(decided));
   }
   onProgress(batches.length, batches.length);
   return { count: Object.values(found).flat().filter(Boolean).length, genders };

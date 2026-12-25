@@ -861,4 +861,26 @@ mod tests {
         let malformed = Fixture::new(b"invalid audio", "m4a");
         assert!(AudioDecoder::open(malformed.0.clone(), None, None, None).is_err());
     }
+    // #9511: the player UI offers no retry for an undecodable file.
+    #[test]
+    fn only_a_file_that_can_be_read_is_undecodable() {
+        use crate::linux::{mpsc, Command, Listeners, Player};
+        let player = Player::new(Listeners::default());
+        let load = |path: PathBuf| {
+            let (reply, result) = mpsc::sync_channel(1);
+            let request = serde_json::json!({"action": "load", "path": path});
+            let command = Command {
+                request: serde_json::from_value(request).unwrap(),
+                cancel: Arc::default(),
+                reply,
+            };
+            player.sender.send(command).unwrap();
+            result.recv().unwrap().unwrap_err()
+        };
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        assert!(load(source.clone()).starts_with("Undecodable audio: "));
+        assert!(!load(source.with_file_name("missing.m4b")).contains("Undecodable"));
+        // Opens, but fails when it is read.
+        assert!(!load(source.with_file_name("src")).contains("Undecodable"));
+    }
 }

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { paragraphKey, readDialogue, whoSpeaks } from '@/services/tts/roleVoices';
-import { loadSectionSpeakers, loadSpeakers, pickSpeaker } from '@/services/tts/speakerStore';
+import {
+  addSpeakers,
+  loadSectionSpeakers,
+  loadSpeakers,
+  pickSpeaker,
+} from '@/services/tts/speakerStore';
 import { findSpeakers, isSearched } from '@/services/tts/speakers';
 import type { TTSCharacter } from '@/services/tts/types';
 import type { AppService } from '@/types/system';
@@ -238,6 +243,51 @@ describe('finding who says a quote with the reader’s AI', () => {
     controller.abort();
     await expect(find(['“Yes.”'], controller.signal)).rejects.toThrow();
     expect(generateChatText).not.toHaveBeenCalled();
+  });
+
+  test('a repeated paragraph is saved once all of it was asked about', async () => {
+    const long = Array.from({ length: 60 }, (_, i) => `“Line ${i}, ${'and so on '.repeat(40)}.”`);
+    const texts = ['“Yes.”', ...long, '“Yes.”'];
+    generateChatText
+      .mockResolvedValueOnce(answer({ 1: 'Tom', 2: 'Tom' }))
+      .mockRejectedValueOnce(new Error('Too many requests'));
+
+    await expect(find(texts)).rejects.toThrow('Too many requests');
+    const speakers = (await loadSpeakers(appService, `book${hash}`))[4]!;
+    expect(speakers[paragraphKey(long[0]!)]).toEqual(['t']);
+    // Anna may say the other one.
+    expect(speakers).not.toHaveProperty(paragraphKey('“Yes.”'));
+  });
+
+  test('two searches that end together both keep what they found', async () => {
+    const book = `book${hash}`;
+    await Promise.all([
+      addSpeakers(appService, book, 1, { a: ['t'] }),
+      addSpeakers(appService, book, 2, { b: ['a'] }),
+    ]);
+    const both = { 1: { a: ['t'] }, 2: { b: ['a'] } };
+    expect(JSON.parse(files.get(`${book}/speakers.json`)!)).toEqual(both);
+    expect(await loadSpeakers(appService, book)).toEqual(both);
+  });
+
+  test('the file is replaced whole, so a crash leaves the old answers', async () => {
+    const writeFile = vi.spyOn(appService, 'writeFile');
+    await addSpeakers(appService, `book${hash}`, 1, { a: ['t'] });
+    expect(writeFile).toHaveBeenCalledWith(
+      `book${hash}/speakers.json`,
+      'Books',
+      expect.any(String),
+      { atomic: true },
+    );
+    writeFile.mockRestore();
+  });
+
+  test('a list of names is an error: it doesn’t say whose quote is whose', async () => {
+    generateChatText.mockResolvedValue(JSON.stringify({ speakers: ['Tom', 'Anna'] }));
+    await expect(find(['“One.”', '“Two.”'])).rejects.toThrow(
+      'The AI provider returned an invalid reply.',
+    );
+    expect(files.size).toBe(0);
   });
 
   test('a reply that isn’t JSON is an error, not a chapter with nobody in it', async () => {

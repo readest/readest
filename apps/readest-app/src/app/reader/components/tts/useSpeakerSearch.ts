@@ -37,11 +37,10 @@ export const useSpeakerSearch = (
   const [running, setRunning] = useState<{ scope: Scope; controller: AbortController } | null>(
     null,
   );
-  const [status, setStatus] = useState<Partial<Record<Scope, string>>>({});
+  // What it found in a chapter is about the one it was asked for.
+  const [status, setStatus] = useState<{ scope: Scope; section: number; text: string }>();
   const runningRef = useRef<AbortController | null>(null);
   useEffect(() => () => runningRef.current?.abort(), []);
-  // What it found is about the chapter it was asked for.
-  useEffect(() => setStatus(({ book }) => ({ book })), [section]);
 
   const ai = getSpeakerAI(token);
   if (!ai || !appService || section === null) return;
@@ -67,15 +66,15 @@ export const useSpeakerSearch = (
       scope === 'chapter' ? [section] : (data.bookDoc?.sections?.map((_, i) => i) ?? []);
     const controller = new AbortController();
     const { signal } = controller;
-    const show = (text?: string) => setStatus((shown) => ({ ...shown, [scope]: text }));
+    const say = (text: string) => setStatus({ scope, section, text });
     runningRef.current = controller;
     setRunning({ scope, controller });
-    show();
+    setStatus(undefined);
     try {
       const { findSpeakers, isSearched } = await import('@/services/tts/speakers');
       let count = 0;
       for (const [i, each] of sections.entries()) {
-        if (scope === 'book') show(`${i} / ${sections.length}`);
+        if (scope === 'book') say(`${i} / ${sections.length}`);
         const paragraphs = await onListDialogue(each);
         signal.throwIfAborted();
         if (scope === 'book') {
@@ -90,16 +89,17 @@ export const useSpeakerSearch = (
           getRoles()?.characters ?? [],
           ai,
           signal,
-          (done, total) => scope === 'chapter' && show(`${done} / ${total}`),
+          (done, total) => scope === 'chapter' && say(`${done} / ${total}`),
         );
+        signal.throwIfAborted();
         count += result.count;
         saveGenders(result.genders);
       }
-      show(_('Speakers found: {{number}}', { number: count }));
+      say(_('Speakers found: {{number}}', { number: count }));
     } catch (err) {
       // Registered messages are translated.
-      if (signal.aborted) show();
-      else show(_(err instanceof Error ? err.message : String(err)));
+      if (signal.aborted) setStatus(undefined);
+      else say(_(err instanceof Error ? err.message : String(err)));
     } finally {
       setRunning(null);
     }
@@ -107,7 +107,10 @@ export const useSpeakerSearch = (
 
   const actionOf = (scope: Scope): SearchAction => ({
     running: running?.scope === scope,
-    status: status[scope],
+    status:
+      status?.scope === scope && (scope === 'book' || status.section === section)
+        ? status.text
+        : undefined,
     onToggle: !running
       ? () => void run(scope)
       : running.scope === scope

@@ -366,15 +366,15 @@ const TTSPlayerSheet = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceId]);
 
+  // Another language, and a character, is read by the engine reading now:
+  // offer its voices only.
+  const engineOnly = !!voiceLanguage || roleId !== null;
   useEffect(() => {
     if (!isOpen) return;
     // A request superseded by a newer one (the clients became ready, the
     // language changed) must not overwrite its result.
     let current = true;
     const fetchVoices = async () => {
-      // Another language, and a character, is read by the engine reading now:
-      // offer its voices only.
-      const engineOnly = !!voiceLanguage || roleId !== null;
       const groups = await onGetVoices(voiceLanguage || ttsLang, engineOnly);
       if (!current) return;
       setVoiceGroups(groups);
@@ -385,7 +385,8 @@ const TTSPlayerSheet = ({
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, ttsLang, voiceLanguage, clientsReady, roleId !== null]);
+    // The engine can change with the voice, a while after it was picked.
+  }, [isOpen, ttsLang, voiceLanguage, clientsReady, engineOnly, engineOnly && voiceId]);
 
   // The engine picker narrows the list to one section; the text filter (and
   // VoiceList's gender tabs) narrow it further. Same model as the Settings

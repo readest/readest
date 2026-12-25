@@ -454,8 +454,8 @@ describe('BaseAppService', () => {
     });
 
     test('writeFile delegates to fs', async () => {
-      await service.writeFile('test.txt', 'Data', 'hello');
-      expect(mockFs.writeFile).toHaveBeenCalledWith('test.txt', 'Data', 'hello');
+      await service.writeFile('test.txt', 'Data', 'hello', { atomic: true });
+      expect(mockFs.writeFile).toHaveBeenCalledWith('test.txt', 'Data', 'hello', { atomic: true });
     });
 
     test('createDir delegates to fs', async () => {

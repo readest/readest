@@ -5,11 +5,13 @@ import { SKIP_FORWARD_SEC } from '@/services/playback/playbackSource';
 import type { AudiobookClock } from '@/services/audiobook/AudiobookClock';
 import type { ABSChapter, ABSTrack } from '@/types/audiobookshelf';
 import { eventDispatcher } from '@/utils/event';
+import i18n from '@/i18n/i18n';
 
 class FakeClock implements AudiobookClock {
   currentTime = 0;
   playbackRate = 1;
   paused = true;
+  undecodable = false;
   url: string | null = null;
   #listeners = new Map<string, Set<() => void>>();
   async load(url: string, startAt: number) {
@@ -342,6 +344,129 @@ describe('AudiobookController', () => {
       expect(controller.getPlaybackInfo()?.position).toBe(150);
       await controller.shutdown();
       expect(onEnd).toHaveBeenCalledWith(150);
+    });
+
+    // #9511: trying the same file again can't help.
+    it("says a file that can't be decoded can't be played, and leaves it at that", async () => {
+      vi.useFakeTimers();
+      await controller.start();
+      clock.currentTime = 40;
+      const load = vi.spyOn(clock, 'load');
+      clock.undecodable = true;
+      clock.emit('error');
+      expect(toasts).toEqual(["This audio file can't be played"]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(controller.state).toBe('paused');
+      expect(load).not.toHaveBeenCalled();
+      await controller.shutdown();
+    });
+
+    it('says so when the first one, or one it moves on to, fails to load that way', async () => {
+      const undecodable = async () => {
+        clock.undecodable = true;
+        throw new Error('unsupported');
+      };
+      await controller.start();
+      vi.spyOn(clock, 'load').mockImplementationOnce(undecodable);
+      clock.emit('ended');
+      await vi.waitFor(() => expect(toasts).toEqual(["This audio file can't be played"]));
+
+      vi.spyOn(clock, 'load').mockImplementationOnce(undecodable);
+      controller = new AudiobookController(source(), clock);
+      await controller.start();
+      expect(controller.terminated).toBe(true);
+      expect(toasts[1]).toBe("This audio file can't be played");
+    });
+
+    it('cancels the retry of a lost connection when the listener moves on to such a file', async () => {
+      vi.useFakeTimers();
+      await controller.start();
+      clock.emit('error');
+      const load = vi.spyOn(clock, 'load').mockImplementation(async () => {
+        clock.undecodable = true;
+        throw new Error('unsupported');
+      });
+      await controller.seekToTime(150);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(toasts).toEqual([
+        'Playback interrupted, tap play to retry',
+        "This audio file can't be played",
+      ]);
+      await controller.shutdown();
+    });
+
+    // AVPlayer finds out within milliseconds, while Play is still starting.
+    it.each(['load', 'play'] as const)('stays paused when it fails during %s()', async (step) => {
+      const run = clock[step].bind(clock) as (...args: unknown[]) => Promise<void>;
+      vi.spyOn(clock, step).mockImplementationOnce((async (...args: unknown[]) => {
+        await run(...args);
+        clock.undecodable = true;
+        clock.emit('error');
+      }) as never);
+      await controller.start();
+      expect(controller.state).toBe('paused');
+      expect(clock.paused).toBe(true);
+      expect(toasts).toEqual(["This audio file can't be played"]);
+      await controller.shutdown();
+    });
+
+    it('does not show the first Play as playing once a second one reloads the track', async () => {
+      const release: (() => void)[] = [];
+      const wait = () => new Promise<void>((resolve) => release.push(resolve));
+      vi.spyOn(clock, 'play').mockImplementationOnce(wait);
+      const first = controller.start();
+      await vi.waitFor(() => expect(release).toHaveLength(1));
+      clock.emit('error');
+      vi.spyOn(clock, 'load').mockImplementationOnce(wait);
+      const second = controller.start();
+      await vi.waitFor(() => expect(release).toHaveLength(2));
+      release[0]!();
+      await first;
+      expect(controller.state).toBe('paused');
+      release[1]!();
+      await second;
+      expect(controller.state).toBe('playing');
+      await controller.shutdown();
+    });
+
+    // Closing the player makes the element refuse a Play that is under way.
+    it.each([
+      'starts',
+      'is refused',
+    ])('stays silent when Play %s after it was closed', async (how) => {
+      vi.useFakeTimers();
+      const onPlay = vi.fn();
+      controller = new AudiobookController(source(), clock, { onPlay });
+      let settle!: () => void;
+      vi.spyOn(clock, 'play').mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            settle = how === 'starts' ? resolve : () => reject(new Error('AbortError'));
+          }),
+      );
+      const starting = controller.start();
+      await vi.waitFor(() => expect(settle).toBeDefined());
+      await controller.shutdown();
+      const told = vi.fn();
+      controller.addEventListener('tts-state-change', told);
+      settle();
+      await starting;
+      await Promise.resolve();
+      expect(told).not.toHaveBeenCalled();
+      expect(onPlay).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      vi.useRealTimers();
+    });
+
+    it("speaks the listener's language", async () => {
+      const t = vi.spyOn(i18n, 't').mockImplementation(((key: string) => `de: ${key}`) as never);
+      await controller.start();
+      clock.undecodable = true;
+      clock.emit('error');
+      t.mockRestore();
+      expect(toasts).toEqual(["de: This audio file can't be played"]);
+      await controller.shutdown();
     });
 
     describe('and the listener then goes elsewhere', () => {
