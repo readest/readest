@@ -139,16 +139,19 @@ export const getSpreadColumnGap = (
  * outer edge, `gapPercent / 2 % + insetPx / 2 px` from the paginator host. A
  * column gap past twice the derived gap pulls that edge in to half the gap
  * (foliate-js getColumnGapHostTracks), so the padding is floored there;
- * `hostOffsetPx` is the host's offset inside the book cell (the Duo inset).
+ * `hostOffsetPx` is the host's offset inside the book cell (the Duo inset), and
+ * `clearancePx` what a rounded screen corner needs (getCornerClearance).
  */
 export const getMarginalInlinePadding = (
   gapPercent: number,
   insetPx: number,
   columnGapPx = 0,
   hostOffsetPx = 0,
+  clearancePx = 0,
 ) => {
-  const padding = `calc(${gapPercent / 2}% + ${insetPx / 2}px)`;
-  return columnGapPx > 0 ? `max(${padding}, ${columnGapPx / 2 + hostOffsetPx}px)` : padding;
+  const base = `calc(${gapPercent / 2}% + ${insetPx / 2}px)`;
+  const padding = columnGapPx > 0 ? `max(${base}, ${columnGapPx / 2 + hostOffsetPx}px)` : base;
+  return clearancePx > 0 ? `max(${padding}, ${clearancePx.toFixed(1)}px)` : padding;
 };
 
 /**
