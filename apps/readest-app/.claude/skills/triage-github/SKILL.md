@@ -235,8 +235,9 @@ reply, which stays in the reporter's language. Otherwise `newTitle: null`.
 ## 0. What changed
 
 State lives in `${XDG_STATE_HOME:-$HOME/.local/state}/readest-loops/github.json`
-(`{"since": "<ISO time>"}`). Record the time you start, and write it back only
-when the tick finishes.
+(`{"since": "<time>"}`). Record the time you start with
+`date -u +%Y-%m-%dT%H:%M:%SZ`, GitHub's own format, since times are compared as
+text. Write it back only when the tick finishes.
 
 The loop's issues are the 10 latest open ones, as at the top of GitHub's issues
 list. Older ones are the maintainer's backlog, mostly large feature requests:
