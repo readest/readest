@@ -7,6 +7,7 @@ import {
   estimateSentenceSeconds,
   getMeasuredDuration,
   recordMeasuredDuration,
+  recordParts,
   recordProvisionalDuration,
 } from '@/services/tts/ttsDuration';
 
@@ -27,6 +28,19 @@ describe('measured duration store', () => {
     recordMeasuredDuration(VOICE, 'Hello—world! Again…', 1.7);
     expect(getMeasuredDuration(VOICE, 'hello world again')).toBe(1.7);
     expect(getMeasuredDuration(VOICE, 'Hello, world; AGAIN')).toBe(1.7);
+  });
+
+  test('a sentence is as long as its parts, until it is read in one voice again', () => {
+    recordParts(VOICE, [
+      { voiceId: 'tom', text: '“Come in,”' },
+      { voiceId: VOICE, text: ' said Tom.' },
+    ]);
+    recordMeasuredDuration('tom', 'Come in', 2);
+    expect(getMeasuredDuration(VOICE, '“Come in,” said Tom.')).toBeUndefined();
+    recordMeasuredDuration(VOICE, 'said Tom', 1);
+    expect(getMeasuredDuration(VOICE, '“Come in,” said Tom.')).toBe(3);
+    recordMeasuredDuration(VOICE, '“Come in,” said Tom.', 2.5);
+    expect(getMeasuredDuration(VOICE, '“Come in,” said Tom.')).toBe(2.5);
   });
 
   test('different voices do not share durations', () => {
