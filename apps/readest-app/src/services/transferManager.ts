@@ -47,6 +47,7 @@ class TransferManager {
   private appService: AppService | null = null;
   private isProcessing = false;
   private abortControllers: Map<string, AbortController> = new Map();
+  private waitingRetries = new Set<string>();
   private isInitialized = false;
   private isInitializing = false;
   private getLibrary: (() => Book[]) | null = null;
@@ -93,7 +94,11 @@ class TransferManager {
   }
 
   private isDeferred(t: TransferItem): boolean {
-    return this.isDeferredBookUpload(t) || (!!t.isAutomatic && isMetered());
+    return (
+      this.isDeferredBookUpload(t) ||
+      (!!t.isAutomatic && isMetered()) ||
+      this.waitingRetries.has(t.id)
+    );
   }
 
   /**
@@ -620,7 +625,10 @@ class TransferManager {
           `Retry ${currentTransfer.retryCount + 1}/${currentTransfer.maxRetries}`,
         );
 
+        // The queue passes over it until then: it runs again after every transfer.
+        this.waitingRetries.add(transfer.id);
         setTimeout(() => {
+          this.waitingRetries.delete(transfer.id);
           this.processQueue();
         }, delay);
       } else {

@@ -1274,6 +1274,31 @@ describe('TransferManager', () => {
       expect(infoToasts).toHaveLength(0);
     });
 
+    test('retries wait 2, 4 and 8 seconds, unless asked for', async () => {
+      const book = makeBook({ hash: 'h1' });
+      const appService = makeAppService();
+      const start = Date.now();
+      const tries: number[] = [];
+      (appService['uploadBook'] as Mock).mockImplementation(async () => {
+        tries.push(Math.round((Date.now() - start) / 1000));
+        throw new Error('Network fail');
+      });
+      await transferManager.initialize(
+        appService as never,
+        () => [book],
+        vi.fn().mockResolvedValue(undefined),
+        translationFn,
+      );
+
+      transferManager.queueUpload(book);
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(tries).toEqual([0, 2, 6, 14]);
+
+      transferManager.retryAllFailed();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(tries).toEqual([0, 2, 6, 14, 30]);
+    });
+
     test('failed transfer with retries schedules retry', async () => {
       const book = makeBook({ hash: 'h1', title: 'Retry Book' });
       const appService = makeAppService();
@@ -1326,7 +1351,7 @@ describe('TransferManager', () => {
       );
 
       transferManager.queueUpload(book);
-      await vi.advanceTimersByTimeAsync(10000);
+      await vi.advanceTimersByTimeAsync(20000);
 
       // After all retries exhausted, error toast should be dispatched
       expect(eventDispatcher.dispatch).toHaveBeenCalledWith(
