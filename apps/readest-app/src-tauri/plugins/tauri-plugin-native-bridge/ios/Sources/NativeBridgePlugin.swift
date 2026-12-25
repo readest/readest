@@ -1656,6 +1656,8 @@ class NativeBridgePlugin: Plugin {
           let probe = UIView(frame: window.bounds)
           probe.cornerConfiguration = .corners(radius: .containerConcentric())
           window.addSubview(probe)
+          // Without a layout pass, iOS 27 still reports 0 here.
+          probe.layoutIfNeeded()
           bottomCornerRadius = probe.effectiveRadius(corner: [.bottomLeft, .bottomRight])
           probe.removeFromSuperview()
         }
