@@ -1526,7 +1526,7 @@ describe('TransferManager', () => {
       expect(t.replicaFiles?.map((f) => f.logical)).toEqual(['webster.mdx', 'webster.mdd']);
     });
 
-    // Both would run at once, so a delete could take the new upload with it.
+    // A delete that is still waiting would take the new upload with it.
     test('an upload and a delete of the same files never wait side by side', async () => {
       await transferManager.initialize(makeAppService() as never, () => [], vi.fn(), translationFn);
       useTransferStore.setState({ isQueuePaused: true });
@@ -1566,6 +1566,48 @@ describe('TransferManager', () => {
       // A reload before the upload ends must not bring the delete back.
       const saved = JSON.parse(localStorage.getItem('readest_transfer_queue')!);
       expect(Object.values<TransferItem>(saved.transfers).map((t) => t.type)).toEqual(['upload']);
+    });
+
+    // A reload or a retry puts an upload that was running back beside a later delete.
+    test('runs the transfers of one replica one after the other, oldest first', async () => {
+      const row = (id: string, replicaId: string, overrides: Partial<TransferItem>) =>
+        makeTransferItem({
+          id,
+          kind: 'replica',
+          replicaKind: 'texture',
+          replicaId,
+          replicaFiles: [{ logical: 'paper.png', lfp: 'b/paper.png', byteSize: 4 }],
+          replicaBase: 'Images',
+          isBackground: true,
+          ...overrides,
+        });
+      const transfers = {
+        d: row('d', 'a', { type: 'delete', createdAt: 2 }),
+        u: row('u', 'a', { type: 'upload', status: 'in_progress', createdAt: 1 }),
+        o: row('o', 'b', { type: 'upload', createdAt: 3 }),
+      };
+      localStorage.setItem(
+        'readest_transfer_queue',
+        JSON.stringify({ transfers, isQueuePaused: false }),
+      );
+      const calls: string[] = [];
+      let finish = () => {};
+      const appService = makeAppService();
+      appService['uploadReplicaFile'] = vi.fn((_kind: string, id: string) => {
+        calls.push(`upload ${id}`);
+        return id === 'a' ? new Promise<void>((resolve) => (finish = resolve)) : Promise.resolve();
+      });
+      appService['deleteReplicaBundle'] = vi.fn(async (_kind: string, id: string) => {
+        calls.push(`delete ${id}`);
+      });
+      await transferManager.initialize(appService as never, () => [], vi.fn(), translationFn);
+
+      await vi.advanceTimersByTimeAsync(500);
+      expect(calls).toEqual(['upload a', 'upload b']);
+
+      finish();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(calls).toEqual(['upload a', 'upload b', 'delete a']);
     });
   });
 

@@ -327,9 +327,9 @@ class TransferManager {
   }
 
   /**
-   * Waiting transfers run side by side, so an upload and a delete of the same
-   * files could finish in either order. The one asked for last replaces the
-   * other, also a failed or cancelled one that a retry would bring back.
+   * Of an upload and a delete of the same files, the one asked for last
+   * replaces the other, also a failed or cancelled one that a retry would
+   * bring back.
    */
   private dropReplicaTransfer(kind: string, replicaId: string, type: TransferType): void {
     const { transfers, removeTransfer } = useTransferStore.getState();
@@ -522,7 +522,18 @@ class TransferManager {
       return a.createdAt - b.createdAt;
     });
 
-    const toProcess = sortedPending.slice(0, availableSlots);
+    // An upload and a delete of the same replica must not overlap, or the
+    // older one could finish last: start one per replica, oldest first.
+    const replicas = new Set<string>();
+    const toProcess = sortedPending
+      .filter((t) => {
+        if (t.kind !== 'replica') return true;
+        const replica = `${t.replicaKind}/${t.replicaId}`;
+        if (replicas.has(replica)) return false;
+        replicas.add(replica);
+        return true;
+      })
+      .slice(0, availableSlots);
 
     await Promise.all(toProcess.map((transfer) => this.executeTransfer(transfer)));
 
