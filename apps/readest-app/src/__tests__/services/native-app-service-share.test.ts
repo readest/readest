@@ -28,7 +28,7 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
   remove: (...args: unknown[]) => removeMock(...args),
   copyFile: (...args: unknown[]) => copyFileMock(...args),
   stat: vi.fn().mockResolvedValue({ size: 0 }),
-  BaseDirectory: {},
+  BaseDirectory: { AppCache: 16, Temp: 12 },
 }));
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -111,6 +111,28 @@ describe('NativeAppService.saveFile share gating', () => {
     shareFileMock.mockClear();
     copyURIToPathMock.mockClear();
     removeMock.mockClear();
+  });
+
+  test('writes a large shared file in pieces on Android (#9565)', async () => {
+    const service = await loadServiceWithOS('android');
+
+    await service.saveFile('card.png', new ArrayBuffer(1024 * 1024 + 3), { share: true });
+
+    expect(writeFileMock.mock.calls.map(([, piece]) => piece.length)).toEqual([1024 * 1024, 3]);
+    expect(shareFileMock).toHaveBeenCalledTimes(1);
+  });
+
+  // The image menu always shares `image.<ext>`, and closes before the file is written.
+  test('does not mix the pieces of two shares of the same name', async () => {
+    const service = await loadServiceWithOS('android');
+    const share = (fill: number) =>
+      service.saveFile('image.png', new Uint8Array(1024 * 1024 + 3).fill(fill).buffer, {
+        share: true,
+      });
+
+    await Promise.all([share(1), share(2)]);
+
+    expect(writeFileMock.mock.calls.map(([, piece]) => piece[0])).toEqual([1, 1, 2, 2]);
   });
 
   test.each([
@@ -283,7 +305,7 @@ describe('NativeAppService.saveFile share gating', () => {
     // `File(cacheDir, "image.png")` destination and truncates to 0 bytes.
     expect(sharedPath).not.toBe('/tmp/image.png');
     expect(sharedPath).toContain('/shared/');
-    expect(writeFileMock).toHaveBeenCalledWith(sharedPath, expect.any(Uint8Array));
+    expect(writeFileMock.mock.calls[0]![0]).toBe('shared/image.png');
     // The subdirectory is created before writing.
     expect(mkdirMock).toHaveBeenCalled();
   });
@@ -295,6 +317,9 @@ describe('NativeAppService.saveFile share gating', () => {
     const bytes = new Uint8Array([1, 2, 3]).buffer;
     await service.saveFile('image.png', bytes, { share: true, mimeType: 'image/png' });
 
+    expect(writeFileMock).toHaveBeenCalledWith('shared/image.png', expect.any(Uint8Array), {
+      baseDir: 16, // AppCache
+    });
     expect(shareFileMock.mock.calls[0]![0]).toBe('/tmp/app-cache/shared/image.png');
   });
 

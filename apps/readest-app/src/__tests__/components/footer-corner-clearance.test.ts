@@ -49,6 +49,11 @@ describe('getCellCornerRadii', () => {
     expect(getCellCornerRadii(1, 2, portrait, 49)).toEqual({ left: 49, right: 49 });
   });
 
+  it('gives stacked books the top corners only on the top row', () => {
+    expect(getCellCornerRadii(0, 2, portrait, 49, false, 'top')).toEqual({ left: 49, right: 49 });
+    expect(getCellCornerRadii(1, 2, portrait, 49, false, 'top')).toEqual({ left: 0, right: 0 });
+  });
+
   it('gives nothing when the screen reports no radius', () => {
     expect(getCellCornerRadii(0, 1, portrait, 0)).toEqual({ left: 0, right: 0 });
   });

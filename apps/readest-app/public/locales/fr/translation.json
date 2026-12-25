@@ -1277,7 +1277,7 @@
   "Could not import shared book": "Impossible d'importer le livre partagé",
   "Manage Shared Links": "Gérer les liens de partage",
   "Expires in": "Expire dans",
-  "{{count}} days_one": "1 jour",
+  "{{count}} days_one": "{{count}} jour",
   "{{count}} days_many": "{{count}} jours",
   "{{count}} days_other": "{{count}} jours",
   "Expires in {{count}} days_one": "Expire dans 1 jour",

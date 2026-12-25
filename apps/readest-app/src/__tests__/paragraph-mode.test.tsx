@@ -579,7 +579,7 @@ describe('paragraph mode', () => {
     });
   });
 
-  const renderVisibleOverlay = async (onClose: () => void) => {
+  const renderVisibleOverlay = async (onClose: () => void, settings = {}) => {
     const overlayBookKey = 'overlay-book';
     const doc = createDoc('<p>Hello world</p>');
     const paragraph = doc.querySelector('p')!;
@@ -589,7 +589,9 @@ describe('paragraph mode', () => {
     const { container } = render(
       <ParagraphOverlay
         bookKey={overlayBookKey}
-        viewSettings={{ writingMode: 'horizontal-tb', vertical: false, rtl: false } as never}
+        viewSettings={
+          { writingMode: 'horizontal-tb', vertical: false, rtl: false, ...settings } as never
+        }
         onClose={onClose}
       />,
     );
@@ -655,6 +657,35 @@ describe('paragraph mode', () => {
     });
     expect(dispatchSpy).not.toHaveBeenCalledWith('paragraph-next', { bookKey: overlayBookKey });
     expect(dispatchSpy).not.toHaveBeenCalledWith('paragraph-prev', { bookKey: overlayBookKey });
+  });
+
+  it('reveals the controls on an edge click while Click to Paginate is off (#9582)', async () => {
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const { container } = await renderVisibleOverlay(vi.fn(), { disableClick: true });
+
+    const contentArea = container.querySelector('.relative.flex') as HTMLDivElement;
+    mockContentRect(contentArea);
+    dispatchSpy.mockClear();
+
+    fireEvent.click(contentArea, { clientX: 280, clientY: 150 });
+
+    expect(dispatchSpy.mock.calls.map(([name]) => name)).toEqual(['paragraph-show-controls']);
+  });
+
+  it.each([
+    ['turns the paragraph', false, ['paragraph-next']],
+    ['does nothing while Swipe to Paginate is off (#9582)', true, []],
+  ])('on a swipe, %s', async (_name, disableSwipe, events) => {
+    const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch');
+    const { container } = await renderVisibleOverlay(vi.fn(), { disableSwipe });
+    const dialog = container.querySelector('[role="dialog"]') as HTMLDivElement;
+    dispatchSpy.mockClear();
+
+    fireEvent.touchStart(dialog, { touches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchMove(document, { touches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchEnd(document);
+
+    expect(dispatchSpy.mock.calls.map(([name]) => name)).toEqual(events);
   });
 
   it('still exits on a double-tap of the paragraph', async () => {

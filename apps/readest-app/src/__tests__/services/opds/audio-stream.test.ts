@@ -303,6 +303,7 @@ describe('probeAudioDurations', () => {
 // and the catalog's password or Cloudflare Access headers must not follow it
 // there.
 describe('credential scoping', () => {
+  const { signal } = new AbortController();
   type Init = { headers: Record<string, string>; cache?: RequestCache };
   const capture = () => {
     const calls: ({ url: string } & Init)[] = [];
@@ -326,7 +327,7 @@ describe('credential scoping', () => {
     const calls = capture();
     const { fetchOpdsAudioBlob } = await import('@/services/opds/audioStream');
 
-    await fetchOpdsAudioBlob(CATALOG, authed, 'audio/mpeg');
+    await fetchOpdsAudioBlob(CATALOG, authed, 'audio/mpeg', signal);
 
     expect(calls[0]!.headers['Authorization']).toBe('Basic abc');
     // A whole track, which the service worker must not keep a copy of.
@@ -338,7 +339,7 @@ describe('credential scoping', () => {
     const calls = capture();
     const { fetchOpdsAudioBlob } = await import('@/services/opds/audioStream');
 
-    await fetchOpdsAudioBlob('https://evil.example.net/track.mp3', authed, 'audio/mpeg');
+    await fetchOpdsAudioBlob('https://evil.example.net/track.mp3', authed, 'audio/mpeg', signal);
 
     expect(calls[0]!.headers['Authorization']).toBeUndefined();
     vi.unstubAllGlobals();
@@ -366,13 +367,19 @@ describe('credential scoping', () => {
     const { fetchOpdsAudioBlob } = await import('@/services/opds/audioStream');
     const lenient = { ...authed, allowSelfSignedCert: true };
 
-    await fetchOpdsAudioBlob(CATALOG, { ...authed, allowSelfSignedCert: false }, 'audio/mpeg');
-    await fetchOpdsAudioBlob(CATALOG, lenient, 'audio/mpeg');
-    await fetchOpdsAudioBlob('https://evil.example.net/track.mp3', lenient, 'audio/mpeg');
+    await fetchOpdsAudioBlob(
+      CATALOG,
+      { ...authed, allowSelfSignedCert: false },
+      'audio/mpeg',
+      signal,
+    );
+    await fetchOpdsAudioBlob(CATALOG, lenient, 'audio/mpeg', signal);
+    await fetchOpdsAudioBlob('https://evil.example.net/track.mp3', lenient, 'audio/mpeg', signal);
 
     expect(inits[0]).not.toHaveProperty('danger');
     expect(inits[1]).toHaveProperty('danger');
     expect(inits[2]).not.toHaveProperty('danger');
+    expect(inits[0]!['signal']).toBe(signal);
     vi.unstubAllGlobals();
   });
 
@@ -625,7 +632,12 @@ describe('downloadOpdsAudioFile', () => {
       return {};
     });
     const onPercent = vi.fn();
-    const download = async (href: string, duration = 60, auth = authed) => {
+    const download = async (
+      href: string,
+      duration = 60,
+      auth = authed,
+      signal = new AbortController().signal,
+    ) => {
       const { downloadOpdsAudioFile } = await import('@/services/opds/audioStream');
       return downloadOpdsAudioFile({
         appService: appService as never,
@@ -633,6 +645,7 @@ describe('downloadOpdsAudioFile', () => {
         duration,
         auth,
         onPercent,
+        signal,
       });
     };
     return { files, download, onPercent };
@@ -667,28 +680,32 @@ describe('downloadOpdsAudioFile', () => {
     expect(onPercent.mock.calls).toEqual([[-1], [null]]);
   });
 
-  // The listener stopped the book and opened it again.
-  it('joins a download of the same track still running', async () => {
-    const { files, download, onPercent } = setup();
-    let land = () => {};
+  // #9484: the listener went to another track, or stopped the book.
+  it('cancels the download, and leaves the display to the next one', async () => {
+    const { download, onPercent } = setup();
+    const signals: AbortSignal[] = [];
     let report = (_: { progress: number; total: number }) => {};
-    h.tauriDownload.mockImplementation(async (_url: string, path: string, onProgress) => {
-      report = onProgress;
-      await new Promise<void>((done) => (land = done));
-      files.add(path.replace('/cache/', ''));
-      return {};
+    h.tauriDownload.mockImplementation(async (...args: unknown[]) => {
+      report = args[2] as typeof report;
+      const signal = args[7] as AbortSignal;
+      signals.push(signal);
+      await new Promise((_, reject) =>
+        signal.addEventListener('abort', () => setTimeout(() => reject(signal.reason))),
+      );
     });
-    const first = download(CATALOG);
-    await vi.waitFor(() => expect(h.tauriDownload).toHaveBeenCalled());
-    const second = download(CATALOG);
-    await new Promise((done) => setTimeout(done));
-    onPercent.mockClear();
-    report({ progress: 60, total: 120 });
-    expect(onPercent.mock.calls).toEqual([[50]]);
-    land();
-    expect(await second).toBe(await first);
-    expect(h.tauriDownload).toHaveBeenCalledTimes(1);
-    expect(onPercent.mock.calls.slice(1)).toEqual([[null]]);
+    const stop = new AbortController();
+    const cancelled = expect(download(CATALOG, 60, authed, stop.signal)).rejects.toThrow();
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    const reportFirst = report;
+    stop.abort();
+    expect(onPercent.mock.calls).toEqual([[-1], [null]]);
+
+    void download(CATALOG, 61).catch(() => {});
+    await vi.waitFor(() => expect(signals).toHaveLength(2));
+    await cancelled;
+    reportFirst({ progress: 60, total: 120 });
+    expect(onPercent.mock.calls).toEqual([[-1], [null], [-1]]);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
   });
 
   // A proxy whose sign-in ran out answers with its login page.

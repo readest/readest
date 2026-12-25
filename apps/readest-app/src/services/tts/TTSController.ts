@@ -262,7 +262,14 @@ export class TTSController extends EventTarget {
   // instead of auto-advancing into the next one - driven by TTSSessionManager's
   // "stop at end of chapter" sleep-timer mode. Gates only the loop's own
   // continuation (see forward()'s isAutoAdvance), never user navigation.
-  stopAtChapterEnd: boolean = false;
+  #stopAtChapterEnd = false;
+  get stopAtChapterEnd(): boolean {
+    return this.#stopAtChapterEnd;
+  }
+  set stopAtChapterEnd(enabled: boolean) {
+    this.#stopAtChapterEnd = enabled;
+    if (enabled) void this.#withdrawNarration();
+  }
   // Word mode tints the sounding sentence under the spoken word. Off on e-ink:
   // a translucent fill is a gray smear there and repaints every sentence.
   sentenceTint: boolean = true;
@@ -2474,7 +2481,7 @@ export class TTSController extends EventTarget {
       // section's last audio file is playing (#7193).
       const opening = this.#nextOpening;
       const narration = await opening.narration;
-      if (narration) await this.#queueNarration(narration);
+      if (narration && !this.stopAtChapterEnd) await this.#queueNarration(narration);
       for (const ssml of await opening.ssmls) {
         if (!budgetLeft()) break;
         rawSsmls.push({ ssml, section: opening.section });
@@ -2556,6 +2563,17 @@ export class TTSController extends EventTarget {
       await this.ttsMediaOverlayClient.preloadSection(narration);
     } catch (err) {
       console.warn('[TTS] queueing the next narrated section failed', err);
+    }
+    // Asked to stop at the end of this one while the file was on its way.
+    if (this.stopAtChapterEnd) await this.#withdrawNarration();
+  }
+
+  // Asleep under the screen lock, JS could not stop the player from reading on.
+  async #withdrawNarration(): Promise<void> {
+    try {
+      await this.ttsMediaOverlayClient.withdrawSection();
+    } catch (err) {
+      console.warn('[TTS] taking back the next narrated section failed', err);
     }
   }
 

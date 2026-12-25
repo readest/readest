@@ -11,6 +11,7 @@ import { readAndClose } from '@/utils/file';
 import { useSettingsStore } from './settingsStore';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
+import { queueReplicaBinaryDelete } from '@/services/sync/replicaBinaryUpload';
 import { TEXTURE_KIND } from '@/services/sync/adapters/texture';
 import { computeTextureContentId } from '@/services/imageService';
 import { migrateLegacyReplicas } from '@/services/sync/migrateLegacy';
@@ -20,8 +21,10 @@ const publishTextureUpsert = (texture: CustomTexture): void => {
   void publishReplicaUpsert(TEXTURE_KIND, texture, texture.contentId, texture.reincarnation);
 };
 
-const publishTextureDelete = (contentId: string): void => {
-  void publishReplicaDelete(TEXTURE_KIND, contentId);
+const publishTextureDelete = (texture: CustomTexture): void => {
+  if (!texture.contentId) return;
+  void publishReplicaDelete(TEXTURE_KIND, texture.contentId);
+  void queueReplicaBinaryDelete(TEXTURE_KIND, texture);
 };
 
 interface TextureStoreState {
@@ -166,7 +169,7 @@ export const useCustomTextureStore = create<TextureStoreState>((set, get) => ({
     set((state) => ({
       textures: [...state.textures],
     }));
-    if (texture.contentId) publishTextureDelete(texture.contentId);
+    publishTextureDelete(texture);
     return result;
   },
 
