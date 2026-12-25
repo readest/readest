@@ -15,6 +15,7 @@ export type ConnectorId =
   | 'hardcover'
   | 'pagebound'
   | 'neodb'
+  | 'anilist'
   | 'notion'
   | 'obsidian'
   | 'audiobookshelf'

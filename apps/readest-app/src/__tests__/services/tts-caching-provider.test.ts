@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { CachingProvider, computeTTSCacheKey, TTSCacheStore } from '@/services/tts/providers/cache';
+import { EdgeSpeechProvider } from '@/services/tts/providers/edge';
 import {
   SpeechProvider,
   SpeechSynthesisPermanentError,
@@ -45,6 +46,23 @@ describe('CachingProvider', () => {
     inner = makeInner();
     store = new MemoryStore();
     provider = new CachingProvider(inner, store);
+  });
+
+  test('does not replay Edge audio made before the text was spelled out', async () => {
+    const edge = new EdgeSpeechProvider();
+    const synthesize = vi
+      .spyOn(edge, 'synthesize')
+      .mockResolvedValue({ audio: new ArrayBuffer(8), boundaries: BOUNDARIES });
+    const cached = new CachingProvider(edge, store);
+    const old = { audio: new ArrayBuffer(8), boundaries: BOUNDARIES };
+    const abbreviated = { ...req('dl. Pop'), lang: 'ro' };
+    const plain = { ...req('Bună ziua'), lang: 'ro' };
+    store.map.set(computeTTSCacheKey('edge-tts', abbreviated), old);
+    store.map.set(computeTTSCacheKey('edge-tts', plain), old);
+    await cached.synthesize(plain, signal());
+    expect(synthesize).not.toHaveBeenCalled();
+    await cached.synthesize(abbreviated, signal());
+    expect(synthesize).toHaveBeenCalledTimes(1);
   });
 
   test('clearing downloads forgets the audio kept in memory too', async () => {

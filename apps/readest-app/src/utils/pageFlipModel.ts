@@ -1,7 +1,14 @@
 /*
- * Page Flip physics, adapted from page-turn-core (rolled-page-strip.ts,
- * page-turn-worklet.ts) of react-native-natural-page-turn. The Android and
- * iOS native renderers carry the same model in PageFlipModel.kt/.swift.
+ * Page Flip physics. The Android and iOS native renderers carry the same
+ * model in PageFlipModel.kt/.swift.
+ *
+ * The motion follows the page turn of Folio (github.com/proclus381/folio):
+ * a sheet that swings from the spine while its free edge rides on it as a
+ * damped spring. Written from that idea, not from Folio's code.
+ *
+ * The profile `frame` writes for the Page Flip shaders, its projection and
+ * the cast shadow are adapted from page-turn-core (rolled-page-strip.ts,
+ * page-turn-worklet.ts) of react-native-natural-page-turn:
  *
  * MIT License
  *
@@ -31,41 +38,48 @@ const SEGMENTS = FLIP_POINTS - 1;
 export const FLIP_RUNS = 4;
 /** Floats `frame` writes: the profile, its runs, then the cast shadow. */
 export const FLIP_FRAME_SIZE = FLIP_POINTS * 4 + FLIP_RUNS * 4 + 4;
+/** Where a backward drag's finger starts: the sheet stands just short of upright, so it shows from the first move. */
 export const FLIP_MIN_PRESSED_EDGE_X = 0.14;
-const PRESSED_SURFACE_CLEARANCE = 0.015;
-const INVERSE_BESSEL = [
-  2.1667709839070377, -0.18629174453685354, 0.02265270180455248, -0.0037165828681793253,
-  0.0007038952663799921, -0.00014500246546194032, 0.000031566578791633, -0.000007135535298704449,
-  0.0000016623788064225635, -0.0000003841457726910674, 0.00000009309814723863693,
-];
-const INVERSE_BESSEL_MIN_CHORD = 0.035;
-const MAX_PROFILE_BEND_AMPLITUDE = 2.147033481101353;
-const GESTURE_LIFT_START_X = 0.36;
-const GESTURE_ROLL_TILT_RATE = 0.4;
-const GESTURE_HINGE_BEND_AMPLITUDE = 2.1266855842119465;
-const FULL_GESTURE_START_MIN_X = 0.25;
-const WEAK_GRIP_MAX_COMPRESSION = 0.04;
-const WEAK_GRIP_COMPRESSION_PER_PAGE = 0.2;
+/** Seconds a tapped turn takes to swing over. */
+const TAP_SECONDS = 0.72;
+/** Of a tapped turn, where the hand lets go of the edge. */
+const TAP_LET_GO = 0.4;
+/** How far a tap lifts the edge ahead of the sheet, and a held sheet bends it ahead, in radians. */
+const TAP_LEAD = 0.55;
+const HELD_LEAD = 0.35;
+/** Bisection steps that find the turn putting the point held under the finger. */
+const HELD_SOLVE_STEPS = 24;
+/** A finger that takes the sheet nearer the spine than this has no grip on it: the sheet stays put. */
+const WEAK_GRIP_X = 0.25;
+/** How far the paper beyond `CURL_FOLD` rolls up off the stack, in radians. */
+const TAP_CURL = 0.9;
+const HELD_CURL = 1.1;
+const CURL_FOLD = 0.68;
+/** How fast the curl lies down while a released sheet falls, and once it lands, per second. */
+const CURL_RELAXATION = 7;
+const LANDED_CURL_RELAXATION = 30;
+/** Seconds a released sheet takes to fall onto a stack (critically damped). */
+const FALL_SECONDS = 0.14;
+/** The fall aims this far past the stack, so the sheet lands with speed. */
+const FALL_OVERSHOOT = 0.08;
 const VELOCITY_TIME_CONSTANT = 0.045;
-const MAX_TRACKED_VELOCITY = 6;
-const MIN_REVERT_INITIAL_SPEED = 0.65;
-const MAX_REVERT_INITIAL_SPEED = 6.3;
-const REVERT_EASE_OUT_INITIAL_SLOPE = 3;
-/** Seconds to unwind a whole released turn back to the fold. */
-const UNTURN_DURATION = 0.8;
-const PRESS_DURATION = 0.12;
-const PROPAGATION_SPEED_SCALE = 1.15;
-// Drag tuning; a tap uses the automatic-turn tuning in play().
-const RELEASE_X = 0.72;
-const LIFT_VELOCITY = 1.35;
-const LIFT_TO_LEFT = 2;
-const CURVATURE_RELAXATION = 7;
-const MIN_SPEED_SCALE = 0.95;
-const MAX_SPEED_SCALE = 2;
-const VELOCITY_GAIN = 0.6;
+/** Fastest turn a finger is tracked at, in turns per second. */
+const MAX_TRACKED_SPEED = 6;
 const IDLE_DECAY_SECONDS = 0.09;
-/** A tap plays the automatic turn this many times its natural pace. */
-const TAP_PLAYBACK = 1.6;
+// The free edge: a damped spring on the bend, pushed by the swing's air drag
+// and inertia and pulled down by its weight. The stacks stop it with a bounce.
+const EDGE_FREQUENCY = 20;
+const EDGE_DAMPING = 0.3;
+const EDGE_INERTIA = 0.012;
+const EDGE_AIR = 0.05;
+const EDGE_WEIGHT = 0.12;
+const EDGE_MAX_PUSH = 0.6;
+const EDGE_BOUNCE = 0.3;
+const EDGE_STEPS_PER_SECOND = 240;
+const ACCELERATION_TIME_CONSTANT = 0.012;
+/** Longest an edge may take to come to rest once its sheet has landed. */
+const MAX_REST_SECONDS = 0.4;
+const MAX_CURVATURE = 2.15;
 const CAMERA_DISTANCE = 4;
 const MAX_PERSPECTIVE_SCALE = 1.34;
 const MIN_SHADOW_WIDTH = 0.045;
@@ -73,77 +87,50 @@ const MAX_SHADOW_WIDTH = 0.28;
 const MAX_SHADOW_STRENGTH = 0.34;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-/** Inverse of the symmetric elastica chord (Chebyshev fit of inverse J0). */
-const bendAmplitudeForChord = (chord: number) => {
-  if (chord >= 0.999999) return 0;
-  const safe = clamp(chord, FLIP_MIN_PRESSED_EDGE_X, 0.999999);
-  const x = (2 * (safe - INVERSE_BESSEL_MIN_CHORD)) / (1 - INVERSE_BESSEL_MIN_CHORD) - 1;
-  let beforePrevious = 0;
-  let previous = 0;
-  for (let i = INVERSE_BESSEL.length - 1; i >= 1; i--) {
-    const current = 2 * x * previous - beforePrevious + INVERSE_BESSEL[i]!;
-    beforePrevious = previous;
-    previous = current;
-  }
-  return (x * previous - beforePrevious + INVERSE_BESSEL[0]!) * Math.sqrt(Math.max(0, 1 - safe));
+const smoothstep = (from: number, to: number, value: number) => {
+  const t = clamp((value - from) / (to - from), 0, 1);
+  return t * t * (3 - 2 * t);
 };
 
-const MAX_PRESSED_ROLL_TILT = Math.max(
-  0,
-  Math.PI - bendAmplitudeForChord(FLIP_MIN_PRESSED_EDGE_X) - PRESSED_SURFACE_CLEARANCE,
-);
-const HINGE_ROTATION = MAX_PRESSED_ROLL_TILT * GESTURE_ROLL_TILT_RATE;
-const HINGE_CHORD_X = FLIP_MIN_PRESSED_EDGE_X / Math.cos(HINGE_ROTATION);
-const QUADRATURE_OFFSET = 0.5 / Math.sqrt(3);
-const QUADRATURE = Array.from(
-  { length: SEGMENTS * 2 },
-  (_, i) => (Math.floor(i / 2) + 0.5 + (i % 2 === 0 ? -1 : 1) * QUADRATURE_OFFSET) / SEGMENTS,
-);
-
-type Phase = 'idle' | 'drag' | 'press' | 'turn' | 'unturn' | 'revert' | 'completed';
+type Mode = 'idle' | 'drag' | 'tap' | 'fall' | 'done';
 
 /**
- * An inextensible paper sheet seen from the side, turning forward over a
- * spine at its left edge. The fold is vertical; the profile carries a pinned
- * elastica bow while held and relaxes toward a cylinder once released.
+ * A paper sheet seen from the side, turning forward over a spine at its left
+ * edge. Its shape is the paper's angle from the page along its length s
+ * (0 at the spine, 1 at the free edge):
  *
- * Coordinates are in page widths: material 0 is the spine, 1 the free edge.
- * x runs right, z towards the viewer. A backward turn is the same motion
- * mirrored about the spine (see `frame`).
+ *   θ(s) = π·t + bend·s² + curl·roll(s), held between the stacks at 0 and π
+ *
+ * t is the turn, 0 to 1. The bend carries the free edge ahead of the sheet
+ * or behind it; the curl rolls the paper beyond a fold up, away from the
+ * stack beneath. A hand sets the bend while it holds the sheet; let go, the
+ * bend springs, so the edge trails a fast sheet, whips over as it lands and
+ * comes to rest on the stack.
+ *
+ * Coordinates are in page widths: x runs right, z towards the viewer. A
+ * backward turn is the same motion mirrored about the spine (see `frame`).
  */
 export class PageFlipModel {
-  private phase: Phase = 'idle';
-  private releaseX = RELEASE_X;
-  private liftVelocity = LIFT_VELOCITY;
-  private liftToLeft = LIFT_TO_LEFT;
-  private relaxation = CURVATURE_RELAXATION;
-  private playback = 1;
-
+  private mode: Mode = 'idle';
   /** Physical profile: x, z, normalX, normalZ per point. */
   private profile = new Float32Array(FLIP_POINTS * 4);
   private previousX = new Float32Array(FLIP_POINTS);
   private previousZ = new Float32Array(FLIP_POINTS);
 
-  private startBookX = 1;
-  private lastBookX = 1;
-  private lastTime = 0;
-  private velocityX = 0;
-  private velocityY = 0;
-  private lastBookY = 0.5;
-  private fingerX = 1;
-  private pressedEdgeX = 1;
-  private heldRollTilt = 0;
+  private grabX = 1;
   private weakGrip = false;
-  private dragTurnProgress = 0;
-  private driveElapsed = 0;
-  private driveStartX = RELEASE_X;
-  private driveSpeedScale = 1;
-  private driveStartProgress = 0;
-  private driveStartRotation = 0;
-  private revertStartX = RELEASE_X;
-  private revertCompleteness = 0;
-  private revertStartRotation = 0;
+  private lastTime = 0;
+  private turn = 0;
+  private turnSpeed = 0;
+  private goal = 0;
+  private age = 0;
+  private restingFor = 0;
+  private curl = 0;
+  private bend = 0;
+  private bendSpeed = 0;
+  private swing = 0;
+  private swingSpeed = 0;
+  private swingAcceleration = 0;
   private maxLift = 0;
   private meanSpeed = 0;
   private edgeVelocityX = 0;
@@ -156,9 +143,18 @@ export class PageFlipModel {
 
   /** Lay the sheet flat and idle. */
   reset() {
-    this.phase = 'idle';
-    this.dragTurnProgress = 0;
-    this.driveElapsed = 0;
+    this.mode = 'idle';
+    this.turn = 0;
+    this.turnSpeed = 0;
+    this.goal = 0;
+    this.age = 0;
+    this.restingFor = 0;
+    this.curl = 0;
+    this.bend = 0;
+    this.bendSpeed = 0;
+    this.swing = 0;
+    this.swingSpeed = 0;
+    this.swingAcceleration = 0;
     for (let i = 0; i < FLIP_POINTS; i++) {
       const material = i / SEGMENTS;
       this.profile.set([material, 0, 0, 1], i * 4);
@@ -172,85 +168,48 @@ export class PageFlipModel {
     this.flatteningRate = 0;
   }
 
-  /** A finger takes the sheet at `x`, `y` (page fractions from the spine); time in seconds. */
-  beginDrag(x: number, y: number, time: number) {
+  /** A finger takes the sheet at `x` (page widths from the spine); time in seconds. */
+  beginDrag(x: number, _y: number, time: number) {
     this.reset();
-    this.releaseX = RELEASE_X;
-    this.liftVelocity = LIFT_VELOCITY;
-    this.liftToLeft = LIFT_TO_LEFT;
-    this.relaxation = CURVATURE_RELAXATION;
-    this.playback = 1;
-    this.phase = 'drag';
-    this.startBookX = x;
-    this.lastBookX = x;
-    this.lastBookY = y;
+    this.mode = 'drag';
+    this.grabX = x;
+    this.weakGrip = x < WEAK_GRIP_X;
     this.lastTime = time;
-    this.velocityX = 0;
-    this.velocityY = 0;
-    this.fingerX = 1;
-    this.pressedEdgeX = 1;
-    this.heldRollTilt = 0;
-    this.weakGrip = x < FULL_GESTURE_START_MIN_X;
-    this.applyDraggedProfile(x, 0);
+    this.hold(x, 0);
   }
 
-  /** The finger moves to `x`, `y`. Past the fold the sheet leaves it and turns. */
-  moveDrag(x: number, y: number, time: number) {
-    if (this.phase !== 'drag') return;
+  /** The finger moves to `x`. The sheet swings so the point it holds stays under the finger. */
+  moveDrag(x: number, _y: number, time: number) {
+    if (this.mode !== 'drag') return;
     const dt = Math.max(0.001, time - this.lastTime);
-    const vx = clamp((x - this.lastBookX) / dt, -MAX_TRACKED_VELOCITY, MAX_TRACKED_VELOCITY);
-    const vy = clamp((y - this.lastBookY) / dt, -MAX_TRACKED_VELOCITY, MAX_TRACKED_VELOCITY);
-    const blend = 1 - Math.exp(-dt / VELOCITY_TIME_CONSTANT);
-    this.velocityX += (vx - this.velocityX) * blend;
-    this.velocityY += (vy - this.velocityY) * blend;
-    this.lastBookX = x;
-    this.lastBookY = y;
+    const before = this.turn;
+    this.hold(x, dt);
+    const speed = clamp((this.turn - before) / dt, -MAX_TRACKED_SPEED, MAX_TRACKED_SPEED);
+    this.turnSpeed += (speed - this.turnSpeed) * (1 - Math.exp(-dt / VELOCITY_TIME_CONSTANT));
     this.lastTime = time;
-    this.applyDraggedProfile(x, dt);
   }
 
-  /** End a drag with the caller's outcome, carrying the held pose into the drive. A tap plays the whole turn. */
+  /** End a drag with the caller's outcome: the sheet falls on with its speed. A tap, or a drag with no grip, plays the whole turn. */
   release(commit: boolean, time: number) {
-    if (this.phase !== 'drag') {
-      if (commit) this.play();
-      else this.reset();
+    if (this.mode !== 'drag' || this.weakGrip) {
+      this.reset();
+      if (commit) this.mode = 'tap';
       return;
     }
-    const decay = Math.exp(-Math.max(0, time - this.lastTime) / IDLE_DECAY_SECONDS);
-    const throwSpeed = this.throwVelocity() * decay;
-    this.driveElapsed = 0;
-    if (commit) {
-      this.phase = 'turn';
-      this.driveStartX = this.pressedEdgeX;
-      this.driveStartProgress = this.dragTurnProgress;
-      this.driveStartRotation = this.heldRollTilt;
-      this.driveSpeedScale = clamp(
-        MIN_SPEED_SCALE + Math.max(0, throwSpeed) * VELOCITY_GAIN,
-        MIN_SPEED_SCALE,
-        MAX_SPEED_SCALE,
-      );
-    } else if (this.dragTurnProgress > 0) {
-      // Past the fold, wind the turn back to it before relaxing.
-      this.phase = 'unturn';
-      this.driveStartProgress = this.dragTurnProgress;
-    } else this.beginRevert(this.pressedEdgeX, this.heldRollTilt);
+    this.turnSpeed *= Math.exp(-Math.max(0, time - this.lastTime) / IDLE_DECAY_SECONDS);
+    this.mode = 'fall';
+    this.goal = commit ? 1 : 0;
+    this.swing = Math.PI * this.turn;
+    this.swingSpeed = Math.PI * this.turnSpeed;
+    this.bendSpeed = HELD_LEAD * Math.PI * Math.cos(this.swing) * this.turnSpeed;
   }
 
-  private play() {
-    this.reset();
-    this.releaseX = 0.9;
-    this.liftVelocity = 0.5;
-    this.liftToLeft = 4;
-    this.relaxation = 10;
-    this.playback = TAP_PLAYBACK;
-    this.phase = 'press';
-  }
-
-  /** Advance a driven phase by `deltaTime` seconds; returns true while still moving. */
+  /** Advance a released sheet by `deltaTime` seconds; returns true while still moving. */
   advance(deltaTime: number) {
-    let remaining = clamp(deltaTime * this.playback, 0, 0.25);
-    while (remaining > 0 && this.moving()) {
-      const step = Math.min(0.05, remaining);
+    let remaining = clamp(deltaTime, 0, 0.25);
+    // A frame cut into whole steps can leave a rounding residue: stepping it would divide by almost nothing.
+    while (remaining > 1e-9 && this.moving()) {
+      const step = Math.min(1 / 60, remaining);
       this.step(step);
       remaining -= step;
     }
@@ -258,250 +217,148 @@ export class PageFlipModel {
   }
 
   private moving() {
-    return (
-      this.phase === 'press' ||
-      this.phase === 'turn' ||
-      this.phase === 'unturn' ||
-      this.phase === 'revert'
-    );
+    return this.mode === 'tap' || this.mode === 'fall';
+  }
+
+  private hold(x: number, dt: number) {
+    if (this.weakGrip) return;
+    const rigid = Math.acos(clamp(x / this.grabX, -1, 1)) / Math.PI;
+    this.bend = HELD_LEAD * Math.sin(Math.PI * rigid);
+    this.curl =
+      HELD_CURL * smoothstep(0, 0.3, this.grabX - x) * (0.35 + 0.65 * Math.sin(Math.PI * rigid));
+    this.turn = rigid;
+    // Held inside its edge, the sheet swings less than a rigid one would, so
+    // the point held stays under the finger on screen while the paper beyond
+    // it lifts. Held by the very edge (a backward drag, which callers start
+    // past upright so it shows from the first move), it swings rigidly.
+    if (this.grabX < 1) {
+      let low = 0;
+      let high = 1;
+      for (let i = 0; i < HELD_SOLVE_STEPS; i++) {
+        this.turn = (low + high) / 2;
+        if (this.heldScreenX() > x) low = this.turn;
+        else high = this.turn;
+      }
+    }
+    this.build(dt);
+  }
+
+  /** Where the point held lies on screen, for the current turn, bend and curl. */
+  private heldScreenX() {
+    const swing = Math.PI * this.turn;
+    const away = 1 - 2 * smoothstep(0.42, 0.58, this.turn);
+    const held = Math.round(this.grabX * SEGMENTS);
+    let x = 0;
+    let z = 0;
+    for (let segment = 0; segment < held; segment++) {
+      const s = (segment + 0.5) / SEGMENTS;
+      const roll = Math.max(0, (s - CURL_FOLD) / (1 - CURL_FOLD));
+      const angle = clamp(swing + this.bend * s * s + away * this.curl * roll, 0, Math.PI);
+      x += Math.cos(angle) / SEGMENTS;
+      z += Math.sin(angle) / SEGMENTS;
+    }
+    const scale = Math.min(MAX_PERSPECTIVE_SCALE, CAMERA_DISTANCE / (CAMERA_DISTANCE - z));
+    return 0.5 + (x - 0.5) * scale;
   }
 
   private step(dt: number) {
-    this.driveElapsed += dt;
-    switch (this.phase) {
-      case 'press': {
-        const progress = Math.min(1, this.driveElapsed / PRESS_DURATION);
-        this.rebuildPressed(1 + (this.releaseX - 1) * progress, 0, dt);
-        if (progress >= 1) {
-          this.phase = 'turn';
-          this.driveElapsed = 0;
-          this.driveStartX = this.releaseX;
-          this.driveStartProgress = 0;
-          this.driveStartRotation = 0;
-          this.driveSpeedScale = 1;
-        }
-        break;
-      }
-      case 'turn': {
-        const propagation =
-          this.liftVelocity * this.liftToLeft * PROPAGATION_SPEED_SCALE * this.driveSpeedScale;
-        const fullDuration =
-          ((this.driveStartX + 1) * ((Math.PI - this.driveStartRotation) / Math.PI)) /
-          Math.max(0.1, propagation);
-        const duration = Math.max(1e-6, (1 - this.driveStartProgress) * fullDuration);
-        const progress =
-          this.driveStartProgress +
-          (1 - this.driveStartProgress) * Math.min(1, this.driveElapsed / duration);
-        this.rebuildTurn(progress, this.driveStartX, this.driveStartRotation, dt);
-        if (progress >= 1) {
-          this.phase = 'completed';
-          this.meanSpeed = 0;
-          this.edgeVelocityX = 0;
-          this.flatteningRate = 0;
-        }
-        break;
-      }
-      case 'unturn': {
-        const progress = clamp(
-          this.driveElapsed / Math.max(1e-6, UNTURN_DURATION * this.driveStartProgress),
-          0,
-          1,
-        );
-        this.rebuildTurn(
-          this.driveStartProgress * (1 - progress) ** 3,
-          HINGE_CHORD_X,
-          HINGE_ROTATION,
-          dt,
-        );
-        if (progress >= 1) {
-          this.driveElapsed = 0;
-          this.beginRevert(HINGE_CHORD_X, HINGE_ROTATION);
-        }
-        break;
-      }
-      case 'revert': {
-        const distance = Math.max(0, 1 - clamp(this.revertStartX, 0, 1));
-        const speed =
-          MIN_REVERT_INITIAL_SPEED +
-          (MAX_REVERT_INITIAL_SPEED - MIN_REVERT_INITIAL_SPEED) *
-            clamp(this.revertCompleteness, 0, 1);
-        const duration = distance <= 1e-8 ? 0 : (REVERT_EASE_OUT_INITIAL_SLOPE * distance) / speed;
-        const progress = clamp(this.driveElapsed / Math.max(1e-8, duration), 0, 1);
-        const eased = 1 - (1 - progress) ** 3;
-        this.rebuildPressed(
-          this.revertStartX + (1 - this.revertStartX) * eased,
-          this.revertStartRotation * (1 - eased),
-          dt,
-        );
-        if (this.driveElapsed >= duration) {
-          this.reset();
-          this.phase = 'completed';
-        }
-        break;
+    let held: number | null = null;
+    let landed: boolean;
+    if (this.mode === 'tap') {
+      this.age += dt;
+      const tau = Math.min(1, this.age / TAP_SECONDS);
+      this.turn = 0.5 - 0.5 * Math.cos(Math.PI * tau);
+      this.curl = TAP_CURL * Math.sin(Math.PI * Math.min(1, tau / 0.66)) ** 0.8 * (1 - tau) ** 0.7;
+      // The hand lifts the corner, so the edge leads; then the sheet falls and the edge trails.
+      if (tau < TAP_LET_GO) held = TAP_LEAD * Math.sin(2 * Math.PI * tau) * (1 - 0.35 * tau);
+      landed = tau >= 1;
+    } else {
+      this.fall(dt);
+      landed = this.turn === this.goal;
+      this.curl *= Math.exp(-dt * (landed ? LANDED_CURL_RELAXATION : CURL_RELAXATION));
+    }
+    this.flex(dt, held);
+    if (landed) {
+      this.restingFor += dt;
+      const resting =
+        Math.abs(this.bend) < 0.01 && Math.abs(this.bendSpeed) < 0.3 && this.curl < 0.02;
+      if (resting || this.restingFor > MAX_REST_SECONDS) {
+        this.mode = 'done';
+        this.bend = 0;
+        this.curl = 0;
       }
     }
+    this.build(dt);
   }
 
-  private beginRevert(edgeX: number, rotation: number) {
-    const edge = clamp(edgeX, FLIP_MIN_PRESSED_EDGE_X, 1);
-    this.phase = 'revert';
-    this.revertStartX = edge;
-    this.revertCompleteness = this.pressedRollCompleteness(edge);
-    this.revertStartRotation = rotation;
+  /** A critically damped fall (Game Programming Gems 4, 1.10) aimed past the goal's stack, which stops it dead. */
+  private fall(dt: number) {
+    const target = this.goal + (this.goal > 0 ? FALL_OVERSHOOT : -FALL_OVERSHOOT);
+    const omega = 2 / FALL_SECONDS;
+    const x = omega * dt;
+    const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const change = this.turn - target;
+    const pull = (this.turnSpeed + omega * change) * dt;
+    this.turn = clamp(target + (change + pull) * decay, 0, 1);
+    this.turnSpeed = (this.turnSpeed - omega * pull) * decay;
+    if (this.turn === 0 || this.turn === 1) this.turnSpeed = 0;
   }
 
-  private throwVelocity() {
-    return Math.hypot(Math.max(0, -this.velocityX), Math.max(0, -this.velocityY) * 0.75);
-  }
-
-  private pressedRollCompleteness(edgeX: number) {
-    const safe = clamp(edgeX, FLIP_MIN_PRESSED_EDGE_X, 1);
-    if (safe >= 0.999999) return 0;
-    return clamp(
-      bendAmplitudeForChord(safe) / bendAmplitudeForChord(FLIP_MIN_PRESSED_EDGE_X),
-      0,
-      1,
-    );
-  }
-
-  private applyDraggedProfile(bookX: number, dt: number) {
-    if (this.weakGrip) {
-      this.fingerX = 1;
-      this.pressedEdgeX =
-        1 -
-        Math.min(
-          WEAK_GRIP_MAX_COMPRESSION,
-          Math.max(0, this.startBookX - bookX) * WEAK_GRIP_COMPRESSION_PER_PAGE,
-        );
-      this.heldRollTilt = 0;
-      this.dragTurnProgress = 0;
-      this.rebuildPressed(this.pressedEdgeX, 0, dt);
+  /** Move the free edge: set by the hand while `held`, else a spring riding on the swing. */
+  private flex(dt: number, held: number | null) {
+    const swing = Math.PI * this.turn;
+    const swingSpeed = (swing - this.swing) / dt;
+    this.swingAcceleration +=
+      ((swingSpeed - this.swingSpeed) / dt - this.swingAcceleration) *
+      (1 - Math.exp(-dt / ACCELERATION_TIME_CONSTANT));
+    this.swing = swing;
+    this.swingSpeed = swingSpeed;
+    if (held !== null) {
+      this.bendSpeed = (held - this.bend) / dt;
+      this.bend = held;
       return;
     }
-    this.fingerX = clamp(1 + bookX - this.startBookX, -1, 1);
-    this.heldRollTilt =
-      this.fingerX <= FLIP_MIN_PRESSED_EDGE_X
-        ? HINGE_ROTATION
-        : MAX_PRESSED_ROLL_TILT *
-          GESTURE_ROLL_TILT_RATE *
-          clamp(
-            (GESTURE_LIFT_START_X - this.fingerX) /
-              (GESTURE_LIFT_START_X - FLIP_MIN_PRESSED_EDGE_X),
-            0,
-            1,
-          );
-    this.pressedEdgeX =
-      this.fingerX <= FLIP_MIN_PRESSED_EDGE_X
-        ? HINGE_CHORD_X
-        : clamp(
-            clamp(this.fingerX, FLIP_MIN_PRESSED_EDGE_X, 1) /
-              Math.max(0.000001, Math.cos(this.heldRollTilt)),
-            FLIP_MIN_PRESSED_EDGE_X,
-            1,
-          );
-    this.dragTurnProgress = this.postHingeTurnProgress(this.fingerX);
-    if (this.dragTurnProgress > 0)
-      this.rebuildTurn(this.dragTurnProgress, HINGE_CHORD_X, HINGE_ROTATION, dt);
-    else this.rebuildPressed(this.pressedEdgeX, this.heldRollTilt, dt);
+    const push =
+      EDGE_MAX_PUSH *
+      Math.tanh((EDGE_INERTIA * this.swingAcceleration + EDGE_AIR * swingSpeed) / EDGE_MAX_PUSH);
+    const rest = -push - EDGE_WEIGHT * Math.cos(swing);
+    const stiffness = EDGE_FREQUENCY * EDGE_FREQUENCY;
+    const damping = 2 * EDGE_DAMPING * EDGE_FREQUENCY;
+    const steps = Math.ceil(dt * EDGE_STEPS_PER_SECOND);
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      this.bendSpeed += (stiffness * (rest - this.bend) - damping * this.bendSpeed) * h;
+      this.bend += this.bendSpeed * h;
+      if (swing + this.bend < 0) {
+        this.bend = -swing;
+        if (this.bendSpeed < 0) this.bendSpeed *= -EDGE_BOUNCE;
+      } else if (swing + this.bend > Math.PI) {
+        this.bend = Math.PI - swing;
+        if (this.bendSpeed > 0) this.bendSpeed *= -EDGE_BOUNCE;
+      }
+    }
   }
 
-  /** Past the fold, the finger position maps onto the released turn's progress. */
-  private postHingeTurnProgress(finger: number) {
-    const safeStart = clamp(this.startBookX, 0, 1);
-    const linear = clamp(
-      (FLIP_MIN_PRESSED_EDGE_X - clamp(finger, -1, 1)) / (FLIP_MIN_PRESSED_EDGE_X + safeStart),
-      0,
-      1,
-    );
-    if (linear <= 0 || linear >= 1) return linear;
-    const desired = HINGE_ROTATION + (Math.PI - HINGE_ROTATION) * linear;
-    const rootTangent = HINGE_ROTATION + GESTURE_HINGE_BEND_AMPLITUDE;
-    const swingAngle = Math.max(0, Math.PI - rootTangent);
-    const swing = swingAngle / Math.PI;
-    const landingStart = swing / (swing + 1);
-    if (desired <= Math.PI - GESTURE_HINGE_BEND_AMPLITUDE && swingAngle > 1e-9)
-      return landingStart * ((desired - HINGE_ROTATION) / swingAngle);
-    const retention = clamp((Math.PI - desired) / GESTURE_HINGE_BEND_AMPLITUDE, 0, 1);
-    const landed = 1 - retention ** (1 / (1 + this.relaxation / 14));
-    return landingStart + landed * (1 - landingStart);
-  }
-
-  private rebuildPressed(edgeX: number, rotation: number, dt: number) {
-    this.rebuild(
-      clamp(rotation, 0, MAX_PRESSED_ROLL_TILT),
-      bendAmplitudeForChord(clamp(edgeX, FLIP_MIN_PRESSED_EDGE_X, 1)),
-      0,
-      0,
-      dt,
-    );
-  }
-
-  /** Swing about the spine until the sheet leaves along the landing page, then lay paper down. */
-  private rebuildTurn(progress: number, startX: number, startRotation: number, dt: number) {
-    const p = clamp(progress, 0, 1);
-    const startAmplitude = bendAmplitudeForChord(clamp(startX, FLIP_MIN_PRESSED_EDGE_X, 1));
-    const rootTangent = startRotation + startAmplitude;
-    const swing = clamp((Math.PI - rootTangent) / Math.PI, 0, 1);
-    const landingStart = swing / (swing + 1);
-    const landing = p > landingStart;
-    const landed = landing ? (p - landingStart) / (1 - landingStart) : 0;
-    const retention = clamp(1 - landed, 0, 1) ** (1 + this.relaxation / 14);
-    const amplitude = startAmplitude * retention;
-    const swung =
-      landingStart > 0
-        ? startRotation + (Math.PI - rootTangent) * (p / landingStart)
-        : Math.PI - amplitude;
-    this.rebuild(
-      landing ? Math.PI - amplitude : swung,
-      amplitude,
-      1 - retention * retention * retention,
-      landed,
-      dt,
-    );
-  }
-
-  private tangent(
-    material: number,
-    rotation: number,
-    amplitude: number,
-    uniformity: number,
-    landed: number,
-  ) {
-    const airborne = 1 - landed;
-    if (landed > 0 && (material <= landed || airborne <= 1e-9)) return Math.PI;
-    const curl = landed > 0 ? (material - landed) / airborne : material;
-    const pinned = Math.cos(Math.PI * curl);
-    return rotation + amplitude * (pinned + uniformity * (1 - 2 * curl - pinned));
-  }
-
-  private rebuild(
-    rotation: number,
-    bendAmplitude: number,
-    uniformity: number,
-    landedLength: number,
-    dt: number,
-  ) {
+  private build(dt: number) {
     const profile = this.profile;
-    const previousCurvature = this.curvature;
+    const swing = Math.PI * this.turn;
+    // The roll turns over as the sheet passes upright: always away from the stack beneath.
+    const away = 1 - 2 * smoothstep(0.42, 0.58, this.turn);
     for (let i = 0; i < FLIP_POINTS; i++) {
       this.previousX[i] = profile[i * 4]!;
       this.previousZ[i] = profile[i * 4 + 1]!;
     }
-    const amplitude = clamp(bendAmplitude, 0, MAX_PROFILE_BEND_AMPLITUDE);
-    const u = clamp(uniformity, 0, 1);
-    const landed = clamp(landedLength, 0, 1);
-    const weight = 0.5 / SEGMENTS;
     let x = 0;
     let z = 0;
     let lift = 0;
     profile[0] = 0;
     profile[1] = 0;
-    // Two-point Gauss-Legendre quadrature of the tangent along each segment.
     for (let segment = 0; segment < SEGMENTS; segment++) {
-      const a = this.tangent(QUADRATURE[segment * 2]!, rotation, amplitude, u, landed);
-      const b = this.tangent(QUADRATURE[segment * 2 + 1]!, rotation, amplitude, u, landed);
-      x += (Math.cos(a) + Math.cos(b)) * weight;
-      z += (Math.sin(a) + Math.sin(b)) * weight;
+      const s = (segment + 0.5) / SEGMENTS;
+      const roll = Math.max(0, (s - CURL_FOLD) / (1 - CURL_FOLD));
+      const angle = clamp(swing + this.bend * s * s + away * this.curl * roll, 0, Math.PI);
+      x += Math.cos(angle) / SEGMENTS;
+      z += Math.sin(angle) / SEGMENTS;
       const o = (segment + 1) * 4;
       profile[o] = Math.abs(x) < 1e-10 ? 0 : x;
       profile[o + 1] = Math.abs(z) < 1e-10 ? 0 : z;
@@ -523,11 +380,12 @@ export class PageFlipModel {
             profile[i * 4 + 1]! - this.previousZ[i]!,
           ) / dt;
     }
+    const curvature = Math.min(MAX_CURVATURE, Math.abs(this.bend) + this.curl);
+    this.flatteningRate = dt > 0 ? Math.max(0, (this.curvature - curvature) / dt) : 0;
+    this.curvature = curvature;
     this.maxLift = lift;
     this.meanSpeed = dt > 0 ? speedSum / FLIP_POINTS : 0;
     this.edgeVelocityX = dt > 0 ? (profile[SEGMENTS * 4]! - this.previousX[SEGMENTS]!) / dt : 0;
-    this.curvature = Math.abs(bendAmplitude);
-    this.flatteningRate = dt > 0 ? Math.max(0, (previousCurvature - this.curvature) / dt) : 0;
   }
 
   /**
@@ -578,7 +436,7 @@ export class PageFlipModel {
     out.set([start, SEGMENTS, direction === 0 ? 1 : direction, 1], runs + count * 4);
 
     const shadow = runs + FLIP_RUNS * 4;
-    const curl = clamp(this.curvature / MAX_PROFILE_BEND_AMPLITUDE, 0, 1);
+    const curl = clamp(this.curvature / MAX_CURVATURE, 0, 1);
     const flattening = 1 - Math.exp(-Math.max(0, this.flatteningRate) / 8);
     const outwardPush = 1 - Math.exp(-Math.max(0, this.edgeVelocityX) / 1.8);
     const leftwardSpeed = Math.max(0, -this.edgeVelocityX);
@@ -588,7 +446,7 @@ export class PageFlipModel {
     const presence = reach * reach * (3 - 2 * reach);
     const compression = curl * flattening * (0.62 + outwardPush * 0.38);
     const strength =
-      this.phase === 'completed'
+      this.mode === 'idle' || this.mode === 'done'
         ? 0
         : clamp(
             ((0.018 + this.maxLift * 0.28 + this.meanSpeed * 0.011 + compression * 0.12) *

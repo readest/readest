@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use symphonia::core::io::MediaSource;
+use zip::read::{ArchiveOffset, Config, ZipArchive};
 
 const CHUNK: usize = 64 * 1024;
 const MAX_DIRECTORY: u64 = 16 * 1024 * 1024;
@@ -89,6 +90,8 @@ impl Read for Window {
         self.cancel.check()?;
         let count = out.len().min(CHUNK).min((self.len - self.pos) as usize);
         let count = self.file.read(&mut out[..count])?;
+        #[cfg(test)]
+        tests::READ.set(tests::READ.get() + count as u64);
         if count == 0 && self.pos < self.len && !out.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
@@ -392,7 +395,15 @@ impl AudioSource {
             let mut window = Window::open(path, 0, None, cancel.clone())?;
             check_directory(&mut window)?;
             let file_len = window.len;
-            let mut archive = zip::ZipArchive::new(window)?;
+            // Offset detection scans the entire file, so try the recorded directory
+            // position first, keeping detection for ZIPs with prepended data.
+            let config = Config {
+                archive_offset: ArchiveOffset::Known(0),
+            };
+            let mut archive = match ZipArchive::with_config(config, window) {
+                Ok(archive) => archive,
+                Err(_) => ZipArchive::new(Window::open(path, 0, None, cancel.clone())?)?,
+            };
             let directory = archive.central_directory_start();
             let member = archive.by_name(entry)?;
             if member.encrypted() {
@@ -495,10 +506,14 @@ impl MediaSource for AudioSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
     use std::io::Write;
     use std::path::PathBuf;
     use std::sync::atomic::AtomicU64;
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    thread_local! {
+        pub(super) static READ: Cell<u64> = const { Cell::new(0) };
+    }
     struct Fixture {
         path: PathBuf,
         bytes: Vec<u8>,
@@ -549,6 +564,20 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_file(&self.path);
         }
+    }
+    #[test]
+    fn opens_an_entry_without_reading_the_whole_book() {
+        let fixture = Fixture::new(zip::CompressionMethod::Stored);
+        READ.set(0);
+        fixture.source();
+        let (read, len) = (READ.get(), fixture.bytes.len() as u64);
+        assert!(read < len / 10, "opening read {read} of {len} bytes");
+
+        let book = std::fs::read(&fixture.path).unwrap();
+        std::fs::write(&fixture.path, [b"prefix".as_slice(), &book].concat()).unwrap();
+        let mut audio = Vec::new();
+        fixture.source().read_to_end(&mut audio).unwrap();
+        assert!(audio == fixture.bytes, "data in front of the ZIP");
     }
     #[test]
     fn stored_crc_is_reported_after_full_read() {

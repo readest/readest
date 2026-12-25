@@ -28,6 +28,7 @@ import {
   loadLibrarySearchHistory,
   removeLibrarySearchHistory,
 } from '../utils/searchHistory';
+import { useSearchPlaceholder } from '../hooks/useSearchPlaceholder';
 import SettingsMenu from './SettingsMenu';
 import ImportMenu from './ImportMenu';
 import LibrarySearchOptionsMenu from './LibrarySearchOptionsMenu';
@@ -89,8 +90,6 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   const { safeAreaInsets: insets, isIPhoneDuo } = useThemeStore();
   const isRtl = getDirFromUILanguage() === 'rtl';
   const isPhone = useMediaQuery({ maxWidth: 480 });
-  // Too narrow for the book count beside the field buttons.
-  const isExtraNarrow = useMediaQuery({ maxWidth: 359 });
 
   useShortcuts({
     onToggleSelectMode,
@@ -141,6 +140,22 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
 
   const windowButtonVisible = appService?.hasWindowBar && !isTrafficLightVisible;
   const currentBooksCount = currentBookshelf.length;
+  const searchPlaceholder = useSearchPlaceholder(
+    searchInputRef,
+    [
+      ...(searchTarget === 'text' && !isPhone
+        ? [_('Search contents in {{count}} Book(s)...', { count: currentBooksCount })]
+        : []),
+      ...(currentBooksCount > 1
+        ? [
+            _('Search in {{count}} Book(s)...', { count: currentBooksCount }),
+            _('{{count}} book(s)', { count: currentBooksCount }),
+          ]
+        : [_('Search Books...'), _('Search...')]),
+    ],
+    currentBooksCount,
+    !!insets && !searchQuery,
+  );
 
   if (!insets) return null;
 
@@ -233,17 +248,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                   }
                 }
               }}
-              placeholder={
-                isExtraNarrow
-                  ? _('Search...')
-                  : searchTarget === 'text' && !isPhone
-                    ? _('Search contents in {{count}} Book(s)...', { count: currentBooksCount })
-                    : currentBooksCount > 1
-                      ? _('Search in {{count}} Book(s)...', {
-                          count: currentBooksCount,
-                        })
-                      : _('Search Books...')
-              }
+              placeholder={searchPlaceholder}
               onChange={handleSearchChange}
               spellCheck='false'
               className={clsx(

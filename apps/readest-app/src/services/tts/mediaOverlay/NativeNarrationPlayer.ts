@@ -24,7 +24,7 @@ interface PlayoutPosition {
   index: number;
   positionMs: number;
   playing: boolean;
-  // Android: the item the playlist ended on, once nothing is current.
+  // The item the playlist ended on, once nothing is current.
   endedIndex?: number;
 }
 
@@ -66,12 +66,15 @@ export class NativeNarrationPlayer {
   readonly cancelsPendingLoads: boolean;
   // Android repeats an A-B span itself (see setLoop).
   readonly loopsNatively: boolean;
+  // On iOS a load drops every file queued, even one after the file loaded.
+  readonly #loadDropsQueue: boolean;
 
   constructor(appService?: AppService | null) {
     this.supportsStreaming = !appService?.isLinuxApp;
-    this.queuesNext = !!appService?.isAndroidApp;
+    this.queuesNext = !!(appService?.isAndroidApp || appService?.isIOSApp);
     this.cancelsPendingLoads = !!appService?.isLinuxApp;
     this.loopsNatively = !!appService?.isAndroidApp;
+    this.#loadDropsQueue = !!appService?.isIOSApp;
   }
 
   static isSupported(appService?: AppService | null): boolean {
@@ -315,8 +318,8 @@ export class NativeNarrationPlayer {
     after: string | null = null,
     signal?: AbortSignal,
   ): Promise<boolean> {
-    // Preserve the seekable browser path for MP3 and formats the Rust decoder
-    // cannot play (Ogg can contain Opus).
+    // Preserve the seekable browser path for MP3, Ogg and WebM. The Rust
+    // decoder has no WebM.
     if (!this.supportsStreaming && /\.(mp3|ogg|oga|opus|webm)$/i.test(href)) return false;
     const path = await source.resolvePath?.(href).catch(() => null);
     signal?.throwIfAborted();
@@ -356,9 +359,9 @@ export class NativeNarrationPlayer {
     return true;
   }
 
-  // The Linux decoder has no Opus, and an .mp4 or .m4a does not say which codec
-  // it holds (#7560). A file it refuses for that is declined, for the web view
-  // to play; any other failure still surfaces.
+  // An .mp4 or .m4a does not say which codec it holds (#7560). A file the Linux
+  // decoder refuses for that is declined, for the web view to play; any other
+  // failure still surfaces.
   async #placed(placing: Promise<void>): Promise<boolean> {
     try {
       await placing;
@@ -380,8 +383,8 @@ export class NativeNarrationPlayer {
   }
 
   // Queue a file to play after `after`, the file now playing, without JS
-  // (Android only): the WebView can be suspended under screen lock while the
-  // native player runs.
+  // (Android and iOS): the WebView can be suspended under screen lock while
+  // the native player runs.
   async queue(href: string, blob: Blob, after: string): Promise<void> {
     if (this.#playlist.includes(href)) return;
     await this.ensureReady();
@@ -412,6 +415,21 @@ export class NativeNarrationPlayer {
     // The plugin keeps only the file this one follows.
     this.#playlist = [...this.#playlist.slice(-1), href];
     this.#nativeIndex = 0;
+    await this.#pruneStaged();
+  }
+
+  // Take back whatever is queued after the file playing (iOS only).
+  async withdrawQueued(): Promise<void> {
+    const index = this.#nativeIndex;
+    const file = this.#nativeFiles.get(this.#playlist[index] ?? '');
+    if (!this.#loadDropsQueue || !file || index === this.#playlist.length - 1) return;
+    const loads = this.#loads;
+    const res = await invoke<{ armed?: boolean }>('plugin:native-tts|playout_control', {
+      payload: { action: 'set-next', ...file, paths: [] },
+    });
+    // Not if the player had already moved on into it.
+    if (!res?.armed || loads !== this.#loads) return;
+    this.#playlist = this.#playlist.slice(0, index + 1);
     await this.#pruneStaged();
   }
 
@@ -457,8 +475,8 @@ export class NativeNarrationPlayer {
     });
     signal?.throwIfAborted();
     // A file already in the playlist is jumped to and the ones before it are
-    // dropped; anything else replaces the playlist.
-    const index = this.#playlist.indexOf(href);
+    // dropped; anything else replaces the playlist, as every load does on iOS.
+    const index = this.#loadDropsQueue ? -1 : this.#playlist.indexOf(href);
     this.#playlist = index >= 0 ? this.#playlist.slice(index) : [href];
     this.#nativeIndex = 0;
     this.#seenIndex = 0;

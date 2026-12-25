@@ -107,7 +107,7 @@ const xingFrameCount = (buf: Uint8Array, frame: FrameHeader): number => {
  * the estimate good for the constant-bitrate encodes audiobooks ship as.
  */
 export const parseMp3Duration = (head: Uint8Array, totalBytes: number): number => {
-  if (!head?.length || !Number.isFinite(totalBytes) || totalBytes <= 0) return NaN;
+  if (!head?.length) return NaN;
 
   const tagSize = id3TagSize(head);
   const frame = findFrameHeader(head, Math.min(tagSize, head.length));
@@ -117,6 +117,6 @@ export const parseMp3Duration = (head: Uint8Array, totalBytes: number): number =
   if (frames > 0) return (frames * samplesPerFrame(frame.version)) / frame.sampleRate;
 
   const audioBytes = totalBytes - frame.offset;
-  if (audioBytes <= 0) return NaN;
+  if (!Number.isFinite(audioBytes) || audioBytes <= 0) return NaN;
   return (audioBytes * 8) / frame.bitrateBps;
 };

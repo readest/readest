@@ -7,6 +7,7 @@ import { ttsSessionManager, TTSSession } from '@/services/tts';
 import { asAudiobookController } from '@/services/audiobook/AudiobookController';
 import { resumePlayback } from '@/services/playback/playbackSource';
 import { useEnv } from '@/context/EnvContext';
+import { useAudiobookDownload } from '@/hooks/useAudiobookDownload';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -47,6 +48,7 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
   const [stopping, setStopping] = useState(false);
   const [entered, setEntered] = useState(false);
   const [timerLabel, setTimerLabel] = useState('');
+  const downloadLabel = useAudiobookDownload(asAudiobookController(session?.controller));
   const size20 = useResponsiveSize(20);
   const size30 = useResponsiveSize(30);
 
@@ -196,6 +198,15 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
           </div>
         </BookCoverImage>
         <span className='min-w-0 flex-1 truncate text-sm'>{title}</span>
+        {downloadLabel && (
+          <>
+            {/* Said once, not at every percent. */}
+            <span className='sr-only'>{_('Downloading…')}</span>
+            <span aria-hidden='true' className='not-eink:opacity-70 shrink-0 text-xs tabular-nums'>
+              {downloadLabel}
+            </span>
+          </>
+        )}
         {timerLabel && (
           <span className='shrink-0 text-xs tabular-nums opacity-70'>{timerLabel}</span>
         )}

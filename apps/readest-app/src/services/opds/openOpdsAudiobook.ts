@@ -9,8 +9,10 @@
 import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
 import { AudiobookController } from '@/services/audiobook/AudiobookController';
 import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
+import { NativeAudiobookClock } from '@/services/audiobook/NativeAudiobookClock';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
+import { withReadingStatus } from '@/app/library/utils/libraryUtils';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
@@ -19,7 +21,9 @@ import { buildOpdsAudioTracks, parseOpdsAudioFilePath } from './audiobook';
 import {
   buildOpdsAudioUrl,
   canStreamOpdsAudio,
+  downloadOpdsAudioFile,
   fetchOpdsAudioBlob,
+  needsNativeOpdsPlayer,
   opdsAudioBlocker,
   probeAudioDurations,
   resolveOpdsAudioAuth,
@@ -91,7 +95,7 @@ export const recordDuration = (
 
 export const makeProgressSaver = (appService: AppService, bookHash: string, duration: number) => {
   let lastPersistAt = 0;
-  return (positionSec: number, force: boolean): void => {
+  return (positionSec: number, force: boolean, ended = false): void => {
     const { library, setLibrary } = useLibraryStore.getState();
     const idx = library.findIndex((b) => b.hash === bookHash);
     if (idx === -1) return;
@@ -100,7 +104,12 @@ export const makeProgressSaver = (appService: AppService, bookHash: string, dura
     // Bump updatedAt so Date Read sorting reflects listening activity, the
     // same way the reader's progress saves do for regular books.
     const newLibrary = library.slice();
-    newLibrary[idx] = { ...library[idx]!, progress, updatedAt: now };
+    const updated: Book = { ...library[idx]!, progress, updatedAt: now };
+    // Played to the end: finished, as an ebook is at 100% (#9435). Never told
+    // from the position: the duration can be an estimate, and the native clock
+    // runs on while the app sleeps.
+    const finished = ended && updated.readingStatus !== 'finished';
+    newLibrary[idx] = finished ? withReadingStatus(updated, 'finished') : updated;
     setLibrary(newLibrary);
 
     if (force || now - lastPersistAt >= PERSIST_THROTTLE_MS) {
@@ -145,6 +154,9 @@ export const openOpdsAudiobookSession = async (input: {
   // requests straight to the catalog and playback starts on the first few KB.
   // Otherwise the bytes come through a headered fetch first (native only).
   const streamable = canStreamOpdsAudio(auth);
+  // One clock plays the whole book, and the native player on Linux decodes MP3,
+  // FLAC and OGG as well.
+  const native = data.tracks.some(needsNativeOpdsPlayer);
 
   // Durations come from each file's header (a few KB), so nothing has to be
   // downloaded to build the timeline. That is what lets the non-streamable
@@ -153,7 +165,7 @@ export const openOpdsAudiobookSession = async (input: {
   const playUrls = data.tracks.map((track) => buildOpdsAudioUrl(track.href));
   const durations = await probeAudioDurations(
     playUrls,
-    data.tracks.map((track) => ({ href: track.href, auth, mimeType: track.mimeType })),
+    data.tracks.map((track) => ({ href: track.href, auth, mimeType: track.mimeType, native })),
   );
   const tracks = buildOpdsAudioTracks(data.tracks, durations);
   // A track whose duration could not be read is dropped by the layout above,
@@ -163,6 +175,7 @@ export const openOpdsAudiobookSession = async (input: {
   if (tracks.length !== data.tracks.length) throw new OpdsAudioIncompleteError();
 
   const mimeByHref = new Map(data.tracks.map((track) => [track.href, track.mimeType]));
+  const durationByHref = new Map(tracks.map((track) => [track.contentUrl, track.duration]));
 
   const totalDuration = tracks.reduce((sum, track) => sum + track.duration, 0);
 
@@ -175,8 +188,8 @@ export const openOpdsAudiobookSession = async (input: {
     // back to track boundaries, which for a per-chapter-file audiobook (the
     // common shape) is the same thing.
     chapters: [],
-    // Both clocks take the catalog href as-is: the streaming clock loads it
-    // directly, the blob clock hands it to the loader below.
+    // Every clock takes the catalog href as-is: the streaming clock loads it
+    // directly, the others hand it to their loader below.
     resolveUrl: (contentPath: string) => contentPath,
     startAt: readLocalPosition(book, totalDuration),
   };
@@ -189,18 +202,30 @@ export const openOpdsAudiobookSession = async (input: {
   // No CORS mode here: a catalog that plays on the web app today does so
   // through a Cross-Origin-Resource-Policy header, which a CORS request would
   // not satisfy.
-  const clock = streamable
-    ? new HtmlAudioClock({ cors: false })
-    : new BlobAudioClock((href) =>
-        fetchOpdsAudioBlob(href, auth, mimeByHref.get(href) ?? 'audio/mpeg'),
-      );
+  const clock = native
+    ? new NativeAudiobookClock({
+        getFile: (href, signal) =>
+          downloadOpdsAudioFile({
+            appService,
+            href,
+            duration: durationByHref.get(href) ?? 0,
+            auth,
+            onPercent: (percent) => controller.setDownloadPercent(percent),
+            signal,
+          }),
+      })
+    : streamable
+      ? new HtmlAudioClock({ cors: false })
+      : new BlobAudioClock((href, signal) =>
+          fetchOpdsAudioBlob(href, auth, mimeByHref.get(href) ?? 'audio/mpeg', signal),
+        );
 
-  const controller = new AudiobookController(source, clock, {
+  const controller: AudiobookController = new AudiobookController(source, clock, {
     onTick: (position) => saveProgress(position, false),
     onSeek: (position) => saveProgress(position, false),
     onPause: (position) => saveProgress(position, true),
-    onEnd: (position) => {
-      if (position !== null) saveProgress(position, true);
+    onEnd: (position, ended) => {
+      if (position !== null) saveProgress(position, true, ended);
     },
   });
 

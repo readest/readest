@@ -9,7 +9,12 @@ import type {
 import { getDirection, SectionItem } from '@/libs/document';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { transformTTSSectionDocument } from './transformDoc';
-import { filterSSMLWithLang, parseSSMLMarks, truncateSSMLAfterMark } from '@/utils/ssml';
+import {
+  filterSSMLWithLang,
+  parseSSMLLang,
+  parseSSMLMarks,
+  truncateSSMLAfterMark,
+} from '@/utils/ssml';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
@@ -235,7 +240,14 @@ export class TTSController extends EventTarget {
   // instead of auto-advancing into the next one - driven by TTSSessionManager's
   // "stop at end of chapter" sleep-timer mode. Gates only the loop's own
   // continuation (see forward()'s isAutoAdvance), never user navigation.
-  stopAtChapterEnd: boolean = false;
+  #stopAtChapterEnd = false;
+  get stopAtChapterEnd(): boolean {
+    return this.#stopAtChapterEnd;
+  }
+  set stopAtChapterEnd(enabled: boolean) {
+    this.#stopAtChapterEnd = enabled;
+    if (enabled) void this.#withdrawNarration();
+  }
   // Word mode tints the sounding sentence under the spoken word. Off on e-ink:
   // a translucent fill is a gray smear there and repaints every sentence.
   sentenceTint: boolean = true;
@@ -594,6 +606,7 @@ export class TTSController extends EventTarget {
       console.warn('[TTS] attachView: no document for section', sectionIndex);
       return;
     }
+    this.#setPDFTextLang(doc);
     // Narration segments by SMIL par, so a re-attach during background
     // narration has to rebuild the same kind of source or its marks would name
     // sentences the client cannot resolve to clips.
@@ -1061,7 +1074,15 @@ export class TTSController extends EventTarget {
       html.setAttribute('lang', this.ttsLang);
       html.setAttribute('xml:lang', this.ttsLang);
     }
+    this.#setPDFTextLang(doc);
     return doc;
+  }
+
+  // pdf.js marks a page it draws as English, and its copy above has the book's
+  // language: split both into sentences in the language they are read in.
+  #setPDFTextLang(doc: Document) {
+    const textLayer = doc.querySelector<HTMLElement>('.textLayer');
+    if (textLayer && this.ttsLang) textLayer.lang = parseSSMLLang('', this.ttsLang);
   }
 
   #getHighlighter() {
@@ -1297,6 +1318,7 @@ export class TTSController extends EventTarget {
       live?.querySelector('.textLayer') &&
       !live.querySelector('.textLayer .endOfContent');
     const doc = (undrawn ? undefined : live) ?? (await this.#createSectionDoc(section));
+    this.#setPDFTextLang(doc);
     // A newer load has moved on: keep its text.
     if (this.#ttsSectionIndex !== sectionIndex) return true;
 
@@ -2363,7 +2385,7 @@ export class TTSController extends EventTarget {
       // Offered again on every preload: the client takes it only once this
       // section's last audio file is playing (#7193).
       const narration = await this.#nextOpening.narration;
-      if (narration) await this.#queueNarration(narration);
+      if (narration && !this.stopAtChapterEnd) await this.#queueNarration(narration);
       for (const ssml of await this.#nextOpening.ssmls) {
         if (!budgetLeft()) break;
         rawSsmls.push(ssml);
@@ -2445,6 +2467,17 @@ export class TTSController extends EventTarget {
       await this.ttsMediaOverlayClient.preloadSection(narration);
     } catch (err) {
       console.warn('[TTS] queueing the next narrated section failed', err);
+    }
+    // Asked to stop at the end of this one while the file was on its way.
+    if (this.stopAtChapterEnd) await this.#withdrawNarration();
+  }
+
+  // Asleep under the screen lock, JS could not stop the player from reading on.
+  async #withdrawNarration(): Promise<void> {
+    try {
+      await this.ttsMediaOverlayClient.withdrawSection();
+    } catch (err) {
+      console.warn('[TTS] taking back the next narrated section failed', err);
     }
   }
 
@@ -3144,6 +3177,7 @@ export class TTSController extends EventTarget {
 
   async setLang(lang: string) {
     this.ttsLang = lang;
+    if (this.#ttsDoc) this.#setPDFTextLang(this.#ttsDoc);
     // The engine chosen for this language (its default voice) wins over the
     // global one; the book's own narration wins over both.
     const preferred = TTSUtils.getPreferredClientForLang(lang);

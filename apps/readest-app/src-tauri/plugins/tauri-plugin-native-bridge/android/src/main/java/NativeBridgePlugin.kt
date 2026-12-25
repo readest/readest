@@ -531,7 +531,8 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
-        Log.d("NativeBridgePlugin", "Received intent: action=${intent.action} data=${intent.data}")
+        // Not the whole address: a sign-in's answer has the token in it.
+        Log.d("NativeBridgePlugin", "Received intent: action=${intent.action} scheme=${intent.data?.scheme}")
 
         // OAuth callback uses a custom scheme on intent.data and is handled
         // separately from any user-shared content.

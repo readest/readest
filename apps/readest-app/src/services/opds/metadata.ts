@@ -1,6 +1,6 @@
 import type { Book } from '@/types/book';
 import type { BookMetadata, OPDSBookMetadata } from '@/libs/document';
-import type { OPDSPublication, OPDSSubject } from '@/types/opds';
+import type { OPDSPublication, OPDSSeries, OPDSSubject } from '@/types/opds';
 import { SYMBOL } from '@/types/opds';
 import { getOPDSDescriptionHtml } from '@/app/opds/utils/opdsContent';
 import { formatContributorName } from '@/app/opds/utils/opdsUtils';
@@ -38,11 +38,21 @@ export function getOPDSLocalizedText(value: unknown): string | undefined {
 // given as a language map.
 type PersonLike = string | { name?: string | LanguageMap } | undefined;
 
-const personNames = (value: PersonLike | PersonLike[] | undefined): string[] => {
+export const personNames = (value: PersonLike | PersonLike[] | undefined): string[] => {
   const values = Array.isArray(value) ? value : [value];
   return values
     .map((v) => (getOPDSLocalizedText(typeof v === 'string' ? v : v?.name) ?? '').trim())
     .filter(Boolean);
+};
+
+// Browse and import use the first series named by the catalog.
+export const getOPDSSeries = (value?: OPDSSeries | OPDSSeries[]) => {
+  const series = Array.isArray(value) ? value[0] : value;
+  if (!series) return;
+  const [name] = personNames(series);
+  if (!name) return;
+  const index = typeof series === 'object' ? parseSeriesPosition(series.position) : undefined;
+  return { name, index };
 };
 
 const subjectNames = (value: string | OPDSSubject | Array<string | OPDSSubject> | undefined) => {
@@ -94,12 +104,10 @@ export const getOPDSBookMetadata = (publication: {
   const subjects = subjectNames(meta.subject);
   if (subjects.length) result.subject = subjects;
 
-  const series = [meta.belongsTo?.series].flat()[0];
-  const [seriesName] = personNames(series);
-  if (seriesName) {
-    result.series = seriesName;
-    const index = typeof series === 'object' ? parseSeriesPosition(series.position) : undefined;
-    if (index !== undefined) result.seriesIndex = index;
+  const series = getOPDSSeries(meta.belongsTo?.series);
+  if (series) {
+    result.series = series.name;
+    if (series.index !== undefined) result.seriesIndex = series.index;
   }
 
   // Same precedence as PublicationView: the typed Atom <content>/<summary>

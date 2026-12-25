@@ -6,6 +6,7 @@ import { CustomTexture } from '@/styles/textures';
 import { SystemSettings } from '@/types/settings';
 import { EnvConfigType } from '@/services/environment';
 import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
+import { queueReplicaBinaryDelete } from '@/services/sync/replicaBinaryUpload';
 
 // Mock textures module - we need createCustomTexture, and the mount/unmount functions
 vi.mock('@/styles/textures', async (importOriginal) => {
@@ -23,6 +24,8 @@ vi.mock('@/services/sync/replicaPublish', () => ({
   publishReplicaUpsert: vi.fn(),
   publishReplicaDelete: vi.fn(),
 }));
+
+vi.mock('@/services/sync/replicaBinaryUpload', () => ({ queueReplicaBinaryDelete: vi.fn() }));
 
 const mockPublishReplicaUpsert = vi.mocked(publishReplicaUpsert);
 
@@ -170,6 +173,50 @@ describe('customTextureStore', () => {
       });
       expect(fresh.reincarnation).toBeUndefined();
     });
+
+    // A pulled image sits under a random id, while an import is keyed by the
+    // image's name, so only the contentId says they are the same (#9441).
+
+    const pulledTexture = () =>
+      makeTexture({
+        id: 'bundle-1',
+        name: 'wood',
+        path: 'bundle-1/wood.png',
+        bundleDir: 'bundle-1',
+        contentId: 'cid-wood',
+        unavailable: true,
+      });
+    const importWood = () =>
+      useCustomTextureStore.getState().addTexture('bundle-2/wood.png', {
+        name: 'wood',
+        bundleDir: 'bundle-2',
+        contentId: 'cid-wood',
+      });
+
+    test('importing the file of a pulled texture fills its entry in', () => {
+      useCustomTextureStore.getState().setTextures([pulledTexture()]);
+
+      const imported = importWood();
+
+      const { textures } = useCustomTextureStore.getState();
+      expect(textures).toHaveLength(1);
+      expect(textures[0]).toBe(imported);
+      expect(imported.id).toBe('bundle-1');
+      expect(imported.unavailable).toBeUndefined();
+      expect(imported.path).toBe('bundle-2/wood.png');
+    });
+
+    test('importing a pulled texture that was deleted mints a reincarnation token', () => {
+      useCustomTextureStore.getState().setTextures([pulledTexture()]);
+      useCustomTextureStore.getState().removeTexture('bundle-1');
+      mockPublishReplicaUpsert.mockClear();
+
+      const imported = importWood();
+
+      expect(imported.deletedAt).toBeUndefined();
+      expect(imported.reincarnation).toBeTruthy();
+      expect(mockPublishReplicaUpsert.mock.calls[0]![3]).toBe(imported.reincarnation);
+    });
   });
 
   // ── removeTexture ──────────────────────────────────────────────
@@ -197,6 +244,17 @@ describe('customTextureStore', () => {
       const removed = useCustomTextureStore.getState().getTexture(tex.id);
       expect(removed?.blobUrl).toBeUndefined();
       expect(removed?.loaded).toBe(false);
+    });
+
+    test('deletes the cloud copy too', () => {
+      const tex = useCustomTextureStore
+        .getState()
+        .addTexture('bundle/water.png', { contentId: 'water-hash', bundleDir: 'bundle' });
+      useCustomTextureStore.getState().removeTexture(tex.id);
+      expect(vi.mocked(queueReplicaBinaryDelete)).toHaveBeenCalledWith(
+        'texture',
+        expect.objectContaining({ contentId: 'water-hash', path: 'bundle/water.png' }),
+      );
     });
   });
 

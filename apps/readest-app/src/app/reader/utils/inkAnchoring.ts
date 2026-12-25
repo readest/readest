@@ -1,6 +1,6 @@
 import type { FoliateView } from '@/types/view';
 import type { PageRect } from '@/services/handwriting/coords';
-import type { InkPoint } from '@/services/handwriting/model';
+import type { InkPoint, InkStroke } from '@/services/handwriting/model';
 import {
   boundsOf,
   classifyShape,
@@ -14,12 +14,32 @@ import {
   fromFlow,
   fromSpan,
   interiorSamples,
+  isNoteShape,
   toAnchorBox,
   toFlow,
   toSpan,
   type AnchorBox,
   type InkAnchoring,
+  type PinnedInk,
 } from '@/services/handwriting/anchor';
+import type { InkNotes, NoteFrame } from './inkNotes';
+import type { InkScreen } from './inkSheets';
+
+type Pinned = Pick<InkStroke, 'anchor' | 'shape' | 'points'>;
+
+/** Also places pinned strokes in the current layout. */
+export interface InkPlacing extends InkAnchoring {
+  /** Page-normalized polylines of a pinned stroke now; null when its content isn't laid out. */
+  place(stroke: Pinned): InkPoint[][] | null;
+  /** The margin that a margin note is in now; null for other ink, and in vertical text. */
+  noteFrameOf(stroke: Pinned): NoteFrame | null;
+  /**
+   * Paginated, the screen of pages a pinned stroke's content is on now. Its
+   * ink past that screen was drawn in the margin beside it, and shows only
+   * there (#8971). Null when scrolled or the content isn't laid out.
+   */
+  screenOf(stroke: Pinned): InkScreen | null;
+}
 
 /** Content ink binds to as a whole, rather than to a character inside it. */
 const ELEMENT_ANCHORS = new Set(['img', 'svg', 'image', 'video', 'canvas', 'math', 'table']);
@@ -132,7 +152,9 @@ export const createInkAnchoring = (
   // A huge section is rendered as chunks, each a document of its own; the one
   // being read is listed first.
   doc = view.renderer.getContents().find((c) => c.index === sectionIndex)?.doc,
-): InkAnchoring | null => {
+  /** The section's margin notes, which a stroke near one joins. */
+  notes?: InkNotes,
+): InkPlacing | null => {
   const frame = doc?.defaultView?.frameElement;
   // A re-attached view's section frame reloads, its document briefly rootless;
   // a section still streaming in has its root but no body yet (#6901).
@@ -150,10 +172,9 @@ export const createInkAnchoring = (
   const vertical = doc.defaultView?.getComputedStyle(doc.body).writingMode.startsWith('vertical');
   // Which screen ink is on is told by where its content is, so only where
   // these are the window's coordinates: not mid-pinch.
-  const screens =
-    Math.abs(frameRect.width - innerWidth) < 1 && Math.abs(frameRect.height - innerHeight) < 1
-      ? screensOf(view, frame)
-      : null;
+  const unscaled =
+    Math.abs(frameRect.width - innerWidth) < 1 && Math.abs(frameRect.height - innerHeight) < 1;
+  const screens = unscaled ? screensOf(view, frame) : null;
 
   const toWindowBox = (r: DOMRect): AnchorBox => ({
     left: frameRect.left + r.left * scaleX,
@@ -170,11 +191,64 @@ export const createInkAnchoring = (
 
   const boxOf = (range: Range): AnchorBox | null => columnBox(linesOf(range));
 
+  /**
+   * The box of the one character a margin note is pinned to. The first after a
+   * hyphen at a line's end has the hyphen's rect too, on the line or the page
+   * before its own.
+   */
+  const characterBox = (range: Range): AnchorBox | null => {
+    const own = [...range.getClientRects()].at(-1);
+    return own ? toWindowBox(own) : null;
+  };
+
   /** Which screen of pages a box is on, 0 being the one shown. */
   const screenAt = (box: AnchorBox) => {
     const { across, size, start } = screens!;
     const middle = across ? box.left + box.width / 2 : box.top + box.height / 2;
     return Math.floor((middle - start) / size);
+  };
+
+  /** The column of text around a point, and how far the margins beside it go. */
+  const columnAt = (x: number, y: number) => {
+    const { scrolled, columnCount = 1 } = view.renderer;
+    if (vertical || !unscaled || (!scrolled && !screens)) return null;
+    const styleOf = (element: Element) => {
+      const { paddingLeft, paddingRight } = doc.defaultView!.getComputedStyle(element);
+      return { left: parseFloat(paddingLeft) || 0, right: parseFloat(paddingRight) || 0 };
+    };
+    const inner = styleOf(doc.body);
+    const [cellStart, cellEnd] = [page.left, page.left + page.width];
+    if (!screens) {
+      const body = toWindowBox(doc.body.getBoundingClientRect());
+      return {
+        column: 0,
+        left: body.left + inner.left,
+        right: body.left + body.width - inner.right,
+        start: cellStart,
+        end: cellEnd,
+      };
+    }
+    const { across, size, start: shown, pages } = screens;
+    const outer = styleOf(doc.documentElement);
+    const pagesEnd = pages.left + pages.width;
+    // Pages lie one after another across the frame, or down it.
+    const tile = across ? size / columnCount : size;
+    const origin = across ? frameRect.left : frameRect.top;
+    const column = Math.floor(((across ? x : y) - origin) / tile);
+    const from = origin + column * tile;
+    const screen = shown + Math.floor((from + tile / 2 - shown) / size) * size;
+    const [left, right] = across ? [from, from + tile] : [pages.left, pagesEnd];
+    const isFirst = !across || from - screen < 1;
+    const isLast = !across || screen + size - right < 1;
+    return {
+      column,
+      left: left + outer.left + inner.left,
+      right: right - outer.right - inner.right,
+      start: isFirst ? left - (pages.left - cellStart) : left,
+      end: isLast ? right + (cellEnd - pagesEnd) : right,
+      top: across ? pages.top : from,
+      bottom: across ? pages.top + pages.height : from + size,
+    };
   };
 
   const anyContentAt = (x: number, y: number): Range | null => {
@@ -365,10 +439,75 @@ export const createInkAnchoring = (
     return first && last ? spanning(first, last) : null;
   };
 
+  /** The text column beside a stroke drawn in a margin, and on which side of it that is. */
+  const marginAt = ({ left, top, width, height }: AnchorBox) => {
+    const [x, y] = [left + width / 2, top + height / 2];
+    // The margin beside the pages goes with the column at their edge.
+    const pages = screens?.pages;
+    const onPages = pages ? Math.max(pages.left + 1, Math.min(x, pages.right - 1)) : x;
+    const column = columnAt(onPages, y);
+    if (!column || (x >= column.left && x <= column.right)) return null;
+    return { column, side: x < column.left ? ('L' as const) : ('R' as const) };
+  };
+
+  /** A stroke written in a margin: part of the note there, or the start of one. */
+  const pinNote = (ink: InkPoint[], bounds: AnchorBox): PinnedInk | null => {
+    const margin = marginAt(bounds);
+    if (!margin) return null;
+    const { column, side } = margin;
+    const [x, y] = ink[0]!;
+    const middle = (column.left + column.right) / 2;
+    let beside =
+      contentToward(side === 'L' ? column.left + 1 : column.right - 1, y, middle, y) ??
+      contentToward(x, y, middle, centerY);
+    if (!beside || !isCharacter(beside)) return null;
+    // The caret after a hyphen at the line's end is at the first letter of the
+    // next line; the one before the hyphen is on this line.
+    if ((characterBox(beside)?.top ?? y) > y) {
+      const { data } = beside.startContainer as Text;
+      let before = beside.startOffset - 1;
+      while (data[before] === '\u00AD') before--;
+      const previous = beside.cloneRange();
+      previous.setStart(beside.startContainer, Math.max(0, before));
+      previous.setEnd(beside.startContainer, Math.max(0, before) + 1);
+      const line = characterBox(previous);
+      if (line && line.top <= y && line.top + line.height >= y) beside = previous;
+    }
+    const box = characterBox(beside);
+    if (!box) return null;
+    // A bar or bracket marks the lines beside it, unless it is drawn on a note.
+    const isBar = classifyShape(bounds, box.height, false) === 'span';
+    const note = notes?.near(bounds, isBar);
+    if (note) {
+      const { anchor, shape, edge } = note.strokes[0]!;
+      return {
+        anchor: anchor!,
+        shape,
+        edge,
+        points: notes!.toNote(note, ink),
+        joins: { drawing: note.id, scale: note.scale },
+      };
+    }
+    if (isBar) return null;
+    const textEdge = side === 'L' ? column.left : column.right;
+    // One drawn over words marks them, however far out it goes: a circle around
+    // the last ones, or an arrow from them. A letter can brush the text's edge.
+    const inside = side === 'L' ? bounds.left + bounds.width - textEdge : textEdge - bounds.left;
+    if (inside > box.height / 4 && markedText(densify(ink, box.height / 2))) return null;
+    return {
+      anchor: cfiOf(beside),
+      shape: `note${side}`,
+      edge: Math.round(((textEdge - box.left) / box.height) * 1e4) / 1e4,
+      points: toAnchorBox(ink, box),
+    };
+  };
+
   return {
     pin(points, reuse) {
       const ink = toWindow(points);
       const bounds = boundsOf(ink);
+      const note = pinNote(ink, bounds);
+      if (note) return note;
 
       // The shape decides what the stroke marks, measured against the text
       // nearest to it.
@@ -450,9 +589,31 @@ export const createInkAnchoring = (
       }
     },
 
+    noteFrameOf({ anchor, shape }) {
+      const range = anchor && isNoteShape(shape) ? resolve(anchor) : null;
+      const box = range && characterBox(range);
+      const column = box && columnAt(box.left + box.width / 2, box.top + box.height / 2);
+      if (!box?.height || !column) return null;
+      const side = shape === 'noteL' ? 'L' : 'R';
+      const [edge, limit] =
+        side === 'L'
+          ? [column.left, Math.min(column.left, column.start)]
+          : [column.right, Math.max(column.right, column.end)];
+      return {
+        side,
+        column: column.column,
+        edge,
+        limit,
+        top: box.top,
+        unit: box.height,
+        pageTop: column.top,
+        bottom: column.bottom,
+      };
+    },
+
     screenOf(stroke) {
       const range = stroke.anchor ? resolve(stroke.anchor) : null;
-      const box = range && boxOf(range);
+      const box = range && (isNoteShape(stroke.shape) ? characterBox(range) : boxOf(range));
       if (!screens || !box) return null;
       const { across, size, start, pages } = screens;
       const index = screenAt(box);

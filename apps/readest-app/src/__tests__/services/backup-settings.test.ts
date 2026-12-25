@@ -450,6 +450,49 @@ describe('mergeRestoredSettings', () => {
     });
   });
 
+  it('leaves the AniList sign-in out of a backup, and this device’s alone on restore', () => {
+    const anilist = {
+      enabled: true,
+      accessToken: 'device-token',
+      username: 'me',
+      series: {},
+      lastSyncedAt: 0,
+    };
+    const link = { mediaId: 30642, title: 'Vinland Saga' };
+    const series = { 'Vinland Saga': { ...link, progress: 6 } };
+    const backup = sanitizeSettingsForBackup(
+      makeSettings({ anilist: { ...anilist, accessToken: 'x', username: 'other', series } }),
+    );
+    expect(JSON.stringify(backup.anilist)).not.toMatch(/"x"|other/);
+    const merged = mergeRestoredSettings(makeSettings({ anilist }), backup);
+    expect(merged.anilist).toMatchObject({
+      accessToken: 'device-token',
+      username: 'me',
+      // Chapter 6 went to the other account: this one's list has to be asked.
+      series: { 'Vinland Saga': { ...link, progress: 0 } },
+    });
+  });
+
+  it('asks AniList about every linked series again after a restore', () => {
+    const anilist = { enabled: true, username: 'me', lastSyncedAt: 0 };
+    const own = { mediaId: 30642, title: 'Vinland Saga', progress: 6 };
+    const theirs = { mediaId: 30002, title: 'Berserk', progress: 12 };
+    const backup = sanitizeSettingsForBackup(
+      makeSettings({ anilist: { ...anilist, accessToken: 'theirs', series: { Berserk: theirs } } }),
+      { includeCredentials: true },
+    );
+    const merged = mergeRestoredSettings(
+      makeSettings({
+        anilist: { ...anilist, accessToken: 'mine', series: { 'Vinland Saga': own } },
+      }),
+      backup,
+    );
+    expect(merged.anilist).toMatchObject({
+      accessToken: 'theirs',
+      series: { 'Vinland Saga': { ...own, progress: 0 }, Berserk: { ...theirs, progress: 0 } },
+    });
+  });
+
   it('restores a NeoDB connection whole, never with this device’s app credentials', () => {
     const current = makeSettings({
       neodb: {

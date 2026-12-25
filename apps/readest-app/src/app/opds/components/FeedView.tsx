@@ -21,7 +21,7 @@ import {
   OPDSNavigationItem,
   OPDSPublication,
 } from '@/types/opds';
-import { PublicationCard } from './PublicationCard';
+import { countDetailLines, PublicationCard } from './PublicationCard';
 import {
   BatchDownloadDialog,
   getBatchDownloadLinks,
@@ -216,16 +216,24 @@ export function FeedView({
   const [selection, setSelection] = useState<{ feed: OPDSFeed; books: Set<OPDSPublication> }>();
   const [showBatchFor, setShowBatchFor] = useState<OPDSFeed>();
   const selected = selection?.feed === feed ? selection.books : undefined;
-  const downloadable = useMemo(() => {
-    if (!onDownloadBatch) return new Set<OPDSPublication>();
-    const publications = [
+  const publications = useMemo(
+    () => [
       ...(feed.publications ?? []),
       ...(feed.groups ?? []).flatMap((group) => group.publications ?? []),
-    ];
+    ],
+    [feed],
+  );
+  const downloadable = useMemo(() => {
+    if (!onDownloadBatch) return new Set<OPDSPublication>();
     return new Set(
       publications.filter((publication) => getBatchDownloadLinks(publication).length > 0),
     );
-  }, [feed, !!onDownloadBatch]);
+  }, [publications, !!onDownloadBatch]);
+  // The grid and the carousels size every card by the first one they render.
+  const detailLines = useMemo(
+    () => publications.reduce((lines, pub) => Math.max(lines, countDetailLines(pub)), 0),
+    [publications],
+  );
 
   const hasFacets = feed.facets && feed.facets.length > 0;
 
@@ -262,6 +270,7 @@ export function FeedView({
           key={itemIndex}
           publication={publication}
           list={list}
+          detailLines={list ? 0 : detailLines}
           baseURL={baseURL}
           onClick={() =>
             selected ? updateSelection(true) : onPublicationSelect(groupIndex, itemIndex)
@@ -276,6 +285,7 @@ export function FeedView({
     },
     [
       baseURL,
+      detailLines,
       downloadable,
       feed,
       onGenerateCachedImageUrl,

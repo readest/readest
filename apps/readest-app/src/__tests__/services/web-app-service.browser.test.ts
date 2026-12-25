@@ -7,7 +7,7 @@ import { WebAppService } from '@/services/webAppService';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
-import { getCoverFilename, getLocalBookFilename } from '@/utils/book';
+import { getConfigFilename, getCoverFilename, getLocalBookFilename } from '@/utils/book';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
@@ -367,6 +367,46 @@ describe('WebAppService', () => {
         service.writeFile('late/new.epub', 'Books', new LateUnlockFile([], 'new.epub')),
       ).rejects.toThrow('connection lost');
       expect(await service.exists('late/new.epub', 'Books')).toBe(false);
+    });
+
+    it('reads a file whole while it is saved again (#9397)', async () => {
+      const path = 'busy/config.json';
+      await service.writeFile(path, 'Books', '{"v":1}');
+      // A save that comes once the read has the file, as Chromium then fails the read.
+      const { getFile } = FileSystemFileHandle.prototype;
+      let saved: Promise<void> | undefined;
+      vi.spyOn(FileSystemFileHandle.prototype, 'getFile').mockImplementationOnce(async function (
+        this: FileSystemFileHandle,
+      ) {
+        const file = await getFile.call(this);
+        saved = service.writeFile(path, 'Books', '{"v":2}');
+        await Promise.race([saved, new Promise((r) => setTimeout(r, 200))]);
+        return file;
+      });
+
+      expect(await service.readFile(path, 'Books', 'text')).toBe('{"v":1}');
+      await saved;
+      expect(await service.readFile(path, 'Books', 'text')).toBe('{"v":2}');
+    });
+
+    it("doesn't take a config it can't look up or read for a book without one", async () => {
+      const book = (await service.importBook(await getBookFile('sample-alice.epub'), []))!;
+      const settings = await service.loadSettings();
+      const load = () => service.loadBookConfig(book, settings);
+      await service.saveBookConfig(book, { ...(await load()), location: 'saved' }, settings);
+
+      const interrupted = new DOMException('lookup interrupted', 'AbortError');
+      vi.spyOn(FileSystemDirectoryHandle.prototype, 'getFileHandle').mockRejectedValueOnce(
+        interrupted,
+      );
+      await expect(load()).rejects.toThrow();
+      const unreadable = new DOMException('cannot be read', 'NotReadableError');
+      vi.spyOn(FileSystemFileHandle.prototype, 'getFile').mockRejectedValueOnce(unreadable);
+      await expect(load()).rejects.toBe(unreadable);
+
+      expect((await load()).location).toBe('saved');
+      await service.deleteFile(getConfigFilename(book), 'Books');
+      expect((await load()).location).toBeUndefined();
     });
 
     it("keeps another write's file when a write to the same path fails", async () => {

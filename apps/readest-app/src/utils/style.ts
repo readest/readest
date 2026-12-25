@@ -485,13 +485,11 @@ const getColorStyles = (
     body.pbg {
       ${isDarkMode && !texturedFootnote ? `background-color: ${bg} !important;` : ''}
     }
-    /* When inverting in dark mode, invert(100%) must stay the effective filter
-       (a later filter declaration would discard it), and multiply must not
-       apply: multiply with a dark page background erases the image (#5250). */
+    /* Light mode only: multiply with a dark page background erases the image
+       (#5250, #9520). */
     img {
       ${transparentImageBackground ? `filter: ${WHITE_TRANSPARENCY_FILTER}${isDarkMode && invertImgColorInDark ? ' invert(100%)' : ''};` : isDarkMode && invertImgColorInDark ? 'filter: invert(100%);' : ''}
-      ${!transparentImageBackground && isDarkMode && !invertImgColorInDark && overrideColor ? 'filter: grayscale(100%) contrast(1.2) brightness(1.2);' : ''}
-      ${!transparentImageBackground && overrideColor && !(isDarkMode && invertImgColorInDark) ? 'mix-blend-mode: multiply;' : ''}
+      ${!transparentImageBackground && overrideColor && !isDarkMode ? 'mix-blend-mode: multiply;' : ''}
     }
     ${
       transparentImageBackground
@@ -510,7 +508,7 @@ const getColorStyles = (
       mix-blend-mode: multiply;
     }
     p[width][height] > img:only-child {
-      mix-blend-mode: multiply;
+      ${isDarkMode && overrideColor ? '' : 'mix-blend-mode: multiply;'}
     }
     /* inline images and gaiji */
     *:has(> img.has-text-siblings):not(body) {
@@ -2334,7 +2332,14 @@ const hasTextOnLine = (img: Element, win: Window): boolean => {
   return false;
 };
 
-const hasInlineTextSibling = (container: Element, targetNode: Node): boolean => {
+// Text not shown, or taken out of the line, like a cover's label for screen
+// readers (#9489)
+const isOffLine = (el: Element, win: Window): boolean => {
+  const { display, position } = win.getComputedStyle(el);
+  return display === 'none' || position === 'absolute' || position === 'fixed';
+};
+
+const hasInlineTextSibling = (container: Element, targetNode: Node, win: Window): boolean => {
   const childNodes = Array.from(container.childNodes);
   const idx = childNodes.indexOf(targetNode as ChildNode);
   if (idx === -1) return false;
@@ -2351,7 +2356,7 @@ const hasInlineTextSibling = (container: Element, targetNode: Node): boolean => 
         if (tag === 'br' || el.querySelector('br')) {
           break;
         }
-        if (INLINE_IMAGE_CONTAINER_TAGS.has(tag) && el.textContent?.trim()) {
+        if (INLINE_IMAGE_CONTAINER_TAGS.has(tag) && el.textContent?.trim() && !isOffLine(el, win)) {
           return true;
         }
       }
@@ -2398,7 +2403,7 @@ export const applyImageStyle = (document: Document, isDarkMode = false, isFixedL
       let container: Element | null = parent as Element;
 
       while (container) {
-        if (hasInlineTextSibling(container, targetNode)) {
+        if (hasInlineTextSibling(container, targetNode, win)) {
           hasTextSiblings = true;
           break;
         }
@@ -2696,6 +2701,13 @@ export const applyFixedlayoutStyles = (
   if (contrast !== 100) imgFilters.push(`contrast(${contrast}%)`);
   const imgFilter = imgFilters.length ? `filter: ${imgFilters.join(' ')};` : '';
   const darkMixBlendMode = bg === '#000000' ? 'luminosity' : 'overlay';
+  // A PDF page can stay white in a dark theme
+  const isDarkPage =
+    isDarkMode &&
+    (isThemedPDF || invertImgColorInDark || (overrideColor && darkMixBlendMode === 'overlay'));
+  const selectionColor = isEink
+    ? `rgb(${isDarkPage ? '255 255 255' : '0 0 0'} / .25)`
+    : `rgb(22 131 216 / ${isDarkPage ? 0.4 : 0.14})`;
   const existingStyleId = 'fixed-layout-styles';
   let style = document.getElementById(existingStyleId) as HTMLStyleElement;
   if (style) {
@@ -2730,6 +2742,19 @@ export const applyFixedlayoutStyles = (
     }
     :is(.textLayer, .annotationLayer)[data-main-rotation="270"] {
       transform: rotate(270deg) translateX(-100%);
+    }
+    /* Drawn as one shape instead, see pdfSelection.ts */
+    .textLayer ::selection {
+      color: transparent;
+      background: transparent;
+    }
+    .pdf-selection {
+      position: absolute;
+      /* It has no content to size it when a page is cropped like its layers */
+      inset: 0 !important;
+      pointer-events: none;
+      background: ${selectionColor};
+      ${isDarkPage || isThemedPDF ? '' : 'mix-blend-mode: multiply;'}
     }`
         : ''
     }

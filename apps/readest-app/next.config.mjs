@@ -201,6 +201,9 @@ const withPWA = pwaDisabled
           warnings: [],
         }),
       ],
+      // Not `_headers`: Cloudflare reads it and answers 404 for it, and one
+      // failed file fails the service worker's install.
+      globPublicPatterns: ['**/!(_headers)'],
       cacheOnNavigation: true,
       reloadOnOnline: true,
       disable: false,

@@ -22,7 +22,7 @@ interface RecentShelfProps {
   fixedColumns: number;
   isSelectMode: boolean;
   selectedBooks: ReadonlySet<string>;
-  onOpenBook: (book: Book) => void;
+  onOpenBook: (book: Book) => Promise<boolean>;
   toggleSelection: (hash: string) => void;
   handleSetSelectMode: (selectMode: boolean) => void;
   handleBookUpload: (book: Book) => void;
@@ -82,7 +82,7 @@ const RecentSlide: React.FC<RecentSlideProps> = ({
     toggleSelection(book.hash);
   };
 
-  const tapBook = useBookTap(onOpenBook, showBookDetailsModal);
+  const { tapBook, opening } = useBookTap(onOpenBook, showBookDetailsModal);
   const focusBook = useBookFocus(showBookDetailsModal);
   const handleActivate = (byKey?: boolean) => {
     if (isSelectMode) {
@@ -135,6 +135,7 @@ const RecentSlide: React.FC<RecentSlideProps> = ({
             coverFit={coverFit}
             isSelectMode={isSelectMode}
             bookSelected={bookSelected}
+            opening={opening}
             transferProgress={transferProgress}
             handleBookUpload={handleBookUpload}
             handleBookDownload={handleBookDownload}

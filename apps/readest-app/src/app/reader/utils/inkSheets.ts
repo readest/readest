@@ -1,5 +1,4 @@
 import { renderStrokes } from '@/services/handwriting/renderer';
-import type { InkScreen } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
 import type { InkStroke } from '@/services/handwriting/model';
 
@@ -13,8 +12,19 @@ export interface InkHost {
   clips: boolean;
 }
 
+/** Paginated: the screen of pages a stroke's content is on, in window coordinates. */
+export interface InkScreen {
+  rect: PageRect;
+  /** Whether it is the screen shown, or one before or after it. */
+  shown: boolean;
+}
+
 /** A stroke where it shows now; paginated, with the screen of pages its content is on. */
-export type PlacedStroke = InkStroke & { screen?: InkScreen };
+export type PlacedStroke = InkStroke & {
+  screen?: InkScreen;
+  /** The mark of a folded margin note; `id` is the note's. */
+  folded?: true;
+};
 
 /** Strokes normalized to one rect, in viewport coordinates. */
 export interface InkLayer {

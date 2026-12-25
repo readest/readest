@@ -125,10 +125,10 @@ function applyReplacementMulti(
 
     let text = textNode.textContent;
     const matches: Array<{ index: number; length: number }> = [];
-    let match: RegExpExecArray | null;
 
-    while ((match = regex.exec(text)) !== null) {
-      if (!isValidMatch(text, match, rule)) continue;
+    // matchAll moves on past an empty match, which exec finds again for ever.
+    for (const match of text.matchAll(regex)) {
+      if (!match[0] || !isValidMatch(text, match, rule)) continue;
       matches.push({ index: match.index, length: match[0].length });
     }
 

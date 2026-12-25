@@ -24,7 +24,6 @@ it('shows preparation once, monotonic page progress, then keeps background pages
   expect(dispatch).toHaveBeenCalledTimes(1);
   expect(dispatch.mock.calls[0]?.[1]).toMatchObject({
     message: 'Preparing text recognition...',
-    placement: 'top',
     timeout: 0,
   });
   expect(dispatch.mock.calls[0]?.[1]).not.toHaveProperty('progress');

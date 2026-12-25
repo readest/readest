@@ -58,7 +58,6 @@ export const useOcrProgress = (enabled: boolean, language: string) => {
       eventDispatcher.dispatch('toast', {
         id: toastId,
         type: 'info',
-        placement: 'top',
         ...(recognizing ? { progress: percentage } : {}),
         message: recognizing
           ? _('Recognizing text: {{progress}}%', { progress: percentage })

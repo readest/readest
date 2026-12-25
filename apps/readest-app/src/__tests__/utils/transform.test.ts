@@ -43,6 +43,14 @@ describe('transformBookNoteToDB with handwriting', () => {
     expect(transformBookNoteFromDB(db).ink).toEqual(ink.ink);
   });
 
+  it('carries what a drawing merges by, and no key for one without it', () => {
+    const inkMeta = { erased: { s0: 5 }, ratio: 1.4 };
+    const db = transformBookNoteToDB({ ...ink, inkMeta }, 'user1');
+    expect(db.ink_meta).toEqual(inkMeta);
+    expect(transformBookNoteFromDB(db).inkMeta).toEqual(inkMeta);
+    expect('inkMeta' in transformBookNoteFromDB({ ...db, ink_meta: null })).toBe(false);
+  });
+
   it('leaves the ink column alone for other notes', () => {
     const db = transformBookNoteToDB({ ...ink, type: 'annotation', ink: undefined }, 'user1');
     // An absent key is not sent, so an upsert never clears stored strokes.

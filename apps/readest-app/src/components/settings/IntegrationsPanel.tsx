@@ -10,6 +10,7 @@ import {
   RiBook3Line,
   RiBookmark3Line,
   RiBookMarkedLine,
+  RiBookletLine,
   RiFileList3Line,
   RiMarkdownLine,
   RiDiscordLine,
@@ -41,6 +42,7 @@ import { CatalogManager } from '@/app/opds/components/CatalogManager';
 import { saveSysSettings } from '@/helpers/settings';
 import { isCloudSyncAllowed } from '@/utils/access';
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
+import { canSignInToAniList } from '@/services/anilist/anilistOAuth';
 import {
   getLocalSendAlias,
   isLocalSendEnabled,
@@ -60,6 +62,7 @@ import ReadwiseForm from './integrations/ReadwiseForm';
 import HardcoverForm from './integrations/HardcoverForm';
 import PageboundForm from './integrations/PageboundForm';
 import NeoDBForm from './integrations/NeoDBForm';
+import AniListForm from './integrations/AniListForm';
 import NotionForm from './integrations/NotionForm';
 import ObsidianForm from './integrations/ObsidianForm';
 import SendToReadestForm from './integrations/SendToReadestForm';
@@ -109,6 +112,7 @@ type SubPage =
   | 'hardcover'
   | 'pagebound'
   | 'neodb'
+  | 'anilist'
   | 'notion'
   | 'obsidian'
   | 'opds'
@@ -259,6 +263,7 @@ const IntegrationsPanel: React.FC = () => {
       requestedSubPage === 'hardcover' ||
       requestedSubPage === 'pagebound' ||
       requestedSubPage === 'neodb' ||
+      requestedSubPage === 'anilist' ||
       requestedSubPage === 'notion' ||
       requestedSubPage === 'opds' ||
       requestedSubPage === 'audiobookshelf' ||
@@ -537,6 +542,12 @@ const IntegrationsPanel: React.FC = () => {
         <NeoDBForm onBack={() => setSubPage(null)} />
       </div>
     );
+  if (subPage === 'anilist')
+    return (
+      <div className='my-4 w-full'>
+        <AniListForm onBack={() => setSubPage(null)} />
+      </div>
+    );
   if (subPage === 'notion')
     return (
       <div className='my-4 w-full'>
@@ -610,6 +621,10 @@ const IntegrationsPanel: React.FC = () => {
   const neodbStatus =
     settings.neodb?.enabled && settings.neodb.accessToken
       ? _('Connected as {{user}}', { user: settings.neodb.username })
+      : _('Not connected');
+  const anilistStatus =
+    settings.anilist?.enabled && settings.anilist.accessToken
+      ? _('Connected as {{user}}', { user: settings.anilist.username })
       : _('Not connected');
   const notionStatus =
     settings.notion?.enabled && settings.notion.accessToken && settings.notion.databaseId
@@ -826,6 +841,14 @@ const IntegrationsPanel: React.FC = () => {
               status={neodbStatus}
               onClick={() => setSubPage('neodb')}
             />
+            {canSignInToAniList() && (
+              <IntegrationRow
+                icon={RiBookletLine}
+                title={_('AniList')}
+                status={anilistStatus}
+                onClick={() => setSubPage('anilist')}
+              />
+            )}
             <IntegrationRow
               icon={RiFileList3Line}
               title={_('Notion')}

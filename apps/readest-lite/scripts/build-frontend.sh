@@ -16,5 +16,10 @@ rsync -a --include '*/' --include '*.map' --exclude '*' --prune-empty-dirs ../re
 cargo run --release -p blitz-qjs-script --bin qjs-precompile -- dist
 python3 scripts/keyboard-words.py dist/keyboard
 # Each Tauri command this bundle calls that Readest answers on Linux and Lite doesn't must be in
-# parity/commands-missing.json, with why (parity/commands.py).
-python3 parity/commands.py
+# parity/commands-missing.json, with why (parity/commands.py). It reads what a build of each app
+# leaves in gen/, which a clean machine doesn't have yet.
+if [ -f src-tauri/gen/schemas/acl-manifests.json ] && [ -f ../readest-app/src-tauri/gen/schemas/acl-manifests.json ]; then
+  python3 parity/commands.py
+else
+  echo 'parity/commands.py not run: Readest and Lite have not both been built here'
+fi

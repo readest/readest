@@ -340,6 +340,14 @@ describe('Paginator chunked section (browser)', () => {
     let stabilized = waitFor(paginator, 'stabilized');
     await paginator.goTo({ index: 2, anchor: 0 });
     await stabilized;
+    // the closing paragraph and the wrapped text load before the page
+    await vi.waitFor(
+      () =>
+        expect(paginator.getContents().filter((c) => c.index === 1 && c.contentPages)).toHaveLength(
+          2,
+        ),
+      { timeout: 5000 },
+    );
 
     const seen: string[] = [];
     for (let i = 0; i < 3; i++) {
@@ -347,9 +355,9 @@ describe('Paginator chunked section (browser)', () => {
       const { index, range } = relocations.at(-1)!;
       seen.push(`${index}:${range.toString().trim().slice(0, 12)}`);
     }
-    // back from the next section (whose page shares the closing paragraph)
-    // straight into the end of the wrapped text: the empty chunks are neither
-    // shown nor rendered
+    // back from the next section straight into the end of the wrapped text,
+    // beside the closing paragraph: the empty chunks are neither shown nor
+    // rendered
     expect(seen).toEqual([
       expect.stringMatching(/^1:44\d\d\./),
       expect.stringMatching(/^1:44\d\d\./),

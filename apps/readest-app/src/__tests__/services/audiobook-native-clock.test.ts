@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -21,6 +21,8 @@ describe('NativeAudiobookClock', () => {
     playing: boolean;
     endedIndex?: number;
     failedIndex?: number;
+    undecodable?: boolean;
+    receivedBytes?: number;
   };
   let unregister: ReturnType<typeof vi.fn>;
 
@@ -61,6 +63,126 @@ describe('NativeAudiobookClock', () => {
     expect(load?.['path']).toBe('https://abs.example/api/items/1/file/1?token=t');
     expect(load?.['positionMs']).toBe(12500);
     expect(clock.currentTime).toBe(12.5);
+  });
+
+  // The Linux player can't stream, so a catalog's track is downloaded first
+  // (#9474), which can take minutes.
+  describe('with a file to fetch first', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const fetching = () => {
+      const files: Record<string, (path: string) => void> = {};
+      const getFile = (url: string) => new Promise<string>((done) => (files[url] = done));
+      const land = async (n: number) => {
+        await vi.waitFor(() => expect(files[`http://x/${n}.m4b`]).toBeDefined());
+        files[`http://x/${n}.m4b`]!(`/cache/${n}.m4b`);
+      };
+      return { land, clock: new NativeAudiobookClock({ getFile }) };
+    };
+    const loaded = () => controlCalls.filter((c) => c['action'] === 'load').map((c) => c['path']);
+
+    test('loads the file, and reads the start position until then', async () => {
+      const { land, clock } = fetching();
+      const loading = clock.load('http://x/1.m4b', 90);
+      expect(clock.currentTime).toBe(90);
+      // A pause meanwhile saves this position.
+      clock.pause();
+      expect(clock.currentTime).toBe(90);
+      expect(loaded()).toEqual([]);
+
+      await land(1);
+      await loading;
+      expect(loaded()).toEqual(['/cache/1.m4b']);
+      expect(clock.currentTime).toBe(90);
+    });
+
+    test('does not end the last track again while the next one is fetched', async () => {
+      vi.useFakeTimers();
+      const { land, clock } = fetching();
+      const ended = vi.fn();
+      clock.addEventListener('ended', ended);
+      const first = clock.load('http://x/1.m4b', 0);
+      await land(1);
+      await first;
+      await clock.play();
+      position = { session: 5, index: -1, positionMs: 60_000, playing: false, endedIndex: 0 };
+      await vi.advanceTimersByTimeAsync(300);
+      expect(ended).toHaveBeenCalledTimes(1);
+
+      const next = clock.load('http://x/2.m4b', 0);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(ended).toHaveBeenCalledTimes(1);
+      expect(clock.currentTime).toBe(0);
+      await land(2);
+      await next;
+      clock.destroy();
+    });
+
+    // #9484
+    test.each(['a newer load', 'destroy()'])('cancels the download on %s', async (by) => {
+      const signals: AbortSignal[] = [];
+      const getFile = (_: string, signal: AbortSignal) => {
+        signals.push(signal);
+        return new Promise<string>((_, reject) =>
+          signal.addEventListener('abort', () => reject(signal.reason)),
+        );
+      };
+      const clock = new NativeAudiobookClock({ getFile });
+      const first = clock.load('http://x/1.m4b', 0);
+      await vi.waitFor(() => expect(signals).toHaveLength(1));
+      if (by === 'destroy()') clock.destroy();
+      else void clock.load('http://x/2.m4b', 0);
+
+      // Not a failure: the listener went elsewhere.
+      await expect(first).resolves.toBeUndefined();
+      expect(signals[0]!.aborted).toBe(true);
+      expect(loaded()).toEqual([]);
+      clock.destroy();
+    });
+
+    // Between the file and the load another book may take the player.
+    test('leaves nothing to set up between the file and the load', async () => {
+      const { land, clock } = fetching();
+      const actions = () => controlCalls.map((c) => c['action']);
+      const loading = clock.load('http://x/1.m4b', 0);
+      await vi.waitFor(() => expect(actions()).toEqual(['start-session', 'abort']));
+      await land(1);
+      await loading;
+      expect(actions()).toEqual(['start-session', 'abort', 'load', 'set-rate']);
+    });
+
+    test('plays nothing when it was destroyed meanwhile', async () => {
+      const { land, clock } = fetching();
+      const loading = clock.load('http://x/1.m4b', 0);
+      const landing = land(1); // once it is asked for
+      await new Promise((resolve) => setTimeout(resolve));
+      clock.destroy();
+      await landing;
+      await loading;
+      expect(loaded()).toEqual([]);
+    });
+  });
+
+  // A skip while the clock still registers its listener.
+  test.each([
+    'streams',
+    'fetches files',
+  ])('a load overtaken early sends the player nothing: %s', async (how) => {
+    let registered = () => {};
+    vi.mocked(addPluginListener).mockImplementationOnce(
+      () => new Promise((done) => (registered = () => done({ unregister } as never))),
+    );
+    const getFile = how === 'streams' ? undefined : async (url: string) => url;
+    const clock = new NativeAudiobookClock({ getFile });
+    const first = clock.load('http://x/1.m4b', 0);
+    await clock.load('http://x/2.m4b', 0);
+    const sent = controlCalls.length;
+
+    registered();
+    await first;
+    expect(controlCalls.slice(sent)).toEqual([]);
   });
 
   test('load() resolves once the plugin accepts it, not once it starts buffering', async () => {
@@ -197,6 +319,78 @@ describe('NativeAudiobookClock', () => {
 
     playoutEvents!({ type: 'error', session: 5, index: 0 });
     expect(error).toHaveBeenCalledOnce();
+  });
+
+  // #9511: the players that can tell say when the file itself is at fault.
+  describe('undecodable', () => {
+    test.each([
+      ['Undecodable audio: ERROR_CODE_DECODING_FAILED', true],
+      ['ERROR_CODE_IO_FILE_NOT_FOUND', false],
+      // Linux, headphones unplugged
+      ['The requested device is no longer available', false],
+      [undefined, false],
+    ])('goes by the message of an error event: %s', async (message, undecodable) => {
+      const clock = new NativeAudiobookClock();
+      const seen: unknown[] = [];
+      clock.addEventListener('error', () => seen.push(clock.undecodable));
+      await clock.load('/books/1.m4b', 0);
+      playoutEvents!({ type: 'error', session: 5, index: 0, message });
+      expect(seen).toEqual([undecodable]);
+    });
+
+    test.each([
+      ['Native tts error: Undecodable audio: no supported audio track', true],
+      ['Native tts error: No audio output device', false],
+    ])('goes by the reason a load is refused for: %s', async (reason, undecodable) => {
+      const clock = new NativeAudiobookClock();
+      await clock.load('/books/1.m4b', 0);
+      const play = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+        const { payload } = (args ?? {}) as { payload?: { action?: string } };
+        if (payload?.action === 'load') throw reason;
+        return play(cmd, args);
+      });
+      await expect(clock.load('/books/2.opus', 0)).rejects.toBe(reason);
+      expect(clock.undecodable).toBe(undecodable);
+      vi.mocked(invoke).mockImplementation(play);
+      await clock.load('/books/1.m4b', 0);
+      expect(clock.undecodable).toBe(false);
+    });
+
+    test.each([true, undefined])('goes by the position read on iOS: %s', async (undecodable) => {
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const seen: unknown[] = [];
+      clock.addEventListener('error', () => seen.push(clock.undecodable));
+      await clock.load('https://abs.example/f/1', 0);
+      position = { session: 5, index: -1, positionMs: 0, playing: false, failedIndex: 0 };
+      position.undecodable = undecodable;
+      playoutEvents!({ type: 'error', session: 5, index: 0 });
+      await vi.waitFor(() => expect(seen).toEqual([undecodable === true]));
+    });
+  });
+
+  test('stays where it was when paused while play() is on its way', async () => {
+    vi.useFakeTimers();
+    try {
+      const clock = new NativeAudiobookClock();
+      await clock.load('/books/1.m4b', 30);
+      const playing = clock.play();
+      clock.pause();
+      await playing;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(clock.currentTime).toBe(30);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('does not resume the player when paused before its session is ready', async () => {
+    const clock = new NativeAudiobookClock();
+    const playing = clock.play();
+    clock.pause();
+    await playing;
+    const sent = controlCalls.map((c) => c['action']);
+    expect(sent.filter((action) => action === 'pause' || action === 'resume')).toEqual(['pause']);
   });
 
   // Single error signaling: a load() that the plugin itself rejects must only
@@ -356,6 +550,184 @@ describe('NativeAudiobookClock', () => {
 
     position = { session: 5, index: -1, positionMs: 0, playing: false };
     await vi.waitFor(() => expect(clock.paused).toBe(true));
+  });
+
+  // #9437: AVPlayer reports no error for a dropped connection. It waits for
+  // data that never comes, also once the server is back.
+  describe('a stream that goes silent (iOS)', () => {
+    const URL_1 = 'https://bo.example/f/1';
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const playing = async () => {
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const stall = vi.fn();
+      clock.onStall = stall;
+      await clock.load(URL_1, 0);
+      await clock.play();
+      return { clock, stall };
+    };
+
+    test('reports a stall once no more data comes in', async () => {
+      const { stall } = await playing();
+      position = {
+        session: 5,
+        index: 0,
+        positionMs: 42_000,
+        playing: false,
+        receivedBytes: 680_000,
+      };
+
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(stall).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(stall).toHaveBeenCalledTimes(1);
+    });
+
+    test('leaves a slow stream alone while data comes in', async () => {
+      const { stall } = await playing();
+      for (let sec = 0; sec < 60; sec += 10) {
+        position = {
+          session: 5,
+          index: 0,
+          positionMs: 42_000,
+          playing: false,
+          receivedBytes: 680_000 + sec,
+        };
+        await vi.advanceTimersByTimeAsync(10_000);
+      }
+      expect(stall).not.toHaveBeenCalled();
+    });
+
+    test('leaves a player alone that is not waiting for data', async () => {
+      const { stall } = await playing();
+      position = { session: 5, index: 0, positionMs: 42_000, playing: false };
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(stall).not.toHaveBeenCalled();
+    });
+
+    test('does not count the time spent paused', async () => {
+      const { clock, stall } = await playing();
+      position = {
+        session: 5,
+        index: 0,
+        positionMs: 42_000,
+        playing: false,
+        receivedBytes: 680_000,
+      };
+      await vi.advanceTimersByTimeAsync(15_000);
+      clock.pause();
+      await vi.advanceTimersByTimeAsync(60_000);
+      await clock.play();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(stall).not.toHaveBeenCalled();
+    });
+
+    // A poll sent before the seek still reads the old position.
+    test('starts counting again after a seek', async () => {
+      const { clock, stall } = await playing();
+      position = {
+        session: 5,
+        index: 0,
+        positionMs: 42_000,
+        playing: false,
+        receivedBytes: 680_000,
+      };
+      await vi.advanceTimersByTimeAsync(19_000);
+      await clock.seek(100);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(stall).not.toHaveBeenCalled();
+    });
+
+    // The player seeks in place when told to load the file it holds, and goes on
+    // waiting on a connection that hangs.
+    test('loads the same track into a new session after a stall', async () => {
+      const { clock } = await playing();
+      position = {
+        session: 5,
+        index: 0,
+        positionMs: 42_000,
+        playing: false,
+        receivedBytes: 680_000,
+      };
+      await vi.advanceTimersByTimeAsync(21_000);
+
+      const answer = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+        const res = await answer(cmd, args);
+        const action = (args as { payload?: Record<string, unknown> })?.payload?.['action'];
+        return action === 'start-session' ? { session: 6 } : res;
+      });
+      controlCalls = [];
+      await clock.load(URL_1, 42);
+      expect(controlCalls.map((call) => call['action'])).toEqual([
+        'start-session',
+        'load',
+        'set-rate',
+      ]);
+
+      controlCalls = [];
+      await clock.load(URL_1, 50);
+      expect(controlCalls.map((call) => call['action'])).toEqual(['load', 'set-rate']);
+
+      // The dead stream's position no longer counts, the new one's does.
+      await clock.play();
+      position = { session: 5, index: 0, positionMs: 7_000, playing: false };
+      await vi.advanceTimersByTimeAsync(250);
+      expect(clock.currentTime).toBeGreaterThanOrEqual(50);
+      position = { session: 6, index: 0, positionMs: 60_000, playing: false };
+      await vi.advanceTimersByTimeAsync(250);
+      expect(clock.currentTime).toBe(60);
+    });
+
+    // The page sleeps under the screen lock while the player plays on.
+    test('reads where the audio got to when the track fails', async () => {
+      const { clock } = await playing();
+      const error = vi.fn(() => clock.currentTime);
+      clock.addEventListener('error', error);
+      position = { session: 5, index: 0, positionMs: 10_000, playing: true };
+      await vi.advanceTimersByTimeAsync(250);
+      position = { session: 5, index: -1, positionMs: 900_000, playing: false, failedIndex: 0 };
+      await vi.advanceTimersByTimeAsync(250);
+
+      expect(error).toHaveReturnedWith(900);
+    });
+
+    test('plays on from the same spot through the controller', async () => {
+      const controller = new AudiobookController(
+        {
+          itemId: 'b1',
+          title: 'Book',
+          author: 'Author',
+          tracks: [{ index: 1, startOffset: 0, duration: 600, contentUrl: '/f/1' }],
+          chapters: [],
+          resolveUrl: () => URL_1,
+          startAt: 0,
+        } as unknown as ConstructorParameters<typeof AudiobookController>[0],
+        new NativeAudiobookClock({ queuesNext: true }),
+      );
+      await controller.start();
+      position = {
+        session: 5,
+        index: 0,
+        positionMs: 42_000,
+        playing: false,
+        receivedBytes: 680_000,
+      };
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(controller.state).toBe('paused');
+
+      controlCalls = [];
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(controller.state).toBe('playing');
+      expect(controlCalls).toContainEqual({ action: 'load', path: URL_1, positionMs: 42_000 });
+      await controller.shutdown();
+    });
   });
 
   // #8686: the WebView sleeps under the iOS screen lock while the native

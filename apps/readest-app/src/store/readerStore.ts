@@ -28,6 +28,7 @@ import { openFeedBookDoc } from '@/services/rss/feedReader';
 import { computeBookNav, hydrateBookNav, isBookNavCacheCurrent, updateToc } from '@/services/nav';
 import {
   formatTitle,
+  getLocalBookFilename,
   getMetadataHash,
   getPrimaryLanguage,
   parseSeriesPosition,
@@ -97,8 +98,10 @@ const getSeriesFit = async (book: Book, appService: AppService, settings: System
     .sort((a, b) => b.updatedAt - a.updatedAt);
   for (const volume of volumes) {
     // Read on another device only, it has no settings here.
-    const { location, viewSettings } = await appService.loadBookConfig(volume, settings);
-    if (!location || !viewSettings) continue;
+    // One that can't be read doesn't keep this book from opening.
+    const config = await appService.loadBookConfig(volume, settings).catch(() => null);
+    if (!config?.location || !config.viewSettings) continue;
+    const { viewSettings } = config;
     return { zoomMode: viewSettings.zoomMode, writingMode: viewSettings.writingMode };
   }
   return undefined;
@@ -138,6 +141,7 @@ interface ReaderStore {
     timeinfo: TimeInfo,
     range: Range,
     fraction: number,
+    atEnd?: boolean,
   ) => void;
   getProgress: (key: string) => BookProgress | null;
   setView: (key: string, view: FoliateView | null) => void;
@@ -450,7 +454,15 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       if (file && (!bookDoc.metadata.title || bookDoc.metadata.title === file.name)) {
         bookDoc.metadata.title = getBaseFilename(file.name);
       }
-      book.sourceTitle = formatTitle(bookDoc.metadata.title);
+      // The managed file is named after sourceTitle: keep one that still finds it.
+      const fileTitle = formatTitle(bookDoc.metadata.title);
+      if (
+        !book.sourceTitle ||
+        (book.sourceTitle !== fileTitle &&
+          !(await appService.exists(getLocalBookFilename(book), 'Books')))
+      ) {
+        book.sourceTitle = fileTitle;
+      }
       // Correct language codes mistakenly set with language names
       if (typeof bookDoc.metadata?.language === 'string') {
         if (bookDoc.metadata.language in SUPPORTED_LANGNAMES) {
@@ -603,6 +615,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     timeinfo: TimeInfo,
     range: Range,
     fraction: number,
+    atEnd?: boolean,
   ) => {
     const id = key.split('-')[0]!;
     const bookData = useBookDataStore.getState().booksData[id];
@@ -621,7 +634,13 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       if (existingBook.readingStatus === 'unread') {
         newReadingStatus = undefined;
       }
-      if (progressPercentage >= 100 && existingBook.readingStatus !== 'finished') {
+      // A two-page spread is at its left page, so the last one can end a page
+      // short. Pages still being laid out can look like the end from anywhere.
+      const onLastSpread = !!atEnd && progress[0] >= progress[1] - 1;
+      if (
+        (progressPercentage >= 100 || onLastSpread) &&
+        existingBook.readingStatus !== 'finished'
+      ) {
         newReadingStatus = 'finished';
       }
       // foliate repeats a page turn's relocate once its scroll settles: an unchanged entry

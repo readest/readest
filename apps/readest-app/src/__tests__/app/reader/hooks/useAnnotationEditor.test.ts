@@ -88,7 +88,7 @@ const setup = (
   return { ...hook, setSelection };
 };
 
-const range = {} as Range;
+const range = document.createRange();
 
 beforeEach(() => {
   vi.clearAllMocks();

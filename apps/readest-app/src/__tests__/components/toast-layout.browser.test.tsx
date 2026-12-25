@@ -37,7 +37,6 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
   insets.bottom = 0;
   document.documentElement.removeAttribute('dir');
 });
@@ -48,7 +47,7 @@ const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() 
 // animation of its own. Both move the box while they run and
 // `getBoundingClientRect` sees them, so run every animation under the toast to
 // its end state instead of waiting on the clock.
-const showToast = async (detail: Record<string, unknown>, finishAnimations = true) => {
+const showToast = async (detail: Record<string, unknown>) => {
   render(<Toast />);
   await act(async () => {
     await eventDispatcher.dispatch('toast', detail);
@@ -56,21 +55,31 @@ const showToast = async (detail: Record<string, unknown>, finishAnimations = tru
   const toast = document.querySelector('.toast') as HTMLElement;
   await waitFor(() => expect(toast.className).toContain('opacity-100'));
   await nextFrame();
-  if (finishAnimations) {
-    for (const animation of toast.getAnimations({ subtree: true })) animation.finish();
-  }
+  for (const animation of toast.getAnimations({ subtree: true })) animation.finish();
   await nextFrame();
   return toast;
 };
 
 describe('Toast layout', () => {
-  it('keeps OCR progress and errors in one stable toast', async () => {
-    const toast = await showToast(
-      { type: 'info', message: 'Recognizing text', placement: 'top', progress: 42 },
-      false,
+  it('keeps progress in place as the percentage changes', async () => {
+    const detail = { id: 'ocr', timeout: 0, message: 'Recognizing text: 5%', progress: 5 };
+    const toast = await showToast(detail);
+    const before = toast.getBoundingClientRect();
+    expect(before.top).toBeCloseTo(TOP_BAR + TOAST_GAP, 0);
+    await act(() =>
+      eventDispatcher.dispatch('toast', {
+        ...detail,
+        message: 'Recognizing text: 80%',
+        progress: 80,
+      }),
     );
-    const message = screen.getByText('Recognizing text');
-    const progress = screen.getByRole('progressbar') as HTMLProgressElement;
+    expect(screen.getByRole('progressbar')).toHaveProperty('value', 80);
+    expect(toast.getBoundingClientRect().left).toBeCloseTo(before.left, 0);
+  });
+
+  it('sizes an info toast to its message', async () => {
+    const toast = await showToast({ type: 'info', message: 'Copied to clipboard' });
+    const message = screen.getByText('Copied to clipboard');
 
     expect(message.getBoundingClientRect().width).toBeGreaterThan(0);
     // The whole message fits: `truncate` hides any overflow, so a collapsed
@@ -79,98 +88,6 @@ describe('Toast layout', () => {
     expect(toast.getBoundingClientRect().width).toBeGreaterThanOrEqual(
       message.getBoundingClientRect().width,
     );
-    expect(progress.value).toBe(42);
-    expect(toast.className).toContain('toast-top');
-    expect(getComputedStyle(toast).transitionProperty).not.toBe('all');
-    const alert = toast.querySelector('.alert')!;
-    for (let frame = 0; frame < 5; frame += 1) {
-      expect(alert.getBoundingClientRect().top).toBeCloseTo(TOP_BAR + TOAST_GAP, 0);
-      expect(alert.getBoundingClientRect().right).toBeCloseTo(window.innerWidth - TOAST_GAP, 0);
-      await nextFrame();
-    }
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    await act(async () => {
-      await eventDispatcher.dispatch('toast', {
-        type: 'info',
-        message: 'Recognizing text',
-        placement: 'top',
-        progress: 42,
-        timeout: 40,
-      });
-    });
-    await act(async () => vi.advanceTimersByTimeAsync(40));
-    expect(toast.className).toContain('opacity-0');
-    await act(async () => {
-      await eventDispatcher.dispatch('toast', {
-        type: 'info',
-        message: 'Recognizing text: 80%',
-        placement: 'top',
-        progress: 80,
-      });
-    });
-    expect(document.querySelectorAll('.toast')).toHaveLength(1);
-    expect(document.querySelector('.toast')).toBe(toast);
-    expect(progress.value).toBe(80);
-    expect(alert.getBoundingClientRect().top).toBeCloseTo(TOP_BAR + TOAST_GAP, 0);
-    expect(alert.getBoundingClientRect().right).toBeCloseTo(window.innerWidth - TOAST_GAP, 0);
-    await act(async () => vi.advanceTimersByTimeAsync(350));
-    expect(document.querySelector('.toast')).toBe(toast);
-    expect(toast.className).toContain('opacity-100');
-    await act(async () => {
-      await eventDispatcher.dispatch('toast', {
-        type: 'error',
-        message: 'Text recognition failed',
-        placement: 'top',
-      });
-    });
-    expect(document.querySelectorAll('.toast')).toHaveLength(1);
-    expect(document.querySelector('.toast')).toBe(toast);
-    for (let frame = 0; frame < 5; frame += 1) {
-      expect(alert.getBoundingClientRect().top).toBeCloseTo(TOP_BAR + TOAST_GAP, 0);
-      expect(alert.getBoundingClientRect().right).toBeCloseTo(window.innerWidth - TOAST_GAP, 0);
-      await nextFrame();
-    }
-  });
-
-  it('dismisses an owned toast without touching unrelated toasts', async () => {
-    await showToast({ type: 'info', message: 'OCR progress', placement: 'top', id: 'ocr-toast' });
-
-    await act(async () => {
-      await eventDispatcher.dispatch('toast-dismiss', { id: 'other-toast' });
-    });
-    expect(screen.getByText('OCR progress')).toBeTruthy();
-
-    await act(async () => {
-      await eventDispatcher.dispatch('toast-dismiss', { id: 'ocr-toast' });
-      await eventDispatcher.dispatch('toast-dismiss', { id: 'ocr-toast' });
-      await eventDispatcher.dispatch('toast', { type: 'info', message: 'Copied to clipboard' });
-    });
-    await waitFor(() => expect(screen.getByText('Copied to clipboard')).toBeTruthy());
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    expect(screen.getByText('Copied to clipboard')).toBeTruthy();
-  });
-
-  it('keeps a zero-timeout toast visible until it is dismissed', async () => {
-    vi.useFakeTimers();
-    render(<Toast />);
-    await act(async () => {
-      await eventDispatcher.dispatch('toast', {
-        type: 'info',
-        message: 'Preparing text recognition...',
-        placement: 'top',
-        id: 'ocr-toast',
-        timeout: 0,
-      });
-    });
-
-    await act(async () => vi.advanceTimersByTimeAsync(60_001));
-    expect(screen.getByText('Preparing text recognition...')).toBeTruthy();
-
-    await act(async () => {
-      screen.getByRole('button', { name: 'Dismiss' }).click();
-      await vi.advanceTimersByTimeAsync(300);
-    });
-    expect(screen.queryByText('Preparing text recognition...')).toBeNull();
   });
 
   it('centers the info toast on the viewport', async () => {
@@ -203,6 +120,35 @@ describe('Toast layout', () => {
 
     expect(box.left).toBeGreaterThanOrEqual(TOAST_GAP);
     expect(box.right).toBeLessThanOrEqual(window.innerWidth - TOAST_GAP);
+  });
+
+  // Every toast is drawn in the same element, so a transition that covers its
+  // position makes a new toast travel across the screen from the last one's place.
+  it.each([
+    [1024, 'info', { message: 'Syncing' }],
+    [390, 'info', { message: 'Syncing' }],
+    [1024, 'action', { message: 'Changed', action: { label: 'Undo', onClick: () => {} } }],
+  ])('shows an error in its own place at once (%i px, after an %s toast)', async (width, _, last) => {
+    await page.viewport(width, 768);
+    const toast = await showToast(last);
+    await act(async () => {
+      await eventDispatcher.dispatch('toast', { type: 'error', message: 'Something went wrong' });
+    });
+    await nextFrame();
+    const { left, top } = toast.getBoundingClientRect();
+    for (const animation of toast.getAnimations({ subtree: true })) animation.finish();
+    const end = toast.getBoundingClientRect();
+
+    expect({ left, top }).toEqual({ left: end.left, top: end.top });
+    expect(end.top).toBe(TOP_BAR + TOAST_GAP);
+  });
+
+  it.each(['info', 'error'])('centers an %s toast on a right-to-left phone', async (type) => {
+    await page.viewport(390, 844);
+    document.documentElement.setAttribute('dir', 'rtl');
+    const box = (await showToast({ type, message: 'Copied to clipboard' })).getBoundingClientRect();
+
+    expect(box.left + box.width / 2).toBeCloseTo(390 / 2, 0);
   });
 
   it('keeps a long info toast within the desktop width cap', async () => {

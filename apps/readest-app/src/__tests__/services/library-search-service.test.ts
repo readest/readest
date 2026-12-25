@@ -17,7 +17,12 @@ import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
 import { migrate } from '@/services/database/migrate';
 import { getMigrations } from '@/services/database/migrations';
 import { BookFileNotFoundError } from '@/services/errors';
-import type { Book, BookContent, LibrarySearchConfig } from '@/types/book';
+import type {
+  Book,
+  BookContent,
+  LibrarySearchConfig,
+  LibrarySearchSectionResult,
+} from '@/types/book';
 import type { DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
 
@@ -289,31 +294,37 @@ describe('searchLibraryBooks', () => {
   it('keeps only the displayed text in excerpts (#8942)', async () => {
     setFlagsFromString('--expose-gc');
     const gc = runInNewContext('gc') as () => void;
-    // One pass leaves some of the search's own garbage; two settle it.
-    const heapUsed = () => {
-      gc();
-      gc();
+    // The search's own garbage can take a few passes and event-loop turns to go.
+    const heapUsed = async () => {
+      for (let i = 0; i < 8; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        gc();
+      }
       return getHeapStatistics().used_heap_size;
     };
-    const book = makeBook('retain', 'Retain');
-    // Long prose around each match: a context sliced from what it scanned
-    // would keep kilobytes alive.
-    const prose = 'The prince walked along the avenue and thought of nothing. '.repeat(40);
-    const chapter = Array.from({ length: 100 }, () => `${prose}needle ${prose}`).join('\n\n');
-    const service = makeService(new Map([[book.hash, makeFile(`# Chapter\n${chapter}`)]]));
-    const results: unknown[] = [];
-    let matches = 0;
-    for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
-      if (event.type !== 'result') continue;
-      results.push(event.result);
-      matches += event.result.subitems.length;
-    }
+    // On its own, so that only the results outlive it: the scanned text, let go
+    // between the two measurements, would count as kept by them.
+    const search = async () => {
+      const book = makeBook('retain', 'Retain');
+      // Long prose around each match: a context sliced from what it scanned
+      // would keep kilobytes alive.
+      const prose = 'The prince walked along the avenue and thought of nothing. '.repeat(40);
+      const chapter = Array.from({ length: 100 }, () => `${prose}needle ${prose}`).join('\n\n');
+      const service = makeService(new Map([[book.hash, makeFile(`# Chapter\n${chapter}`)]]));
+      const results: LibrarySearchSectionResult[] = [];
+      for await (const event of searchLibraryBooks(service, [book], 'needle', { config })) {
+        if (event.type === 'result') results.push(event.result);
+      }
+      return results;
+    };
+    const results = await search();
+    const matches = results.reduce((sum, { subitems }) => sum + subitems.length, 0);
     expect(matches).toBe(100);
-    const held = heapUsed();
+    const held = await heapUsed();
     results.length = 0;
     // The results themselves take about 400 bytes a match; slices of the
     // scanned text kept about 4 KB a match alive.
-    expect((held - heapUsed()) / matches).toBeLessThan(1024);
+    expect((held - (await heapUsed())) / matches).toBeLessThan(1024);
   });
 
   it('stops the excerpt before a character that straddles the limit', async () => {

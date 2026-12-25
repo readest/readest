@@ -15,6 +15,7 @@ import { withOriginSuppressed } from '@/app/opds/utils/opdsReq';
 import { isTauriAppPlatform } from '@/services/environment';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { tlsFetch } from '@/utils/tls';
+import { isUnauthorizedDownload, tauriDownload, type ProgressHandler } from '@/utils/transfer';
 import type { BookOrbitSettings } from '@/types/settings';
 import { isSupportedManifest } from './manifest';
 import type { BookOrbitManifest } from './manifest';
@@ -130,6 +131,7 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   headers?: Record<string, string>;
   body?: string;
+  signal?: AbortSignal;
 }
 
 const boFetch = (
@@ -145,6 +147,7 @@ const boFetch = (
       method: init.method ?? 'GET',
       headers: withOriginSuppressed(init.headers ?? {}),
       body: init.body,
+      signal: init.signal,
     },
     allowSelfSignedCert,
   );
@@ -390,13 +393,45 @@ export class BookOrbitClient {
     });
   }
 
-  async fetchAsset(contentPath: string, headers?: Record<string, string>): Promise<Response> {
-    const init = headers ? { headers } : {};
+  async fetchAsset(
+    contentPath: string,
+    headers?: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const init: RequestOptions = { headers, signal };
     let res = await this.#fetch(contentPath, init);
     if (res.status === 401) {
       await this.#login();
       res = await this.#fetch(contentPath, init);
     }
     return res;
+  }
+
+  /** An asset's bytes into a file, for a player that can't stream them (apps only). */
+  async downloadAsset(
+    contentPath: string,
+    path: string,
+    onProgress: ProgressHandler,
+    signal: AbortSignal,
+  ): Promise<Record<string, string>> {
+    const download = () =>
+      tauriDownload(
+        `${this.#base}${contentPath}`,
+        path,
+        onProgress,
+        { ...this.customHeaders, Authorization: `Bearer ${this.accessToken}` },
+        undefined,
+        // One request: a slow download outlasts the token, which lasts 15 minutes.
+        true,
+        this.allowSelfSignedCert,
+        signal,
+      );
+    try {
+      return await download();
+    } catch (error) {
+      if (!isUnauthorizedDownload(error)) throw error;
+      await this.refreshAccessToken();
+      return await download();
+    }
   }
 }

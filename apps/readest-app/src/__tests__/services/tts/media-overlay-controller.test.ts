@@ -1417,6 +1417,42 @@ describe('narration mark source and timeline', () => {
     expect(preloadSection.mock.calls[1]![0]).toBe(preloadSection.mock.calls[0]![0]);
   });
 
+  test('does not offer the next section when reading stops at the end of the chapter', async () => {
+    const controller = new TTSController(null, makeView([true, true]));
+    await controller.init();
+    await controller.initViewTTS(0);
+    const client = controller.ttsMediaOverlayClient;
+    const capabilities = client.getCapabilities();
+    vi.spyOn(client, 'getCapabilities').mockReturnValue({ ...capabilities, preloadsAudio: true });
+    const preloadSection = vi.spyOn(client, 'preloadSection').mockResolvedValue();
+    controller.stopAtChapterEnd = true;
+
+    await controller.preloadNextSSML();
+
+    expect(preloadSection).not.toHaveBeenCalled();
+  });
+
+  test('takes the next section back when told to stop at the end of the chapter', async () => {
+    const controller = new TTSController(null, makeView([true, true]));
+    await controller.init();
+    await controller.initViewTTS(0);
+    const client = controller.ttsMediaOverlayClient;
+    const capabilities = client.getCapabilities();
+    vi.spyOn(client, 'getCapabilities').mockReturnValue({ ...capabilities, preloadsAudio: true });
+    const withdrawSection = vi.spyOn(client, 'withdrawSection').mockResolvedValue();
+    let queued!: () => void;
+    vi.spyOn(client, 'preloadSection').mockReturnValue(new Promise((res) => (queued = res)));
+
+    const preload = controller.preloadNextSSML();
+    await vi.waitFor(() => expect(client.preloadSection).toHaveBeenCalledOnce());
+    controller.stopAtChapterEnd = true;
+    expect(withdrawSection).toHaveBeenCalledTimes(1);
+    // The offer was still on its way: the file is queued only now.
+    queued();
+    await preload;
+    expect(withdrawSection).toHaveBeenCalledTimes(2);
+  });
+
   test('offers the next narrated section, stepping over one without a recording', async () => {
     const view = makeView([true, false, true]);
     const controller = new TTSController(null, view);

@@ -4,6 +4,7 @@
 // concerns — the rate-1.0 invariant and permanent-error classification.
 
 import { EDGE_TTS_PROTOCOL, EdgeSpeechTTS } from '@/libs/edgeTTS';
+import { getSpokenText } from '../spokenText';
 import type { TTSVoice } from '../types';
 import {
   SpeechProvider,
@@ -79,6 +80,11 @@ export class EdgeSpeechProvider implements SpeechProvider {
       }
       throw err;
     }
+  }
+
+  // Audio cached before the text was spelled out for the voice is not replayed.
+  cacheScope(req: SpeechSynthesisRequest): string {
+    return getSpokenText(req.text, req.lang) ? 'spoken-1' : '';
   }
 
   pickDefaultVoice(voices: TTSVoice[]): string | undefined {

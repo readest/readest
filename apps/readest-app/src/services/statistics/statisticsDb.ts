@@ -23,7 +23,7 @@ interface BookRow extends DatabaseRow {
   pages: number;
 }
 
-type CursorKey = 'push' | 'pull' | 'bookorbit-push' | `grimmory-push:${string}`;
+type CursorKey = 'push' | 'old-speed-push' | 'pull' | 'bookorbit-push' | `grimmory-push:${string}`;
 
 // Readest caps one page visit at this, so a longer event spans several pages
 // (a CrossPoint session recorded in whole percents) and says nothing about pace.
@@ -397,6 +397,41 @@ export class StatisticsDb {
       }
     }
     return { events, books: [...bookMap.values()] };
+  }
+
+  /**
+   * The speed v0.12.26 saved, which no page event carries (#9395), each sample
+   * on the event it was read in: its book's latest to have started by then, or
+   * else its first. The server never replaces speed, so only events without any
+   * can take it. A sample has its own start, so its date doesn't change.
+   */
+  async getOldSpeedEvents(): Promise<PageStatEvent[]> {
+    // Under one lock: a merge between the reads would move a book's events.
+    return this.exclusive(async () => {
+      const books = await this.db.select<{ md5: string }>(
+        'SELECT DISTINCT book_md5 AS md5 FROM readest_reading_speed ORDER BY book_md5',
+      );
+      const old: PageStatEvent[] = [];
+      for (const { md5 } of books) {
+        const samples = await this.db.select<PageSpeed>(
+          `SELECT lang, unit, count, duration_ms AS durationMs, start_time_ms AS startTimeMs
+           FROM readest_reading_speed WHERE book_md5 = ? ORDER BY start_time_ms`,
+          [md5],
+        );
+        const events = await this.selectBookEvents(md5);
+        const keyOf = (s: PageSpeed) => `${s.startTimeMs}:${s.unit}`;
+        const carried = new Set(events.flatMap((e) => e.speed?.map(keyOf) ?? []));
+        const free = events.filter((e) => !e.speed);
+        let i = 0;
+        for (const sample of samples) {
+          if (!free.length || carried.has(keyOf(sample))) continue;
+          while (i + 1 < free.length && free[i + 1]!.startTime * 1000 <= sample.startTimeMs) i++;
+          (free[i]!.speed ??= []).push(sample);
+        }
+        old.push(...free.filter((e) => e.speed));
+      }
+      return old;
+    });
   }
 
   // The statistics connection is shared across ReadingStatsTracker instances

@@ -66,6 +66,7 @@ vi.mock('foliate-js/overlayer.js', () => ({
 }));
 
 vi.mock('@/utils/ssml', () => ({
+  parseSSMLLang: vi.fn((_ssml: string, lang: string) => lang),
   filterSSMLWithLang: vi.fn((ssml: string) => ssml),
   parseSSMLMarks: vi.fn((ssml: string) => ({
     plainText: ssml ? 'hello' : '',
@@ -2211,6 +2212,22 @@ describe('TTSController', () => {
         expect(spoken).toEqual(['Page three opens.', 'Page one opens.']);
       });
 
+      // pdf.js marks every page as English, where "dl." ends a sentence.
+      test('sentences are split in the language the book is read in', async () => {
+        pages = pages.map(() => pdfPage('A venit dl. Popescu. Apoi plecă.'));
+        for (const { documentElement } of pages) documentElement.lang = 'en';
+        controller = new TTSController(mockAppService, mockView, false);
+        controller.ttsClient.getGranularities = vi.fn().mockReturnValue(['sentence']);
+        await controller.initViewTTS(1);
+        controller.setLang('ro');
+        expect(mockView.tts!.start()).toContain('Popescu');
+        const spoken = spokenMarks();
+        await controller.forward();
+        expect(controller.getSectionIndex()).toBe(2);
+        await controller.forward(true);
+        expect(spoken).toEqual(['A venit dl. Popescu.', 'Apoi plecă.']);
+      });
+
       // On a slow device the view can show a page before pdf.js has drawn its text.
       describe('on a page the view has not drawn yet', () => {
         const undrawn = page('<div class="textLayer"></div>');
@@ -2505,11 +2522,17 @@ describe('TTSController', () => {
         });
 
         test('a step still waiting when the session closes loads nothing', async () => {
+          let loaded = () => {};
+          const page = new Promise<void>((resolve) => (loaded = resolve));
+          load = async (index) => {
+            if (index === 2) await page;
+          };
           const first = controller.forward();
           await wait(2);
           const second = controller.forward();
           await wait(2);
           await controller.shutdown();
+          loaded();
           await Promise.all([first, second]);
           expect(loads).toEqual([2]);
         });

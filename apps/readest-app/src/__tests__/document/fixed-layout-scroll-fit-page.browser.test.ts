@@ -52,12 +52,14 @@ const mount = async (attributes: Record<string, string> = {}) => {
   await pause(400);
 };
 
-/** Waits until the strip has stood still for longer than it takes to settle. */
+/**
+ * Waits until the strip has stood still for longer than it takes to settle, by
+ * looks: a browser that stalls lets time pass without moving the strip.
+ */
 const settle = async () => {
   let last = -1;
-  let still = performance.now();
-  while (performance.now() - still < 350) {
-    if (renderer.scrollTop !== last) still = performance.now();
+  for (let still = 0; still < 12; still++) {
+    if (renderer.scrollTop !== last) still = 0;
     last = renderer.scrollTop;
     await pause(30);
   }
@@ -192,6 +194,7 @@ describe('Fit Page in vertical scrolling', () => {
   });
 
   // 10% too tall, the finger lifts past the end of the page.
+  // Eight swipes take over 8 s. Timed out, they would go on into the next test.
   it.each([
     110, 200,
   ])('swipes through a page at %i percent zoom before the next one', async (zoom) => {
@@ -213,7 +216,7 @@ describe('Fit Page in vertical scrolling', () => {
       [0, end],
       [0, 0],
     ]);
-  });
+  }, 30000);
 
   // Chrome 124 rests a swipe up to 3 px off its stop.
   it('swipes on from a zoomed page that rests just off its end', async () => {

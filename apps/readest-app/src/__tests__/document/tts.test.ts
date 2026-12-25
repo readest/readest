@@ -699,6 +699,104 @@ describe('sentence segmentation', () => {
     ]);
   });
 
+  it.each([
+    ['“Mr. Bennet, how can you abuse your own children?”', 'en'],
+    ['"Dr. Watson, I presume," he said.', 'en'],
+    ['‘Mrs. Long told me so.’', 'en'],
+    ['It was—Mr. Darcy himself.', 'en'],
+    ['He read it (Prof. Lang had not) twice.', 'en'],
+    ['“J. R. R. Tolkien wrote it.”', 'en'],
+    ['The rates fell (Fig. 3).', 'en'],
+    ['“No. 31 Lyon Place, Camberwell.”', 'en'],
+    ['»Dr. Müller ist da«, sagte er.', 'de'],
+  ])('keeps an abbreviation after an opening quote, bracket or dash inside: %s', (text, lang) => {
+    expect(sentencesOf(text, lang)).toEqual([text]);
+  });
+
+  it.each([
+    [['“No.', 'I will not go.”']],
+    [['“No.', 'I won’t.”']],
+    [['He took vitamin-C.', 'Then he slept.']],
+    [['“DON’T.', 'STOP.”']],
+    [["“DON'T.", 'STOP.”']],
+    [['He said “Go home.”', 'Mr. Bennet left.']],
+    [['“No. 31.', 'He said.”']],
+  ])('ends a sentence that only looks like an abbreviation: %j', (sentences) => {
+    expect(sentencesOf(sentences.join(' '))).toEqual(sentences);
+  });
+
+  it('keeps Romanian abbreviations inside the sentence', () => {
+    const text =
+      'Dl. Popescu stă pe str. Mihai Eminescu, ap. 12. Biserica Sf. Nicolae e din sec. XIX. Dădu din cap. Apoi plecă.';
+    expect(sentencesOf(text, 'ro')).toEqual([
+      'Dl. Popescu stă pe str. Mihai Eminescu, ap. 12.',
+      'Biserica Sf. Nicolae e din sec. XIX.',
+      'Dădu din cap.',
+      'Apoi plecă.',
+    ]);
+    expect(sentencesOf('Vezi art. 5 alin. (2) și cap. XC. Atât.', 'ro')).toEqual([
+      'Vezi art. 5 alin. (2) și cap. XC.',
+      'Atât.',
+    ]);
+    expect(sentencesOf('„Dl. Pop și prof. univ. dr. Ion Ene au venit.” Atât.', 'ro')).toEqual([
+      '„Dl. Pop și prof. univ. dr. Ion Ene au venit.”',
+      'Atât.',
+    ]);
+  });
+
+  it('ends a sentence after a Romanian word or name that is also an abbreviation', () => {
+    expect(sentencesOf('Îl cheamă Alin. Apoi pleacă. Vezi alin. (2). Atât.', 'ro')).toEqual([
+      'Îl cheamă Alin.',
+      'Apoi pleacă.',
+      'Vezi alin. (2).',
+      'Atât.',
+    ]);
+    expect(sentencesOf('Durează 30 sec. Operă de art. Gata.', 'ro')).toEqual([
+      'Durează 30 sec.',
+      'Operă de art.',
+      'Gata.',
+    ]);
+  });
+
+  // I-a, L-am and I se are how a sentence starts, not numerals.
+  it('does not take a Romanian pronoun for a numeral', () => {
+    for (const next of [
+      'I-a spus că vine.',
+      'L-am privit.',
+      'V-am auzit.',
+      'I se păru.',
+      'I s-a dat.',
+    ]) {
+      expect(sentencesOf(`Dădu din cap. ${next}`, 'ro')).toEqual(['Dădu din cap.', next]);
+    }
+    for (const text of [
+      'Vezi cap. I din lege.',
+      'Vezi vol. V.',
+      'Vezi cap. I, II.',
+      'Vezi vol. I-V.',
+      'În 44 î. Hr. și 9 d. Hr. a fost.',
+    ]) {
+      expect(sentencesOf(text, 'ro')).toEqual([text]);
+    }
+  });
+
+  it('applies the abbreviations of a language to that language only, whichever code it has', () => {
+    const text = 'A venit dl. Pop.';
+    for (const lang of ['ro', 'ro-RO', 'ron', 'rum']) {
+      expect(sentencesOf(text, lang)).toEqual([text]);
+    }
+    for (const lang of ['en', 'it', '']) {
+      expect(sentencesOf(text, lang)).toEqual(['A venit dl.', 'Pop.']);
+    }
+  });
+
+  it('knows an abbreviation spelled with a cedilla or a decomposed letter', () => {
+    for (const text of ['Pe șos. Kiseleff.', 'Pe şos. Kiseleff.']) {
+      expect(sentencesOf(text, 'ro')).toEqual([text]);
+      expect(sentencesOf(text.normalize('NFD'), 'ro')).toEqual([text.normalize('NFD')]);
+    }
+  });
+
   // #8217: with no space after 。！？ the segmenter ended a sentence after the
   // opening quote or bracket of the next one.
   it('puts an opening quote after a CJK sentence end in the next sentence', () => {

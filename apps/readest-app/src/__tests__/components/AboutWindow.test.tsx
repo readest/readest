@@ -16,12 +16,14 @@ const {
   mockIsTauriAppPlatform,
   mockInvoke,
   mockCheckForAppUpdates,
+  mockEnv,
 } = vi.hoisted(() => ({
   mockWriteTextToClipboard: vi.fn(async () => true),
   mockDispatch: vi.fn(),
   mockIsTauriAppPlatform: vi.fn(() => false),
   mockInvoke: vi.fn(),
   mockCheckForAppUpdates: vi.fn(),
+  mockEnv: { appService: { hasUpdater: true } as Record<string, unknown> },
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({
@@ -30,7 +32,7 @@ vi.mock('@/hooks/useTranslation', () => ({
 }));
 
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: { hasUpdater: true } }),
+  useEnv: () => mockEnv,
 }));
 
 vi.mock('@/store/settingsStore', () => ({
@@ -78,7 +80,9 @@ vi.mock('next/image', () => ({
 vi.mock('@/components/SupportLinks', () => ({ default: () => null }));
 vi.mock('@/components/LegalLinks', () => ({ default: () => null }));
 vi.mock('@/components/Link', () => ({
-  default: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  default: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
 }));
 vi.mock('@/components/Dialog', () => ({
   default: ({ children, onClose }: { children: ReactNode; onClose: () => void }) => (
@@ -264,5 +268,52 @@ describe('AboutWindow check update error auto-revert', () => {
     });
     expect(screen.queryByText('Error checking for updates')).toBeNull();
     expect(screen.getByRole('button', { name: 'Check Update' })).toBeTruthy();
+  });
+});
+
+describe('AboutWindow store rating link', () => {
+  afterEach(() => {
+    cleanup();
+    mockEnv.appService = { hasUpdater: true };
+  });
+
+  it.each([
+    [
+      'Google Play on Android',
+      { isAndroidApp: true, distChannel: 'playstore' },
+      'Rate Readest on Google Play',
+      'https://play.google.com/store/apps/details?id=com.bilingify.readest',
+    ],
+    [
+      'the App Store on iOS',
+      { isIOSApp: true, distChannel: 'appstore' },
+      'Rate Readest on the App Store',
+      'https://apps.apple.com/app/id6738622779?action=write-review',
+    ],
+    [
+      // An https link opens the browser on macOS, where no review can be written.
+      'the App Store on macOS',
+      { isMacOSApp: true, distChannel: 'appstore' },
+      'Rate Readest on the App Store',
+      'macappstore://apps.apple.com/app/id6738622779?action=write-review',
+    ],
+  ])('opens %s', async (_store, appService, name, href) => {
+    mockEnv.appService = appService;
+    await openDialog();
+
+    expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(href);
+  });
+
+  it.each([
+    ['Android APK', { isAndroidApp: true, distChannel: 'readest' }],
+    ['macOS DMG', { isMacOSApp: true, distChannel: 'readest' }],
+    ['sideloaded iOS', { isIOSApp: true, distChannel: 'readest' }],
+    ['Windows', { isWindowsApp: true, distChannel: 'readest' }],
+    ['web', { distChannel: 'readest' }],
+  ])('is absent outside the stores: %s', async (_build, appService) => {
+    mockEnv.appService = appService;
+    await openDialog();
+
+    expect(screen.queryByRole('link', { name: /Rate Readest/ })).toBeNull();
   });
 });

@@ -12,7 +12,16 @@ const h = vi.hoisted(() => ({
   durations: null as number[] | null,
   library: [] as Array<Record<string, unknown>>,
   clockOptions: undefined as unknown,
-  hooks: null as { onEnd?: (position: number | null) => void } | null,
+  nativeOptions: undefined as { getFile: (href: string) => Promise<string> } | undefined,
+  sources: [] as { native?: boolean }[],
+  downloads: [] as Record<string, unknown>[],
+  percents: [] as (number | null)[],
+  hooks: null as {
+    onTick?: (position: number) => void;
+    onSeek?: (position: number) => void;
+    onPause?: (position: number) => void;
+    onEnd?: (position: number | null, ended?: boolean) => void;
+  } | null,
 }));
 
 vi.mock('@/services/tts/TTSSessionManager', () => ({
@@ -34,7 +43,24 @@ vi.mock('@/services/opds/audioStream', () => ({
   fetchOpdsAudioBlob: async () => new Blob(),
   opdsAudioBlocker: () => null,
   needsAudioAuth: () => false,
-  probeAudioDurations: async (urls: string[]) => urls.map((_, i) => h.durations?.[i] ?? 20),
+  probeAudioDurations: async (urls: string[], sources: typeof h.sources) => {
+    h.sources = sources;
+    return urls.map((_, i) => h.durations?.[i] ?? 20);
+  },
+  needsNativeOpdsPlayer: (link: { href: string }) => link.href.endsWith('.m4b'),
+  downloadOpdsAudioFile: async (input: { onPercent: (percent: number) => void }) => {
+    h.downloads.push(input);
+    input.onPercent(50);
+    return '/cache/opds-audio/x.m4b';
+  },
+}));
+
+vi.mock('@/services/audiobook/NativeAudiobookClock', () => ({
+  NativeAudiobookClock: class {
+    constructor(options: typeof h.nativeOptions) {
+      h.nativeOptions = options;
+    }
+  },
 }));
 
 vi.mock('@/services/audiobook/AudiobookClock', () => ({
@@ -54,6 +80,9 @@ vi.mock('@/services/audiobook/AudiobookController', () => ({
     }
     getCurrentChapter() {
       return null;
+    }
+    setDownloadPercent(percent: number | null) {
+      h.percents.push(percent);
     }
   },
 }));
@@ -97,6 +126,44 @@ beforeEach(() => {
   h.session = null;
   h.claimed = [];
   h.durations = null;
+  h.clockOptions = undefined;
+  h.nativeOptions = undefined;
+  h.downloads = [];
+  h.percents = [];
+});
+
+// #9474: the Linux app's WebView can't decode an M4B, and its native player
+// plays files only.
+describe('a book only the native player can play', () => {
+  const withTracks = (...hrefs: string[]) =>
+    ({
+      ...(book as unknown as Record<string, unknown>),
+      filePath: makeOpdsAudioFilePath({
+        catalogId: 'c',
+        title: 'T',
+        author: 'A',
+        tracks: hrefs.map((href) => ({ href, mimeType: 'audio/mp4' })),
+      }),
+    }) as never;
+
+  it('downloads each track for the native player, and says how far it is', async () => {
+    await openOpdsAudiobookSession({ appService, book: withTracks('http://x/1.m4b') });
+
+    expect(h.sources).toMatchObject([{ native: true }]);
+    expect(h.clockOptions).toBeUndefined();
+    expect(await h.nativeOptions!.getFile('http://x/1.m4b')).toBe('/cache/opds-audio/x.m4b');
+    expect(h.downloads).toMatchObject([{ href: 'http://x/1.m4b', duration: 20 }]);
+    expect(h.percents).toEqual([50]);
+  });
+
+  // One player plays the whole book, and the native one decodes MP3 as well.
+  it('plays a book that also has MP3 tracks', async () => {
+    const mixed = withTracks('http://x/1.mp3', 'http://x/2.m4b');
+    await openOpdsAudiobookSession({ appService, book: mixed });
+
+    expect(h.sources).toMatchObject([{ native: true }, { native: true }]);
+    expect(h.nativeOptions).toBeDefined();
+  });
 });
 
 // #9199: the listener left this book's player while it was opening, and may
@@ -194,6 +261,53 @@ describe('session end', () => {
     h.hooks!.onEnd!(15);
 
     expect(h.library[0]!['progress']).toEqual([15, 20]);
+  });
+
+  // #9435: an ebook is marked finished at 100%; an audiobook played to the end
+  // should be too.
+  it('marks the book finished when it plays to the end', async () => {
+    h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
+    await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
+
+    h.hooks!.onEnd!(20, true);
+
+    expect(h.library[0]!['readingStatus']).toBe('finished');
+    expect(h.library[0]!['readingStatusUpdatedAt']).toBeTypeOf('number');
+  });
+
+  it('leaves the status alone when the session stops before the end', async () => {
+    h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
+    await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
+
+    h.hooks!.onEnd!(15);
+
+    expect(h.library[0]!['readingStatus']).toBeUndefined();
+  });
+
+  // The length can be an estimate (an MP3 without a Xing header), and the
+  // native clock runs on while the app sleeps: neither position is the end.
+  it('does not mark the book finished from a position alone', async () => {
+    h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
+    await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
+
+    h.hooks!.onSeek!(20);
+    h.hooks!.onTick!(25);
+    h.hooks!.onPause!(25);
+    h.hooks!.onEnd!(25);
+
+    expect(h.library[0]!['readingStatus']).toBeUndefined();
+  });
+
+  it('marks the book finished at its end after a seek to the end was undone', async () => {
+    h.library = [{ hash: 'h1', title: 'T', progress: [13, 20] }];
+    await openOpdsAudiobookSession({ appService, book: makeBook([13, 20]) as never });
+    h.hooks!.onSeek!(20);
+    h.library = [{ ...h.library[0]!, readingStatus: 'unread' }];
+    h.hooks!.onSeek!(5);
+
+    h.hooks!.onEnd!(20, true);
+
+    expect(h.library[0]!['readingStatus']).toBe('finished');
   });
 });
 

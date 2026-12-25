@@ -19,12 +19,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 import { invoke, addPluginListener, type PluginListener } from '@tauri-apps/api/core';
-import {
-  getMediaSession,
-  IOSCompositeMediaSession,
-  TauriMediaSession,
-  type MediaSessionState,
-} from '@/libs/mediaSession';
+import { getMediaSession, TauriMediaSession, type MediaSessionState } from '@/libs/mediaSession';
 import { getOSPlatform } from '@/utils/misc';
 import { getInitializedAppService, isTauriAppPlatform } from '@/services/environment';
 import type { AppService } from '@/types/system';
@@ -52,39 +47,29 @@ describe('getMediaSession', () => {
     setNavigatorMediaSession(false);
   });
 
-  test('returns the composite session on iOS Tauri (native + WebKit mirror)', () => {
-    // iOS runs TWO now-playing clients: the native MPNowPlayingInfoCenter one
-    // (plugin-driven) and WebKit's page client, which exists because the page
-    // declares audioSession type 'playback' for WebAudio. Elections can pick
-    // either; an unfed WebKit client renders a bare "localhost" card with
-    // dead buttons. The composite feeds both.
-    vi.mocked(getOSPlatform).mockReturnValue('ios');
+  // iOS interrupts the web view's own audio session as the app leaves the
+  // screen. WebKit hands that to the page as a 'pause' action, so a handler
+  // there stopped a voice the app itself was still playing (#9414).
+  test.each([
+    ['iPhone', 'ios'],
+    // iPadOS sends a desktop user agent, so the OS reads as macOS there (#6974).
+    ['iPad', 'macos'],
+  ] as const)('keeps out of navigator.mediaSession in the app on an %s', async (_device, os) => {
+    vi.mocked(getOSPlatform).mockReturnValue(os);
     vi.mocked(isTauriAppPlatform).mockReturnValue(true);
     vi.mocked(getInitializedAppService).mockReturnValue(iosApp);
     setNavigatorMediaSession(true);
 
-    expect(getMediaSession()).toBeInstanceOf(IOSCompositeMediaSession);
-  });
+    const session = getMediaSession() as TauriMediaSession;
+    session.setActionHandler('pause', vi.fn());
+    await session.updatePlaybackState({ playing: true });
 
-  // iPadOS sends a desktop user agent, so the OS reads as macOS there (#6974).
-  test('returns the composite session on an iPad in the iOS app', () => {
-    vi.mocked(getOSPlatform).mockReturnValue('macos');
-    vi.mocked(isTauriAppPlatform).mockReturnValue(true);
-    vi.mocked(getInitializedAppService).mockReturnValue(iosApp);
-    setNavigatorMediaSession(true);
-
-    expect(getMediaSession()).toBeInstanceOf(IOSCompositeMediaSession);
-  });
-
-  test('returns the plain TauriMediaSession on iOS Tauri without navigator.mediaSession', () => {
-    vi.mocked(getOSPlatform).mockReturnValue('ios');
-    vi.mocked(isTauriAppPlatform).mockReturnValue(true);
-    vi.mocked(getInitializedAppService).mockReturnValue(iosApp);
-    setNavigatorMediaSession(false);
-
-    const session = getMediaSession();
-    expect(session).toBeInstanceOf(TauriMediaSession);
-    expect(session).not.toBeInstanceOf(IOSCompositeMediaSession);
+    expect(navigator.mediaSession.setActionHandler).not.toHaveBeenCalled();
+    expect(navigator.mediaSession.playbackState).toBeUndefined();
+    expect(invoke).toHaveBeenCalledWith(
+      'plugin:native-tts|update_media_session_state',
+      expect.anything(),
+    );
   });
 
   test('uses navigator.mediaSession on iOS web (non-Tauri)', () => {
@@ -410,140 +395,6 @@ describe('TauriMediaSession media-session-seek', () => {
 
     listeners['media-session-highlight-passage']!({});
     expect(highlightHandler).toHaveBeenCalledOnce();
-  });
-});
-
-describe('IOSCompositeMediaSession', () => {
-  interface FakeWebSession {
-    metadata: unknown;
-    playbackState: string;
-    setActionHandler: ReturnType<typeof vi.fn>;
-    setPositionState: ReturnType<typeof vi.fn>;
-  }
-
-  const makeWebSession = (): FakeWebSession => ({
-    metadata: null,
-    playbackState: 'none',
-    setActionHandler: vi.fn(),
-    setPositionState: vi.fn(),
-  });
-
-  class FakeMediaMetadata {
-    title: string;
-    artist: string;
-    album: string;
-    artwork: { src: string; type?: string }[];
-    constructor(init: {
-      title: string;
-      artist: string;
-      album: string;
-      artwork: { src: string; type?: string }[];
-    }) {
-      this.title = init.title;
-      this.artist = init.artist;
-      this.album = init.album;
-      this.artwork = init.artwork;
-    }
-  }
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.stubGlobal('MediaMetadata', FakeMediaMetadata);
-    vi.mocked(invoke).mockResolvedValue(undefined as unknown);
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  test('mirrors metadata (with artwork MIME) into navigator.mediaSession', async () => {
-    const web = makeWebSession();
-    const session = new IOSCompositeMediaSession(web as unknown as MediaSession);
-    await session.updateMetadata({
-      title: 'T',
-      artist: 'A',
-      album: 'B',
-      artwork: 'data:image/jpeg;base64,x',
-    });
-    const metadata = web.metadata as FakeMediaMetadata;
-    expect(metadata.title).toBe('T');
-    // WebKit silently drops MIME-mismatched artwork; the type must be sniffed
-    // from the data URL, not assumed.
-    expect(metadata.artwork[0]!.type).toBe('image/jpeg');
-    // The native surface is still fed too.
-    expect(invoke).toHaveBeenCalledWith(
-      'plugin:native-tts|update_media_session_metadata',
-      expect.anything(),
-    );
-  });
-
-  test('mirrors playback state, rate, and position into navigator.mediaSession', async () => {
-    const web = makeWebSession();
-    const session = new IOSCompositeMediaSession(web as unknown as MediaSession);
-    await session.updatePlaybackState({
-      playing: true,
-      position: 5000,
-      duration: 10000,
-      playbackRate: 1.5,
-      skipBackwardSec: 15,
-      skipForwardSec: 30,
-    });
-    expect(web.playbackState).toBe('playing');
-    expect(web.setPositionState).toHaveBeenCalledWith({
-      duration: 10,
-      position: 5,
-      playbackRate: 1.5,
-    });
-    expect(invoke).toHaveBeenCalledWith('plugin:native-tts|update_media_session_state', {
-      payload: expect.objectContaining({
-        playing: true,
-        playbackRate: 1.5,
-        skipBackwardSec: 15,
-        skipForwardSec: 30,
-      }),
-    });
-    await session.updatePlaybackState({
-      playing: false,
-      position: 6000,
-      duration: 10000,
-      playbackRate: 1.5,
-    });
-    expect(web.playbackState).toBe('paused');
-    expect(web.setPositionState).toHaveBeenLastCalledWith({
-      duration: 10,
-      position: 6,
-      playbackRate: 0,
-    });
-  });
-
-  test('mirrors handlers, converts seekto seconds to ms, and skips toggle', () => {
-    const web = makeWebSession();
-    const session = new IOSCompositeMediaSession(web as unknown as MediaSession);
-
-    const play = vi.fn();
-    session.setActionHandler('play', play);
-    const playReg = web.setActionHandler.mock.calls.find((c) => c[0] === 'play')![1];
-    playReg({});
-    expect(play).toHaveBeenCalled();
-
-    const seek = vi.fn();
-    session.setActionHandler('seekto', seek as (position: number) => void);
-    const seekReg = web.setActionHandler.mock.calls.find((c) => c[0] === 'seekto')![1];
-    seekReg({ seekTime: 42 });
-    expect(seek).toHaveBeenCalledWith(42000);
-
-    session.setActionHandler('toggle', vi.fn());
-    expect(web.setActionHandler.mock.calls.find((c) => c[0] === 'toggle')).toBeUndefined();
-  });
-
-  test('deactivation clears the web surface', async () => {
-    const web = makeWebSession();
-    web.playbackState = 'playing';
-    web.metadata = {};
-    const session = new IOSCompositeMediaSession(web as unknown as MediaSession);
-    await session.setActive({ active: false });
-    expect(web.metadata).toBeNull();
-    expect(web.playbackState).toBe('none');
   });
 });
 

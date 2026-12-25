@@ -19,20 +19,30 @@ export interface AnchorBox {
  * - `spanL` / `spanR`: a bracket or bar beside a paragraph. Stretched
  *   vertically to the lines beside it, kept at its distance from the text's
  *   left or right edge.
- * - none: a margin note. Moves rigidly with the nearest character and scales
- *   with the font without distortion.
+ * - `noteL` / `noteR`: a margin note left or right of the text. Its strokes
+ *   share one character and are laid out together from the text's edge, wrapped
+ *   when the margin is narrower than they were written (see inkNotes.ts). An
+ *   app that doesn't know the shape places them as below.
+ * - none: ink beside text, and margin notes from before the shape above. Moves
+ *   rigidly with the nearest character and scales with the font.
  */
-export type InkShape = 'flow' | 'box' | 'spanL' | 'spanR';
+export type InkShape = 'flow' | 'box' | 'spanL' | 'spanR' | 'noteL' | 'noteR';
+
+export const isNoteShape = (shape: InkShape | undefined): shape is 'noteL' | 'noteR' =>
+  shape === 'noteL' || shape === 'noteR';
 
 const withPressure = (point: InkPoint, p: number | undefined): InkPoint =>
   p === undefined ? point : [point[0], point[1], p];
 
 export const boundsOf = (points: InkPoint[]): AnchorBox => {
-  const xs = points.map((p) => p[0]);
-  const ys = points.map((p) => p[1]);
-  const left = Math.min(...xs);
-  const top = Math.min(...ys);
-  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of points) {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  }
+  return { left, top, width: right - left, height: bottom - top };
 };
 
 const union = (a: AnchorBox, b: AnchorBox): AnchorBox => {
@@ -245,26 +255,18 @@ export const fromSpan = (
   );
 };
 
-/** Paginated: the screen of pages a stroke's content is on, in window coordinates. */
-export interface InkScreen {
-  rect: AnchorBox;
-  /** Whether it is the screen shown, or one before or after it. */
-  shown: boolean;
+/** A stroke bound to the content it marks. */
+export interface PinnedInk {
+  anchor: string;
+  shape?: InkShape;
+  edge?: number;
+  points: InkPoint[];
+  /** The margin note it joins, and how much smaller that shows than it was written. */
+  joins?: { drawing: string; scale: number };
 }
 
-/** Binds strokes to the content they mark and places them in the current layout. */
+/** Binds strokes to the content they mark. */
 export interface InkAnchoring {
-  /** Pin page-normalized points to the content they mark (a note may join `reuse`). */
-  pin(
-    points: InkPoint[],
-    reuse?: string,
-  ): { anchor: string; shape?: InkShape; points: InkPoint[] } | null;
-  /** Page-normalized polylines of a pinned stroke now; null when its content isn't laid out. */
-  place(stroke: { anchor?: string; shape?: InkShape; points: InkPoint[] }): InkPoint[][] | null;
-  /**
-   * Paginated, the screen of pages a pinned stroke's content is on now. Its
-   * ink past that screen was drawn in the margin beside it, and shows only
-   * there (#8971). Null when scrolled or the content isn't laid out.
-   */
-  screenOf(stroke: { anchor?: string }): InkScreen | null;
+  /** Pin page-normalized points to the content they mark (rigid ink may join `reuse`). */
+  pin(points: InkPoint[], reuse?: string): PinnedInk | null;
 }

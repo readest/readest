@@ -14,13 +14,15 @@ import { BlobAudioClock, HtmlAudioClock } from './AudiobookClock';
 import { NativeAudiobookClock } from './NativeAudiobookClock';
 import { createAbsClient } from '@/services/audiobookshelf/createClient';
 import { AbsProgressSyncer, readLocalLastPlayedAt } from '@/services/audiobookshelf/progressSync';
-import { loadAbsOfflineManifest } from '@/services/audiobookshelf/offline';
+import { downloadAbsFile, loadAbsOfflineManifest } from '@/services/audiobookshelf/offline';
 import { getMediaProxyBase, proxiedMediaUrl } from './mediaProxy';
+import { downloadTrack, needsNativePlayer } from './trackDownload';
 import { findABSServerById, useABSServerStore } from '@/store/absServerStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
 import { buildAbsMediaUrl, parseAbsFilePath } from '@/utils/audiobook';
-import { getOSPlatform, stubTranslation as _, uniqueId } from '@/utils/misc';
+import i18n from '@/i18n/i18n';
+import { getOSPlatform, uniqueId } from '@/utils/misc';
 import { isTauriAppPlatform } from '@/services/environment';
 import { eventDispatcher } from '@/utils/event';
 import type { AppService } from '@/types/system';
@@ -33,13 +35,18 @@ import type {
   ABSTrack,
 } from '@/types/audiobookshelf';
 
+// i18next answers '' until it is set up, and a player can start before that.
+const _ = (key: string, options?: Record<string, string>) =>
+  i18n.t(key, { defaultValue: key, ...options }) || key;
+
 // Android's WebView cannot seek media served by a custom scheme (Chromium
 // 40739128), so a downloaded track plays through the same native ExoPlayer
 // that EPUB narration uses, straight from its file path.
 const isAndroidTauri = (): boolean => isTauriAppPlatform() && getOSPlatform() === 'android';
 
-// The Linux runtime (CEF) has the same custom-scheme range bug and no native
-// player, so a downloaded track plays from memory there (BlobAudioClock).
+// The Linux runtime (CEF) has the same custom-scheme range bug, so a downloaded
+// track plays from memory there (BlobAudioClock), unless only the native player
+// can decode it.
 const isLinuxTauri = (): boolean => isTauriAppPlatform() && getOSPlatform() === 'linux';
 
 // A downloaded book opens even when the server is down: past this, playback
@@ -62,7 +69,7 @@ const showErrorToast: ShowError = (message) => {
 };
 
 const connectionError = (serverName: string): string =>
-  _('Unable to connect to {{server}}').replace('{{server}}', serverName);
+  _('Unable to connect to {{server}}', { server: serverName }).replace('{{server}}', serverName);
 
 /** Resolves the server config for a library book, showing an error when it's gone. */
 const resolveServer = (
@@ -196,15 +203,18 @@ export const openAudiobookSession = async (input: {
     // iOS must use the app-process AVPlayer (mirrors MediaOverlayClient's
     // NativeNarrationPlayer split): WebKit HTMLMediaElement / WebAudio cannot own
     // the app's non-mixable audio session.
-    const nativeClock = appService.isIOSApp || (!!offline && isAndroidTauri());
+    // On Linux only the native player decodes AAC. One clock plays the whole
+    // book, and that player decodes MP3, FLAC and OGG as well.
+    const linuxNative = tracks.some(needsNativePlayer);
+    const nativeClock = appService.isIOSApp || linuxNative || (!!offline && isAndroidTauri());
     const blobClock = !!offline && !nativeClock && isLinuxTauri();
 
     // The WebView <audio> element applies the platform's TLS trust, unlike
     // the API client above, so a streamed track goes through the loopback
     // media proxy (see mediaProxy.ts, #6216); null on the web and on iOS,
     // whose native clock takes the direct URL. A downloaded book plays from
-    // local files, never the proxy.
-    const proxyBase = offline ? null : await getMediaProxyBase();
+    // local files, never the proxy, and so does a track downloaded to play.
+    const proxyBase = offline || linuxNative ? null : await getMediaProxyBase();
     // The listener left while the server or the proxy answered (#9199).
     // Close the listening session without a position, as an end before
     // playback does. Nothing below waits, so the check holds at the claim.
@@ -232,6 +242,8 @@ export const openAudiobookSession = async (input: {
       resolveUrl: offline
         ? (path: string) => (nativeClock || blobClock ? path : convertFileSrc(path))
         : (contentPath: string) => {
+            // The clock's getFile downloads it.
+            if (linuxNative) return contentPath;
             const upstream = buildAbsMediaUrl(
               useABSServerStore.getState().getServer(server.id) ?? server,
               contentPath,
@@ -241,8 +253,30 @@ export const openAudiobookSession = async (input: {
       startAt,
     };
 
+    const getFile = (contentPath: string, signal: AbortSignal) =>
+      downloadTrack({
+        appService,
+        url: `${server.url}${contentPath}`,
+        duration: tracks.find((track) => track.contentUrl === contentPath)?.duration ?? 0,
+        download: (dst, onProgress, signal) =>
+          downloadAbsFile({
+            appService,
+            client,
+            server,
+            contentPath,
+            dst,
+            singleThreaded: true,
+            onProgress,
+            signal,
+          }),
+        onPercent: (percent) => controller.setDownloadPercent(percent),
+        signal,
+      });
     const clock = nativeClock
-      ? new NativeAudiobookClock({ queuesNext: appService.isIOSApp })
+      ? new NativeAudiobookClock({
+          queuesNext: appService.isIOSApp,
+          getFile: linuxNative && !offline ? getFile : undefined,
+        })
       : blobClock
         ? new BlobAudioClock(async (path) => {
             const bytes = await appService.readFile(path, 'None', 'binary');
@@ -250,7 +284,11 @@ export const openAudiobookSession = async (input: {
             return new Blob([bytes], { type: mimeType });
           })
         : new HtmlAudioClock();
-    const controller = new AudiobookController(sourceObj, clock, syncer.hooks());
+    const controller: AudiobookController = new AudiobookController(
+      sourceObj,
+      clock,
+      syncer.hooks(),
+    );
 
     const bookKey = `${book.hash}-${uniqueId()}`;
     const meta: TTSMediaBridgeMeta = {

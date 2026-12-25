@@ -43,6 +43,7 @@ fn main() {
         attributes.app_manifest(tauri_build::AppManifest::new().commands(&[
             "start_server",
             "download_file",
+            "cancel_download",
             "upload_file",
             "get_environment_variable",
             "get_executable_dir",

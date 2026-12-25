@@ -7,6 +7,7 @@ import {
   isOcrNode,
   snapRangeToWords,
 } from '@/utils/sel';
+import { getPdfCaretPosition, getPdfCfiRange, type PdfDrag } from '@/utils/pdfText';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -90,7 +91,9 @@ export const useInstantAnnotation = ({
     setExternalDragPoint(null);
   }, [clearPreviewAnnotation, setEditingAnnotation, setSelection, setExternalDragPoint]);
 
-  const findPositionAtPoint = useCallback((doc: Document, x: number, y: number) => {
+  const findPositionAtPoint = useCallback((doc: Document, x: number, y: number, drag?: PdfDrag) => {
+    const pdfCaret = getPdfCaretPosition(doc, x, y, drag);
+    if (pdfCaret) return pdfCaret;
     if (doc.caretPositionFromPoint) {
       const pos = doc.caretPositionFromPoint(x, y);
       if (pos) return { node: pos.offsetNode, offset: pos.offset };
@@ -201,12 +204,12 @@ export const useInstantAnnotation = ({
       ) {
         return null;
       }
-      const endPos = findPositionAtPoint(doc, endPoint.x, endPoint.y);
       const startPos =
         startPosRef.current ??
         (startPointRef.current
           ? findPositionAtPoint(doc, startPointRef.current.x, startPointRef.current.y)
           : null);
+      const endPos = findPositionAtPoint(doc, endPoint.x, endPoint.y, startPos ?? undefined);
       // Both ends must lie in this page's content: a page hidden by a turn
       // resolves any point to its document node, and a turn re-renders a PDF
       // page's text layer, detaching the start; neither can extend the range.
@@ -283,7 +286,8 @@ export const useInstantAnnotation = ({
     (doc: Document, index: number, newRange: Range, dragPoint: Point): boolean => {
       const view = getView(bookKey);
       if (!view) return false;
-      const cfi = view.getCFI(index, newRange);
+      const covered = getPdfCfiRange(newRange);
+      const cfi = view.getCFI(index, covered);
       if (!cfi) return false;
 
       clearPreviewAnnotation();
@@ -291,7 +295,7 @@ export const useInstantAnnotation = ({
       const views = getViewsById(bookKey.split('-')[0]!);
       views.forEach((v) => v?.addAnnotation(annotation));
       previewAnnotationRef.current = annotation;
-      previewRangeRef.current = { range: newRange, cfi, contents: newRange.cloneContents() };
+      previewRangeRef.current = { range: newRange, cfi, contents: covered.cloneContents() };
 
       const progress = getProgress(bookKey);
       setEditingAnnotation(annotation);
@@ -500,7 +504,7 @@ export const useInstantAnnotation = ({
       }
 
       const text = await getAnnotationText(newRange);
-      const cfi = previewed?.cfi ?? view.getCFI(index, newRange);
+      const cfi = previewed?.cfi ?? view.getCFI(index, getPdfCfiRange(newRange));
 
       if (!text || !cfi || text.trim().length === 0) {
         clearInstantAnnotationState();

@@ -8,6 +8,7 @@
 , cargo-tauri
 , nodejs
 , pkg-config
+, cmake
 , webkitgtk_4_1
 , wrapGAppsHook3
 , gtk3
@@ -118,7 +119,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   };
 
   cargoRoot = "../..";
-  cargoHash = "sha256-3R0knVzHyDpsRJgKioklpQqGTMQmir+6iuijw7yWwXo=";
+  cargoHash = "sha256-hpZg3o8ZtV/vuXxI/gR0mbaNixr83k4XGzMYhZXrRic=";
 
   buildAndTestSubdir = "src-tauri";
 
@@ -170,6 +171,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
     pnpmConfigHook
     pnpm_11
     pkg-config
+    # Builds the bundled libopus (opusic-sys).
+    cmake
     rustPlatform.bindgenHook
     wrapGAppsHook3
     autoPatchelfHook

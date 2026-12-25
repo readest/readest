@@ -19,7 +19,7 @@ internal class MediaArtworkFiles {
 
     private companion object {
         // The car can list books after an update before the app has made new ones.
-        val THUMBNAIL_DIRS = listOf("cover-thumbnails/v2", "cover-thumbnails/v1")
+        val THUMBNAIL_DIRS = listOf("cover-thumbnails/v3", "cover-thumbnails/v2", "cover-thumbnails/v1")
         val COVER_FILENAME = Regex("tts_cover_[0-9]+\\.png")
     }
 }

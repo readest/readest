@@ -7,7 +7,7 @@ vi.mock('@/utils/version', () => ({ getAppVersion: vi.fn(() => '1.0.0') }));
 
 import { getAppVersion } from '@/utils/version';
 import { loadBookCache, saveBookCache } from '@/services/bookService';
-import { createResourceCache } from '@/services/resourceCache';
+import { createResourceCache, type ResourceCache } from '@/services/resourceCache';
 import type { Book } from '@/types/book';
 import type { FileSystem } from '@/types/system';
 
@@ -124,36 +124,53 @@ describe('createResourceCache', () => {
     const open = (stamp: string) => createResourceCache(appService, book, stamp, () => inputs);
     return { files, open, cache: open(STAMP), setInputs: (next: unknown) => (inputs = next) };
   };
+  // As foliate's loader does: it prepares only what `get` didn't have.
+  const keep = async (cache: ResourceCache, href: string) => {
+    expect(await cache.get(href)).toBeNull();
+    await cache.put(href, entry);
+  };
 
   test('restores what it kept while the inputs are unchanged', async () => {
     const { cache } = setup();
-    expect(await cache.get('OEBPS/c1.xhtml')).toBeNull();
-    await cache.put('OEBPS/c1.xhtml', entry);
+    await keep(cache, 'OEBPS/c1.xhtml');
     expect(await cache.get('OEBPS/c1.xhtml')).toEqual(entry);
     expect(await cache.get('OEBPS/c2.xhtml')).toBeNull();
   });
 
   test('prepares a resource again once an input changes', async () => {
     const { cache, setInputs } = setup();
-    await cache.put('OEBPS/c1.xhtml', entry);
+    await keep(cache, 'OEBPS/c1.xhtml');
     setInputs([{ fontSize: 18 }, 600, 800]);
     expect(await cache.get('OEBPS/c1.xhtml')).toBeNull();
+  });
+
+  // The transforms run between `get` and `put`, and read the settings as they go.
+  test('keeps nothing of a resource prepared while an input changed', async () => {
+    const { files, cache, setInputs } = setup();
+    expect(await cache.get('OEBPS/c1.xhtml')).toBeNull();
+    setInputs([{ fontSize: 18 }, 600, 800]);
+    await cache.put('OEBPS/c1.xhtml', entry);
+    expect(await cache.get('OEBPS/c1.xhtml')).toBeNull();
+    expect([...files.keys()]).toEqual([]);
+
+    await keep(cache, 'OEBPS/c1.xhtml');
+    expect(await cache.get('OEBPS/c1.xhtml')).toEqual(entry);
   });
 
   // A book read in place: its file is edited, its hash stays.
   test("prepares a resource again once the book's file changes", async () => {
     const { cache, open } = setup();
-    await cache.put('OEBPS/c1.xhtml', entry);
+    await keep(cache, 'OEBPS/c1.xhtml');
     const edited = open('2039-2000');
     expect(await edited.get('OEBPS/c1.xhtml')).toBeNull();
     // the open that began before the edit still has the old text
-    await cache.put('OEBPS/c2.xhtml', entry);
+    await keep(cache, 'OEBPS/c2.xhtml');
     expect(await edited.get('OEBPS/c2.xhtml')).toBeNull();
   });
 
   test('treats an unreadable entry as none', async () => {
     const { files, cache } = setup();
-    await cache.put('OEBPS/c1.xhtml', entry);
+    await keep(cache, 'OEBPS/c1.xhtml');
     const [path] = [...files.keys()];
     files.set(path!, `1.0.0 ${STAMP}\n{"truncated`);
     expect(await cache.get('OEBPS/c1.xhtml')).toBeNull();

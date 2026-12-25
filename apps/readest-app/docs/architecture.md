@@ -135,13 +135,17 @@ plus the platform-specific `*AppService.ts` (`webAppService`, `nativeAppService`
 `nodeAppService`) — see section 4.
 
 `middleware.ts` does two things and only two things: CORS for `/api/*`, and
-`Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy:
-require-corp` on every document. The COOP/COEP pair is required so that the
-browser exposes `SharedArrayBuffer`, which the Turso WASM thread pool needs in
-order to run the in-browser replica database; without those headers
-`initThreadPool` hangs. `next.config.mjs` also applies COEP to `/_next/static/*`
+`Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy` on
+every document: `credentialless` for Chromium 96 and later, so pictures linked
+from other sites load, and `require-corp` for browsers that don't know that
+value. The service worker leaves such pictures to the browser. The COOP/COEP
+pair is required so that the browser exposes `SharedArrayBuffer`, which the
+Turso WASM thread pool needs in order to run the in-browser replica database;
+without those headers `initThreadPool` hangs. `next.config.mjs` also applies COEP to `/_next/static/*`
 so bundled module workers inherit the isolation required by the database-backed
-dictionary plugin runtime.
+dictionary plugin runtime. On
+Cloudflare, static files are served without Next, so `public/_headers` sets the
+same headers there.
 
 `/runtime-config.js` is a server route that emits
 `window.__READEST_RUNTIME_CONFIG = {...}` as a JavaScript file. It is loaded as

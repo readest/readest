@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  boundsOf,
   classifyShape,
   densify,
   effectiveShape,
@@ -238,5 +239,13 @@ describe('densify', () => {
         10,
       )[1],
     ).toEqual([10, 0, 0.4]);
+  });
+});
+
+describe('boundsOf', () => {
+  // A page full of notes has more points than a function takes arguments.
+  it('measures any number of points', () => {
+    const points = Array.from({ length: 300_000 }, (_, i): [number, number] => [i % 700, i % 900]);
+    expect(boundsOf(points)).toEqual({ left: 0, top: 0, width: 699, height: 899 });
   });
 });

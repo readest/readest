@@ -20,6 +20,8 @@ import {
   writeVocabularyFile,
 } from '@/services/vocabulary/persistence';
 import { useVocabularyStore } from '@/store/vocabularyStore';
+import { INK_FILENAME, joinInk, unpackInkNotes } from '@/services/handwriting/inkFile';
+import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { hasCustomHeaders } from '@/utils/customHeaders';
 
 /** Book file extensions for identifying book files in backup directories. */
@@ -85,6 +87,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'hardcover.lastSyncedAt',
   'pagebound.lastSyncedAt',
   'neodb.lastSyncedAt',
+  'anilist.lastSyncedAt',
   'notion.lastSyncedAt',
   'googleDrive.deviceId',
   'googleDrive.lastSyncedAt',
@@ -187,6 +190,10 @@ const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
   {
     connection: ['neodb.enabled', 'neodb.server', 'neodb.username'],
     credentials: ['neodb.accessToken', 'neodb.client'],
+  },
+  {
+    connection: ['anilist.enabled', 'anilist.username'],
+    credentials: ['anilist.accessToken'],
   },
 ] as const;
 
@@ -360,6 +367,8 @@ export function mergeRestoredSettings(
     });
   }
   const merged = deepMerge(base, source) as unknown as SystemSettings;
+  // The counts sent may be about another account now, so AniList is asked again.
+  for (const link of Object.values(merged.anilist?.series ?? {})) link.progress = 0;
   if (current.bookshelves || backup.bookshelves)
     merged.bookshelves = mergeBookshelfStates(current.bookshelves, backup.bookshelves);
   return merged;
@@ -386,7 +395,9 @@ export function mergeBookConfigs(
   }
   for (const note of backup.booknotes ?? []) {
     const existing = noteMap.get(note.id);
-    if (!existing || (note.updatedAt || 0) > (existing.updatedAt || 0)) {
+    if (existing && note.type === 'ink') {
+      noteMap.set(note.id, mergeInkNotes(existing, note));
+    } else if (!existing || (note.updatedAt || 0) > (existing.updatedAt || 0)) {
       noteMap.set(note.id, note);
     }
   }
@@ -730,7 +741,7 @@ async function restoreLibraryEntries(
   libraryEntry: FileEntry,
   source: string | undefined,
   onProgress?: ProgressCallback,
-): Promise<{ booksAdded: number; booksUpdated: number }> {
+): Promise<{ booksAdded: number; booksUpdated: number; filesSkipped: number }> {
   const { Uint8ArrayWriter } = await import('@zip.js/zip.js');
   const libraryData = await libraryEntry.getData!(new Uint8ArrayWriter());
   const backupBooks: Book[] = JSON.parse(new TextDecoder().decode(libraryData));
@@ -758,10 +769,10 @@ async function restoreLibraryEntries(
   let booksAdded = 0;
   let booksUpdated = 0;
   const revivedBooks: RevivedBook[] = [];
-  // Plan first so progress can count the whole job: the config.json of a
-  // book already in the library is merged in JS, every other entry is
-  // extracted in one pass, then orphan books are imported from disk.
-  const configMerges: FileEntry[] = [];
+  // Plan first so progress can count the whole job: the config.json and the
+  // drawings of a book already in the library are merged in JS, every other
+  // entry is extracted in one pass, then orphan books are imported from disk.
+  const configMerges = new Map<string, { config?: FileEntry; ink?: FileEntry }>();
   const bulkEntries: FileEntry[] = [];
   const orphanImports: FileEntry[] = [];
 
@@ -775,7 +786,14 @@ async function restoreLibraryEntries(
     if (existingBook) {
       // Update: override book file and cover, merge config
       for (const entry of bookFileEntries) {
-        (entry.filename.endsWith('/config.json') ? configMerges : bulkEntries).push(entry);
+        const isInk = entry.filename === `${bookDir}/${INK_FILENAME}`;
+        if (isInk || entry.filename.endsWith('/config.json')) {
+          const path = isInk ? `${bookDir}/config.json` : entry.filename;
+          const merge = configMerges.get(path);
+          configMerges.set(path, { ...merge, [isInk ? 'ink' : 'config']: entry });
+        } else {
+          bulkEntries.push(entry);
+        }
       }
 
       // Merge book metadata (timestamps, deletedAt reconciliation). A book
@@ -820,38 +838,64 @@ async function restoreLibraryEntries(
     orphanImports.push(bookEntry);
   }
 
-  const total = configMerges.length + bulkEntries.length + orphanImports.length;
+  const total = configMerges.size + bulkEntries.length + orphanImports.length;
   let done = 0;
   const tick = (name: string) => onProgress?.(++done, total, name);
 
   // Merged configs are written only once the book files they describe are
   // on disk, so a failed extraction leaves the current configs untouched.
+  const damaged = new Set<string>();
   const mergedConfigs: { filename: string; json: string }[] = [];
-  for (const entry of configMerges) {
-    tick(entry.filename);
-    const data = await entry.getData!(new Uint8ArrayWriter());
+  const readText = async (entry: FileEntry) =>
+    new TextDecoder().decode(await entry.getData!(new Uint8ArrayWriter()));
+  for (const [filename, { config, ink }] of configMerges) {
+    tick(filename);
     let currentConfig: Partial<BookConfig> = {};
     try {
-      const str = (await appService.readFile(entry.filename, 'Books', 'text')) as string;
+      const str = (await appService.readFile(filename, 'Books', 'text')) as string;
       currentConfig = JSON.parse(str);
     } catch {
       /* use empty config if current doesn't exist */
     }
-    const backupConfig: Partial<BookConfig> = JSON.parse(new TextDecoder().decode(data));
+    let backupConfig: Partial<BookConfig> = {};
+    if (config) {
+      try {
+        backupConfig = JSON.parse(await readText(config));
+      } catch (error) {
+        console.warn('Skipping a damaged file in the backup:', config.filename, error);
+        damaged.add(config.filename);
+      }
+    }
+    // Merged drawings go in the config: opening the book moves them to their file.
+    if (ink) {
+      try {
+        backupConfig = joinInk(backupConfig, unpackInkNotes(await readText(ink)));
+      } catch (error) {
+        console.warn('Failed to read the drawings of a book in the backup:', ink.filename, error);
+        damaged.add(ink.filename);
+      }
+    }
     const mergedConfig = mergeBookConfigs(currentConfig, backupConfig);
-    mergedConfigs.push({ filename: entry.filename, json: JSON.stringify(mergedConfig) });
+    mergedConfigs.push({ filename, json: JSON.stringify(mergedConfig) });
   }
 
-  await extractEntries(appService, bulkEntries, source, (current, _bulkTotal, name) => {
-    onProgress?.(configMerges.length + current, total, name);
-  });
-  done = configMerges.length + bulkEntries.length;
+  const skipped = await extractEntries(
+    appService,
+    bulkEntries,
+    source,
+    (current, _bulkTotal, name) => {
+      onProgress?.(configMerges.size + current, total, name);
+    },
+  );
+  for (const name of skipped) damaged.add(name);
+  done = configMerges.size + bulkEntries.length;
   for (const { filename, json } of mergedConfigs) {
     await appService.writeFile(filename, 'Books', json);
   }
 
   for (const bookEntry of orphanImports) {
     tick(bookEntry.filename);
+    if (damaged.has(bookEntry.filename)) continue;
     try {
       const filePath = await appService.resolveFilePath(bookEntry.filename, 'Books');
       const imported = await appService.importBook(filePath, currentBooks, { overwrite: true });
@@ -868,10 +912,19 @@ async function restoreLibraryEntries(
   // next sync, without disturbing the library's "Updated" sort order.
   reviveRestoredBooks(revivedBooks);
 
+  // A book whose damaged file was skipped may have no copy on this device.
+  for (const name of skipped) {
+    const book = currentBooksMap.get(name.slice(0, name.indexOf('/')));
+    if (!book) continue;
+    // Not isBookAvailable(): a web address, or being an audiobook, is enough for it.
+    const size = await appService.getBookFileSize(book).catch(() => null);
+    if (size === null) book.downloadedAt = null;
+  }
+
   // Save merged library
   await appService.saveLibraryBooks(currentBooks);
 
-  return { booksAdded, booksUpdated };
+  return { booksAdded, booksUpdated, filesSkipped: damaged.size };
 }
 
 /**
@@ -882,6 +935,7 @@ async function restoreLibraryEntries(
  * - Import orphan hash directories not listed in library.json
  * - Restore global settings (settings.json), deep-merged onto current
  * - Merge reading statistics (statistics.json) into statistics.db
+ * - Skip and count book files that are damaged in the zip
  */
 export async function restoreFromBackupZip(
   appService: AppService,
@@ -892,13 +946,15 @@ export async function restoreFromBackupZip(
 ): Promise<{
   booksAdded: number;
   booksUpdated: number;
+  filesSkipped: number;
   libraryRestored: boolean;
   settingsRestored: boolean;
 }> {
   await configureZip();
   const { BlobReader, ZipReader, Uint8ArrayWriter } = await import('@zip.js/zip.js');
 
-  const reader = new ZipReader(new BlobReader(zipBlob));
+  // zip.js checks an entry against its checksum only when asked to.
+  const reader = new ZipReader(new BlobReader(zipBlob), { checkSignature: true });
   const entries = await reader.getEntries();
 
   // Validate structure
@@ -914,9 +970,10 @@ export async function restoreFromBackupZip(
   // A backup may hold the library, the settings, or both (#7752).
   let booksAdded = 0;
   let booksUpdated = 0;
+  let filesSkipped = 0;
   const libraryEntry = fileEntries.find((e) => e.filename === getLibraryFilename());
   if (libraryEntry) {
-    ({ booksAdded, booksUpdated } = await restoreLibraryEntries(
+    ({ booksAdded, booksUpdated, filesSkipped } = await restoreLibraryEntries(
       appService,
       fileEntries,
       libraryEntry,
@@ -988,20 +1045,26 @@ export async function restoreFromBackupZip(
 
   await reader.close();
 
-  return { booksAdded, booksUpdated, libraryRestored: !!libraryEntry, settingsRestored };
+  return {
+    booksAdded,
+    booksUpdated,
+    filesSkipped,
+    libraryRestored: !!libraryEntry,
+    settingsRestored,
+  };
 }
 
 /**
  * Write zip entries into the Books dir: natively on Tauri when the zip's
  * location is known, otherwise (web, or a native failure) one file at a time
- * through the IPC bridge.
+ * through the IPC bridge. Returns the damaged entries, which are left out.
  */
 async function extractEntries(
   appService: AppService,
   entries: FileEntry[],
   source: string | undefined,
   onProgress?: ProgressCallback,
-): Promise<void> {
+): Promise<string[]> {
   if (isTauriAppPlatform() && source) {
     try {
       const destDir = await appService.resolveFilePath('', 'Books');
@@ -1011,7 +1074,7 @@ async function extractEntries(
         { src: source, destDir, entries: names },
         onProgress,
       );
-      return;
+      return [];
     } catch (error) {
       console.warn(
         'Native backup extractor failed, writing through the IPC bridge instead:',
@@ -1020,12 +1083,21 @@ async function extractEntries(
     }
   }
   const { Uint8ArrayWriter } = await import('@zip.js/zip.js');
+  const damaged: string[] = [];
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]!;
     onProgress?.(i + 1, entries.length, entry.filename);
-    const data = await entry.getData!(new Uint8ArrayWriter());
+    let data: Uint8Array;
+    try {
+      data = await entry.getData!(new Uint8ArrayWriter());
+    } catch (error) {
+      console.warn('Skipping a damaged file in the backup:', entry.filename, error);
+      damaged.push(entry.filename);
+      continue;
+    }
     await appService.writeFile(entry.filename, 'Books', data.buffer as ArrayBuffer);
   }
+  return damaged;
 }
 
 /**

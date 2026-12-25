@@ -27,6 +27,7 @@ describe('getCacheSources', () => {
     expect(sources).toEqual([
       { base: 'Cache', dir: 'browser-downloads' },
       { base: 'Cache', dir: 'page-thumbnails' },
+      { base: 'Cache', dir: 'opds-audio' },
     ]);
   });
 

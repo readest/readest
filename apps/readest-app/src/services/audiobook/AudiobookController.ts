@@ -18,8 +18,11 @@ import type {
 import type { ABSChapter, ABSTrack } from '@/types/audiobookshelf';
 import type { TTSMark } from '@/services/tts/types';
 import { eventDispatcher } from '@/utils/event';
-import { stubTranslation as _ } from '@/utils/misc';
+import i18n from '@/i18n/i18n';
 import { SKIP_BACKWARD_SEC, SKIP_FORWARD_SEC } from '@/services/playback/playbackSource';
+
+// A toast shows its message as it is, so it is translated here.
+const _ = (key: string) => i18n.t(key, { defaultValue: key });
 
 // How often 'tts-speak-mark' is re-emitted while playing, so the lock-screen
 // position stays honest even when the rate isn't 1 (mirrors the TTS bridge's
@@ -30,11 +33,12 @@ const TICK_INTERVAL_MS = 15_000;
 // token, network blip), fired this long after the error hit while playing.
 const ERROR_RETRY_MS = 3_000;
 
-// A repeat error within this long of the previous one counts as the same
+// A repeat error within this far of the previous one counts as the same
 // still-broken episode and does not re-arm the auto-retry, so a persistently
 // broken stream doesn't retry (and toast) forever. A stream that recovers and
-// plays for at least this long before dropping again gets a fresh retry.
-const ERROR_RECOVERY_MS = 30_000;
+// plays at least this much before dropping again gets a fresh retry. Measured
+// in audio, not time: a stall takes a while to be noticed (#9452).
+const ERROR_RECOVERY_SEC = 30;
 
 export interface AudiobookSource {
   itemId: string;
@@ -66,7 +70,8 @@ export interface AudiobookProgressHooks {
   onSeek?: (positionSec: number) => void;
   // Shutdown / natural end. Null when no track ever loaded: there is no
   // position to save, and the listener's progress must stay as it was (#8872).
-  onEnd?: (positionSec: number | null) => void;
+  // `ended` only when the last track played to its end.
+  onEnd?: (positionSec: number | null, ended?: boolean) => void;
 }
 
 export class AudiobookController extends EventTarget implements PlaybackSource {
@@ -91,21 +96,34 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #started = false;
   // A track load has landed. Until then the clock reads 0, not the position.
   #loaded = false;
-  // The clock load in flight, if any. See #seekAfterLoad().
-  #loading: Promise<void> | null = null;
+  // The clock load in flight, if any: whether it landed, or another took over.
+  #loading: Promise<boolean> | null = null;
+  #dropLoad: (() => void) | null = null;
+  // Where it puts the listener. Until it lands the clock reads 0, or the last
+  // track's time (#8957). A seek within its track moves this. After a failed
+  // load, this is the place to retry.
+  #loadingAt = 0;
+  // The clock holds the track that was asked for last.
+  #ready = false;
   // Counts pause() calls, so start() can tell one landed while it awaited play().
   #pauses = 0;
   // Position to resume from after a transient clock error; also doubles as
   // the "did the last start() follow an error" flag (non-null = yes).
   #errorResumeAt: number | null = null;
-  // Wall-clock time of the last clock 'error', used to gate auto-retry re-arm.
-  #lastErrorAt: number | null = null;
+  // Position of the last clock 'error', used to gate auto-retry re-arm.
+  #lastErrorPos: number | null = null;
   #lastChapter: ABSChapter | null = null;
   #tickTimer: ReturnType<typeof setInterval> | null = null;
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * How much of the track is downloaded, while one that can't be streamed is
+   * (-1 when its size is unknown). 'tts-download-progress' tells of a change.
+   */
+  #downloadPercent: number | null = null;
 
   #onEnded = (): void => {
-    if (this.#terminated) return;
+    // With a load in flight, that was the end of the track it replaces.
+    if (this.#terminated || this.#loading) return;
     const lastIndex = this.#tracks.length - 1;
     if (this.#trackIndex >= lastIndex) {
       this.#finish('ended');
@@ -117,8 +135,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       return;
     }
     this.#trackIndex += 1;
-    void this.#loadClock(this.#source.resolveUrl(track.contentUrl), 0)
-      .then(() => {
+    void this.#loadClock(track, 0)
+      .then((landed) => {
+        if (!landed) return;
         this.#setNext();
         // A pause() (or another 'error') landing between load() and its
         // resolution must not resume playback out from under it: the bridge's
@@ -128,7 +147,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
         if (this.#terminated || this.#state !== 'playing') return;
         void this.#clock.play();
       })
-      .catch(() => this.#onError());
+      .catch(() => this.#interrupt(this.#loadingAt));
   };
 
   // The clock played on into the next track itself (#8686).
@@ -137,29 +156,45 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     this.#trackIndex += 1;
   };
 
-  #onError = (): void => {
+  #onError = (): void => this.#interrupt(this.#position());
+
+  /** Stop at `pos` after an error there. The next start() loads it again. */
+  #interrupt(pos: number): void {
     if (this.#terminated) return;
-    const pos = this.#position();
+    // A start() under way must not go on to play: a track can fail right after
+    // it has loaded.
+    this.#pauses++;
     const wasPlaying = this.#state === 'playing';
-    const now = Date.now();
-    const recovered = this.#lastErrorAt === null || now - this.#lastErrorAt >= ERROR_RECOVERY_MS;
-    this.#lastErrorAt = now;
+    const { undecodable } = this.#clock;
+    const recovered =
+      this.#lastErrorPos === null || Math.abs(pos - this.#lastErrorPos) >= ERROR_RECOVERY_SEC;
+    this.#lastErrorPos = pos;
     this.#errorResumeAt = pos;
     this.#stopTicking();
     this.#clock.pause();
     this.#setState('paused');
     this.#hooks?.onPause?.(pos);
     eventDispatcher.dispatch('toast', {
-      message: _('Playback interrupted, tap play to retry'),
+      message: undecodable
+        ? _("This audio file can't be played")
+        : _('Playback interrupted, tap play to retry'),
       type: 'error',
     });
-    if (wasPlaying && recovered && !this.#retryTimer) {
+    if (undecodable) {
+      this.#cancelRetry();
+    } else if (wasPlaying && recovered && !this.#retryTimer) {
       this.#retryTimer = setTimeout(() => {
         this.#retryTimer = null;
         void this.start();
       }, ERROR_RETRY_MS);
     }
-  };
+  }
+
+  #cancelRetry(): void {
+    if (!this.#retryTimer) return;
+    clearTimeout(this.#retryTimer);
+    this.#retryTimer = null;
+  }
 
   #onTimeUpdate = (): void => {
     if (this.#terminated) return;
@@ -181,6 +216,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     this.#timeline = new AudiobookTimeline(source.tracks, source.chapters);
     this.#clock.addEventListener('ended', this.#onEnded);
     this.#clock.addEventListener('error', this.#onError);
+    this.#clock.onStall = this.#onError;
     this.#clock.addEventListener('timeupdate', this.#onTimeUpdate);
     this.#clock.addEventListener('advance', this.#onAdvance);
   }
@@ -197,21 +233,40 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     return this.#clock.playbackRate;
   }
 
+  get downloadPercent(): number | null {
+    return this.#downloadPercent;
+  }
+
+  setDownloadPercent(percent: number | null): void {
+    if (percent === this.#downloadPercent) return;
+    this.#downloadPercent = percent;
+    this.dispatchEvent(new CustomEvent('tts-download-progress'));
+  }
+
   // Not after a clock error: start() reloads the track before playing it.
   get nativePlayout(): boolean {
     return this.#clock.nativePlayout === true && this.#errorResumeAt === null;
   }
 
   async start(): Promise<void> {
-    if (this.#retryTimer) {
-      clearTimeout(this.#retryTimer);
-      this.#retryTimer = null;
-    }
+    this.#cancelRetry();
+    // A pause made from here on holds: while the track loads, or in play(),
+    // which after a native resume reads where the audio got to, and can raise a
+    // chapter stop (#8141).
+    const pauses = this.#pauses;
     if (!this.#started) {
       this.#started = true;
       try {
         await this.#loadGlobal(this.#source.startAt);
       } catch {
+        if (!this.#terminated) {
+          eventDispatcher.dispatch('toast', {
+            message: this.#clock.undecodable
+              ? _("This audio file can't be played")
+              : _('Failed to load the audiobook.'),
+            type: 'error',
+          });
+        }
         // Unrecoverable setup failure (e.g. the initial resolveUrl/load
         // rejects) — unlike a transient clock 'error' mid-playback, there is
         // no position to resume from, so the session ends.
@@ -223,14 +278,24 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       // (covers a rotated auth token) at the position the error caught us at.
       const resumeAt = this.#errorResumeAt;
       this.#errorResumeAt = null;
-      await this.#loadGlobal(resumeAt);
+      try {
+        await this.#loadGlobal(resumeAt);
+      } catch {
+        this.#interrupt(this.#loadingAt);
+        return;
+      }
     }
-    // After a native resume, play() reads where the audio got to, and a chapter
-    // stop that reading raises must hold (#8141).
-    const pauses = this.#pauses;
+    // Nothing to play yet: another start() loads the track, or a seek took over.
+    // Whatever started the load handles its failure.
+    while (this.#loading) await this.#loading.catch(() => {});
+    if (!this.#ready) return;
+    // Shut down while the track loaded: playing now would take the player from
+    // whatever has it since.
+    if (this.#terminated || this.#pauses !== pauses) return;
     try {
       await this.#clock.play();
     } catch {
+      if (this.#terminated || this.#pauses !== pauses) return;
       // Chrome's autoplay policy rejects play() outright without ever firing
       // an element 'error' event, so #onError never runs: an unhandled
       // rejection escaped and the UI kept showing "playing" over silence.
@@ -239,7 +304,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#setState('paused');
       return;
     }
-    if (this.#pauses !== pauses) return;
+    if (this.#terminated || this.#pauses !== pauses) return;
     this.#setState('playing');
     this.#startTicking();
     this.#emitMark();
@@ -256,7 +321,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async forward(byMark?: boolean): Promise<void> {
-    await this.#seekAfterLoad(() =>
+    await this.#seek(
       byMark
         ? this.#position() + SKIP_FORWARD_SEC
         : this.#timeline.nextChapterStart(this.#position()),
@@ -264,7 +329,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async backward(byMark?: boolean): Promise<void> {
-    await this.#seekAfterLoad(() =>
+    await this.#seek(
       byMark
         ? this.#position() - SKIP_BACKWARD_SEC
         : this.#timeline.prevChapterStart(this.#position()),
@@ -279,17 +344,32 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   async seekToTime(seconds: number): Promise<void> {
-    await this.#seekAfterLoad(() => seconds);
+    await this.#seek(seconds);
   }
 
-  async #seek(seconds: number): Promise<void> {
+  // A null target is nowhere to go.
+  async #seek(seconds: number | null): Promise<void> {
+    if (seconds === null || this.#terminated) return;
     const clamped = Math.max(0, Math.min(seconds, this.#timeline.duration));
     const { trackIndex, offset } = this.#timeline.locate(clamped);
-    if (trackIndex === this.#trackIndex) {
-      this.#clock.currentTime = offset;
+    // After an error the clock has no track to move in, and the place to retry
+    // is where the listener goes now.
+    const failed = this.#errorResumeAt !== null;
+    this.#errorResumeAt = null;
+    if (trackIndex !== this.#trackIndex || failed) {
+      try {
+        if (!(await this.#loadGlobal(clamped))) return;
+      } catch {
+        this.#interrupt(this.#loadingAt);
+        return;
+      }
+    } else if (this.#loading) {
+      this.#loadingAt = this.#timeline.toGlobal(trackIndex, offset);
+      if (!(await this.#loading.catch(() => false))) return;
     } else {
-      await this.#loadGlobal(clamped);
+      this.#clock.currentTime = offset;
     }
+    if (this.#terminated) return;
     if (this.#state === 'playing') {
       await this.#clock.play();
     }
@@ -352,10 +432,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     }
     this.#terminated = true;
     this.#stopTicking();
-    if (this.#retryTimer) {
-      clearTimeout(this.#retryTimer);
-      this.#retryTimer = null;
-    }
+    this.#cancelRetry();
     this.#clock.removeEventListener('ended', this.#onEnded);
     this.#clock.removeEventListener('error', this.#onError);
     this.#clock.removeEventListener('timeupdate', this.#onTimeUpdate);
@@ -364,6 +441,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   }
 
   #position(): number {
+    // After an error the clock may still stand in the track before.
+    if (this.#errorResumeAt !== null) return this.#errorResumeAt;
+    if (this.#loading) return this.#loadingAt;
     return this.#timeline.toGlobal(this.#trackIndex, this.#clock.currentTime);
   }
 
@@ -371,10 +451,11 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     return this.#loaded ? this.#position() : null;
   }
 
-  async #loadGlobal(sec: number): Promise<void> {
+  /** False when another load took over: see #loadClock(). */
+  async #loadGlobal(sec: number): Promise<boolean> {
     const { trackIndex, offset } = this.#timeline.locate(sec);
     const track = this.#tracks[trackIndex];
-    if (!track) return;
+    if (!track) return false;
     this.#trackIndex = trackIndex;
     // A load means the clock now holds a real position, whether it came from
     // start() or a seek before start() was ever called. Marking #started here
@@ -382,9 +463,10 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     // it, the next start() would see #started still false and reload
     // source.startAt over the seek.
     this.#started = true;
-    await this.#loadClock(this.#source.resolveUrl(track.contentUrl), offset);
+    if (!(await this.#loadClock(track, offset))) return false;
     this.#loaded = true;
     this.#setNext();
+    return true;
   }
 
   #setNext(): void {
@@ -395,27 +477,28 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     void this.#clock.setNext(next).catch(() => {});
   }
 
-  #loadClock(url: string, offset: number): Promise<void> {
-    const loading = this.#clock.load(url, offset);
+  /**
+   * Put the clock into a track. A track can take minutes to download, so a load
+   * doesn't wait for the one before it, which resolves to false at once (#9484).
+   */
+  async #loadClock(track: ABSTrack, offset: number): Promise<boolean> {
+    this.#dropLoad?.();
+    this.#ready = false;
+    this.#loadingAt = track.startOffset + offset;
+    const loading = Promise.race([
+      this.#clock.load(this.#source.resolveUrl(track.contentUrl), offset).then(() => true),
+      new Promise<false>((resolve) => (this.#dropLoad = () => resolve(false))),
+    ]);
     this.#loading = loading;
-    const done = () => {
+    try {
+      if (!(await loading)) return false;
+      const at = this.#loadingAt - track.startOffset;
+      if (at !== offset && !this.#terminated) this.#clock.currentTime = at;
+      this.#ready = true;
+      return true;
+    } finally {
       if (this.#loading === loading) this.#loading = null;
-    };
-    loading.then(done, done);
-    return loading;
-  }
-
-  // A seek waits for the clock load in flight (#8957). Until it lands the
-  // clock reads 0, or the last track's time, so a skip or chapter jump counted
-  // from there, and the landing load puts the clock back where it was told to
-  // start, over a seek made meanwhile. The target is read in the same turn as
-  // the seek starts, so a control queued behind another counts from where
-  // that one went, and a session shut down meanwhile seeks nowhere.
-  async #seekAfterLoad(target: () => number | null): Promise<void> {
-    while (this.#loading) await this.#loading.catch(() => {});
-    const seconds = target();
-    if (seconds === null || this.#terminated) return;
-    await this.#seek(seconds);
+    }
   }
 
   #setState(next: PlaybackState): void {
@@ -461,16 +544,15 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
   #finish(reason: 'ended' | 'error'): void {
     if (this.#terminated) return;
     this.#stopTicking();
-    if (this.#retryTimer) {
-      clearTimeout(this.#retryTimer);
-      this.#retryTimer = null;
-    }
+    this.#cancelRetry();
     this.#clock.pause();
     this.#setState('stopped');
     this.#terminated = true;
-    this.#hooks?.onEnd?.(reason === 'ended' ? this.#timeline.duration : this.#endPosition());
+    if (reason === 'ended') this.#hooks?.onEnd?.(this.#timeline.duration, true);
+    else this.#hooks?.onEnd?.(this.#endPosition());
+    const { undecodable } = this.#clock;
     queueMicrotask(() => {
-      this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason } }));
+      this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason, undecodable } }));
     });
   }
 }
