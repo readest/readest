@@ -33,6 +33,10 @@ export const useSpeakerSearch = (
   useEffect(() => () => runningRef.current?.abort(), []);
 
   const ai = getSpeakerAI(token);
+  const hasAI = !!ai;
+  useEffect(() => {
+    if (!hasAI) runningRef.current?.abort();
+  }, [hasAI]);
   if (!ai || !appService || section === null) return;
 
   const run = async () => {
