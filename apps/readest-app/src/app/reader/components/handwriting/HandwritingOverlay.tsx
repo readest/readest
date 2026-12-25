@@ -83,19 +83,6 @@ const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({ bookKey, gridIn
         detach={hw.detach}
       />
       {hw.enabled && (
-        <HandwritingSelection
-          cellRect={hw.cellRect}
-          gridInsets={gridInsets}
-          box={hw.selectBox}
-          selection={hw.selection}
-          noteWidth={hw.noteWidth}
-          onSetNoteWidth={hw.setNoteWidth}
-          onSelectColor={hw.recolorSelected}
-          onDelete={hw.deleteSelected}
-          onLayoutChange={hw.refreshObstructions}
-        />
-      )}
-      {hw.enabled && (
         <HandwritingTools
           cell={hw.cellRect}
           insets={gridInsets}
@@ -109,6 +96,22 @@ const HandwritingOverlay: React.FC<HandwritingOverlayProps> = ({ bookKey, gridIn
           penWidth={hw.penWidth}
           onSelectColor={hw.selectPenColor}
           onSelectWidth={hw.selectPenWidth}
+          places={hw.toolsPlaces}
+          onPlace={hw.placeTools}
+          onLayoutChange={hw.refreshObstructions}
+        />
+      )}
+      {/* After the tools, which can be dragged to where its bar goes. */}
+      {hw.enabled && (
+        <HandwritingSelection
+          cellRect={hw.cellRect}
+          gridInsets={gridInsets}
+          box={hw.selectBox}
+          selection={hw.selection}
+          noteWidth={hw.noteWidth}
+          onSetNoteWidth={hw.setNoteWidth}
+          onSelectColor={hw.recolorSelected}
+          onDelete={hw.deleteSelected}
           onLayoutChange={hw.refreshObstructions}
         />
       )}

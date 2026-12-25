@@ -3317,5 +3317,6 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "আপনার নিজের DeepL API কী ব্যবহার করুন। অনুরোধ সরাসরি এই ডিভাইস থেকে সেবায় পাঠানো হয়।",
   "Rate Readest on Google Play": "Google Play-তে রিডেস্টকে রেটিং দিন",
   "Rate Readest on the App Store": "App Store-এ রিডেস্টকে রেটিং দিন",
-  "Note Width": "নোটের প্রস্থ"
+  "Note Width": "নোটের প্রস্থ",
+  "Drag to move": "সরাতে টানুন"
 }
