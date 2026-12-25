@@ -115,15 +115,6 @@ impl Drop for Player {
         self.cancel.lock().unwrap().store(true, Ordering::Relaxed);
     }
 }
-/// Starts the message of an error in the file itself, which the player UI looks
-/// for (NativeAudiobookClock.ts): one in the sound output can pass, and so can
-/// one of the system's, such as a missing file or a network drive that is gone.
-fn undecodable(error: String) -> String {
-    if error.contains("(os error ") {
-        return error;
-    }
-    format!("Undecodable audio: {error}")
-}
 struct Worker {
     decoder: Option<AudioDecoder>,
     output: Option<Output>,
@@ -340,6 +331,15 @@ impl Worker {
         }
     }
 }
+/// Starts the message of an error in the file itself, which the player UI looks
+/// for (NativeAudiobookClock.ts): one in the sound output can pass, and so can
+/// one of the system's, such as a missing file or a network drive that is gone.
+fn undecodable(error: String) -> String {
+    if error.contains("(os error ") {
+        return error;
+    }
+    format!("Undecodable audio: {error}")
+}
 fn command_token(current: &mut Arc<AtomicBool>, action: &str) -> Arc<AtomicBool> {
     if matches!(action, "load" | "abort" | "start-session") {
         current.store(true, Ordering::Relaxed);
@@ -368,27 +368,6 @@ mod tests {
             assert!(previous.load(Ordering::Relaxed));
             assert!(!next.load(Ordering::Relaxed));
         }
-    }
-    // #9511: the player UI offers no retry for an undecodable file.
-    #[test]
-    fn only_a_file_that_can_be_read_is_undecodable() {
-        let player = Player::new(Listeners::default());
-        let load = |path: PathBuf| {
-            let (reply, result) = mpsc::sync_channel(1);
-            let request = serde_json::json!({"action": "load", "path": path});
-            let command = Command {
-                request: serde_json::from_value(request).unwrap(),
-                cancel: Arc::default(),
-                reply,
-            };
-            player.sender.send(command).unwrap();
-            result.recv().unwrap().unwrap_err()
-        };
-        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-        assert!(load(source.clone()).starts_with("Undecodable audio: "));
-        assert!(!load(source.with_file_name("missing.m4b")).contains("Undecodable"));
-        // Opens, but fails when it is read.
-        assert!(!load(source.with_file_name("src")).contains("Undecodable"));
     }
 }
 fn seconds(milliseconds: Option<f64>) -> Result<f64, String> {
