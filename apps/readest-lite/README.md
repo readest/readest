@@ -1,7 +1,8 @@
 # Readest Lite
 
 readest-app's React UI on a Tauri runtime with no browser engine, for e-ink readers with 512 MB
-of RAM. It runs on Kindles; [PORTING.md](PORTING.md) says what another device needs. The page is a
+of RAM. It runs on Kindles and on the reMarkable Paper Pro and Paper Pro Move;
+[PORTING.md](PORTING.md) says what another device needs. The page is a
 [Blitz](https://github.com/DioxusLabs/blitz) document (Stylo CSS, Taffy layout, Parley text)
 scripted by QuickJS-NG and painted by cairo; Tauri's commands, plugins, events and IPC run
 unchanged.
@@ -9,6 +10,24 @@ unchanged.
 Status: a baseline. readest-app's Tauri export reaches its library page on the host in about 1.2 s
 (debug build). On an emulated armv7 (QEMU, 512 MB) the same page took 25–28 s on 2026-11-07,
 nearly all of it QuickJS running Readest's startup JS. Performance work comes next.
+
+## Download (beta)
+
+Nightly builds, and releases after 0.12.26, come with Lite for two kinds of devices:
+
+- **Kindle**, jailbroken and with KUAL: unpack `Readest-Lite-<version>-beta-kindle.zip` onto the
+  Kindle's USB drive, which adds `extensions/readest-lite` there. Then open Readest Lite in KUAL.
+- **reMarkable Paper Pro and Paper Pro Move**, with AppLoad: with the tablet on USB, run the command
+  below, tap Reload in AppLoad, and open Readest Lite.
+
+  ```sh
+  ssh root@10.11.99.1 'tar -xzf - -C /home/root/xovi/exthome/appload' < Readest-Lite-<version>-beta-remarkable-paper-pro.tar.gz
+  ```
+
+Lite doesn't update itself. Close it and install a newer one the same way: the library and the settings
+stay. A nightly's files are in `https://download.readest.com/nightly/<version>/`, and
+[latest.json](https://download.readest.com/nightly/latest.json) there names the newest version.
+[Below](#on-a-kindle) is what each device needs and where Lite keeps its files.
 
 ## Layout
 
@@ -47,10 +66,11 @@ After editing anything under `vendor/`, `scripts/vendor.sh diff` rewrites `patch
 
 ### On a Kindle
 
-A jailbroken Kindle with KUAL; tried on a Voyage (firmware 5.13.6). `devices/kindle/build.sh`
-builds one static armv7 binary; `KINDLE_FONTS=DIR devices/kindle/deploy.sh BINARY` installs it
+A jailbroken Kindle with KUAL; tried on a Voyage (firmware 5.13.6). `scripts/build-static.sh armv7`
+builds one static binary; `KINDLE_FONTS=DIR devices/kindle/deploy.sh BINARY` installs it
 with the KUAL menu and `run.sh` beside it and the fonts in DIR as
-`/mnt/us/extensions/readest-lite`, over KOReader's SSH server. Start it from KUAL: Readest Lite.
+`/mnt/us/extensions/readest-lite`, over KOReader's SSH server; `devices/kindle/package.sh BINARY OUT.zip`
+packs the same for the USB drive. Start it from KUAL: Readest Lite.
 It is a full-screen window on the Kindle's X server at scale 2, in Readest's e-ink mode, with
 Readest's own on-screen keyboard (`READEST_LITE_NO_KEYBOARD`, set by the build). Chinese, Japanese
 and Korean are drawn in the Kindle's own fonts, read from `/usr/java/lib/fonts`. The library stays
@@ -58,6 +78,23 @@ in `/mnt/us/readest-lite`, Import starts in `/mnt/us/documents`, the log is
 `/mnt/us/readest-lite/readest-lite.log`, and Readest's close button quits. A Voyage's page
 buttons turn pages as Page Up and Page Down: the Kindle's window manager sends them to a window with
 `WT:true` in its title. An Oasis's take the same way (not tried).
+
+### On a reMarkable
+
+A reMarkable Paper Pro or Paper Pro Move in developer mode with
+[AppLoad](https://github.com/asivery/rm-appload) 0.6.0, which runs apps in windows of the tablet's own
+interface. `scripts/build-static.sh arm64` builds one static binary; `REMARKABLE_FONTS=DIR
+devices/remarkable/package.sh BINARY OUT.tar.gz` packs it with the fonts in DIR as an app of AppLoad, to
+unpack in `/home/root/xovi/exthome/appload`. Then tap Reload in AppLoad, and Readest Lite.
+
+It takes a finger, the pen, and the arrow keys, Space and Page Up/Down of a keyboard cover, and starts
+with color highlights. A pull down from the top edge stays AppLoad's: it shows the bar with its close
+button, which ends Lite at once, so wait two seconds after a page turn or the place isn't saved. Lite
+leaves Wi-Fi and sleep to the tablet. The library and `readest-lite.log` are in
+`/home/root/readest-lite`, and Import starts in `Import` there.
+
+The port is timj91's [Readest Lite for reMarkable](https://github.com/timj91/Readest-Lite-reMarkable),
+brought in step by step.
 
 Tests for `src/`: `node --test apps/readest-lite/src/*.test.js` (from the repository root).
 
@@ -77,6 +114,7 @@ blitz-qjs-script, which takes blitz-dom without them, cargo builds blitz-dom wit
 | Variable | Effect |
 | --- | --- |
 | `BLITZ_TAURI_WINDOW=1\|gray` | Show frames in an X11 window (feature `window`); clicks, the wheel, arrow keys, Space and Page Up/Down are input |
+| `BLITZ_TAURI_WINDOW=qtfb` | Show frames in the AppLoad window that `QTFB_KEY` names, on a reMarkable |
 | `BLITZ_TAURI_WM_NAME` | The X11 window's title instead of the app's (Kindle's window manager places windows by title) |
 | `BLITZ_TAURI_OUT=DIR` | Write each frame as `DIR/<label>-NNN.pgm` |
 | `BLITZ_TAURI_SIZE=WxH`, `BLITZ_TAURI_SCALE` | Viewport in device pixels (default 1236x1648, a Paperwhite 5) and scale (2.5) |

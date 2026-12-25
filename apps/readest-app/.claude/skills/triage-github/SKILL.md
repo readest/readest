@@ -245,13 +245,14 @@ when they get a new comment.
 ```bash
 CREATED=$(date -u -d '3 days ago' +%Y-%m-%d)
 gh search issues --repo readest/readest --include-prs --created ">=$CREATED" \
-  --updated ">=${SINCE%%T*}" --limit 100 \
+  --updated ">=${SINCE%%T*}" --limit 1000 \
   --json number,title,isPullRequest,state,author,createdAt,updatedAt,url
 ```
 
 GitHub search takes dates only: a full timestamp in `--updated` silently
-matches nothing. Filter `updatedAt >= SINCE` on the result, and ignore an
-update that is only our own comment.
+matches nothing. It also returns at most 1,000 results: with exactly that many,
+search each day of `--created` on its own. Filter `updatedAt >= SINCE` on the
+result, and ignore an update that is only our own comment.
 
 Split the result: issues, `$OWNER`'s PRs (followed under "Follow the loop's
 open PRs") and everyone else's PRs (skipped unread, see Trust boundary). Skip a

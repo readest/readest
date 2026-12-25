@@ -9,11 +9,13 @@ import {
   RiPencilLine,
   RiMarkPenLine,
 } from 'react-icons/ri';
+import { MdDragIndicator } from 'react-icons/md';
 import { PiSelectionAll, PiSelectionAllFill } from 'react-icons/pi';
 
 import type { IconType } from 'react-icons';
 
 import type { Insets } from '@/types/misc';
+import type { BarPlace, DrawingToolsPlaces } from '@/types/settings';
 import { MARKER_WIDTHS, type InkTool } from '@/services/handwriting/model';
 import { useTranslation } from '@/hooks/useTranslation';
 import HandwritingOptions from './HandwritingOptions';
@@ -121,13 +123,17 @@ interface HandwritingToolsProps {
   penWidth: number;
   onSelectColor: (color: string) => void;
   onSelectWidth: (width: number) => void;
+  /** Where the bar was dragged to; at its usual place without. */
+  places?: DrawingToolsPlaces;
+  onPlace: (places: DrawingToolsPlaces) => void;
   /** The area the bar covers changed: it moved, or its options opened or closed. */
   onLayoutChange: () => void;
 }
 
 /**
  * The drawing tools, floating over the page: a strip at the start edge, or a
- * bar at the bottom of a phone. The page never moves for them.
+ * bar at the bottom of a phone, until dragged elsewhere. The page never moves
+ * for them.
  */
 export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
   cell,
@@ -142,6 +148,8 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
   penWidth,
   onSelectColor,
   onSelectWidth,
+  places,
+  onPlace,
   onLayoutChange,
 }) => {
   const _ = useTranslation();
@@ -149,9 +157,44 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const { vertical, compact } = drawingBarsFor(cell);
 
+  const layout = vertical ? 'upright' : 'flat';
+  const saved = places?.[layout];
+  const [dragged, setDragged] = useState<BarPlace | null>(null);
+  const dragRef = useRef<{ pointerId: number; x: number; y: number; to?: BarPlace } | null>(null);
+  const place = dragged ?? saved;
+  // Where the bar may go: off the insets, and below the actions, Done among them.
+  const left = insets.left + GAP;
+  const top = insideDrawingBars(cell, insets).top + GAP;
+  const width = cell.width - left - insets.right - GAP;
+  const height = cell.height - top - insets.bottom - GAP;
+
+  /** The place with the bar's corner at this point of the book. */
+  const placeAt = (x: number, y: number): BarPlace => {
+    const { offsetWidth, offsetHeight } = barRef.current!;
+    const share = (at: number, room: number) =>
+      room > 0 ? Math.max(0, Math.min(at / room, 1)) : 0;
+    return {
+      x: share(x - left, width - offsetWidth),
+      y: share(y - top, height - offsetHeight),
+    };
+  };
+  const corner = () => {
+    const bar = barRef.current!.getBoundingClientRect();
+    const book = barRef.current!.offsetParent!.getBoundingClientRect();
+    return { x: bar.left - book.left, y: bar.top - book.top };
+  };
+  const drop = (event: React.PointerEvent) => {
+    const drag = dragRef.current;
+    if (drag?.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    if (drag.to) onPlace({ ...places, [layout]: drag.to });
+    setDragged(null);
+  };
+
+  // The pen hears of a drag at its end: some have to start anew for each change.
   useEffect(() => {
     onLayoutChange();
-  }, [optionsOpen, vertical, compact, cell.width, cell.height, insets, onLayoutChange]);
+  }, [optionsOpen, vertical, compact, cell.width, cell.height, insets, saved, onLayoutChange]);
   // The next stroke puts the options away.
   useEffect(() => {
     if (!optionsOpen) return;
@@ -174,14 +217,64 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
       className={clsx(
         FLOATING,
         'flex items-center gap-0.5 rounded-3xl p-0.75',
-        vertical ? 'top-1/2 -translate-y-1/2 flex-col' : 'mx-auto w-max flex-wrap justify-center',
+        vertical ? 'flex-col' : 'w-max flex-wrap justify-center',
+        !place && (vertical ? 'top-1/2 -translate-y-1/2' : 'mx-auto'),
       )}
       style={
-        vertical
-          ? { insetInlineStart: Math.max(insets.left, insets.right) + GAP }
-          : { bottom: insets.bottom + GAP, ...between(insets) }
+        place
+          ? {
+              left,
+              top,
+              // A book too low for the bar has it at the bottom, not beyond.
+              transform: `translate(calc((${width}px - 100%) * ${place.x}), min((${height}px - 100%) * ${place.y}, ${height}px - 100%))`,
+              maxWidth: width,
+            }
+          : vertical
+            ? { insetInlineStart: Math.max(insets.left, insets.right) + GAP }
+            : { bottom: insets.bottom + GAP, ...between(insets) }
       }
     >
+      <button
+        type='button'
+        aria-label={_('Drag to move')}
+        title={_('Drag to move')}
+        className={clsx(
+          'text-base-content/60 eink:text-base-content flex shrink-0 items-center justify-center p-0',
+          'cursor-grab touch-none active:cursor-grabbing',
+          vertical ? 'h-8 w-10' : 'h-10 w-8',
+        )}
+        onPointerDown={(event) => {
+          if (dragRef.current) return;
+          const { pointerId, clientX, clientY } = event;
+          event.currentTarget.setPointerCapture(pointerId);
+          const { x, y } = corner();
+          dragRef.current = { pointerId, x: x - clientX, y: y - clientY };
+          setOptionsOpen(false);
+        }}
+        onPointerMove={(event) => {
+          const drag = dragRef.current;
+          if (drag?.pointerId !== event.pointerId) return;
+          drag.to = placeAt(drag.x + event.clientX, drag.y + event.clientY);
+          setDragged(drag.to);
+        }}
+        onPointerUp={drop}
+        onPointerCancel={drop}
+        onKeyDown={(event) => {
+          const step = {
+            ArrowLeft: [-1, 0],
+            ArrowRight: [1, 0],
+            ArrowUp: [0, -1],
+            ArrowDown: [0, 1],
+          }[event.key];
+          if (!step) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const { x, y } = corner();
+          onPlace({ ...places, [layout]: placeAt(x + step[0]! * 24, y + step[1]! * 24) });
+        }}
+      >
+        <MdDragIndicator className={clsx('h-5 w-5', vertical && 'rotate-90')} />
+      </button>
       {TOOLS.map(({ tool: value, label, Icon }) => {
         const active = !erasing && !selecting && tool === value;
         return (
@@ -244,7 +337,11 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
           className={clsx(
             FLOATING,
             'rounded-2xl px-3 py-2',
-            vertical ? 'start-full top-0 ms-2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2',
+            vertical ? 'top-0' : 'left-1/2 -translate-x-1/2',
+            // Towards the middle of the page.
+            vertical &&
+              (!place ? 'start-full ms-2' : place.x > 0.5 ? 'right-full mr-2' : 'left-full ml-2'),
+            !vertical && (place && place.y < 0.5 ? 'top-full mt-2' : 'bottom-full mb-2'),
           )}
           style={
             vertical

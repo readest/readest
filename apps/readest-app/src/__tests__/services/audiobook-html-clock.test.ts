@@ -56,6 +56,28 @@ describe('HtmlAudioClock', () => {
   });
 });
 
+describe('play() on an element that is at its end', () => {
+  const clockAt = (state: { paused: boolean; ended: boolean }) => {
+    vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(state.paused);
+    vi.spyOn(HTMLMediaElement.prototype, 'ended', 'get').mockReturnValue(state.ended);
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    return { clock: new HtmlAudioClock(), play };
+  };
+
+  // WebKit would start over from 0:00 instead of ending.
+  it('leaves one that a skip took there while it plays', async () => {
+    const { clock, play } = clockAt({ paused: false, ended: true });
+    await clock.play();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it('starts one that has stopped there', async () => {
+    const { clock, play } = clockAt({ paused: true, ended: true });
+    await clock.play();
+    expect(play).toHaveBeenCalledOnce();
+  });
+});
+
 // #9452: WebKit fires no error for a stream that goes silent before it plays,
 // and never asks for the rest.
 describe('a stream that goes silent', () => {

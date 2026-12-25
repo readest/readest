@@ -358,7 +358,12 @@ const extractMetadata = (
 
 /** Headings a chapter page uses for the work title and the writer's byline. */
 const WORK_TITLE_HEADINGS = ['h1[class*="title"]', 'h2[class*="title"]'];
-const WORK_AUTHOR_HEADINGS = ['[class*="byline"]', '[rel="author"]', '[class*="author"]'];
+const WORK_AUTHOR_HEADINGS = [
+  '[class*="byline"]',
+  '[rel="author"]',
+  // An "author's note" box is a message from the writer, not their name.
+  '[class*="author"]:not([class*="author-note"])',
+];
 
 const headingText = (doc: Document, selectors: string[]): string | null => {
   for (const selector of selectors) {

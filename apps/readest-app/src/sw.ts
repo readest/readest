@@ -16,6 +16,14 @@ const isClientRoute = ({ pathname }: URL) =>
   pathname === '/' || ['/library', '/reader'].some((route) => pathname.startsWith(route));
 const isAppPage = (url: URL) => url.origin === self.location.origin && isClientRoute(url);
 
+// A picture from another site that isn't requested with CORS. The browser has to
+// load it: coming from the worker, whose fetch sends cookies, it is refused now
+// and then by a cross-origin isolated page (COEP, see middleware.ts).
+const isForeignPicture = (url: URL, request: Request) =>
+  request.destination === 'image' &&
+  request.mode === 'no-cors' &&
+  url.origin !== self.location.origin;
+
 // The page route reads `pages` by the first path segment, so one saved reader
 // serves every book.
 const pageCacheKey = ({ origin, pathname }: URL) => `${origin}/${pathname.split('/')[1]}`;
@@ -80,7 +88,7 @@ const serwist = new Serwist({
     // Fonts: CacheFirst strategy for maximum performance
     {
       matcher: ({ url, request }) => {
-        if (request.cache === 'no-store') return false;
+        if (request.cache === 'no-store' || isForeignPicture(url, request)) return false;
         // Match font files by extension
         const isFontFile = /\.(woff2?|ttf|otf|eot|svg)(\?.*)?$/i.test(url.pathname);
         // Match font requests by destination
@@ -111,7 +119,11 @@ const serwist = new Serwist({
     {
       matcher: ({ url, request }) => {
         // Downloads and same-origin OPDS requests ask not to be stored.
-        if (request.cache === 'no-store' || url.pathname.startsWith('/api/')) {
+        if (
+          request.cache === 'no-store' ||
+          url.pathname.startsWith('/api/') ||
+          isForeignPicture(url, request)
+        ) {
           return false;
         }
         return /^https?.*/.test(url.href);

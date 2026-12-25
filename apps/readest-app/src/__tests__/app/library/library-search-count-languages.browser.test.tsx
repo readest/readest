@@ -67,7 +67,7 @@ const cutCount = (input: HTMLInputElement, count: number) => {
   context.font = style.font;
   const needed = context.measureText(end < text.length ? `${text.slice(0, end)}…` : text).width;
   const room =
-    input.clientWidth -
+    input.offsetWidth -
     Number.parseFloat(style.paddingLeft) -
     Number.parseFloat(style.paddingRight);
   return needed > room ? `cut: ${text}` : null;
