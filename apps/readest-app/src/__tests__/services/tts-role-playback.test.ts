@@ -483,6 +483,22 @@ describe('a sentence spoken in parts', () => {
     expect(starts.at(-1)).toBe('Tom said — “It is I,” '.length);
   });
 
+  test('nor when that part is spoken in other characters than it is written in', async () => {
+    const { controller } = await setUp('<p>“Tom — go,” Tom said.</p>', () => roles());
+    controller.view.tts!.start();
+    const starts: number[] = [];
+    vi.mocked(controller.view.getCFI).mockImplementation((_index, range) => {
+      starts.push(range!.startOffset);
+      return range!.toString();
+    });
+    controller.dispatchSpeakMark({ offset: 0, name: '0', text: '“Tom , go,”', language: 'en' });
+    controller.prepareSpeakWords([]);
+    controller.dispatchSpeakMark({ offset: 11, name: '0', text: ' Tom said.', language: 'en' });
+    controller.prepareSpeakWords(['Tom', 'said']);
+    controller.dispatchSpeakWord(0);
+    expect(starts.at(-1)).toBe('“Tom — go,” '.length);
+  });
+
   // Its first sentence has the same mark as the last paragraph's, and can start
   // after something that isn't spoken.
   test('words of the next paragraph are looked for from its start', async () => {

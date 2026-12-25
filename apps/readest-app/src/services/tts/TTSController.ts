@@ -3500,10 +3500,10 @@ export class TTSController extends EventTarget {
   // Where a later part of the sentence goes on: after the words already spoken,
   // which can be in it too. Without word times, all of the part's text was.
   #endOfPart({ text, range, wordsFrom }: SpokenPart, words: (TTSWordOffset | null)[]): number {
-    const spoken = words.length
-      ? words
-      : computeWordOffsets(rangeTextExcludingInert(range), [text], wordsFrom);
-    return spoken.reduce((end, word) => word?.end ?? end, wordsFrom);
+    if (words.length) return words.reduce((end, word) => word?.end ?? end, wordsFrom);
+    const [part] = computeWordOffsets(rangeTextExcludingInert(range), [text], wordsFrom);
+    // Not found where the spoken text differs from the page's (a comma for a dash).
+    return part?.end ?? wordsFrom + text.length;
   }
 
   dispatchSpeakMark(
