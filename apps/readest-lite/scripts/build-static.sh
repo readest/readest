@@ -29,14 +29,16 @@ arm64)
 esac
 SYSROOT=$WORK/sysroot   # musl headers + Rust's self-contained crt objects and libc.a
 PREFIX=$WORK/prefix     # static freetype, pixman, cairo
-MIRROR=https://mirrors.tuna.tsinghua.edu.cn/debian/pool/main
+# The second one keeps the versions Debian has moved on from.
+MIRRORS=(https://deb.debian.org/debian/pool/main
+  https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main)
 mkdir -p "$WORK"/{dl,src,build}
 
 # fetch NAME POOL-PATH SHA256: download (direct, the env proxy is slow) and unpack into src/NAME.
 fetch() {
   local tar=$WORK/dl/${2##*/}
   [ -d "$WORK/src/$1" ] && return
-  [ -f "$tar" ] || curl --noproxy '*' -fL -o "$tar" "$MIRROR/$2"
+  [ -f "$tar" ] || for m in "${MIRRORS[@]}"; do curl --noproxy '*' -fL -o "$tar" "$m/$2" && break; done
   echo "$3  $tar" | sha256sum -c --quiet
   mkdir "$WORK/src/$1.tmp" && tar -xf "$tar" -C "$WORK/src/$1.tmp" --strip-components=1
   mv "$WORK/src/$1.tmp" "$WORK/src/$1"

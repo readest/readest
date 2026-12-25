@@ -1,7 +1,8 @@
 #!/bin/sh
 # Packs Readest Lite as an app of AppLoad on a reMarkable Paper Pro or Paper Pro Move: the binary from
-# scripts/build-static.sh arm64, the files in this folder, Readest's icon and the fonts in
-# REMARKABLE_FONTS. Writes OUT, which goes on the tablet over USB; then tap Reload in AppLoad.
+# scripts/build-static.sh arm64, the files in this folder, Readest's icon, and the fonts in
+# REMARKABLE_FONTS with their license. Writes OUT, which goes on the tablet over USB; then tap Reload in
+# AppLoad.
 #
 #   REMARKABLE_FONTS=DIR devices/remarkable/package.sh BINARY OUT.tar.gz
 #   ssh root@10.11.99.1 'tar -xzf - -C /home/root/xovi/exthome/appload' < OUT.tar.gz
@@ -18,5 +19,5 @@ mkdir -p "$app/fonts"
 cp "$here/run.sh" "$here/external.manifest.json" "$app/"
 cp "$here/../../../readest-app/src-tauri/icons/128x128@2x.png" "$app/icon.png"
 llvm-strip -o "$app/readest-lite" "$bin"
-cp "$fonts"/*.[ot]t[fc] "$app/fonts/"
+cp "$fonts"/* "$app/fonts/"
 tar -C "$stage" --owner=0 --group=0 -czf "$out" readest-lite
