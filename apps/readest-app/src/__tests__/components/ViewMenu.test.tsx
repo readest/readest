@@ -654,6 +654,7 @@ describe('ViewMenu fit in vertical scrolling (#9247)', () => {
       webtoonMode: false,
       zoomMode: 'fit-page',
       scrolledZoomMode: undefined,
+      zoomLevel: 100,
     });
   });
 
@@ -671,17 +672,59 @@ describe('ViewMenu fit in vertical scrolling (#9247)', () => {
     ]);
   });
 
-  it.each([
-    ['paged reading', { scrolled: false }],
-    ['horizontal scrolling', { scrolledDirection: 'horizontal' }],
-    ['Webtoon Mode', { webtoonMode: true }],
-  ])('shows and saves the fit of paged reading in %s', (_name, settings) => {
-    Object.assign(currentViewSettings, settings);
+  it('shows and saves the fit of paged reading in paged reading', () => {
+    currentViewSettings.scrolled = false;
     render(<ViewMenu bookKey='book-1' />);
     expect(isShown('Fit Page')).toBe(true);
 
     fireEvent.click(button('Fit Width'));
 
     expect(mockSaveViewSettings.mock.calls.map((call) => call[2])).toEqual(['zoomMode']);
+  });
+
+  // The strip always fills the view across its reading axis there, so a fit
+  // chosen in these modes only changed paged reading behind the reader's back.
+  it.each([
+    ['horizontal scrolling', { scrolledDirection: 'horizontal' }],
+    ['Webtoon Mode', { webtoonMode: true }],
+  ])('offers no fit in %s (#9592)', (_name, settings) => {
+    Object.assign(currentViewSettings, settings);
+    render(<ViewMenu bookKey='book-1' />);
+
+    fireEvent.click(button('Fit Width'));
+
+    expect(mockSaveViewSettings).not.toHaveBeenCalled();
+    for (const title of ['Fit Page', 'Fit Width']) {
+      expect(isShown(title)).toBe(false);
+      expect((button(title) as HTMLButtonElement).disabled).toBe(true);
+    }
+  });
+
+  // The zoom level is relative to the fit: at 200%, Fit Width used to show a
+  // page twice as wide as the window.
+  it.each([
+    ['paged reading', false, 'zoom', 'Fit Width', 'fit-width'],
+    ['paged reading', false, 'zoom', 'Fit Height', 'fit-height'],
+    ['vertical scrolling', true, 'scroll-zoom', 'Fit Page', 'fit-page'],
+  ])('fits a page zoomed by hand in %s (#9592)', (_name, scrolled, attr, title, fit) => {
+    Object.assign(currentViewSettings, { scrolled, zoomLevel: 200 });
+    render(<ViewMenu bookKey='book-1' />);
+
+    fireEvent.click(button(title));
+
+    expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 100);
+    expect(mockView.renderer.setAttribute).toHaveBeenCalledWith(attr, fit);
+    expect(isShown(title)).toBe(true);
+  });
+
+  it('shows no fit for a page zoomed by hand, and goes back to the same one (#9592)', () => {
+    currentViewSettings.zoomLevel = 200;
+    render(<ViewMenu bookKey='book-1' />);
+    expect(isShown('Fit Width')).toBe(false);
+
+    fireEvent.click(button('Fit Width'));
+
+    expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 100);
+    expect(isShown('Fit Width')).toBe(true);
   });
 });
