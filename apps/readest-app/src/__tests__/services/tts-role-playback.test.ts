@@ -367,6 +367,18 @@ describe('with speakers found for the book', () => {
     await controller.stop();
   });
 
+  test('so is the start of the next chapter, prepared ahead', async () => {
+    const next = BODY.slice(BODY.indexOf('</p>') + 4);
+    const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t'], 1), '<p>It rained.</p>');
+    controller.view.book.sections!.push({
+      createDocument: async () => parse(next),
+    } as unknown as NonNullable<FoliateView['book']['sections']>[number]);
+    controller.view.tts!.start();
+    await controller.preloadNextSSML();
+    await flush();
+    expect(asked().map(([voice]) => voice)).toEqual(['tom', 'tom', 'reader']);
+  });
+
   test('a download reads another chapter with that chapter’s answers', async () => {
     const body = BODY.slice(BODY.indexOf('</p>') + 4);
     const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t'], 1), body);
@@ -525,6 +537,24 @@ describe('a sentence spoken in parts', () => {
     controller.prepareSpeakWords(['Tom', 'said']);
     controller.dispatchSpeakWord(0);
     expect(starts.at(-1)).toBe('“Tom — go,” '.length);
+  });
+
+  test('nor when both came before', async () => {
+    const { controller } = await setUp('<p>Tom said — “I—I,” I agreed.</p>', () => roles());
+    controller.view.tts!.start();
+    const starts: number[] = [];
+    vi.mocked(controller.view.getCFI).mockImplementation((_index, range) => {
+      starts.push(range!.startOffset);
+      return range!.toString();
+    });
+    controller.dispatchSpeakMark({ offset: 0, name: '0', text: 'Tom said ,', language: 'en' });
+    controller.prepareSpeakWords(['Tom', 'said']);
+    controller.dispatchSpeakMark({ offset: 11, name: '0', text: '“I,I,”', language: 'en' });
+    controller.prepareSpeakWords([]);
+    controller.dispatchSpeakMark({ offset: 17, name: '0', text: ' I agreed.', language: 'en' });
+    controller.prepareSpeakWords(['I', 'agreed']);
+    controller.dispatchSpeakWord(0);
+    expect(starts.at(-1)).toBe('Tom said — “I—I,” '.length);
   });
 
   // Its first sentence has the same mark as the last paragraph's, and can start

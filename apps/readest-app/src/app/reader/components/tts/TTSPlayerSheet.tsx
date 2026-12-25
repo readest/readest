@@ -374,6 +374,7 @@ const TTSPlayerSheet = ({
     // A request superseded by a newer one (the clients became ready, the
     // language changed) must not overwrite its result.
     let current = true;
+    setHasRoleVoices(false);
     const fetchVoices = async () => {
       const groups = await onGetVoices(voiceLanguage || ttsLang, engineOnly);
       if (!current) return;

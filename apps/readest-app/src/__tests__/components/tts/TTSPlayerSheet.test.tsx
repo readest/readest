@@ -1402,8 +1402,11 @@ describe('TTSPlayerSheet', () => {
       const { readWith } = await open({ onGetVoices });
       await screen.findByRole('button', { name: 'Assign' });
       // The switch to another engine's voice can finish after this page opened.
-      onGetVoices.mockResolvedValue(later);
+      let load = () => {};
+      onGetVoices.mockReturnValue(new Promise((resolve) => (load = () => resolve(later))));
       await act(async () => readWith('michel'));
+      expect(screen.queryByText('Assign Voices')).toBeNull();
+      await act(async () => load());
       fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
       expect(saved()?.characters).toEqual([{ ...anna, voices: { en: 'jean' } }]);
     });
