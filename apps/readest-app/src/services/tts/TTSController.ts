@@ -1524,7 +1524,11 @@ export class TTSController extends EventTarget {
   ): Promise<void> {
     try {
       await registered;
-      const durations = await this.ttsClient.getSectionDurations?.(sectionIndex);
+      const roles = this.getRoles?.() ?? this.#roles;
+      const roleVoices = roles?.enabled
+        ? roles.characters.flatMap(({ voices }) => Object.values(voices))
+        : [];
+      const durations = await this.ttsClient.getSectionDurations?.(sectionIndex, roleVoices);
       if (!durations?.size) return;
       // A section change or voice switch rebuilt the timeline meanwhile.
       if (this.#sectionTimeline !== timeline) return;
