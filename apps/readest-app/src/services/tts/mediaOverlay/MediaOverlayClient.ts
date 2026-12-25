@@ -298,6 +298,13 @@ export class MediaOverlayClient implements TTSClient {
     await this.#queue(next.pars[0]?.audioHref);
   }
 
+  // Take the next section's file back off the native player, for playback to
+  // stop at the end of this one. This section's own files stay queued.
+  async withdrawSection(): Promise<void> {
+    if (this.#section?.pars.at(-1)?.audioHref !== this.#audioHref) return;
+    if (this.#audio === this.#player) await this.#player?.withdrawQueued();
+  }
+
   // The same within a section recorded across several files: while one plays,
   // queue the file its last clip hands over to.
   #queueNextInSection(href: string): void {

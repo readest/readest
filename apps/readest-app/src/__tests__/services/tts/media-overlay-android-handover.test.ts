@@ -98,6 +98,12 @@ const fakeInvoke = async (command: string, args?: unknown): Promise<unknown> => 
       calls.push(`queue ${file(path)}`);
       return { session: SESSION };
     }
+    case 'set-next': {
+      const armed = native.current >= 0 && native.items[native.current] === p['path'];
+      if (armed) native.items = native.items.slice(0, native.current + 1);
+      calls.push(`set-next ${file(p['path'])} [${p['paths']}]`);
+      return { session: null, armed };
+    }
     case 'seek':
       native.positionMs = Number(p['positionMs']);
       calls.push(`seek ${currentFile()} ${native.positionMs / 1000}s`);
@@ -357,6 +363,31 @@ describe('Android narration handover to the next file', () => {
     const gen = client.speak(a.ssmlForBlock(2)!, new AbortController().signal);
     expect((await gen.next()).value).toMatchObject({ mark: a.pars[2]!.markName });
     expect(calls).toEqual(['load poem1.mp3', 'seek poem1.mp3 12s']);
+    await client.stop();
+  });
+
+  test('takes back the next section, and queues it again when offered', async () => {
+    const { a, b } = await start({ isIOSApp: true });
+    const { rest } = await playLastStanzaOfA(a, b);
+    await client.withdrawSection();
+    expect(native.items.map(file)).toEqual(['poem1.mp3']);
+
+    calls = [];
+    await client.preloadSection(b);
+    expect(calls).toEqual(['queue poem2.mp3']);
+    rollOver(100);
+    await rest;
+  });
+
+  test("taking back the next section leaves this section's own next file queued", async () => {
+    await start({ isIOSApp: true });
+    const split = await loadSection('poem1', true);
+    client.setSection(split);
+    const gen = client.speak(split.ssmlForBlock(0)!, new AbortController().signal);
+    await gen.next();
+    await tick();
+    await client.withdrawSection();
+    expect(native.items.map(file)).toEqual(['poem1.mp3', 'poem1-c.mp3']);
     await client.stop();
   });
 

@@ -82,8 +82,8 @@ struct PlayoutControlArgs: Decodable {
   // optionally seeking to `positionMs`. Unlike enqueue, it does not trim Edge
   // silence and does not delete the file — JS owns the staged temp path.
   // 'queue' adds a file, given as for 'load', to play once the last one ends.
-  // 'set-next' sets `paths` to play in turn once `path`, the file playing,
-  // ends (audiobook tracks), replacing those set before.
+  // 'set-next' sets `paths` to play in turn once the file playing, given as
+  // for 'load', ends (audiobook tracks), replacing those set or queued before.
   // 'seek' moves the playhead of the current item to `positionMs`.
   let action: String
   let rate: Double?
@@ -1731,7 +1731,10 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           invoke.resolve(PlayoutControlResponse(session: self.playoutSession))
         case "set-next":
           // Only after the file JS knows of: the player may have moved on.
-          let current = self.playoutCurrentIndex >= 0 && self.playoutLoadedPath == args.path
+          let current =
+            self.playoutCurrentIndex >= 0
+            && self.playoutLoadedPath
+              == args.path.map { self.playoutKey($0, args.start, args.end) }
           if current {
             self.playoutNextFiles = (args.paths ?? []).map {
               PlayoutFile(path: $0, key: $0, window: nil)
@@ -1880,16 +1883,22 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     return true
   }
 
+  private func playoutKey(_ path: String, _ start: UInt64?, _ end: UInt64?) -> String {
+    guard let start = start, let end = end else { return path }
+    return "\(path)#\(start)-\(end)"
+  }
+
   // Nil if the byte window `args` asks for can't be opened.
   private func playoutFile(path: String, args: PlayoutControlArgs) -> PlayoutFile? {
+    let key = playoutKey(path, args.start, args.end)
     guard let start = args.start, let end = args.end else {
-      return PlayoutFile(path: path, key: path, window: nil)
+      return PlayoutFile(path: path, key: key, window: nil)
     }
     guard
       let window = FileWindowLoader(
         path: path, start: start, end: end, mimeType: args.contentType ?? "")
     else { return nil }
-    return PlayoutFile(path: path, key: "\(path)#\(start)-\(end)", window: window)
+    return PlayoutFile(path: path, key: key, window: window)
   }
 
   // Append a file to play once the last one ends, as Android's 'queue' does:

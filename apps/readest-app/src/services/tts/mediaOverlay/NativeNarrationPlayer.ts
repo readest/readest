@@ -418,6 +418,21 @@ export class NativeNarrationPlayer {
     await this.#pruneStaged();
   }
 
+  // Take back whatever is queued after the file playing (iOS only).
+  async withdrawQueued(): Promise<void> {
+    const index = this.#nativeIndex;
+    const file = this.#nativeFiles.get(this.#playlist[index] ?? '');
+    if (!this.#loadDropsQueue || !file || index === this.#playlist.length - 1) return;
+    const loads = this.#loads;
+    const res = await invoke<{ armed?: boolean }>('plugin:native-tts|playout_control', {
+      payload: { action: 'set-next', ...file, paths: [] },
+    });
+    // Not if the player had already moved on into it.
+    if (!res?.armed || loads !== this.#loads) return;
+    this.#playlist = this.#playlist.slice(0, index + 1);
+    await this.#pruneStaged();
+  }
+
   // Paired audiobooks already live as ordinary files under Books/<hash>.
   // Hand AVPlayer that path directly: copying a multi-hour M4B through a Blob
   // and a second temp file would double I/O and briefly hold the whole book in
