@@ -3253,10 +3253,5 @@
   "Assign": "割り当て",
   "One each for characters without a voice, your favorites first.": "音声のない登場人物に1つずつ、お気に入りから順に割り当てます。",
   "Find Speakers in the Book": "本全体の話し手を探す",
-  "Skips chapters already searched": "検索済みの章はスキップします",
-  "Check Speakers in This Chapter": "この章の話し手を確認",
-  "Check Speakers": "話し手を確認",
-  "Reading Voice": "読み上げの音声",
-  "Pick someone else where a speaker is wrong.": "話し手が違うところは、別の人を選んでください。",
-  "No quotes in this chapter.": "この章にセリフはありません。"
+  "Skips chapters already searched": "検索済みの章はスキップします"
 }

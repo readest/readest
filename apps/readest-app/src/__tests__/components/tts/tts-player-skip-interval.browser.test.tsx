@@ -97,7 +97,6 @@ describe('TTSPlayerSheet skip interval', () => {
         supportsNarrationTimeSkip
         buffering={false}
         onGetLyrics={vi.fn().mockResolvedValue(null)}
-        onListDialogue={async () => []}
         onGetActiveIndex={vi.fn().mockReturnValue(-1)}
         onGetLyricPage={vi.fn().mockResolvedValue(null)}
         onPlayFromLyric={vi.fn().mockResolvedValue(undefined)}

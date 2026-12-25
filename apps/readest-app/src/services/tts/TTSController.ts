@@ -17,7 +17,7 @@ import {
   unescapeXMLText,
 } from '@/utils/ssml';
 import { applyRoleVoices, type Dialogue, readDialogue } from './roleVoices';
-import { loadSectionSpeakers } from './speakerStore';
+import { loadSpeakers } from './speakerStore';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
@@ -2553,7 +2553,7 @@ export class TTSController extends EventTarget {
       const before = this.#textBefore(ssml);
       const known =
         this.appService && this.bookKey
-          ? await loadSectionSpeakers(this.appService, this.bookKey.split('-')[0]!, sectionIndex)
+          ? (await loadSpeakers(this.appService, this.bookKey.split('-')[0]!))[sectionIndex]
           : undefined;
       ssml = this.#readAloudText(ssml);
       const lang = this.ttsTargetLang || parseSSMLLang(ssml, this.ttsLang);

@@ -119,7 +119,6 @@ const renderSheet = (lyrics: boolean) =>
       supportsNarrationTimeSkip={false}
       buffering={false}
       onGetLyrics={vi.fn().mockResolvedValue({ sectionIndex: 0, lines: ['One line.'] })}
-      onListDialogue={async () => []}
       onGetActiveIndex={vi.fn().mockReturnValue(-1)}
       onGetLyricPage={vi.fn().mockResolvedValue(null)}
       onPlayFromLyric={vi.fn().mockResolvedValue(undefined)}

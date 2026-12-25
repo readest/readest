@@ -2,12 +2,7 @@ import type { AppService } from '@/types/system';
 
 /** By paragraphKey, the id of the character who says each of its quotes; null where nobody can tell. */
 export type SectionSpeakers = Record<string, (string | null)[]>;
-/** By section: what the AI found and, apart from it, what the reader picked ('' for the reading voice). */
-type BookSpeakers = Record<number, SectionSpeakers> & {
-  picked?: Record<number, SectionSpeakers>;
-};
-/** What is known of a section, beyond the names in its text. */
-export type KnownSpeakers = { found?: SectionSpeakers; picked?: SectionSpeakers };
+type BookSpeakers = Record<number, SectionSpeakers>;
 
 // Beside the config with the characters, and kept and removed with it.
 const pathOf = (bookHash: string) => `${bookHash}/speakers.json`;
@@ -38,19 +33,7 @@ export const loadSpeakers = (appService: AppService, bookHash: string): Promise<
   return speakers;
 };
 
-/** What is known of one section. */
-export const loadSectionSpeakers = async (
-  appService: AppService,
-  bookHash: string,
-  section: number,
-): Promise<KnownSpeakers> => {
-  const speakers = await loadSpeakers(appService, bookHash);
-  return { found: speakers[section], picked: speakers.picked?.[section] };
-};
-
-// One at a time: the reader can pick someone while a search adds what it finds,
-// and two windows can have the book open. Older WebViews have no locks: there,
-// in this window.
+// Two windows can have the book open. Older WebViews have no locks: there, in this window.
 let writing: Promise<unknown> = Promise.resolve();
 const inTurn = (bookHash: string, write: () => Promise<void>): Promise<void> => {
   if (globalThis.navigator?.locks) {
@@ -61,42 +44,18 @@ const inTurn = (bookHash: string, write: () => Promise<void>): Promise<void> => 
   return written;
 };
 
-const update = (
-  appService: AppService,
-  bookHash: string,
-  change: (speakers: BookSpeakers) => void,
-): Promise<void> =>
-  inTurn(bookHash, async () => {
-    // From the file, or not at all: another window may have added to it.
-    const speakers = await read(appService, bookHash);
-    change(speakers);
-    await appService.writeFile(pathOf(bookHash), 'Books', JSON.stringify(speakers), {
-      atomic: true,
-    });
-    books.set(bookHash, Promise.resolve(speakers));
-  });
-
 export const addSpeakers = (
   appService: AppService,
   bookHash: string,
   section: number,
   found: SectionSpeakers,
 ) =>
-  update(appService, bookHash, (speakers) => {
+  inTurn(bookHash, async () => {
+    // From the file, or not at all: another window may have added to it.
+    const speakers = await read(appService, bookHash);
     speakers[section] = { ...speakers[section], ...found };
-  });
-
-/** Keeps who the reader says a quote is by, over names and the AI: '' for the reading voice. */
-export const pickSpeaker = (
-  appService: AppService,
-  bookHash: string,
-  section: number,
-  paragraph: string,
-  at: number,
-  speaker: string,
-) =>
-  update(appService, bookHash, (speakers) => {
-    const picked = ((speakers.picked ??= {})[section] ??= {});
-    const quotes = (picked[paragraph] ??= []);
-    quotes[at] = speaker;
+    await appService.writeFile(pathOf(bookHash), 'Books', JSON.stringify(speakers), {
+      atomic: true,
+    });
+    books.set(bookHash, Promise.resolve(speakers));
   });

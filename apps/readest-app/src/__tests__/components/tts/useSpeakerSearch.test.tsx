@@ -34,8 +34,7 @@ vi.mock('@/services/tts/speakers', () => ({
   isSearched: (_paragraphs: unknown, found: unknown) => !!found,
 }));
 vi.mock('@/services/tts/speakerStore', () => ({
-  loadSectionSpeakers: async (_app: unknown, _hash: string, section: number) =>
-    state.searched.includes(section) ? { found: {} } : {},
+  loadSpeakers: async () => Object.fromEntries(state.searched.map((section) => [section, {}])),
 }));
 
 import { useSpeakerSearch } from '@/app/reader/components/tts/useSpeakerSearch';
