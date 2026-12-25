@@ -16,7 +16,7 @@ import { boundsOf, isNoteShape } from '@/services/handwriting/anchor';
 import type { PageRect } from '@/services/handwriting/coords';
 import type { InkPoint, InkStroke, InkTool } from '@/services/handwriting/model';
 import type { BookNote } from '@/types/book';
-import type { ReadSettings } from '@/types/settings';
+import type { DrawingToolsPlaces, ReadSettings } from '@/types/settings';
 import type { FoliateView } from '@/types/view';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { isCJKLang } from '@/utils/lang';
@@ -621,6 +621,11 @@ export function useHandwriting(bookKey: string) {
     [saveReadSettings, setErasing],
   );
 
+  const placeTools = useCallback(
+    (handwritingToolsPlaces: DrawingToolsPlaces) => saveReadSettings({ handwritingToolsPlaces }),
+    [saveReadSettings],
+  );
+
   const committed = committedLayers();
   committedRef.current = committed;
   const layers: InkLayer[] = [
@@ -707,6 +712,8 @@ export function useHandwriting(bookKey: string) {
     selectPenWidth,
     tool,
     selectTool,
+    toolsPlaces: readSettings.handwritingToolsPlaces,
+    placeTools,
     noteWidth: noteWidth ?? null,
     setNoteWidth,
     turnsBySwipe: serviceRef.current?.turnsBySwipe() ?? false,
