@@ -329,17 +329,20 @@ describe('with speakers found for the book', () => {
     await controller.stop();
   });
 
-  test('the lyrics name who speaks in each line', async () => {
-    const more = '<p>“Go,” said Tom; “no,” said Anna.</p>';
+  // In a paragraph once; a new one can be someone else's, so there again.
+  test('the lyrics name who speaks', async () => {
+    const more = '<p>“Go,” said Tom; “no,” said Anna.</p><p>Anna: “Yes.”</p><p>Anna: “No.”</p>';
     const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t']), BODY + more);
     const { lines, speakers } = (await controller.getLyrics())!;
     expect(lines.map((line, i) => [speakers?.[i], line])).toEqual([
       ['Anna', '“Is it raining?”'],
       ['', 'said Anna.'],
       ['Tom', '“It is.'],
-      ['Tom', 'Go home & stay—now.”'],
+      ['', 'Go home & stay—now.”'],
       ['', 'The door shut.'],
       ['Tom, Anna', '“Go,” said Tom; “no,” said Anna.'],
+      ['Anna', 'Anna: “Yes.”'],
+      ['Anna', 'Anna: “No.”'],
     ]);
     // Reading aloud goes on where it was.
     expect(controller.getCurrentLyricIndex()).toBe(-1);

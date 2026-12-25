@@ -3,7 +3,7 @@ import { eventDispatcher } from '@/utils/event';
 
 // `sheet` names the document the lines come from: a section read in chunks
 // has one sheet per chunk, under the same section index.
-// `speakers` names who speaks in each line, '' where it's narration.
+// `speakers` has whom to name above each line, or ''.
 export type TTSLyrics = {
   sectionIndex: number;
   sheet?: number;

@@ -1769,8 +1769,8 @@ export class TTSController extends EventTarget {
 
   // The sentences of the section now playing, as display lines. Section-scoped
   // exactly like the scrubber: one chapter is one lyric sheet.
-  // With Multi-role Narration, `speakers` has who speaks in each of them, ''
-  // where it's narration.
+  // With Multi-role Narration, `speakers` names who speaks in each, '' where
+  // nobody does or they go on in the same paragraph.
   async getLyrics(): Promise<{
     sectionIndex: number;
     sheet: number;
@@ -1789,11 +1789,15 @@ export class TTSController extends EventTarget {
     const sectionIndex = this.#ttsSectionIndex;
     const sheet = this.#ttsDocSheet;
     const names = await this.#listSpeakers();
+    let last = '';
     const speakers =
       names &&
       lines.map((_, i) => {
         const { blockIndex, markName } = timeline.sentenceAt(i)!;
-        return names.get(`${blockIndex}:${markName}`) ?? '';
+        const name = names.get(`${blockIndex}:${markName}`) ?? '';
+        const goesOn = last === `${blockIndex}:${name}`;
+        last = `${blockIndex}:${name}`;
+        return goesOn ? '' : name;
       });
     return { sectionIndex, sheet, lines, speakers };
   }

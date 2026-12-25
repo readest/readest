@@ -20,7 +20,7 @@ const PAGE_LOOKUP_DEBOUNCE_MS = 150;
 
 type TTSLyricsViewProps = {
   lines: string[];
-  // Who speaks in each line, '' where it's narration.
+  // Whom to name above each line, or ''.
   speakers?: string[];
   activeIndex: number;
   // Lines inside the A-B repeat span.
@@ -278,7 +278,7 @@ const TTSLyricsView = ({
                     : 'text-base-content/40',
               )}
             >
-              {speakers?.[index] && speakers[index] !== speakers[index - 1] && (
+              {speakers?.[index] && (
                 <span dir='auto' className='block text-[0.8em] font-normal'>
                   {speakers[index]}
                 </span>
