@@ -1172,8 +1172,7 @@ const TTSPlayerSheet = ({
                 ...roles,
                 characters: roles.characters.filter((character) => character !== savedRole),
               });
-              setRoleId('');
-              setView('roles');
+              openRoles();
             })
           }
         />
