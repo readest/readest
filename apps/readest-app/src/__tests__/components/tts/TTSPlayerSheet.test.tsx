@@ -1251,7 +1251,7 @@ describe('TTSPlayerSheet', () => {
         viewSettings[key] = value;
         changed();
       });
-      const Player = (extra: { isOpen?: boolean }) => {
+      const Player = (extra: { isOpen?: boolean; voiceId?: string }) => {
         const [, rerender] = React.useReducer((n: number) => n + 1, 0);
         changed = rerender;
         return <TTSPlayerSheet {...props} {...extra} />;
@@ -1260,7 +1260,11 @@ describe('TTSPlayerSheet', () => {
       fireEvent.click(screen.getByLabelText('Voice'));
       await waitFor(() => screen.getByText('Guy'));
       fireEvent.click(screen.getByText('Multi-role Narration'));
-      return { props, close: () => view.rerender(<Player isOpen={false} />) };
+      return {
+        props,
+        close: () => view.rerender(<Player isOpen={false} />),
+        readWith: (voiceId: string) => view.rerender(<Player voiceId={voiceId} />),
+      };
     };
     const type = (label: string, value: string) =>
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -1379,6 +1383,20 @@ describe('TTSPlayerSheet', () => {
       await waitFor(() => expect(props.onGetVoices).toHaveBeenLastCalledWith('en', false));
       back();
       expect(screen.getByLabelText('Previous Paragraph')).toBeTruthy();
+    });
+
+    test('assigns the voices of the engine that took over', async () => {
+      const jean = { id: 'jean', name: 'Jean', lang: 'en-US' };
+      const later = [{ id: 'other-tts', name: 'Other', voices: [jean] }];
+      const onGetVoices = vi.fn().mockResolvedValue(voiceGroups);
+      viewSettings['ttsRoles'] = { enabled: false, characters: [anna] };
+      const { readWith } = await open({ onGetVoices });
+      await screen.findByRole('button', { name: 'Assign' });
+      // The switch to another engine's voice can finish after this page opened.
+      onGetVoices.mockResolvedValue(later);
+      await act(async () => readWith('michel'));
+      fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+      expect(saved()?.characters).toEqual([{ ...anna, voices: { en: 'jean' } }]);
     });
 
     test('adds the characters the X-Ray knows and the list doesn’t', async () => {

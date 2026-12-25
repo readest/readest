@@ -24,7 +24,7 @@ export const assignVoices = (
           })),
     )
     .filter(({ id, disabled }) => !disabled && !taken.has(id));
-  const free = [
+  let free = [
     ...offered.filter(({ favorite }) => favorite),
     ...offered.filter(({ favorite }) => !favorite),
   ];
@@ -38,7 +38,7 @@ export const assignVoices = (
       : free[0];
     if (!voice) continue;
     given.set(character, voice.id);
-    free.splice(free.indexOf(voice), 1);
+    free = free.filter(({ id }) => id !== voice.id);
   }
   if (!given.size) return characters;
   return characters.map((character) => {
