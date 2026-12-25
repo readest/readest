@@ -89,6 +89,25 @@ describe('HintInfo shares the header title band', () => {
   });
 });
 
+describe('HintInfo at rounded screen corners (#9580)', () => {
+  it('keeps clear of the corner arc once lifted into the notch', () => {
+    const end = (marginTopPx: number) =>
+      (
+        render(
+          <HintInfo
+            {...baseProps}
+            horizontalGap={0}
+            gridInsets={{ top: 62, right: 0, bottom: 0, left: 0 }}
+            contentInsets={{ top: 62 + marginTopPx, right: 0, bottom: 0, left: 0 }}
+            cornerRadii={{ left: 62, right: 62 }}
+          />,
+        ).container.querySelector('.hintinfo') as HTMLElement
+      ).getAttribute('style');
+    expect(end(-62)).toContain('inset-inline-end: max(calc(0% + 0px), 50.4px)');
+    expect(end(44)).toContain('inset-inline-end: calc(0% + 0px)');
+  });
+});
+
 describe('HintInfo vertical band at large side margins (#7912)', () => {
   // In vertical mode the hint shares the title's band next to the text.
   it('sits against the text with the title in a 144px right margin', () => {
