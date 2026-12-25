@@ -334,9 +334,12 @@ describe('Android native page-turn pipeline', () => {
         endIdle!();
         await warming;
         await again;
-        const ops = f.call.mock.calls.map(([args]) => args);
-        return ops.slice(ops.findIndex((args) => args.op === 'invalidate'));
+        return sinceInvalidation(f);
       };
+    };
+    const sinceInvalidation = (f: ReturnType<typeof fixture>) => {
+      const ops = f.call.mock.calls.map(([args]) => args);
+      return ops.slice(ops.findIndex((args) => args.op === 'invalidate'));
     };
 
     it('warms the pages again', async () => {
@@ -362,6 +365,21 @@ describe('Android native page-turn pipeline', () => {
       } finally {
         closed.controller.dispose();
         next.controller.dispose();
+      }
+    });
+
+    it('leaves a tap that follows it to take its own pages', async () => {
+      const f = fixture();
+      try {
+        const settle = await invalidateAsWarmUpEnds(f);
+        const tapped = f.controller.turn(true, false);
+        await settle();
+        expect(await tapped).toBe(true);
+        // A warm-up beside the turn would take the current page a second time.
+        const captured = sinceInvalidation(f).filter((args) => args.op === 'capture');
+        expect(captured.filter((args) => args.key === '1')).toHaveLength(1);
+      } finally {
+        f.controller.dispose();
       }
     });
 
