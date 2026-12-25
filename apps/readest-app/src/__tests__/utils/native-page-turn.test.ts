@@ -312,6 +312,89 @@ describe('Android native page-turn pipeline', () => {
     }
   });
 
+  describe('an invalidation that lands as a warm-up ends', () => {
+    // The next section loads under the last preview and the paginator
+    // stabilizes while the warm-up lowers its cover. The returned settle
+    // lets the warm-up end and lists the commands from the invalidation on.
+    const invalidateAsWarmUpEnds = async (f: ReturnType<typeof fixture>) => {
+      const reply = f.call.getMockImplementation()!;
+      let endIdle: (() => void) | undefined;
+      f.call.mockImplementation(async (args) => {
+        const result = reply(args);
+        if (args.op === 'idle' && !endIdle)
+          await new Promise<void>((resolve) => (endIdle = resolve));
+        return result;
+      });
+      const warming = f.controller.prepareCapture('curl');
+      await vi.waitFor(() => expect(endIdle).toBeDefined());
+      f.controller.invalidateNativePages();
+      f.controller.invalidatePreparedCapture();
+      const again = f.controller.prepareCapture('curl');
+      return async () => {
+        endIdle!();
+        await warming;
+        await again;
+        return sinceInvalidation(f);
+      };
+    };
+    const sinceInvalidation = (f: ReturnType<typeof fixture>) => {
+      const ops = f.call.mock.calls.map(([args]) => args);
+      return ops.slice(ops.findIndex((args) => args.op === 'invalidate'));
+    };
+
+    it('warms the pages again', async () => {
+      const f = fixture();
+      try {
+        const settle = await invalidateAsWarmUpEnds(f);
+        const captured = (await settle()).filter((args) => args.op === 'capture');
+        expect(captured.map((args) => args.key)).toEqual(['1', '2', '0']);
+      } finally {
+        f.controller.dispose();
+      }
+    });
+
+    it('leaves the next reader its pages when its own reader has closed', async () => {
+      const closed = fixture();
+      const next = fixture();
+      try {
+        const settle = await invalidateAsWarmUpEnds(closed);
+        closed.controller.dispose();
+        expect(await next.controller.prepareCapture('curl')).toBe(true);
+        await settle();
+        expect(next.events).not.toContain('invalidate');
+      } finally {
+        closed.controller.dispose();
+        next.controller.dispose();
+      }
+    });
+
+    it('leaves a tap that follows it to take its own pages', async () => {
+      const f = fixture();
+      try {
+        const settle = await invalidateAsWarmUpEnds(f);
+        const tapped = f.controller.turn(true, false);
+        await settle();
+        expect(await tapped).toBe(true);
+        // A warm-up beside the turn would take the current page a second time.
+        const captured = sinceInvalidation(f).filter((args) => args.op === 'capture');
+        expect(captured.filter((args) => args.key === '1')).toHaveLength(1);
+      } finally {
+        f.controller.dispose();
+      }
+    });
+
+    it('previews no page once Read Aloud or Auto Scroll has started', async () => {
+      const f = fixture();
+      try {
+        const settle = await invalidateAsWarmUpEnds(f);
+        f.blockPreview();
+        expect((await settle()).map((args) => args.op)).toEqual(['invalidate']);
+      } finally {
+        f.controller.dispose();
+      }
+    });
+  });
+
   it('invalidates the native pages at once when nothing holds the cover', async () => {
     const f = fixture();
     f.controller.invalidateNativePages();

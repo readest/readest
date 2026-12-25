@@ -16,7 +16,7 @@ Readest's interface, the DOM, layout and painting are the same everywhere. These
 | Binary | Static armv7 with NEON, no system libraries | Static arm64 | `scripts/build-static.sh` |
 | Screen | A window on the Kindle's X server, which refreshes the e-ink | A window of AppLoad, the launcher, which refreshes the e-ink | `x11.rs` and `qtfb.rs` in `crates/tauri-runtime-blitz/src/display/` |
 | Touch and buttons | X events; the window manager passes the page buttons on as Page Up and Page Down (`BLITZ_TAURI_WM_NAME`) | AppLoad's messages: fingers, the pen, a keyboard cover's keys | The same files |
-| Start and install | A KUAL extension, copied over SSH | An app of AppLoad, unpacked over SSH | `devices/kindle/`, `devices/remarkable/` |
+| Start and install | A KUAL extension, copied over USB or SSH | An app of AppLoad, unpacked over SSH | `devices/kindle/`, `devices/remarkable/` |
 | Fonts | Shipped ones, and the Kindle's own for Chinese, Japanese and Korean | Shipped ones | `BLITZ_FONTS` in `run.sh`, `KINDLE_CJK` in `crates/tauri-runtime-blitz/src/fonts.rs` |
 | On-screen keyboard | Readest's own | Readest's own | `READEST_LITE_NO_KEYBOARD=1` when building |
 | Wi-Fi, sleep, front light | Left to the Kindle's system, which keeps running under Lite; `run.sh` only holds off the screensaver | Left to the tablet's system | None |

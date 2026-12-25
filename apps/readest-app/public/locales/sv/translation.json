@@ -3318,5 +3318,6 @@
   "Rate Readest on Google Play": "Betygsätt Readest på Google Play",
   "Rate Readest on the App Store": "Betygsätt Readest i App Store",
   "Note Width": "Anteckningens bredd",
-  "Drag to move": "Dra för att flytta"
+  "Drag to move": "Dra för att flytta",
+  "Damaged files left out: {{skipped}}": "Skadade filer som hoppades över: {{skipped}}"
 }

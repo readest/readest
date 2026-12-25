@@ -3318,5 +3318,6 @@
   "Rate Readest on Google Play": "შეაფასეთ Readest Google Play-ში",
   "Rate Readest on the App Store": "შეაფასეთ Readest App Store-ში",
   "Note Width": "შენიშვნის სიგანე",
-  "Drag to move": "გადაათრიეთ გადასაადგილებლად"
+  "Drag to move": "გადაათრიეთ გადასაადგილებლად",
+  "Damaged files left out: {{skipped}}": "გამოტოვებული დაზიანებული ფაილები: {{skipped}}"
 }

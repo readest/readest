@@ -599,6 +599,57 @@ jobs:
           rclone copy koplugin-out "r2:readest-releases/nightly/${version}/"
           echo "uploaded https://download.readest.com/nightly/${version}/Readest-${version}-1.koplugin.zip"
 
+  # Readest Lite for e-readers (beta), next to the other nightly artifacts on R2. NOT part of
+  # latest.json either: Lite has no updater, and a failure here doesn't hold the manifest back.
+  build-lite:
+    needs: compute-version
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-lite.yml
+    with:
+      version: ${{ needs.compute-version.outputs.nightly_version }}
+    secrets: inherit
+
+  upload-lite:
+    needs: [compute-version, build-lite]
+    # One device's build is published even if the other's failed.
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      # For actions/attest-build-provenance, as in the build job.
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: readest-lite-*
+          path: lite-out
+          merge-multiple: true
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: lite-out/Readest-Lite-*
+
+      - name: install rclone
+        run: sudo apt-get update && sudo apt-get install -y rclone
+
+      - name: configure rclone
+        run: |
+          mkdir -p ~/.config/rclone
+          cat > ~/.config/rclone/rclone.conf <<EOF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          access_key_id = ${{ secrets.RELEASE_R2_ACCESS_KEY_ID }}
+          secret_access_key = ${{ secrets.RELEASE_R2_SECRET_ACCESS_KEY }}
+          endpoint = https://${{ secrets.RELEASE_R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          EOF
+
+      - name: upload to R2
+        run: rclone copy lite-out "r2:readest-releases/nightly/${{ needs.compute-version.outputs.nightly_version }}/"
+
   assemble-manifest:
     needs: [compute-version, build]
     if: ${{ always() && needs.build.result != 'cancelled' }}
