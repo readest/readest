@@ -5,19 +5,26 @@ import { saveViewSettings } from '@/helpers/settings';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { Dialogue } from '@/services/tts/roleVoices';
 import { getSpeakerAI } from '@/services/tts/speakerAI';
+import { loadSectionSpeakers } from '@/services/tts/speakerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 
-export interface SpeakerSearch {
-  service: string;
+type Scope = 'chapter' | 'book';
+
+interface SearchAction {
   running: boolean;
   status?: string;
-  onToggle: () => void;
+  // Absent while the other one runs.
+  onToggle?: () => void;
+}
+
+export interface SpeakerSearch extends Record<Scope, SearchAction> {
+  service: string;
 }
 
 /**
- * Finds who says the quotes of the chapter being read that no name next to
- * them tells, until the book is closed.
+ * Finds who says the quotes that no name next to them tells, in the chapter
+ * being read or the whole book, until the book is closed.
  */
 export const useSpeakerSearch = (
   bookKey: string,
@@ -27,66 +34,85 @@ export const useSpeakerSearch = (
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
   const { token } = useAuth();
-  const [running, setRunning] = useState<AbortController | null>(null);
-  const [status, setStatus] = useState<string>();
+  const [running, setRunning] = useState<{ scope: Scope; controller: AbortController } | null>(
+    null,
+  );
+  const [status, setStatus] = useState<Partial<Record<Scope, string>>>({});
   const runningRef = useRef<AbortController | null>(null);
   useEffect(() => () => runningRef.current?.abort(), []);
   // What it found is about the chapter it was asked for.
-  useEffect(() => setStatus(undefined), [section]);
+  useEffect(() => setStatus(({ book }) => ({ book })), [section]);
 
   const ai = getSpeakerAI(token);
   if (!ai || !appService || section === null) return;
 
-  const run = async () => {
-    const book = useBookDataStore.getState().getBookData(bookKey)?.book;
-    const getRoles = () => useReaderStore.getState().getViewSettings(bookKey)?.ttsRoles;
-    const characters = getRoles()?.characters;
-    if (!book || !characters) return;
+  const getRoles = () => useReaderStore.getState().getViewSettings(bookKey)?.ttsRoles;
+
+  const saveGenders = (genders: Map<string, 'female' | 'male'>) => {
+    // The characters as they are now: they can be edited while it runs.
+    const roles = getRoles();
+    if (!roles?.characters.some(({ id, gender }) => !gender && genders.has(id))) return;
+    const characters = roles.characters.map((character) => {
+      const gender = character.gender ?? genders.get(character.id);
+      return gender ? { ...character, gender } : character;
+    });
+    void saveViewSettings(envConfig, bookKey, 'ttsRoles', { ...roles, characters }, true, false);
+  };
+
+  const run = async (scope: Scope) => {
+    const data = useBookDataStore.getState().getBookData(bookKey);
+    const book = data?.book;
+    if (!book) return;
+    const sections =
+      scope === 'chapter' ? [section] : (data.bookDoc?.sections?.map((_, i) => i) ?? []);
     const controller = new AbortController();
+    const { signal } = controller;
+    const show = (text?: string) => setStatus((shown) => ({ ...shown, [scope]: text }));
     runningRef.current = controller;
-    setRunning(controller);
-    setStatus(undefined);
+    setRunning({ scope, controller });
+    show();
     try {
-      const { findSpeakers } = await import('@/services/tts/speakers');
-      const { count, genders } = await findSpeakers(
-        appService,
-        book,
-        section,
-        await onListDialogue(section),
-        characters,
-        ai,
-        controller.signal,
-        (done, total) => setStatus(`${done} / ${total}`),
-      );
-      // The characters as they are now: they can be edited while it runs.
-      const roles = getRoles();
-      if (roles?.characters.some(({ id, gender }) => !gender && genders.has(id))) {
-        const known = roles.characters.map((character) => {
-          const gender = character.gender ?? genders.get(character.id);
-          return gender ? { ...character, gender } : character;
-        });
-        void saveViewSettings(
-          envConfig,
-          bookKey,
-          'ttsRoles',
-          { ...roles, characters: known },
-          true,
-          false,
+      const { findSpeakers, isSearched } = await import('@/services/tts/speakers');
+      let count = 0;
+      for (const [i, each] of sections.entries()) {
+        if (scope === 'book') show(`${i} / ${sections.length}`);
+        const paragraphs = await onListDialogue(each);
+        signal.throwIfAborted();
+        if (scope === 'book') {
+          const { found } = await loadSectionSpeakers(appService, book.hash, each);
+          if (isSearched(paragraphs, found)) continue;
+        }
+        const result = await findSpeakers(
+          appService,
+          book,
+          each,
+          paragraphs,
+          getRoles()?.characters ?? [],
+          ai,
+          signal,
+          (done, total) => scope === 'chapter' && show(`${done} / ${total}`),
         );
+        count += result.count;
+        saveGenders(result.genders);
       }
-      setStatus(_('Speakers found: {{number}}', { number: count }));
+      show(_('Speakers found: {{number}}', { number: count }));
     } catch (err) {
       // Registered messages are translated.
-      if (controller.signal.aborted) setStatus(undefined);
-      else setStatus(_(err instanceof Error ? err.message : String(err)));
+      if (signal.aborted) show();
+      else show(_(err instanceof Error ? err.message : String(err)));
     } finally {
       setRunning(null);
     }
   };
-  return {
-    service: ai.name,
-    running: !!running,
-    status,
-    onToggle: () => (running ? running.abort() : void run()),
-  };
+
+  const actionOf = (scope: Scope): SearchAction => ({
+    running: running?.scope === scope,
+    status: status[scope],
+    onToggle: !running
+      ? () => void run(scope)
+      : running.scope === scope
+        ? () => running.controller.abort()
+        : undefined,
+  });
+  return { service: ai.name, chapter: actionOf('chapter'), book: actionOf('book') };
 };

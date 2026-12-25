@@ -3330,5 +3330,12 @@
   "Speakers found: {{number}}": "Talált beszélők: {{number}}",
   "Assign Voices": "Hangok kiosztása",
   "Assign": "Kiosztás",
-  "One each for characters without a voice, your favorites first.": "Minden hang nélküli szereplőnek egy, elsőként a kedvencei közül."
+  "One each for characters without a voice, your favorites first.": "Minden hang nélküli szereplőnek egy, elsőként a kedvencei közül.",
+  "Find Speakers in the Book": "Beszélők keresése a könyvben",
+  "Skips chapters already searched": "A már átnézett fejezeteket kihagyja",
+  "Check Speakers in This Chapter": "Beszélők ellenőrzése ebben a fejezetben",
+  "Check Speakers": "Beszélők ellenőrzése",
+  "Reading Voice": "Felolvasó hang",
+  "Pick someone else where a speaker is wrong.": "Válasszon mást ott, ahol téves a beszélő.",
+  "No quotes in this chapter.": "Ebben a fejezetben nincs idézet."
 }

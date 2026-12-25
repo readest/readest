@@ -3330,5 +3330,12 @@
   "Speakers found: {{number}}": "Hittade talare: {{number}}",
   "Assign Voices": "Tilldela röster",
   "Assign": "Tilldela",
-  "One each for characters without a voice, your favorites first.": "En var till karaktärer utan röst, dina favoriter först."
+  "One each for characters without a voice, your favorites first.": "En var till karaktärer utan röst, dina favoriter först.",
+  "Find Speakers in the Book": "Hitta vem som talar i boken",
+  "Skips chapters already searched": "Hoppar över kapitel som redan sökts",
+  "Check Speakers in This Chapter": "Kontrollera vem som talar i kapitlet",
+  "Check Speakers": "Kontrollera talare",
+  "Reading Voice": "Uppläsningsröst",
+  "Pick someone else where a speaker is wrong.": "Välj någon annan där talaren är fel.",
+  "No quotes in this chapter.": "Inga repliker i det här kapitlet."
 }

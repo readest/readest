@@ -64,6 +64,13 @@ const toBatches = (paragraphs: readonly Dialogue[]): Batch[] => {
   return batches;
 };
 
+/** Whether every quote of a section that no name tells was asked about, or it has none. */
+export const isSearched = (paragraphs: readonly Dialogue[], found: SectionSpeakers = {}) =>
+  paragraphs.every(({ text, speakers }) => {
+    const asked = found[paragraphKey(text)];
+    return speakers.every((speaker, at) => speaker || asked?.[at] !== undefined);
+  });
+
 /**
  * Asks the reader's AI who says the quotes of a section that no name next to
  * them tells, and saves what it finds as it goes. Returns how many quotes it

@@ -3330,5 +3330,12 @@
   "Speakers found: {{number}}": "හමු වූ කථිකයන්: {{number}}",
   "Assign Voices": "හඬවල් පවරන්න",
   "Assign": "පවරන්න",
-  "One each for characters without a voice, your favorites first.": "හඬක් නැති සෑම චරිතයකටම එකක් බැගින්, ඔබේ ප්‍රියතම මුලින්."
+  "One each for characters without a voice, your favorites first.": "හඬක් නැති සෑම චරිතයකටම එකක් බැගින්, ඔබේ ප්‍රියතම මුලින්.",
+  "Find Speakers in the Book": "පොතේ කථිකයන් සොයන්න",
+  "Skips chapters already searched": "දැනටමත් සෙවූ පරිච්ඡේද මඟහරියි",
+  "Check Speakers in This Chapter": "මෙම පරිච්ඡේදයේ කථිකයන් පරීක්ෂා කරන්න",
+  "Check Speakers": "කථිකයන් පරීක්ෂා කරන්න",
+  "Reading Voice": "කියවන හඬ",
+  "Pick someone else where a speaker is wrong.": "කථිකයා වැරදි තැන වෙනත් කෙනෙකු තෝරන්න.",
+  "No quotes in this chapter.": "මෙම පරිච්ඡේදයේ උද්ධෘත නැත."
 }

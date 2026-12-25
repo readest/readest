@@ -313,6 +313,32 @@ describe('with speakers found for the book', () => {
     await controller.stop();
   });
 
+  test('or in that of the one the reader picked instead', async () => {
+    const file = {
+      exists: async () => true,
+      readFile: async () =>
+        JSON.stringify({
+          0: { [paragraphKey(PARAGRAPH)]: ['t'] },
+          picked: {
+            0: {
+              [paragraphKey(PARAGRAPH)]: [''],
+              [paragraphKey('“Is it raining?” said Anna.')]: ['t'],
+            },
+          },
+        }),
+    };
+    const { controller } = await setUpFound(file);
+    controller.bookKey = 'picked-view';
+    void controller.start();
+    await flush();
+    void controller.forward();
+    await flush();
+    const voices = new Map(asked().map(([voice, text]) => [text, voice]));
+    expect(voices.get('“Is it raining?”')).toBe('tom');
+    expect(voices.get('“It is.')).toBe('reader');
+    await controller.stop();
+  });
+
   test('a download reads another chapter with that chapter’s answers', async () => {
     const body = BODY.slice(BODY.indexOf('</p>') + 4);
     const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t'], 1), body);

@@ -27,6 +27,7 @@ import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
 import { assignVoices } from '@/services/tts/assignVoices';
+import type { Dialogue } from '@/services/tts/roleVoices';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import type { TTSLoopState } from '@/services/tts/TTSController';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
@@ -71,12 +72,13 @@ import { usePlayerResize } from './usePlayerResize';
 import SpeedRuler, { formatRate } from './SpeedRuler';
 import TTSChaptersView from './TTSChaptersView';
 import { TTSRolesView, TTSRoleView } from './TTSRolesView';
+import { TTSSpeakersView } from './TTSSpeakersView';
 import type { SpeakerSearch } from './useSpeakerSearch';
 import { useXRayCharacters } from './useXRayCharacters';
 import { TTS_STOP_AT_CHAPTER_END } from '@/services/tts/TTSSessionManager';
 import type { UseTTSDownloadsResult } from '@/app/reader/hooks/useTTSDownloads';
 
-type SheetView = 'main' | 'speed' | 'voice' | 'timer' | 'chapters' | 'roles' | 'role';
+type SheetView = 'main' | 'speed' | 'voice' | 'timer' | 'chapters' | 'roles' | 'role' | 'speakers';
 
 // One section of the voice list: an engine, or one custom service / system
 // engine within it (those share an engine id). Mirrors the Settings voice
@@ -159,6 +161,7 @@ type TTSPlayerSheetProps = {
   downloads: UseTTSDownloadsResult;
   activeSectionIndex: number | null;
   speakerSearch?: SpeakerSearch;
+  onListDialogue: (section: number) => Promise<Dialogue[]>;
 };
 
 // Lyric line sizes (px) the A−/A+ buttons step through; 14 is the old text-sm.
@@ -210,6 +213,7 @@ const TTSPlayerSheet = ({
   downloads,
   activeSectionIndex,
   speakerSearch,
+  onListDialogue,
 }: TTSPlayerSheetProps) => {
   const _ = useTranslation();
   const router = useAppRouter();
@@ -482,7 +486,7 @@ const TTSPlayerSheet = ({
   };
 
   const handleBack = () => {
-    if (view === 'role') {
+    if (view === 'role' || view === 'speakers') {
       setRoleId('');
       setView('roles');
     } else if (view === 'roles') {
@@ -631,11 +635,13 @@ const TTSPlayerSheet = ({
                 ? role?.name || _('Add Character')
                 : view === 'roles'
                   ? _('Multi-role Narration')
-                  : view === 'voice'
-                    ? _('Select Voice')
-                    : view === 'chapters'
-                      ? _('Offline Audio')
-                      : _('Set Timeout')}
+                  : view === 'speakers'
+                    ? _('Check Speakers')
+                    : view === 'voice'
+                      ? _('Select Voice')
+                      : view === 'chapters'
+                        ? _('Offline Audio')
+                        : _('Set Timeout')}
           </span>
         </div>
       </div>
@@ -658,7 +664,7 @@ const TTSPlayerSheet = ({
       // corner grip (usePlayerResize) overrides both, up to the whole window.
       boxClassName={clsx(
         'sm:max-h-[min(var(--tts-player-h,85%),100%)]! sm:w-[var(--tts-player-w,420px)]! sm:min-w-0! sm:max-w-full!',
-        ['voice', 'roles', 'role'].includes(view)
+        ['voice', 'roles', 'role', 'speakers'].includes(view)
           ? 'sm:h-[var(--tts-player-h,85%)]!'
           : 'sm:h-[var(--tts-player-h,auto)]!',
       )}
@@ -1147,7 +1153,16 @@ const TTSPlayerSheet = ({
               ? () => saveRoles({ ...roles, characters: assigned })
               : undefined
           }
+          onCheck={activeSectionIndex === null ? undefined : () => setView('speakers')}
           search={speakerSearch}
+        />
+      )}
+      {view === 'speakers' && activeSectionIndex !== null && (
+        <TTSSpeakersView
+          bookHash={bookKey.split('-')[0]!}
+          section={activeSectionIndex}
+          characters={roles.characters}
+          onListDialogue={onListDialogue}
         />
       )}
       {view === 'role' && role && (

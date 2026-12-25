@@ -3248,5 +3248,12 @@
   "Speakers found: {{number}}": "找到的說話人：{{number}}",
   "Assign Voices": "分配聲音",
   "Assign": "分配",
-  "One each for characters without a voice, your favorites first.": "為每個沒有聲音的人物各分配一個，優先使用您的最愛。"
+  "One each for characters without a voice, your favorites first.": "為每個沒有聲音的人物各分配一個，優先使用您的最愛。",
+  "Find Speakers in the Book": "尋找全書的說話人",
+  "Skips chapters already searched": "略過已尋找過的章節",
+  "Check Speakers in This Chapter": "檢查本章的說話人",
+  "Check Speakers": "檢查說話人",
+  "Reading Voice": "朗讀聲音",
+  "Pick someone else where a speaker is wrong.": "說話人有誤時，請選擇其他人。",
+  "No quotes in this chapter.": "本章沒有引言。"
 }

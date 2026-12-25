@@ -208,6 +208,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           downloads={downloads}
           activeSectionIndex={activeSectionIndex}
           speakerSearch={speakerSearch}
+          onListDialogue={tts.handleListDialogue}
         />
       )}
     </>

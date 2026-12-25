@@ -3412,5 +3412,12 @@
   "Speakers found: {{number}}": "Hablantes encontrados: {{number}}",
   "Assign Voices": "Asignar voces",
   "Assign": "Asignar",
-  "One each for characters without a voice, your favorites first.": "Una para cada personaje sin voz, primero tus favoritas."
+  "One each for characters without a voice, your favorites first.": "Una para cada personaje sin voz, primero tus favoritas.",
+  "Find Speakers in the Book": "Buscar quién habla en el libro",
+  "Skips chapters already searched": "Omite los capítulos ya analizados",
+  "Check Speakers in This Chapter": "Revisar quién habla en este capítulo",
+  "Check Speakers": "Revisar quién habla",
+  "Reading Voice": "Voz de lectura",
+  "Pick someone else where a speaker is wrong.": "Elige a otra persona donde no sea quien habla.",
+  "No quotes in this chapter.": "No hay diálogos en este capítulo."
 }

@@ -3248,5 +3248,12 @@
   "Speakers found: {{number}}": "พบผู้พูด: {{number}}",
   "Assign Voices": "กำหนดเสียง",
   "Assign": "กำหนด",
-  "One each for characters without a voice, your favorites first.": "ตัวละครที่ยังไม่มีเสียงจะได้คนละหนึ่งเสียง โดยเริ่มจากเสียงโปรดของคุณ"
+  "One each for characters without a voice, your favorites first.": "ตัวละครที่ยังไม่มีเสียงจะได้คนละหนึ่งเสียง โดยเริ่มจากเสียงโปรดของคุณ",
+  "Find Speakers in the Book": "ค้นหาผู้พูดในหนังสือ",
+  "Skips chapters already searched": "ข้ามบทที่ค้นหาแล้ว",
+  "Check Speakers in This Chapter": "ตรวจสอบผู้พูดในบทนี้",
+  "Check Speakers": "ตรวจสอบผู้พูด",
+  "Reading Voice": "เสียงอ่าน",
+  "Pick someone else where a speaker is wrong.": "เลือกคนอื่นตรงที่ผู้พูดไม่ถูกต้อง",
+  "No quotes in this chapter.": "ไม่มีคำพูดในบทนี้"
 }

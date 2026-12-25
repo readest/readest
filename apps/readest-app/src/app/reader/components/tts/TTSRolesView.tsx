@@ -21,6 +21,8 @@ type TTSRolesViewProps = {
   onAddFromXRay?: () => void;
   // Absent when everyone has a voice, or none is left.
   onAssign?: () => void;
+  // Absent while no chapter is being read.
+  onCheck?: () => void;
   // Absent without an AI service of the reader's own.
   search?: SpeakerSearch;
 };
@@ -34,6 +36,7 @@ export const TTSRolesView = ({
   onAdd,
   onAddFromXRay,
   onAssign,
+  onCheck,
   search,
 }: TTSRolesViewProps) => {
   const _ = useTranslation();
@@ -73,15 +76,33 @@ export const TTSRolesView = ({
             { service: search.service },
           )}
         >
-          <SettingsRow label={_('Find Speakers in This Chapter')} description={search.status}>
-            <button
-              type='button'
-              onClick={search.onToggle}
-              className='btn btn-sm btn-ghost eink-bordered shrink-0'
-            >
-              {search.running ? _('Cancel') : _('Find')}
-            </button>
-          </SettingsRow>
+          {(
+            [
+              [_('Find Speakers in This Chapter'), search.chapter, search.chapter.status],
+              [
+                _('Find Speakers in the Book'),
+                search.book,
+                search.book.status ?? _('Skips chapters already searched'),
+              ],
+            ] as const
+          ).map(([label, { running, onToggle }, status]) => (
+            <SettingsRow key={label} label={label} description={status}>
+              <button
+                type='button'
+                onClick={onToggle}
+                disabled={!onToggle}
+                aria-label={`${running ? _('Cancel') : _('Find')}: ${label}`}
+                className='btn btn-sm btn-ghost eink-bordered shrink-0'
+              >
+                {running ? _('Cancel') : _('Find')}
+              </button>
+            </SettingsRow>
+          ))}
+        </BoxedList>
+      )}
+      {onCheck && roles.characters.length > 0 && (
+        <BoxedList>
+          <NavigationRow title={_('Check Speakers in This Chapter')} onClick={onCheck} />
         </BoxedList>
       )}
       {onAssign && (

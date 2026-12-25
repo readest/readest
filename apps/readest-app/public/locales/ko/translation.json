@@ -3248,5 +3248,12 @@
   "Speakers found: {{number}}": "찾은 화자: {{number}}",
   "Assign Voices": "음성 지정",
   "Assign": "지정",
-  "One each for characters without a voice, your favorites first.": "음성이 없는 등장인물에게 하나씩, 즐겨찾기부터 지정합니다."
+  "One each for characters without a voice, your favorites first.": "음성이 없는 등장인물에게 하나씩, 즐겨찾기부터 지정합니다.",
+  "Find Speakers in the Book": "책 전체의 화자 찾기",
+  "Skips chapters already searched": "이미 찾은 장은 건너뜁니다",
+  "Check Speakers in This Chapter": "이 장의 화자 확인",
+  "Check Speakers": "화자 확인",
+  "Reading Voice": "읽기 음성",
+  "Pick someone else where a speaker is wrong.": "화자가 틀린 곳에서 다른 사람을 선택하세요.",
+  "No quotes in this chapter.": "이 장에는 대사가 없습니다."
 }

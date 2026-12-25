@@ -3494,5 +3494,12 @@
   "Speakers found: {{number}}": "Найдено говорящих: {{number}}",
   "Assign Voices": "Назначить голоса",
   "Assign": "Назначить",
-  "One each for characters without a voice, your favorites first.": "По одному для персонажей без голоса, сначала избранные."
+  "One each for characters without a voice, your favorites first.": "По одному для персонажей без голоса, сначала избранные.",
+  "Find Speakers in the Book": "Найти говорящих в книге",
+  "Skips chapters already searched": "Пропускает уже просмотренные главы",
+  "Check Speakers in This Chapter": "Проверить говорящих в этой главе",
+  "Check Speakers": "Проверить говорящих",
+  "Reading Voice": "Голос чтения",
+  "Pick someone else where a speaker is wrong.": "Выберите другого там, где говорящий указан неверно.",
+  "No quotes in this chapter.": "В этой главе нет реплик."
 }

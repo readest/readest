@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { paragraphKey, readDialogue } from '@/services/tts/roleVoices';
-import { loadSpeakers } from '@/services/tts/speakerStore';
-import { findSpeakers } from '@/services/tts/speakers';
+import { paragraphKey, readDialogue, whoSpeaks } from '@/services/tts/roleVoices';
+import { loadSectionSpeakers, loadSpeakers, pickSpeaker } from '@/services/tts/speakerStore';
+import { findSpeakers, isSearched } from '@/services/tts/speakers';
 import type { TTSCharacter } from '@/services/tts/types';
 import type { AppService } from '@/types/system';
 import type { CustomTranslator } from '@/types/translation';
@@ -200,6 +200,37 @@ describe('finding who says a quote with the reader’s AI', () => {
     generateChatText.mockResolvedValue(answer({ 1: 'Tom' }));
     expect(await find(['“Yes.”'])).toBe(1);
     expect(await saved('“Yes.”')).toEqual([['t']]);
+  });
+
+  test('a chapter is searched when each open quote was asked about, answered or not', async () => {
+    const texts = ['“Yes.”', '“No,” said Tom.', '“Why?”', 'It rained.'];
+    const listed = paragraphs(...texts);
+    const known = async () => (await loadSectionSpeakers(appService, `book${hash}`, 4)).found;
+    expect(isSearched(listed, await known())).toBe(false);
+    expect(isSearched(paragraphs('“No,” said Tom.', 'It rained.'), undefined)).toBe(true);
+    generateChatText.mockResolvedValue(answer({ 1: 'Tom' }));
+    await find(texts.slice(0, 1));
+    expect(isSearched(listed, await known())).toBe(false);
+    await find(texts);
+    expect(isSearched(listed, await known())).toBe(true);
+  });
+
+  test('whom the reader picks says it, whatever a name or the AI tells', async () => {
+    const who = async (text: string) => {
+      const known = await loadSectionSpeakers(appService, `book${hash}`, 4);
+      return whoSpeaks(paragraphs(text)[0]!, characters, known).map((speaker) => speaker?.id);
+    };
+    const text = '“No,” said Tom. “Why?” He left. “Yes?”';
+    const pick = (at: number, id: string | null) =>
+      pickSpeaker(appService, `book${hash}`, 4, paragraphKey(text), at, id);
+    // The reader picks while a search is saving: neither loses the other's.
+    generateChatText.mockResolvedValue(answer({ 1: 'Tom', 2: 'Tom' }));
+    await Promise.all([find(['“Yes.”']), pick(0, 'a'), pick(2, '')]);
+    expect(await saved('“Yes.”')).toEqual([['t']]);
+    expect(await who(text)).toEqual(['a', 't', undefined]);
+    await pick(0, null);
+    await pick(2, 'gone');
+    expect(await who(text)).toEqual(['t', 't', 't']);
   });
 
   test('stops when cancelled', async () => {
