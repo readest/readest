@@ -293,6 +293,25 @@ describe('restoreFromBackupZip on Tauri', () => {
     ];
   });
 
+  it('restores the other files when the native extractor stops at a damaged one', async () => {
+    mocks.invoke.mockRejectedValue(new Error(`${LIVE_HASH}/book.epub: Invalid checksum`));
+    mocks.entries[1]!.getData = async () => {
+      throw new Error('Invalid signature');
+    };
+
+    const result = await restoreFromBackupZip(
+      { ...appService, getBookFileSize: async () => 1 } as AppService,
+      new Blob(),
+      undefined,
+      'content://picked/zip',
+    );
+
+    expect(result.filesSkipped).toBe(1);
+    expect(calls).not.toContain(`write:${LIVE_HASH}/book.epub`);
+    expect(calls).toContain(`write:${NEW_HASH}/book.epub`);
+    expect(calls).toContain(`write:${LIVE_HASH}/config.json`);
+  });
+
   it('extracts the bulk entries natively, merges config.json in JS, then imports orphans', async () => {
     const progress: [number, number, string][] = [];
     mocks.invoke.mockImplementation(

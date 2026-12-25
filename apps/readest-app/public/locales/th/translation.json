@@ -3237,6 +3237,7 @@
   "Rate Readest on the App Store": "ให้คะแนน Readest บน App Store",
   "Note Width": "ความกว้างของบันทึก",
   "Drag to move": "ลากเพื่อย้าย",
+  "Damaged files left out: {{skipped}}": "ไฟล์ที่เสียหายซึ่งถูกข้าม: {{skipped}}",
   "Multi-role Narration": "การบรรยายหลายตัวละคร",
   "Add Character": "เพิ่มตัวละคร",
   "Separate names with commas": "คั่นชื่อด้วยเครื่องหมายจุลภาค",

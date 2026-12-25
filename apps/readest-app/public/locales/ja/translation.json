@@ -3239,6 +3239,7 @@
   "Rate Readest on the App Store": "App StoreでReadestを評価",
   "Note Width": "メモの幅",
   "Drag to move": "ドラッグで移動",
+  "Damaged files left out: {{skipped}}": "破損のため復元しなかったファイル: {{skipped}}",
   "Multi-role Narration": "マルチキャスト朗読",
   "Add Character": "登場人物を追加",
   "Separate names with commas": "名前はコンマで区切ります",
