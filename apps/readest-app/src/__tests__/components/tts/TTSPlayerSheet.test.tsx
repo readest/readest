@@ -1405,6 +1405,42 @@ describe('TTSPlayerSheet', () => {
       expect(screen.queryByText('Find Speakers in This Chapter')).toBeNull();
     });
 
+    test('gives everyone without a voice one of their own', async () => {
+      const groups = [
+        {
+          ...voiceGroups[0]!,
+          voices: [
+            ...voiceGroups[0]!.voices,
+            { id: 'jen', name: 'Jen', lang: 'en-US', disabled: false, gender: 'female' as const },
+          ],
+        },
+      ];
+      const other = {
+        id: 'x',
+        name: 'Other',
+        engine: 'x',
+        voices: [{ id: 'x1', name: 'X', lang: 'en' }],
+      };
+      let load = () => {};
+      const onGetVoices = vi.fn((_lang: string, engineOnly: boolean) =>
+        engineOnly
+          ? new Promise((resolve) => (load = () => resolve(groups)))
+          : Promise.resolve([other, ...groups]),
+      );
+      viewSettings['ttsRoles'] = { enabled: false, characters: [tom, anna] };
+      await open({ onGetVoices });
+      // Not from the voices of every engine, which are still up.
+      expect(screen.queryByText('Assign Voices')).toBeNull();
+      await act(async () => load());
+      fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+      // The reading voice (ava) stays the narration's, and Tom keeps his.
+      expect(saved()).toEqual({
+        enabled: false,
+        characters: [tom, { ...anna, voices: { en: 'jen' } }],
+      });
+      expect(screen.queryByText('Assign Voices')).toBeNull();
+    });
+
     test('finds who speaks in the chapter with the reader’s AI service', async () => {
       const speakerSearch = { service: 'My Model', running: false, onToggle: vi.fn() };
       viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };

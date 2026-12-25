@@ -15,8 +15,10 @@ The user message is JSON: "characters" are the people in the book, each with the
 Go by the text alone: who is named, who answers whom, pronouns, and how people address each other.
 Give the character's name as it is in "characters". Leave a quote out if the text doesn't tell, or if its speaker isn't one of them: no name is better than a wrong one.
 
+Also name the characters the text shows to be female or male.
+
 Return only valid JSON with this shape:
-{"speakers": {"3": "name"}}`;
+{"speakers": {"3": "name"}, "female": ["name"], "male": ["name"]}`;
 
 /** Book text in one request, in estimated tokens. */
 const BATCH_TOKENS = 3_000;
@@ -64,7 +66,8 @@ const toBatches = (paragraphs: readonly Dialogue[]): Batch[] => {
 
 /**
  * Asks the reader's AI who says the quotes of a section that no name next to
- * them tells, and saves what it finds as it goes. Returns how many quotes it found one for.
+ * them tells, and saves what it finds as it goes. Returns how many quotes it
+ * found one for, and the characters' genders by id.
  */
 export const findSpeakers = async (
   appService: AppService,
@@ -75,7 +78,7 @@ export const findSpeakers = async (
   translator: CustomTranslator,
   signal: AbortSignal,
   onProgress: (done: number, total: number) => void = () => {},
-): Promise<number> => {
+): Promise<{ count: number; genders: Map<string, 'female' | 'male'> }> => {
   const system = toSystem(book.title, book.author);
   // A name two characters share is nobody's.
   const byName = new Map<string, string | null>();
@@ -88,6 +91,7 @@ export const findSpeakers = async (
   const people = characters.map(({ name, aliases }) => ({ name, aliases }));
   const batches = toBatches(paragraphs);
   const found: SectionSpeakers = {};
+  const genders = new Map<string, 'female' | 'male'>();
   for (const [i, { text, quotes }] of batches.entries()) {
     onProgress(i, batches.length);
     const prompt = JSON.stringify({ characters: people, text: text.join('\n') });
@@ -96,10 +100,17 @@ export const findSpeakers = async (
     if (typeof answers !== 'object' || !answers) {
       throw new Error(_('The AI provider returned an invalid reply.'));
     }
+    const idOf = (name: unknown) => (typeof name === 'string' && byName.get(xrayKey(name))) || null;
+    for (const gender of ['female', 'male'] as const) {
+      const names = parsed?.reply[gender];
+      for (const name of Array.isArray(names) ? names : []) {
+        const id = idOf(name);
+        if (id && !genders.has(id)) genders.set(id, gender);
+      }
+    }
     const inBatch = new Map<string, (string | null)[]>();
     quotes.forEach(({ paragraph, at }, n) => {
-      const name = answers[n + 1];
-      const id = (typeof name === 'string' && byName.get(xrayKey(name))) || null;
+      const id = idOf(answers[n + 1]);
       const before = found[paragraph]?.[at];
       // The same paragraph twice in a chapter (“Yes.”): only if it's the same person.
       const speaker = before === undefined || before === id ? id : null;
@@ -110,5 +121,5 @@ export const findSpeakers = async (
     await addSpeakers(appService, book.hash, section, Object.fromEntries(inBatch));
   }
   onProgress(batches.length, batches.length);
-  return Object.values(found).flat().filter(Boolean).length;
+  return { count: Object.values(found).flat().filter(Boolean).length, genders };
 };

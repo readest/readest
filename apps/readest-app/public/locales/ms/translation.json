@@ -3245,5 +3245,8 @@
   "Add Characters from X-Ray": "Tambah Watak daripada X-Ray",
   "Find Speakers in This Chapter": "Cari Penutur dalam Bab Ini",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Untuk petikan tanpa nama di sebelahnya. Teks di sekelilingnya dihantar kepada {{service}}.",
-  "Speakers found: {{number}}": "Penutur ditemui: {{number}}"
+  "Speakers found: {{number}}": "Penutur ditemui: {{number}}",
+  "Assign Voices": "Tetapkan Suara",
+  "Assign": "Tetapkan",
+  "One each for characters without a voice, your favorites first.": "Satu untuk setiap watak tanpa suara, kegemaran anda dahulu."
 }

@@ -3409,5 +3409,8 @@
   "Add Characters from X-Ray": "הוספת דמויות מ-X-Ray",
   "Find Speakers in This Chapter": "איתור הדוברים בפרק הזה",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "לציטוטים שאין שם לידם. הטקסט שסביבם נשלח אל {{service}}.",
-  "Speakers found: {{number}}": "דוברים שנמצאו: {{number}}"
+  "Speakers found: {{number}}": "דוברים שנמצאו: {{number}}",
+  "Assign Voices": "הקצאת קולות",
+  "Assign": "הקצאה",
+  "One each for characters without a voice, your favorites first.": "קול אחד לכל דמות שאין לה קול, המועדפים שלך תחילה."
 }

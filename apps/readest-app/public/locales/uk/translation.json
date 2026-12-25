@@ -3491,5 +3491,8 @@
   "Add Characters from X-Ray": "Додати персонажів з X-Ray",
   "Find Speakers in This Chapter": "Знайти мовців у цьому розділі",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Для реплік, біля яких немає імені. Текст навколо них надсилається до {{service}}.",
-  "Speakers found: {{number}}": "Знайдено мовців: {{number}}"
+  "Speakers found: {{number}}": "Знайдено мовців: {{number}}",
+  "Assign Voices": "Призначити голоси",
+  "Assign": "Призначити",
+  "One each for characters without a voice, your favorites first.": "По одному для персонажів без голосу, спочатку вибрані."
 }

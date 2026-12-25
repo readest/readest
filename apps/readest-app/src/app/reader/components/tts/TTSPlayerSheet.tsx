@@ -26,6 +26,7 @@ import { TbArrowBarToRight } from 'react-icons/tb';
 import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
+import { assignVoices } from '@/services/tts/assignVoices';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import type { TTSLoopState } from '@/services/tts/TTSController';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
@@ -232,6 +233,8 @@ const TTSPlayerSheet = ({
 
   const [view, setView] = useState<SheetView>('main');
   const [voiceGroups, setVoiceGroups] = useState<TTSVoicesGroup[]>([]);
+  // They are only those of the engine reading now, which a character can have.
+  const [hasRoleVoices, setHasRoleVoices] = useState(false);
   // The voice view's engine ('' for all of them) and filter text.
   const [voiceSection, setVoiceSection] = useState('');
   // Another language of a bilingual book, whose default voice is being chosen
@@ -367,11 +370,11 @@ const TTSPlayerSheet = ({
     const fetchVoices = async () => {
       // Another language, and a character, is read by the engine reading now:
       // offer its voices only.
-      const groups = await onGetVoices(
-        voiceLanguage || ttsLang,
-        !!voiceLanguage || roleId !== null,
-      );
-      if (current) setVoiceGroups(groups);
+      const engineOnly = !!voiceLanguage || roleId !== null;
+      const groups = await onGetVoices(voiceLanguage || ttsLang, engineOnly);
+      if (!current) return;
+      setVoiceGroups(groups);
+      setHasRoleVoices(engineOnly);
     };
     fetchVoices();
     return () => {
@@ -462,6 +465,14 @@ const TTSPlayerSheet = ({
     if (!isPlaying && voicePreview.pausedReading) onTogglePlay();
     setView('role');
   };
+
+  const assigned =
+    view === 'roles' && hasRoleVoices
+      ? assignVoices(roles.characters, roleLang, voiceGroups, TTSUtils.getFavoriteVoices(), [
+          selectedVoice,
+          TTSUtils.getDefaultVoice(roleLang)?.voiceId,
+        ])
+      : roles.characters;
 
   const openVoices = () => {
     // Like the voice library, every visit starts on all engines, unfiltered.
@@ -1129,6 +1140,11 @@ const TTSPlayerSheet = ({
                     enabled: roles.enabled || !roles.characters.length,
                     characters: [...roles.characters, ...xrayCharacters],
                   })
+              : undefined
+          }
+          onAssign={
+            assigned !== roles.characters
+              ? () => saveRoles({ ...roles, characters: assigned })
               : undefined
           }
           search={speakerSearch}

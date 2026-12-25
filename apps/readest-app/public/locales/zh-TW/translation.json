@@ -3245,5 +3245,8 @@
   "Add Characters from X-Ray": "從 X-Ray 新增人物",
   "Find Speakers in This Chapter": "尋找本章的說話人",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "用於旁邊沒有名字的引言。會將其前後的文字傳送給 {{service}}。",
-  "Speakers found: {{number}}": "找到的說話人：{{number}}"
+  "Speakers found: {{number}}": "找到的說話人：{{number}}",
+  "Assign Voices": "分配聲音",
+  "Assign": "分配",
+  "One each for characters without a voice, your favorites first.": "為每個沒有聲音的人物各分配一個，優先使用您的最愛。"
 }

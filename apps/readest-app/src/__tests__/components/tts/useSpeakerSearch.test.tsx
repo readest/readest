@@ -5,14 +5,17 @@ const state = vi.hoisted(() => ({
   service: undefined as { id: string; name: string } | undefined,
   find: vi.fn(),
   characters: [] as unknown[] | undefined,
+  save: vi.fn(),
 }));
+vi.mock('@/helpers/settings', () => ({ saveViewSettings: state.save }));
 const appService = {};
 const book = { hash: 'b1', title: 'Rain', author: 'Someone' };
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string, options?: Record<string, unknown>) =>
     key.replace('{{number}}', String(options?.['number'])),
 }));
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService }) }));
+const envConfig = {};
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig, appService }) }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ token: 'token' }) }));
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: { getState: () => ({ getBookData: () => ({ book }) }) },
@@ -30,7 +33,8 @@ import { useSpeakerSearch } from '@/app/reader/components/tts/useSpeakerSearch';
 describe('finding who speaks in the chapter being read', () => {
   const dialogue = [{ text: '“Yes.”', quotes: [{ start: 0, end: 6 }], speakers: [undefined] }];
   const list = vi.fn(async () => dialogue);
-  let finish: { resolve: (count: number) => void; reject: (error: Error) => void };
+  type Found = { count: number; genders: Map<string, 'female' | 'male'> };
+  let finish: { resolve: (found: Found) => void; reject: (error: Error) => void };
   const signal = () => state.find.mock.calls[0]![6] as AbortSignal;
   const progress = (done: number, total: number) => state.find.mock.calls[0]![7](done, total);
 
@@ -39,7 +43,7 @@ describe('finding who speaks in the chapter being read', () => {
     state.service = { id: 'own', name: 'My Model' };
     state.characters = [{ id: 't', name: 'Tom', aliases: [], voices: {} }];
     state.find.mockImplementation((...args: unknown[]) => {
-      return new Promise<number>((resolve, reject) => {
+      return new Promise<Found>((resolve, reject) => {
         finish = { resolve, reject };
         (args[6] as AbortSignal).addEventListener('abort', () => reject(new Error('Aborted')));
       });
@@ -69,8 +73,36 @@ describe('finding who speaks in the chapter being read', () => {
     ]);
     act(() => progress(1, 4));
     expect(result.current).toMatchObject({ running: true, status: '1 / 4' });
-    await act(async () => finish.resolve(7));
+    await act(async () => finish.resolve({ count: 7, genders: new Map() }));
     expect(result.current).toMatchObject({ running: false, status: 'Speakers found: 7' });
+  });
+
+  test('notes who is a woman or a man, on the characters as they are by then', async () => {
+    await start();
+    const tom = { id: 't', name: 'Thomas', aliases: ['Tom'], voices: { en: 'guy' } };
+    const sam = { id: 's', name: 'Sam', aliases: [], voices: {}, gender: 'male' };
+    const eva = { id: 'e', name: 'Eva', aliases: [], voices: {} };
+    state.characters = [tom, sam, eva];
+    const genders = new Map([
+      ['t', 'male' as const],
+      ['s', 'female' as const],
+      ['gone', 'female' as const],
+    ]);
+    await act(async () => finish.resolve({ count: 1, genders }));
+    expect(state.save).toHaveBeenCalledExactlyOnceWith(
+      envConfig,
+      'b1-view',
+      'ttsRoles',
+      { characters: [{ ...tom, gender: 'male' }, sam, eva] },
+      true,
+      false,
+    );
+  });
+
+  test('saves nothing when it learned nothing new', async () => {
+    await start();
+    await act(async () => finish.resolve({ count: 1, genders: new Map([['gone', 'male']]) }));
+    expect(state.save).not.toHaveBeenCalled();
   });
 
   test('cancelled, it says nothing', async () => {

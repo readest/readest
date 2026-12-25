@@ -3327,5 +3327,8 @@
   "Add Characters from X-Ray": "X-Ray'den karakter ekle",
   "Find Speakers in This Chapter": "Bu bölümde konuşanları bul",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Yanında ad olmayan alıntılar için. Çevrelerindeki metin {{service}} hizmetine gönderilir.",
-  "Speakers found: {{number}}": "Bulunan konuşmacılar: {{number}}"
+  "Speakers found: {{number}}": "Bulunan konuşmacılar: {{number}}",
+  "Assign Voices": "Sesleri ata",
+  "Assign": "Ata",
+  "One each for characters without a voice, your favorites first.": "Sesi olmayan her karaktere bir tane, önce favorileriniz."
 }

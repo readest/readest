@@ -3245,5 +3245,8 @@
   "Add Characters from X-Ray": "เพิ่มตัวละครจาก X-Ray",
   "Find Speakers in This Chapter": "ค้นหาผู้พูดในบทนี้",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "สำหรับคำพูดที่ไม่มีชื่ออยู่ข้าง ๆ โดยจะส่งข้อความรอบ ๆ ไปยัง {{service}}",
-  "Speakers found: {{number}}": "พบผู้พูด: {{number}}"
+  "Speakers found: {{number}}": "พบผู้พูด: {{number}}",
+  "Assign Voices": "กำหนดเสียง",
+  "Assign": "กำหนด",
+  "One each for characters without a voice, your favorites first.": "ตัวละครที่ยังไม่มีเสียงจะได้คนละหนึ่งเสียง โดยเริ่มจากเสียงโปรดของคุณ"
 }

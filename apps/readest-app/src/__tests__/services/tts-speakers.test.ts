@@ -31,7 +31,7 @@ const paragraphs = (...texts: string[]) =>
   texts.map((text) => readDialogue(`<speak>${text}</speak>`, characters));
 
 let hash = 0;
-const find = (
+const search = (
   texts: string[],
   signal = new AbortController().signal,
   onProgress?: (done: number, total: number) => void,
@@ -47,6 +47,7 @@ const find = (
     signal,
     onProgress,
   );
+const find = async (...args: Parameters<typeof search>) => (await search(...args)).count;
 // What is saved for section 4, by the paragraphs it is about.
 const saved = async (...texts: string[]) => {
   const speakers = (await loadSpeakers(appService, `book${hash}`))[4] ?? {};
@@ -105,6 +106,20 @@ describe('finding who says a quote with the reader’s AI', () => {
     ];
     expect(await find(['“One.”', '“Two.”'], undefined, undefined, shared)).toBe(1);
     expect(await saved('“One.”', '“Two.”')).toEqual([[null], ['t']]);
+  });
+
+  test('learns who is a woman and who a man, by the first part that says', async () => {
+    const texts = Array.from({ length: 60 }, (_, i) => `“Line ${i}, ${'and so on '.repeat(40)}.”`);
+    generateChatText.mockResolvedValue(JSON.stringify({ speakers: {}, female: ['Tom', 'Anna'] }));
+    generateChatText.mockResolvedValueOnce(
+      JSON.stringify({ speakers: {}, female: ['Nobody', 3], male: ['Mr. Baker'] }),
+    );
+    expect((await search(texts)).genders).toEqual(
+      new Map([
+        ['t', 'male'],
+        ['a', 'female'],
+      ]),
+    );
   });
 
   test('tells the quotes of a paragraph apart', async () => {

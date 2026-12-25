@@ -3327,5 +3327,8 @@
   "Add Characters from X-Ray": "X-Ray වෙතින් චරිත එක් කරන්න",
   "Find Speakers in This Chapter": "මෙම පරිච්ඡේදයේ කථිකයන් සොයන්න",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "අසල නමක් නැති උද්ධෘත සඳහා. ඒවා අවට පෙළ {{service}} වෙත යවයි.",
-  "Speakers found: {{number}}": "හමු වූ කථිකයන්: {{number}}"
+  "Speakers found: {{number}}": "හමු වූ කථිකයන්: {{number}}",
+  "Assign Voices": "හඬවල් පවරන්න",
+  "Assign": "පවරන්න",
+  "One each for characters without a voice, your favorites first.": "හඬක් නැති සෑම චරිතයකටම එකක් බැගින්, ඔබේ ප්‍රියතම මුලින්."
 }

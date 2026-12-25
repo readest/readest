@@ -3327,5 +3327,8 @@
   "Add Characters from X-Ray": "Lägg till karaktärer från X-Ray",
   "Find Speakers in This Chapter": "Hitta vem som talar i kapitlet",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "För repliker utan ett namn intill. Texten runt dem skickas till {{service}}.",
-  "Speakers found: {{number}}": "Hittade talare: {{number}}"
+  "Speakers found: {{number}}": "Hittade talare: {{number}}",
+  "Assign Voices": "Tilldela röster",
+  "Assign": "Tilldela",
+  "One each for characters without a voice, your favorites first.": "En var till karaktärer utan röst, dina favoriter först."
 }

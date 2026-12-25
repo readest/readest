@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
+import { saveViewSettings } from '@/helpers/settings';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { Dialogue } from '@/services/tts/roleVoices';
 import { getSpeakerAI } from '@/services/tts/speakerAI';
@@ -24,7 +25,7 @@ export const useSpeakerSearch = (
   onListDialogue: (section: number) => Promise<Dialogue[]>,
 ): SpeakerSearch | undefined => {
   const _ = useTranslation();
-  const { appService } = useEnv();
+  const { envConfig, appService } = useEnv();
   const { token } = useAuth();
   const [running, setRunning] = useState<AbortController | null>(null);
   const [status, setStatus] = useState<string>();
@@ -38,7 +39,8 @@ export const useSpeakerSearch = (
 
   const run = async () => {
     const book = useBookDataStore.getState().getBookData(bookKey)?.book;
-    const characters = useReaderStore.getState().getViewSettings(bookKey)?.ttsRoles?.characters;
+    const getRoles = () => useReaderStore.getState().getViewSettings(bookKey)?.ttsRoles;
+    const characters = getRoles()?.characters;
     if (!book || !characters) return;
     const controller = new AbortController();
     runningRef.current = controller;
@@ -46,7 +48,7 @@ export const useSpeakerSearch = (
     setStatus(undefined);
     try {
       const { findSpeakers } = await import('@/services/tts/speakers');
-      const count = await findSpeakers(
+      const { count, genders } = await findSpeakers(
         appService,
         book,
         section,
@@ -56,6 +58,22 @@ export const useSpeakerSearch = (
         controller.signal,
         (done, total) => setStatus(`${done} / ${total}`),
       );
+      // The characters as they are now: they can be edited while it runs.
+      const roles = getRoles();
+      if (roles?.characters.some(({ id, gender }) => !gender && genders.has(id))) {
+        const known = roles.characters.map((character) => {
+          const gender = character.gender ?? genders.get(character.id);
+          return gender ? { ...character, gender } : character;
+        });
+        void saveViewSettings(
+          envConfig,
+          bookKey,
+          'ttsRoles',
+          { ...roles, characters: known },
+          true,
+          false,
+        );
+      }
       setStatus(_('Speakers found: {{number}}', { number: count }));
     } catch (err) {
       // Registered messages are translated.

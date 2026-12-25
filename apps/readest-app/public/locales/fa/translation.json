@@ -3327,5 +3327,8 @@
   "Add Characters from X-Ray": "افزودن شخصیت‌ها از X-Ray",
   "Find Speakers in This Chapter": "یافتن گویندگان این فصل",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "برای نقل‌قول‌هایی که نامی کنارشان نیست. متن اطراف آن‌ها به {{service}} فرستاده می‌شود.",
-  "Speakers found: {{number}}": "گویندگان یافت‌شده: {{number}}"
+  "Speakers found: {{number}}": "گویندگان یافت‌شده: {{number}}",
+  "Assign Voices": "اختصاص صداها",
+  "Assign": "اختصاص",
+  "One each for characters without a voice, your favorites first.": "برای هر شخصیت بدون صدا یک صدا، ابتدا صداهای محبوب شما."
 }
