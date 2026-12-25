@@ -116,7 +116,9 @@ const Dialog: React.FC<DialogProps> = ({
   const tabFromInsideRef = useRef<'forward' | 'back' | null>(null);
   // The key listeners below are bound once per open, so they read the latest handler here.
   const onKeyBackRef = useRef(onBack ?? onClose);
-  onKeyBackRef.current = onBack ?? onClose;
+  useLayoutEffect(() => {
+    onKeyBackRef.current = onBack ?? onClose;
+  });
   const iconSize22 = useResponsiveSize(22);
   const isMobile = window.innerWidth < 640 || window.innerHeight < 640;
   const [keyboardInset, setKeyboardInset] = useState(0);
