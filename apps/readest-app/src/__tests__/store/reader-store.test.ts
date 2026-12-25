@@ -443,6 +443,40 @@ describe('readerStore', () => {
       );
       unsubscribe();
     });
+
+    // A two-page spread is at its left page, so a comic that ends on a pair never read 100%.
+    test.each([
+      ['the last page, alone', 20, true, 'finished'],
+      ['the last two pages, side by side', 19, true, 'finished'],
+      ['the last page but one, alone', 19, false, 'reading'],
+      ['the first page, in a strip that is still being laid out', 1, true, 'reading'],
+    ])('a comic on %s is %s of 20, at the end: %s, %s', (_name, page, atEnd, status) => {
+      seedViewState('abc-1', { isPrimary: true });
+      useBookDataStore.setState({
+        booksData: {
+          abc: { id: 'abc', config: { updatedAt: 0 }, isFixedLayout: true } as unknown as BookData,
+        },
+      });
+      const { getBookByHash, updateBookProgress } = useLibraryStore.getState();
+      const book = { hash: 'abc', readingStatus: 'reading' };
+      vi.mocked(getBookByHash).mockImplementation(() => book as never);
+      vi.mocked(updateBookProgress).mockReset();
+      useReaderStore
+        .getState()
+        .setProgress(
+          'abc-1',
+          'epubcfi(/6/38)',
+          {} as never,
+          undefined,
+          { current: page - 1, total: 20 } as never,
+          { current: 400, next: 500, total: 1000 } as never,
+          {} as never,
+          {} as Range,
+          0.95,
+          atEnd,
+        );
+      expect(updateBookProgress).toHaveBeenCalledWith('abc', [page, 20], status);
+    });
   });
 
   describe('setting a value a view state already holds', () => {
