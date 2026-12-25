@@ -24,11 +24,11 @@ export interface SpeakerSearch extends Record<Scope, SearchAction> {
 
 /**
  * Finds who says the quotes that no name next to them tells, in the chapter
- * being read or the whole book, until the book is closed. Without Read Aloud,
- * it can't go on into another chapter.
+ * being read or the whole book, until Read Aloud stops or the book is closed.
  */
 export const useSpeakerSearch = (
   bookKey: string,
+  isActive: boolean,
   section: number | null,
   onListDialogue: (section: number) => Promise<Dialogue[] | null>,
 ): SpeakerSearch | undefined => {
@@ -44,10 +44,11 @@ export const useSpeakerSearch = (
   useEffect(() => () => runningRef.current?.abort(), []);
 
   const ai = getSpeakerAI(token);
-  const hasAI = !!ai;
+  // Without Read Aloud, there is nothing to cancel it with.
+  const canRun = !!ai && isActive;
   useEffect(() => {
-    if (!hasAI) runningRef.current?.abort();
-  }, [hasAI]);
+    if (!canRun) runningRef.current?.abort();
+  }, [canRun]);
   if (!ai || !appService || section === null) return;
 
   const getRoles = () => useReaderStore.getState().getViewSettings(bookKey)?.ttsRoles;

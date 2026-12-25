@@ -152,6 +152,7 @@ describe('TTSControl', () => {
       ttsClientsInited: true,
       showIndicator: true,
       showBackToCurrentTTSLocation: false,
+      isTTSActive: true,
       ttsSectionIndex: 2,
       getController: () => null,
       timeoutOption: 0,
@@ -257,7 +258,7 @@ describe('TTSControl', () => {
     fireEvent.click(screen.getByTestId('mini-player'));
     const sheet = screen.getByTestId('player-sheet');
     expect(sheet.getAttribute('data-search')).toBe('My Model');
-    expect(speakerSearch.asked.mock.lastCall!.slice(0, 2)).toEqual(['b1', 2]);
+    expect(speakerSearch.asked.mock.lastCall!.slice(0, 3)).toEqual(['b1', true, 2]);
     fireEvent.click(sheet);
     expect(screen.queryByTestId('player-sheet')).toBeNull();
     expect(speakerSearch.ended).not.toHaveBeenCalled();

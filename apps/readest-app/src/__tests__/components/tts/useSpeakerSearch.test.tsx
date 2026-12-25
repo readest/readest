@@ -61,9 +61,10 @@ describe('finding who speaks in the chapter being read', () => {
   });
 
   const start = async (scope: 'chapter' | 'book' = 'chapter') => {
-    const view = renderHook(({ section }) => useSpeakerSearch('b1-view', section, list), {
-      initialProps: { section: 2 as number | null },
-    });
+    const view = renderHook(
+      ({ section, active = true }) => useSpeakerSearch('b1-view', active, section, list),
+      { initialProps: { section: 2 } as { section: number | null; active?: boolean } },
+    );
     act(() => view.result.current![scope].onToggle!());
     await waitFor(() => expect(state.find).toHaveBeenCalledOnce());
     return view;
@@ -180,6 +181,22 @@ describe('finding who speaks in the chapter being read', () => {
     expect(state.find).toHaveBeenCalledOnce();
   });
 
+  test('ends within a chapter too when Read Aloud stops, as nothing is there to cancel it', async () => {
+    const { result, rerender } = await start();
+    await act(async () => rerender({ section: null, active: false }));
+    expect(signal().aborted).toBe(true);
+    rerender({ section: 2 });
+    expect(result.current!.chapter).toMatchObject({ running: false, status: undefined });
+  });
+
+  test('goes on when Read Aloud starts again from another sentence', async () => {
+    const { result, rerender } = await start('book');
+    rerender({ section: null });
+    rerender({ section: 1 });
+    expect(signal().aborted).toBe(false);
+    expect(result.current!.book.running).toBe(true);
+  });
+
   test('what it says is about the chapter it searches', async () => {
     const { result, rerender } = await start();
     rerender({ section: 3 });
@@ -212,7 +229,7 @@ describe('finding who speaks in the chapter being read', () => {
 
   test('is not there without a service or a chapter', () => {
     const { result, rerender } = renderHook(
-      ({ section }) => useSpeakerSearch('b1-view', section, list),
+      ({ section }) => useSpeakerSearch('b1-view', true, section, list),
       { initialProps: { section: null as number | null } },
     );
     expect(result.current).toBeUndefined();
