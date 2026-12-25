@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import {
@@ -31,25 +32,26 @@ const rectOf = (el: Element) => el.getBoundingClientRect();
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
 type Screen = { width: number; height: number };
+const toolProps = (cell: Screen, insets = NO_INSETS) => ({
+  cell,
+  insets,
+  tool: 'pen' as const,
+  onSelectTool: noop,
+  erasing: false,
+  onToggleErase: noop,
+  selecting: false,
+  onToggleSelect: noop,
+  penColor: '#1a1a1a',
+  penWidth: 0.006,
+  onSelectColor: noop,
+  onSelectWidth: noop,
+  onPlace: noop,
+  onLayoutChange: noop,
+});
 const showBars = (cell: Screen, on: object = {}, insets = NO_INSETS) => {
   render(
     <div style={{ position: 'fixed', inset: 0 }}>
-      <HandwritingTools
-        cell={cell}
-        insets={insets}
-        tool='pen'
-        onSelectTool={noop}
-        erasing={false}
-        onToggleErase={noop}
-        selecting={false}
-        onToggleSelect={noop}
-        penColor='#1a1a1a'
-        penWidth={0.006}
-        onSelectColor={noop}
-        onSelectWidth={noop}
-        onLayoutChange={noop}
-        {...on}
-      />
+      <HandwritingTools {...toolProps(cell, insets)} {...on} />
       <HandwritingActions
         insets={insets}
         canUndo
@@ -190,6 +192,213 @@ describe('drawing bars on every screen', () => {
       expect(getComputedStyle(bar).borderTopWidth, name).toBe('1px');
       expect(getComputedStyle(bar).boxShadow, name).toMatch(/^none$|rgba\(0, 0, 0, 0\)/);
     }
+  });
+});
+
+describe('drawing tools that were moved', () => {
+  type Place = { x: number; y: number };
+  const toolbar = () => rectOf(screen.getByRole('toolbar'));
+  const grip = () => screen.getByRole('button', { name: 'Drag to move' });
+  const at = (cell: Screen, place: Place) => ({
+    places: cell.width >= 600 ? { upright: place } : { flat: place },
+  });
+  /** Drags the grip by this much, and lets go. */
+  const drag = (dx: number, dy: number, up = 'pointerUp' as 'pointerUp' | 'pointerCancel') => {
+    const { left, top } = rectOf(grip());
+    const to = (x: number, y: number) => ({ pointerId: 1, clientX: x, clientY: y, button: 0 });
+    grip().setPointerCapture = noop;
+    fireEvent.pointerDown(grip(), to(left + 5, top + 5));
+    fireEvent.pointerMove(grip(), to(left + 5 + dx, top + 5 + dy));
+    const dragged = toolbar();
+    fireEvent[up](grip(), to(left + 5 + dx, top + 5 + dy));
+    return dragged;
+  };
+  const TABLET = { width: 820, height: 1180 };
+  const PHONE = { width: 390, height: 844 };
+
+  it.each([
+    ['tablet', TABLET, 'upright'],
+    ['phone', PHONE, 'flat'],
+  ] as const)('go where the grip is dragged on a %s, and stay there', async (_name, cell, key) => {
+    await page.viewport(cell.width, cell.height);
+    const onPlace = vi.fn();
+    showBars(cell, { onPlace });
+    const before = toolbar();
+    const dx = key === 'upright' ? 300 : 30;
+    const dragged = drag(dx, -200);
+    expect(dragged.left - before.left).toBeCloseTo(dx, 0);
+    expect(dragged.top - before.top).toBeCloseTo(-200, 0);
+    expect(onPlace).toHaveBeenCalledTimes(1);
+    const places = onPlace.mock.calls[0]![0];
+    expect(Object.keys(places)).toEqual([key]);
+    cleanup();
+    showBars(cell, { places });
+    expect(toolbar().left).toBeCloseTo(dragged.left, 0);
+    expect(toolbar().top).toBeCloseTo(dragged.top, 0);
+  });
+
+  it('keep the place of the other layout', async () => {
+    await page.viewport(PHONE.width, PHONE.height);
+    const onPlace = vi.fn();
+    const upright = { x: 1, y: 0.25 };
+    showBars(PHONE, { places: { upright }, onPlace });
+    drag(0, -100);
+    expect(onPlace.mock.calls[0]![0]).toMatchObject({ upright, flat: { x: expect.any(Number) } });
+  });
+
+  it('stop at the edges, clear of the insets and of Done', async () => {
+    const portrait = { top: 30, right: 0, bottom: 40, left: 0 };
+    const landscape = { top: 0, right: 47, bottom: 21, left: 47 };
+    for (const cell of [TABLET, PHONE, { width: 740, height: 360 }]) {
+      const insets = cell.width > cell.height ? landscape : portrait;
+      await page.viewport(cell.width, cell.height);
+      for (const [dx, dy] of [
+        [-2000, -2000],
+        [2000, -2000],
+        [-2000, 2000],
+        [2000, 2000],
+      ] as const) {
+        showBars(cell, {}, insets);
+        const bar = drag(dx, dy);
+        const actions = rectOf(
+          screen.getByRole('button', { name: 'Undo' }).closest('[data-ink-exclude]')!,
+        );
+        const name = `${cell.width}: ${dx}, ${dy}`;
+        expect(bar.left, name).toBeGreaterThanOrEqual(insets.left);
+        expect(bar.right, name).toBeLessThanOrEqual(cell.width - insets.right);
+        expect(bar.top, name).toBeGreaterThanOrEqual(actions.bottom);
+        expect(bar.bottom, name).toBeLessThanOrEqual(cell.height - insets.bottom);
+        cleanup();
+      }
+    }
+  });
+
+  it('stay on the page when it turns, in the same corner', async () => {
+    for (const cell of [TABLET, { width: 1180, height: 820 }]) {
+      await page.viewport(cell.width, cell.height);
+      showBars(cell, at(cell, { x: 1, y: 1 }));
+      expect(toolbar().right).toBeCloseTo(cell.width - 8, 0);
+      expect(toolbar().bottom).toBeCloseTo(cell.height - 8, 0);
+      cleanup();
+    }
+  });
+
+  it('stay on the page in a window too low for them', async () => {
+    const cell = { width: 740, height: 300 };
+    await page.viewport(cell.width, cell.height);
+    for (const y of [0, 0.5, 1]) {
+      showBars(cell, at(cell, { x: 0, y }));
+      expect(toolbar().top, `${y}`).toBeGreaterThanOrEqual(0);
+      expect(toolbar().bottom, `${y}`).toBeCloseTo(cell.height - 8, 0);
+      cleanup();
+    }
+  });
+
+  it.each(['ltr', 'rtl'])('open their options on the page, off both bars, %s', async (dir) => {
+    root.setAttribute('dir', dir);
+    for (const cell of [TABLET, PHONE, { width: 600, height: 520 }, { width: 320, height: 568 }]) {
+      await page.viewport(cell.width, cell.height);
+      for (const x of [0, 0.5, 1]) {
+        for (const y of [0, 0.5, 1]) {
+          showBars(cell, at(cell, { x, y }));
+          fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
+          const options = rectOf(
+            screen.getByRole('slider').closest('[data-ink-exclude]:not([role])')!,
+          );
+          const bar = toolbar();
+          const actions = rectOf(
+            screen.getByRole('button', { name: 'Undo' }).closest('[data-ink-exclude]')!,
+          );
+          const name = `${cell.width}: ${x}, ${y}`;
+          expect(options.left, name).toBeGreaterThanOrEqual(0);
+          expect(options.right, name).toBeLessThanOrEqual(cell.width);
+          expect(options.top, name).toBeGreaterThanOrEqual(0);
+          expect(options.bottom, name).toBeLessThanOrEqual(cell.height);
+          for (const other of [bar, actions]) {
+            const apart =
+              options.left >= other.right - 1 ||
+              options.right <= other.left + 1 ||
+              options.top >= other.bottom - 1 ||
+              options.bottom <= other.top + 1;
+            expect(apart, name).toBe(true);
+          }
+          cleanup();
+        }
+      }
+    }
+  });
+
+  it('tell the pen where they are once let go, not at each step', async () => {
+    await page.viewport(TABLET.width, TABLET.height);
+    const onLayoutChange = vi.fn();
+    const Moved = () => {
+      const [places, onPlace] = useState({});
+      return (
+        <div style={{ position: 'fixed', inset: 0 }}>
+          <HandwritingTools {...toolProps(TABLET)} {...{ places, onPlace, onLayoutChange }} />
+        </div>
+      );
+    };
+    render(<Moved />);
+    const seen: number[] = [];
+    onLayoutChange.mockReset().mockImplementation(() => seen.push(toolbar().left));
+    const { left, top } = rectOf(grip());
+    const to = (x: number) => ({ pointerId: 1, clientX: left + x, clientY: top });
+    grip().setPointerCapture = noop;
+    fireEvent.pointerDown(grip(), to(0));
+    for (const x of [50, 100, 200]) {
+      fireEvent.pointerMove(grip(), to(x));
+      expect(seen).toEqual([]);
+    }
+    const dragged = toolbar();
+    fireEvent.pointerUp(grip(), to(200));
+    expect(seen).toEqual([dragged.left]);
+  });
+
+  it('put the options away when they are moved', async () => {
+    await page.viewport(TABLET.width, TABLET.height);
+    showBars(TABLET);
+    fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
+    drag(200, 50);
+    expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it('move with one pointer, and keep their place when it is taken away', async () => {
+    await page.viewport(TABLET.width, TABLET.height);
+    const onPlace = vi.fn();
+    showBars(TABLET, { onPlace });
+    const { left } = toolbar();
+    grip().setPointerCapture = noop;
+    fireEvent.pointerDown(grip(), { pointerId: 1, clientX: 20, clientY: 400 });
+    fireEvent.pointerDown(grip(), { pointerId: 2, clientX: 25, clientY: 405 });
+    fireEvent.pointerMove(grip(), { pointerId: 2, clientX: 400, clientY: 400 });
+    expect(toolbar().left).toBeCloseTo(left, 0);
+    fireEvent.pointerMove(grip(), { pointerId: 1, clientX: 120, clientY: 400 });
+    const moved = toolbar().left;
+    expect(moved).toBeCloseTo(left + 100, 0);
+    fireEvent.pointerCancel(grip(), { pointerId: 1, clientX: 0, clientY: 0 });
+    expect(onPlace).toHaveBeenCalledTimes(1);
+    const places = onPlace.mock.calls[0]![0];
+    cleanup();
+    showBars(TABLET, { places });
+    expect(toolbar().left).toBeCloseTo(moved, 0);
+  });
+
+  it('go all the way in a flick that ends before it is drawn', async () => {
+    await page.viewport(TABLET.width, TABLET.height);
+    const onPlace = vi.fn();
+    showBars(TABLET, { onPlace });
+    act(() => void drag(2000, 0));
+    expect(onPlace.mock.calls[0]?.[0].upright.x).toBe(1);
+  });
+
+  it('move by the arrow keys', async () => {
+    await page.viewport(TABLET.width, TABLET.height);
+    const onPlace = vi.fn();
+    showBars(TABLET, { places: { upright: { x: 0.5, y: 0.5 } }, onPlace });
+    fireEvent.keyDown(grip(), { key: 'ArrowRight' });
+    expect(onPlace.mock.calls[0]![0].upright.x).toBeGreaterThan(0.5);
+    expect(onPlace.mock.calls[0]![0].upright.y).toBeCloseTo(0.5, 2);
   });
 });
 
