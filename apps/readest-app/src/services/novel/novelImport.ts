@@ -317,16 +317,15 @@ const CHAPTER_CONTENT_SELECTORS = [
   '.content',
 ];
 
-// Markup that unambiguously holds the story, so it wins over Readability. Royal
-// Road puts author notes in sibling boxes that can outscore a chapter's prose.
-const EXACT_CHAPTER_SELECTOR = '.chapter-inner';
-
 /**
- * The exact chapter container's markup, minus anything the page's own
- * stylesheet hides: Royal Road plants anti-piracy paragraphs that way.
+ * The story of a Royal Road chapter page, read straight from its container.
+ * Author notes sit in boxes beside it that can outscore the prose, and
+ * Readability drops each paragraph whose random class happens to contain "rss".
+ * Text the page's own stylesheet hides from readers is left out.
  */
-const extractExactChapter = (pageHtml: string, pageUrl: string): string | null => {
-  const body = parsePageDocument(pageHtml, pageUrl).querySelector(EXACT_CHAPTER_SELECTOR);
+const extractRoyalRoadChapter = (pageHtml: string, pageUrl: string): string | null => {
+  if (!/(^|\.)royalroad\.com$/.test(new URL(pageUrl).hostname)) return null;
+  const body = parsePageDocument(pageHtml, pageUrl).querySelector('.chapter-inner');
   if (!body) return null;
   // Read the stylesheets from the raw page, which sanitizing may not preserve.
   const raw = new DOMParser().parseFromString(pageHtml, 'text/html');
@@ -336,22 +335,26 @@ const extractExactChapter = (pageHtml: string, pageUrl: string): string | null =
       body.querySelectorAll(`.${CSS.escape(className!)}`).forEach((el) => el.remove());
     }
   }
+  // `<base>` resolves a link's property, not the attribute that is serialized.
+  body
+    .querySelectorAll<HTMLAnchorElement>('a[href]')
+    .forEach((link) => link.setAttribute('href', link.href));
   return body.innerHTML;
 };
 
 const normalizeTitle = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /**
- * Extract one chapter's prose. Exact site markup first, then Readability, then
- * known content selectors as fallback; assets are bundled separately and the TOC's chapter title is prepended as the
- * canonical heading.
+ * Extract one chapter's prose. Royal Road's own container first, then
+ * Readability, then known content selectors as fallback; assets are bundled
+ * separately and the TOC's chapter title is prepended as the canonical heading.
  */
 export function extractChapterHtml(
   pageHtml: string,
   chapterTitle: string,
   pageUrl: string,
 ): string | null {
-  let content = extractExactChapter(pageHtml, pageUrl);
+  let content = extractRoyalRoadChapter(pageHtml, pageUrl);
   if (!content || stripTags(content).length < CHAPTER_QUALITY_FLOOR) {
     try {
       // Readability mutates the document it scores, so give it its own parse.
