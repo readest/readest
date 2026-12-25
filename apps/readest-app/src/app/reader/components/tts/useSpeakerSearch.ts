@@ -28,11 +28,10 @@ export const useSpeakerSearch = (
   const { envConfig, appService } = useEnv();
   const { token } = useAuth();
   const [running, setRunning] = useState<AbortController | null>(null);
-  const [status, setStatus] = useState<string>();
+  // What it found is about the chapter it was asked for.
+  const [status, setStatus] = useState<{ section: number; text: string }>();
   const runningRef = useRef<AbortController | null>(null);
   useEffect(() => () => runningRef.current?.abort(), []);
-  // What it found is about the chapter it was asked for.
-  useEffect(() => setStatus(undefined), [section]);
 
   const ai = getSpeakerAI(token);
   if (!ai || !appService || section === null) return;
@@ -44,6 +43,7 @@ export const useSpeakerSearch = (
     if (!book || !characters) return;
     const controller = new AbortController();
     runningRef.current = controller;
+    const say = (text: string) => setStatus({ section, text });
     setRunning(controller);
     setStatus(undefined);
     try {
@@ -56,8 +56,9 @@ export const useSpeakerSearch = (
         characters,
         ai,
         controller.signal,
-        (done, total) => setStatus(`${done} / ${total}`),
+        (done, total) => say(`${done} / ${total}`),
       );
+      controller.signal.throwIfAborted();
       // The characters as they are now: they can be edited while it runs.
       const roles = getRoles();
       if (roles?.characters.some(({ id, gender }) => !gender && genders.has(id))) {
@@ -74,11 +75,11 @@ export const useSpeakerSearch = (
           false,
         );
       }
-      setStatus(_('Speakers found: {{number}}', { number: count }));
+      say(_('Speakers found: {{number}}', { number: count }));
     } catch (err) {
       // Registered messages are translated.
       if (controller.signal.aborted) setStatus(undefined);
-      else setStatus(_(err instanceof Error ? err.message : String(err)));
+      else say(_(err instanceof Error ? err.message : String(err)));
     } finally {
       setRunning(null);
     }
@@ -86,7 +87,7 @@ export const useSpeakerSearch = (
   return {
     service: ai.name,
     running: !!running,
-    status,
+    status: status?.section === section ? status.text : undefined,
     onToggle: () => (running ? running.abort() : void run()),
   };
 };

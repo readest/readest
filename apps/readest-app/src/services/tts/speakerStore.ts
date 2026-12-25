@@ -33,15 +33,29 @@ export const loadSpeakers = (appService: AppService, bookHash: string): Promise<
   return speakers;
 };
 
-export const addSpeakers = async (
+// Two windows can have the book open. Older WebViews have no locks: there, in this window.
+let writing: Promise<unknown> = Promise.resolve();
+const inTurn = (bookHash: string, write: () => Promise<void>): Promise<void> => {
+  if (globalThis.navigator?.locks) {
+    return navigator.locks.request(`readest-speakers-${bookHash}`, write);
+  }
+  const written = writing.then(write);
+  writing = written.catch(() => {});
+  return written;
+};
+
+export const addSpeakers = (
   appService: AppService,
   bookHash: string,
   section: number,
   found: SectionSpeakers,
-) => {
-  // From the file, or not at all: another window may have added to it.
-  const speakers = await read(appService, bookHash);
-  speakers[section] = { ...speakers[section], ...found };
-  await appService.writeFile(pathOf(bookHash), 'Books', JSON.stringify(speakers));
-  books.set(bookHash, Promise.resolve(speakers));
-};
+) =>
+  inTurn(bookHash, async () => {
+    // From the file, or not at all: another window may have added to it.
+    const speakers = await read(appService, bookHash);
+    speakers[section] = { ...speakers[section], ...found };
+    await appService.writeFile(pathOf(bookHash), 'Books', JSON.stringify(speakers), {
+      atomic: true,
+    });
+    books.set(bookHash, Promise.resolve(speakers));
+  });

@@ -655,3 +655,44 @@ it('rejects a private table of contents before fetching', async () => {
   );
   expect(fetchPage).not.toHaveBeenCalled();
 });
+
+describe('Royal Road chapters', () => {
+  const paragraphs = (label: string, count: number) =>
+    Array.from(
+      { length: count },
+      (_, i) => `<p>${label} ${i}, thank you, with enough words, commas, and text to score.</p>`,
+    ).join('');
+  const chapterPage = `<!DOCTYPE html><html><head><style>
+    .cnX1{
+        display: none;
+        speak: never;
+    }</style></head><body>
+<div class="chapter-inner chapter-content">${paragraphs('Story line', 3)}<p class="rsSw0b">The class of this paragraph contains rss.</p>
+<p>Mail <a href="/cdn-cgi/l/email-protection">the captain</a> or <a href="https://example.com/map">see the map</a>.</p><span class="cnX1"><br>Hidden notice.<br></span></div>
+<div class="portlet author-note-portlet"><div class="author-note">${paragraphs('Patron', 40)}</div></div>
+</body></html>`;
+  const extract = (host: string) =>
+    extractChapterHtml(chapterPage, 'Chapter 377', `https://${host}/fiction/1/a/chapter/377/b`)!;
+
+  it('takes the story over a longer author note next to it', () => {
+    const html = extract('www.royalroad.com');
+    expect(html).toContain('Story line 2');
+    expect(html).not.toContain('Patron');
+    expect(html).not.toContain('Hidden notice');
+  });
+
+  it('keeps the paragraphs Readability drops for their class name', () => {
+    expect(extract('www.royalroad.com')).toContain('contains rss');
+  });
+
+  it('makes relative links absolute', () => {
+    const html = extract('www.royalroad.com');
+    expect(html).toContain('href="https://www.royalroad.com/cdn-cgi/l/email-protection"');
+    expect(html).toContain('href="https://example.com/map"');
+  });
+
+  it('leaves other sites with the same class to Readability', () => {
+    expect(extract('novels.example.com')).toContain('Patron 39');
+    expect(extract('notroyalroad.com')).toContain('Patron 39');
+  });
+});

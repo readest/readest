@@ -66,7 +66,7 @@ export const TTSRolesView = ({
       {onAddFromXRay && (
         <AddButton label={_('Add Characters from X-Ray')} onClick={onAddFromXRay} />
       )}
-      {search && roles.characters.length > 0 && (
+      {search && (roles.characters.length > 0 || search.running) && (
         <BoxedList
           description={_(
             'For quotes with no name next to them. Sends the text around them to {{service}}.',

@@ -67,9 +67,12 @@ export type { SectionFragment };
 //     which leaves the reserved set encoded, so the stale href no longer matches
 //     the now-decoded manifest entry and TOC navigation silently no-ops (#5308).
 //     Bumping forces a one-time recompute that re-derives the decoded TOC.
+// v5: invalidate caches of EPUB 2 books with OEB 1 chapters. createDocument()
+//     threw on them until readest/foliate-js#313, so v4 kept no fragments, and
+//     every TOC item in a chapter pointed at the chapter's start.
 // -----------------------------------------------------------------------------
 
-export const BOOK_NAV_VERSION = 4;
+export const BOOK_NAV_VERSION = 5;
 
 export interface BookNavSection {
   id: string;

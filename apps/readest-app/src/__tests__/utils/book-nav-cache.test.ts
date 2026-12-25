@@ -315,6 +315,12 @@ describe('isBookNavCacheCurrent — nav cache invalidation (#5308)', () => {
     expect(isBookNavCacheCurrent(makeCache(PRE_5097_NAV_VERSION))).toBe(false);
   });
 
+  // createDocument() threw on an OEB 1 chapter (readest/foliate-js#313), so v4
+  // stored such a book's contents without any fragments.
+  it('rejects a v4 cache so an OEB 1 book gets its fragments', () => {
+    expect(isBookNavCacheCurrent(makeCache(4))).toBe(false);
+  });
+
   it('accepts a cache written by the current algorithm version', () => {
     expect(isBookNavCacheCurrent(makeCache(BOOK_NAV_VERSION))).toBe(true);
   });

@@ -224,8 +224,13 @@ export abstract class BaseAppService implements AppService {
     return await this.fs.readFile(path, base, mode);
   }
 
-  async writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File) {
-    return await this.fs.writeFile(path, base, content);
+  async writeFile(
+    path: string,
+    base: BaseDir,
+    content: string | ArrayBuffer | File,
+    options?: { atomic?: boolean },
+  ) {
+    return await this.fs.writeFile(path, base, content, options);
   }
 
   async createDir(path: string, base: BaseDir, recursive: boolean = true): Promise<void> {
