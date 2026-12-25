@@ -319,6 +319,7 @@ export class TTSController extends EventTarget {
   // across its end; built once per document read.
   #nextOpening: {
     after: Document | null;
+    section: number;
     ssmls: Promise<string[]>;
     // The next narrated section's recording, for the client to queue.
     narration: Promise<MediaOverlaySection | null>;
@@ -2421,7 +2422,8 @@ export class TTSController extends EventTarget {
     // and accidental page turns.
     const estimate = (ssml: string) =>
       estimateSentenceSeconds(ssml.replace(/<[^>]*>/g, ' '), this.ttsLang || 'en', voiceId);
-    const rawSsmls: string[] = [];
+    const section = this.#ttsSectionIndex;
+    const rawSsmls: { ssml: string; section: number }[] = [];
     let sectionEnded = false;
     const reading = tts.getLastRange();
     for (let i = 0; i < maxCount; i++) {
@@ -2430,7 +2432,7 @@ export class TTSController extends EventTarget {
         sectionEnded = true;
         break;
       }
-      rawSsmls.push(ssml);
+      rawSsmls.push({ ssml, section });
       if (!byDuration) continue;
       seconds += estimate(ssml);
       if (seconds >= PRELOAD_AHEAD_SEC) break;
@@ -2456,28 +2458,29 @@ export class TTSController extends EventTarget {
     if ((byDuration || capabilities.preloadsAudio) && sectionEnded && budgetLeft()) {
       if (!this.#nextOpening || this.#nextOpening.after !== this.#ttsDoc) {
         const chunkAnchor = this.#adjacentChunkAnchor(1);
+        const next = chunkAnchor ? section : section + 1;
         this.#nextOpening = {
           after: this.#ttsDoc,
-          ssmls: chunkAnchor
-            ? this.#sectionOpening(this.#ttsSectionIndex, chunkAnchor)
-            : this.#sectionOpening(this.#ttsSectionIndex + 1),
+          section: next,
+          ssmls: this.#sectionOpening(next, chunkAnchor ?? undefined),
           narration: chunkAnchor ? Promise.resolve(null) : this.#nextNarration(),
         };
       }
       // Offered again on every preload: the client takes it only once this
       // section's last audio file is playing (#7193).
-      const narration = await this.#nextOpening.narration;
+      const opening = this.#nextOpening;
+      const narration = await opening.narration;
       if (narration) await this.#queueNarration(narration);
-      for (const ssml of await this.#nextOpening.ssmls) {
+      for (const ssml of await opening.ssmls) {
         if (!budgetLeft()) break;
-        rawSsmls.push(ssml);
+        rawSsmls.push({ ssml, section: opening.section });
         seconds += estimate(ssml);
       }
     }
 
     const ssmls: string[] = [];
     for (const raw of rawSsmls) {
-      const ssml = await this.#preprocessSSML(raw);
+      const ssml = await this.#preprocessSSML(raw.ssml, false, raw.section);
       if (!ssml) break;
       ssmls.push(ssml);
     }
@@ -3550,9 +3553,15 @@ export class TTSController extends EventTarget {
   // which can be in it too. Without word times, all of the part's text was.
   #endOfPart({ text, range, wordsFrom }: SpokenPart, words: (TTSWordOffset | null)[]): number {
     if (words.length) return words.reduce((end, word) => word?.end ?? end, wordsFrom);
-    const [part] = computeWordOffsets(rangeTextExcludingInert(range), [text], wordsFrom);
-    // Not found where the spoken text differs from the page's (a comma for a dash).
-    return part?.end ?? wordsFrom + text.length;
+    const sentence = rangeTextExcludingInert(range);
+    const [part] = computeWordOffsets(sentence, [text], wordsFrom);
+    if (part) return part.end;
+    // Not found where the spoken text has other punctuation than the page's (a
+    // comma for a dash): as many letters on.
+    const letter = /[\p{L}\p{N}]/gu;
+    const count = text.match(letter)?.length ?? 0;
+    const last = [...sentence.slice(wordsFrom).matchAll(letter)].slice(0, count).at(-1);
+    return last ? wordsFrom + last.index + last[0].length : wordsFrom;
   }
 
   dispatchSpeakMark(
