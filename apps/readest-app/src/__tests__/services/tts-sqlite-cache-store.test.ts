@@ -114,6 +114,25 @@ describe('SqliteTTSCacheStore', () => {
     );
   });
 
+  test('a sentence being stored again lasts as long as before or after, not in between', async () => {
+    const store = makeStore(1024 * 1024);
+    await store.registerSectionMarks(5, [{ label: '0:0', text: '“Go,” said Tom.' }]);
+    await putDurations(store, { kGo: 1000, kTag: 1000, kGoNow: 3000, kTagNow: 5000 });
+    await store.recordMarkKey(5, 0, 'kTag', ['kGo']);
+    const execute = db.execute.bind(db);
+    const lengths: unknown[] = [];
+    const reads: Promise<unknown>[] = [];
+    vi.spyOn(db, 'execute').mockImplementation(async (...args) => {
+      const result = await execute(...args);
+      reads.push(store.getSectionDurations(5, 'v').then((map) => lengths.push(map.get(0))));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return result;
+    });
+    await store.recordMarkKey(5, 0, 'kTagNow', ['kGoNow']);
+    await Promise.all(reads);
+    expect(new Set(lengths)).toEqual(new Set([8]));
+  });
+
   test('a section split into sentences differently keeps only the keys of unchanged sentences', async () => {
     const store = makeStore(1024 * 1024);
     // A PDF page listened while "Dr." and "J." ended a sentence.
