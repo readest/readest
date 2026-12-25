@@ -32,16 +32,6 @@ const CUT_POINT_KERNEL = Float64Array.from({ length: GAUSSIAN_LENGTH }, (_, inde
 
 type Polygon = readonly [ComicPoint, ComicPoint, ComicPoint, ComicPoint];
 
-const getPolygon = ({ polygon, box }: ComicTextLine): Polygon =>
-  polygon.length === 4
-    ? (polygon as unknown as Polygon)
-    : [
-        { x: box.xMin, y: box.yMin },
-        { x: box.xMax, y: box.yMin },
-        { x: box.xMax, y: box.yMax },
-        { x: box.xMin, y: box.yMax },
-      ];
-
 const pointDistance = (left: ComicPoint, right: ComicPoint): number =>
   Math.hypot(right.x - left.x, right.y - left.y);
 
@@ -103,11 +93,9 @@ const perspectiveWarp = (
       const row = Math.floor(sourceY);
       const xWeight = sourceX - column;
       const yWeight = sourceY - row;
-      const x0 = Math.max(0, Math.min(sourceWidth - 1, column));
-      const y0 = Math.max(0, Math.min(sourceHeight - 1, row)) * sourceWidth;
-      const right = x0 < sourceWidth - 1 ? 4 : 0;
-      const below = y0 < (sourceHeight - 1) * sourceWidth ? sourceWidth * 4 : 0;
-      const pixel = (y0 + x0) * 4;
+      const right = column < sourceWidth - 1 ? 4 : 0;
+      const below = row < sourceHeight - 1 ? sourceWidth * 4 : 0;
+      const pixel = (row * sourceWidth + column) * 4;
       for (let channel = pixel; channel < pixel + 4; channel += 1) {
         const top = pixels[channel]! * (1 - xWeight) + pixels[channel + right]! * xWeight;
         const bottom =
@@ -181,7 +169,8 @@ export const makeMangaTextCrops = (
   line: ComicTextLine,
   { split = true, vertical = line.vertical }: MangaTextCropOptions = {},
 ): MangaTextCrop[] => {
-  const polygon = getPolygon(line);
+  // The detector always returns four corners, starting at the top left.
+  const polygon = line.polygon as Polygon;
   const dimensions = getWarpDimensions(polygon, vertical);
   if (!dimensions) return [];
   const { width, height } = dimensions;

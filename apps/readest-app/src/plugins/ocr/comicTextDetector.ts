@@ -60,7 +60,6 @@ export interface ComicPoint {
 export interface ComicTextLine {
   polygon: readonly ComicPoint[];
   box: OcrBoundingBox;
-  score: number;
   vertical: boolean;
 }
 
@@ -96,18 +95,8 @@ const getInputSize = (page: ComicPageSize, options: DetectOptions = {}): ComicPa
   return { width: side(page.width), height: side(page.height) };
 };
 
-const clamp = (value: number, minimum: number, maximum: number): number =>
-  Math.min(maximum, Math.max(minimum, value));
-
-const mapInputPoint = (
-  x: number,
-  y: number,
-  page: ComicPageSize,
-  input: ComicPageSize,
-): ComicPoint => ({
-  x: clamp((x * page.width) / input.width, 0, page.width),
-  y: clamp((y * page.height) / input.height, 0, page.height),
-});
+const toPage = (value: number, size: number, input: number) =>
+  Math.min(size, Math.max(0, (value * size) / input));
 
 const unionBoxes = (boxes: readonly OcrBoundingBox[]): OcrBoundingBox => ({
   xMin: Math.min(...boxes.map((box) => box.xMin)),
@@ -121,10 +110,10 @@ const unionBoxes = (boxes: readonly OcrBoundingBox[]): OcrBoundingBox => ({
  * on each side by `unclip` times its area over its perimeter.
  */
 const enclose = (
-  points: readonly ComicPoint[],
+  points: ComicPoint[],
   unclip = 0,
 ): { polygon: ComicPoint[]; vertical: boolean } => {
-  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const sorted = points.sort((a, b) => a.x - b.x || a.y - b.y);
   const hull: ComicPoint[] = [];
   for (const chain of [sorted, [...sorted].reverse()]) {
     const start = hull.length;
@@ -231,7 +220,10 @@ const componentPolygon = (
   }
   const { polygon, vertical } = enclose(endpoints, UNCLIP);
   return {
-    polygon: polygon.map(({ x, y }) => mapInputPoint(x, y, page, input)),
+    polygon: polygon.map(({ x, y }) => ({
+      x: toPage(x, page.width, input.width),
+      y: toPage(y, page.height, input.height),
+    })),
     vertical,
   };
 };
@@ -242,6 +234,11 @@ const getLineBox = (polygon: readonly ComicPoint[]): OcrBoundingBox => ({
   xMax: Math.max(...polygon.map((point) => point.x)),
   yMax: Math.max(...polygon.map((point) => point.y)),
 });
+
+const findRoot = (parents: number[], index: number): number => {
+  while (parents[index] !== index) index = parents[index] = parents[parents[index]!]!;
+  return index;
+};
 
 /**
  * The connected areas above the threshold, in the order their first pixel is
@@ -255,10 +252,6 @@ const findLineComponents = (map: Float32Array, width: number): LineComponent[] =
   const ends: number[] = [];
   const sums: number[] = [];
   const parents: number[] = [];
-  const findRoot = (run: number): number => {
-    while (parents[run] !== run) run = parents[run] = parents[parents[run]!]!;
-    return run;
-  };
   let rowAbove = 0;
   for (let y = 0; y * width < map.length; y += 1) {
     const row = starts.length;
@@ -276,7 +269,7 @@ const findLineComponents = (map: Float32Array, width: number): LineComponent[] =
       parents.push(root);
       while (above < row && ends[above]! + width < start) above += 1;
       for (let run = above; run < row && starts[run]! + width <= pixel; run += 1) {
-        const other = findRoot(run);
+        const other = findRoot(parents, run);
         const first = Math.min(root, other);
         parents[root] = parents[other] = root = first;
       }
@@ -286,7 +279,7 @@ const findLineComponents = (map: Float32Array, width: number): LineComponent[] =
 
   const components = new Map<number, LineComponent>();
   for (let run = 0; run < starts.length; run += 1) {
-    const root = findRoot(run);
+    const root = findRoot(parents, run);
     const y = Math.floor(starts[run]! / width);
     const left = starts[run]! - y * width;
     const right = ends[run]! - 1 - y * width;
@@ -320,7 +313,7 @@ export const extractComicLines = (
   input = getInputSize(page),
   minimumScore = LINE_CONFIDENCE,
 ): ComicTextLine[] => {
-  const lines: ComicTextLine[] = [];
+  const lines: (ComicTextLine & { score: number })[] = [];
   for (const component of findLineComponents(data, input.width)) {
     const score = component.sum / component.count;
     if (component.maxX === component.minX || component.edges.length === 2) continue;
@@ -359,10 +352,9 @@ const isSquare = ({ box }: ComicTextLine) =>
 
 /** Whether most lines that aren't square are written down the page. */
 const isVertical = (lines: readonly ComicTextLine[]) => {
-  const firm = lines.some((line) => !isSquare(line))
-    ? lines.filter((line) => !isSquare(line))
-    : lines;
-  return firm.filter((line) => line.vertical).length * 2 > firm.length;
+  const directed = lines.filter((line) => !isSquare(line));
+  const voters = directed.length ? directed : lines;
+  return voters.filter((line) => line.vertical).length * 2 > voters.length;
 };
 
 /** `relate`, along whichever of the two lines has a clear direction. */
@@ -377,21 +369,22 @@ const alike = (line: ComicTextLine, other: ComicTextLine) =>
 /** The groups of items that a pair rule joins, directly or through others. */
 const cluster = <T>(items: readonly T[], joins: (item: T, other: T) => boolean): T[][] => {
   const parents = items.map((_, index) => index);
-  const find = (index: number): number =>
-    parents[index] === index ? index : (parents[index] = find(parents[index]!));
   for (let i = 0; i < items.length; i += 1) {
     for (let j = i + 1; j < items.length; j += 1) {
-      if (joins(items[i]!, items[j]!)) parents[find(i)] = find(j);
+      if (joins(items[i]!, items[j]!)) parents[findRoot(parents, i)] = findRoot(parents, j);
     }
   }
   const groups = new Map<number, T[]>();
-  items.forEach((item, index) =>
-    groups.set(find(index), [...(groups.get(find(index)) ?? []), item]),
-  );
+  items.forEach((item, index) => {
+    const root = findRoot(parents, index);
+    const group = groups.get(root);
+    if (group) group.push(item);
+    else groups.set(root, [item]);
+  });
   return [...groups.values()];
 };
 
-export interface DetectOptions {
+interface DetectOptions {
   signal?: AbortSignal;
   compact?: boolean;
   /** Leaves furigana out, and reads manga pages from the right. */
@@ -516,11 +509,9 @@ export const groupComicLines = (
     if (group.length === 1) return group[0]!;
     // The pieces' own rectangle, so a slanted line stays slanted.
     const { polygon } = enclose(group.flatMap((line) => line.polygon));
-    const score = group.reduce((sum, line) => sum + line.score, 0) / group.length;
     return {
       polygon,
       box: getLineBox(polygon),
-      score,
       vertical: isVertical(group),
     };
   });
@@ -604,16 +595,10 @@ interface Model {
   session: InferenceSession;
 }
 
-const loadModel = async (
-  signal: AbortSignal,
-  onProgress?: (progress: number) => void,
-): Promise<Model> => {
+const loadModel = async (signal: AbortSignal, onProgress?: () => void): Promise<Model> => {
   const [runtime, model] = await Promise.all([
     loadOnnxRuntime(),
-    loadModelAsset(MODEL, {
-      signal,
-      onProgress: (loaded) => onProgress?.(loaded / MODEL.bytes),
-    }),
+    loadModelAsset(MODEL, { signal, onProgress }),
   ]);
   signal.throwIfAborted();
   return { runtime, session: await createOnnxSession(runtime, model) };
@@ -622,9 +607,9 @@ const loadModel = async (
 export class ComicTextDetector {
   readonly #model: LazyModel<Model>;
 
-  constructor(options: { onDownloadProgress?: (progress: number) => void } = {}) {
+  constructor(onDownloadProgress?: () => void) {
     this.#model = new LazyModel(
-      (signal) => loadModel(signal, options.onDownloadProgress),
+      (signal) => loadModel(signal, onDownloadProgress),
       ({ session }) => session.release(),
     );
   }

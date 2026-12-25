@@ -12,16 +12,6 @@ const mocks = vi.hoisted(() => ({
   createSession: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 }));
 
-const deferred = <T>() => {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-};
-
 const createRuntime = () => {
   class Tensor {
     constructor(
@@ -55,8 +45,6 @@ const mockCanvas = () => {
       Object.defineProperty(canvas, 'getContext', { value: () => context });
       return canvas;
     },
-    isHtmlCanvas: (canvas: unknown): canvas is HTMLCanvasElement =>
-      canvas instanceof HTMLCanvasElement,
   }));
 };
 
@@ -95,139 +83,76 @@ const fillRectangle = (
 };
 
 describe('Comic text detection', () => {
-  it('starts runtime and model loading together and shares one session across pages', async () => {
-    const runtime = deferred<ReturnType<typeof createRuntime>>();
-    const model = deferred<ArrayBuffer>();
+  const setup = async () => {
+    mocks.loadRuntime.mockResolvedValue(createRuntime());
+    mocks.fetchModel.mockResolvedValue(new ArrayBuffer(1));
     const run = vi.fn(async (_: { x: { dims: number[] } }) => createDetectorOutputs());
-    mocks.createSession.mockResolvedValue({
-      outputNames: ['map'],
-      run,
-      release: vi.fn(async () => undefined),
-    });
+    mocks.createSession.mockResolvedValue({ outputNames: ['map'], run, release: vi.fn() });
+    mockCanvas();
+    const { ComicTextDetector } = await import('@/plugins/ocr/comicTextDetector');
+    const detector = new ComicTextDetector();
+    const source = document.createElement('canvas');
+    const detect = () => detector.detect(source, { width: 1200, height: 1800 });
+    return { detect, detector, run };
+  };
+
+  it('starts runtime and model loading together and shares one session across pages', async () => {
+    const { detect, detector, run } = await setup();
+    const runtime = Promise.withResolvers<ReturnType<typeof createRuntime>>();
+    const model = Promise.withResolvers<ArrayBuffer>();
     mocks.loadRuntime.mockReturnValue(runtime.promise);
     mocks.fetchModel.mockReturnValue(model.promise);
-    mockCanvas();
-    const { ComicTextDetector } = await import('@/plugins/ocr/comicTextDetector');
-    const detector = new ComicTextDetector();
-    const page = { width: 1200, height: 1800 };
-    const source = document.createElement('canvas');
-    const requests: Promise<unknown>[] = [];
-    try {
-      const first = detector.detect(source, page);
-      const second = detector.detect(source, page);
-      requests.push(first, second);
-      expect(mocks.fetchModel).toHaveBeenCalledOnce();
-      await vi.waitFor(() => expect(mocks.loadRuntime).toHaveBeenCalledOnce());
-      expect(mocks.createSession).not.toHaveBeenCalled();
+    const pages = Promise.all([detect(), detect()]);
+    expect(mocks.fetchModel).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(mocks.loadRuntime).toHaveBeenCalledOnce());
+    expect(mocks.createSession).not.toHaveBeenCalled();
 
-      runtime.resolve(createRuntime());
-      model.resolve(new ArrayBuffer(1));
-      const [firstResult, secondResult] = await Promise.all([first, second]);
-
-      expect(firstResult).toEqual([]);
-      expect(secondResult).toEqual([]);
-      expect(run).toHaveBeenCalledTimes(2);
-      // As wide as the page, not a square.
-      expect(run.mock.calls[0]![0].x.dims).toEqual([1, 3, 960, 640]);
-      expect(mocks.createSession).toHaveBeenCalledOnce();
-    } finally {
-      runtime.resolve(createRuntime());
-      model.resolve(new ArrayBuffer(1));
-      await Promise.allSettled(requests);
-      await detector.terminate();
-    }
-  }, 10_000);
+    runtime.resolve(createRuntime());
+    model.resolve(new ArrayBuffer(1));
+    expect(await pages).toEqual([[], []]);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls[0]![0].x.dims).toEqual([1, 3, 960, 640]);
+    expect(mocks.createSession).toHaveBeenCalledOnce();
+    await detector.terminate();
+  });
 
   it('aborts a failed model attempt and retries with a fresh attempt', async () => {
-    mocks.createSession.mockResolvedValue({
-      outputNames: ['map'],
-      run: vi.fn(async () => createDetectorOutputs()),
-      release: vi.fn(async () => undefined),
-    });
-    mocks.loadRuntime.mockResolvedValue(createRuntime());
-    const failedAttempt = deferred<ArrayBuffer>();
-    mocks.fetchModel
-      .mockReturnValueOnce(failedAttempt.promise)
-      .mockResolvedValue(new ArrayBuffer(1));
-    mockCanvas();
-    const { ComicTextDetector } = await import('@/plugins/ocr/comicTextDetector');
-    const detector = new ComicTextDetector();
-    const source = document.createElement('canvas');
-    const requests: Promise<unknown>[] = [];
-    try {
-      const failed = detector.detect(source, { width: 1200, height: 1800 });
-      requests.push(failed);
-      await vi.waitFor(() => expect(mocks.fetchModel).toHaveBeenCalledOnce());
-      const failedSignal = mocks.fetchModel.mock.calls[0]?.[1].signal;
-      failedAttempt.reject(new Error('model fetch failed'));
-      await expect(failed).rejects.toThrow('model fetch failed');
-      expect(failedSignal?.aborted).toBe(true);
-
-      const retried = await detector.detect(source, {
-        width: 1200,
-        height: 1800,
-      });
-      expect(retried).toEqual([]);
-      expect(mocks.fetchModel).toHaveBeenCalledTimes(2);
-      expect(mocks.createSession).toHaveBeenCalledOnce();
-    } finally {
-      failedAttempt.reject(new Error('test cleanup'));
-      await Promise.allSettled(requests);
-      await detector.terminate();
-    }
+    const { detect, detector } = await setup();
+    mocks.fetchModel.mockRejectedValueOnce(new Error('model fetch failed'));
+    await expect(detect()).rejects.toThrow('model fetch failed');
+    expect(mocks.fetchModel.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+    expect(await detect()).toEqual([]);
+    expect(mocks.fetchModel).toHaveBeenCalledTimes(2);
+    expect(mocks.createSession).toHaveBeenCalledOnce();
+    await detector.terminate();
   });
 
   it('does not create a session if termination wins while the runtime is pending', async () => {
-    const runtime = deferred<ReturnType<typeof createRuntime>>();
+    const { detect, detector } = await setup();
+    const runtime = Promise.withResolvers<ReturnType<typeof createRuntime>>();
     mocks.loadRuntime.mockReturnValue(runtime.promise);
-    mocks.fetchModel.mockResolvedValue(new ArrayBuffer(1));
-    mockCanvas();
-    const { ComicTextDetector } = await import('@/plugins/ocr/comicTextDetector');
-    const detector = new ComicTextDetector();
-    const source = document.createElement('canvas');
-    let inFlight: Promise<unknown> | undefined;
-    try {
-      inFlight = detector.detect(source, { width: 1200, height: 1800 });
-      expect(mocks.fetchModel).toHaveBeenCalledOnce();
-      await vi.waitFor(() => expect(mocks.loadRuntime).toHaveBeenCalledOnce());
-      const signal = mocks.fetchModel.mock.calls[0]?.[1].signal;
-      const termination = detector.terminate();
-      expect(signal?.aborted).toBe(true);
-      runtime.resolve(createRuntime());
-      await expect(inFlight).rejects.toMatchObject({ name: 'AbortError' });
-      await termination;
-      expect(mocks.createSession).not.toHaveBeenCalled();
-    } finally {
-      runtime.resolve(createRuntime());
-      if (inFlight) await Promise.allSettled([inFlight]);
-      await detector.terminate();
-    }
+    const inFlight = detect();
+    await vi.waitFor(() => expect(mocks.loadRuntime).toHaveBeenCalledOnce());
+    const termination = detector.terminate();
+    expect(mocks.fetchModel.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+    runtime.resolve(createRuntime());
+    await expect(inFlight).rejects.toMatchObject({ name: 'AbortError' });
+    await termination;
+    expect(mocks.createSession).not.toHaveBeenCalled();
   });
 
   it('releases a session that finishes initializing after termination', async () => {
-    const session = deferred<unknown>();
+    const { detect, detector } = await setup();
+    const session = Promise.withResolvers<unknown>();
     const release = vi.fn(async () => undefined);
-    mocks.loadRuntime.mockResolvedValue(createRuntime());
-    mocks.fetchModel.mockResolvedValue(new ArrayBuffer(1));
     mocks.createSession.mockReturnValue(session.promise);
-    mockCanvas();
-    const { ComicTextDetector } = await import('@/plugins/ocr/comicTextDetector');
-    const detector = new ComicTextDetector();
-    const source = document.createElement('canvas');
-    let inFlight: Promise<unknown> | undefined;
-    try {
-      inFlight = detector.detect(source, { width: 1200, height: 1800 });
-      await vi.waitFor(() => expect(mocks.createSession).toHaveBeenCalledOnce());
-      const termination = detector.terminate();
-      session.resolve({ release, run: vi.fn() });
-      await expect(inFlight).rejects.toMatchObject({ name: 'AbortError' });
-      await termination;
-      expect(release).toHaveBeenCalledOnce();
-    } finally {
-      session.resolve({ release, run: vi.fn() });
-      if (inFlight) await Promise.allSettled([inFlight]);
-      await detector.terminate();
-    }
+    const inFlight = detect();
+    await vi.waitFor(() => expect(mocks.createSession).toHaveBeenCalledOnce());
+    const termination = detector.terminate();
+    session.resolve({ release, run: vi.fn() });
+    await expect(inFlight).rejects.toMatchObject({ name: 'AbortError' });
+    await termination;
+    expect(release).toHaveBeenCalledOnce();
   });
 
   it('keeps an uneven text component in its minimum enclosing rectangle', () => {
@@ -242,13 +167,13 @@ describe('Comic text detection', () => {
     expect(line?.box).toEqual({ xMin: 82, yMin: 82, xMax: 157, yMax: 177 });
   });
 
+  const line = (xMin: number, yMin: number, xMax: number, yMax: number): ComicTextLine => ({
+    polygon: [],
+    box: { xMin, yMin, xMax, yMax },
+    vertical: yMax - yMin > xMax - xMin,
+  });
+
   it('groups side by side lines into blocks read from the right, without furigana', () => {
-    const line = (xMin: number, yMin: number, xMax: number, yMax: number): ComicTextLine => ({
-      polygon: [],
-      box: { xMin, yMin, xMax, yMax },
-      score: 0.9,
-      vertical: yMax - yMin > xMax - xMin,
-    });
     const page = { width: 1000, height: 1000 };
     const blocks = groupComicLines(
       [
@@ -274,12 +199,6 @@ describe('Comic text detection', () => {
     ]);
   });
   it('keeps columns, directions and the side of furigana apart', () => {
-    const line = (xMin: number, yMin: number, xMax: number, yMax: number): ComicTextLine => ({
-      polygon: [],
-      box: { xMin, yMin, xMax, yMax },
-      score: 0.9,
-      vertical: yMax - yMin > xMax - xMin,
-    });
     const page = { width: 1000, height: 1000 };
     const read = (lines: ComicTextLine[]) =>
       groupComicLines(lines, page, { japanese: true }).map(({ vertical, lines }) => [
@@ -312,12 +231,6 @@ describe('Comic text detection', () => {
   });
 
   it('reads a document by its title, then its columns, then its page number', () => {
-    const line = (xMin: number, yMin: number, xMax: number, yMax: number): ComicTextLine => ({
-      polygon: [],
-      box: { xMin, yMin, xMax, yMax },
-      score: 0.9,
-      vertical: false,
-    });
     const page = { width: 1000, height: 1400 };
     const lines = [
       line(520, 200, 900, 220), // right column

@@ -59,14 +59,15 @@ export const getLineWidth = (crop: MangaTextCrop): number =>
   Math.ceil((getLineSize(crop).width + LINE_PADDING) / LINE_WIDTH_STEP) * LINE_WIDTH_STEP;
 
 /** Where each pixel of a resized side falls between two pixels of the crop. */
-const getSamples = (from: number, to: number, stride: number, last: number, step: number) => {
+const getSamples = (from: number, to: number, stride: number, reverse = false) => {
+  const last = from - 2 * MANGA_CROP_BORDER - 1;
   const first = new Int32Array(to);
   const second = new Int32Array(to);
   const weights = new Float64Array(to);
   const getOffset = (position: number) => {
     const pixel = position - MANGA_CROP_BORDER;
     // The border is outside of the crop.
-    return pixel < 0 || pixel > last ? -1 : step < 0 ? (last - pixel) * stride : pixel * stride;
+    return pixel < 0 || pixel > last ? -1 : reverse ? (last - pixel) * stride : pixel * stride;
   };
   for (let index = 0; index < to; index += 1) {
     const position = (index + 0.5) * (from / to) - 0.5;
@@ -85,15 +86,11 @@ const writeLine = (
   offset: number,
   batchWidth: number,
 ): void => {
-  const { data, width, height, vertical } = crop;
+  const { data, width, vertical } = crop;
   const { length, thickness, width: lineWidth } = getLineSize(crop);
-  const along = vertical
-    ? getSamples(length, lineWidth, width * 4, height - 1, 1)
-    : getSamples(length, lineWidth, 4, width - 1, 1);
+  const along = getSamples(length, lineWidth, vertical ? width * 4 : 4);
   // A vertical line turns left, so that its right side becomes its top.
-  const across = vertical
-    ? getSamples(thickness, LINE_HEIGHT, 4, width - 1, -1)
-    : getSamples(thickness, LINE_HEIGHT, width * 4, height - 1, 1);
+  const across = getSamples(thickness, LINE_HEIGHT, vertical ? 4 : width * 4, vertical);
   const read = (x: number, y: number, channel: number) =>
     x < 0 || y < 0 ? 255 : data[x + y + channel]!;
   for (let y = 0; y < LINE_HEIGHT; y += 1) {

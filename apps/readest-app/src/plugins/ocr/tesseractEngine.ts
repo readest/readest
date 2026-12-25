@@ -3,10 +3,7 @@ import type {
   ImageLike,
   Lang as TesseractLang,
   OutputFormats,
-  RecognizeOptions,
   Worker as TessWorker,
-  WorkerOptions,
-  WorkerParams,
 } from 'tesseract.js';
 
 import { ComicTextDetector, comicScale, type ComicTextBlock } from './comicTextDetector';
@@ -23,7 +20,7 @@ import {
   type OcrPage,
   type OcrTextBlock,
 } from '@/services/plugins/ocr';
-import { adaptTesseractPage, type TesseractPageData } from './tesseractAdapter';
+import { adaptTesseractPage } from './tesseractAdapter';
 import { getTesseractLanguageAsset } from './tesseractLanguageAssets';
 import { drawPage, getOcrSize, isOcrCanvas, readCanvasRgba, type OcrCanvas } from './canvas';
 import { yieldToCancellation } from './yieldToCancellation';
@@ -90,12 +87,12 @@ const needsEnlargement = (blocks: readonly OcrTextBlock[]) => {
   return blocks.some((b) => b.text.length < 2 || (b.confidence ?? 0) < min);
 };
 
-export interface OcrEngineProgress {
+interface OcrEngineProgress {
   status: string;
   progress: number;
 }
 
-export interface TesseractOcrEngineOptions {
+interface TesseractOcrEngineOptions {
   languages?: readonly string[];
   mangaMode?: boolean;
   textLanguage?: string;
@@ -106,47 +103,6 @@ interface PreparedMangaImage {
   image: OcrCanvas;
   page: OcrImagePage;
 }
-
-interface LoadedMangaImage {
-  image: CanvasImageSource;
-  width: number;
-  height: number;
-}
-
-export type MangaTextDetector = Pick<ComicTextDetector, 'detect' | 'terminate'>;
-
-export type MangaRecognizer = Pick<PaddleRecognizer, 'prepare' | 'recognize' | 'terminate'>;
-
-export type MangaTextDetectorFactory = (
-  onDownloadProgress?: (progress: number) => void,
-) => MangaTextDetector;
-
-export type MangaRecognizerFactory = (
-  onDownloadProgress?: (progress: number) => void,
-  reader?: LineReader,
-) => MangaRecognizer;
-
-export type MangaImageLoader = (source: string) => Promise<LoadedMangaImage>;
-
-type TesseractData = TesseractPageData & { text?: string; confidence?: number };
-
-export interface TesseractWorker {
-  setParameters: (parameters: Partial<WorkerParams>) => Promise<unknown>;
-  recognize: (
-    image: ImageLike,
-    options?: Partial<RecognizeOptions>,
-    output?: Partial<OutputFormats>,
-  ) => Promise<{ data: TesseractData }>;
-  terminate: () => Promise<unknown>;
-}
-
-export type TesseractWorkerFactory = (
-  languages: TesseractLang[],
-  oem: OEM,
-  options: Partial<WorkerOptions>,
-) => Promise<TesseractWorker>;
-
-export type TesseractLanguageAssetLoader = typeof loadModelAsset;
 
 const getMangaFontSize = (block: ComicTextBlock): number | undefined => {
   let vectorX = 0;
@@ -168,61 +124,16 @@ const getMangaFontSize = (block: ComicTextBlock): number | undefined => {
   return Number.isFinite(fontSize) && fontSize > 0 ? fontSize : undefined;
 };
 
-const createLocalWorker: TesseractWorkerFactory = async (languages, oem, options) => {
-  // Android WebView can't load a nested worker directly from the app protocol.
-  const appOrigin =
-    /Android/.test(navigator.userAgent) && /^https?:\/\/tauri\.localhost$/.test(self.origin)
-      ? self.origin
-      : '';
-  const worker = await new Promise<TessWorker>((resolve, reject) => {
-    createWorker(languages, oem, {
-      ...options,
-      workerPath: appOrigin + WORKER_PATH,
-      corePath: appOrigin + CORE_PATH,
-      workerBlobURL: !!appOrigin,
-      // A language initialization failure only reaches the error handler.
-      errorHandler: reject,
-    }).then(resolve, reject);
-  });
-  // Language changes start a fresh worker. After Init the engine owns its model.
-  for (const language of languages) {
-    language.data = undefined;
-    await worker.FS('unlink', [`${language.code}.traineddata`]).catch(() => undefined);
+const loadMangaImage = async (source: string) => {
+  if (typeof createImageBitmap !== 'function') {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    return image;
   }
-  return worker;
-};
-
-const createMangaDetector: MangaTextDetectorFactory = (onDownloadProgress) =>
-  new ComicTextDetector({ onDownloadProgress });
-
-const createLineRecognizer: MangaRecognizerFactory = (onDownloadProgress, reader) =>
-  new PaddleRecognizer({ reader, onDownloadProgress });
-
-const loadMangaImage: MangaImageLoader = async (source) => {
   const response = await fetch(source);
   if (!response.ok) throw new Error('OCR could not decode the manga page image');
-  const blob = await response.blob();
-  if (typeof createImageBitmap === 'function') {
-    const bitmap = await createImageBitmap(blob);
-    return { image: bitmap, width: bitmap.width, height: bitmap.height };
-  }
-  if (typeof document === 'undefined' || typeof Image === 'undefined') {
-    throw new Error('OCR could not decode the manga page image');
-  }
-  const image = new Image();
-  image.decoding = 'async';
-  const loaded = new Promise<void>((resolve, reject) => {
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error('OCR could not decode the manga page image'));
-  });
-  const objectUrl = URL.createObjectURL(blob);
-  image.src = objectUrl;
-  try {
-    await loaded;
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-  return { image, width: image.naturalWidth, height: image.naturalHeight };
+  return createImageBitmap(await response.blob());
 };
 
 // Compare the variation in column and row totals inside the page margins.
@@ -250,14 +161,12 @@ const hasVerticalText = (image: OcrCanvas): boolean => {
 const prepareMangaImage = async (
   image: OcrCanvas | ImageBitmap | string,
   page: OcrImagePage,
-  loadImage: MangaImageLoader,
   mangaMode: boolean,
 ): Promise<PreparedMangaImage> => {
-  const loaded = typeof image === 'string' ? await loadImage(image) : image;
-  const source = 'image' in loaded ? loaded.image : loaded;
+  const source = typeof image === 'string' ? await loadMangaImage(image) : image;
   try {
-    const size = getOcrSize(loaded.width, loaded.height);
-    const unchanged = size.width === loaded.width && size.height === loaded.height;
+    const size = getOcrSize(source.width, source.height);
+    const unchanged = size.width === source.width && size.height === source.height;
     // Comics read pixels back for detection. Request a CPU canvas on the first
     // draw because GPU resampling can shift the detected line boxes.
     return {
@@ -270,49 +179,32 @@ const prepareMangaImage = async (
 };
 
 export class TesseractOcrEngine {
-  readonly #languages: string[];
+  readonly #languages: readonly string[];
   readonly #mangaMode: boolean;
   readonly #japanese: boolean;
   readonly #textLanguage?: string;
   readonly #onProgress?: (progress: OcrEngineProgress) => void;
-  readonly #createWorker: TesseractWorkerFactory;
-  readonly #createMangaDetector: MangaTextDetectorFactory;
-  readonly #createLineRecognizer: MangaRecognizerFactory;
   /** What reads the lines of the page's language, when Tesseract doesn't. */
   readonly #lineReader?: LineReader;
-  readonly #loadMangaImage: MangaImageLoader;
-  readonly #loadLanguageAsset: TesseractLanguageAssetLoader;
   readonly #worker = new LazyModel(
     (signal) => this.#startWorker(signal),
     (worker) => worker.terminate(),
   );
   // Undefined until first use, null after a failed model is released.
-  #mangaDetector?: MangaTextDetector | null;
-  #lineRecognizer?: MangaRecognizer | null;
+  #mangaDetector?: ComicTextDetector | null;
+  #lineRecognizer?: PaddleRecognizer | null;
   #mangaLineProgress: { index: number; total: number } | null = null;
   #verticalKorean = false;
   #segmentation?: PSM;
   #terminated = false;
 
-  constructor(
-    options: TesseractOcrEngineOptions = {},
-    workerFactory: TesseractWorkerFactory = createLocalWorker,
-    mangaDetectorFactory: MangaTextDetectorFactory = createMangaDetector,
-    mangaImageLoader: MangaImageLoader = loadMangaImage,
-    languageAssetLoader: TesseractLanguageAssetLoader = loadModelAsset,
-    lineRecognizerFactory: MangaRecognizerFactory = createLineRecognizer,
-  ) {
-    this.#languages = options.languages?.length ? [...options.languages] : [...DEFAULT_LANGUAGES];
+  constructor(options: TesseractOcrEngineOptions) {
+    this.#languages = options.languages?.length ? options.languages : DEFAULT_LANGUAGES;
     this.#mangaMode = options.mangaMode ?? false;
     this.#textLanguage = options.textLanguage;
     this.#japanese = /^(?:ja|jpn)(?:[-_]|$)/iu.test(this.#textLanguage?.trim() ?? '');
     this.#lineReader = readerFor(this.#textLanguage, ...this.#languages);
     this.#onProgress = options.onProgress;
-    this.#createWorker = workerFactory;
-    this.#createMangaDetector = mangaDetectorFactory;
-    this.#createLineRecognizer = lineRecognizerFactory;
-    this.#loadMangaImage = mangaImageLoader;
-    this.#loadLanguageAsset = languageAssetLoader;
   }
 
   async recognize(
@@ -321,7 +213,7 @@ export class TesseractOcrEngine {
     signal?: AbortSignal,
   ): Promise<OcrPage> {
     signal?.throwIfAborted();
-    const prepared = await prepareMangaImage(image, page, this.#loadMangaImage, this.#mangaMode);
+    const prepared = await prepareMangaImage(image, page, this.#mangaMode);
     signal?.throwIfAborted();
     if (this.#terminated) throw new Error('OCR engine has been terminated');
     if (!this.#mangaMode && !this.#lineReader) {
@@ -407,18 +299,13 @@ export class TesseractOcrEngine {
     if (this.#terminated) throw new Error('OCR engine has been terminated');
     if (!this.#lineReader) this.#worker.load().catch(() => undefined);
     else if (this.#lineRecognizer !== null) {
-      this.#lineRecognizer ??= this.#createLineRecognizer(
-        (progress) => this.#onProgress?.({ status: 'loading OCR model', progress }),
-        this.#lineReader,
-      );
+      this.#lineRecognizer ??= new PaddleRecognizer(this.#lineReader, this.#reportLoading);
       this.#lineRecognizer.prepare();
     }
     this.#onProgress?.({ status: 'detecting text', progress: 0 });
     let detectedBlocks: ComicTextBlock[];
     try {
-      this.#mangaDetector ??= this.#createMangaDetector((progress) =>
-        this.#onProgress?.({ status: 'loading manga text detector', progress }),
-      );
+      this.#mangaDetector ??= new ComicTextDetector(this.#reportLoading);
       detectedBlocks = await this.#mangaDetector.detect(prepared.image, prepared.page, {
         ...(mode === 'compact' && { compact: true }),
         japanese: this.#japanese,
@@ -629,7 +516,7 @@ export class TesseractOcrEngine {
     segmentation: PSM,
     output: Partial<OutputFormats>,
     signal?: AbortSignal,
-  ): Promise<TesseractData> {
+  ) {
     const worker = await this.#worker.load();
     signal?.throwIfAborted();
     const recognize = async () => {
@@ -658,36 +545,52 @@ export class TesseractOcrEngine {
     return data;
   }
 
-  async #startWorker(signal: AbortSignal): Promise<TesseractWorker> {
+  // One preparation message covers all models. Keep the worker watchdog alive
+  // during slow transfers without posting every chunk to the reader.
+  #nextReport = 0;
+  readonly #reportLoading = () => {
+    const now = performance.now();
+    if (now < this.#nextReport) return;
+    this.#nextReport = now + 1000;
+    this.#onProgress?.({ status: 'loading OCR model', progress: 0 });
+  };
+
+  async #startWorker(signal: AbortSignal): Promise<TessWorker> {
     const languages = this.#verticalKorean ? ['kor_vert'] : this.#languages;
-    const assets = languages.map(getTesseractLanguageAsset);
-    const loaded = assets.map(() => 0);
-    const total = assets.reduce((sum, { bytes }) => sum + bytes, 0);
-    const buffers = await Promise.all(
-      assets.map((asset, index) =>
-        this.#loadLanguageAsset(asset, {
+    const data: TesseractLang[] = await Promise.all(
+      languages.map(async (code) => {
+        const buffer = await loadModelAsset(getTesseractLanguageAsset(code), {
           signal,
-          onProgress: (bytes) => {
-            loaded[index] = bytes;
-            this.#onProgress?.({
-              status: 'loading OCR language data',
-              progress: loaded.reduce((sum, value) => sum + value, 0) / total,
-            });
-          },
-        }),
-      ),
+          onProgress: this.#reportLoading,
+        });
+        return { code, data: new Uint8Array(buffer) };
+      }),
     );
     signal.throwIfAborted();
-    const data = buffers.map((buffer, index) => ({
-      code: languages[index]!,
-      data: new Uint8Array(buffer),
-    }));
     this.#segmentation = undefined;
-    return this.#createWorker(data, OEM.LSTM_ONLY, {
-      cacheMethod: 'none',
-      gzip: false,
-      logger: ({ status, progress }) => this.#reportWorkerProgress(status, progress),
+    // Android WebView can't load a nested worker directly from the app protocol.
+    const appOrigin =
+      /Android/.test(navigator.userAgent) && /^https?:\/\/tauri\.localhost$/.test(self.origin)
+        ? self.origin
+        : '';
+    const worker = await new Promise<TessWorker>((resolve, reject) => {
+      createWorker(data, OEM.LSTM_ONLY, {
+        logger: ({ status, progress }) => this.#reportWorkerProgress(status, progress),
+        cacheMethod: 'none',
+        gzip: false,
+        workerPath: appOrigin + WORKER_PATH,
+        corePath: appOrigin + CORE_PATH,
+        workerBlobURL: !!appOrigin,
+        // A language initialization failure only reaches the error handler.
+        errorHandler: reject,
+      }).then(resolve, reject);
     });
+    // Language changes start a fresh worker. After Init the engine owns its model.
+    for (const language of data) {
+      language.data = undefined;
+      await worker.FS('unlink', [`${language.code}.traineddata`]).catch(() => undefined);
+    }
+    return worker;
   }
 
   #reportWorkerProgress(status: string, progress: number): void {

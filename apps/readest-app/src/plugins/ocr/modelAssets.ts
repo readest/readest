@@ -11,10 +11,9 @@ export interface ModelAsset {
   gzip?: boolean;
 }
 
-export interface ModelLoadOptions {
+interface ModelLoadOptions {
   signal?: AbortSignal;
-  /** The bytes read so far, once unpacked. */
-  onProgress?: (loaded: number) => void;
+  onProgress?: () => void;
 }
 
 const MODEL_CACHE = 'readest-ocr-models';
@@ -39,7 +38,7 @@ const readModel = async (
     }
     data.set(value, loaded);
     loaded += value.byteLength;
-    onProgress?.(loaded);
+    onProgress?.();
   }
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   signal?.throwIfAborted();
@@ -92,10 +91,10 @@ export const loadModelAsset = async (
       const copy = storage && response.clone();
       const data = await readModel(response, asset, {
         signal: download.signal,
-        onProgress: (loaded) => {
+        onProgress: () => {
           clearTimeout(timer);
           timer = watch();
-          options.onProgress?.(loaded);
+          options.onProgress?.();
         },
       });
       // Closing the book can stop the worker as soon as it returns its first result.

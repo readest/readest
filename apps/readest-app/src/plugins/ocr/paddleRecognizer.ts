@@ -1,5 +1,5 @@
 import { loadModelAsset } from './modelAssets';
-import { READERS, type LineReader } from './lineReaders';
+import type { LineReader } from './lineReaders';
 import { LazyModel } from './lazyModel';
 import { createOnnxSession, hasGpu, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
 import type { MangaTextCrop } from './mangaTextCrop';
@@ -166,14 +166,11 @@ const halve = (crops: readonly MangaTextCrop[], start: number): [number[], numbe
 const loadModel = async (
   reader: LineReader,
   signal: AbortSignal,
-  onProgress?: (progress: number) => void,
+  onProgress?: () => void,
 ): Promise<Model> => {
   const [runtime, model, dictionary] = await Promise.all([
     loadOnnxRuntime(),
-    loadModelAsset(reader.model, {
-      signal,
-      onProgress: (loaded) => onProgress?.(loaded / reader.model.bytes),
-    }),
+    loadModelAsset(reader.model, { signal, onProgress }),
     loadModelAsset(reader.dictionary, { signal }),
   ]);
   signal.throwIfAborted();
@@ -196,13 +193,7 @@ export class PaddleRecognizer {
   readonly #model: LazyModel<Model>;
   readonly #reader: LineReader;
 
-  constructor({
-    reader = READERS.cjk,
-    onDownloadProgress,
-  }: {
-    reader?: LineReader;
-    onDownloadProgress?: (progress: number) => void;
-  } = {}) {
+  constructor(reader: LineReader, onDownloadProgress: () => void) {
     this.#reader = reader;
     this.#model = new LazyModel(
       (signal) => loadModel(reader, signal, onDownloadProgress),
