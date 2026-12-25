@@ -1525,6 +1525,24 @@ describe('TransferManager', () => {
       expect(t.type).toBe('delete');
       expect(t.replicaFiles?.map((f) => f.logical)).toEqual(['webster.mdx', 'webster.mdd']);
     });
+
+    // Both would run at once, so a delete could take the new upload with it.
+    test('an upload and a delete of the same files never wait side by side', async () => {
+      await transferManager.initialize(makeAppService() as never, () => [], vi.fn(), translationFn);
+      useTransferStore.setState({ isQueuePaused: true });
+      const waiting = () =>
+        Object.values(useTransferStore.getState().transfers).map((t) => `${t.replicaId} ${t.type}`);
+      const upload = () =>
+        transferManager.queueReplicaUpload('texture', 'a', 'Paper', dictFiles, 'Images');
+
+      upload();
+      transferManager.queueReplicaDelete('texture', 'b', 'Linen', ['linen.png']);
+      transferManager.queueReplicaDelete('texture', 'a', 'Paper', ['paper.png']);
+      expect(waiting()).toEqual(['b delete', 'a delete']);
+
+      upload();
+      expect(waiting()).toEqual(['b delete', 'a upload']);
+    });
   });
 
   // Replica transfers are background sync (fonts / textures / dictionaries /

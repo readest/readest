@@ -1,6 +1,11 @@
 import { Book } from '@/types/book';
 import { AppService, BaseDir } from '@/types/system';
-import { useTransferStore, TransferItem, ReplicaTransferFile } from '@/store/transferStore';
+import {
+  useTransferStore,
+  TransferItem,
+  TransferType,
+  ReplicaTransferFile,
+} from '@/store/transferStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import {
   getActiveFileSyncBackends,
@@ -321,6 +326,16 @@ class TransferManager {
       .filter((id): id is string => id !== null);
   }
 
+  /**
+   * Waiting transfers run side by side, so an upload and a delete of the same
+   * files could finish in either order. The one asked for last replaces the other.
+   */
+  private dropPendingReplicaTransfer(kind: string, replicaId: string, type: TransferType): void {
+    const store = useTransferStore.getState();
+    const transfer = store.getReplicaTransfer(kind, replicaId, type);
+    if (transfer?.status === 'pending') store.removeTransfer(transfer.id);
+  }
+
   queueReplicaUpload(
     replicaKind: string,
     replicaId: string,
@@ -336,6 +351,7 @@ class TransferManager {
     const store = useTransferStore.getState();
     const existing = store.getReplicaTransfer(replicaKind, replicaId, 'upload');
     if (existing) return existing.id;
+    this.dropPendingReplicaTransfer(replicaKind, replicaId, 'delete');
 
     const id = store.addReplicaTransfer(replicaKind, replicaId, displayTitle, 'upload', {
       priority: opts.priority,
@@ -397,6 +413,7 @@ class TransferManager {
     const store = useTransferStore.getState();
     const existing = store.getReplicaTransfer(replicaKind, replicaId, 'delete');
     if (existing) return existing.id;
+    this.dropPendingReplicaTransfer(replicaKind, replicaId, 'upload');
 
     const id = store.addReplicaTransfer(replicaKind, replicaId, displayTitle, 'delete', {
       priority: opts.priority,

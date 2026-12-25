@@ -6,7 +6,10 @@ vi.mock('@/services/sync/replicaPublish', () => ({
   publishReplicaUpsert: vi.fn(),
 }));
 
+vi.mock('@/services/sync/replicaBinaryUpload', () => ({ queueReplicaBinaryDelete: vi.fn() }));
+
 import { useCustomDictionaryStore, findDictionaryByContentId } from '@/store/customDictionaryStore';
+import { queueReplicaBinaryDelete } from '@/services/sync/replicaBinaryUpload';
 import { enableReplicaAutoPersist } from '@/services/sync/replicaPersist';
 import { BUILTIN_WEB_SEARCH_IDS } from '@/services/dictionaries/types';
 import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
@@ -411,6 +414,32 @@ describe('customDictionaryStore — web search CRUD', () => {
       });
       expect(findDictionaryByContentId('hash-3')).toBeUndefined();
     });
+  });
+
+  it('deletes the cloud copy of a removed or replaced dictionary', () => {
+    const dict = (id: string): ImportedDictionary => ({
+      id,
+      contentId: `hash-${id}`,
+      kind: 'mdict',
+      name: id,
+      bundleDir: id,
+      files: { mdx: `${id}.mdx` },
+      addedAt: 1,
+    });
+    const deleted = () =>
+      vi.mocked(queueReplicaBinaryDelete).mock.calls.map(([kind, d]) => [kind, d.contentId]);
+    const store = useCustomDictionaryStore.getState();
+    store.addDictionary(dict('old'));
+    store.addDictionary(dict('other'));
+
+    store.replaceDictionaries(['old'], dict('new'));
+    expect(deleted()).toEqual([['dictionary', 'hash-old']]);
+
+    store.replaceDictionaries(['new'], { ...dict('again'), contentId: 'hash-new' });
+    expect(deleted()).toHaveLength(1); // the same files, still in use
+
+    store.removeDictionary('other');
+    expect(deleted()[1]).toEqual(['dictionary', 'hash-other']);
   });
 
   it('updateDictionary preserves reincarnation when publishing a renamed dictionary', () => {
