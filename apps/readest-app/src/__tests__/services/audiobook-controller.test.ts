@@ -772,6 +772,18 @@ describe('AudiobookController', () => {
       expect(onSeek).toHaveBeenCalledExactlyOnceWith(90);
     });
 
+    // Audiobookshelf's offsets can leave a gap after a track with a variable bitrate.
+    it("keeps a seek into the gap after a track at that track's end", async () => {
+      void controller.shutdown();
+      const tracks = [track(1, 0, 100), track(2, 105, 50)];
+      controller = new AudiobookController({ ...source(), tracks, startAt: 50 }, clock);
+      void controller.start();
+      const jump = controller.seekToTime(103);
+      land();
+      await jump;
+      expect(clock.currentTime).toBe(100);
+    });
+
     it('counts a control queued behind another from where that one went', async () => {
       const jump = controller.seekToTime(120); // into track 2: a second load
       const skip = controller.forward(true);

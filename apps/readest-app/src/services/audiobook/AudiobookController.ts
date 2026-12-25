@@ -364,7 +364,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
         return;
       }
     } else if (this.#loading) {
-      this.#loadingAt = clamped;
+      this.#loadingAt = this.#timeline.toGlobal(trackIndex, offset);
       if (!(await this.#loading.catch(() => false))) return;
     } else {
       this.#clock.currentTime = offset;
