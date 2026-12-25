@@ -3317,5 +3317,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Használja a saját DeepL API-kulcsát. A kérések közvetlenül erről az eszközről mennek a szolgáltatáshoz.",
   "Rate Readest on Google Play": "A Readest értékelése a Google Playen",
   "Rate Readest on the App Store": "A Readest értékelése az App Store-ban",
-  "Note Width": "Jegyzet szélessége"
+  "Note Width": "Jegyzet szélessége",
+  "Drag to move": "Húzd az áthelyezéshez",
+  "Damaged files left out: {{skipped}}": "Kihagyott sérült fájlok: {{skipped}}",
+  "This audio file can't be played": "Ez a hangfájl nem játszható le"
 }

@@ -193,8 +193,12 @@ interface RuleExtracted {
  * Returns null when the content selector matches nothing — the caller falls
  * through to Readability so a stale rule never blocks extraction.
  */
-function extractWithSiteRule(rawHtml: string, rule: SiteRule): RuleExtracted | null {
-  const doc = new DOMParser().parseFromString(sanitizeForParsing(rawHtml), 'text/html');
+export function extractWithSiteRule(
+  rawHtml: string,
+  pageUrl: string,
+  rule: SiteRule,
+): RuleExtracted | null {
+  const doc = parsePageDocument(rawHtml, pageUrl);
   const contentEl = doc.querySelector(rule.content);
   if (!contentEl) return null;
   if (rule.strip?.length) {
@@ -203,6 +207,20 @@ function extractWithSiteRule(rawHtml: string, rule: SiteRule): RuleExtracted | n
         el.parentNode?.removeChild(el);
       }
     }
+  }
+  if (rule.asShown) {
+    // Read the stylesheets from the raw page, which sanitizing may not preserve.
+    const raw = new DOMParser().parseFromString(rawHtml, 'text/html');
+    for (const style of raw.querySelectorAll('style')) {
+      const hidden = style.textContent?.matchAll(/\.([\w-]+)\s*\{[^}]*\bdisplay\s*:\s*none\b/gi);
+      for (const [, className] of hidden ?? []) {
+        contentEl.querySelectorAll(`.${CSS.escape(className!)}`).forEach((el) => el.remove());
+      }
+    }
+    // `<base>` resolves a link's property, not the attribute that is serialized.
+    contentEl
+      .querySelectorAll<HTMLAnchorElement>('a[href]')
+      .forEach((link) => link.setAttribute('href', link.href));
   }
   // Rule selectors first, OpenGraph / Twitter Card meta tags second.
   // The meta-tag layer is what saves us when the site ships a frontend
@@ -502,7 +520,7 @@ export async function convertPageToEpub(html: string, url: string): Promise<Conv
   // nothing or the extracted text is below the quality floor.
   const rule = findSiteRule(url);
   if (rule) {
-    const ruleResult = extractWithSiteRule(html, rule);
+    const ruleResult = extractWithSiteRule(html, url, rule);
     const ruleText = ruleResult ? stripTags(ruleResult.content) : '';
     console.log('[clip/page] site rule', {
       name: rule.name,

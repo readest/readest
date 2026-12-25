@@ -729,6 +729,47 @@ jobs:
           echo "Uploading updated latest.json to GitHub release"
           .github/scripts/retry.sh gh release upload ${{ needs.get-release.outputs.release_tag }} latest.json --clobber
 
+  # Readest Lite for e-readers (beta).
+  build-lite:
+    needs: get-release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-lite.yml
+    with:
+      version: ${{ needs.get-release.outputs.release_version }}
+    secrets: inherit
+
+  upload-lite:
+    needs: [get-release, build-lite]
+    # One device's build is published even if the other's failed.
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: write
+      # For actions/attest-build-provenance, as in build-tauri.
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: readest-lite-*
+          path: lite-out
+          merge-multiple: true
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: lite-out/Readest-Lite-*
+
+      - name: upload to the GitHub release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: .github/scripts/retry.sh gh release upload "${{ needs.get-release.outputs.release_tag }}" lite-out/Readest-Lite-* --clobber
+
   # Runs once after every build leg, so the three Android legs (and the
   # desktop legs that also rewrite latest.json) never race on the asset.
   update-android-latest-json:
@@ -782,7 +823,9 @@ jobs:
           .github/scripts/retry.sh gh release upload "$tag" latest.json --clobber
 
   upload-to-r2:
-    needs: [get-release, build-tauri, update-android-latest-json]
+    # Waits for Lite, so that it is copied too, but goes ahead without it if it failed.
+    needs: [get-release, build-tauri, update-android-latest-json, upload-lite]
+    if: ${{ !cancelled() && needs.build-tauri.result == 'success' && needs.update-android-latest-json.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/upload-to-r2.yml

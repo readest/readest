@@ -19,8 +19,11 @@ import { isCipherEnvelope } from '@/types/replica';
 import type { CipherEnvelope, FieldsObject } from '@/types/replica';
 import type { CryptoSession } from '@/libs/crypto/session';
 import { eventDispatcher } from '@/utils/event';
-import { stubTranslation as _ } from '@/utils/misc';
+import i18n from '@/i18n/i18n';
 import { cryptoSession as defaultCryptoSession } from '@/libs/crypto/session';
+
+// i18next answers '' until it is set up, and a sync can start before that.
+const _ = (key: string) => i18n.t(key, { defaultValue: key }) || key;
 
 /**
  * Encrypt the named fields of a packed-fields object in place. Fields

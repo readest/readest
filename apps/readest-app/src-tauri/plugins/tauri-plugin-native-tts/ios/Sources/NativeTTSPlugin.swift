@@ -477,6 +477,8 @@ struct PlayoutPositionResponse: Encodable {
   let endedIndex: Int?
   // The item that failed, once nothing is current.
   let failedIndex: Int?
+  // It failed because it can't be decoded.
+  let undecodable: Bool?
   // The bytes that have come in for the item, while it waits for data.
   let receivedBytes: Int64?
 }
@@ -559,23 +561,12 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // restarts the audio itself.
   private var audioSessionObservers: [NSObjectProtocol] = []
 
-  // Timestamp of our own audio-session operations (claim/bounce). The system
-  // reacts to these with interruption notifications / pause commands aimed at
-  // the app itself; pause-like events inside this shadow window are
-  // self-inflicted churn, not user intent (device iOS 18.7: TTS died after
-  // one sentence — a pause landed right after the claim/re-claim at speech
-  // start). Real interruptions and user taps land outside the window.
-  private var lastSessionOpTime = Date.distantPast
   // Rate limit for the category tug-of-war with WebKit.
   private var lastReclaimTime = Date.distantPast
   // .ended is only acted on when its .began was actually forwarded to JS —
   // an interruption can outlast any time window (a phone call), so the pair
   // is matched by this flag, not by time.
   private var interruptionForwarded = false
-
-  private func withinSessionOpWindow() -> Bool {
-    return Date().timeIntervalSince(lastSessionOpTime) < 2.0
-  }
 
 
   // Silent in-process keep-alive. TTS audio renders inside WebKit's media
@@ -1016,7 +1007,6 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     keepAliveLog.log(
       "audio session after claim: category=\(session.category.rawValue) options=\(session.categoryOptions.rawValue)"
     )
-    lastSessionOpTime = Date()
     // Tell native-bridge's VolumeKeyHandler we own the shared session, so its
     // interception rides it as-is instead of flipping it to .mixWithOthers
     // (which would vacate the Now Playing slot).
@@ -1083,10 +1073,6 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     else { return }
     switch type {
     case .began:
-      if withinSessionOpWindow() {
-        keepAliveLog.log("interruption began IGNORED (self-inflicted session op)")
-        return
-      }
       // A paused player has nothing to resume when the interruption ends.
       let wasPlaying = isPlaybackActive
       interruptionForwarded = wasPlaying
@@ -1102,10 +1088,10 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       // never paused it: the webview never ran the forwarded pause because
       // its content process is suspended while the native player alone
       // carries the audio (an audiobook in CarPlay with the phone locked,
-      // #6444), or the .began fell inside the self-op window. The play event
-      // below would sit in the same queue, so the player has to be restarted
-      // here. Index -1 means the item already ended (inter-sentence gap);
-      // restarting it would replay its end and advance twice.
+      // #6444). The play event below would sit in the same queue, so the
+      // player has to be restarted here. Index -1 means the item already ended
+      // (inter-sentence gap); restarting it would replay its end and advance
+      // twice.
       let resumeNatively =
         playoutStarted && playoutCurrentIndex != -1 && playoutPlayer?.currentItem != nil
         && playoutPlayer?.rate == 0
@@ -1120,6 +1106,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
         setKeepAlivePlaying(true)
       }
       if wasForwarded {
+        // Until the page reports it: another interruption may begin first.
+        if coldReadAloud == nil { webViewPlaying = true }
         triggerMediaSession("media-session-play")
       }
     @unknown default:
@@ -1186,12 +1174,6 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     center.pauseCommand.isEnabled = true
     addRemoteTarget(center.pauseCommand) { [weak self] _ in
       guard let self = self else { return .success }
-      // The system fires pause commands at the now-playing client when its
-      // audio session churns — including churn WE cause (claim/bounce).
-      if self.withinSessionOpWindow() {
-        keepAliveLog.log("pauseCommand IGNORED (session-op window)")
-        return .success
-      }
       keepAliveLog.log("pauseCommand")
       // The driver's Pause cancels an interruption's pending resume.
       if self.coldReadAloud != nil { self.interruptionForwarded = false }
@@ -1204,10 +1186,6 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     center.togglePlayPauseCommand.isEnabled = true
     addRemoteTarget(center.togglePlayPauseCommand) { [weak self] _ in
       guard let self = self else { return .success }
-      if self.withinSessionOpWindow() {
-        keepAliveLog.log("toggleCommand IGNORED (session-op window)")
-        return .success
-      }
       keepAliveLog.log("toggleCommand")
       if self.coldReadAloud?.isPlaying == true { self.interruptionForwarded = false }
       self.triggerMediaSession("media-session-toggle")
@@ -1445,7 +1423,6 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
           // the player to produce a fresh starts-playing edge.
           player.pause()
           player.play()
-          lastSessionOpTime = Date()
           keepAliveLog.log("bounced after reclaim")
         }
       } else if player.rate != 0 {
@@ -1665,6 +1642,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   private var playoutEndedIndex = -1
   // The item that failed: JS may wake to it some tracks on.
   private var playoutFailedIndex = -1
+  private var playoutUndecodable = false
 
   @objc public func playout_control(_ invoke: Invoke) {
     do {
@@ -1860,6 +1838,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     playoutNextPaths.removeAll()
     playoutEndedIndex = -1
     playoutFailedIndex = -1
+    playoutUndecodable = false
 
     // Same path already loaded: seek in place so paragraph handovers and
     // discontinuity seeks don't rebuild the item (audible glitch). Playback
@@ -1937,13 +1916,23 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     // sits on a dead item forever instead of surfacing a playback error.
     playoutItemFailedObserver = NotificationCenter.default.addObserver(
       forName: .AVPlayerItemFailedToPlayToEndTime, object: playerItem, queue: .main
-    ) { [weak self] _ in
-      self?.playoutContinuousFailed()
+    ) { [weak self, weak playerItem] note in
+      // Not for an item that a load has replaced since
+      guard let self = self, self.playoutPlayer?.currentItem === playerItem else { return }
+      self.playoutContinuousFailed(
+        note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)
     }
     playoutItemStatusObserver = playerItem.observe(\.status, options: [.new]) {
       [weak self] item, _ in
-      guard item.status == .failed else { return }
-      DispatchQueue.main.async { self?.playoutContinuousFailed() }
+      let silent = item.status == .readyToPlay && UndecodableAudio.isIn(item)
+      guard silent || item.status == .failed else { return }
+      let error = silent ? AVError(.decoderNotFound) : item.error
+      DispatchQueue.main.async {
+        guard let self = self, self.playoutPlayer?.currentItem === item else { return }
+        self.playoutContinuousFailed(error)
+        // Or a resume still on its way would run through it in silence
+        if silent { self.playoutPlayer?.replaceCurrentItem(with: nil) }
+      }
     }
     playoutPlayer?.replaceCurrentItem(with: playerItem)
     return true
@@ -1986,8 +1975,10 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     emitPlayoutEvent("ended", index: 0)
   }
 
-  private func playoutContinuousFailed() {
+  private func playoutContinuousFailed(_ error: Error? = nil) {
     guard playoutLoadedPath != nil else { return }
+    // Told twice of one failure, keep what the first said
+    if playoutCurrentIndex >= 0 { playoutUndecodable = UndecodableAudio.isCause(of: error) }
     if playoutCurrentIndex >= 0 { playoutFailedIndex = playoutCurrentIndex }
     playoutCurrentIndex = -1
     playoutPlayer?.pause()
@@ -2022,6 +2013,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
             ? self.playoutEndedIndex : nil,
           failedIndex: self.playoutCurrentIndex < 0 && self.playoutFailedIndex >= 0
             ? self.playoutFailedIndex : nil,
+          undecodable: self.playoutCurrentIndex < 0 && self.playoutUndecodable ? true : nil,
           receivedBytes: self.playoutReceivedBytes()
         ))
     }
@@ -2193,6 +2185,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     playoutNextPaths.removeAll()
     playoutEndedIndex = -1
     playoutFailedIndex = -1
+    playoutUndecodable = false
     playoutCurrentIndex = -1
     playoutSessionEnded = false
     playoutPendingAdvance = false

@@ -3481,5 +3481,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Uporabite lasten ključ API za DeepL. Zahtevki se pošiljajo neposredno iz te naprave storitvi.",
   "Rate Readest on Google Play": "Ocenite Readest v Google Play",
   "Rate Readest on the App Store": "Ocenite Readest v App Store",
-  "Note Width": "Širina opombe"
+  "Note Width": "Širina opombe",
+  "Drag to move": "Povleci za premik",
+  "Damaged files left out: {{skipped}}": "Izpuščene poškodovane datoteke: {{skipped}}",
+  "This audio file can't be played": "Te zvočne datoteke ni mogoče predvajati"
 }

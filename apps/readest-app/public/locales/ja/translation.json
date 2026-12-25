@@ -3237,5 +3237,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "ご自身のDeepL APIキーを使用できます。リクエストはこのデバイスからサービスへ直接送信されます。",
   "Rate Readest on Google Play": "Google PlayでReadestを評価",
   "Rate Readest on the App Store": "App StoreでReadestを評価",
-  "Note Width": "メモの幅"
+  "Note Width": "メモの幅",
+  "Drag to move": "ドラッグで移動",
+  "Damaged files left out: {{skipped}}": "破損のため復元しなかったファイル: {{skipped}}",
+  "This audio file can't be played": "この音声ファイルは再生できません"
 }

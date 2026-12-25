@@ -3317,5 +3317,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Oʻzingizning DeepL API kalitingizdan foydalaning. Soʻrovlar bevosita shu qurilmadan xizmatga yuboriladi.",
   "Rate Readest on Google Play": "Readest-ni Google Play-da baholang",
   "Rate Readest on the App Store": "Readest-ni App Store-da baholang",
-  "Note Width": "Eslatma kengligi"
+  "Note Width": "Eslatma kengligi",
+  "Drag to move": "Koʻchirish uchun torting",
+  "Damaged files left out: {{skipped}}": "Oʻtkazib yuborilgan shikastlangan fayllar: {{skipped}}",
+  "This audio file can't be played": "Bu audio faylni ijro etib bo‘lmaydi"
 }

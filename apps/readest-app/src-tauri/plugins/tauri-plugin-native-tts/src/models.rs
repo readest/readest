@@ -213,6 +213,9 @@ pub struct PlayoutPositionResponse {
     // iOS: the item that failed, once nothing is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_index: Option<i32>,
+    // iOS: it failed because it can't be decoded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undecodable: Option<bool>,
     // iOS: the bytes that have come in for the item, while it waits for data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub received_bytes: Option<i64>,
@@ -271,9 +274,12 @@ mod tests {
             "positionMs": 4000.0,
             "playing": false,
             "failedIndex": 2,
+            "undecodable": true,
         }))
         .unwrap();
-        assert_eq!(serde_json::to_value(&position).unwrap()["failedIndex"], 2);
+        let forwarded = serde_json::to_value(&position).unwrap();
+        assert_eq!(forwarded["failedIndex"], 2);
+        assert_eq!(forwarded["undecodable"], true);
     }
 
     #[test]

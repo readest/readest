@@ -3399,5 +3399,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Folosiți propria cheie API DeepL. Cererile merg direct de pe acest dispozitiv către serviciu.",
   "Rate Readest on Google Play": "Evaluați Readest pe Google Play",
   "Rate Readest on the App Store": "Evaluați Readest în App Store",
-  "Note Width": "Lățimea notei"
+  "Note Width": "Lățimea notei",
+  "Drag to move": "Trage pentru a muta",
+  "Damaged files left out: {{skipped}}": "Fișiere deteriorate omise: {{skipped}}",
+  "This audio file can't be played": "Acest fișier audio nu poate fi redat"
 }

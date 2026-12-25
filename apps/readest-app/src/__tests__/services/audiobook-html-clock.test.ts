@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
+import { BlobAudioClock, HtmlAudioClock } from '@/services/audiobook/AudiobookClock';
 import { AudiobookController } from '@/services/audiobook/AudiobookController';
 
 // The element is private to the clock; read its CORS mode as the load starts.
@@ -53,6 +53,90 @@ describe('HtmlAudioClock', () => {
     await clock.load('https://abs.example/api/items/1/file/2', 0);
     await clock.load('blob:track-1', 0);
     expect(crossOrigin).toBeNull();
+  });
+});
+
+// #9511: a file the element can't decode, told apart from one it can't fetch.
+describe('undecodable', () => {
+  let element: HTMLMediaElement;
+  const fail = (code: number, message = '') => {
+    Object.defineProperty(element, 'error', { configurable: true, value: { code, message } });
+    element.dispatchEvent(new Event('error'));
+  };
+
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      element = this;
+      Reflect.deleteProperty(this, 'error'); // as a real one does
+    });
+  });
+
+  // What Chromium 148 and WebKit 26.4 report.
+  it.each([
+    ['a file Chromium can’t open', 4, 'PipelineStatus::DEMUXER_ERROR_COULD_NOT_OPEN: open', true],
+    ['a codec Chromium lacks', 4, 'DEMUXER_ERROR_NO_SUPPORTED_STREAMS: no streams', true],
+    ['one it has no decoder for', 4, 'DECODER_ERROR_NOT_SUPPORTED: audio decoder', true],
+    ['damage Chromium stops at', 3, 'PipelineStatus::PIPELINE_ERROR_DECODE: Failed', true],
+    ['a 404 or a refused connection in Chromium', 4, 'MEDIA_ELEMENT_ERROR: Format error', false],
+    ['a connection Chromium lost', 2, 'PipelineStatus::PIPELINE_ERROR_READ: read', false],
+    ['either in WebKit, which names no cause', 4, '', false],
+  ])('for a stream: %s', async (_, code, message, undecodable) => {
+    const clock = new HtmlAudioClock();
+    const seen: unknown[] = [];
+    clock.addEventListener('error', () => seen.push(clock.undecodable));
+    await clock.load('https://abs.example/api/items/1/file/2', 0);
+    fail(code, message);
+    expect(seen).toEqual([undecodable]);
+  });
+
+  it.each([3, 4])('is set for a file on the device, with code %i and no cause', async (code) => {
+    const clock = new HtmlAudioClock();
+    await clock.load('asset://localhost/book/1.m4b', 0);
+    fail(code);
+    expect(clock.undecodable).toBe(true);
+  });
+
+  it('is over with the next track, also one that can’t be fetched', async () => {
+    URL.createObjectURL ??= () => '';
+    URL.revokeObjectURL ??= () => {};
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:track-1');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    const get = vi.fn(async (_: string) => new Blob());
+    const clock = new BlobAudioClock(get);
+    await clock.load('/1', 0);
+    fail(4);
+    expect(clock.undecodable).toBe(true);
+    get.mockRejectedValueOnce(new Error('offline'));
+    await expect(clock.load('/2', 0)).rejects.toThrow('offline');
+    expect(clock.undecodable).toBe(false);
+    await clock.load('/3', 0);
+    expect(clock.undecodable).toBe(false);
+    fail(4);
+    expect(clock.undecodable).toBe(true);
+  });
+});
+
+describe('play() on an element that is at its end', () => {
+  const clockAt = (state: { paused: boolean; ended: boolean }) => {
+    vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(state.paused);
+    vi.spyOn(HTMLMediaElement.prototype, 'ended', 'get').mockReturnValue(state.ended);
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    return { clock: new HtmlAudioClock(), play };
+  };
+
+  // WebKit would start over from 0:00 instead of ending.
+  it('leaves one that a skip took there while it plays', async () => {
+    const { clock, play } = clockAt({ paused: false, ended: true });
+    await clock.play();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it('starts one that has stopped there', async () => {
+    const { clock, play } = clockAt({ paused: true, ended: true });
+    await clock.play();
+    expect(play).toHaveBeenCalledOnce();
   });
 });
 

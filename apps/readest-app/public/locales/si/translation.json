@@ -640,7 +640,7 @@
   "No Conversion": "ප්‍රතිවර්තනයක් නැත",
   "Simplified to Traditional": "සරල → සාම්ප්‍රදායික",
   "Traditional to Simplified": "සාම්ප්‍රදායික → සරල",
-  "Simplified to Traditional (Taiwan)": "සරල → සාම්ප්‍රදායික (තායිවான்)",
+  "Simplified to Traditional (Taiwan)": "සරල → සාම්ප්‍රදායික (තායිවාන)",
   "Simplified to Traditional (Hong Kong)": "සරල → සාම්ප්‍රදායික (හොං කොං)",
   "Simplified to Traditional (Taiwan), with phrases": "සරල → සාම්ප්‍රදායික (තායිවාන • වාක්‍ය)",
   "Traditional (Taiwan) to Simplified": "සාම්ප්‍රදායික (තායිවාන) → සරල",
@@ -682,7 +682,7 @@
   "Download completed": "බාගත කිරීම සම්පූර්ණයි",
   "Download failed": "බාගත කිරීම අසාර්ථකයි",
   "Open Access": "විවෘත ප්‍රවේශය",
-  "Borrow": "උधාර ගන්න",
+  "Borrow": "ණයට ගන්න",
   "Buy": "ගන්න",
   "Subscribe": "දායක වන්න",
   "Sample": "නම්නය",
@@ -928,7 +928,7 @@
   "AI Provider": "AI සපයන්නා",
   "Ollama URL": "Ollama URL",
   "Ollama Model": "Ollama ආකෘතිය",
-  "AI Gateway Model": "AI ਗੇਟਵੇ ਆਕෘතිය",
+  "AI Gateway Model": "AI Gateway ආකෘතිය",
   "Actions": "ක්‍රියා",
   "Navigation": "සංචාලනය",
   "Set status for {{count}} book(s)_one": "{{count}} පොත සඳහා තත්ත්වය සකසන්න",
@@ -3317,5 +3317,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "ඔබේම DeepL API යතුර භාවිත කරන්න. ඉල්ලීම් මෙම උපාංගයෙන් කෙළින්ම සේවාවට යවයි.",
   "Rate Readest on Google Play": "Google Play හි Readest ශ්‍රේණිගත කරන්න",
   "Rate Readest on the App Store": "App Store හි Readest ශ්‍රේණිගත කරන්න",
-  "Note Width": "සටහනේ පළල"
+  "Note Width": "සටහනේ පළල",
+  "Drag to move": "ගෙන යාමට අදින්න",
+  "Damaged files left out: {{skipped}}": "මඟ හැරුණු හානි වූ ගොනු: {{skipped}}",
+  "This audio file can't be played": "මෙම ශ්‍රව්‍ය ගොනුව වාදනය කළ නොහැක"
 }
