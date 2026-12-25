@@ -80,7 +80,6 @@ vi.mock('@/components/UpdaterWindow', () => ({ UpdaterWindow: () => null }));
 vi.mock('@/components/Toast', () => ({ Toast: () => null }));
 vi.mock('@/components/stats/ReadingStatsDialog', () => ({ default: () => null }));
 vi.mock('@/components/vocabulary/VocabularyDialog', () => ({ VocabularyDialog: () => null }));
-vi.mock('@/app/reader/components/roles/RolesDialog', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/ProofreadRules', () => ({ ProofreadRulesManager: () => null }));
 vi.mock('@/app/reader/components/ReaderContent', () => ({
   default: () => {

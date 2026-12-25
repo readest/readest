@@ -3401,5 +3401,13 @@
   "Rate Readest on the App Store": "Evaluați Readest în App Store",
   "Note Width": "Lățimea notei",
   "Drag to move": "Trage pentru a muta",
-  "Damaged files left out: {{skipped}}": "Fișiere deteriorate omise: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Fișiere deteriorate omise: {{skipped}}",
+  "Multi-role Narration": "Narațiune pe roluri",
+  "Add Character": "Adăugați personaj",
+  "Separate names with commas": "Separați numele prin virgule",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "O replică este citită cu vocea personajului numit lângă ea. Adăugați-i pe toți cei care vorbesc.",
+  "Add Characters from X-Ray": "Adaugă personaje din X-Ray",
+  "Find Speakers in This Chapter": "Găsește cine vorbește în acest capitol",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Pentru replicile fără un nume alături. Textul din jurul lor este trimis către {{service}}.",
+  "Speakers found: {{number}}": "Vorbitori găsiți: {{number}}"
 }

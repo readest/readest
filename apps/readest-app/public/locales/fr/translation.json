@@ -3401,5 +3401,13 @@
   "Rate Readest on the App Store": "Noter Readest sur l'App Store",
   "Note Width": "Largeur de la note",
   "Drag to move": "Glisser pour déplacer",
-  "Damaged files left out: {{skipped}}": "Fichiers endommagés ignorés : {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Fichiers endommagés ignorés : {{skipped}}",
+  "Multi-role Narration": "Narration à plusieurs voix",
+  "Add Character": "Ajouter un personnage",
+  "Separate names with commas": "Séparez les noms par des virgules",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Chaque réplique est lue avec la voix du personnage nommé à côté. Ajoutez tous ceux qui parlent.",
+  "Add Characters from X-Ray": "Ajouter les personnages de X-Ray",
+  "Find Speakers in This Chapter": "Trouver qui parle dans ce chapitre",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Pour les répliques sans nom à côté. Le texte qui les entoure est envoyé à {{service}}.",
+  "Speakers found: {{number}}": "Locuteurs trouvés : {{number}}"
 }

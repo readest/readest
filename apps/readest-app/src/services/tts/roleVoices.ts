@@ -1,0 +1,173 @@
+import { md5 } from 'js-md5';
+import { findDialogue } from '@/utils/dialogueHighlight';
+import { speechLangCode } from '@/utils/lang';
+import { escapeXML, unescapeXMLText } from '@/utils/ssml';
+import { namePattern, startsWord } from '@/services/xray/names';
+import type { TTSCharacter } from './types';
+
+type Span = { start: number; end: number };
+
+const SENTENCE_END = /[.!?。！？…]/;
+
+// A title or a word in quotes (read “The Times”) is not speech. Speech has
+// punctuation before its opening mark, or inside its closing one.
+const isSpeech = (text: string, { start, end }: Span) =>
+  /(?:^|[\p{Pd}\p{Pe}\p{Pf}\p{Po}])\s*$/u.test(text.slice(0, start)) ||
+  /\p{P}\s*$/u.test(text.slice(start + 1, end - 1));
+
+// — Speech, — said Ivan. — More speech. A dash opens the narration after
+// punctuation or before a small letter; any other is part of the speech. The
+// next dash closes it.
+const findDashDialogue = (text: string, from: number): Span[] => {
+  const spans: Span[] = [];
+  let start = from;
+  let speaking = true;
+  for (const { 0: dash, index } of text.matchAll(/[—–―－]+/g)) {
+    if (index < from) continue;
+    const next = index + dash.length;
+    if (!speaking) start = next;
+    else if (/\p{P}\s*$/u.test(text.slice(start, index)) || /^\s*\p{Ll}/u.test(text.slice(next)))
+      spans.push({ start, end: index });
+    else continue;
+    speaking = !speaking;
+  }
+  if (speaking) spans.push({ start, end: text.length });
+  return spans;
+};
+
+/** What is spoken in a paragraph, in any language: by punctuation alone. */
+const findSpeech = (text: string): Span[] => {
+  const dash = /^\s*[—–―－]+/.exec(text);
+  if (dash) return findDashDialogue(text, dash[0].length);
+  return findDialogue(text).filter((span) => isSpeech(text, span));
+};
+
+/**
+ * Who says each span: the one character its tag names, else the one the
+ * paragraph's tags name, else the one its narration names. Several, or none,
+ * is nobody: a line in the wrong voice is worse than one in the reading voice.
+ */
+const findSpeakers = (
+  text: string,
+  spans: Span[],
+  characters: TTSCharacter[],
+): (TTSCharacter | undefined)[] => {
+  const byName = new Map<string, TTSCharacter[]>();
+  for (const character of characters) {
+    for (const name of [character.name, ...character.aliases].map((name) => name.trim())) {
+      if (name) byName.set(name, [...(byName.get(name) ?? []), character]);
+    }
+  }
+  if (!byName.size) return [];
+  const pattern = namePattern([...byName.keys()]);
+  const named = (narration: string) => {
+    const found = new Set<TTSCharacter>();
+    for (const match of narration.matchAll(pattern)) {
+      if (!startsWord(narration, match)) continue;
+      for (const character of byName.get(match[0].replace(/\s+/g, ' ')) ?? []) found.add(character);
+    }
+    return found;
+  };
+  const only = (found: Set<TTSCharacter>) => (found.size === 1 ? [...found][0] : undefined);
+
+  // Narration between the spans: gaps[i] is before span i, the last after them all.
+  const gaps = [...spans, { start: text.length, end: text.length }].map(({ start }, i) =>
+    text.slice(spans[i - 1]?.end ?? 0, start),
+  );
+  const tags = spans.map(({ start, end }, i) => {
+    const before = gaps[i]!.trimEnd();
+    // Tom said: “…”
+    const lead = /[:：,，]$/.test(before) ? before.split(SENTENCE_END).at(-1)! : '';
+    const leading = named(lead);
+    if (/[:：]$/.test(lead)) return leading;
+    // “…,” said Tom. A full stop before the closing mark ends the sentence, so
+    // what follows is another; 。 doesn't (“走吧。”林岚说。).
+    if (/\.\P{L}*$/u.test(text.slice(start, end))) return leading;
+    const after = gaps[i + 1]!;
+    // Tom said, “…” Anna said, “…”
+    if (leading.size && i + 1 < spans.length && /[:：,，]\s*$/.test(after)) return leading;
+    return new Set([...leading, ...named(after.split(SENTENCE_END)[0]!)]);
+  });
+  const paragraph =
+    only(new Set(tags.flatMap((tag) => [...tag]))) ??
+    (tags.some((tag) => tag.size) ? undefined : only(named(gaps.join('\n'))));
+  return tags.map((tag) => (tag.size ? only(tag) : paragraph));
+};
+
+const readText = (ssml: string, before = '') => {
+  const tokens = ssml.split(/(<[^>]*>)/);
+  const texts = tokens.map((token, i) => (i % 2 ? '' : unescapeXMLText(token)));
+  // A line break of the source is a space, as it is on the page.
+  return { tokens, texts, text: (before + texts.join('')).replace(/[\r\n]/g, ' ') };
+};
+
+/** What is kept about a paragraph is kept by this, not by its place: a book's file can change. */
+export const paragraphKey = (text: string) => md5(text);
+
+/** A paragraph, its quotes, and who says each of them where a name next to it tells. */
+export interface Dialogue {
+  text: string;
+  quotes: Span[];
+  speakers: (TTSCharacter | undefined)[];
+}
+
+export const readDialogue = (ssml: string, characters: TTSCharacter[]): Dialogue => {
+  const { text } = readText(ssml);
+  const quotes = findSpeech(text);
+  const speakers = findSpeakers(text, quotes, characters);
+  return { text, quotes, speakers: quotes.map((_, i) => speakers[i]) };
+};
+
+/**
+ * Wraps what each character says in <voice>, so the engine reads it with their
+ * voice and the narration around it with the reading voice. `lang` is the
+ * paragraph's (speechLangCode), `before` its text ahead of an SSML that starts
+ * partway through it, `known` who says the quotes no name tells, by paragraphKey.
+ */
+export const applyRoleVoices = (
+  ssml: string,
+  characters: TTSCharacter[],
+  lang: string,
+  before = '',
+  known: Record<string, (string | null)[]> = {},
+): string => {
+  const { tokens, texts, text } = readText(ssml, before);
+  const spans = findSpeech(text);
+  const speakers = findSpeakers(text, spans, characters);
+  const key = paragraphKey(text);
+  const voiced = spans.flatMap((span, i) => {
+    const speaker = speakers[i] ?? characters.find(({ id }) => id === known[key]?.[i]);
+    return speaker ? [{ ...span, voices: speaker.voices }] : [];
+  });
+  if (!voiced.length) return ssml;
+
+  let offset = before.length;
+  // The paragraph's language, and those of the <lang> blocks open in it.
+  const langs = [lang];
+  return tokens
+    .map((token, i) => {
+      const block = /^<lang\s+xml:lang="([^"]+)"/.exec(token);
+      if (block) langs.push(speechLangCode(block[1]!));
+      else if (token === '</lang>') langs.pop();
+      const from = offset;
+      offset += texts[i]!.length;
+      const cuts = voiced.flatMap(({ start, end, voices }) => {
+        // One for the paragraph can be multilingual.
+        const voice = voices[langs.at(-1)!] ?? voices[lang];
+        return voice && start < offset && end > from ? [{ start, end, voice }] : [];
+      });
+      if (i % 2 || !cuts.length) return token;
+      let out = '';
+      let at = from;
+      const slice = (end: number) => escapeXML(texts[i]!.slice(at - from, end - from));
+      for (const { start, end, voice } of cuts) {
+        out += slice(Math.max(start, from));
+        at = Math.max(start, from);
+        // Encoded, so no text clean-up can change the id.
+        out += `<voice name="${encodeURIComponent(voice)}">${slice(Math.min(end, offset))}</voice>`;
+        at = Math.min(end, offset);
+      }
+      return out + slice(offset);
+    })
+    .join('');
+};

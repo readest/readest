@@ -3319,5 +3319,13 @@
   "Rate Readest on the App Store": "App Store-এ রিডেস্টকে রেটিং দিন",
   "Note Width": "নোটের প্রস্থ",
   "Drag to move": "সরাতে টানুন",
-  "Damaged files left out: {{skipped}}": "ক্ষতিগ্রস্ত ফাইল বাদ দেওয়া হয়েছে: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "ক্ষতিগ্রস্ত ফাইল বাদ দেওয়া হয়েছে: {{skipped}}",
+  "Multi-role Narration": "বহু-চরিত্রের বর্ণনা",
+  "Add Character": "চরিত্র যোগ করুন",
+  "Separate names with commas": "কমা দিয়ে নামগুলি আলাদা করুন",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "উদ্ধৃতির পাশে যে চরিত্রের নাম থাকে, তার কণ্ঠে সেটি পড়া হয়। যারা কথা বলে তাদের সবাইকে যোগ করুন।",
+  "Add Characters from X-Ray": "X-Ray থেকে চরিত্র যোগ করুন",
+  "Find Speakers in This Chapter": "এই অধ্যায়ের বক্তাদের খুঁজুন",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "যেসব উদ্ধৃতির পাশে কোনো নাম নেই, সেগুলোর জন্য। আশপাশের লেখা {{service}}-এ পাঠানো হয়।",
+  "Speakers found: {{number}}": "পাওয়া বক্তা: {{number}}"
 }

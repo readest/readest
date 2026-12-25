@@ -211,7 +211,7 @@ const waiting = new Set<() => void>();
  * to it or to the others for five minutes, or when its reply then goes silent
  * for a minute.
  */
-const ask = async (
+export const ask = async (
   translator: CustomTranslator,
   system: string,
   prompt: string,
@@ -305,7 +305,7 @@ const closes = (json: string) => {
  * A reply's JSON, up to where it is broken or was cut off. It is whole when it
  * closes, even with a slip such as a trailing comma, which the parse repairs.
  */
-const parseReply = async (text: string): Promise<{ reply: Item; whole: boolean } | null> => {
+export const parseReply = async (text: string): Promise<{ reply: Item; whole: boolean } | null> => {
   const [{ parsePartialJson }] = await loadSDK();
   const start = text.indexOf('{');
   const last = text.lastIndexOf('}');

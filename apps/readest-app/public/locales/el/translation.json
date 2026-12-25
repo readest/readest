@@ -3319,5 +3319,13 @@
   "Rate Readest on the App Store": "Αξιολογήστε το Readest στο App Store",
   "Note Width": "Πλάτος σημείωσης",
   "Drag to move": "Σύρετε για μετακίνηση",
-  "Damaged files left out: {{skipped}}": "Κατεστραμμένα αρχεία που παραλείφθηκαν: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Κατεστραμμένα αρχεία που παραλείφθηκαν: {{skipped}}",
+  "Multi-role Narration": "Αφήγηση με πολλούς ρόλους",
+  "Add Character": "Προσθήκη χαρακτήρα",
+  "Separate names with commas": "Χωρίστε τα ονόματα με κόμματα",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Τα λόγια σε εισαγωγικά διαβάζονται με τη φωνή του χαρακτήρα που αναφέρεται δίπλα τους. Προσθέστε όλους όσοι μιλούν.",
+  "Add Characters from X-Ray": "Προσθήκη χαρακτήρων από το X-Ray",
+  "Find Speakers in This Chapter": "Εύρεση ομιλητών στο κεφάλαιο",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Για λόγια χωρίς όνομα δίπλα τους. Το κείμενο γύρω τους στέλνεται στην υπηρεσία {{service}}.",
+  "Speakers found: {{number}}": "Ομιλητές που βρέθηκαν: {{number}}"
 }

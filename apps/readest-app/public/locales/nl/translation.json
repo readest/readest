@@ -3319,5 +3319,13 @@
   "Rate Readest on the App Store": "Beoordeel Readest in de App Store",
   "Note Width": "Notitiebreedte",
   "Drag to move": "Sleep om te verplaatsen",
-  "Damaged files left out: {{skipped}}": "Beschadigde bestanden overgeslagen: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Beschadigde bestanden overgeslagen: {{skipped}}",
+  "Multi-role Narration": "Vertelling met meerdere stemmen",
+  "Add Character": "Personage toevoegen",
+  "Separate names with commas": "Scheid namen met komma's",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Een citaat wordt gelezen met de stem van het personage dat ernaast wordt genoemd. Voeg iedereen toe die spreekt.",
+  "Add Characters from X-Ray": "Personages uit X-Ray toevoegen",
+  "Find Speakers in This Chapter": "Sprekers in dit hoofdstuk zoeken",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Voor citaten zonder naam ernaast. De tekst eromheen wordt naar {{service}} gestuurd.",
+  "Speakers found: {{number}}": "Gevonden sprekers: {{number}}"
 }
