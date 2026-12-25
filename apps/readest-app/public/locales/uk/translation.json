@@ -3498,9 +3498,6 @@
   "One each for characters without a voice, your favorites first.": "По одному для персонажів без голосу, спочатку вибрані.",
   "Find Speakers in the Book": "Знайти мовців у книзі",
   "Skips chapters already searched": "Пропускає вже переглянуті розділи",
-  "Check Speakers in This Chapter": "Перевірити мовців у цьому розділі",
-  "Check Speakers": "Перевірити мовців",
   "Reading Voice": "Голос читання",
-  "Pick someone else where a speaker is wrong.": "Виберіть іншого там, де мовця вказано неправильно.",
-  "No quotes in this chapter.": "У цьому розділі немає реплік."
+  "Change Speaker": "Змінити мовця"
 }

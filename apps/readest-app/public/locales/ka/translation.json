@@ -3334,9 +3334,6 @@
   "One each for characters without a voice, your favorites first.": "თითო ხმა უხმო პერსონაჟებს, ჯერ თქვენი ფავორიტები.",
   "Find Speakers in the Book": "წიგნში მოსაუბრეების პოვნა",
   "Skips chapters already searched": "გამოტოვებს უკვე მოძიებულ თავებს",
-  "Check Speakers in This Chapter": "ამ თავის მოსაუბრეების შემოწმება",
-  "Check Speakers": "მოსაუბრეების შემოწმება",
   "Reading Voice": "კითხვის ხმა",
-  "Pick someone else where a speaker is wrong.": "სადაც მოსაუბრე არასწორია, სხვა აირჩიეთ.",
-  "No quotes in this chapter.": "ამ თავში ციტატები არ არის."
+  "Change Speaker": "მოსაუბრის შეცვლა"
 }

@@ -16,7 +16,13 @@ import {
   truncateSSMLAfterMark,
   unescapeXMLText,
 } from '@/utils/ssml';
-import { applyRoleVoices, type Dialogue, readDialogue, speakersByMark } from './roleVoices';
+import {
+  applyRoleVoices,
+  type Dialogue,
+  readDialogue,
+  type Speech,
+  speechByMark,
+} from './roleVoices';
 import { type KnownSpeakers, loadSectionSpeakers } from './speakerStore';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { startInNextText } from '@/utils/cfi';
@@ -1774,13 +1780,13 @@ export class TTSController extends EventTarget {
 
   // The sentences of the section now playing, as display lines. Section-scoped
   // exactly like the scrubber: one chapter is one lyric sheet.
-  // With Multi-role Narration, `speakers` names who speaks in each, '' where
-  // nobody does or they go on in the same paragraph.
+  // With Multi-role Narration, `speakers` has whom to name above each: none
+  // where nobody speaks, or they go on from the line before.
   async getLyrics(): Promise<{
     sectionIndex: number;
     sheet: number;
     lines: string[];
-    speakers?: string[];
+    speakers?: Speech[][];
   } | null> {
     if (!this.supportsLyrics()) return null;
     const timeline = await this.ensureTimeline();
@@ -1793,22 +1799,22 @@ export class TTSController extends EventTarget {
     }
     const sectionIndex = this.#ttsSectionIndex;
     const sheet = this.#ttsDocSheet;
-    const names = await this.#listSpeakers();
-    let last = '';
+    const speech = await this.#listSpeech();
+    let last: Speech[] = [];
     const speakers =
-      names &&
+      speech &&
       lines.map((_, i) => {
         const { blockIndex, markName } = timeline.sentenceAt(i)!;
-        const name = names.get(`${blockIndex}:${markName}`) ?? '';
-        const goesOn = last === `${blockIndex}:${name}`;
-        last = `${blockIndex}:${name}`;
-        return goesOn ? '' : name;
+        const said = [...(speech.get(`${blockIndex}:${markName}`) ?? [])];
+        const goesOn = said.length === last.length && said.every((each, at) => each === last[at]);
+        last = said;
+        return goesOn ? [] : said;
       });
     return { sectionIndex, sheet, lines, speakers };
   }
 
-  // Who speaks in the sentences of the page, by their labels, as they are read.
-  async #listSpeakers(): Promise<Map<string, string> | undefined> {
+  // What is said in the sentences of the page, by their labels, as they are read.
+  async #listSpeech(): Promise<Map<string, Set<Speech>> | undefined> {
     const roles = this.getRoles?.() ?? this.#roles;
     const doc = this.#ttsDoc;
     if (!doc || this.narrationActive || !roles?.enabled) return;
@@ -1816,16 +1822,14 @@ export class TTSController extends EventTarget {
     const { TTS } = await import('foliate-js/tts.js');
     const { textWalker } = await import('foliate-js/text-walker.js');
     const tts = new TTS(doc, textWalker, this.#ttsNodeFilter, () => {}, this.#ttsGranularity);
-    const names = new Map<string, string>();
+    const speech = new Map<string, Set<Speech>>();
     let ssml = tts.start();
     for (let blockIndex = 0; ssml; blockIndex++) {
-      const byMark = speakersByMark(this.#readAloudText(ssml), roles.characters, known);
-      for (const [mark, speakers] of byMark) {
-        names.set(`${blockIndex}:${mark}`, [...speakers].map(({ name }) => name).join(', '));
-      }
+      const byMark = speechByMark(this.#readAloudText(ssml), roles.characters, known);
+      for (const [mark, said] of byMark) speech.set(`${blockIndex}:${mark}`, said);
       ssml = tts.next();
     }
-    return names;
+    return speech;
   }
 
   // What the reader and the AI say of a section's speakers.

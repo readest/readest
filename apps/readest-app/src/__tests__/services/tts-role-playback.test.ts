@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { paragraphKey } from '@/services/tts/roleVoices';
+import { paragraphKey, type Speech } from '@/services/tts/roleVoices';
 import type { TTSRoles } from '@/services/tts/types';
 import type { TTSCacheStore } from '@/services/tts/providers/cache';
 import type { SpeechProvider, SpeechSynthesisRequest } from '@/services/tts/providers/types';
@@ -381,12 +381,15 @@ describe('with speakers found for the book', () => {
     await controller.stop();
   });
 
+  const namesOf = (speech: Speech[] = []) =>
+    speech.map(({ speaker }) => speaker?.name ?? 'reading voice').join(', ');
+
   // In a paragraph once; a new one can be someone else's, so there again.
   test('the lyrics name who speaks', async () => {
     const more = '<p>“Go,” said Tom; “no,” said Anna.</p><p>Anna: “Yes.”</p><p>Anna: “No.”</p>';
     const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t']), BODY + more);
     const { lines, speakers } = (await controller.getLyrics())!;
-    expect(lines.map((line, i) => [speakers?.[i], line])).toEqual([
+    expect(lines.map((line, i) => [namesOf(speakers?.[i]), line])).toEqual([
       ['Anna', '“Is it raining?”'],
       ['', 'said Anna.'],
       ['Tom', '“It is.'],
@@ -403,6 +406,32 @@ describe('with speakers found for the book', () => {
     expect((await controller.getLyrics())!.speakers).toBeUndefined();
   });
 
+  // One pick for all of them: a paragraph is mostly one person's.
+  test('a name stands for what they say in a row, also around narration', async () => {
+    const text = '“One.” He sat. “Two.” Anna: “Three.” He left. “Four.” “Five.”';
+    const { controller } = await setUpFound(
+      {
+        exists: async () => true,
+        readFile: async () =>
+          JSON.stringify({ picked: { 0: { [paragraphKey(text)]: ['t', 't', null, 't', ''] } } }),
+      },
+      `<p>${text}</p>`,
+    );
+    controller.bookKey = 'rows-view';
+    const { lines, speakers } = (await controller.getLyrics())!;
+    const shown = lines.flatMap((line, i) =>
+      speakers![i]!.map((speech) => [line, namesOf([speech]), speech.quotes]),
+    );
+    expect(shown).toEqual([
+      ['“One.”', 'Tom', [0, 1]],
+      ['“Two.”', 'Tom', [0, 1]],
+      ['Anna: “Three.”', 'Anna', [2]],
+      ['“Four.”', 'Tom', [3]],
+      ['“Five.”', 'reading voice', [4]],
+    ]);
+    expect(speakers!.flat().every(({ paragraph }) => paragraph === paragraphKey(text))).toBe(true);
+  });
+
   test('and in a translation read on its own', async () => {
     const said = '“Vete”, dijo él.';
     const { controller } = await setUpFound(
@@ -410,10 +439,9 @@ describe('with speakers found for the book', () => {
       `<p>“Go,” he said. <font lang="es">${said}</font></p>`,
     );
     controller.setTargetLang('es');
-    expect(await controller.getLyrics()).toMatchObject({
-      lines: ['“Go,” he said.', said],
-      speakers: ['', 'Tom'],
-    });
+    const { lines, speakers } = (await controller.getLyrics())!;
+    expect(lines).toEqual(['“Go,” he said.', said]);
+    expect(speakers!.map(namesOf)).toEqual(['', 'Tom']);
   });
 
   test('or in that of the one the reader picked instead', async () => {

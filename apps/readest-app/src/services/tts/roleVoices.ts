@@ -149,16 +149,30 @@ export const whoSpeaks = (
   });
 };
 
-/** Who speaks in each sentence of a paragraph, by the name of its mark. */
-export const speakersByMark = (
+/** The quotes of a paragraph someone says in a row: nobody is the reading voice, as the reader picked. */
+export interface Speech {
+  speaker?: TTSCharacter;
+  paragraph: string;
+  quotes: number[];
+}
+
+/** What is said, and by whom, in each sentence of a paragraph, by the name of its mark. */
+export const speechByMark = (
   ssml: string,
   characters: TTSCharacter[],
   known: KnownSpeakers,
-): Map<string, Set<TTSCharacter>> => {
+): Map<string, Set<Speech>> => {
   const { tokens, texts } = readText(ssml);
   const dialogue = readDialogue(ssml, characters);
-  const speakers = whoSpeaks(dialogue, characters, known);
-  const byMark = new Map<string, Set<TTSCharacter>>();
+  const paragraph = paragraphKey(dialogue.text);
+  const speech: (Speech | undefined)[] = [];
+  whoSpeaks(dialogue, characters, known).forEach((speaker, at) => {
+    if (!speaker && known.picked?.[paragraph]?.[at] !== '') return;
+    const before = speech[at - 1];
+    speech[at] = before && before.speaker === speaker ? before : { speaker, paragraph, quotes: [] };
+    speech[at].quotes.push(at);
+  });
+  const byMark = new Map<string, Set<Speech>>();
   let mark = '';
   let offset = 0;
   tokens.forEach((token, i) => {
@@ -166,9 +180,9 @@ export const speakersByMark = (
     const from = offset;
     offset += texts[i]!.length;
     dialogue.quotes.forEach(({ start, end }, at) => {
-      const speaker = speakers[at];
-      if (!speaker || start >= offset || end <= from) return;
-      byMark.set(mark, (byMark.get(mark) ?? new Set()).add(speaker));
+      const said = speech[at];
+      if (!said || start >= offset || end <= from) return;
+      byMark.set(mark, (byMark.get(mark) ?? new Set()).add(said));
     });
   });
   return byMark;

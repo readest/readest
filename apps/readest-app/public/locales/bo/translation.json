@@ -3252,9 +3252,6 @@
   "One each for characters without a voice, your favorites first.": "སྐད་སྒྲ་མེད་པའི་མི་སྣ་རེ་རེར་གཅིག་རེ། ཁྱེད་ཀྱི་དགའ་ཤོས་སྔོན་ལ།",
   "Find Speakers in the Book": "དེབ་འདིའི་སྐད་ཆ་བཤད་མཁན་འཚོལ་བ།",
   "Skips chapters already searched": "བཙལ་ཟིན་པའི་ལེའུ་མཆོང་བ།",
-  "Check Speakers in This Chapter": "ལེའུ་འདིའི་སྐད་ཆ་བཤད་མཁན་ཞིབ་བཤེར།",
-  "Check Speakers": "སྐད་ཆ་བཤད་མཁན་ཞིབ་བཤེར།",
   "Reading Voice": "ཀློག་པའི་སྐད་སྒྲ།",
-  "Pick someone else where a speaker is wrong.": "སྐད་ཆ་བཤད་མཁན་ནོར་སར་མི་གཞན་ཞིག་འདེམས།",
-  "No quotes in this chapter.": "ལེའུ་འདིར་དྲངས་ཚིག་མེད།"
+  "Change Speaker": "སྐད་ཆ་བཤད་མཁན་བརྗེ་བ།"
 }

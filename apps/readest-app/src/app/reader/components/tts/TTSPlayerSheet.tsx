@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { type ChangeEvent, useEffect, useMemo, useState } from 'react';
+import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   MdAlarm,
   MdArrowBackIosNew,
@@ -27,7 +27,8 @@ import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
 import { assignVoices } from '@/services/tts/assignVoices';
-import type { Dialogue } from '@/services/tts/roleVoices';
+import type { Speech } from '@/services/tts/roleVoices';
+import { pickSpeaker } from '@/services/tts/speakerStore';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import type { TTSLoopState } from '@/services/tts/TTSController';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
@@ -42,6 +43,7 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useQuotaStats } from '@/hooks/useQuotaStats';
 import { isTTSCacheAllowed } from '@/utils/access';
 import { navigateToLogin, navigateToProfile } from '@/utils/nav';
+import { eventDispatcher } from '@/utils/event';
 import { formatPlaybackTime } from '@/utils/time';
 import { useVoicePreview } from '@/hooks/useVoicePreview';
 import { getBookProgress } from '@/store/readerProgressStore';
@@ -72,13 +74,12 @@ import { usePlayerResize } from './usePlayerResize';
 import SpeedRuler, { formatRate } from './SpeedRuler';
 import TTSChaptersView from './TTSChaptersView';
 import { TTSRolesView, TTSRoleView } from './TTSRolesView';
-import { TTSSpeakersView } from './TTSSpeakersView';
 import type { SpeakerSearch } from './useSpeakerSearch';
 import { useXRayCharacters } from './useXRayCharacters';
 import { TTS_STOP_AT_CHAPTER_END } from '@/services/tts/TTSSessionManager';
 import type { UseTTSDownloadsResult } from '@/app/reader/hooks/useTTSDownloads';
 
-type SheetView = 'main' | 'speed' | 'voice' | 'timer' | 'chapters' | 'roles' | 'role' | 'speakers';
+type SheetView = 'main' | 'speed' | 'voice' | 'timer' | 'chapters' | 'roles' | 'role';
 
 // One section of the voice list: an engine, or one custom service / system
 // engine within it (those share an engine id). Mirrors the Settings voice
@@ -161,7 +162,6 @@ type TTSPlayerSheetProps = {
   downloads: UseTTSDownloadsResult;
   activeSectionIndex: number | null;
   speakerSearch?: SpeakerSearch;
-  onListDialogue: (section: number) => Promise<Dialogue[] | null>;
 };
 
 // Lyric line sizes (px) the A−/A+ buttons step through; 14 is the old text-sm.
@@ -213,11 +213,10 @@ const TTSPlayerSheet = ({
   downloads,
   activeSectionIndex,
   speakerSearch,
-  onListDialogue,
 }: TTSPlayerSheetProps) => {
   const _ = useTranslation();
   const router = useAppRouter();
-  const { envConfig } = useEnv();
+  const { envConfig, appService } = useEnv();
   const { user } = useAuth();
   const { getViewSettings, setViewSettings } = useReaderStore();
   const progress = useBookProgress(bookKey);
@@ -311,19 +310,36 @@ const TTSPlayerSheet = ({
     } catch {}
   };
 
+  const [speakerPicks, setSpeakerPicks] = useState(0);
   const lyrics = useTTSLyrics({
     bookKey,
     enabled: supportsLyrics && isOpen,
     // The characters, the reader's picks and what a search has found by now.
     speakersKey: JSON.stringify([
       viewSettings?.ttsRoles,
-      view === 'speakers',
+      speakerPicks,
       speakerSearch?.chapter.status,
       speakerSearch?.book.status,
     ]),
     onGetLyrics,
     onGetActiveIndex,
   });
+  const { sectionIndex: lyricSection } = lyrics;
+  const handlePickSpeaker = useCallback(
+    async ({ paragraph, quotes }: Speech, id: string) => {
+      try {
+        const bookHash = bookKey.split('-')[0]!;
+        await pickSpeaker(appService!, bookHash, lyricSection!, paragraph, quotes, id);
+        setSpeakerPicks((picks) => picks + 1);
+      } catch (err) {
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [appService, bookKey, lyricSection],
+  );
   // Committed up front on capability alone so the sheet does not flip layouts a
   // frame after opening; `unavailable` only pulls it back for the sections that
   // genuinely have no sheet to show (empty, or too long to render).
@@ -503,7 +519,7 @@ const TTSPlayerSheet = ({
   };
 
   const handleBack = () => {
-    if (view === 'role' || view === 'speakers') {
+    if (view === 'role') {
       openRoles();
     } else if (view === 'roles') {
       setRoleId(null);
@@ -651,13 +667,11 @@ const TTSPlayerSheet = ({
                 ? role?.name || _('Add Character')
                 : view === 'roles'
                   ? _('Multi-role Narration')
-                  : view === 'speakers'
-                    ? _('Check Speakers')
-                    : view === 'voice'
-                      ? _('Select Voice')
-                      : view === 'chapters'
-                        ? _('Offline Audio')
-                        : _('Set Timeout')}
+                  : view === 'voice'
+                    ? _('Select Voice')
+                    : view === 'chapters'
+                      ? _('Offline Audio')
+                      : _('Set Timeout')}
           </span>
         </div>
       </div>
@@ -680,7 +694,7 @@ const TTSPlayerSheet = ({
       // corner grip (usePlayerResize) overrides both, up to the whole window.
       boxClassName={clsx(
         'sm:max-h-[min(var(--tts-player-h,85%),100%)]! sm:w-[var(--tts-player-w,420px)]! sm:min-w-0! sm:max-w-full!',
-        ['voice', 'roles', 'role', 'speakers'].includes(view)
+        ['voice', 'roles', 'role'].includes(view)
           ? 'sm:h-[var(--tts-player-h,85%)]!'
           : 'sm:h-[var(--tts-player-h,auto)]!',
       )}
@@ -771,6 +785,8 @@ const TTSPlayerSheet = ({
               fontSize={lyricFontSize}
               lines={lyrics.lines}
               speakers={lyrics.speakers}
+              characters={roles.characters}
+              onPickSpeaker={handlePickSpeaker}
               activeIndex={lyrics.activeIndex}
               loopRange={loopRange}
               buffering={buffering}
@@ -1169,18 +1185,7 @@ const TTSPlayerSheet = ({
               ? () => saveRoles({ ...roles, characters: assigned })
               : undefined
           }
-          onCheck={activeSectionIndex === null ? undefined : () => setView('speakers')}
           search={speakerSearch}
-        />
-      )}
-      {view === 'speakers' && activeSectionIndex !== null && (
-        <TTSSpeakersView
-          key={activeSectionIndex}
-          bookHash={bookKey.split('-')[0]!}
-          section={activeSectionIndex}
-          characters={roles.characters}
-          searched={`${speakerSearch?.chapter.status} ${speakerSearch?.book.status}`}
-          onListDialogue={onListDialogue}
         />
       )}
       {view === 'role' && role && (

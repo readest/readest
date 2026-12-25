@@ -5,7 +5,7 @@ import { saveViewSettings } from '@/helpers/settings';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { Dialogue } from '@/services/tts/roleVoices';
 import { getSpeakerAI } from '@/services/tts/speakerAI';
-import { loadSectionSpeakers } from '@/services/tts/speakerStore';
+import { loadSpeakers } from '@/services/tts/speakerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 
@@ -84,8 +84,8 @@ export const useSpeakerSearch = (
         if (!paragraphs) return setStatus(undefined);
         signal.throwIfAborted();
         if (scope === 'book') {
-          const { found } = await loadSectionSpeakers(appService, book.hash, each);
-          if (isSearched(paragraphs, found)) continue;
+          const found = await loadSpeakers(appService, book.hash);
+          if (isSearched(paragraphs, found[each])) continue;
         }
         const result = await findSpeakers(
           appService,

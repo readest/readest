@@ -138,10 +138,10 @@ vi.mock('@/services/xray/xrayService', () => ({
 }));
 
 import TTSPlayerSheet from '@/app/reader/components/tts/TTSPlayerSheet';
-import { paragraphKey, readDialogue } from '@/services/tts/roleVoices';
-import { addSpeakers } from '@/services/tts/speakerStore';
+import type { Speech } from '@/services/tts/roleVoices';
 import { TTSUtils } from '@/services/tts/TTSUtils';
-import type { AppService } from '@/types/system';
+import type { TTSCharacter } from '@/services/tts/types';
+import { eventDispatcher } from '@/utils/event';
 
 const waitFor = <T,>(callback: () => T | Promise<T>) =>
   waitForWithOptions(callback, { interval: 1 });
@@ -157,8 +157,6 @@ const voiceGroups = [
     ],
   },
 ];
-
-type PlayerProps = React.ComponentProps<typeof TTSPlayerSheet>;
 
 const makeProps = (overrides: Record<string, unknown> = {}) => ({
   bookKey: 'b1',
@@ -196,7 +194,6 @@ const makeProps = (overrides: Record<string, unknown> = {}) => ({
   supportsNarrationTimeSkip: false,
   buffering: false,
   onGetLyrics: vi.fn().mockResolvedValue(null),
-  onListDialogue: vi.fn().mockResolvedValue([]),
   onGetActiveIndex: vi.fn().mockReturnValue(-1),
   onGetLyricPage: vi.fn().mockResolvedValue(null),
   onPlayFromLyric: vi.fn().mockResolvedValue(undefined),
@@ -1264,7 +1261,7 @@ describe('TTSPlayerSheet', () => {
         viewSettings[key] = value;
         changed();
       });
-      const Player = (extra: Partial<PlayerProps>) => {
+      const Player = (extra: { isOpen?: boolean; voiceId?: string }) => {
         const [, rerender] = React.useReducer((n: number) => n + 1, 0);
         changed = rerender;
         return <TTSPlayerSheet {...props} {...extra} />;
@@ -1277,8 +1274,6 @@ describe('TTSPlayerSheet', () => {
         props,
         close: () => view.rerender(<Player isOpen={false} />),
         readWith: (voiceId: string) => view.rerender(<Player voiceId={voiceId} />),
-        change: (extra: Partial<PlayerProps>) =>
-          act(async () => view.rerender(<Player {...extra} />)),
       };
     };
     const type = (label: string, value: string) =>
@@ -1539,98 +1534,68 @@ describe('TTSPlayerSheet', () => {
       expect(speakerSearch.book.onToggle).toHaveBeenCalledOnce();
     });
 
-    test('shows who says each line of the chapter, and keeps whom the reader picks', async () => {
-      const paragraphs = ['“Go,” said Tom.', '“No.”', 'It rained.'].map((text) =>
-        readDialogue(`<speak>${text}</speak>`, [tom, anna]),
-      );
-      const onListDialogue = vi.fn().mockResolvedValue(paragraphs);
-      viewSettings['ttsRoles'] = { enabled: true, characters: [tom, anna] };
-      await open({ onListDialogue, activeSectionIndex: 3 });
-      await act(async () => fireEvent.click(screen.getByText('Check Speakers in This Chapter')));
-      expect(onListDialogue).toHaveBeenCalledWith(3);
-      const speakerOf = (quote: string) => screen.getByLabelText(quote) as HTMLSelectElement;
-      expect(speakerOf('“Go,”').selectedOptions[0]!.label).toBe('Tom');
-      expect(speakerOf('“No.”').selectedOptions[0]!.label).toBe('Reading Voice');
-      const pick = (quote: string, value: string) =>
-        act(async () => fireEvent.change(speakerOf(quote), { target: { value } }));
-      const picked = () => JSON.parse(files.get('b1/speakers.json')!).picked[3];
-      await pick('“No.”', 'a');
-      expect(speakerOf('“No.”').value).toBe('a');
-      await pick('“Go,”', '');
-      expect(Object.values(picked())).toEqual([['a'], ['']]);
-      // The reading voice is a pick too: a later search doesn't change it.
-      await pick('“No.”', '');
-      expect(Object.values(picked())).toEqual([[''], ['']]);
-      fireEvent.click(screen.getByLabelText('Go Back'));
-      expect(screen.getByText('Check Speakers in This Chapter')).toBeTruthy();
-    });
-
-    test('the lyrics name the speakers, also those found or picked meanwhile', async () => {
-      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
-      const lyricsWith = (name: string) => ({
-        sectionIndex: 0,
+    describe('the lyrics name who speaks', () => {
+      const lyricsWith = (...speech: Speech[]) => ({
+        sectionIndex: 4,
         lines: ['“Go.”'],
-        speakers: [name],
+        speakers: [speech],
       });
-      const onGetLyrics = vi.fn().mockResolvedValue(lyricsWith(''));
-      const props = makeProps({ supportsLyrics: true, onGetLyrics, activeSectionIndex: 0 });
-      const search = (status: string) =>
-        searches({ chapter: { running: true, status, onToggle: vi.fn() } });
-      const { rerender } = render(<TTSPlayerSheet {...props} speakerSearch={search('0 / 2')} />);
-      await screen.findByText('“Go.”');
-      expect(screen.queryByText('Tom')).toBeNull();
-      onGetLyrics.mockResolvedValue(lyricsWith('Tom'));
-      rerender(<TTSPlayerSheet {...props} speakerSearch={search('1 / 2')} />);
-      expect(await screen.findByText('Tom')).toBeTruthy();
-
-      fireEvent.click(screen.getByLabelText('Voice'));
-      fireEvent.click(await screen.findByText('Multi-role Narration'));
-      await act(async () => fireEvent.click(screen.getByText('Check Speakers in This Chapter')));
-      onGetLyrics.mockResolvedValue(lyricsWith('Anna'));
-      for (let i = 0; i < 3; i++) back();
-      expect(await screen.findByText('Anna')).toBeTruthy();
-    });
-
-    describe('while the speakers of a chapter are shown', () => {
-      const onListDialogue = vi.fn(async (section: number) =>
-        (section === 5 ? ['“No.”'] : ['“No.”', '“Yes.”']).map((text) =>
-          readDialogue(`<speak>${text}</speak>`, [tom, anna]),
-        ),
-      );
-      const speakerOf = (quote: string) => screen.getByLabelText(quote) as HTMLSelectElement;
-      const show = async () => {
+      const said = (speaker?: TTSCharacter): Speech => ({
+        speaker,
+        paragraph: 'p',
+        quotes: [1, 2],
+      });
+      const show = async (extra = {}) => {
         viewSettings['ttsRoles'] = { enabled: true, characters: [tom, anna] };
-        const { change } = await open({
-          onListDialogue,
-          activeSectionIndex: 5,
-          speakerSearch: searches(),
-        });
-        await act(async () => fireEvent.click(screen.getByText('Check Speakers in This Chapter')));
-        return change;
+        const onGetLyrics = vi.fn().mockResolvedValue(lyricsWith());
+        const props = makeProps({ supportsLyrics: true, onGetLyrics, ...extra });
+        const { rerender } = render(<TTSPlayerSheet {...props} />);
+        await screen.findByText('“Go.”');
+        return {
+          onGetLyrics,
+          change: (next: object) => rerender(<TTSPlayerSheet {...props} {...next} />),
+        };
       };
+      const name = () => screen.findByLabelText('Change Speaker') as Promise<HTMLSelectElement>;
 
-      test('those a search finds appear', async () => {
-        const change = await show();
-        expect(speakerOf('“No.”').value).toBe('');
-        await addSpeakers(appService as unknown as AppService, 'b1', 5, {
-          [paragraphKey('“No.”')]: ['a'],
+      test('also one found meanwhile', async () => {
+        const search = (status: string) => ({
+          speakerSearch: searches({ chapter: { running: true, status, onToggle: vi.fn() } }),
         });
-        const chapter = { running: true, status: '1 / 2', onToggle: vi.fn() };
-        await change({ speakerSearch: searches({ chapter }) });
-        expect(speakerOf('“No.”').value).toBe('a');
+        const { onGetLyrics, change } = await show(search('0 / 2'));
+        expect(screen.queryByLabelText('Change Speaker')).toBeNull();
+        onGetLyrics.mockResolvedValue(lyricsWith(said(tom)));
+        change(search('1 / 2'));
+        expect((await name()).selectedOptions[0]!.label).toBe('Tom');
       });
 
-      test('a pick saved after the next chapter began leaves that one shown', async () => {
-        const change = await show();
-        let write = () => {};
-        vi.spyOn(appService, 'writeFile').mockImplementationOnce(
-          () => new Promise((resolve) => (write = () => resolve(files))),
-        );
-        await act(async () => fireEvent.change(speakerOf('“No.”'), { target: { value: 'a' } }));
-        await change({ activeSectionIndex: 6 });
-        await act(async () => write());
-        expect(speakerOf('“Yes.”').value).toBe('');
-        expect(speakerOf('“No.”').value).toBe('');
+      test('and the reader can pick someone else there', async () => {
+        files.clear();
+        const onGetLyrics = vi.fn().mockResolvedValue(lyricsWith(said(tom)));
+        await show({ onGetLyrics });
+        onGetLyrics.mockResolvedValue(lyricsWith(said(anna)));
+        fireEvent.focus(await name());
+        await act(async () => fireEvent.change(await name(), { target: { value: 'a' } }));
+        // Every quote the name stands for.
+        const { picked } = JSON.parse(files.get('b1/speakers.json')!);
+        expect(picked).toEqual({ 4: { p: [null, 'a', 'a'] } });
+        await waitFor(async () => expect((await name()).selectedOptions[0]!.label).toBe('Anna'));
+      });
+
+      test('one that can’t be saved is said so', async () => {
+        const onGetLyrics = vi.fn().mockResolvedValue(lyricsWith(said(tom)));
+        await show({ onGetLyrics });
+        vi.spyOn(appService, 'writeFile').mockRejectedValueOnce(new Error('disk full'));
+        const toast = vi.fn();
+        eventDispatcher.on('toast', toast);
+        fireEvent.focus(await name());
+        await act(async () => fireEvent.change(await name(), { target: { value: 'a' } }));
+        eventDispatcher.off('toast', toast);
+        expect(toast.mock.calls[0]![0].detail).toMatchObject({
+          type: 'error',
+          message: 'disk full',
+        });
+        expect((await name()).selectedOptions[0]!.label).toBe('Tom');
       });
     });
 
@@ -1658,7 +1623,6 @@ describe('TTSPlayerSheet', () => {
     test('finding who speaks needs characters to choose from', async () => {
       await open({ speakerSearch: searches() });
       expect(screen.queryByText('Find Speakers in This Chapter')).toBeNull();
-      expect(screen.queryByText('Check Speakers in This Chapter')).toBeNull();
     });
 
     test('is not offered while the book’s own narration plays', async () => {

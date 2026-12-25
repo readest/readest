@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Speech } from '@/services/tts/roleVoices';
 import { eventDispatcher } from '@/utils/event';
 
 // `sheet` names the document the lines come from: a section read in chunks
 // has one sheet per chunk, under the same section index.
-// `speakers` has whom to name above each line, or ''.
+// `speakers` has whom to name above each line, if anyone.
 export type TTSLyrics = {
   sectionIndex: number;
   sheet?: number;
   lines: string[];
-  speakers?: string[];
+  speakers?: Speech[][];
 };
 
 // The spoken line moves on sentence boundaries and 'tts-position' delivers
@@ -76,7 +77,7 @@ export const useTTSLyrics = ({
             prev.sectionIndex === next.sectionIndex &&
             prev.sheet === next.sheet &&
             prev.lines.length === next.lines.length
-              ? prev.speakers?.join('\n') === next.speakers?.join('\n')
+              ? JSON.stringify(prev.speakers) === JSON.stringify(next.speakers)
                 ? prev
                 : { ...prev, speakers: next.speakers }
               : usable
@@ -138,6 +139,7 @@ export const useTTSLyrics = ({
   return {
     lines: lyrics?.lines ?? NO_LINES,
     speakers: lyrics?.speakers,
+    sectionIndex,
     unavailable,
     activeIndex,
   };

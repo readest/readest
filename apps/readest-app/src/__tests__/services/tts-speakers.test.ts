@@ -236,15 +236,14 @@ describe('finding who says a quote with the reader’s AI', () => {
       return whoSpeaks(paragraphs(text)[0]!, characters, known).map((speaker) => speaker?.id);
     };
     const text = '“No,” said Tom. “Why?” He left. “Yes?”';
-    const pick = (at: number, id: string) =>
-      pickSpeaker(appService, `book${hash}`, 4, paragraphKey(text), at, id);
+    const pick = (id: string, ...quotes: number[]) =>
+      pickSpeaker(appService, `book${hash}`, 4, paragraphKey(text), quotes, id);
     // The reader picks while a search is saving: neither loses the other's.
     generateChatText.mockResolvedValue(answer({ 1: 'Tom', 2: 'Tom' }));
-    await Promise.all([find(['“Yes.”']), pick(0, 'a'), pick(2, '')]);
+    await Promise.all([find(['“Yes.”']), pick('a', 0), pick('', 2)]);
     expect(await saved('“Yes.”')).toEqual([['t']]);
     expect(await who(text)).toEqual(['a', 't', undefined]);
-    await pick(0, 'gone');
-    await pick(2, 'gone');
+    await pick('gone', 0, 2);
     expect(await who(text)).toEqual(['t', 't', 't']);
   });
 

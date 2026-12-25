@@ -86,17 +86,17 @@ export const addSpeakers = (
     speakers[section] = { ...speakers[section], ...found };
   });
 
-/** Keeps who the reader says a quote is by, over names and the AI: '' for the reading voice. */
+/** Keeps who the reader says these quotes of a paragraph are by, over names and the AI: '' for the reading voice. */
 export const pickSpeaker = (
   appService: AppService,
   bookHash: string,
   section: number,
   paragraph: string,
-  at: number,
+  quotes: number[],
   speaker: string,
 ) =>
-  update(appService, bookHash, (speakers) => {
-    const picked = ((speakers.picked ??= {})[section] ??= {});
-    const quotes = (picked[paragraph] ??= []);
-    quotes[at] = speaker;
+  update(appService, bookHash, (book) => {
+    const picked = ((book.picked ??= {})[section] ??= {});
+    const speakers = (picked[paragraph] ??= []);
+    for (const at of quotes) speakers[at] = speaker;
   });

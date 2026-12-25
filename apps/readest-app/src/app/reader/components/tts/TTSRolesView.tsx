@@ -21,8 +21,6 @@ type TTSRolesViewProps = {
   onAddFromXRay?: () => void;
   // Absent when everyone has a voice, or none is left.
   onAssign?: () => void;
-  // Absent while no chapter is being read.
-  onCheck?: () => void;
   // Absent without an AI service of the reader's own.
   search?: SpeakerSearch;
 };
@@ -36,7 +34,6 @@ export const TTSRolesView = ({
   onAdd,
   onAddFromXRay,
   onAssign,
-  onCheck,
   search,
 }: TTSRolesViewProps) => {
   const _ = useTranslation();
@@ -98,11 +95,6 @@ export const TTSRolesView = ({
               </button>
             </SettingsRow>
           ))}
-        </BoxedList>
-      )}
-      {onCheck && roles.characters.length > 0 && (
-        <BoxedList>
-          <NavigationRow title={_('Check Speakers in This Chapter')} onClick={onCheck} />
         </BoxedList>
       )}
       {onAssign && (

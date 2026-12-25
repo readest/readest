@@ -3416,9 +3416,6 @@
   "One each for characters without a voice, your favorites first.": "Une pour chaque personnage sans voix, vos favorites d’abord.",
   "Find Speakers in the Book": "Trouver qui parle dans le livre",
   "Skips chapters already searched": "Ignore les chapitres déjà analysés",
-  "Check Speakers in This Chapter": "Vérifier qui parle dans ce chapitre",
-  "Check Speakers": "Vérifier qui parle",
   "Reading Voice": "Voix de lecture",
-  "Pick someone else where a speaker is wrong.": "Choisissez quelqu’un d’autre là où ce n’est pas la bonne personne.",
-  "No quotes in this chapter.": "Aucune réplique dans ce chapitre."
+  "Change Speaker": "Changer qui parle"
 }
