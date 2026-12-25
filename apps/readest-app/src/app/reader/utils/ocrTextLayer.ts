@@ -64,6 +64,7 @@ const createTextBlock = (
   page: OcrPage,
   block: OcrTextBlock,
   context: CanvasRenderingContext2D | null,
+  wordSeparator: string,
   comicWidth?: number,
 ): HTMLSpanElement | null => {
   // Marks without a letter or digit are often part of the drawing.
@@ -114,11 +115,10 @@ const createTextBlock = (
     whiteSpace: 'pre-wrap',
     writingMode: block.writingMode,
   });
-  const wordSeparator = getOcrLineSeparator(page.language);
   for (const [index, line] of lines.entries()) {
     const lineElement = doc.createElement('span');
     lineElement.setAttribute('data-readest-ocr-line', '');
-    lineElement.append(doc.createTextNode(line + (index < lines.length - 1 ? wordSeparator : '')));
+    lineElement.textContent = line + (index < lines.length - 1 ? wordSeparator : '');
     element.append(lineElement);
   }
   return element;
@@ -126,8 +126,7 @@ const createTextBlock = (
 
 // A font other than the one asked for can draw a line taller or longer than planned,
 // so a block that still overflows its box is scaled down to fit, in one layout pass.
-const fitTextBlocks = (layer: HTMLElement) => {
-  const blocks = [...layer.querySelectorAll<HTMLElement>(OCR_TEXT_BLOCK_SELECTOR)];
+const fitTextBlocks = (blocks: HTMLElement[]) => {
   const ratios = blocks.map((block) =>
     Math.max(block.scrollWidth / block.clientWidth, block.scrollHeight / block.clientHeight),
   );
@@ -194,11 +193,14 @@ export const mountOcrTextLayer = (
     ? doc.createElement('canvas').getContext('2d')
     : null;
   if (context) context.font = `100px ${OCR_FONT_FAMILY}`;
+  const wordSeparator = getOcrLineSeparator(page.language);
+  const blocks: HTMLElement[] = [];
   for (const block of page.blocks) {
-    const element = createTextBlock(doc, page, block, context, comic?.width);
+    const element = createTextBlock(doc, page, block, context, wordSeparator, comic?.width);
     if (!element) continue;
     // Blocks of a scanned page are its lines, so a selection across them needs the space.
-    if (layer.hasChildNodes()) layer.append(getOcrLineSeparator(page.language));
+    if (blocks.length) layer.append(wordSeparator);
+    blocks.push(element);
     layer.append(element);
   }
   const syncSelectedBlocks = () => {
@@ -207,7 +209,7 @@ export const mountOcrTextLayer = (
       selection && selection.rangeCount > 0 && !selection.isCollapsed && selection.toString().trim()
         ? selection.getRangeAt(0)
         : null;
-    for (const block of layer.querySelectorAll(OCR_TEXT_BLOCK_SELECTOR)) {
+    for (const block of blocks) {
       block.toggleAttribute(OCR_TEXT_SELECTED_ATTRIBUTE, !!range && range.intersectsNode(block));
     }
   };
@@ -256,11 +258,11 @@ export const mountOcrTextLayer = (
     observer = new ResizeObserver(() => {
       if (!layer.clientWidth) return;
       observer?.disconnect();
-      fitTextBlocks(layer);
+      fitTextBlocks(blocks);
     });
     observer.observe(layer);
   } else {
-    fitTextBlocks(layer);
+    fitTextBlocks(blocks);
   }
   return layer;
 };

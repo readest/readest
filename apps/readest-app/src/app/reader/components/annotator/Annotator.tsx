@@ -475,13 +475,12 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const annotPopupMaxWidth = Math.min(useResponsiveSize(300), maxWidth);
   const annotPopupToolSize = useResponsiveSize(selectionIsOcr ? 46 : 44);
   const annotPopupSeparatorSize = useResponsiveSize(12);
-  const toolbarItems = (
-    viewSettings.annotationToolbarItems ?? DEFAULT_ANNOTATION_TOOLBAR_ITEMS
-  ).filter(
-    (item) =>
-      !selectionIsOcr ||
-      !['copylink', 'highlight', 'annotate', 'search', 'tts', 'proofread'].includes(item),
-  );
+  const toolbarItems = selectionIsOcr
+    ? (viewSettings.annotationToolbarItems ?? DEFAULT_ANNOTATION_TOOLBAR_ITEMS).filter(
+        (item) =>
+          !['copylink', 'highlight', 'annotate', 'search', 'tts', 'proofread'].includes(item),
+      )
+    : viewSettings.annotationToolbarItems;
   const toolbarToolTypes = getToolbarToolTypes(
     toolbarItems,
     canShare,
@@ -1592,16 +1591,16 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     }
     const action = viewSettings.annotationQuickAction;
     const runAction = () => {
+      if (selectionIsOcr && action && ['highlight', 'search', 'tts'].includes(action)) {
+        handleShowAnnotPopup();
+        return;
+      }
       switch (action) {
         case 'copy':
           handleCopy(false);
           handleDismissPopupAndSelection();
           break;
         case 'highlight':
-          if (selectionIsOcr) {
-            handleShowAnnotPopup();
-            break;
-          }
           // In the book, instant annotating already applied the highlight. The
           // footnote popup has no instant annotating, so highlight its
           // selection here, as the toolbar's highlight button does.
@@ -1609,10 +1608,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           handleDismissPopupAndSelection();
           break;
         case 'search':
-          if (selectionIsOcr) {
-            handleShowAnnotPopup();
-            break;
-          }
           handleSearch();
           break;
         case 'dictionary':
@@ -1667,10 +1662,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           handleTranslation();
           break;
         case 'tts':
-          if (selectionIsOcr) {
-            handleShowAnnotPopup();
-            break;
-          }
           handleSpeakText(true);
           break;
         case 'share':
@@ -2501,21 +2492,23 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     setShowAnnotPopup(false);
   }, []);
 
+  const canAnnotateSelection =
+    selection?.text && !selectionIsOcr && !(selection.popup && !selection.cfi);
   // Keyboard shortcuts: trigger actions only if there's an active selection and popup hidden
   useShortcuts(
     {
       onHighlightSelection: () => {
-        if (!selection?.text || selectionIsOcr || (selection.popup && !selection.cfi)) return false;
+        if (!canAnnotateSelection) return false;
         handleHighlight(false, 'highlight');
         return true;
       },
       onUnderlineSelection: () => {
-        if (!selection?.text || selectionIsOcr || (selection.popup && !selection.cfi)) return false;
+        if (!canAnnotateSelection) return false;
         handleHighlight(false, 'underline');
         return true;
       },
       onAnnotateSelection: () => {
-        if (!selection?.text || selectionIsOcr || (selection.popup && !selection.cfi)) return false;
+        if (!canAnnotateSelection) return false;
         handleAnnotate();
         return true;
       },

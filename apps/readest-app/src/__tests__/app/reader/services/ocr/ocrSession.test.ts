@@ -3,23 +3,43 @@ import { describe, expect, it, vi } from 'vitest';
 import { OcrSession, type OcrEngine } from '@/app/reader/services/ocr/ocrSession';
 import { OCR_TEXT_LAYER_SELECTOR } from '@/app/reader/utils/ocrTextLayer';
 
+const addImage = (doc: Document, src = 'blob:manga-page') => {
+  const image = doc.createElement('img');
+  image.src = src;
+  Object.defineProperties(image, {
+    naturalWidth: { value: 1200 },
+    naturalHeight: { value: 1800 },
+  });
+  doc.body.append(image);
+  return image;
+};
+
+const mangaEngine = (): OcrEngine => ({
+  recognize: vi.fn(async () => ({
+    pageIndex: 3,
+    width: 1200,
+    height: 1800,
+    language: 'ja',
+    blocks: [
+      {
+        id: 'line-0',
+        text: '日本語',
+        box: { xMin: 100, yMin: 200, xMax: 600, yMax: 280 },
+        writingMode: 'horizontal-tb' as const,
+      },
+    ],
+  })),
+  terminate: vi.fn(async () => undefined),
+});
+
 describe('OcrSession', () => {
   it('interrupts stale work and reprioritizes a rapid page reversal without concurrent inference', async () => {
     const docs = Array.from({ length: 10 }, (_, index) => {
       const doc = document.implementation.createHTMLDocument();
-      const image = doc.createElement('img');
-      image.src = `blob:page-${index}`;
-      Object.defineProperties(image, {
-        naturalWidth: { value: 1200 },
-        naturalHeight: { value: 1800 },
-      });
-      doc.body.append(image);
+      addImage(doc, `blob:page-${index}`);
       return doc;
     });
-    let finish!: () => void;
-    const running = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
+    const { promise: running, resolve: finish } = Promise.withResolvers<void>();
     const engine: OcrEngine = {
       recognize: vi.fn(async (_source, page, signal?: AbortSignal) => {
         if (page.pageIndex === 4) await running;
@@ -46,10 +66,7 @@ describe('OcrSession', () => {
         4, 3, 4, 2, 5, 1,
       ]);
 
-      let resume!: () => void;
-      const paused = new Promise<void>((resolve) => {
-        resume = resolve;
-      });
+      const { promise: paused, resolve: resume } = Promise.withResolvers<void>();
       vi.mocked(engine.recognize).mockImplementationOnce(async (_source, page, signal) => {
         await paused;
         signal?.throwIfAborted();
@@ -75,30 +92,8 @@ describe('OcrSession', () => {
 
   it('keeps recognition and its selectable layer inside the active session', async () => {
     const doc = document.implementation.createHTMLDocument();
-    const image = doc.createElement('img');
-    image.src = 'blob:manga-page';
-    Object.defineProperties(image, {
-      naturalWidth: { value: 1200 },
-      naturalHeight: { value: 1800 },
-    });
-    doc.body.append(image);
-    const engine: OcrEngine = {
-      recognize: vi.fn(async () => ({
-        pageIndex: 3,
-        width: 1200,
-        height: 1800,
-        language: 'ja',
-        blocks: [
-          {
-            id: 'line-0',
-            text: '日本語',
-            box: { xMin: 100, yMin: 200, xMax: 600, yMax: 280 },
-            writingMode: 'horizontal-tb' as const,
-          },
-        ],
-      })),
-      terminate: vi.fn(async () => undefined),
-    };
+    const image = addImage(doc);
+    const engine = mangaEngine();
     const onError = vi.fn();
     const session = new OcrSession({ createEngine: () => engine, onError });
 
@@ -146,12 +141,7 @@ describe('OcrSession', () => {
     const frame = document.createElement('iframe');
     document.body.append(frame);
     const doc = frame.contentDocument!;
-    const image = doc.createElement('img');
-    Object.defineProperties(image, {
-      naturalWidth: { value: 1200 },
-      naturalHeight: { value: 1800 },
-    });
-    doc.body.append(image);
+    const image = addImage(doc);
     const engine: OcrEngine = {
       recognize: vi.fn(async (_source, page) => ({ ...page, blocks: [] })),
       terminate: vi.fn(async () => undefined),
@@ -183,34 +173,12 @@ describe('OcrSession', () => {
       const iframe = document.createElement('iframe');
       document.body.append(iframe);
       const doc = iframe.contentDocument!;
-      const image = doc.createElement('img');
-      image.src = 'blob:manga-page';
-      Object.defineProperties(image, {
-        naturalWidth: { value: 1200 },
-        naturalHeight: { value: 1800 },
-      });
-      doc.body.append(image);
+      addImage(doc);
       return { doc, iframe };
     });
     const firstPage = pages[0]!;
     const secondPage = pages[1]!;
-    const engine: OcrEngine = {
-      recognize: vi.fn(async () => ({
-        pageIndex: 3,
-        width: 1200,
-        height: 1800,
-        language: 'ja',
-        blocks: [
-          {
-            id: 'line-0',
-            text: '日本語',
-            box: { xMin: 100, yMin: 200, xMax: 600, yMax: 280 },
-            writingMode: 'horizontal-tb' as const,
-          },
-        ],
-      })),
-      terminate: vi.fn(async () => undefined),
-    };
+    const engine = mangaEngine();
     const onError = vi.fn();
     const options = { createEngine: () => engine, onError, comicPages: new Map() };
     let session = new OcrSession(options);
@@ -305,18 +273,9 @@ describe('OcrSession', () => {
       container.append(canvas);
       doc.body.append(container);
     }
-    const image = changed!.createElement('img');
-    image.src = 'blob:obsolete-page';
-    Object.defineProperties(image, {
-      naturalWidth: { value: 1200 },
-      naturalHeight: { value: 1800 },
-    });
-    changed!.body.append(image);
+    const image = addImage(changed!, 'blob:obsolete-page');
 
-    let finishFirst!: () => void;
-    const firstRun = new Promise<void>((resolve) => {
-      finishFirst = resolve;
-    });
+    const { promise: firstRun, resolve: finishFirst } = Promise.withResolvers<void>();
     const engine: OcrEngine = {
       recognize: vi.fn(async (_source, page) => {
         if (page.pageIndex === 0) await firstRun;

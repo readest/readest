@@ -7,6 +7,7 @@ import {
 } from '@/app/reader/utils/ocrTextLayer';
 
 const MAX_CACHED_PAGES = 32;
+const NEIGHBOURS = 2;
 
 export type OcrImageSource = string | HTMLCanvasElement;
 
@@ -22,10 +23,6 @@ interface OcrSessionOptions {
   renderPdfPage?: BookDoc['getPageThumbnail'];
   onError?: (error: unknown, pageIndex: number) => void;
   onPageRecognized?: (page: OcrPage) => void;
-}
-
-export interface OcrProcessOptions {
-  priority?: boolean;
 }
 
 interface PageImage {
@@ -92,14 +89,14 @@ export class OcrSession {
   async processDocument(
     doc: Document,
     pageIndex: number,
-    { priority = false }: OcrProcessOptions = {},
+    { priority = false } = {},
   ): Promise<OcrPage | null> {
     if (this.#terminated) return null;
     this.#registerDocument(doc, pageIndex);
     if (priority) {
       this.#currentPageIndex = pageIndex;
       for (const index of this.#pending.keys()) {
-        if (Math.abs(index - pageIndex) > 2) this.#cancel(index);
+        if (Math.abs(index - pageIndex) > NEIGHBOURS) this.#cancel(index);
       }
     }
 
@@ -125,8 +122,8 @@ export class OcrSession {
       this.#pages.delete(pageIndex);
     }
 
-    // Reuse the reader's loaded pages, with at most two neighbours on either side.
-    if (this.#currentPageIndex !== null && Math.abs(pageIndex - this.#currentPageIndex) > 2) {
+    const current = this.#currentPageIndex;
+    if (current !== null && Math.abs(pageIndex - current) > NEIGHBOURS) {
       return null;
     }
     let task = this.#pending.get(pageIndex);
