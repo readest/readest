@@ -82,6 +82,10 @@ functions, and let `from_env` choose it by the value of `BLITZ_TAURI_WINDOW`:
 Send page buttons as `PageUp` and `PageDown` keys, not as taps: Readest handles them itself, in the
 library and in a book.
 
+The page takes one pointer. Pass on the first finger, or the pen, until it lifts, and leave out what
+touches the screen meanwhile: a palm, a second finger. Keep the launcher's own gestures from the page
+too, such as a swipe that opens its bar, or they turn pages.
+
 ### 5. Start it, and look after the device
 
 Write the device's own `run.sh`, in `devices/<device>/` with what builds and installs it. It sets
@@ -90,8 +94,23 @@ the screen size and scale, `HOME` and `TMPDIR` on storage with room, `BLITZ_FONT
 `READEST_LITE_DOCUMENTS` (where Import starts), `READEST_LITE_EINK=1` and `READEST_LITE_DEVICE` (the
 name in Readest's list of devices).
 
-Lite has no code for Wi-Fi, sleep or the front light. If the device's own software isn't running, or
-turns Wi-Fi off while Lite is open, the port has to add what it needs.
+Lite has no code for these. The port adds what its device needs:
+
+- **Wi-Fi, sleep and the front light**, if the device's own software isn't running or turns Wi-Fi off
+  while Lite is open. A reader may also keep Wi-Fi off: turn it on only for a sync, put it back
+  afterwards, and leave it alone in flight mode. What they change meanwhile has to go with the next sync.
+- **Leaving.** E-ink keeps the last page until something draws over it. When Lite ends, have the device
+  show its own screen again (the Kindle's `run.sh` asks for Home), with a full refresh if the page still
+  shows through.
+- **Closing.** `Close` from the display, or a signal from the launcher, ends Lite at once, and what the
+  page hasn't saved or synced is lost. Readest saves the reading position a second or two after a page
+  turn. If the launcher has a close button, give the page time to finish first.
+- **Color.** In e-ink mode highlights are black and white. For a color screen Readest has Color E-Ink Mode
+  in its settings, off at first. `run.sh` can turn it on by writing `settings.json` before the first
+  start: `{"globalViewSettings": {"isColorEink": true}, "telemetryEnabled": false}`, in
+  `$HOME/.config/com.bilingify.readest-lite/`, with `XDG_CONFIG_HOME` unset (it would win over `HOME`). Keep
+  the second part: Readest takes a settings file that is already there for an earlier reader's, and would
+  turn usage statistics on without asking.
 
 ### 6. Test on the device
 
