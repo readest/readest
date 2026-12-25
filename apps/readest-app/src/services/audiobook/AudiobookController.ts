@@ -282,7 +282,9 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
     }
     // Shut down while the track loaded: playing now would take the player from
     // whatever has it since.
-    if (this.#terminated || this.#pauses !== pauses) return;
+    // An error since holds too: the track may fail as soon as it has loaded.
+    const stopped = () => this.#pauses !== pauses || this.#errorResumeAt !== null;
+    if (this.#terminated || stopped()) return;
     try {
       await this.#clock.play();
     } catch {
@@ -294,7 +296,7 @@ export class AudiobookController extends EventTarget implements PlaybackSource {
       this.#setState('paused');
       return;
     }
-    if (this.#pauses !== pauses) return;
+    if (stopped()) return;
     this.#setState('playing');
     this.#startTicking();
     this.#emitMark();

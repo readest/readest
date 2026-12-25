@@ -325,6 +325,21 @@ describe('NativeAudiobookClock', () => {
     });
   });
 
+  test('stays where it was when paused while play() is on its way', async () => {
+    vi.useFakeTimers();
+    try {
+      const clock = new NativeAudiobookClock();
+      await clock.load('/books/1.m4b', 30);
+      const playing = clock.play();
+      clock.pause();
+      await playing;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(clock.currentTime).toBe(30);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Single error signaling: a load() that the plugin itself rejects must only
   // reject the load() promise. It must never also drive the 'error'
   // listeners for the same failure - AudiobookController has no

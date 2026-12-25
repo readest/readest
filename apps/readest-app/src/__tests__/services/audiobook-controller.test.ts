@@ -396,6 +396,21 @@ describe('AudiobookController', () => {
       await controller.shutdown();
     });
 
+    // AVPlayer finds out within milliseconds, while Play is still starting.
+    it.each(['load', 'play'] as const)('stays paused when it fails during %s()', async (step) => {
+      const run = clock[step].bind(clock) as (...args: unknown[]) => Promise<void>;
+      vi.spyOn(clock, step).mockImplementationOnce((async (...args: unknown[]) => {
+        await run(...args);
+        clock.undecodable = true;
+        clock.emit('error');
+      }) as never);
+      await controller.start();
+      expect(controller.state).toBe('paused');
+      expect(clock.paused).toBe(true);
+      expect(toasts).toEqual(["This audio file can't be played"]);
+      await controller.shutdown();
+    });
+
     it("speaks the listener's language", async () => {
       const t = vi.spyOn(i18n, 't').mockImplementation(((key: string) => `de: ${key}`) as never);
       await controller.start();

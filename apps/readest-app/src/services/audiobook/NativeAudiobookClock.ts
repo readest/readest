@@ -243,6 +243,8 @@ export class NativeAudiobookClock implements AudiobookClock {
     this.#userPaused = false;
     await this.#ensureReady();
     await invoke('plugin:native-tts|playout_control', { payload: { action: 'resume' } });
+    // Paused meanwhile
+    if (this.#userPaused) return;
     this.#cache.playing = true;
     this.#cache.at = performance.now();
     if (this.#nativeResumed) {

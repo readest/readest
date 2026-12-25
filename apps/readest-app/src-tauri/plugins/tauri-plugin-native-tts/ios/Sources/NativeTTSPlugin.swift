@@ -1947,6 +1947,15 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     }
     playoutItemStatusObserver = playerItem.observe(\.status, options: [.new]) {
       [weak self] item, _ in
+      if item.status == .readyToPlay, UndecodableAudio.isIn(item) {
+        DispatchQueue.main.async {
+          guard let self = self, self.playoutPlayer?.currentItem === item else { return }
+          self.playoutContinuousFailed(AVError(.decoderNotFound))
+          // Or a resume still on its way would run through it in silence
+          self.playoutPlayer?.replaceCurrentItem(with: nil)
+        }
+        return
+      }
       guard item.status == .failed else { return }
       let error = item.error
       DispatchQueue.main.async { self?.playoutContinuousFailed(error) }
@@ -1992,27 +2001,10 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     emitPlayoutEvent("ended", index: 0)
   }
 
-  // The file itself is at fault. A lost connection is an NSURLErrorDomain error;
-  // a file type or codec AVPlayer doesn't know is an unknown error over the audio
-  // file status that says so.
-  private static func isUndecodable(_ error: Error?) -> Bool {
-    guard let error = error as NSError?, error.domain == AVFoundationErrorDomain else {
-      return false
-    }
-    switch AVError.Code(rawValue: error.code) {
-    case .fileFormatNotRecognized, .decoderNotFound, .decodeFailed, .failedToParse:
-      return true
-    default:
-      let status = (error.userInfo[NSUnderlyingErrorKey] as? NSError)?.code
-      return status == Int(kAudioFileUnsupportedFileTypeError)
-        || status == Int(kAudioFileUnsupportedDataFormatError)
-    }
-  }
-
   private func playoutContinuousFailed(_ error: Error? = nil) {
     guard playoutLoadedPath != nil else { return }
     // Told twice of one failure, keep what the first said
-    if playoutCurrentIndex >= 0 { playoutUndecodable = Self.isUndecodable(error) }
+    if playoutCurrentIndex >= 0 { playoutUndecodable = UndecodableAudio.isCause(of: error) }
     if playoutCurrentIndex >= 0 { playoutFailedIndex = playoutCurrentIndex }
     playoutCurrentIndex = -1
     playoutPlayer?.pause()
