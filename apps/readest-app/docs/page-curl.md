@@ -113,6 +113,8 @@ disables a second system force-dark pass.
 and cancellation for the fallback path. `PageTurnBuffer` caches up to three
 page images and invalidates them when layout or visible content changes.
 Platforms with a native cover keep it over the outgoing page during capture.
+Windows and Linux have none, so a turn back there never captures the previous
+page: the outgoing page turns away in the mirror image of a forward turn.
 
 Set `NEXT_PUBLIC_PAGE_CURL_DIAGNOSTICS=1` when building to enable page-turn timing
 diagnostics. Normal builds leave diagnostics disabled.
