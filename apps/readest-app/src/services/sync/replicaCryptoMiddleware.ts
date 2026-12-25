@@ -22,7 +22,8 @@ import { eventDispatcher } from '@/utils/event';
 import i18n from '@/i18n/i18n';
 import { cryptoSession as defaultCryptoSession } from '@/libs/crypto/session';
 
-const _ = (key: string) => i18n.t(key, { defaultValue: key });
+// i18next answers '' until it is set up, and a sync can start before that.
+const _ = (key: string) => i18n.t(key, { defaultValue: key }) || key;
 
 /**
  * Encrypt the named fields of a packed-fields object in place. Fields

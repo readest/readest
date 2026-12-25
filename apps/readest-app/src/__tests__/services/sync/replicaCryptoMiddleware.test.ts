@@ -175,6 +175,14 @@ describe('replicaCryptoMiddleware', () => {
         type: 'error',
         message: expect.stringMatching(/^de: Wrong sync passphrase/),
       });
+
+      // i18next answers '' until it is set up, whatever the default.
+      t.mockReturnValue('' as never);
+      await decryptRowFields({ password: wrapField(cipher) }, ['password'], reader);
+      expect(dispatch).toHaveBeenLastCalledWith('toast', {
+        type: 'error',
+        message: expect.stringMatching(/^Wrong sync passphrase/),
+      });
       dispatch.mockRestore();
       t.mockRestore();
     });

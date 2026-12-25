@@ -35,8 +35,9 @@ import type {
   ABSTrack,
 } from '@/types/audiobookshelf';
 
+// i18next answers '' until it is set up, and a player can start before that.
 const _ = (key: string, options?: Record<string, string>) =>
-  i18n.t(key, { defaultValue: key, ...options });
+  i18n.t(key, { defaultValue: key, ...options }) || key;
 
 // Android's WebView cannot seek media served by a custom scheme (Chromium
 // 40739128), so a downloaded track plays through the same native ExoPlayer
@@ -68,7 +69,7 @@ const showErrorToast: ShowError = (message) => {
 };
 
 const connectionError = (serverName: string): string =>
-  _('Unable to connect to {{server}}', { server: serverName });
+  _('Unable to connect to {{server}}', { server: serverName }).replace('{{server}}', serverName);
 
 /** Resolves the server config for a library book, showing an error when it's gone. */
 const resolveServer = (

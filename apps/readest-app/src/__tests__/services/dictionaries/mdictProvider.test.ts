@@ -409,7 +409,9 @@ describe('mdictProvider', () => {
       expect(toastCall).toBeDefined();
       const payload = toastCall![1] as { type: string; message: string };
       expect(payload.type).toBe('warning');
-      expect(payload.message).toMatch(/^de: .*outdated format/i);
+      expect(payload.message).toBe(
+        "de: This audio can't play here — the dictionary uses an outdated format. Try one with Opus, MP3, or WAV audio.",
+      );
     } finally {
       t.mockRestore();
       jsmdict.MDX.create = origMDXCreate;

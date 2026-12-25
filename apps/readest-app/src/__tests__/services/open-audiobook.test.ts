@@ -224,6 +224,15 @@ describe('openAudiobookSession', () => {
     expect(showError).toHaveBeenCalledExactlyOnceWith('Home ist nicht erreichbar');
   });
 
+  it('names the server in English while the translations are not set up yet', async () => {
+    mocks.getItemExpanded.mockRejectedValue(new Error('network down'));
+    const showError = vi.fn();
+    const t = vi.spyOn(i18n, 't').mockReturnValue('' as never);
+    await openAudiobookSession({ appService, book, showError });
+    t.mockRestore();
+    expect(showError).toHaveBeenCalledExactlyOnceWith('Unable to connect to Home');
+  });
+
   it('resolves the server from settings when the in-memory store has not been hydrated yet', async () => {
     // Reproduces the fresh-boot bug: useABSServerStore is still empty (no
     // IntegrationsPanel mount, no replica pull), but the server is already
