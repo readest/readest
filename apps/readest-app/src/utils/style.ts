@@ -508,7 +508,7 @@ const getColorStyles = (
       mix-blend-mode: multiply;
     }
     p[width][height] > img:only-child {
-      mix-blend-mode: multiply;
+      ${isDarkMode && overrideColor ? '' : 'mix-blend-mode: multiply;'}
     }
     /* inline images and gaiji */
     *:has(> img.has-text-siblings):not(body) {
