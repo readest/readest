@@ -235,32 +235,30 @@ reply, which stays in the reporter's language. Otherwise `newTitle: null`.
 ## 0. What changed
 
 State lives in `${XDG_STATE_HOME:-$HOME/.local/state}/readest-loops/github.json`
-(`{"since": "<ISO time>"}`). Missing means the last 3 days. Record the time
-you start, and write it back only when the tick finishes.
+(`{"since": "<ISO time>"}`). Record the time you start, and write it back only
+when the tick finishes.
 
-Only threads created in the last 3 days are the loop's. Older ones are the
-maintainer's backlog, mostly large feature requests: leave them alone even
-when they get a new comment.
+The loop's issues are the 10 latest open ones, as at the top of GitHub's issues
+list. Older ones are the maintainer's backlog, mostly large feature requests:
+leave them alone even when they get a new comment.
 
 ```bash
-CREATED=$(date -u -d '3 days ago' +%Y-%m-%d)
-gh search issues --repo readest/readest --include-prs --created ">=$CREATED" \
-  --updated ">=${SINCE%%T*}" --limit 1000 \
-  --json number,title,isPullRequest,state,author,createdAt,updatedAt,url
+gh search issues --repo readest/readest --state open --sort created --limit 10 \
+  --json number,title,author,commentsCount,createdAt,updatedAt,url
+gh api 'repos/readest/readest/pulls?state=open&sort=updated&direction=desc&per_page=50' \
+  --jq ".[] | select(.updated_at >= \"$SINCE\") | \"#\(.number) \(.user.login)\""
 ```
 
-GitHub search takes dates only: a full timestamp in `--updated` silently
-matches nothing. It also returns at most 1,000 results: with exactly that many,
-search each day of `--created` on its own. Filter `updatedAt >= SINCE` on the
-result, and ignore an update that is only our own comment.
+Go through all ten every tick, not only those updated since the last one: when
+an issue closes, an older one moves up into the list. The second command lists
+the PRs that changed, by number and author only.
 
-Split the result: issues, `$OWNER`'s PRs (followed under "Follow the loop's
-open PRs") and everyone else's PRs (skipped unread, see Trust boundary). Skip a
-closed thread, and one whose newest comment is already ours and has no
-reply. Read every other thread to its last comment before acting: a reporter
-may have put the request on hold, answered a question or said a fix didn't
-work. Use `gh issue view N --json body,comments` (plain `gh issue view`
-fails on the deprecated Projects-classic field).
+Split the PRs: `$OWNER`'s (followed under "Follow the loop's open PRs") and
+everyone else's (skipped unread, see Trust boundary). Skip an issue whose
+newest comment is already ours. Read every other thread to its last comment
+before acting: a reporter may have put the request on hold, answered a
+question or said a fix didn't work. Use `gh issue view N --json body,comments`
+(plain `gh issue view` fails on the deprecated Projects-classic field).
 
 Hand independent issues to parallel forks, each in its own worktree and on
 its own dev-server port.
