@@ -96,7 +96,11 @@ final class Plugin {
   func setKeepAlivePlaying(_: Bool) {}
   func emitPlayoutEvent(_: String, index: Int, positionMs: Double) {}
   func publishPlaybackState(playing: Bool, position: Double?, duration: Double?) {}
-  func triggerMediaSession(_ event: String, data: [String: Double] = [:]) { events.append(event) }
+  // The page reports a pause at once, but a play only once the voice is back.
+  func triggerMediaSession(_ event: String, data: [String: Double] = [:]) {
+    events.append(event)
+    if event == "media-session-pause" { webViewPlaying = false }
+  }
   func addRemoteTarget(
     _ command: MPRemoteCommand,
     handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus
@@ -161,6 +165,15 @@ describe.skipIf(!hasSwiftc)('a pause right after Read Aloud claims the audio ses
 
   it('pauses for an interruption as the voice starts, and resumes after it', () => {
     expect(run('interrupt', 'interruption-over')).toEqual([
+      'media-session-pause',
+      'media-session-play',
+    ]);
+  });
+
+  it('resumes after a second interruption that began as the voice was coming back', () => {
+    expect(run('interrupt', 'interruption-over', 'interrupt', 'interruption-over')).toEqual([
+      'media-session-pause',
+      'media-session-play',
       'media-session-pause',
       'media-session-play',
     ]);

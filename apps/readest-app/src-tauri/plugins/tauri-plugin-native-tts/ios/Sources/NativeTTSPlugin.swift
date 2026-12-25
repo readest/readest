@@ -1104,6 +1104,8 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
         setKeepAlivePlaying(true)
       }
       if wasForwarded {
+        // Until the page reports it: another interruption may begin first.
+        if coldReadAloud == nil { webViewPlaying = true }
         triggerMediaSession("media-session-play")
       }
     @unknown default:
