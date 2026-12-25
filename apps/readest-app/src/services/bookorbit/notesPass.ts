@@ -1,5 +1,6 @@
 import type { BookNote, ReadingStatus } from '@/types/book';
 import type { BookOrbitSettings } from '@/types/settings';
+import { latestChangeAt } from '@/utils/booknoteStamp';
 import {
   applyAnnotationResult,
   buildAnnotationExchangeBook,
@@ -143,6 +144,31 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   const currentNotes = () =>
     deps.getNotes().map((note) => (note.xpointer0 ? note : (gainedById.get(note.id) ?? note)));
 
+  // Tells what the reader changed during a phase from what the phase pulled.
+  // Called where the phase reads the notes, with no await between. It keeps
+  // times, not notes: the reader edits some notes in place.
+  const watchLocalNotes = () => {
+    const seen = new Map(deps.getNotes().map((note) => [note.id, latestChangeAt(note)]));
+    const changeAt = (noteId: string) => {
+      const note = deps.getNotes().find((entry) => entry.id === noteId);
+      return note && latestChangeAt(note);
+    };
+    return {
+      changedHere: (noteId: string) => seen.has(noteId) && changeAt(noteId) !== seen.get(noteId),
+      merge: async (upserts: BookNote[], deleteNoteIds: string[]) => {
+        if (upserts.length === 0 && deleteNoteIds.length === 0) return;
+        const saved = deps.mergeNotes(upserts, deleteNoteIds);
+        // Before the save is waited for, while only the merge has touched them.
+        for (const id of [...upserts.map((note) => note.id), ...deleteNoteIds]) {
+          const at = changeAt(id);
+          if (at !== undefined) seen.set(id, at);
+        }
+        await saved;
+        counts.pulled += upserts.length + deleteNoteIds.length;
+      },
+    };
+  };
+
   const identities = await store.getIdentities(hash);
   const identityOf = (note: BookNote): string =>
     identities.get(note.id)?.datetime ?? formatKoDatetime(note.createdAt);
@@ -186,6 +212,7 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   // Annotations.
   {
     const watermark = await store.getWatermark(hash, 'annotations');
+    const local = watchLocalNotes();
     const { request, keyToNote } = buildAnnotationExchangeBook(
       hash,
       currentNotes(),
@@ -210,14 +237,11 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
           keyToNote,
           deps.resolvePosition,
           deps.now(),
+          local.changedHere,
         );
-        if (plan.upserts.length > 0 || plan.deleteNoteIds.length > 0) {
-          await deps.mergeNotes(plan.upserts, plan.deleteNoteIds);
-          counts.pulled += plan.upserts.length + plan.deleteNoteIds.length;
-        }
-        if (plan.ack.applied.length > 0 || plan.ack.deleted.length > 0) {
-          await client.ackAnnotations([plan.ack]);
-        }
+        await local.merge(plan.upserts, plan.deleteNoteIds);
+        const acks = plan.ack.applied.length + plan.ack.deleted.length;
+        if (acks > 0) await client.ackAnnotations([plan.ack]);
         for (const identity of plan.identities) {
           await store.setIdentity(hash, identity.noteId, {
             datetime: identity.datetime,
@@ -228,7 +252,10 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
             serverId: identity.serverId,
           });
         }
-        return { more: result.more, unmatched: false };
+        // A page of edits all left for later would come back as it is: the
+        // next pass asks again.
+        const allLeft = acks === 0 && result.toApply.edit.length > 0;
+        return { more: result.more && !allLeft, unmatched: false };
       },
     });
   }
@@ -240,6 +267,7 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
     .catch((): string[] => []);
   if (capabilities.includes('bookmarkSync')) {
     const watermark = await store.getWatermark(hash, 'bookmarks');
+    const local = watchLocalNotes();
     const { request, keyToNote } = buildBookmarkExchangeBook(
       hash,
       currentNotes(),
@@ -264,11 +292,9 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
           keyToNote,
           deps.resolvePosition,
           deps.now(),
+          local.changedHere,
         );
-        if (plan.upserts.length > 0 || plan.deleteNoteIds.length > 0) {
-          await deps.mergeNotes(plan.upserts, plan.deleteNoteIds);
-          counts.pulled += plan.upserts.length + plan.deleteNoteIds.length;
-        }
+        await local.merge(plan.upserts, plan.deleteNoteIds);
         if (plan.ack.applied.length > 0 || plan.ack.deleted.length > 0) {
           await client.ackBookmarks([plan.ack]);
         }
