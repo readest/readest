@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -179,6 +180,36 @@ describe('ProgressBar — fixed-layout remaining pages', () => {
     expect(container.querySelector('.progressinfo')?.getAttribute('aria-label')).toContain(
       'pages left in chapter',
     );
+  });
+});
+
+describe('ProgressBar — remaining pages in the label', () => {
+  afterEach(() => localStorage.removeItem('i18nextLng'));
+
+  // The translations wrap the number and the words in <0> and <1> for the
+  // visible text. A screen reader would read those marks out.
+  it.each([
+    { lang: 'en', suffix: '_other', isFixedLayout: false, text: '3 pages left in chapter' },
+    { lang: 'en', suffix: '_other', isFixedLayout: true, text: '3 pages left in book' },
+    { lang: 'zh-CN', suffix: '', isFixedLayout: false, text: '本章剩余三页' },
+    { lang: 'zh-CN', suffix: '', isFixedLayout: true, text: '本书剩余三页' },
+  ])('reads $text', ({ lang, suffix, isFixedLayout, text }) => {
+    const translations: Record<string, string> = JSON.parse(
+      readFileSync(`public/locales/${lang}/translation.json`, 'utf8'),
+    );
+    const value = lang === 'en' ? 'count' : 'number';
+    const key = `{{${value}}} pages left in ${isFixedLayout ? 'book' : 'chapter'}`;
+    currentTranslations = { [key]: translations[key + suffix]! };
+    localStorage.setItem('i18nextLng', lang);
+    currentViewSettings = { ...baseSettings, vertical: lang === 'zh-CN' } as ViewSettings;
+    currentProgress = makeProgress(2, 5);
+    currentBookData = { isFixedLayout };
+    currentRenderer = { page: 1, pages: 4 };
+
+    const { container } = renderProgressBar();
+
+    const label = container.querySelector('.progressinfo')?.getAttribute('aria-label');
+    expect(label?.split(', ').at(-1)).toBe(text);
   });
 });
 
