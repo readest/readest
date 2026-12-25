@@ -101,6 +101,7 @@ describe('AudiobookController', () => {
     clock.currentTime = 100; // end of track 1
     clock.emit('ended');
     await vi.waitFor(() => expect(clock.url).toBe('http://x/f/2?token=t'));
+    await new Promise((resolve) => setTimeout(resolve)); // the load lands
     // Transit invariant the bridge depends on: 'stopped' must never appear as
     // a mid-session value, only as the initial or terminal one.
     expect(states).not.toContain('stopped');
@@ -539,6 +540,7 @@ describe('AudiobookController', () => {
     clock.currentTime = 100; // end of track 1
     clock.emit('ended');
     await vi.waitFor(() => expect(clock.url).toBe('http://x/f/2?token=t'));
+    await new Promise((resolve) => setTimeout(resolve)); // the load lands
     clock.currentTime = 100; // end of track 2 (last track)
     clock.emit('ended');
     await vi.waitFor(() => expect(controller.terminated).toBe(true));
@@ -724,15 +726,18 @@ describe('AudiobookController', () => {
   // then puts the clock where it was told to start, over any seek made meanwhile.
   describe('controls used while the first track loads', () => {
     let land: () => void;
+    let fail: (error: Error) => void;
     let loads: number;
     let onSeek: ReturnType<typeof vi.fn<(positionSec: number) => void>>;
 
     beforeEach(() => {
       onSeek = vi.fn<(positionSec: number) => void>();
+      void controller.shutdown(); // it listens to the same clock
       loads = 0;
       clock.load = (url: string, startAt: number) =>
-        new Promise<void>((resolve) => {
+        new Promise<void>((resolve, reject) => {
           loads++;
+          fail = reject;
           land = () => {
             clock.url = url;
             clock.currentTime = startAt;
@@ -770,8 +775,7 @@ describe('AudiobookController', () => {
     it('counts a control queued behind another from where that one went', async () => {
       const jump = controller.seekToTime(120); // into track 2: a second load
       const skip = controller.forward(true);
-      land();
-      await vi.waitFor(() => expect(loads).toBe(2));
+      expect(loads).toBe(2);
       land();
       await Promise.all([jump, skip]);
       expect(controller.getPlaybackInfo()!.position).toBe(120 + SKIP_FORWARD_SEC);
@@ -779,12 +783,57 @@ describe('AudiobookController', () => {
     });
 
     it('drops a seek still waiting when the session shuts down', async () => {
-      void controller.seekToTime(150); // into track 2
+      void controller.seekToTime(70);
       await controller.shutdown();
       land();
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(loads).toBe(1);
       expect(onSeek).not.toHaveBeenCalled();
+    });
+
+    // #9484: a track can take minutes to download.
+    it('goes to another track without waiting for the one it loads', async () => {
+      const landFirst = land;
+      const jump = controller.seekToTime(150);
+      expect(loads).toBe(2);
+      expect(controller.getPlaybackInfo()!.position).toBe(150);
+      land();
+      await jump;
+      await vi.waitFor(() => expect(controller.state).toBe('playing'));
+      expect(clock.url).toBe('http://x/f/2?token=t');
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(150);
+      const play = vi.spyOn(clock, 'play');
+      landFirst();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(play).not.toHaveBeenCalled();
+    });
+
+    it('loads only the last of several tracks it was sent to', async () => {
+      const jumps = [controller.seekToTime(150), controller.seekToTime(20)];
+      jumps.push(controller.seekToTime(180));
+      land();
+      await Promise.all(jumps);
+      expect(controller.getPlaybackInfo()!.position).toBe(180);
+      expect(onSeek).toHaveBeenCalledExactlyOnceWith(180);
+    });
+
+    it('stays paused when the track it was sent to fails', async () => {
+      const jump = controller.seekToTime(150);
+      fail(new Error('404'));
+      await jump;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(controller.state).toBe('paused');
+      expect(controller.terminated).toBe(false);
+      expect(controller.getPlaybackInfo()!.position).toBe(150);
+    });
+
+    it('ignores the end of the track before while the next one loads', async () => {
+      const jump = controller.seekToTime(150);
+      clock.emit('ended');
+      expect(controller.terminated).toBe(false);
+      expect(loads).toBe(2);
+      land();
+      await jump;
+      expect(controller.getPlaybackInfo()!.position).toBe(150);
     });
   });
 

@@ -360,7 +360,9 @@ export const tauriDownload = async (
   body?: string,
   singleThreaded?: boolean,
   skipSslVerification?: boolean,
+  signal?: AbortSignal,
 ): Promise<Record<string, string>> => {
+  signal?.throwIfAborted();
   const ids = new Uint32Array(1);
   window.crypto.getRandomValues(ids);
   const id = ids[0];
@@ -370,15 +372,20 @@ export const tauriDownload = async (
     onProgress.onmessage = progressHandler;
   }
 
-  const responseHeaders = await invoke<Record<string, string>>('download_file', {
-    id,
-    url,
-    filePath,
-    headers: headers ?? {},
-    onProgress,
-    body,
-    singleThreaded,
-    skipSslVerification,
-  });
-  return responseHeaders;
+  const cancel = () => void invoke('cancel_download', { id }).catch(() => {});
+  signal?.addEventListener('abort', cancel);
+  try {
+    return await invoke<Record<string, string>>('download_file', {
+      id,
+      url,
+      filePath,
+      headers: headers ?? {},
+      onProgress,
+      body,
+      singleThreaded,
+      skipSslVerification,
+    });
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+  }
 };

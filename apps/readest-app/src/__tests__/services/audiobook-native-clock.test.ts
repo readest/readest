@@ -120,6 +120,28 @@ describe('NativeAudiobookClock', () => {
       clock.destroy();
     });
 
+    // #9484
+    test.each(['a newer load', 'destroy()'])('cancels the download on %s', async (by) => {
+      const signals: AbortSignal[] = [];
+      const getFile = (_: string, signal: AbortSignal) => {
+        signals.push(signal);
+        return new Promise<string>((_, reject) =>
+          signal.addEventListener('abort', () => reject(signal.reason)),
+        );
+      };
+      const clock = new NativeAudiobookClock({ getFile });
+      const first = clock.load('http://x/1.m4b', 0);
+      await vi.waitFor(() => expect(signals).toHaveLength(1));
+      if (by === 'destroy()') clock.destroy();
+      else void clock.load('http://x/2.m4b', 0);
+
+      // Not a failure: the listener went elsewhere.
+      await expect(first).resolves.toBeUndefined();
+      expect(signals[0]!.aborted).toBe(true);
+      expect(loaded()).toEqual([]);
+      clock.destroy();
+    });
+
     // Between the file and the load another book may take the player.
     test('leaves nothing to set up between the file and the load', async () => {
       const { land, clock } = fetching();
@@ -134,8 +156,10 @@ describe('NativeAudiobookClock', () => {
     test('plays nothing when it was destroyed meanwhile', async () => {
       const { land, clock } = fetching();
       const loading = clock.load('http://x/1.m4b', 0);
+      const landing = land(1); // once it is asked for
+      await new Promise((resolve) => setTimeout(resolve));
       clock.destroy();
-      await land(1);
+      await landing;
       await loading;
       expect(loaded()).toEqual([]);
     });
