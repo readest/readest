@@ -215,6 +215,12 @@ class TransferManager {
       return existing.id;
     }
 
+    // Retried later, a failed delete would remove the files uploaded now.
+    for (const t of Object.values(store.transfers)) {
+      if (t.kind !== 'book' || t.bookHash !== book.hash || t.type !== 'delete') continue;
+      if (t.status !== 'completed') store.removeTransfer(t.id);
+    }
+
     const transferId = store.addTransfer(book.hash, book.title, 'upload', priority);
     this.persistQueue();
     this.processQueue();

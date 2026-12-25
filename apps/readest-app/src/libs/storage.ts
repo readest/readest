@@ -242,10 +242,10 @@ export const deleteFile = async (filePath: string) => {
       method: 'DELETE',
     });
   } catch (error) {
-    // Best-effort cloud cleanup: removing the remote copy is non-critical and
-    // callers dispatch this without awaiting, so throwing here surfaces as an
-    // unhandled promise rejection (Sentry READEST-5). Log and swallow instead.
+    // Already gone, which is what the caller asked for.
+    if (error instanceof Error && error.message === 'File not found') return;
     console.warn('File deletion failed:', error);
+    throw error;
   }
 };
 
