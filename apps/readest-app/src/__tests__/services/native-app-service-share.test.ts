@@ -122,6 +122,19 @@ describe('NativeAppService.saveFile share gating', () => {
     expect(shareFileMock).toHaveBeenCalledTimes(1);
   });
 
+  // The image menu always shares `image.<ext>`, and closes before the file is written.
+  test('does not mix the pieces of two shares of the same name', async () => {
+    const service = await loadServiceWithOS('android');
+    const share = (fill: number) =>
+      service.saveFile('image.png', new Uint8Array(1024 * 1024 + 3).fill(fill).buffer, {
+        share: true,
+      });
+
+    await Promise.all([share(1), share(2)]);
+
+    expect(writeFileMock.mock.calls.map(([, piece]) => piece[0])).toEqual([1, 1, 2, 2]);
+  });
+
   test.each([
     'content://com.android.externalstorage.documents/document/primary%3Aopaque-id',
     'content://com.android.providers.downloads.documents/document/7421',
@@ -292,7 +305,7 @@ describe('NativeAppService.saveFile share gating', () => {
     // `File(cacheDir, "image.png")` destination and truncates to 0 bytes.
     expect(sharedPath).not.toBe('/tmp/image.png');
     expect(sharedPath).toContain('/shared/');
-    expect(writeFileMock).toHaveBeenCalledWith(sharedPath, expect.any(Uint8Array), undefined);
+    expect(writeFileMock.mock.calls[0]![0]).toBe('shared/image.png');
     // The subdirectory is created before writing.
     expect(mkdirMock).toHaveBeenCalled();
   });
