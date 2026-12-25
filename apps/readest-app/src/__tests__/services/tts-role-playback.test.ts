@@ -341,6 +341,18 @@ describe('with speakers found for the book', () => {
     await controller.stop();
   });
 
+  test('so is the start of the next chapter, prepared ahead', async () => {
+    const next = BODY.slice(BODY.indexOf('</p>') + 4);
+    const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t'], 1), '<p>It rained.</p>');
+    controller.view.book.sections!.push({
+      createDocument: async () => parse(next),
+    } as unknown as NonNullable<FoliateView['book']['sections']>[number]);
+    controller.view.tts!.start();
+    await controller.preloadNextSSML();
+    await flush();
+    expect(asked().map(([voice]) => voice)).toEqual(['tom', 'tom', 'reader']);
+  });
+
   test('a download reads another chapter with that chapter’s answers', async () => {
     const body = BODY.slice(BODY.indexOf('</p>') + 4);
     const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t'], 1), body);
