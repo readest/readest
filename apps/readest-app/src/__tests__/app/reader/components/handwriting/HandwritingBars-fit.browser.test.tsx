@@ -342,9 +342,17 @@ describe('drawing tools that were moved', () => {
     render(<Moved />);
     const seen: number[] = [];
     onLayoutChange.mockReset().mockImplementation(() => seen.push(toolbar().left));
-    const dragged = drag(200, 50);
-    expect(seen).toHaveLength(1);
-    expect(seen[0]).toBeCloseTo(dragged.left, 0);
+    const { left, top } = rectOf(grip());
+    const to = (x: number) => ({ pointerId: 1, clientX: left + x, clientY: top });
+    grip().setPointerCapture = noop;
+    fireEvent.pointerDown(grip(), to(0));
+    for (const x of [50, 100, 200]) {
+      fireEvent.pointerMove(grip(), to(x));
+      expect(seen).toEqual([]);
+    }
+    const dragged = toolbar();
+    fireEvent.pointerUp(grip(), to(200));
+    expect(seen).toEqual([dragged.left]);
   });
 
   it('put the options away when they are moved', async () => {
