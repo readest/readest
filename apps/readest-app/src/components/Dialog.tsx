@@ -114,9 +114,11 @@ const Dialog: React.FC<DialogProps> = ({
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
   // Set while a Tab that started inside the dialog moves focus.
   const tabFromInsideRef = useRef<'forward' | 'back' | null>(null);
-  // The key listeners below are bound once per open, so they read the latest onBack here.
-  const onBackRef = useRef(onBack);
-  onBackRef.current = onBack;
+  // The key listeners below are bound once per open, so they read the latest handler here.
+  const onKeyBackRef = useRef(onBack ?? onClose);
+  useLayoutEffect(() => {
+    onKeyBackRef.current = onBack ?? onClose;
+  });
   const iconSize22 = useResponsiveSize(22);
   const isMobile = window.innerWidth < 640 || window.innerHeight < 640;
   const [keyboardInset, setKeyboardInset] = useState(0);
@@ -240,14 +242,14 @@ const Dialog: React.FC<DialogProps> = ({
     if (dialogRef.current?.querySelector('dialog[open]')) return false;
     if (event instanceof CustomEvent) {
       if (event.detail.keyName === 'Back') {
-        (onBackRef.current ?? onClose)();
+        onKeyBackRef.current();
         return true;
       }
     } else {
       if (event.key === 'Escape') {
         // Escape in an open <select> closes its list, not the dialog around it.
         const select = event.target instanceof Element && event.target.closest('select');
-        if (!select || !isPickerOpen(select)) (onBackRef.current ?? onClose)();
+        if (!select || !isPickerOpen(select)) onKeyBackRef.current();
       } else if (event.key === 'Tab') {
         keepTabInside(event);
       }

@@ -3317,5 +3317,7 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Använd din egen DeepL-API-nyckel. Förfrågningar skickas direkt från den här enheten till tjänsten.",
   "Rate Readest on Google Play": "Betygsätt Readest på Google Play",
   "Rate Readest on the App Store": "Betygsätt Readest i App Store",
-  "Note Width": "Anteckningens bredd"
+  "Note Width": "Anteckningens bredd",
+  "Drag to move": "Dra för att flytta",
+  "Damaged files left out: {{skipped}}": "Skadade filer som hoppades över: {{skipped}}"
 }

@@ -230,7 +230,20 @@ export class NativePageTurn extends CapturedPageTurn {
     if (!this.#eligible(style)) return super.prepareCapture(style);
     this.#claim();
     if (this.#dead || this.#scene || this.#session) return Promise.resolve(false);
-    if (this.#warming) return this.#warming;
+    // An aborted warm-up, as after an invalidation, takes no more pages: warm
+    // again once it has lowered its cover, unless the reader has closed, a
+    // turn has started, or Read Aloud or Auto Scroll has started meanwhile.
+    if (this.#warming) {
+      if (!this.#abort?.signal.aborted) return this.#warming;
+      const turn = this.#turn;
+      return this.#warming.then(
+        () =>
+          !this.#dead &&
+          this.#turn === turn &&
+          this.host.isPreviewAllowed?.() !== false &&
+          this.prepareCapture(style),
+      );
+    }
     const rect = this.#rect();
     const key = this.#key();
     if (!rect || !key || !this.#allowed()) return Promise.resolve(false);

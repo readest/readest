@@ -10,13 +10,15 @@
 
 import env from '@/services/environment';
 import { TtsStatsRecorder, type TtsStatsSession } from '@/services/statistics/ttsStatsRecorder';
-import { stubTranslation as _ } from '@/utils/misc';
+import i18n from '@/i18n/i18n';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
 import { releaseUnblockAudio, ttsMediaBridge, TTSMediaBridgeMeta } from './ttsMediaBridge';
 import type { PlaybackSource } from '@/services/playback/playbackSource';
 import type { TTSController } from './TTSController';
+
+const _ = (key: string) => i18n.t(key, { defaultValue: key });
 
 export type TTSSessionMeta = TTSMediaBridgeMeta;
 

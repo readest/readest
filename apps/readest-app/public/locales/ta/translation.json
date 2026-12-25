@@ -46,12 +46,12 @@
   "Confirm Deletion": "நீக்குதலை உறுதிசெய்யவும்",
   "Are you sure to delete {{count}} selected book(s)?_one": "தேர்ந்தெடுக்கப்பட்ட புத்தகத்தை நீக்க உறுதியா?",
   "Are you sure to delete {{count}} selected book(s)?_other": "தேர்ந்தெடுக்கப்பட்ட {{count}} புத்தகங்களை நீக்க உறுதியா?",
-  "Deselect Book": "புத்தகத்தை தேர்வுநீக்கவум்",
+  "Deselect Book": "புத்தகத்தை தேர்வுநீக்கவும்",
   "Select Book": "புத்தகத்தை தேர்வு செய்யவும்",
   "Show Book Details": "புத்தக விவரங்களைக் காட்டவும்",
   "Download Book": "புத்தகத்தை பதிவிறக்கவும்",
   "Upload Book": "புத்தகத்தை பதிவேற்றவும்",
-  "Deselect Group": "குழுவை தேர்வுநீক்கவும்",
+  "Deselect Group": "குழுவை தேர்வுநீக்கவும்",
   "Select Group": "குழுவை தேர்வு செய்யவும்",
   "Untitled Group": "பெயரிடப்படாத குழு",
   "Group Books": "புத்தகங்களை குழுவாக்கவும்",
@@ -621,7 +621,7 @@
   "Quick Colors": "விரைவு நிறங்கள்",
   "Highlighter": "ஹைலைட்டர்",
   "Save Book Cover": "அட்டையைச் சேமிக்கவும்",
-  "Auto-save last book cover": "அවසන් புத்தகக் கோப்பு காலியாக உள்ளது",
+  "Auto-save last book cover": "கடைசிப் புத்தக அட்டையைத் தானாகச் சேமிக்கவும்",
   "Back": "பின் செல்ல",
   "Back / Close": "பின் செல்ல / மூடு",
   "Confirmation email sent! Please check your old and new email addresses to confirm the change.": "உறுதிப்பத்திர மின்னஞ்சல் அனுப்பப்பட்டுள்ளது! மாற்றத்தை உறுதிப்படுத்த உங்கள் பழைய மற்றும் புதிய மின்னஞ்சல் முகவரிகளை சரிபார்க்கவும்.",
@@ -3317,5 +3317,7 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "உங்கள் சொந்த DeepL API விசையைப் பயன்படுத்தவும். கோரிக்கைகள் இந்தச் சாதனத்திலிருந்து நேரடியாகச் சேவைக்குச் செல்லும்.",
   "Rate Readest on Google Play": "Google Play-இல் Readest-ஐ மதிப்பிடுங்கள்",
   "Rate Readest on the App Store": "App Store-இல் Readest-ஐ மதிப்பிடுங்கள்",
-  "Note Width": "குறிப்பின் அகலம்"
+  "Note Width": "குறிப்பின் அகலம்",
+  "Drag to move": "நகர்த்த இழுக்கவும்",
+  "Damaged files left out: {{skipped}}": "தவிர்க்கப்பட்ட சேதமடைந்த கோப்புகள்: {{skipped}}"
 }
