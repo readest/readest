@@ -93,6 +93,22 @@ describe('useToolbarKeyNavigation', () => {
       await waitForAutoFocus();
       expect(document.activeElement).not.toBe(document.querySelector('[data-testid="btn-1"]'));
     });
+
+    it('leaves the focus where it is while a modal dialog is open', async () => {
+      simulateKeyboardActivation();
+      render(
+        <>
+          <TestToolbar isVisible={true} />
+          <div role='dialog' aria-modal='true'>
+            <input data-testid='dialog-input' />
+          </div>
+        </>,
+      );
+      const input = document.querySelector<HTMLElement>('[data-testid="dialog-input"]')!;
+      input.focus();
+      await waitForAutoFocus();
+      expect(document.activeElement).toBe(input);
+    });
   });
 
   describe('left/right navigation', () => {
