@@ -915,7 +915,10 @@ async function restoreLibraryEntries(
   // A book whose damaged file was skipped may have no copy on this device.
   for (const name of skipped) {
     const book = currentBooksMap.get(name.slice(0, name.indexOf('/')));
-    if (book && !(await appService.isBookAvailable(book))) book.downloadedAt = null;
+    if (!book) continue;
+    // Not isBookAvailable(): a web address, or being an audiobook, is enough for it.
+    const size = await appService.getBookFileSize(book).catch(() => null);
+    if (size === null) book.downloadedAt = null;
   }
 
   // Save merged library

@@ -26,9 +26,9 @@ const makeBook = (hash: string) =>
   }) as Book;
 
 /** A backup whose files are stored as they are, with a byte changed in the `damaged` ones. */
-const makeBackup = async (files: Record<string, string>, damaged: string[]) => {
+const makeBackup = async (files: Record<string, string>, damaged: string[], added: Book) => {
   const zip = new ZipWriter(new Uint8ArrayWriter(), { level: 0 });
-  await zip.add('library.json', new TextReader(JSON.stringify([makeBook(HERE), makeBook(NEW)])));
+  await zip.add('library.json', new TextReader(JSON.stringify([makeBook(HERE), added])));
   for (const [name, text] of Object.entries(files)) {
     await zip.add(name, new Uint8ArrayReader(new TextEncoder().encode(text)));
   }
@@ -37,7 +37,7 @@ const makeBackup = async (files: Record<string, string>, damaged: string[]) => {
   return new Blob([bytes]);
 };
 
-const restore = async (files: Record<string, string>, damaged: string[]) => {
+const restore = async (files: Record<string, string>, damaged: string[], added = makeBook(NEW)) => {
   const disk: Record<string, string> = {
     [`${HERE}/a.epub`]: 'the good copy',
     [`${HERE}/config.json`]: '{"progress":[1,10],"updatedAt":1}',
@@ -49,7 +49,7 @@ const restore = async (files: Record<string, string>, damaged: string[]) => {
     saveLibraryBooks: async (books: Book[]) => {
       library = books;
     },
-    isBookAvailable: async (book: Book) => `${book.hash}/a.epub` in disk,
+    getBookFileSize: async (book: Book) => disk[`${book.hash}/a.epub`]?.length ?? null,
     resolveFilePath: async (path: string) => path,
     readFile: async (path: string) => disk[path],
     writeFile: async (path: string, _base: string, content: string | ArrayBuffer) => {
@@ -58,7 +58,7 @@ const restore = async (files: Record<string, string>, damaged: string[]) => {
     exists: async () => true,
     importBook,
   } as unknown as AppService;
-  const result = await restoreFromBackupZip(appService, await makeBackup(files, damaged));
+  const result = await restoreFromBackupZip(appService, await makeBackup(files, damaged, added));
   const downloadedAt = Object.fromEntries(library.map((b) => [b.hash, b.downloadedAt]));
   return { disk, result, downloadedAt, importBook };
 };
@@ -89,6 +89,13 @@ it('lists a new book with a damaged file as not on the device', async () => {
   expect(downloadedAt[NEW]).toBeNull();
   expect(disk[`${NEW}/cover.png`]).toBe(BACKUP[`${NEW}/cover.png`]);
   expect(result.filesSkipped).toBe(1);
+});
+
+it('lists one that opens from the web, but has no file, as not on the device', async () => {
+  const fromWeb = { ...makeBook(NEW), url: 'https://books.example/a.epub' };
+  const { downloadedAt } = await restore(BACKUP, [`${NEW}/a.epub`], fromWeb);
+
+  expect(downloadedAt[NEW]).toBeNull();
 });
 
 it('keeps the place in a book when its config in the backup is damaged', async () => {

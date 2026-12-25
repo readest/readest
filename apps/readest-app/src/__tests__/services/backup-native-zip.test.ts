@@ -300,7 +300,7 @@ describe('restoreFromBackupZip on Tauri', () => {
     };
 
     const result = await restoreFromBackupZip(
-      { ...appService, isBookAvailable: async () => true } as AppService,
+      { ...appService, getBookFileSize: async () => 1 } as AppService,
       new Blob(),
       undefined,
       'content://picked/zip',
