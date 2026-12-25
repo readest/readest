@@ -58,8 +58,21 @@ const NavigationRow: React.FC<NavigationRowProps> = ({
         </span>
       )}
       <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
-        <SettingLabel>{title}</SettingLabel>
-        {status && <span className='text-base-content/65 truncate text-[0.85em]'>{status}</span>}
+        {/* Either can be a name the user gave. */}
+        <SettingLabel
+          dir='auto'
+          className='[text-align:-webkit-match-parent] [text-align:match-parent]'
+        >
+          {title}
+        </SettingLabel>
+        {status && (
+          <span
+            dir='auto'
+            className='text-base-content/65 truncate text-[0.85em] [text-align:-webkit-match-parent] [text-align:match-parent]'
+          >
+            {status}
+          </span>
+        )}
       </div>
       {badge && <span className='badge badge-sm badge-ghost shrink-0'>{badge}</span>}
       <MdChevronRight className='text-base-content/50 h-5 w-5 shrink-0 rtl:-scale-x-100' />

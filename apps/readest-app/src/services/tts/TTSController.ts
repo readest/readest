@@ -345,7 +345,7 @@ export class TTSController extends EventTarget {
   #speakWordOffsets: (TTSWordOffset | null)[] = [];
   // The part of a sentence being spoken, and where in the sentence's text its
   // words start.
-  #speakPart?: { offset: number; range: Range; wordsFrom: number };
+  #speakPart?: { offset: number; length: number; range: Range; wordsFrom: number };
   #speakWordRanges: (Range | null | undefined)[] = [];
   #suppressMarkHighlight = false;
   // The mark dispatchSpeakMark last set on the live TTS, so a look-ahead that
@@ -2498,7 +2498,14 @@ export class TTSController extends EventTarget {
       this.#suppressMarkHighlight = false;
     }
     const end = paragraph?.indexOf(rest) ?? -1;
-    return end < 0 ? '' : unescapeXMLText(paragraph!.slice(0, end).replace(/<[^>]*>/g, ''));
+    if (end < 0) return '';
+    // The text between the tags, never rendered.
+    return unescapeXMLText(
+      paragraph!
+        .slice(0, end)
+        .split(/<[^>]*>/)
+        .join(''),
+    );
   }
 
   async #preprocessSSML(ssml?: string, forSynthesis = false) {
@@ -3473,7 +3480,8 @@ export class TTSController extends EventTarget {
     const last = this.#speakPart;
     const wordsEnd = this.#speakWordOffsets.reduce(
       (end, word) => word?.end ?? end,
-      last?.wordsFrom ?? 0,
+      // Without word times, all of its text was spoken.
+      (last?.wordsFrom ?? 0) + (this.#speakWordOffsets.length ? 0 : (last?.length ?? 0)),
     );
     this.#speakPart = undefined;
     this.#resetSpeakWords();
@@ -3505,7 +3513,12 @@ export class TTSController extends EventTarget {
             range.startContainer === last.range.startContainer &&
             range.startOffset === last.range.startOffset &&
             mark.offset > last.offset;
-          this.#speakPart = { offset: mark.offset, range, wordsFrom: goesOn ? wordsEnd : 0 };
+          this.#speakPart = {
+            offset: mark.offset,
+            length: mark.text.trim().length,
+            range,
+            wordsFrom: goesOn ? wordsEnd : 0,
+          };
         }
         this.#speakWordsArmed = !!range;
         this.#markInWordMode = wordMode;

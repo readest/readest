@@ -322,6 +322,23 @@ describe('a sentence spoken in parts', () => {
     expect(ranges.at(-1)).toBe('“Tom said go,” '.length);
   });
 
+  // A character's service can give no word times when the reading voice's does.
+  test('nor when the earlier part had no word times', async () => {
+    const { controller } = await setUp('<p>“Tom said go,” Tom said.</p>', () => roles());
+    controller.view.tts!.start();
+    const starts: number[] = [];
+    vi.mocked(controller.view.getCFI).mockImplementation((_index, range) => {
+      starts.push(range!.startOffset);
+      return range!.toString();
+    });
+    controller.dispatchSpeakMark({ offset: 0, name: '0', text: '“Tom said go,”', language: 'en' });
+    controller.prepareSpeakWords([]);
+    controller.dispatchSpeakMark({ offset: 14, name: '0', text: ' Tom said.', language: 'en' });
+    controller.prepareSpeakWords(['Tom', 'said']);
+    controller.dispatchSpeakWord(0);
+    expect(starts.at(-1)).toBe('“Tom said go,” '.length);
+  });
+
   // Its first sentence has the same mark as the last paragraph's, and can start
   // after something that isn't spoken.
   test('words of the next paragraph are looked for from its start', async () => {
