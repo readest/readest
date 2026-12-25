@@ -3405,5 +3405,9 @@
   "Multi-role Narration": "קריינות מרובת דמויות",
   "Add Character": "הוספת דמות",
   "Separate names with commas": "הפרידו בין השמות בפסיקים",
-  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "ציטוט מוקרא בקול של הדמות ששמה מופיע לידו. הוסיפו את כל מי שמדבר."
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "ציטוט מוקרא בקול של הדמות ששמה מופיע לידו. הוסיפו את כל מי שמדבר.",
+  "Add Characters from X-Ray": "הוספת דמויות מ-X-Ray",
+  "Find Speakers in This Chapter": "איתור הדוברים בפרק הזה",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "לציטוטים שאין שם לידם. הטקסט שסביבם נשלח אל {{service}}.",
+  "Speakers found: {{number}}": "דוברים שנמצאו: {{number}}"
 }

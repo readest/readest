@@ -16,7 +16,8 @@ import {
   truncateSSMLAfterMark,
   unescapeXMLText,
 } from '@/utils/ssml';
-import { applyRoleVoices } from './roleVoices';
+import { applyRoleVoices, type Dialogue, readDialogue } from './roleVoices';
+import { loadSpeakers } from './speakerStore';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
@@ -1630,7 +1631,7 @@ export class TTSController extends EventTarget {
       const parts = new Map<string, SentencePart[]>();
       let raw = tts.start();
       for (let blockIndex = 0; raw; blockIndex++) {
-        const ssml = await this.#preprocessSSML(raw, true);
+        const ssml = await this.#preprocessSSML(raw, true, sectionIndex);
         for (const mark of ssml ? parseSSMLMarks(ssml, this.ttsLang || 'en').marks : []) {
           const label = `${blockIndex}:${mark.name}`;
           const part = { lang: mark.language, text: mark.text, voice: mark.voice };
@@ -1650,6 +1651,23 @@ export class TTSController extends EventTarget {
       console.warn('TTS enumeration failed for section', sectionIndex, err);
       return null;
     }
+  }
+
+  // The paragraphs of a section as they are read, for finding who says what no
+  // name next to it tells.
+  async listDialogue(sectionIndex: number): Promise<Dialogue[]> {
+    const section = this.view.book.sections?.[sectionIndex];
+    if (!section?.createDocument) return [];
+    const doc = await this.#createSectionDoc(section);
+    const { TTS } = await import('foliate-js/tts.js');
+    const { textWalker } = await import('foliate-js/text-walker.js');
+    const tts = new TTS(doc, textWalker, this.#createNodeFilter(), () => {}, 'sentence');
+    const characters = this.getRoles?.()?.characters ?? [];
+    const paragraphs: Dialogue[] = [];
+    for (let ssml = tts.start(); ssml; ssml = tts.next()) {
+      paragraphs.push(readDialogue(this.#readAloudText(ssml), characters));
+    }
+    return paragraphs;
   }
 
   getTTSDownloader(): TTSDownloader | null {
@@ -2501,23 +2519,32 @@ export class TTSController extends EventTarget {
     return end < 0 ? '' : unescapeXMLText(paragraph!.slice(0, end).replace(/<[^>]*>/g, ''));
   }
 
-  async #preprocessSSML(ssml?: string, forSynthesis = false) {
+  // The text of an SSML that is read, as the book has it.
+  #readAloudText(ssml: string) {
+    const text = ssml.replace(/<emphasis[^>]*>([^<]+)<\/emphasis>/g, '$1');
+    return this.ttsTargetLang ? filterSSMLWithLang(text, this.ttsTargetLang) : text;
+  }
+
+  async #preprocessSSML(ssml?: string, forSynthesis = false, sectionIndex = this.#ttsSectionIndex) {
     if (!ssml) return;
     if (!forSynthesis && this.narrationActive) return ssml;
     if (this.getRoles) this.#roles = this.getRoles();
     const characters = this.#roles?.enabled ? this.#roles.characters : undefined;
-    const before = characters ? this.#textBefore(ssml) : '';
-    ssml = ssml.replace(/<emphasis[^>]*>([^<]+)<\/emphasis>/g, '$1');
-
     // Speakers come from the text that is read, and before the dashes some
     // languages set dialogue with are replaced.
     if (characters) {
-      if (this.ttsTargetLang) ssml = filterSSMLWithLang(ssml, this.ttsTargetLang);
+      const before = this.#textBefore(ssml);
+      const known =
+        this.appService && this.bookKey
+          ? (await loadSpeakers(this.appService, this.bookKey.split('-')[0]!))[sectionIndex]
+          : undefined;
+      ssml = this.#readAloudText(ssml);
       const lang = this.ttsTargetLang || parseSSMLLang(ssml, this.ttsLang);
-      ssml = applyRoleVoices(ssml, characters, speechLangCode(lang), before);
+      ssml = applyRoleVoices(ssml, characters, speechLangCode(lang), before, known);
     }
 
     ssml = ssml
+      .replace(/<emphasis[^>]*>([^<]+)<\/emphasis>/g, '$1')
       .replace(/[–—]/g, ',')
       .replace('<break/>', ' ')
       .replace(/\.{3,}/g, '   ')

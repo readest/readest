@@ -70,6 +70,8 @@ import { usePlayerResize } from './usePlayerResize';
 import SpeedRuler, { formatRate } from './SpeedRuler';
 import TTSChaptersView from './TTSChaptersView';
 import { TTSRolesView, TTSRoleView } from './TTSRolesView';
+import type { SpeakerSearch } from './useSpeakerSearch';
+import { useXRayCharacters } from './useXRayCharacters';
 import { TTS_STOP_AT_CHAPTER_END } from '@/services/tts/TTSSessionManager';
 import type { UseTTSDownloadsResult } from '@/app/reader/hooks/useTTSDownloads';
 
@@ -155,6 +157,7 @@ type TTSPlayerSheetProps = {
   onPlayFromLyric: (index: number) => Promise<void>;
   downloads: UseTTSDownloadsResult;
   activeSectionIndex: number | null;
+  speakerSearch?: SpeakerSearch;
 };
 
 // Lyric line sizes (px) the A−/A+ buttons step through; 14 is the old text-sm.
@@ -205,6 +208,7 @@ const TTSPlayerSheet = ({
   onPlayFromLyric,
   downloads,
   activeSectionIndex,
+  speakerSearch,
 }: TTSPlayerSheetProps) => {
   const _ = useTranslation();
   const router = useAppRouter();
@@ -434,6 +438,7 @@ const TTSPlayerSheet = ({
 
   const roles: TTSRoles = viewSettings?.ttsRoles ?? { enabled: false, characters: [] };
   const roleLang = speechLangCode(voiceLanguage || ttsLang);
+  const xrayCharacters = useXRayCharacters(bookKey, view === 'roles', roles.characters);
   const savedRole = roles.characters.find(({ id }) => id === roleId);
   // A new character is saved once it has a name.
   const role = roleId ? (savedRole ?? { id: roleId, name: '', aliases: [], voices: {} }) : null;
@@ -1117,6 +1122,16 @@ const TTSPlayerSheet = ({
             setRoleId(uniqueId());
             setView('role');
           }}
+          onAddFromXRay={
+            xrayCharacters.length > 0
+              ? () =>
+                  saveRoles({
+                    enabled: roles.enabled || !roles.characters.length,
+                    characters: [...roles.characters, ...xrayCharacters],
+                  })
+              : undefined
+          }
+          search={speakerSearch}
         />
       )}
       {view === 'role' && role && (

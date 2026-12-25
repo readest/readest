@@ -1421,6 +1421,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     return (await ttsControllerRef.current?.getLyrics()) ?? null;
   }, []);
 
+  const handleListDialogue = useCallback(
+    async (section: number) => (await ttsControllerRef.current?.listDialogue(section)) ?? [],
+    [],
+  );
+
   const handleGetLyricActiveIndex = useCallback(() => {
     return ttsControllerRef.current?.getCurrentLyricIndex() ?? -1;
   }, []);
@@ -1696,6 +1701,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     handleGetPlaybackInfo,
     handleSupportsPlaybackInfo,
     handleGetLyrics,
+    handleListDialogue,
     handleGetLyricActiveIndex,
     handleGetLyricPage,
     handlePlayFromLyric,

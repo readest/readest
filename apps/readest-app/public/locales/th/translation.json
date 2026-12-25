@@ -3241,5 +3241,9 @@
   "Multi-role Narration": "การบรรยายหลายตัวละคร",
   "Add Character": "เพิ่มตัวละคร",
   "Separate names with commas": "คั่นชื่อด้วยเครื่องหมายจุลภาค",
-  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "คำพูดจะอ่านด้วยเสียงของตัวละครที่มีชื่ออยู่ข้างๆ เพิ่มทุกคนที่พูด"
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "คำพูดจะอ่านด้วยเสียงของตัวละครที่มีชื่ออยู่ข้างๆ เพิ่มทุกคนที่พูด",
+  "Add Characters from X-Ray": "เพิ่มตัวละครจาก X-Ray",
+  "Find Speakers in This Chapter": "ค้นหาผู้พูดในบทนี้",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "สำหรับคำพูดที่ไม่มีชื่ออยู่ข้าง ๆ โดยจะส่งข้อความรอบ ๆ ไปยัง {{service}}",
+  "Speakers found: {{number}}": "พบผู้พูด: {{number}}"
 }

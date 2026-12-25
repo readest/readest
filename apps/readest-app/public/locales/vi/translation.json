@@ -3241,5 +3241,9 @@
   "Multi-role Narration": "Lời kể nhiều vai",
   "Add Character": "Thêm nhân vật",
   "Separate names with commas": "Phân tách các tên bằng dấu phẩy",
-  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Lời thoại được đọc bằng giọng của nhân vật được nêu tên bên cạnh. Hãy thêm tất cả những ai có lời thoại."
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Lời thoại được đọc bằng giọng của nhân vật được nêu tên bên cạnh. Hãy thêm tất cả những ai có lời thoại.",
+  "Add Characters from X-Ray": "Thêm nhân vật từ X-Ray",
+  "Find Speakers in This Chapter": "Tìm người nói trong chương này",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Dành cho lời thoại không có tên bên cạnh. Văn bản xung quanh được gửi đến {{service}}.",
+  "Speakers found: {{number}}": "Số người nói tìm được: {{number}}"
 }
