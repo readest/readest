@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { paragraphKey } from '@/services/tts/roleVoices';
 import type { TTSRoles } from '@/services/tts/types';
+import type { TTSCacheStore } from '@/services/tts/providers/cache';
 import type { SpeechProvider, SpeechSynthesisRequest } from '@/services/tts/providers/types';
 import type { AppService } from '@/types/system';
 import type { FoliateView } from '@/types/view';
@@ -196,6 +197,17 @@ describe('reading characters in their own voices', () => {
     await flush();
     expect(asked()[0]).toEqual(['tom', '“Go home,”']);
     await controller.stop();
+  });
+
+  test('the lengths of stored lines are looked up in the characters’ voices too', async () => {
+    const { controller, client } = await setUp(TEXT, () => roles());
+    const getSectionDurations = vi.fn(async () => new Map<number, number>());
+    const { CachingProvider } = await import('@/services/tts/providers/cache');
+    const store = { getSectionDurations } as unknown as TTSCacheStore;
+    Object.assign(client, { provider: new CachingProvider(provider, store) });
+    await controller.ensureTimeline();
+    await flush();
+    expect(getSectionDurations).toHaveBeenCalledWith(0, expect.any(String), 'tom');
   });
 
   test('a translation read on its own has the voices too', async () => {
