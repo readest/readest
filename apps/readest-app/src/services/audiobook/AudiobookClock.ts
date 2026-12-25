@@ -199,6 +199,8 @@ export class BlobAudioClock extends HtmlAudioClock {
     if (path !== this.#path || !this.#url) {
       this.#abort = new AbortController();
       this.#fetching = true;
+      // The last track must not play on while this one downloads.
+      this.pause();
       let blob: Blob;
       try {
         blob = await this.#loadBlob(path, this.#abort.signal);
