@@ -1561,9 +1561,10 @@ describe('TTSPlayerSheet', () => {
     });
 
     describe('while the speakers of a chapter are shown', () => {
-      const lines = (text: string) => [readDialogue(`<speak>${text}</speak>`, [tom, anna])];
       const onListDialogue = vi.fn(async (section: number) =>
-        lines(section === 5 ? '“No.”' : '“Yes.”'),
+        (section === 5 ? ['“No.”'] : ['“No.”', '“Yes.”']).map((text) =>
+          readDialogue(`<speak>${text}</speak>`, [tom, anna]),
+        ),
       );
       const speakerOf = (quote: string) => screen.getByLabelText(quote) as HTMLSelectElement;
       const show = async () => {
@@ -1596,10 +1597,9 @@ describe('TTSPlayerSheet', () => {
         );
         await act(async () => fireEvent.change(speakerOf('“No.”'), { target: { value: 'a' } }));
         await change({ activeSectionIndex: 6 });
-        expect(speakerOf('“Yes.”')).toBeTruthy();
         await act(async () => write());
-        expect(speakerOf('“Yes.”')).toBeTruthy();
-        expect(screen.queryByLabelText('“No.”')).toBeNull();
+        expect(speakerOf('“Yes.”').value).toBe('');
+        expect(speakerOf('“No.”').value).toBe('');
       });
     });
 
