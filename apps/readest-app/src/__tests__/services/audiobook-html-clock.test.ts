@@ -90,10 +90,10 @@ describe('undecodable', () => {
     expect(seen).toEqual([undecodable]);
   });
 
-  it('is set for a file on the device, which has no connection to lose', async () => {
+  it.each([3, 4])('is set for a file on the device, with code %i and no cause', async (code) => {
     const clock = new HtmlAudioClock();
     await clock.load('asset://localhost/book/1.m4b', 0);
-    fail(4);
+    fail(code);
     expect(clock.undecodable).toBe(true);
   });
 
@@ -110,6 +110,9 @@ describe('undecodable', () => {
     get.mockRejectedValueOnce(new Error('offline'));
     await expect(clock.load('/2', 0)).rejects.toThrow('offline');
     expect(clock.undecodable).toBe(false);
+    await clock.load('/3', 0);
+    fail(4);
+    expect(clock.undecodable).toBe(true);
   });
 });
 
