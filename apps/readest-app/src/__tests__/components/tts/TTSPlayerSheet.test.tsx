@@ -1387,7 +1387,8 @@ describe('TTSPlayerSheet', () => {
 
     test('assigns the voices of the engine that took over', async () => {
       const jean = { id: 'jean', name: 'Jean', lang: 'en-US' };
-      const later = [{ id: 'other-tts', name: 'Other', voices: [jean] }];
+      const michel = { id: 'michel', name: 'Michel', lang: 'en-US' };
+      const later = [{ id: 'other-tts', name: 'Other', voices: [michel, jean] }];
       const onGetVoices = vi.fn().mockResolvedValue(voiceGroups);
       viewSettings['ttsRoles'] = { enabled: false, characters: [anna] };
       const { readWith } = await open({ onGetVoices });
@@ -1400,6 +1401,25 @@ describe('TTSPlayerSheet', () => {
       await act(async () => load());
       fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
       expect(saved()?.characters).toEqual([{ ...anna, voices: { en: 'jean' } }]);
+    });
+
+    test('assigns voices for the language being read, whatever was picked before', async () => {
+      getBookData.mockReturnValue({
+        book: { title: 'Alice', format: 'EPUB', metadata: { language: ['en', 'fr'] } },
+      });
+      viewSettings['ttsRoles'] = { enabled: false, characters: [anna] };
+      await open();
+      fireEvent.click(screen.getByLabelText('Go Back'));
+      const inFrench = () =>
+        fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'fr' } });
+      inFrench();
+      fireEvent.click(screen.getByText('Multi-role Narration'));
+      fireEvent.click(screen.getByText('Anna'));
+      fireEvent.click(screen.getByText('Voice'));
+      inFrench();
+      for (let i = 0; i < 2; i++) fireEvent.click(screen.getByLabelText('Go Back'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      expect(saved()?.characters).toEqual([{ ...anna, voices: { en: expect.any(String) } }]);
     });
 
     test('adds the characters the X-Ray knows and the list doesn’t', async () => {
