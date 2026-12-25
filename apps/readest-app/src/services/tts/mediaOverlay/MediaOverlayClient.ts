@@ -728,6 +728,15 @@ export class MediaOverlayClient implements TTSClient {
     return audio === this.#player && this.#player.playedPast(href);
   }
 
+  // Whether the player played on past `par` before JS got to it. A clip at or
+  // before the last one announced was stepped back to, to be heard again.
+  #heardUnseen(player: NativeNarrationPlayer, par: NarrationPar): boolean {
+    if (!player.playedPast(par.audioHref)) return false;
+    const last = this.#playedPar;
+    if (last?.audioHref === par.audioHref) return par.clipBegin > last.clipBegin;
+    return last?.audioHref !== player.href;
+  }
+
   async getPlaybackCatchUp(
     ssml: string,
     signal: AbortSignal,
@@ -816,7 +825,7 @@ export class MediaOverlayClient implements TTSClient {
       const hasRequestedStart = runIndex === 0 && requestedStart !== null;
       if (this.#player && this.#audio === this.#player) {
         await this.#player.sync().catch(() => undefined);
-        if (!hasRequestedStart && this.#player.playedPast(run.audioHref)) continue;
+        if (!hasRequestedStart && this.#heardUnseen(this.#player, run.pars[0]!)) continue;
       }
 
       const signals = [signal, this.#playback.signal];

@@ -1417,6 +1417,21 @@ describe('narration mark source and timeline', () => {
     expect(preloadSection.mock.calls[1]![0]).toBe(preloadSection.mock.calls[0]![0]);
   });
 
+  test('does not offer the next section when reading stops at the end of the chapter', async () => {
+    const controller = new TTSController(null, makeView([true, true]));
+    await controller.init();
+    await controller.initViewTTS(0);
+    const client = controller.ttsMediaOverlayClient;
+    const capabilities = client.getCapabilities();
+    vi.spyOn(client, 'getCapabilities').mockReturnValue({ ...capabilities, preloadsAudio: true });
+    const preloadSection = vi.spyOn(client, 'preloadSection').mockResolvedValue();
+    controller.stopAtChapterEnd = true;
+
+    await controller.preloadNextSSML();
+
+    expect(preloadSection).not.toHaveBeenCalled();
+  });
+
   test('offers the next narrated section, stepping over one without a recording', async () => {
     const view = makeView([true, false, true]);
     const controller = new TTSController(null, view);

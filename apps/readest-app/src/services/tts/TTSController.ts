@@ -2378,7 +2378,7 @@ export class TTSController extends EventTarget {
       // Offered again on every preload: the client takes it only once this
       // section's last audio file is playing (#7193).
       const narration = await this.#nextOpening.narration;
-      if (narration) await this.#queueNarration(narration);
+      if (narration && !this.stopAtChapterEnd) await this.#queueNarration(narration);
       for (const ssml of await this.#nextOpening.ssmls) {
         if (!budgetLeft()) break;
         rawSsmls.push(ssml);

@@ -24,7 +24,7 @@ interface PlayoutPosition {
   index: number;
   positionMs: number;
   playing: boolean;
-  // Android: the item the playlist ended on, once nothing is current.
+  // The item the playlist ended on, once nothing is current.
   endedIndex?: number;
 }
 
@@ -66,12 +66,15 @@ export class NativeNarrationPlayer {
   readonly cancelsPendingLoads: boolean;
   // Android repeats an A-B span itself (see setLoop).
   readonly loopsNatively: boolean;
+  // On iOS a load drops every file queued, even one after the file loaded.
+  readonly #loadDropsQueue: boolean;
 
   constructor(appService?: AppService | null) {
     this.supportsStreaming = !appService?.isLinuxApp;
-    this.queuesNext = !!appService?.isAndroidApp;
+    this.queuesNext = !!(appService?.isAndroidApp || appService?.isIOSApp);
     this.cancelsPendingLoads = !!appService?.isLinuxApp;
     this.loopsNatively = !!appService?.isAndroidApp;
+    this.#loadDropsQueue = !!appService?.isIOSApp;
   }
 
   static isSupported(appService?: AppService | null): boolean {
@@ -380,8 +383,8 @@ export class NativeNarrationPlayer {
   }
 
   // Queue a file to play after `after`, the file now playing, without JS
-  // (Android only): the WebView can be suspended under screen lock while the
-  // native player runs.
+  // (Android and iOS): the WebView can be suspended under screen lock while
+  // the native player runs.
   async queue(href: string, blob: Blob, after: string): Promise<void> {
     if (this.#playlist.includes(href)) return;
     await this.ensureReady();
@@ -457,8 +460,8 @@ export class NativeNarrationPlayer {
     });
     signal?.throwIfAborted();
     // A file already in the playlist is jumped to and the ones before it are
-    // dropped; anything else replaces the playlist.
-    const index = this.#playlist.indexOf(href);
+    // dropped; anything else replaces the playlist, as every load does on iOS.
+    const index = this.#loadDropsQueue ? -1 : this.#playlist.indexOf(href);
     this.#playlist = index >= 0 ? this.#playlist.slice(index) : [href];
     this.#nativeIndex = 0;
     this.#seenIndex = 0;
