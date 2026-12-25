@@ -131,8 +131,8 @@ export class TTSMediaBridge {
   // Push artwork on the first native metadata write after a bind. Later mark
   // updates omit it: Swift merges into the existing nowPlayingInfo, so the
   // cover survives, and re-decoding a multi-MB base64 image per sentence does
-  // not. Sending artwork: '' instead is what used to wipe the cover — empty
-  // string is truthy for the WebKit mirror and non-nil for Swift's optional.
+  // not. Sending artwork: '' instead is what used to wipe the cover: an
+  // empty string is non-nil for Swift's optional.
   #pushArtwork = true;
   #bindingId = 0;
   #lastSectionLabel: string | undefined;
