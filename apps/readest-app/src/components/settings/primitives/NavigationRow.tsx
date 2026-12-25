@@ -61,7 +61,7 @@ const NavigationRow: React.FC<NavigationRowProps> = ({
         {/* Either can be a name the user gave. */}
         <SettingLabel
           dir='auto'
-          className='[text-align:-webkit-match-parent] [text-align:match-parent]'
+          className='-me-5 pe-5 [text-align:-webkit-match-parent] [text-align:match-parent]'
         >
           {title}
         </SettingLabel>
