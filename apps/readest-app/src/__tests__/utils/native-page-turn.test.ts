@@ -312,6 +312,38 @@ describe('Android native page-turn pipeline', () => {
     }
   });
 
+  it('warms the pages again when an invalidation lands as a warm-up ends', async () => {
+    const f = fixture();
+    const reply = f.call.getMockImplementation()!;
+    let endIdle: (() => void) | undefined;
+    f.call.mockImplementation(async (args) => {
+      const result = reply(args);
+      if (args.op === 'idle' && !endIdle) await new Promise<void>((resolve) => (endIdle = resolve));
+      return result;
+    });
+    try {
+      const warming = f.controller.prepareCapture('curl');
+      await vi.waitFor(() => expect(endIdle).toBeDefined());
+      // The next section loads under the last preview and the paginator
+      // stabilizes while the warm-up lowers its cover.
+      f.controller.invalidateNativePages();
+      f.controller.invalidatePreparedCapture();
+      const again = f.controller.prepareCapture('curl');
+      endIdle!();
+      await warming;
+      await again;
+
+      const ops = f.call.mock.calls.map(([args]) => args);
+      const captured = ops
+        .slice(ops.findIndex((args) => args.op === 'invalidate'))
+        .filter((args) => args.op === 'capture')
+        .map((args) => args.key);
+      expect(captured).toEqual(['1', '2', '0']);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
   it('invalidates the native pages at once when nothing holds the cover', async () => {
     const f = fixture();
     f.controller.invalidateNativePages();
