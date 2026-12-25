@@ -377,8 +377,23 @@ describe('proofreadTransformer', () => {
           wholeWord: false,
         },
       ];
-      const result = await proofreadTransformer.transform(createMockContext(rules, content));
-      expect(result).toContain(expected);
+      // A loop that doesn't move on never returns, so end it from inside.
+      const exec = RegExp.prototype.exec;
+      let calls = 0;
+      const spy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
+        this: RegExp,
+        text: string,
+      ) {
+        if (this.source.includes(pattern) && ++calls > 100) throw new Error('matches for ever');
+        return exec.call(this, text);
+      });
+      try {
+        await expect(
+          proofreadTransformer.transform(createMockContext(rules, content)),
+        ).resolves.toContain(expected);
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 
