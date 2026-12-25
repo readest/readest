@@ -110,7 +110,8 @@ const watchPages = () => {
         offered.add(`${kind}:${serverId}:${version}`);
       }
     }
-    return isEmpty ? ++emptyPages < MAX_EMPTY_PAGES : offered.size > known;
+    emptyPages = isEmpty ? emptyPages + 1 : 0;
+    return isEmpty ? emptyPages < MAX_EMPTY_PAGES : offered.size > known;
   };
 };
 
@@ -220,27 +221,32 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
     const passStart = deps.now();
     const chunks = chunkChanges(phase.changes);
     let more = false;
-    for (let i = 0; i < chunks.length || more; i++) {
-      const changes = chunks[i] ?? [];
-      const outcome = await phase.exchange({
-        hash,
-        keys: i === 0 ? phase.keys : [],
-        keysComplete: i === 0,
-        changes,
-      });
-      if (outcome === 'unmatched') {
-        deps.onUnmatched();
-        counts.unmatched = true;
-        return;
+    try {
+      for (let i = 0; i < chunks.length || more; i++) {
+        const changes = chunks[i] ?? [];
+        const outcome = await phase.exchange({
+          hash,
+          keys: i === 0 ? phase.keys : [],
+          keysComplete: i === 0,
+          changes,
+        });
+        if (outcome === 'unmatched') {
+          deps.onUnmatched();
+          counts.unmatched = true;
+          return;
+        }
+        // BookOrbit has the book, but this copy differs from its own and it
+        // can't place the notes. They go again once it can.
+        if (outcome === 'left-out') return;
+        counts.pushed += changes.length;
+        more = outcome.more;
       }
-      // BookOrbit has the book, but this copy differs from its own and it
-      // can't place the notes. They go again once it can.
-      if (outcome === 'left-out') return;
-      counts.pushed += changes.length;
-      more = outcome.more;
+      await store.setWatermark(hash, phase.kind, passStart);
+    } finally {
+      // However the phase ended: BookOrbit knows the notes that earlier pages
+      // added by these identities.
+      await store.flush();
     }
-    await store.setWatermark(hash, phase.kind, passStart);
-    await store.flush();
   };
 
   // Annotations.

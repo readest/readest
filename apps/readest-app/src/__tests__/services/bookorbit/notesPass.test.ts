@@ -952,6 +952,39 @@ describe('runBookOrbitNotesPass', () => {
       expect(exchange).toHaveBeenCalledTimes(10);
     });
 
+    it('also when empty ones come in between', async () => {
+      const deps = makeDeps();
+      const exchange = answer(deps, (i) => page(i % 2 ? [] : [add(i + 1)], i < 24));
+
+      await runBookOrbitNotesPass(deps);
+
+      expect(exchange).toHaveBeenCalledTimes(25);
+    });
+
+    // Without its identity the note goes out under another key next time, and
+    // BookOrbit deletes the one it had.
+    it.each([
+      ['is unmatched', () => ({ results: [], unmatched: [HASH] })],
+      ['is left out', () => ({ results: [], unmatched: [] })],
+      [
+        'fails',
+        () => {
+          throw new Error('offline');
+        },
+      ],
+    ])('and saves what an earlier one added when a later one %s', async (_, later) => {
+      const deps = makeDeps();
+      answer(deps, (i) => (i === 0 ? page([add(1)], true) : later()));
+
+      await runBookOrbitNotesPass(deps).catch(() => {});
+
+      const [added] = (deps.store.setIdentity as ReturnType<typeof vi.fn>).mock.invocationCallOrder;
+      const flushed = (deps.store.flush as ReturnType<typeof vi.fn>).mock.invocationCallOrder;
+      expect(added).toBeDefined();
+      expect(flushed.some((at) => at > added!)).toBe(true);
+      expect(deps.store.setWatermark).not.toHaveBeenCalled();
+    });
+
     it('and has not finished when the book is unmatched on the way', async () => {
       const deps = makeDeps();
       answer(deps, (i) => (i === 0 ? page([add(1)], true) : { results: [], unmatched: [HASH] }));
