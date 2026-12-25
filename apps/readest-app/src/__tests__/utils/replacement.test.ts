@@ -356,6 +356,30 @@ describe('proofreadTransformer', () => {
       // Both "The" and "the" should be replaced
       expect(result).toContain('THE cat and THE dog');
     });
+
+    // Such a pattern froze every book (#9542).
+    test.each([
+      ['x*', '<p>one xx two</p>', '<p>one - two</p>'],
+      // Flagged as Unicode, where a match can't start inside a surrogate pair.
+      ['[é]*', '<p>\u{1F600} é b</p>', '<p>\u{1F600} - b</p>'],
+      ['(?=two)', '<p>one two</p>', '<p>one two</p>'],
+    ])('leaves alone what %s matches as empty', async (pattern, content, expected) => {
+      const rules: ProofreadRule[] = [
+        {
+          id: '1',
+          scope: 'book',
+          pattern,
+          replacement: '-',
+          enabled: true,
+          isRegex: true,
+          caseSensitive: true,
+          order: 1,
+          wholeWord: false,
+        },
+      ];
+      const result = await proofreadTransformer.transform(createMockContext(rules, content));
+      expect(result).toContain(expected);
+    });
   });
 
   describe('selection scope', () => {
