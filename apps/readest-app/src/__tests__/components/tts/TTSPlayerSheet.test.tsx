@@ -1525,6 +1525,32 @@ describe('TTSPlayerSheet', () => {
       expect(screen.getByText('Check Speakers in This Chapter')).toBeTruthy();
     });
 
+    test('the lyrics name the speakers, also those found or picked meanwhile', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      const lyricsWith = (name: string) => ({
+        sectionIndex: 0,
+        lines: ['“Go.”'],
+        speakers: [name],
+      });
+      const onGetLyrics = vi.fn().mockResolvedValue(lyricsWith(''));
+      const props = makeProps({ supportsLyrics: true, onGetLyrics, activeSectionIndex: 0 });
+      const search = (status: string) =>
+        searches({ chapter: { running: true, status, onToggle: vi.fn() } });
+      const { rerender } = render(<TTSPlayerSheet {...props} speakerSearch={search('0 / 2')} />);
+      await screen.findByText('“Go.”');
+      expect(screen.queryByText('Tom')).toBeNull();
+      onGetLyrics.mockResolvedValue(lyricsWith('Tom'));
+      rerender(<TTSPlayerSheet {...props} speakerSearch={search('1 / 2')} />);
+      expect(await screen.findByText('Tom')).toBeTruthy();
+
+      fireEvent.click(screen.getByLabelText('Voice'));
+      fireEvent.click(await screen.findByText('Multi-role Narration'));
+      await act(async () => fireEvent.click(screen.getByText('Check Speakers in This Chapter')));
+      onGetLyrics.mockResolvedValue(lyricsWith('Anna'));
+      for (let i = 0; i < 3; i++) back();
+      expect(await screen.findByText('Anna')).toBeTruthy();
+    });
+
     test('a search under way shows how far it is, and can be cancelled', async () => {
       viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
       const speakerSearch = searches({

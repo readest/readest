@@ -120,6 +120,17 @@ describe('TTSLyricsView', () => {
     expect(lineOf('Third sentence.').textContent).toBe('Third sentence.B');
   });
 
+  test('names a speaker where they start, not on each of their sentences', () => {
+    renderView({ speakers: ['Tom', 'Tom', '', 'Tom'] });
+    const shown = [...document.querySelectorAll('[data-lyric-line]')].map((el) => el.textContent);
+    expect(shown).toEqual([
+      'TomFirst sentence.',
+      'Second sentence.',
+      'Third sentence.',
+      'TomFourth sentence.',
+    ]);
+  });
+
   test('renders every sentence and marks the spoken one', () => {
     renderView({ activeIndex: 2 });
     for (const line of lines) expect(screen.getByText(line)).toBeTruthy();

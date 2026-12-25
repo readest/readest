@@ -329,6 +329,25 @@ describe('with speakers found for the book', () => {
     await controller.stop();
   });
 
+  test('the lyrics name who speaks in each line', async () => {
+    const more = '<p>“Go,” said Tom; “no,” said Anna.</p>';
+    const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t']), BODY + more);
+    const { lines, speakers } = (await controller.getLyrics())!;
+    expect(lines.map((line, i) => [speakers?.[i], line])).toEqual([
+      ['Anna', '“Is it raining?”'],
+      ['', 'said Anna.'],
+      ['Tom', '“It is.'],
+      ['Tom', 'Go home & stay—now.”'],
+      ['', 'The door shut.'],
+      ['Tom, Anna', '“Go,” said Tom; “no,” said Anna.'],
+    ]);
+    // Reading aloud goes on where it was.
+    expect(controller.getCurrentLyricIndex()).toBe(-1);
+
+    controller.getRoles = () => ({ ...roles(), enabled: false });
+    expect((await controller.getLyrics())!.speakers).toBeUndefined();
+  });
+
   test('or in that of the one the reader picked instead', async () => {
     const file = {
       exists: async () => true,

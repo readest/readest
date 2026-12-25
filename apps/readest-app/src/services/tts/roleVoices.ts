@@ -148,6 +148,31 @@ export const whoSpeaks = (
   });
 };
 
+/** Who speaks in each sentence of a paragraph, by the name of its mark. */
+export const speakersByMark = (
+  ssml: string,
+  characters: TTSCharacter[],
+  known: KnownSpeakers,
+): Map<string, Set<TTSCharacter>> => {
+  const { tokens, texts } = readText(ssml);
+  const dialogue = readDialogue(ssml, characters);
+  const speakers = whoSpeaks(dialogue, characters, known);
+  const byMark = new Map<string, Set<TTSCharacter>>();
+  let mark = '';
+  let offset = 0;
+  tokens.forEach((token, i) => {
+    mark = /^<mark\s+name="([^"]+)"/.exec(token)?.[1] ?? mark;
+    const from = offset;
+    offset += texts[i]!.length;
+    dialogue.quotes.forEach(({ start, end }, at) => {
+      const speaker = speakers[at];
+      if (!speaker || start >= offset || end <= from) return;
+      byMark.set(mark, (byMark.get(mark) ?? new Set()).add(speaker));
+    });
+  });
+  return byMark;
+};
+
 /**
  * Wraps what each character says in <voice>, so the engine reads it with their
  * voice and the narration around it with the reading voice. `lang` is the

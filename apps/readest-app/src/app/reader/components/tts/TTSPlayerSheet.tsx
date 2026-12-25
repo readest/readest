@@ -314,6 +314,13 @@ const TTSPlayerSheet = ({
   const lyrics = useTTSLyrics({
     bookKey,
     enabled: supportsLyrics && isOpen,
+    // The characters, the reader's picks and what a search has found by now.
+    speakersKey: JSON.stringify([
+      viewSettings?.ttsRoles,
+      view === 'speakers',
+      speakerSearch?.chapter.status,
+      speakerSearch?.book.status,
+    ]),
     onGetLyrics,
     onGetActiveIndex,
   });
@@ -755,6 +762,7 @@ const TTSPlayerSheet = ({
               fill={resize.sized}
               fontSize={lyricFontSize}
               lines={lyrics.lines}
+              speakers={lyrics.speakers}
               activeIndex={lyrics.activeIndex}
               loopRange={loopRange}
               buffering={buffering}

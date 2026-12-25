@@ -20,6 +20,8 @@ const PAGE_LOOKUP_DEBOUNCE_MS = 150;
 
 type TTSLyricsViewProps = {
   lines: string[];
+  // Who speaks in each line, '' where it's narration.
+  speakers?: string[];
   activeIndex: number;
   // Lines inside the A-B repeat span.
   loopRange: { start: number; end: number } | null;
@@ -43,6 +45,7 @@ const TTSLyricsView = ({
   fill = false,
   fontSize = 14,
   lines,
+  speakers,
   activeIndex,
   loopRange,
   buffering,
@@ -100,7 +103,7 @@ const TTSLyricsView = ({
 
   useLayoutEffect(() => {
     measure();
-  }, [lines, halfHeight, fontSize, measure]);
+  }, [lines, speakers, halfHeight, fontSize, measure]);
 
   // Watch the content box, not just the viewport: a narrower window re-wraps
   // every sentence and moves every centre, while the scroller's own height —
@@ -275,6 +278,11 @@ const TTSLyricsView = ({
                     : 'text-base-content/40',
               )}
             >
+              {speakers?.[index] && speakers[index] !== speakers[index - 1] && (
+                <span dir='auto' className='block text-[0.8em] font-normal'>
+                  {speakers[index]}
+                </span>
+              )}
               {line || ' '}
               {loopRange && index >= loopRange.start && index <= loopRange.end && (
                 // A rule down the start gutter, lettered where the span begins

@@ -207,4 +207,36 @@ describe('useTTSLyrics', () => {
     });
     expect(result.current.activeIndex).toBe(2);
   });
+
+  test('reads who speaks again when that may have changed, and keeps the lines', async () => {
+    const onGetLyrics = vi
+      .fn()
+      .mockImplementationOnce(async () => ({
+        sectionIndex: 3,
+        lines: [...lines],
+        speakers: ['', 'Tom', ''],
+      }))
+      .mockImplementation(async () => ({
+        sectionIndex: 3,
+        lines: [...lines],
+        speakers: ['', 'Anna', ''],
+      }));
+    const { result, rerender } = renderHook(
+      ({ speakersKey }) =>
+        useTTSLyrics({
+          bookKey: 'b',
+          enabled: true,
+          speakersKey,
+          onGetLyrics,
+          onGetActiveIndex: () => 1,
+        }),
+      { initialProps: { speakersKey: 'one' } },
+    );
+    await waitFor(() => expect(result.current.speakers).toEqual(['', 'Tom', '']));
+    const shown = result.current.lines;
+    rerender({ speakersKey: 'two' });
+    await waitFor(() => expect(result.current.speakers).toEqual(['', 'Anna', '']));
+    // The view measures the whole sheet, and drops a drag, when they change.
+    expect(result.current.lines).toBe(shown);
+  });
 });
