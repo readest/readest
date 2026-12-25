@@ -185,6 +185,16 @@ describe('finding who says a quote with the reader’s AI', () => {
     expect(asked).toEqual(texts.map((_, i) => i));
   });
 
+  test('the last quotes of a part come with the text after them too', async () => {
+    const texts = Array.from({ length: 60 }, (_, i) => `“Line ${i}, ${'and so on '.repeat(40)}.”`);
+    generateChatText.mockResolvedValue(answer({}));
+    await find(texts);
+    const [first, second] = prompts().map(({ text }) => text.split('\n'));
+    const next = second!.find((line) => line.startsWith('[[1]]'))!.slice('[[1]]'.length);
+    expect(first!.slice(-3)).toEqual(texts.slice(texts.indexOf(next), texts.indexOf(next) + 3));
+    expect(first!.at(-4)).toMatch(/^\[\[\d+\]\]/);
+  });
+
   test('answers that can’t be read now are not written over', async () => {
     const path = `book${hash}/speakers.json`;
     files.set(path, '{"1":{"k":["t"]}}');
