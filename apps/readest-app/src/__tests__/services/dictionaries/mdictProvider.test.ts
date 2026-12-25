@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+import i18n from '@/i18n/i18n';
 import { createMdictProvider } from '@/services/dictionaries/providers/mdictProvider';
 import type { ImportedDictionary } from '@/services/dictionaries/types';
 import type { BaseDir } from '@/types/system';
@@ -367,6 +368,7 @@ describe('mdictProvider', () => {
       .spyOn(window.HTMLMediaElement.prototype, 'play')
       .mockResolvedValue(undefined);
     const dispatchSpy = vi.spyOn(eventModule.eventDispatcher, 'dispatch');
+    const t = vi.spyOn(i18n, 't').mockImplementation(((key: string) => `de: ${key}`) as never);
     type FakeMDX = ReturnType<typeof origMDXCreate> extends Promise<infer T> ? T : never;
     type FakeMDD = ReturnType<typeof origMDDCreate> extends Promise<infer T> ? T : never;
     jsmdict.MDX.create = async () =>
@@ -407,8 +409,11 @@ describe('mdictProvider', () => {
       expect(toastCall).toBeDefined();
       const payload = toastCall![1] as { type: string; message: string };
       expect(payload.type).toBe('warning');
-      expect(payload.message).toMatch(/outdated format/i);
+      expect(payload.message).toBe(
+        "de: This audio can't play here — the dictionary uses an outdated format. Try one with Opus, MP3, or WAV audio.",
+      );
     } finally {
+      t.mockRestore();
       jsmdict.MDX.create = origMDXCreate;
       jsmdict.MDD.create = origMDDCreate;
       playSpy.mockRestore();
