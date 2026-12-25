@@ -54,7 +54,8 @@ const findSpeakers = (
 ): (TTSCharacter | undefined)[] => {
   const byName = new Map<string, TTSCharacter[]>();
   for (const character of characters) {
-    for (const name of [character.name, ...character.aliases].map((name) => name.trim())) {
+    for (const spaced of [character.name, ...character.aliases]) {
+      const name = spaced.trim().replace(/\s+/g, ' ');
       if (name) byName.set(name, [...(byName.get(name) ?? []), character]);
     }
   }
