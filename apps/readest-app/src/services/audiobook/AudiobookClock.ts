@@ -116,9 +116,12 @@ export class HtmlAudioClock implements AudiobookClock {
     if (startAt > 0) this.#audio.currentTime = startAt;
   }
 
-  play() {
+  async play() {
     this.#watchForStall();
-    return this.#audio.play();
+    // A skip to the end of a playing track ends it. Told to play there, WebKit
+    // starts it over from 0:00.
+    if (!this.#audio.paused && this.#audio.ended) return;
+    await this.#audio.play();
   }
 
   pause() {

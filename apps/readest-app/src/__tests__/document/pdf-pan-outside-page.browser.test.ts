@@ -162,36 +162,39 @@ describe('pdf page panning and clicks', () => {
   });
 
   // Only the left button sends a click, and links are in a layer of their own.
-  it.each([
+  describe.each([
     ['left', 1],
     ['right', 2],
     ['middle', 4],
-  ] as const)('leaves the next click on a link alone after a pan with the %s button', async (name, held) => {
-    const doc = (await mountPage()).contentDocument!;
-    const clicks = countClicks(doc);
-    await mouse('mouseMoved', 200, 450, 0);
-    await mouse('mousePressed', 200, 450, held, name);
-    await mouse('mouseMoved', 200, 430, held, name);
-    await mouse('mouseMoved', 200, 410, held, name);
-    await mouse('mouseReleased', 200, 410, 0, name);
-    expect(scroller!.scrollTop).toBe(40);
-    const link = doc.createElement('a');
-    link.href = '#elsewhere';
-    link.style.cssText = 'position:absolute;inset:0';
-    doc.body.append(link);
-    await drag(410);
-    expect(clicks.count).toBe(1);
-  });
+  ] as const)('after a pan with the %s button', (name, held) => {
+    const pan = async () => {
+      const doc = (await mountPage()).contentDocument!;
+      const clicks = countClicks(doc);
+      await mouse('mouseMoved', 200, 450, 0);
+      await mouse('mousePressed', 200, 450, held, name);
+      await mouse('mouseMoved', 200, 430, held, name);
+      await mouse('mouseMoved', 200, 410, held, name);
+      await mouse('mouseReleased', 200, 410, 0, name);
+      expect(scroller!.scrollTop).toBe(40);
+      const link = doc.createElement('a');
+      link.href = '#elsewhere';
+      link.style.cssText = 'position:absolute;inset:0';
+      doc.body.append(link);
+      return { link, clicks };
+    };
 
-  it('leaves a link opened by key after a pan alone', async () => {
-    const doc = (await mountPage()).contentDocument!;
-    const clicks = countClicks(doc);
-    await drag(450, 430, 410);
-    // What a browser sends for Enter on a link: a click without a press
-    const link = doc.createElement('a');
-    doc.body.append(link);
-    link.click();
-    expect(clicks.count).toBe(1);
+    it('leaves a click on a link alone', async () => {
+      const { clicks } = await pan();
+      await drag(410);
+      expect(clicks.count).toBe(1);
+    });
+
+    it('leaves a link opened by key alone', async () => {
+      const { link, clicks } = await pan();
+      // What a browser sends for Enter on a link: a click without a press
+      link.click();
+      expect(clicks.count).toBe(1);
+    });
   });
 
   it('still takes a click from a press that barely moves', async () => {
