@@ -96,6 +96,27 @@ describe('finding who speaks in the chapter being read', () => {
     expect(signal().aborted).toBe(true);
   });
 
+  test('what it says is about the chapter it searches', async () => {
+    const { result, rerender } = await start();
+    rerender({ section: 3 });
+    act(() => progress(1, 4));
+    expect(result.current).toMatchObject({ running: true, status: undefined });
+    await act(async () => finish.resolve(7));
+    expect(result.current).toMatchObject({ running: false, status: undefined });
+    rerender({ section: 2 });
+    expect(result.current!.status).toBe('Speakers found: 7');
+  });
+
+  test('cancelled while the last answers are saved, it says nothing either', async () => {
+    state.find.mockImplementation(
+      () => new Promise((resolve, reject) => (finish = { resolve, reject })),
+    );
+    const { result } = await start();
+    act(() => result.current!.onToggle());
+    await act(async () => finish.resolve(7));
+    expect(result.current).toMatchObject({ running: false, status: undefined });
+  });
+
   test('is not there without a service or a chapter', () => {
     const { result, rerender } = renderHook(
       ({ section }) => useSpeakerSearch('b1-view', section, list),

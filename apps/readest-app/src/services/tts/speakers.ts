@@ -87,27 +87,29 @@ export const findSpeakers = async (
   }
   const people = characters.map(({ name, aliases }) => ({ name, aliases }));
   const batches = toBatches(paragraphs);
+  // A paragraph can come again in a later batch, said by someone else.
+  const lastBatch = new Map(
+    batches.flatMap(({ quotes }, i) => quotes.map(({ paragraph }) => [paragraph, i] as const)),
+  );
   const found: SectionSpeakers = {};
   for (const [i, { text, quotes }] of batches.entries()) {
     onProgress(i, batches.length);
     const prompt = JSON.stringify({ characters: people, text: text.join('\n') });
     const parsed = await parseReply(stripReasoning(await ask(translator, system, prompt, signal)));
     const answers = parsed?.reply['speakers'] as Record<string, unknown> | undefined;
-    if (typeof answers !== 'object' || !answers) {
+    if (typeof answers !== 'object' || !answers || Array.isArray(answers)) {
       throw new Error(_('The AI provider returned an invalid reply.'));
     }
-    const inBatch = new Map<string, (string | null)[]>();
     quotes.forEach(({ paragraph, at }, n) => {
       const name = answers[n + 1];
       const id = (typeof name === 'string' && byName.get(xrayKey(name))) || null;
       const before = found[paragraph]?.[at];
       // The same paragraph twice in a chapter (“Yes.”): only if it's the same person.
       const speaker = before === undefined || before === id ? id : null;
-      const speakers = (found[paragraph] ??= []);
-      speakers[at] = speaker;
-      inBatch.set(paragraph, speakers);
+      (found[paragraph] ??= [])[at] = speaker;
     });
-    await addSpeakers(appService, book.hash, section, Object.fromEntries(inBatch));
+    const decided = Object.entries(found).filter(([paragraph]) => lastBatch.get(paragraph) === i);
+    await addSpeakers(appService, book.hash, section, Object.fromEntries(decided));
   }
   onProgress(batches.length, batches.length);
   return Object.values(found).flat().filter(Boolean).length;

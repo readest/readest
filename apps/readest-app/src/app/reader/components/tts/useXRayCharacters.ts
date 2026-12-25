@@ -26,11 +26,14 @@ export const useXRayCharacters = (
   }, [bookKey, isShown]);
 
   return useMemo(() => {
-    const known = new Set(
-      characters.flatMap(({ name, aliases }) => [name, ...aliases]).map(xrayKey),
-    );
+    const names = new Set(characters.map(({ name }) => xrayKey(name)));
+    const all = new Set([...names, ...characters.flatMap(({ aliases }) => aliases.map(xrayKey))]);
+    // Two people can both be "the captain": one of them goes by their own name.
     return entities
-      .filter(({ name, aliases }) => ![name, ...aliases].some((other) => known.has(xrayKey(other))))
+      .filter(
+        ({ name, aliases }) =>
+          !all.has(xrayKey(name)) && !aliases.some((alias) => names.has(xrayKey(alias))),
+      )
       .map(({ name, aliases }) => ({ id: uniqueId(), name, aliases, voices: {} }));
   }, [entities, characters]);
 };

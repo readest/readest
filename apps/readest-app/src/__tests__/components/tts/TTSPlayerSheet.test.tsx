@@ -1397,6 +1397,18 @@ describe('TTSPlayerSheet', () => {
       expect(screen.queryByText('Add Characters from X-Ray')).toBeNull();
     });
 
+    test('offers someone who only shares another name with a character', async () => {
+      ai.xray = [
+        { name: 'Ivan', type: 'character', aliases: ['the captain'] },
+        { name: 'Mr. Baker', type: 'character', aliases: ['the captain'] },
+      ];
+      const baker = { ...tom, aliases: ['Mr. Baker', 'the captain'] };
+      viewSettings['ttsRoles'] = { enabled: true, characters: [baker] };
+      await open();
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      expect(saved()?.characters.map(({ name }) => name)).toEqual(['Tom', 'Ivan']);
+    });
+
     test('without AI or an X-Ray it offers neither', async () => {
       viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
       await open();
@@ -1419,6 +1431,13 @@ describe('TTSPlayerSheet', () => {
       const speakerSearch = { service: 'A', running: true, status: '1 / 4', onToggle: vi.fn() };
       await open({ speakerSearch });
       expect(screen.getByText('1 / 4')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(speakerSearch.onToggle).toHaveBeenCalledOnce();
+    });
+
+    test('a search under way can be cancelled with the last character gone', async () => {
+      const speakerSearch = { service: 'A', running: true, status: '1 / 4', onToggle: vi.fn() };
+      await open({ speakerSearch });
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(speakerSearch.onToggle).toHaveBeenCalledOnce();
     });
