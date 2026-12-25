@@ -785,6 +785,19 @@ the closest analog.
   goes up one level: inside a sub-view it returns to that view's parent, and at
   the top it closes the sheet. Desktop dialogs close with the X at the end.
 
+#### Toast
+
+One surface for every type: `bg-base-100`, a `border-base-300` border, `rounded-lg`, soft
+shadow. Only the leading icon carries the type, by shape and by color, so it still reads in e-ink.
+
+- **Error is a circled `!`**, never a cross: the only cross on a toast is its close button.
+- **Icon colors** come from `TOAST_ICONS` in `Toast.tsx`, not `text-warning` and friends, which
+  fall below 3:1 on light themes.
+- **Place**: info in the middle, the others under the top bar (at the end from `sm` up), one
+  with an action at the bottom.
+- **A toast fades, it never travels.** Transition the opacity only: the next toast reuses the
+  element, so a transition on its position flies it across the screen.
+
 #### Stacking order (z-index scale)
 
 Full-screen and body-portaled overlays share **one global stacking scale**. Keep it

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs Readest Lite as a KUAL extension (/mnt/us/extensions/readest-lite) on a jailbroken
-# Kindle, over SSH: the binary from build.sh, the launcher in this folder and the fonts
-# in KINDLE_FONTS. KOReader's SSH server (empty root password) is enough; KINDLE_HOST and
-# KINDLE_PORT pick the device. scp is unreliable against its dropbear, so a tarball is streamed.
+# Kindle, over SSH, as package.sh packs it. KOReader's SSH server (empty root password) is enough;
+# KINDLE_HOST and KINDLE_PORT pick the device. scp is unreliable against its dropbear, so a tarball is
+# streamed.
 #
 #   KINDLE_FONTS=DIR devices/kindle/deploy.sh BINARY
 set -e
@@ -13,15 +13,12 @@ host=${KINDLE_HOST:-192.168.2.180} port=${KINDLE_PORT:-2222}
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-ext=$stage/readest-lite
-mkdir -p "$ext/bin" "$ext/fonts"
-cp devices/kindle/config.xml devices/kindle/menu.json devices/kindle/run.sh "$ext/"
-llvm-strip -o "$ext/bin/readest-lite" "$bin"
-cp "$fonts"/*.[ot]t[fc] "$ext/fonts/"
+KINDLE_FONTS=$fonts devices/kindle/package.sh "$bin" "$stage/lite.zip"
+unzip -q "$stage/lite.zip" -d "$stage"
 printf '#!/bin/sh\necho\n' > "$stage/askpass"
 chmod +x "$stage/askpass"
 
-tar -C "$stage" -czf - readest-lite |
+tar -C "$stage/extensions" -czf - readest-lite |
 	DISPLAY=none SSH_ASKPASS="$stage/askpass" SSH_ASKPASS_REQUIRE=force \
 		ssh -o PreferredAuthentications=password -o StrictHostKeyChecking=no -p "$port" "root@$host" \
 		'rm -rf /mnt/us/extensions/readest-lite && tar -xzf - -C /mnt/us/extensions &&
