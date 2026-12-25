@@ -69,13 +69,14 @@ const mouse = async (
   x: number,
   y: number,
   buttons = 1,
+  button: 'left' | 'middle' | 'right' = 'left',
 ) => {
   const at = toTop(x, y);
   await cdp().send('Input.dispatchMouseEvent', {
     type,
     x: at.x,
     y: at.y,
-    button: 'left',
+    button,
     buttons,
     clickCount: type === 'mouseMoved' ? 0 : 1,
   });
@@ -157,6 +158,39 @@ describe('pdf page panning and clicks', () => {
     expect(clicks.count).toBe(0);
     // The next press is a click again.
     await drag(450);
+    expect(clicks.count).toBe(1);
+  });
+
+  // Only the left button sends a click, and links are in a layer of their own.
+  it.each([
+    ['left', 1],
+    ['right', 2],
+    ['middle', 4],
+  ] as const)('leaves the next click on a link alone after a pan with the %s button', async (name, held) => {
+    const doc = (await mountPage()).contentDocument!;
+    const clicks = countClicks(doc);
+    await mouse('mouseMoved', 200, 450, 0);
+    await mouse('mousePressed', 200, 450, held, name);
+    await mouse('mouseMoved', 200, 430, held, name);
+    await mouse('mouseMoved', 200, 410, held, name);
+    await mouse('mouseReleased', 200, 410, 0, name);
+    expect(scroller!.scrollTop).toBe(40);
+    const link = doc.createElement('a');
+    link.href = '#elsewhere';
+    link.style.cssText = 'position:absolute;inset:0';
+    doc.body.append(link);
+    await drag(410);
+    expect(clicks.count).toBe(1);
+  });
+
+  it('leaves a link opened by key after a pan alone', async () => {
+    const doc = (await mountPage()).contentDocument!;
+    const clicks = countClicks(doc);
+    await drag(450, 430, 410);
+    // What a browser sends for Enter on a link: a click without a press
+    const link = doc.createElement('a');
+    doc.body.append(link);
+    link.click();
     expect(clicks.count).toBe(1);
   });
 
