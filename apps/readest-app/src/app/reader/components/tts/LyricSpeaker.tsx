@@ -22,7 +22,7 @@ const LyricSpeaker = memo(({ speech, characters, onPick }: LyricSpeakerProps) =>
   const [listed, setListed] = useState(false);
   const list = () => setListed(true);
   return (
-    <span className='relative inline-flex items-center text-[0.8em] font-normal'>
+    <span className='has-[>select:focus-visible]:ring-base-content/15 relative inline-flex items-center rounded-md text-[0.8em] font-normal has-[>select:focus-visible]:ring-2'>
       <select
         aria-label={_('Change Speaker')}
         value={speaker?.id ?? ''}
