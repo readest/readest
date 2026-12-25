@@ -3235,5 +3235,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "본인의 DeepL API 키를 사용하세요. 요청은 이 기기에서 서비스로 직접 전송됩니다.",
   "Rate Readest on Google Play": "Google Play에서 Readest 평가하기",
   "Rate Readest on the App Store": "App Store에서 Readest 평가하기",
-  "Note Width": "노트 너비"
+  "Note Width": "노트 너비",
+  "Drag to move": "드래그하여 이동",
+  "Damaged files left out: {{skipped}}": "손상되어 건너뛴 파일: {{skipped}}",
+  "This audio file can't be played": "이 오디오 파일을 재생할 수 없습니다"
 }

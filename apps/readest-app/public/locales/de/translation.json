@@ -3317,5 +3317,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Verwenden Sie Ihren eigenen DeepL-API-Schlüssel. Anfragen gehen direkt von diesem Gerät an den Dienst.",
   "Rate Readest on Google Play": "Readest bei Google Play bewerten",
   "Rate Readest on the App Store": "Readest im App Store bewerten",
-  "Note Width": "Notizbreite"
+  "Note Width": "Notizbreite",
+  "Drag to move": "Zum Verschieben ziehen",
+  "Damaged files left out: {{skipped}}": "Beschädigte Dateien ausgelassen: {{skipped}}",
+  "This audio file can't be played": "Diese Audiodatei kann nicht abgespielt werden"
 }

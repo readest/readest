@@ -39,13 +39,13 @@ points, which is why read-along playback needs no alignment of its own.
 ### Audio support on Linux
 
 Standard Linux CEF builds omit AAC decoding. Local narration uses Rust audio
-playback for AAC-LC and ALAC in MP4/M4A/M4B, FLAC and PCM WAV. Audio is decoded
-on a worker and sent to the system audio device; playback speed preserves
-pitch. Remote recordings and local MP3/Ogg/Opus/WebM audio retain WebView
-playback. This preserves MP3 seeking and supports Opus, which can also be
-carried in Ogg and is not supported by the native decoder. Compressed
-MP3/Ogg/Opus/WebM EPUB entries play from an in-memory blob without writing an
-extracted file to the app cache.
+playback for AAC-LC, ALAC and mono or stereo Opus in MP4/M4A/M4B, FLAC and PCM
+WAV. Audio is decoded on a worker and sent to the system audio device; playback
+speed preserves pitch. Remote recordings and local MP3/Ogg/Opus/WebM audio
+retain WebView playback. This preserves MP3 seeking and supports WebM, which the
+native decoder can't read. It does play Ogg Opus, for an audiobook that mixes
+Opus and AAC files. Compressed MP3/Ogg/Opus/WebM EPUB entries play from an
+in-memory blob without writing an extracted file to the app cache.
 
 For native playback, stored EPUB entries are read as byte windows in the book.
 DEFLATE-compressed entries are read directly through an in-memory checkpoint

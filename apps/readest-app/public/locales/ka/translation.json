@@ -3317,5 +3317,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "გამოიყენეთ თქვენი საკუთარი DeepL API გასაღები. მოთხოვნები პირდაპირ ამ მოწყობილობიდან იგზავნება სერვისზე.",
   "Rate Readest on Google Play": "შეაფასეთ Readest Google Play-ში",
   "Rate Readest on the App Store": "შეაფასეთ Readest App Store-ში",
-  "Note Width": "შენიშვნის სიგანე"
+  "Note Width": "შენიშვნის სიგანე",
+  "Drag to move": "გადაათრიეთ გადასაადგილებლად",
+  "Damaged files left out: {{skipped}}": "გამოტოვებული დაზიანებული ფაილები: {{skipped}}",
+  "This audio file can't be played": "ამ აუდიოფაილის დაკვრა შეუძლებელია"
 }

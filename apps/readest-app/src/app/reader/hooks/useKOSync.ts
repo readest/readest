@@ -15,6 +15,7 @@ import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
 import { getCFIFromXPointer, getXPointerFromCFI } from '@/utils/xcfi';
 import { isMalformedLocationCfi } from '@/utils/cfi';
+import { getPositionTime, isStillOnPage } from '@/utils/positionTime';
 import {
   formatProgressPercentage,
   getLocalProgressPreview,
@@ -182,7 +183,15 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     generation: number;
     progress: string;
     percentage: number;
+    location?: string;
+    serverUrl: string;
+    username: string;
   } | null>(null);
+  // The page a jump to the server's position leaves. Until the jump lands it is
+  // still the current one, and sending it would undo the newer one (#9374).
+  const pageLeft = useRef<string | null>(null);
+  // A manual push asked for before the server has answered.
+  const pushAfterPull = useRef(false);
   const documentDigest = kosyncClient && book ? kosyncClient.getDocumentDigest(book) : null;
   const previousDocumentDigest = useRef(documentDigest);
 
@@ -324,6 +333,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
         view.goToFraction(remoteFraction);
       }
     }
+    pageLeft.current = getProgress(bookKey)?.location ?? null;
     eventDispatcher.dispatch('hint', {
       bookKey,
       message: _('Reading Progress Synced'),
@@ -503,6 +513,8 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
           if (!currentBook || kosyncClient.getDocumentDigest(currentBook) !== documentDigest)
             return;
           const push = async () => {
+            const location = getProgress(bookKey)?.location;
+            if (location && location === pageLeft.current) return;
             const progress = await generateKOProgress();
             if (generation !== checksumGeneration.current || !progress?.koProgress) return;
             const put = pendingPut.current.then(async () => {
@@ -519,6 +531,9 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
                   generation,
                   progress: progress.koProgress,
                   percentage: progress.percentage,
+                  location,
+                  serverUrl: config.serverUrl,
+                  username: config.username,
                 };
               }
               recordFlow({
@@ -619,7 +634,17 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       }
       console.log('[KOSync] Pulled remote progress', { bookKey, remoteProgress });
 
-      const localTimestamp = bookData?.config?.updatedAt || book.updatedAt;
+      // Another device's report is newer than the last page turned here, not
+      // than the last setting or note saved here (#9374). What this device sent
+      // itself is always newer than its page turn, so it keeps the older rule.
+      const isOwnReport =
+        (!!remoteProgress.device_id && remoteProgress.device_id === config.deviceId) ||
+        (isCfiProgress(remoteProgress.progress) &&
+          isStillOnPage(remoteProgress.progress!, progress.location));
+      const localTimestamp =
+        (isOwnReport ? undefined : getPositionTime(bookData?.config)) ||
+        bookData?.config?.updatedAt ||
+        book.updatedAt;
       const remoteTimestamp = remoteProgress.timestamp
         ? remoteProgress.timestamp * 1000
         : Date.now();
@@ -682,10 +707,10 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
   );
 
   // use a ref to track the current push/pull functions so they can change without triggering effects
-  const syncRefs = useRef({ pushProgress, pullProgress });
+  const syncRefs = useRef({ pushProgress, pullProgress, syncState });
   useEffect(() => {
-    syncRefs.current = { pushProgress, pullProgress };
-  }, [pushProgress, pullProgress]);
+    syncRefs.current = { pushProgress, pullProgress, syncState };
+  }, [pushProgress, pullProgress, syncState]);
 
   // The KOSync and BookOrbit instances of this hook listen on the same event
   // names, so a book-menu entry meant for one server would otherwise reach
@@ -701,8 +726,16 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
 
   useEffect(() => {
     const handlePushProgress = (event: CustomEvent) => {
-      const { pushProgress } = syncRefs.current;
+      const { pushProgress, pullProgress, syncState } = syncRefs.current;
       if (!isAddressedHere(event)) return;
+      // The dialog on screen asks which position to keep.
+      if (syncState === 'conflict') return;
+      // Without the server's answer this position may be the older one (#9374).
+      if (syncState === 'idle' || syncState === 'checking' || syncState === 'error') {
+        pushAfterPull.current = true;
+        if (syncState === 'error') pullProgress();
+        return;
+      }
       pushProgress();
       pushProgress.flush();
     };
@@ -750,6 +783,42 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     return () => window.removeEventListener('online', retry);
   }, [syncState]);
 
+  useEffect(() => {
+    if (!pushAfterPull.current || syncState === 'idle' || syncState === 'checking') return;
+    pushAfterPull.current = false;
+    if (syncState !== 'synced') return;
+    const { pushProgress } = syncRefs.current;
+    pushProgress();
+    pushProgress.flush();
+  }, [syncState]);
+
+  useEffect(() => {
+    const location = progress?.location;
+    if (location !== pageLeft.current) pageLeft.current = null;
+    // Coming back to the sent page is reading again, also when the pages in
+    // between were not sent.
+    const sent = lastSentPosition.current;
+    if (sent?.location && location && !isStillOnPage(sent.location, location)) {
+      sent.location = undefined;
+    }
+  }, [progress?.location]);
+
+  // A changed setting or leaving the window is no reading: sending the same
+  // page again would put it over what another device sent meanwhile (#9374).
+  const isPageSent = (config: KosyncEngineConfig) => {
+    const sent = lastSentPosition.current;
+    const location = getProgress(bookKey)?.location;
+    // Not by the client: every settings change makes a new one.
+    return (
+      !!sent?.location &&
+      !!location &&
+      sent.serverUrl === config.serverUrl &&
+      sent.username === config.username &&
+      sent.generation === checksumGeneration.current &&
+      isStillOnPage(sent.location, location)
+    );
+  };
+
   // Push: auto-push progress when progress changes with a debounce
   useEffect(() => {
     if (syncState === 'synced' && progress) {
@@ -759,7 +828,12 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       const config = provider.selectConfig(settings);
       // Auto Sync off (#6029): the server only hears from us when the user
       // asks, via 'push-kosync'. Pulls below stay automatic.
-      if (config?.enabled && config.strategy !== 'receive' && config.autoSync !== false) {
+      if (
+        config?.enabled &&
+        config.strategy !== 'receive' &&
+        config.autoSync !== false &&
+        !isPageSent(config)
+      ) {
         syncRefs.current.pushProgress();
       }
     }
@@ -777,7 +851,8 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       if (syncState !== 'synced') return;
       // Nothing is ever pending in manual mode, so this pair would be the one
       // automatic push that still got through — schedule then flush.
-      if (provider.selectConfig(useSettingsStore.getState().settings)?.autoSync === false) return;
+      const config = provider.selectConfig(useSettingsStore.getState().settings);
+      if (config?.autoSync === false || (config && isPageSent(config))) return;
       pushProgress();
       pushProgress.flush();
     }
@@ -798,6 +873,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
   const resolveWithLocal = () => {
     conflictChoice.current += 1;
     if (conflictDetails) rememberConflict(conflictDetails.remote, 'local');
+    pageLeft.current = null;
     pushProgress();
     pushProgress.flush();
     setSyncState('synced');

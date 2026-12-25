@@ -278,7 +278,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
     marked.split(TIME_MARK).join(durationLeft).split(PAGES_MARK).join(numberLeft);
   const timeLeftStr = fillMarks(timeLeftMarked);
   const timeAndPagesLeftStr = fillMarks(timeAndPagesLeftMarked);
-  const pagesLeftStr = showPagesLeft
+  const pagesLeftMarked = showPagesLeft
     ? localize
       ? remainingInBook
         ? _('{{number}} pages left in book', {
@@ -295,6 +295,9 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
             count: pagesLeft,
           })
     : '';
+  // These translations carry <0> and <1> for the <Trans> below; the label is
+  // plain text.
+  const pagesLeftStr = pagesLeftMarked.replace(/<\/?[01]>/g, '');
 
   const hasRemainingInfo = viewSettings.showRemainingTime || viewSettings.showRemainingPages;
   const hasTimeInfo = viewSettings.showCurrentTime;

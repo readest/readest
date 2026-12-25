@@ -21,6 +21,7 @@ describe('NativeAudiobookClock', () => {
     playing: boolean;
     endedIndex?: number;
     failedIndex?: number;
+    undecodable?: boolean;
     receivedBytes?: number;
   };
   let unregister: ReturnType<typeof vi.fn>;
@@ -119,6 +120,28 @@ describe('NativeAudiobookClock', () => {
       clock.destroy();
     });
 
+    // #9484
+    test.each(['a newer load', 'destroy()'])('cancels the download on %s', async (by) => {
+      const signals: AbortSignal[] = [];
+      const getFile = (_: string, signal: AbortSignal) => {
+        signals.push(signal);
+        return new Promise<string>((_, reject) =>
+          signal.addEventListener('abort', () => reject(signal.reason)),
+        );
+      };
+      const clock = new NativeAudiobookClock({ getFile });
+      const first = clock.load('http://x/1.m4b', 0);
+      await vi.waitFor(() => expect(signals).toHaveLength(1));
+      if (by === 'destroy()') clock.destroy();
+      else void clock.load('http://x/2.m4b', 0);
+
+      // Not a failure: the listener went elsewhere.
+      await expect(first).resolves.toBeUndefined();
+      expect(signals[0]!.aborted).toBe(true);
+      expect(loaded()).toEqual([]);
+      clock.destroy();
+    });
+
     // Between the file and the load another book may take the player.
     test('leaves nothing to set up between the file and the load', async () => {
       const { land, clock } = fetching();
@@ -133,11 +156,33 @@ describe('NativeAudiobookClock', () => {
     test('plays nothing when it was destroyed meanwhile', async () => {
       const { land, clock } = fetching();
       const loading = clock.load('http://x/1.m4b', 0);
+      const landing = land(1); // once it is asked for
+      await new Promise((resolve) => setTimeout(resolve));
       clock.destroy();
-      await land(1);
+      await landing;
       await loading;
       expect(loaded()).toEqual([]);
     });
+  });
+
+  // A skip while the clock still registers its listener.
+  test.each([
+    'streams',
+    'fetches files',
+  ])('a load overtaken early sends the player nothing: %s', async (how) => {
+    let registered = () => {};
+    vi.mocked(addPluginListener).mockImplementationOnce(
+      () => new Promise((done) => (registered = () => done({ unregister } as never))),
+    );
+    const getFile = how === 'streams' ? undefined : async (url: string) => url;
+    const clock = new NativeAudiobookClock({ getFile });
+    const first = clock.load('http://x/1.m4b', 0);
+    await clock.load('http://x/2.m4b', 0);
+    const sent = controlCalls.length;
+
+    registered();
+    await first;
+    expect(controlCalls.slice(sent)).toEqual([]);
   });
 
   test('load() resolves once the plugin accepts it, not once it starts buffering', async () => {
@@ -274,6 +319,78 @@ describe('NativeAudiobookClock', () => {
 
     playoutEvents!({ type: 'error', session: 5, index: 0 });
     expect(error).toHaveBeenCalledOnce();
+  });
+
+  // #9511: the players that can tell say when the file itself is at fault.
+  describe('undecodable', () => {
+    test.each([
+      ['Undecodable audio: ERROR_CODE_DECODING_FAILED', true],
+      ['ERROR_CODE_IO_FILE_NOT_FOUND', false],
+      // Linux, headphones unplugged
+      ['The requested device is no longer available', false],
+      [undefined, false],
+    ])('goes by the message of an error event: %s', async (message, undecodable) => {
+      const clock = new NativeAudiobookClock();
+      const seen: unknown[] = [];
+      clock.addEventListener('error', () => seen.push(clock.undecodable));
+      await clock.load('/books/1.m4b', 0);
+      playoutEvents!({ type: 'error', session: 5, index: 0, message });
+      expect(seen).toEqual([undecodable]);
+    });
+
+    test.each([
+      ['Native tts error: Undecodable audio: no supported audio track', true],
+      ['Native tts error: No audio output device', false],
+    ])('goes by the reason a load is refused for: %s', async (reason, undecodable) => {
+      const clock = new NativeAudiobookClock();
+      await clock.load('/books/1.m4b', 0);
+      const play = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+        const { payload } = (args ?? {}) as { payload?: { action?: string } };
+        if (payload?.action === 'load') throw reason;
+        return play(cmd, args);
+      });
+      await expect(clock.load('/books/2.opus', 0)).rejects.toBe(reason);
+      expect(clock.undecodable).toBe(undecodable);
+      vi.mocked(invoke).mockImplementation(play);
+      await clock.load('/books/1.m4b', 0);
+      expect(clock.undecodable).toBe(false);
+    });
+
+    test.each([true, undefined])('goes by the position read on iOS: %s', async (undecodable) => {
+      const clock = new NativeAudiobookClock({ queuesNext: true });
+      const seen: unknown[] = [];
+      clock.addEventListener('error', () => seen.push(clock.undecodable));
+      await clock.load('https://abs.example/f/1', 0);
+      position = { session: 5, index: -1, positionMs: 0, playing: false, failedIndex: 0 };
+      position.undecodable = undecodable;
+      playoutEvents!({ type: 'error', session: 5, index: 0 });
+      await vi.waitFor(() => expect(seen).toEqual([undecodable === true]));
+    });
+  });
+
+  test('stays where it was when paused while play() is on its way', async () => {
+    vi.useFakeTimers();
+    try {
+      const clock = new NativeAudiobookClock();
+      await clock.load('/books/1.m4b', 30);
+      const playing = clock.play();
+      clock.pause();
+      await playing;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(clock.currentTime).toBe(30);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('does not resume the player when paused before its session is ready', async () => {
+    const clock = new NativeAudiobookClock();
+    const playing = clock.play();
+    clock.pause();
+    await playing;
+    const sent = controlCalls.map((c) => c['action']);
+    expect(sent.filter((action) => action === 'pause' || action === 'resume')).toEqual(['pause']);
   });
 
   // Single error signaling: a load() that the plugin itself rejects must only

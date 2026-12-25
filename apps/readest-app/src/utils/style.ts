@@ -485,13 +485,11 @@ const getColorStyles = (
     body.pbg {
       ${isDarkMode && !texturedFootnote ? `background-color: ${bg} !important;` : ''}
     }
-    /* When inverting in dark mode, invert(100%) must stay the effective filter
-       (a later filter declaration would discard it), and multiply must not
-       apply: multiply with a dark page background erases the image (#5250). */
+    /* Light mode only: multiply with a dark page background erases the image
+       (#5250, #9520). */
     img {
       ${transparentImageBackground ? `filter: ${WHITE_TRANSPARENCY_FILTER}${isDarkMode && invertImgColorInDark ? ' invert(100%)' : ''};` : isDarkMode && invertImgColorInDark ? 'filter: invert(100%);' : ''}
-      ${!transparentImageBackground && isDarkMode && !invertImgColorInDark && overrideColor ? 'filter: grayscale(100%) contrast(1.2) brightness(1.2);' : ''}
-      ${!transparentImageBackground && overrideColor && !(isDarkMode && invertImgColorInDark) ? 'mix-blend-mode: multiply;' : ''}
+      ${!transparentImageBackground && overrideColor && !isDarkMode ? 'mix-blend-mode: multiply;' : ''}
     }
     ${
       transparentImageBackground
@@ -510,7 +508,7 @@ const getColorStyles = (
       mix-blend-mode: multiply;
     }
     p[width][height] > img:only-child {
-      mix-blend-mode: multiply;
+      ${isDarkMode && overrideColor ? '' : 'mix-blend-mode: multiply;'}
     }
     /* inline images and gaiji */
     *:has(> img.has-text-siblings):not(body) {

@@ -153,7 +153,7 @@ describe('library search book count', () => {
         context.font = style.font;
         // The placeholder may end in an ellipsis, but never inside the number.
         expect(context.measureText(`${upToNumber}…`).width).toBeLessThanOrEqual(
-          input.clientWidth - start - end,
+          input.offsetWidth - start - end,
         );
         if (target === 'text') return;
         const field = input.getBoundingClientRect();

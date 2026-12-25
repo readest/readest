@@ -3317,5 +3317,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Χρησιμοποιήστε το δικό σας κλειδί API του DeepL. Τα αιτήματα στέλνονται απευθείας από αυτή τη συσκευή στην υπηρεσία.",
   "Rate Readest on Google Play": "Αξιολογήστε το Readest στο Google Play",
   "Rate Readest on the App Store": "Αξιολογήστε το Readest στο App Store",
-  "Note Width": "Πλάτος σημείωσης"
+  "Note Width": "Πλάτος σημείωσης",
+  "Drag to move": "Σύρετε για μετακίνηση",
+  "Damaged files left out: {{skipped}}": "Κατεστραμμένα αρχεία που παραλείφθηκαν: {{skipped}}",
+  "This audio file can't be played": "Δεν είναι δυνατή η αναπαραγωγή αυτού του αρχείου ήχου"
 }

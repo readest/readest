@@ -815,6 +815,12 @@ export interface BookConfig {
    * Device-local like panX.
    */
   zoomBox?: { width: number; height: number };
+  /**
+   * When the reader turned to the page at `location`, for telling which device
+   * read last; see getPositionTime. Tied to its page, so a position that comes
+   * from elsewhere without it can't take over an old time. Device-local.
+   */
+  positionTime?: { location: string; at: number };
 
   lastSyncedAtConfig?: number;
   lastSyncedAtNotes?: number;

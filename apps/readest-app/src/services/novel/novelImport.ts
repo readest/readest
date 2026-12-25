@@ -8,6 +8,7 @@ import { buildEpub } from '@/services/send/conversion/buildEpub';
 import { generateCoverSvg } from '@/services/send/conversion/coverGenerator';
 import { fetchAuthorImage } from '@/services/send/conversion/faviconFetcher';
 import {
+  extractWithSiteRule,
   parsePageDocument,
   safeFileName,
   stableIdentifier,
@@ -18,6 +19,7 @@ import {
   isTransientUpstreamError,
   pageNavigateHeaders,
 } from '@/services/send/conversion/httpHeaders';
+import { findSiteRule } from '@/services/send/conversion/siteRules';
 import { ConversionError } from '@/services/send/conversion/types';
 import type { ConvertedBook, EpubChapter, EpubImage } from '@/services/send/conversion/types';
 import { parseChapterList, parseWorkMetadata } from './chapterList';
@@ -320,22 +322,27 @@ const CHAPTER_CONTENT_SELECTORS = [
 const normalizeTitle = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /**
- * Extract one chapter's prose. Readability first, known content selectors as
- * fallback; assets are bundled separately and the TOC's chapter title is prepended as the
- * canonical heading.
+ * Extract one chapter's prose. Royal Road's own container first, then
+ * Readability, then known content selectors as fallback; assets are bundled
+ * separately and the TOC's chapter title is prepended as the canonical heading.
  */
 export function extractChapterHtml(
   pageHtml: string,
   chapterTitle: string,
   pageUrl: string,
 ): string | null {
-  let content: string | null = null;
-  try {
-    // Readability mutates the document it scores, so give it its own parse.
-    const doc = parsePageDocument(pageHtml, pageUrl);
-    content = new Readability(doc).parse()?.content ?? null;
-  } catch {
-    content = null;
+  const rule = findSiteRule(pageUrl);
+  let content =
+    (rule?.name === 'royalroad.com' && extractWithSiteRule(pageHtml, pageUrl, rule)?.content) ||
+    null;
+  if (!content || stripTags(content).length < CHAPTER_QUALITY_FLOOR) {
+    try {
+      // Readability mutates the document it scores, so give it its own parse.
+      const doc = parsePageDocument(pageHtml, pageUrl);
+      content = new Readability(doc).parse()?.content ?? null;
+    } catch {
+      content = null;
+    }
   }
   if (!content || stripTags(content).length < CHAPTER_QUALITY_FLOOR) {
     const doc = parsePageDocument(pageHtml, pageUrl);

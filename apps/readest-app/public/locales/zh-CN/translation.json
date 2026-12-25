@@ -3235,5 +3235,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "使用自己的 DeepL API 密钥。请求将直接从此设备发送到该服务。",
   "Rate Readest on Google Play": "在 Google Play 上为 Readest 评分",
   "Rate Readest on the App Store": "在 App Store 上为 Readest 评分",
-  "Note Width": "笔记宽度"
+  "Note Width": "笔记宽度",
+  "Drag to move": "拖动以移动",
+  "Damaged files left out: {{skipped}}": "已跳过的损坏文件：{{skipped}}",
+  "This audio file can't be played": "无法播放此音频文件"
 }

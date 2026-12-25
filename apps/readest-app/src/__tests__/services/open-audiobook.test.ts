@@ -5,6 +5,7 @@ import type { Book } from '@/types/book';
 import type { AudiobookSource } from '@/services/audiobook/AudiobookController';
 import type { ABSLibraryItem, ABSMediaProgress, ABSServer, ABSTrack } from '@/types/audiobookshelf';
 import { makeAbsFilePath } from '@/utils/audiobook';
+import i18n from '@/i18n/i18n';
 
 // vi.mock factories are hoisted above const initializers, so shared spies
 // referenced eagerly inside a factory MUST come from vi.hoisted() (mirrors
@@ -28,6 +29,7 @@ const mocks = vi.hoisted(() => ({
       url: string;
       dst: string;
       onProgress: (progress: { progress: number; total: number; transferSpeed: number }) => void;
+      signal: AbortSignal;
     }): Promise<Record<string, string>> => ({}),
   ),
   refreshOrRelogin: vi.fn(async () => {}),
@@ -207,6 +209,29 @@ describe('openAudiobookSession', () => {
 
     expect(showError).toHaveBeenCalledExactlyOnceWith('Unable to connect to Home');
     expect(toastSpy).not.toHaveBeenCalledWith('toast', expect.anything());
+  });
+
+  it("names the server in the listener's language", async () => {
+    mocks.getItemExpanded.mockRejectedValue(new Error('network down'));
+    const showError = vi.fn();
+    const t = vi
+      .spyOn(i18n, 't')
+      .mockImplementation(
+        ((_key: string, { server }: { server: string }) =>
+          `${server} ist nicht erreichbar`) as never,
+      );
+    await openAudiobookSession({ appService, book, showError });
+    t.mockRestore();
+    expect(showError).toHaveBeenCalledExactlyOnceWith('Home ist nicht erreichbar');
+  });
+
+  it('names the server in English while the translations are not set up yet', async () => {
+    mocks.getItemExpanded.mockRejectedValue(new Error('network down'));
+    const showError = vi.fn();
+    const t = vi.spyOn(i18n, 't').mockReturnValue('' as never);
+    await openAudiobookSession({ appService, book, showError });
+    t.mockRestore();
+    expect(showError).toHaveBeenCalledExactlyOnceWith('Unable to connect to Home');
   });
 
   it('resolves the server from settings when the in-memory store has not been hydrated yet', async () => {
@@ -948,6 +973,21 @@ describe('openAudiobookSession — AAC in the Linux app', () => {
     await playedFile(await open([aac('/api/items/item1/file/1')]));
 
     expect(mocks.setDownloadPercent.mock.calls).toEqual([[-1], [25], [null]]);
+  });
+
+  // #9484
+  it('cancels the download when the book is stopped', async () => {
+    const signals: AbortSignal[] = [];
+    mocks.downloadFile.mockImplementation(({ signal }) => {
+      signals.push(signal);
+      return new Promise(() => {});
+    });
+    const opened = await open([aac('/api/items/item1/file/1')]);
+    void playedFile(opened);
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+
+    (opened.clock as NativeAudiobookClock).destroy();
+    expect(signals[0]!.aborted).toBe(true);
   });
 
   // A listener who paused for hours and then went to another track.

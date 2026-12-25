@@ -21,7 +21,8 @@ import { findABSServerById, useABSServerStore } from '@/store/absServerStore';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import type { TTSMediaBridgeMeta } from '@/services/tts/ttsMediaBridge';
 import { buildAbsMediaUrl, parseAbsFilePath } from '@/utils/audiobook';
-import { getOSPlatform, stubTranslation as _, uniqueId } from '@/utils/misc';
+import i18n from '@/i18n/i18n';
+import { getOSPlatform, uniqueId } from '@/utils/misc';
 import { isTauriAppPlatform } from '@/services/environment';
 import { eventDispatcher } from '@/utils/event';
 import type { AppService } from '@/types/system';
@@ -33,6 +34,10 @@ import type {
   ABSServer,
   ABSTrack,
 } from '@/types/audiobookshelf';
+
+// i18next answers '' until it is set up, and a player can start before that.
+const _ = (key: string, options?: Record<string, string>) =>
+  i18n.t(key, { defaultValue: key, ...options }) || key;
 
 // Android's WebView cannot seek media served by a custom scheme (Chromium
 // 40739128), so a downloaded track plays through the same native ExoPlayer
@@ -64,7 +69,7 @@ const showErrorToast: ShowError = (message) => {
 };
 
 const connectionError = (serverName: string): string =>
-  _('Unable to connect to {{server}}').replace('{{server}}', serverName);
+  _('Unable to connect to {{server}}', { server: serverName }).replace('{{server}}', serverName);
 
 /** Resolves the server config for a library book, showing an error when it's gone. */
 const resolveServer = (
@@ -248,12 +253,12 @@ export const openAudiobookSession = async (input: {
       startAt,
     };
 
-    const getFile = (contentPath: string) =>
+    const getFile = (contentPath: string, signal: AbortSignal) =>
       downloadTrack({
         appService,
         url: `${server.url}${contentPath}`,
         duration: tracks.find((track) => track.contentUrl === contentPath)?.duration ?? 0,
-        download: (dst, onProgress) =>
+        download: (dst, onProgress, signal) =>
           downloadAbsFile({
             appService,
             client,
@@ -262,8 +267,10 @@ export const openAudiobookSession = async (input: {
             dst,
             singleThreaded: true,
             onProgress,
+            signal,
           }),
         onPercent: (percent) => controller.setDownloadPercent(percent),
+        signal,
       });
     const clock = nativeClock
       ? new NativeAudiobookClock({

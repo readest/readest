@@ -3235,5 +3235,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "Dùng khóa API DeepL của riêng bạn. Yêu cầu được gửi trực tiếp từ thiết bị này đến dịch vụ.",
   "Rate Readest on Google Play": "Đánh giá Readest trên Google Play",
   "Rate Readest on the App Store": "Đánh giá Readest trên App Store",
-  "Note Width": "Chiều rộng ghi chú"
+  "Note Width": "Chiều rộng ghi chú",
+  "Drag to move": "Kéo để di chuyển",
+  "Damaged files left out: {{skipped}}": "Tệp bị hỏng đã bỏ qua: {{skipped}}",
+  "This audio file can't be played": "Không thể phát tệp âm thanh này"
 }

@@ -1084,7 +1084,7 @@
   "System Screen Brightness": "سطوع شاشة النظام",
   "Page:": "صفحة:",
   "Page: {{number}}": "صفحة: {{number}}",
-  "Annotation page number": "رقم صفحة التعליق",
+  "Annotation page number": "رقم صفحة التعليق",
   "Translating...": "جارٍ الترجمة...",
   "Hide Scrollbar": "إخفاء شريط التمرير",
   "Skip to last reading position": "انتقل إلى آخر موضع قراءة",
@@ -3645,5 +3645,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "استخدم مفتاح DeepL API الخاص بك. تُرسل الطلبات مباشرة من هذا الجهاز إلى الخدمة.",
   "Rate Readest on Google Play": "قيّم ريديست على Google Play",
   "Rate Readest on the App Store": "قيّم ريديست على App Store",
-  "Note Width": "عرض الملاحظة"
+  "Note Width": "عرض الملاحظة",
+  "Drag to move": "اسحب للنقل",
+  "Damaged files left out: {{skipped}}": "ملفات تالفة لم تتم استعادتها: {{skipped}}",
+  "This audio file can't be played": "لا يمكن تشغيل هذا الملف الصوتي"
 }

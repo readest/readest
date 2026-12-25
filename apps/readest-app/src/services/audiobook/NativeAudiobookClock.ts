@@ -20,6 +20,8 @@ interface PlayoutPosition {
   endedIndex?: number;
   // The item that failed, once nothing is current (iOS).
   failedIndex?: number;
+  // It failed because it can't be decoded (iOS).
+  undecodable?: boolean;
   // The bytes that have come in for the item, while it waits for data (iOS).
   receivedBytes?: number;
 }
@@ -29,7 +31,14 @@ interface PlayoutEvent {
   session: number;
   index?: number;
   positionMs?: number;
+  // Why, for an 'error' (Android, Linux).
+  message?: string;
 }
+
+// How the Android and Linux players start the message of an error in the file
+// itself (NativeTTSPlugin.kt, linux/mod.rs), rather than one in reading it or
+// in the sound output.
+const UNDECODABLE = 'Undecodable audio';
 
 // Matches NativeNarrationPlayer: the JS clock is extrapolated between polls,
 // so this only corrects drift and does not need to run at boundary-check rate.
@@ -42,10 +51,12 @@ const STALL_POLLS = 80;
 
 export class NativeAudiobookClock implements AudiobookClock {
   readonly nativePlayout = true;
+  undecodable = false;
   // The player plays on into the tracks set after the current one (iOS).
   readonly queuesNext: boolean;
   // Gets the file to play for a URL, where the player can't stream it (Linux).
-  readonly #getFile: ((url: string) => Promise<string>) | undefined;
+  readonly #getFile: ((url: string, signal: AbortSignal) => Promise<string>) | undefined;
+  #abort: AbortController | null = null;
   onStall?: () => void;
   #nativeSession: Promise<number> | null = null;
   #resolvedSession: number | null = null;
@@ -81,7 +92,10 @@ export class NativeAudiobookClock implements AudiobookClock {
   constructor({
     queuesNext = false,
     getFile,
-  }: { queuesNext?: boolean; getFile?: (url: string) => Promise<string> } = {}) {
+  }: {
+    queuesNext?: boolean;
+    getFile?: (url: string, signal: AbortSignal) => Promise<string>;
+  } = {}) {
     this.queuesNext = queuesNext;
     this.#getFile = getFile;
   }
@@ -141,8 +155,11 @@ export class NativeAudiobookClock implements AudiobookClock {
   // already resolved.
   async load(url: string, startAt: number): Promise<void> {
     const loads = ++this.#loads;
+    this.#abort?.abort();
+    const { signal } = (this.#abort = new AbortController());
     this.#ended = false;
     this.#failed = false;
+    this.undecodable = false;
     let path = url;
     if (this.#getFile) {
       // This can take minutes: silence the track before it, whose end a poll
@@ -157,15 +174,26 @@ export class NativeAudiobookClock implements AudiobookClock {
       this.#nativeSession = null;
     }
     await this.#ensureReady();
+    // A newer load may have reached the player already.
+    if (signal.aborted) return;
     if (this.#getFile) {
       await invoke('plugin:native-tts|playout_control', { payload: { action: 'abort' } });
-      path = await this.#getFile(url);
+      if (signal.aborted) return;
+      try {
+        path = await this.#getFile(url, signal);
+      } catch (error) {
+        if (loads !== this.#loads) return;
+        throw error;
+      }
       // Destroyed meanwhile: another book may have the player.
       if (loads !== this.#loads) return;
     }
     const positionMs = Math.max(0, startAt) * 1000;
     await invoke('plugin:native-tts|playout_control', {
       payload: { action: 'load', path, positionMs },
+    }).catch((err) => {
+      if (loads === this.#loads) this.undecodable = String(err).includes(UNDECODABLE);
+      throw err;
     });
     // #rate is the authoritative value: a setRate() call before this load()
     // (e.g. page.tsx carrying a previous episode's rate onto a freshly
@@ -228,7 +256,10 @@ export class NativeAudiobookClock implements AudiobookClock {
   async play(): Promise<void> {
     this.#userPaused = false;
     await this.#ensureReady();
+    // Paused meanwhile: its own command has gone out already.
+    if (this.#userPaused) return;
     await invoke('plugin:native-tts|playout_control', { payload: { action: 'resume' } });
+    if (this.#userPaused) return;
     this.#cache.playing = true;
     this.#cache.at = performance.now();
     if (this.#nativeResumed) {
@@ -258,6 +289,7 @@ export class NativeAudiobookClock implements AudiobookClock {
 
   destroy(): void {
     this.#loads++;
+    this.#abort?.abort();
     this.pause();
     this.#nativeSession = null;
     this.#resolvedSession = null;
@@ -315,7 +347,10 @@ export class NativeAudiobookClock implements AudiobookClock {
       // iOS goes by where the player is, as for 'ended': it may have failed on
       // a track it played on into, and a load may have replaced it since.
       if (this.queuesNext) void this.#sync().catch(() => {});
-      else for (const fn of [...this.#errorListeners]) fn();
+      else {
+        this.undecodable = !!event.message?.startsWith(UNDECODABLE);
+        for (const fn of [...this.#errorListeners]) fn();
+      }
     } else if (event.type === 'paused' && event.positionMs !== undefined) {
       // Android's media service, or iOS losing its headphones (#9367), paused
       // the player itself, maybe while this page was frozen (#8141), and the
@@ -396,6 +431,7 @@ export class NativeAudiobookClock implements AudiobookClock {
     if (failed && !this.#failed) {
       // Once, whether the event or a poll saw it first (iOS).
       this.#failed = true;
+      this.undecodable = pos.undecodable === true;
       for (const fn of [...this.#errorListeners]) fn();
       return;
     }

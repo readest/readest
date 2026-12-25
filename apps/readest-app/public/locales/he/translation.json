@@ -1025,7 +1025,7 @@
   "Zoom level": "רמת זום",
   "Table viewer": "מציג טבלאות",
   "Unable to connect to Readwise. Please check your network connection.": "לא ניתן להתחבר ל-Readwise. אנא בדוק את חיבור הרשת שלך.",
-  "Invalid Readwise access token": "אסימون גישה של Readwise לא חוקי",
+  "Invalid Readwise access token": "אסימון גישה של Readwise לא חוקי",
   "Disconnected from Readwise": "נותק מ-Readwise",
   "Never": "לעולם לא",
   "Sync Enabled": "סנכרון מופעל",
@@ -3399,5 +3399,8 @@
   "Use your own DeepL API key. Requests go directly from this device to the service.": "השתמשו במפתח ה-API שלכם של DeepL. הבקשות נשלחות ישירות מהמכשיר הזה אל השירות.",
   "Rate Readest on Google Play": "דרגו את Readest ב-Google Play",
   "Rate Readest on the App Store": "דרגו את Readest ב-App Store",
-  "Note Width": "רוחב ההערה"
+  "Note Width": "רוחב ההערה",
+  "Drag to move": "גררו כדי להזיז",
+  "Damaged files left out: {{skipped}}": "קבצים פגומים שדולגו: {{skipped}}",
+  "This audio file can't be played": "לא ניתן להשמיע את קובץ השמע הזה"
 }
