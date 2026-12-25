@@ -135,6 +135,18 @@ describe('reading characters in their own voices', () => {
     await controller.stop();
   });
 
+  test('a sentence all in a character’s voice is as long as in that voice', async () => {
+    const { controller } = await setUp('<p>Tom: “Go home.”</p><p>Tom: “Run! Now!”</p>', () =>
+      roles(),
+    );
+    void controller.start();
+    await flush();
+    expect(asked()).toContainEqual(['tom', 'Now!”']);
+    const timeline = (await controller.ensureTimeline())!;
+    expect(timeline.getMeasuredFraction()).toBe(1);
+    await controller.stop();
+  });
+
   test('preparing the next paragraphs leaves the reading where it is', async () => {
     const quotes = '<p>Tom sat. “Go home.” He left.</p><p>It rained. “Yes,” said Tom.</p>';
     const { controller } = await setUp(quotes, () => roles());
