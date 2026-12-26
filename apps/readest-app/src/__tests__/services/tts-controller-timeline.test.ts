@@ -386,6 +386,13 @@ describe('TTSController lyrics', () => {
     expect(lines[0]).toBe(`${S0.slice(0, -1)} 憂鬱と辞書 (じしょ).`);
   });
 
+  // Books draw rare characters with them, in a font of their own.
+  test('a private-use character of the book stays as it is', async () => {
+    (sentenceRanges[0]!.startContainer as Text).insertData(S0.length - 1, ' \uE000\uE001');
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines[0]).toBe(`${S0.slice(0, -1)} \uE000\uE001.`);
+  });
+
   test('getCurrentLyricIndex falls back to the last spoken range', async () => {
     expect(controller.getCurrentLyricIndex()).toBe(-1); // no timeline yet
     await controller.ensureTimeline();

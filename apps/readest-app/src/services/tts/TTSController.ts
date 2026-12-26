@@ -145,11 +145,11 @@ const textWithGlosses = (range: Range, shown: (gloss: string) => string) => {
 const bookText = (range: Range) => textWithGlosses(range, () => '');
 
 // Glosses in parentheses, which are no readings to skip: marked until those are
-// out.
+// out, by code points no text can hold (Unicode noncharacters).
 const lyricText = (range: Range, skipReadings: boolean) => {
-  const text = textWithGlosses(range, (gloss) => `\uE000${gloss}\uE001`);
+  const text = textWithGlosses(range, (gloss) => `\uFDD0${gloss}\uFDD1`);
   const read = skipReadings ? stripInlineReadingAnnotations(text) : text;
-  return read.replaceAll('\uE000', ' (').replaceAll('\uE001', ')');
+  return read.replaceAll('\uFDD0', ' (').replaceAll('\uFDD1', ')');
 };
 
 // A sentence in its section's cache manifest. Listening and a chapter
