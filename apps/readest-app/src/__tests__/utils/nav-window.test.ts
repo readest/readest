@@ -31,7 +31,7 @@ vi.mock('@/services/environment', () => ({
   isPWA: () => false,
 }));
 
-import { showReaderWindow } from '@/utils/nav';
+import { showLibraryWindow, showReaderWindow } from '@/utils/nav';
 
 const makeAppService = (os: 'macos' | 'windows' | 'linux'): AppService =>
   ({
@@ -73,25 +73,56 @@ describe('nav.ts reader window labels', () => {
     for (const created of createdHandlers.splice(0)) created();
   });
 
-  test('skips labels of reader windows that are still open', async () => {
-    openWindowLabels = ['main', 'reader-0', 'reader-1', 'reader-2'];
-    await showReaderWindow(makeAppService('linux'), ['book-4']);
-    expect(webviewWindowCtor.mock.calls[0]![0]).toBe('reader-3');
+  // The label carries the book, so the window state is saved per book (#9594):
+  // see `window_state_label` in src-tauri/src/window_state.rs.
+  test('names the window after its book, whatever else is open', async () => {
+    openWindowLabels = ['main'];
+    await showReaderWindow(makeAppService('linux'), ['a1b2']);
+    openWindowLabels = ['main', 'reader-a1b2-0'];
+    await showReaderWindow(makeAppService('linux'), ['c3d4']);
+    const labels = webviewWindowCtor.mock.calls.map((call) => call[0]);
+    expect(labels).toEqual(['reader-a1b2-0', 'reader-c3d4-0']);
   });
 
-  test('reuses the label of a closed reader window', async () => {
-    openWindowLabels = ['main', 'reader-1', 'reader-2'];
-    await showReaderWindow(makeAppService('linux'), ['book-4']);
-    expect(webviewWindowCtor.mock.calls[0]![0]).toBe('reader-0');
+  test('names a window with several books after all of them', async () => {
+    openWindowLabels = ['main'];
+    await showReaderWindow(makeAppService('linux'), ['a1b2', 'c3d4']);
+    expect(webviewWindowCtor.mock.calls[0]![0]).toBe('reader-a1b2_c3d4-0');
+  });
+
+  test('leaves out characters a window label cannot have', async () => {
+    openWindowLabels = ['main'];
+    await showReaderWindow(makeAppService('linux'), ['feed.a+b c']);
+    expect(webviewWindowCtor.mock.calls[0]![0]).toBe('reader-feed_a_b_c-0');
+  });
+
+  test('skips labels of windows of the same book that are still open', async () => {
+    openWindowLabels = ['main', 'reader-a1b2-0', 'reader-a1b2-1'];
+    await showReaderWindow(makeAppService('linux'), ['a1b2']);
+    expect(webviewWindowCtor.mock.calls[0]![0]).toBe('reader-a1b2-2');
   });
 
   test('overlapping launches do not pick the same label', async () => {
     openWindowLabels = ['main'];
     await Promise.all([
-      showReaderWindow(makeAppService('linux'), ['book-1']),
-      showReaderWindow(makeAppService('linux'), ['book-2']),
+      showReaderWindow(makeAppService('linux'), ['a1b2']),
+      showReaderWindow(makeAppService('linux'), ['a1b2']),
     ]);
     const labels = webviewWindowCtor.mock.calls.map((call) => call[0]);
-    expect(labels).toEqual(['reader-0', 'reader-1']);
+    expect(labels).toEqual(['reader-a1b2-0', 'reader-a1b2-1']);
+  });
+});
+
+// A window opened for files doesn't know its books yet.
+describe('nav.ts library window labels', () => {
+  beforeEach(() => {
+    webviewWindowCtor.mockClear();
+    for (const created of createdHandlers.splice(0)) created();
+  });
+
+  test('takes the first number no open window has', async () => {
+    openWindowLabels = ['main', 'reader-0', 'reader-2'];
+    await showLibraryWindow(makeAppService('linux'), ['/books/a.epub']);
+    expect(webviewWindowCtor.mock.calls[0]![0]).toBe('reader-1');
   });
 });

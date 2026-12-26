@@ -806,12 +806,12 @@ pub fn run() {
     let builder = builder.plugin(window_state::init());
 
     // The in-app browser window gets a new `browser-N` label on every open;
-    // pool them under one state key so it reopens where it was last closed
-    // (see `web_browser::window_state_label`).
+    // pool them under one state key so it reopens where it was last closed.
+    // Reader windows are saved per book (see `window_state::window_state_label`).
     #[cfg(desktop)]
     let window_state = tauri_plugin_window_state::Builder::default();
     #[cfg(desktop)]
-    let window_state = window_state.map_label(web_browser::window_state_label);
+    let window_state = window_state.map_label(window_state::window_state_label);
     // The main window restores its saved geometry manually on Windows (see
     // `restore_main_window_state`): restoring into the freshly created hidden
     // window bakes the stale creation-time client area into the saved size,
