@@ -64,10 +64,13 @@ jobs:
       # The emulator runner installs the system image itself and fails the job
       # on one bad download ("Error on ZipFile unknown archive"). Installing it
       # here with retries leaves the runner's install a no-op.
+      # Not API 34: its WebView (113) ties an app to Google Play Services' font
+      # provider, so Android closed Readest whenever Play Services updated itself
+      # during the tests.
       - name: install emulator system image
         run: |
           for attempt in 1 2 3; do
-            sdkmanager --install 'system-images;android-34;google_apis;x86_64' > /dev/null && exit 0
+            sdkmanager --install 'system-images;android-35;google_apis;x86_64' > /dev/null && exit 0
             echo "system image install failed (attempt $attempt)"
             sleep 15
           done
@@ -119,13 +122,13 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-api-34
+          key: avd-api-35
 
       - name: create AVD snapshot for caching
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          api-level: 34
+          api-level: 35
           arch: x86_64
           target: google_apis
           force-avd-creation: false
@@ -136,7 +139,7 @@ jobs:
       - name: run Android e2e lane
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          api-level: 34
+          api-level: 35
           arch: x86_64
           target: google_apis
           force-avd-creation: false
