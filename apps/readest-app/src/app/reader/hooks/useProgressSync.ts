@@ -1,4 +1,5 @@
 import { mergeTTSPacks } from '@/utils/ttsPacks';
+import { pickNewerTTSRoles } from '@/utils/ttsRoles';
 import { useCallback, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
@@ -61,6 +62,7 @@ export const useProgressSync = (bookKey: string) => {
   const stylesheetsUpdatedAt = useReaderStore(
     (s) => s.getViewSettings(bookKey)?.userStylesheetsUpdatedAt,
   );
+  const ttsRolesUpdatedAt = useReaderStore((s) => s.getViewSettings(bookKey)?.ttsRoles?.updatedAt);
   const { envConfig } = useEnv();
   const { settings } = useSettingsStore();
   const { syncedConfigs, syncConfigs } = useSync(bookKey);
@@ -299,12 +301,13 @@ export const useProgressSync = (bookKey: string) => {
   }, [bookKey]);
 
   // Push: auto-push progress when progress changes with a debounce, and when
-  // the book's own CSS is applied, which turns no page (#8245).
+  // the book's own CSS is applied (#8245) or its Read Aloud characters change,
+  // which turns no page.
   useEffect(() => {
     if (!progress?.location || !user) return;
     handleAutoSync();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [progress?.location, stylesheetsUpdatedAt]);
+  }, [progress?.location, stylesheetsUpdatedAt, ttsRolesUpdatedAt]);
 
   // Writing-direction detection can stamp updatedAt before the first relocate.
   useEffect(() => {
@@ -534,6 +537,12 @@ export const useProgressSync = (bookKey: string) => {
           settings.globalViewSettings,
         );
         if (stylesheets) updatedViewSettings = { ...updatedViewSettings, ...stylesheets };
+        // Its Read Aloud characters, on theirs.
+        const ttsRoles = pickNewerTTSRoles(
+          localViewSettings.ttsRoles,
+          syncedConfig.viewSettings?.ttsRoles,
+        );
+        if (ttsRoles) updatedViewSettings = { ...updatedViewSettings, ttsRoles };
         if (updatedViewSettings !== localViewSettings) {
           setViewSettings(bookKey, updatedViewSettings);
           await saveConfig(

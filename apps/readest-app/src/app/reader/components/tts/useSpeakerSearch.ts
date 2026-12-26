@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
-import { saveViewSettings } from '@/helpers/settings';
 import { useTranslation } from '@/hooks/useTranslation';
 import { assignVoices } from '@/services/tts/assignVoices';
 import { getSpeakerAI } from '@/services/tts/speakerAI';
@@ -13,6 +12,7 @@ import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { speechLangCode } from '@/utils/lang';
 import type { useTTSControl } from '../../hooks/useTTSControl';
+import { saveTTSRoles } from './saveTTSRoles';
 
 type Scope = 'chapter' | 'book';
 
@@ -86,7 +86,7 @@ export const useSpeakerSearch = (
       ({ id, voices }) => speaking.has(id) && !voices[lang],
     );
     if (characters === roles.characters) return;
-    await saveViewSettings(envConfig, bookKey, 'ttsRoles', { ...roles, characters }, true, false);
+    await saveTTSRoles(envConfig, bookKey, { ...roles, characters });
   };
 
   const run = async (scope: Scope) => {

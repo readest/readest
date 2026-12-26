@@ -1,3 +1,4 @@
+import type { TTSRoles } from '@/services/tts/types';
 import type { TTSPacks } from '@/utils/ttsPacks';
 import type { UserStylesheets } from '@/utils/userStylesheets';
 import { Book, BookConfig, BookNote } from '@/types/book';
@@ -54,6 +55,12 @@ export interface RemoteBookConfig {
    * Optional + additive.
    */
   userStylesheets?: Partial<UserStylesheets>;
+  /**
+   * The book's Read Aloud characters and their voices, on a clock of their own
+   * (see `pickNewerTTSRoles`). Its own key like referencePageCount. Optional +
+   * additive.
+   */
+  ttsRoles?: TTSRoles;
   writerDeviceId: string;
   writerVersion: 'readest-webdav-1';
   /** When the writer last touched the row (client wall clock, millis). */
@@ -64,9 +71,9 @@ export interface RemoteBookConfig {
  * Convert the live local BookConfig into the wire envelope. We deliberately
  * drop transient view state (search config, RSVP position, viewSettings,
  * etc.) — those are device-local UI preferences, not progress. The
- * exceptions are `referencePageCount` and the book's own stylesheets, which
- * are book data wearing a view-setting costume; each travels as its own
- * envelope key (see RemoteBookConfig).
+ * exceptions are `referencePageCount`, the book's own stylesheets and its Read
+ * Aloud characters, which are book data wearing a view-setting costume; each
+ * travels as its own envelope key (see RemoteBookConfig).
  *
  * Why the rest of viewSettings stays local even though it lives in BookConfig:
  *   - Different devices have different screen sizes / DPI / typography
@@ -95,8 +102,13 @@ export const buildRemotePayload = (
     xpointer: config.xpointer,
     updatedAt: config.updatedAt,
   };
-  const { referencePageCount, userStylesheet, userUIStylesheet, userStylesheetsUpdatedAt } =
-    config.viewSettings ?? {};
+  const {
+    referencePageCount,
+    userStylesheet,
+    userUIStylesheet,
+    userStylesheetsUpdatedAt,
+    ttsRoles,
+  } = config.viewSettings ?? {};
   return {
     schemaVersion: 1,
     bookHash: book.hash,
@@ -108,6 +120,7 @@ export const buildRemotePayload = (
     ...(userStylesheetsUpdatedAt
       ? { userStylesheets: { userStylesheet, userUIStylesheet, userStylesheetsUpdatedAt } }
       : {}),
+    ...(ttsRoles ? { ttsRoles } : {}),
     writerDeviceId: deviceId,
     writerVersion: 'readest-webdav-1',
     updatedAt: Date.now(),

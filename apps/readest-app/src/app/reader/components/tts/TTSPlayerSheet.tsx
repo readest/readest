@@ -76,6 +76,7 @@ import SpeedRuler, { formatRate } from './SpeedRuler';
 import TTSChaptersView from './TTSChaptersView';
 import { TTSRolesView, TTSRoleView } from './TTSRolesView';
 import type { SpeakerSearch } from './useSpeakerSearch';
+import { saveTTSRoles } from './saveTTSRoles';
 import { useXRayCharacters } from './useXRayCharacters';
 import { TTS_STOP_AT_CHAPTER_END } from '@/services/tts/TTSSessionManager';
 import type { UseTTSDownloadsResult } from '@/app/reader/hooks/useTTSDownloads';
@@ -163,6 +164,8 @@ type TTSPlayerSheetProps = {
   downloads: UseTTSDownloadsResult;
   activeSectionIndex: number | null;
   speakerSearch?: SpeakerSearch;
+  /** Changes when other devices' answers to who speaks came in. */
+  speakersVersion?: number;
 };
 
 // Lyric line sizes (px) the A−/A+ buttons step through; 14 is the old text-sm.
@@ -214,6 +217,7 @@ const TTSPlayerSheet = ({
   downloads,
   activeSectionIndex,
   speakerSearch,
+  speakersVersion,
 }: TTSPlayerSheetProps) => {
   const _ = useTranslation();
   const router = useAppRouter();
@@ -315,10 +319,11 @@ const TTSPlayerSheet = ({
   const lyrics = useTTSLyrics({
     bookKey,
     enabled: supportsLyrics && isOpen,
-    // The characters, the reader's picks and what a search has found by now.
+    // The characters, the reader's picks and what searches have found by now.
     speakersKey: JSON.stringify([
       viewSettings?.ttsRoles,
       speakerPicks,
+      speakersVersion,
       speakerSearch?.chapter.status,
       speakerSearch?.book.status,
     ]),
@@ -476,8 +481,7 @@ const TTSPlayerSheet = ({
   const savedRole = roles.characters.find(({ id }) => id === roleId);
   // A new character is saved once it has a name.
   const role = roleId ? (savedRole ?? { id: roleId, name: '', aliases: [], voices: {} }) : null;
-  const saveRoles = (next: TTSRoles) =>
-    void saveViewSettings(envConfig, bookKey, 'ttsRoles', next, true, false);
+  const saveRoles = (next: TTSRoles) => void saveTTSRoles(envConfig, bookKey, next);
   const saveRole = (character: TTSCharacter) =>
     saveRoles(
       savedRole

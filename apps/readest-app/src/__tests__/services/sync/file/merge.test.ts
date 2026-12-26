@@ -11,6 +11,7 @@ import {
 } from '@/services/sync/file/merge';
 import type { Book, BookConfig, BookNote } from '@/types/book';
 import type { RemoteBookConfig } from '@/services/sync/file/wire';
+import type { TTSRoles } from '@/services/tts/types';
 
 const note = (id: string, updatedAt: number, deletedAt?: number): BookNote =>
   ({
@@ -287,6 +288,42 @@ describe('mergeBookConfig book stylesheets (issue #8245)', () => {
     const { config } = mergeBookConfig(local, envelope({ config: { updatedAt: 100 } }));
     expect(config.viewSettings!.userStylesheet).toBe('p {}');
     expect(config.viewSettings).not.toHaveProperty('userStylesheetsUpdatedAt');
+  });
+});
+
+describe('mergeBookConfig characters of Read Aloud', () => {
+  const tom = { id: 't', name: 'Tom', aliases: [], voices: { en: 'guy' } };
+  const merged = (local: object | undefined, remote: object | undefined) =>
+    mergeBookConfig(
+      {
+        updatedAt: 500,
+        booknotes: [],
+        viewSettings: { defaultFontSize: 14, ...(local && { ttsRoles: local }) },
+      } as unknown as BookConfig,
+      envelope({ config: { updatedAt: 100 }, ...(remote && { ttsRoles: remote as TTSRoles }) }),
+    ).config.viewSettings!;
+
+  test('a device without any takes a peer’s, and keeps its own settings', () => {
+    const roles = { enabled: true, characters: [tom], updatedAt: 200 };
+    expect(merged(undefined, roles)).toEqual({ defaultFontSize: 14, ttsRoles: roles });
+    // Saved before they had a time.
+    const untimed = { enabled: true, characters: [tom] };
+    expect(merged(undefined, untimed).ttsRoles).toEqual(untimed);
+  });
+
+  test('the last change wins, removals and switching it off included', () => {
+    const roles = { enabled: true, characters: [tom], updatedAt: 200 };
+    const none = { enabled: false, characters: [], updatedAt: 300 };
+    expect(merged(roles, none).ttsRoles).toEqual(none);
+    // A device that was away doesn't bring them back.
+    expect(merged(none, roles).ttsRoles).toEqual(none);
+    expect(merged({ enabled: true, characters: [tom] }, none).ttsRoles).toEqual(none);
+  });
+
+  test('a peer that has none, or can’t say when, has no say', () => {
+    const roles = { enabled: true, characters: [tom], updatedAt: 200 };
+    expect(merged(roles, undefined).ttsRoles).toEqual(roles);
+    expect(merged(roles, { enabled: false, characters: [] }).ttsRoles).toEqual(roles);
   });
 });
 

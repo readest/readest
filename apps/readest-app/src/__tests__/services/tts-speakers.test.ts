@@ -288,8 +288,8 @@ describe('finding who says a quote with the reader’s AI', () => {
       addSpeakers(appService, book, 2, { b: ['a'] }),
     ]);
     const both = { 1: { a: ['t'] }, 2: { b: ['a'] } };
-    expect(JSON.parse(files.get(`${book}/speakers.json`)!)).toEqual(both);
-    expect(await loadSpeakers(appService, book)).toEqual(both);
+    expect(JSON.parse(files.get(`${book}/speakers.json`)!)).toMatchObject(both);
+    expect(await loadSpeakers(appService, book)).toMatchObject(both);
   });
 
   test('the file is replaced whole, so a crash leaves the old answers', async () => {

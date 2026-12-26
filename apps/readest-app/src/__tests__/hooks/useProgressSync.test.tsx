@@ -58,6 +58,7 @@ const h = vi.hoisted(() => {
         userStylesheet?: string;
         userUIStylesheet?: string;
         userStylesheetsUpdatedAt?: number;
+        ttsRoles?: object;
       } | null,
       bookDoc: {} as unknown,
     },
@@ -709,6 +710,58 @@ describe('useProgressSync', () => {
     rerender();
     await flushAutoSync();
 
+    expect(pushCallCount()).toBe(pushesBefore + 1);
+  });
+
+  // A book's Read Aloud characters move on their own clock too: whoever set them
+  // up on one device doesn't want to do it again on the next.
+  const tom = { id: 't', name: 'Tom', aliases: [], voices: { en: 'guy' } };
+  const pullRoles = async (local: object | undefined, remote: object | undefined) => {
+    h.state.viewSettings = { proofreadRules: [], ...(local && { ttsRoles: local }) };
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        metaHash: 'm1',
+        // This device read on after the peer changed them.
+        updatedAt: 500,
+        viewSettings: remote && { ttsRoles: remote },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+  };
+
+  test('takes the characters a peer set up later, a removal included', async () => {
+    const roles = { enabled: true, characters: [tom], updatedAt: 200 };
+    await pullRoles(undefined, roles);
+    expect(h.setViewSettingsMock).toHaveBeenCalledTimes(1);
+    expect(h.setViewSettingsMock.mock.calls[0]![1]).toMatchObject({ ttsRoles: roles });
+    expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+
+    const none = { enabled: false, characters: [], updatedAt: 300 };
+    await pullRoles(roles, none);
+    expect(h.setViewSettingsMock.mock.calls[1]![1]).toMatchObject({ ttsRoles: none });
+    expect(h.recreateViewerMock).not.toHaveBeenCalled();
+  });
+
+  test('keeps its characters over an older set, and over a peer that has none', async () => {
+    const roles = { enabled: true, characters: [tom], updatedAt: 300 };
+    await pullRoles(roles, { enabled: false, characters: [], updatedAt: 200 });
+    await pullRoles(roles, undefined);
+    expect(h.setViewSettingsMock).not.toHaveBeenCalled();
+    expect(h.saveConfigMock).not.toHaveBeenCalled();
+  });
+
+  test('pushes the config when the characters change, without a page turn', async () => {
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await flushAutoSync();
+    const pushesBefore = pushCallCount();
+    h.state.viewSettings = {
+      proofreadRules: [],
+      ttsRoles: { enabled: true, characters: [tom], updatedAt: 300 },
+    };
+    rerender();
+    await flushAutoSync();
     expect(pushCallCount()).toBe(pushesBefore + 1);
   });
 
