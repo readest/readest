@@ -13,6 +13,9 @@ interface LibraryState {
   // An empty library waiting for its book list from Readest Cloud (minutes on
   // a slow network), before isSyncing shows the books being added.
   isPullingLibrary: boolean;
+  // Pulls whose books are not all saved yet, over every mount of the library: one
+  // that was left goes on adding its books. A failed one stays until a restart.
+  unsavedPulls: Set<Book[]>;
   syncProgress: number;
   checkOpenWithBooks: boolean;
   checkLastOpenBooks: boolean;
@@ -75,6 +78,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   libraryLoaded: false,
   isSyncing: false,
   isPullingLibrary: false,
+  unsavedPulls: new Set(),
   syncProgress: 0,
   currentBookshelf: [],
   selectedBooks: new Set(),
