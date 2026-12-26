@@ -39,9 +39,7 @@ export default function AppLockScreen() {
   const autoFocusEnabled = !appService?.isMobile;
 
   useEffect(() => {
-    if (!biometricBusy) {
-      notifyLaunchReady();
-    }
+    if (!biometricBusy) notifyLaunchReady();
   }, [biometricBusy]);
 
   const runBiometric = async () => {
@@ -140,10 +138,7 @@ export default function AppLockScreen() {
 
   return (
     <div
-      className={clsx(
-        'bg-base-100 full-height inset-0 z-[200] flex flex-col items-center justify-center px-6',
-        biometricBusy && (appService?.isEink ? 'bg-transparent!' : 'eink:bg-transparent'),
-      )}
+      className='bg-base-100 launching:bg-transparent full-height inset-0 z-[200] flex flex-col items-center justify-center px-6'
       style={{ paddingBottom: kbInset || undefined }}
       role='dialog'
       aria-modal='true'

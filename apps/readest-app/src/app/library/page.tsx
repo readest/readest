@@ -89,8 +89,7 @@ import {
   useFileSelector,
 } from '@/hooks/useFileSelector';
 import { lockScreenOrientation, selectDirectory, showFilePicker } from '@/utils/bridge';
-import { getOSPlatform } from '@/utils/misc';
-import { isLaunchReadySignaled, notifyLaunchReady } from '@/utils/launchReady';
+import { isLaunching, notifyLaunchReady } from '@/utils/launchReady';
 import { useAppShellVisible } from '@/context/AppShellContext';
 import { useAndroidPickedBooks } from '@/hooks/useAndroidFilePicker';
 import { requestStoragePermission } from '@/utils/permission';
@@ -341,14 +340,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // immediately. This prevents `showBookshelf` from briefly being false on
   // remount, which used to flash a placeholder before `initLibrary` finished.
   const [libraryLoaded, setLibraryLoaded] = useState(() => libraryBooks.length > 0);
-  // Cold-start only: keep the page hidden on e-ink until the shelf rows mount
-  // so the native three-dot placeholder gives way to a complete library in one
-  // frame instead of a header-only intermediate paint.
-  const [awaitingFirstShelf] = useState(
-    () => isTauriAppPlatform() && getOSPlatform() === 'android' && !isLaunchReadySignaled(),
-  );
+  // An e-ink launch keeps the page hidden until its shelves are up, so the
+  // loading dots give way to the whole library at once, not to its header.
   const [shelfRendered, setShelfRendered] = useState(false);
-  const handleShelfRendered = useCallback(() => setShelfRendered(true), []);
+  const handleShelfRendered = useCallback(() => {
+    if (isLaunching()) setShelfRendered(true);
+  }, []);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [isSelectAll, setIsSelectAll] = useState(false);
   const [isSelectNone, setIsSelectNone] = useState(false);
@@ -2090,23 +2087,20 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     !checkPendingLaunchLink;
 
   useEffect(() => {
-    if (isLibraryReady && shelfRendered && appShellVisible) {
-      notifyLaunchReady();
-    }
+    if (isLibraryReady && shelfRendered && appShellVisible) notifyLaunchReady();
   }, [isLibraryReady, shelfRendered, appShellVisible]);
 
   useEffect(() => {
-    if (!isLibraryReady || !libraryLoaded || shelfRendered || !awaitingFirstShelf) return;
-    const timer = setTimeout(() => setShelfRendered(true), 1500);
+    if (!isLibraryReady || !libraryLoaded || shelfRendered || !isLaunching()) return;
+    const timer = setTimeout(handleShelfRendered, 1500);
     return () => clearTimeout(timer);
-  }, [isLibraryReady, libraryLoaded, shelfRendered, awaitingFirstShelf]);
+  }, [isLibraryReady, libraryLoaded, shelfRendered, handleShelfRendered]);
 
   if (!isLibraryReady) {
     return (
       <div
         className={clsx(
-          'full-height bg-base-200',
-          appService?.isEink ? 'bg-transparent!' : 'eink:bg-transparent',
+          'full-height bg-base-200 eink:bg-base-100 launching:bg-transparent',
           isWebPwa && 'fixed inset-0',
         )}
       />
@@ -2155,11 +2149,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       ref={pageRef}
       aria-label={_('Your Library')}
       className={clsx(
-        'library-page text-base-content full-height flex select-none flex-col overflow-hidden',
+        // Not `invisible`: the shelf takes focus as it mounts, for a remote's arrow keys.
+        'library-page text-base-content full-height flex select-none flex-col overflow-hidden launching:opacity-0',
         libraryBgClass,
-        awaitingFirstShelf &&
-          !shelfRendered &&
-          (appService?.isEink ? 'invisible' : 'eink:invisible'),
         isWebPwa && 'fixed inset-0',
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
@@ -2485,16 +2477,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 };
 
 const LibraryPage = () => {
-  const { appService } = useEnv();
   return (
     <Suspense
       fallback={
-        <div
-          className={clsx(
-            'full-height bg-base-200',
-            appService?.isEink ? 'bg-transparent!' : 'eink:bg-transparent',
-          )}
-        />
+        <div className='full-height bg-base-200 eink:bg-base-100 launching:bg-transparent' />
       }
     >
       <LibraryPageWithSearchParams />

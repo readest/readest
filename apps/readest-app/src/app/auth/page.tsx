@@ -420,9 +420,7 @@ export default function AuthPage() {
   }, []);
 
   useEffect(() => {
-    if (appShellVisible) {
-      notifyLaunchReady();
-    }
+    if (appShellVisible) notifyLaunchReady();
   }, [appShellVisible]);
 
   if (!isMounted) {

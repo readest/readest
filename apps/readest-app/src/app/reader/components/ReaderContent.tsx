@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 
 import { Book } from '@/types/book';
 import { useEnv } from '@/context/EnvContext';
+import { useAppShellVisible } from '@/context/AppShellContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { flushPendingLibrarySave, useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -24,6 +25,7 @@ import { isTauriAppPlatform } from '@/services/environment';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { splitLibraryOpenIds } from '@/utils/audiobook';
 import { uniqueId } from '@/utils/misc';
+import { notifyLaunchReady } from '@/utils/launchReady';
 import { eventDispatcher } from '@/utils/event';
 import { transitionAway } from '@/utils/viewTransition';
 import {
@@ -80,11 +82,7 @@ const NOTION_FLUSH_TIMEOUT_MS = 3000;
 // holds the old page on screen. The app may also serve the library at `/`.
 const libraryArrived = () => !!document.querySelector('.bookshelf');
 
-const ReaderContent: React.FC<{
-  ids?: string;
-  settings: SystemSettings;
-  onContentVisible?: () => void;
-}> = ({ ids, settings, onContentVisible }) => {
+const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ ids, settings }) => {
   const _ = useTranslation();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -597,17 +595,16 @@ const ReaderContent: React.FC<{
     if (openedQuickly || openingReplaced) setOpening(null);
   }, [openedQuickly, openingReplaced]);
 
+  // The book, its cover or spinner, or the error toast.
+  const appShellVisible = useAppShellVisible();
   const firstBookKey = bookKeys?.[0];
-  const firstBookData = firstBookKey ? getBookData(firstBookKey) : undefined;
-  const firstViewSettings = firstBookKey ? getViewSettings(firstBookKey) : undefined;
   const hasVisibleContent =
     errorLoading ||
     (!!firstBookKey &&
-      ((loading && !errorLoading) ||
-        (!!firstBookData?.book && !!firstBookData.bookDoc && !!firstViewSettings)));
+      (loading || (!!getBookData(firstBookKey)?.bookDoc && !!getViewSettings(firstBookKey))));
   useEffect(() => {
-    if (hasVisibleContent) onContentVisible?.();
-  }, [hasVisibleContent, onContentVisible]);
+    if (hasVisibleContent && appShellVisible) notifyLaunchReady();
+  }, [hasVisibleContent, appShellVisible]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
   if (!bookKeys || bookKeys.length === 0) return null;

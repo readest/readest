@@ -46,7 +46,6 @@ const PlayerRoute = () => {
   const router = useAppRouter();
   const searchParams = useSearchParams();
   const { envConfig, appService } = useEnv();
-  const appShellVisible = useAppShellVisible();
   const { libraryLoaded } = useLibrary();
   // Picking another book from the Android Auto browse tree, or a widget tap,
   // while the player is open arrives as a deep link. Without this the
@@ -55,6 +54,11 @@ const PlayerRoute = () => {
   const { safeAreaInsets, isRoundedWindow, isIPhoneDuo } = useThemeStore();
   const _ = useTranslation();
   useTheme({ systemUIVisible: false });
+  // The player, or the spinner of one still opening.
+  const appShellVisible = useAppShellVisible();
+  useEffect(() => {
+    if (appShellVisible) notifyLaunchReady();
+  }, [appShellVisible]);
 
   const id = searchParams?.get('id') ?? '';
 
@@ -438,17 +442,10 @@ const PlayerRoute = () => {
     }
   }, [session, pendingEpisodeId]);
 
-  const playerContentVisible =
-    libraryLoaded && !!book && isAudiobook(book) && (!!session || !!episodes);
-  useEffect(() => {
-    if (playerContentVisible && appShellVisible) notifyLaunchReady();
-  }, [playerContentVisible, appShellVisible]);
-
   return (
     <div
       className={clsx(
-        'full-height relative select-none overflow-hidden',
-        !playerContentVisible && appService?.isEink ? 'bg-transparent' : 'bg-base-100',
+        'bg-base-100 full-height relative select-none overflow-hidden',
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
       style={{
@@ -488,15 +485,8 @@ const PlayerRoute = () => {
 };
 
 const PlayerPage = () => {
-  const { appService } = useEnv();
   return (
-    <Suspense
-      fallback={
-        <div
-          className={clsx('full-height', appService?.isEink ? 'bg-transparent' : 'bg-base-100')}
-        />
-      }
-    >
+    <Suspense fallback={<div className='full-height bg-base-100 launching:bg-transparent' />}>
       <PlayerRoute />
     </Suspense>
   );
