@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@/styles/globals.css';
 import type { Book } from '@/types/book';
 import { md5Fingerprint } from '@/utils/md5';
@@ -26,7 +26,7 @@ const library = Array.from({ length: 80 }, (_, i): Book => {
   };
 });
 
-it('keeps Confirm visible when scrolling the group list', () => {
+const renderGroups = () => {
   useLibraryStore.setState({ library, libraryLoaded: true, groups: {} });
   render(
     <GroupingModal
@@ -37,11 +37,26 @@ it('keeps Confirm visible when scrolling the group list', () => {
       onConfirm={vi.fn()}
     />,
   );
-  const list = screen.getByRole('list');
+  return screen.getByRole('list');
+};
+
+it('keeps Confirm visible when scrolling the group list', () => {
+  const list = renderGroups();
   const confirm = screen.getByRole('button', { name: 'Confirm' });
   const bottom = confirm.getBoundingClientRect().bottom;
   expect(bottom).toBeLessThanOrEqual(innerHeight);
   list.scrollTop = list.scrollHeight;
   expect(list.scrollTop).toBeGreaterThan(0);
   expect(confirm.getBoundingClientRect().bottom).toBe(bottom);
+});
+
+it('shows a new group created while the list is scrolled down', () => {
+  const list = renderGroups();
+  list.scrollTop = list.scrollHeight;
+  fireEvent.click(screen.getByRole('button', { name: 'Create New Group' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const { top, bottom } = list.getBoundingClientRect();
+  const created = screen.getByRole('button', { name: 'Untitled Group 1' }).getBoundingClientRect();
+  expect(created.top).toBeGreaterThanOrEqual(top);
+  expect(created.bottom).toBeLessThanOrEqual(bottom);
 });
