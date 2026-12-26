@@ -109,7 +109,11 @@ fn unpack(package: &Path, update: &Path) -> std::io::Result<()> {
             fs::remove_dir_all(old)?;
         }
     }
-    let result = extract(package, &part).and_then(|app| fs::rename(app, update));
+    let result = extract(package, &part).and_then(|app| {
+        // the folders the files are in, too, before `update` is there
+        std::process::Command::new("sync").status()?;
+        fs::rename(app, update)
+    });
     let _ = fs::remove_dir_all(&part);
     result
 }

@@ -17,8 +17,8 @@ mkdir -p "$DATA/tmp"
 # An update the app has downloaded and unpacked: move it in, this script last, and start over. What is
 # left of one that was cut off goes in at the next start.
 NEW=$DATA/update
-if [ -f "$NEW/run.sh" ] &&
-	(cd "$NEW" && find . -type f ! -path ./run.sh) | while read -r f; do
+if [ -f "$NEW/run.sh" ] && FILES=$(cd "$NEW" && find . -type f ! -path ./run.sh) &&
+	echo "$FILES" | while read -r f && [ -n "$f" ]; do
 		mkdir -p "$EXT/${f%/*}" && mv -f "$NEW/$f" "$EXT/$f" || exit 1
 	done && mv -f "$NEW/run.sh" "$EXT/run.sh"; then
 	rm -rf "$NEW"
