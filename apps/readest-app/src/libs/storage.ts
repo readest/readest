@@ -394,9 +394,15 @@ export const purgeFiles = async (
       PURGE_TIMEOUT_MS,
     );
 
-    return await response.json();
+    // Files that are already gone count as deleted, such as the ones a delete
+    // removed before it timed out.
+    const result: PurgeFilesResult = await response.json();
+    const isGone = (file: { error: string }) => file.error === 'File not found or already deleted';
+    const success = [...result.success, ...result.failed.filter(isGone).map((f) => f.fileKey)];
+    const failed = result.failed.filter((file) => !isGone(file));
+    return { success, failed, deletedCount: success.length, failedCount: failed.length };
   } catch (error) {
-    // Already gone, such as after a delete whose reply never came.
+    // The server's answer when all of them are gone.
     if (error instanceof Error && error.message === 'No matching files found') {
       return { success: fileKeys, failed: [], deletedCount: fileKeys.length, failedCount: 0 };
     }

@@ -70,6 +70,23 @@ describe('purgeFiles', () => {
     });
   });
 
+  test('only the files still there can fail when some are already gone', async () => {
+    const failed = [
+      { fileKey: 'user-1/b', error: 'File not found or already deleted' },
+      { fileKey: 'user-1/c', error: 'storage error' },
+    ];
+    vi.mocked(fetchWithAuth).mockResolvedValue(
+      Response.json({ success: ['user-1/a'], failed, deletedCount: 1, failedCount: 2 }),
+    );
+
+    await expect(purgeFiles(['user-1/a', 'user-1/b', 'user-1/c'], true)).resolves.toEqual({
+      success: ['user-1/a', 'user-1/b'],
+      failed: [{ fileKey: 'user-1/c', error: 'storage error' }],
+      deletedCount: 2,
+      failedCount: 1,
+    });
+  });
+
   test('rejects when the request fails', async () => {
     vi.mocked(fetchWithAuth).mockRejectedValue(new Error('network down'));
 
