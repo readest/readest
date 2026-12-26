@@ -268,7 +268,8 @@ export class TTSController extends EventTarget {
   }
   set stopAtChapterEnd(enabled: boolean) {
     this.#stopAtChapterEnd = enabled;
-    if (enabled) void this.#withdrawNarration();
+    // Offered again here: in a chapter's last paragraph no other preload comes.
+    void (enabled ? this.#withdrawNarration() : this.#offerNarration());
   }
   // Word mode tints the sounding sentence under the spoken word. Off on e-ink:
   // a translucent fill is a gray smear there and repaints every sentence.
@@ -333,6 +334,8 @@ export class TTSController extends EventTarget {
   #nextOpening: {
     after: Document | null;
     section: number;
+    // Whose opening it is: this section's own, with a chunk of it still to come.
+    next: number;
     ssmls: Promise<string[]>;
     // The next narrated section's recording, for the client to queue.
     narration: Promise<MediaOverlaySection | null>;
@@ -2474,7 +2477,8 @@ export class TTSController extends EventTarget {
         const next = chunkAnchor ? section : section + 1;
         this.#nextOpening = {
           after: this.#ttsDoc,
-          section: next,
+          section: this.#ttsSectionIndex,
+          next,
           ssmls: this.#sectionOpening(next, chunkAnchor ?? undefined),
           narration: chunkAnchor ? Promise.resolve(null) : this.#nextNarration(),
         };
@@ -2482,11 +2486,10 @@ export class TTSController extends EventTarget {
       // Offered again on every preload: the client takes it only once this
       // section's last audio file is playing (#7193).
       const opening = this.#nextOpening;
-      const narration = await opening.narration;
-      if (narration && !this.stopAtChapterEnd) await this.#queueNarration(narration);
+      await this.#offerNarration();
       for (const ssml of await opening.ssmls) {
         if (!budgetLeft()) break;
-        rawSsmls.push({ ssml, section: opening.section });
+        rawSsmls.push({ ssml, section: opening.next });
         seconds += estimate(ssml);
       }
     }
@@ -2560,7 +2563,13 @@ export class TTSController extends EventTarget {
 
   // Hand the next section's recording to the narration client ahead of time,
   // so a native player can play on into it while JS is suspended (#7193).
-  async #queueNarration(narration: MediaOverlaySection): Promise<void> {
+  async #offerNarration(): Promise<void> {
+    const opening = this.#nextOpening;
+    const narration = await opening?.narration;
+    if (!narration || this.stopAtChapterEnd) return;
+    // Only from this section, with no chunk of it still to come. Its document
+    // can be a new one: the reader may have been reopened on it.
+    if (opening?.section !== this.#ttsSectionIndex || this.#adjacentChunkAnchor(1)) return;
     try {
       await this.ttsMediaOverlayClient.preloadSection(narration);
     } catch (err) {
