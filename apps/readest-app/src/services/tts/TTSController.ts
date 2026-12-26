@@ -619,6 +619,7 @@ export class TTSController extends EventTarget {
     // viewSettings). Severed here, rebound by attachView.
     this.preprocessCallback = undefined;
     this.onSectionChange = undefined;
+    this.#roles = this.getRoles?.() ?? this.#roles;
     this.getRoles = undefined;
   }
 
@@ -3566,9 +3567,11 @@ export class TTSController extends EventTarget {
   }
 
   // Where a later part of the sentence goes on: after the words already spoken,
-  // which can be in it too. Without word times, all of the part's text was.
+  // which can be in it too. Without word times, or when its last words aren't as
+  // on the page (“nineteen ninety” for 1990), all of the part's text was.
   #endOfPart({ text, range, wordsFrom }: SpokenPart, words: (TTSWordOffset | null)[]): number {
-    if (words.length) return words.reduce((end, word) => word?.end ?? end, wordsFrom);
+    const lastWord = words.at(-1);
+    if (lastWord) return lastWord.end;
     const sentence = rangeTextExcludingInert(range);
     const [part] = computeWordOffsets(sentence, [text], wordsFrom);
     if (part) return part.end;

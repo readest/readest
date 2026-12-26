@@ -1377,6 +1377,16 @@ describe('TTSPlayerSheet', () => {
       expect(saved()?.characters).toEqual([tom]);
     });
 
+    test('a voice the reader picks is no longer one the app gave', async () => {
+      const given = { ...tom, assigned: { en: 'guy', fr: 'jean' } };
+      viewSettings['ttsRoles'] = { enabled: true, characters: [given] };
+      await open();
+      fireEvent.click(screen.getByText('Tom'));
+      fireEvent.click(screen.getByText('Voice'));
+      fireEvent.click(await waitFor(() => screen.getByText('Guy')));
+      expect(saved()!.characters).toEqual([{ ...tom, assigned: { fr: 'jean' } }]);
+    });
+
     test('Default takes only this language’s voice away', async () => {
       viewSettings['ttsRoles'] = { enabled: false, characters: [anna, tom] };
       await open();
