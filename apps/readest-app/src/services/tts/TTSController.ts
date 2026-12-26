@@ -695,6 +695,8 @@ export class TTSController extends EventTarget {
           const range = newTts.setMark(mark.name);
           this.#suppressMarkHighlight = false;
           if (range) this.#lastSetMark = { name: mark.name, range };
+          // The sentence can go on in another voice.
+          if (range && this.#speakPart) this.#speakPart.range = range;
         }
         if (ssml) {
           this.#enteredTts = newTts;
