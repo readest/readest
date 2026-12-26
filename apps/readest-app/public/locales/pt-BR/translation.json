@@ -3413,5 +3413,7 @@
   "Speakers found: {{number}}": "Falantes encontrados: {{number}}",
   "Assign Voices": "Atribuir vozes",
   "Assign": "Atribuir",
-  "One each for characters without a voice, your favorites first.": "Uma para cada personagem sem voz, suas favoritas primeiro."
+  "One each for characters without a voice, your favorites first.": "Uma para cada personagem sem voz, suas favoritas primeiro.",
+  "Find Speakers in the Book": "Encontrar quem fala no livro",
+  "Skips chapters already searched": "Pula capítulos já pesquisados"
 }

@@ -3251,5 +3251,7 @@
   "Speakers found: {{number}}": "見つかった話し手：{{number}}",
   "Assign Voices": "音声を割り当て",
   "Assign": "割り当て",
-  "One each for characters without a voice, your favorites first.": "音声のない登場人物に1つずつ、お気に入りから順に割り当てます。"
+  "One each for characters without a voice, your favorites first.": "音声のない登場人物に1つずつ、お気に入りから順に割り当てます。",
+  "Find Speakers in the Book": "本全体の話し手を探す",
+  "Skips chapters already searched": "検索済みの章はスキップします"
 }

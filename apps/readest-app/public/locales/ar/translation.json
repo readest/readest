@@ -3659,5 +3659,7 @@
   "Speakers found: {{number}}": "المتحدثون الذين تم العثور عليهم: {{number}}",
   "Assign Voices": "تعيين الأصوات",
   "Assign": "تعيين",
-  "One each for characters without a voice, your favorites first.": "صوت لكل شخصية ليس لها صوت، مع البدء بأصواتك المفضلة."
+  "One each for characters without a voice, your favorites first.": "صوت لكل شخصية ليس لها صوت، مع البدء بأصواتك المفضلة.",
+  "Find Speakers in the Book": "البحث عن المتحدثين في الكتاب",
+  "Skips chapters already searched": "يتخطى الفصول التي سبق البحث فيها"
 }

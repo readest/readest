@@ -3331,5 +3331,7 @@
   "Speakers found: {{number}}": "Ομιλητές που βρέθηκαν: {{number}}",
   "Assign Voices": "Ανάθεση φωνών",
   "Assign": "Ανάθεση",
-  "One each for characters without a voice, your favorites first.": "Μία για κάθε χαρακτήρα χωρίς φωνή, πρώτα οι αγαπημένες σας."
+  "One each for characters without a voice, your favorites first.": "Μία για κάθε χαρακτήρα χωρίς φωνή, πρώτα οι αγαπημένες σας.",
+  "Find Speakers in the Book": "Εύρεση ομιλητών στο βιβλίο",
+  "Skips chapters already searched": "Παραλείπει κεφάλαια που έχουν ήδη ελεγχθεί"
 }

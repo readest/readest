@@ -3249,5 +3249,7 @@
   "Speakers found: {{number}}": "找到的說話人：{{number}}",
   "Assign Voices": "分配聲音",
   "Assign": "分配",
-  "One each for characters without a voice, your favorites first.": "為每個沒有聲音的人物各分配一個，優先使用您的最愛。"
+  "One each for characters without a voice, your favorites first.": "為每個沒有聲音的人物各分配一個，優先使用您的最愛。",
+  "Find Speakers in the Book": "尋找全書的說話人",
+  "Skips chapters already searched": "略過已尋找過的章節"
 }

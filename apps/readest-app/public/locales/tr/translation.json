@@ -3331,5 +3331,7 @@
   "Speakers found: {{number}}": "Bulunan konuşmacılar: {{number}}",
   "Assign Voices": "Sesleri ata",
   "Assign": "Ata",
-  "One each for characters without a voice, your favorites first.": "Sesi olmayan her karaktere bir tane, önce favorileriniz."
+  "One each for characters without a voice, your favorites first.": "Sesi olmayan her karaktere bir tane, önce favorileriniz.",
+  "Find Speakers in the Book": "Kitapta konuşanları bul",
+  "Skips chapters already searched": "Daha önce aranan bölümleri atlar"
 }

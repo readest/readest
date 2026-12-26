@@ -3331,5 +3331,7 @@
   "Speakers found: {{number}}": "Gevonden sprekers: {{number}}",
   "Assign Voices": "Stemmen toewijzen",
   "Assign": "Toewijzen",
-  "One each for characters without a voice, your favorites first.": "Eén voor elk personage zonder stem, je favorieten eerst."
+  "One each for characters without a voice, your favorites first.": "Eén voor elk personage zonder stem, je favorieten eerst.",
+  "Find Speakers in the Book": "Sprekers in het boek zoeken",
+  "Skips chapters already searched": "Slaat al doorzochte hoofdstukken over"
 }

@@ -68,6 +68,29 @@ const toBatches = (paragraphs: readonly Dialogue[]): Batch[] => {
 };
 
 /**
+ * Whether every quote of a section that no name tells was asked about, or it
+ * has none. An answer that names someone removed since is none.
+ */
+export const isSearched = (
+  paragraphs: readonly Dialogue[],
+  characters: readonly TTSCharacter[],
+  found: SectionSpeakers = {},
+) => {
+  const answers = new Set<string | null | undefined>([null, ...characters.map(({ id }) => id)]);
+  return paragraphs.every(({ text, speakers }) => {
+    const asked = found[paragraphKey(text)];
+    return speakers.every((speaker, at) => speaker || answers.has(asked?.[at]));
+  });
+};
+
+/** The ids of all who speak in a section, by a name or by what was found. */
+export const speakersIn = (paragraphs: readonly Dialogue[], found: SectionSpeakers = {}) =>
+  new Set([
+    ...paragraphs.flatMap(({ speakers }) => speakers.map((speaker) => speaker?.id)),
+    ...Object.values(found).flat(),
+  ]);
+
+/**
  * Asks the reader's AI who says the quotes of a section that no name next to
  * them tells, and saves what it finds as it goes. Returns how many quotes it
  * found one for, the characters' genders by id, and the ids of all who speak.
@@ -131,11 +154,9 @@ export const findSpeakers = async (
     await addSpeakers(appService, book.hash, section, Object.fromEntries(decided));
   }
   onProgress(batches.length, batches.length);
-  const speakers = Object.values(found).flat();
-  const named = paragraphs.flatMap((paragraph) => paragraph.speakers.map((who) => who?.id));
   return {
-    count: speakers.filter(Boolean).length,
+    count: Object.values(found).flat().filter(Boolean).length,
     genders,
-    speaking: new Set([...named, ...speakers]),
+    speaking: speakersIn(paragraphs, found),
   };
 };

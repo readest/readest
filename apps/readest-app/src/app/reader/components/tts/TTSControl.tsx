@@ -44,7 +44,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   );
   const activeSectionIndex = tts.ttsSectionIndex;
   // Here, not in the player: it goes on when the player is closed.
-  const speakerSearch = useSpeakerSearch(bookKey, activeSectionIndex, tts);
+  const speakerSearch = useSpeakerSearch(bookKey, tts.isTTSActive, activeSectionIndex, tts);
 
   const viewSettings = getViewSettings(bookKey);
   const isEink = viewSettings?.isEink ?? false;

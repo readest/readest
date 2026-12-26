@@ -3495,5 +3495,7 @@
   "Speakers found: {{number}}": "Znalezieni mówiący: {{number}}",
   "Assign Voices": "Przypisz głosy",
   "Assign": "Przypisz",
-  "One each for characters without a voice, your favorites first.": "Po jednym dla postaci bez głosu, najpierw ulubione."
+  "One each for characters without a voice, your favorites first.": "Po jednym dla postaci bez głosu, najpierw ulubione.",
+  "Find Speakers in the Book": "Znajdź mówiących w książce",
+  "Skips chapters already searched": "Pomija już przeszukane rozdziały"
 }

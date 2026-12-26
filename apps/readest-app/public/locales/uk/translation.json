@@ -3495,5 +3495,7 @@
   "Speakers found: {{number}}": "Знайдено мовців: {{number}}",
   "Assign Voices": "Призначити голоси",
   "Assign": "Призначити",
-  "One each for characters without a voice, your favorites first.": "По одному для персонажів без голосу, спочатку вибрані."
+  "One each for characters without a voice, your favorites first.": "По одному для персонажів без голосу, спочатку вибрані.",
+  "Find Speakers in the Book": "Знайти мовців у книзі",
+  "Skips chapters already searched": "Пропускає вже переглянуті розділи"
 }

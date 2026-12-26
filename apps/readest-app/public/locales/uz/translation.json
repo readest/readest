@@ -3331,5 +3331,7 @@
   "Speakers found: {{number}}": "Topilgan soʻzlovchilar: {{number}}",
   "Assign Voices": "Ovozlarni biriktirish",
   "Assign": "Biriktirish",
-  "One each for characters without a voice, your favorites first.": "Ovozi yoʻq har bir qahramonga bittadan, avval sevimlilaringiz."
+  "One each for characters without a voice, your favorites first.": "Ovozi yoʻq har bir qahramonga bittadan, avval sevimlilaringiz.",
+  "Find Speakers in the Book": "Kitobda gapirayotganlarni topish",
+  "Skips chapters already searched": "Allaqachon qidirilgan boblarni oʻtkazib yuboradi"
 }

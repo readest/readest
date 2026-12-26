@@ -3249,5 +3249,7 @@
   "Speakers found: {{number}}": "พบผู้พูด: {{number}}",
   "Assign Voices": "กำหนดเสียง",
   "Assign": "กำหนด",
-  "One each for characters without a voice, your favorites first.": "ตัวละครที่ยังไม่มีเสียงจะได้คนละหนึ่งเสียง โดยเริ่มจากเสียงโปรดของคุณ"
+  "One each for characters without a voice, your favorites first.": "ตัวละครที่ยังไม่มีเสียงจะได้คนละหนึ่งเสียง โดยเริ่มจากเสียงโปรดของคุณ",
+  "Find Speakers in the Book": "ค้นหาผู้พูดในหนังสือ",
+  "Skips chapters already searched": "ข้ามบทที่ค้นหาแล้ว"
 }

@@ -3249,5 +3249,7 @@
   "Speakers found: {{number}}": "Số người nói tìm được: {{number}}",
   "Assign Voices": "Gán giọng đọc",
   "Assign": "Gán",
-  "One each for characters without a voice, your favorites first.": "Mỗi nhân vật chưa có giọng được một giọng, ưu tiên giọng yêu thích của bạn."
+  "One each for characters without a voice, your favorites first.": "Mỗi nhân vật chưa có giọng được một giọng, ưu tiên giọng yêu thích của bạn.",
+  "Find Speakers in the Book": "Tìm người nói trong sách",
+  "Skips chapters already searched": "Bỏ qua các chương đã tìm"
 }

@@ -66,22 +66,35 @@ export const TTSRolesView = ({
       {onAddFromXRay && (
         <AddButton label={_('Add Characters from X-Ray')} onClick={onAddFromXRay} />
       )}
-      {search && (roles.characters.length > 0 || search.running) && (
+      {search && (roles.characters.length > 0 || search.chapter.running || search.book.running) && (
         <BoxedList
           description={_(
             'For quotes with no name next to them. Sends the text around them to {{service}}.',
             { service: search.service },
           )}
         >
-          <SettingsRow label={_('Find Speakers in This Chapter')} description={search.status}>
-            <button
-              type='button'
-              onClick={search.onToggle}
-              className='btn btn-sm btn-ghost eink-bordered shrink-0'
-            >
-              {search.running ? _('Cancel') : _('Find')}
-            </button>
-          </SettingsRow>
+          {(
+            [
+              [_('Find Speakers in This Chapter'), search.chapter, search.chapter.status],
+              [
+                _('Find Speakers in the Book'),
+                search.book,
+                search.book.status ?? _('Skips chapters already searched'),
+              ],
+            ] as const
+          ).map(([label, { running, onToggle }, status]) => (
+            <SettingsRow key={label} label={label} description={status}>
+              <button
+                type='button'
+                onClick={onToggle}
+                disabled={!onToggle}
+                aria-label={`${running ? _('Cancel') : _('Find')}: ${label}`}
+                className='btn btn-sm btn-ghost eink-bordered shrink-0'
+              >
+                {running ? _('Cancel') : _('Find')}
+              </button>
+            </SettingsRow>
+          ))}
         </BoxedList>
       )}
       {onAssign && (

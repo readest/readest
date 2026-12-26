@@ -1553,33 +1553,48 @@ describe('TTSPlayerSheet', () => {
       expect(screen.queryByText('Assign Voices')).toBeNull();
     });
 
+    const searches = (state = {}) => ({
+      service: 'My Model',
+      chapter: { running: false, onToggle: vi.fn() },
+      book: { running: false, onToggle: vi.fn() },
+      ...state,
+    });
+
     test('finds who speaks in the chapter with the reader’s AI service', async () => {
-      const speakerSearch = { service: 'My Model', running: false, onToggle: vi.fn() };
+      const speakerSearch = searches();
       viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
       await open({ speakerSearch });
       expect(screen.getByText(/to My Model\./)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Find' }));
-      expect(speakerSearch.onToggle).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByRole('button', { name: 'Find: Find Speakers in This Chapter' }));
+      expect(speakerSearch.chapter.onToggle).toHaveBeenCalledOnce();
+      expect(screen.getByText('Skips chapters already searched')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Find: Find Speakers in the Book' }));
+      expect(speakerSearch.book.onToggle).toHaveBeenCalledOnce();
     });
 
     test('a search under way shows how far it is, and can be cancelled', async () => {
       viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
-      const speakerSearch = { service: 'A', running: true, status: '1 / 4', onToggle: vi.fn() };
+      const speakerSearch = searches({
+        chapter: { running: false, onToggle: undefined },
+        book: { running: true, status: '1 / 4', onToggle: vi.fn() },
+      });
       await open({ speakerSearch });
       expect(screen.getByText('1 / 4')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-      expect(speakerSearch.onToggle).toHaveBeenCalledOnce();
+      const other = screen.getByRole('button', { name: 'Find: Find Speakers in This Chapter' });
+      expect((other as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel: Find Speakers in the Book' }));
+      expect(speakerSearch.book.onToggle).toHaveBeenCalledOnce();
     });
 
     test('a search under way can be cancelled with the last character gone', async () => {
-      const speakerSearch = { service: 'A', running: true, status: '1 / 4', onToggle: vi.fn() };
+      const speakerSearch = searches({ chapter: { running: true, onToggle: vi.fn() } });
       await open({ speakerSearch });
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-      expect(speakerSearch.onToggle).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByRole('button', { name: /^Cancel/ }));
+      expect(speakerSearch.chapter.onToggle).toHaveBeenCalledOnce();
     });
 
     test('finding who speaks needs characters to choose from', async () => {
-      await open({ speakerSearch: { service: 'A', running: false, onToggle: vi.fn() } });
+      await open({ speakerSearch: searches() });
       expect(screen.queryByText('Find Speakers in This Chapter')).toBeNull();
     });
 

@@ -3331,5 +3331,7 @@
   "Speakers found: {{number}}": "گویندگان یافت‌شده: {{number}}",
   "Assign Voices": "اختصاص صداها",
   "Assign": "اختصاص",
-  "One each for characters without a voice, your favorites first.": "برای هر شخصیت بدون صدا یک صدا، ابتدا صداهای محبوب شما."
+  "One each for characters without a voice, your favorites first.": "برای هر شخصیت بدون صدا یک صدا، ابتدا صداهای محبوب شما.",
+  "Find Speakers in the Book": "یافتن گویندگان کتاب",
+  "Skips chapters already searched": "از فصل‌های جست‌وجوشده می‌گذرد"
 }

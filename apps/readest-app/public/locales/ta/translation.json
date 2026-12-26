@@ -3331,5 +3331,7 @@
   "Speakers found: {{number}}": "கண்டறியப்பட்ட பேசுபவர்கள்: {{number}}",
   "Assign Voices": "குரல்களை ஒதுக்கு",
   "Assign": "ஒதுக்கு",
-  "One each for characters without a voice, your favorites first.": "குரல் இல்லாத ஒவ்வொரு கதாபாத்திரத்திற்கும் ஒன்று, உங்கள் பிடித்தவை முதலில்."
+  "One each for characters without a voice, your favorites first.": "குரல் இல்லாத ஒவ்வொரு கதாபாத்திரத்திற்கும் ஒன்று, உங்கள் பிடித்தவை முதலில்.",
+  "Find Speakers in the Book": "புத்தகத்தில் பேசுபவர்களைக் கண்டறி",
+  "Skips chapters already searched": "ஏற்கனவே தேடிய அத்தியாயங்களைத் தவிர்க்கும்"
 }

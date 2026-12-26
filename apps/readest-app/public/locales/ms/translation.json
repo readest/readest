@@ -3249,5 +3249,7 @@
   "Speakers found: {{number}}": "Penutur ditemui: {{number}}",
   "Assign Voices": "Tetapkan Suara",
   "Assign": "Tetapkan",
-  "One each for characters without a voice, your favorites first.": "Satu untuk setiap watak tanpa suara, kegemaran anda dahulu."
+  "One each for characters without a voice, your favorites first.": "Satu untuk setiap watak tanpa suara, kegemaran anda dahulu.",
+  "Find Speakers in the Book": "Cari Penutur dalam Buku",
+  "Skips chapters already searched": "Melangkau bab yang sudah dicari"
 }

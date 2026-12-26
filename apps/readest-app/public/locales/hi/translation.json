@@ -3331,5 +3331,7 @@
   "Speakers found: {{number}}": "मिले वक्ता: {{number}}",
   "Assign Voices": "आवाज़ें असाइन करें",
   "Assign": "असाइन करें",
-  "One each for characters without a voice, your favorites first.": "बिना आवाज़ वाले हर पात्र के लिए एक, आपकी पसंदीदा आवाज़ें पहले।"
+  "One each for characters without a voice, your favorites first.": "बिना आवाज़ वाले हर पात्र के लिए एक, आपकी पसंदीदा आवाज़ें पहले।",
+  "Find Speakers in the Book": "किताब में वक्ता खोजें",
+  "Skips chapters already searched": "पहले खोजे गए अध्याय छोड़ देता है"
 }

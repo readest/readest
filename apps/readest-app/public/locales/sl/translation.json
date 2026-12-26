@@ -3495,5 +3495,7 @@
   "Speakers found: {{number}}": "Najdeni govorci: {{number}}",
   "Assign Voices": "Dodeli glasove",
   "Assign": "Dodeli",
-  "One each for characters without a voice, your favorites first.": "Po enega za vsako osebo brez glasu, najprej priljubljene."
+  "One each for characters without a voice, your favorites first.": "Po enega za vsako osebo brez glasu, najprej priljubljene.",
+  "Find Speakers in the Book": "Poišči govorce v knjigi",
+  "Skips chapters already searched": "Preskoči že preiskana poglavja"
 }

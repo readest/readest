@@ -3331,5 +3331,7 @@
   "Speakers found: {{number}}": "ნაპოვნი მოსაუბრეები: {{number}}",
   "Assign Voices": "ხმების მინიჭება",
   "Assign": "მინიჭება",
-  "One each for characters without a voice, your favorites first.": "თითო ხმა უხმო პერსონაჟებს, ჯერ თქვენი ფავორიტები."
+  "One each for characters without a voice, your favorites first.": "თითო ხმა უხმო პერსონაჟებს, ჯერ თქვენი ფავორიტები.",
+  "Find Speakers in the Book": "წიგნში მოსაუბრეების პოვნა",
+  "Skips chapters already searched": "გამოტოვებს უკვე მოძიებულ თავებს"
 }

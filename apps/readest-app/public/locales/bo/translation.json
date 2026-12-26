@@ -3249,5 +3249,7 @@
   "Speakers found: {{number}}": "རྙེད་པའི་སྐད་ཆ་བཤད་མཁན། {{number}}",
   "Assign Voices": "སྐད་སྒྲ་བགོ་བ།",
   "Assign": "བགོ་བ།",
-  "One each for characters without a voice, your favorites first.": "སྐད་སྒྲ་མེད་པའི་མི་སྣ་རེ་རེར་གཅིག་རེ། ཁྱེད་ཀྱི་དགའ་ཤོས་སྔོན་ལ།"
+  "One each for characters without a voice, your favorites first.": "སྐད་སྒྲ་མེད་པའི་མི་སྣ་རེ་རེར་གཅིག་རེ། ཁྱེད་ཀྱི་དགའ་ཤོས་སྔོན་ལ།",
+  "Find Speakers in the Book": "དེབ་འདིའི་སྐད་ཆ་བཤད་མཁན་འཚོལ་བ།",
+  "Skips chapters already searched": "བཙལ་ཟིན་པའི་ལེའུ་མཆོང་བ།"
 }
