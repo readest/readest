@@ -198,8 +198,9 @@ export const tryNativeParseEpub = async (
         metadata: BookMetadata;
         rendition?: BookDoc['rendition'];
       };
+      sanitizeXML: (xml: string) => string;
     };
-    const opfXml = bytesArrayToString(rust.opfBytes);
+    const opfXml = epubModule.sanitizeXML(bytesArrayToString(rust.opfBytes));
     const { metadata, rendition } = epubModule.parseEpubMetadataFromXML(opfXml);
     const sections = parseSpineSizes(opfXml, rust.opfPath, rust.sizes ?? {});
 
