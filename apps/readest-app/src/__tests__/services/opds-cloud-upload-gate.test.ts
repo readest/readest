@@ -4,7 +4,7 @@ import type { Book } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 
 vi.mock('@/services/transferManager', () => ({
-  transferManager: { queueUpload: vi.fn() },
+  transferManager: { queueUpload: vi.fn(), waitUntilReady: vi.fn(async () => {}) },
 }));
 
 import { transferManager } from '@/services/transferManager';
@@ -29,55 +29,62 @@ const setSettings = (settings: Partial<SystemSettings>) => {
 };
 
 beforeEach(() => {
-  vi.useFakeTimers();
   // Readest Cloud is active by default (no third-party provider enabled).
   setSettings({});
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
 describe('queueOPDSBookUploads', () => {
-  test('queues an upload for a new book after the init delay', () => {
+  test('queues an upload for a new book once the transfer manager is ready', async () => {
+    vi.useFakeTimers();
+    let ready = () => {};
+    vi.mocked(transferManager.waitUntilReady).mockReturnValueOnce(
+      new Promise((resolve) => (ready = resolve)),
+    );
     const book = makeBook('b1');
-    queueOPDSBookUploads(true, useSettingsStore.getState().settings, [book]);
+    const queued = queueOPDSBookUploads(true, useSettingsStore.getState().settings, [book]);
 
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(mockedQueueUpload).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(3000);
+    vi.useRealTimers();
+
+    ready();
+    await queued;
     expect(mockedQueueUpload).toHaveBeenCalledWith(book);
   });
 
-  test('does NOT queue when the Manage Sync "Books" category is off', () => {
+  test('does NOT queue when the Manage Sync "Books" category is off', async () => {
     setSettings({ syncCategories: { book: false } });
-    queueOPDSBookUploads(true, useSettingsStore.getState().settings, [makeBook('b1')]);
+    await queueOPDSBookUploads(true, useSettingsStore.getState().settings, [makeBook('b1')]);
 
-    vi.advanceTimersByTime(3000);
     expect(mockedQueueUpload).not.toHaveBeenCalled();
   });
 
-  test('does NOT queue when logged out', () => {
-    queueOPDSBookUploads(false, useSettingsStore.getState().settings, [makeBook('b1')]);
+  test('does NOT queue when logged out', async () => {
+    await queueOPDSBookUploads(false, useSettingsStore.getState().settings, [makeBook('b1')]);
 
-    vi.advanceTimersByTime(3000);
     expect(mockedQueueUpload).not.toHaveBeenCalled();
   });
 
-  test('does NOT queue when Readest Cloud is switched off', () => {
+  test('does NOT queue when Readest Cloud is switched off', async () => {
     setSettings({ readestCloud: { enabled: false } } as Partial<SystemSettings>);
-    queueOPDSBookUploads(true, useSettingsStore.getState().settings, [makeBook('b1')]);
+    await queueOPDSBookUploads(true, useSettingsStore.getState().settings, [makeBook('b1')]);
 
-    vi.advanceTimersByTime(3000);
     expect(mockedQueueUpload).not.toHaveBeenCalled();
   });
 
-  test('skips books that already have a cloud copy and dedupes by hash', () => {
+  test('skips books that already have a cloud copy and dedupes by hash', async () => {
     const fresh = makeBook('fresh');
     const uploaded = makeBook('uploaded', { uploadedAt: 123 });
-    queueOPDSBookUploads(true, useSettingsStore.getState().settings, [fresh, fresh, uploaded]);
+    await queueOPDSBookUploads(true, useSettingsStore.getState().settings, [
+      fresh,
+      fresh,
+      uploaded,
+    ]);
 
-    vi.advanceTimersByTime(3000);
     expect(mockedQueueUpload).toHaveBeenCalledTimes(1);
     expect(mockedQueueUpload).toHaveBeenCalledWith(fresh);
   });

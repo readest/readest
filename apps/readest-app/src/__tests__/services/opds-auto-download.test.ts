@@ -881,6 +881,35 @@ describe('OPDS auto-download orchestrator', () => {
       expect(lastState().failedEntries).toEqual([]);
     });
 
+    it('still counts a download that had failed before the time ran out', async () => {
+      const signal = cutOffAfterFirst();
+      const download = vi.mocked(downloadFile).getMockImplementation()!;
+      vi.mocked(downloadFile).mockImplementation(async (params) => {
+        if (params.url?.includes('/gone.')) throw new Error('404');
+        await Promise.resolve();
+        await Promise.resolve();
+        return download(params);
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([item('gone'), item('b')]);
+
+      await syncSubscribedCatalogs([catalog], appService, [], undefined, signal);
+
+      expect(lastState().failedEntries.map((fe) => [fe.entryId, fe.attempts])).toEqual([
+        ['urn:shelf:gone', 1],
+      ]);
+    });
+
+    it('cuts off the cover of a finished book too', async () => {
+      const signal = cutOffAfterFirst();
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([
+        { ...item('first'), coverHref: '/covers/first.jpg' },
+      ]);
+
+      await syncSubscribedCatalogs([catalog], appService, [], undefined, signal);
+
+      expect(applyOPDSCover).toHaveBeenCalledWith(expect.objectContaining({ signal }));
+    });
+
     it('leaves a failed entry it did not get to as it was', async () => {
       const failed = {
         entryId: 'urn:shelf:retry',

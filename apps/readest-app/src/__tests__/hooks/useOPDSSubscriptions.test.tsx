@@ -20,8 +20,9 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => translate,
 }));
 vi.mock('@/services/transferManager', () => ({
-  transferManager: { queueUpload: vi.fn() },
+  transferManager: { queueUpload: vi.fn(), waitUntilReady: vi.fn(async () => {}) },
 }));
+vi.mock('@/hooks/useTransferQueue', () => ({ useTransferManager: vi.fn() }));
 vi.mock('@/services/opds', () => ({
   syncSubscribedCatalogs: vi.fn(),
 }));
@@ -225,9 +226,6 @@ describe('useOPDSSubscriptions', () => {
 
       renderHook(() => useOPDSSubscriptions());
       await settle();
-      await act(async () => {
-        vi.advanceTimersByTime(3000);
-      });
 
       expect(mockedQueueUpload).toHaveBeenCalledWith(book);
     } finally {
@@ -255,9 +253,6 @@ describe('useOPDSSubscriptions', () => {
 
       renderHook(() => useOPDSSubscriptions());
       await settle();
-      await act(async () => {
-        vi.advanceTimersByTime(3000);
-      });
 
       expect(mockedQueueUpload).not.toHaveBeenCalled();
     } finally {
@@ -359,25 +354,29 @@ describe('useOPDSBackgroundRefresh', () => {
     await act(() => run);
   });
 
-  test('is not done before the new books are queued for cloud upload', async () => {
-    vi.useFakeTimers();
-    try {
-      currentUser = { id: 'user-1' };
-      useLibraryStore.getState().setLibrary([]);
-      const book = makeBook('night-book');
-      mockedSync.mockResolvedValueOnce({ newBooks: [book], totalNewBooks: 1, errors: [] });
-      renderHook(() => useOPDSBackgroundRefresh());
+  test.each([
+    'its own check',
+    'a check that has just ended',
+  ])('is not done before the new books of %s are queued for cloud upload', async (whose) => {
+    currentUser = { id: 'user-1' };
+    useLibraryStore.getState().setLibrary([]);
+    let ready = () => {};
+    vi.mocked(transferManager.waitUntilReady).mockReturnValueOnce(
+      new Promise((resolve) => (ready = resolve)),
+    );
+    const book = makeBook('night-book');
+    mockedSync.mockResolvedValueOnce({ newBooks: [book], totalNewBooks: 1, errors: [] });
+    if (whose !== 'its own check') renderHook(() => useOPDSSubscriptions());
+    renderHook(() => useOPDSBackgroundRefresh());
+    await settle();
 
-      let queuedWhenDone = 0;
-      const run = window
-        .__readestBackgroundRefresh!.run()
-        .then(() => (queuedWhenDone = mockedQueueUpload.mock.calls.length));
-      await act(() => vi.advanceTimersByTimeAsync(3000));
-      await act(() => run);
+    let done = false;
+    const run = window.__readestBackgroundRefresh!.run().then(() => (done = true));
+    await settle();
+    expect(done).toBe(false);
 
-      expect(queuedWhenDone).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
+    ready();
+    await act(() => run);
+    expect(mockedQueueUpload).toHaveBeenCalledWith(book);
   });
 });

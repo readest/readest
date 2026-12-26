@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useTransferManager } from '@/hooks/useTransferQueue';
 import { useTranslation } from '@/hooks/useTranslation';
 import { syncSubscribedCatalogs } from '@/services/opds';
 import { queueOPDSBookUploads } from '@/services/opds/cloudUpload';
@@ -21,11 +22,10 @@ declare global {
   }
 }
 
-/**
- * The running check, shared by the library page and the background refresh.
- * `done` settles once its cloud uploads are queued too.
- */
+/** The running check, shared by the library page and the background refresh. */
 let current: { controller: AbortController; done: Promise<void> } | null = null;
+/** Settles once the books found so far are queued for cloud upload. */
+let uploadsQueued = Promise.resolve();
 
 function useSubscriptionCheck() {
   const _ = useTranslation();
@@ -47,7 +47,6 @@ function useSubscriptionCheck() {
       const controller = new AbortController();
       let finish = () => {};
       current = { controller, done: new Promise((resolve) => (finish = resolve)) };
-      let uploadsQueued = Promise.resolve();
       try {
         const librarySnapshot = [...useLibraryStore.getState().library];
         // importBook appends rows to the snapshot past this point.
@@ -126,7 +125,7 @@ function useSubscriptionCheck() {
         console.error('OPDS subscription sync error:', error);
       } finally {
         current = null;
-        void uploadsQueued.then(finish);
+        finish();
         // CatalogManager listens for this to refresh the per-catalog status
         // (last-checked time, failed-entries count) without polling.
         eventDispatcher.dispatch('opds-sync-complete');
@@ -141,6 +140,8 @@ export function useOPDSBackgroundRefresh() {
   const { appService } = useEnv();
   const libraryLoaded = useLibraryStore((s) => s.libraryLoaded);
   const checkOPDSSubscriptions = useSubscriptionCheck();
+  // Not every page starts it. Late, as in the reader, which it would slow down.
+  useTransferManager(libraryLoaded, 5000);
 
   useEffect(() => {
     if (!appService?.isIOSApp || !libraryLoaded) return;
@@ -152,6 +153,7 @@ export function useOPDSBackgroundRefresh() {
       run: async () => {
         if (!current) void checkOPDSSubscriptions();
         await current?.done;
+        await uploadsQueued;
       },
       stop: () => current?.controller.abort(),
     };

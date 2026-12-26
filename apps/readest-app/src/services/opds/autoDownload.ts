@@ -194,6 +194,7 @@ async function downloadAndImport(
         coverUrl,
         ...getOPDSCatalogAuth(catalog, coverUrl),
         allowSelfSignedCert: allowsSelfSignedCertAt(catalog, coverUrl),
+        signal,
       });
     } catch (error) {
       console.warn(`[OPDS] failed to apply the feed cover for "${item.title}":`, error);
@@ -319,6 +320,9 @@ async function syncCatalog(
   // An entry stays as it was loaded until its own outcome is known: one in
   // backoff, in a later batch or cut off keeps its attempt count.
   const failedEntries = new Map(state.failedEntries.map((fe) => [fe.entryId, fe]));
+  // Cut off is not failed: that would skip a book for good after
+  // MAX_RETRY_ATTEMPTS background checks too short to download it.
+  const cutOff = new Set<string>();
 
   try {
     for (
@@ -328,7 +332,12 @@ async function syncCatalog(
     ) {
       const batch = allItems.slice(offset, offset + PERSIST_BATCH_SIZE);
       const downloadResults = await runWithConcurrency(batch, DOWNLOAD_CONCURRENCY, (item) =>
-        downloadAndImport(item, catalog, appService, books, isUpdate(item.entryId), signal),
+        downloadAndImport(item, catalog, appService, books, isUpdate(item.entryId), signal).catch(
+          (error) => {
+            if (signal?.aborted) cutOff.add(item.entryId);
+            throw error;
+          },
+        ),
       );
 
       const batchBooks: Book[] = [];
@@ -341,9 +350,7 @@ async function syncCatalog(
           newKnownIds.push(item.entryId);
           failedEntries.delete(item.entryId);
           if (item.updated) entryUpdated[item.entryId] = item.updated;
-        } else if (!signal?.aborted) {
-          // Cut off is not failed: that would skip a book for good after
-          // MAX_RETRY_ATTEMPTS background checks too short to download it.
+        } else if (!cutOff.has(item.entryId)) {
           const attempts = (failedEntries.get(item.entryId)?.attempts ?? 0) + 1;
 
           if (attempts >= MAX_RETRY_ATTEMPTS) {
@@ -387,7 +394,7 @@ async function syncCatalog(
             bookTitle: outcome.item.title,
             count: outcome.result.downloaded ? 1 : 0,
           });
-        } else if (!signal?.aborted) {
+        } else if (!cutOff.has(outcome.item.entryId)) {
           const { error } = outcome;
           failedDownloads.push({
             bookTitle: outcome.item.title,
