@@ -32,6 +32,11 @@ mobi = "0.8"
 imagesize = { version = "0.14", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "jxl", "heif"] }
 # readest-app's folder scan (`read_dir`).
 walkdir = "2"
+# The update in the app (update.rs): the signature, as readest-app checks it, and the reMarkable's package.
+base64 = "0.22"
+minisign-verify = "0.2"
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
 # readest-app's atomic save (atomic_write.rs) names each temp file with a random UUID.
 uuid = { version = "1", features = ["v4"] }
 # The database Readest's reading statistics, library search, dictionaries and TTS cache use.

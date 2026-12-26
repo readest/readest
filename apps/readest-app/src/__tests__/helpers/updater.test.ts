@@ -600,6 +600,75 @@ describe('resolveNightlyUpdate', () => {
   });
 });
 
+// Readest Lite on an e-reader: its start script names the device's package.
+describe('checkForAppUpdates on an e-reader', () => {
+  const manifest = (version: string, folder: string) => ({
+    version,
+    platforms: {
+      'linux-x86_64-appimage': { url: `https://dl/${folder}/app.AppImage`, signature: 'other' },
+      kobo: { url: `https://dl/${folder}/Readest_${version}_beta-kobo.zip`, signature: folder },
+    },
+  });
+  const serve = (stable: unknown, nightly: unknown) =>
+    mockTauriFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () => (url.includes('/nightly/') ? nightly : stable),
+    }));
+
+  beforeEach(() => {
+    window.__READEST_PACKAGE = 'kobo';
+    mockOsType.mockReturnValue('linux');
+    mockOsArch.mockReturnValue('arm');
+  });
+  afterEach(() => {
+    delete window.__READEST_PACKAGE;
+  });
+
+  test('offers the stable package of the device in the page, and no nightly', async () => {
+    serve(manifest('1.1.0', 'stable'), manifest('1.1.0-2026122706', 'nightly'));
+
+    expect(await checkForAppUpdates(dummyTranslate, false, 'stable')).toBe(true);
+
+    expect(mockCheck).not.toHaveBeenCalled();
+    expect(MockWebviewWindowLastArgs).toEqual([]);
+    expect(mockSetUpdaterWindowVisible).toHaveBeenCalledExactlyOnceWith(
+      true,
+      '1.1.0',
+      '1.0.0',
+      true,
+      expect.objectContaining({
+        platformKey: 'kobo',
+        url: 'https://dl/stable/Readest_1.1.0_beta-kobo.zip',
+        signature: 'stable',
+      }),
+    );
+  });
+
+  test('offers no nightly on the stable channel', async () => {
+    serve(manifest('1.0.0', 'stable'), manifest('1.1.0-2026122706', 'nightly'));
+
+    expect(await checkForAppUpdates(dummyTranslate, false, 'stable')).toBe(false);
+    expect(mockSetUpdaterWindowVisible).not.toHaveBeenCalled();
+  });
+
+  test('offers the nightly on the nightly channel', async () => {
+    serve(manifest('1.0.0', 'stable'), manifest('1.1.0-2026122706', 'nightly'));
+
+    expect(await checkForAppUpdates(dummyTranslate, false, 'nightly')).toBe(true);
+    expect(mockSetUpdaterWindowVisible.mock.calls[0]![4]).toMatchObject({
+      version: '1.1.0-2026122706',
+      signature: 'nightly',
+    });
+  });
+
+  test('offers nothing when a release has no package for the device', async () => {
+    window.__READEST_PACKAGE = 'kindle';
+    serve(manifest('1.1.0', 'stable'), manifest('1.1.0-2026122706', 'nightly'));
+
+    expect(await checkForAppUpdates(dummyTranslate, false, 'stable')).toBe(false);
+  });
+});
+
 // Runs the REAL resolver against the local verify harness's own manifest
 // builders (scripts/nightly-verify-harness/serve.mjs), so the harness and the
 // production decision logic can't drift, and the "what would the app offer"

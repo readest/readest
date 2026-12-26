@@ -188,7 +188,7 @@ Readest's HTTP client (tauriFetch). The harness is offline, so each scenario ser
 
 Built on commands Lite doesn't have (`parity/commands-missing.json`): Read Aloud (no TTS plugin),
 system clipboard (Copy), share sheet, LocalSend (BookDrop), the in-app browser
-and clipping, OAuth sign-in (so Google Drive and OneDrive sync), the updater, audiobooks,
+and clipping, OAuth sign-in (so Google Drive and OneDrive sync), audiobooks,
 widgets. For each, Lite must fail quietly: no `js error`, no stuck spinner. Which of them Lite
 gets is the owner's decision; the owner chose `plugin:http` (2026-11-30), so what goes through it
 is in section 3 (Online). On 2026-12-09 the owner chose all of them where possible ("implement all
@@ -383,6 +383,7 @@ a dropped entry Lite doesn't answer). In order:
   (`plugin:native-tts`, speech-dispatcher) and the audiobook media proxy.
 - J. `clip_url` as a plain fetch (pages that need no script); `fetch_web_browser_resource`.
 - Stay listed: the in-app browser (`open_web_browser`, `extract_web_browser_archive`: a second
-  engine for arbitrary sites); the updater, `plugin:shell|spawn` and `plugin:cli` (as Readest's
-  deb/rpm builds: Lite reports the updater disabled and takes files from its arguments); the PDF
+  engine for arbitrary sites); Tauri's updater and `plugin:shell|spawn` (a device's package has an
+  installer of its own, `src-tauri/src/update.rs`, and a computer has no package); `plugin:cli` (Lite
+  takes files from its arguments); the PDF
   pair (Android only).

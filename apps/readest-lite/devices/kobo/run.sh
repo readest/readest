@@ -11,6 +11,17 @@ DATA=$EXT/data
 CONFIG=$DATA/.config/com.bilingify.readest
 mkdir -p "$DATA/tmp" "$CONFIG"
 exec > "$DATA/readest.log" 2>&1
+# An update the app has downloaded and unpacked: move it in, this script last, and start over. What is
+# left of one that was cut off goes in at the next start.
+NEW=$DATA/update
+if [ -f "$NEW/run.sh" ] &&
+	(cd "$NEW" && find . -type f ! -path ./run.sh) | while read -r f; do
+		mkdir -p "$EXT/${f%/*}" && mv -f "$NEW/$f" "$EXT/$f" || exit 1
+	done && mv -f "$NEW/run.sh" "$EXT/run.sh"; then
+	rm -rf "$NEW"
+	sync
+	exec "$EXT/run.sh" "$@"
+fi
 
 VERSION=$(cat /mnt/onboard/.kobo/version)
 echo "Kobo $VERSION, $PRODUCT, $PLATFORM, Linux $(uname -r)"
@@ -105,8 +116,10 @@ FONTS=$EXT/fonts
 HOME="$DATA" TMPDIR="$DATA/tmp" \
 	BLITZ_TAURI_WINDOW=fbink BLITZ_TAURI_SLEEP="$EXT/power.sh" BLITZ_FONTS="$FONTS" \
 	READEST_LITE_DOCUMENTS=/mnt/onboard READEST_LITE_EINK=1 READEST_LITE_DEVICE=Kobo \
+	READEST_LITE_PACKAGE=kobo \
 	"$EXT/readest" "$@"
-echo "Readest exited with $?"
+STATUS=$?
+echo "Readest exited with $STATUS"
 
 if [ "$PLATFORM" = b300-ntx ]; then
 	"$EXT/fbdepth" -r "$WAS_ROTA"
@@ -114,4 +127,6 @@ if [ "$PLATFORM" = b300-ntx ]; then
 else
 	"$EXT/fbdepth" -d "$WAS_DEPTH" -r "$WAS_ROTA"
 fi
+# the app closed to start again, after an update
+[ $STATUS = 75 ] && exec "$EXT/run.sh"
 start_nickel

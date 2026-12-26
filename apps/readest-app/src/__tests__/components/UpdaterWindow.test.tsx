@@ -101,9 +101,11 @@ vi.mock('@/components/Dialog', () => ({
 }));
 vi.mock('@/components/Link', () => ({ default: () => null }));
 
-import { UpdaterContent } from '@/components/UpdaterWindow';
+import { setUpdaterWindowVisible, UpdaterContent, UpdaterWindow } from '@/components/UpdaterWindow';
 import { tauriDownload } from '@/utils/transfer';
 import { installPackage } from '@/utils/bridge';
+import { invoke } from '@tauri-apps/api/core';
+import { Command } from '@tauri-apps/plugin-shell';
 
 const RELEASE_NOTES = {
   releases: {
@@ -271,6 +273,64 @@ describe('UpdaterContent — auto-translated changelog', () => {
     await waitFor(() => expect(screen.getByText('First feature')).toBeTruthy());
     expect(mockTranslate).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Show original' })).toBeNull();
+  });
+});
+
+describe('UpdaterContent on an e-reader (Readest Lite)', () => {
+  const UPDATE = {
+    endpoint: 'https://example.com/latest.json',
+    version: '0.11.20',
+    platformKey: 'kobo',
+    url: 'https://example.com/Readest_0.11.20_beta-kobo.zip',
+    signature: 'signature',
+  };
+  const PACKAGE = '/cache/Readest_0.11.20_beta-kobo.zip';
+
+  beforeEach(() => {
+    window.__READEST_PACKAGE = 'kobo';
+    vi.mocked(invoke).mockReset();
+  });
+  afterEach(() => {
+    delete window.__READEST_PACKAGE;
+  });
+
+  it('downloads the package and hands it to the app to check and install', async () => {
+    render(<UpdaterContent latestVersion='0.11.20' nightlyUpdate={UPDATE} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'DOWNLOAD & INSTALL' }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledExactlyOnceWith('install_update', {
+        path: PACKAGE,
+        signature: 'signature',
+      }),
+    );
+    expect(vi.mocked(tauriDownload).mock.calls[0]!.slice(0, 2)).toEqual([UPDATE.url, PACKAGE]);
+    expect(Command.create).not.toHaveBeenCalled();
+  });
+
+  it('says so when the app refuses the package', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(invoke).mockRejectedValueOnce('the signature does not match');
+
+    render(<UpdaterContent latestVersion='0.11.20' nightlyUpdate={UPDATE} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'DOWNLOAD & INSTALL' }));
+
+    expect(await screen.findByText('Failed to download and install update')).toBeTruthy();
+  });
+});
+
+describe('setUpdaterWindowVisible', () => {
+  // The library shows its dialogs once it has loaded. On an e-reader the check is
+  // done before that, and the next one is a day later.
+  it('shows an update found before the window is there, once', async () => {
+    setUpdaterWindowVisible(true, '0.11.20', '0.11.0');
+
+    const { unmount } = render(<UpdaterWindow />);
+    expect(await screen.findByText('A new version of Readest is available!')).toBeTruthy();
+
+    unmount();
+    render(<UpdaterWindow />);
+    expect(screen.queryByText('A new version of Readest is available!')).toBeNull();
   });
 });
 

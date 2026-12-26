@@ -17,6 +17,7 @@ Readest's interface, the DOM, layout and painting are the same everywhere. These
 | Screen | A window on the Kindle's X server, which refreshes the e-ink | A window of AppLoad, the launcher, which refreshes the e-ink | The framebuffer, refreshed through FBInk | `x11.rs`, `qtfb.rs` and `fbink.rs` in `crates/tauri-runtime-blitz/src/display/` |
 | Touch and buttons | X events; the window manager passes the page buttons on as Page Up and Page Down (`BLITZ_TAURI_WM_NAME`) | AppLoad's messages: fingers, the pen, a keyboard cover's keys | `/dev/input`: the first finger, the page buttons, the power button and the cover | The same files, and `evdev.rs` |
 | Start and install | A KUAL extension, copied over USB or SSH | An app of AppLoad, unpacked over SSH | An entry of NickelMenu, unpacked over USB; Kobo's software is stopped meanwhile | `devices/kindle/`, `devices/remarkable/`, `devices/kobo/` |
+| Updates | The app unpacks the new package beside the library; `run.sh` moves it in and starts the app again | The same, but the app becomes `run.sh` again | The Kindle's | `src-tauri/src/update.rs`, the start of `run.sh` |
 | Fonts | Shipped ones, and the Kindle's own for Chinese, Japanese and Korean | Shipped ones | Shipped ones, and those in the drive's `fonts` folder | `BLITZ_FONTS` in `run.sh`, `KINDLE_CJK` in `crates/tauri-runtime-blitz/src/fonts.rs` |
 | On-screen keyboard | Readest's own | Readest's own | Readest's own | `READEST_LITE_NO_KEYBOARD=1` when building |
 | Sleep | Left to the Kindle's system, which keeps running under Lite; `run.sh` only holds off the screensaver | Left to the tablet's system | The power button, the cover, or 15 minutes without a touch | `BLITZ_TAURI_SLEEP` in `run.sh`, `devices/kobo/power.sh` |
@@ -109,6 +110,11 @@ The port adds what its device needs:
 - **Leaving.** E-ink keeps the last page until something draws over it. When Lite ends, have the device
   show its own screen again (the Kindle's `run.sh` asks for Home), with a full refresh if the page still
   shows through.
+- **Updates.** `READEST_LITE_PACKAGE` names the device's package: `kobo` for
+  `Readest_<version>_beta-kobo.zip`, which `build-lite.yml` builds and signs, and the key in `latest.json`.
+  Copy the part of another `run.sh` that moves `update` in. When the app ends with 75, start `run.sh`
+  again; where nothing waits for the app, set `READEST_LITE_LAUNCHER` to `run.sh` instead. Without
+  `READEST_LITE_PACKAGE` the app doesn't look for updates.
 - **Closing.** `Close` from the display, or a signal from the launcher, ends Lite at once, and what the
   page hasn't saved or synced is lost. Readest saves the reading position a second or two after a page
   turn. If the launcher has a close button, give the page time to finish first.

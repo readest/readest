@@ -89,6 +89,8 @@ declare global {
     __READEST_NO_KEYBOARD?: boolean;
     __READEST_COVER_THUMBNAILS_ONLY?: boolean;
     __READEST_UPDATER_DISABLED?: boolean;
+    /** On an e-reader (Readest Lite): its package's key in the update manifests, as "kobo". */
+    __READEST_PACKAGE?: string;
   }
 }
 
