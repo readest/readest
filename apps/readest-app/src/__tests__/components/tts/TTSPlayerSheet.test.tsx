@@ -1308,6 +1308,29 @@ describe('TTSPlayerSheet', () => {
       expect(screen.getByLabelText('Previous Paragraph')).toBeTruthy();
     });
 
+    test('a character is not offered another engine’s voices while theirs load', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      const other = {
+        id: 'other',
+        name: 'Other',
+        voices: [{ id: 'zoe', name: 'Zoe', lang: 'en-US' }],
+      };
+      let load = () => {};
+      await open({
+        onGetVoices: vi.fn((_lang: string, engineOnly: boolean) =>
+          engineOnly
+            ? new Promise((resolve) => (load = () => resolve(voiceGroups)))
+            : Promise.resolve([...voiceGroups, other]),
+        ),
+      });
+      fireEvent.click(screen.getByText('Tom'));
+      fireEvent.click(screen.getByText('Voice'));
+      expect(screen.queryByText('Zoe')).toBeNull();
+      await act(async () => load());
+      expect(screen.getByText('Guy')).toBeTruthy();
+      expect(screen.queryByText('Zoe')).toBeNull();
+    });
+
     test('a name still being typed is kept on going back, and on closing the player', async () => {
       const { close } = await open();
       fireEvent.click(screen.getByText('Add Character'));

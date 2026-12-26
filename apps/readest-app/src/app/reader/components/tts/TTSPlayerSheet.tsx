@@ -229,6 +229,8 @@ const TTSPlayerSheet = ({
 
   const [view, setView] = useState<SheetView>('main');
   const [voiceGroups, setVoiceGroups] = useState<TTSVoicesGroup[]>([]);
+  // They are only those of the engine reading now, which a character can have.
+  const [hasRoleVoices, setHasRoleVoices] = useState(false);
   // The voice view's engine ('' for all of them) and filter text.
   const [voiceSection, setVoiceSection] = useState('');
   // Another language of a bilingual book, whose default voice is being chosen
@@ -356,39 +358,41 @@ const TTSPlayerSheet = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceId]);
 
+  // Another language, and a character, is read by the engine reading now:
+  // offer its voices only.
+  const engineOnly = !!voiceLanguage || roleId !== null;
   useEffect(() => {
     if (!isOpen) return;
     // A request superseded by a newer one (the clients became ready, the
     // language changed) must not overwrite its result.
     let current = true;
+    setHasRoleVoices(false);
     const fetchVoices = async () => {
-      // Another language, and a character, is read by the engine reading now:
-      // offer its voices only.
-      const groups = await onGetVoices(
-        voiceLanguage || ttsLang,
-        !!voiceLanguage || roleId !== null,
-      );
-      if (current) setVoiceGroups(groups);
+      const groups = await onGetVoices(voiceLanguage || ttsLang, engineOnly);
+      if (!current) return;
+      setVoiceGroups(groups);
+      setHasRoleVoices(engineOnly);
     };
     fetchVoices();
     return () => {
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, ttsLang, voiceLanguage, clientsReady, roleId !== null]);
+  }, [isOpen, ttsLang, voiceLanguage, clientsReady, engineOnly]);
 
   // The engine picker narrows the list to one section; the text filter (and
   // VoiceList's gender tabs) narrow it further. Same model as the Settings
   // voice library, so the two pages behave identically.
-  const activeSection = voiceGroups.some((group) => sectionKey(group) === voiceSection)
+  const offeredGroups = roleId && !hasRoleVoices ? [] : voiceGroups;
+  const activeSection = offeredGroups.some((group) => sectionKey(group) === voiceSection)
     ? voiceSection
     : '';
   const shownGroups = activeSection
-    ? voiceGroups.filter((group) => sectionKey(group) === activeSection)
-    : voiceGroups;
+    ? offeredGroups.filter((group) => sectionKey(group) === activeSection)
+    : offeredGroups;
   const sections = [
     { value: '', label: _('All') },
-    ...voiceGroups.map((group) => ({
+    ...offeredGroups.map((group) => ({
       value: sectionKey(group),
       label: group.literalName ? group.name : _(group.name),
     })),
@@ -630,6 +634,7 @@ const TTSPlayerSheet = ({
             parentLabel={parentTitle}
             currentLabel={viewTitle}
             cutCurrentLabel={view === 'role'}
+            parentIsContent={view === 'voice' && !!role}
             onBack={handleBack}
           />
         </div>
