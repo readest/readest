@@ -173,6 +173,10 @@ jobs:
     # Pinned: our Playwright (1.60) has no Chromium build for ubuntu26.04,
     # which ubuntu-latest now resolves to on some runners.
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -193,6 +197,7 @@ jobs:
           pnpm install --frozen-lockfile --prefer-offline && pnpm setup-vendors
 
       - name: run format check
+        if: matrix.shard == 1
         run: |
           pnpm format:check || (pnpm format && git diff && exit 1)
 
@@ -200,6 +205,7 @@ jobs:
       # (lint:lua) runs in the test_extensions job, which installs LuaJIT only
       # when the koplugin sources changed.
       - name: run lint
+        if: matrix.shard == 1
         working-directory: apps/readest-app
         run: |
           pnpm lint
@@ -214,7 +220,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: install playwright browsers
         working-directory: apps/readest-app
@@ -225,16 +231,16 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
-      - name: run web e2e tests
+      - name: run web e2e tests (shard ${{ matrix.shard }}/2)
         id: web_e2e
         working-directory: apps/readest-app
-        run: pnpm test:e2e:web
+        run: pnpm test:e2e:web --shard=${{ matrix.shard }}/2
 
       - name: upload e2e report
         if: ${{ failure() && steps.web_e2e.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: apps/readest-app/playwright-report/
           retention-days: 7
 
@@ -276,6 +282,18 @@ jobs:
     # Pinned: our Playwright (1.60) has no Chromium build for ubuntu26.04,
     # which ubuntu-latest now resolves to on some runners.
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # WebKit runs the tests listed in vitest.browser.webkit.config.mts: the
+        # engine of the macOS and iOS apps paginates differently
+        include:
+          - browser: chromium
+            tests: test:browser --shard=1/2
+          - browser: chromium
+            tests: test:browser --shard=2/2
+          - browser: webkit
+            tests: test:browser:webkit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -300,26 +318,20 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-chromium-webkit-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: install playwright browsers
         working-directory: apps/readest-app
         run: |
           if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = 'true' ]; then
-            npx playwright install-deps chromium webkit
+            npx playwright install-deps ${{ matrix.browser }}
           else
-            npx playwright install --with-deps chromium webkit
+            npx playwright install --with-deps ${{ matrix.browser }}
           fi
 
       - name: run web browser tests
         working-directory: apps/readest-app
-        run: pnpm test:browser
-
-      # The tests listed in vitest.browser.webkit.config.mts, in WebKit: the
-      # engine of the macOS and iOS apps, which paginates differently
-      - name: run WebKit browser tests
-        working-directory: apps/readest-app
-        run: pnpm test:browser:webkit
+        run: pnpm ${{ matrix.tests }}
 
   # Browser-extension tests + build always run. The koplugin lint + Lua tests
   # (and the ~45s LuaJIT/busted install they need) only run when the koplugin
