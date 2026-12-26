@@ -285,7 +285,7 @@ export interface AppService {
   saveBookConfig(book: Book, config: BookConfig, settings?: SystemSettings): Promise<void>;
   loadBookNav(book: Book): Promise<BookNav | null>;
   saveBookNav(book: Book, nav: BookNav): Promise<void>;
-  getBookFileStamp(book: Book): Promise<string | null>;
+  getBookFileStamp(book: Book, opened?: File): Promise<string | null>;
   loadBookCache(book: Book, name: string, fileStamp: string): Promise<string | null>;
   saveBookCache(book: Book, name: string, data: string, fileStamp: string): Promise<void>;
   loadBookContent(book: Book): Promise<BookContent>;

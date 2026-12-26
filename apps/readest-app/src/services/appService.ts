@@ -683,8 +683,8 @@ export abstract class BaseAppService implements AppService {
     return BookSvc.saveBookNav(this.fs, book, nav);
   }
 
-  async getBookFileStamp(book: Book) {
-    return BookSvc.getBookFileStamp(this.fs, book);
+  async getBookFileStamp(book: Book, opened?: File) {
+    return BookSvc.getBookFileStamp(this.fs, book, opened);
   }
 
   async loadBookCache(book: Book, name: string, fileStamp: string) {
