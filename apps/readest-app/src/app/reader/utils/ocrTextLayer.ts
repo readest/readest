@@ -115,6 +115,10 @@ const createTextBlock = (
     whiteSpace: 'pre-wrap',
     writingMode: block.writingMode,
   });
+  if (lines.length === 1) {
+    element.textContent = lines[0]!;
+    return element;
+  }
   for (const [index, line] of lines.entries()) {
     const lineElement = doc.createElement('span');
     lineElement.setAttribute('data-readest-ocr-line', '');
@@ -135,7 +139,7 @@ const fitTextBlocks = (blocks: HTMLElement[]) => {
     if (!Number.isFinite(ratio) || ratio <= 1) return;
     block.style.fontSize = `calc(${block.style.fontSize} / ${ratio})`;
     // One line keeps filling its box across.
-    if (block.childElementCount === 1) {
+    if (!block.childElementCount) {
       block.style.lineHeight = String(Number(block.style.lineHeight) * ratio);
     }
   });
@@ -199,7 +203,7 @@ export const mountOcrTextLayer = (
     const element = createTextBlock(doc, page, block, context, wordSeparator, comic?.width);
     if (!element) continue;
     // Blocks of a scanned page are its lines, so a selection across them needs the space.
-    if (blocks.length) layer.append(wordSeparator);
+    if (wordSeparator && blocks.length) layer.append(wordSeparator);
     blocks.push(element);
     layer.append(element);
   }
