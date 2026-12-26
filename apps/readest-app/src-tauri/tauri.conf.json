@@ -66,6 +66,7 @@
     },
     "linux": {
       "deb": {
+        "desktopTemplate": "linux/readest.desktop",
         "section": "text",
         "depends": [
           "libgtk-3-0",
@@ -77,6 +78,7 @@
         ]
       },
       "rpm": {
+        "desktopTemplate": "linux/readest.desktop",
         "depends": [
           "libgtk-3.so.0()(64bit)",
           "libnss3.so()(64bit)",
