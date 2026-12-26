@@ -189,7 +189,8 @@ const circleAt = (left: number, top: number, x: number) =>
     ];
   });
 
-describe('ink while the page moves (#8635)', () => {
+// On a busy machine a frame can be many seconds away, and each test waits for several.
+describe('ink while the page moves (#8635)', { timeout: 30000 }, () => {
   let renderer: Renderer;
   /** How many times ink was resolved against its text. */
   let resolved = 0;
@@ -214,6 +215,18 @@ describe('ink while the page moves (#8635)', () => {
   const inkBeside = () => inkOnScreen(marginCanvases(renderer), pagesOf(renderer));
   /** Ink painted on the pages, where it shows: the views clip what they hold to them. */
   const inkOnPages = () => inkOnScreen(canvases(), undefined, pagesOf(renderer));
+
+  /**
+   * Waits until the ink stays where it is. The overlay places it again a frame
+   * after a change, and on a busy machine that frame can be seconds away.
+   */
+  const inkSettled = async () => {
+    let before: number;
+    do {
+      before = resolved;
+      await frames(3);
+    } while (resolved !== before);
+  };
 
   /** What the paginator does for each touchmove of a swipe. */
   const dragBy = (dx: number) =>
@@ -321,7 +334,7 @@ describe('ink while the page moves (#8635)', () => {
     const rendered = render(<HandwritingOverlay bookKey='book-1' gridInsets={INSETS} />, {
       container: cell.appendChild(document.createElement('div')),
     });
-    await sleep(200);
+    await inkSettled();
     return rendered;
   };
 
@@ -340,21 +353,19 @@ describe('ink while the page moves (#8635)', () => {
 
   it('slides with the words while the turn settles', async () => {
     await open({ drawnOn: [[0, 'p1']] });
-    const words = wordsOf(renderer, 0, 'p1');
     const ink = inkOnScreen();
 
-    const turned = renderer.next();
-    await frames(4);
-    // Held still to measure: reading the canvases back takes a while.
-    const animations = renderer.shadowRoot!.getAnimations();
-    animations.forEach((animation) => animation.pause());
-    const moved = wordsOf(renderer, 0, 'p1').left - words.left;
-    expect(moved, 'the turn is under way').toBeLessThan(-5);
+    // The turn also lands on a timer, which pausing it doesn't stop.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const { moved, release } = hold(() => renderer.next(), 60, 'p1');
+    vi.useRealTimers();
+    expect(moved, 'the turn is under way').toBeLessThan(-20);
     expect(moved, 'the ink is still on screen').toBeGreaterThan(-DRAWN_AT);
-    const trailing = Math.abs(inkOnScreen().left - ink.left - moved);
-    expect(trailing, 'how far the ink trails the words').toBeLessThan(2);
-    animations.forEach((animation) => animation.play());
-    await turned;
+    const trailing = () => Math.abs(inkOnScreen().left - ink.left - moved);
+    expect(trailing(), 'how far the ink trails the words').toBeLessThan(2);
+    await inkSettled();
+    expect(trailing(), 'painted again during the turn').toBeLessThan(2);
+    await release();
   });
 
   it('brings in the next page with its ink on it', async () => {
@@ -401,7 +412,7 @@ describe('ink while the page moves (#8635)', () => {
     expect(inkBeside().left, 'ink painted again over the reader').toBe(Infinity);
     // To the last page before the next chunk.
     await renderer.next();
-    await sleep(300);
+    await inkSettled();
     const words = wordsOf(renderer, 0, 'p5');
     expect(words.left, 'the drawing is on the next chunk, the next page').toBeGreaterThan(
       CELL.width,
@@ -484,8 +495,7 @@ describe('ink while the page moves (#8635)', () => {
     const ink = inkBeside();
     // Dragged until the drawing is all on the page, and painted again there.
     dragBy(70);
-    await frames(3);
-    await sleep(100);
+    await inkSettled();
     expect(inkBeside().right, 'nothing in the margin').toBe(-Infinity);
 
     const snap = (renderer as unknown as { snap: (...args: number[]) => Promise<void> }).snap;
@@ -538,14 +548,14 @@ describe('ink while the page moves (#8635)', () => {
     expect(beside.left, 'and beside it').toBeLessThan(pages.right + 2);
 
     await renderer.next();
-    await sleep(300);
+    await inkSettled();
     expect(inkOnPages().left, 'ink on the next page').toBe(Infinity);
     expect(inkBeside().left, 'ink beside the next page').toBe(Infinity);
     const tap = { bookKey: 'book-1', windowX: pages.left + 20, windowY: onPage.top + 10 };
     expect(eventDispatcher.dispatchSync('iframe-single-click', tap), 'a tap there').toBe(false);
 
     await renderer.prev();
-    await sleep(300);
+    await inkSettled();
     expect(inkOnPages().right, 'back on its page').toBeCloseTo(onPage.right, 0);
     expect(inkBeside().right, 'back beside it').toBeCloseTo(beside.right, 0);
   });
@@ -561,7 +571,7 @@ describe('ink while the page moves (#8635)', () => {
     expect(beside.right, 'in the margin').toBeLessThan(pages.left);
 
     await renderer.prev();
-    await sleep(300);
+    await inkSettled();
     expect(inkOnPages().left, 'ink on the page before').toBe(Infinity);
     expect(inkBeside().left, 'ink beside it').toBe(Infinity);
   });
@@ -571,7 +581,7 @@ describe('ink while the page moves (#8635)', () => {
     const burst = (h.book.config.booknotes[0] as BookNote).cfi;
     // A note in the margin, written within the burst after a turn.
     await renderer.next();
-    await sleep(300);
+    await inkSettled();
     const { left, top } = wordsOf(renderer, 0, 'p2');
     const beside = pagesOf(renderer).right + MARGIN / 2 - left - 36;
     const anchoring = createInkAnchoring(
@@ -608,7 +618,7 @@ describe('ink while the page moves (#8635)', () => {
     // Drawing turns on in a reader already open.
     h.readerState.viewStates['book-1'].drawingEnabled = true;
     rerender(<HandwritingOverlay bookKey='book-1' gridInsets={INSETS} />);
-    await sleep(100);
+    await inkSettled();
     const canvas = document.querySelector('canvas')!;
     canvas.setPointerCapture = () => {};
     const pen = (type: string, x: number) =>
