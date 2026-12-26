@@ -352,7 +352,13 @@ export class ReadestVoiceProvider implements SpeechProvider {
       }
       const data = (await res.json()) as { voices?: TTSVoice[] };
       const voices = Array.isArray(data.voices)
-        ? data.voices.map(({ id, name, lang, tier }) => ({ id, name, lang, tier }))
+        ? data.voices.map(({ id, name, lang, tier, gender }) => ({
+            id,
+            name,
+            lang,
+            tier,
+            ...(gender && { gender }),
+          }))
         : [];
       saveCatalog(voices);
       return voices;
