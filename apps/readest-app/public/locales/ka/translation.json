@@ -3339,5 +3339,7 @@
   "Skips chapters already searched": "გამოტოვებს უკვე მოძიებულ თავებს",
   "Reading Voice": "კითხვის ხმა",
   "Change Speaker": "მოსაუბრის შეცვლა",
-  "Installing…": "ინსტალირდება…"
+  "Installing…": "ინსტალირდება…",
+  "Advance One Page": "ერთი გვერდით წინ",
+  "Go Back One Page": "ერთი გვერდით უკან"
 }

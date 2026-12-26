@@ -335,6 +335,8 @@ describe('Default bindings that always fire', () => {
     'onGoRight',
     'onGoPrev',
     'onGoNext',
+    'onGoNextOnePage',
+    'onGoPrevOnePage',
     'onGoHalfPageDown',
     'onGoHalfPageUp',
     'onGoPrevSection',

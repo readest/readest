@@ -295,6 +295,17 @@ const DEFAULT_SHORTCUTS = {
     description: _('Previous Page'),
     section: 'Navigation',
   },
+  onGoNextOnePage: {
+    // Two-page view of fixed-layout books: the right page moves to the left.
+    keys: ['.'],
+    description: _('Advance One Page'),
+    section: 'Navigation',
+  },
+  onGoPrevOnePage: {
+    keys: [','],
+    description: _('Go Back One Page'),
+    section: 'Navigation',
+  },
   onGoLeftSection: {
     keys: ['opt+ArrowLeft', 'alt+ArrowLeft'],
     description: _('Previous Chapter'),

@@ -3259,5 +3259,7 @@
   "Skips chapters already searched": "検索済みの章はスキップします",
   "Reading Voice": "読み上げの音声",
   "Change Speaker": "話し手を変更",
-  "Installing…": "インストール中…"
+  "Installing…": "インストール中…",
+  "Advance One Page": "1ページだけ進む",
+  "Go Back One Page": "1ページだけ戻る"
 }

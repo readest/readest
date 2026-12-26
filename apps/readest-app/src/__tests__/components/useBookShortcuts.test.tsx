@@ -337,6 +337,23 @@ describe('useBookShortcuts', () => {
     expect(mockView.prev).toHaveBeenCalledWith(600, { discrete: true });
   });
 
+  it('turns a two-page view by one page where the renderer can (#9705)', () => {
+    render(<Harness />);
+    // Reflowable books have no such turn: the keys do nothing.
+    shortcutState.actions?.['onGoNextOnePage']?.();
+    expect(mockView.next).not.toHaveBeenCalled();
+
+    const turnOnePage = vi.fn();
+    Object.assign(mockView.renderer, { turnOnePage });
+    try {
+      shortcutState.actions?.['onGoNextOnePage']?.();
+      shortcutState.actions?.['onGoPrevOnePage']?.();
+    } finally {
+      Reflect.deleteProperty(mockView.renderer, 'turnOnePage');
+    }
+    expect(turnOnePage.mock.calls).toEqual([[true], [false]]);
+  });
+
   it('jumps to the start of the book on Home, ignoring the reading ruler (#5660)', () => {
     vi.spyOn(eventDispatcher, 'dispatchSync').mockReturnValue(true);
 
