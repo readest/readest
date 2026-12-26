@@ -20,9 +20,9 @@ import {
 // GPU worker, behind /api/tts/readest/stream. Sentences are requested in
 // windows (one synthesis job per window, one NDJSON line back per sentence),
 // one window in flight per lane:
-// - listen: windows grow 1 -> 4 -> 8 sentences so the first audio after play,
-//   seek or a voice change waits for one sentence only, and hold at most about
-//   20 s of estimated audio (60 s for a window of background preloads only):
+// - listen: windows grow 1 -> 4 -> 8 sentences, more if they are short, and
+//   hold at most about 20 s of estimated audio (60 s for a window of
+//   background preloads only):
 //   a sentence that falls due waits behind the window in flight. Requests the
 //   current paragraph is waiting on fill a window before background preloads
 //   of later paragraphs, never mixing languages. A window frees the lane as
@@ -38,6 +38,9 @@ import {
 // nobody wants any more is aborted, which cancels its GPU job server-side.
 
 const LISTEN_WINDOW_SIZES = [1, 4, 8];
+// A window goes on past its size, up to the largest, until it holds this much
+// audio: a character's “Yes,” is over long before the next window arrives.
+const LISTEN_WINDOW_MIN_SEC = 10;
 const LISTEN_WINDOW_CHARS = 2000;
 const LISTEN_WINDOW_SEC = 20;
 // A window of background preloads only: nobody waits on it, so it may carry
@@ -486,13 +489,15 @@ export class ReadestVoiceProvider implements SpeechProvider {
     const ordered = listen
       ? [...lane.queue.filter((e) => !e.background), ...lane.queue.filter((e) => e.background)]
       : lane.queue;
-    const maxSentences = listen ? LISTEN_WINDOW_SIZES[lane.sizeIndex]! : DOWNLOAD_WINDOW_SENTENCES;
+    const maxSentences = listen ? LISTEN_WINDOW_SIZES.at(-1)! : DOWNLOAD_WINDOW_SENTENCES;
+    const enough = listen ? LISTEN_WINDOW_SIZES[lane.sizeIndex]! : maxSentences;
     const maxChars = listen ? LISTEN_WINDOW_CHARS : DOWNLOAD_WINDOW_CHARS;
     const picked: Entry[] = [];
     let chars = 0;
     let seconds = 0;
     for (const entry of ordered) {
       if (picked.length >= maxSentences) break;
+      if (picked.length >= enough && seconds >= LISTEN_WINDOW_MIN_SEC) break;
       // One language per window (the route takes a single lang).
       if (picked.length && entry.req.lang !== picked[0]!.req.lang) break;
       if (picked.length && chars + entry.req.text.length > maxChars) break;
