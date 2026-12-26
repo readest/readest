@@ -121,18 +121,25 @@ export const createSlobProvider = ({
 
         const refs = await r.findRefs(word);
         const blobs: SlobBlob[] = [];
-        for (const ref of refs) blobs.push(await r.readBlob(ref));
+        for (const ref of refs) {
+          if (ctx.signal.aborted) break;
+          blobs.push(await r.readBlob(ref));
+        }
         if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
         let outcome: ReturnType<typeof renderEntry> = { ok: false, reason: 'empty' };
+        let headword = '';
         for (const [i, { contentType, data }] of blobs.entries()) {
-          const rendered = renderEntry(ctx.container, refs[i]!.key, contentType, data);
-          if (!outcome.ok) outcome = rendered;
+          const { key } = refs[i]!;
+          const rendered = renderEntry(ctx.container, key, contentType, data);
+          if (outcome.ok) continue;
+          outcome = rendered;
+          headword = key;
         }
         if (!outcome.ok) return outcome;
         if (ctx.isDarkMode) liftDarkTextColors(ctx.container);
         return {
           ok: true,
-          headword: refs[0]!.key,
+          headword,
           sourceLabel: r.header.tags['label']?.replace(/\0+$/u, '') || dict.name,
         };
       } catch (err) {

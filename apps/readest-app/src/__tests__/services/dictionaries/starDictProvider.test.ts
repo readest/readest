@@ -1,11 +1,16 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
 
 import { createStarDictProvider } from '@/services/dictionaries/providers/starDictProvider';
+import { StarDictReader } from '@/services/dictionaries/stardictReader';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import type { ImportedDictionary } from '@/services/dictionaries/types';
 import type { BaseDir } from '@/types/system';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 // ---------------------------------------------------------------------------
 // Minimal StarDict fixture builder for edge-case tests.
@@ -252,6 +257,23 @@ describe('starDictProvider', () => {
         headword: 'Polish',
         entries: ['from Poland', 'to make shiny'],
       });
+    });
+
+    it('stops reading them once the lookup is cancelled', async () => {
+      const files = buildBundle([
+        { word: 'bow', text: 'a weapon' },
+        { word: 'bow', text: 'a knot' },
+      ]);
+      const abort = new AbortController();
+      const read = vi.spyOn(StarDictReader.prototype, 'read').mockImplementation(async () => {
+        abort.abort();
+        return new Uint8Array([1]);
+      });
+      const container = document.createElement('div');
+      const provider = createStarDictProvider({ dict: buildDict(files), fs: makeFs(files) });
+      await provider.lookup('bow', { signal: abort.signal, container });
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(container.childElementCount).toBe(0);
     });
 
     it('shows every entry a synonym points to, and each only once', async () => {

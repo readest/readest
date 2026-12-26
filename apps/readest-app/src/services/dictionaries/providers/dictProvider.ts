@@ -84,6 +84,7 @@ export const createDictProvider = ({
       try {
         const found: { word: string; text: string }[] = [];
         for (const entry of await r.lookup(word)) {
+          if (ctx.signal.aborted) break;
           const text = await r.readText(entry);
           if (text) found.push({ word: entry.word, text });
         }

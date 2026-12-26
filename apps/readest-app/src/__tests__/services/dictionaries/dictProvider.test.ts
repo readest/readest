@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
 
 import { createDictProvider } from '@/services/dictionaries/providers/dictProvider';
-import { decodeDictBase64, parseDictIndex } from '@/services/dictionaries/dictReader';
+import { DictReader, decodeDictBase64, parseDictIndex } from '@/services/dictionaries/dictReader';
 import type { ImportedDictionary } from '@/services/dictionaries/types';
 import type { BaseDir } from '@/types/system';
 
@@ -14,6 +14,10 @@ import {
   readDictFile,
 } from './_dictFixtures';
 import { makeReadCounter, withReadCounting } from './_countingFs';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 // ---------------------------------------------------------------------------
 // Base64 alphabet decoder unit tests.
@@ -296,6 +300,19 @@ describe('dictProvider — real freedict-eng-nld fixture', () => {
       'lime‐ /lˈaɪm/\nlinde‐, linden‐\n',
       'lime /laim/\n1. kalk\n2. limoen\n3. linde‐, linden‐\n',
     ]);
+  });
+
+  it('stops reading entries once the lookup is cancelled', async () => {
+    const provider = createDictProvider({ dict: realDict, fs: makeRealFs() });
+    const abort = new AbortController();
+    const readText = vi.spyOn(DictReader.prototype, 'readText').mockImplementation(async () => {
+      abort.abort();
+      return 'kalk';
+    });
+    const container = document.createElement('div');
+    await provider.lookup('lime', { signal: abort.signal, container });
+    expect(readText).toHaveBeenCalledTimes(1);
+    expect(container.childElementCount).toBe(0);
   });
 
   it('returns empty for non-existent words', async () => {

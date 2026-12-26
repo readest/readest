@@ -178,6 +178,7 @@ export const createStarDictProvider = ({
         if (!entries.length) entries = await r.resolveSynonym(word);
         const found: { word: string; bytes: Uint8Array }[] = [];
         for (const entry of entries) {
+          if (ctx.signal.aborted) break;
           const bytes = await r.read(entry);
           if (bytes.length) found.push({ word: entry.word, bytes });
         }
