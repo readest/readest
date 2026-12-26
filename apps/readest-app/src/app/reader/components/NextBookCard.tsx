@@ -23,7 +23,7 @@ import {
   getTTSMiniPlayerBottomOffset,
   TTS_MINI_PLAYER_HEIGHT,
 } from '../utils/ttsMiniPlayerPosition';
-import { createWheelGestureDetector } from '../utils/wheelGesture';
+import { createWheelGestureDetector, getEventTime } from '../utils/wheelGesture';
 
 // Turns that follow one another faster than this come from one held key.
 const HELD_KEY_MS = 200;
@@ -153,21 +153,22 @@ export default function NextBookCard({
   useEffect(() => {
     if (!view) return;
     const gesture = createWheelGestureDetector();
-    const onWheel = ({ deltaX, deltaY, deltaMode, ctrlKey }: WheelEvent) => {
+    const onWheel = ({ deltaX, deltaY, deltaMode, ctrlKey }: WheelEvent, eventTime: number) => {
       if (!view.renderer.scrolled || ctrlKey) return;
       const timeStamp = Date.now();
-      if (!view.renderer.atEnd) return gesture.suppress(timeStamp);
-      const flip = gesture.feed({ deltaX, deltaY, deltaMode, timeStamp });
+      if (!view.renderer.atEnd) return gesture.suppress(timeStamp, eventTime);
+      const flip = gesture.feed({ deltaX, deltaY, deltaMode, timeStamp, eventTime });
       if (flip && flip.deltaY > 0) isTurnTaken(view, true);
     };
     // Scrolled pages get the wheel themselves, or their view while they move.
     const onMessage = ({ data }: MessageEvent) => {
-      if (data?.type === 'iframe-wheel' && data.bookKey === bookKey) onWheel(data);
+      if (data?.type === 'iframe-wheel' && data.bookKey === bookKey) onWheel(data, data.eventTime);
     };
-    view.addEventListener('wheel', onWheel, { passive: true });
+    const onViewWheel = (event: WheelEvent) => onWheel(event, getEventTime(event));
+    view.addEventListener('wheel', onViewWheel, { passive: true });
     window.addEventListener('message', onMessage);
     return () => {
-      view.removeEventListener('wheel', onWheel);
+      view.removeEventListener('wheel', onViewWheel);
       window.removeEventListener('message', onMessage);
     };
   }, [view, bookKey]);
