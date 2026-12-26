@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from 'vitest';
 import { playVoicePreview } from '@/services/tts/voicePreview';
 import { useSettingsStore } from '@/store/settingsStore';

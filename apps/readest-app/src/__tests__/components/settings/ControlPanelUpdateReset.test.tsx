@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { SystemSettings } from '@/types/settings';
@@ -65,9 +66,6 @@ vi.mock('@/components/settings/PageTurnerSettings', () => ({ default: () => null
 vi.mock('@/utils/style', () => ({ getStyles: () => '' }));
 vi.mock('@/app/reader/hooks/useCapturedTurn', () => ({ applyPageTurnAttributes: vi.fn() }));
 
-// Label queries: a file's first role query takes about 0.7 s (jsdom's first
-// getComputedStyle, then compiling the implicit-role selectors), enough for
-// the first test to time out on a busy machine. Later ones take ~25 ms.
 const autoCheckSwitch = () =>
   screen.getByLabelText<HTMLInputElement>(/^Check Updates on Start/, { selector: 'input' });
 const nightlySwitch = () =>

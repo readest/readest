@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, test } from 'vitest';
 import { TOCItem } from '@/libs/document';
 import { formatCitation, getPublishedYear, getTocPathLabels } from '@/utils/citation';

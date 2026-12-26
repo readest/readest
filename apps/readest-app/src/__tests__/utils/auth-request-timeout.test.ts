@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { AUTH_REQUEST_TIMEOUT_MS, withAuthRequestTimeout } from '@/utils/authRequestTimeout';

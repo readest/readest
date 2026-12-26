@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { resolveArticleHtml, extractArticle } from '@/services/rss/feedArticleContent';
 import type { RssFeedItem } from '@/types/rss';

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { GET } from '@/app/runtime-config.js/route';
 import { getRuntimeConfig } from '@/services/runtimeConfig';

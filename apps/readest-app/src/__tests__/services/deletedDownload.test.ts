@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
 import { discardDeletedDownload } from '@/services/deletedDownload';
 import type { AppService } from '@/types/system';

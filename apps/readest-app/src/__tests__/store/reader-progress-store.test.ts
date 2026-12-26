@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, test, vi } from 'vitest';
 import type { BookProgress } from '@/types/book';
 import { setBookProgress, useReaderProgressStore } from '@/store/readerProgressStore';

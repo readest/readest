@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // The volume orders chapters whose numbers start again in every volume (#9239).
 import { expect, it } from 'vitest';
 

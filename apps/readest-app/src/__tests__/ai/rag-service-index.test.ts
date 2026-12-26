@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { beforeEach, expect, test, vi } from 'vitest';
 import { embed, embedMany } from 'ai';
 import { aiStore } from '@/services/ai/storage/aiStore';
