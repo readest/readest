@@ -240,7 +240,7 @@ jobs:
 
   # The jsdom unit suite is the slowest part of the PR checks, so it is split
   # across two parallel shards (vitest --shard). The browser tests run in
-  # test_web_browser; koplugin + browser-extension tests in test_extensions.
+  # test_web_browser; koplugin, browser-extension and WebKit tests in test_extensions.
   test_web_app:
     needs: gate
     runs-on: ubuntu-24.04
@@ -300,33 +300,28 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-chromium-webkit-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: install playwright browsers
         working-directory: apps/readest-app
         run: |
           if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = 'true' ]; then
-            npx playwright install-deps chromium webkit
+            npx playwright install-deps chromium
           else
-            npx playwright install --with-deps chromium webkit
+            npx playwright install --with-deps chromium
           fi
 
       - name: run web browser tests
         working-directory: apps/readest-app
         run: pnpm test:browser
 
-      # The tests listed in vitest.browser.webkit.config.mts, in WebKit: the
-      # engine of the macOS and iOS apps, which paginates differently
-      - name: run WebKit browser tests
-        working-directory: apps/readest-app
-        run: pnpm test:browser:webkit
-
   # Browser-extension tests + build always run. The koplugin lint + Lua tests
   # (and the ~45s LuaJIT/busted install they need) only run when the koplugin
   # sources changed, so most PRs skip that cost entirely.
   test_extensions:
     needs: gate
-    runs-on: ubuntu-latest
+    # Pinned for the same reason as test_web_browser.
+    runs-on: ubuntu-24.04
     # pull-requests: read lets dorny/paths-filter list a PR's changed files
     # via the REST API (the top-level grant is contents: read only).
     permissions:
@@ -366,6 +361,28 @@ jobs:
       - name: build browser extension
         working-directory: apps/readest-app
         run: pnpm build-browser-ext
+
+      - name: cache playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: install playwright browsers
+        working-directory: apps/readest-app
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = 'true' ]; then
+            npx playwright install-deps webkit
+          else
+            npx playwright install --with-deps webkit
+          fi
+
+      # The tests listed in vitest.browser.webkit.config.mts, in WebKit: the
+      # engine of the macOS and iOS apps, which paginates differently
+      - name: run WebKit browser tests
+        working-directory: apps/readest-app
+        run: pnpm test:browser:webkit
 
       - name: cache apt packages
         if: steps.changes.outputs.koplugin == 'true'
