@@ -144,7 +144,7 @@ const ai = vi.hoisted(() => ({
 vi.mock('@/services/xray/genders', () => ({ askGenders: ai.askGenders }));
 vi.mock('@/services/xray/xrayService', () => ({
   isXRayAvailable: () => true,
-  getBookXRay: async () => (ai.xray ? { entities: ai.xray } : null),
+  getBookXRay: async () => (ai.xray ? { entities: await ai.xray } : null),
   countBookMentions: ai.countMentions,
 }));
 
@@ -1589,18 +1589,17 @@ describe('TTSPlayerSheet', () => {
           each['name'],
           (each['voices'] as Record<string, string>)['en'],
         ]);
-      // Those it knows don't wait; nobody gets just any voice.
-      await waitFor(() =>
-        expect(voicesOf()).toEqual([
-          ['Olga', undefined],
-          ['Vera', 'jen'],
-          ['Ivan', 'guy'],
-        ]),
-      );
+      // All of them wait: who matters more can be one that is asked for.
+      await screen.findByText('Finding genders…');
+      expect(voicesOf()?.map(([, voice]) => voice)).toEqual([undefined, undefined, undefined]);
       await act(async () => answer(new Map([['Olga', 'female']])));
-      expect(voicesOf()?.[0]).toEqual(['Olga', 'kim']);
+      expect(voicesOf()).toEqual([
+        ['Olga', 'jen'],
+        ['Vera', 'kim'],
+        ['Ivan', 'guy'],
+      ]);
       expect(ai.askGenders).toHaveBeenCalledWith([olga], expect.any(AbortSignal));
-      expect(saved()?.characters[0]).toMatchObject({ gender: 'female', assigned: { en: 'kim' } });
+      expect(saved()?.characters[0]).toMatchObject({ gender: 'female', assigned: { en: 'jen' } });
     });
 
     // Voices of either gender, the men's first.
@@ -1679,6 +1678,29 @@ describe('TTSPlayerSheet', () => {
       expect(saved()?.characters[1]).not.toHaveProperty('gender');
     });
 
+    test('Assign notes no gender of someone who goes by another name by then', async () => {
+      ai.xray = [known('Olga')];
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga] };
+      const answer = waitForGenders();
+      await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      await screen.findByText('Finding genders…');
+      viewSettings['ttsRoles'] = { enabled: true, characters: [{ ...olga, name: 'Boris' }] };
+      await answer(['Olga', 'female']);
+      expect(saved()?.characters).toMatchObject([{ name: 'Boris', voices: { en: 'guy' } }]);
+      expect(saved()?.characters[0]).not.toHaveProperty('gender');
+    });
+
+    test('Assign waits until the X-Ray is read', async () => {
+      let read = (_entities: unknown[]) => {};
+      ai.xray = new Promise((resolve) => (read = resolve)) as never;
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga] };
+      await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      await act(async () => read([known('Olga', 'female')]));
+      expect(saved()?.characters).toMatchObject([{ gender: 'female', voices: { en: 'jen' } }]);
+    });
+
     test('Assign leaves who is set to Default while it waits', async () => {
       ai.xray = [known('Olga'), known('Ivan')];
       viewSettings['ttsRoles'] = { enabled: true, characters: [olga, ivan] };
@@ -1724,6 +1746,25 @@ describe('TTSPlayerSheet', () => {
         ]),
       );
       expect(ai.countMentions).toHaveBeenLastCalledWith('b1', [olga, ivan, anna]);
+    });
+
+    test('who is mentioned most gets the last voice, though their gender was asked for', async () => {
+      ai.xray = [known('Vera', 'female'), known('Olga')];
+      ai.countMentions.mockImplementation(
+        async (_book, cast) => new Map(cast.map(({ id, name }) => [id, name === 'Olga' ? 10 : 2])),
+      );
+      const answer = waitForGenders();
+      const groups = [{ ...mixed[0]!, voices: mixed[0]!.voices.slice(0, 3) }];
+      await open({ onGetVoices: vi.fn().mockResolvedValue(groups) });
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      await screen.findByText('Finding genders…');
+      await answer(['Olga', 'female']);
+      expect(saved()?.characters).toMatchObject([
+        { name: 'Vera', voices: {} },
+        { name: 'Olga', voices: { en: 'jen' } },
+      ]);
+      expect(saved()?.characters[0]?.['voices']).toEqual({});
+      ai.countMentions.mockImplementation(async () => new Map());
     });
 
     test('Assign leaves who is set to Default while it counts', async () => {
@@ -1886,6 +1927,7 @@ describe('TTSPlayerSheet', () => {
       expect(screen.queryByText('Assign Voices')).toBeNull();
       await act(async () => load());
       fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+      await act(async () => {});
       await act(async () => load());
       // The reading voice (ava) stays the narration's, and Tom keeps his.
       expect(saved()).toEqual({
