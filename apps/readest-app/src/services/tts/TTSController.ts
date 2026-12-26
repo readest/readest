@@ -246,7 +246,8 @@ export class TTSController extends EventTarget {
   }
   set stopAtChapterEnd(enabled: boolean) {
     this.#stopAtChapterEnd = enabled;
-    if (enabled) void this.#withdrawNarration();
+    // Offered again here: in a chapter's last paragraph no other preload comes.
+    void (enabled ? this.#withdrawNarration() : this.#offerNarration());
   }
   // Word mode tints the sounding sentence under the spoken word. Off on e-ink:
   // a translucent fill is a gray smear there and repaints every sentence.
@@ -2384,8 +2385,7 @@ export class TTSController extends EventTarget {
       }
       // Offered again on every preload: the client takes it only once this
       // section's last audio file is playing (#7193).
-      const narration = await this.#nextOpening.narration;
-      if (narration && !this.stopAtChapterEnd) await this.#queueNarration(narration);
+      await this.#offerNarration();
       for (const ssml of await this.#nextOpening.ssmls) {
         if (!budgetLeft()) break;
         rawSsmls.push(ssml);
@@ -2462,7 +2462,10 @@ export class TTSController extends EventTarget {
 
   // Hand the next section's recording to the narration client ahead of time,
   // so a native player can play on into it while JS is suspended (#7193).
-  async #queueNarration(narration: MediaOverlaySection): Promise<void> {
+  async #offerNarration(): Promise<void> {
+    const opening = this.#nextOpening;
+    const narration = await opening?.narration;
+    if (!narration || opening?.after !== this.#ttsDoc || this.stopAtChapterEnd) return;
     try {
       await this.ttsMediaOverlayClient.preloadSection(narration);
     } catch (err) {

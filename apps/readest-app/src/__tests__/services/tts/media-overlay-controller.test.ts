@@ -1453,6 +1453,26 @@ describe('narration mark source and timeline', () => {
     expect(withdrawSection).toHaveBeenCalledTimes(2);
   });
 
+  test('offers the next section again when no longer told to stop at the end of the chapter', async () => {
+    const controller = new TTSController(null, makeView([true, true]));
+    await controller.init();
+    await controller.initViewTTS(0);
+    const client = controller.ttsMediaOverlayClient;
+    const capabilities = client.getCapabilities();
+    vi.spyOn(client, 'getCapabilities').mockReturnValue({ ...capabilities, preloadsAudio: true });
+    vi.spyOn(client, 'withdrawSection').mockResolvedValue();
+    const preloadSection = vi.spyOn(client, 'preloadSection').mockResolvedValue();
+    // The chapter's last paragraph: no other preload comes before its end.
+    await controller.preloadNextSSML();
+    controller.stopAtChapterEnd = true;
+    preloadSection.mockClear();
+
+    controller.stopAtChapterEnd = false;
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(preloadSection).toHaveBeenCalledOnce();
+  });
+
   test('offers the next narrated section, stepping over one without a recording', async () => {
     const view = makeView([true, false, true]);
     const controller = new TTSController(null, view);
