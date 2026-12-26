@@ -102,7 +102,7 @@ export const countMentions = async (
   const before = all.filter((section) => section < current).reverse();
   let left = COUNTED_CHARS;
   for (const section of [...all.filter((each) => each >= current), ...before]) {
-    const { text } = await loadSection(bookDoc, section);
+    const text = (await loadSection(bookDoc, section)).text.slice(0, left);
     patterns.forEach((pattern, i) => {
       for (const match of text.matchAll(pattern)) if (startsWord(text, match)) counts[i]!++;
     });

@@ -183,6 +183,13 @@ describe('counting mentions', () => {
     ]);
   });
 
+  it('stops within a chapter that is longer than enough', async () => {
+    const whole = createBook(1, [`${'Anna left. '.padEnd(300_000, 'and so on ')} Boris stayed.`]);
+    await expect(countMentions(whole.bookDoc, pageAt(0), [['Anna'], ['Boris']])).resolves.toEqual([
+      1, 0,
+    ]);
+  });
+
   it('counts by id, for the open book', async () => {
     h.bookData['bookDoc'] = createBook(60).bookDoc;
     h.location = pageAt(1);
