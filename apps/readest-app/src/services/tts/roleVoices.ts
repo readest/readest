@@ -69,6 +69,13 @@ const findSpeakers = (
     }
     return found;
   };
+  // 贾母又问黛玉：“…” In Chinese a name between a verb and the quote is whom it is
+  // said to.
+  const spokenTo = (lead: string) => {
+    const last = [...lead.matchAll(pattern)].at(-1);
+    if (!last || !/\p{sc=Han}$/u.test(lead.slice(0, last.index))) return undefined;
+    return /^\s*[:：,，]$/.test(lead.slice(last.index + last[0].length)) ? last : undefined;
+  };
   // Its sentences: a full stop in a name (Mr. Baker) ends none.
   const sentences = (narration: string) => {
     const names = [...narration.matchAll(pattern)];
@@ -86,11 +93,14 @@ const findSpeakers = (
   const gaps = [...spans, { start: text.length, end: text.length }].map(({ start }, i) =>
     text.slice(spans[i - 1]?.end ?? 0, start),
   );
+  const listeners: Set<TTSCharacter>[] = [];
   const tags = spans.map(({ start, end }, i) => {
     const before = gaps[i]!.trimEnd();
     // Tom said: “…”
     const lead = /[:：,，]$/.test(before) ? sentences(before).at(-1)! : '';
-    const leading = named(lead);
+    const listener = spokenTo(lead);
+    listeners.push(named(listener?.[0] ?? ''));
+    const leading = named(lead.slice(0, listener?.index));
     if (/[:：]$/.test(lead)) return leading;
     // “…,” said Tom. A full stop before the closing mark ends the sentence, so
     // what follows is another; 。 doesn't (“走吧。”林岚说。).
@@ -103,7 +113,10 @@ const findSpeakers = (
   const paragraph =
     only(new Set(tags.flatMap((tag) => [...tag]))) ??
     (tags.some((tag) => tag.size) ? undefined : only(named(gaps.join('\n'))));
-  return tags.map((tag) => (tag.size ? only(tag) : paragraph));
+  return tags.map((tag, i) => {
+    if (tag.size) return only(tag);
+    return paragraph && !listeners[i]!.has(paragraph) ? paragraph : undefined;
+  });
 };
 
 const readText = (ssml: string, before = '') => {

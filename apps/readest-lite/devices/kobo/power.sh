@@ -45,7 +45,7 @@ wifi) wifi_off ;;
 off)
 	for light in /sys/class/backlight/*; do
 		[ -e "$light/brightness" ] || continue
-		cat "$light/actual_brightness" > "/tmp/readest-lite-${light##*/}"
+		cat "$light/actual_brightness" > "/tmp/readest-${light##*/}"
 		echo 0 > "$light/brightness"
 	done
 	wifi_off
@@ -72,7 +72,7 @@ on)
 		[ -e $panel ] && echo a > $panel
 	done
 	for light in /sys/class/backlight/*; do
-		[ -e "$light/brightness" ] && cat "/tmp/readest-lite-${light##*/}" > "$light/brightness"
+		[ -e "$light/brightness" ] && cat "/tmp/readest-${light##*/}" > "$light/brightness"
 	done
 	;;
 esac
