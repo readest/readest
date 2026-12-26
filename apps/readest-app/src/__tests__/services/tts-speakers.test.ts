@@ -315,6 +315,31 @@ describe('finding who says a quote with the reader’s AI', () => {
       expect(added()).toMatchObject([{ name: 'Thomas Baker', aliases: [] }]);
       expect(await saved('“Yes?”')).toEqual([[added()[0]!.id]]);
     });
+
+    test('is who the name says, whatever other character’s name the AI adds', async () => {
+      generateChatText.mockResolvedValue(
+        reply([{ name: 'Anna', aliases: ['Tom', 'Anya'] }], { 1: 'Anya' }),
+      );
+      await find(['Anya sat down.', '“Yes?”']);
+      expect(addPeople).not.toHaveBeenCalled();
+      expect(await saved('“Yes?”')).toEqual([['a']]);
+    });
+
+    test('is not added when a quote is said by a name that is someone else’s', async () => {
+      const petya = { name: 'Pyotr Ilyich', aliases: ['Mr. Baker'] };
+      generateChatText.mockResolvedValue(reply([petya], { 1: 'Mr. Baker' }));
+      await find(['Pyotr Ilyich sat down.', '“Yes?”']);
+      expect(addPeople).not.toHaveBeenCalled();
+      expect(await saved('“Yes?”')).toEqual([['t']]);
+    });
+
+    test('is not added for an answer that isn’t a name', async () => {
+      generateChatText.mockResolvedValue(
+        JSON.stringify({ new: [{ name: 'Vera' }], speakers: { 1: ['Vera'] } }),
+      );
+      expect(await find([text[0]!])).toBe(0);
+      expect(addPeople).not.toHaveBeenCalled();
+    });
   });
 
   test('tells the quotes of a paragraph apart', async () => {

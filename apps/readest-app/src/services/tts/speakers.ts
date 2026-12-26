@@ -145,7 +145,7 @@ export const findSpeakers = async (
   learnCharacters();
   // Makes characters of those a reply lists who say a quote and aren't one yet.
   const meet = (listed: unknown[], speakers: unknown[], text: string) => {
-    const said = new Set(speakers.map((name) => xrayKey(`${name}`)));
+    const said = new Set(speakers.map((name) => typeof name === 'string' && xrayKey(name)));
     const met: TTSCharacter[] = [];
     for (const item of listed as { name?: unknown; aliases?: unknown }[]) {
       const names = new Map<string, string>();
@@ -156,8 +156,12 @@ export const findSpeakers = async (
       if (![...names.keys()].some((key) => said.has(key))) continue;
       const [known] = [...names.keys()].map((key) => byName.get(key));
       const isListed = (key: string, id: string) => names.has(key) && byName.get(key) === id;
-      let person = people.find(({ id, name }) => id === known || isListed(xrayKey(name), id));
+      let person =
+        people.find(({ id }) => id === known) ??
+        people.find(({ id, name }) => isListed(xrayKey(name), id));
       if (!person) {
+        // By a name that is someone else's, that one says it.
+        if (![...names.keys()].some((key) => said.has(key) && !byName.has(key))) continue;
         const own = [...names].filter(([key, name]) => isOwnName(name) && !byName.has(key));
         // “Mrs. Bennet” is known by her husband's name; “Unknown” by none.
         const first = own.find(([key]) => isNamed(text, key.split(' ').at(-1)!));
