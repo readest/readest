@@ -5,6 +5,7 @@ import {
   type OcrPage,
   type OcrTextBlock,
 } from '@/services/plugins/ocr';
+import { getPDFPage, scaled } from './trimPDFMargins';
 
 export const OCR_TEXT_LAYER_SELECTOR = '[data-readest-ocr-layer]';
 const OCR_TEXT_LAYER_STYLE_SELECTOR = '[data-readest-ocr-style]';
@@ -65,7 +66,7 @@ const createTextBlock = (
   block: OcrTextBlock,
   context: CanvasRenderingContext2D | null,
   wordSeparator: string,
-  comicWidth?: number,
+  fontSizeFor: (size: number) => string,
 ): HTMLSpanElement | null => {
   // Marks without a letter or digit are often part of the drawing.
   if (!hasOcrText(block)) return null;
@@ -99,9 +100,7 @@ const createTextBlock = (
     height: toRelativeUnit(height, page.height, '%'),
     cursor: vertical ? 'vertical-text' : 'text',
     fontFamily: OCR_FONT_FAMILY,
-    fontSize: comicWidth
-      ? `${(fontSize * comicWidth) / page.width}px`
-      : toRelativeUnit(fontSize, page.width, 'vw'),
+    fontSize: fontSizeFor(fontSize),
     forcedColorAdjust: 'none',
     // A single line fills its box, centred on the printed one.
     lineHeight: String(lines.length === 1 ? across / fontSize : 1.1),
@@ -191,6 +190,18 @@ export const mountOcrTextLayer = (
     layer.style.height = `${comic.height}px`;
   }
 
+  // Trimming and paged splits move the whole PDF sheet inside a smaller frame.
+  const inset = !comic && doc.getElementById('canvas')?.style.inset;
+  const sheet = inset && getPDFPage(doc);
+  if (sheet) {
+    Object.assign(layer.style, { inset, width: scaled(sheet.width), height: scaled(sheet.height) });
+  }
+  const fontSizeFor = (size: number) => {
+    if (comic) return `${(size * comic.width) / page.width}px`;
+    if (sheet) return scaled((size * sheet.width) / page.width);
+    return toRelativeUnit(size, page.width, 'vw');
+  };
+
   const style = doc.createElement('style');
   style.setAttribute('data-readest-ocr-style', '');
   style.textContent = OCR_TEXT_LAYER_STYLES;
@@ -203,7 +214,7 @@ export const mountOcrTextLayer = (
   const wordSeparator = getOcrLineSeparator(page.language);
   const blocks: HTMLElement[] = [];
   for (const block of page.blocks) {
-    const element = createTextBlock(doc, page, block, context, wordSeparator, comic?.width);
+    const element = createTextBlock(doc, page, block, context, wordSeparator, fontSizeFor);
     if (!element) continue;
     // Blocks of a scanned page are its lines, so a selection across them needs the space.
     if (wordSeparator && blocks.length) layer.append(wordSeparator);

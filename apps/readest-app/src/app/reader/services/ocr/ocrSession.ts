@@ -33,7 +33,8 @@ interface PageImage {
 
 interface CachedOcrPage {
   page: OcrPage;
-  // A PDF page is stable for this session. Never retain its canvas or frame.
+  // Keep the layout of a stacked PDF without retaining its canvas or frame.
+  parts?: string;
   comic?: PageImage;
 }
 
@@ -48,6 +49,12 @@ interface PendingOcrPage {
 
 const sameImage = (a: PageImage, b: PageImage | null) =>
   b && a.source === b.source && a.width === b.width && a.height === b.height;
+
+// Vertical scrolling paints the two halves of a split page one below the other.
+const pdfParts = (doc: Document) => {
+  const parts = (doc as Document & { pageParts?: unknown[] }).pageParts;
+  return parts && JSON.stringify(parts);
+};
 
 // Below 600 px even the recognizer's 3x enlargement cannot reach 1800 px.
 const scanDocument = ({ source, width, height }: PageImage) =>
@@ -117,7 +124,11 @@ export class OcrSession {
     const cached = this.#pages.get(pageIndex);
     if (cached) {
       const { comic, page } = cached;
-      if (comic ? sameImage(comic, image) : typeof image.source !== 'string') {
+      if (
+        comic
+          ? sameImage(comic, image)
+          : typeof image.source !== 'string' && cached.parts === pdfParts(doc)
+      ) {
         this.#cachePage(pageIndex, cached);
         if (!hasOcrTextLayer(doc, pageIndex)) mountOcrTextLayer(doc, page, comic);
         if (priority) this.options.onPageRecognized?.(page);
@@ -238,7 +249,7 @@ export class OcrSession {
         const doc = currentDocument();
         if (!doc) continue;
         const comic = typeof task.image.source === 'string' ? task.image : undefined;
-        this.#cachePage(pageIndex, { comic, page });
+        this.#cachePage(pageIndex, comic ? { comic, page } : { page, parts: pdfParts(doc) });
         mountOcrTextLayer(doc, page, comic);
         this.options.onPageRecognized?.(page);
       } catch (error) {
