@@ -783,7 +783,9 @@ the closest analog.
   dragged to full height, through the `data-full-height` attribute `Dialog` sets
   on the box (`group-data-[full-height=true]/sheet:flex`). The chevron always
   goes up one level: inside a sub-view it returns to that view's parent, and at
-  the top it closes the sheet. Desktop dialogs close with the X at the end.
+  the top it closes the sheet. While the sheet rests short, a sub-view goes back
+  by its parent's name in a `SubPageHeader`, and `onBack` gives Android Back and
+  Escape the same step. Desktop dialogs close with the X at the end.
 
 #### Toast
 
