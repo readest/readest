@@ -33,7 +33,18 @@ import { useSpeakerSearch } from '@/app/reader/components/tts/useSpeakerSearch';
 describe('finding who speaks in the chapter being read', () => {
   const dialogue = [{ text: '“Yes.”', quotes: [{ start: 0, end: 6 }], speakers: [undefined] }];
   const list = vi.fn(async () => dialogue);
-  type Found = { count: number; genders: Map<string, 'female' | 'male'> };
+  const voices = ['Reader', 'Guy', 'Eric'].map((id) => ({ id, name: id, lang: 'en-US' }));
+  const tts = {
+    ttsLang: 'en-US',
+    handleListDialogue: list,
+    handleGetVoices: vi.fn(async () => [{ id: 'edge', name: 'Edge', voices }]),
+    handleGetVoiceId: () => 'Reader',
+  };
+  type Found = {
+    count: number;
+    genders: Map<string, 'female' | 'male'>;
+    speaking: Set<string>;
+  };
   let finish: { resolve: (found: Found) => void; reject: (error: Error) => void };
   const signal = () => state.find.mock.calls[0]![6] as AbortSignal;
   const progress = (done: number, total: number) => state.find.mock.calls[0]![7](done, total);
@@ -51,7 +62,7 @@ describe('finding who speaks in the chapter being read', () => {
   });
 
   const start = async () => {
-    const view = renderHook(({ section }) => useSpeakerSearch('b1-view', section, list), {
+    const view = renderHook(({ section }) => useSpeakerSearch('b1-view', section, tts), {
       initialProps: { section: 2 as number | null },
     });
     act(() => view.result.current!.onToggle());
@@ -73,7 +84,7 @@ describe('finding who speaks in the chapter being read', () => {
     ]);
     act(() => progress(1, 4));
     expect(result.current).toMatchObject({ running: true, status: '1 / 4' });
-    await act(async () => finish.resolve({ count: 7, genders: new Map() }));
+    await act(async () => finish.resolve({ count: 7, genders: new Map(), speaking: new Set() }));
     expect(result.current).toMatchObject({ running: false, status: 'Speakers found: 7' });
   });
 
@@ -88,7 +99,7 @@ describe('finding who speaks in the chapter being read', () => {
       ['s', 'female' as const],
       ['gone', 'female' as const],
     ]);
-    await act(async () => finish.resolve({ count: 1, genders }));
+    await act(async () => finish.resolve({ count: 1, genders, speaking: new Set() }));
     expect(state.save).toHaveBeenCalledExactlyOnceWith(
       envConfig,
       'b1-view',
@@ -101,8 +112,30 @@ describe('finding who speaks in the chapter being read', () => {
 
   test('saves nothing when it learned nothing new', async () => {
     await start();
-    await act(async () => finish.resolve({ count: 1, genders: new Map([['gone', 'male']]) }));
+    await act(async () =>
+      finish.resolve({
+        count: 1,
+        genders: new Map([['gone', 'male']]),
+        speaking: new Set(['gone']),
+      }),
+    );
     expect(state.save).not.toHaveBeenCalled();
+  });
+
+  test('gives those who speak a voice other than the one reading, but none they have', async () => {
+    await start();
+    const tom = { id: 't', name: 'Tom', aliases: [], voices: {} };
+    const ivan = { id: 'i', name: 'Ivan', aliases: [], voices: { en: 'other:Bob' } };
+    const eva = { id: 'e', name: 'Eva', aliases: [], voices: {} };
+    state.characters = [tom, ivan, eva];
+    await act(async () =>
+      finish.resolve({ count: 2, genders: new Map(), speaking: new Set(['t', 'i']) }),
+    );
+    // Of the engine reading.
+    expect(tts.handleGetVoices).toHaveBeenCalledWith('en-US', true);
+    expect(state.save.mock.calls.map((call) => call[3])).toEqual([
+      { characters: [{ ...tom, voices: { en: 'Guy' } }, ivan, eva] },
+    ]);
   });
 
   test('cancelled, it says nothing', async () => {
@@ -133,7 +166,7 @@ describe('finding who speaks in the chapter being read', () => {
     rerender({ section: 3 });
     act(() => progress(1, 4));
     expect(result.current).toMatchObject({ running: true, status: undefined });
-    await act(async () => finish.resolve({ count: 7, genders: new Map() }));
+    await act(async () => finish.resolve({ count: 7, genders: new Map(), speaking: new Set() }));
     expect(result.current).toMatchObject({ running: false, status: undefined });
     rerender({ section: 2 });
     expect(result.current!.status).toBe('Speakers found: 7');
@@ -145,7 +178,9 @@ describe('finding who speaks in the chapter being read', () => {
     );
     const { result } = await start();
     act(() => result.current!.onToggle());
-    await act(async () => finish.resolve({ count: 7, genders: new Map([['t', 'male']]) }));
+    await act(async () =>
+      finish.resolve({ count: 7, genders: new Map([['t', 'male']]), speaking: new Set(['t']) }),
+    );
     expect(result.current).toMatchObject({ running: false, status: undefined });
     expect(state.save).not.toHaveBeenCalled();
   });
@@ -160,7 +195,7 @@ describe('finding who speaks in the chapter being read', () => {
 
   test('is not there without a service or a chapter', () => {
     const { result, rerender } = renderHook(
-      ({ section }) => useSpeakerSearch('b1-view', section, list),
+      ({ section }) => useSpeakerSearch('b1-view', section, tts),
       { initialProps: { section: null as number | null } },
     );
     expect(result.current).toBeUndefined();

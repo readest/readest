@@ -60,9 +60,24 @@ describe('giving characters voices', () => {
     ]);
   });
 
-  test('a voice picked for another engine is kept', () => {
-    const cast = [who('Tom', 'male', 'other:Bob')];
-    expect(assignVoices(cast, 'en', [VOICES], [])).toBe(cast);
+  test('one for a voice this engine doesn’t have, not for one it can’t use now', () => {
+    const voices = group(...VOICES.voices, voice('Paid', 'male', true));
+    const cast = [who('Tom', 'male', 'other:Bob'), who('Ivan', 'male', 'Paid')];
+    expect(assign(cast, [voices])).toEqual([
+      ['Tom', 'Guy'],
+      ['Ivan', 'Paid'],
+    ]);
+  });
+
+  test('none is lost while there is no list of voices', () => {
+    const cast = [who('Tom', 'male', 'Guy')];
+    expect(assignVoices(cast, 'en', [], [])).toBe(cast);
+  });
+
+  test('only those asked for, but never a voice of the others', () => {
+    const cast = [who('Tom', 'male', 'Guy'), who('Ivan', 'male'), who('Sam', 'male')];
+    const given = assignVoices(cast, 'en', [VOICES], [], ({ name }) => name === 'Sam');
+    expect(given.map(({ voices }) => voices['en'])).toEqual(['Guy', undefined, 'Eric']);
   });
 
   test('favorites first', () => {

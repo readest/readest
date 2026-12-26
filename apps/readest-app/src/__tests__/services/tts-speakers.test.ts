@@ -122,6 +122,14 @@ describe('finding who says a quote with the reader’s AI', () => {
     );
   });
 
+  test('says who speaks: those it found, and those named next to a quote', async () => {
+    generateChatText.mockResolvedValue(answer({ 1: 'Anna' }));
+    const { speaking } = await search(['“Yes.”', '“No,” said Tom.']);
+    expect([speaking.has('a'), speaking.has('t')]).toEqual([true, true]);
+    generateChatText.mockResolvedValue(answer({}));
+    expect((await search(['“Well.”'])).speaking.has('a')).toBe(false);
+  });
+
   test('tells the quotes of a paragraph apart', async () => {
     generateChatText.mockResolvedValue(answer({ 1: 'Tom', 2: 'Anna' }));
 
