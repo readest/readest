@@ -43,6 +43,16 @@ describe('measured duration store', () => {
     expect(getMeasuredDuration(VOICE, '“Come in,” said Tom.')).toBe(2.5);
   });
 
+  test('its parts are found though they come without the spaces between them', () => {
+    recordMeasuredDuration('fr', 'Bonjour', 1);
+    recordMeasuredDuration('tom', 'hello.', 2);
+    recordParts('reader', [
+      { voiceId: 'fr', text: 'Bonjour' },
+      { voiceId: 'tom', text: 'hello.' },
+    ]);
+    expect(getMeasuredDuration('reader', 'Bonjour hello.')).toBe(3);
+  });
+
   test('different voices do not share durations', () => {
     recordMeasuredDuration(VOICE, 'Shared sentence text here.', 2.0);
     expect(getMeasuredDuration('fr-FR-DeniseNeural', 'Shared sentence text here.')).toBeUndefined();

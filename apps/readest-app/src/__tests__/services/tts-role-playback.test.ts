@@ -607,6 +607,43 @@ describe('a sentence spoken in parts', () => {
     expect(ranges.at(-1)).toBe('“Tom said go,” '.length);
   });
 
+  test('nor when the book was reopened between the two', async () => {
+    const body = '<p>“Tom said go,” Tom said.</p>';
+    const { controller } = await setUp(body, () => roles());
+    controller.view.tts!.start();
+    controller.dispatchSpeakMark({ offset: 0, name: '0', text: '“Tom said go,”', language: 'en' });
+    controller.prepareSpeakWords(['Tom', 'said', 'go']);
+
+    const doc = parse(body);
+    const ranges: Range[] = [];
+    const reopened = {
+      ...controller.view,
+      renderer: {
+        getContents: () => [{ doc, index: 0, overlayer: { add: vi.fn(), remove: vi.fn() } }],
+        primaryIndex: 0,
+      },
+      getCFI: (_index: number, range: Range) => {
+        ranges.push(range);
+        return range.toString();
+      },
+      resolveCFI: () => ({
+        anchor: () => {
+          const range = doc.createRange();
+          range.selectNodeContents(doc.querySelector('p')!);
+          return range;
+        },
+      }),
+      tts: null,
+    } as unknown as FoliateView;
+    await controller.attachView(reopened, { bookKey: 'book-1', getRoles: () => roles() });
+    controller.dispatchSpeakMark({ offset: 14, name: '0', text: 'Tom said.', language: 'en' });
+    controller.prepareSpeakWords(['Tom', 'said']);
+    controller.dispatchSpeakWord(0);
+    const lit = ranges.at(-1)!;
+    expect([lit.toString(), lit.startOffset]).toEqual(['Tom', '“Tom said go,” '.length]);
+    expect(lit.startContainer.ownerDocument).toBe(doc);
+  });
+
   // A character's service can give no word times when the reading voice's does.
   test('nor when the earlier part had no word times', async () => {
     const { controller } = await setUp('<p>“Tom said go,” Tom said.</p>', () => roles());
