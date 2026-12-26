@@ -381,6 +381,16 @@ describe('with speakers found for the book', () => {
     await controller.stop();
   });
 
+  test('also in a chapter’s last paragraph, which the page can have a line break after', async () => {
+    const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t']), `${BODY}\n`);
+    void controller.start();
+    await flush();
+    void controller.forward();
+    await flush();
+    expect(new Map(asked().map(([voice, text]) => [text, voice])).get('“It is.')).toBe('tom');
+    await controller.stop();
+  });
+
   test('so is the start of the next chapter, prepared ahead', async () => {
     const next = BODY.slice(BODY.indexOf('</p>') + 4);
     const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t'], 1), '<p>It rained.</p>');
