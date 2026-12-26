@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   characters: [] as unknown[] | undefined,
   save: vi.fn(),
   searched: [] as number[],
+  answers: {} as Record<string, (string | null)[]>,
 }));
 vi.mock('@/helpers/settings', () => ({ saveViewSettings: state.save }));
 const appService = {};
@@ -29,12 +30,14 @@ vi.mock('@/store/readerStore', () => ({
   },
 }));
 vi.mock('@/services/tts/speakerAI', () => ({ getSpeakerAI: () => state.service }));
-vi.mock('@/services/tts/speakers', () => ({
+vi.mock('@/services/tts/speakers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/tts/speakers')>()),
   findSpeakers: state.find,
   isSearched: (_paragraphs: unknown, found: unknown) => !!found,
 }));
 vi.mock('@/services/tts/speakerStore', () => ({
-  loadSpeakers: async () => Object.fromEntries(state.searched.map((section) => [section, {}])),
+  loadSpeakers: async () =>
+    Object.fromEntries(state.searched.map((section) => [section, state.answers])),
 }));
 
 import { useSpeakerSearch } from '@/app/reader/components/tts/useSpeakerSearch';
@@ -62,6 +65,8 @@ describe('finding who speaks in the chapter being read', () => {
     vi.clearAllMocks();
     state.service = { id: 'own', name: 'My Model' };
     state.searched = [];
+    state.answers = {};
+    state.save.mockReset();
     state.characters = [{ id: 't', name: 'Tom', aliases: [], voices: {} }];
     state.find.mockImplementation((...args: unknown[]) => {
       return new Promise<Found>((resolve, reject) => {
@@ -191,6 +196,26 @@ describe('finding who speaks in the chapter being read', () => {
     await act(async () => finish.resolve({ count: 2, genders: new Map(), speaking: new Set() }));
     expect(result.current!.book).toMatchObject({ running: false, status: 'Speakers found: 9' });
     expect(result.current!.chapter.status).toBeUndefined();
+  });
+
+  test('gives those who speak in a chapter it skips a voice too', async () => {
+    const tom = { id: 't', name: 'Tom', aliases: [], voices: {} };
+    const ivan = { id: 'i', name: 'Ivan', aliases: [], voices: {} };
+    const eva = { id: 'e', name: 'Eva', aliases: [], voices: {} };
+    state.characters = [tom, ivan, eva];
+    state.searched = [0, 1];
+    // Tom is named next to his quote, Ivan was found before.
+    list.mockResolvedValueOnce([{ ...dialogue[0]!, speakers: [tom] }] as never);
+    state.answers = { '“Yes.”': ['i'] };
+    state.save.mockImplementation((_env, _key, _name, roles) => {
+      state.characters = roles.characters;
+    });
+    await start('book');
+    expect(state.characters).toEqual([
+      { ...tom, voices: { en: 'Guy' } },
+      { ...ivan, voices: { en: 'Eric' } },
+      eva,
+    ]);
   });
 
   test('asks each chapter about the characters there are by then', async () => {

@@ -74,6 +74,13 @@ export const isSearched = (paragraphs: readonly Dialogue[], found: SectionSpeake
     return speakers.every((speaker, at) => speaker || asked?.[at] !== undefined);
   });
 
+/** The ids of all who speak in a section, by a name or by what was found. */
+export const speakersIn = (paragraphs: readonly Dialogue[], found: SectionSpeakers = {}) =>
+  new Set([
+    ...paragraphs.flatMap(({ speakers }) => speakers.map((speaker) => speaker?.id)),
+    ...Object.values(found).flat(),
+  ]);
+
 /**
  * Asks the reader's AI who says the quotes of a section that no name next to
  * them tells, and saves what it finds as it goes. Returns how many quotes it
@@ -137,11 +144,9 @@ export const findSpeakers = async (
     await addSpeakers(appService, book.hash, section, Object.fromEntries(decided));
   }
   onProgress(batches.length, batches.length);
-  const speakers = Object.values(found).flat();
-  const named = paragraphs.flatMap((paragraph) => paragraph.speakers.map((who) => who?.id));
   return {
-    count: speakers.filter(Boolean).length,
+    count: Object.values(found).flat().filter(Boolean).length,
     genders,
-    speaking: new Set([...named, ...speakers]),
+    speaking: speakersIn(paragraphs, found),
   };
 };
