@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
+import * as CFI from 'foliate-js/epubcfi.js';
+import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
+import { slotForArticleId } from '@/services/rss/feedManifest';
 
 const h = vi.hoisted(() => {
   // Zustand-like store mock. Supports both destructure form `store()`
@@ -18,6 +21,7 @@ const h = vi.hoisted(() => {
 
   const book = {
     hash: 'h1',
+    url: '',
     format: 'PDF',
     metaHash: 'm1',
     updatedAt: 2000,
@@ -203,6 +207,7 @@ beforeEach(() => {
   h.getCFIFromXPointerMock.mockReset();
   h.getCFIFromXPointerMock.mockResolvedValue('');
   h.book.format = 'PDF';
+  h.book.url = '';
   h.config.location = 'cfi-loc';
   h.config.updatedAt = 1000;
   h.state.syncedConfigs = [];
@@ -234,6 +239,61 @@ const pullCallCount = () =>
   h.syncConfigsMock.mock.calls.filter((c) => (c as unknown[])[3] === 'pull').length;
 const pushCallCount = () =>
   h.syncConfigsMock.mock.calls.filter((c) => (c as unknown[])[3] === 'push').length;
+
+describe('feed progress', () => {
+  // Monday comes first in the feed book but has a larger CFI slot than Tuesday.
+  const article = (guid: string) => {
+    const slot = slotForArticleId(guid);
+    return { id: String(slot), cfi: CFI.fake.fromIndex(slot) };
+  };
+  const monday = article('monday');
+  const tuesday = article('tuesday');
+
+  beforeEach(() => {
+    h.book.url = buildFeedBookUrl('https://example.org/feed.xml');
+    h.book.format = 'EPUB';
+    h.state.bookDoc = { sections: [monday, tuesday] };
+    h.cfiCompareMock.mockImplementation(CFI.compare);
+  });
+
+  test('follows the next article when a newer cloud position arrives', async () => {
+    h.config.location = monday.cfi;
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: monday.cfi, updatedAt: 1500 }];
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: tuesday.cfi, updatedAt: 2000 }];
+    rerender();
+    await advance(0);
+    expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi);
+  });
+
+  test('follows an article on this device after one that is missing here', async () => {
+    h.config.location = monday.cfi;
+    h.state.syncedConfigs = [
+      { bookHash: 'h1', location: article('wednesday').cfi, updatedAt: 1500 },
+    ];
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.view.goTo).not.toHaveBeenCalled();
+
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: tuesday.cfi, updatedAt: 2000 }];
+    rerender();
+    await advance(0);
+    expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi);
+  });
+
+  test.each([
+    ['an earlier article', monday.cfi],
+    ['an article missing from this device', article('wednesday').cfi],
+  ])('does not jump to %s on open', async (_, location) => {
+    h.config.location = tuesday.cfi;
+    h.state.syncedConfigs = [{ bookHash: 'h1', location, updatedAt: 2000 }];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.view.goTo).not.toHaveBeenCalled();
+  });
+});
 
 describe('useProgressSync', () => {
   test('auto-sync push only hits the configs lane; the server piggybacks books.progress', async () => {

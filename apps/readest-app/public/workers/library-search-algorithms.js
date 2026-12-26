@@ -10,13 +10,25 @@ export const MAX_FUZZY_QUERY_LENGTH = 256;
 
 const segmentGraphemes = (text, options) => {
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-  return Array.from(segmenter.segment(text), ({ segment, index }) => ({
-    text: segment,
-    start: index,
-    end: index + segment.length,
-    key: normalize(segment, options),
-    looseKey: normalize(segment, { matchCase: false, matchDiacritics: false }),
-  }));
+  // A text repeats the same few characters: normalize each one once (#9656).
+  const known = new Map();
+  return Array.from(segmenter.segment(text), ({ segment, index }) => {
+    let keys = known.get(segment);
+    if (!keys) {
+      keys = {
+        key: normalize(segment, options),
+        looseKey: normalize(segment, { matchCase: false, matchDiacritics: false }),
+      };
+      known.set(segment, keys);
+    }
+    return {
+      text: segment,
+      start: index,
+      end: index + segment.length,
+      key: keys.key,
+      looseKey: keys.looseKey,
+    };
+  });
 };
 
 const getTypoBudget = (length) => {
