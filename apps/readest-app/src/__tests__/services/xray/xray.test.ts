@@ -188,6 +188,9 @@ describe('counting mentions', () => {
     await expect(countMentions(whole.bookDoc, pageAt(0), [['Anna'], ['Boris']])).resolves.toEqual([
       1, 0,
     ]);
+    // Where it stops, a part of a name is no name.
+    const cut = createBook(1, [`${'x '.repeat(149_999)}Boris left.`]);
+    await expect(countMentions(cut.bookDoc, pageAt(0), [['Bo']])).resolves.toEqual([0]);
   });
 
   it('counts by id, for the open book', async () => {
