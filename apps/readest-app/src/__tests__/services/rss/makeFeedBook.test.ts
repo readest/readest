@@ -94,6 +94,7 @@ describe('makeFeedBook', () => {
     expect(book.compareCFI!(older, older)).toBe(0);
     // An article this device doesn't have is never further on.
     expect(book.compareCFI!(older, notHere)).toBeGreaterThan(0);
+    expect(book.compareCFI!(at(98, 'epubcfi(/4/6/1:0)'), notHere)).toBe(0);
   });
 
   it('resolveCFI resolves by slot id, not array index', async () => {

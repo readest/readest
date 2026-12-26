@@ -110,9 +110,13 @@ export async function makeFeedBook(
       return null;
     },
     // An article's slot comes from a hash of its id, so it says nothing about
-    // the order. One that isn't in this feed (any more) comes before the rest.
-    compareCFI: (a: string, b: string) =>
-      indexOfCFI(CFI.parse(a)) - indexOfCFI(CFI.parse(b)) || CFI.compare(a, b),
+    // the order. Articles that aren't in this feed (any more) come before the
+    // rest, in no order.
+    compareCFI: (a: string, b: string) => {
+      const [indexA, indexB] = [indexOfCFI(CFI.parse(a)), indexOfCFI(CFI.parse(b))];
+      if (indexA < 0 && indexB < 0) return 0;
+      return indexA - indexB || CFI.compare(a, b);
+    },
     resolveCFI: (cfi: string) => {
       const parts = CFI.parse(cfi);
       const index = indexOfCFI(parts);
