@@ -445,6 +445,18 @@ describe('CachingProvider.prefetch', () => {
     expect(told).toBeLessThan(asked!);
   });
 
+  test('fetches a stored sentence that turns out to be unreadable', async () => {
+    const { inner } = windowed();
+    const store = Object.assign(new MemoryStore(), {
+      cachedKeys: async (keys: string[]) => new Set(keys.slice(1)),
+    });
+    const provider = new CachingProvider(inner, store);
+    provider.prefetch!([req('new'), req('damaged')], 'listen', signal(), { onDelivered: vi.fn() });
+    await flush();
+    const forwarded = vi.mocked(inner.prefetch!).mock.calls.flatMap(([reqs]) => reqs);
+    expect(forwarded.map(({ text }) => text)).toEqual(['new', 'damaged']);
+  });
+
   test('persists a delivered sentence without a later synthesize call', async () => {
     const { inner, deliver } = windowed();
     const store = new MemoryStore();

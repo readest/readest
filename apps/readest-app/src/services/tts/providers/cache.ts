@@ -242,18 +242,22 @@ export class CachingProvider implements SpeechProvider {
     // of many parts (characters' voices) can take longer to look up.
     if (options?.background) await paragraphBefore;
     if (signal.aborted) return;
+    const forward = (all: SpeechSynthesisRequest[], fill: SpeechSynthesisRequest[]) => {
+      this.#inner.prefetch?.(all, lane, signal, options);
+      // Persist every sentence as it arrives, even one playback never asks for
+      // (stop, seek): it was synthesized and paid for, so keep it.
+      for (const req of fill) this.synthesize(req, signal, options).catch(() => {});
+    };
     if (options?.onDelivered) {
       void (async () => {
-        for (const req of stored) if (!signal.aborted) await deliver(req);
+        for (const req of stored) {
+          // One whose audio can't be read after all is fetched like the rest.
+          if (!(await deliver(req)) && !signal.aborted) forward([req], [req]);
+          if (signal.aborted) return;
+        }
       })();
     }
-    if (uncached.length === 0) return;
-    this.#inner.prefetch?.(uncached, lane, signal, options);
-    // Persist every sentence as it arrives, even one playback never asks for
-    // (stop, seek): it was synthesized and paid for, so keep it.
-    for (const req of toFill) {
-      this.synthesize(req, signal, options).catch(() => {});
-    }
+    if (uncached.length > 0) forward(uncached, toFill);
   }
 
   async synthesize(
