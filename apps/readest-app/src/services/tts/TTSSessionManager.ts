@@ -167,7 +167,9 @@ export class TTSSessionManager extends EventTarget {
     const session = this.#session;
     if (!session) return;
     const meta = this.#meta;
-    const wasDetached = !session.controller.isViewAttached;
+    const reportError =
+      reason === 'error' &&
+      (!session.controller.isViewAttached || asTTSController(session.controller)?.narrationActive);
     // Register before dispatching synchronous events so deletion can join the
     // teardown even after the live slot is cleared below.
     const teardown = this.#shutdownController(session.bookHash, session.controller);
@@ -190,7 +192,7 @@ export class TTSSessionManager extends EventTarget {
         type: 'info',
         timeout: 3000,
       });
-    } else if (reason === 'error' && wasDetached) {
+    } else if (reportError) {
       eventDispatcher.dispatch('toast', {
         message: `${_('Read aloud stopped')}: ${meta?.title ?? ''}`,
         type: 'error',
