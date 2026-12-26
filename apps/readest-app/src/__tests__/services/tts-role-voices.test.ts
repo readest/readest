@@ -55,6 +55,15 @@ describe('who says a quote', () => {
       ['-', '又问黛玉：“可有玉没有？”黛玉道：'],
       ['黛玉', '“没有。”'],
     ]);
+    // Also with the verb after the name.
+    for (const tag of ['贾母向黛玉笑道：', '贾母便拉着黛玉的手说：', '贾母忙告诉黛玉道：']) {
+      expect(read(`${tag}“来。”`, people)[1]).toEqual(['贾母', '“来。”']);
+    }
+    for (const body of ['姊妹们告诉黛玉道：“来。”', '贾母不语。姊妹们对黛玉说：“来。”']) {
+      expect(read(body, people)).toEqual([['-', body]]);
+    }
+    expect(read('只见黛玉说道：“来。”', people)[1]).toEqual(['黛玉', '“来。”']);
+    expect(read('这回黛玉笑道：“来。”', people)[1]).toEqual(['黛玉', '“来。”']);
     // A name alone is the speaker, as is one after its verb in other languages.
     expect(read('黛玉：“没有。”', people)[1]).toEqual(['黛玉', '“没有。”']);
     expect(read('قال أحمد: «هيا بنا»', cast('أحمد'))[1]).toEqual(['أحمد', '«هيا بنا»']);

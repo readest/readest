@@ -51,6 +51,21 @@ describe('createWheelGestureDetector', () => {
     }
   });
 
+  // Seen with real wheel input in Chrome, busy for 250 ms after the turn: the
+  // event next in line is handled late, and the ones behind it come as one
+  // that happened late.
+  test('stays one gesture while the page is busy after the flip', () => {
+    const detector = createWheelGestureDetector({ threshold: 30, idleResetMs: 200 });
+    const feed = (eventTime: number, timeStamp: number) =>
+      detector.feed(sample({ deltaY: 40, eventTime, timeStamp }));
+    expect(feed(0, 0)).not.toBeNull();
+    expect(feed(17, 267)).toBeNull();
+    expect(feed(274, 283)).toBeNull();
+    expect(feed(292, 295)).toBeNull();
+    // A pause that both times show ends it.
+    expect(feed(600, 602)).not.toBeNull();
+  });
+
   test('starts a new gesture after the wheel goes idle', () => {
     const detector = createWheelGestureDetector({ threshold: 30, idleResetMs: 200 });
     expect(detector.feed(sample({ deltaX: 40, timeStamp: 0 }))).not.toBeNull();
