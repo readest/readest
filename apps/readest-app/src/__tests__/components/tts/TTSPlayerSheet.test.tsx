@@ -1265,7 +1265,7 @@ describe('TTSPlayerSheet', () => {
         viewSettings[key] = value;
         changed();
       });
-      const Player = (extra: { isOpen?: boolean; voiceId?: string }) => {
+      const Player = (extra: { isOpen?: boolean; voiceId?: string; clientsReady?: boolean }) => {
         const [, rerender] = React.useReducer((n: number) => n + 1, 0);
         changed = rerender;
         return <TTSPlayerSheet {...props} {...extra} />;
@@ -1278,6 +1278,7 @@ describe('TTSPlayerSheet', () => {
         props,
         close: () => view.rerender(<Player isOpen={false} />),
         readWith: (voiceId: string) => view.rerender(<Player voiceId={voiceId} />),
+        ready: () => view.rerender(<Player clientsReady />),
       };
     };
     const type = (label: string, value: string) =>
@@ -1561,18 +1562,18 @@ describe('TTSPlayerSheet', () => {
           ? new Promise((resolve) => (load = () => resolve(groups)))
           : Promise.resolve(groups),
       );
-      const onGetVoiceId = vi.fn(() => 'ava');
-      await open({ onGetVoices, onGetVoiceId });
+      await open({ onGetVoices, onGetVoiceId: () => 'ava' });
       fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
       await act(async () => load());
       // While it asks, the reader keeps Ivan on the reading voice and picks another one for that.
       const now = saved()!;
-      const ivan = { ...now.characters[1]! };
+      const ivan = { ...now.characters[1]!, voices: {} };
       viewSettings['ttsRoles'] = {
         ...now,
         characters: now.characters.map((each, i) => (i === 1 ? ivan : each)),
       };
-      onGetVoiceId.mockReturnValue('guy');
+      // It reads with that one a while after.
+      viewSettings['ttsVoice'] = 'guy';
       await act(async () => answer(new Map(people.map((name) => [name, 'male']))));
       await act(async () => load());
       expect(saved()?.characters.map((each) => [each['name'], each['voices']])).toEqual([
@@ -1581,6 +1582,30 @@ describe('TTSPlayerSheet', () => {
         ['Oleg', {}],
       ]);
       expect(saved()?.characters[1]).toMatchObject({ gender: 'male' });
+    });
+
+    test('gives X-Ray’s characters voices whose gender a search found meanwhile', async () => {
+      ai.xray = [{ name: 'Ivan', type: 'character', aliases: [] }];
+      let answer = (_genders: Map<string, 'female' | 'male'>) => {};
+      ai.askGenders.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await open();
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      await waitFor(() => expect(ai.askGenders).toHaveBeenCalled());
+      const now = saved()!;
+      const characters = now.characters.map((each) => ({ ...each, gender: 'male' }));
+      viewSettings['ttsRoles'] = { ...now, characters };
+      await act(async () => answer(new Map()));
+      expect(saved()?.characters[0]).toMatchObject({ name: 'Ivan', voices: { en: 'guy' } });
+    });
+
+    test('offers X-Ray’s characters once there can be voices for them', async () => {
+      ai.xray = [{ name: 'Ivan', type: 'character', aliases: [], gender: 'male' }];
+      const { ready } = await open({ clientsReady: false });
+      // Long enough for the X-Ray to have loaded.
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(screen.queryByText('Add Characters from X-Ray')).toBeNull();
+      ready();
+      expect(await screen.findByText('Add Characters from X-Ray')).toBeTruthy();
     });
 
     test('offers someone who only shares another name with a character', async () => {

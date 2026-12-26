@@ -523,17 +523,21 @@ const TTSPlayerSheet = ({
     const give = async (genders: ReadonlyMap<string, 'female' | 'male'> = new Map()) => {
       const groups = await onGetVoices(voiceLanguage || ttsLang, true);
       // As it all is now: the reader can change it while this waits.
-      const now = getViewSettings(bookKey)?.ttsRoles;
+      const { ttsRoles: now, ttsVoice } = getViewSettings(bookKey) ?? {};
       if (!now) return;
+      // Whose voice is as it was added: choosing one, or Default, replaces `voices`.
       const untouched = new Set(
-        now.characters.filter((c) => added.includes(c)).map(({ id }) => id),
+        now.characters
+          .filter(({ voices }) => added.some((each) => each.voices === voices))
+          .map(({ id }) => id),
       );
       const known = withGenders(now.characters, genders);
       const characters = assignVoices(
         known,
         roleLang,
         groups,
-        [onGetVoiceId(), TTSUtils.getDefaultVoice(roleLang)?.voiceId],
+        // One just picked for reading takes a while to be the one it reads with.
+        [ttsVoice, onGetVoiceId(), TTSUtils.getDefaultVoice(roleLang)?.voiceId],
         ({ id, gender }) => !!gender && untouched.has(id),
       );
       if (characters !== now.characters) saveRoles({ ...now, characters });
@@ -1249,7 +1253,7 @@ const TTSPlayerSheet = ({
             setRoleId(uniqueId());
             setView('role');
           }}
-          onAddFromXRay={xrayCharacters.length > 0 ? addFromXRay : undefined}
+          onAddFromXRay={clientsReady && xrayCharacters.length > 0 ? addFromXRay : undefined}
           onAssign={
             assigned !== roles.characters
               ? () => saveRoles({ ...roles, characters: assigned })
