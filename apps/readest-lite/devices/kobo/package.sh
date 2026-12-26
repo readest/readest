@@ -12,12 +12,13 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-app=$stage/.adds/readest-lite
+app=$stage/.adds/readest
 mkdir -p "$app/fonts" "$stage/.adds/nm"
 cp "$here/run.sh" "$here/power.sh" "$app/"
-cp "$here/nickelmenu.conf" "$stage/.adds/nm/readest-lite"
-for b in "$bin" "$(dirname "$bin")/fbdepth" "$(dirname "$bin")/ntx_io"; do
-	llvm-strip -o "$app/$(basename "$b")" "$b"
+cp "$here/nickelmenu.conf" "$stage/.adds/nm/readest"
+llvm-strip -o "$app/readest" "$bin"
+for tool in fbdepth ntx_io; do
+	llvm-strip -o "$app/$tool" "$(dirname "$bin")/$tool"
 done
 cp "$fonts"/* "$app/fonts/"
 (cd "$stage" && zip -qr lite.zip .adds)

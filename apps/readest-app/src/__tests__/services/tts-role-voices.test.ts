@@ -43,6 +43,23 @@ describe('who says a quote', () => {
     ]);
   });
 
+  test('whom a Chinese quote is said to is not who says it', () => {
+    const people = cast('贾母', '黛玉');
+    expect(read('贾母又问黛玉：“可有玉没有？”', people)).toEqual([
+      ['-', '贾母又问黛玉：'],
+      ['贾母', '“可有玉没有？”'],
+    ]);
+    const asked = '又问黛玉：“可有玉没有？”众人不解。';
+    expect(read(asked, people)).toEqual([['-', asked]]);
+    expect(read('又问黛玉：“可有玉没有？”黛玉道：“没有。”', people)).toEqual([
+      ['-', '又问黛玉：“可有玉没有？”黛玉道：'],
+      ['黛玉', '“没有。”'],
+    ]);
+    // A name alone is the speaker, as is one after its verb in other languages.
+    expect(read('黛玉：“没有。”', people)[1]).toEqual(['黛玉', '“没有。”']);
+    expect(read('قال أحمد: «هيا بنا»', cast('أحمد'))[1]).toEqual(['أحمد', '«هيا بنا»']);
+  });
+
   test('a name spaced otherwise than in the book', () => {
     const jane = { id: 'j', name: 'Mary  Jane', aliases: [], voices: { xx: 'voice-Jane' } };
     expect(read('“Go,” said Mary\nJane.', [jane])[0]).toEqual(['Jane', '“Go,”']);
