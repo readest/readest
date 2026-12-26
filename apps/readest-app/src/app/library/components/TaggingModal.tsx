@@ -49,6 +49,8 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
   const [newTagName, setNewTagName] = useState('');
 
   const editorRef = useRef<HTMLInputElement>(null);
+  const createTagRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const iconSize = useResponsiveSize(16);
 
   const visibleTags = [...createdTags, ...libraryTags.filter((tag) => !createdTags.includes(tag))];
@@ -70,12 +72,20 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
     setShowInput(true);
   };
 
+  const closeTagEditor = () => {
+    setShowInput(false);
+    createTagRef.current?.focus();
+  };
+
   const handleConfirmCreateTag = () => {
     const tag = newTagName.trim();
     if (!tag) return;
-    if (!visibleTags.includes(tag)) setCreatedTags((prev) => [tag, ...prev]);
+    if (!visibleTags.includes(tag)) {
+      setCreatedTags((prev) => [tag, ...prev]);
+      if (listRef.current) listRef.current.scrollTop = 0;
+    }
     setStates((prev) => ({ ...prev, [tag]: 'all' }));
-    setShowInput(false);
+    closeTagEditor();
   };
 
   const handleConfirm = () => {
@@ -101,8 +111,8 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
       <div
         ref={divRef}
         className={clsx(
-          'modal-box bg-base-100 overflow-y-auto rounded-2xl shadow-xl',
-          'max-h-[85%] w-[95%] min-w-64 max-w-[440px] p-6 sm:w-[70%]',
+          'modal-box bg-base-100 flex flex-col overflow-y-auto rounded-2xl shadow-xl',
+          'max-h-[85%] w-[95%] min-w-64 max-w-[440px] p-6 sm:w-[70%] [&_button]:min-h-11',
         )}
       >
         <h2 className='text-center text-lg font-bold'>{_('Tag Books')}</h2>
@@ -111,15 +121,22 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
         <div className={clsx('mt-4 grid grid-cols-1 gap-2 text-base md:grid-cols-2')}>
           <button
             onClick={handleRemoveAllTags}
-            className='flex items-center space-x-2 p-2 text-blue-500 disabled:text-gray-400'
+            className='flex items-center space-x-2 p-2 text-base-content disabled:text-gray-400'
             disabled={!hasSelectedTags}
           >
             <MdLabelOff size={iconSize} />
             <span className='truncate'>{_('Remove All Tags')}</span>
           </button>
           <button
+            ref={createTagRef}
             onClick={handleCreateTag}
-            className='flex items-center space-x-2 p-2 text-blue-500 disabled:text-gray-400'
+            onKeyDownCapture={(e) => {
+              if (e.repeat && (e.key === 'Enter' || e.key === 'Escape')) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            }}
+            className='flex items-center space-x-2 p-2 text-base-content disabled:text-gray-400'
           >
             <MdNewLabel size={iconSize} />
             <span className='truncate'>{_('Create New Tag')}</span>
@@ -135,22 +152,26 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
               value={newTagName}
               placeholder={_('Tag name')}
               onChange={(e) => setNewTagName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleConfirmCreateTag();
-                if (e.key === 'Escape') setShowInput(false);
+              onKeyDownCapture={(e) => {
                 e.stopPropagation();
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleConfirmCreateTag();
+                }
+                if (e.key === 'Escape') closeTagEditor();
               }}
               className='input input-ghost w-full border-0 px-2 text-base outline-hidden! sm:text-sm'
             />
             <button
               className={clsx(
                 'btn btn-ghost settings-content hover:bg-transparent',
-                'flex h-[1.3em] min-h-[1.3em] items-end p-0',
+                'flex min-w-11 items-center p-0',
                 newTagName.trim() ? '' : 'btn-disabled bg-transparent!',
               )}
               onClick={handleConfirmCreateTag}
             >
-              <div className='pe-1 align-bottom text-base text-blue-500 sm:text-sm'>
+              <div className='pe-1 align-bottom text-base text-base-content sm:text-sm'>
                 {_('Save')}
               </div>
             </button>
@@ -161,7 +182,10 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
         {visibleTags.length === 0 && !showInput && (
           <p className='text-neutral-content mt-4 text-center text-sm'>{_('No tags yet')}</p>
         )}
-        <ul className='tags-list mt-4 grid grid-cols-2 gap-2 overflow-x-hidden'>
+        <ul
+          ref={listRef}
+          className='tags-list mbs-4 grid min-h-11 grid-cols-2 gap-2 overflow-y-auto overscroll-contain empty:hidden'
+        >
           {visibleTags.map((tag) => {
             const state = stateOf(tag);
             return (
@@ -193,7 +217,7 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
         </ul>
 
         {/* Footer actions */}
-        <div className='mt-6 flex justify-end gap-x-8 p-2'>
+        <div className='mbs-2 flex shrink-0 justify-end gap-x-8 px-2'>
           <button onClick={onCancel} className='flex items-center'>
             {_('Cancel')}
           </button>
@@ -201,7 +225,7 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
             onClick={handleConfirm}
             disabled={!hasChanges}
             className={clsx(
-              'flex items-center text-blue-500',
+              'flex items-center text-base-content',
               !hasChanges && 'btn-disabled opacity-50',
             )}
           >
