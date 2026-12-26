@@ -124,12 +124,13 @@ export const findSpeakers = async (
   const people: TTSCharacter[] = [];
   // A name two characters share is nobody's.
   const byName = new Map<string, string | null>();
-  // The characters as they are now: the reader can add some while the AI answers.
+  // The characters as they are now: the reader can edit them while the AI answers.
   const learnCharacters = () => {
     for (const character of getCharacters()) {
       const { id, name, aliases } = character;
-      if (people.some((person) => person.id === id)) continue;
-      people.push(character);
+      const at = people.findIndex((person) => person.id === id);
+      if (at < 0) people.push(character);
+      else people[at] = character;
       for (const key of [name, ...aliases].map(xrayKey)) {
         const other = byName.get(key);
         byName.set(key, other === undefined || other === id ? id : null);

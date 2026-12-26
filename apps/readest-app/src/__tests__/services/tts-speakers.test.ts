@@ -265,6 +265,17 @@ describe('finding who says a quote with the reader’s AI', () => {
       expect(await saved(text[0]!)).toEqual([['mine']]);
     });
 
+    test('is the character the reader gives that name to while the AI answers', async () => {
+      const cast = [...characters];
+      generateChatText.mockImplementation(async () => {
+        cast[1] = { ...cast[1]!, aliases: ['Vera'] };
+        return reply([{ name: 'Vera' }], { 1: 'Vera' });
+      });
+      await find([text[0]!], undefined, undefined, cast);
+      expect(addPeople).not.toHaveBeenCalled();
+      expect(await saved(text[0]!)).toEqual([['a']]);
+    });
+
     test('is named in the text, not only in a part of a word', async () => {
       const texts = ['“I cannot,” she said to Victoria.', '“是。”她说。'];
       generateChatText.mockResolvedValue(
