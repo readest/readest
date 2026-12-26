@@ -45,6 +45,8 @@ struct OnDeviceLLMFailure: Error, Equatable {
     var type: String
     var aliases: [String]
     var description: String
+    @Guide(.anyOf(["female", "male", "unknown"]))
+    var gender: String
     var facts: [XRayFact]
     var quotes: [XRayQuote]
   }

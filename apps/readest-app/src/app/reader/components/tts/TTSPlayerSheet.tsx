@@ -26,7 +26,7 @@ import { TbArrowBarToRight } from 'react-icons/tb';
 import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
-import { assignVoices } from '@/services/tts/assignVoices';
+import { assignVoices, withGenders } from '@/services/tts/assignVoices';
 import type { Speech } from '@/services/tts/roleVoices';
 import { pickSpeaker } from '@/services/tts/speakerStore';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
@@ -510,6 +510,52 @@ const TTSPlayerSheet = ({
           TTSUtils.getDefaultVoice(roleLang)?.voiceId,
         ])
       : roles.characters;
+
+  const addFromXRay = async () => {
+    const added = xrayCharacters.map(({ name, aliases, gender }): TTSCharacter => {
+      return { id: uniqueId(), name, aliases, voices: {}, ...(gender && { gender }) };
+    });
+    saveRoles({
+      enabled: roles.enabled || !roles.characters.length,
+      characters: [...roles.characters, ...added],
+    });
+    // Each a voice of their gender: one that may not suit them waits for Assign.
+    const give = async (genders: ReadonlyMap<string, 'female' | 'male'> = new Map()) => {
+      const groups = await onGetVoices(voiceLanguage || ttsLang, true);
+      // As it all is now: the reader can change it while this waits.
+      const { ttsRoles: now, ttsVoice } = getViewSettings(bookKey) ?? {};
+      if (!now) return;
+      // Whose voice is as it was added: choosing one, or Default, replaces `voices`.
+      const untouched = new Set(
+        now.characters
+          .filter(({ voices }) => added.some((each) => each.voices === voices))
+          .map(({ id }) => id),
+      );
+      const known = withGenders(now.characters, genders);
+      const characters = assignVoices(
+        known,
+        roleLang,
+        groups,
+        // One just picked for reading takes a while to be the one it reads with.
+        [ttsVoice, onGetVoiceId(), TTSUtils.getDefaultVoice(roleLang)?.voiceId],
+        ({ id, gender }) => !!gender && untouched.has(id),
+      );
+      if (characters !== now.characters) saveRoles({ ...now, characters });
+    };
+    await give();
+    const unknown = xrayCharacters.filter(({ gender }) => !gender);
+    if (!unknown.length) return;
+    const { askGenders } = await import('@/services/xray/genders');
+    const genders = await askGenders(unknown);
+    await give(
+      new Map(
+        added.flatMap(({ id, name }) => {
+          const gender = genders.get(name);
+          return gender ? [[id, gender]] : [];
+        }),
+      ),
+    );
+  };
 
   const openVoices = () => {
     // Like the voice library, every visit starts on all engines, unfiltered.
@@ -1207,15 +1253,7 @@ const TTSPlayerSheet = ({
             setRoleId(uniqueId());
             setView('role');
           }}
-          onAddFromXRay={
-            xrayCharacters.length > 0
-              ? () =>
-                  saveRoles({
-                    enabled: roles.enabled || !roles.characters.length,
-                    characters: [...roles.characters, ...xrayCharacters],
-                  })
-              : undefined
-          }
+          onAddFromXRay={clientsReady && xrayCharacters.length > 0 ? addFromXRay : undefined}
           onAssign={
             assigned !== roles.characters
               ? () => saveRoles({ ...roles, characters: assigned })

@@ -3,7 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
 import { saveViewSettings } from '@/helpers/settings';
 import { useTranslation } from '@/hooks/useTranslation';
-import { assignVoices } from '@/services/tts/assignVoices';
+import { assignVoices, withGenders } from '@/services/tts/assignVoices';
 import { getSpeakerAI } from '@/services/tts/speakerAI';
 import { loadSpeakers } from '@/services/tts/speakerStore';
 import type { findSpeakers } from '@/services/tts/speakers';
@@ -70,16 +70,9 @@ export const useSpeakerSearch = (
     const roles = getRoles();
     if (!roles) return;
     const lang = speechLangCode(tts.ttsLang);
-    const learns = roles.characters.some(({ id, gender }) => !gender && genders.has(id));
-    const known = !learns
-      ? roles.characters
-      : roles.characters.map((character) => {
-          const gender = character.gender ?? genders.get(character.id);
-          return gender ? { ...character, gender } : character;
-        });
     // One picked for another engine is only replaced when the reader asks.
     const characters = assignVoices(
-      known,
+      withGenders(roles.characters, genders),
       lang,
       groups,
       [tts.handleGetVoiceId(), TTSUtils.getDefaultVoice(lang)?.voiceId],
