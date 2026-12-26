@@ -657,11 +657,11 @@ describe('ink while the page moves (#8635)', { timeout: 30000 }, () => {
       ] as unknown as BookNote[],
     };
     rerender(<HandwritingOverlay bookKey='book-1' gridInsets={INSETS} />);
-    await sleep(200);
+    await inkSettled();
     expect(inkOnPages().left, 'on the page it starts on').toBeLessThan(from.left + 12);
 
     await renderer.next();
-    await sleep(300);
+    await inkSettled();
     const { left } = wordsOf(renderer, 0, next);
     expect(left, 'its other end is on this page').toBeLessThan(pages.right);
     const ink = inkOnPages();
