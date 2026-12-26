@@ -17,6 +17,9 @@ const net = vi.hoisted(() => ({
   // Cover batches served before the network stalls.
   coverBatches: Infinity,
   pulls: [] as number[],
+  // Batches of 100 edited books accepted before a push fails.
+  pushBatches: Infinity,
+  pushed: new Set<string>(),
 }));
 
 const appService = vi.hoisted(() => ({
@@ -50,7 +53,16 @@ const syncClient = vi.hoisted(() => ({
     const rows = net.rows.filter((r) => Date.parse(r.synced_at) > since).slice(0, limit);
     return { books: rows, configs: null, notes: null };
   }),
-  pushChanges: vi.fn(async () => ({ books: [], configs: null, notes: null })),
+  pushChanges: vi.fn(async ({ books }: { books: Book[] }) => {
+    for (let i = 0; i < books.length; i += 100) {
+      if (net.pushBatches-- <= 0) throw new Error('Request timed out');
+      for (const { hash } of books.slice(i, i + 100)) {
+        net.pushed.add(hash);
+        net.rows.find((row) => row.book_hash === hash)!.synced_at = new Date().toISOString();
+      }
+    }
+    return { books: [], configs: null, notes: null };
+  }),
 }));
 vi.mock('@/context/SyncContext', () => ({ useSyncContext: () => ({ syncClient }) }));
 const _ = vi.hoisted(() => (s: string) => s);
@@ -93,6 +105,8 @@ beforeEach(() => {
   disk.library = '[]';
   net.pulls = [];
   net.coverBatches = Infinity;
+  net.pushBatches = Infinity;
+  net.pushed.clear();
   disk.denied = false;
   net.rows = Array.from({ length: 777 }, (_v, i) => {
     const at = new Date(now - 100 * DAY + i * 1000).toISOString();
@@ -205,5 +219,33 @@ describe('a first library sync interrupted while adding books', () => {
 
     await launch();
     expect(shelf()).toBe(778);
+  });
+});
+
+describe('a push that failed halfway', () => {
+  it('sends the other edits after a relaunch', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const now = Date.now();
+    net.rows = net.rows.slice(0, 150);
+    disk.settings = JSON.stringify({ version: 1, lastSyncedAtBooks: now - 2.4 * DAY });
+    // Edited offline two days ago: a cursor moved to now is past them by more
+    // than the day a launch looks back.
+    disk.library = JSON.stringify(
+      net.rows.map(({ book_hash }) => ({
+        hash: book_hash,
+        updatedAt: now - 2 * DAY,
+        uploadedAt: 1,
+        syncedAt: 1,
+        coverDownloadedAt: 1,
+      })),
+    );
+    net.pushBatches = 1;
+    await launch();
+    expect(net.pushed.size).toBe(100);
+    kill();
+
+    net.pushBatches = Infinity;
+    await launch();
+    expect(net.pushed.size).toBe(150);
   });
 });

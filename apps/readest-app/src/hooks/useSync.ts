@@ -352,7 +352,9 @@ export function useSync(bookKey?: string) {
       if (!lastSyncedAtInited) return;
       if (!isSyncCategoryEnabled('book')) return;
       if ((op === 'push' || op === 'both') && books?.length) {
-        await pushChanges({ books });
+        // A pull would move the cursor past the edits that were not sent, and
+        // getNewBooks would never pick them again.
+        if (!(await pushChanges({ books }))) return;
       }
       if (op === 'pull' || op === 'both') {
         return await pullChanges(
