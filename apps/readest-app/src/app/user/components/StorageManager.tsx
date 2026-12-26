@@ -226,9 +226,9 @@ const StorageManager = () => {
       appService.saveLibraryBooks(library);
 
       if (result.deletedCount > 0) {
-        await loadFiles();
-        await loadStats();
         setSelectedFiles(new Set());
+        loadStats();
+        await loadFiles();
 
         eventDispatcher.dispatch('toast', {
           type: 'info',
