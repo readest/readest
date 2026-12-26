@@ -23,6 +23,8 @@ interface SubPageHeaderProps {
    * page's name: on a narrow row it is cut, and the parent keeps its name.
    */
   cutCurrentLabel?: boolean;
+  /** The parent label is content, such as a character's name. */
+  parentIsContent?: boolean;
 }
 
 /**
@@ -49,6 +51,7 @@ const SubPageHeader: React.FC<SubPageHeaderProps> = ({
   onBack,
   rightSlot,
   cutCurrentLabel,
+  parentIsContent,
 }) => {
   useSettingsSubPageBack(onBack, currentLabel);
 
@@ -69,7 +72,9 @@ const SubPageHeader: React.FC<SubPageHeaderProps> = ({
             )}
           >
             {/* Cut inside the button: a clip on the button would cut its hit area too. */}
-            <span className='block truncate'>{parentLabel}</span>
+            <span className='block truncate' dir={parentIsContent ? 'auto' : undefined}>
+              {parentLabel}
+            </span>
           </button>
           <MdChevronRight
             aria-hidden='true'
