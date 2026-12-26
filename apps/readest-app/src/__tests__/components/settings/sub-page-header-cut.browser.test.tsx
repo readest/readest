@@ -64,3 +64,24 @@ it('keeps a page’s own name whole, cutting the parent, by default', () => {
   );
   expect(isCut(screen.getByText('Statistics by Book'))).toBe(false);
 });
+
+it('cuts a parent that is content at its own end in a right-to-left interface', () => {
+  render(
+    <div className='settings-content' dir='rtl' style={{ width: 300 }}>
+      <SubPageHeader
+        parentLabel={TITLE}
+        currentLabel='اختر الصوت'
+        parentIsContent
+        onBack={() => {}}
+      />
+    </div>,
+  );
+  const parent = screen.getByText(TITLE);
+  expect(isCut(parent)).toBe(true);
+  const range = document.createRange();
+  range.setStart(parent.firstChild!, 0);
+  range.setEnd(parent.firstChild!, 1);
+  const first = range.getBoundingClientRect();
+  const box = parent.getBoundingClientRect();
+  expect(first.left >= box.left && first.right <= box.right).toBe(true);
+});

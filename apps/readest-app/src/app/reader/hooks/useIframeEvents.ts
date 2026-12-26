@@ -136,13 +136,14 @@ export const useMouseEvent = (
             // The page scrolls within itself (fit-width or zoomed PDF): this
             // gesture belongs to the scroll, and only a fresh one at the edge
             // turns the page.
-            wheelDetectorRef.current!.suppress(Date.now());
+            wheelDetectorRef.current!.suppress(Date.now(), msg.data.eventTime);
           } else {
             const flip = wheelDetectorRef.current!.feed({
               deltaX: msg.data.deltaX ?? 0,
               deltaY: msg.data.deltaY ?? 0,
               deltaMode: msg.data.deltaMode ?? 0,
               timeStamp: Date.now(),
+              eventTime: msg.data.eventTime,
             });
             if (flip) {
               handlePageFlipRef.current(

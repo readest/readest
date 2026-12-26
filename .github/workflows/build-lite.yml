@@ -1,6 +1,6 @@
-# Readest Lite for e-readers (beta): one download for jailbroken Kindles, one for the reMarkable Paper
-# Pro and Paper Pro Move. nightly.yml and release.yml call this and publish the two files; run by hand,
-# it builds a branch to try and leaves them as workflow artifacts.
+# Readest Lite for e-readers (beta): one download for jailbroken Kindles, one for Kobos, one for the
+# reMarkable Paper Pro and Paper Pro Move. nightly.yml and release.yml call this and publish the files;
+# run by hand, it builds a branch to try and leaves them as workflow artifacts.
 name: Build Readest Lite
 
 on:
@@ -20,12 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - device: kindle
-            arch: armv7
-            package: kindle.zip
-          - device: remarkable
-            arch: arm64
-            package: remarkable-paper-pro.tar.gz
+          - arch: armv7
+            packages: kindle/kindle.zip kobo/kobo.zip
+          - arch: arm64
+            packages: remarkable/remarkable-paper-pro.tar.gz
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -94,7 +92,7 @@ jobs:
         shell: bash # pipefail
         run: LITE_WORK="$RUNNER_TEMP/lite" apps/readest-lite/scripts/build-static.sh ${{ matrix.config.arch }} | tee "$RUNNER_TEMP/build.txt"
 
-      - name: pack it for the device
+      - name: pack it for each device
         run: |
           fonts="$RUNNER_TEMP/fonts"
           mkdir "$fonts"
@@ -102,13 +100,25 @@ jobs:
             /usr/share/fonts/truetype/dejavu/DejaVuSansMono{,-Bold}.ttf \
             /usr/share/fonts/truetype/dejavu/DejaVuSerif{,-Bold,-Italic,-BoldItalic}.ttf "$fonts/"
           cp /usr/share/doc/fonts-dejavu-core/copyright "$fonts/LICENSE.txt"
-          KINDLE_FONTS="$fonts" REMARKABLE_FONTS="$fonts" \
-            apps/readest-lite/devices/${{ matrix.config.device }}/package.sh \
-            "$(tail -n 1 "$RUNNER_TEMP/build.txt")" "Readest-Lite-$VERSION-beta-${{ matrix.config.package }}"
+          for p in ${{ matrix.config.packages }}; do
+            KINDLE_FONTS="$fonts" KOBO_FONTS="$fonts" REMARKABLE_FONTS="$fonts" \
+              "apps/readest-lite/devices/${p%/*}/package.sh" \
+              "$(tail -n 1 "$RUNNER_TEMP/build.txt")" "Readest_${VERSION}_beta-${p#*/}"
+          done
+
+      # As the other builds are signed, for the update in the app.
+      - name: sign the packages
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for f in "$PWD"/Readest_*; do
+            pnpm --dir apps/readest-app tauri signer sign "$f"
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: readest-lite-${{ matrix.config.device }}
-          path: Readest-Lite-*
+          name: readest-lite-${{ matrix.config.arch }}
+          path: Readest_*
           if-no-files-found: error
           compression-level: 0

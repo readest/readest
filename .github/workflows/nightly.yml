@@ -630,7 +630,9 @@ jobs:
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: lite-out/Readest-Lite-*
+          subject-path: |
+            lite-out/Readest_*
+            !lite-out/*.sig
 
       - name: install rclone
         run: sudo apt-get update && sudo apt-get install -y rclone
@@ -647,11 +649,27 @@ jobs:
           endpoint = https://${{ secrets.RELEASE_R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
           EOF
 
+      # Readest_<version>_beta-kobo.zip is platforms.kobo in latest.json.
+      - name: build manifest fragment
+        run: |
+          mkdir frag
+          for sig in lite-out/*.sig; do
+            file=$(basename "$sig" .sig)
+            key=${file#*_beta-}
+            jq -n --arg k "${key%%.*}" --arg sig "$(cat "$sig")" \
+              --arg url "https://download.readest.com/nightly/${{ needs.compute-version.outputs.nightly_version }}/$file" \
+              '{platforms: {($k): {signature: $sig, url: $url}}}' > "frag/lite-${key%%.*}.json"
+          done
+
       - name: upload to R2
-        run: rclone copy lite-out "r2:readest-releases/nightly/${{ needs.compute-version.outputs.nightly_version }}/"
+        run: |
+          base="r2:readest-releases/nightly/${{ needs.compute-version.outputs.nightly_version }}"
+          rclone copy lite-out "$base/"
+          rclone copy frag "$base/manifest-fragments/"
 
   assemble-manifest:
-    needs: [compute-version, build]
+    # Waits for Lite, so that it is listed too, but goes ahead without it if it failed.
+    needs: [compute-version, build, upload-lite]
     if: ${{ always() && needs.build.result != 'cancelled' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

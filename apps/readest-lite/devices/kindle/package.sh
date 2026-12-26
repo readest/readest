@@ -12,10 +12,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-ext=$stage/extensions/readest-lite
+ext=$stage/extensions/readest
 mkdir -p "$ext/bin" "$ext/fonts"
 cp "$here/config.xml" "$here/menu.json" "$here/run.sh" "$ext/"
-llvm-strip -o "$ext/bin/readest-lite" "$bin"
+llvm-strip -o "$ext/bin/readest" "$bin"
 cp "$fonts"/* "$ext/fonts/"
 (cd "$stage" && zip -qr lite.zip extensions)
 mv "$stage/lite.zip" "$out"

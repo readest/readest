@@ -98,6 +98,11 @@ export interface SaveLibraryBooksOptions {
    */
   replace?: boolean;
   /**
+   * Save the given rows as they are, also over newer changes on disk. For a
+   * restored backup, whose files have replaced those on disk already.
+   */
+  overwrite?: boolean;
+  /**
    * Reject when Android storage permission is denied instead of only logging.
    * Use when subsequent state changes depend on this write having completed.
    */
@@ -169,7 +174,13 @@ export interface AppService {
   openFile(path: string, base: BaseDir): Promise<File>;
   copyFile(srcPath: string, srcBase: BaseDir, dstPath: string, dstBase: BaseDir): Promise<void>;
   readFile(path: string, base: BaseDir, mode: 'text' | 'binary'): Promise<string | ArrayBuffer>;
-  writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File): Promise<void>;
+  /** `options` as in FileSystem. */
+  writeFile(
+    path: string,
+    base: BaseDir,
+    content: string | ArrayBuffer | File,
+    options?: { atomic?: boolean },
+  ): Promise<void>;
   createDir(path: string, base: BaseDir, recursive?: boolean): Promise<void>;
   deleteFile(path: string, base: BaseDir): Promise<void>;
   deleteDir(path: string, base: BaseDir, recursive?: boolean): Promise<void>;
@@ -274,7 +285,7 @@ export interface AppService {
   saveBookConfig(book: Book, config: BookConfig, settings?: SystemSettings): Promise<void>;
   loadBookNav(book: Book): Promise<BookNav | null>;
   saveBookNav(book: Book, nav: BookNav): Promise<void>;
-  getBookFileStamp(book: Book): Promise<string | null>;
+  getBookFileStamp(book: Book, opened?: File): Promise<string | null>;
   loadBookCache(book: Book, name: string, fileStamp: string): Promise<string | null>;
   saveBookCache(book: Book, name: string, data: string, fileStamp: string): Promise<void>;
   loadBookContent(book: Book): Promise<BookContent>;

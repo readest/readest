@@ -154,6 +154,9 @@ describe('X-Ray on Apple Intelligence', () => {
     );
     const types = swift.match(/@Guide\(\s*\.anyOf\(\[([^\]]*)\]\)\)/)?.[1];
     expect(types && JSON.parse(`[${types}]`)).toEqual(XRAY_ENTITY_TYPES);
+    expect(swift).toMatch(
+      /@Guide\(\.anyOf\(\["female", "male", "unknown"\]\)\)\s+var gender: String/,
+    );
   });
 });
 

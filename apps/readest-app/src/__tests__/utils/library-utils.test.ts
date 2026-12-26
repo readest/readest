@@ -1522,6 +1522,35 @@ describe('author sort - first author', () => {
     expect(getBookSortValue(book, LibrarySortByType.Author)).toBe('Gaiman, Neil');
   });
 
+  // #9657: both were done for every comparison of a sort.
+  describe('in a large library', () => {
+    const books = Array.from({ length: 200 }, (_, i) => {
+      const name = `Author${(i * 7) % 200} Name${(i * 13) % 200}`;
+      return createMockBook({ author: name, metadata: { author: creators(name) } });
+    });
+
+    it('should not look up the UI language for names without a translation', () => {
+      books.sort(createBookSorter(LibrarySortByType.Author, 'en'));
+      const getItem = vi.spyOn(localStorage, 'getItem');
+      try {
+        books.sort(createBookSorter(LibrarySortByType.Author, 'en', 'none', false));
+        expect(getItem).not.toHaveBeenCalled();
+      } finally {
+        getItem.mockRestore();
+      }
+    });
+
+    it('should compare names with one collator', () => {
+      const localeCompare = vi.spyOn(String.prototype, 'localeCompare');
+      try {
+        books.sort(createBookSorter(LibrarySortByType.Author, 'en'));
+        expect(localeCompare).not.toHaveBeenCalled();
+      } finally {
+        localeCompare.mockRestore();
+      }
+    });
+  });
+
   // Names in several scripts are read in the UI language; the join was stored in English.
   it('should follow a UI language change', () => {
     const book = createMockBook({

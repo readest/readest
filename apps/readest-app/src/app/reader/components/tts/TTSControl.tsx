@@ -6,11 +6,13 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useBookViewState } from '@/app/reader/hooks/useBookViewState';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
+import { useSpeakerSync } from '@/app/reader/hooks/useSpeakerSync';
 import { useTTSDownloads } from '@/app/reader/hooks/useTTSDownloads';
 import { Insets } from '@/types/misc';
 import { eventDispatcher } from '@/utils/event';
 import TTSMiniPlayer from './TTSMiniPlayer';
 import TTSPlayerSheet from './TTSPlayerSheet';
+import { useSpeakerSearch } from './useSpeakerSearch';
 import { useMiniPlayerAutoHide } from './useMiniPlayerAutoHide';
 
 interface TTSControlProps {
@@ -42,6 +44,12 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
     tts.ttsClientsInited,
   );
   const activeSectionIndex = tts.ttsSectionIndex;
+  // Here, not in the player: it goes on when the player is closed.
+  const speakerSearch = useSpeakerSearch(bookKey, tts.isTTSActive, activeSectionIndex, tts);
+  const speakersVersion = useSpeakerSync(
+    bookKey,
+    !!speakerSearch && (speakerSearch.chapter.running || speakerSearch.book.running),
+  );
 
   const viewSettings = getViewSettings(bookKey);
   const isEink = viewSettings?.isEink ?? false;
@@ -204,6 +212,8 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           onPlayFromLyric={tts.handlePlayFromLyric}
           downloads={downloads}
           activeSectionIndex={activeSectionIndex}
+          speakerSearch={speakerSearch}
+          speakersVersion={speakersVersion}
         />
       )}
     </>

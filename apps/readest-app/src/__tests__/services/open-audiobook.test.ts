@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
       url: string;
       dst: string;
       onProgress: (progress: { progress: number; total: number; transferSpeed: number }) => void;
+      signal: AbortSignal;
     }): Promise<Record<string, string>> => ({}),
   ),
   refreshOrRelogin: vi.fn(async () => {}),
@@ -972,6 +973,21 @@ describe('openAudiobookSession — AAC in the Linux app', () => {
     await playedFile(await open([aac('/api/items/item1/file/1')]));
 
     expect(mocks.setDownloadPercent.mock.calls).toEqual([[-1], [25], [null]]);
+  });
+
+  // #9484
+  it('cancels the download when the book is stopped', async () => {
+    const signals: AbortSignal[] = [];
+    mocks.downloadFile.mockImplementation(({ signal }) => {
+      signals.push(signal);
+      return new Promise(() => {});
+    });
+    const opened = await open([aac('/api/items/item1/file/1')]);
+    void playedFile(opened);
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+
+    (opened.clock as NativeAudiobookClock).destroy();
+    expect(signals[0]!.aborted).toBe(true);
   });
 
   // A listener who paused for hours and then went to another track.

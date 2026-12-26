@@ -130,7 +130,8 @@ const locateLine = (page: CdpPage, index: number) =>
           const y = frame.top + rect.top;
           if (x < 0 || x > window.innerWidth - 40) continue;
           if (y < 0 || y + rect.height > window.innerHeight) continue;
-          lines.push({ x, y, width: rect.width, height: rect.height, text: node.data.trim() });
+          const text = node.data.trim();
+          lines.push({ x, y, width: rect.width, height: rect.height, text, node, frame });
         }
       }
     }
@@ -138,9 +139,21 @@ const locateLine = (page: CdpPage, index: number) =>
     const line = lines[${index}];
     if (!line) return null;
     const dpr = window.devicePixelRatio || 1;
-    // Press well inside the line so the press lands on a word, not the margin.
-    const cssX = line.x + Math.min(line.width, 160) / 2;
     const cssY = line.y + line.height / 2;
+    // Press the middle of a word. A press between two words places a caret
+    // instead of selecting, and where the gaps fall depends on the screen width.
+    let cssX = line.x + Math.min(line.width, 160) / 2;
+    const range = line.node.ownerDocument.createRange();
+    for (const word of line.node.data.matchAll(/[A-Za-z]{4,}/g)) {
+      range.setStart(line.node, word.index);
+      range.setEnd(line.node, word.index + word[0].length);
+      const rects = range.getClientRects();
+      if (rects.length !== 1) continue;
+      const y = cssY - line.frame.top;
+      if (y < rects[0].top || y > rects[0].bottom) continue;
+      cssX = line.frame.left + rects[0].left + rects[0].width / 2;
+      break;
+    }
     return {
       cssX,
       cssY,

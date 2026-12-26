@@ -3647,5 +3647,21 @@
   "Rate Readest on the App Store": "قيّم ريديست على App Store",
   "Note Width": "عرض الملاحظة",
   "Drag to move": "اسحب للنقل",
-  "Damaged files left out: {{skipped}}": "ملفات تالفة لم تتم استعادتها: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "ملفات تالفة لم تتم استعادتها: {{skipped}}",
+  "This audio file can't be played": "لا يمكن تشغيل هذا الملف الصوتي",
+  "Multi-role Narration": "سرد متعدد الأصوات",
+  "Add Character": "إضافة شخصية",
+  "Separate names with commas": "افصل بين الأسماء بفواصل",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "يُقرأ الكلام المقتبس بصوت الشخصية المذكورة بجواره. أضف كل من يتكلم.",
+  "Add Characters from X-Ray": "إضافة شخصيات من X-Ray",
+  "Find Speakers in This Chapter": "البحث عن المتحدثين في هذا الفصل",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "للاقتباسات التي لا يُذكر اسم بجوارها. يُرسل النص المحيط بها إلى {{service}}.",
+  "Speakers found: {{number}}": "المتحدثون الذين تم العثور عليهم: {{number}}",
+  "Assign Voices": "تعيين الأصوات",
+  "Assign": "تعيين",
+  "One each for characters without a voice, your favorites first.": "صوت لكل شخصية ليس لها صوت، مع البدء بأصواتك المفضلة.",
+  "Find Speakers in the Book": "البحث عن المتحدثين في الكتاب",
+  "Skips chapters already searched": "يتخطى الفصول التي سبق البحث فيها",
+  "Reading Voice": "صوت القراءة",
+  "Change Speaker": "تغيير المتحدث"
 }

@@ -53,9 +53,13 @@ export const rangeTextExcludingInert = (base: Range): string => {
   return out;
 };
 
-export const computeWordOffsets = (text: string, words: string[]): (TTSWordOffset | null)[] => {
+export const computeWordOffsets = (
+  text: string,
+  words: string[],
+  from = 0,
+): (TTSWordOffset | null)[] => {
   const offsets: (TTSWordOffset | null)[] = [];
-  let cursor = 0;
+  let cursor = from;
   for (const word of words) {
     const trimmed = word.trim();
     if (!trimmed) {

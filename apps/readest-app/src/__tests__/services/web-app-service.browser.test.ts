@@ -294,6 +294,49 @@ describe('WebAppService', () => {
       expect(await service.readDirectory('mixed', 'Books')).toEqual([]);
     });
 
+    it('reads a book saved in IndexedDB once per open (#9663)', async ({ onTestFinished }) => {
+      const source = await getBookFile('sample-alice.epub');
+      const book = (await service.importBook(source, []))!;
+      const path = `Readest/Books/${getLocalBookFilename(book)}`;
+      await service.deleteFile(getLocalBookFilename(book), 'Books');
+      const content = await source.arrayBuffer();
+      await withStore('readwrite', (store) => store.put({ path, content }));
+      const stamp = await service.getBookFileStamp(book);
+      const key = `${book.hash}-1`;
+      const library = useLibraryStore.getState();
+      const reader = useReaderStore.getState();
+      const { getBookData, clearBookData } = useBookDataStore.getState();
+      library.setLibrary([book]);
+      onTestFinished(async () => {
+        useLibraryStore.setState(library);
+        await service.deleteDir(book.hash, 'Books');
+      });
+      const get = vi.spyOn(IDBObjectStore.prototype, 'get');
+      const readCache = vi.spyOn(service, 'loadBookCache');
+
+      for (const open of ['first', 'next']) {
+        get.mockClear();
+        readCache.mockClear();
+        await reader.initViewState({ getAppService: async () => service }, book.hash, key);
+        expect(getBookData(key)!.file!.size, open).toBe(source.size);
+        expect(
+          get.mock.calls.filter(([read]) => read === path),
+          open,
+        ).toHaveLength(1);
+        // The stamp stays the one a look at the stored file gives.
+        expect(getBookData(key)!.fileStamp, open).toBe(stamp);
+        // The next open starts from what the first one kept.
+        const kept = await readCache.mock.results[0]!.value;
+        expect(kept !== null, open).toBe(open === 'next');
+        await vi.waitFor(async () =>
+          expect(await service.loadBookCache(book, 'epub.json', stamp!), open).toBeTruthy(),
+        );
+        reader.clearViewState(key);
+        await getBookData(key)?.bookDoc?.destroy?.();
+        clearBookData(book.hash);
+      }
+    });
+
     it('purges the sections an open kept for the next one', async () => {
       const book = (await service.importBook(await getBookFile('sample-alice.epub'), []))!;
       const stamp = (await service.getBookFileStamp(book))!;

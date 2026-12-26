@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, Mock, test, vi } from 'vitest';
+import { clearGlosses } from '@/app/reader/utils/wordlensRuby';
 import { TTSController } from '@/services/tts/TTSController';
 import { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
 import { getMeasuredDuration, recordMeasuredDuration } from '@/services/tts/ttsDuration';
@@ -358,6 +359,50 @@ describe('TTSController lyrics', () => {
     expect(lyrics).not.toBeNull();
     expect(lyrics!.sectionIndex).toBe(0);
     expect(lyrics!.lines).toEqual([S0, S1, S2]);
+  });
+
+  const gloss = (sentence: Range, text: string, hint: string) => {
+    const at = sentence.startContainer as Text;
+    const word = sentence.cloneRange();
+    word.setStart(at, at.data.indexOf(text));
+    word.setEnd(at, at.data.indexOf(text) + text.length);
+    const ruby = at.ownerDocument.createElement('ruby');
+    ruby.className = 'wl-gloss';
+    word.surroundContents(ruby);
+    ruby.insertAdjacentHTML('beforeend', `<rt cfi-inert="">${hint}</rt>`);
+  };
+
+  test('a Word Lens gloss stands in parentheses after its word', async () => {
+    gloss(sentenceRanges[0]!, 'opening', 'first');
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines).toEqual([S0.replace('opening', 'opening (first)'), S1, S2]);
+  });
+
+  test('a skipped reading stays out of the line, a gloss in kana stays in', async () => {
+    const [sentence] = sentenceRanges;
+    (sentence!.startContainer as Text).insertData(S0.length - 1, ' 憂鬱（ゆううつ）と辞書');
+    gloss(sentence!, '辞書', 'じしょ');
+    gloss(sentence!, 'opening', '開幕（かいまく）');
+    controller.setSkipInlineAnnotations(true);
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines[0]).toBe(
+      `${S0.slice(0, -1)} 憂鬱と辞書 (じしょ).`.replace('opening', 'opening (開幕（かいまく）)'),
+    );
+  });
+
+  test('a line stays whole when Word Lens is switched off', async () => {
+    gloss(sentenceRanges[0]!, 'The', 'that');
+    await controller.ensureTimeline();
+    clearGlosses(sentenceRanges[0]!.startContainer.ownerDocument!);
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines).toEqual([S0.replace('The', 'The (that)'), S1, S2]);
+  });
+
+  // Books draw rare characters with them, in a font of their own.
+  test('a private-use character of the book stays as it is', async () => {
+    (sentenceRanges[0]!.startContainer as Text).insertData(S0.length - 1, ' \uE000\uE001');
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines[0]).toBe(`${S0.slice(0, -1)} \uE000\uE001.`);
   });
 
   test('getCurrentLyricIndex falls back to the last spoken range', async () => {

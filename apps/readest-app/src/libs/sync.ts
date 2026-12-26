@@ -13,6 +13,13 @@ const SYNC_API_ENDPOINT = getAPIBaseUrl() + '/sync';
  */
 export const BOOKS_PUSH_BATCH_SIZE = 100;
 
+/**
+ * The library runs one sync at a time, so a reply that stalled halfway kept
+ * every later one, manual ones included, from starting until a restart. Long
+ * enough for a page of 1000 books on a slow connection.
+ */
+const BODY_TIMEOUT_MS = 60_000;
+
 export type SyncType = 'books' | 'configs' | 'notes' | 'stats';
 export type SyncOp = 'push' | 'pull' | 'both';
 
@@ -89,6 +96,7 @@ export class SyncClient {
         },
       },
       15000,
+      BODY_TIMEOUT_MS,
     );
 
     if (!res.ok) {
@@ -133,6 +141,7 @@ export class SyncClient {
         body: JSON.stringify(payload),
       },
       15000,
+      BODY_TIMEOUT_MS,
     );
 
     if (!res.ok) {

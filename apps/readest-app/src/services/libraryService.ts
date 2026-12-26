@@ -2,6 +2,7 @@ import { FileSystem, SaveLibraryBooksOptions } from '@/types/system';
 import { Book } from '@/types/book';
 import { getLibraryFilename } from '@/utils/book';
 import { safeLoadJSON, safeSaveJSON } from './persistence';
+import { isRemoteBookRowNewer, mergeBookMetadata } from './sync/file/merge';
 
 export async function loadLibraryBooks(
   fs: FileSystem,
@@ -22,6 +23,30 @@ export async function loadLibraryBooks(
 
   return books;
 }
+
+/**
+ * `row` with whatever changed later in `other`. Every window and tab saves the
+ * whole library as it last knew it, so its rows can be older than those on
+ * disk: what another one changed since then stays (#9642).
+ */
+const mergeRows = (row: Book, other: Book): Book => {
+  const later = { ...other };
+  for (const clock of [
+    'updatedAt',
+    'readingStatusUpdatedAt',
+    'metadataUpdatedAt',
+    'groupUpdatedAt',
+    'coverUpdatedAt',
+  ] as const) {
+    // A time in the future is a wrong clock, not a newer change.
+    if ((later[clock] ?? 0) > Date.now()) later[clock] = 0;
+  }
+  if (!isRemoteBookRowNewer(row, later)) return row;
+  const merged = mergeBookMetadata(row, later);
+  // An upload stamps the row. A cloud copy found by file sync doesn't.
+  if (later.updatedAt > row.updatedAt) merged.uploadedAt = later.uploadedAt ?? row.uploadedAt;
+  return merged;
+};
 
 export async function saveLibraryBooks(
   fs: FileSystem,
@@ -59,7 +84,13 @@ export async function saveLibraryBooks(
       }
       if (book.updatedAt < onDisk.deletedAt) continue;
     }
-    merged.set(book.hash, book); // incoming wins per hash
+    if (!onDisk || onDisk.deletedAt || book.deletedAt || options?.overwrite) {
+      merged.set(book.hash, book);
+    } else if (options?.reading && !options.reading.hashes.has(book.hash)) {
+      merged.set(book.hash, mergeRows(onDisk, book));
+    } else {
+      merged.set(book.hash, mergeRows(book, onDisk));
+    }
   }
   await safeSaveJSON(fs, getLibraryFilename(), 'Books', Array.from(merged.values()));
 }

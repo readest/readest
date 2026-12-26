@@ -81,7 +81,7 @@ use tauri_plugin_native_bridge::{NativeBridgeExt, OpenExternalUrlRequest};
 use tauri_plugin_oauth::start;
 #[cfg(not(target_os = "android"))]
 use tauri_plugin_opener::OpenerExt;
-use transfer_file::{download_file, upload_file};
+use transfer_file::{cancel_download, download_file, upload_file};
 
 #[cfg(any(desktop, target_os = "ios"))]
 fn allow_file_in_scopes<R: tauri::Runtime>(app: &AppHandle<R>, files: Vec<PathBuf>) {
@@ -677,6 +677,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_server,
             download_file,
+            cancel_download,
             upload_file,
             get_environment_variable,
             get_executable_dir,
@@ -805,12 +806,12 @@ pub fn run() {
     let builder = builder.plugin(window_state::init());
 
     // The in-app browser window gets a new `browser-N` label on every open;
-    // pool them under one state key so it reopens where it was last closed
-    // (see `web_browser::window_state_label`).
+    // pool them under one state key so it reopens where it was last closed.
+    // Reader windows are saved per book (see `window_state::window_state_label`).
     #[cfg(desktop)]
     let window_state = tauri_plugin_window_state::Builder::default();
     #[cfg(desktop)]
-    let window_state = window_state.map_label(web_browser::window_state_label);
+    let window_state = window_state.map_label(window_state::window_state_label);
     // The main window restores its saved geometry manually on Windows (see
     // `restore_main_window_state`): restoring into the freshly created hidden
     // window bakes the stale creation-time client area into the saved size,
@@ -819,6 +820,8 @@ pub fn run() {
     let window_state = window_state.skip_initial_state("main");
     #[cfg(desktop)]
     let builder = builder.plugin(window_state.build());
+    #[cfg(desktop)]
+    let builder = builder.plugin(window_state::last_reader());
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(macos::traffic_light::init());

@@ -58,11 +58,9 @@ describe('SectionInfo horizontal padding', () => {
     expect(style.paddingRight).toBe('calc(2.5% + 92px)');
   });
 
-  it('off the Duo keeps main: one inline padding from the left content inset on both sides', () => {
+  it('off the Duo pads both sides from the left content inset', () => {
     const style = bandStyle(false);
-    // jsdom cannot read the logical `padding-inline` shorthand back, so assert
-    // that none of the Duo's physical per-side paddings is set.
-    expect(style.paddingLeft).toBe('');
-    expect(style.paddingRight).toBe('');
+    expect(style.paddingLeft).toBe('calc(2.5% + 8px)');
+    expect(style.paddingRight).toBe('calc(2.5% + 8px)');
   });
 });

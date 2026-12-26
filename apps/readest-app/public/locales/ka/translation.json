@@ -3319,5 +3319,21 @@
   "Rate Readest on the App Store": "შეაფასეთ Readest App Store-ში",
   "Note Width": "შენიშვნის სიგანე",
   "Drag to move": "გადაათრიეთ გადასაადგილებლად",
-  "Damaged files left out: {{skipped}}": "გამოტოვებული დაზიანებული ფაილები: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "გამოტოვებული დაზიანებული ფაილები: {{skipped}}",
+  "This audio file can't be played": "ამ აუდიოფაილის დაკვრა შეუძლებელია",
+  "Multi-role Narration": "მრავალხმიანი თხრობა",
+  "Add Character": "პერსონაჟის დამატება",
+  "Separate names with commas": "სახელები მძიმით გამოყავით",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "ციტატა იკითხება იმ პერსონაჟის ხმით, რომელიც მის გვერდითაა ნახსენები. დაამატეთ ყველა, ვინც საუბრობს.",
+  "Add Characters from X-Ray": "პერსონაჟების დამატება X-Ray-დან",
+  "Find Speakers in This Chapter": "ამ თავში მოსაუბრეების პოვნა",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "ციტატებისთვის, რომელთა გვერდით სახელი არ არის. მათ გარშემო არსებული ტექსტი იგზავნება სერვისში {{service}}.",
+  "Speakers found: {{number}}": "ნაპოვნი მოსაუბრეები: {{number}}",
+  "Assign Voices": "ხმების მინიჭება",
+  "Assign": "მინიჭება",
+  "One each for characters without a voice, your favorites first.": "თითო ხმა უხმო პერსონაჟებს, ჯერ თქვენი ფავორიტები.",
+  "Find Speakers in the Book": "წიგნში მოსაუბრეების პოვნა",
+  "Skips chapters already searched": "გამოტოვებს უკვე მოძიებულ თავებს",
+  "Reading Voice": "კითხვის ხმა",
+  "Change Speaker": "მოსაუბრის შეცვლა"
 }

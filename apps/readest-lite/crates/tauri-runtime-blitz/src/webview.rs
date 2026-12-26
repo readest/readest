@@ -354,7 +354,8 @@ fn env<T: std::str::FromStr>(k: &str, d: T) -> T {
 
 impl BlitzWebview {
     pub fn new(init: WebviewInit) -> Self {
-        // BLITZ_TAURI_SIZE=WxH device pixels (default: a Paperwhite 5 portrait), BLITZ_TAURI_SCALE.
+        // BLITZ_TAURI_SIZE=WxH device pixels (default: a Paperwhite 5 portrait), BLITZ_TAURI_SCALE. A
+        // window that is a whole screen has its own.
         let size = std::env::var("BLITZ_TAURI_SIZE").unwrap_or("1236x1648".into());
         let (w, h) = size
             .split_once('x')
@@ -401,6 +402,12 @@ impl BlitzWebview {
                 },
             )
         };
+        #[cfg(feature = "window")]
+        let ((w, h), scale) = display
+            .as_ref()
+            .map_or(((w, h), None), |d| (d.size(), d.scale));
+        #[cfg(not(feature = "window"))]
+        let scale = None;
         Self {
             id: init.id,
             label: init.label.clone(),
@@ -423,7 +430,7 @@ impl BlitzWebview {
             caches: cairo_scene::Caches::new(),
             w,
             h,
-            scale: env("BLITZ_TAURI_SCALE", 2.5),
+            scale: env("BLITZ_TAURI_SCALE", scale.unwrap_or(2.5)),
             dirty: false,
             restyled: false,
             causes: String::new(),

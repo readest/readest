@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
+import * as CFI from 'foliate-js/epubcfi.js';
+import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
+import { slotForArticleId } from '@/services/rss/feedManifest';
 
 const h = vi.hoisted(() => {
   // Zustand-like store mock. Supports both destructure form `store()`
@@ -18,6 +21,7 @@ const h = vi.hoisted(() => {
 
   const book = {
     hash: 'h1',
+    url: '',
     format: 'PDF',
     metaHash: 'm1',
     updatedAt: 2000,
@@ -58,6 +62,7 @@ const h = vi.hoisted(() => {
         userStylesheet?: string;
         userUIStylesheet?: string;
         userStylesheetsUpdatedAt?: number;
+        ttsRoles?: object;
       } | null,
       bookDoc: {} as unknown,
     },
@@ -202,6 +207,7 @@ beforeEach(() => {
   h.getCFIFromXPointerMock.mockReset();
   h.getCFIFromXPointerMock.mockResolvedValue('');
   h.book.format = 'PDF';
+  h.book.url = '';
   h.config.location = 'cfi-loc';
   h.config.updatedAt = 1000;
   h.state.syncedConfigs = [];
@@ -233,6 +239,61 @@ const pullCallCount = () =>
   h.syncConfigsMock.mock.calls.filter((c) => (c as unknown[])[3] === 'pull').length;
 const pushCallCount = () =>
   h.syncConfigsMock.mock.calls.filter((c) => (c as unknown[])[3] === 'push').length;
+
+describe('feed progress', () => {
+  // Monday comes first in the feed book but has a larger CFI slot than Tuesday.
+  const article = (guid: string) => {
+    const slot = slotForArticleId(guid);
+    return { id: String(slot), cfi: CFI.fake.fromIndex(slot) };
+  };
+  const monday = article('monday');
+  const tuesday = article('tuesday');
+
+  beforeEach(() => {
+    h.book.url = buildFeedBookUrl('https://example.org/feed.xml');
+    h.book.format = 'EPUB';
+    h.state.bookDoc = { sections: [monday, tuesday] };
+    h.cfiCompareMock.mockImplementation(CFI.compare);
+  });
+
+  test('follows the next article when a newer cloud position arrives', async () => {
+    h.config.location = monday.cfi;
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: monday.cfi, updatedAt: 1500 }];
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: tuesday.cfi, updatedAt: 2000 }];
+    rerender();
+    await advance(0);
+    expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi);
+  });
+
+  test('follows an article on this device after one that is missing here', async () => {
+    h.config.location = monday.cfi;
+    h.state.syncedConfigs = [
+      { bookHash: 'h1', location: article('wednesday').cfi, updatedAt: 1500 },
+    ];
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.view.goTo).not.toHaveBeenCalled();
+
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: tuesday.cfi, updatedAt: 2000 }];
+    rerender();
+    await advance(0);
+    expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi);
+  });
+
+  test.each([
+    ['an earlier article', monday.cfi],
+    ['an article missing from this device', article('wednesday').cfi],
+  ])('does not jump to %s on open', async (_, location) => {
+    h.config.location = tuesday.cfi;
+    h.state.syncedConfigs = [{ bookHash: 'h1', location, updatedAt: 2000 }];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.view.goTo).not.toHaveBeenCalled();
+  });
+});
 
 describe('useProgressSync', () => {
   test('auto-sync push only hits the configs lane; the server piggybacks books.progress', async () => {
@@ -709,6 +770,83 @@ describe('useProgressSync', () => {
     rerender();
     await flushAutoSync();
 
+    expect(pushCallCount()).toBe(pushesBefore + 1);
+  });
+
+  // A book's Read Aloud characters move on their own clock too: whoever set them
+  // up on one device doesn't want to do it again on the next.
+  const tom = { id: 't', name: 'Tom', aliases: [], voices: { en: 'guy' } };
+  const pullRoles = async (local: object | undefined, remote: object | undefined) => {
+    h.state.viewSettings = { proofreadRules: [], ...(local && { ttsRoles: local }) };
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        metaHash: 'm1',
+        // This device read on after the peer changed them.
+        updatedAt: 500,
+        viewSettings: remote && { ttsRoles: remote },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+  };
+
+  test('takes the characters a peer set up later, a removal included', async () => {
+    const roles = { enabled: true, characters: [tom], updatedAt: 200 };
+    await pullRoles(undefined, roles);
+    expect(h.setViewSettingsMock).toHaveBeenCalledTimes(1);
+    expect(h.setViewSettingsMock.mock.calls[0]![1]).toMatchObject({ ttsRoles: roles });
+    expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+
+    const none = { enabled: false, characters: [], updatedAt: 300 };
+    await pullRoles(roles, none);
+    expect(h.setViewSettingsMock.mock.calls[1]![1]).toMatchObject({ ttsRoles: none });
+    expect(h.recreateViewerMock).not.toHaveBeenCalled();
+  });
+
+  test('saves them on the config as it is by then', async () => {
+    // A note can be saved while the pulled position is converted.
+    const before = h.config;
+    h.getCFIFromXPointerMock.mockImplementationOnce(async () => {
+      h.config = { ...before, booknotes: ['new'] } as unknown as typeof h.config;
+      return 'cfi-loc';
+    });
+    h.state.viewSettings = { proofreadRules: [] };
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        updatedAt: 500,
+        xpointer: '/body/p',
+        viewSettings: { ttsRoles: { enabled: true, characters: [tom], updatedAt: 200 } },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+    expect((h.saveConfigMock.mock.calls as unknown[][])[0]![2]).toMatchObject({
+      booknotes: ['new'],
+    });
+    h.config = before;
+  });
+
+  test('keeps its characters over an older set, and over a peer that has none', async () => {
+    const roles = { enabled: true, characters: [tom], updatedAt: 300 };
+    await pullRoles(roles, { enabled: false, characters: [], updatedAt: 200 });
+    await pullRoles(roles, undefined);
+    expect(h.setViewSettingsMock).not.toHaveBeenCalled();
+    expect(h.saveConfigMock).not.toHaveBeenCalled();
+  });
+
+  test('pushes the config when the characters change, without a page turn', async () => {
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await flushAutoSync();
+    const pushesBefore = pushCallCount();
+    h.state.viewSettings = {
+      proofreadRules: [],
+      ttsRoles: { enabled: true, characters: [tom], updatedAt: 300 },
+    };
+    rerender();
+    await flushAutoSync();
     expect(pushCallCount()).toBe(pushesBefore + 1);
   });
 
@@ -1400,6 +1538,26 @@ describe('a stale open reader', () => {
     rerender();
     await flushAutoSync();
     expect(pushCallCount()).toBe(2);
+  });
+
+  test('takes the characters another device set up on the page it was left at', async () => {
+    // Setting them up turns no page, so there is no position to follow, and
+    // this reader's next push would have put its own settings over them.
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: 'cfi-seen', updatedAt: 900 }];
+    h.config.updatedAt = 2000;
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await flushAutoSync();
+    const ttsRoles = { enabled: true, characters: [], updatedAt: 1400 };
+    h.state.syncedConfigs = [
+      { bookHash: 'h1', location: 'cfi-seen', updatedAt: 1500, viewSettings: { ttsRoles } },
+    ];
+    rerender();
+    await advance(0);
+    expect(h.setViewSettingsMock).toHaveBeenCalledExactlyOnceWith(
+      'h1-view1',
+      expect.objectContaining({ ttsRoles }),
+    );
+    expect(h.view.goTo).not.toHaveBeenCalled();
   });
 
   test('a push lists its own pushes not yet answered, so they never refuse each other', async () => {

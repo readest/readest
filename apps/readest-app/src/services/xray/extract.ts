@@ -35,16 +35,20 @@ Use only what these passages state. Never use outside knowledge of the book.
 Include what helps a reader later: characters, places, organizations, objects and terms worth looking up, how they relate, and the events that move the story or argument on. Skip passing mentions.
 Use one canonical name per entity, the known name if it is there, and put its other names in aliases.
 Write descriptions, facts, relationship types and summaries in {{targetLang}}. Keep names, aliases and quotes in the language of the book.
+Give a character "gender", "female" or "male" in English, where the passages tell it, and "unknown" where they don't.
 Give every item one quote: the first few words of a sentence that shows it, copied verbatim from a passage, with the index of that passage.
 
 Return only valid JSON with this shape:
 {
-  "entities": [{"name": "", "type": "${XRAY_ENTITY_TYPES.join('|')}", "aliases": [""], "description": "who or what it is, in one or two sentences", "facts": [{"key": "", "value": ""}], ${QUOTES}}],
+  "entities": [{"name": "", "type": "${XRAY_ENTITY_TYPES.join('|')}", "aliases": [""], "description": "who or what it is, in one or two sentences", "gender": "female|male|unknown", "facts": [{"key": "", "value": ""}], ${QUOTES}}],
   "relationships": [{"source": "entity name", "target": "entity name", "type": "", ${QUOTES}}],
   "events": [{"summary": "one sentence", ${QUOTES}}]
 }`;
 
 type Item = Record<string, unknown>;
+
+export const genderOf = ({ gender }: Item) =>
+  gender === 'female' || gender === 'male' ? gender : undefined;
 
 const items = <T>(value: unknown, read: (item: Item) => T | null): T[] => {
   const out: T[] = [];
@@ -176,6 +180,7 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
       const name = string(item, 'name');
       const type = string(item, 'type') as XRayEntityType;
       if (!name || !XRAY_ENTITY_TYPES.includes(type)) return null;
+      const gender = type === 'character' ? genderOf(item) : undefined;
       return {
         name,
         type,
@@ -183,6 +188,7 @@ export const groundXRay = (reply: Item, passages: readonly XRayPassage[]): XRayD
           (alias): alias is string => typeof alias === 'string' && !!alias.trim(),
         ),
         description: string(item, 'description'),
+        ...(gender && { gender }),
         facts: items(item['facts'], (fact) => {
           const key = string(fact, 'key');
           const value = string(fact, 'value');
@@ -211,7 +217,7 @@ const waiting = new Set<() => void>();
  * to it or to the others for five minutes, or when its reply then goes silent
  * for a minute.
  */
-const ask = async (
+export const ask = async (
   translator: CustomTranslator,
   system: string,
   prompt: string,
@@ -305,7 +311,7 @@ const closes = (json: string) => {
  * A reply's JSON, up to where it is broken or was cut off. It is whole when it
  * closes, even with a slip such as a trailing comma, which the parse repairs.
  */
-const parseReply = async (text: string): Promise<{ reply: Item; whole: boolean } | null> => {
+export const parseReply = async (text: string): Promise<{ reply: Item; whole: boolean } | null> => {
   const [{ parsePartialJson }] = await loadSDK();
   const start = text.indexOf('{');
   const last = text.lastIndexOf('}');

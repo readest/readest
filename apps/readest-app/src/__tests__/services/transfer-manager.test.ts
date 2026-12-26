@@ -1274,6 +1274,46 @@ describe('TransferManager', () => {
       expect(infoToasts).toHaveLength(0);
     });
 
+    describe('waiting to retry a failed transfer', () => {
+      const setup = async () => {
+        const book = makeBook({ hash: 'h1' });
+        const appService = makeAppService();
+        const start = Date.now();
+        const tries: number[] = [];
+        (appService['uploadBook'] as Mock).mockImplementation(async () => {
+          tries.push(Math.round((Date.now() - start) / 1000));
+          throw new Error('Network fail');
+        });
+        await transferManager.initialize(
+          appService as never,
+          () => [book],
+          vi.fn().mockResolvedValue(undefined),
+          translationFn,
+        );
+        return { id: transferManager.queueUpload(book)!, tries };
+      };
+
+      test('retries wait 2, 4 and 8 seconds, unless asked for', async () => {
+        const { tries } = await setup();
+        await vi.advanceTimersByTimeAsync(30000);
+        expect(tries).toEqual([0, 2, 6, 14]);
+
+        transferManager.retryAllFailed();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(tries).toEqual([0, 2, 6, 14, 30]);
+      });
+
+      test('a transfer cancelled while it waits can be retried at once', async () => {
+        const { id, tries } = await setup();
+        await vi.advanceTimersByTimeAsync(1000);
+        transferManager.cancelTransfer(id);
+        transferManager.retryTransfer(id);
+        await vi.advanceTimersByTimeAsync(30000);
+        // The wait that was cancelled doesn't cut the next one short either.
+        expect(tries).toEqual([0, 1, 5, 13]);
+      });
+    });
+
     test('failed transfer with retries schedules retry', async () => {
       const book = makeBook({ hash: 'h1', title: 'Retry Book' });
       const appService = makeAppService();
@@ -1292,6 +1332,31 @@ describe('TransferManager', () => {
       // After first failure, retryCount should be incremented and status back to pending
       const transfer = useTransferStore.getState().transfers[id];
       expect(transfer!.retryCount).toBeGreaterThanOrEqual(1);
+    });
+
+    test('a failed cloud delete goes once its book is uploaded again', async () => {
+      const book = makeBook({ hash: 'h1' });
+      const appService = makeAppService();
+      (appService['deleteBook'] as Mock).mockRejectedValue(new Error('network error'));
+      const updateBook = vi.fn().mockResolvedValue(undefined);
+      await transferManager.initialize(
+        appService as never,
+        () => [book],
+        updateBook,
+        translationFn,
+      );
+
+      const deleteId = transferManager.queueDelete(book)!;
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(useTransferStore.getState().transfers[deleteId]!.status).toBe('failed');
+      (appService['deleteBook'] as Mock).mockClear();
+
+      transferManager.queueUpload(book);
+      transferManager.retryAllFailed();
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(appService['uploadBook']).toHaveBeenCalledTimes(1);
+      expect(appService['deleteBook']).not.toHaveBeenCalled();
     });
 
     test('paused queue does not process transfers', async () => {
@@ -1326,7 +1391,7 @@ describe('TransferManager', () => {
       );
 
       transferManager.queueUpload(book);
-      await vi.advanceTimersByTimeAsync(10000);
+      await vi.advanceTimersByTimeAsync(20000);
 
       // After all retries exhausted, error toast should be dispatched
       expect(eventDispatcher.dispatch).toHaveBeenCalledWith(
@@ -1524,6 +1589,72 @@ describe('TransferManager', () => {
       const t = useTransferStore.getState().transfers[id!]!;
       expect(t.type).toBe('delete');
       expect(t.replicaFiles?.map((f) => f.logical)).toEqual(['webster.mdx', 'webster.mdd']);
+    });
+
+    // A delete that is still waiting would take the new upload with it.
+    test('an upload and a delete of the same files never wait side by side', async () => {
+      await transferManager.initialize(makeAppService() as never, () => [], vi.fn(), translationFn);
+      useTransferStore.setState({ isQueuePaused: true });
+      const waiting = () =>
+        Object.values(useTransferStore.getState().transfers).map((t) => `${t.replicaId} ${t.type}`);
+      const upload = () =>
+        transferManager.queueReplicaUpload('texture', 'a', 'Paper', dictFiles, 'Images');
+
+      upload();
+      transferManager.queueReplicaDelete('texture', 'b', 'Linen', ['linen.png']);
+      transferManager.queueReplicaDelete('texture', 'a', 'Paper', ['paper.png']);
+      expect(waiting()).toEqual(['b delete', 'a delete']);
+
+      upload();
+      expect(waiting()).toEqual(['b delete', 'a upload']);
+    });
+
+    // Retry All and a reload both bring unfinished transfers back.
+    test('a cancelled or running transfer is dropped once the opposite is asked for', async () => {
+      await transferManager.initialize(makeAppService() as never, () => [], vi.fn(), translationFn);
+      useTransferStore.setState({ isQueuePaused: true });
+      const types = () => Object.values(useTransferStore.getState().transfers).map((t) => t.type);
+      const upload = () =>
+        transferManager.queueReplicaUpload('texture', 'a', 'Paper', dictFiles, 'Images')!;
+      const remove = () =>
+        transferManager.queueReplicaDelete('texture', 'a', 'Paper', ['paper.png'])!;
+
+      transferManager.cancelTransfer(remove());
+      const running = upload();
+      expect(types()).toEqual(['upload']);
+
+      useTransferStore.getState().setTransferStatus(running, 'in_progress');
+      remove();
+      expect(types()).toEqual(['delete']);
+      const saved = JSON.parse(localStorage.getItem('readest_transfer_queue')!);
+      expect(Object.values<TransferItem>(saved.transfers).map((t) => t.type)).toEqual(['delete']);
+    });
+
+    test('an upload waits for a running delete of the same files to end', async () => {
+      const calls: string[] = [];
+      let finish = () => {};
+      const appService = makeAppService();
+      appService['deleteReplicaBundle'] = vi.fn(() => {
+        calls.push('delete');
+        return new Promise<void>((resolve) => (finish = resolve));
+      });
+      appService['uploadReplicaFile'] = vi.fn(async () => {
+        calls.push('upload');
+      });
+      await transferManager.initialize(appService as never, () => [], vi.fn(), translationFn);
+      transferManager.queueReplicaDelete('texture', 'a', 'Paper', ['paper.png']);
+      await vi.advanceTimersByTimeAsync(200);
+
+      transferManager.queueReplicaUpload('texture', 'a', 'Paper', [dictFiles[0]!], 'Images');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(calls).toEqual(['delete']);
+
+      finish();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(calls).toEqual(['delete', 'upload']);
+      expect(
+        Object.values(useTransferStore.getState().transfers).map((t) => `${t.type} ${t.status}`),
+      ).toEqual(['upload completed']);
     });
   });
 

@@ -57,8 +57,11 @@ vi.mock('@/components/settings/theme/ThemeEditor', () => ({ default: () => null 
 vi.mock('@/components/settings/theme/ThemeModeSelector', () => ({ default: () => null }));
 vi.mock('@/components/settings/theme/ThemeColorSelector', () => ({ default: () => null }));
 vi.mock('@/components/settings/theme/BackgroundTextureSelector', () => ({
-  default: ({ onImportImage }: ComponentProps<typeof BackgroundTextureSelector>) => (
-    <button onClick={onImportImage}>Import Image</button>
+  default: (props: ComponentProps<typeof BackgroundTextureSelector>) => (
+    <>
+      <button onClick={props.onImportImage}>Import Image</button>
+      <button onClick={() => props.onDeleteTexture(props.customTextures[0]!.id)}>Delete</button>
+    </>
   ),
 }));
 vi.mock('@/components/settings/theme/HighlightColorsEditor', () => ({ default: () => null }));
@@ -122,5 +125,28 @@ describe('ThemePanel image import (#7671)', () => {
       'paper',
       'linen',
     ]);
+  });
+});
+
+describe('ThemePanel image deletion', () => {
+  it('deletes the file of a deleted image', async () => {
+    const appService = { deleteImage: vi.fn(async () => {}), saveSettings: vi.fn(async () => {}) };
+    const texture = { id: 'paper', name: 'paper', path: 'bundle/paper.png', bundleDir: 'bundle' };
+    env.appService = appService;
+    env.envConfig = { getAppService: async () => appService };
+    useSettingsStore.setState({
+      settings: {
+        globalViewSettings: {},
+        globalReadSettings: { customHighlightColors: HIGHLIGHT_COLOR_HEX },
+        customTextures: [texture],
+      } as unknown as SystemSettings,
+    });
+    render(<ThemePanel bookKey='' onRegisterReset={vi.fn()} />);
+
+    await waitFor(() => expect(useCustomTextureStore.getState().textures).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(appService.deleteImage).toHaveBeenCalledWith(expect.objectContaining(texture));
   });
 });

@@ -1486,11 +1486,9 @@ mod tests {
 
     #[test]
     fn opens_an_epub_without_reading_the_whole_file() {
-        let data = std::fs::read(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../src/__tests__/fixtures/data/sample-table-layout.epub"
-        ))
-        .unwrap();
+        // By this file's place, not the crate's: Readest Lite builds it too.
+        let data =
+            include_bytes!("../../src/__tests__/fixtures/data/sample-table-layout.epub").to_vec();
         let file = CountedFile {
             data: Cursor::new(&data),
             read: Default::default(),

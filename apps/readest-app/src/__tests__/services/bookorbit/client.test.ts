@@ -313,11 +313,23 @@ describe('BookOrbitClient library endpoints', () => {
     expect((await client.getLibraryBooks(1, 2)).map((b) => b.id)).toEqual([1, 2]);
   });
 
+  // #9484
+  it('lets the player cancel a track it fetches', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('audio'));
+    const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+    const { signal } = new AbortController();
+
+    await client.fetchAsset('/api/v1/audiobooks/8/assets/a1/content', undefined, signal);
+
+    expect(fetchMock.mock.lastCall![1].signal).toBe(signal);
+  });
+
   describe('downloadAsset', () => {
     const PATH = '/api/v1/audiobooks/9/assets/a1/content';
     const refused = 'request failed with status code 401: Unauthorized';
     const progress = vi.fn();
     const sentHeaders = () => tauriDownload.mock.calls.map((call) => call[3]);
+    const { signal } = new AbortController();
 
     beforeEach(() => {
       tauriDownload.mockReset();
@@ -330,7 +342,7 @@ describe('BookOrbitClient library endpoints', () => {
         { onTokensUpdated: vi.fn() },
       );
 
-      expect(await client.downloadAsset(PATH, '/cache/a.m4b', progress)).toEqual({
+      expect(await client.downloadAsset(PATH, '/cache/a.m4b', progress, signal)).toEqual({
         'content-type': 'audio/mp4',
       });
       expect(tauriDownload).toHaveBeenCalledExactlyOnceWith(
@@ -341,6 +353,7 @@ describe('BookOrbitClient library endpoints', () => {
         undefined,
         true,
         true,
+        signal,
       );
     });
 
@@ -350,7 +363,7 @@ describe('BookOrbitClient library endpoints', () => {
       fetchMock.mockResolvedValueOnce(json({ accessToken: 'fresh' }));
       const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
 
-      await client.downloadAsset(PATH, '/cache/a.m4b', progress);
+      await client.downloadAsset(PATH, '/cache/a.m4b', progress, signal);
 
       expect(sentHeaders()).toMatchObject([
         { Authorization: 'Bearer stale-token' },
@@ -362,7 +375,9 @@ describe('BookOrbitClient library endpoints', () => {
       tauriDownload.mockRejectedValueOnce('request failed with status code 404: Not Found');
       const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
 
-      await expect(client.downloadAsset(PATH, '/cache/a.m4b', progress)).rejects.toMatch(/404/);
+      await expect(client.downloadAsset(PATH, '/cache/a.m4b', progress, signal)).rejects.toMatch(
+        /404/,
+      );
       expect(tauriDownload).toHaveBeenCalledTimes(1);
       expect(fetchMock).not.toHaveBeenCalled();
     });

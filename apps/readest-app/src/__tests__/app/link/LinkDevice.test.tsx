@@ -123,6 +123,23 @@ describe('LinkDevice', () => {
     });
   });
 
+  // Once linked there is no code to enter: the page says so and offers a way out.
+  it('replaces the instructions with Done once the reader is linked', async () => {
+    inApp = true;
+    user = { email: 'reader@example.com' };
+    fetchWithAuthMock.mockResolvedValue(undefined);
+    window.history.pushState({}, '', '/link?code=RQGF-WDCF');
+    render(<LinkDevice />);
+    expect(screen.getByText(/Only enter a code shown on your own reader/)).toBeTruthy();
+    expect(screen.queryByText('Done')).toBeNull();
+    fireEvent.click(screen.getByText('Link Reader'));
+
+    await screen.findByText('Your reader is linked. It finishes signing in on its own.');
+    expect(screen.queryByText(/Only enter a code shown on your own reader/)).toBeNull();
+    fireEvent.click(screen.getByText('Done'));
+    expect(routerBackMock).toHaveBeenCalled();
+  });
+
   // Approving code A must not mark code B linked when B's link arrives while
   // A's request is still in flight.
   it('ignores the result of approving a code that is no longer shown', async () => {

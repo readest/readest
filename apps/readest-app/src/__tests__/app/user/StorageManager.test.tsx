@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import StorageManager from '@/app/user/components/StorageManager';
 import type { ListFilesParams } from '@/libs/storage';
+import { eventDispatcher } from '@/utils/event';
 
 const h = vi.hoisted(() => ({
   listFiles: vi.fn(),
@@ -175,5 +176,119 @@ describe('StorageManager labels', () => {
     });
     render(<StorageManager />);
     await waitFor(() => expect(screen.getByText('abc123.epub')).toBeTruthy());
+  });
+});
+
+describe('StorageManager when a request fails', () => {
+  const page = (name: string) => ({
+    files: [
+      {
+        file_key: `u1/Readest/Books/${name}/${name}.epub`,
+        file_size: 10,
+        book_hash: name,
+        replica_kind: null,
+        replica_id: null,
+        created_at: '2026-12-15T00:00:00Z',
+        updated_at: null,
+      },
+    ],
+    totalPages: 2,
+  });
+  const stats = { totalFiles: 7, totalSize: 20, quota: 100, usagePercentage: 20 };
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<T>((ok, fail) => {
+      resolve = ok;
+      reject = fail;
+    });
+    return { promise, resolve, reject };
+  };
+  const skeletons = (container: HTMLElement) => container.querySelectorAll('.skeleton').length;
+  const toast = vi.fn();
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    toast.mockReset();
+    eventDispatcher.on('toast', toast);
+    h.listFiles.mockReset().mockResolvedValue(page('first'));
+    h.getStorageStats.mockReset().mockResolvedValue(stats);
+  });
+
+  afterEach(() => {
+    cleanup();
+    eventDispatcher.off('toast', toast);
+    vi.restoreAllMocks();
+  });
+
+  it('offers a retry that loads both the files and the usage', async () => {
+    h.listFiles.mockRejectedValueOnce(new Error('timed out'));
+    h.getStorageStats.mockRejectedValueOnce(new Error('timed out'));
+    const { container } = render(<StorageManager />);
+
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(2));
+    expect(screen.getByRole('alert').textContent).toContain('Failed to load files');
+    expect(skeletons(container)).toBe(0);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]!);
+    await waitFor(() => expect(screen.getByText('first.epub')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('7')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('stays quiet when a request gives up after the page was left', async () => {
+    const list = deferred<never>();
+    h.listFiles.mockReturnValueOnce(list.promise);
+    const { unmount } = render(<StorageManager />);
+    await waitFor(() => expect(h.listFiles).toHaveBeenCalledTimes(1));
+
+    unmount();
+    list.reject(new Error('timed out'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('keeps the newer list when an older request gives up later', async () => {
+    const older = deferred<never>();
+    h.listFiles.mockReturnValueOnce(older.promise).mockResolvedValueOnce(page('second'));
+    render(<StorageManager />);
+    await waitFor(() => expect(screen.getByText('7')).toBeTruthy());
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'file_size-desc' } });
+    await waitFor(() => expect(screen.getByText('second.epub')).toBeTruthy());
+
+    older.reject(new Error('timed out'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('does not show the old rows for a page that failed to load', async () => {
+    render(<StorageManager />);
+    await waitFor(() => expect(screen.getByText('first.epub')).toBeTruthy());
+    h.listFiles.mockRejectedValueOnce(new Error('timed out')).mockResolvedValue(page('second'));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(screen.getByText('Page 2 of 2')).toBeTruthy();
+    expect(screen.queryByText('first.epub')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText('second.epub')).toBeTruthy());
+  });
+
+  it('keeps waiting for the usage when an older request gives up', async () => {
+    const older = deferred<never>();
+    const newer = deferred<typeof stats>();
+    h.listFiles.mockRejectedValueOnce(new Error('offline'));
+    h.getStorageStats.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    render(<StorageManager />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText('first.epub')).toBeTruthy());
+
+    older.reject(new Error('timed out'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    newer.resolve(stats);
+    await waitFor(() => expect(screen.getByText('7')).toBeTruthy());
   });
 });

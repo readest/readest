@@ -185,8 +185,9 @@ pub struct PlayoutControlRequest {
     pub login_url: Option<String>,
     pub login_body: Option<String>,
     // iOS "set-next": the files to play in turn once `path`, the one playing,
-    // ends (audiobook tracks, #8686). iOS "set-self-signed-streams": the URL
-    // prefixes whose streams may present a self-signed certificate (#8998).
+    // ends (audiobook tracks, #8686); on Android always empty, to take back the
+    // file queued. iOS "set-self-signed-streams": the URL prefixes whose streams
+    // may present a self-signed certificate (#8998).
     pub paths: Option<Vec<String>>,
 }
 
@@ -195,7 +196,7 @@ pub struct PlayoutControlRequest {
 pub struct PlayoutControlResponse {
     pub session: Option<i32>,
     // Android "set-loop": whether the span was set on the file now playing.
-    // iOS "set-next": whether `path` was still playing, so the files were set.
+    // "set-next": whether `path` was still playing, so the files were set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armed: Option<bool>,
 }
@@ -213,6 +214,9 @@ pub struct PlayoutPositionResponse {
     // iOS: the item that failed, once nothing is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_index: Option<i32>,
+    // iOS: it failed because it can't be decoded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undecodable: Option<bool>,
     // iOS: the bytes that have come in for the item, while it waits for data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub received_bytes: Option<i64>,
@@ -271,9 +275,12 @@ mod tests {
             "positionMs": 4000.0,
             "playing": false,
             "failedIndex": 2,
+            "undecodable": true,
         }))
         .unwrap();
-        assert_eq!(serde_json::to_value(&position).unwrap()["failedIndex"], 2);
+        let forwarded = serde_json::to_value(&position).unwrap();
+        assert_eq!(forwarded["failedIndex"], 2);
+        assert_eq!(forwarded["undecodable"], true);
     }
 
     #[test]

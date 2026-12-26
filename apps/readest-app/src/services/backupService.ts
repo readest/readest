@@ -80,6 +80,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'deviceAnchor',
   // Sync cursors — stale values make sync skip pulls or re-push everything.
   'lastSyncedAtBooks',
+  'booksPullUnfinished',
   'lastSyncedAtConfigs',
   'lastSyncedAtNotes',
   'lastSyncedAtReplicas',
@@ -922,7 +923,7 @@ async function restoreLibraryEntries(
   }
 
   // Save merged library
-  await appService.saveLibraryBooks(currentBooks);
+  await appService.saveLibraryBooks(currentBooks, { overwrite: true });
 
   return { booksAdded, booksUpdated, filesSkipped: damaged.size };
 }

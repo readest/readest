@@ -636,3 +636,56 @@ describe('useFileSync book stylesheets (#8245)', () => {
     }
   });
 });
+
+describe('useFileSync characters of Read Aloud', () => {
+  const ttsRoles = {
+    enabled: true,
+    characters: [{ id: 't', name: 'Tom', aliases: [], voices: { en: 'guy' } }],
+    updatedAt: 200,
+  };
+
+  test('those a peer set up reach the open book, and stay in the stored config', async () => {
+    routing.backends = ['webdav'];
+    const setStyles = vi.fn();
+    readerState.view = { renderer: { setStyles } };
+    readerState.viewSettings = { defaultFontSize: 14 };
+    readBookConfig.mockResolvedValueOnce(
+      remoteConfig({ updatedAt: 0, viewSettings: { ttsRoles } } as unknown as BookConfig),
+    );
+
+    renderHook(() => useFileSync('h1-view1'));
+
+    await waitFor(() => expect(saveConfigMock).toHaveBeenCalled());
+    expect(setViewSettingsMock).toHaveBeenCalledExactlyOnceWith('h1-view1', {
+      defaultFontSize: 14,
+      ttsRoles,
+    });
+    expect(bookDataState.config.viewSettings).toMatchObject({ ttsRoles });
+    // Nothing on the page changes.
+    expect(setStyles).not.toHaveBeenCalled();
+  });
+
+  test('changing them pushes them without a page turn', async () => {
+    vi.useFakeTimers();
+    try {
+      routing.backends = ['webdav'];
+      readerState.viewSettings = {};
+      const { rerender } = renderHook(() => useFileSync('h1-view1'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_000);
+      });
+      const pushes = pushBookConfig.mock.calls.length;
+      expect(pushes).toBeGreaterThan(0);
+
+      readerState.viewSettings = { ttsRoles };
+      rerender();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_000);
+      });
+
+      expect(pushBookConfig).toHaveBeenCalledTimes(pushes + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

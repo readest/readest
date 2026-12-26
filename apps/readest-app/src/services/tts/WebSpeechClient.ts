@@ -7,6 +7,7 @@ import { WEB_SPEECH_BLACKLISTED_VOICES } from './TTSData';
 import { TTSController } from './TTSController';
 import { getSpokenText } from './spokenText';
 import { TTSUtils } from './TTSUtils';
+import { offersVoice } from './voiceGroups';
 
 interface TTSBoundaryEvent {
   type: 'boundary' | 'end' | 'error';
@@ -24,6 +25,7 @@ async function* speakWithMarks(
   getRate: () => number,
   getPitch: () => number,
   getVoice: (lang: string) => Promise<SpeechSynthesisVoice | null>,
+  getRoleVoice: (mark: TTSMark) => Promise<SpeechSynthesisVoice | null>,
   setCurrentVoice: (voiceId: string) => void,
   setSpeakingLang: (lang: string) => void,
   dispatchSpeakMark: (mark: TTSMark) => void,
@@ -31,7 +33,7 @@ async function* speakWithMarks(
   const { marks } = parseSSMLMarks(ssml, primaryLang);
   const synth = window.speechSynthesis;
   const utterance = new SpeechSynthesisUtterance();
-  for (const mark of marks) {
+  for (const [i, mark] of marks.entries()) {
     const { language: voiceLang } = mark;
     dispatchSpeakMark(mark);
     utterance.text = getSpokenText(mark.text, voiceLang)?.text ?? mark.text;
@@ -39,7 +41,7 @@ async function* speakWithMarks(
     utterance.pitch = getPitch();
     const voice = await getVoice(voiceLang);
     if (voice) {
-      utterance.voice = voice;
+      utterance.voice = (await getRoleVoice(mark)) ?? voice;
       setCurrentVoice(voice.voiceURI);
     }
     if (voiceLang) {
@@ -66,6 +68,8 @@ async function* speakWithMarks(
       synth.speak(utterance);
     });
 
+    // The sentence goes on in its next part.
+    if (result.type === 'end' && marks[i + 1]?.name === mark.name) continue;
     yield result;
     if (result.type === 'error') {
       break;
@@ -174,6 +178,10 @@ export class WebSpeechClient implements TTSClient {
       () => this.#rate,
       () => this.#pitch,
       this.getWebSpeechVoiceFromLang,
+      async ({ voice, language }) =>
+        voice && offersVoice(await this.getVoices(language), voice)
+          ? (this.#voices.find((v) => v.id === voice) ?? null)
+          : null,
       (voiceId) => (this.#currentVoiceId = voiceId),
       (lang) => (this.#speakingLang = lang),
       (mark) => this.controller?.dispatchSpeakMark(mark),

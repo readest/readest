@@ -3319,5 +3319,21 @@
   "Rate Readest on the App Store": "Readest'i App Store'da değerlendirin",
   "Note Width": "Not genişliği",
   "Drag to move": "Taşımak için sürükleyin",
-  "Damaged files left out: {{skipped}}": "Atlanan hasarlı dosyalar: {{skipped}}"
+  "Damaged files left out: {{skipped}}": "Atlanan hasarlı dosyalar: {{skipped}}",
+  "This audio file can't be played": "Bu ses dosyası oynatılamıyor",
+  "Multi-role Narration": "Çok sesli anlatım",
+  "Add Character": "Karakter Ekle",
+  "Separate names with commas": "Adları virgülle ayırın",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Alıntılar, yanında adı geçen karakterin sesiyle okunur. Konuşan herkesi ekleyin.",
+  "Add Characters from X-Ray": "X-Ray'den karakter ekle",
+  "Find Speakers in This Chapter": "Bu bölümde konuşanları bul",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Yanında ad olmayan alıntılar için. Çevrelerindeki metin {{service}} hizmetine gönderilir.",
+  "Speakers found: {{number}}": "Bulunan konuşmacılar: {{number}}",
+  "Assign Voices": "Sesleri ata",
+  "Assign": "Ata",
+  "One each for characters without a voice, your favorites first.": "Sesi olmayan her karaktere bir tane, önce favorileriniz.",
+  "Find Speakers in the Book": "Kitapta konuşanları bul",
+  "Skips chapters already searched": "Daha önce aranan bölümleri atlar",
+  "Reading Voice": "Okuma sesi",
+  "Change Speaker": "Konuşanı değiştir"
 }

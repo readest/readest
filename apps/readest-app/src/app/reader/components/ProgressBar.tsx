@@ -17,7 +17,7 @@ import {
   getReferencePageInfo,
 } from '@/utils/progress';
 import {
-  type BottomCornerRadii,
+  type CornerRadii,
   footerInfoVisible,
   footerReservesBand,
   getCornerClearance,
@@ -75,7 +75,7 @@ interface ProgressBarProps {
   // The spread's Column Gap (px) in effect, 0 when none (getSpreadColumnGap).
   columnGap?: number;
   // Rounded screen corners this footer's ends run into.
-  cornerRadii?: BottomCornerRadii;
+  cornerRadii?: CornerRadii;
   // A fixed-layout page that runs past the viewport (usePageOverflow): the
   // footer hides unless it has a band of its own below the page.
   hidden?: boolean;
@@ -278,7 +278,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
     marked.split(TIME_MARK).join(durationLeft).split(PAGES_MARK).join(numberLeft);
   const timeLeftStr = fillMarks(timeLeftMarked);
   const timeAndPagesLeftStr = fillMarks(timeAndPagesLeftMarked);
-  const pagesLeftStr = showPagesLeft
+  const pagesLeftMarked = showPagesLeft
     ? localize
       ? remainingInBook
         ? _('{{number}} pages left in book', {
@@ -295,6 +295,9 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
             count: pagesLeft,
           })
     : '';
+  // These translations carry <0> and <1> for the <Trans> below; the label is
+  // plain text.
+  const pagesLeftStr = pagesLeftMarked.replace(/<\/?[01]>/g, '');
 
   const hasRemainingInfo = viewSettings.showRemainingTime || viewSettings.showRemainingPages;
   const hasTimeInfo = viewSettings.showCurrentTime;
@@ -359,10 +362,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   const textBottom = bottomPadding + viewSettings.marginBottomPx / 2 - fontSize / 2;
   const cornerClearance = (radius: number) =>
     isVertical ? 0 : getCornerClearance(radius, textBottom);
-  const inlinePadding = (inset: number, clearance: number, hostOffset = 0) => {
-    const padding = getMarginalInlinePadding(horizontalGap, inset, columnGap, hostOffset);
-    return clearance > 0 ? `max(${padding}, ${clearance.toFixed(1)}px)` : padding;
-  };
+  const inlinePadding = (inset: number, clearance: number, hostOffset = 0) =>
+    getMarginalInlinePadding(horizontalGap, inset, columnGap, hostOffset, clearance);
 
   return (
     <div
