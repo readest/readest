@@ -502,14 +502,58 @@ const TTSPlayerSheet = ({
     setView('role');
   };
 
-  const assigned =
+  const assign = (
+    characters: TTSCharacter[],
+    isMeant?: (character: TTSCharacter) => boolean,
+  ): TTSCharacter[] =>
     view === 'roles' && hasRoleVoices
-      ? assignVoices(roles.characters, roleLang, voiceGroups, [
-          selectedVoice,
-          voiceId,
-          TTSUtils.getDefaultVoice(roleLang)?.voiceId,
-        ])
-      : roles.characters;
+      ? assignVoices(
+          characters,
+          roleLang,
+          voiceGroups,
+          [selectedVoice, voiceId, TTSUtils.getDefaultVoice(roleLang)?.voiceId],
+          isMeant,
+        )
+      : characters;
+  const assigned = assign(roles.characters);
+
+  const addFromXRay = async () => {
+    const ids = new Map(xrayCharacters.map(({ name }) => [name, uniqueId()]));
+    // Each a voice of their gender: one that may not suit them waits for Assign.
+    const give = (characters: TTSCharacter[]) =>
+      assign(characters, ({ id, gender }) => !!gender && [...ids.values()].includes(id));
+    saveRoles({
+      enabled: roles.enabled || !roles.characters.length,
+      characters: give([
+        ...roles.characters,
+        ...xrayCharacters.map(({ name, aliases, gender }) => ({
+          id: ids.get(name)!,
+          name,
+          aliases,
+          voices: {},
+          ...(gender && { gender }),
+        })),
+      ]),
+    });
+    const unknown = xrayCharacters.filter(({ gender }) => !gender);
+    if (!unknown.length) return;
+    const { askGenders } = await import('@/services/xray/genders');
+    const genders = new Map(
+      [...(await askGenders(unknown))].map(([name, gender]) => [ids.get(name), gender]),
+    );
+    // As they are now: they can be edited while it asks.
+    const now = getViewSettings(bookKey)?.ttsRoles;
+    if (!genders.size || !now) return;
+    saveRoles({
+      ...now,
+      characters: give(
+        now.characters.map((character) => {
+          const gender = character.gender ?? genders.get(character.id);
+          return gender ? { ...character, gender } : character;
+        }),
+      ),
+    });
+  };
 
   const openVoices = () => {
     // Like the voice library, every visit starts on all engines, unfiltered.
@@ -1207,15 +1251,7 @@ const TTSPlayerSheet = ({
             setRoleId(uniqueId());
             setView('role');
           }}
-          onAddFromXRay={
-            xrayCharacters.length > 0
-              ? () =>
-                  saveRoles({
-                    enabled: roles.enabled || !roles.characters.length,
-                    characters: [...roles.characters, ...xrayCharacters],
-                  })
-              : undefined
-          }
+          onAddFromXRay={xrayCharacters.length > 0 ? addFromXRay : undefined}
           onAssign={
             assigned !== roles.characters
               ? () => saveRoles({ ...roles, characters: assigned })

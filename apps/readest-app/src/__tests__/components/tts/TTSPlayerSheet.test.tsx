@@ -130,8 +130,12 @@ vi.mock('@/app/reader/components/tts/TTSChaptersView', () => ({
 }));
 
 const ai = vi.hoisted(() => ({
-  xray: undefined as { name: string; type: string; aliases: string[] }[] | undefined,
+  xray: undefined as
+    | { name: string; type: string; aliases: string[]; gender?: 'female' | 'male' }[]
+    | undefined,
+  askGenders: vi.fn(async (_people: unknown) => new Map<string, 'female' | 'male'>()),
 }));
+vi.mock('@/services/xray/genders', () => ({ askGenders: ai.askGenders }));
 vi.mock('@/services/xray/xrayService', () => ({
   isXRayAvailable: () => true,
   getBookXRay: async () => (ai.xray ? { entities: ai.xray } : null),
@@ -1505,6 +1509,39 @@ describe('TTSPlayerSheet', () => {
         characters: [tom, { id: expect.any(String), name: 'Ivan', aliases: ['Vanya'], voices: {} }],
       });
       expect(screen.queryByText('Add Characters from X-Ray')).toBeNull();
+    });
+
+    test('gives the characters from the X-Ray voices of their gender', async () => {
+      const [ivan, vera, olga] = [
+        { name: 'Ivan', type: 'character', aliases: [], gender: 'male' as const },
+        { name: 'Vera', type: 'character', aliases: [], gender: 'female' as const },
+        { name: 'Olga', type: 'character', aliases: [] },
+      ];
+      ai.xray = [olga, vera, ivan];
+      // An X-Ray from before it told genders: those are asked for.
+      ai.askGenders.mockResolvedValueOnce(new Map([['Olga', 'female']]));
+      const voices = ['jen', 'kim'].map((id) => ({
+        ...voiceGroups[0]!.voices[0]!,
+        id,
+        name: id,
+      }));
+      const groups = [{ ...voiceGroups[0]!, voices: [...voiceGroups[0]!.voices, ...voices] }];
+      await open({ onGetVoices: vi.fn().mockResolvedValue(groups) });
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      const voicesOf = () =>
+        saved()?.characters.map((each) => [
+          each['name'],
+          (each['voices'] as Record<string, string>)['en'],
+        ]);
+      // At once for those it knows; nobody gets just any voice.
+      expect(voicesOf()).toEqual([
+        ['Olga', undefined],
+        ['Vera', 'jen'],
+        ['Ivan', 'guy'],
+      ]);
+      await waitFor(() => expect(voicesOf()?.[0]).toEqual(['Olga', 'kim']));
+      expect(ai.askGenders).toHaveBeenCalledWith([olga]);
+      expect(saved()?.characters[0]).toMatchObject({ gender: 'female', assigned: { en: 'kim' } });
     });
 
     test('offers someone who only shares another name with a character', async () => {
