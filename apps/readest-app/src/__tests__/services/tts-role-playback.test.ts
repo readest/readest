@@ -22,6 +22,7 @@ const VOICES = [
   { id: 'jean', name: 'Jean', lang: 'fr-FR' },
   { id: 'lucia', name: 'Lucía', lang: 'es-ES' },
   { id: 'pablo', name: 'Pablo', lang: 'es-ES' },
+  { id: 'anna', name: 'Anna', lang: 'en-US' },
 ];
 const ticks = (seconds: number) => seconds * 10_000_000;
 
@@ -237,6 +238,33 @@ describe('reading characters in their own voices', () => {
     await controller.stop();
   });
 
+  test('and a voice picked just before it closes', async () => {
+    let settings = roles();
+    const { controller } = await setUp(
+      '<p>It was late.</p><p>“Go home,” said Tom.</p>',
+      () => settings,
+    );
+    void controller.start();
+    await flush();
+    settings = roles('anna');
+    controller.detachView();
+    requests = [];
+    void controller.forward();
+    await flush();
+    expect(asked()[0]).toEqual(['anna', '“Go home,”']);
+    await controller.stop();
+  });
+
+  test('a voice whose id has the marks the text is cleaned of', async () => {
+    VOICES.push({ id: 'my*voice...–2', name: 'Mine', lang: 'en-US' });
+    const { controller } = await setUp('<p>“Go home,” said Tom.</p>', () => roles('my*voice...–2'));
+    void controller.start();
+    await flush();
+    VOICES.pop();
+    expect(asked()[0]).toEqual(['my*voice...–2', '“Go home,”']);
+    await controller.stop();
+  });
+
   test('the lengths of stored lines are looked up in the characters’ voices too', async () => {
     const { controller, client } = await setUp(TEXT, () => roles());
     const getSectionDurations = vi.fn(async () => new Map<number, number>());
@@ -442,6 +470,30 @@ describe('a sentence spoken in parts', () => {
     controller.prepareSpeakWords(['Tom', 'said']);
     controller.dispatchSpeakWord(0);
     expect(starts.at(-1)).toBe('“Tom said go,” '.length);
+  });
+
+  test.each([
+    ['none of the earlier part’s words were', ['nineteen', 'ninety']],
+    ['its last words were not', ['go', 'nineteen', 'ninety']],
+  ])('nor when %s found on the page', async (_what, words) => {
+    const { controller } = await setUp('<p>“Go, Tom, 1990,” Tom said.</p>', () => roles());
+    controller.view.tts!.start();
+    const starts: number[] = [];
+    vi.mocked(controller.view.getCFI).mockImplementation((_index, range) => {
+      starts.push(range!.startOffset);
+      return range!.toString();
+    });
+    controller.dispatchSpeakMark({
+      offset: 0,
+      name: '0',
+      text: '“Go, Tom, 1990,”',
+      language: 'en',
+    });
+    controller.prepareSpeakWords(words);
+    controller.dispatchSpeakMark({ offset: 16, name: '0', text: ' Tom said.', language: 'en' });
+    controller.prepareSpeakWords(['Tom', 'said']);
+    controller.dispatchSpeakWord(0);
+    expect(starts.at(-1)).toBe('“Go, Tom, 1990,” '.length);
   });
 
   test('nor when a part with word times came before that one', async () => {

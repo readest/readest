@@ -69,6 +69,24 @@ describe('who says a quote', () => {
     expect(read('قال أحمد: «هيا بنا»', cast('أحمد'))[1]).toEqual(['أحمد', '«هيا بنا»']);
   });
 
+  test('nor when it is said to them after the quote, or elsewhere in the paragraph', () => {
+    const people = cast('贾母', '黛玉');
+    expect(read('“来。”贾母向黛玉说。', people)[0]).toEqual(['贾母', '“来。”']);
+    expect(read('“来。”黛玉说。', people)[0]).toEqual(['黛玉', '“来。”']);
+    for (const body of [
+      '“来。”姊妹们对黛玉说。',
+      '贾母不语。“来。”姊妹们对黛玉说。',
+      '又问黛玉：“可有玉没有？”又道：“拿来。”',
+      // Named twice, as the listener and as the one who speaks: not the other.
+      '贾母问黛玉，黛玉道：“没有。”',
+      // Nor whoever else is about.
+      '贾母不语。“来。”有人又问黛玉。“去。”',
+    ]) {
+      expect(read(body, people)).toEqual([['-', body]]);
+    }
+    expect(read('姊妹们问黛玉，黛玉道：“没有。”', people)[1]).toEqual(['黛玉', '“没有。”']);
+  });
+
   test('a name spaced otherwise than in the book', () => {
     const jane = { id: 'j', name: 'Mary  Jane', aliases: [], voices: { xx: 'voice-Jane' } };
     expect(read('“Go,” said Mary\nJane.', [jane])[0]).toEqual(['Jane', '“Go,”']);
