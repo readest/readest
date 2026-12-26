@@ -27,6 +27,7 @@ type Renderer = HTMLElement & {
 let renderer: Renderer;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   renderer.destroy();
   renderer.remove();
 });
