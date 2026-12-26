@@ -25,9 +25,11 @@ export async function loadLibraryBooks(
 
 /**
  * Preserve field-level edits on disk (`readingStatus`, metadata/tags, cover,
- * group) when a caller saves a row carrying older field clocks—for example,
- * a reader window flushing progress while the library window edited the book.
- * Strict `>` keeps ties favouring `incoming` so routine in-place saves win.
+ * group) when a reading save flushes a row carrying older field clocks—for
+ * example, a reader window flushing progress while the library window edited
+ * the book. Kept scoped to `options.reading` so authoritative non-reading saves
+ * (such as backup restoration replacing cover bytes and `coverHash`) still win.
+ * Strict `>` keeps ties favouring `incoming`.
  */
 function preserveFresherOnDiskFields(onDisk: Book, incoming: Book): Book {
   let resolved = incoming;
@@ -109,7 +111,10 @@ export async function saveLibraryBooks(
       }
       if (book.updatedAt < onDisk.deletedAt) continue;
     }
-    merged.set(book.hash, onDisk ? preserveFresherOnDiskFields(onDisk, book) : book);
+    merged.set(
+      book.hash,
+      onDisk && options?.reading ? preserveFresherOnDiskFields(onDisk, book) : book,
+    );
   }
   await safeSaveJSON(fs, getLibraryFilename(), 'Books', Array.from(merged.values()));
 }

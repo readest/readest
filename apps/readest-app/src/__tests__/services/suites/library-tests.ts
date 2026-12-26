@@ -348,5 +348,31 @@ export function libraryTests(getService: () => AppService) {
       expect(bookA.groupName).toBe('New Group');
       expect(bookA.groupUpdatedAt).toBe(5000);
     });
+
+    it('should allow non-reading saves (e.g., backup restore) to replace coverHash even with an older coverUpdatedAt', async () => {
+      const service = getService();
+      await service.saveLibraryBooks([
+        makeBook({
+          hash: 'a',
+          coverHash: 'current-cover',
+          coverUpdatedAt: 5000,
+          updatedAt: 5000,
+        }),
+      ]);
+
+      await service.saveLibraryBooks([
+        makeBook({
+          hash: 'a',
+          coverHash: 'restored-cover',
+          coverUpdatedAt: 1000,
+          updatedAt: 6000,
+        }),
+      ]);
+
+      const loaded = await service.loadLibraryBooks();
+      expect(loaded).toHaveLength(1);
+      expect(loaded[0]!.coverHash).toBe('restored-cover');
+      expect(loaded[0]!.coverUpdatedAt).toBe(1000);
+    });
   });
 }

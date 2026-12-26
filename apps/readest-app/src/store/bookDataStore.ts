@@ -57,9 +57,16 @@ const saveLibraryAfterReading = (appService: LibrarySaver) => {
   const hashes = readSinceLibrarySave;
   readSinceLibrarySave = new Set();
   const readingBooks = useLibraryStore.getState().library.filter((book) => hashes.has(book.hash));
-  return appService.saveLibraryBooks(readingBooks, {
-    reading: { hashes, onDeleted: letGoOfDeletedBook },
-  });
+  return appService
+    .saveLibraryBooks(readingBooks, {
+      reading: { hashes, onDeleted: letGoOfDeletedBook },
+      throwOnFailure: true,
+    })
+    .catch((err) => {
+      for (const hash of hashes) readSinceLibrarySave.add(hash);
+      scheduleLibrarySave(appService);
+      throw err;
+    });
 };
 const scheduleLibrarySave = (appService: LibrarySaver) => {
   librarySaveAppService = appService;

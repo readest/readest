@@ -559,6 +559,38 @@ describe('bookDataStore', () => {
       expect([...options.reading.hashes]).toEqual(['h1']);
     });
 
+    test('restores failed reading hashes and retries on subsequent flush (#9649)', async () => {
+      const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+      const saveLibraryBooks = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('disk write failed'))
+        .mockResolvedValueOnce(undefined);
+      const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+
+      useLibraryStore
+        .getState()
+        .setLibrary([
+          makeLibraryBook({ hash: 'h1', progress: [1, 100] }),
+          makeLibraryBook({ hash: 'h2', progress: [1, 100] }),
+        ]);
+
+      const d1 = makeBookData('h1', { progress: [12, 100] });
+      const d2 = makeBookData('h2', { progress: [20, 100] });
+      useBookDataStore.setState({ booksData: { h1: d1, h2: d2 } });
+
+      await useBookDataStore.getState().saveConfig(envConfig, 'h1', d1.config!, FAKE_SETTINGS);
+      await expect(flushPendingLibrarySave()).rejects.toThrow('disk write failed');
+
+      await useBookDataStore.getState().saveConfig(envConfig, 'h2', d2.config!, FAKE_SETTINGS);
+      await flushPendingLibrarySave();
+
+      expect(saveLibraryBooks).toHaveBeenCalledTimes(2);
+      const [retryBooks, retryOptions] = saveLibraryBooks.mock.calls[1]!;
+      expect(retryOptions.throwOnFailure).toBe(true);
+      expect(retryBooks.map((b: Book) => b.hash).sort()).toEqual(['h1', 'h2']);
+      expect(new Set(retryOptions.reading.hashes)).toEqual(new Set(['h1', 'h2']));
+    });
+
     test('does nothing for unknown book hash', async () => {
       const saveBookConfig = vi.fn().mockResolvedValue(undefined);
       const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
