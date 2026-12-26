@@ -51,6 +51,21 @@ describe('giving characters voices', () => {
     ]);
   });
 
+  test('another one once their gender is known, unless the reader picked it', () => {
+    const given = assignVoices([who('Tom'), who('Anna')], 'en', [VOICES], []);
+    expect(given.map(({ voices }) => voices['en'])).toEqual(['Aria', 'Guy']);
+    const known = [
+      { ...given[0]!, gender: 'male' as const },
+      { ...given[1]!, gender: 'female' as const },
+      who('Ivan', 'male', 'Jenny'),
+    ];
+    const nobodyNew = () => false;
+    const replaced = assignVoices(known, 'en', [VOICES], [], nobodyNew);
+    // Jenny is Ivan's by the reader's choice, and no other woman's voice is left.
+    expect(replaced.map(({ voices }) => voices['en'])).toEqual(['Eric', 'Guy', 'Jenny']);
+    expect(assignVoices(replaced, 'en', [VOICES], [], nobodyNew)[1]!.voices['en']).toBe('Aria');
+  });
+
   test('neither the reading voice nor one a character has', () => {
     const cast = [who('Tom', 'male', 'Guy'), who('Ivan', 'male'), who('Anna', 'female')];
     expect(assign(cast, [VOICES], ['Aria', undefined])).toEqual([

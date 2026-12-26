@@ -41,11 +41,16 @@ vi.mock('@/services/tts/speakerStore', () => ({
 }));
 
 import { useSpeakerSearch } from '@/app/reader/components/tts/useSpeakerSearch';
+import type { TTSVoice } from '@/services/tts/types';
 
 describe('finding who speaks in the chapter being read', () => {
   const dialogue = [{ text: '“Yes.”', quotes: [{ start: 0, end: 6 }], speakers: [undefined] }];
   const list = vi.fn(async (): Promise<typeof dialogue | null> => dialogue);
-  const voices = ['Reader', 'Guy', 'Eric'].map((id) => ({ id, name: id, lang: 'en-US' }));
+  const voices: TTSVoice[] = ['Reader', 'Guy', 'Eric'].map((id) => ({
+    id,
+    name: id,
+    lang: 'en-US',
+  }));
   const tts = {
     ttsLang: 'en-US',
     handleListDialogue: list,
@@ -150,8 +155,30 @@ describe('finding who speaks in the chapter being read', () => {
     // Of the engine reading.
     expect(tts.handleGetVoices).toHaveBeenCalledWith('en-US', true);
     expect(state.save.mock.calls.map((call) => call[3])).toEqual([
-      { characters: [{ ...tom, voices: { en: 'Guy' } }, ivan, eva] },
+      { characters: [{ ...tom, voices: { en: 'Guy' }, assigned: { en: 'Guy' } }, ivan, eva] },
     ]);
+  });
+
+  test('replaces a voice given to them before their gender was known', async () => {
+    tts.handleGetVoices.mockResolvedValueOnce([
+      {
+        id: 'edge',
+        name: 'Edge',
+        voices: [
+          { id: 'Guy', name: 'Guy', lang: 'en-US', gender: 'male' },
+          { id: 'Jenny', name: 'Jenny', lang: 'en-US', gender: 'female' },
+        ],
+      },
+    ]);
+    await start();
+    const given = { voices: { en: 'Guy' }, assigned: { en: 'Guy' } };
+    state.characters = [{ id: 'e', name: 'Eva', aliases: [], ...given }];
+    await act(async () =>
+      finish.resolve({ count: 1, genders: new Map([['e', 'female']]), speaking: new Set() }),
+    );
+    expect(state.save.mock.calls[0]![3]).toMatchObject({
+      characters: [{ name: 'Eva', gender: 'female', voices: { en: 'Jenny' } }],
+    });
   });
 
   test('cancelled, it says nothing', async () => {
@@ -211,7 +238,7 @@ describe('finding who speaks in the chapter being read', () => {
       state.characters = roles.characters;
     });
     await start('book');
-    expect(state.characters).toEqual([
+    expect(state.characters).toMatchObject([
       { ...tom, voices: { en: 'Guy' } },
       { ...ivan, voices: { en: 'Eric' } },
       eva,

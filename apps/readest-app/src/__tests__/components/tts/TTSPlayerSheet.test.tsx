@@ -1438,7 +1438,7 @@ describe('TTSPlayerSheet', () => {
       expect(screen.queryByText('Assign Voices')).toBeNull();
       await act(async () => load());
       fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
-      expect(saved()?.characters).toEqual([{ ...anna, voices: { en: 'jean' } }]);
+      expect(saved()?.characters).toMatchObject([{ ...anna, voices: { en: 'jean' } }]);
     });
 
     test('assigns voices for the language being read, whatever was picked before', async () => {
@@ -1457,7 +1457,7 @@ describe('TTSPlayerSheet', () => {
       inFrench();
       for (let i = 0; i < 2; i++) fireEvent.click(screen.getByLabelText('Go Back'));
       fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
-      expect(saved()?.characters).toEqual([{ ...anna, voices: { en: expect.any(String) } }]);
+      expect(saved()?.characters).toMatchObject([{ ...anna, voices: { en: expect.any(String) } }]);
 
       // Deleting a character leads back to the list too.
       const ivan = { id: 'i', name: 'Ivan', aliases: [], voices: {} };
@@ -1468,7 +1468,7 @@ describe('TTSPlayerSheet', () => {
       fireEvent.click(screen.getByLabelText('Go Back'));
       fireEvent.click(screen.getByText('Delete'));
       fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
-      expect(saved()?.characters).toEqual([{ ...ivan, voices: { en: expect.any(String) } }]);
+      expect(saved()?.characters).toMatchObject([{ ...ivan, voices: { en: expect.any(String) } }]);
     });
 
     test('adds the characters the X-Ray knows and the list doesn’t', async () => {
@@ -1538,7 +1538,7 @@ describe('TTSPlayerSheet', () => {
       // The reading voice (ava) stays the narration's, and Tom keeps his.
       expect(saved()).toEqual({
         enabled: false,
-        characters: [tom, { ...anna, voices: { en: 'jen' } }],
+        characters: [tom, { ...anna, voices: { en: 'jen' }, assigned: { en: 'jen' } }],
       });
       expect(screen.queryByText('Assign Voices')).toBeNull();
     });
