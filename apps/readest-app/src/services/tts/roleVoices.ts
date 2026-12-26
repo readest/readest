@@ -42,6 +42,9 @@ const findSpeech = (text: string): Span[] => {
   return findDialogue(text).filter((span) => isSpeech(text, span));
 };
 
+const LISTENER_NEXT =
+  /(?:[向对對朝问問叫命劝勸骂罵与與和同跟]|(?<![这這那一两兩几幾])回|告[诉訴]|[指拉携攜][着著了]?)$/;
+
 /**
  * Who says each span: the one character its tag names, else the one the
  * paragraph's tags name, else the one its narration names. Several, or none,
@@ -69,13 +72,14 @@ const findSpeakers = (
     }
     return found;
   };
-  // 贾母又问黛玉：“…” In Chinese a name between a verb and the quote is whom it is
-  // said to.
-  const spokenTo = (lead: string) => {
-    const last = [...lead.matchAll(pattern)].at(-1);
-    if (!last || !/\p{sc=Han}$/u.test(lead.slice(0, last.index))) return undefined;
-    return /^\s*[:：,，]$/.test(lead.slice(last.index + last[0].length)) ? last : undefined;
-  };
+  // In Chinese a name after 向, 问 and the like is whom it is said to (贾母向黛玉
+  // 道：“…”), and so is one between any verb and the quote (贾母嘱咐黛玉：“…”).
+  const spokenTo = (lead: string) =>
+    [...lead.matchAll(pattern)].filter(({ 0: name, index }) => {
+      const before = lead.slice(0, index);
+      if (LISTENER_NEXT.test(before)) return true;
+      return /\p{sc=Han}$/u.test(before) && /^\s*[:：,，]$/.test(lead.slice(index + name.length));
+    });
   // Its sentences: a full stop in a name (Mr. Baker) ends none.
   const sentences = (narration: string) => {
     const names = [...narration.matchAll(pattern)];
@@ -98,9 +102,9 @@ const findSpeakers = (
     const before = gaps[i]!.trimEnd();
     // Tom said: “…”
     const lead = /[:：,，]$/.test(before) ? sentences(before).at(-1)! : '';
-    const listener = spokenTo(lead);
-    listeners.push(named(listener?.[0] ?? ''));
-    const leading = named(lead.slice(0, listener?.index));
+    const listener = named(spokenTo(lead).join('\n'));
+    listeners.push(listener);
+    const leading = new Set([...named(lead)].filter((character) => !listener.has(character)));
     if (/[:：]$/.test(lead)) return leading;
     // “…,” said Tom. A full stop before the closing mark ends the sentence, so
     // what follows is another; 。 doesn't (“走吧。”林岚说。).
@@ -113,10 +117,8 @@ const findSpeakers = (
   const paragraph =
     only(new Set(tags.flatMap((tag) => [...tag]))) ??
     (tags.some((tag) => tag.size) ? undefined : only(named(gaps.join('\n'))));
-  return tags.map((tag, i) => {
-    if (tag.size) return only(tag);
-    return paragraph && !listeners[i]!.has(paragraph) ? paragraph : undefined;
-  });
+  // Said to someone named, by someone who isn't: not by who else is about.
+  return tags.map((tag, i) => (tag.size || listeners[i]!.size ? only(tag) : paragraph));
 };
 
 const readText = (ssml: string, before = '') => {
