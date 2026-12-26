@@ -176,8 +176,8 @@ impl LastReader {
     }
 }
 
-/// Opens `window` the way the last used reader window was left.
-fn follow_last_reader<R: Runtime>(window: &Window<R>, last: Geometry) -> tauri::Result<()> {
+/// Gives `window` the size and place of the last used reader window.
+fn place_like<R: Runtime>(window: &Window<R>, last: Geometry) -> tauri::Result<()> {
     // A step down and to the right of a window that is still open, so that it
     // isn't hidden.
     let others = window.app_handle().webview_windows();
@@ -202,6 +202,11 @@ fn follow_last_reader<R: Runtime>(window: &Window<R>, last: Geometry) -> tauri::
     } else {
         window.center()?;
     }
+    Ok(())
+}
+
+/// Lets `window` fill the screen if the last used reader window did.
+fn fill_like<R: Runtime>(window: &Window<R>, last: Geometry) -> tauri::Result<()> {
     if last.maximized {
         window.maximize()?;
     }
@@ -211,11 +216,11 @@ fn follow_last_reader<R: Runtime>(window: &Window<R>, last: Geometry) -> tauri::
     Ok(())
 }
 
-/// Tauri plugin that sanitizes the saved window state during setup, and starts
+/// Tauri plugin that sanitizes the saved window state during setup, and places
 /// a book without a saved state like the last reader window. Register it
 /// immediately **before** `tauri-plugin-window-state`: the bad geometry is
-/// gone before that plugin loads the file, and the first geometry it records
-/// for a new book is the one set here.
+/// gone before that plugin loads the file, and the size it records for a new
+/// book is the one set here.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("window-state-sanitizer")
         .setup(|app, _api| {
@@ -229,17 +234,38 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             Ok(())
         })
         .on_window_ready(|window| {
-            if !window.label().starts_with("reader-") {
+            let Some(books) = reader_books(window.label()) else {
                 return;
-            }
+            };
             let reader = window.state::<LastReader>();
-            let key = window_state_label(window.label()).to_string();
-            let is_new = reader.saved.lock().unwrap().insert(key);
-            // Taken out of the lock first: the calls below wait for the main
-            // thread, which takes it for the events they cause.
+            let is_new = !reader.saved.lock().unwrap().contains(books);
+            // Out of the lock before the window moves: that waits for the main
+            // thread, which takes the lock for the events of other windows.
             let last = *reader.geometry.lock().unwrap();
             if let (true, Some(last)) = (is_new, last) {
-                if let Err(e) = follow_last_reader(&window, last) {
+                if let Err(e) = place_like(&window, last) {
+                    log::error!("Failed to place a book like the last reader window: {e}");
+                }
+            }
+        })
+        .build()
+}
+
+/// Tauri plugin that lets a new book fill the screen like the last reader
+/// window, and keeps track of that window. Register it **after**
+/// `tauri-plugin-window-state`, which would otherwise record the size of the
+/// screen as the one to go back to.
+pub fn last_reader<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("last-reader-window")
+        .on_window_ready(|window| {
+            let Some(books) = reader_books(window.label()) else {
+                return;
+            };
+            let reader = window.state::<LastReader>();
+            let is_new = reader.saved.lock().unwrap().insert(books.to_string());
+            let last = *reader.geometry.lock().unwrap();
+            if let (true, Some(last)) = (is_new, last) {
+                if let Err(e) = fill_like(&window, last) {
                     log::error!("Failed to open a book like the last reader window: {e}");
                 }
             }

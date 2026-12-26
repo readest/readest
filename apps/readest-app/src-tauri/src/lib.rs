@@ -820,6 +820,8 @@ pub fn run() {
     let window_state = window_state.skip_initial_state("main");
     #[cfg(desktop)]
     let builder = builder.plugin(window_state.build());
+    #[cfg(desktop)]
+    let builder = builder.plugin(window_state::last_reader());
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(macos::traffic_light::init());
