@@ -149,7 +149,7 @@ export const whoSpeaks = (
   });
 };
 
-/** The quotes of a paragraph someone says in a row: nobody is the reading voice, as the reader picked. */
+/** The quotes of a paragraph someone says in a row: nobody is the reading voice, as the reader picked or for want of a name. */
 export interface Speech {
   speaker?: TTSCharacter;
   paragraph: string;
@@ -167,7 +167,8 @@ export const speechByMark = (
   const paragraph = paragraphKey(dialogue.text);
   const speech: (Speech | undefined)[] = [];
   whoSpeaks(dialogue, characters, known).forEach((speaker, at) => {
-    if (!speaker && known.picked?.[paragraph]?.[at] !== '') return;
+    // Nobody is shown only where that is an answer: the AI's, or the reader's.
+    if (!speaker && !known.found?.[paragraph] && known.picked?.[paragraph]?.[at] !== '') return;
     const before = speech[at - 1];
     speech[at] = before && before.speaker === speaker ? before : { speaker, paragraph, quotes: [] };
     speech[at].quotes.push(at);

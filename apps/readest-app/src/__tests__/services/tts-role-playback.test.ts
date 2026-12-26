@@ -432,6 +432,22 @@ describe('with speakers found for the book', () => {
     expect(speakers!.flat().every(({ paragraph }) => paragraph === paragraphKey(text))).toBe(true);
   });
 
+  test('a quote the AI looked at and couldn’t place can be given to someone too', async () => {
+    const asked = '“One.” He sat. “Two.”';
+    const { controller } = await setUpFound(
+      speakersFile(asked, [null, null]),
+      `<p>${asked}</p><p>“Not asked about yet.”</p>`,
+    );
+    const { lines, speakers } = (await controller.getLyrics())!;
+    expect(lines.map((line, i) => [line, speakers![i]!.map(({ quotes }) => quotes)])).toEqual([
+      ['“One.”', [[0, 1]]],
+      ['He sat.', []],
+      ['“Two.”', [[0, 1]]],
+      ['“Not asked about yet.”', []],
+    ]);
+    expect(namesOf(speakers![0])).toBe('reading voice');
+  });
+
   test('and in a translation read on its own', async () => {
     const said = '“Vete”, dijo él.';
     const { controller } = await setUpFound(
