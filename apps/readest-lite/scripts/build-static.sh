@@ -168,6 +168,9 @@ export CARGO_TARGET_DIR=$WORK/target   # off the host build's target/ lock
 
 # These devices have no keyboard for apps to use, so Readest shows its own (src-tauri/src/main.rs).
 export READEST_LITE_NO_KEYBOARD=1
+# On a device the app is Readest, and so are its folders. A build for a computer keeps the id in
+# tauri.conf.json, and with it folders of its own.
+export TAURI_CONFIG='{"identifier":"com.bilingify.readest"}'
 
 # No default features: `system-fonts` is fontconfig, and Lite's fonts come from BLITZ_FONTS.
 cd "$LITE"
