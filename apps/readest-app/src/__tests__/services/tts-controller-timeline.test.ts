@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, Mock, test, vi } from 'vitest';
+import { clearGlosses } from '@/app/reader/utils/wordlensRuby';
 import { TTSController } from '@/services/tts/TTSController';
 import { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
 import { getMeasuredDuration, recordMeasuredDuration } from '@/services/tts/ttsDuration';
@@ -384,6 +385,14 @@ describe('TTSController lyrics', () => {
     controller.setSkipInlineAnnotations(true);
     const { lines } = (await controller.getLyrics())!;
     expect(lines[0]).toBe(`${S0.slice(0, -1)} 憂鬱と辞書 (じしょ).`);
+  });
+
+  test('a line stays whole when Word Lens is switched off', async () => {
+    gloss(sentenceRanges[0]!, 'The', 'that');
+    await controller.ensureTimeline();
+    clearGlosses(sentenceRanges[0]!.startContainer.ownerDocument!);
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines).toEqual([S0.replace('The', 'The (that)'), S1, S2]);
   });
 
   // Books draw rare characters with them, in a font of their own.

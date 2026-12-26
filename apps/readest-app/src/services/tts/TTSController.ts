@@ -1450,6 +1450,7 @@ export class TTSController extends EventTarget {
         sentences.push({
           ...entry,
           text: this.#skipInlineAnnotations ? stripInlineReadingAnnotations(text) : text,
+          lyric: lyricText(entry.range, this.#skipInlineAnnotations),
         });
       }
     }
@@ -1760,11 +1761,9 @@ export class TTSController extends EventTarget {
     const narration = this.#narratedSection;
     const lines: string[] = [];
     for (let i = 0; i < (narration?.sentences.length ?? timeline.length); i++) {
-      // A recording's text has no Word Lens glosses in it.
-      const text = narration
-        ? narration.sentences[i]?.text
-        : lyricText(timeline.sentenceAt(i)!.range, this.#skipInlineAnnotations);
-      lines.push(normalizeLyricText(text ?? ''));
+      const sentence = narration ? narration.sentences[i] : timeline.sentenceAt(i);
+      const lyric = narration ? undefined : timeline.sentenceAt(i)?.lyric;
+      lines.push(normalizeLyricText(lyric ?? sentence?.text ?? ''));
     }
     return { sectionIndex: this.#ttsSectionIndex, sheet: this.#ttsDocSheet, lines };
   }
