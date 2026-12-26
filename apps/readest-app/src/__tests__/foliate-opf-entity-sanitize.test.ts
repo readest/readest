@@ -18,7 +18,7 @@
 // yield its metadata.
 import { describe, expect, it } from 'vitest';
 
-import { parseEpubMetadataFromXML } from 'foliate-js/epub.js';
+import { EPUB, parseEpubMetadataFromXML } from 'foliate-js/epub.js';
 
 const NBSP = String.fromCharCode(160);
 
@@ -63,5 +63,46 @@ describe('OPF XML entity sanitization', () => {
     const xml = opf('R&amp;D&#160;Press&nbsp;Ltd', COVER);
     const { metadata } = parseEpubMetadataFromXML(xml);
     expect(metadata.title).toBe(`R&D${NBSP}Press${NBSP}Ltd`);
+  });
+});
+
+// KindleUnpack copies the Kindle metadata into an XML comment of the OPF. A
+// title holding `--` (`释名（精）--中华经典名著全本全注全译`) makes that comment, and so
+// the whole OPF, not well-formed: "Comment must not contain '--'".
+describe('OPF comments holding "--"', () => {
+  const title = '释名（精）--中华经典名著全本全注全译 (中华书局)';
+  const comment = `<!-- BEGIN INFORMATION ONLY
+<meta name="Updated_Title" content="${title}" />
+END INFORMATION ONLY -->`;
+
+  const open = (opfXml: string) => {
+    const files: Record<string, string> = {
+      'META-INF/container.xml': `<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>`,
+      'content.opf': opfXml,
+      'cover.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml"><body/></html>',
+    };
+    return new EPUB({
+      entries: Object.keys(files).map((filename) => ({ filename })),
+      loadText: async (name: string) => files[name] ?? null,
+      loadBlob: async (name: string) => new Blob([files[name] ?? '']),
+      getSize: (name: string) => files[name]?.length ?? 0,
+      sha1: undefined,
+    }).init();
+  };
+
+  it('opens the book with its title and spine', async () => {
+    const book = await open(opf(title, COVER).replace('</metadata>', `${comment}</metadata>`));
+    expect(book.metadata.title).toBe(title);
+    expect(book.sections?.map((s) => s?.id)).toEqual(['cover.xhtml']);
+  });
+
+  it('keeps what stands between two comments', () => {
+    const xml = opf(title, COVER)
+      .replace('<dc:title>', `${comment}<dc:title>`)
+      .replace('</dc:title>', `</dc:title><!-- a -- b --->`);
+    expect(parseEpubMetadataFromXML(xml).metadata.title).toBe(title);
   });
 });

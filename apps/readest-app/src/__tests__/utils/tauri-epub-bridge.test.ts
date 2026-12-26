@@ -64,6 +64,18 @@ describe('tryNativeParseEpub page count (#6662)', () => {
     expect(bookDoc.sections.map((s) => s.size)).toEqual([3000, 1100, 9000]);
   });
 
+  it('counts the pages of an OPF with "--" inside a comment', async () => {
+    const bookDoc = await parse(opf('<!-- <meta name="Updated_Title" content="A--B"/> -->'));
+
+    expect(getBookDocPageCount(bookDoc, 'EPUB')).toBe(3);
+  });
+
+  it('counts the pages of an OPF with a bare "&"', async () => {
+    const bookDoc = await parse(opf('<dc:publisher>R & D</dc:publisher>'));
+
+    expect(getBookDocPageCount(bookDoc, 'EPUB')).toBe(3);
+  });
+
   it('counts one page per spine entry for a fixed-layout EPUB', async () => {
     const bookDoc = await parse(opf('<meta property="rendition:layout">pre-paginated</meta>'));
 
