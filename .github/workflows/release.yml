@@ -763,7 +763,9 @@ jobs:
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: lite-out/Readest_*
+          subject-path: |
+            lite-out/Readest_*
+            !lite-out/*.sig
 
       - name: upload to the GitHub release
         env:
@@ -773,7 +775,7 @@ jobs:
   # Runs once after every build leg, so the three Android legs (and the
   # desktop legs that also rewrite latest.json) never race on the asset.
   update-android-latest-json:
-    needs: [get-release, build-tauri]
+    needs: [get-release, build-tauri, upload-lite]
     if: ${{ !cancelled() }}
     permissions:
       contents: write
@@ -818,6 +820,19 @@ jobs:
           # Clients released before the per-ABI split look up android-universal
           # on every non-arm64 device; most of those are armv7.
           jq '.platforms["android-universal"] = .platforms["android-armv7"]' latest.json > tmp.$$.json && mv tmp.$$.json latest.json
+
+          # Readest Lite: Readest_<version>_beta-kobo.zip is platforms.kobo.
+          if [ "${{ needs.upload-lite.result }}" = success ]; then
+            .github/scripts/retry.sh gh release download "$tag" --pattern "Readest_${version}_beta-*.sig" --clobber
+            for sig in Readest_${version}_beta-*.sig; do
+              file=${sig%.sig}
+              key=${file#*_beta-}
+              jq --arg url "https://github.com/readest/readest/releases/download/${tag}/${file}" \
+                  --arg sig "$(cat "$sig")" \
+                  --arg key "${key%%.*}" \
+                  '.platforms[$key] = {signature: $sig, url: $url}' latest.json > tmp.$$.json && mv tmp.$$.json latest.json
+            done
+          fi
 
           echo "Uploading updated latest.json to GitHub release"
           .github/scripts/retry.sh gh release upload "$tag" latest.json --clobber

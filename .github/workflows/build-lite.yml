@@ -106,6 +106,16 @@ jobs:
               "$(tail -n 1 "$RUNNER_TEMP/build.txt")" "Readest_${VERSION}_beta-${p#*/}"
           done
 
+      # As the other builds are signed, for the update in the app.
+      - name: sign the packages
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for f in "$PWD"/Readest_*; do
+            pnpm --dir apps/readest-app tauri signer sign "$f"
+          done
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: readest-lite-${{ matrix.config.arch }}
