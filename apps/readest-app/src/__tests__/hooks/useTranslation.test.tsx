@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { test, expect, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import i18n from 'i18next';

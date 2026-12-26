@@ -45,14 +45,24 @@ const bookPage = (paragraph: string) => {
 
 type Point = [node: Node, offset: number];
 
+// Each endpoint occurs in many ranges on the same unchanged page.
+const prefixes = new WeakMap<Node, Map<number, string>>();
+
 /** The book's text before a point: its place on the page, whichever node it is given in. */
 const textBefore = (doc: Document, [node, offset]: Point) => {
+  const offsets = prefixes.get(node) ?? new Map<number, string>();
+  const cached = offsets.get(offset);
+  if (cached !== undefined) return cached;
+
   const range = doc.createRange();
   range.setStart(doc.body, 0);
   range.setEnd(node, offset);
   const text = range.cloneContents();
   text.querySelectorAll('[cfi-inert]').forEach((el) => el.remove());
-  return text.textContent!;
+  const prefix = text.textContent!;
+  offsets.set(offset, prefix);
+  prefixes.set(node, offsets);
+  return prefix;
 };
 
 const place = (doc: Document, range: Range | null) =>

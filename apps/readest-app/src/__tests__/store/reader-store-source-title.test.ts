@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // The managed file is Books/<hash>/<sourceTitle>.<ext>. Share, file sync and
 // others look for exactly that name, so opening a book must not change a
 // sourceTitle that finds the file.

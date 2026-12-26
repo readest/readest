@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, test, vi } from 'vitest';
 
 // Every page imports the theme list and shows one theme: the palettes of the other ten (tinycolor

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Book } from '@/types/book';
@@ -30,7 +31,7 @@ vi.mock('@/app/library/components/BookItem', () => ({
 
 import RecentShelf from '@/app/library/components/RecentShelf';
 
-// jsdom has no ResizeObserver; the shelf only uses it to place scroll arrows.
+// The shelf only uses ResizeObserver to place scroll arrows.
 beforeEach(() => {
   global.ResizeObserver = class {
     observe() {}

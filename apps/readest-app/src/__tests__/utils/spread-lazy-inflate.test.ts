@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { expect, test, vi } from 'vitest';
 
 // fflate builds its tables as it loads (~0.1 s on a Kindle), and the library imports this module
