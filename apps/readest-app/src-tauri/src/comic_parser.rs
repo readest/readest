@@ -126,11 +126,8 @@ mod tests {
 
     #[test]
     fn measures_without_reading_the_whole_comic() {
-        let data = std::fs::read(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../src/__tests__/fixtures/data/sample-metadata.cbz"
-        ))
-        .unwrap();
+        // By this file's place, not the crate's: Readest Lite builds it too.
+        let data = include_bytes!("../../src/__tests__/fixtures/data/sample-metadata.cbz").to_vec();
         let file = CountedFile {
             data: Cursor::new(&data),
             read: Default::default(),
