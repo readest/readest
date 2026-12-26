@@ -170,6 +170,9 @@ export const mountOcrTextLayer = (
   layer.setAttribute('data-readest-ocr-page-index', String(page.pageIndex));
   if (page.language) layer.lang = page.language;
   Object.assign(layer.style, {
+    // Preserve spaces between blocks for native copy without drawing them at the page origin.
+    whiteSpace: 'pre',
+    fontSize: '0',
     inset: '0',
     lineHeight: '1',
     overflow: 'hidden',
@@ -225,8 +228,7 @@ export const mountOcrTextLayer = (
   });
   let selectedOnRelease = false;
   layer.addEventListener('pointerup', () => {
-    const selection = doc.getSelection();
-    selectedOnRelease = !!selection && !selection.isCollapsed;
+    selectedOnRelease = doc.getSelection()?.isCollapsed === false;
   });
   layer.addEventListener('click', (event) => {
     // An instant lookup may clear a dragged selection before this trailing click.
@@ -239,15 +241,9 @@ export const mountOcrTextLayer = (
     const selection = doc.getSelection();
     if (!selection) return;
     if (!selection.isCollapsed) {
-      const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-      if (
-        !range ||
-        !layer.contains(range.startContainer) ||
-        !layer.contains(range.endContainer) ||
-        range.intersectsNode(block)
-      ) {
-        return;
-      }
+      if (!selection.rangeCount) return;
+      const range = selection.getRangeAt(0);
+      if (!layer.contains(range.commonAncestorContainer) || range.intersectsNode(block)) return;
     }
     event.preventDefault();
     event.stopPropagation();

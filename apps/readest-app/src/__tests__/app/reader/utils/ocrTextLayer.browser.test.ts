@@ -175,4 +175,6 @@ it('lays the lines of a scanned page over the printed ones and joins them with a
   const range = doc.createRange();
   range.selectNodeContents(layer);
   expect(getTextFromRange(range)).toBe(lines.join(' '));
+  doc.getSelection()!.addRange(range);
+  expect(doc.getSelection()!.toString()).toBe(lines.join(' '));
 });

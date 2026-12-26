@@ -253,6 +253,7 @@ export const isPointerInsideSelection = (selection: Selection, ev: PointerEvent,
   const rects = range.getClientRects();
   for (let i = 0; i < rects.length; i++) {
     const rect = rects[i]!;
+    if (rect.width === 0 && rect.height === 0) continue;
     if (
       ev.clientX >= rect.left - padding &&
       ev.clientX <= rect.right + padding &&
