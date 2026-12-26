@@ -360,6 +360,20 @@ describe('TTSController lyrics', () => {
     expect(lyrics!.lines).toEqual([S0, S1, S2]);
   });
 
+  test('a Word Lens gloss stands in parentheses after its word', async () => {
+    const sentence = sentenceRanges[0]!;
+    const word = sentence.cloneRange();
+    word.setStart(sentence.startContainer, S0.indexOf('opening'));
+    word.setEnd(sentence.startContainer, S0.indexOf('opening') + 'opening'.length);
+    const ruby = sentence.startContainer.ownerDocument!.createElement('ruby');
+    ruby.className = 'wl-gloss';
+    word.surroundContents(ruby);
+    ruby.insertAdjacentHTML('beforeend', '<rt cfi-inert="">first</rt>');
+
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines).toEqual([S0.replace('opening', 'opening (first)'), S1, S2]);
+  });
+
   test('getCurrentLyricIndex falls back to the last spoken range', async () => {
     expect(controller.getCurrentLyricIndex()).toBe(-1); // no timeline yet
     await controller.ensureTimeline();

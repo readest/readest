@@ -127,17 +127,22 @@ const isSpeakable = (text: string) => {
   return trimmed.length > 0 && !/^[\p{P}\p{S}\s]+$/u.test(trimmed);
 };
 
-// A sentence's text without Word Lens glosses: only the view holds them, and a
-// download's copy of the section must give the same text.
-const bookText = (range: Range) => {
+// A sentence's text, with what `shown` makes of each Word Lens gloss in it.
+const textWithGlosses = (range: Range, shown: (gloss: string) => string) => {
   const root = range.commonAncestorContainer;
   if (root.nodeType !== Node.ELEMENT_NODE || !(root as Element).querySelector('ruby.wl-gloss')) {
     return range.toString();
   }
   const fragment = range.cloneContents();
-  for (const gloss of fragment.querySelectorAll('ruby.wl-gloss > rt')) gloss.remove();
+  for (const gloss of fragment.querySelectorAll('ruby.wl-gloss > rt')) {
+    gloss.textContent = shown(gloss.textContent ?? '');
+  }
   return fragment.textContent ?? '';
 };
+
+// Without them: only the view holds glosses, and a download's copy of the
+// section must give the same text.
+const bookText = (range: Range) => textWithGlosses(range, () => '');
 
 // A sentence in its section's cache manifest. Listening and a chapter
 // download build it the same way, so they register the same manifest.
@@ -1747,8 +1752,11 @@ export class TTSController extends EventTarget {
     const narration = this.#narratedSection;
     const lines: string[] = [];
     for (let i = 0; i < (narration?.sentences.length ?? timeline.length); i++) {
-      const sentence = narration ? narration.sentences[i] : timeline.sentenceAt(i);
-      lines.push(normalizeLyricText(sentence?.text ?? ''));
+      // A recording's text has no Word Lens glosses in it.
+      const text = narration
+        ? narration.sentences[i]?.text
+        : textWithGlosses(timeline.sentenceAt(i)!.range, (gloss) => ` (${gloss})`);
+      lines.push(normalizeLyricText(text ?? ''));
     }
     return { sectionIndex: this.#ttsSectionIndex, sheet: this.#ttsDocSheet, lines };
   }
