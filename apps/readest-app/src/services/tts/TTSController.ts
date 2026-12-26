@@ -144,12 +144,16 @@ const textWithGlosses = (range: Range, shown: (gloss: string) => string) => {
 // section must give the same text.
 const bookText = (range: Range) => textWithGlosses(range, () => '');
 
-// Glosses in parentheses, which are no readings to skip: marked until those are
-// out, by code points no text can hold (Unicode noncharacters).
+// Glosses in parentheses, which are no readings to skip: until those are out, a
+// code point no text can hold (a Unicode noncharacter) stands for each.
 const lyricText = (range: Range, skipReadings: boolean) => {
-  const text = textWithGlosses(range, (gloss) => `\uFDD0${gloss}\uFDD1`);
+  const glosses: string[] = [];
+  const text = textWithGlosses(range, (gloss) => {
+    glosses.push(gloss);
+    return '\uFDD0';
+  });
   const read = skipReadings ? stripInlineReadingAnnotations(text) : text;
-  return read.replaceAll('\uFDD0', ' (').replaceAll('\uFDD1', ')');
+  return read.replaceAll('\uFDD0', () => ` (${glosses.shift()})`);
 };
 
 // A sentence in its section's cache manifest. Listening and a chapter

@@ -382,9 +382,12 @@ describe('TTSController lyrics', () => {
     const [sentence] = sentenceRanges;
     (sentence!.startContainer as Text).insertData(S0.length - 1, ' 憂鬱（ゆううつ）と辞書');
     gloss(sentence!, '辞書', 'じしょ');
+    gloss(sentence!, 'opening', '開幕（かいまく）');
     controller.setSkipInlineAnnotations(true);
     const { lines } = (await controller.getLyrics())!;
-    expect(lines[0]).toBe(`${S0.slice(0, -1)} 憂鬱と辞書 (じしょ).`);
+    expect(lines[0]).toBe(
+      `${S0.slice(0, -1)} 憂鬱と辞書 (じしょ).`.replace('opening', 'opening (開幕（かいまく）)'),
+    );
   });
 
   test('a line stays whole when Word Lens is switched off', async () => {
