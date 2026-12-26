@@ -69,26 +69,25 @@ const StorageManager = () => {
     }
   }, [currentPage, sortBy, sortOrder, searchQuery, _]);
 
+  // Keep a successful or pending request across searches. A delete starts a
+  // new one, so an older reply must not replace its totals.
+  const statsRequest = React.useRef<Promise<StorageStats> | null>(null);
   const loadStats = useCallback(async () => {
-    setLoading(true);
+    const request = getStorageStats();
+    statsRequest.current = request;
     try {
-      const statsData = await getStorageStats();
-      setStats(statsData);
+      const statsData = await request;
+      if (statsRequest.current === request) setStats(statsData);
     } catch (error) {
+      if (statsRequest.current === request) statsRequest.current = null;
       console.error('Failed to load stats:', error);
-    } finally {
-      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     loadFiles();
-  }, [loadFiles]);
-
-  // The totals cover every file, so another page, order or search keeps them
-  useEffect(() => {
-    loadStats();
-  }, [loadStats]);
+    if (!statsRequest.current) loadStats();
+  }, [loadFiles, loadStats]);
 
   // Group files by their natural row identity:
   //   - book_hash for book uploads
