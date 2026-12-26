@@ -70,10 +70,8 @@ export function useSpatialNavigation(
     const container = containerRef.current;
     if (!container) return;
     const timer = setTimeout(() => {
-      // A dialog that opened in the meantime (e.g. the command palette, which focuses its search box at 50 ms)
-      // owns the keyboard; focusing a bar button here would take the focus from it (#9396).
-      if (hasReaderModal()) return;
-      focusFirstButton(container);
+      // A dialog may have opened since the bar showed: it keeps the focus (#9396).
+      if (!hasReaderModal()) focusFirstButton(container);
     }, 100);
     return () => clearTimeout(timer);
   }, [isVisible, containerRef]);
