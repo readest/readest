@@ -285,15 +285,20 @@ describe('who speaks in a book, on every device', () => {
       const { syncBookSpeakers } = await import('@/services/tts/speakerSync');
       const cloud = store();
       cloud.list.mockReturnValueOnce(new Promise(() => {}));
+      cloud.list.mockReturnValueOnce(new Promise(() => {}));
       destinations.get.mockResolvedValue([cloud]);
       const { appService } = await device();
       void syncBookSpeakers(appService, BOOK, true);
-      const next = syncBookSpeakers(appService, BOOK, true);
+      void syncBookSpeakers(appService, BOOK, true);
+      const last = syncBookSpeakers(appService, BOOK, true);
       await vi.advanceTimersByTimeAsync(30_000);
       expect(cloud.list).toHaveBeenCalledTimes(1);
+      // One at a time still: the third waits for the second.
       await vi.advanceTimersByTimeAsync(60_000);
       expect(cloud.list).toHaveBeenCalledTimes(2);
-      expect(await next).toBe(false);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(cloud.list).toHaveBeenCalledTimes(3);
+      expect(await last).toBe(false);
     } finally {
       vi.useRealTimers();
     }
