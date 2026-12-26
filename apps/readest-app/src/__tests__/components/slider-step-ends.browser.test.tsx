@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
@@ -5,6 +6,7 @@ import { userEvent } from 'vitest/browser';
 import '@/styles/globals.css';
 
 import Slider from '@/components/Slider';
+import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
 
 afterEach(cleanup);
 
@@ -31,6 +33,19 @@ const mount = (initialValue: number, { dir = 'ltr', stepEnds = true, step = 1 } 
   const track = container.querySelector<HTMLElement>('.slider')!;
   const click = (x: number) => userEvent.click(track, { position: { x, y: 22 } });
   return { container, track, click, onChange };
+};
+
+// The arrow keys of the reader's bottom bar go through the buttons in it.
+const Bar = () => {
+  const ref = useRef<HTMLDivElement>(null);
+  useSpatialNavigation(ref, true);
+  return (
+    <div ref={ref}>
+      <button type='button'>Before</button>
+      <Slider label='Font Size' initialValue={50} stepEnds />
+      <button type='button'>After</button>
+    </div>
+  );
 };
 
 describe('Slider with stepping ends (#9600)', () => {
@@ -74,5 +89,12 @@ describe('Slider with stepping ends (#9600)', () => {
     const { click, onChange } = mount(19, { stepEnds: false });
     await click(WIDTH - 2);
     expect(onChange).toHaveBeenLastCalledWith(30);
+  });
+
+  it('stays out of the way of the arrow keys in a toolbar', async () => {
+    const { getByText } = render(<Bar />);
+    getByText('Before').focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(getByText('After'));
   });
 });

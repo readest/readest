@@ -158,13 +158,12 @@ const Slider: React.FC<SliderProps> = ({
           aria-orientation='horizontal'
         />
         {/* Over the input, and never over the thumb, which stays free to drag.
-            Hidden from screen readers, which step the input itself. */}
+            Not buttons: the arrow keys of the reader's bars stop at those, and
+            keyboards and screen readers step the input itself. */}
         {stepEnds &&
           [-1, 1].map((direction) => (
-            <button
+            <div
               key={direction}
-              type='button'
-              tabIndex={-1}
               aria-hidden='true'
               className={`absolute inset-y-0 touch-manipulation ${direction < 0 ? 'start-0' : 'end-0'}`}
               style={{
