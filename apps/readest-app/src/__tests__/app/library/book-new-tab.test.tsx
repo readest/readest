@@ -24,7 +24,9 @@ vi.mock('@/store/settingsStore', () => ({
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
 const openBook = vi.hoisted(() => vi.fn());
 vi.mock('@/app/library/hooks/useOpenBook', () => ({ useOpenBook: () => ({ openBook }) }));
-vi.mock('@/app/library/components/BookItem', () => ({ default: () => null }));
+vi.mock('@/app/library/components/BookItem', () => ({
+  default: () => <button type='button'>Details</button>,
+}));
 vi.mock('@/app/library/components/GroupItem', () => ({ default: () => null }));
 
 const BookshelfItem = (await import('@/app/library/components/BookshelfItem')).default;
@@ -105,6 +107,12 @@ describe('a book in the library (#9672)', () => {
   it('opens in a new tab on a middle click, which does not scroll the shelf', () => {
     expect(middleClick(renderBook()).autoscrolls).toBe(false);
     expect(openBook.mock.calls).toEqual([inNewTab]);
+  });
+
+  it('stays closed on a middle click on a button in its card', () => {
+    renderBook();
+    middleClick(screen.getByRole('button', { name: 'Details' }));
+    expect(openBook).not.toHaveBeenCalled();
   });
 
   it('opens here on a plain click', () => {

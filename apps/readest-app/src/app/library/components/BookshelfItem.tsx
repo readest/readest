@@ -543,7 +543,11 @@ const BookshelfItem: React.FC<BookshelfItemProps> = ({
           if (opensInTab && event.button === 1) event.preventDefault();
         }}
         onAuxClick={(event) => {
-          if (opensInTab && event.button === 1) handleOpenItem(false, true);
+          // A button inside the card (cloud, details) is not the book.
+          if (!opensInTab || event.button !== 1 || (event.target as Element).closest('button')) {
+            return;
+          }
+          handleOpenItem(false, true);
         }}
         onPointerDown={(event) => {
           pressWasDragged.current = false;
