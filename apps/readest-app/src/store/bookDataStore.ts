@@ -56,7 +56,8 @@ const letGoOfDeletedBook = (tombstone: Book) => {
 const saveLibraryAfterReading = (appService: LibrarySaver) => {
   const hashes = readSinceLibrarySave;
   readSinceLibrarySave = new Set();
-  return appService.saveLibraryBooks(useLibraryStore.getState().library, {
+  const readingBooks = useLibraryStore.getState().library.filter((book) => hashes.has(book.hash));
+  return appService.saveLibraryBooks(readingBooks, {
     reading: { hashes, onDeleted: letGoOfDeletedBook },
   });
 };

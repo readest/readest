@@ -533,6 +533,32 @@ describe('bookDataStore', () => {
       expect([...saveLibraryBooks.mock.calls[1]![1].reading.hashes]).toEqual(['h1']);
     });
 
+    test('only sends books read since the last save when flushing library progress (#9642)', async () => {
+      const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+
+      useLibraryStore
+        .getState()
+        .setLibrary([
+          makeLibraryBook({ hash: 'h1', progress: [1, 100] }),
+          makeLibraryBook({ hash: 'h2', title: 'Untouched Book' }),
+        ]);
+
+      const data = makeBookData('h1', { progress: [42, 100] });
+      useBookDataStore.setState({ booksData: { h1: data } });
+
+      await useBookDataStore.getState().saveConfig(envConfig, 'h1', data.config!, FAKE_SETTINGS);
+      await flushPendingLibrarySave();
+
+      expect(saveLibraryBooks).toHaveBeenCalledOnce();
+      const [books, options] = saveLibraryBooks.mock.calls[0]!;
+      expect(books).toHaveLength(1);
+      expect(books[0]!.hash).toBe('h1');
+      expect(books[0]!.progress).toEqual([42, 100]);
+      expect([...options.reading.hashes]).toEqual(['h1']);
+    });
+
     test('does nothing for unknown book hash', async () => {
       const saveBookConfig = vi.fn().mockResolvedValue(undefined);
       const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);

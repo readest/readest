@@ -262,5 +262,91 @@ export function libraryTests(getService: () => AppService) {
       expect(loaded).toHaveLength(1);
       expect(loaded[0]!.title).toBe('new');
     });
+
+    it('should not overwrite unrelated on-disk books edited in another window during a reading save (#9642)', async () => {
+      const service = getService();
+      const staleB = makeBook({ hash: 'b', title: 'Book B', updatedAt: 2000 });
+      await service.saveLibraryBooks([makeBook({ hash: 'a', updatedAt: 2000 }), staleB]);
+      // Library window marks Book B as finished while Reader window still holds staleB.
+      await service.saveLibraryBooks([
+        makeBook({
+          hash: 'b',
+          title: 'Book B',
+          readingStatus: 'finished',
+          readingStatusUpdatedAt: 5000,
+          updatedAt: 5000,
+        }),
+      ]);
+
+      await service.saveLibraryBooks(
+        [makeBook({ hash: 'a', updatedAt: 6000, progress: [15, 100] }), staleB],
+        { reading: { hashes: new Set(['a']), onDeleted: vi.fn() } },
+      );
+
+      const loaded = await service.loadLibraryBooks();
+      const bookA = loaded.find((b) => b.hash === 'a')!;
+      const bookB = loaded.find((b) => b.hash === 'b')!;
+      expect(bookA.progress).toEqual([15, 100]);
+      expect(bookB.readingStatus).toBe('finished');
+      expect(bookB.readingStatusUpdatedAt).toBe(5000);
+      expect(bookB.updatedAt).toBe(5000);
+    });
+
+    it('should preserve fresher on-disk field-level edits when a reading save updates the same book (#9642)', async () => {
+      const service = getService();
+      await service.saveLibraryBooks([
+        makeBook({
+          hash: 'a',
+          title: 'Edited Title',
+          tags: ['edited'],
+          readingStatus: 'finished',
+          readingStatusUpdatedAt: 5000,
+          metadataUpdatedAt: 5000,
+          coverHash: 'new-cover',
+          coverUpdatedAt: 5000,
+          groupId: 'g2',
+          groupName: 'New Group',
+          groupUpdatedAt: 5000,
+          updatedAt: 5000,
+        }),
+      ]);
+
+      await service.saveLibraryBooks(
+        [
+          makeBook({
+            hash: 'a',
+            title: 'Stale Title',
+            tags: ['stale'],
+            readingStatus: 'unread',
+            readingStatusUpdatedAt: 1000,
+            metadataUpdatedAt: 1000,
+            coverHash: 'old-cover',
+            coverUpdatedAt: 1000,
+            groupId: 'g1',
+            groupName: 'Old Group',
+            groupUpdatedAt: 1000,
+            progress: [42, 100],
+            updatedAt: 6000,
+          }),
+        ],
+        { reading: { hashes: new Set(['a']), onDeleted: vi.fn() } },
+      );
+
+      const loaded = await service.loadLibraryBooks();
+      expect(loaded).toHaveLength(1);
+      const bookA = loaded[0]!;
+      expect(bookA.progress).toEqual([42, 100]);
+      expect(bookA.updatedAt).toBe(6000);
+      expect(bookA.readingStatus).toBe('finished');
+      expect(bookA.readingStatusUpdatedAt).toBe(5000);
+      expect(bookA.title).toBe('Edited Title');
+      expect(bookA.tags).toEqual(['edited']);
+      expect(bookA.metadataUpdatedAt).toBe(5000);
+      expect(bookA.coverHash).toBe('new-cover');
+      expect(bookA.coverUpdatedAt).toBe(5000);
+      expect(bookA.groupId).toBe('g2');
+      expect(bookA.groupName).toBe('New Group');
+      expect(bookA.groupUpdatedAt).toBe(5000);
+    });
   });
 }

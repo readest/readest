@@ -23,6 +23,50 @@ export async function loadLibraryBooks(
   return books;
 }
 
+/**
+ * Preserve field-level edits on disk (`readingStatus`, metadata/tags, cover,
+ * group) when a caller saves a row carrying older field clocks—for example,
+ * a reader window flushing progress while the library window edited the book.
+ * Strict `>` keeps ties favouring `incoming` so routine in-place saves win.
+ */
+function preserveFresherOnDiskFields(onDisk: Book, incoming: Book): Book {
+  let resolved = incoming;
+  if ((onDisk.readingStatusUpdatedAt ?? 0) > (incoming.readingStatusUpdatedAt ?? 0)) {
+    resolved = {
+      ...resolved,
+      readingStatus: onDisk.readingStatus,
+      readingStatusUpdatedAt: onDisk.readingStatusUpdatedAt,
+    };
+  }
+  if ((onDisk.metadataUpdatedAt ?? 0) > (incoming.metadataUpdatedAt ?? 0)) {
+    resolved = {
+      ...resolved,
+      title: onDisk.title,
+      author: onDisk.author,
+      tags: onDisk.tags,
+      metadata: onDisk.metadata,
+      primaryLanguage: onDisk.primaryLanguage,
+      metadataUpdatedAt: onDisk.metadataUpdatedAt,
+    };
+  }
+  if ((onDisk.coverUpdatedAt ?? 0) > (incoming.coverUpdatedAt ?? 0)) {
+    resolved = {
+      ...resolved,
+      coverHash: onDisk.coverHash,
+      coverUpdatedAt: onDisk.coverUpdatedAt,
+    };
+  }
+  if ((onDisk.groupUpdatedAt ?? 0) > (incoming.groupUpdatedAt ?? 0)) {
+    resolved = {
+      ...resolved,
+      groupId: onDisk.groupId,
+      groupName: onDisk.groupName,
+      groupUpdatedAt: onDisk.groupUpdatedAt,
+    };
+  }
+  return resolved;
+}
+
 export async function saveLibraryBooks(
   fs: FileSystem,
   books: Book[],
@@ -47,11 +91,17 @@ export async function saveLibraryBooks(
   // that copy undid deletes made in the library window since (#8531). An
   // un-delete (re-import, upload, restore) stamps `updatedAt` after it. So does
   // reading the book, which is no un-delete: `options.reading` names those.
+  // Likewise, a reading save must not overwrite unrelated on-disk books that
+  // were edited in another window (e.g. Mark as Finished, #9642), nor clobber
+  // newer field-level edits on the book being read.
   const existing = await safeLoadJSON<Book[]>(fs, getLibraryFilename(), 'Books', []);
   const merged = new Map<string, Book>();
   for (const book of existing) merged.set(book.hash, book);
   for (const book of incoming) {
     const onDisk = merged.get(book.hash);
+    if (onDisk && options?.reading && !options.reading.hashes.has(book.hash)) {
+      continue;
+    }
     if (onDisk?.deletedAt && !book.deletedAt) {
       if (options?.reading?.hashes.has(book.hash)) {
         options.reading.onDeleted(onDisk);
@@ -59,7 +109,7 @@ export async function saveLibraryBooks(
       }
       if (book.updatedAt < onDisk.deletedAt) continue;
     }
-    merged.set(book.hash, book); // incoming wins per hash
+    merged.set(book.hash, onDisk ? preserveFresherOnDiskFields(onDisk, book) : book);
   }
   await safeSaveJSON(fs, getLibraryFilename(), 'Books', Array.from(merged.values()));
 }
