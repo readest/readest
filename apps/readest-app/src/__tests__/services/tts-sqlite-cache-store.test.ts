@@ -45,9 +45,13 @@ describe('SqliteTTSCacheStore', () => {
     expect(status).toMatchObject({ total: 251, recorded: 1 });
   });
 
-  const putDurations = async (store: SqliteTTSCacheStore, durations: Record<string, number>) => {
+  const putDurations = async (
+    store: SqliteTTSCacheStore,
+    durations: Record<string, number>,
+    voice = 'v',
+  ) => {
     for (const [key, durationMs] of Object.entries(durations)) {
-      await store.put(key, { ...entry(4), durationMs }, { voice: 'v' });
+      await store.put(key, { ...entry(4), durationMs }, { voice });
     }
   };
 
@@ -78,6 +82,55 @@ describe('SqliteTTSCacheStore', () => {
         [2, 9],
       ]),
     );
+  });
+
+  test('a sentence stored in parts lasts as long as all of them', async () => {
+    const store = makeStore(1024 * 1024);
+    const texts = ['“Go,” said Tom.', '“Stay.”', '“No,” said Anna.', 'Tom: “Yes.”'];
+    await store.registerSectionMarks(
+      5,
+      texts.map((text, i) => ({ label: `${i}:0`, text })),
+    );
+    await putDurations(store, { kTag: 1000, kStay: 2000, kNo: 4000 });
+    await putDurations(store, { kGo: 3000, kYes: 5000 }, 'tom');
+    await store.recordMarkKey(5, 0, 'kTag', ['kGo']);
+    await store.recordMarkKey(5, 1, 'kStay');
+    // Its first part is stored no more.
+    await store.recordMarkKey(5, 2, 'kNo', ['kGone']);
+    await store.recordMarkKey(5, 3, 'kYes', ['kTag']);
+    expect(await store.getSectionDurations(5, 'v')).toEqual(
+      new Map([
+        [0, 4],
+        [1, 2],
+      ]),
+    );
+    // One can end in a character's voice.
+    expect(await store.getSectionDurations(5, 'v', 'tom')).toEqual(
+      new Map([
+        [0, 4],
+        [1, 2],
+        [3, 6],
+      ]),
+    );
+  });
+
+  test('a sentence being stored again lasts as long as before or after, not in between', async () => {
+    const store = makeStore(1024 * 1024);
+    await store.registerSectionMarks(5, [{ label: '0:0', text: '“Go,” said Tom.' }]);
+    await putDurations(store, { kGo: 1000, kTag: 1000, kGoNow: 3000, kTagNow: 5000 });
+    await store.recordMarkKey(5, 0, 'kTag', ['kGo']);
+    const execute = db.execute.bind(db);
+    const lengths: unknown[] = [];
+    const reads: Promise<unknown>[] = [];
+    vi.spyOn(db, 'execute').mockImplementation(async (...args) => {
+      const result = await execute(...args);
+      reads.push(store.getSectionDurations(5, 'v').then((map) => lengths.push(map.get(0))));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return result;
+    });
+    await store.recordMarkKey(5, 0, 'kTagNow', ['kGoNow']);
+    await Promise.all(reads);
+    expect(new Set(lengths)).toEqual(new Set([8]));
   });
 
   test('a section split into sentences differently keeps only the keys of unchanged sentences', async () => {

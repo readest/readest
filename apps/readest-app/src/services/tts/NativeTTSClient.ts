@@ -8,6 +8,7 @@ import { TTSCapabilities, TTSClient, TTSMessageEvent } from './TTSClient';
 import { TTSGranularity, TTSMark, TTSVoice, TTSVoicesGroup } from './types';
 import { getSpokenText } from './spokenText';
 import { TTSUtils } from './TTSUtils';
+import { offersVoice } from './voiceGroups';
 import { TTSController } from './TTSController';
 
 type TTSEventPayload = {
@@ -133,7 +134,11 @@ export class NativeTTSClient implements TTSClient {
       const voiceId = await this.getVoiceIdFromLang(voiceLang);
       this.#currentVoiceId = voiceId;
       this.#speakingLang = voiceLang;
-      await this.setVoice(voiceId);
+      if (mark.voice && offersVoice(await this.getVoices(voiceLang), mark.voice)) {
+        await invoke('plugin:native-tts|set_voice', { payload: { voice: mark.voice } });
+      } else {
+        await this.setVoice(voiceId);
+      }
     }
     if (signal.aborted) return;
     const pendingEvents: TTSEventPayload[] = [];
@@ -233,13 +238,15 @@ export class NativeTTSClient implements TTSClient {
   async *speak(ssml: string, signal: AbortSignal, preload: boolean = false) {
     const { marks } = parseSSMLMarks(ssml, this.#primaryLang);
 
-    for (const mark of marks) {
+    for (const [i, mark] of marks.entries()) {
       if (!preload) this.controller?.dispatchSpeakMark(mark);
       for await (const ev of this.speakMark(mark, preload, signal)) {
         if (signal.aborted) {
           yield { code: 'error', message: 'Aborted' } as TTSMessageEvent;
           return;
         }
+        // The sentence goes on in its next part.
+        if (ev.code === 'end' && marks[i + 1]?.name === mark.name) continue;
         yield ev;
       }
     }

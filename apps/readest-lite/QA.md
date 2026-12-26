@@ -211,7 +211,7 @@ while KOReader is open; close the owner's Lite only after 5 idle minutes and reo
 
 | Check | How | Pass |
 | --- | --- | --- |
-| Build on the device | `md5sum bin/readest-lite` | Matches the stripped build |
+| Build on the device | `md5sum bin/readest` | Matches the stripped build |
 | Book opens, spinner clean | `lp.sh start`, stream `/dev/fb0` during the open | No pixels beyond the arc (no box trace) |
 | Page turns: tap and swipe | `tap.lua` at the side zones, `drag.lua` swipe | One page per input |
 | Page buttons | Press each one in a book and in the library (or write Page Up 104 and Page Down 109 to their input device) | One page per press; `fsrkeypadEnable`, `fsrkeypadPrevEnable` and `fsrkeypadNextEnable` of `com.lab126.deviced` are 1 while Lite is open |

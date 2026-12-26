@@ -103,8 +103,16 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   // Vertical scrolling has a fit of its own. The gapless strip of Webtoon Mode
   // is always as wide as the view.
   const hasScrolledFit = isScrolledMode && scrolledDirection === 'vertical' && !webtoonMode;
-  const shownZoomMode = hasScrolledFit ? scrolledZoomMode : zoomMode;
-  const chooseZoomMode = hasScrolledFit ? setScrolledZoomMode : setZoomMode;
+  // Horizontal scrolling and Webtoon Mode have no fit to choose (#9592).
+  const hasFit = !isScrolledMode || hasScrolledFit;
+  // The zoom level is relative to the fit: only at 100% does the page fit.
+  const isFitted = hasFit && Math.round(zoomLevel) === 100;
+  const shownZoomMode = isFitted && (hasScrolledFit ? scrolledZoomMode : zoomMode);
+  const chooseZoomMode = (mode: 'fit-page' | 'fit-width' | 'fit-height') => {
+    if (!hasScrolledFit) setZoomMode(mode);
+    else if (mode !== 'fit-height') setScrolledZoomMode(mode);
+    resetZoom();
+  };
   const [spreadMode, setSpreadMode] = useState(viewSettings!.spreadMode!);
   // On iPhone Duo's inner display in landscape, book mode decides the spread.
   const duoOwnsSpread = useDuoPose() === 'inner-landscape';
@@ -525,8 +533,10 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               <button
                 title={_('Fit Page')}
                 onClick={() => chooseZoomMode('fit-page')}
+                disabled={!hasFit}
                 className={clsx(
                   'hover:bg-base-300 text-base-content rounded-full p-2',
+                  !hasFit && 'btn-disabled text-gray-400',
                   shownZoomMode === 'fit-page' && 'bg-base-300/75',
                 )}
               >
@@ -535,8 +545,10 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               <button
                 title={_('Fit Width')}
                 onClick={() => chooseZoomMode('fit-width')}
+                disabled={!hasFit}
                 className={clsx(
                   'hover:bg-base-300 text-base-content rounded-full p-2',
+                  !hasFit && 'btn-disabled text-gray-400',
                   shownZoomMode === 'fit-width' && 'bg-base-300/75',
                 )}
               >
@@ -545,10 +557,10 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               {!isScrolledMode && (
                 <button
                   title={_('Fit Height')}
-                  onClick={setZoomMode.bind(null, 'fit-height')}
+                  onClick={() => chooseZoomMode('fit-height')}
                   className={clsx(
                     'hover:bg-base-300 text-base-content rounded-full p-2',
-                    zoomMode === 'fit-height' && 'bg-base-300/75',
+                    shownZoomMode === 'fit-height' && 'bg-base-300/75',
                   )}
                 >
                   <TbArrowAutofitHeight />

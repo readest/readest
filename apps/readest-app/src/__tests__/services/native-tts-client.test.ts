@@ -47,6 +47,65 @@ describe('NativeTTSClient text', () => {
   });
 });
 
+describe('NativeTTSClient characters’ voices', () => {
+  const NS = 'xmlns="http://www.w3.org/2001/10/synthesis"';
+  const speak = async (voice: string) => {
+    let onEvent = (_event: unknown) => {};
+    vi.mocked(addPluginListener).mockImplementation(async (_plugin, _event, callback) => {
+      onEvent = callback as (event: unknown) => void;
+      return { unregister: vi.fn() } as unknown as PluginListener;
+    });
+    let utterance = 0;
+    const voices = ['reader', 'tom'].map((id) => ({ id, name: id, lang: 'en-US' }));
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'plugin:native-tts|init') return { success: true };
+      if (command === 'plugin:native-tts|get_all_voices') return { voices };
+      if (command !== 'plugin:native-tts|speak') return undefined;
+      const utteranceId = String(++utterance);
+      setTimeout(() => onEvent({ utteranceId, code: 'end' }), 0);
+      return { utteranceId };
+    });
+    const client = new NativeTTSClient();
+    await client.init();
+    await client.getAllVoices();
+    const ssml =
+      `<speak ${NS} xml:lang="en"><mark name="0"/><voice name="${voice}">“Go,”</voice> said Tom. ` +
+      '<mark name="1"/>It was late.</speak>';
+    const events: TTSMessageEvent[] = [];
+    for await (const event of client.speak(ssml, new AbortController().signal)) events.push(event);
+    const said: unknown[] = [];
+    let current: unknown;
+    for (const [command, args] of vi.mocked(invoke).mock.calls) {
+      const payload = (args as { payload?: Record<string, unknown> } | undefined)?.payload;
+      if (command === 'plugin:native-tts|set_voice') current = payload!['voice'];
+      if (command === 'plugin:native-tts|speak') said.push([current, payload!['text']]);
+    }
+    return { client, events, said };
+  };
+
+  test('speaks a quote in its character’s voice and goes back to the reading voice', async () => {
+    const { client, said } = await speak('tom');
+    expect(said).toEqual([
+      ['tom', '“Go,”'],
+      ['reader', 'said Tom. '],
+      ['reader', 'It was late.'],
+    ]);
+    expect(client.getVoiceId()).toBe('reader');
+  });
+
+  test('reads with the reading voice when the device lacks the character’s', async () => {
+    const { said } = await speak('edge-voice');
+    expect(said[0]).toEqual(['reader', '“Go,”']);
+  });
+
+  // Sentence by sentence mode stops at an end.
+  test('a sentence in parts ends once', async () => {
+    const { events } = await speak('tom');
+    expect(events.filter(({ code }) => code === 'end')).toHaveLength(2);
+  });
+});
+
 describe('NativeTTSClient event delivery', () => {
   const listener = {
     plugin: 'native-tts',

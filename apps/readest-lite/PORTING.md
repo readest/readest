@@ -1,7 +1,7 @@
 # Porting Readest Lite to another device
 
 Readest Lite runs on jailbroken Kindles, tried on a Voyage, and on the reMarkable Paper Pro and Paper
-Pro Move. This page says what is tied to a device and what another one needs. For a port you'd like to
+Pro Move. It is built for Kobos too, but nobody has tried it on one yet. This page says what is tied to a device and what another one needs. For a port you'd like to
 send, open an issue first, with the device and what you know about it (step 1).
 
 An Android e-ink device doesn't need Lite: it runs Readest's Android app. Lite is for Linux readers
@@ -11,15 +11,16 @@ with no browser engine.
 
 Readest's interface, the DOM, layout and painting are the same everywhere. These parts aren't:
 
-| Part | On a Kindle | On a reMarkable | Where |
-| --- | --- | --- | --- |
-| Binary | Static armv7 with NEON, no system libraries | Static arm64 | `scripts/build-static.sh` |
-| Screen | A window on the Kindle's X server, which refreshes the e-ink | A window of AppLoad, the launcher, which refreshes the e-ink | `x11.rs` and `qtfb.rs` in `crates/tauri-runtime-blitz/src/display/` |
-| Touch and buttons | X events; the window manager passes the page buttons on as Page Up and Page Down (`BLITZ_TAURI_WM_NAME`) | AppLoad's messages: fingers, the pen, a keyboard cover's keys | The same files |
-| Start and install | A KUAL extension, copied over USB or SSH | An app of AppLoad, unpacked over SSH | `devices/kindle/`, `devices/remarkable/` |
-| Fonts | Shipped ones, and the Kindle's own for Chinese, Japanese and Korean | Shipped ones | `BLITZ_FONTS` in `run.sh`, `KINDLE_CJK` in `crates/tauri-runtime-blitz/src/fonts.rs` |
-| On-screen keyboard | Readest's own | Readest's own | `READEST_LITE_NO_KEYBOARD=1` when building |
-| Wi-Fi, sleep, front light | Left to the Kindle's system, which keeps running under Lite; `run.sh` only holds off the screensaver | Left to the tablet's system | None |
+| Part | On a Kindle | On a reMarkable | On a Kobo | Where |
+| --- | --- | --- | --- | --- |
+| Binary | Static armv7 with NEON, no system libraries | Static arm64 | The Kindle's | `scripts/build-static.sh` |
+| Screen | A window on the Kindle's X server, which refreshes the e-ink | A window of AppLoad, the launcher, which refreshes the e-ink | The framebuffer, refreshed through FBInk | `x11.rs`, `qtfb.rs` and `fbink.rs` in `crates/tauri-runtime-blitz/src/display/` |
+| Touch and buttons | X events; the window manager passes the page buttons on as Page Up and Page Down (`BLITZ_TAURI_WM_NAME`) | AppLoad's messages: fingers, the pen, a keyboard cover's keys | `/dev/input`: the first finger, the page buttons, the power button and the cover | The same files, and `evdev.rs` |
+| Start and install | A KUAL extension, copied over USB or SSH | An app of AppLoad, unpacked over SSH | An entry of NickelMenu, unpacked over USB; Kobo's software is stopped meanwhile | `devices/kindle/`, `devices/remarkable/`, `devices/kobo/` |
+| Fonts | Shipped ones, and the Kindle's own for Chinese, Japanese and Korean | Shipped ones | Shipped ones, and those in the drive's `fonts` folder | `BLITZ_FONTS` in `run.sh`, `KINDLE_CJK` in `crates/tauri-runtime-blitz/src/fonts.rs` |
+| On-screen keyboard | Readest's own | Readest's own | Readest's own | `READEST_LITE_NO_KEYBOARD=1` when building |
+| Sleep | Left to the Kindle's system, which keeps running under Lite; `run.sh` only holds off the screensaver | Left to the tablet's system | The power button, the cover, or 15 minutes without a touch | `BLITZ_TAURI_SLEEP` in `run.sh`, `devices/kobo/power.sh` |
+| Wi-Fi, front light | Left to the Kindle's system | Left to the tablet's system | Off for sleep; the light comes back after it, Wi-Fi only with Kobo's software | `devices/kobo/power.sh` |
 
 ## Steps
 
@@ -72,8 +73,10 @@ This is most of the work. `webview.rs` uses two things of `Display` (`display.rs
   must send nothing.
 
 Finding what a frame changed and converting its pixels is shared. The screen itself is a file in
-`display/`. On a device with an X server, start with `x11.rs`. Otherwise add a file with the same two
-functions, as `qtfb.rs` does for AppLoad, and let `from_env` choose it by the value of `BLITZ_TAURI_WINDOW`:
+`display/`. On a device with an X server, start with `x11.rs`. On one where nobody owns the screen, see
+whether [FBInk](https://github.com/NiLuJe/FBInk) knows it: `fbink.rs` is built for Kobos, and FBInk can be
+built for PocketBooks, Cervantes and others too. Otherwise add a file with the same two functions, as
+`qtfb.rs` does for AppLoad, and let `from_env` choose it by the value of `BLITZ_TAURI_WINDOW`:
 
 - `open` opens the screen, starts the thread that passes on its input, and returns the pixel format the
   screen takes. If that isn't in `PixelFormat`, add it there.
@@ -92,11 +95,15 @@ Write the device's own `run.sh`, in `devices/<device>/` with what builds and ins
 `BLITZ_TAURI_WINDOW` (`1` for X11, or your display's own value; without it Lite runs with no window),
 the screen size and scale, `HOME` and `TMPDIR` on storage with room, `BLITZ_FONTS`,
 `READEST_LITE_DOCUMENTS` (where Import starts), `READEST_LITE_EINK=1` and `READEST_LITE_DEVICE` (the
-name in Readest's list of devices).
+name in Readest's list of devices). For the user the app is Readest, not Readest Lite: call it so in the
+device's menu, and its folders too.
 
-Lite has no code for these. The port adds what its device needs:
+The port adds what its device needs:
 
-- **Wi-Fi, sleep and the front light**, if the device's own software isn't running or turns Wi-Fi off
+- **Sleep**, if the device's own software isn't running. `fbink.rs` decides when, from the power button,
+  the cover and the time since the last touch, and runs the program in `BLITZ_TAURI_SLEEP` for it:
+  `devices/kobo/power.sh` is one. Lite has no code yet for the rest.
+- **Wi-Fi and the front light**, if the device's own software isn't running or turns Wi-Fi off
   while Lite is open. A reader may also keep Wi-Fi off: turn it on only for a sync, put it back
   afterwards, and leave it alone in flight mode. What they change meanwhile has to go with the next sync.
 - **Leaving.** E-ink keeps the last page until something draws over it. When Lite ends, have the device
@@ -108,7 +115,7 @@ Lite has no code for these. The port adds what its device needs:
 - **Color.** In e-ink mode highlights are black and white. For a color screen Readest has Color E-Ink Mode
   in its settings, off at first. `run.sh` can turn it on by writing `settings.json` before the first
   start: `{"globalViewSettings": {"isColorEink": true}, "telemetryEnabled": false}`, in
-  `$HOME/.config/com.bilingify.readest-lite/`, with `XDG_CONFIG_HOME` unset (it would win over `HOME`). Keep
+  `$HOME/.config/com.bilingify.readest/`, with `XDG_CONFIG_HOME` unset (it would win over `HOME`). Keep
   the second part: Readest takes a settings file that is already there for an earlier reader's, and would
   turn usage statistics on without asking.
 
@@ -133,5 +140,5 @@ for the reMarkable 1 and 2.
 - `devices/<device>/`: its launcher, and the scripts that build and install Lite for it.
 - `crates/tauri-runtime-blitz/src/display/`: its screen and input, if no file there fits.
 
-Nothing here controls Wi-Fi, sleep or the front light yet, so there is no place for that either. The
+Nothing here turns Wi-Fi on or sets the front light yet, so there is no place for that either. The
 first port that needs it makes one, which other devices can then share.

@@ -73,9 +73,9 @@ export interface TTSCacheStore {
     >
   >;
   // Per-ordinal audio durations (seconds) of a section's cached sentences for
-  // one voice, boundary-derived without reading audio. Feeds the timeline's
+  // these voices, boundary-derived without reading audio. Feeds the timeline's
   // duration hydration so downloaded chapters report a measured timeline.
-  getSectionDurations?(section: number, voice: string): Promise<Map<number, number>>;
+  getSectionDurations?(section: number, ...voices: string[]): Promise<Map<number, number>>;
   totalCacheBytes?(): Promise<number>;
   // Flush and release backing resources (the per-book database handle).
   close?(): Promise<void>;
@@ -111,6 +111,10 @@ export class CachingProvider implements SpeechProvider {
   readonly #recent = new Map<string, SpeechSynthesisResult>();
   // The request behind each in-flight key, for #onImported.
   readonly #inflightReqs = new Map<string, SpeechSynthesisRequest>();
+  // Done once the provider knows of the sentences last due, and of the
+  // paragraph last fetched ahead.
+  #lastDue = Promise.resolve();
+  #lastPreload = Promise.resolve();
   #recentBytes = 0;
   // Present only for a windowed inner provider: callers feature-detect it to
   // choose windowed prefetch over synthesizing preloads.
@@ -186,7 +190,9 @@ export class CachingProvider implements SpeechProvider {
       this.#inner.prefetch?.(reqs, lane, signal, options);
       return;
     }
-    void this.#prefetchUncached(reqs, lane, signal, options);
+    const forwarded = this.#prefetchUncached(reqs, lane, signal, options);
+    if (options?.background) this.#lastPreload = forwarded;
+    else if (lane === 'listen') this.#lastDue = forwarded;
   }
 
   async #prefetchUncached(
@@ -195,16 +201,26 @@ export class CachingProvider implements SpeechProvider {
     signal: AbortSignal,
     options?: PrefetchOptions,
   ): Promise<void> {
+    const paragraphBefore = this.#lastPreload;
     const uncached: SpeechSynthesisRequest[] = [];
     const toFill: SpeechSynthesisRequest[] = [];
-    // A caller that needs no cached audio back (a download) checks the whole
-    // batch in one lookup instead of reading each sentence.
-    const cachedKeys =
-      this.#store.cachedKeys && !options?.onDelivered
-        ? await this.#store
-            .cachedKeys(reqs.map((req) => this.#key(req)))
-            .catch(() => new Set<string>()) // Unreadable store: treat as uncached.
-        : null;
+    const stored: SpeechSynthesisRequest[] = [];
+    const deliver = async (req: SpeechSynthesisRequest): Promise<boolean> => {
+      const key = this.#key(req);
+      try {
+        const cached = this.#recent.get(key) ?? (await this.#store.get(key));
+        if (!cached) return false;
+        this.#remember(key, cached);
+        options?.onDelivered?.(req, { audio: cached.audio, boundaries: cached.boundaries });
+        return true;
+      } catch {
+        return false; // Unreadable store: treat as uncached.
+      }
+    };
+    // One lookup for the whole batch: the sentence due waits for it.
+    const cachedKeys = await this.#store
+      .cachedKeys?.(reqs.map((req) => this.#key(req)))
+      .catch(() => new Set<string>()); // Unreadable store: treat as uncached.
     for (const req of reqs) {
       const key = this.#key(req);
       // Already being filled: still forwarded, so the provider can raise a
@@ -214,29 +230,34 @@ export class CachingProvider implements SpeechProvider {
         continue;
       }
       if (cachedKeys) {
-        if (this.#recent.has(key) || cachedKeys.has(key)) continue;
-      } else {
-        try {
-          const cached = this.#recent.get(key) ?? (await this.#store.get(key));
-          if (cached) {
-            this.#remember(key, cached);
-            options?.onDelivered?.(req, { audio: cached.audio, boundaries: cached.boundaries });
-            continue;
-          }
-        } catch {
-          // Unreadable store: treat as uncached.
+        if (this.#recent.has(key) || cachedKeys.has(key)) {
+          stored.push(req);
+          continue;
         }
-      }
+      } else if (await deliver(req)) continue;
       uncached.push(req);
       toFill.push(req);
     }
-    if (signal.aborted || uncached.length === 0) return;
-    this.#inner.prefetch?.(uncached, lane, signal, options);
-    // Persist every sentence as it arrives, even one playback never asks for
-    // (stop, seek): it was synthesized and paid for, so keep it.
-    for (const req of toFill) {
-      this.synthesize(req, signal, options).catch(() => {});
+    // The provider fetches preloads in the order it gets them, and a paragraph
+    // of many parts (characters' voices) can take longer to look up.
+    if (options?.background) await paragraphBefore;
+    if (signal.aborted) return;
+    const forward = (all: SpeechSynthesisRequest[], fill: SpeechSynthesisRequest[]) => {
+      this.#inner.prefetch?.(all, lane, signal, options);
+      // Persist every sentence as it arrives, even one playback never asks for
+      // (stop, seek): it was synthesized and paid for, so keep it.
+      for (const req of fill) this.synthesize(req, signal, options).catch(() => {});
+    };
+    if (options?.onDelivered) {
+      void (async () => {
+        for (const req of stored) {
+          // One whose audio can't be read after all is fetched like the rest.
+          if (!(await deliver(req)) && !signal.aborted) forward([req], [req]);
+          if (signal.aborted) return;
+        }
+      })();
     }
+    if (uncached.length > 0) forward(uncached, toFill);
   }
 
   async synthesize(
@@ -282,6 +303,9 @@ export class CachingProvider implements SpeechProvider {
     } catch (err) {
       console.warn('TTS cache read failed; synthesizing instead', err);
     }
+    // The provider fills a request with what it knows of: asked for before the
+    // sentences after it are, this one would go out alone.
+    if (!options?.background) await this.#lastDue;
     const result = await this.#inner.synthesize(req, signal, options);
     this.#remember(key, result);
     try {
@@ -404,9 +428,9 @@ export class CachingProvider implements SpeechProvider {
     return (await this.#store.getSectionStatuses?.()) ?? new Map();
   }
 
-  async getSectionDurations(section: number, voice: string): Promise<Map<number, number>> {
+  async getSectionDurations(section: number, ...voices: string[]): Promise<Map<number, number>> {
     try {
-      return (await this.#store.getSectionDurations?.(section, voice)) ?? new Map();
+      return (await this.#store.getSectionDurations?.(section, ...voices)) ?? new Map();
     } catch (err) {
       console.warn('TTS cache duration read failed', err);
       return new Map();

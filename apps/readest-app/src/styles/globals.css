@@ -1229,6 +1229,12 @@
     border: 1px solid var(--color-base-content) !important;
   }
 
+  /* Its own rule: an engine without the in-page picker drops all of it. */
+  [data-eink='true'] .select::picker(select) {
+    border: 1px solid var(--color-base-content) !important;
+    box-shadow: none !important;
+  }
+
   [data-eink='true'] hr {
     border-color: color-mix(in oklab, var(--color-base-content) 75%, transparent) !important;
   }

@@ -18,6 +18,9 @@ export interface TimelineSentence {
   markName: string;
   range: Range;
   text: string;
+  // The line on the lyric sheet, where it isn't `text`: Word Lens glosses in
+  // parentheses.
+  lyric?: string;
   // Known-exact duration (seconds at rate 1.0), set only when the source
   // carries real timings — recorded narration read from EPUB Media Overlays.
   // It outranks the measured/estimated tiers and is not text-keyed, so two

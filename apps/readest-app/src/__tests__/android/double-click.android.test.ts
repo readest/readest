@@ -5,6 +5,7 @@ import {
   detectAndroidEnv,
   dismissSelection,
   getSelectionState,
+  gotoChapter,
   openFixtureBook,
   patchGlobalViewSettings,
   waitFor,
@@ -86,6 +87,9 @@ describe.runIf(env)('Android double-tap word selection + toolbar', () => {
   beforeAll(async () => {
     savedViewSettings = await patchGlobalViewSettings({ disableDoubleClick: false });
     page = await openFixtureBook(FIXTURE);
+    // A first open starts on the cover, which has no words. This also gives the
+    // reader time to start listening for double taps.
+    await gotoChapter(page, 'chapter\\s*4');
   }, 120_000);
 
   afterAll(async () => {
@@ -119,6 +123,9 @@ describe.runIf(env)('Android double-tap word selection + toolbar', () => {
     });
     expect(shown).toBe(true);
 
+    // Outlast the 250ms double-tap window, or the dismissing tap counts as
+    // another double tap and selects the word under it.
+    await new Promise((r) => setTimeout(r, 400));
     await dismissSelection(page);
   });
 });

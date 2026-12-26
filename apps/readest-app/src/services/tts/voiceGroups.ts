@@ -4,6 +4,10 @@ import type { SpeechProvider } from './providers/types';
 import { MULTILINGUAL_LANG, type TTSVoice, type TTSVoicesGroup } from './types';
 import { TTSUtils } from './TTSUtils';
 
+/** Whether an engine reads with this voice, given its voices for the language. */
+export const offersVoice = (groups: TTSVoicesGroup[], id: string): boolean =>
+  groups.some((group) => group.voices.some((voice) => voice.id === id && !voice.disabled));
+
 // A synthetic engine's voices for a language, as its picker groups list them.
 // `engine` is the client's persisted name; `unavailable` greys the groups out.
 export const groupProviderVoices = (
