@@ -80,6 +80,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'deviceAnchor',
   // Sync cursors — stale values make sync skip pulls or re-push everything.
   'lastSyncedAtBooks',
+  'booksPullUnfinished',
   'lastSyncedAtConfigs',
   'lastSyncedAtNotes',
   'lastSyncedAtReplicas',
