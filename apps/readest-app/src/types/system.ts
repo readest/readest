@@ -98,6 +98,11 @@ export interface SaveLibraryBooksOptions {
    */
   replace?: boolean;
   /**
+   * Save the given rows as they are, also over newer changes on disk. For a
+   * restored backup, whose files have replaced those on disk already.
+   */
+  overwrite?: boolean;
+  /**
    * Reject when Android storage permission is denied instead of only logging.
    * Use when subsequent state changes depend on this write having completed.
    */

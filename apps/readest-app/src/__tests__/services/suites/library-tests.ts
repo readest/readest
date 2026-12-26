@@ -331,6 +331,38 @@ export function libraryTests(getService: () => AppService) {
         expect((await service.loadLibraryBooks())[0]).toMatchObject(unread);
       });
 
+      it('should keep them all in a save that only records reading another book', async () => {
+        const service = getService();
+        const [read, other] = [loaded('read'), loaded('other')];
+        // A download stamps no time of its own.
+        await service.saveLibraryBooks([read, { ...other, downloadedAt: opened + HOUR }]);
+
+        const progress: [number, number] = [5, 10];
+        await service.saveLibraryBooks(
+          [{ ...read, progress, updatedAt: opened + 2 * HOUR }, other],
+          { reading: { hashes: new Set(['read']), onDeleted: vi.fn() } },
+        );
+
+        const [first, second] = await service.loadLibraryBooks();
+        expect(first!.progress).toEqual(progress);
+        expect(second!.downloadedAt).toBe(opened + HOUR);
+      });
+
+      // A restore has put the cover of the backup in place already.
+      it('should let a restored backup overwrite them', async () => {
+        const service = getService();
+        const book = loaded('restored', { coverHash: 'backup', coverUpdatedAt: opened });
+        await service.saveLibraryBooks([
+          { ...book, coverHash: 'newer', coverUpdatedAt: opened + HOUR },
+        ]);
+
+        await service.saveLibraryBooks([{ ...book, updatedAt: opened + 2 * HOUR }], {
+          overwrite: true,
+        });
+
+        expect((await service.loadLibraryBooks())[0]!.coverHash).toBe('backup');
+      });
+
       it('should still save a change to a book dated in the future', async () => {
         const service = getService();
         const book = loaded('wrong-clock', { updatedAt: Date.now() + HOUR, progress: [1, 10] });

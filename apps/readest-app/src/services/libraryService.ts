@@ -25,12 +25,12 @@ export async function loadLibraryBooks(
 }
 
 /**
- * The row to save for a book. Every window and tab saves the whole library as
- * it last knew it, so its rows can be older than those on disk: what another
- * one changed since then stays (#9642).
+ * `row` with whatever changed later in `other`. Every window and tab saves the
+ * whole library as it last knew it, so its rows can be older than those on
+ * disk: what another one changed since then stays (#9642).
  */
-const mergeWithDisk = (book: Book, onDisk: Book): Book => {
-  const saved = { ...onDisk };
+const mergeRows = (row: Book, other: Book): Book => {
+  const later = { ...other };
   for (const clock of [
     'updatedAt',
     'readingStatusUpdatedAt',
@@ -39,12 +39,12 @@ const mergeWithDisk = (book: Book, onDisk: Book): Book => {
     'coverUpdatedAt',
   ] as const) {
     // A time in the future is a wrong clock, not a newer change.
-    if ((saved[clock] ?? 0) > Date.now()) saved[clock] = 0;
+    if ((later[clock] ?? 0) > Date.now()) later[clock] = 0;
   }
-  if (!isRemoteBookRowNewer(book, saved)) return book;
-  const merged = mergeBookMetadata(book, saved);
+  if (!isRemoteBookRowNewer(row, later)) return row;
+  const merged = mergeBookMetadata(row, later);
   // An upload stamps the row. A cloud copy found by file sync doesn't.
-  if (saved.updatedAt > book.updatedAt) merged.uploadedAt = saved.uploadedAt ?? book.uploadedAt;
+  if (later.updatedAt > row.updatedAt) merged.uploadedAt = later.uploadedAt ?? row.uploadedAt;
   return merged;
 };
 
@@ -84,8 +84,13 @@ export async function saveLibraryBooks(
       }
       if (book.updatedAt < onDisk.deletedAt) continue;
     }
-    const bothLive = onDisk && !onDisk.deletedAt && !book.deletedAt;
-    merged.set(book.hash, bothLive ? mergeWithDisk(book, onDisk) : book);
+    if (!onDisk || onDisk.deletedAt || book.deletedAt || options?.overwrite) {
+      merged.set(book.hash, book);
+    } else if (options?.reading && !options.reading.hashes.has(book.hash)) {
+      merged.set(book.hash, mergeRows(onDisk, book));
+    } else {
+      merged.set(book.hash, mergeRows(book, onDisk));
+    }
   }
   await safeSaveJSON(fs, getLibraryFilename(), 'Books', Array.from(merged.values()));
 }
