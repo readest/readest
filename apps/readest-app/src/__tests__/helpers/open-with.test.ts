@@ -20,7 +20,7 @@ vi.mock('@tauri-apps/plugin-cli', () => ({
   getMatches: () => mockGetMatches(),
 }));
 
-import { parseOpenWithFiles, shouldOpenTransient } from '@/helpers/openWith';
+import { isOpenWithFileTarget, parseOpenWithFiles, shouldOpenTransient } from '@/helpers/openWith';
 
 // Helper type matching the AppService subset used in openWith
 interface MockAppService {
@@ -361,4 +361,28 @@ test('a sign-in answer that starts the app is not a file to open', async () => {
   expect(await parseOpenWithFiles(null)).toEqual([]);
   window.OPEN_WITH_FILES = ['/path/to/book.epub', answer];
   expect(await parseOpenWithFiles(null)).toEqual(['/path/to/book.epub']);
+});
+
+describe('isOpenWithFileTarget', () => {
+  test('keeps annotation deep links out of file import', () => {
+    expect(isOpenWithFileTarget('readest://book/hash/annotation/id?cfi=encoded')).toBe(false);
+    expect(isOpenWithFileTarget('READEST://book/hash')).toBe(false);
+    expect(isOpenWithFileTarget('https://web.readest.com/o/book/hash')).toBe(false);
+  });
+
+  test('preserves actual desktop and Android file inputs', () => {
+    expect(isOpenWithFileTarget('C:\\Books\\sample.epub')).toBe(true);
+    expect(isOpenWithFileTarget('file:///book.epub')).toBe(true);
+    expect(isOpenWithFileTarget('content://catalog/book.epub')).toBe(true);
+    expect(isOpenWithFileTarget('/books/sample.epub')).toBe(true);
+  });
+
+  test('cold-start argv files exclude a readest deep link', async () => {
+    window.OPEN_WITH_FILES = [
+      'readest://book/hash/annotation/id?cfi=encoded',
+      '/books/sample.epub',
+    ];
+    mockGetCurrent.mockResolvedValue(null);
+    expect(await parseOpenWithFiles(null)).toEqual(['/books/sample.epub']);
+  });
 });

@@ -1,14 +1,20 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { syncBookToVault, toVaultHighlights } from '@/services/obsidian/vaultSync';
-import type { VaultHighlight } from '@/services/obsidian/vaultNote';
+import {
+  syncBookToVault,
+  toVaultHighlights,
+  type VaultHighlightWithImages,
+} from '@/services/obsidian/vaultSync';
 import type { Book, BookNote } from '@/types/book';
 import type { AppService } from '@/types/system';
 
 const FOLDER = '/vault/Readest';
 const book = { hash: 'h1', title: 'Dune', author: 'Frank Herbert' } as Book;
 
-const highlight = (id: string, patch: Partial<VaultHighlight> = {}): VaultHighlight => ({
+const highlight = (
+  id: string,
+  patch: Partial<VaultHighlightWithImages> = {},
+): VaultHighlightWithImages => ({
   id,
   text: `${id} text`,
   note: '',
@@ -22,8 +28,11 @@ const highlight = (id: string, patch: Partial<VaultHighlight> = {}): VaultHighli
 
 const memoryAppService = () => {
   const files = new Map<string, string>();
+  const copies: string[] = [];
   const key = (path: string, base: string) => `${base}:${path}`;
-  return {
+  const service = {
+    files,
+    copies,
     exists: async (path: string, base: string) => files.has(key(path, base)),
     readFile: async (path: string, base: string) => {
       const text = files.get(key(path, base));
@@ -35,8 +44,12 @@ const memoryAppService = () => {
     },
     readDirectory: async () => [],
     createDir: async () => {},
-    copyFile: async () => {},
-  } as unknown as AppService;
+    copyFile: async (src: string, srcBase: string, dst: string, dstBase: string) => {
+      copies.push(`${srcBase}:${src} -> ${dstBase}:${dst}`);
+      files.set(key(dst, dstBase), files.get(key(src, srcBase)) ?? '');
+    },
+  };
+  return service as unknown as AppService & typeof service;
 };
 
 describe('syncBookToVault', () => {
@@ -57,6 +70,58 @@ describe('syncBookToVault', () => {
     ).toBe(0);
   });
 
+  it('copies note images into the vault and embeds them, once', async () => {
+    const appService = memoryAppService();
+    appService.files.set('Images:note-images/abc123/chart.jpg', 'jpeg-bytes');
+    const withImage = highlight('a1', {
+      note: 'see ![](attachment:img1)',
+      attachments: [
+        {
+          id: 'img1',
+          contentId: 'abc123',
+          filename: 'chart.jpg',
+          mimeType: 'image/jpeg',
+          byteSize: 10,
+          createdAt: 0,
+        },
+      ],
+    });
+
+    expect(await syncBookToVault(appService, FOLDER, book, undefined, [withImage])).toBe(1);
+    const vaultNote = appService.files.get(`None:${FOLDER}/Dune.md`)!;
+    expect(vaultNote).toContain('![[readest-abc123-chart.jpg]]');
+    expect(vaultNote).not.toContain('attachment:');
+    expect(appService.copies).toEqual([
+      `Images:note-images/abc123/chart.jpg -> None:${FOLDER}/readest-images/readest-abc123-chart.jpg`,
+    ]);
+
+    // Repeat sync: no rewrite, no duplicate copy.
+    expect(await syncBookToVault(appService, FOLDER, book, undefined, [withImage])).toBe(0);
+    expect(appService.copies).toHaveLength(1);
+  });
+
+  it('degrades a missing note image file to a placeholder', async () => {
+    const appService = memoryAppService();
+    const withImage = highlight('a1', {
+      note: 'see ![](attachment:img1)',
+      attachments: [
+        {
+          id: 'img1',
+          contentId: 'gone',
+          filename: 'chart.jpg',
+          mimeType: 'image/jpeg',
+          byteSize: 10,
+          createdAt: 0,
+        },
+      ],
+    });
+    await syncBookToVault(appService, FOLDER, book, undefined, [withImage]);
+    const vaultNote = appService.files.get(`None:${FOLDER}/Dune.md`)!;
+    expect(vaultNote).toContain('[图片]');
+    expect(vaultNote).not.toContain('attachment:');
+    expect(appService.copies).toHaveLength(0);
+  });
+
   it('reports nothing for a book with no highlights', async () => {
     expect(await syncBookToVault(memoryAppService(), FOLDER, book, undefined, [])).toBe(0);
   });
@@ -74,6 +139,8 @@ describe('toVaultHighlights', () => {
       createdAt,
       updatedAt: createdAt,
     } as BookNote;
-    expect(toVaultHighlights('h1', [note], () => null)[0]!.createdAt).toBe(createdAt);
+    const [vaultHighlight] = toVaultHighlights('h1', [note], () => null);
+    expect(vaultHighlight!.createdAt).toBe(createdAt);
+    expect(vaultHighlight!.url).toMatch(/^readest:\/\/book\/h1\/annotation\/n1\?cfi=/);
   });
 });

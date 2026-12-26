@@ -1,10 +1,28 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (value: string) => value,
 }));
+
+const { mockAppService } = vi.hoisted(() => ({ mockAppService: {} }));
+
+vi.mock('@/context/EnvContext', () => ({
+  // Stable across renders, like the real provider's state value.
+  useEnv: () => ({ appService: mockAppService }),
+}));
+
+const mockSelectFiles = vi.fn();
+vi.mock('@/hooks/useFileSelector', () => ({
+  useFileSelector: () => ({ selectFiles: mockSelectFiles }),
+}));
+
+const mockImportNoteImage = vi.fn();
+vi.mock('@/services/noteImages', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/noteImages')>();
+  return { ...actual, importNoteImage: mockImportNoteImage };
+});
 
 const { default: AnnotationNoteEditor } = await import(
   '@/app/reader/components/annotator/AnnotationNoteEditor'
@@ -51,5 +69,231 @@ describe('AnnotationNoteEditor', () => {
     render(<AnnotationNoteEditor value='' onSave={vi.fn()} onCancel={vi.fn()} />);
 
     expect(screen.getByTestId('booknote-note-editor')).toBeTruthy();
+  });
+
+  it('offers an Add Image button', () => {
+    render(<AnnotationNoteEditor value='' onSave={vi.fn()} onCancel={vi.fn()} />);
+
+    expect(screen.getByText('Add Image')).toBeTruthy();
+  });
+
+  it('adds the picked image without showing its reference, and saves it with the note', async () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'photo.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    mockSelectFiles.mockResolvedValue({
+      files: [{ file: new File(['x'], 'photo.png', { type: 'image/png' }) }],
+    });
+    mockImportNoteImage.mockResolvedValue(attachment);
+    const onSave = vi.fn();
+    render(<AnnotationNoteEditor value='' onSave={onSave} onCancel={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('Add Image'));
+
+    await waitFor(() => expect(screen.getByLabelText('Remove image')).toBeTruthy());
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).not.toContain('attachment:');
+    fireEvent.click(screen.getByText('Save'));
+
+    expect(onSave).toHaveBeenCalledWith('![](attachment:img-1)', [attachment]);
+  });
+
+  it('removing an image also removes its reference from the text', async () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'photo.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    mockSelectFiles.mockResolvedValue({
+      files: [{ file: new File(['x'], 'photo.png', { type: 'image/png' }) }],
+    });
+    mockImportNoteImage.mockResolvedValue(attachment);
+    const onSave = vi.fn();
+    render(<AnnotationNoteEditor value='' onSave={onSave} onCancel={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('Add Image'));
+    await waitFor(() => expect(screen.getByLabelText('Remove image')).toBeTruthy());
+    fireEvent.click(screen.getByLabelText('Remove image'));
+    fireEvent.click(screen.getByText('Save'));
+
+    expect(onSave).toHaveBeenCalledWith('', []);
+  });
+
+  it('hides references when editing an existing note and re-appends them on save', () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'photo.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    const onSave = vi.fn();
+    render(
+      <AnnotationNoteEditor
+        value={'earlier thought\n![](attachment:img-1)'}
+        attachments={[attachment]}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('earlier thought');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited thought' } });
+    fireEvent.click(screen.getByText('Save'));
+
+    expect(onSave).toHaveBeenCalledWith('edited thought\n![](attachment:img-1)', [attachment]);
+  });
+
+  it('adds a pasted image through the same import path', async () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'image.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    mockImportNoteImage.mockClear();
+    mockImportNoteImage.mockResolvedValue(attachment);
+    const onSave = vi.fn();
+    render(<AnnotationNoteEditor value='thought' onSave={onSave} onCancel={vi.fn()} />);
+
+    const pasted = new File(['x'], 'image.png', { type: 'image/png' });
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { files: [pasted], items: [] },
+    });
+
+    await waitFor(() => expect(screen.getByLabelText('Remove image')).toBeTruthy());
+    expect(mockImportNoteImage).toHaveBeenCalledWith(mockAppService, pasted);
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('thought');
+    fireEvent.click(screen.getByText('Save'));
+    expect(onSave).toHaveBeenCalledWith('thought\n![](attachment:img-1)', [attachment]);
+  });
+
+  it('leaves plain-text paste alone', () => {
+    mockImportNoteImage.mockClear();
+    render(<AnnotationNoteEditor value='' onSave={vi.fn()} onCancel={vi.fn()} />);
+
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { files: [], items: [] },
+    });
+
+    expect(mockImportNoteImage).not.toHaveBeenCalled();
+  });
+
+  it('auto-saves on blur when the text changed', () => {
+    const onSave = vi.fn();
+    render(<AnnotationNoteEditor value='earlier' onSave={onSave} onCancel={vi.fn()} />);
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited' } });
+    fireEvent.blur(screen.getByRole('textbox'));
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith('edited');
+  });
+
+  it('does not auto-save on blur when nothing changed or the note is empty', () => {
+    const onSave = vi.fn();
+    render(<AnnotationNoteEditor value='earlier' onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.blur(screen.getByRole('textbox'));
+    expect(onSave).not.toHaveBeenCalled();
+    cleanup();
+
+    render(<AnnotationNoteEditor value='' onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '   ' } });
+    fireEvent.blur(screen.getByRole('textbox'));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('does not auto-save when focus moves to Cancel, and Cancel discards', () => {
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+    render(<AnnotationNoteEditor value='earlier' onSave={onSave} onCancel={onCancel} />);
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited' } });
+    fireEvent.blur(screen.getByRole('textbox'), { relatedTarget: screen.getByText('Cancel') });
+    fireEvent.click(screen.getByText('Cancel'));
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('auto-saves added images on blur, with their references', async () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'image.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    mockImportNoteImage.mockClear();
+    mockImportNoteImage.mockResolvedValue(attachment);
+    const onSave = vi.fn();
+    render(<AnnotationNoteEditor value='' onSave={onSave} onCancel={vi.fn()} />);
+
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: {
+        files: [new File(['x'], 'image.png', { type: 'image/png' })],
+        items: [],
+      },
+    });
+    await waitFor(() => expect(screen.getByLabelText('Remove image')).toBeTruthy());
+    fireEvent.blur(screen.getByRole('textbox'));
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith('![](attachment:img-1)', [attachment]);
+  });
+
+  it('auto-saves when pressing outside after picking an image, without refocusing the text', async () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'blue sample.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    mockSelectFiles.mockResolvedValue({
+      files: [{ file: new File(['x'], 'blue sample.png', { type: 'image/png' }) }],
+    });
+    mockImportNoteImage.mockClear();
+    mockImportNoteImage.mockResolvedValue(attachment);
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+    render(<AnnotationNoteEditor value='' onSave={onSave} onCancel={onCancel} />);
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'fresh thought' } });
+    fireEvent.click(screen.getByText('Add Image'));
+    await waitFor(() => expect(screen.getByLabelText('Remove image')).toBeTruthy());
+
+    // The native picker returns focus outside the textarea, so no blur
+    // fires; pressing outside the popup must still save, not cancel.
+    fireEvent.pointerDown(document.body);
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith('fresh thought\n![](attachment:img-1)', [attachment]);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('does not auto-save on a press inside the editor, so Cancel still discards', () => {
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+    render(<AnnotationNoteEditor value='earlier' onSave={onSave} onCancel={onCancel} />);
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited' } });
+    fireEvent.pointerDown(screen.getByText('Cancel'));
+    fireEvent.click(screen.getByText('Cancel'));
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });

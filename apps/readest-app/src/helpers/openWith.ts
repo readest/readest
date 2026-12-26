@@ -14,10 +14,34 @@ interface CliArgument {
   occurrences: number;
 }
 
+const ignoredOpenWithProtocols = new Set([
+  'http',
+  'https',
+  'data',
+  'blob',
+  'readest',
+  'readest-onedrive',
+]);
+
+/**
+ * Whether an open-with target is a file to import. App deep links
+ * (`readest://book/.../annotation/...`) are routed as messages to the
+ * launch-link handler, never imported as filenames; on a cold start the
+ * OS hands the link over as an argv entry, which lands in
+ * `window.OPEN_WITH_FILES` next to real files. Absolute Windows drive
+ * paths (`C:\...`, scheme `c`) and `content://` / `file://` URLs still
+ * reach the importer.
+ */
+export const isOpenWithFileTarget = (target: string): boolean => {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(target)?.[1]?.toLowerCase();
+  return !scheme || !ignoredOpenWithProtocols.has(scheme);
+};
+
 const parseWindowOpenWithFiles = () => {
   const params = new URLSearchParams(window.location.search);
   const files = params.getAll('file');
-  return files.length > 0 ? files : window.OPEN_WITH_FILES;
+  const targets = files.length > 0 ? files : window.OPEN_WITH_FILES;
+  return targets?.filter(isOpenWithFileTarget);
 };
 
 const parseCLIOpenWithFiles = async () => {
@@ -44,7 +68,7 @@ const parseCLIOpenWithFiles = async () => {
     }
   }
 
-  return files;
+  return files.filter(isOpenWithFileTarget);
 };
 
 /**
@@ -122,7 +146,7 @@ export const shouldOpenTransient = (
 export const parseOpenWithFiles = async (appService: AppService | null) => {
   if (isWebAppPlatform()) return [];
 
-  let files = parseWindowOpenWithFiles();
+  let files: string[] | null | undefined = parseWindowOpenWithFiles();
   if ((!files || files.length === 0) && hasCli()) {
     files = await parseCLIOpenWithFiles();
   }

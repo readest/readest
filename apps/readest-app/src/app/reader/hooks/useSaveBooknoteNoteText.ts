@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import type { BookNote } from '@/types/book';
+import type { BookNote, NoteImageAttachment } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 import { useEnv } from '@/context/EnvContext';
@@ -24,7 +24,15 @@ export function useSaveBooknoteNoteText(bookKey: string) {
   const { getViewsById } = useReaderStore();
 
   return useCallback(
-    async (booknoteId: string, noteText: string): Promise<boolean> => {
+    async (
+      booknoteId: string,
+      noteText: string,
+      // When given, the note's attachments are replaced in the same save
+      // (one `updatedAt` bump, one config write). `undefined` means the
+      // caller did not touch the images, so they are left exactly as they
+      // are; an empty array clears them.
+      attachments?: readonly NoteImageAttachment[],
+    ): Promise<boolean> => {
       if (savingRef.current) return false;
       savingRef.current = true;
       try {
@@ -35,7 +43,18 @@ export function useSaveBooknoteNoteText(bookKey: string) {
         const result = updateBooknoteNoteText(previousBooknotes, booknoteId, noteText, Date.now());
         if (!result) throw new Error('Booknote unavailable');
 
-        const updatedConfig = updateBooknotes(bookKey, result.booknotes);
+        const updatedBooknote: BookNote =
+          attachments === undefined
+            ? result.updatedBooknote
+            : {
+                ...result.updatedBooknote,
+                attachments: attachments.length ? [...attachments] : undefined,
+              };
+        const booknotes = result.booknotes.map((note) =>
+          note === result.updatedBooknote ? updatedBooknote : note,
+        );
+
+        const updatedConfig = updateBooknotes(bookKey, booknotes);
         if (!updatedConfig) throw new Error('Booknote update failed');
 
         try {
@@ -47,13 +66,15 @@ export function useSaveBooknoteNoteText(bookKey: string) {
           const isOurs = ({ id, updatedAt }: BookNote) =>
             id === booknoteId && updatedAt === result.updatedBooknote.updatedAt;
           if (latest?.some(isOurs)) {
-            const { note, updatedAt } = previousBooknotes.find(
+            const { note, updatedAt, attachments: previousAttachments } = previousBooknotes.find(
               (note) => note.id === booknoteId && !note.deletedAt,
             )!;
             updateBooknotes(
               bookKey,
               latest.map((latestNote) =>
-                isOurs(latestNote) ? { ...latestNote, note, updatedAt } : latestNote,
+                isOurs(latestNote)
+                  ? { ...latestNote, note, updatedAt, attachments: previousAttachments }
+                  : latestNote,
               ),
             );
           }
@@ -62,11 +83,11 @@ export function useSaveBooknoteNoteText(bookKey: string) {
 
         const transition = decideNoteBubbleTransition(
           result.previousNoteText,
-          result.updatedBooknote.note,
+          updatedBooknote.note,
         );
         applyNoteBubbleTransition(
           getViewsById(bookKey.split('-')[0]!),
-          result.updatedBooknote,
+          updatedBooknote,
           transition,
         );
         return true;

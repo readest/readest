@@ -434,3 +434,40 @@ it('keeps the inline draft through a failed save and closes only after retry suc
   expect(screen.queryByRole('textbox')).toBeNull();
   toast.mockRestore();
 });
+
+describe('BooknoteItem inline auto-save', () => {
+  it('saves on blur when the draft changed', async () => {
+    const item = makeItem({ note: 'old note' });
+    mocks.state.booknotes = [item];
+    renderItem(item, true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited note' } });
+    await act(async () => {
+      fireEvent.blur(screen.getByRole('textbox'));
+    });
+
+    expect(mocks.updateBooknotes).toHaveBeenCalledTimes(1);
+    expect((mocks.state.booknotes[0] as BookNote).note).toBe('edited note');
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('does not save on blur when unchanged, and Cancel discards edits', async () => {
+    const item = makeItem({ note: 'old note' });
+    mocks.state.booknotes = [item];
+    renderItem(item, true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await act(async () => {
+      fireEvent.blur(screen.getByRole('textbox'));
+    });
+    expect(mocks.updateBooknotes).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited note' } });
+    fireEvent.blur(screen.getByRole('textbox'), { relatedTarget: screen.getByText('Cancel') });
+    fireEvent.click(screen.getByText('Cancel'));
+
+    expect(mocks.updateBooknotes).not.toHaveBeenCalled();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+});

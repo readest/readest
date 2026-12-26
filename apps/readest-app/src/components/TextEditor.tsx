@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useImperativeHandle, forwardRef } from 'react
 interface TextEditorProps {
   value: string;
   onChange: (value: string) => void;
-  onBlur?: () => void;
+  onBlur?: (event: React.FocusEvent<HTMLTextAreaElement>) => void;
   onSave?: () => void;
   onEscape?: () => void;
   placeholder?: string;
@@ -18,6 +18,7 @@ interface TextEditorProps {
   ariaLabel?: string;
   onSelect?: (start: number, end: number) => void;
   onCompositionStart?: () => void;
+  onPaste?: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void;
   onCompositionEnd?: (value: string) => void;
   // Read Aloud holds the view still while this editor has focus (#6837). The
   // Notebook turns it off: it stays open while the page turns (#7663).
@@ -52,6 +53,7 @@ const TextEditor = forwardRef<TextEditorRef, TextEditorProps>(
       onSelect,
       onCompositionStart,
       onCompositionEnd,
+      onPaste,
       holdsReadAloud = true,
     },
     ref,
@@ -158,6 +160,7 @@ const TextEditor = forwardRef<TextEditorRef, TextEditorProps>(
           onSelect?.(event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
         }
         onCompositionStart={onCompositionStart}
+        onPaste={onPaste}
         onCompositionEnd={(event) => onCompositionEnd?.(event.currentTarget.value)}
         defaultValue={value}
         placeholder={placeholder || ''}

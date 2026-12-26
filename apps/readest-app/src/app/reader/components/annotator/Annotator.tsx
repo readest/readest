@@ -11,6 +11,7 @@ import {
   HighlightColor,
   HighlightStyle,
   NoteExportFormat,
+  NoteImageAttachment,
 } from '@/types/book';
 import { FoliateView, NOTE_PREFIX } from '@/types/view';
 import { NativeTouchEventType } from '@/types/system';
@@ -57,6 +58,7 @@ import { useXRayNames } from '../../hooks/useXRayNames';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
 import KOSyncConflictResolver from '../KOSyncResolver';
 import { getPdfCfiRange } from '@/utils/pdfText';
+import { buildMarkdownExportWithImages, deleteNoteImage } from '@/services/noteImages';
 import { placeToolbar, Point, Position, Rect, TextSelection } from '@/utils/sel';
 import {
   getPopupPosition,
@@ -2258,9 +2260,37 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteEditorTarget]);
 
-  const handleSaveNote = async (note: string) => {
+  // Blur auto-save starts the save before the click that dismisses the
+  // popup lands; that dismiss must not cancel (and clean up the new-note
+  // placeholder) while the save is in flight — the save dismisses itself.
+  const savingNoteRef = useRef(false);
+  const handleSaveNote = async (note: string, attachments?: NoteImageAttachment[]) => {
+    if (!noteEditorTarget || savingNoteRef.current) return;
+    savingNoteRef.current = true;
+    try {
+      await saveNote(note, attachments);
+    } finally {
+      savingNoteRef.current = false;
+    }
+  };
+
+  const saveNote = async (note: string, attachments?: NoteImageAttachment[]) => {
     if (!noteEditorTarget) return;
-    if (!(await saveBooknoteNoteText(noteEditorTarget.annotationId, note))) return;
+    const previousAttachments =
+      config.booknotes?.find((annotation) => annotation.id === noteEditorTarget.annotationId)
+        ?.attachments ?? [];
+    if (!(await saveBooknoteNoteText(noteEditorTarget.annotationId, note, attachments))) return;
+    // Files of images removed in this edit are orphaned: drop them once no
+    // live note references them. The save itself must not fail on this.
+    if (attachments !== undefined && appService) {
+      const kept = new Set(attachments.map((attachment) => attachment.contentId));
+      const updatedBooknotes = getConfig(bookKey)?.booknotes ?? [];
+      for (const removed of previousAttachments.filter(
+        (attachment) => !kept.has(attachment.contentId),
+      )) {
+        void deleteNoteImage(appService, removed, updatedBooknotes);
+      }
+    }
     // The placeholder carries a note now — a real annotation, not a leftover.
     pendingNotePlaceholdersRef.current = [];
     setNoteEditorTarget(null);
@@ -2268,7 +2298,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   };
 
   const handleCancelNote = () => {
-    if (!noteEditorTarget) return;
+    if (!noteEditorTarget || savingNoteRef.current) return;
     setNoteEditorTarget(null);
     handleDismissPopupAndSelection();
   };
@@ -2981,25 +3011,59 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const { book } = bookData;
     if (!book) return;
 
+    const safeTitle = makeSafeFilename(book.title);
+    // Markdown exports carry note images: references become relative
+    // `attachments/<file>` links and the files zip alongside the markdown
+    // (Obsidian-ready). Without referenced images this is a no-op and the
+    // single-file export below is unchanged. Text already strips image
+    // embeds in the dialog; JSON is left exactly as it was.
+    let exportContent = content;
+    let zip: Uint8Array | null = null;
+    if (format === 'markdown' && appService && content.includes('attachment:')) {
+      const attachments = (getConfig(bookKey)?.booknotes ?? []).flatMap(
+        (note) => note.attachments ?? [],
+      );
+      const prepared = await buildMarkdownExportWithImages(
+        appService,
+        content,
+        attachments,
+        `${safeTitle}.md`,
+      );
+      exportContent = prepared.markdown;
+      zip = prepared.zip;
+    }
+
     // The JSON file is meant to be re-imported, not pasted somewhere, so it
     // doesn't hijack the clipboard the way the prose formats do.
     if (format !== 'json') {
       setTimeout(() => {
         // Delay to ensure it won't be overridden by system clipboard actions
-        void writeTextToClipboard(content);
+        void writeTextToClipboard(exportContent);
       }, 100);
     }
 
     const ext = format === 'json' ? 'json' : format === 'text' ? 'txt' : 'md';
-    const mimeType =
-      format === 'json' ? 'application/json' : format === 'text' ? 'text/plain' : 'text/markdown';
-    const safeTitle = makeSafeFilename(book.title);
-    const filename = format === 'json' ? `${safeTitle}-annotations.json` : `${safeTitle}.${ext}`;
-    const saved = await appService?.saveFile(filename, content, {
-      mimeType,
-      share,
-      sharePosition,
-    });
+    const mimeType = zip
+      ? 'application/zip'
+      : format === 'json'
+        ? 'application/json'
+        : format === 'text'
+          ? 'text/plain'
+          : 'text/markdown';
+    const filename = zip
+      ? `${safeTitle}.zip`
+      : format === 'json'
+        ? `${safeTitle}-annotations.json`
+        : `${safeTitle}.${ext}`;
+    const saved = await appService?.saveFile(
+      filename,
+      zip ? (zip.slice().buffer as ArrayBuffer) : exportContent,
+      {
+        mimeType,
+        share,
+        sharePosition,
+      },
+    );
 
     // The macOS share sheet gives its own feedback; the Save panel does not.
     if (share && appService?.isMacOSApp) return;
@@ -3215,6 +3279,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const editedNoteText =
     config.booknotes?.find((annotation) => annotation.id === noteEditorTarget?.annotationId)
       ?.note || '';
+  const editedNoteAttachments = config.booknotes?.find(
+    (annotation) => annotation.id === noteEditorTarget?.annotationId,
+  )?.attachments;
 
   return (
     <div ref={containerRef} role='toolbar' tabIndex={-1}>
@@ -3286,6 +3353,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       {noteEditorInSheet && (
         <NoteEditorSheet
           value={editedNoteText}
+          attachments={editedNoteAttachments}
           onSave={handleSaveNote}
           onCancel={handleCancelNote}
         />
@@ -3309,7 +3377,12 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             onEditNote={handleEditNote}
             noteEditor={
               noteEditorInPopup
-                ? { value: editedNoteText, onSave: handleSaveNote, onCancel: handleCancelNote }
+                ? {
+                    value: editedNoteText,
+                    attachments: editedNoteAttachments,
+                    onSave: handleSaveNote,
+                    onCancel: handleCancelNote,
+                  }
                 : null
             }
             position={annotPopupPosition}

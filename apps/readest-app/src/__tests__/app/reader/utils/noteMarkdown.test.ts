@@ -45,4 +45,40 @@ describe('parseNoteMarkdown', () => {
     expect(html).not.toContain('<style');
     expect(html).not.toContain('<svg');
   });
+
+  // M0: what image URLs survive the Markdown parse + DOMPurify round trip.
+  // Notes never persist blob:/data: URLs (both are per-session), and the
+  // editor only ever writes `![](attachment:<id>)` references — see
+  // services/noteImages.ts — but a note arriving from sync or import could
+  // still carry one, so the behaviour is pinned here.
+  it('keeps https: and blob: image URLs', () => {
+    const html = parseNoteMarkdown(
+      '![a](https://example.com/a.png)\n\n![b](blob:https://example.com/1234)',
+    );
+    expect(html).toContain('<img src="https://example.com/a.png"');
+    expect(html).toContain('<img src="blob:https://example.com/1234"');
+  });
+
+  it('never renders a data: image URL, from Markdown syntax or raw HTML', () => {
+    const dataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const html = parseNoteMarkdown(`![diagram](${dataUrl})\n\n<img src="${dataUrl}" alt="raw">`);
+    expect(html).not.toContain('data:image/png');
+    expect(html).toContain('[图片：diagram]');
+  });
+
+  it('resolves attachment: references from the given image map', () => {
+    const html = parseNoteMarkdown('see this ![photo](attachment:img-1) here', {
+      'img-1': 'blob:https://example.com/photo',
+    });
+    expect(html).toContain('<img src="blob:https://example.com/photo"');
+    expect(html).not.toContain('attachment:');
+  });
+
+  it('shows placeholder text for an attachment whose image is not available', () => {
+    const html = parseNoteMarkdown('see this ![photo](attachment:img-1) here', {});
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('attachment:');
+    expect(html).toContain('[图片：photo]');
+  });
 });
