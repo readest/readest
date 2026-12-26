@@ -7,6 +7,8 @@ import { QUOTED } from './types';
 
 /** Around a mention, enough to hold its sentence. */
 const CONTEXT_CHARS = 400;
+/** Text to count mentions in: half a novel. */
+const COUNTED_CHARS = 300_000;
 
 // The text of the sections of the book being read: their documents are only
 // needed again for the mentions shown.
@@ -80,6 +82,34 @@ export const findMentions = async (
       offset,
     })),
   };
+};
+
+/**
+ * How often each of `people`, by any of their names, is mentioned in the
+ * chapter at `location` and those after it, then in those before it, until
+ * enough is read to tell who matters there.
+ */
+export const countMentions = async (
+  bookDoc: BookDoc,
+  location: string,
+  people: readonly (readonly string[])[],
+): Promise<number[]> => {
+  const patterns = people.map(namePattern);
+  const counts = people.map(() => 0);
+  const isStory = await readsStory(bookDoc);
+  const all = [...bookDoc.sections.keys()].filter(isStory);
+  const current = XCFI.extractSpineIndex(location);
+  const before = all.filter((section) => section < current).reverse();
+  let left = COUNTED_CHARS;
+  for (const section of [...all.filter((each) => each >= current), ...before]) {
+    const { text } = await loadSection(bookDoc, section);
+    patterns.forEach((pattern, i) => {
+      for (const match of text.matchAll(pattern)) if (startsWord(text, match)) counts[i]!++;
+    });
+    left -= text.length;
+    if (left <= 0) break;
+  }
+  return counts;
 };
 
 /** The CFI of a mention. */

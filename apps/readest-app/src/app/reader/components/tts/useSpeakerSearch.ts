@@ -77,6 +77,7 @@ export const useSpeakerSearch = (
       groups,
       [tts.handleGetVoiceId(), TTSUtils.getDefaultVoice(lang)?.voiceId],
       ({ id, voices }) => speaking.has(id) && !voices[lang],
+      speaking,
     );
     if (characters === roles.characters) return;
     await saveTTSRoles(envConfig, bookKey, { ...roles, characters });

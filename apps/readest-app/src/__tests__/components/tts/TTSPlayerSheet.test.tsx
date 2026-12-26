@@ -137,11 +137,15 @@ const ai = vi.hoisted(() => ({
   askGenders: vi.fn(
     async (_people: unknown, _signal: AbortSignal) => new Map<string, 'female' | 'male'>(),
   ),
+  countMentions: vi.fn(
+    async (_bookKey: string, _characters: TTSCharacter[]) => new Map<string, number>(),
+  ),
 }));
 vi.mock('@/services/xray/genders', () => ({ askGenders: ai.askGenders }));
 vi.mock('@/services/xray/xrayService', () => ({
   isXRayAvailable: () => true,
   getBookXRay: async () => (ai.xray ? { entities: ai.xray } : null),
+  countBookMentions: ai.countMentions,
 }));
 
 import TTSPlayerSheet from '@/app/reader/components/tts/TTSPlayerSheet';
@@ -1499,15 +1503,17 @@ describe('TTSPlayerSheet', () => {
       const later = [{ id: 'other-tts', name: 'Other', voices: [michel, jean] }];
       const onGetVoices = vi.fn().mockResolvedValue(voiceGroups);
       viewSettings['ttsRoles'] = { enabled: false, characters: [anna] };
-      const { readWith } = await open({ onGetVoices });
+      const onGetVoiceId = vi.fn(() => 'ava');
+      const { readWith } = await open({ onGetVoices, onGetVoiceId });
       await screen.findByRole('button', { name: 'Assign' });
       // The switch to another engine's voice can finish after this page opened.
       let load = () => {};
       onGetVoices.mockReturnValue(new Promise((resolve) => (load = () => resolve(later))));
+      onGetVoiceId.mockReturnValue('michel');
       await act(async () => readWith('michel'));
       expect(screen.queryByText('Assign Voices')).toBeNull();
       await act(async () => load());
-      fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Assign' })));
       expect(saved()?.characters).toMatchObject([{ ...anna, voices: { en: 'jean' } }]);
     });
 
@@ -1526,7 +1532,8 @@ describe('TTSPlayerSheet', () => {
       fireEvent.click(screen.getByText('Voice'));
       inFrench();
       for (let i = 0; i < 2; i++) fireEvent.click(screen.getByLabelText('Go Back'));
-      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      const assign = await screen.findByRole('button', { name: 'Assign' });
+      await act(async () => fireEvent.click(assign));
       expect(saved()?.characters).toMatchObject([{ ...anna, voices: { en: expect.any(String) } }]);
 
       // Deleting a character leads back to the list too.
@@ -1537,7 +1544,8 @@ describe('TTSPlayerSheet', () => {
       inFrench();
       fireEvent.click(screen.getByLabelText('Go Back'));
       fireEvent.click(screen.getByText('Delete'));
-      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      const again = await screen.findByRole('button', { name: 'Assign' });
+      await act(async () => fireEvent.click(again));
       expect(saved()?.characters).toMatchObject([{ ...ivan, voices: { en: expect.any(String) } }]);
     });
 
@@ -1647,6 +1655,38 @@ describe('TTSPlayerSheet', () => {
     test('Assign gives any voice where nobody can tell the gender', async () => {
       ai.xray = [known('Olga')];
       viewSettings['ttsRoles'] = { enabled: true, characters: [olga] };
+      await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      await waitFor(() => expect(saved()?.characters).toMatchObject([{ voices: { en: 'guy' } }]));
+    });
+
+    test('Assign gives who is mentioned most a voice first', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga, ivan, anna] };
+      ai.countMentions.mockResolvedValueOnce(
+        new Map([
+          ['o', 1],
+          ['i', 3],
+          ['a', 2],
+        ]),
+      );
+      const voices = mixed[0]!.voices.slice(0, 2);
+      const groups = [{ ...mixed[0]!, voices }];
+      await open({ onGetVoices: vi.fn().mockResolvedValue(groups) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      await waitFor(() =>
+        expect(saved()?.characters).toMatchObject([
+          { name: 'Olga', voices: {} },
+          { name: 'Ivan', voices: { en: 'guy' } },
+          { name: 'Anna', voices: { en: 'eric' } },
+        ]),
+      );
+      expect(ai.countMentions).toHaveBeenLastCalledWith('b1', [olga, ivan, anna]);
+    });
+
+    test('Assign gives voices when the mentions can’t be counted', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga] };
+      ai.countMentions.mockRejectedValueOnce(new Error('a broken chapter'));
       await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
       fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
       await waitFor(() => expect(saved()?.characters).toMatchObject([{ voices: { en: 'guy' } }]));
@@ -1792,6 +1832,7 @@ describe('TTSPlayerSheet', () => {
       expect(screen.queryByText('Assign Voices')).toBeNull();
       await act(async () => load());
       fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+      await act(async () => load());
       // The reading voice (ava) stays the narration's, and Tom keeps his.
       expect(saved()).toEqual({
         enabled: false,
