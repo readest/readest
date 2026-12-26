@@ -58,6 +58,7 @@ import {
   SettingsRow,
   SettingsSelect,
 } from '@/components/settings/primitives';
+import SubPageHeader from '@/components/settings/SubPageHeader';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import { getBookLanguages } from '@/utils/book';
@@ -634,6 +635,29 @@ const TTSPlayerSheet = ({
       active ? 'bg-base-300 eink-bordered' : 'text-base-content/60',
     );
 
+  const roleName = role?.name || _('Add Character');
+  const viewTitle =
+    view === 'speed'
+      ? _('Speed')
+      : view === 'voice'
+        ? _('Select Voice')
+        : view === 'roles'
+          ? _('Multi-role Narration')
+          : view === 'role'
+            ? roleName
+            : view === 'chapters'
+              ? _('Offline Audio')
+              : _('Set Timeout');
+  // The screen handleBack goes to.
+  const parentTitle =
+    view === 'role'
+      ? _('Multi-role Narration')
+      : view === 'roles'
+        ? _('Select Voice')
+        : role
+          ? roleName
+          : _('Read Aloud');
+
   const header =
     view === 'main' ? (
       <button
@@ -650,31 +674,34 @@ const TTSPlayerSheet = ({
         </svg>
       </button>
     ) : (
-      <div className='relative flex h-11 w-full items-center px-1'>
-        <button
-          type='button'
-          aria-label={_('Go Back')}
-          onClick={handleBack}
-          className='btn btn-ghost btn-circle z-10 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
-        >
-          <MdArrowBackIosNew size={iconSize24 * 0.8} className='rtl:-scale-x-100' />
-        </button>
-        <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-          <span dir='auto' className='line-clamp-1 text-center font-bold'>
-            {view === 'speed'
-              ? _('Speed')
-              : view === 'role' || (view === 'voice' && role)
-                ? role?.name || _('Add Character')
-                : view === 'roles'
-                  ? _('Multi-role Narration')
-                  : view === 'voice'
-                    ? _('Select Voice')
-                    : view === 'chapters'
-                      ? _('Offline Audio')
-                      : _('Set Timeout')}
-          </span>
+      <>
+        {/* Like every sheet, only full height shows the back chevron (#8643);
+            resting short, the parent's name goes back, as in Settings. */}
+        <div className='w-full group-data-[full-height=true]/sheet:hidden sm:hidden'>
+          <SubPageHeader
+            parentLabel={parentTitle}
+            currentLabel={viewTitle}
+            cutCurrentLabel={view === 'role'}
+            onBack={handleBack}
+          />
         </div>
-      </div>
+        <div className='relative hidden h-11 w-full items-center px-1 group-data-[full-height=true]/sheet:flex sm:flex'>
+          <button
+            type='button'
+            aria-label={_('Go Back')}
+            onClick={handleBack}
+            className='btn btn-ghost btn-circle z-10 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
+          >
+            <MdArrowBackIosNew size={iconSize24 * 0.8} className='rtl:-scale-x-100' />
+          </button>
+          <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
+            <span dir='auto' className='line-clamp-1 text-center font-bold'>
+              {/* Without its parent, a choice of voice says whose. */}
+              {role ? roleName : viewTitle}
+            </span>
+          </div>
+        </div>
+      </>
     );
 
   return (
@@ -700,6 +727,8 @@ const TTSPlayerSheet = ({
       )}
       contentClassName='px-4! sm:px-4! mt-[-4px]'
       onClose={onClose}
+      // Back steps out of an inner view before it closes the sheet.
+      onBack={view === 'main' ? undefined : handleBack}
     >
       {view === 'main' && (
         // sm:pt-4 keeps the cover clear of the box's rounded top edge on

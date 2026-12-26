@@ -174,6 +174,25 @@ describe('daisyUI 5 theme tokens', () => {
     expect(getComputedStyle(getByLabelText('Settings select')).appearance).toBe('base-select');
   });
 
+  it('gives the picker a crisp border and no shadow on e-ink only', () => {
+    document.documentElement.setAttribute('data-theme', 'default-light');
+    const { getByTestId } = render(
+      <select data-testid='select' className='select'>
+        <option>A</option>
+      </select>,
+    );
+    const picker = () => {
+      const { borderTopWidth, borderTopColor, boxShadow, color } = getComputedStyle(
+        getByTestId('select'),
+        '::picker(select)',
+      );
+      return { width: borderTopWidth, isText: borderTopColor === color, shadow: boxShadow };
+    };
+    expect(picker()).toMatchObject({ isText: false, shadow: expect.stringContaining('5px') });
+    document.documentElement.setAttribute('data-eink', 'true');
+    expect(picker()).toEqual({ width: '1px', isText: true, shadow: 'none' });
+  });
+
   it('keeps picker options on one line', () => {
     // Because the picker is painted in-page, CSS on <option> is live, and
     // daisyUI 5 ships `:is(.select,.select select) option { white-space: normal }`.
