@@ -222,10 +222,13 @@ const BookCellInner: React.FC<BookCellProps> = ({
   const bookData = getBookData(bookKey);
   const config = getConfig(bookKey);
   const { book, bookDoc } = bookData || {};
-  // A layout change can replace the viewer while the same comic stays open.
-  const comicPages = useMemo<OcrPageCache | undefined>(
-    () => (book?.format === 'CBZ' ? new Map() : undefined),
-    [book?.format, bookDoc, viewState?.ocrLanguage],
+  // A layout change can replace the viewer without closing the book. A themed
+  // PDF can also change the pixels the next viewer reads at the same size.
+  const shareOcrPages =
+    book?.format === 'CBZ' || (book?.format === 'PDF' && !viewSettings?.applyThemeToPDF);
+  const ocrPages = useMemo<OcrPageCache | undefined>(
+    () => (shareOcrPages ? new Map() : undefined),
+    [shareOcrPages, bookDoc, bookDoc?.dir, viewState?.ocrLanguage || bookDoc?.metadata?.language],
   );
 
   // viewInsets/contentInsets stay stable while the user is just turning pages
@@ -319,7 +322,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
             (viewSettings.splitWidePages ? `-split-${!!viewSettings.webtoonMode}` : '')
           }
           bookKey={bookKey}
-          comicPages={comicPages}
+          ocrPages={ocrPages}
           bookDoc={bookDoc}
           config={config}
           gridInsets={gridInsets}

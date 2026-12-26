@@ -17,14 +17,7 @@ interface UseOcrSessionOptions extends Omit<OcrSessionOptions, 'createEngine'> {
 type ProcessDocument = (doc: Document, pageIndex: number) => Promise<OcrPage | null>;
 
 export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument => {
-  const {
-    comicPages,
-    enabled,
-    language,
-    mangaFallback,
-    mangaMode = false,
-    renderPdfPage,
-  } = options;
+  const { ocrPages, enabled, language, mangaFallback, mangaMode = false, renderPdfPage } = options;
   const latest = useRef(options);
   latest.current = options;
   const sessionRef = useRef<OcrSession | null>(null);
@@ -110,7 +103,7 @@ export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument =>
       .then(([{ OcrSession }, { OcrPluginEngine }]) => {
         if (closed) return;
         session = new OcrSession({
-          comicPages,
+          ocrPages,
           pageCount: latest.current.pageCount,
           renderPdfPage,
           createEngine: () =>
@@ -142,15 +135,7 @@ export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument =>
       sessionRef.current = null;
       void session?.terminate();
     };
-  }, [
-    comicPages,
-    languages,
-    mangaMode,
-    needed,
-    processKnownDocuments,
-    renderPdfPage,
-    textLanguage,
-  ]);
+  }, [ocrPages, languages, mangaMode, needed, processKnownDocuments, renderPdfPage, textLanguage]);
 
   useEffect(() => {
     const session = sessionRef.current;

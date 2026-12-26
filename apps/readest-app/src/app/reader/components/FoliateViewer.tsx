@@ -215,11 +215,11 @@ const pageInfoAt = ({ current, next, total }: PageInfo, atEnd: boolean): PageInf
 const FoliateViewer: React.FC<{
   bookKey: string;
   bookDoc: BookDoc;
-  comicPages?: OcrPageCache;
+  ocrPages?: OcrPageCache;
   config: BookConfig;
   gridInsets: Insets;
   contentInsets: Insets;
-}> = ({ bookKey, bookDoc, comicPages, config, gridInsets, contentInsets: insets }) => {
+}> = ({ bookKey, bookDoc, ocrPages, config, gridInsets, contentInsets: insets }) => {
   const _ = useTranslation();
   const searchParams = useSearchParams();
   const { appService, envConfig } = useEnv();
@@ -290,7 +290,7 @@ const FoliateViewer: React.FC<{
   );
 
   const processOcrDocument = useOcrSession({
-    comicPages,
+    ocrPages,
     enabled: (bookFormat === 'CBZ' || bookFormat === 'PDF') && ocrEnabled,
     language: ocrLanguage || bookDoc.metadata.language,
     mangaFallback: bookFormat === 'CBZ' || (bookFormat === 'PDF' && bookDoc.dir === 'rtl'),

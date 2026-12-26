@@ -17,7 +17,7 @@ export interface OcrEngine {
 }
 
 export interface OcrSessionOptions {
-  comicPages?: OcrPageCache;
+  ocrPages?: OcrPageCache;
   createEngine: () => OcrEngine;
   pageCount?: number;
   renderPdfPage?: BookDoc['getPageThumbnail'];
@@ -35,6 +35,7 @@ interface CachedOcrPage {
   page: OcrPage;
   // Keep the layout of a stacked PDF without retaining its canvas or frame.
   parts?: string;
+  input?: string;
   comic?: PageImage;
 }
 
@@ -59,6 +60,11 @@ const pdfParts = (doc: Document) => {
 // Below 600 px even the recognizer's 3x enlargement cannot reach 1800 px.
 const scanDocument = ({ source, width, height }: PageImage) =>
   typeof source !== 'string' && Math.max(width, height) < 600 ? source.ownerDocument : null;
+
+// A recreated viewer can paint a different resolution of the same page.
+// Small canvases use the same 1600 px scan unless rendering it failed.
+const pdfInput = ({ width, height }: PageImage, scan: boolean) =>
+  scan ? 'scan' : `${width}x${height}`;
 
 // Zoom can replace the canvas while recognition reads a separate PDF scan.
 const matchesTask = ({ image, scan }: PendingOcrPage, current: PageImage | null) =>
@@ -87,6 +93,8 @@ const getPageImage = (doc: Document): PageImage | null => {
 
 export class OcrSession {
   readonly #pages: OcrPageCache;
+  // Once accepted, keep the same text through zooms in this viewer.
+  readonly #usedInViewer = new WeakSet<CachedOcrPage>();
   readonly #pending = new Map<number, PendingOcrPage>();
   readonly #documents = new Map<number, { doc: Document; detach: () => void }>();
   #terminated = false;
@@ -97,7 +105,7 @@ export class OcrSession {
   #currentPageIndex: number | null = null;
 
   constructor(private readonly options: OcrSessionOptions) {
-    this.#pages = options.comicPages ?? new Map();
+    this.#pages = options.ocrPages ?? new Map();
   }
 
   async processDocument(
@@ -127,7 +135,10 @@ export class OcrSession {
       if (
         comic
           ? sameImage(comic, image)
-          : typeof image.source !== 'string' && cached.parts === pdfParts(doc)
+          : typeof image.source !== 'string' &&
+            cached.parts === pdfParts(doc) &&
+            (this.#usedInViewer.has(cached) ||
+              cached.input === pdfInput(image, !!scanDocument(image)))
       ) {
         this.#cachePage(pageIndex, cached);
         if (!hasOcrTextLayer(doc, pageIndex)) mountOcrTextLayer(doc, page, comic);
@@ -170,7 +181,7 @@ export class OcrSession {
 
   terminate(): Promise<void> {
     this.#terminated = true;
-    if (!this.options.comicPages) this.#pages.clear();
+    if (!this.options.ocrPages) this.#pages.clear();
     const stopped = this.#stop();
     for (const { detach } of this.#documents.values()) detach();
     this.#documents.clear();
@@ -249,7 +260,12 @@ export class OcrSession {
         const doc = currentDocument();
         if (!doc) continue;
         const comic = typeof task.image.source === 'string' ? task.image : undefined;
-        this.#cachePage(pageIndex, comic ? { comic, page } : { page, parts: pdfParts(doc) });
+        this.#cachePage(
+          pageIndex,
+          comic
+            ? { comic, page }
+            : { page, parts: pdfParts(doc), input: pdfInput(task.image, !!task.scan) },
+        );
         mountOcrTextLayer(doc, page, comic);
         this.options.onPageRecognized?.(page);
       } catch (error) {
@@ -277,6 +293,7 @@ export class OcrSession {
 
   #cachePage(pageIndex: number, page: CachedOcrPage): void {
     this.#pages.delete(pageIndex);
+    this.#usedInViewer.add(page);
     this.#pages.set(pageIndex, page);
     if (this.#pages.size > MAX_CACHED_PAGES) {
       this.#pages.delete(this.#pages.keys().next().value!);

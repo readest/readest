@@ -170,7 +170,7 @@ describe('OcrSession', () => {
     const secondPage = addImageFrame();
     const engine = mangaEngine();
     const onError = vi.fn();
-    const options = { createEngine: () => engine, onError, comicPages: new Map() };
+    const options = { createEngine: () => engine, onError, ocrPages: new Map() };
     let session = new OcrSession(options);
 
     try {
