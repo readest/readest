@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface UseLongPressOptions {
-  onTap?: () => void;
+  onTap?: (e: React.PointerEvent | React.MouseEvent) => void;
   onLongPress?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   onCancel?: () => void;
@@ -126,7 +126,7 @@ export const useLongPress = ({
         const deltaY = Math.abs(e.clientY - startPosRef.current.y);
 
         if (deltaX <= moveThreshold && deltaY <= moveThreshold) {
-          onTap?.();
+          onTap?.(e);
         }
       }
 
@@ -152,12 +152,15 @@ export const useLongPress = ({
     [onCancel, reset],
   );
 
-  const handleClick = useCallback(() => {
-    // This is only for aria activation, if the user has used pointer events, we ignore the click event
-    if (!hasPointerEventsRef.current) {
-      onTap?.();
-    }
-  }, [onTap]);
+  const handleClick = useCallback(
+    (e: React.MouseEvent) => {
+      // This is only for aria activation, if the user has used pointer events, we ignore the click event
+      if (!hasPointerEventsRef.current) {
+        onTap?.(e);
+      }
+    },
+    [onTap],
+  );
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
