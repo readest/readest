@@ -741,6 +741,118 @@ describe('useTTSControl stopping while a start is still initializing', () => {
   });
 });
 
+describe('useTTSControl pausing while a start is still initializing', () => {
+  type Controller = Record<'speak' | 'pause' | 'resume' | 'start', ReturnType<typeof vi.fn>> & {
+    state: string;
+  };
+  const states: string[] = [];
+  const onState = (event: CustomEvent) => void states.push(event.detail.state);
+
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    states.length = 0;
+    eventDispatcher.on('tts-playback-state', onState);
+  });
+
+  afterEach(() => {
+    eventDispatcher.off('tts-playback-state', onState);
+    cleanup();
+  });
+
+  const begin = async () => {
+    render(<ApiHarness />);
+    let start: Promise<unknown>;
+    await act(async () => {
+      start = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    });
+    const controller = ttsControllerInstances[0] as Controller;
+    controller.state = 'stopped';
+    const voicesReady = () =>
+      act(async () => {
+        while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+        await start;
+      });
+    // What the controller asks when it takes the text over.
+    const takesOverPaused = () => controller.speak.mock.calls[0]![3]() as boolean;
+    return { controller, voicesReady, takesOverPaused };
+  };
+  const shown = () => [hookApi!.isPlaying, hookApi!.isPaused];
+
+  it('keeps showing as playing while the start sets the speed', async () => {
+    const { controller, voicesReady, takesOverPaused } = await begin();
+    await voicesReady();
+    const listeners = (
+      controller as unknown as {
+        addEventListener: { mock: { calls: [string, (event: Event) => void][] } };
+      }
+    ).addEventListener.mock.calls.filter(([name]) => name === 'tts-state-change');
+    const report = (state: string) =>
+      act(() => {
+        for (const [, listener] of listeners) {
+          listener(new CustomEvent('tts-state-change', { detail: { state } }));
+        }
+      });
+    // setRate() on a controller that is not playing yet.
+    report('setrate-paused');
+    expect(shown()).toEqual([true, false]);
+
+    takesOverPaused();
+    report('paused');
+    expect(shown()).toEqual([false, true]);
+  });
+
+  describe.each([
+    ['the button', () => act(() => hookApi!.handleTogglePlay())],
+    [
+      'the shortcut',
+      () =>
+        act(async () => {
+          await eventDispatcher.dispatch('tts-toggle-play', { bookKey: 'book-1' });
+        }),
+    ],
+  ])('with %s', (_, toggle) => {
+    it('stays paused once the voices are ready', async () => {
+      const { controller, voicesReady, takesOverPaused } = await begin();
+      await toggle();
+      await voicesReady();
+      expect(shown()).toEqual([false, true]);
+      expect(states).toEqual(['paused']);
+      expect(controller.start).not.toHaveBeenCalled();
+      expect(takesOverPaused()).toBe(true);
+
+      // From here on it is the controller's.
+      controller.state = 'paused';
+      await toggle();
+      expect(controller.resume).toHaveBeenCalledTimes(1);
+      expect(shown()).toEqual([true, false]);
+    });
+
+    it('reads on by itself after Play took the pause back', async () => {
+      const { controller, voicesReady, takesOverPaused } = await begin();
+      await toggle();
+      await toggle();
+      await voicesReady();
+      expect(shown()).toEqual([true, false]);
+      expect(takesOverPaused()).toBe(false);
+      // Nothing sounded yet: a late answer to a pause could stop the reading.
+      for (const act of ['pause', 'resume', 'start'] as const) {
+        expect(controller[act]).not.toHaveBeenCalled();
+      }
+    });
+
+    it('goes by the last tap until the controller takes over', async () => {
+      const { voicesReady, takesOverPaused } = await begin();
+      await toggle();
+      await voicesReady();
+      await toggle();
+      expect(shown()).toEqual([true, false]);
+      expect(takesOverPaused()).toBe(false);
+    });
+  });
+});
+
 // Reading a selection aloud has to mean different things for the two kinds of
 // engine: a synthesizer can render the selected words, a recording only has the
 // clips the publisher timed. Handing raw text to the narration client ended the
@@ -782,14 +894,24 @@ describe('useTTSControl reading a selection aloud', () => {
     expect(controller.startFromRange).toHaveBeenCalledWith(range, mockProgress.index);
     // Not a one-shot: the session goes on from that passage rather than being
     // stopped by the one-time callback as soon as the first clip ends.
-    expect(controller.speak).toHaveBeenCalledWith(expect.anything(), false, expect.any(Function));
+    expect(controller.speak).toHaveBeenCalledWith(
+      expect.anything(),
+      false,
+      expect.any(Function),
+      expect.any(Function),
+    );
   });
 
   it('synthesizes the selected text when the book is not narrated', async () => {
     const { controller } = await speakSelection();
 
     expect(mockView.tts.from).not.toHaveBeenCalled();
-    expect(controller.speak).toHaveBeenCalledWith(expect.anything(), true, expect.any(Function));
+    expect(controller.speak).toHaveBeenCalledWith(
+      expect.anything(),
+      true,
+      expect.any(Function),
+      expect.any(Function),
+    );
   });
 });
 
