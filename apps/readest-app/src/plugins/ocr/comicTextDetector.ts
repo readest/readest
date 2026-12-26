@@ -451,8 +451,13 @@ export const groupComicLines = (
     (line) =>
       !japanese ||
       !lines.some((other) => {
-        const size = across(line) / across(other);
-        if (other.vertical !== line.vertical || size > FURIGANA_LARGEST || size < FURIGANA_SMALLEST)
+        if (line.vertical !== other.vertical) return false;
+        const width = across(other);
+        const size = across(line) / width;
+        // Tiny readings beside a single kanji can sit farther from the column.
+        const length = across(line, !line.vertical);
+        const shortReading = line.vertical && length <= width && !isSquare(other);
+        if (size > FURIGANA_LARGEST || size < (shortReading ? 0.18 : FURIGANA_SMALLEST))
           return false;
         const { gap, shared } = relate(line, other);
         // Furigana sits to the right of vertical text and above horizontal text.
@@ -461,10 +466,8 @@ export const groupComicLines = (
           : line.box.yMax < (other.box.yMin + other.box.yMax) / 2;
         return (
           side &&
-          gap < across(other) * FURIGANA_GAP &&
-          shared >
-            FURIGANA_ALONG *
-              (line.vertical ? line.box.yMax - line.box.yMin : line.box.xMax - line.box.xMin)
+          gap < width * (shortReading ? 0.1 : FURIGANA_GAP) &&
+          shared > FURIGANA_ALONG * length
         );
       }),
   );
