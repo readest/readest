@@ -360,18 +360,30 @@ describe('TTSController lyrics', () => {
     expect(lyrics!.lines).toEqual([S0, S1, S2]);
   });
 
-  test('a Word Lens gloss stands in parentheses after its word', async () => {
-    const sentence = sentenceRanges[0]!;
+  const gloss = (sentence: Range, text: string, hint: string) => {
+    const at = sentence.startContainer as Text;
     const word = sentence.cloneRange();
-    word.setStart(sentence.startContainer, S0.indexOf('opening'));
-    word.setEnd(sentence.startContainer, S0.indexOf('opening') + 'opening'.length);
-    const ruby = sentence.startContainer.ownerDocument!.createElement('ruby');
+    word.setStart(at, at.data.indexOf(text));
+    word.setEnd(at, at.data.indexOf(text) + text.length);
+    const ruby = at.ownerDocument.createElement('ruby');
     ruby.className = 'wl-gloss';
     word.surroundContents(ruby);
-    ruby.insertAdjacentHTML('beforeend', '<rt cfi-inert="">first</rt>');
+    ruby.insertAdjacentHTML('beforeend', `<rt cfi-inert="">${hint}</rt>`);
+  };
 
+  test('a Word Lens gloss stands in parentheses after its word', async () => {
+    gloss(sentenceRanges[0]!, 'opening', 'first');
     const { lines } = (await controller.getLyrics())!;
     expect(lines).toEqual([S0.replace('opening', 'opening (first)'), S1, S2]);
+  });
+
+  test('a skipped reading stays out of the line, a gloss in kana stays in', async () => {
+    const [sentence] = sentenceRanges;
+    (sentence!.startContainer as Text).insertData(S0.length - 1, ' 憂鬱（ゆううつ）と辞書');
+    gloss(sentence!, '辞書', 'じしょ');
+    controller.setSkipInlineAnnotations(true);
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines[0]).toBe(`${S0.slice(0, -1)} 憂鬱と辞書 (じしょ).`);
   });
 
   test('getCurrentLyricIndex falls back to the last spoken range', async () => {

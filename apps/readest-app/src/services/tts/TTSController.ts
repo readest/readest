@@ -144,6 +144,14 @@ const textWithGlosses = (range: Range, shown: (gloss: string) => string) => {
 // section must give the same text.
 const bookText = (range: Range) => textWithGlosses(range, () => '');
 
+// Glosses in parentheses, which are no readings to skip: marked until those are
+// out.
+const lyricText = (range: Range, skipReadings: boolean) => {
+  const text = textWithGlosses(range, (gloss) => `\uE000${gloss}\uE001`);
+  const read = skipReadings ? stripInlineReadingAnnotations(text) : text;
+  return read.replaceAll('\uE000', ' (').replaceAll('\uE001', ')');
+};
+
 // A sentence in its section's cache manifest. Listening and a chapter
 // download build it the same way, so they register the same manifest.
 const manifestMark = (s: { blockIndex: number; markName: string; range: Range }): SectionMark => ({
@@ -1755,7 +1763,7 @@ export class TTSController extends EventTarget {
       // A recording's text has no Word Lens glosses in it.
       const text = narration
         ? narration.sentences[i]?.text
-        : textWithGlosses(timeline.sentenceAt(i)!.range, (gloss) => ` (${gloss})`);
+        : lyricText(timeline.sentenceAt(i)!.range, this.#skipInlineAnnotations);
       lines.push(normalizeLyricText(text ?? ''));
     }
     return { sectionIndex: this.#ttsSectionIndex, sheet: this.#ttsDocSheet, lines };
