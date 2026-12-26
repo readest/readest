@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // #9237: ComicInfo.xml can mark the reading direction, the front cover and the
 // double pages. Without them a manga opened left to right, with its credit page
 // as the cover, and a spread saved as one page was paired with the next page.

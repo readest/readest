@@ -3235,6 +3235,7 @@
   "Over 50,000 free ebooks": "Более 50 000 бесплатных электронных книг",
   "Free ebooks from authors who have \"unglued\" their books": "Бесплатные книги от авторов, которые их «освободили»",
   "Free public-domain books, comics, magazines and puzzles": "Бесплатные книги, комиксы, журналы и головоломки из общественного достояния",
+  "Free classic books in 22 languages": "Бесплатная классика на 22 языках",
   "Sync Settings": "Синхронизация",
   "Share as QR Code": "Поделиться как QR-код",
   "Show a QR code for the selected text": "Показать QR-код для выделенного текста",
@@ -3494,10 +3495,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Добавляет тех, кто говорит, и находит, кто произносит реплики без имени рядом. Отправляет текст вокруг этих реплик в {{service}}.",
   "Speakers found: {{number}}": "Найдено говорящих: {{number}}",
   "Assign Voices": "Назначить голоса",
+  "Finding genders…": "Определение пола…",
   "Assign": "Назначить",
   "One each for characters without a voice, your favorites first.": "По одному для персонажей без голоса, сначала избранные.",
   "Find Speakers in the Book": "Найти говорящих в книге",
   "Skips chapters already searched": "Пропускает уже просмотренные главы",
   "Reading Voice": "Голос чтения",
-  "Change Speaker": "Изменить говорящего"
+  "Change Speaker": "Изменить говорящего",
+  "Installing…": "Установка…"
 }

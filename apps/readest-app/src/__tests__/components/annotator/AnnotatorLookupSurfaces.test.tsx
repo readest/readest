@@ -433,7 +433,7 @@ import Annotator from '@/app/reader/components/annotator/Annotator';
 import { useXRayStore } from '@/services/xray/xrayService';
 import { useDictionaryDockStore } from '@/store/dictionaryDockStore';
 
-const selectText = async (text = 'selected text') => {
+const wordRange = (text: string) => {
   // The selection effect needs the book's grid cell to measure against.
   if (!document.querySelector('#gridcell-book-1')) {
     const gridCell = document.createElement('div');
@@ -445,6 +445,26 @@ const selectText = async (text = 'selected text') => {
   document.body.append(paragraph);
   const range = document.createRange();
   range.selectNodeContents(paragraph);
+  return range;
+};
+
+const selectWord = async (text = 'fortune') => {
+  const range = wordRange(text);
+  await act(async () => {
+    h.setSelection?.(() => ({
+      key: 'book-1',
+      text,
+      cfi: 'epubcfi(/6/2!/4/2)',
+      range,
+      index: 0,
+      page: 1,
+    }));
+  });
+  return range;
+};
+
+const selectText = async (text = 'selected text') => {
+  const range = wordRange(text);
   await act(async () => {
     await eventDispatcher.dispatch('footnote-selection', {
       key: 'book-1',
@@ -846,29 +866,6 @@ describe('the System Dictionary tool (#6728)', () => {
 // #8016: System Dictionary on in the list locks the other dictionaries, X-Ray
 // among them. As the quick action, it sends the word to the OS with them on.
 describe('the System Dictionary quick action (#8016)', () => {
-  const longPress = async (text: string) => {
-    if (!document.querySelector('#gridcell-book-1')) {
-      const gridCell = document.createElement('div');
-      gridCell.id = 'gridcell-book-1';
-      document.body.append(gridCell);
-    }
-    const paragraph = document.createElement('p');
-    paragraph.textContent = text;
-    document.body.append(paragraph);
-    const range = document.createRange();
-    range.selectNodeContents(paragraph);
-    await act(async () => {
-      h.setSelection?.(() => ({
-        key: 'book-1',
-        text,
-        cfi: 'epubcfi(/6/2!/4/2)',
-        range,
-        index: 0,
-        page: 1,
-      }));
-    });
-  };
-
   beforeEach(() => {
     h.viewSettings.enableAnnotationQuickActions = true;
     h.viewSettings.annotationQuickAction = 'systemdictionary';
@@ -878,7 +875,7 @@ describe('the System Dictionary quick action (#8016)', () => {
 
   test('hands a long-pressed word to the OS with the in-app dictionaries on', async () => {
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
-    await longPress('serendipity');
+    await selectWord('serendipity');
 
     expect(h.invokeSystemDictionary.mock.calls[0]?.[0]).toBe('serendipity');
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
@@ -887,7 +884,7 @@ describe('the System Dictionary quick action (#8016)', () => {
 
   test('opens the toolbar for a selection longer than a word', async () => {
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
-    await longPress('a whole sentence of the book');
+    await selectWord('a whole sentence of the book');
 
     expect(h.invokeSystemDictionary).not.toHaveBeenCalled();
     expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
@@ -896,7 +893,7 @@ describe('the System Dictionary quick action (#8016)', () => {
   test('opens the toolbar on a device without a system dictionary', async () => {
     h.systemDictionarySupported = false;
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
-    await longPress('serendipity');
+    await selectWord('serendipity');
 
     expect(h.invokeSystemDictionary).not.toHaveBeenCalled();
     expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
@@ -1046,30 +1043,6 @@ describe('a context menu never opens a lookup surface by itself', () => {
  * closes — programmatically, so the native handles stay away.
  */
 describe('the instant dictionary hands the selection back when it closes', () => {
-  const selectWord = async () => {
-    if (!document.querySelector('#gridcell-book-1')) {
-      const gridCell = document.createElement('div');
-      gridCell.id = 'gridcell-book-1';
-      document.body.append(gridCell);
-    }
-    const paragraph = document.createElement('p');
-    paragraph.textContent = 'fortune';
-    document.body.append(paragraph);
-    const range = document.createRange();
-    range.selectNodeContents(paragraph);
-    await act(async () => {
-      h.setSelection?.(() => ({
-        key: 'book-1',
-        text: 'fortune',
-        cfi: 'epubcfi(/6/2!/4/2)',
-        range,
-        index: 0,
-        page: 1,
-      }));
-    });
-    return range;
-  };
-
   beforeEach(() => {
     h.viewSettings.enableAnnotationQuickActions = true;
     h.viewSettings.annotationQuickAction = 'dictionary';
@@ -1531,28 +1504,6 @@ describe('quick actions run on a selection made in the footnote popup', () => {
 // #7730: with the sidebar's Dictionary tab on screen, lookups go there and
 // leave the word on the page free to highlight, annotate or search.
 describe('the dictionary docked in the Notebook', () => {
-  const selectWord = async (text = 'fortune') => {
-    if (!document.querySelector('#gridcell-book-1')) {
-      const gridCell = document.createElement('div');
-      gridCell.id = 'gridcell-book-1';
-      document.body.append(gridCell);
-    }
-    const paragraph = document.createElement('p');
-    paragraph.textContent = text;
-    document.body.append(paragraph);
-    const range = document.createRange();
-    range.selectNodeContents(paragraph);
-    await act(async () => {
-      h.setSelection?.(() => ({
-        key: 'book-1',
-        text,
-        cfi: 'epubcfi(/6/2!/4/2)',
-        range,
-        index: 0,
-        page: 1,
-      }));
-    });
-  };
   const docked = () => useDictionaryDockStore.getState().lookup;
 
   test('a toolbar lookup shows in the tab and the toolbar stays for the word', async () => {

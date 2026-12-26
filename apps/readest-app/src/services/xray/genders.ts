@@ -35,17 +35,18 @@ const inParts = (entities: readonly XRayEntity[]) => {
 
 /**
  * The genders of characters whose X-Ray is from before it kept them, by name,
- * from X-Ray's AI service. Those it can't tell are left out.
+ * from X-Ray's AI service. Those it can't tell are left out, as are those it
+ * wasn't asked about before `signal`.
  */
 export const askGenders = async (
   entities: readonly XRayEntity[],
+  signal: AbortSignal,
 ): Promise<Map<string, 'female' | 'male'>> => {
   const genders = new Map<string, 'female' | 'male'>();
   for (const characters of inParts(entities)) {
     try {
       const translator = await getAITranslator('xray');
       if (!translator) return genders;
-      const { signal } = new AbortController();
       const text = await ask(translator, GENDER_PROMPT, JSON.stringify({ characters }), signal);
       const answers = (await parseReply(stripReasoning(text)))?.reply['entities'];
       for (const answer of Array.isArray(answers) ? answers : []) {
@@ -54,6 +55,7 @@ export const askGenders = async (
         if (person && gender) genders.set(person.name, gender);
       }
     } catch (err) {
+      if (signal.aborted) break;
       console.warn('[XRay] could not ask for genders', err);
     }
   }

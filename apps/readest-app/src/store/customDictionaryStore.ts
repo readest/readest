@@ -143,6 +143,7 @@ interface DictionaryStoreState {
       | 'contextSystemPrompt'
       | 'contextMaxOutputTokens'
       | 'xrayTranslatorId'
+      | 'speakerTranslatorId'
       | 'xrayAutoUpdate'
       | 'xrayFallback'
       | 'xrayMaxOutputTokens'
@@ -707,6 +708,7 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
         systemDictionaryFullscreen: persistedSettings.systemDictionaryFullscreen ?? false,
         contextTranslatorId: persistedSettings.contextTranslatorId,
         xrayTranslatorId: persistedSettings.xrayTranslatorId,
+        speakerTranslatorId: persistedSettings.speakerTranslatorId,
         contextPromptId: persistedSettings.contextPromptId,
         contextSystemPrompt: persistedSettings.contextSystemPrompt,
         contextMaxOutputTokens: persistedSettings.contextMaxOutputTokens,

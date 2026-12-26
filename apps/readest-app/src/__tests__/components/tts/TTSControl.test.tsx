@@ -98,7 +98,7 @@ vi.mock('@/app/reader/components/tts/useSpeakerSearch', async () => {
       speakerSearch.asked(...args);
       useEffect(() => () => speakerSearch.ended(), []);
       const search = { running: true, onToggle: () => {} };
-      return { service: 'My Model', chapter: search, book: search };
+      return { service: { name: 'My Model' }, chapter: search, book: search };
     },
   };
 });
@@ -117,7 +117,7 @@ vi.mock('@/app/reader/components/tts/TTSPlayerSheet', () => ({
     activeSectionIndex: number | null;
     clientsReady: boolean;
     skipInterval?: number;
-    speakerSearch?: { service: string };
+    speakerSearch?: { service: { name: string } };
     onClose: () => void;
   }) =>
     isOpen ? (
@@ -126,7 +126,7 @@ vi.mock('@/app/reader/components/tts/TTSPlayerSheet', () => ({
         data-active-section={activeSectionIndex}
         data-skip={skipInterval ?? 'none'}
         data-ready={String(clientsReady)}
-        data-search={speakerSearch?.service}
+        data-search={speakerSearch?.service.name}
         onClick={onClose}
       />
     ) : null,

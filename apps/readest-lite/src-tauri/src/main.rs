@@ -14,6 +14,7 @@ mod picker;
 #[path = "../../../readest-app/src-tauri/src/range_file.rs"]
 mod range_file;
 mod transfer;
+mod update;
 
 // readest-app's native parsers, as its desktop build runs them: an EPUB's or a MOBI's metadata and
 // cover at import, an EPUB's package and navigation when it opens, a comic's page sizes for
@@ -74,7 +75,7 @@ fn set_webview_info(user_agent: String) {
 
 #[tauri::command]
 fn is_updater_disabled() -> bool {
-    true
+    update::package().is_none()
 }
 
 /// readest-app's lib.rs: the sign-in page asks for USE_CUSTOM_OAUTH.
@@ -196,6 +197,7 @@ fn main() {
             allow_paths_in_scopes,
             transfer::download_file,
             transfer::upload_file,
+            update::install_update,
             epub_parser::parse_epub_metadata,
             epub_parser::parse_epub_full,
             epub_parser::extract_epub_cover_full,
@@ -236,6 +238,14 @@ fn main() {
                 let ua = format!("Mozilla/5.0 (Linux; Readest Lite; {device}) Blitz QuickJS");
                 script.push_str(&format!(" navigator.userAgent = {};", serde_json::to_string(&ua)?));
             }
+            // READEST_LITE_PACKAGE=kindle (the Kindle launcher): what Readest looks for in the update
+            // manifests (`__READEST_PACKAGE`).
+            if let Some(package) = update::package() {
+                script.push_str(&format!(
+                    " window.__READEST_PACKAGE = {};",
+                    serde_json::to_string(&package)?
+                ));
+            }
             // READEST_LITE_NO_KEYBOARD, set when building for the Kindle, which has no keyboard for
             // apps to use: Readest shows its own (`__READEST_NO_KEYBOARD`).
             if option_env!("READEST_LITE_NO_KEYBOARD").is_some() {
@@ -251,6 +261,7 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+    update::restart_if_asked();
 }
 
 #[cfg(test)]

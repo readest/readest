@@ -2995,6 +2995,7 @@
   "Over 50,000 free ebooks": "རིན་མེད་གློག་དཔེ་ཁྲི་ཚོ 5 ལྷག",
   "Free ebooks from authors who have \"unglued\" their books": "རྩོམ་པ་པོས་རང་གི་དཔེ་དེབ་“གློད་གྲོལ་”བཏང་བའི་རིན་མེད་གློག་དཔེ།",
   "Free public-domain books, comics, magazines and puzzles": "སྤྱི་མཐུན་ཁྱབ་ཁོངས་ཀྱི་རིན་མེད་དཔེ་དེབ་དང་། རི་མོའི་སྒྲུང་དེབ། དུས་དེབ། རྩེད་མོ་བཅས།",
+  "Free classic books in 22 languages": "སྐད་རིགས་༢༢ ནང་གི་རིན་མེད་རྩོམ་རིག་གྲགས་ཅན།",
   "Sync Settings": "མཉམ་སྒྲིག་སྒྲིག་འགོད།",
   "Share as QR Code": "QR ཨང་རྟགས་སུ་མཉམ་སྤྱོད།",
   "Show a QR code for the selected text": "བདམས་པའི་ཡི་གེའི་QR ཨང་རྟགས་སྟོན།",
@@ -3248,10 +3249,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "སྐད་ཆ་བཤད་མཁན་རྣམས་སྣོན་པ་དང་། འཁྲིས་སུ་མིང་མེད་པའི་སྐད་ཆ་སུས་བཤད་པ་འཚོལ་བ། སྐད་ཆ་དེ་དག་གི་མཐའ་འཁོར་གྱི་ཡི་གེ་ {{service}} ལ་སྐུར་བ།",
   "Speakers found: {{number}}": "རྙེད་པའི་སྐད་ཆ་བཤད་མཁན། {{number}}",
   "Assign Voices": "སྐད་སྒྲ་བགོ་བ།",
+  "Finding genders…": "ཕོ་མོ་འཚོལ་བཞིན་པ…",
   "Assign": "བགོ་བ།",
   "One each for characters without a voice, your favorites first.": "སྐད་སྒྲ་མེད་པའི་མི་སྣ་རེ་རེར་གཅིག་རེ། ཁྱེད་ཀྱི་དགའ་ཤོས་སྔོན་ལ།",
   "Find Speakers in the Book": "དེབ་འདིའི་སྐད་ཆ་བཤད་མཁན་འཚོལ་བ།",
   "Skips chapters already searched": "བཙལ་ཟིན་པའི་ལེའུ་མཆོང་བ།",
   "Reading Voice": "ཀློག་པའི་སྐད་སྒྲ།",
-  "Change Speaker": "སྐད་ཆ་བཤད་མཁན་བརྗེ་བ།"
+  "Change Speaker": "སྐད་ཆ་བཤད་མཁན་བརྗེ་བ།",
+  "Installing…": "སྒྲིག་འཇུག་བྱེད་བཞིན་པ…"
 }

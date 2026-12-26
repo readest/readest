@@ -1,5 +1,7 @@
 import { CFI, SectionFragment, SectionItem, TOCItem } from '@/libs/document';
 
+const encoder = new TextEncoder();
+
 const findFragmentPosition = (html: string, fragmentId: string | undefined): number => {
   if (!fragmentId) return html.length;
   const patterns = [
@@ -41,7 +43,7 @@ const calculateFragmentSize = (
   const startPos = prevFragmentId ? positionOf(prevFragmentId) : 0;
   const validStartPos = Math.max(0, startPos);
   if (endPos < validStartPos) return 0;
-  return new Blob([content.substring(validStartPos, endPos)]).size;
+  return encoder.encode(content.substring(validStartPos, endPos)).byteLength;
 };
 
 const getHTMLFragmentElement = (doc: Document, id: string | undefined): Element | null => {

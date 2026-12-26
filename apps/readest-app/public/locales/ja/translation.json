@@ -2997,6 +2997,7 @@
   "Over 50,000 free ebooks": "50,000冊以上の無料電子書籍",
   "Free ebooks from authors who have \"unglued\" their books": "著者が「解放」した無料の電子書籍",
   "Free public-domain books, comics, magazines and puzzles": "パブリックドメインの無料の本、コミック、雑誌、パズル",
+  "Free classic books in 22 languages": "22言語で読める無料の古典作品",
   "Sync Settings": "同期設定",
   "Share as QR Code": "QRコードで共有",
   "Show a QR code for the selected text": "選択したテキストのQRコードを表示",
@@ -3250,10 +3251,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "話している人物を追加し、近くに名前のないセリフの話し手を見つけます。そのセリフの前後の文章を {{service}} に送信します。",
   "Speakers found: {{number}}": "見つかった話し手：{{number}}",
   "Assign Voices": "音声を割り当て",
+  "Finding genders…": "性別を確認中…",
   "Assign": "割り当て",
   "One each for characters without a voice, your favorites first.": "音声のない登場人物に1つずつ、お気に入りから順に割り当てます。",
   "Find Speakers in the Book": "本全体の話し手を探す",
   "Skips chapters already searched": "検索済みの章はスキップします",
   "Reading Voice": "読み上げの音声",
-  "Change Speaker": "話し手を変更"
+  "Change Speaker": "話し手を変更",
+  "Installing…": "インストール中…"
 }

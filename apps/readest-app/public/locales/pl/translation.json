@@ -3235,6 +3235,7 @@
   "Over 50,000 free ebooks": "Ponad 50 000 darmowych e-booków",
   "Free ebooks from authors who have \"unglued\" their books": "Darmowe e-booki od autorów, którzy „uwolnili” swoje książki",
   "Free public-domain books, comics, magazines and puzzles": "Darmowe książki, komiksy, pisma i łamigłówki z domeny publicznej",
+  "Free classic books in 22 languages": "Darmowa klasyka w 22 językach",
   "Sync Settings": "Ustawienia synchronizacji",
   "Share as QR Code": "Udostępnij jako kod QR",
   "Show a QR code for the selected text": "Pokaż kod QR zaznaczonego tekstu",
@@ -3494,10 +3495,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Dodaje osoby, które mówią, i ustala, kto wypowiada kwestie bez imienia obok. Wysyła tekst wokół tych kwestii do {{service}}.",
   "Speakers found: {{number}}": "Znalezieni mówiący: {{number}}",
   "Assign Voices": "Przypisz głosy",
+  "Finding genders…": "Ustalanie płci…",
   "Assign": "Przypisz",
   "One each for characters without a voice, your favorites first.": "Po jednym dla postaci bez głosu, najpierw ulubione.",
   "Find Speakers in the Book": "Znajdź mówiących w książce",
   "Skips chapters already searched": "Pomija już przeszukane rozdziały",
   "Reading Voice": "Głos czytający",
-  "Change Speaker": "Zmień mówiącego"
+  "Change Speaker": "Zmień mówiącego",
+  "Installing…": "Instalowanie…"
 }

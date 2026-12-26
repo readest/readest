@@ -3235,6 +3235,7 @@
   "Over 50,000 free ebooks": "Več kot 50.000 brezplačnih e-knjig",
   "Free ebooks from authors who have \"unglued\" their books": "Brezplačne e-knjige avtorjev, ki so svoje knjige »osvobodili«",
   "Free public-domain books, comics, magazines and puzzles": "Brezplačne knjige, stripi, revije in uganke v javni domeni",
+  "Free classic books in 22 languages": "Brezplačne klasike v 22 jezikih",
   "Sync Settings": "Nastavitve sinhronizacije",
   "Share as QR Code": "Deli kot kodo QR",
   "Show a QR code for the selected text": "Prikaži kodo QR za izbrano besedilo",
@@ -3494,10 +3495,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Doda osebe, ki govorijo, in poišče, kdo izreče navedke brez imena ob njih. Besedilo okoli teh navedkov pošlje storitvi {{service}}.",
   "Speakers found: {{number}}": "Najdeni govorci: {{number}}",
   "Assign Voices": "Dodeli glasove",
+  "Finding genders…": "Iskanje spolov …",
   "Assign": "Dodeli",
   "One each for characters without a voice, your favorites first.": "Po enega za vsako osebo brez glasu, najprej priljubljene.",
   "Find Speakers in the Book": "Poišči govorce v knjigi",
   "Skips chapters already searched": "Preskoči že preiskana poglavja",
   "Reading Voice": "Bralni glas",
-  "Change Speaker": "Spremeni govorca"
+  "Change Speaker": "Spremeni govorca",
+  "Installing…": "Nameščanje…"
 }

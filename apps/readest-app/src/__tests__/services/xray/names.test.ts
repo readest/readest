@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { namePattern, startsWord } from '@/services/xray/names';
 

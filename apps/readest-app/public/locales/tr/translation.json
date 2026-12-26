@@ -3075,6 +3075,7 @@
   "Over 50,000 free ebooks": "50.000'den fazla ücretsiz e-kitap",
   "Free ebooks from authors who have \"unglued\" their books": "Kitaplarını “özgürleştiren” yazarlardan ücretsiz e-kitaplar",
   "Free public-domain books, comics, magazines and puzzles": "Kamu malı ücretsiz kitaplar, çizgi romanlar, dergiler ve bulmacalar",
+  "Free classic books in 22 languages": "22 dilde ücretsiz klasikler",
   "Sync Settings": "Eşitleme Ayarları",
   "Share as QR Code": "QR kodu olarak paylaş",
   "Show a QR code for the selected text": "Seçili metin için QR kodu göster",
@@ -3330,10 +3331,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Konuşan kişileri ekler ve yanında isim olmayan alıntıları kimin söylediğini bulur. Bu alıntıların çevresindeki metni {{service}} hizmetine gönderir.",
   "Speakers found: {{number}}": "Bulunan konuşmacılar: {{number}}",
   "Assign Voices": "Sesleri ata",
+  "Finding genders…": "Cinsiyetler bulunuyor…",
   "Assign": "Ata",
   "One each for characters without a voice, your favorites first.": "Sesi olmayan her karaktere bir tane, önce favorileriniz.",
   "Find Speakers in the Book": "Kitapta konuşanları bul",
   "Skips chapters already searched": "Daha önce aranan bölümleri atlar",
   "Reading Voice": "Okuma sesi",
-  "Change Speaker": "Konuşanı değiştir"
+  "Change Speaker": "Konuşanı değiştir",
+  "Installing…": "Kuruluyor…"
 }

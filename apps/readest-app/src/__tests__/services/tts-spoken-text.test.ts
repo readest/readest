@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, test } from 'vitest';
 import { getSpokenText } from '@/services/tts/spokenText';
 import { computeWordOffsets } from '@/services/tts/wordHighlight';

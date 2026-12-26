@@ -2995,6 +2995,7 @@
   "Over 50,000 free ebooks": "超過 50,000 本免費電子書",
   "Free ebooks from authors who have \"unglued\" their books": "來自已將作品「解放」的作者的免費電子書",
   "Free public-domain books, comics, magazines and puzzles": "免費的公版書籍、漫畫、雜誌和謎題",
+  "Free classic books in 22 languages": "22 種語言的免費經典書籍",
   "Sync Settings": "同步設定",
   "Share as QR Code": "以 QR 碼分享",
   "Show a QR code for the selected text": "顯示所選文字的 QR 碼",
@@ -3248,10 +3249,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "加入說話的人，並找出旁邊沒有名字的對話是誰說的。會將這些對話前後的文字傳送給 {{service}}。",
   "Speakers found: {{number}}": "找到的說話人：{{number}}",
   "Assign Voices": "分配聲音",
+  "Finding genders…": "正在尋找性別…",
   "Assign": "分配",
   "One each for characters without a voice, your favorites first.": "為每個沒有聲音的人物各分配一個，優先使用您的最愛。",
   "Find Speakers in the Book": "尋找全書的說話人",
   "Skips chapters already searched": "略過已尋找過的章節",
   "Reading Voice": "朗讀聲音",
-  "Change Speaker": "變更說話者"
+  "Change Speaker": "變更說話者",
+  "Installing…": "正在安裝…"
 }

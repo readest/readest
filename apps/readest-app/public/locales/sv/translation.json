@@ -3075,6 +3075,7 @@
   "Over 50,000 free ebooks": "Över 50 000 gratis e-böcker",
   "Free ebooks from authors who have \"unglued\" their books": "Gratis e-böcker från författare som har ”frigjort” sina böcker",
   "Free public-domain books, comics, magazines and puzzles": "Gratis böcker, serier, tidskrifter och pussel i public domain",
+  "Free classic books in 22 languages": "Gratis klassiker på 22 språk",
   "Sync Settings": "Synkronisering",
   "Share as QR Code": "Dela som QR-kod",
   "Show a QR code for the selected text": "Visa en QR-kod för den markerade texten",
@@ -3330,10 +3331,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Lägger till personerna som talar och tar reda på vem som säger repliker utan namn intill. Skickar texten runt dessa repliker till {{service}}.",
   "Speakers found: {{number}}": "Hittade talare: {{number}}",
   "Assign Voices": "Tilldela röster",
+  "Finding genders…": "Hittar kön…",
   "Assign": "Tilldela",
   "One each for characters without a voice, your favorites first.": "En var till karaktärer utan röst, dina favoriter först.",
   "Find Speakers in the Book": "Hitta vem som talar i boken",
   "Skips chapters already searched": "Hoppar över kapitel som redan sökts",
   "Reading Voice": "Uppläsningsröst",
-  "Change Speaker": "Ändra vem som talar"
+  "Change Speaker": "Ändra vem som talar",
+  "Installing…": "Installerar…"
 }

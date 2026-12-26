@@ -3075,6 +3075,7 @@
   "Over 50,000 free ebooks": "50 000 dan ortiq bepul elektron kitob",
   "Free ebooks from authors who have \"unglued\" their books": "Mualliflar “ozod qilgan” bepul elektron kitoblar",
   "Free public-domain books, comics, magazines and puzzles": "Jamoat mulki boʻlgan bepul kitoblar, komikslar, jurnallar va boshqotirmalar",
+  "Free classic books in 22 languages": "22 tilda bepul mumtoz asarlar",
   "Sync Settings": "Sinxronlash sozlamalari",
   "Share as QR Code": "QR kod sifatida ulashish",
   "Show a QR code for the selected text": "Tanlangan matn uchun QR kodni ko‘rsatish",
@@ -3330,10 +3331,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Gapiradigan kishilarni qoʻshadi va yonida ism boʻlmagan gaplarni kim aytganini topadi. Oʻsha gaplar atrofidagi matnni {{service}} xizmatiga yuboradi.",
   "Speakers found: {{number}}": "Topilgan soʻzlovchilar: {{number}}",
   "Assign Voices": "Ovozlarni biriktirish",
+  "Finding genders…": "Jinslar aniqlanmoqda…",
   "Assign": "Biriktirish",
   "One each for characters without a voice, your favorites first.": "Ovozi yoʻq har bir qahramonga bittadan, avval sevimlilaringiz.",
   "Find Speakers in the Book": "Kitobda gapirayotganlarni topish",
   "Skips chapters already searched": "Allaqachon qidirilgan boblarni oʻtkazib yuboradi",
   "Reading Voice": "Oʻqish ovozi",
-  "Change Speaker": "Gapirayotganni oʻzgartirish"
+  "Change Speaker": "Gapirayotganni oʻzgartirish",
+  "Installing…": "Oʻrnatilmoqda…"
 }

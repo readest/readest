@@ -3075,6 +3075,7 @@
   "Over 50,000 free ebooks": "Πάνω από 50.000 δωρεάν ηλεκτρονικά βιβλία",
   "Free ebooks from authors who have \"unglued\" their books": "Δωρεάν e-books από συγγραφείς που τα «απελευθέρωσαν»",
   "Free public-domain books, comics, magazines and puzzles": "Δωρεάν βιβλία, κόμικς, περιοδικά και γρίφοι κοινού κτήματος",
+  "Free classic books in 22 languages": "Δωρεάν κλασικά βιβλία σε 22 γλώσσες",
   "Sync Settings": "Ρυθμίσεις συγχρονισμού",
   "Share as QR Code": "Κοινοποίηση ως κωδικός QR",
   "Show a QR code for the selected text": "Εμφάνιση κωδικού QR για το επιλεγμένο κείμενο",
@@ -3330,10 +3331,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Προσθέτει τα πρόσωπα που μιλούν και βρίσκει ποιος λέει τα λόγια που δεν έχουν όνομα δίπλα τους. Στέλνει το κείμενο γύρω από αυτά στο {{service}}.",
   "Speakers found: {{number}}": "Ομιλητές που βρέθηκαν: {{number}}",
   "Assign Voices": "Ανάθεση φωνών",
+  "Finding genders…": "Εύρεση φύλων…",
   "Assign": "Ανάθεση",
   "One each for characters without a voice, your favorites first.": "Μία για κάθε χαρακτήρα χωρίς φωνή, πρώτα οι αγαπημένες σας.",
   "Find Speakers in the Book": "Εύρεση ομιλητών στο βιβλίο",
   "Skips chapters already searched": "Παραλείπει κεφάλαια που έχουν ήδη ελεγχθεί",
   "Reading Voice": "Φωνή ανάγνωσης",
-  "Change Speaker": "Αλλαγή ομιλητή"
+  "Change Speaker": "Αλλαγή ομιλητή",
+  "Installing…": "Εγκατάσταση…"
 }

@@ -3235,6 +3235,7 @@
   "Over 50,000 free ebooks": "Понад 50 000 безкоштовних електронних книг",
   "Free ebooks from authors who have \"unglued\" their books": "Безкоштовні електронні книги від авторів, які «звільнили» свої книги",
   "Free public-domain books, comics, magazines and puzzles": "Безкоштовні книги, комікси, журнали та головоломки із суспільного надбання",
+  "Free classic books in 22 languages": "Безкоштовна класика 22 мовами",
   "Sync Settings": "Синхронізація",
   "Share as QR Code": "Поділитися як QR-код",
   "Show a QR code for the selected text": "Показати QR-код для виділеного тексту",
@@ -3494,10 +3495,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Додає людей, які говорять, і знаходить, хто каже репліки без імені поруч. Надсилає текст навколо цих реплік до {{service}}.",
   "Speakers found: {{number}}": "Знайдено мовців: {{number}}",
   "Assign Voices": "Призначити голоси",
+  "Finding genders…": "Визначення статі…",
   "Assign": "Призначити",
   "One each for characters without a voice, your favorites first.": "По одному для персонажів без голосу, спочатку вибрані.",
   "Find Speakers in the Book": "Знайти мовців у книзі",
   "Skips chapters already searched": "Пропускає вже переглянуті розділи",
   "Reading Voice": "Голос читання",
-  "Change Speaker": "Змінити мовця"
+  "Change Speaker": "Змінити мовця",
+  "Installing…": "Встановлення…"
 }

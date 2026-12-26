@@ -294,7 +294,7 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
       <div
         ref={divRef}
         className={clsx(
-          'modal-box bg-base-100 overflow-y-auto rounded-2xl shadow-xl',
+          'modal-box bg-base-100 flex flex-col overflow-y-auto rounded-2xl shadow-xl',
           'max-h-[85%] w-[95%] min-w-64 max-w-[440px] p-6 sm:w-[70%]',
         )}
       >
@@ -404,7 +404,7 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
         )}
 
         {/* Groups list */}
-        <ul className='groups-list mt-4 grid grid-cols-2 gap-2 overflow-x-hidden'>
+        <ul className='groups-list mt-4 grid min-h-11 grid-cols-2 gap-2 overflow-y-auto overscroll-contain empty:hidden'>
           {currentGroupsList.map((group, index) => {
             const displayName = getDisplayName(group.name);
             const hasChildren = allGroups.some((g) => g.name.startsWith(group.name + '/'));
@@ -443,7 +443,7 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
         </ul>
 
         {/* Footer actions */}
-        <div className='mt-6 flex justify-end gap-x-8 p-2'>
+        <div className='mt-6 flex shrink-0 justify-end gap-x-8 p-2'>
           <button onClick={onCancel} className='flex items-center'>
             {_('Cancel')}
           </button>

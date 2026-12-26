@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import ProfilePage from '@/app/user/page';
 import { navigateBackFromProfile } from '@/utils/nav';
@@ -7,6 +8,7 @@ import { navigateBackFromProfile } from '@/utils/nav';
 const mocks = vi.hoisted(() => ({
   aiCredits: null as { name: string } | null,
   params: new URLSearchParams(),
+  user: { id: 'a', email: 'reader@example.test', user_metadata: {} },
   router: { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
 }));
 
@@ -19,7 +21,7 @@ vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: { hasIAP: 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
     token: 'test-token',
-    user: { email: 'reader@example.test', user_metadata: {} },
+    user: mocks.user,
     refresh: vi.fn(),
   }),
 }));
@@ -65,13 +67,24 @@ vi.mock('@/app/user/components/UsageStats', () => ({
 }));
 vi.mock('@/app/user/components/PlansComparison', () => ({ default: () => null }));
 vi.mock('@/app/user/components/AccountActions', () => ({
-  default: ({ onManageSync }: { onManageSync: () => void }) => (
-    <button type='button' onClick={onManageSync}>
-      Manage Sync
-    </button>
+  default: (props: { onManageSync: () => void; onManageStorage: () => void }) => (
+    <>
+      <button type='button' onClick={props.onManageSync}>
+        Manage Sync
+      </button>
+      <button type='button' onClick={props.onManageStorage}>
+        Manage Storage
+      </button>
+    </>
   ),
 }));
-vi.mock('@/app/user/components/StorageManager', () => ({ default: () => null }));
+vi.mock('@/app/user/components/StorageManager', () => ({
+  // Like the real one, it loads once, for the account it opened with.
+  default: () => {
+    const [loadedFor] = useState(mocks.user.id);
+    return <div>files of {loadedFor}</div>;
+  },
+}));
 vi.mock('@/app/user/components/SharedLinksSection', () => ({
   default: () => <div>shared links section</div>,
 }));
@@ -133,4 +146,16 @@ it("shows this week's AI credits in the usage card", () => {
   render(<ProfilePage />);
 
   expect(screen.getByText('AI Credits')).toBeTruthy();
+});
+
+// Signing in as someone else in another tab changes the user under the page.
+it("doesn't keep the last account's files when the account changes", () => {
+  mocks.params = new URLSearchParams();
+  const { rerender } = render(<ProfilePage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Manage Storage' }));
+  expect(screen.getByText('files of a')).toBeTruthy();
+
+  mocks.user = { ...mocks.user, id: 'b' };
+  rerender(<ProfilePage />);
+  expect(screen.getByText('files of b')).toBeTruthy();
 });

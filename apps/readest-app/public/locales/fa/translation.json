@@ -3075,6 +3075,7 @@
   "Over 50,000 free ebooks": "بیش از ۵۰٬۰۰۰ کتاب الکترونیکی رایگان",
   "Free ebooks from authors who have \"unglued\" their books": "کتاب‌های الکترونیکی رایگان از نویسندگانی که کتاب‌هایشان را «آزاد» کرده‌اند",
   "Free public-domain books, comics, magazines and puzzles": "کتاب‌ها، کمیک‌ها، مجله‌ها و پازل‌های رایگان با مالکیت عمومی",
+  "Free classic books in 22 languages": "کتاب‌های کلاسیک رایگان به ۲۲ زبان",
   "Sync Settings": "تنظیمات همگام‌سازی",
   "Share as QR Code": "اشتراک‌گذاری به‌صورت کد QR",
   "Show a QR code for the selected text": "نمایش کد QR برای متن انتخاب‌شده",
@@ -3330,10 +3331,12 @@
   "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "افرادی را که صحبت می‌کنند اضافه می‌کند و گویندهٔ نقل‌قول‌هایی را که نامی کنارشان نیست پیدا می‌کند. متن اطراف آن نقل‌قول‌ها را به {{service}} می‌فرستد.",
   "Speakers found: {{number}}": "گویندگان یافت‌شده: {{number}}",
   "Assign Voices": "اختصاص صداها",
+  "Finding genders…": "در حال یافتن جنسیت‌ها…",
   "Assign": "اختصاص",
   "One each for characters without a voice, your favorites first.": "برای هر شخصیت بدون صدا یک صدا، ابتدا صداهای محبوب شما.",
   "Find Speakers in the Book": "یافتن گویندگان کتاب",
   "Skips chapters already searched": "از فصل‌های جست‌وجوشده می‌گذرد",
   "Reading Voice": "صدای خواندن",
-  "Change Speaker": "تغییر گوینده"
+  "Change Speaker": "تغییر گوینده",
+  "Installing…": "در حال نصب…"
 }
