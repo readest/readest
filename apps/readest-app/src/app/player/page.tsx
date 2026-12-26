@@ -18,6 +18,7 @@ import { openM4bAudiobookSession } from '@/services/audiobook/openM4bAudiobook';
 import { BookOrbitAuthError } from '@/services/bookorbit/client';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { useEnv } from '@/context/EnvContext';
+import { useAppShellVisible } from '@/context/AppShellContext';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useLibrary } from '@/hooks/useLibrary';
@@ -28,6 +29,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useThemeStore } from '@/store/themeStore';
 import { isAudiobook } from '@/utils/audiobook';
 import { getHorizontalInsetStyle } from '@/utils/insets';
+import { notifyLaunchReady } from '@/utils/launchReady';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
 import { showToastAfterNavigation, Toast } from '@/components/Toast';
 import Spinner from '@/components/Spinner';
@@ -44,6 +46,7 @@ const PlayerRoute = () => {
   const router = useAppRouter();
   const searchParams = useSearchParams();
   const { envConfig, appService } = useEnv();
+  const appShellVisible = useAppShellVisible();
   const { libraryLoaded } = useLibrary();
   // Picking another book from the Android Auto browse tree, or a widget tap,
   // while the player is open arrives as a deep link. Without this the
@@ -435,10 +438,17 @@ const PlayerRoute = () => {
     }
   }, [session, pendingEpisodeId]);
 
+  const playerContentVisible =
+    libraryLoaded && !!book && isAudiobook(book) && (!!session || !!episodes);
+  useEffect(() => {
+    if (playerContentVisible && appShellVisible) notifyLaunchReady();
+  }, [playerContentVisible, appShellVisible]);
+
   return (
     <div
       className={clsx(
-        'bg-base-100 full-height relative select-none overflow-hidden',
+        'full-height relative select-none overflow-hidden',
+        !playerContentVisible && appService?.isEink ? 'bg-transparent' : 'bg-base-100',
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
       style={{
@@ -478,8 +488,15 @@ const PlayerRoute = () => {
 };
 
 const PlayerPage = () => {
+  const { appService } = useEnv();
   return (
-    <Suspense fallback={<div className='full-height bg-base-100' />}>
+    <Suspense
+      fallback={
+        <div
+          className={clsx('full-height', appService?.isEink ? 'bg-transparent' : 'bg-base-100')}
+        />
+      }
+    >
       <PlayerRoute />
     </Suspense>
   );

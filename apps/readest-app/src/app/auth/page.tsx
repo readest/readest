@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { IoArrowBack } from 'react-icons/io5';
 
 import { useAuth } from '@/context/AuthContext';
+import { useAppShellVisible } from '@/context/AppShellContext';
 import { supabase } from '@/utils/supabase';
 import { useEnv } from '@/context/EnvContext';
 import { useTheme } from '@/hooks/useTheme';
@@ -24,6 +25,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { handleAuthCallback, parseOAuthCallbackUrl } from '@/helpers/auth';
 import { getUserProfilePlan } from '@/utils/access';
 import { getHorizontalInsetStyle } from '@/utils/insets';
+import { notifyLaunchReady } from '@/utils/launchReady';
 import { checkSignInDeviceLimit, hasDeviceLimit, signOutSyncDevice } from '@/libs/syncDevices';
 import type { SyncDevice, SyncDevicesResponse } from '@/utils/syncDevices';
 import { getAppleIdAuth, Scope } from './utils/appleIdAuth';
@@ -84,6 +86,7 @@ export default function AuthPage() {
   const headerRef = useRef<HTMLDivElement>(null);
 
   useTheme({ systemUIVisible: false });
+  const appShellVisible = useAppShellVisible();
   // The OAuth return and any deep link land here cold; hydrate before the
   // Readest Cloud opt-in or handleGoBack's keepLogin write reads the store.
   const settingsLoaded = useEnsureSettingsLoaded();
@@ -415,6 +418,12 @@ export default function AuthPage() {
   useEffect(() => {
     setIsMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (appShellVisible) {
+      notifyLaunchReady();
+    }
+  }, [appShellVisible]);
 
   if (!isMounted) {
     return null;
