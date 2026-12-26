@@ -608,18 +608,22 @@ export const withTimeRemainingLast =
     return compare(a, b);
   };
 
-// localeCompare with an options object builds a new collator on every call, which
-// is ~20x slower in V8, so title sorts reuse one numeric collator per locale.
+// localeCompare builds a new collator on every call when it gets an options object
+// (~20x slower in V8) or, in WebKit, a locale, so sorts reuse one per locale.
+const textCollators = new Map<string, Intl.Collator>();
 const numericCollators = new Map<string, Intl.Collator>();
-const compareTitles = (a: string, b: string, uiLanguage: string): number => {
+const compareText = (a: string, b: string, uiLanguage: string, numeric = false): number => {
   const locale = uiLanguage || navigator.language;
-  let collator = numericCollators.get(locale);
+  const collators = numeric ? numericCollators : textCollators;
+  let collator = collators.get(locale);
   if (!collator) {
-    collator = new Intl.Collator(locale, { numeric: true });
-    numericCollators.set(locale, collator);
+    collator = new Intl.Collator(locale, numeric ? { numeric } : undefined);
+    collators.set(locale, collator);
   }
   return collator.compare(a, b);
 };
+const compareTitles = (a: string, b: string, uiLanguage: string): number =>
+  compareText(a, b, uiLanguage, true);
 
 const stripLeadingArticle = (title: string): string =>
   title.replace(/^\s*(?:a|an|the)\s+(?=\S)/i, '');
@@ -643,16 +647,13 @@ const compareBookByKey = (
       return compareTitles(aTitle, bTitle, uiLanguage);
     }
     case LibrarySortByType.Author:
-      return getAuthorSortValue(a).localeCompare(
-        getAuthorSortValue(b),
-        uiLanguage || navigator.language,
-      );
+      return compareText(getAuthorSortValue(a), getAuthorSortValue(b), uiLanguage);
     case LibrarySortByType.Updated:
       return new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
     case LibrarySortByType.Created:
       return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
     case LibrarySortByType.Format:
-      return a.format.localeCompare(b.format, uiLanguage || navigator.language);
+      return compareText(a.format, b.format, uiLanguage);
     case LibrarySortByType.Progress:
       return getBookReadRatio(a) - getBookReadRatio(b);
     case LibrarySortByType.Pages:
@@ -663,7 +664,7 @@ const compareBookByKey = (
       // series (all #1s, then all #2s) when this key is used as a secondary sort.
       const aSeries = a.metadata?.series || '';
       const bSeries = b.metadata?.series || '';
-      const bySeries = aSeries.localeCompare(bSeries, uiLanguage || navigator.language);
+      const bySeries = compareText(aSeries, bSeries, uiLanguage);
       if (bySeries !== 0) return bySeries;
       if (aSeries && (a.format === 'CBZ' || b.format === 'CBZ')) {
         return compareComicChapters(a, b, 0);
@@ -680,7 +681,7 @@ const compareBookByKey = (
 
       // If dates are invalid (NaN), fall back to string comparison
       if (isNaN(aDate) && isNaN(bDate)) {
-        return aPublished.localeCompare(bPublished, uiLanguage || navigator.language);
+        return compareText(aPublished, bPublished, uiLanguage);
       }
       if (isNaN(aDate)) return 1;
       if (isNaN(bDate)) return -1;
@@ -865,20 +866,27 @@ export const getBookAuthors = (book: Book): string[] => {
 };
 
 // A sort compares each book many times, and a book can be edited in place.
-const authorSortValues = new WeakMap<Book, { inputs: unknown[]; value: string }>();
+const authorSortValues = new WeakMap<Book, { inputs: unknown[]; uiLang: string; value: string }>();
 
 /** A book sorts under its first author, last name first: "Pratchett, Terry" (#8585). */
 const getAuthorSortValue = (book: Book): string => {
   const { author, metadata, primaryLanguage, format } = book;
-  // The UI language picks a creator's name when it has one per script.
-  const uiLang = typeof metadata?.author === 'object' ? getUserLang() : '';
-  const inputs = [author, metadata?.author, primaryLanguage, format, uiLang];
+  const inputs = [author, metadata?.author, primaryLanguage, format];
   const cached = authorSortValues.get(book);
-  if (cached?.inputs.every((input, i) => input === inputs[i])) return cached.value;
+  if (
+    cached?.inputs.every((input, i) => input === inputs[i]) &&
+    (!cached.uiLang || cached.uiLang === getUserLang())
+  ) {
+    return cached.value;
+  }
   const first = getBookAuthors(book)[0] ?? '';
   const lang = book.primaryLanguage || 'en';
   const value = isLastNameFirst(first, lang, true) ? first : formatAuthors(first, lang, true);
-  authorSortValues.set(book, { inputs, value });
+  // The UI language picks a creator's name when it has one per script.
+  const translated = [metadata?.author]
+    .flat()
+    .some((creator) => typeof creator === 'object' && typeof creator?.name === 'object');
+  authorSortValues.set(book, { inputs, uiLang: translated ? getUserLang() : '', value });
   return value;
 };
 
@@ -1292,7 +1300,7 @@ export const compareSortValues = (
   if (typeof aValue === 'string' && typeof bValue === 'string') {
     return sortBy === LibrarySortByType.Title
       ? compareTitles(aValue, bValue, uiLanguage)
-      : aValue.localeCompare(bValue, uiLanguage || navigator.language);
+      : compareText(aValue, bValue, uiLanguage);
   }
 
   // Numeric comparison for date-based sorts
