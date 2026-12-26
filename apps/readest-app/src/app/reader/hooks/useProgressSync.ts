@@ -20,7 +20,8 @@ import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
 import { DEFAULT_BOOK_SEARCH_CONFIG, SYNC_PROGRESS_INTERVAL_SEC } from '@/services/constants';
 import { getCFIFromXPointer, getXPointerFromCFI } from '@/utils/xcfi';
-import { isMalformedLocationCfi } from '@/utils/cfi';
+import { getIndexFromCfi, isMalformedLocationCfi } from '@/utils/cfi';
+import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 // Backoff schedule for the first-pull retry on book open. After these
@@ -342,6 +343,24 @@ export const useProgressSync = (bookKey: string) => {
     };
   }, []);
 
+  // A feed CFI encodes a stable article slot. Only the rendered sections give
+  // reading order, and a peer may already have an article we haven't loaded.
+  const isAhead = (from: string | undefined, to: string) => {
+    const data = getBookData(bookKey);
+    if (!data?.book || !isFeedBook(data.book)) return !from || CFI.compare(from, to) < 0;
+
+    const indexOf = (cfi: string) => {
+      const id = String(getIndexFromCfi(cfi));
+      return data.bookDoc?.sections.findIndex((section) => section.id === id) ?? -1;
+    };
+    const target = indexOf(to);
+    if (target < 0) return false;
+    if (!from) return true;
+    const current = indexOf(from);
+    if (current < 0) return false;
+    return current === target ? CFI.compare(from, to) < 0 : current < target;
+  };
+
   const applyRemoteProgress = async (syncedConfigs: BookConfig[]) => {
     const config = getConfig(bookKey);
     const book = getBookData(bookKey)?.book;
@@ -449,7 +468,7 @@ export const useProgressSync = (bookKey: string) => {
               content?.index,
               bookData.bookDoc,
             );
-            if (!remoteCFILocation || CFI.compare(remoteCFILocation, candidateCFI) < 0) {
+            if (isAhead(remoteCFILocation, candidateCFI)) {
               remoteCFILocation = candidateCFI;
             }
           } catch (error) {
@@ -465,7 +484,7 @@ export const useProgressSync = (bookKey: string) => {
         // separately just after; other config fields remain device-local.
         // TODO: general config sync via a more robust profile-based solution.
         if (remoteCFILocation) {
-          const remoteIsAhead = !configCFI || CFI.compare(configCFI, remoteCFILocation) < 0;
+          const remoteIsAhead = isAhead(configCFI, remoteCFILocation);
           // While previewing a deep-link target, do NOT yank the view to the
           // remote position — the user came here to look at a specific
           // annotation. The local config still gets updated; the next open
@@ -575,7 +594,7 @@ export const useProgressSync = (bookKey: string) => {
       // Follow a device that read on past where this reader last saw the
       // cloud. A re-save of that spot (another device opening the book) or a
       // rewind must not undo a move made here: send it again on the new row.
-      if (!seen?.location || !cloud.location || CFI.compare(seen.location, cloud.location) < 0) {
+      if (!cloud.location || isAhead(seen?.location, cloud.location)) {
         applyRemoteProgress(syncedConfigs).catch((error) => {
           console.error('Failed to apply remote progress', error);
         });
