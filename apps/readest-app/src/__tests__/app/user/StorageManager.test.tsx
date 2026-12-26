@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   listFiles: vi.fn(),
   getStorageStats: vi.fn(),
   purgeFiles: vi.fn(),
+  appService: { saveLibraryBooks: vi.fn() },
   // Stable identity: the real useTranslation memoizes, and StorageManager's
   // loaders depend on it.
   translate: (value: string, params?: Record<string, string | number>) =>
@@ -34,7 +35,7 @@ vi.mock('@/hooks/useLibrary', () => ({
 }));
 
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: null, envConfig: {} }),
+  useEnv: () => ({ appService: h.appService, envConfig: {} }),
 }));
 
 vi.mock('@/store/themeStore', () => ({
@@ -88,6 +89,8 @@ describe('StorageManager search', () => {
 
     await waitFor(() => expect(h.listFiles).toHaveBeenCalledTimes(2));
     expect(searchParams()).toEqual([undefined, 'novel']);
+    // The totals cover every file, whatever the search
+    expect(h.getStorageStats).toHaveBeenCalledTimes(1);
   });
 
   it('ignores Enter while an IME composition is active', async () => {
@@ -251,9 +254,9 @@ describe('StorageManager when a request fails', () => {
   it('keeps the newer list when an older request gives up later', async () => {
     const older = deferred<never>();
     h.listFiles.mockReturnValueOnce(older.promise).mockResolvedValueOnce(page('second'));
+    h.getStorageStats.mockRejectedValueOnce(new Error('offline'));
     render(<StorageManager />);
-    await waitFor(() => expect(screen.getByText('7')).toBeTruthy());
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'file_size-desc' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.getByText('second.epub')).toBeTruthy());
 
     older.reject(new Error('timed out'));
@@ -290,5 +293,52 @@ describe('StorageManager when a request fails', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     newer.resolve(stats);
     await waitFor(() => expect(screen.getByText('7')).toBeTruthy());
+  });
+
+  it('asks for the usage again on the next list change after it failed', async () => {
+    h.getStorageStats.mockRejectedValueOnce(new Error('offline'));
+    render(<StorageManager />);
+    await screen.findByRole('button', { name: 'Retry' });
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'file_size-desc' } });
+    await waitFor(() => expect(screen.getByText('7')).toBeTruthy());
+  });
+
+  const deleteFirst = async () => {
+    fireEvent.click((await screen.findByText('first.epub')).closest('tr')!.querySelector('input')!);
+    fireEvent.click(screen.getByText('Delete Selected'));
+    fireEvent.click(screen.getByText('Confirm'));
+  };
+
+  it('keeps the old usage and a new selection until the usage after a delete arrives', async () => {
+    const newer = deferred<typeof stats>();
+    h.getStorageStats.mockResolvedValueOnce(stats).mockReturnValueOnce(newer.promise);
+    h.listFiles.mockResolvedValueOnce(page('first')).mockResolvedValueOnce(page('second'));
+    h.purgeFiles.mockReset().mockResolvedValue({ deletedCount: 1, failedCount: 0 });
+    render(<StorageManager />);
+    await deleteFirst();
+
+    const second = (await screen.findByText('second.epub')).closest('tr')!.querySelector('input')!;
+    expect(screen.getByText('7')).toBeTruthy();
+    await waitFor(() => expect(second.disabled).toBe(false));
+    fireEvent.click(second);
+    fireEvent.click(screen.getByText('Delete Selected'));
+
+    newer.resolve({ ...stats, totalFiles: 6 });
+    await waitFor(() => expect(screen.getByText('6')).toBeTruthy());
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    expect(screen.getByText('Confirm Deletion')).toBeTruthy();
+  });
+
+  // The server can remove the files and its answer still not arrive.
+  it('asks for the usage again when a delete gives up', async () => {
+    h.getStorageStats
+      .mockResolvedValueOnce(stats)
+      .mockResolvedValueOnce({ ...stats, totalFiles: 6 });
+    h.purgeFiles.mockReset().mockRejectedValue(new Error('timed out'));
+    render(<StorageManager />);
+    await deleteFirst();
+
+    await waitFor(() => expect(screen.getByText('6')).toBeTruthy());
   });
 });
