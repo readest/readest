@@ -61,7 +61,6 @@ import {
 import SubPageHeader from '@/components/settings/SubPageHeader';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { TTSUtils } from '@/services/tts/TTSUtils';
-import { xrayKey } from '@/services/xray/snapshot';
 import { getBookLanguages } from '@/utils/book';
 import { isSameLang, speechLangCode } from '@/utils/lang';
 import { uniqueId } from '@/utils/misc';
@@ -78,7 +77,7 @@ import TTSChaptersView from './TTSChaptersView';
 import { TTSRolesView, TTSRoleView } from './TTSRolesView';
 import type { SpeakerSearch } from './useSpeakerSearch';
 import { saveTTSRoles } from './saveTTSRoles';
-import { useXRayCharacters } from './useXRayCharacters';
+import { findInXRay, useXRayCharacters } from './useXRayCharacters';
 import { TTS_STOP_AT_CHAPTER_END } from '@/services/tts/TTSSessionManager';
 import type { UseTTSDownloadsResult } from '@/app/reader/hooks/useTTSDownloads';
 
@@ -542,8 +541,11 @@ const TTSPlayerSheet = ({
     if (characters !== now.characters) saveRoles({ ...now, characters });
   };
 
-  const inXRay = ({ name }: TTSCharacter) =>
-    xray.known.find((person) => xrayKey(person.name) === xrayKey(name));
+  // Whose voice is as it was: choosing one, or Default, replaces `voices`.
+  const untouchedOf =
+    (characters: TTSCharacter[]) =>
+    ({ voices }: TTSCharacter) =>
+      characters.some((each) => each.voices === voices);
 
   // The same with the genders of `characters`, from the X-Ray or else its AI.
   const findGendersAndGive = async (
@@ -555,7 +557,7 @@ const TTSPlayerSheet = ({
     setGenderSearch(controller);
     try {
       const people = characters.flatMap((character) => {
-        const person = inXRay(character);
+        const person = findInXRay(xray.known, character);
         return person ? [{ id: character.id, person }] : [];
       });
       const { askGenders } = await import('@/services/xray/genders');
@@ -577,9 +579,10 @@ const TTSPlayerSheet = ({
 
   const assign = () => {
     const unknown = roles.characters.filter(
-      (character) => !character.gender && !character.voices[roleLang] && inXRay(character),
+      (character) =>
+        !character.gender && !character.voices[roleLang] && findInXRay(xray.known, character),
     );
-    if (unknown.length) void findGendersAndGive(unknown, () => true);
+    if (unknown.length) void findGendersAndGive(unknown, untouchedOf(roles.characters));
     else saveRoles({ ...roles, characters: assigned });
   };
 
@@ -591,8 +594,7 @@ const TTSPlayerSheet = ({
       enabled: roles.enabled || !roles.characters.length,
       characters: [...roles.characters, ...added],
     });
-    // Whose voice is as it was added: choosing one, or Default, replaces `voices`.
-    const isUntouched = ({ voices }: TTSCharacter) => added.some((each) => each.voices === voices);
+    const isUntouched = untouchedOf(added);
     // Each a voice of their gender: one that may not suit them waits for Assign.
     await giveVoices(new Map(), (each) => !!each.gender && isUntouched(each));
     const unknown = added.filter(({ gender }) => !gender);

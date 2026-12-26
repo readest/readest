@@ -4,6 +4,23 @@ import { xrayKey } from '@/services/xray/snapshot';
 import type { XRayEntity } from '@/services/xray/types';
 import { getBookXRay, isXRayAvailable } from '@/services/xray/xrayService';
 
+/** Two people can both be "the captain": one goes by the other's own name. */
+const isSame = (person: XRayEntity, { name, aliases }: TTSCharacter) => {
+  const [own, other] = [xrayKey(person.name), xrayKey(name)];
+  return (
+    [name, ...aliases].some((each) => xrayKey(each) === own) ||
+    person.aliases.some((each) => xrayKey(each) === other)
+  );
+};
+
+/** Who `character` is in the X-Ray, unless it could be more than one. */
+export const findInXRay = (known: XRayEntity[], character: TTSCharacter) => {
+  const named = known.find(({ name }) => xrayKey(name) === xrayKey(character.name));
+  if (named) return named;
+  const people = known.filter((person) => isSame(person, character));
+  return people.length === 1 ? people[0] : undefined;
+};
+
 /** The characters the book's X-Ray has met so far, and those of them `characters` hasn't. */
 export const useXRayCharacters = (
   bookKey: string,
@@ -24,14 +41,9 @@ export const useXRayCharacters = (
     };
   }, [bookKey, isShown]);
 
-  const missing = useMemo(() => {
-    const names = new Set(characters.map(({ name }) => xrayKey(name)));
-    const all = new Set([...names, ...characters.flatMap(({ aliases }) => aliases.map(xrayKey))]);
-    // Two people can both be "the captain": one of them goes by their own name.
-    return entities.filter(
-      ({ name, aliases }) =>
-        !all.has(xrayKey(name)) && !aliases.some((alias) => names.has(xrayKey(alias))),
-    );
-  }, [entities, characters]);
+  const missing = useMemo(
+    () => entities.filter((person) => !characters.some((each) => isSame(person, each))),
+    [entities, characters],
+  );
   return { known: entities, missing };
 };

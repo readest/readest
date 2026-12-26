@@ -53,6 +53,24 @@ export const TTSRolesView = ({
           onChange={onToggle}
         />
       </BoxedList>
+      {onAssign && (
+        <BoxedList
+          description={_('One each for characters without a voice, your favorites first.')}
+        >
+          <SettingsRow
+            label={_('Assign Voices')}
+            description={<span role='status'>{onSkipGenders && _('Finding genders…')}</span>}
+          >
+            <button
+              type='button'
+              onClick={onSkipGenders ?? onAssign}
+              className='btn btn-sm btn-ghost eink-bordered shrink-0'
+            >
+              {onSkipGenders ? _('Skip') : _('Assign')}
+            </button>
+          </SettingsRow>
+        </BoxedList>
+      )}
       {roles.characters.length > 0 && (
         <BoxedList title={_('Characters')}>
           {roles.characters.map((character) => (
@@ -98,24 +116,6 @@ export const TTSRolesView = ({
               </button>
             </SettingsRow>
           ))}
-        </BoxedList>
-      )}
-      {onAssign && (
-        <BoxedList
-          description={_('One each for characters without a voice, your favorites first.')}
-        >
-          <SettingsRow
-            label={_('Assign Voices')}
-            description={onSkipGenders && _('Finding genders…')}
-          >
-            <button
-              type='button'
-              onClick={onSkipGenders ?? onAssign}
-              className='btn btn-sm btn-ghost eink-bordered shrink-0'
-            >
-              {onSkipGenders ? _('Skip') : _('Assign')}
-            </button>
-          </SettingsRow>
         </BoxedList>
       )}
     </div>
