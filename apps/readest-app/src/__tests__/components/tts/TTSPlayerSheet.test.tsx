@@ -59,12 +59,13 @@ vi.mock('@/context/EnvContext', () => ({
 
 const viewSettings: Record<string, unknown> = {};
 const setViewSettings = vi.fn();
-vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({
+vi.mock('@/store/readerStore', () => {
+  const state = {
     getViewSettings: () => viewSettings,
-    setViewSettings,
-  }),
-}));
+    setViewSettings: (...args: unknown[]) => setViewSettings(...args),
+  };
+  return { useReaderStore: Object.assign(() => state, { getState: () => state }) };
+});
 
 const settings = {
   globalViewSettings: { ttsRate: 1.0, ttsSentenceGap: 0.15 },
@@ -1305,6 +1306,8 @@ describe('TTSPlayerSheet', () => {
             voices: { en: 'guy' },
           },
         ],
+        // The last change is what the other devices take.
+        updatedAt: expect.any(Number),
       });
       // This book only, and the reading voice stays as it was.
       expect(saveViewSettings).toHaveBeenLastCalledWith(
@@ -1411,6 +1414,7 @@ describe('TTSPlayerSheet', () => {
       expect(saved()).toEqual({
         enabled: false,
         characters: [anna, { ...tom, voices: { fr: 'jean' } }],
+        updatedAt: expect.any(Number),
       });
     });
 
@@ -1420,15 +1424,54 @@ describe('TTSPlayerSheet', () => {
       fireEvent.click(screen.getByText('Tom'));
       type('Name', 'Thomas');
       fireEvent.click(screen.getByText('Delete'));
-      expect(saved()).toEqual({ enabled: true, characters: [anna] });
+      expect(saved()).toEqual({ enabled: true, characters: [anna], updatedAt: expect.any(Number) });
       expect(screen.getByText('Anna')).toBeTruthy();
+    });
+
+    test('a character removed on another device stays removed when its editor is left', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [anna, tom] };
+      const { readWith } = await open();
+      fireEvent.click(screen.getByText('Tom'));
+      type('Name', 'Thomas');
+      const pulled = { enabled: true, characters: [anna], updatedAt: 5 };
+      viewSettings['ttsRoles'] = pulled;
+      readWith('ava');
+      back();
+      expect(saved()).toEqual(pulled);
+    });
+
+    test('so does one added in this player', async () => {
+      const { readWith } = await open();
+      fireEvent.click(screen.getByText('Add Character'));
+      type('Name', 'Anna');
+      back();
+      fireEvent.click(await screen.findByText('Anna'));
+      type('Name', 'Annie');
+      const pulled = { enabled: true, characters: [tom], updatedAt: Date.now() + 5 };
+      viewSettings['ttsRoles'] = pulled;
+      readWith('ava');
+      back();
+      expect(saved()).toEqual(pulled);
+    });
+
+    test('a change is later than what it changes, from a device whose clock is ahead too', async () => {
+      const updatedAt = Date.now() + 60_000;
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom], updatedAt };
+      await open();
+      fireEvent.click(screen.getByText('Add Character'));
+      type('Name', 'Anna');
+      back();
+      expect(saved()).toMatchObject({
+        characters: [tom, { name: 'Anna' }],
+        updatedAt: updatedAt + 1,
+      });
     });
 
     test('the switch turns the voices off and keeps the characters', async () => {
       viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
       await open();
       fireEvent.click(screen.getByRole('checkbox', { name: 'Multi-role Narration' }));
-      expect(saved()).toEqual({ enabled: false, characters: [tom] });
+      expect(saved()).toEqual({ enabled: false, characters: [tom], updatedAt: expect.any(Number) });
     });
 
     test('offers the voices of the engine reading now, and goes back a page at a time', async () => {
@@ -1508,6 +1551,7 @@ describe('TTSPlayerSheet', () => {
       expect(saved()).toEqual({
         enabled: false,
         characters: [tom, { id: expect.any(String), name: 'Ivan', aliases: ['Vanya'], voices: {} }],
+        updatedAt: expect.any(Number),
       });
       expect(screen.queryByText('Add Characters from X-Ray')).toBeNull();
     });
@@ -1660,6 +1704,7 @@ describe('TTSPlayerSheet', () => {
       expect(saved()).toEqual({
         enabled: false,
         characters: [tom, { ...anna, voices: { en: 'jen' }, assigned: { en: 'jen' } }],
+        updatedAt: expect.any(Number),
       });
       expect(screen.queryByText('Assign Voices')).toBeNull();
     });

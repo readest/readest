@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MdAlarm,
   MdArrowBackIosNew,
@@ -76,6 +76,7 @@ import SpeedRuler, { formatRate } from './SpeedRuler';
 import TTSChaptersView from './TTSChaptersView';
 import { TTSRolesView, TTSRoleView } from './TTSRolesView';
 import type { SpeakerSearch } from './useSpeakerSearch';
+import { saveTTSRoles } from './saveTTSRoles';
 import { useXRayCharacters } from './useXRayCharacters';
 import { TTS_STOP_AT_CHAPTER_END } from '@/services/tts/TTSSessionManager';
 import type { UseTTSDownloadsResult } from '@/app/reader/hooks/useTTSDownloads';
@@ -163,6 +164,8 @@ type TTSPlayerSheetProps = {
   downloads: UseTTSDownloadsResult;
   activeSectionIndex: number | null;
   speakerSearch?: SpeakerSearch;
+  /** Changes when other devices' answers to who speaks came in. */
+  speakersVersion?: number;
 };
 
 // Lyric line sizes (px) the A−/A+ buttons step through; 14 is the old text-sm.
@@ -214,6 +217,7 @@ const TTSPlayerSheet = ({
   downloads,
   activeSectionIndex,
   speakerSearch,
+  speakersVersion,
 }: TTSPlayerSheetProps) => {
   const _ = useTranslation();
   const router = useAppRouter();
@@ -248,6 +252,7 @@ const TTSPlayerSheet = ({
   // The character being edited, or whose voice is being chosen; '' in the list
   // of them, null outside it.
   const [roleId, setRoleId] = useState<string | null>(null);
+  const addedRoleId = useRef<string>(undefined);
   const [rate, setRate] = useState(viewSettings?.ttsRate ?? 1.0);
   const [selectedVoice, setSelectedVoice] = useState('');
   // Previews read the page being read aloud, else a sample in the voice's
@@ -315,10 +320,11 @@ const TTSPlayerSheet = ({
   const lyrics = useTTSLyrics({
     bookKey,
     enabled: supportsLyrics && isOpen,
-    // The characters, the reader's picks and what a search has found by now.
+    // The characters, the reader's picks and what searches have found by now.
     speakersKey: JSON.stringify([
       viewSettings?.ttsRoles,
       speakerPicks,
+      speakersVersion,
       speakerSearch?.chapter.status,
       speakerSearch?.book.status,
     ]),
@@ -476,9 +482,11 @@ const TTSPlayerSheet = ({
   const savedRole = roles.characters.find(({ id }) => id === roleId);
   // A new character is saved once it has a name.
   const role = roleId ? (savedRole ?? { id: roleId, name: '', aliases: [], voices: {} }) : null;
-  const saveRoles = (next: TTSRoles) =>
-    void saveViewSettings(envConfig, bookKey, 'ttsRoles', next, true, false);
-  const saveRole = (character: TTSCharacter) =>
+  const saveRoles = (next: TTSRoles) => void saveTTSRoles(envConfig, bookKey, next);
+  const saveRole = (character: TTSCharacter) => {
+    // Removed on another device while it was open here.
+    if (!savedRole && character.id !== addedRoleId.current) return;
+    addedRoleId.current = undefined;
     saveRoles(
       savedRole
         ? { ...roles, characters: roles.characters.map((c) => (c === savedRole ? character : c)) }
@@ -488,6 +496,7 @@ const TTSPlayerSheet = ({
             characters: [...roles.characters, character],
           },
     );
+  };
   const handleSelectRoleVoice = (voice?: string) => {
     if (!role) return;
     const { [roleLang]: _previous, ...voices } = role.voices;
@@ -1250,7 +1259,8 @@ const TTSPlayerSheet = ({
             setView('role');
           }}
           onAdd={() => {
-            setRoleId(uniqueId());
+            addedRoleId.current = uniqueId();
+            setRoleId(addedRoleId.current);
             setView('role');
           }}
           onAddFromXRay={clientsReady && xrayCharacters.length > 0 ? addFromXRay : undefined}

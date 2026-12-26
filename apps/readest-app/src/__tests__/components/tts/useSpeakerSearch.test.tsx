@@ -125,7 +125,10 @@ describe('finding who speaks in the chapter being read', () => {
       envConfig,
       'b1-view',
       'ttsRoles',
-      { characters: [{ ...tom, gender: 'male' }, sam, eva] },
+      {
+        characters: [{ ...tom, gender: 'male' }, sam, eva],
+        updatedAt: expect.any(Number),
+      },
       true,
       false,
     );
@@ -155,7 +158,10 @@ describe('finding who speaks in the chapter being read', () => {
     // Of the engine reading.
     expect(tts.handleGetVoices).toHaveBeenCalledWith('en-US', true);
     expect(state.save.mock.calls.map((call) => call[3])).toEqual([
-      { characters: [{ ...tom, voices: { en: 'Guy' }, assigned: { en: 'Guy' } }, ivan, eva] },
+      {
+        characters: [{ ...tom, voices: { en: 'Guy' }, assigned: { en: 'Guy' } }, ivan, eva],
+        updatedAt: expect.any(Number),
+      },
     ]);
   });
 
