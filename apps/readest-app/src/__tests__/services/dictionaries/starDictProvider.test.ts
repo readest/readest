@@ -209,6 +209,67 @@ describe('starDictProvider', () => {
     expect(container.querySelector('pre')?.textContent).toBe('a fruit');
   });
 
+  describe('a word with several entries (#9701)', () => {
+    const texts = async (files: typeof bundleFiles, word: string) => {
+      const provider = createStarDictProvider({ dict: buildDict(files), fs: makeFs(files) });
+      const container = document.createElement('div');
+      const outcome = await provider.lookup(word, {
+        signal: new AbortController().signal,
+        container,
+      });
+      return {
+        headword: outcome.ok ? outcome.headword : outcome.reason,
+        entries: [...container.querySelectorAll('pre')].map((pre) => pre.textContent),
+      };
+    };
+
+    it('shows them all, in the order of the dictionary', async () => {
+      const files = buildBundle([
+        { word: 'apple', text: 'a fruit' },
+        { word: 'bow', text: 'a weapon' },
+        { word: 'bow', text: 'a knot' },
+        { word: 'bow', text: 'to bend' },
+        { word: 'cherry', text: 'a small red fruit' },
+      ]);
+      expect(await texts(files, 'bow')).toEqual({
+        headword: 'bow',
+        entries: ['a weapon', 'a knot', 'to bend'],
+      });
+      expect((await texts(files, 'apple')).entries).toEqual(['a fruit']);
+      expect((await texts(files, 'cherry')).entries).toEqual(['a small red fruit']);
+    });
+
+    it('starts with the spelling that was looked up', async () => {
+      const files = buildBundle([
+        { word: 'Polish', text: 'from Poland' },
+        { word: 'polish', text: 'to make shiny' },
+      ]);
+      expect(await texts(files, 'polish')).toEqual({
+        headword: 'polish',
+        entries: ['to make shiny', 'from Poland'],
+      });
+      expect(await texts(files, 'Polish')).toEqual({
+        headword: 'Polish',
+        entries: ['from Poland', 'to make shiny'],
+      });
+    });
+
+    it('shows every entry a synonym points to, and each only once', async () => {
+      const files = buildBundle(
+        [
+          { word: 'depart', text: 'to go away' },
+          { word: 'leave', text: 'to go away from' },
+        ],
+        [
+          { word: 'left', idxIndex: 0 },
+          { word: 'left', idxIndex: 1 },
+          { word: 'left', idxIndex: 1 },
+        ],
+      );
+      expect((await texts(files, 'left')).entries).toEqual(['to go away', 'to go away from']);
+    });
+  });
+
   it.each([
     'headword',
     'synonym',

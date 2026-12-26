@@ -288,6 +288,16 @@ describe('dictProvider — real freedict-eng-nld fixture', () => {
     }
   });
 
+  it('shows every entry of a word that has several (#9701)', async () => {
+    const provider = createDictProvider({ dict: realDict, fs: makeRealFs() });
+    const container = document.createElement('div');
+    await provider.lookup('lime', { signal: new AbortController().signal, container });
+    expect([...container.querySelectorAll('pre')].map((pre) => pre.textContent)).toEqual([
+      'lime‐ /lˈaɪm/\nlinde‐, linden‐\n',
+      'lime /laim/\n1. kalk\n2. limoen\n3. linde‐, linden‐\n',
+    ]);
+  });
+
   it('returns empty for non-existent words', async () => {
     const provider = createDictProvider({ dict: realDict, fs: makeRealFs() });
     const container = document.createElement('div');

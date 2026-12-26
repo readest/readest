@@ -72,7 +72,7 @@ export const createBglProvider = ({
         for (const entry of entries) {
           const h1 = document.createElement('h1');
           h1.textContent = entry.headword;
-          h1.className = 'text-lg font-bold';
+          h1.className = 'text-lg font-bold not-first:mt-4';
           ctx.container.appendChild(h1);
           const div = document.createElement('div');
           div.innerHTML = entry.definition;

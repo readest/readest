@@ -31,13 +31,13 @@ describe('slobReader — real eng-nld.slob fixture', () => {
     const file = await readSlobFile();
     const reader = new SlobReader();
     await reader.load({ slob: file });
-    const ref = await reader.findRef('hello');
+    const [ref] = await reader.findRefs('hello');
     expect(ref).toBeDefined();
     if (ref) {
       expect(ref.key).toBe('hello');
       expect(ref.binIndex).toBeGreaterThanOrEqual(0);
     }
-    const refUpper = await reader.findRef('HELLO');
+    const [refUpper] = await reader.findRefs('HELLO');
     expect(refUpper?.key).toBe('hello');
   });
 
@@ -45,7 +45,7 @@ describe('slobReader — real eng-nld.slob fixture', () => {
     const file = await readSlobFile();
     const reader = new SlobReader();
     await reader.load({ slob: file });
-    const ref = await reader.findRef('hello');
+    const [ref] = await reader.findRefs('hello');
     expect(ref).toBeDefined();
     if (!ref) return;
     const blob = await reader.readBlob(ref);
@@ -56,11 +56,11 @@ describe('slobReader — real eng-nld.slob fixture', () => {
     expect(html).toMatch(/<\/?\w+/);
   });
 
-  it('returns undefined for non-existent words', async () => {
+  it('returns no refs for non-existent words', async () => {
     const file = await readSlobFile();
     const reader = new SlobReader();
     await reader.load({ slob: file });
-    expect(await reader.findRef('zzznonsenseword')).toBeUndefined();
+    expect(await reader.findRefs('zzznonsenseword')).toEqual([]);
   });
 });
 
@@ -111,6 +111,28 @@ describe('slobProvider — real eng-nld.slob fixture', () => {
     const body = container.querySelector('div');
     expect(body).toBeTruthy();
     expect((body?.innerHTML ?? '').length).toBeGreaterThan(0);
+  });
+
+  it('shows every entry of a word that has several (#9701)', async () => {
+    // The fixture has none: rename "mole", the entry after "mold", to "mold".
+    const encode = (key: string) =>
+      new Uint8Array([0, key.length, ...new TextEncoder().encode(key)]);
+    const bytes = Buffer.from(await (await readSlobFile()).arrayBuffer());
+    const next = bytes.indexOf(encode('mole'));
+    expect(next).toBeGreaterThan(bytes.indexOf(encode('mold')));
+    bytes.set(encode('mold'), next);
+    const provider = createSlobProvider({
+      dict: realDict,
+      fs: { openFile: async () => new File([new Uint8Array(bytes)], SLOB_FIXTURE_NAME) },
+    });
+    const container = document.createElement('div');
+    await provider.lookup('mold', { signal: new AbortController().signal, container });
+    expect([...container.querySelectorAll('h1')].map((h1) => h1.textContent)).toEqual([
+      'mold',
+      'mold',
+    ]);
+    const [first, second] = container.querySelectorAll('div');
+    expect(second!.innerHTML).not.toBe(first!.innerHTML);
   });
 
   it('returns empty for missing headwords', async () => {
