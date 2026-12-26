@@ -553,10 +553,9 @@ const makeImageTensor = (pixels: Uint8ClampedArray): Float32Array => {
   const pixelCount = pixels.length / 4;
   const values = new Float32Array(pixelCount * 3);
   for (let pixel = 0; pixel < pixelCount; pixel += 1) {
-    for (let channel = 0; channel < 3; channel += 1) {
-      values[channel * pixelCount + pixel] =
-        PIXEL_VALUES[channel]![pixels[pixel * 4 + 2 - channel]!]!;
-    }
+    values[pixel] = PIXEL_VALUES[0]![pixels[pixel * 4 + 2]!]!;
+    values[pixelCount + pixel] = PIXEL_VALUES[1]![pixels[pixel * 4 + 1]!]!;
+    values[2 * pixelCount + pixel] = PIXEL_VALUES[2]![pixels[pixel * 4]!]!;
   }
   return values;
 };

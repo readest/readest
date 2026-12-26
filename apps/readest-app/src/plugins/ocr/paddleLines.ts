@@ -59,26 +59,9 @@ const getLineSize = ({ width, height, vertical }: MangaTextCrop) => {
 export const getLineWidth = (crop: MangaTextCrop): number =>
   Math.ceil((getLineSize(crop).width + LINE_PADDING) / LINE_WIDTH_STEP) * LINE_WIDTH_STEP;
 
-/** Where each pixel of a resized side falls between two pixels of the crop. */
-const getSamples = (from: number, to: number, stride: number, reverse = false) => {
-  const last = from - 2 * MANGA_CROP_BORDER - 1;
-  const first = new Int32Array(to);
-  const second = new Int32Array(to);
-  const weights = new Float64Array(to);
-  const getOffset = (position: number) => {
-    const pixel = position - MANGA_CROP_BORDER;
-    // The border is outside of the crop.
-    return pixel < 0 || pixel > last ? -1 : reverse ? (last - pixel) * stride : pixel * stride;
-  };
-  for (let index = 0; index < to; index += 1) {
-    const position = (index + 0.5) * (from / to) - 0.5;
-    const before = Math.max(0, Math.min(from - 1, Math.floor(position)));
-    first[index] = getOffset(before);
-    second[index] = getOffset(Math.min(from - 1, before + 1));
-    weights[index] = position < 0 || position >= from - 1 ? 0 : position - before;
-  }
-  return { first, second, weights };
-};
+/** The offset of a pixel along a line, or -1 on its white border. */
+const sample = (pixel: number, size: number, stride: number) =>
+  pixel < 0 || pixel >= size ? -1 : pixel * stride;
 
 /** Writes a crop as a line reading from left to right, in blue, green and red. */
 const writeLine = (
@@ -87,21 +70,27 @@ const writeLine = (
   offset: number,
   batchWidth: number,
 ): void => {
-  const { data, width, vertical } = crop;
+  const { data, width, height, vertical } = crop;
   const { length, thickness, width: lineWidth } = getLineSize(crop);
-  const along = getSamples(length, lineWidth, vertical ? width * 4 : 4);
+  const along = vertical ? width * 4 : 4;
   // A vertical line turns left, so that its right side becomes its top.
-  const across = getSamples(thickness, LINE_HEIGHT, vertical ? 4 : width * 4, vertical);
+  const across = (row: number) =>
+    vertical ? sample(width - 1 - row, width, 4) : sample(row, height, width * 4);
+  const size = vertical ? height : width;
   const read = (x: number, y: number, channel: number) =>
     x < 0 || y < 0 ? 255 : data[x + y + channel]!;
   for (let y = 0; y < LINE_HEIGHT; y += 1) {
-    const top = across.first[y]!;
-    const bottom = across.second[y]!;
-    const yWeight = across.weights[y]!;
+    const sourceY = (y + 0.5) * (thickness / LINE_HEIGHT) - 0.5;
+    const row = Math.floor(sourceY) - MANGA_CROP_BORDER;
+    const top = across(row);
+    const bottom = across(row + 1);
+    const yWeight = sourceY - Math.floor(sourceY);
     for (let x = 0; x < lineWidth; x += 1) {
-      const left = along.first[x]!;
-      const right = along.second[x]!;
-      const xWeight = along.weights[x]!;
+      const sourceX = (x + 0.5) * (length / lineWidth) - 0.5;
+      const column = Math.floor(sourceX) - MANGA_CROP_BORDER;
+      const left = sample(column, size, along);
+      const right = sample(column + 1, size, along);
+      const xWeight = sourceX - Math.floor(sourceX);
       for (let channel = 0; channel < 3; channel += 1) {
         const above =
           read(left, top, channel) * (1 - xWeight) + read(right, top, channel) * xWeight;
