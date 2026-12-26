@@ -95,7 +95,14 @@ describe('mdictProvider', () => {
       container,
     });
     expect(outcome).toMatchObject({ ok: true, headword: word });
-    expect(getMdictShadow(container).textContent).toContain(word);
+    // The whole definition, as when all blocks are read at once.
+    const { MDX } = await import('js-mdict');
+    const { definition } = await (await MDX.create(await readMdxFile())).lookup(word);
+    const expected = document.createElement('div');
+    expected.innerHTML = definition!;
+    const body = getMdictShadow(container).querySelector('[data-dict-kind]');
+    expect(body!.textContent).toBe(expected.textContent);
+    expect(expected.textContent!.length).toBeGreaterThan(100);
   });
 
   it('returns empty for an unknown headword', async () => {
