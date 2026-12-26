@@ -5,6 +5,7 @@ import {
   NavigationRow,
   SettingsInput,
   SettingsRow,
+  SettingsSelect,
   SettingsSwitchRow,
 } from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -70,9 +71,20 @@ export const TTSRolesView = ({
         <BoxedList
           description={_(
             'For quotes with no name next to them. Sends the text around them to {{service}}.',
-            { service: search.service },
+            { service: search.service.name },
           )}
         >
+          {search.services.length > 1 && (
+            <SettingsRow label={_('AI Service')}>
+              <SettingsSelect
+                value={search.service.id}
+                onChange={(event) => search.onChooseService(event.target.value)}
+                options={search.services.map(({ id, name }) => ({ value: id, label: name }))}
+                disabled={search.chapter.running || search.book.running}
+                ariaLabel={_('AI Service')}
+              />
+            </SettingsRow>
+          )}
           {(
             [
               [_('Find Speakers in This Chapter'), search.chapter, search.chapter.status],

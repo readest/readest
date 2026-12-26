@@ -256,6 +256,8 @@ export interface DictionarySettings {
   contextTranslatorId?: string;
   /** X-Ray's service. Unset or stale ids ask the context dictionary's. */
   xrayTranslatorId?: string;
+  /** The service that finds who says each quote. Unset or stale ids ask X-Ray's. */
+  speakerTranslatorId?: string;
   /** 'default', 'custom', or the id of a saved Custom Translator prompt. */
   contextPromptId?: string;
   contextSystemPrompt?: string;

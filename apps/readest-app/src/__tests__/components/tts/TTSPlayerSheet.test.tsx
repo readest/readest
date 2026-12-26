@@ -1710,7 +1710,9 @@ describe('TTSPlayerSheet', () => {
     });
 
     const searches = (state = {}) => ({
-      service: 'My Model',
+      service: { id: 'mine', name: 'My Model' },
+      services: [{ id: 'mine', name: 'My Model' }],
+      onChooseService: vi.fn(),
       chapter: { running: false, onToggle: vi.fn() },
       book: { running: false, onToggle: vi.fn() },
       ...state,
@@ -1726,6 +1728,35 @@ describe('TTSPlayerSheet', () => {
       expect(screen.getByText('Skips chapters already searched')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Find: Find Speakers in the Book' }));
       expect(speakerSearch.book.onToggle).toHaveBeenCalledOnce();
+    });
+
+    test('lets the reader choose which AI service finds who speaks', async () => {
+      const services = [
+        { id: 'mine', name: 'My Model' },
+        { id: 'other', name: 'Other Model' },
+      ];
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      const speakerSearch = searches({ services });
+      await open({ speakerSearch });
+      const select = screen.getByLabelText<HTMLSelectElement>('AI Service');
+      expect([...select.options].map(({ text }) => text)).toEqual(['My Model', 'Other Model']);
+      expect(select.value).toBe('mine');
+      fireEvent.change(select, { target: { value: 'other' } });
+      expect(speakerSearch.onChooseService).toHaveBeenCalledExactlyOnceWith('other');
+    });
+
+    test('keeps the AI service of a search that runs', async () => {
+      const services = ['mine', 'other'].map((id) => ({ id, name: id }));
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      const chapter = { running: true, onToggle: vi.fn() };
+      await open({ speakerSearch: searches({ services, chapter }) });
+      expect(screen.getByLabelText<HTMLSelectElement>('AI Service').disabled).toBe(true);
+    });
+
+    test('asks for no choice with one AI service', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      await open({ speakerSearch: searches() });
+      expect(screen.queryByLabelText('AI Service')).toBeNull();
     });
 
     describe('the lyrics name who speaks', () => {
