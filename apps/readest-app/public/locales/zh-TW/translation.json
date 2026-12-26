@@ -3247,7 +3247,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "引言會以旁邊提到的人物的語音朗讀。請新增所有說話的人物。",
   "Add Characters from X-Ray": "從 X-Ray 新增人物",
   "Find Speakers in This Chapter": "尋找本章的說話人",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "用於旁邊沒有名字的引言。會將其前後的文字傳送給 {{service}}。",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "加入說話的人，並找出旁邊沒有名字的對話是誰說的。會將這些對話前後的文字傳送給 {{service}}。",
   "Speakers found: {{number}}": "找到的說話人：{{number}}",
   "Assign Voices": "分配聲音",
   "Finding genders…": "正在尋找性別…",

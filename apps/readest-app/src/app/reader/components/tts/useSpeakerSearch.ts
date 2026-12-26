@@ -7,7 +7,7 @@ import { getSpeakerAI, getSpeakerAIs } from '@/services/tts/speakerAI';
 import { loadSpeakers } from '@/services/tts/speakerStore';
 import type { findSpeakers } from '@/services/tts/speakers';
 import { TTSUtils } from '@/services/tts/TTSUtils';
-import type { TTSVoicesGroup } from '@/services/tts/types';
+import type { TTSCharacter, TTSVoicesGroup } from '@/services/tts/types';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useReaderStore } from '@/store/readerStore';
@@ -38,7 +38,7 @@ export interface SpeakerSearch extends Record<Scope, SearchAction> {
 /**
  * Finds who says the quotes that no name next to them tells, in the chapter
  * being read or the whole book, until Read Aloud stops or the book is closed.
- * Who speaks and has no voice gets one.
+ * Who speaks and isn't a character yet is added, and who has no voice gets one.
  */
 export const useSpeakerSearch = (
   bookKey: string,
@@ -93,6 +93,15 @@ export const useSpeakerSearch = (
     await saveTTSRoles(envConfig, bookKey, { ...roles, characters });
   };
 
+  const addPeople = async (people: TTSCharacter[]) => {
+    const { enabled, characters } = getRoles() ?? { enabled: false, characters: [] };
+    await saveTTSRoles(envConfig, bookKey, {
+      // The first one turns it on.
+      enabled: enabled || !characters.length,
+      characters: [...characters, ...people],
+    });
+  };
+
   const run = async (scope: Scope) => {
     const data = useBookDataStore.getState().getBookData(bookKey);
     const book = data?.book;
@@ -114,19 +123,20 @@ export const useSpeakerSearch = (
         if (!paragraphs) return setStatus(undefined);
         signal.throwIfAborted();
         const known = scope === 'book' && (await loadSpeakers(appService, book.hash));
-        const characters = getRoles()?.characters ?? [];
+        const getCharacters = () => getRoles()?.characters ?? [];
         const result =
-          known && isSearched(paragraphs, characters, known[each])
+          known && isSearched(paragraphs, getCharacters(), known[each])
             ? { count: 0, genders: new Map(), speaking: speakersIn(paragraphs, known[each]) }
             : await findSpeakers(
                 appService,
                 book,
                 each,
                 paragraphs,
-                characters,
+                getCharacters,
                 ai,
                 signal,
                 (done, total) => scope === 'chapter' && say(`${done} / ${total}`),
+                addPeople,
               );
         const voices = await tts.handleGetVoices(tts.ttsLang, true);
         signal.throwIfAborted();

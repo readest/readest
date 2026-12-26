@@ -3493,7 +3493,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Реплика читается голосом персонажа, названного рядом с ней. Добавьте всех, кто говорит.",
   "Add Characters from X-Ray": "Добавить персонажей из X-Ray",
   "Find Speakers in This Chapter": "Найти говорящих в этой главе",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Для реплик, рядом с которыми нет имени. Текст вокруг них отправляется в {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Добавляет тех, кто говорит, и находит, кто произносит реплики без имени рядом. Отправляет текст вокруг этих реплик в {{service}}.",
   "Speakers found: {{number}}": "Найдено говорящих: {{number}}",
   "Assign Voices": "Назначить голоса",
   "Finding genders…": "Определение пола…",

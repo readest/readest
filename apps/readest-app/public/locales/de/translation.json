@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Wörtliche Rede wird mit der Stimme der Figur gelesen, die daneben genannt ist. Füge alle hinzu, die sprechen.",
   "Add Characters from X-Ray": "Figuren aus X-Ray hinzufügen",
   "Find Speakers in This Chapter": "Sprecher in diesem Kapitel finden",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Für wörtliche Rede ohne Namen daneben. Der Text darum herum wird an {{service}} gesendet.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Fügt die Personen hinzu, die sprechen, und findet, von wem die wörtliche Rede ohne Namen daneben stammt. Der Text um diese Stellen herum wird an {{service}} gesendet.",
   "Speakers found: {{number}}": "Gefundene Sprecher: {{number}}",
   "Assign Voices": "Stimmen zuweisen",
   "Finding genders…": "Geschlechter werden ermittelt…",

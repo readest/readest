@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Een citaat wordt gelezen met de stem van het personage dat ernaast wordt genoemd. Voeg iedereen toe die spreekt.",
   "Add Characters from X-Ray": "Personages uit X-Ray toevoegen",
   "Find Speakers in This Chapter": "Sprekers in dit hoofdstuk zoeken",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Voor citaten zonder naam ernaast. De tekst eromheen wordt naar {{service}} gestuurd.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Voegt de personen toe die spreken en zoekt uit wie de citaten zonder naam ernaast zegt. Stuurt de tekst rond die citaten naar {{service}}.",
   "Speakers found: {{number}}": "Gevonden sprekers: {{number}}",
   "Assign Voices": "Stemmen toewijzen",
   "Finding genders…": "Geslachten zoeken…",

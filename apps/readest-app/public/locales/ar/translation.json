@@ -3657,7 +3657,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "يُقرأ الكلام المقتبس بصوت الشخصية المذكورة بجواره. أضف كل من يتكلم.",
   "Add Characters from X-Ray": "إضافة شخصيات من X-Ray",
   "Find Speakers in This Chapter": "البحث عن المتحدثين في هذا الفصل",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "للاقتباسات التي لا يُذكر اسم بجوارها. يُرسل النص المحيط بها إلى {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "يضيف الأشخاص الذين يتحدثون ويحدد من يقول الاقتباسات التي لا يوجد اسم بجانبها. يرسل النص المحيط بتلك الاقتباسات إلى {{service}}.",
   "Speakers found: {{number}}": "المتحدثون الذين تم العثور عليهم: {{number}}",
   "Assign Voices": "تعيين الأصوات",
   "Finding genders…": "جارٍ تحديد الجنس…",

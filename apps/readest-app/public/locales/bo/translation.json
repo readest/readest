@@ -3247,7 +3247,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "དྲངས་ཚིག་གི་འགྲམ་དུ་མིང་འཁོད་པའི་མི་སྣའི་སྐད་ཀྱིས་ཀློག་གི་རེད། སྐད་ཆ་བཤད་མཁན་ཚང་མ་སྣོན་རོགས།",
   "Add Characters from X-Ray": "X-Ray ནས་མི་སྣ་སྣོན་པ།",
   "Find Speakers in This Chapter": "ལེའུ་འདིའི་སྐད་ཆ་བཤད་མཁན་འཚོལ་བ།",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "འགྲམ་དུ་མིང་མེད་པའི་དྲངས་ཚིག་གི་ཆེད་དུ། དེའི་ཉེ་འཁོར་གྱི་ཡི་གེ་ {{service}} ལ་སྐུར་གྱི་རེད།",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "སྐད་ཆ་བཤད་མཁན་རྣམས་སྣོན་པ་དང་། འཁྲིས་སུ་མིང་མེད་པའི་སྐད་ཆ་སུས་བཤད་པ་འཚོལ་བ། སྐད་ཆ་དེ་དག་གི་མཐའ་འཁོར་གྱི་ཡི་གེ་ {{service}} ལ་སྐུར་བ།",
   "Speakers found: {{number}}": "རྙེད་པའི་སྐད་ཆ་བཤད་མཁན། {{number}}",
   "Assign Voices": "སྐད་སྒྲ་བགོ་བ།",
   "Finding genders…": "ཕོ་མོ་འཚོལ་བཞིན་པ…",

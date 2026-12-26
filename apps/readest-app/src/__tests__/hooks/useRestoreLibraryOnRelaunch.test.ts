@@ -48,6 +48,12 @@ describe('useRestoreLibraryOnRelaunch', () => {
     expect(ensureMainLibraryWindow).toHaveBeenCalledWith({ hasWindow: true });
   });
 
+  it('reopens the library when the relaunch carries only flags', async () => {
+    windowLabels = ['reader-0'];
+    await relaunch(['/usr/bin/readest', '--ozone-platform=x11']);
+    expect(ensureMainLibraryWindow).toHaveBeenCalledWith({ hasWindow: true });
+  });
+
   it('leaves the library alone when the main window is still open', async () => {
     windowLabels = ['main', 'reader-0'];
     await relaunch(['/usr/bin/readest']);

@@ -3247,7 +3247,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "คำพูดจะอ่านด้วยเสียงของตัวละครที่มีชื่ออยู่ข้างๆ เพิ่มทุกคนที่พูด",
   "Add Characters from X-Ray": "เพิ่มตัวละครจาก X-Ray",
   "Find Speakers in This Chapter": "ค้นหาผู้พูดในบทนี้",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "สำหรับคำพูดที่ไม่มีชื่ออยู่ข้าง ๆ โดยจะส่งข้อความรอบ ๆ ไปยัง {{service}}",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "เพิ่มผู้ที่พูด และค้นหาว่าใครพูดประโยคที่ไม่มีชื่ออยู่ข้างๆ ส่งข้อความรอบประโยคเหล่านั้นไปยัง {{service}}",
   "Speakers found: {{number}}": "พบผู้พูด: {{number}}",
   "Assign Voices": "กำหนดเสียง",
   "Finding genders…": "กำลังค้นหาเพศ…",

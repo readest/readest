@@ -3411,7 +3411,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Ogni battuta è letta con la voce del personaggio nominato accanto. Aggiungi tutti quelli che parlano.",
   "Add Characters from X-Ray": "Aggiungi personaggi da X-Ray",
   "Find Speakers in This Chapter": "Trova chi parla in questo capitolo",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Per le battute senza un nome accanto. Il testo che le circonda viene inviato a {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Aggiunge le persone che parlano e trova chi dice le battute senza un nome accanto. Invia il testo attorno a quelle battute a {{service}}.",
   "Speakers found: {{number}}": "Parlanti trovati: {{number}}",
   "Assign Voices": "Assegna voci",
   "Finding genders…": "Ricerca del genere…",

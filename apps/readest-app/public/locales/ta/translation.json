@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "மேற்கோள் அதன் அருகில் பெயர் உள்ள கதாபாத்திரத்தின் குரலில் வாசிக்கப்படும். பேசும் அனைவரையும் சேர்க்கவும்.",
   "Add Characters from X-Ray": "X-Ray இலிருந்து கதாபாத்திரங்களைச் சேர்",
   "Find Speakers in This Chapter": "இந்த அத்தியாயத்தில் பேசுபவர்களைக் கண்டறி",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "அருகில் பெயர் இல்லாத மேற்கோள்களுக்கு. அவற்றைச் சுற்றியுள்ள உரை {{service}}க்கு அனுப்பப்படும்.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "பேசுபவர்களைச் சேர்த்து, அருகில் பெயர் இல்லாத மேற்கோள்களை யார் சொல்கிறார்கள் என்பதைக் கண்டறிகிறது. அந்த மேற்கோள்களைச் சுற்றியுள்ள உரையை {{service}}-க்கு அனுப்புகிறது.",
   "Speakers found: {{number}}": "கண்டறியப்பட்ட பேசுபவர்கள்: {{number}}",
   "Assign Voices": "குரல்களை ஒதுக்கு",
   "Finding genders…": "பாலினங்களைக் கண்டறிகிறது…",

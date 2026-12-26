@@ -3411,7 +3411,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "ציטוט מוקרא בקול של הדמות ששמה מופיע לידו. הוסיפו את כל מי שמדבר.",
   "Add Characters from X-Ray": "הוספת דמויות מ-X-Ray",
   "Find Speakers in This Chapter": "איתור הדוברים בפרק הזה",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "לציטוטים שאין שם לידם. הטקסט שסביבם נשלח אל {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "מוסיף את הדוברים ומוצא מי אומר את הציטוטים שאין לידם שם. שולח את הטקסט שמסביב לציטוטים האלה אל {{service}}.",
   "Speakers found: {{number}}": "דוברים שנמצאו: {{number}}",
   "Assign Voices": "הקצאת קולות",
   "Finding genders…": "מאתר מגדרים…",

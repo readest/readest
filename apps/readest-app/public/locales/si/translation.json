@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "උද්ධෘතයක් කියවන්නේ ඒ අසල නම සඳහන් චරිතයේ හඬිනි. කතා කරන සියලු දෙනා එක් කරන්න.",
   "Add Characters from X-Ray": "X-Ray වෙතින් චරිත එක් කරන්න",
   "Find Speakers in This Chapter": "මෙම පරිච්ඡේදයේ කථිකයන් සොයන්න",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "අසල නමක් නැති උද්ධෘත සඳහා. ඒවා අවට පෙළ {{service}} වෙත යවයි.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "කතා කරන අය එක් කර, අසල නමක් නැති උද්ධෘත කියන්නේ කවුදැයි සොයයි. එම උද්ධෘත වටා ඇති පෙළ {{service}} වෙත යවයි.",
   "Speakers found: {{number}}": "හමු වූ කථිකයන්: {{number}}",
   "Assign Voices": "හඬවල් පවරන්න",
   "Finding genders…": "ස්ත්‍රී පුරුෂ භාවය සොයමින්…",

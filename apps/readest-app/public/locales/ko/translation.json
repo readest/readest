@@ -3247,7 +3247,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "대사는 옆에 이름이 나온 등장인물의 음성으로 읽습니다. 말하는 인물을 모두 추가하세요.",
   "Add Characters from X-Ray": "X-Ray에서 등장인물 추가",
   "Find Speakers in This Chapter": "이 장의 화자 찾기",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "옆에 이름이 없는 대사에 사용합니다. 주변 본문을 {{service}}(으)로 보냅니다.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "말하는 인물을 추가하고, 옆에 이름이 없는 대사를 누가 말하는지 찾습니다. 그 대사 주변의 텍스트를 {{service}}(으)로 보냅니다.",
   "Speakers found: {{number}}": "찾은 화자: {{number}}",
   "Assign Voices": "음성 지정",
   "Finding genders…": "성별 확인 중…",

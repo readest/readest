@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "En replik läses med rösten för den person som nämns intill. Lägg till alla som talar.",
   "Add Characters from X-Ray": "Lägg till karaktärer från X-Ray",
   "Find Speakers in This Chapter": "Hitta vem som talar i kapitlet",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "För repliker utan ett namn intill. Texten runt dem skickas till {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Lägger till personerna som talar och tar reda på vem som säger repliker utan namn intill. Skickar texten runt dessa repliker till {{service}}.",
   "Speakers found: {{number}}": "Hittade talare: {{number}}",
   "Assign Voices": "Tilldela röster",
   "Finding genders…": "Hittar kön…",

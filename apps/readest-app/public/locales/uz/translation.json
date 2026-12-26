@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Koʻchirma gap yonida nomi keltirilgan qahramon ovozida oʻqiladi. Gapiradigan barchani qoʻshing.",
   "Add Characters from X-Ray": "X-Ray’dan qahramonlar qoʻshish",
   "Find Speakers in This Chapter": "Bu bobda gapirayotganlarni topish",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Yonida ism yoʻq koʻchirma gaplar uchun. Ular atrofidagi matn {{service}} xizmatiga yuboriladi.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Gapiradigan kishilarni qoʻshadi va yonida ism boʻlmagan gaplarni kim aytganini topadi. Oʻsha gaplar atrofidagi matnni {{service}} xizmatiga yuboradi.",
   "Speakers found: {{number}}": "Topilgan soʻzlovchilar: {{number}}",
   "Assign Voices": "Ovozlarni biriktirish",
   "Finding genders…": "Jinslar aniqlanmoqda…",

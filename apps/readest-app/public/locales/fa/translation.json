@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "هر نقل‌قول با صدای شخصیتی خوانده می‌شود که نامش کنار آن آمده است. همهٔ کسانی را که حرف می‌زنند اضافه کنید.",
   "Add Characters from X-Ray": "افزودن شخصیت‌ها از X-Ray",
   "Find Speakers in This Chapter": "یافتن گویندگان این فصل",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "برای نقل‌قول‌هایی که نامی کنارشان نیست. متن اطراف آن‌ها به {{service}} فرستاده می‌شود.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "افرادی را که صحبت می‌کنند اضافه می‌کند و گویندهٔ نقل‌قول‌هایی را که نامی کنارشان نیست پیدا می‌کند. متن اطراف آن نقل‌قول‌ها را به {{service}} می‌فرستد.",
   "Speakers found: {{number}}": "گویندگان یافت‌شده: {{number}}",
   "Assign Voices": "اختصاص صداها",
   "Finding genders…": "در حال یافتن جنسیت‌ها…",

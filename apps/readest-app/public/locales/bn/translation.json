@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "উদ্ধৃতির পাশে যে চরিত্রের নাম থাকে, তার কণ্ঠে সেটি পড়া হয়। যারা কথা বলে তাদের সবাইকে যোগ করুন।",
   "Add Characters from X-Ray": "X-Ray থেকে চরিত্র যোগ করুন",
   "Find Speakers in This Chapter": "এই অধ্যায়ের বক্তাদের খুঁজুন",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "যেসব উদ্ধৃতির পাশে কোনো নাম নেই, সেগুলোর জন্য। আশপাশের লেখা {{service}}-এ পাঠানো হয়।",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "যারা কথা বলে তাদের যোগ করে এবং পাশে নাম নেই এমন উক্তিগুলো কে বলে তা খুঁজে বের করে। সেই উক্তিগুলোর আশেপাশের লেখা {{service}}-এ পাঠায়।",
   "Speakers found: {{number}}": "পাওয়া বক্তা: {{number}}",
   "Assign Voices": "কণ্ঠ নির্ধারণ করুন",
   "Finding genders…": "লিঙ্গ খোঁজা হচ্ছে…",

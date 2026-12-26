@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "ციტატა იკითხება იმ პერსონაჟის ხმით, რომელიც მის გვერდითაა ნახსენები. დაამატეთ ყველა, ვინც საუბრობს.",
   "Add Characters from X-Ray": "პერსონაჟების დამატება X-Ray-დან",
   "Find Speakers in This Chapter": "ამ თავში მოსაუბრეების პოვნა",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "ციტატებისთვის, რომელთა გვერდით სახელი არ არის. მათ გარშემო არსებული ტექსტი იგზავნება სერვისში {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "ამატებს მოსაუბრე პირებს და პოულობს, ვინ ამბობს ციტატებს, რომლებსაც გვერდით სახელი არ აქვს. ამ ციტატების გარშემო ტექსტს უგზავნის {{service}}-ს.",
   "Speakers found: {{number}}": "ნაპოვნი მოსაუბრეები: {{number}}",
   "Assign Voices": "ხმების მინიჭება",
   "Finding genders…": "სქესის დადგენა…",

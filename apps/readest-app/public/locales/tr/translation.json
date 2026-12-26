@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Alıntılar, yanında adı geçen karakterin sesiyle okunur. Konuşan herkesi ekleyin.",
   "Add Characters from X-Ray": "X-Ray'den karakter ekle",
   "Find Speakers in This Chapter": "Bu bölümde konuşanları bul",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Yanında ad olmayan alıntılar için. Çevrelerindeki metin {{service}} hizmetine gönderilir.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Konuşan kişileri ekler ve yanında isim olmayan alıntıları kimin söylediğini bulur. Bu alıntıların çevresindeki metni {{service}} hizmetine gönderir.",
   "Speakers found: {{number}}": "Bulunan konuşmacılar: {{number}}",
   "Assign Voices": "Sesleri ata",
   "Finding genders…": "Cinsiyetler bulunuyor…",

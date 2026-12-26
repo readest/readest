@@ -3411,7 +3411,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "O replică este citită cu vocea personajului numit lângă ea. Adăugați-i pe toți cei care vorbesc.",
   "Add Characters from X-Ray": "Adaugă personaje din X-Ray",
   "Find Speakers in This Chapter": "Găsește cine vorbește în acest capitol",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Pentru replicile fără un nume alături. Textul din jurul lor este trimis către {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Adaugă persoanele care vorbesc și află cine spune replicile fără un nume alături. Trimite textul din jurul acelor replici către {{service}}.",
   "Speakers found: {{number}}": "Vorbitori găsiți: {{number}}",
   "Assign Voices": "Atribuie voci",
   "Finding genders…": "Se caută genurile…",

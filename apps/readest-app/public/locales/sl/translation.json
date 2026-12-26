@@ -3493,7 +3493,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Premi govor se bere z glasom lika, ki je omenjen ob njem. Dodajte vse, ki govorijo.",
   "Add Characters from X-Ray": "Dodaj osebe iz X-Ray",
   "Find Speakers in This Chapter": "Poišči govorce v tem poglavju",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Za navedke brez imena ob njih. Besedilo okoli njih se pošlje storitvi {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Doda osebe, ki govorijo, in poišče, kdo izreče navedke brez imena ob njih. Besedilo okoli teh navedkov pošlje storitvi {{service}}.",
   "Speakers found: {{number}}": "Najdeni govorci: {{number}}",
   "Assign Voices": "Dodeli glasove",
   "Finding genders…": "Iskanje spolov …",

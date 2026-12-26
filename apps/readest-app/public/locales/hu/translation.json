@@ -3329,7 +3329,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Az idézett szöveget a mellette megnevezett szereplő hangja olvassa. Add hozzá mindenkit, aki beszél.",
   "Add Characters from X-Ray": "Szereplők hozzáadása az X-Rayből",
   "Find Speakers in This Chapter": "Beszélők keresése ebben a fejezetben",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Azokhoz az idézetekhez, amelyek mellett nincs név. A körülöttük lévő szöveget elküldi ide: {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Hozzáadja a beszélő személyeket, és megkeresi, ki mondja azokat az idézeteket, amelyek mellett nincs név. Az idézetek körüli szöveget elküldi ide: {{service}}.",
   "Speakers found: {{number}}": "Talált beszélők: {{number}}",
   "Assign Voices": "Hangok kiosztása",
   "Finding genders…": "Nemek keresése…",
