@@ -128,6 +128,7 @@ export const useSpeakerSearch = (
         signal.throwIfAborted();
         count += result.count;
         await saveFound(result, voices);
+        signal.throwIfAborted();
       }
       say(_('Speakers found: {{number}}', { number: count }));
     } catch (err) {

@@ -317,6 +317,19 @@ describe('finding who speaks in the chapter being read', () => {
     expect(state.save).not.toHaveBeenCalled();
   });
 
+  test('nor cancelled while the voices are saved', async () => {
+    const { result } = await start();
+    const save = Promise.withResolvers<void>();
+    state.save.mockReturnValue(save.promise);
+    await act(async () =>
+      finish.resolve({ count: 1, genders: new Map(), speaking: new Set(['t']) }),
+    );
+    expect(state.save).toHaveBeenCalledOnce();
+    act(() => result.current!.chapter.onToggle!());
+    await act(async () => save.resolve());
+    expect(result.current!.chapter).toMatchObject({ running: false, status: undefined });
+  });
+
   test('stops when its service is gone', async () => {
     const { result, rerender } = await start();
     state.service = undefined;
