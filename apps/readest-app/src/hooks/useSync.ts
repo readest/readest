@@ -176,10 +176,11 @@ export function useSync(bookKey?: string) {
     const lastSyncedConfigsAt = config?.lastSyncedAtConfig ?? settings.lastSyncedAtConfigs ?? 0;
     const lastSyncedNotesAt = config?.lastSyncedAtNotes ?? settings.lastSyncedAtNotes ?? 0;
     const now = Date.now();
-    // The app closed before the last pull's books were all added: the cursor is
-    // past the missing ones, so pull everything. While they are still being
-    // added (the library was reopened), there is nothing to redo.
-    const booksMissing = settings.booksPullUnfinished && !useLibraryStore.getState().isSyncing;
+    // The app closed before the last pull's books were all saved: the cursor is
+    // past the missing ones, so pull everything. A pull of this session (the
+    // library was reopened) has nothing to redo.
+    const booksMissing =
+      settings.booksPullUnfinished && !useLibraryStore.getState().unsavedPulls.size;
     setLastSyncedAtBooks(
       booksMissing || now - lastSyncedBooksAt > 3 * ONE_DAY_IN_MS
         ? 0

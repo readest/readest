@@ -11,7 +11,7 @@ import type { SystemSettings } from '@/types/settings';
  */
 
 const DAY = 86_400_000;
-const disk = vi.hoisted(() => ({ settings: '{}', library: '[]' }));
+const disk = vi.hoisted(() => ({ settings: '{}', library: '[]', denied: false }));
 const net = vi.hoisted(() => ({
   rows: [] as { book_hash: string; synced_at: string }[],
   // Cover batches served before the network stalls.
@@ -20,7 +20,10 @@ const net = vi.hoisted(() => ({
 }));
 
 const appService = vi.hoisted(() => ({
-  saveLibraryBooks: vi.fn(async (books: unknown[]) => {
+  // As on Android without All Files Access: only a caller that asks hears of it.
+  saveLibraryBooks: vi.fn(async (books: unknown[], options?: { throwOnFailure?: boolean }) => {
+    if (disk.denied && options?.throwOnFailure) throw new Error('EACCES');
+    if (disk.denied) return;
     disk.library = JSON.stringify(books);
   }),
   saveSettings: vi.fn(async (settings: unknown) => {
@@ -63,10 +66,10 @@ const { useBooksSync } = await import('@/app/library/hooks/useBooksSync');
 const { useLibraryStore } = await import('@/store/libraryStore');
 const { useSettingsStore } = await import('@/store/settingsStore');
 
-const settle = (ms = 0) =>
-  act(async () => {
-    await vi.advanceTimersByTimeAsync(ms);
-  });
+// In steps: React renders at the end of each act.
+const settle = async (ms: number) => {
+  for (let t = 0; t < ms; t += 1000) await act(() => vi.advanceTimersByTimeAsync(1000));
+};
 const shelf = () => (JSON.parse(disk.library) as Book[]).length;
 
 const launch = async () => {
@@ -74,6 +77,7 @@ const launch = async () => {
     library: JSON.parse(disk.library),
     libraryLoaded: true,
     isSyncing: false,
+    unsavedPulls: new Set(),
   });
   useSettingsStore.setState({ settings: JSON.parse(disk.settings) as SystemSettings });
   const hook = renderHook(() => useBooksSync());
@@ -89,6 +93,7 @@ beforeEach(() => {
   disk.library = '[]';
   net.pulls = [];
   net.coverBatches = Infinity;
+  disk.denied = false;
   net.rows = Array.from({ length: 777 }, (_v, i) => {
     const at = new Date(now - 100 * DAY + i * 1000).toISOString();
     return {
@@ -108,6 +113,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const cursorAge = () => (Date.now() - net.pulls[0]!) / DAY;
@@ -157,5 +163,47 @@ describe('a first library sync interrupted while adding books', () => {
     renderHook(() => useBooksSync());
     await settle(1000);
     expect(cursorAge()).toBeLessThan(1.1);
+  });
+
+  it('adds the rest when a later sync finished before the interrupted one', async () => {
+    net.coverBatches = 20;
+    await launch();
+    cleanup();
+    // The reopened library pulls again and adds that pull's books after 10 s,
+    // while the first ones still wait for their covers.
+    net.coverBatches = Infinity;
+    renderHook(() => useBooksSync());
+    await settle(30_000);
+    expect(shelf()).toBeLessThan(777);
+    kill();
+
+    await launch();
+    expect(shelf()).toBe(777);
+  });
+
+  it('adds the books that could not be saved', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    disk.denied = true;
+    await launch();
+    expect(shelf()).toBe(0);
+    kill();
+
+    disk.denied = false;
+    await launch();
+    expect(shelf()).toBe(777);
+  });
+
+  it('adds the books of a sync that failed, though a later one worked', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    appService.generateCoverImageUrl.mockRejectedValueOnce(new Error('cover'));
+    const hook = await launch();
+    net.rows.push({ ...net.rows[0]!, book_hash: 'late', synced_at: new Date().toISOString() });
+    await act(() => hook.result.current.pullLibrary());
+    await settle(30_000);
+    expect(shelf()).toBeLessThan(777);
+    kill();
+
+    await launch();
+    expect(shelf()).toBe(778);
   });
 });
