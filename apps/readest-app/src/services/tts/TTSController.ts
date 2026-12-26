@@ -246,7 +246,8 @@ export class TTSController extends EventTarget {
   }
   set stopAtChapterEnd(enabled: boolean) {
     this.#stopAtChapterEnd = enabled;
-    if (enabled) void this.#withdrawNarration();
+    // Offered again here: in a chapter's last paragraph no other preload comes.
+    void (enabled ? this.#withdrawNarration() : this.#offerNarration());
   }
   // Word mode tints the sounding sentence under the spoken word. Off on e-ink:
   // a translucent fill is a gray smear there and repaints every sentence.
@@ -310,6 +311,7 @@ export class TTSController extends EventTarget {
   // across its end; built once per document read.
   #nextOpening: {
     after: Document | null;
+    section: number;
     ssmls: Promise<string[]>;
     // The next narrated section's recording, for the client to queue.
     narration: Promise<MediaOverlaySection | null>;
@@ -2376,6 +2378,7 @@ export class TTSController extends EventTarget {
         const chunkAnchor = this.#adjacentChunkAnchor(1);
         this.#nextOpening = {
           after: this.#ttsDoc,
+          section: this.#ttsSectionIndex,
           ssmls: chunkAnchor
             ? this.#sectionOpening(this.#ttsSectionIndex, chunkAnchor)
             : this.#sectionOpening(this.#ttsSectionIndex + 1),
@@ -2384,8 +2387,7 @@ export class TTSController extends EventTarget {
       }
       // Offered again on every preload: the client takes it only once this
       // section's last audio file is playing (#7193).
-      const narration = await this.#nextOpening.narration;
-      if (narration && !this.stopAtChapterEnd) await this.#queueNarration(narration);
+      await this.#offerNarration();
       for (const ssml of await this.#nextOpening.ssmls) {
         if (!budgetLeft()) break;
         rawSsmls.push(ssml);
@@ -2462,7 +2464,13 @@ export class TTSController extends EventTarget {
 
   // Hand the next section's recording to the narration client ahead of time,
   // so a native player can play on into it while JS is suspended (#7193).
-  async #queueNarration(narration: MediaOverlaySection): Promise<void> {
+  async #offerNarration(): Promise<void> {
+    const opening = this.#nextOpening;
+    const narration = await opening?.narration;
+    if (!narration || this.stopAtChapterEnd) return;
+    // Only from this section, with no chunk of it still to come. Its document
+    // can be a new one: the reader may have been reopened on it.
+    if (opening?.section !== this.#ttsSectionIndex || this.#adjacentChunkAnchor(1)) return;
     try {
       await this.ttsMediaOverlayClient.preloadSection(narration);
     } catch (err) {
