@@ -8,6 +8,7 @@ import type { FlowDirection } from '@/services/sync/dataFlow/types';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookDataStore } from '@/store/bookDataStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import { transformBookConfigFromDB } from '@/utils/transform';
 import { transformBookNoteFromDB } from '@/utils/transform';
 import { transformBookFromDB } from '@/utils/transform';
@@ -175,8 +176,14 @@ export function useSync(bookKey?: string) {
     const lastSyncedConfigsAt = config?.lastSyncedAtConfig ?? settings.lastSyncedAtConfigs ?? 0;
     const lastSyncedNotesAt = config?.lastSyncedAtNotes ?? settings.lastSyncedAtNotes ?? 0;
     const now = Date.now();
+    // The app closed before the last pull's books were all added: the cursor is
+    // past the missing ones, so pull everything. While they are still being
+    // added (the library was reopened), there is nothing to redo.
+    const booksMissing = settings.booksPullUnfinished && !useLibraryStore.getState().isSyncing;
     setLastSyncedAtBooks(
-      now - lastSyncedBooksAt > 3 * ONE_DAY_IN_MS ? 0 : lastSyncedBooksAt - ONE_DAY_IN_MS,
+      booksMissing || now - lastSyncedBooksAt > 3 * ONE_DAY_IN_MS
+        ? 0
+        : lastSyncedBooksAt - ONE_DAY_IN_MS,
     );
     setLastSyncedAtConfigs(
       now - lastSyncedConfigsAt > 3 * ONE_DAY_IN_MS ? 0 : lastSyncedConfigsAt - ONE_DAY_IN_MS,
@@ -230,6 +237,7 @@ export function useSync(bookKey?: string) {
             setLastSyncedAt(cursor);
             const settings = useSettingsStore.getState().settings;
             settings.lastSyncedAtBooks = cursor;
+            settings.booksPullUnfinished = true;
             setSettings(settings);
           },
         );
@@ -253,6 +261,8 @@ export function useSync(bookKey?: string) {
       switch (type) {
         case 'books':
           settings.lastSyncedAtBooks = maxTime;
+          // Saved with the cursor; useBooksSync clears it once they are added.
+          if (records?.length) settings.booksPullUnfinished = true;
           setSettings(settings);
           break;
         case 'configs':

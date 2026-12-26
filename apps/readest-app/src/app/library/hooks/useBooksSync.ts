@@ -230,6 +230,16 @@ export const useBooksSync = () => {
     pullLibrary();
   }, [user, useSyncInited, libraryLoaded, pullLibrary]);
 
+  // Every pulled book is saved: the next launch can go on from the cursor.
+  const finishBooksPull = () => {
+    const { settings, setSettings, saveSettings } = useSettingsStore.getState();
+    // Another pull's books are still being added.
+    if (!settings.booksPullUnfinished || useLibraryStore.getState().isSyncing) return;
+    settings.booksPullUnfinished = false;
+    setSettings(settings);
+    saveSettings(envConfig, settings);
+  };
+
   const updateLibrary = useCallback(async () => {
     if (!syncedBooks?.length) return;
 
@@ -254,7 +264,10 @@ export const useBooksSync = () => {
       (book) =>
         !demoHashes.has(book.hash) && !(isAudiobook(book) && !parseAbsFilePath(book.filePath)),
     );
-    if (!cloudBooks.length) return;
+    if (!cloudBooks.length) {
+      finishBooksPull();
+      return;
+    }
 
     // Process old books first so that when we update the library the order is preserved
     cloudBooks.sort((a, b) => a.updatedAt - b.updatedAt);
@@ -352,7 +365,7 @@ export const useBooksSync = () => {
 
     const updatedLibrary = await Promise.all(liveLibrary.map(processOldBook));
     setLibrary(updatedLibrary);
-    appService?.saveLibraryBooks(updatedLibrary);
+    let saved = appService?.saveLibraryBooks(updatedLibrary);
 
     const bookHashesInLibrary = new Set(updatedLibrary.map((book) => book.hash));
     // `uploadedAt` gates adoption so a peer never shelves a book whose file it
@@ -411,15 +424,18 @@ export const useBooksSync = () => {
         const progress = Math.min((i + batchSize) / newBooks.length, 1);
         setSyncProgress(progress);
         setLibrary([...updatedLibrary]);
-        appService?.saveLibraryBooks(updatedLibrary);
+        saved = appService?.saveLibraryBooks(updatedLibrary);
       }
+      await saved;
     } catch (err) {
       console.error('Error updating new books:', err);
+      return;
     } finally {
       if (newBooks.length > 0) {
         setIsSyncing(false);
       }
     }
+    finishBooksPull();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncedBooks]);
 

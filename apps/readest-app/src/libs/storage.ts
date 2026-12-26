@@ -129,13 +129,19 @@ export const batchGetDownloadUrls = async (files: { lfp: string; cfp: string }[]
     }
     const filePaths = files.map((file) => file.cfp);
     const fileKeys = filePaths.map((path) => `${userId}/${path}`);
-    const response = await fetchWithAuth(`${API_ENDPOINTS.download}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
+    // The library adds pulled books after their covers: without a timeout, one
+    // stalled request stopped it there.
+    const response = await fetchWithAuth(
+      `${API_ENDPOINTS.download}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ fileKeys }),
       },
-      body: JSON.stringify({ fileKeys }),
-    });
+      15000,
+    );
 
     const { downloadUrls } = await response.json();
     return files.map((file) => {
