@@ -316,6 +316,7 @@ describe('WebAppService', () => {
 
       for (const open of ['first', 'next']) {
         get.mockClear();
+        readCache.mockClear();
         await reader.initViewState({ getAppService: async () => service }, book.hash, key);
         expect(getBookData(key)!.file!.size, open).toBe(source.size);
         expect(
@@ -324,7 +325,9 @@ describe('WebAppService', () => {
         ).toHaveLength(1);
         // The stamp stays the one a look at the stored file gives.
         expect(getBookData(key)!.fileStamp, open).toBe(stamp);
-        // What the first open kept is there for the next one.
+        // The next open starts from what the first one kept.
+        const kept = await readCache.mock.results[0]!.value;
+        expect(kept !== null, open).toBe(open === 'next');
         await vi.waitFor(async () =>
           expect(await service.loadBookCache(book, 'epub.json', stamp!), open).toBeTruthy(),
         );
@@ -332,7 +335,6 @@ describe('WebAppService', () => {
         await getBookData(key)?.bookDoc?.destroy?.();
         clearBookData(book.hash);
       }
-      expect(await readCache.mock.results[0]!.value).toBeNull();
     });
 
     it('purges the sections an open kept for the next one', async () => {
