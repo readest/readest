@@ -3330,6 +3330,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Azokhoz az idézetekhez, amelyek mellett nincs név. A körülöttük lévő szöveget elküldi ide: {{service}}.",
   "Speakers found: {{number}}": "Talált beszélők: {{number}}",
   "Assign Voices": "Hangok kiosztása",
+  "Finding genders…": "Nemek keresése…",
   "Assign": "Kiosztás",
   "One each for characters without a voice, your favorites first.": "Minden hang nélküli szereplőnek egy, elsőként a kedvencei közül.",
   "Find Speakers in the Book": "Beszélők keresése a könyvben",

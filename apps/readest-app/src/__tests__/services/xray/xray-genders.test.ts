@@ -24,6 +24,8 @@ const person = (name: string, aliases: string[] = []): XRayEntity => ({
 });
 
 describe('askGenders', () => {
+  const { signal } = new AbortController();
+
   beforeEach(() => {
     h.generate.mockReset();
     h.translator.mockReset().mockResolvedValue({ id: 't', name: 'LLM' });
@@ -33,7 +35,10 @@ describe('askGenders', () => {
     h.generate.mockResolvedValue(
       '{"entities": [{"name": "Anna", "gender": "female"}, {"name": "boris", "gender": "male"}, {"name": "Sasha", "gender": "unknown"}, {"name": "Eve", "gender": "female"}]}',
     );
-    const genders = await askGenders([person('Anna', ['Annie']), person('Boris'), person('Sasha')]);
+    const genders = await askGenders(
+      [person('Anna', ['Annie']), person('Boris'), person('Sasha')],
+      signal,
+    );
     expect([...genders]).toEqual([
       ['Anna', 'female'],
       ['Boris', 'male'],
@@ -56,7 +61,7 @@ describe('askGenders', () => {
       const entities = characters.map(({ name }) => ({ name, gender: 'male' }));
       return JSON.stringify({ entities });
     });
-    const genders = await askGenders(people);
+    const genders = await askGenders(people, signal);
     expect(h.generate).toHaveBeenCalledTimes(3);
     expect([genders.size, genders.has('P19'), genders.has('P20'), genders.has('P44')]).toEqual([
       25,
@@ -73,7 +78,7 @@ describe('askGenders', () => {
       ...person(`P${i}`),
       description: '她是府里的人。'.repeat(i % 2 ? 30 : 10),
     }));
-    await askGenders(people);
+    await askGenders(people, signal);
     const prompts = h.generate.mock.calls.map(([, { prompt }]) => prompt as string);
     expect(Math.max(...prompts.map(estimateTokens))).toBeLessThanOrEqual(1024);
     expect(
@@ -83,11 +88,31 @@ describe('askGenders', () => {
     ).toEqual(people.map(({ name }) => name));
   });
 
+  it('asks no more once it is stopped, and keeps the answers it has', async () => {
+    const warn = vi.spyOn(console, 'warn').mockClear();
+    const controller = new AbortController();
+    h.generate.mockImplementation(async (_translator, { prompt }) => {
+      const { characters } = JSON.parse(prompt) as { characters: { name: string }[] };
+      if (characters[0]!.name === 'P20') {
+        controller.abort();
+        throw new Error('Aborted');
+      }
+      return JSON.stringify({
+        entities: characters.map(({ name }) => ({ name, gender: 'male' })),
+      });
+    });
+    const people = Array.from({ length: 60 }, (_, i) => person(`P${i}`));
+    const genders = await askGenders(people, controller.signal);
+    expect(h.generate).toHaveBeenCalledTimes(2);
+    expect(genders.size).toBe(20);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('knows none when the AI can’t be asked', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     h.generate.mockRejectedValue(new Error('offline'));
-    expect((await askGenders([person('Anna')])).size).toBe(0);
+    expect((await askGenders([person('Anna')], signal)).size).toBe(0);
     h.translator.mockResolvedValue(undefined);
-    expect((await askGenders([person('Anna')])).size).toBe(0);
+    expect((await askGenders([person('Anna')], signal)).size).toBe(0);
   });
 });

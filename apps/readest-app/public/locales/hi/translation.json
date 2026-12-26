@@ -3330,6 +3330,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "उन उद्धरणों के लिए जिनके पास कोई नाम नहीं है। उनके आसपास का पाठ {{service}} को भेजा जाता है।",
   "Speakers found: {{number}}": "मिले वक्ता: {{number}}",
   "Assign Voices": "आवाज़ें असाइन करें",
+  "Finding genders…": "लिंग पता किए जा रहे हैं…",
   "Assign": "असाइन करें",
   "One each for characters without a voice, your favorites first.": "बिना आवाज़ वाले हर पात्र के लिए एक, आपकी पसंदीदा आवाज़ें पहले।",
   "Find Speakers in the Book": "किताब में वक्ता खोजें",

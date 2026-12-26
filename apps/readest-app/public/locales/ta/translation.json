@@ -3330,6 +3330,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "அருகில் பெயர் இல்லாத மேற்கோள்களுக்கு. அவற்றைச் சுற்றியுள்ள உரை {{service}}க்கு அனுப்பப்படும்.",
   "Speakers found: {{number}}": "கண்டறியப்பட்ட பேசுபவர்கள்: {{number}}",
   "Assign Voices": "குரல்களை ஒதுக்கு",
+  "Finding genders…": "பாலினங்களைக் கண்டறிகிறது…",
   "Assign": "ஒதுக்கு",
   "One each for characters without a voice, your favorites first.": "குரல் இல்லாத ஒவ்வொரு கதாபாத்திரத்திற்கும் ஒன்று, உங்கள் பிடித்தவை முதலில்.",
   "Find Speakers in the Book": "புத்தகத்தில் பேசுபவர்களைக் கண்டறி",

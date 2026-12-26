@@ -3330,6 +3330,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Yanında ad olmayan alıntılar için. Çevrelerindeki metin {{service}} hizmetine gönderilir.",
   "Speakers found: {{number}}": "Bulunan konuşmacılar: {{number}}",
   "Assign Voices": "Sesleri ata",
+  "Finding genders…": "Cinsiyetler bulunuyor…",
   "Assign": "Ata",
   "One each for characters without a voice, your favorites first.": "Sesi olmayan her karaktere bir tane, önce favorileriniz.",
   "Find Speakers in the Book": "Kitapta konuşanları bul",

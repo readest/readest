@@ -3330,6 +3330,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Yonida ism yoʻq koʻchirma gaplar uchun. Ular atrofidagi matn {{service}} xizmatiga yuboriladi.",
   "Speakers found: {{number}}": "Topilgan soʻzlovchilar: {{number}}",
   "Assign Voices": "Ovozlarni biriktirish",
+  "Finding genders…": "Jinslar aniqlanmoqda…",
   "Assign": "Biriktirish",
   "One each for characters without a voice, your favorites first.": "Ovozi yoʻq har bir qahramonga bittadan, avval sevimlilaringiz.",
   "Find Speakers in the Book": "Kitobda gapirayotganlarni topish",

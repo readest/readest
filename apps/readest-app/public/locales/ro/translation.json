@@ -3412,6 +3412,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Pentru replicile fără un nume alături. Textul din jurul lor este trimis către {{service}}.",
   "Speakers found: {{number}}": "Vorbitori găsiți: {{number}}",
   "Assign Voices": "Atribuie voci",
+  "Finding genders…": "Se caută genurile…",
   "Assign": "Atribuie",
   "One each for characters without a voice, your favorites first.": "Câte una pentru fiecare personaj fără voce, mai întâi favoritele tale.",
   "Find Speakers in the Book": "Găsește cine vorbește în carte",

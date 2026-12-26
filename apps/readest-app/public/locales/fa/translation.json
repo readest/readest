@@ -3330,6 +3330,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "برای نقل‌قول‌هایی که نامی کنارشان نیست. متن اطراف آن‌ها به {{service}} فرستاده می‌شود.",
   "Speakers found: {{number}}": "گویندگان یافت‌شده: {{number}}",
   "Assign Voices": "اختصاص صداها",
+  "Finding genders…": "در حال یافتن جنسیت‌ها…",
   "Assign": "اختصاص",
   "One each for characters without a voice, your favorites first.": "برای هر شخصیت بدون صدا یک صدا، ابتدا صداهای محبوب شما.",
   "Find Speakers in the Book": "یافتن گویندگان کتاب",

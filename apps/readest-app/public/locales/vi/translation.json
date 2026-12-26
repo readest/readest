@@ -3248,6 +3248,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Dành cho lời thoại không có tên bên cạnh. Văn bản xung quanh được gửi đến {{service}}.",
   "Speakers found: {{number}}": "Số người nói tìm được: {{number}}",
   "Assign Voices": "Gán giọng đọc",
+  "Finding genders…": "Đang tìm giới tính…",
   "Assign": "Gán",
   "One each for characters without a voice, your favorites first.": "Mỗi nhân vật chưa có giọng được một giọng, ưu tiên giọng yêu thích của bạn.",
   "Find Speakers in the Book": "Tìm người nói trong sách",

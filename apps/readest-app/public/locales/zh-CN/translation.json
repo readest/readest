@@ -3248,6 +3248,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "用于旁边没有名字的引语。会将其前后的文字发送给 {{service}}。",
   "Speakers found: {{number}}": "找到的说话人：{{number}}",
   "Assign Voices": "分配声音",
+  "Finding genders…": "正在查找性别…",
   "Assign": "分配",
   "One each for characters without a voice, your favorites first.": "为每个没有声音的人物各分配一个，优先使用您收藏的声音。",
   "Find Speakers in the Book": "查找全书的说话人",
