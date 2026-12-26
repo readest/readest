@@ -129,8 +129,11 @@ const readText = (ssml: string, before = '') => {
   return { tokens, texts, text: (before + texts.join('')).replace(/[\r\n]/g, ' ') };
 };
 
-/** What is kept about a paragraph is kept by this, not by its place: a book's file can change. */
-export const paragraphKey = (text: string) => md5(text);
+/**
+ * What is kept about a paragraph is kept by this, not by its place: a book's
+ * file can change. The page can have a line break after a chapter's last one.
+ */
+export const paragraphKey = (text: string) => md5(text.trim());
 
 /** A paragraph, its quotes, and who says each of them where a name next to it tells. */
 export interface Dialogue {
