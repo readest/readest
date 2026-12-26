@@ -1636,8 +1636,15 @@ describe('TTSPlayerSheet', () => {
       viewSettings['ttsRoles'] = { enabled: true, characters: [olga, ivan, anna] };
       const answer = waitForGenders();
       await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
-      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
-      expect(await screen.findByText('Finding genders…')).toBeTruthy();
+      const assign = await screen.findByRole('button', { name: 'Assign' });
+      const status = screen.getByRole('status');
+      fireEvent.click(assign);
+      const wait = await screen.findByText('Finding genders…');
+      // Told by a screen reader: the region was there before.
+      expect(status.contains(wait)).toBe(true);
+      // Above the characters: a long list would push it out of sight.
+      const list = screen.getByText('Characters');
+      expect(wait.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       // Not for Ivan, whom it has learned of since, nor for Anna, whom it doesn't know.
       expect(ai.askGenders).toHaveBeenCalledExactlyOnceWith([ai.xray[0]], expect.any(AbortSignal));
       expect(saved()).toMatchObject({
@@ -1650,6 +1657,42 @@ describe('TTSPlayerSheet', () => {
         { name: 'Anna', voices: { en: 'eric' } },
       ]);
       expect(screen.queryByText('Finding genders…')).toBeNull();
+    });
+
+    test('Assign knows X-Ray’s characters by their other names too', async () => {
+      const captain = { ...olga, id: 'c', name: 'The Captain' };
+      ai.xray = [
+        { ...known('Olga'), aliases: ['Olya'] },
+        { ...known('Ivan', 'male'), aliases: ['the captain'] },
+        { ...known('Vera', 'female'), aliases: ['the captain'] },
+      ];
+      const olya = { ...olga, name: 'Olya' };
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olya, captain] };
+      const answer = waitForGenders();
+      await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      await screen.findByText('Finding genders…');
+      expect(ai.askGenders).toHaveBeenCalledExactlyOnceWith([ai.xray[0]], expect.any(AbortSignal));
+      await answer(['Olga', 'female']);
+      expect(saved()?.characters[0]).toMatchObject({ gender: 'female', voices: { en: 'jen' } });
+      // Two people go by that.
+      expect(saved()?.characters[1]).not.toHaveProperty('gender');
+    });
+
+    test('Assign leaves who is set to Default while it waits', async () => {
+      ai.xray = [known('Olga'), known('Ivan')];
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga, ivan] };
+      const answer = waitForGenders();
+      await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      await screen.findByText('Finding genders…');
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga, { ...ivan, voices: {} }] };
+      await answer(['Olga', 'female'], ['Ivan', 'male']);
+      expect(saved()?.characters).toMatchObject([
+        { name: 'Olga', voices: { en: 'jen' } },
+        { name: 'Ivan', gender: 'male', voices: {} },
+      ]);
+      expect(saved()?.characters[1]?.['voices']).toEqual({});
     });
 
     test('Assign gives any voice where nobody can tell the gender', async () => {
@@ -1681,6 +1724,17 @@ describe('TTSPlayerSheet', () => {
         ]),
       );
       expect(ai.countMentions).toHaveBeenLastCalledWith('b1', [olga, ivan, anna]);
+    });
+
+    test('Assign leaves who is set to Default while it counts', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga, ivan] };
+      let count = (_mentions: Map<string, number>) => {};
+      ai.countMentions.mockReturnValueOnce(new Promise((resolve) => (count = resolve)));
+      await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga, { ...ivan, voices: {} }] };
+      await act(async () => count(new Map()));
+      expect(saved()?.characters.map((each) => each['voices'])).toEqual([{ en: 'guy' }, {}]);
     });
 
     test('Assign gives voices when the mentions can’t be counted', async () => {
