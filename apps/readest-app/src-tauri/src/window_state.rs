@@ -157,7 +157,14 @@ impl ReaderWindows {
             serde_json::from_str(&read(STATE_FILENAME)).unwrap_or_default();
         let books = states
             .into_iter()
-            .filter_map(|(key, state)| Some((key, serde_json::from_value(state).ok()?)))
+            .filter_map(|(key, mut state)| {
+                // As the plugin does when it restores a maximized window.
+                if state["maximized"] == true {
+                    state["x"] = state["prev_x"].take();
+                    state["y"] = state["prev_y"].take();
+                }
+                Some((key, serde_json::from_value(state).ok()?))
+            })
             .collect();
         let last = match read(LAST_READER_FILENAME) {
             // Up to v0.12.26 the first reader window kept one state for all books.
@@ -464,6 +471,19 @@ mod tests {
         assert_eq!(ReaderWindows::load(&dir).open("reader-b", 0), Some(LEFT));
         std::fs::write(dir.join(LAST_READER_FILENAME), "reader-a").unwrap();
         let expected = Geometry { x: 300, ..LEFT };
+        assert_eq!(
+            ReaderWindows::load(&dir).open("reader-b", 0),
+            Some(expected)
+        );
+
+        // Left maximized: its entry has the corner of the screen as its
+        // position, and the one to go back to beside it.
+        let maximized = r#"{"reader-a":{"width":900,"height":700,"x":0,"y":0,"prev_x":100,"prev_y":50,"maximized":true,"visible":true,"decorated":true,"fullscreen":false}}"#;
+        std::fs::write(dir.join(STATE_FILENAME), maximized).unwrap();
+        let expected = Geometry {
+            maximized: true,
+            ..LEFT
+        };
         assert_eq!(
             ReaderWindows::load(&dir).open("reader-b", 0),
             Some(expected)
