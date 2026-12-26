@@ -42,7 +42,7 @@ const findSpeech = (text: string): Span[] => {
 };
 
 const LISTENER_NEXT =
-  /(?:[向对對朝问問叫命劝勸骂罵与與和同跟]|(?<![这這那一两兩几幾])回|告[诉訴]|[指拉携攜][着著了]?)$/;
+  /(?:[向对對朝问問叫命劝勸骂罵与與和同跟]|(?:^|[^这這那一两兩几幾])回|告[诉訴]|[指拉携攜][着著了]?)$/;
 
 /**
  * Who says each span: the one character its tag names, else the one the
