@@ -313,7 +313,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
         {linkedFonts.map((font) => (
           <div
             key={font.id}
-            className='border-base-200 col-span-2 flex items-center rounded-2xl border'
+            className='border-base-200 eink-bordered col-span-2 flex items-center rounded-2xl border'
           >
             <button
               type='button'

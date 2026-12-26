@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   CustomFont,
   createFontFamily,
@@ -8,8 +8,6 @@ import {
   mountCustomFont,
   unmountCustomFont,
 } from '@/styles/fonts';
-import { runWithConcurrency } from '@/utils/concurrency';
-import { withTimeout } from '@/services/ai/utils/retry';
 import { getFilename } from '@/utils/path';
 import { readAndClose } from '@/utils/file';
 import { parseFontInfo } from '@/utils/font';
@@ -71,19 +69,19 @@ export const useSaveFontLinks = () => {
 export const useLinkedFonts = () => {
   const { appService } = useEnv();
   const paths = useSettingsStore((s) => s.settings.linkedFontPaths);
+  const pending = useRef(new Set<string>()).current;
+  const next = useRef(new Map<string, CustomFont>()).current;
 
   useEffect(() => {
     if (!appService?.isDesktopApp) return;
     const previous = useCustomFontStore.getState().linkedFonts;
     if (!paths?.length && !previous.length) return;
-    let cancelled = false;
-    const loaded = new Map(previous.filter((font) => font.loaded).map((font) => [font.path, font]));
-    const next = new Map<string, CustomFont>();
+    const existing = new Map(previous.map((font) => [font.path, font]));
     for (const path of paths ?? []) {
       if (!/^(?:[a-z]:[\\/]|\/|\\\\).+\.(ttf|otf|woff2?)$/is.test(path)) continue;
       next.set(
         path,
-        loaded.get(path) ?? { id: 'linked-' + getFontId(path), path, name: getFilename(path) },
+        existing.get(path) ?? { id: 'linked-' + getFontId(path), path, name: getFilename(path) },
       );
     }
     for (const font of previous) {
@@ -95,34 +93,57 @@ export const useLinkedFonts = () => {
     const publish = () => useCustomFontStore.setState({ linkedFonts: [...next.values()] });
     publish();
 
-    void runWithConcurrency([...next.values()], 4, async (font) => {
-      if (cancelled || font.loaded) return;
+    const start = () => {
+      for (const font of next.values()) {
+        if (pending.size >= 4) break;
+        if (!font.loaded && !font.unavailable && !pending.has(font.path)) void load(font);
+      }
+    };
+    const load = async (font: CustomFont) => {
       const { id, path, name } = font;
+      pending.add(path);
+      const unavailable = () => {
+        if (next.get(path) !== font || font.unavailable) return;
+        font = { ...font, unavailable: true };
+        next.set(path, font);
+        publish();
+      };
+      // A timeout changes the label, but the native read still owns its slot.
+      const timer = setTimeout(unavailable, 15_000);
+      let blobUrl: string | undefined;
       try {
-        const bytes = await withTimeout(
-          appService.openFile(path, 'None').then(readAndClose),
-          15_000,
-        );
-        if (cancelled) return;
+        const bytes = await appService.openFile(path, 'None').then(readAndClose);
+        if (next.get(path) !== font) return;
         await new FontFace(id, bytes).load();
-        if (cancelled) return;
+        if (next.get(path) !== font) return;
         const info = parseFontInfo(bytes, name);
         info.family = createFontFamily(info.family);
         const blob = new Blob([bytes], { type: getMimeType(getFontFormat(path)) });
-        const blobUrl = URL.createObjectURL(blob);
+        blobUrl = URL.createObjectURL(blob);
         const ready = { ...info, id, path, loaded: true, blobUrl };
-        next.set(path, ready);
         mountCustomFont(document, ready);
+        next.set(path, ready);
+        publish();
       } catch {
-        if (cancelled) return;
-        const url = next.get(path)?.blobUrl;
-        if (url) URL.revokeObjectURL(url);
-        next.set(path, { ...font, unavailable: true });
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+        unavailable();
+      } finally {
+        clearTimeout(timer);
+        pending.delete(path);
+        start();
       }
-      publish();
-    });
-    return () => {
-      cancelled = true;
     };
-  }, [appService, paths]);
+    const retry = () => {
+      for (const [path, font] of next) {
+        if (font.unavailable && !pending.has(path)) next.set(path, { ...font, unavailable: false });
+      }
+      start();
+    };
+    retry();
+    window.addEventListener('focus', retry);
+    return () => {
+      window.removeEventListener('focus', retry);
+      next.clear();
+    };
+  }, [appService, paths, next, pending]);
 };

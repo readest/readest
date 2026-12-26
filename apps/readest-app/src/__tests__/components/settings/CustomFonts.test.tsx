@@ -361,6 +361,51 @@ describe('CustomFonts import', () => {
     expect(deleteFont).not.toHaveBeenCalled();
   });
 
+  it('counts timed out reads until they settle and retries failures on focus', async () => {
+    const paths = ['A', 'B', 'C', 'D', 'E'].map((name) => '/fonts/' + name + '.woff2');
+    const stalled = Promise.withResolvers<File>();
+    const openFile = vi.fn(() => stalled.promise);
+    env.appService = { isDesktopApp: true, openFile };
+    vi.stubGlobal(
+      'FontFace',
+      class {
+        async load() {}
+      },
+    );
+    const { settings, setSettings } = useSettingsStore.getState();
+    const linked = () => useCustomFontStore.getState().linkedFonts;
+    setSettings({ ...settings, linkedFontPaths: paths });
+    vi.useFakeTimers();
+    try {
+      renderHook(useLinkedFonts);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      expect(linked().filter((f) => f.unavailable)).toHaveLength(4);
+      expect(openFile).toHaveBeenCalledTimes(4);
+      act(() => setSettings({ ...settings, linkedFontPaths: paths.slice(1) }));
+      fireEvent.focus(window);
+      expect(openFile).toHaveBeenCalledTimes(4);
+
+      openFile.mockRejectedValueOnce(new Error('offline'));
+      const file = new File([readFileSync('public/fonts/InterVariable.woff2')], 'Inter.woff2');
+      await act(async () => stalled.resolve(file));
+      expect(
+        linked()
+          .filter((f) => f.loaded)
+          .map((f) => f.path),
+      ).toEqual(paths.slice(1, 4));
+      expect(linked().at(-1)?.unavailable).toBe(true);
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+      });
+      expect(openFile).toHaveBeenCalledTimes(6);
+      expect(linked().every((f) => f.loaded)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps linked files separate from imports, including missing files and unusual paths', async () => {
     const path = '/font\ncollection/Inter\nRegular.woff2';
     const missing = '/fonts/Moved.ttf';
