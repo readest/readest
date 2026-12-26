@@ -345,6 +345,84 @@ export const useProgressSync = (bookKey: string) => {
     };
   }, []);
 
+  // A few view settings cross devices; everything else in viewSettings
+  // stays device-local. The merges accumulate into one updatedViewSettings
+  // so a pull that moves several still writes the config once.
+  const applyRemoteViewSettings = async (syncedConfig: BookConfig) => {
+    const config = getConfig(bookKey);
+    const localViewSettings = getViewSettings(bookKey);
+    if (!config || !localViewSettings) return;
+    let updatedViewSettings = localViewSettings;
+    let rulesChanged = false;
+    // Merge book/selection-scope proofread rules from the remote config by id.
+    // Library-scope rules sync via the settings replica, so they're excluded.
+    // Item-level CRDT (see utils/proofread.ts) keeps a concurrent edit on
+    // another device from being lost to whole-config last-writer-wins, and
+    // tombstones stop a deleted rule from being resurrected by a stale peer.
+    const remoteRules = (syncedConfig.viewSettings?.proofreadRules ?? []).filter(
+      (r) => r.scope !== 'library',
+    );
+    const localRules = localViewSettings.proofreadRules ?? [];
+    if (remoteRules.length || localRules.length) {
+      const mergedRules = mergeProofreadRules(localRules, remoteRules);
+      if (JSON.stringify(mergedRules) !== JSON.stringify(localRules)) {
+        updatedViewSettings = { ...updatedViewSettings, proofreadRules: mergedRules };
+        rulesChanged = true;
+      }
+    }
+    // The reference page count describes the book's print edition, not this
+    // screen, so it travels with reading state (issue #5716). Without this
+    // a count typed on one device never reached the others, and the peer's
+    // next push — carrying no count, because serializeConfig strips every
+    // setting equal to global — erased it from the cloud row under the
+    // server's whole-row last-writer-wins.
+    const mergedPageCount = resolveReferencePageCount(
+      localViewSettings.referencePageCount,
+      syncedConfig.viewSettings?.referencePageCount,
+      (syncedConfig.updatedAt ?? 0) > (config.updatedAt ?? 0),
+    );
+    // Compare against the NORMALIZED local value: an unset key and a 0 both
+    // mean "no count", so neither may be rewritten into the other and bump
+    // updatedAt on every book open.
+    if (mergedPageCount !== (localViewSettings.referencePageCount ?? 0)) {
+      updatedViewSettings = { ...updatedViewSettings, referencePageCount: mergedPageCount };
+    }
+    // The book's own custom CSS (#8245), on its own clock.
+    const stylesheets = pickNewerUserStylesheets(
+      localViewSettings,
+      syncedConfig.viewSettings,
+      settings.globalViewSettings,
+    );
+    if (stylesheets) updatedViewSettings = { ...updatedViewSettings, ...stylesheets };
+    // Its Read Aloud characters, on theirs.
+    const ttsRoles = pickNewerTTSRoles(
+      localViewSettings.ttsRoles,
+      syncedConfig.viewSettings?.ttsRoles,
+    );
+    if (ttsRoles) updatedViewSettings = { ...updatedViewSettings, ttsRoles };
+    if (updatedViewSettings !== localViewSettings) {
+      setViewSettings(bookKey, updatedViewSettings);
+      await saveConfig(
+        envConfig,
+        bookKey,
+        { ...config, viewSettings: updatedViewSettings, updatedAt: Date.now() },
+        settings,
+      );
+      // Refresh a live view so merged rules take effect immediately; a
+      // not-yet-rendered view picks them up from viewSettings on first
+      // render. Skip while previewing a deep-link target. Only a rule
+      // change needs this; new stylesheets restyle the view in place, and
+      // the footer reads the page count straight off viewSettings on its
+      // next render.
+      const isPreview = useReaderStore.getState().getViewState(bookKey)?.previewMode;
+      if (rulesChanged && getView(bookKey) && !isPreview) {
+        recreateViewer(envConfig, bookKey);
+      } else if (stylesheets) {
+        getView(bookKey)?.renderer.setStyles?.(getStyles(updatedViewSettings));
+      }
+    }
+  };
+
   const applyRemoteProgress = async (syncedConfigs: BookConfig[]) => {
     const config = getConfig(bookKey);
     const book = getBookData(bookKey)?.book;
@@ -490,81 +568,7 @@ export const useProgressSync = (bookKey: string) => {
           }
         }
       }
-      // A few view settings cross devices; everything else in viewSettings
-      // stays device-local. The merges accumulate into one updatedViewSettings
-      // so a pull that moves several still writes the config once.
-      const localViewSettings = getViewSettings(bookKey);
-      if (localViewSettings) {
-        let updatedViewSettings = localViewSettings;
-        let rulesChanged = false;
-        // Merge book/selection-scope proofread rules from the remote config by id.
-        // Library-scope rules sync via the settings replica, so they're excluded.
-        // Item-level CRDT (see utils/proofread.ts) keeps a concurrent edit on
-        // another device from being lost to whole-config last-writer-wins, and
-        // tombstones stop a deleted rule from being resurrected by a stale peer.
-        const remoteRules = (syncedConfig.viewSettings?.proofreadRules ?? []).filter(
-          (r) => r.scope !== 'library',
-        );
-        const localRules = localViewSettings.proofreadRules ?? [];
-        if (remoteRules.length || localRules.length) {
-          const mergedRules = mergeProofreadRules(localRules, remoteRules);
-          if (JSON.stringify(mergedRules) !== JSON.stringify(localRules)) {
-            updatedViewSettings = { ...updatedViewSettings, proofreadRules: mergedRules };
-            rulesChanged = true;
-          }
-        }
-        // The reference page count describes the book's print edition, not this
-        // screen, so it travels with reading state (issue #5716). Without this
-        // a count typed on one device never reached the others, and the peer's
-        // next push — carrying no count, because serializeConfig strips every
-        // setting equal to global — erased it from the cloud row under the
-        // server's whole-row last-writer-wins.
-        const mergedPageCount = resolveReferencePageCount(
-          localViewSettings.referencePageCount,
-          syncedConfig.viewSettings?.referencePageCount,
-          (syncedConfig.updatedAt ?? 0) > (config.updatedAt ?? 0),
-        );
-        // Compare against the NORMALIZED local value: an unset key and a 0 both
-        // mean "no count", so neither may be rewritten into the other and bump
-        // updatedAt on every book open.
-        if (mergedPageCount !== (localViewSettings.referencePageCount ?? 0)) {
-          updatedViewSettings = { ...updatedViewSettings, referencePageCount: mergedPageCount };
-        }
-        // The book's own custom CSS (#8245), on its own clock.
-        const stylesheets = pickNewerUserStylesheets(
-          localViewSettings,
-          syncedConfig.viewSettings,
-          settings.globalViewSettings,
-        );
-        if (stylesheets) updatedViewSettings = { ...updatedViewSettings, ...stylesheets };
-        // Its Read Aloud characters, on theirs.
-        const ttsRoles = pickNewerTTSRoles(
-          localViewSettings.ttsRoles,
-          syncedConfig.viewSettings?.ttsRoles,
-        );
-        if (ttsRoles) updatedViewSettings = { ...updatedViewSettings, ttsRoles };
-        if (updatedViewSettings !== localViewSettings) {
-          setViewSettings(bookKey, updatedViewSettings);
-          await saveConfig(
-            envConfig,
-            bookKey,
-            { ...config, viewSettings: updatedViewSettings, updatedAt: Date.now() },
-            settings,
-          );
-          // Refresh a live view so merged rules take effect immediately; a
-          // not-yet-rendered view picks them up from viewSettings on first
-          // render. Skip while previewing a deep-link target. Only a rule
-          // change needs this; new stylesheets restyle the view in place, and
-          // the footer reads the page count straight off viewSettings on its
-          // next render.
-          const isPreview = useReaderStore.getState().getViewState(bookKey)?.previewMode;
-          if (rulesChanged && getView(bookKey) && !isPreview) {
-            recreateViewer(envConfig, bookKey);
-          } else if (stylesheets) {
-            getView(bookKey)?.renderer.setStyles?.(getStyles(updatedViewSettings));
-          }
-        }
-      }
+      await applyRemoteViewSettings(syncedConfig);
     }
   };
 
@@ -587,6 +591,11 @@ export const useProgressSync = (bookKey: string) => {
       if (!seen?.location || !cloud.location || CFI.compare(seen.location, cloud.location) < 0) {
         applyRemoteProgress(syncedConfigs).catch((error) => {
           console.error('Failed to apply remote progress', error);
+        });
+      } else {
+        // Its settings may still be news: changing them turns no page.
+        applyRemoteViewSettings(cloud).catch((error) => {
+          console.error('Failed to apply remote view settings', error);
         });
       }
       if (updatedAt < (getConfig(bookKey)?.updatedAt ?? 0)) handleAutoSync();

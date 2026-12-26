@@ -744,6 +744,31 @@ describe('useProgressSync', () => {
     expect(h.recreateViewerMock).not.toHaveBeenCalled();
   });
 
+  test('saves them on the config as it is by then', async () => {
+    // A note can be saved while the pulled position is converted.
+    const before = h.config;
+    h.getCFIFromXPointerMock.mockImplementationOnce(async () => {
+      h.config = { ...before, booknotes: ['new'] } as unknown as typeof h.config;
+      return 'cfi-loc';
+    });
+    h.state.viewSettings = { proofreadRules: [] };
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        updatedAt: 500,
+        xpointer: '/body/p',
+        viewSettings: { ttsRoles: { enabled: true, characters: [tom], updatedAt: 200 } },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+    expect((h.saveConfigMock.mock.calls as unknown[][])[0]![2]).toMatchObject({
+      booknotes: ['new'],
+    });
+    h.config = before;
+  });
+
   test('keeps its characters over an older set, and over a peer that has none', async () => {
     const roles = { enabled: true, characters: [tom], updatedAt: 300 };
     await pullRoles(roles, { enabled: false, characters: [], updatedAt: 200 });
@@ -1453,6 +1478,26 @@ describe('a stale open reader', () => {
     rerender();
     await flushAutoSync();
     expect(pushCallCount()).toBe(2);
+  });
+
+  test('takes the characters another device set up on the page it was left at', async () => {
+    // Setting them up turns no page, so there is no position to follow, and
+    // this reader's next push would have put its own settings over them.
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: 'cfi-seen', updatedAt: 900 }];
+    h.config.updatedAt = 2000;
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await flushAutoSync();
+    const ttsRoles = { enabled: true, characters: [], updatedAt: 1400 };
+    h.state.syncedConfigs = [
+      { bookHash: 'h1', location: 'cfi-seen', updatedAt: 1500, viewSettings: { ttsRoles } },
+    ];
+    rerender();
+    await advance(0);
+    expect(h.setViewSettingsMock).toHaveBeenCalledExactlyOnceWith(
+      'h1-view1',
+      expect.objectContaining({ ttsRoles }),
+    );
+    expect(h.view.goTo).not.toHaveBeenCalled();
   });
 
   test('a push lists its own pushes not yet answered, so they never refuse each other', async () => {

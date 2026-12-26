@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MdAlarm,
   MdArrowBackIosNew,
@@ -252,6 +252,7 @@ const TTSPlayerSheet = ({
   // The character being edited, or whose voice is being chosen; '' in the list
   // of them, null outside it.
   const [roleId, setRoleId] = useState<string | null>(null);
+  const addedRoleId = useRef<string>(undefined);
   const [rate, setRate] = useState(viewSettings?.ttsRate ?? 1.0);
   const [selectedVoice, setSelectedVoice] = useState('');
   // Previews read the page being read aloud, else a sample in the voice's
@@ -482,7 +483,9 @@ const TTSPlayerSheet = ({
   // A new character is saved once it has a name.
   const role = roleId ? (savedRole ?? { id: roleId, name: '', aliases: [], voices: {} }) : null;
   const saveRoles = (next: TTSRoles) => void saveTTSRoles(envConfig, bookKey, next);
-  const saveRole = (character: TTSCharacter) =>
+  const saveRole = (character: TTSCharacter) => {
+    // Removed on another device while it was open here.
+    if (!savedRole && character.id !== addedRoleId.current) return;
     saveRoles(
       savedRole
         ? { ...roles, characters: roles.characters.map((c) => (c === savedRole ? character : c)) }
@@ -492,6 +495,7 @@ const TTSPlayerSheet = ({
             characters: [...roles.characters, character],
           },
     );
+  };
   const handleSelectRoleVoice = (voice?: string) => {
     if (!role) return;
     const { [roleLang]: _previous, ...voices } = role.voices;
@@ -1208,7 +1212,8 @@ const TTSPlayerSheet = ({
             setView('role');
           }}
           onAdd={() => {
-            setRoleId(uniqueId());
+            addedRoleId.current = uniqueId();
+            setRoleId(addedRoleId.current);
             setView('role');
           }}
           onAddFromXRay={

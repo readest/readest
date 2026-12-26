@@ -137,6 +137,47 @@ describe('who speaks in a book, on every device', () => {
     expect(laptop.known().picked[1]).toEqual({ p: ['', null, 'tom'] });
   });
 
+  test('two that differ and can’t say when still end up the same', async () => {
+    const cloud = store();
+    const [phone, tablet] = [await device(), await device()];
+    phone.files.set(PATH, '{"1":{"p":["tom"]},"picked":{"1":{"p":[""]}}}');
+    tablet.files.set(PATH, '{"1":{"p":["anna"]},"picked":{"1":{"p":["anna"]}}}');
+    await phone.open(cloud);
+    await tablet.open(cloud);
+    await phone.open(cloud);
+    expect(phone.known()[1]).toEqual(tablet.known()[1]);
+    expect(phone.known().picked).toEqual(tablet.known().picked);
+  });
+
+  test('a search that found nobody doesn’t make an earlier answer later than it is', async () => {
+    const cloud = store();
+    const [phone, tablet, laptop] = [await device(), await device(), await device()];
+    await phone.find(1, { p: ['tom'] });
+    await tablet.find(1, { p: ['anna'] });
+    await laptop.find(1, { p: [null] });
+    await phone.open(cloud);
+    await laptop.open(cloud);
+    await tablet.open(cloud);
+    expect(tablet.known()[1]).toEqual({ p: ['anna'] });
+  });
+
+  test('a new pick wins over one from a device whose clock is ahead', async () => {
+    const cloud = store();
+    const [phone, tablet] = [await device(), await device()];
+    now = 9000;
+    await phone.pick(1, 'p', [0], 'tom');
+    await phone.find(1, { q: ['tom'] });
+    await phone.open(cloud);
+    now = 1000;
+    await tablet.open(cloud);
+    await tablet.pick(1, 'p', [0], 'anna');
+    await tablet.find(1, { q: ['anna'] });
+    await tablet.leave(cloud);
+    await phone.open(cloud);
+    expect(phone.known().picked[1]).toEqual({ p: ['anna'] });
+    expect(phone.known()[1]).toMatchObject({ q: ['anna'] });
+  });
+
   test('a new device reads the latest file, not each one it came from', async () => {
     const cloud = store();
     const phone = await device();
@@ -208,6 +249,16 @@ describe('who speaks in a book, on every device', () => {
     expect(cloud.files.size).toBe(0);
     await phone.leave(cloud);
     expect(cloud.files.size).toBe(1);
+  });
+
+  test('a file one place can’t give is read from another', async () => {
+    const [webdav, readest] = [store('webdav'), store('readest')];
+    const [phone, tablet] = [await device(), await device()];
+    await phone.find(1, { p: ['tom'] });
+    await phone.open(webdav, readest);
+    readest.read.mockResolvedValue(null);
+    await tablet.open(webdav, readest);
+    expect(tablet.known()[1]).toEqual({ p: ['tom'] });
   });
 
   test('each place it syncs to gets what the other had', async () => {

@@ -59,12 +59,13 @@ vi.mock('@/context/EnvContext', () => ({
 
 const viewSettings: Record<string, unknown> = {};
 const setViewSettings = vi.fn();
-vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({
+vi.mock('@/store/readerStore', () => {
+  const state = {
     getViewSettings: () => viewSettings,
-    setViewSettings,
-  }),
-}));
+    setViewSettings: (...args: unknown[]) => setViewSettings(...args),
+  };
+  return { useReaderStore: Object.assign(() => state, { getState: () => state }) };
+});
 
 const settings = {
   globalViewSettings: { ttsRate: 1.0, ttsSentenceGap: 0.15 },
@@ -1420,6 +1421,31 @@ describe('TTSPlayerSheet', () => {
       fireEvent.click(screen.getByText('Delete'));
       expect(saved()).toEqual({ enabled: true, characters: [anna], updatedAt: expect.any(Number) });
       expect(screen.getByText('Anna')).toBeTruthy();
+    });
+
+    test('a character removed on another device stays removed when its editor is left', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [anna, tom] };
+      const { readWith } = await open();
+      fireEvent.click(screen.getByText('Tom'));
+      type('Name', 'Thomas');
+      const pulled = { enabled: true, characters: [anna], updatedAt: 5 };
+      viewSettings['ttsRoles'] = pulled;
+      readWith('ava');
+      back();
+      expect(saved()).toEqual(pulled);
+    });
+
+    test('a change is later than what it changes, from a device whose clock is ahead too', async () => {
+      const updatedAt = Date.now() + 60_000;
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom], updatedAt };
+      await open();
+      fireEvent.click(screen.getByText('Add Character'));
+      type('Name', 'Anna');
+      back();
+      expect(saved()).toMatchObject({
+        characters: [tom, { name: 'Anna' }],
+        updatedAt: updatedAt + 1,
+      });
     });
 
     test('the switch turns the voices off and keeps the characters', async () => {
