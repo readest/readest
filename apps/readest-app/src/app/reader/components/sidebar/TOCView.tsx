@@ -340,7 +340,7 @@ const TOCView: React.FC<{
   const handlePageClick = useCallback(
     (page: number) => {
       eventDispatcher.dispatch('navigate', { bookKey, index: page });
-      getView(bookKey)?.goTo(page);
+      getView(bookKey)?.goTo(page, { focus: true });
     },
     [bookKey, getView],
   );

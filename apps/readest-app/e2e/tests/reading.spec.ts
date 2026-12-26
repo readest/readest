@@ -1,4 +1,5 @@
 import { expect, test } from '../fixtures/base';
+import { SAMPLE_PDF } from '../fixtures/books';
 
 test.describe('Reading', () => {
   test('opens an EPUB and turns pages', async ({ openBook }) => {
@@ -40,6 +41,20 @@ test.describe('Reading', () => {
 
     await reader.nextPage();
     await expect(history).toHaveCount(0);
+  });
+
+  test('returns to the previous PDF page after a thumbnail jump', async ({ page, openBook }) => {
+    const reader = await openBook(SAMPLE_PDF);
+    await reader.openSection(1);
+    await expect.poll(() => reader.readingProgress()).toBe(2);
+
+    await reader.openSidebar();
+    await reader.sidebar.getByRole('button', { name: 'Page 5', exact: true }).click();
+    await expect.poll(() => reader.readingProgress()).toBe(5);
+
+    const history = page.getByRole('group', { name: 'Navigation History' });
+    await history.getByRole('button', { name: /^Go Back/ }).click();
+    await expect.poll(() => reader.readingProgress()).toBe(2);
   });
 
   test('returns to the reading position after stepping through search results', async ({
