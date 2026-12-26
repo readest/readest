@@ -389,15 +389,16 @@ const TTSPlayerSheet = ({
   // The engine picker narrows the list to one section; the text filter (and
   // VoiceList's gender tabs) narrow it further. Same model as the Settings
   // voice library, so the two pages behave identically.
-  const activeSection = voiceGroups.some((group) => sectionKey(group) === voiceSection)
+  const offeredGroups = roleId && !hasRoleVoices ? [] : voiceGroups;
+  const activeSection = offeredGroups.some((group) => sectionKey(group) === voiceSection)
     ? voiceSection
     : '';
   const shownGroups = activeSection
-    ? voiceGroups.filter((group) => sectionKey(group) === activeSection)
-    : voiceGroups;
+    ? offeredGroups.filter((group) => sectionKey(group) === activeSection)
+    : offeredGroups;
   const sections = [
     { value: '', label: _('All') },
-    ...voiceGroups.map((group) => ({
+    ...offeredGroups.map((group) => ({
       value: sectionKey(group),
       label: group.literalName ? group.name : _(group.name),
     })),
@@ -655,6 +656,7 @@ const TTSPlayerSheet = ({
             parentLabel={parentTitle}
             currentLabel={viewTitle}
             cutCurrentLabel={view === 'role'}
+            parentIsContent={view === 'voice' && !!role}
             onBack={handleBack}
           />
         </div>
