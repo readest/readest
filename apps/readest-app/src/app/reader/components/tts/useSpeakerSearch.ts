@@ -62,7 +62,7 @@ export const useSpeakerSearch = (
 
   const getRoles = () => useReaderStore.getState().getViewSettings(bookKey)?.ttsRoles;
 
-  const saveFound = (
+  const saveFound = async (
     { genders, speaking }: Awaited<ReturnType<typeof findSpeakers>>,
     groups: TTSVoicesGroup[],
   ) => {
@@ -86,7 +86,7 @@ export const useSpeakerSearch = (
       ({ id, voices }) => speaking.has(id) && !voices[lang],
     );
     if (characters === roles.characters) return;
-    void saveViewSettings(envConfig, bookKey, 'ttsRoles', { ...roles, characters }, true, false);
+    await saveViewSettings(envConfig, bookKey, 'ttsRoles', { ...roles, characters }, true, false);
   };
 
   const run = async (scope: Scope) => {
@@ -127,7 +127,7 @@ export const useSpeakerSearch = (
         const voices = await tts.handleGetVoices(tts.ttsLang, true);
         signal.throwIfAborted();
         count += result.count;
-        saveFound(result, voices);
+        await saveFound(result, voices);
       }
       say(_('Speakers found: {{number}}', { number: count }));
     } catch (err) {

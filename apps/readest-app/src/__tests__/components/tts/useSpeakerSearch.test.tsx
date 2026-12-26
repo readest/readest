@@ -195,6 +195,15 @@ describe('finding who speaks in the chapter being read', () => {
     expect(result.current!.chapter).toMatchObject({ running: false, status: 'Too many requests' });
   });
 
+  test('also when what it found can’t be saved', async () => {
+    const { result } = await start();
+    state.save.mockRejectedValue(new Error('Disk full'));
+    await act(async () =>
+      finish.resolve({ count: 1, genders: new Map(), speaking: new Set(['t']) }),
+    );
+    expect(result.current!.chapter).toMatchObject({ running: false, status: 'Disk full' });
+  });
+
   test('goes on into the next chapter, and stops when the book is closed', async () => {
     const { result, rerender, unmount } = await start();
     rerender({ section: 3 });
