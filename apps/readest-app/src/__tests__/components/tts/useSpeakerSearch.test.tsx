@@ -33,7 +33,7 @@ vi.mock('@/services/tts/speakerAI', () => ({ getSpeakerAI: () => state.service }
 vi.mock('@/services/tts/speakers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/tts/speakers')>()),
   findSpeakers: state.find,
-  isSearched: (_paragraphs: unknown, found: unknown) => !!found,
+  isSearched: (_paragraphs: unknown, _characters: unknown, found: unknown) => !!found,
 }));
 vi.mock('@/services/tts/speakerStore', () => ({
   loadSpeakers: async () =>

@@ -67,12 +67,21 @@ const toBatches = (paragraphs: readonly Dialogue[]): Batch[] => {
   return batches;
 };
 
-/** Whether every quote of a section that no name tells was asked about, or it has none. */
-export const isSearched = (paragraphs: readonly Dialogue[], found: SectionSpeakers = {}) =>
-  paragraphs.every(({ text, speakers }) => {
+/**
+ * Whether every quote of a section that no name tells was asked about, or it
+ * has none. An answer that names someone removed since is none.
+ */
+export const isSearched = (
+  paragraphs: readonly Dialogue[],
+  characters: readonly TTSCharacter[],
+  found: SectionSpeakers = {},
+) => {
+  const answers = new Set<string | null | undefined>([null, ...characters.map(({ id }) => id)]);
+  return paragraphs.every(({ text, speakers }) => {
     const asked = found[paragraphKey(text)];
-    return speakers.every((speaker, at) => speaker || asked?.[at] !== undefined);
+    return speakers.every((speaker, at) => speaker || answers.has(asked?.[at]));
   });
+};
 
 /** The ids of all who speak in a section, by a name or by what was found. */
 export const speakersIn = (paragraphs: readonly Dialogue[], found: SectionSpeakers = {}) =>

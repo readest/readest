@@ -110,15 +110,16 @@ export const useSpeakerSearch = (
         if (!paragraphs) return setStatus(undefined);
         signal.throwIfAborted();
         const known = scope === 'book' && (await loadSpeakers(appService, book.hash));
+        const characters = getRoles()?.characters ?? [];
         const result =
-          known && isSearched(paragraphs, known[each])
+          known && isSearched(paragraphs, characters, known[each])
             ? { count: 0, genders: new Map(), speaking: speakersIn(paragraphs, known[each]) }
             : await findSpeakers(
                 appService,
                 book,
                 each,
                 paragraphs,
-                getRoles()?.characters ?? [],
+                characters,
                 ai,
                 signal,
                 (done, total) => scope === 'chapter' && say(`${done} / ${total}`),
