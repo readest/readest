@@ -133,10 +133,10 @@ describe('daisyUI 5 theme tokens', () => {
     // `Spinner` reaches the dots through the `not-eink:` variant, which Tailwind
     // emits as a second, separately ordered copy of the same pair.
     expect(durations('variant')).toEqual(['1.05s', '1.05s', '1.05s']);
-    // Restoring it must not leak past the variant: e-ink still swaps in the
-    // spinner, whose steady sweep survives a slow panel refresh.
+    // Restoring it must not leak past the variant: on e-ink the spinner is a
+    // still arc turned in steps (eink-loading.browser.test.ts), no SMIL at all.
     document.documentElement.setAttribute('data-eink', 'true');
-    expect(durations('variant')).toEqual(['2s', '1.5s', '1.5s']);
+    expect(durations('variant')).toEqual([]);
   });
 
   it('keeps the Tailwind 3 default palette', () => {
@@ -172,6 +172,25 @@ describe('daisyUI 5 theme tokens', () => {
     // The settings primitive strips daisyUI's chevron and chrome; it must not
     // also strip the appearance, or the popup falls back to the OS one.
     expect(getComputedStyle(getByLabelText('Settings select')).appearance).toBe('base-select');
+  });
+
+  it('gives the picker a crisp border and no shadow on e-ink only', () => {
+    document.documentElement.setAttribute('data-theme', 'default-light');
+    const { getByTestId } = render(
+      <select data-testid='select' className='select'>
+        <option>A</option>
+      </select>,
+    );
+    const picker = () => {
+      const { borderTopWidth, borderTopColor, boxShadow, color } = getComputedStyle(
+        getByTestId('select'),
+        '::picker(select)',
+      );
+      return { width: borderTopWidth, isText: borderTopColor === color, shadow: boxShadow };
+    };
+    expect(picker()).toMatchObject({ isText: false, shadow: expect.stringContaining('5px') });
+    document.documentElement.setAttribute('data-eink', 'true');
+    expect(picker()).toEqual({ width: '1px', isText: true, shadow: 'none' });
   });
 
   it('keeps picker options on one line', () => {

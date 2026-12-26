@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
 import { PiUserCircle, PiUserCircleCheck, PiGear, PiChartBar, PiCardsThree } from 'react-icons/pi';
 import { PiSun, PiMoon } from 'react-icons/pi';
-import { TbSunMoon } from 'react-icons/tb';
+import { TbMusicDown, TbSunMoon } from 'react-icons/tb';
 import { MdCloudSync, MdSync, MdSyncProblem, MdOutlineSensors } from 'react-icons/md';
 
 import { useAppRouter } from '@/hooks/useAppRouter';
@@ -16,6 +16,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useQuotaStats } from '@/hooks/useQuotaStats';
+import { useAICredits } from '@/hooks/useAICredits';
 import { useUserActions } from '@/hooks/useUserActions';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -23,6 +24,8 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useCloudSyncStatus } from '@/hooks/useCloudSyncStatus';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTransferQueue } from '@/hooks/useTransferQueue';
+import { useTTSDownloadStore } from '@/store/ttsDownloadStore';
+import { useShallow } from 'zustand/react/shallow';
 import { navigateToLogin, navigateToProfile } from '@/utils/nav';
 import { canToggleFullScreen, tauriHandleSetAlwaysOnTop, toggleFullScreen } from '@/utils/window';
 import { setAboutDialogVisible } from '@/components/AboutWindow';
@@ -52,7 +55,9 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
   const router = useAppRouter();
   const { envConfig, appService } = useEnv();
   const { user } = useAuth();
-  const { userProfilePlan, quotas } = useQuotaStats(true);
+  const { userProfilePlan, quotas: planQuotas } = useQuotaStats(true);
+  const aiCredits = useAICredits();
+  const quotas = aiCredits ? [...planQuotas, aiCredits] : planQuotas;
   const { handleLogout } = useUserActions();
   const { themeMode, setThemeMode } = useThemeStore();
   const { settings, setSettingsDialogOpen } = useSettingsStore();
@@ -100,6 +105,18 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
 
   const openTransferQueue = () => {
     setIsTransferQueueOpen(true);
+    setIsDropdownOpen?.(false);
+  };
+
+  const audioQueue = useTTSDownloadStore(
+    useShallow(({ items }) => {
+      const rows = Object.values(items);
+      const count = (status: string) => rows.filter((row) => row.status === status).length;
+      return { active: count('in_progress'), pending: count('pending'), failed: count('failed') };
+    }),
+  );
+  const openAudioDownloads = () => {
+    useTTSDownloadStore.getState().setManagerOpen(true);
     setIsDropdownOpen?.(false);
   };
 
@@ -379,6 +396,21 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
         }
         onClick={openTransferQueue}
       />
+      {audioQueue.active + audioQueue.pending + audioQueue.failed > 0 && (
+        <MenuItem
+          label={_('Audio Downloads')}
+          Icon={TbMusicDown}
+          description={
+            audioQueue.active + audioQueue.pending > 0
+              ? _('{{activeCount}} active, {{pendingCount}} pending', {
+                  activeCount: audioQueue.active,
+                  pendingCount: audioQueue.pending,
+                })
+              : _('{{failedCount}} failed', { failedCount: audioQueue.failed })
+          }
+          onClick={openAudioDownloads}
+        />
+      )}
       {isTauriAppPlatform() && (
         <MenuItem
           label={_('Auto Import on File Open')}

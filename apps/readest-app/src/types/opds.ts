@@ -30,8 +30,23 @@ export interface OPDSCatalog {
   icon?: string;
   username?: string;
   password?: string;
+  /**
+   * Bearer token from signing in through the catalog's OPDS Authentication
+   * Document (#8711). Kept on this device: it never syncs.
+   */
+  accessToken?: string;
   customHeaders?: Record<string, string>;
   autoDownload?: boolean;
+  /**
+   * Without autoDownload: count the entries that are new since the reader last
+   * opened the catalog, and download nothing (#9252).
+   */
+  showNew?: boolean;
+  /**
+   * With autoDownload: download an entry again when its `<updated>` date
+   * moves past the copy already downloaded (#8864).
+   */
+  redownloadUpdated?: boolean;
   /**
    * Accept a self-signed or mismatched TLS certificate from this catalog on
    * native requests. Unset on catalogs saved before the option existed, which
@@ -89,10 +104,14 @@ export interface OPDSFeed {
   facets?: OPDSFacet[];
 }
 
+export type OPDSSeries = string | { name?: string | LanguageMap; position?: number };
+
 export interface OPDSPublication {
   metadata: {
     id?: string;
     updated?: string;
+    /** OPDS 2.0's name for `updated`. */
+    modified?: string;
     title?: string | LanguageMap;
     subtitle?: string | LanguageMap;
     description?: string;
@@ -104,6 +123,7 @@ export interface OPDSPublication {
     language?: string | string[];
     identifier?: string;
     subject?: OPDSSubject[];
+    belongsTo?: { series?: OPDSSeries | OPDSSeries[] };
     rights?: string;
     [SYMBOL.CONTENT]?: OPDSContent;
   };

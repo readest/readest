@@ -35,6 +35,7 @@ const parse = async (opfXml: string) => {
     opfBytes: bytes(opfXml),
     sizes: {
       'OEBPS/Text/chapter 1.xhtml': 2000,
+      'OEBPS/Text/extra#1.xhtml': 3000,
       'c2.xhtml': 1100,
       'OEBPS/Text/notes.xhtml': 9000,
       'OEBPS/images/cover.jpg': 500000,
@@ -53,6 +54,24 @@ describe('tryNativeParseEpub page count (#6662)', () => {
 
   it('reads the spine of an OPF that declares no namespace, as foliate does', async () => {
     const bookDoc = await parse(opf().replace(' xmlns="http://www.idpf.org/2007/opf"', ''));
+
+    expect(getBookDocPageCount(bookDoc, 'EPUB')).toBe(3);
+  });
+
+  it('finds the size of a chapter with "#" in its file name (#9137)', async () => {
+    const bookDoc = await parse(opf().replace('Text/chapter%201.xhtml', 'Text/extra%231.xhtml'));
+
+    expect(bookDoc.sections.map((s) => s.size)).toEqual([3000, 1100, 9000]);
+  });
+
+  it('counts the pages of an OPF with "--" inside a comment', async () => {
+    const bookDoc = await parse(opf('<!-- <meta name="Updated_Title" content="A--B"/> -->'));
+
+    expect(getBookDocPageCount(bookDoc, 'EPUB')).toBe(3);
+  });
+
+  it('counts the pages of an OPF with a bare "&"', async () => {
+    const bookDoc = await parse(opf('<dc:publisher>R & D</dc:publisher>'));
 
     expect(getBookDocPageCount(bookDoc, 'EPUB')).toBe(3);
   });

@@ -4,10 +4,10 @@ import Dialog from '@/components/Dialog';
 import ModalPortal from '@/components/ModalPortal';
 import { useTranslation } from '@/hooks/useTranslation';
 import { SectionTitle } from '@/components/settings/primitives';
-import { SyncDetails } from '../hooks/useKOSync';
 
 interface KOSyncConflictResolverProps {
-  details: SyncDetails | null;
+  // Only what the prompt shows, so a Hardcover pull can ask the same way.
+  details: { local: { preview: string }; remote: { device?: string; preview: string } } | null;
   onResolveWithLocal: () => void;
   onResolveWithRemote: () => void;
   onClose: () => void;

@@ -1,0 +1,487 @@
+{
+  "dom_version": 20240114,
+  "epub": "sample-ja-ruby.epub",
+  "fragments": [
+    {
+      "index": 0,
+      "docfragment": 1,
+      "words": [
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/ruby/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/ruby/text().1",
+          "text": "吾"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/ruby/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/ruby/text().2",
+          "text": "輩"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/ruby/rt/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/ruby/rt/text().1",
+          "text": "わ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/ruby/rt/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/ruby/rt/text().2",
+          "text": "が"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/ruby/rt/text().2",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/ruby/rt/text().3",
+          "text": "は"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/ruby/rt/text().3",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/ruby/rt/text().4",
+          "text": "い"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/text()[2].0",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/text()[2].1",
+          "text": "は"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/text()[2].1",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/text()[2].2",
+          "text": "猫"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/text()[2].2",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/text()[2].3",
+          "text": "で"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/text()[2].3",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/text()[2].4",
+          "text": "あ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[1]/text()[2].4",
+          "xp_end": "/body/DocFragment[1]/body/p[1]/text()[2].5",
+          "text": "る"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[2]/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[2]/text().2",
+          "text": "名"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[2]/text().2",
+          "xp_end": "/body/DocFragment[1]/body/p[2]/text().3",
+          "text": "前"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[2]/text().3",
+          "xp_end": "/body/DocFragment[1]/body/p[2]/text().4",
+          "text": "は"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[2]/text().4",
+          "xp_end": "/body/DocFragment[1]/body/p[2]/text().5",
+          "text": "ま"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[2]/text().5",
+          "xp_end": "/body/DocFragment[1]/body/p[2]/text().6",
+          "text": "だ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[2]/text().6",
+          "xp_end": "/body/DocFragment[1]/body/p[2]/text().7",
+          "text": "無"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[2]/text().7",
+          "xp_end": "/body/DocFragment[1]/body/p[2]/text().8",
+          "text": "い"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[3]/span/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[3]/span/text().1",
+          "text": "次"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[3]/text()[2].0",
+          "xp_end": "/body/DocFragment[1]/body/p[3]/text()[2].1",
+          "text": "の"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[3]/text()[2].1",
+          "xp_end": "/body/DocFragment[1]/body/p[3]/text()[2].2",
+          "text": "文"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[4]/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[4]/text().1",
+          "text": "𠮟"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[4]/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[4]/text().2",
+          "text": "ら"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[4]/text().2",
+          "xp_end": "/body/DocFragment[1]/body/p[4]/text().3",
+          "text": "れ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[4]/text().3",
+          "xp_end": "/body/DocFragment[1]/body/p[4]/text().4",
+          "text": "た"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[4]/text().4",
+          "xp_end": "/body/DocFragment[1]/body/p[4]/text().5",
+          "text": "𠀋"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[4]/text().5",
+          "xp_end": "/body/DocFragment[1]/body/p[4]/text().6",
+          "text": "の"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[4]/text().6",
+          "xp_end": "/body/DocFragment[1]/body/p[4]/text().7",
+          "text": "話"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[4]/text().8",
+          "xp_end": "/body/DocFragment[1]/body/p[4]/text().9",
+          "text": "あ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[4]/text().9",
+          "xp_end": "/body/DocFragment[1]/body/p[4]/text().10",
+          "text": "い"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[4]/text().10",
+          "xp_end": "/body/DocFragment[1]/body/p[4]/text().11",
+          "text": "う"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/text()[1].0",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/text()[1].1",
+          "text": "前"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/text()[1].1",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/text()[1].2",
+          "text": "の"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/text()[1].2",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/text()[1].3",
+          "text": "文"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/ruby/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/ruby/text().1",
+          "text": "漢"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/ruby/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/ruby/text().2",
+          "text": "字"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/ruby/rt/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/ruby/rt/text().1",
+          "text": "か"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/ruby/rt/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/ruby/rt/text().2",
+          "text": "ん"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/ruby/rt/text().2",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/ruby/rt/text().3",
+          "text": "じ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/text()[2].0",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/text()[2].1",
+          "text": "後"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/text()[2].1",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/text()[2].2",
+          "text": "の"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[5]/text()[2].2",
+          "xp_end": "/body/DocFragment[1]/body/p[5]/text()[2].3",
+          "text": "文"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[6]/ruby/text()[1].0",
+          "xp_end": "/body/DocFragment[1]/body/p[6]/ruby/text()[1].1",
+          "text": "漢"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[6]/ruby/rt[1]/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[6]/ruby/rt[1]/text().1",
+          "text": "か"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[6]/ruby/rt[1]/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[6]/ruby/rt[1]/text().2",
+          "text": "ん"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[6]/ruby/text()[2].0",
+          "xp_end": "/body/DocFragment[1]/body/p[6]/ruby/text()[2].1",
+          "text": "字"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[6]/ruby/rt[2]/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[6]/ruby/rt[2]/text().1",
+          "text": "じ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[6]/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[6]/text().1",
+          "text": "を"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[6]/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[6]/text().2",
+          "text": "書"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[6]/text().2",
+          "xp_end": "/body/DocFragment[1]/body/p[6]/text().3",
+          "text": "く"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/pre/text().0",
+          "xp_end": "/body/DocFragment[1]/body/pre/text().1",
+          "text": "𠀋"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/pre/text().3",
+          "xp_end": "/body/DocFragment[1]/body/pre/text().4",
+          "text": "え"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/pre/text().4",
+          "xp_end": "/body/DocFragment[1]/body/pre/text().5",
+          "text": "お"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/pre/text().7",
+          "xp_end": "/body/DocFragment[1]/body/pre/text().8",
+          "text": "か"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/pre/text().8",
+          "xp_end": "/body/DocFragment[1]/body/pre/text().9",
+          "text": "き"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/text()[1].0",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/text()[1].1",
+          "text": "彼"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/text()[1].1",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/text()[1].2",
+          "text": "は"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/ruby[1]/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/ruby[1]/text().1",
+          "text": "東"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/ruby[1]/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/ruby[1]/text().2",
+          "text": "京"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/ruby[1]/rt/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/ruby[1]/rt/text().1",
+          "text": "と"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/ruby[1]/rt/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/ruby[1]/rt/text().2",
+          "text": "う"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/ruby[1]/rt/text().2",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/ruby[1]/rt/text().3",
+          "text": "き"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/ruby[1]/rt/text().3",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/ruby[1]/rt/text().4",
+          "text": "ょ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/ruby[1]/rt/text().4",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/ruby[1]/rt/text().5",
+          "text": "う"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/text()[2].0",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/text()[2].1",
+          "text": "へ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/ruby[2]/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/ruby[2]/text().1",
+          "text": "𠮟"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/ruby[2]/rt/text().0",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/ruby[2]/rt/text().1",
+          "text": "し"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/ruby[2]/rt/text().1",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/ruby[2]/rt/text().2",
+          "text": "っ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/text()[3].0",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/text()[3].1",
+          "text": "咤"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/text()[3].1",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/text()[3].2",
+          "text": "し"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/text()[3].2",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/text()[3].3",
+          "text": "に"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/text()[3].3",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/text()[3].4",
+          "text": "行"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/text()[3].4",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/text()[3].5",
+          "text": "っ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[8]/text()[3].5",
+          "xp_end": "/body/DocFragment[1]/body/p[8]/text()[3].6",
+          "text": "た"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[9]/text()[2].0",
+          "xp_end": "/body/DocFragment[1]/body/p[9]/text()[2].1",
+          "text": "二"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[9]/text()[2].1",
+          "xp_end": "/body/DocFragment[1]/body/p[9]/text()[2].2",
+          "text": "つ"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[9]/text()[2].2",
+          "xp_end": "/body/DocFragment[1]/body/p[9]/text()[2].3",
+          "text": "の"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[9]/text()[2].3",
+          "xp_end": "/body/DocFragment[1]/body/p[9]/text()[2].4",
+          "text": "空"
+        },
+        {
+          "xp": "/body/DocFragment[1]/body/p[9]/text()[2].4",
+          "xp_end": "/body/DocFragment[1]/body/p[9]/text()[2].5",
+          "text": "白"
+        }
+      ],
+      "word_count": 79
+    },
+    {
+      "index": 1,
+      "docfragment": 2,
+      "words": [
+        {
+          "xp": "/body/DocFragment[2]/body/p/text()[1].1",
+          "xp_end": "/body/DocFragment[2]/body/p/text()[1].2",
+          "text": "第"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/text()[1].2",
+          "xp_end": "/body/DocFragment[2]/body/p/text()[1].3",
+          "text": "二"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/text()[1].3",
+          "xp_end": "/body/DocFragment[2]/body/p/text()[1].4",
+          "text": "章"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/text()[1].4",
+          "xp_end": "/body/DocFragment[2]/body/p/text()[1].5",
+          "text": "の"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/text()[1].5",
+          "xp_end": "/body/DocFragment[2]/body/p/text()[1].6",
+          "text": "本"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/text()[1].6",
+          "xp_end": "/body/DocFragment[2]/body/p/text()[1].7",
+          "text": "文"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/ruby/text().0",
+          "xp_end": "/body/DocFragment[2]/body/p/ruby/text().1",
+          "text": "𩸽"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/ruby/rt/text().0",
+          "xp_end": "/body/DocFragment[2]/body/p/ruby/rt/text().1",
+          "text": "ほ"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/ruby/rt/text().1",
+          "xp_end": "/body/DocFragment[2]/body/p/ruby/rt/text().2",
+          "text": "っ"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/ruby/rt/text().2",
+          "xp_end": "/body/DocFragment[2]/body/p/ruby/rt/text().3",
+          "text": "け"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/text()[2].0",
+          "xp_end": "/body/DocFragment[2]/body/p/text()[2].1",
+          "text": "を"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/text()[2].1",
+          "xp_end": "/body/DocFragment[2]/body/p/text()[2].2",
+          "text": "食"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/text()[2].2",
+          "xp_end": "/body/DocFragment[2]/body/p/text()[2].3",
+          "text": "べ"
+        },
+        {
+          "xp": "/body/DocFragment[2]/body/p/text()[2].3",
+          "xp_end": "/body/DocFragment[2]/body/p/text()[2].4",
+          "text": "た"
+        }
+      ],
+      "word_count": 14
+    }
+  ],
+  "every": 1,
+  "unindexed_mismatches": []
+}

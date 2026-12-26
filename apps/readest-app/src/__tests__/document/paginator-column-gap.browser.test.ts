@@ -60,7 +60,8 @@ type Columns = {
 // gutter is the distance between the widest left line and the right
 // column's text start.
 const measureColumns = (paginator: Renderer): Columns => {
-  const { doc } = paginator.getContents()[0]!;
+  // The section in view: the one before it can be loaded too
+  const { doc } = paginator.getContents().find((c) => c.index === paginator.primaryIndex)!;
   // The iframe is as wide as every page of the section laid side by side and
   // the paginator's own #container scrolls it, so one page tile is the
   // container's width, starting at x = 0 of the first page.

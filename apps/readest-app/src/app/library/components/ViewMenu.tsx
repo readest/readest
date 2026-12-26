@@ -11,9 +11,10 @@ import React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
-  LibraryViewModeType,
+  LibraryLayoutType,
   LibraryGroupByType,
   LibraryMetadataSortByType,
   LibrarySortByType,
@@ -25,7 +26,7 @@ import NumberInput from '@/components/settings/NumberInput';
 import MenuItem from '@/components/MenuItem';
 import Menu from '@/components/Menu';
 import SortPriorityList from './SortPriorityList';
-import { ensureLibraryGroupByType } from '../utils/libraryUtils';
+import { ensureLibraryGroupByType, getCalibreGroupColumns } from '../utils/libraryUtils';
 
 interface ViewMenuProps {
   setIsDropdownOpen?: (isOpen: boolean) => void;
@@ -37,6 +38,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
   const searchParams = useSearchParams();
   const { envConfig, appService } = useEnv();
   const { settings } = useSettingsStore();
+  const library = useLibraryStore((s) => s.library);
 
   const viewMode = searchParams?.get('view') || settings.libraryViewMode;
   const autoColumns = settings.libraryAutoColumns;
@@ -91,14 +93,16 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
   const viewOptions = [
     { label: _('List'), value: 'list' },
     { label: _('Grid'), value: 'grid' },
+    { label: _('Masonry'), value: 'masonry' },
   ];
 
   const groupByOptions = Object.entries(BOOKSHELF_GROUP_LABELS).map(([value, label]) => ({
     value,
     label: _(label),
   }));
+  const calibreGroupByOptions = React.useMemo(() => getCalibreGroupColumns(library), [library]);
 
-  const handleSetViewMode = async (value: LibraryViewModeType) => {
+  const handleSetViewMode = async (value: LibraryLayoutType) => {
     await saveSysSettings(envConfig, 'libraryViewMode', value);
 
     const params = new URLSearchParams(window.location.search);
@@ -236,7 +240,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
           label={option.label}
           buttonClass='min-h-8 py-1!'
           toggled={viewMode === option.value}
-          onClick={() => handleSetViewMode(option.value as LibraryViewModeType)}
+          onClick={() => handleSetViewMode(option.value as LibraryLayoutType)}
           transient
         />
       ))}
@@ -288,6 +292,28 @@ const ViewMenu: React.FC<ViewMenuProps> = ({ setIsDropdownOpen }) => {
               transient
             />
           ))}
+          {calibreGroupByOptions.length > 0 && (
+            <>
+              <hr aria-hidden='true' className='border-base-200 my-1' />
+              {/* Calibre columns can share a built-in grouping's name. */}
+              <MenuItem
+                label='Calibre'
+                buttonClass='min-h-8 py-1!'
+                labelClass='text-sm sm:text-xs'
+                disabled
+              />
+              {calibreGroupByOptions.map((option) => (
+                <MenuItem
+                  key={option.value}
+                  label={option.label}
+                  buttonClass='min-h-8 py-1!'
+                  toggled={groupBy === option.value}
+                  onClick={() => handleSetGroupBy(option.value)}
+                  transient
+                />
+              ))}
+            </>
+          )}
         </ul>
       </MenuItem>
 

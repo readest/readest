@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Popup from '@/components/Popup';
+import { Insets } from '@/types/misc';
 import { Position } from '@/utils/sel';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
@@ -18,6 +19,7 @@ import {
   isTranslatorAvailable,
 } from '@/services/translators';
 import Select from '@/components/Select';
+import { decodeTranslatedText } from '@/app/reader/utils/translationMarkup';
 
 const notSupportedLangs = [''];
 
@@ -36,6 +38,7 @@ interface TranslatorPopupProps {
   trianglePosition: Position;
   popupWidth: number;
   popupHeight: number;
+  safeAreaInsets?: Insets;
   onDismiss?: () => void;
 }
 
@@ -52,6 +55,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
   trianglePosition,
   popupWidth,
   popupHeight,
+  safeAreaInsets,
   onDismiss,
 }) => {
   const _ = useTranslation();
@@ -121,6 +125,9 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
   }, [translators, token]);
 
   useEffect(() => {
+    // A request outlives a switch of provider, language or text; its late
+    // result must not replace the current one's (#9057).
+    let cancelled = false;
     setLoading(true);
     const fetchTranslation = async () => {
       setError(null);
@@ -130,6 +137,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
       try {
         const input = text.replaceAll('\n', '').trim();
         const result = await translate([input]);
+        if (cancelled) return;
         const translatedText = result[0];
         const detectedSource = null;
 
@@ -137,14 +145,12 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
           throw new Error('No translation found');
         }
 
-        // Decode provider entities once while keeping any markup literal.
-        const decoder = document.createElement('textarea');
-        decoder.innerHTML = translatedText.replaceAll('<', '&lt;');
-        setTranslation(decoder.value);
+        setTranslation(decodeTranslatedText(translatedText));
         if (sourceLang === 'AUTO' && detectedSource) {
           setDetectedSourceLang(detectedSource);
         }
       } catch (err) {
+        if (cancelled) return;
         console.error(err);
         // Only blame a missing login when this provider actually needs one;
         // Azure/Google/Yandex run without a Readest account in the app.
@@ -155,11 +161,14 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
           setErrorDetail(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchTranslation();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, token, sourceLang, targetLang, provider, translate]);
 
@@ -169,6 +178,7 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
         trianglePosition={trianglePosition}
         width={popupWidth}
         minHeight={popupHeight}
+        safeAreaInsets={safeAreaInsets}
         maxHeight={720}
         position={position}
         // Tracks are space-separated (`_` in a Tailwind arbitrary value).

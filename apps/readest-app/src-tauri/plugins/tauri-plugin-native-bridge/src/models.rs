@@ -107,7 +107,11 @@ pub struct InstallPackageResponse {
 #[serde(rename_all = "camelCase")]
 pub struct SetSystemUIVisibilityRequest {
     pub visible: bool,
+    /// Android: show the navigation buttons, on a device that navigates with them.
+    pub navigation_bar_visible: bool,
     pub dark_mode: bool,
+    /// Android: the theme the next launch opens in, "auto" for the system's.
+    pub launch_theme: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -254,6 +258,17 @@ pub struct GetSafeAreaInsetsResponse {
     /// iPhone Duo: hinge status and folding region; absent elsewhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fold: Option<FoldState>,
+    /// Android: the edges its navigation buttons cover while shown; absent with
+    /// gesture navigation and off Android.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation_bar: Option<NavigationBarInsets>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct NavigationBarInsets {
+    pub right: f64,
+    pub bottom: f64,
+    pub left: f64,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -656,6 +671,8 @@ pub struct EinkRefreshSupportedResponse {
 pub struct QueryPenCapabilitiesResponse {
     pub is_boox: bool,
     pub raw_drawing: bool,
+    /// The app can paint the pen's live stroke over the page itself.
+    pub native_ink: bool,
 }
 
 /// Starts (or restarts) BOOX raw drawing over a region of the webview, in CSS
@@ -670,6 +687,19 @@ pub struct StartRawDrawingRequest {
     pub height: f64,
     pub stroke_width: f64,
     pub stroke_color: String,
+    pub marker: bool,
+    /// The pen erases: it reports its path but paints nothing.
+    pub erasing: bool,
+    /// Areas over the region, in CSS px, that the pen taps instead.
+    pub excludes: Vec<PenRect>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct PenRect {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -1145,6 +1175,9 @@ pub struct OnDeviceLlmGenerateRequest {
     pub temperature: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_tokens: Option<u32>,
+    /// A reply shape declared in OnDeviceLLM.swift (`xray`), for guided generation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

@@ -68,6 +68,16 @@ describe('getBookContextMenuItemIds', () => {
     }
   });
 
+  // Its audio stays on the device: the upload queue refuses it, and a share
+  // link would open it in the reader (#9153).
+  it('offers no upload or share for an imported M4B', () => {
+    const m4b = createBook({ format: 'M4B', downloadedAt: 1 });
+    const ids = getBookContextMenuItemIds(m4b, { localSend: true });
+    expect(ids).not.toContain('upload');
+    expect(ids).not.toContain('share');
+    expect(ids).toContain('sendNearby');
+  });
+
   it('offers sendNearby for a local book only when LocalSend is enabled', () => {
     const local = createBook({ downloadedAt: 1 });
     expect(getBookContextMenuItemIds(local, { localSend: true })).toContain('sendNearby');
@@ -141,6 +151,14 @@ describe('getBookContextMenuItemIds', () => {
       'share',
       'delete',
     ]);
+  });
+
+  it('does not offer Upload for a downloaded BookOrbit book, which stays out of cloud storage', () => {
+    const book = createBook({
+      downloadedAt: 1,
+      metadata: { title: 'T', author: 'A', language: 'en', bookOrbitSource: 'bookorbit:ebook:1:2' },
+    });
+    expect(getBookContextMenuItemIds(book)).not.toContain('upload');
   });
 
   it('omits download/upload/share for a book that is neither downloaded nor uploaded', () => {

@@ -52,11 +52,16 @@ type BookContext = {
   userBook: {
     id: number;
     status_id: number;
-    user_book_reads: Array<{ id: number; started_at: string | null }>;
+    user_book_reads: ActiveRead[];
   } | null;
 };
 
-type ActiveRead = { id: number; started_at: string | null };
+type ActiveRead = {
+  id: number;
+  started_at: string | null;
+  progress_pages?: number | null;
+  progress_seconds?: number | null;
+};
 
 type EditionRow = {
   id: number;
@@ -69,7 +74,7 @@ type UserBookRow = {
   id: number;
   status_id: number;
   edition?: EditionRow | null;
-  user_book_reads?: Array<{ id: number; started_at: string | null; edition?: EditionRow | null }>;
+  user_book_reads?: Array<ActiveRead & { edition?: EditionRow | null }>;
 };
 
 // One row of QUERY_GET_BOOKS. `editions` holds at most the top readable
@@ -139,6 +144,13 @@ type JournalRow = {
 
 // Hardcover's row limit for reading_journals.
 const JOURNAL_PAGE_SIZE = 100;
+
+/** Where the reader is in their read on Hardcover: pages read, or seconds listened. */
+export interface HardcoverReadProgress {
+  current: number;
+  total: number;
+  unit: 'pages' | 'seconds';
+}
 
 /** This book cannot sync to Hardcover (no match, or no page count), not a sync failure. */
 export class HardcoverUnmatchedError extends Error {}
@@ -729,6 +741,32 @@ export class HardcoverClient {
     }
 
     return link;
+  }
+
+  /**
+   * The read in progress on Hardcover, on the same pages (or seconds) pushProgress
+   * scales onto, so a pushed position comes back where it was. Read-only: the book
+   * is never added to the shelf. Null progress when no read is in progress.
+   */
+  async pullProgress(
+    book: Book,
+    config: BookConfig,
+  ): Promise<{ link: HardcoverBookLink; progress: HardcoverReadProgress | null }> {
+    const context = await this.fetchBookContext(book, config.hardcover);
+    if (!context) {
+      throw new HardcoverUnmatchedError('Unable to resolve this book in Hardcover');
+    }
+    const link: HardcoverBookLink = { bookId: context.bookId, title: context.title };
+
+    const read = context.userBook?.user_book_reads[0];
+    const current = (context.audio ? read?.progress_seconds : read?.progress_pages) ?? 0;
+    if (current <= 0) return { link, progress: null };
+    const total = context.audio?.seconds ?? context.pages ?? context.bookPages ?? 0;
+    if (total <= 0) {
+      throw new HardcoverUnmatchedError('Hardcover has no page count for this book');
+    }
+    const unit = context.audio ? 'seconds' : 'pages';
+    return { link, progress: { current: Math.min(current, total), total, unit } };
   }
 
   private buildJournalPayload(note: BookNote, config: BookConfig, context: BookContext) {

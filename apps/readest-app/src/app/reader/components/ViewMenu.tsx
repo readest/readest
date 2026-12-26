@@ -12,7 +12,7 @@ import { IoMdExpand } from 'react-icons/io';
 import { IoShareOutline } from 'react-icons/io5';
 import { setReadingStatsDialogVisible } from '@/components/stats/ReadingStatsDialog';
 import { setVocabularyDialogVisible } from '@/components/vocabulary/VocabularyDialog';
-import { TbArrowAutofitWidth } from 'react-icons/tb';
+import { TbArrowAutofitHeight, TbArrowAutofitWidth } from 'react-icons/tb';
 import { TbColumns1, TbColumns2 } from 'react-icons/tb';
 import { TbCarouselVertical, TbCarouselHorizontal } from 'react-icons/tb';
 
@@ -65,6 +65,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     useReaderStore();
   const config = useBookConfig(bookKey)!;
   const bookData = useBookData(bookKey)!;
+  const trimKey = bookData.book?.format === 'PDF' ? 'trimPDFMargins' : 'trimComicMargins';
   const viewSettings = getViewSettings(bookKey)!;
   const viewState = getViewState(bookKey);
 
@@ -83,6 +84,20 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const [zoomLevel, setZoomLevel] = useState(viewSettings!.zoomLevel!);
   const [contrast, setContrast] = useState(viewSettings!.contrast ?? 100);
   const [zoomMode, setZoomMode] = useState(viewSettings!.zoomMode!);
+  const [scrolledZoomMode, setScrolledZoomMode] = useState(viewSettings!.scrolledZoomMode);
+  // Vertical scrolling has a fit of its own. The gapless strip of Webtoon Mode
+  // is always as wide as the view.
+  const hasScrolledFit = isScrolledMode && scrolledDirection === 'vertical' && !webtoonMode;
+  // Horizontal scrolling and Webtoon Mode have no fit to choose (#9592).
+  const hasFit = !isScrolledMode || hasScrolledFit;
+  // The zoom level is relative to the fit: only at 100% does the page fit.
+  const isFitted = hasFit && Math.round(zoomLevel) === 100;
+  const shownZoomMode = isFitted && (hasScrolledFit ? scrolledZoomMode : zoomMode);
+  const chooseZoomMode = (mode: 'fit-page' | 'fit-width' | 'fit-height') => {
+    if (!hasScrolledFit) setZoomMode(mode);
+    else if (mode !== 'fit-height') setScrolledZoomMode(mode);
+    resetZoom();
+  };
   const [spreadMode, setSpreadMode] = useState(viewSettings!.spreadMode!);
   // On iPhone Duo's inner display in landscape, book mode decides the spread.
   const duoOwnsSpread = useDuoPose() === 'inner-landscape';
@@ -108,7 +123,16 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     setContrast((prev) => Math.min(prev + CONTRAST_STEP, MAX_CONTRAST));
   const decreaseContrast = () =>
     setContrast((prev) => Math.max(prev - CONTRAST_STEP, MIN_CONTRAST));
-  const resetContrast = () => setContrast(100);
+  // Tapping the contrast compares the page with its original: 100% and back (#9248).
+  const { lastContrast } = viewSettings;
+  const toggleContrast = () => {
+    if (contrast === 100) {
+      setContrast(lastContrast ?? 100);
+    } else {
+      viewSettings.lastContrast = contrast;
+      setContrast(100);
+    }
+  };
   const toggleScrolledMode = () => setScrolledMode(!isScrolledMode);
   const toggleWebtoonMode = () => setWebtoonMode(!webtoonMode);
   const toggleLockHorizontalPan = () => setLockHorizontalPan(!lockHorizontalPan);
@@ -262,6 +286,11 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lockHorizontalPan]);
 
+  // A resize changes a manual zoom's level (#8379): an open menu follows it.
+  useEffect(() => {
+    setZoomLevel(viewSettings.zoomLevel!);
+  }, [viewSettings.zoomLevel]);
+
   useEffect(() => {
     if (zoomLevel === viewSettings.zoomLevel) return;
     saveViewSettings(envConfig, bookKey, 'zoomLevel', zoomLevel, true, true);
@@ -291,6 +320,13 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     saveViewSettings(envConfig, bookKey, 'zoomMode', zoomMode, true, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoomMode]);
+
+  useEffect(() => {
+    if (scrolledZoomMode === viewSettings.scrolledZoomMode) return;
+    getView(bookKey)?.renderer.setAttribute('scroll-zoom', scrolledZoomMode);
+    saveViewSettings(envConfig, bookKey, 'scrolledZoomMode', scrolledZoomMode, true, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrolledZoomMode]);
 
   useEffect(() => {
     if (spreadMode === viewSettings.spreadMode) return;
@@ -376,7 +412,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
           </div>
 
           <div
-            title={_('Contrast')}
+            title={_('Contrast', { context: 'control' })}
             className={clsx('mt-2 flex items-center justify-between rounded-md')}
           >
             <button
@@ -390,11 +426,15 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               <MdRemove />
             </button>
             <button
-              title={_('Reset Contrast')}
+              title={
+                contrast === 100 && lastContrast
+                  ? `${_('Contrast', { context: 'control' })} ${lastContrast}%`
+                  : _('Reset Contrast')
+              }
               className={clsx(
                 'hover:bg-base-300 text-base-content flex h-8 min-h-8 w-[50%] items-center justify-center gap-1 rounded-md p-1 text-center',
               )}
-              onClick={resetContrast}
+              onClick={toggleContrast}
             >
               <MdContrast size={16} />
               {Math.round(contrast)}%
@@ -471,24 +511,40 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               <div className='bg-base-300 mx-2 h-6 w-[1px]' />
               <button
                 title={_('Fit Page')}
-                onClick={setZoomMode.bind(null, 'fit-page')}
+                onClick={() => chooseZoomMode('fit-page')}
+                disabled={!hasFit}
                 className={clsx(
                   'hover:bg-base-300 text-base-content rounded-full p-2',
-                  zoomMode === 'fit-page' && 'bg-base-300/75',
+                  !hasFit && 'btn-disabled text-gray-400',
+                  shownZoomMode === 'fit-page' && 'bg-base-300/75',
                 )}
               >
                 <IoMdExpand />
               </button>
               <button
                 title={_('Fit Width')}
-                onClick={setZoomMode.bind(null, 'fit-width')}
+                onClick={() => chooseZoomMode('fit-width')}
+                disabled={!hasFit}
                 className={clsx(
                   'hover:bg-base-300 text-base-content rounded-full p-2',
-                  zoomMode === 'fit-width' && 'bg-base-300/75',
+                  !hasFit && 'btn-disabled text-gray-400',
+                  shownZoomMode === 'fit-width' && 'bg-base-300/75',
                 )}
               >
                 <TbArrowAutofitWidth />
               </button>
+              {!isScrolledMode && (
+                <button
+                  title={_('Fit Height')}
+                  onClick={() => chooseZoomMode('fit-height')}
+                  className={clsx(
+                    'hover:bg-base-300 text-base-content rounded-full p-2',
+                    shownZoomMode === 'fit-height' && 'bg-base-300/75',
+                  )}
+                >
+                  <TbArrowAutofitHeight />
+                </button>
+              )}
             </div>
 
             <MenuItem
@@ -545,7 +601,30 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
       {bookData.isFixedLayout ? (
         <>
+          {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') &&
+            !(isScrolledMode && scrolledDirection === 'horizontal') && (
+              <MenuItem
+                label={_('Split Wide Pages')}
+                buttonClass='min-h-11'
+                toggled={viewSettings.splitWidePages}
+                onClick={() => {
+                  const split = !viewSettings.splitWidePages;
+                  saveViewSettings(envConfig, bookKey, 'splitWidePages', split, true, false);
+                }}
+              />
+            )}
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
+          {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') && (
+            <MenuItem
+              label={_('Trim White Margins')}
+              buttonClass='min-h-11'
+              toggled={!!viewSettings[trimKey]}
+              onClick={() => {
+                const trim = !viewSettings[trimKey];
+                saveViewSettings(envConfig, bookKey, trimKey, trim, true, false);
+              }}
+            />
+          )}
           {/* A PDF's text layer reads like any book's text (#8182). */}
           {bookData.book?.format === 'PDF' && (
             <MenuItem

@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   setSystemUIVisibility: vi.fn(() => Promise.resolve({ success: true })),
   onUpdateInsets: vi.fn(),
   hoveredBookKey: '',
+  alwaysShowStatusBar: false,
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn() }) }));
@@ -24,13 +25,14 @@ vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ onUpdateInsets: h.onUpda
 vi.mock('@/hooks/useLibrary', () => ({ useLibrary: () => ({ libraryLoaded: false }) }));
 vi.mock('@/hooks/useScreenWakeLock', () => ({ useScreenWakeLock: vi.fn() }));
 vi.mock('@/app/reader/hooks/useScreenBrightness', () => ({ useScreenBrightness: vi.fn() }));
-vi.mock('@/hooks/useTransferQueue', () => ({ useTransferQueue: vi.fn() }));
+vi.mock('@/hooks/useTransferQueue', () => ({ useTransferManager: vi.fn() }));
 vi.mock('@/hooks/useReplicaPull', () => ({ useReplicaPull: vi.fn() }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({ settings: { alwaysShowStatusBar: false } }),
+  useSettingsStore: (select: (s: object) => unknown) =>
+    select({ settings: { alwaysShowStatusBar: h.alwaysShowStatusBar } }),
 }));
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({ hoveredBookKey: h.hoveredBookKey }),
+  useReaderStore: (select: (s: object) => unknown) => select({ hoveredBookKey: h.hoveredBookKey }),
 }));
 vi.mock('@/store/sidebarStore', () => ({
   useSidebarStore: () => ({ getIsSideBarVisible: () => false }),
@@ -61,6 +63,8 @@ beforeEach(() => {
   useThemeStore.setState({ systemUIAlwaysHidden: false, isIPhoneDuo: false });
   h.setSystemUIVisibility.mockClear();
   h.onUpdateInsets.mockClear();
+  h.hoveredBookKey = '';
+  h.alwaysShowStatusBar = false;
 });
 
 afterEach(cleanup);
@@ -79,5 +83,25 @@ describe('Reader status bar visibility', () => {
     await act(async () => {});
     expect(h.setSystemUIVisibility).toHaveBeenCalledTimes(1);
     expect(h.onUpdateInsets).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Reader navigation bar visibility (#9231)', () => {
+  it('shows the navigation buttons with the toolbars', async () => {
+    h.hoveredBookKey = 'book';
+    render(<Reader />);
+    await act(async () => {});
+    expect(h.setSystemUIVisibility).toHaveBeenLastCalledWith(
+      expect.objectContaining({ visible: true, navigationBarVisible: true }),
+    );
+  });
+
+  it('keeps them hidden while reading, even with Always Show Status Bar', async () => {
+    h.alwaysShowStatusBar = true;
+    render(<Reader />);
+    await act(async () => {});
+    expect(h.setSystemUIVisibility).toHaveBeenLastCalledWith(
+      expect.objectContaining({ visible: true, navigationBarVisible: false }),
+    );
   });
 });

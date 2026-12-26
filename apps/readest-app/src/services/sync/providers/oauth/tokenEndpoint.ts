@@ -33,6 +33,7 @@ const TOKEN_PARAM = {
   code: 'code',
   codeVerifier: 'code_verifier',
   clientId: 'client_id',
+  clientSecret: 'client_secret',
   redirectUri: 'redirect_uri',
   refreshToken: 'refresh_token',
 } as const;
@@ -87,6 +88,8 @@ export interface ExchangeCodeParams {
   verifier: string;
   /** OAuth client ID registered for this app with the provider. */
   clientId: string;
+  /** Only for a provider that issues one per registration (NeoDB). */
+  clientSecret?: string;
   /** Redirect URI used in the authorization request; must match exactly. */
   redirectUri: string;
   /** Provider-specific token endpoint (Google / Microsoft). */
@@ -189,10 +192,11 @@ export const requestTokens = async (
 /**
  * Exchange an authorization `code` (plus the PKCE `verifier`) for an access and
  * refresh token. PKCE binds the code to this client; no client secret is sent
- * (Readest's client is the iOS application type, which has none).
+ * (Readest's client is the iOS application type, which has none) unless the
+ * provider issued one.
  */
 export const exchangeCode = (
-  { code, verifier, clientId, redirectUri, tokenEndpoint }: ExchangeCodeParams,
+  { code, verifier, clientId, clientSecret, redirectUri, tokenEndpoint }: ExchangeCodeParams,
   fetchFn: FetchFn,
 ): Promise<TokenSet> => {
   const params = new URLSearchParams();
@@ -200,6 +204,7 @@ export const exchangeCode = (
   params.set(TOKEN_PARAM.code, code);
   params.set(TOKEN_PARAM.codeVerifier, verifier);
   params.set(TOKEN_PARAM.clientId, clientId);
+  if (clientSecret) params.set(TOKEN_PARAM.clientSecret, clientSecret);
   params.set(TOKEN_PARAM.redirectUri, redirectUri);
   return requestTokens(tokenEndpoint, params, 'exchange', fetchFn);
 };

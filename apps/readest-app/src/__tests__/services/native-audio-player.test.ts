@@ -118,13 +118,27 @@ describe('NativeAudioPlayer', () => {
     await player.shutdown();
   });
 
+  test('keeps taking utterances while fewer than 12 wait ahead of the playhead', async () => {
+    const events: WebAudioPlayerEvent[] = [];
+    const { player, generation } = await startedPlayer(events);
+    for (let queued = 1; queued <= 11; queued++) {
+      await player.scheduleRawChunk(generation, queued - 1, new ArrayBuffer(4), { gapSec: 0 });
+      const ready = await Promise.race([
+        player.waitUntilReady(generation),
+        new Promise((r) => setTimeout(() => r('blocked'), 0)),
+      ]);
+      expect({ queued, ready }).toEqual({ queued, ready: true });
+    }
+    await player.shutdown();
+  });
+
   test('backpressure blocks past the pending budget and releases on chunk-start', async () => {
     const events: WebAudioPlayerEvent[] = [];
     const { player, generation } = await startedPlayer(events);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 12; i++) {
       await player.scheduleRawChunk(generation, i, new ArrayBuffer(4), { gapSec: 0 });
     }
-    // 3 scheduled, none started: the budget (3) is exhausted.
+    // 12 scheduled, none started: the budget (12) is exhausted.
     let ready: boolean | null = null;
     void player.waitUntilReady(generation).then((r) => {
       ready = r;
@@ -140,7 +154,7 @@ describe('NativeAudioPlayer', () => {
   test('abort resolves pending waiters false and aborts natively', async () => {
     const events: WebAudioPlayerEvent[] = [];
     const { player, generation } = await startedPlayer(events);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 12; i++) {
       await player.scheduleRawChunk(generation, i, new ArrayBuffer(4), { gapSec: 0 });
     }
     const pending = player.waitUntilReady(generation);
@@ -149,7 +163,7 @@ describe('NativeAudioPlayer', () => {
     await Promise.resolve();
     expect(controlCalls.some((c) => c.action === 'abort')).toBe(true);
     // A dead generation never schedules.
-    const durationSec = await player.scheduleRawChunk(generation, 3, new ArrayBuffer(4), {
+    const durationSec = await player.scheduleRawChunk(generation, 12, new ArrayBuffer(4), {
       gapSec: 0,
     });
     expect(durationSec).toBe(0);

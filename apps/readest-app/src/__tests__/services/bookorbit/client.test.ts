@@ -34,6 +34,12 @@ const json = (body: unknown, status = 200) =>
     headers: { get: () => null },
   }) as unknown as Response;
 
+const tauriDownload = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/transfer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/transfer')>()),
+  tauriDownload,
+}));
+
 let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -78,6 +84,28 @@ describe('BookOrbitClient', () => {
     expect(authHeader(fetchMock.mock.calls[2]!)).toBe('Bearer fresh-token');
     // The caller persists the new token; a captured copy would go stale.
     expect(onTokensUpdated).toHaveBeenCalledWith({ accessToken: 'fresh-token' });
+  });
+
+  // A reverse proxy in front of the server (Cloudflare Access and the like)
+  // refuses any request without its own headers, signing in included.
+  it('sends the custom headers when signing in', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ message: 'Unauthorized' }, 401))
+      .mockResolvedValueOnce(json({ accessToken: 'fresh-token', user: {} }))
+      .mockResolvedValueOnce(json(manifest));
+    const client = new BookOrbitClient(
+      { ...server, customHeaders: { 'CF-Access-Client-Id': 'id-1' } },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    await client.getManifest(9);
+
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(url).toBe('http://localhost:13380/api/v1/auth/login');
+    expect(init.headers).toMatchObject({
+      'CF-Access-Client-Id': 'id-1',
+      'Content-Type': 'application/json',
+    });
   });
 
   it('logs in once when concurrent requests all see 401', async () => {
@@ -187,5 +215,171 @@ describe('BookOrbitClient (API) – TLS certificate checks', () => {
 
     expect(fetchMock.mock.calls[0]![1]).not.toHaveProperty('danger');
     expect(fetchMock.mock.calls[1]![1]).toHaveProperty('danger');
+  });
+});
+
+describe('BookOrbitClient library endpoints', () => {
+  // BookOrbit's BookQueryPipe is a zod object: it drops unknown keys, so only a
+  // nested `pagination` pages and anything else gets page 0 of 50.
+  const serverBooksPage = (init: RequestInit | undefined, totalBooks: number) => {
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    const page = body.pagination?.page ?? 0;
+    const size = body.pagination?.size ?? 50;
+    const ids = Array.from({ length: totalBooks }, (_, i) => i + 1);
+    const items = ids.slice(page * size, (page + 1) * size).map((id) => ({ id, title: `B${id}` }));
+    return json({ items, total: totalBooks, page, size });
+  };
+
+  it('lists libraries and reads every page of a library past the server default of 50', async () => {
+    fetchMock.mockResolvedValueOnce(json([{ id: 1, name: 'Main' }]));
+    const client = new BookOrbitClient(
+      { ...server, apiKey: 'bok_key', password: '' },
+      { onTokensUpdated: vi.fn() },
+    );
+    expect(await client.getLibraries()).toEqual([{ id: 1, name: 'Main' }]);
+
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      serverBooksPage(init, 120),
+    );
+    const books = await client.getLibraryBooks(1);
+
+    expect(books.map((b) => b.id)).toEqual(Array.from({ length: 120 }, (_, i) => i + 1));
+    expect(JSON.parse(String(fetchMock.mock.calls[2]![1].body))).toEqual({
+      pagination: { page: 1, size: 100 },
+    });
+  });
+
+  it('rejects an empty page before reaching the server-reported total', async () => {
+    const client = new BookOrbitClient(
+      { ...server, apiKey: 'bok_key', password: '' },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          items: Array.from({ length: 100 }, (_, i) => ({ id: i + 1, title: `B${i + 1}` })),
+          total: 120,
+          page: 0,
+          size: 100,
+        }),
+      )
+      .mockResolvedValueOnce(json({ items: [], total: 120, page: 1, size: 100 }));
+
+    await expect(client.getLibraryBooks(1)).rejects.toThrow(/empty page 1 \(100\/120\)/);
+
+    fetchMock.mockResolvedValueOnce(json({ items: [], total: 50, page: 0, size: 100 }));
+    await expect(client.getLibraryBooks(1)).rejects.toThrow(/empty page 0 \(0\/50\)/);
+  });
+
+  it('rejects an empty page even when the follow-up page omits total', async () => {
+    const client = new BookOrbitClient(
+      { ...server, apiKey: 'bok_key', password: '' },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          items: Array.from({ length: 100 }, (_, i) => ({ id: i + 1, title: `B${i + 1}` })),
+          total: 120,
+          page: 0,
+          size: 100,
+        }),
+      )
+      .mockResolvedValueOnce(json({ items: [], page: 1, size: 100 }));
+
+    await expect(client.getLibraryBooks(1)).rejects.toThrow(/empty page 1 \(100\/120\)/);
+  });
+
+  it('allows an empty page when the library is empty or the server omits total', async () => {
+    const client = new BookOrbitClient(
+      { ...server, apiKey: 'bok_key', password: '' },
+      { onTokensUpdated: vi.fn() },
+    );
+
+    fetchMock.mockResolvedValueOnce(json({ items: [], total: 0, page: 0, size: 100 }));
+    expect(await client.getLibraryBooks(1)).toEqual([]);
+
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          items: Array.from({ length: 2 }, (_, i) => ({ id: i + 1, title: `B${i + 1}` })),
+          page: 0,
+          size: 2,
+        }),
+      )
+      .mockResolvedValueOnce(json({ items: [], page: 1, size: 2 }));
+    expect((await client.getLibraryBooks(1, 2)).map((b) => b.id)).toEqual([1, 2]);
+  });
+
+  // #9484
+  it('lets the player cancel a track it fetches', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('audio'));
+    const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+    const { signal } = new AbortController();
+
+    await client.fetchAsset('/api/v1/audiobooks/8/assets/a1/content', undefined, signal);
+
+    expect(fetchMock.mock.lastCall![1].signal).toBe(signal);
+  });
+
+  describe('downloadAsset', () => {
+    const PATH = '/api/v1/audiobooks/9/assets/a1/content';
+    const refused = 'request failed with status code 401: Unauthorized';
+    const progress = vi.fn();
+    const sentHeaders = () => tauriDownload.mock.calls.map((call) => call[3]);
+    const { signal } = new AbortController();
+
+    beforeEach(() => {
+      tauriDownload.mockReset();
+      tauriDownload.mockResolvedValue({ 'content-type': 'audio/mp4' });
+    });
+
+    it("downloads with the server's sign-in, headers and certificate setting", async () => {
+      const client = new BookOrbitClient(
+        { ...server, customHeaders: { 'X-Proxy-Auth': 's3cret' } },
+        { onTokensUpdated: vi.fn() },
+      );
+
+      expect(await client.downloadAsset(PATH, '/cache/a.m4b', progress, signal)).toEqual({
+        'content-type': 'audio/mp4',
+      });
+      expect(tauriDownload).toHaveBeenCalledExactlyOnceWith(
+        `http://localhost:13380${PATH}`,
+        '/cache/a.m4b',
+        progress,
+        { 'X-Proxy-Auth': 's3cret', Authorization: 'Bearer stale-token' },
+        undefined,
+        true,
+        true,
+        signal,
+      );
+    });
+
+    // The token lasts 15 minutes, less than most tracks.
+    it('signs in again when the token has expired', async () => {
+      tauriDownload.mockRejectedValueOnce(refused);
+      fetchMock.mockResolvedValueOnce(json({ accessToken: 'fresh' }));
+      const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+
+      await client.downloadAsset(PATH, '/cache/a.m4b', progress, signal);
+
+      expect(sentHeaders()).toMatchObject([
+        { Authorization: 'Bearer stale-token' },
+        { Authorization: 'Bearer fresh' },
+      ]);
+    });
+
+    it('passes on any other failure', async () => {
+      tauriDownload.mockRejectedValueOnce('request failed with status code 404: Not Found');
+      const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+
+      await expect(client.downloadAsset(PATH, '/cache/a.m4b', progress, signal)).rejects.toMatch(
+        /404/,
+      );
+      expect(tauriDownload).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

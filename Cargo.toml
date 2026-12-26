@@ -8,6 +8,9 @@ members = [
   "apps/readest-app/src-tauri"
 ]
 exclude = [
+  # Readest Lite is its own workspace: its cairo-rs 0.22 and GTK's cairo-sys-rs 0.18 both declare
+  # `links = "cairo"` (apps/readest-lite/Cargo.toml).
+  "apps/readest-lite",
   "packages/qcms",
   # The tauri fork is its own cargo workspace and its crates use
   # `workspace = true` inheritance. Keep it out of this workspace so those
@@ -47,6 +50,7 @@ rust-version = "1.90"
 
 [patch.crates-io]
 tauri = { path = "packages/tauri/crates/tauri" }
+tauri-build = { path = "packages/tauri/crates/tauri-build" }
 # Xcode 26.x (Swift 6.2) broke upstream swift-rs's per-swiftc target
 # override; the vendored copy cross-compiles via `--triple`/`--sdk` instead.
 # Upstream 1.0.8 (2026-08) only takes that path on Xcode 27, so the vendored

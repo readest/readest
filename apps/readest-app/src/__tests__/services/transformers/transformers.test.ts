@@ -544,6 +544,34 @@ describe('punctuationTransformer', () => {
       // Hans reverse vertical: "\uFE43" (﹃) -> "\u201C" (")
       expect(result).toBe('\u201C');
     });
+
+    // A selection is taken from the page and turned back with the same
+    // context, so it must come out as the book has it (#8873).
+    describe.each([
+      ['Hans (default)', {}],
+      ['Hant by book language', { primaryLanguage: 'zh-Hant' }],
+      ['Hant by interface language', { userLocale: 'zh-TW' }],
+    ])('round trip with the %s map', (_name, overrides: Partial<TransformContext>) => {
+      test.each([
+        '他說：「外『內』外」。',
+        '他說：<span>「AI」</span>。',
+        '他說：“外‘內’外”。',
+        '「彼は『はい』と言った」',
+      ])('gives back %s', async (text) => {
+        const shown = await punctuationTransformer.transform(
+          makeCtx({ content: text, viewSettings: settings, ...overrides }),
+        );
+        const selected = await punctuationTransformer.transform(
+          makeCtx({
+            content: shown,
+            viewSettings: settings,
+            reversePunctuationTransform: true,
+            ...overrides,
+          }),
+        );
+        expect(selected).toBe(text);
+      });
+    });
   });
 
   describe('combined variant and vertical conversion', () => {
@@ -554,11 +582,11 @@ describe('punctuationTransformer', () => {
     } as ViewSettings;
 
     test('applies variant conversion first, then vertical conversion', async () => {
-      // s2t converts "\u201C" -> "\u300C" (「), then vertical Hans converts "\u300C" -> "\uFE41" (﹁)
+      // s2t converts "\u201C" -> "\u300C" (「), which vertical conversion keeps
       const result = await punctuationTransformer.transform(
         makeCtx({ content: '\u201C', viewSettings: settings }),
       );
-      expect(result).toBe('\uFE41');
+      expect(result).toBe('\u300C');
     });
   });
 
@@ -772,6 +800,53 @@ describe('sanitizerTransformer', () => {
     expect(uses.map((use) => use.getAttribute('x'))).toEqual(['10', '30']);
     expect(uses[0]?.getAttribute('href')).toBe('#glyph');
     expect(uses[1]?.getAttributeNS('http://www.w3.org/1999/xlink', 'href')).toBe('#glyph');
+  });
+
+  test('shows an image object from the book as an image, not its fallback text', async () => {
+    // SICP's figures: <object data="fig.svg" type="image/svg+xml">SVG</object>,
+    // whose data the loader has replaced with a blob: URL.
+    const html =
+      '<html><head></head><body><figure>' +
+      '<object style="width: 20.38ex; height: 20.46ex;" data="blob:http://localhost/fig1" type="image/svg+xml" onload="alert(1)">SVG</object>' +
+      '<object data="data:image/png;base64,AAAA">PNG</object>' +
+      '</figure></body></html>';
+    const result = await sanitizerTransformer.transform(makeCtx({ content: html }));
+    const doc = new DOMParser().parseFromString(result, 'text/html');
+    const imgs = [...doc.querySelectorAll('img')];
+    expect(imgs.map((img) => img.getAttribute('src'))).toEqual([
+      'blob:http://localhost/fig1',
+      'data:image/png;base64,AAAA',
+    ]);
+    expect(imgs[0]?.getAttribute('style')).toBe('width: 20.38ex; height: 20.46ex;');
+    expect(imgs[0]?.hasAttribute('onload')).toBe(false);
+    expect(doc.querySelector('object')).toBeNull();
+    expect(doc.body.textContent?.trim()).toBe('');
+  });
+
+  test("keeps an image object's fallback text as the image's alt", async () => {
+    // The alt shows where the fallback did when the image can't load, e.g. a
+    // manifest item missing from the package (EPUB 2 conformance 13_5-BF-01).
+    const html =
+      '<html><head></head><body>' +
+      '<object data="blob:http://localhost/missing" type="image/png">\n  <b>PASS</b>\n</object>' +
+      '<object data="blob:http://localhost/fig" type="image/svg+xml"></object>' +
+      '</body></html>';
+    const result = await sanitizerTransformer.transform(makeCtx({ content: html }));
+    const imgs = [...new DOMParser().parseFromString(result, 'text/html').querySelectorAll('img')];
+    expect(imgs.map((img) => img.getAttribute('alt'))).toEqual(['PASS', null]);
+  });
+
+  test('keeps only the fallback of an object that is not an image from the book', async () => {
+    const html =
+      '<html><head></head><body>' +
+      '<object data="blob:http://localhost/doc" type="text/html">HTML</object>' +
+      '<object data="https://example.invalid/fig.svg" type="image/svg+xml">remote</object>' +
+      '<object data="data:text/html,hi">text</object>' +
+      '</body></html>';
+    const result = await sanitizerTransformer.transform(makeCtx({ content: html }));
+    const doc = new DOMParser().parseFromString(result, 'text/html');
+    expect(doc.querySelector('object, img')).toBeNull();
+    expect(doc.body.textContent?.trim()).toBe('HTMLremotetext');
   });
 
   const sanitize = async (text: string) => {

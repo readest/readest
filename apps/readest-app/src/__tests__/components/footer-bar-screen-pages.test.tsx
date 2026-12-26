@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FooterBar from '@/app/reader/components/footerbar/FooterBar';
 import { clearBookProgress, setBookProgress } from '@/store/readerProgressStore';
 import { clearChapterScreens, recordChapterScreens } from '@/utils/chapterScreens';
+import { eventDispatcher } from '@/utils/event';
 import type { BookProgress } from '@/types/book';
 import type { NavigationHandlers } from '@/app/reader/components/footerbar/types';
 
@@ -14,6 +15,7 @@ import type { NavigationHandlers } from '@/app/reader/components/footerbar/types
 
 const goToFraction = vi.hoisted(() => vi.fn());
 const goTo = vi.hoisted(() => vi.fn());
+const rendererNext = vi.hoisted(() => vi.fn());
 const viewSettings = vi.hoisted(() => ({
   progressStyle: 'fraction',
   stablePageNumbers: false as boolean,
@@ -23,12 +25,15 @@ vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) =
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: { isMobile: false } }) }));
 vi.mock('@/store/readerStore', () => {
   const view = {
-    renderer: { page: 1, getContents: () => [] },
+    renderer: { page: 1, getContents: () => [], next: rendererNext },
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
     getSectionFractions: () => [0, 0.25, 0.5, 1],
     goToFraction,
     goTo,
   };
   const state = {
+    viewStates: {},
     hoveredBookKey: 'book-1',
     setHoveredBookKey: vi.fn(),
     bottomBarTab: '',
@@ -38,7 +43,9 @@ vi.mock('@/store/readerStore', () => {
     getProgress: () => null,
     getViewSettings: () => viewSettings,
   };
-  return { useReaderStore: () => state };
+  return {
+    useReaderStore: (select?: (s: typeof state) => unknown) => (select ? select(state) : state),
+  };
 });
 // Three chapters of 3000, 3000 and 6000 bytes.
 const bookData = vi.hoisted(() => ({
@@ -52,19 +59,19 @@ vi.mock('@/store/bookDataStore', () => ({
     getBookData: () => bookData,
   })),
 }));
-vi.mock('@/store/sidebarStore', () => ({
-  useSidebarStore: () => ({
-    isSideBarVisible: false,
-    isSideBarPinned: false,
-    setSideBarVisible: vi.fn(),
-  }),
-}));
-vi.mock('@/store/deviceStore', () => ({
-  useDeviceControlStore: () => ({
-    acquireBackKeyInterception: vi.fn(),
-    releaseBackKeyInterception: vi.fn(),
-  }),
-}));
+vi.mock('@/store/sidebarStore', () => {
+  const state = { isSideBarVisible: false, isSideBarPinned: false, setSideBarVisible: vi.fn() };
+  return {
+    useSidebarStore: (select?: (s: typeof state) => unknown) => (select ? select(state) : state),
+  };
+});
+vi.mock('@/store/deviceStore', () => {
+  const state = { acquireBackKeyInterception: vi.fn(), releaseBackKeyInterception: vi.fn() };
+  return {
+    useDeviceControlStore: (select?: (s: typeof state) => unknown) =>
+      select ? select(state) : state,
+  };
+});
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: (select: (s: { isIPhoneDuo: boolean }) => unknown) =>
     select({ isIPhoneDuo: false }),
@@ -145,5 +152,23 @@ describe('FooterBar progress slider with Stable Page Numbers off', () => {
     footer.handlers!.onProgressChange(75);
     act(() => vi.advanceTimersByTime(200));
     expect(goTo).toHaveBeenCalledWith({ fraction: 0.75 }, { step: 'slider' });
+  });
+});
+
+describe('FooterBar page buttons', () => {
+  it('leave a turn that something else takes to it (#9242)', () => {
+    let taken = true;
+    const take = (event: CustomEvent) => event.detail.forward && taken;
+    eventDispatcher.onSync('reader-turn', take);
+    try {
+      renderFooter();
+      footer.handlers!.onNextPage();
+      expect(rendererNext).not.toHaveBeenCalled();
+      taken = false;
+      footer.handlers!.onNextPage();
+      expect(rendererNext).toHaveBeenCalledOnce();
+    } finally {
+      eventDispatcher.offSync('reader-turn', take);
+    }
   });
 });

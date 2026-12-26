@@ -1,3 +1,4 @@
+import os from 'os';
 import path from 'path';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
@@ -26,7 +27,11 @@ const prebundled = [
 process.env.TZ = 'Asia/Tokyo';
 
 export default defineConfig({
-  plugins: [tsconfigPaths(), react()],
+  // Resolve app and extension imports without walking unrelated workspace output.
+  plugins: [
+    tsconfigPaths({ root: import.meta.dirname, projects: ['.', 'extensions/send-to-readest'] }),
+    react(),
+  ],
   resolve: {
     alias: {
       // The @pdfjs alias from tsconfig only resolves within the app's own
@@ -45,9 +50,11 @@ export default defineConfig({
     },
   },
   test: {
-    // Match PR CI's budget: more workers can push CPU-heavy tests past 5s
-    // on shared machines (#7239). Override with --maxWorkers when needed.
-    maxWorkers: 4,
+    // Keep CI's shared-runner budget. Locally, leave a quarter of the CPUs
+    // free and cap parallel jsdom instances at the largest tested pool.
+    maxWorkers: process.env['CI']
+      ? 4
+      : Math.max(1, Math.min(12, Math.floor(os.availableParallelism() * 0.75))),
     // Worker threads start a test file faster than forked processes: the
     // full suite ran in 296 s against 324 s with forks.
     pool: 'threads',

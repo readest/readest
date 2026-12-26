@@ -13,8 +13,9 @@ const h = vi.hoisted(() => ({
   acquireVolume: vi.fn(),
   releaseVolume: vi.fn(),
   forward: vi.fn(),
+  appService: { isMobileApp: true, isAndroidApp: false },
 }));
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: { isMobileApp: true } }) }));
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: h.appService }) }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: (
     selector: (s: {
@@ -46,6 +47,7 @@ let scroller: HTMLDivElement;
 beforeEach(() => {
   vi.clearAllMocks();
   h.volumeKeysToFlip = false;
+  h.appService = { isMobileApp: true, isAndroidApp: false };
   h.hardware = {
     enabled: true,
     bindings: {
@@ -84,6 +86,51 @@ describe('library page-turn bindings', () => {
     fireEvent.keyDown(input, { key: 'PageDown', code: 'PageDown' });
     input.remove();
     expect(scroller.scrollTo).toHaveBeenCalledTimes(1);
+  });
+  it('pages with a bound controller input and claims it (#7201)', () => {
+    h.hardware!.bindings.pageNext = { source: 'gamepad', id: 'Button13', label: 'D-pad Down' };
+    renderHook(() => useLibraryPagination(scroller, true));
+
+    let claimed = false;
+    act(() => {
+      claimed = eventDispatcher.dispatchSync('gamepad-input', { id: 'Button13', standard: true });
+    });
+
+    expect(claimed).toBe(true);
+    expect(scroller.scrollTo).toHaveBeenLastCalledWith({ top: 500, behavior: 'instant' });
+    expect(eventDispatcher.dispatchSync('gamepad-input', { id: 'Button12', standard: true })).toBe(
+      false,
+    );
+  });
+  it('leaves a bound controller input to an open dialog', () => {
+    h.hardware!.bindings.pageNext = { source: 'gamepad', id: 'Button13', label: 'D-pad Down' };
+    renderHook(() => useLibraryPagination(scroller, true));
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('open', '');
+    dialog.textContent = 'Settings';
+    document.body.append(dialog);
+    try {
+      expect(
+        eventDispatcher.dispatchSync('gamepad-input', { id: 'Button13', standard: true }),
+      ).toBe(false);
+      expect(scroller.scrollTo).not.toHaveBeenCalled();
+    } finally {
+      dialog.remove();
+    }
+  });
+  // Android's library gets the D-pad as arrow keys: the reader reads it through
+  // the Gamepad API, so a binding recorded there names the controller input.
+  it('pages with a D-pad binding recorded in the reader on Android only', () => {
+    h.hardware!.bindings.pageNext = { source: 'gamepad', id: 'Button13', label: 'D-pad Down' };
+    const { unmount } = renderHook(() => useLibraryPagination(scroller, true));
+    fireEvent.keyDown(window, { key: 'ArrowDown', code: 'ArrowDown' });
+    expect(scroller.scrollTo).not.toHaveBeenCalled();
+    unmount();
+
+    h.appService = { isMobileApp: true, isAndroidApp: true };
+    renderHook(() => useLibraryPagination(scroller, true));
+    fireEvent.keyDown(window, { key: 'ArrowDown', code: 'ArrowDown' });
+    expect(scroller.scrollTo).toHaveBeenLastCalledWith({ top: 500, behavior: 'instant' });
   });
   it('handles native page keys and releases interception on unmount', async () => {
     scroller.scrollTop = 500;

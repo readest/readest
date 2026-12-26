@@ -57,13 +57,17 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
     eventDispatcher.dispatch('check-opds-subscriptions');
   };
 
-  const skipEntry = async (entry: FailedEntry) => {
+  // A skipped entry counts as known, and a skipped update (#8864) as
+  // downloaded at its revision: only a later date offers it again.
+  const skip = async (entries: FailedEntry[]) => {
+    const ids = new Set(entries.map((fe) => fe.entryId));
+    const entryUpdated = { ...state.entryUpdated };
+    for (const fe of entries) if (fe.updated) entryUpdated[fe.entryId] = fe.updated;
     await persist({
       ...state,
-      failedEntries: state.failedEntries.filter((fe) => fe.entryId !== entry.entryId),
-      knownEntryIds: state.knownEntryIds.includes(entry.entryId)
-        ? state.knownEntryIds
-        : [...state.knownEntryIds, entry.entryId],
+      failedEntries: state.failedEntries.filter((fe) => !ids.has(fe.entryId)),
+      knownEntryIds: [...new Set([...state.knownEntryIds, ...ids])],
+      entryUpdated,
     });
   };
 
@@ -75,17 +79,6 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
     eventDispatcher.dispatch('check-opds-subscriptions');
   };
 
-  const skipAll = async () => {
-    const skipped = state.failedEntries.map((fe) => fe.entryId);
-    const knownSet = new Set(state.knownEntryIds);
-    for (const id of skipped) knownSet.add(id);
-    await persist({
-      ...state,
-      failedEntries: [],
-      knownEntryIds: Array.from(knownSet),
-    });
-  };
-
   const failed = state.failedEntries;
 
   return (
@@ -95,7 +88,12 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
           <div className='mb-4 flex items-start justify-between gap-4'>
             <div className='min-w-0'>
               <h3 className='font-bold'>{_('Failed downloads')}</h3>
-              <p className='text-base-content/60 truncate text-xs'>{catalogName}</p>
+              <p
+                dir='auto'
+                className='text-base-content/60 truncate text-xs [text-align:-webkit-match-parent] [text-align:match-parent]'
+              >
+                {catalogName}
+              </p>
             </div>
             <button
               type='button'
@@ -119,8 +117,15 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
                   className='border-base-300 flex items-start justify-between gap-3 rounded-sm border p-3'
                 >
                   <div className='min-w-0 flex-1'>
-                    <p className='truncate text-sm font-medium'>{entry.title}</p>
-                    <p className='text-base-content/60 truncate text-xs'>{entry.href}</p>
+                    <p
+                      dir='auto'
+                      className='truncate text-sm font-medium [text-align:-webkit-match-parent] [text-align:match-parent]'
+                    >
+                      {entry.title}
+                    </p>
+                    <p className='text-base-content/60 truncate text-xs rtl:text-right' dir='ltr'>
+                      {entry.href}
+                    </p>
                     <p className='text-base-content/50 mt-1 text-xs'>
                       {_('Attempts: {{count}}', { count: entry.attempts })}
                       {' · '}
@@ -136,7 +141,7 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
                       <IoRefresh className='h-3 w-3' />
                       {_('Retry')}
                     </button>
-                    <button type='button' onClick={() => skipEntry(entry)} className='btn btn-xs'>
+                    <button type='button' onClick={() => skip([entry])} className='btn btn-xs'>
                       {_('Skip')}
                     </button>
                   </div>
@@ -147,7 +152,7 @@ export function FailedDownloadsDialog({ catalogId, catalogName, onClose }: Props
 
           {failed.length > 0 && (
             <div className='modal-action'>
-              <button type='button' onClick={skipAll} className='btn btn-sm'>
+              <button type='button' onClick={() => skip(failed)} className='btn btn-sm'>
                 {_('Skip all')}
               </button>
               <button type='button' onClick={retryAll} className='btn btn-sm btn-primary'>

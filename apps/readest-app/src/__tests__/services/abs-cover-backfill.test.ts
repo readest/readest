@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { backfillAbsCovers } from '@/services/audiobookshelf/librarySync';
+import { backfillAbsCovers, syncAbsServer } from '@/services/audiobookshelf/librarySync';
 import { useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { makeAbsFilePath } from '@/utils/audiobook';
 import { getCoverFilename } from '@/utils/book';
+import { md5 } from '@/utils/md5';
 import type { ABSServer } from '@/types/audiobookshelf';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
@@ -21,6 +22,16 @@ vi.mock('@/services/sync/replicaPublish', () => ({
 vi.mock('@/libs/storage', () => ({
   downloadFile: vi.fn(),
 }));
+
+const client = vi.hoisted(() => ({
+  getLibraries: vi.fn(),
+  getLibraryItems: vi.fn(),
+  getMe: vi.fn(),
+  buildCoverUrl: (itemId: string) => `http://abs.local/api/items/${itemId}/cover`,
+  allowSelfSignedCert: false,
+}));
+
+vi.mock('@/services/audiobookshelf/createClient', () => ({ createAbsClient: () => client }));
 
 import { downloadFile } from '@/libs/storage';
 
@@ -56,7 +67,20 @@ const makeAppService = (coverExists = false) =>
     computeCoverHash: vi.fn(async () => 'new-cover-hash'),
     generateCoverImageUrl: vi.fn(async () => 'blob:new-cover-url'),
     saveLibraryBooks: vi.fn(async () => {}),
+    saveSettings: vi.fn(async () => {}),
   }) as unknown as AppService;
+
+// What the reader and the player write while a cover downloads (#8956).
+const editLibraryMeanwhile = (hash: string) => {
+  const { library, setLibrary } = useLibraryStore.getState();
+  const imported = { hash: 'h-epub', format: 'EPUB', title: 'Imported', createdAt: 2 } as Book;
+  setLibrary([
+    ...library.map((b) =>
+      b.hash === hash ? { ...b, progress: [500, 1000] as [number, number] } : b,
+    ),
+    imported,
+  ]);
+};
 
 describe('backfillAbsCovers', () => {
   beforeEach(() => {
@@ -143,5 +167,62 @@ describe('backfillAbsCovers', () => {
     const entry = useLibraryStore.getState().library.find((b) => b.hash === book.hash)!;
     expect(entry.coverHash).toBeUndefined();
     expect(appService.saveLibraryBooks).not.toHaveBeenCalled();
+  });
+
+  it('keeps progress written while the cover downloaded (#8956)', async () => {
+    const book = makeAbsBook('item1', { progress: [100, 1000] });
+    useLibraryStore.setState({ library: [book] });
+    mockedDownloadFile.mockImplementation((async () => {
+      editLibraryMeanwhile(book.hash);
+    }) as never);
+
+    await backfillAbsCovers(makeAppService(false));
+
+    const library = useLibraryStore.getState().library;
+    const entry = library.find((b) => b.hash === book.hash)!;
+    expect(entry.progress).toEqual([500, 1000]);
+    expect(entry.coverHash).toBe('new-cover-hash');
+    expect(library.map((b) => b.title)).toContain('Imported');
+  });
+});
+
+describe('syncAbsServer while covers download (#8956)', () => {
+  const item = (id: string, title: string) => ({
+    id,
+    mediaType: 'book',
+    media: { metadata: { title, authorName: 'Author' }, duration: 1000, numAudioFiles: 1 },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useABSServerStore.setState({ servers: [server] });
+    useSettingsStore.setState({
+      settings: { absServers: [] } as unknown as SystemSettings,
+    });
+    client.getLibraries.mockResolvedValue([{ id: 'lib1', mediaType: 'book' }]);
+    client.getMe.mockResolvedValue({ mediaProgress: [] });
+  });
+
+  it('applies the server delta onto the library as it is after the downloads', async () => {
+    // item1 is on the shelf and the server renamed it; item2 is new and has
+    // no cover yet, so the sync downloads one.
+    const shelved = makeAbsBook('item1', {
+      hash: md5(makeAbsFilePath('srv1', 'item1')),
+      progress: [100, 1000],
+    });
+    useLibraryStore.getState().setLibrary([shelved]);
+    client.getLibraryItems.mockResolvedValue([item('item1', 'Renamed'), item('item2', 'New Book')]);
+    mockedDownloadFile.mockImplementation((async () => {
+      editLibraryMeanwhile(shelved.hash);
+    }) as never);
+
+    await syncAbsServer(makeAppService(false), server);
+
+    const library = useLibraryStore.getState().library;
+    const entry = library.find((b) => b.hash === shelved.hash)!;
+    expect(entry.title).toBe('Renamed');
+    expect(entry.progress).toEqual([500, 1000]);
+    expect(library.map((b) => b.title)).toEqual(expect.arrayContaining(['Imported', 'New Book']));
+    expect(library.find((b) => b.title === 'New Book')?.coverHash).toBe('new-cover-hash');
   });
 });

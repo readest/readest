@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   queueAll: vi.fn(),
   cancelItem: vi.fn(),
   removeBook: vi.fn(),
+  retainLibraryBook: vi.fn(),
   getBookData: vi.fn(),
 }));
 
@@ -24,6 +25,7 @@ vi.mock('@/services/tts/ttsDownloadManager', () => ({
     queueAll: mocks.queueAll,
     cancelItem: mocks.cancelItem,
     removeBook: mocks.removeBook,
+    retainLibraryBook: mocks.retainLibraryBook,
   },
 }));
 
@@ -63,6 +65,28 @@ describe('useTTSDownloads', () => {
   afterEach(() => {
     cleanup();
     useTTSDownloadStore.setState({ items: {} });
+  });
+
+  test('lists the book’s chapters without an open reader', async () => {
+    mocks.getBookData.mockReturnValue(undefined);
+    const controller = makeController(() => new Map());
+    // The opening spine and TOC entries from sample-alice.epub.
+    const spine = ['cover.xml', 'title.xml', 'about.xml'];
+    Object.assign(controller.view, {
+      book: {
+        sections: spine,
+        toc: [
+          { label: 'Title', href: 'title.xml' },
+          { label: 'About', href: 'about.xml' },
+        ],
+      },
+      resolveNavigation: (href: string) => ({ index: spine.indexOf(href) }),
+    });
+    const getController = () => controller;
+    const { result } = renderHook(() => useTTSDownloads('alice', getController, true, false));
+    await waitFor(() =>
+      expect(result.current.chapters.map((c) => c.label)).toEqual(['Title', 'About']),
+    );
   });
 
   test('awaits asynchronous PDF chapter destinations and skips rejected links', async () => {
@@ -183,7 +207,11 @@ describe('useTTSDownloads', () => {
     await waitFor(() => expect(result.current.chapters).toHaveLength(1));
 
     act(() => result.current.downloadChapter(result.current.chapters[0]!));
-    expect(mocks.queueChapter).toHaveBeenCalledWith('bookhash', result.current.chapters[0]);
+    expect(mocks.queueChapter).toHaveBeenCalledWith(
+      'bookhash',
+      result.current.chapters[0],
+      controller,
+    );
 
     act(() => result.current.cancelChapter(result.current.chapters[0]!));
     expect(mocks.cancelItem).toHaveBeenCalledWith('bookhash:section-0');
@@ -211,7 +239,7 @@ describe('useTTSDownloads', () => {
     );
 
     const { result } = renderHook(() => useTTSDownloads('bookhash', getController, true, true));
-    await waitFor(() => expect(controller.getSectionCacheStatuses).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(controller.getSectionCacheStatuses).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(result.current.chapters).toHaveLength(1));
     expect(result.current.statusOf(result.current.chapters[0]!)).toBe('none');
 
@@ -260,6 +288,8 @@ describe('useTTSDownloads', () => {
   });
 
   test('clear downloads cancels the queue, clears pinned audio, and refreshes badges', async () => {
+    const release = vi.fn();
+    mocks.retainLibraryBook.mockReturnValueOnce(release);
     const controller = makeController(() => new Map());
     const getController = () => controller;
     const { result } = renderHook(() =>
@@ -278,6 +308,7 @@ describe('useTTSDownloads', () => {
       clearing = result.current.clearDownloads();
     });
     expect(result.current.clearing).toBe(true);
+    expect(release).not.toHaveBeenCalled();
     expect(controller.clearDownloads).not.toHaveBeenCalled();
     act(() => result.current.downloadChapter(result.current.chapters[0]!));
     expect(mocks.queueChapter).not.toHaveBeenCalled();
@@ -288,6 +319,7 @@ describe('useTTSDownloads', () => {
     expect(mocks.removeBook).toHaveBeenCalledWith('bookhash');
     expect(controller.clearDownloads).toHaveBeenCalledTimes(1);
     expect(controller.getSectionCacheStatuses).toHaveBeenCalledTimes(1);
+    expect(controller.getSectionCacheStatuses).toHaveBeenCalledBefore(release);
     expect(result.current.clearing).toBe(false);
   });
 });

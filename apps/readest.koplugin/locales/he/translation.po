@@ -41,11 +41,14 @@ msgstr "%1 מתוך %2 הורדו (%3 דולגו)."
 msgid "Downloaded %1 of %2."
 msgstr "%1 מתוך %2 הורדו."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "הגדר תחילה תיקיית בית במנהל הקבצים כדי לאפשר הורדות."
-
 msgid "No books to download."
 msgstr "אין ספרים להורדה."
+
+msgid "Pick a folder for downloaded books"
+msgstr "בחר תיקייה לספרים שהורדו"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "הגדר תחילה תיקיית בית במנהל הקבצים כדי לאפשר הורדות."
 
 msgid "Library view"
 msgstr "תצוגת ספרייה"
@@ -95,6 +98,15 @@ msgstr "יורד"
 msgid "Ascending"
 msgstr "עולה"
 
+msgid "Download to"
+msgstr "הורדה אל"
+
+msgid "Download folder"
+msgstr "תיקיית הורדה"
+
+msgid "Ask each time"
+msgstr "לשאול בכל פעם"
+
 msgid "Actions"
 msgstr "פעולות"
 
@@ -112,9 +124,6 @@ msgstr "סרוק ספרייה מחדש"
 
 msgid "Download folder…"
 msgstr "תיקיית הורדה…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "בחר תיקייה לספרים שהורדו"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "התחבר ל-Readest כדי לפתוח את הספרייה"

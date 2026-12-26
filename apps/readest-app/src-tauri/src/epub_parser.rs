@@ -56,7 +56,7 @@ use zip::ZipArchive;
 // Cover constants + helpers + RawCoverImage type are shared with `mobi_parser`
 // via `parser_common`, so a single tweak (e.g. raising the thumbnail target)
 // applies to every native importer.
-use crate::parser_common::{compute_partial_md5, maybe_resize_cover, RawCoverImage};
+use crate::parser_common::{compute_partial_md5, maybe_resize_cover, open_zip, RawCoverImage};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,7 +108,7 @@ fn parse_epub_metadata_sync(file_path: &str) -> Result<ParsedEpubMetadata, Strin
     let partial_md5 = compute_partial_md5(path).map_err(|e| format!("partial_md5 failed: {e}"))?;
 
     let file = File::open(path).map_err(|e| format!("open failed: {e}"))?;
-    let mut zip = ZipArchive::new(file).map_err(|e| format!("zip open failed: {e}"))?;
+    let mut zip = open_zip(&file).map_err(|e| format!("zip open failed: {e}"))?;
 
     let opf_path = read_rootfile_path(&mut zip).map_err(|e| format!("container.xml: {e}"))?;
 
@@ -173,7 +173,7 @@ fn extract_epub_cover_full_sync(file_path: &str) -> Result<RawCoverImage, String
         return Err(format!("file not found: {file_path}"));
     }
     let file = File::open(path).map_err(|e| format!("open failed: {e}"))?;
-    let mut zip = ZipArchive::new(file).map_err(|e| format!("zip open failed: {e}"))?;
+    let mut zip = open_zip(&file).map_err(|e| format!("zip open failed: {e}"))?;
     let opf_path = read_rootfile_path(&mut zip).map_err(|e| format!("container.xml: {e}"))?;
     let opf_bytes =
         read_zip_entry(&mut zip, &opf_path).map_err(|e| format!("read opf {opf_path}: {e}"))?;
@@ -274,7 +274,7 @@ fn parse_epub_full_sync(file_path: &str) -> Result<ParsedEpubFull, String> {
     let partial_md5 = compute_partial_md5(path).map_err(|e| format!("partial_md5 failed: {e}"))?;
 
     let file = File::open(path).map_err(|e| format!("open failed: {e}"))?;
-    let mut zip = ZipArchive::new(file).map_err(|e| format!("zip open failed: {e}"))?;
+    let mut zip = open_zip(&file).map_err(|e| format!("zip open failed: {e}"))?;
 
     let opf_path = read_rootfile_path(&mut zip).map_err(|e| format!("container.xml: {e}"))?;
 
@@ -911,7 +911,7 @@ mod tests {
     // code now consumes the cover-resize / partial-md5 helpers through
     // `parser_common`; the tests still need `image::*`, `Cursor`, `Md5`
     // and friends to synthesise fixtures and cross-check the hash.
-    use crate::parser_common::COVER_MAX_LONG_EDGE;
+    use crate::parser_common::{CountedFile, COVER_MAX_LONG_EDGE};
     use image::GenericImageView;
     use md5::{Digest, Md5};
     use std::io::Cursor;
@@ -1482,6 +1482,33 @@ mod tests {
         let inputs = parse_opf_cover_inputs(&bytes).expect("opf parses through BOM");
         assert_eq!(inputs.cover_id.as_deref(), Some("cv"));
         assert!(manifest_item(&inputs.manifest, "cv").is_some());
+    }
+
+    #[test]
+    fn opens_an_epub_without_reading_the_whole_file() {
+        let data = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../src/__tests__/fixtures/data/sample-table-layout.epub"
+        ))
+        .unwrap();
+        let file = CountedFile {
+            data: Cursor::new(&data),
+            read: Default::default(),
+        };
+        let mut zip = open_zip(file.clone()).unwrap();
+        let read = file.read.get();
+        assert!(
+            read < data.len() / 100,
+            "opening read {read} of {} bytes",
+            data.len()
+        );
+        let opf_path = read_rootfile_path(&mut zip).unwrap();
+        let opf = read_zip_entry(&mut zip, &opf_path).unwrap();
+
+        let prefixed = [b"prefix".as_slice(), &data].concat();
+        let mut prefixed = open_zip(Cursor::new(prefixed.as_slice())).unwrap();
+        assert_eq!(read_zip_entry(&mut prefixed, &opf_path).unwrap(), opf);
+        assert_eq!(zip_entry_sizes(&mut prefixed), zip_entry_sizes(&mut zip));
     }
 
     #[test]

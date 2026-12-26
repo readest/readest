@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { compileSearchRegex, filterWholeWordMatches, findRegexMatches } from '@/utils/textSearch';
+import { compileSearchRegex, wholeWordMatches, findRegexMatches } from '@/utils/textSearch';
 
 describe('findRegexMatches', () => {
   it('returns offsets for each match up to the limit', () => {
@@ -28,20 +28,18 @@ describe('findRegexMatches', () => {
   });
 });
 
-describe('filterWholeWordMatches', () => {
-  it('keeps only matches aligned to word boundaries', () => {
-    const text = 'the cat scattered';
-    const matches = [
-      { start: 4, end: 7 }, // "cat" — whole word
-      { start: 9, end: 12 }, // "cat" inside "scattered"
-    ];
-    expect(filterWholeWordMatches(text, matches, 'en')).toEqual([{ start: 4, end: 7 }]);
+describe('wholeWordMatches', () => {
+  it('stops after the requested word even if a partial match comes first', () => {
+    const text = 'whether the pleasure of making a daisy-chain would be worth the trouble';
+    const matches = findRegexMatches(text, /the/g).values();
+    expect(wholeWordMatches(text, matches).next().value).toEqual({ start: 8, end: 11 });
+    expect(matches.next().value?.start).toBe(text.lastIndexOf('the'));
   });
 
   it('supports dictionary-segmented CJK words', () => {
     const text = '宝玉和黛玉说话';
     const index = text.indexOf('黛玉');
-    const kept = filterWholeWordMatches(text, [{ start: index, end: index + 2 }], 'zh');
-    expect(kept).toEqual([{ start: index, end: index + 2 }]);
+    const kept = wholeWordMatches(text, [{ start: index, end: index + 2 }].values(), 'zh');
+    expect([...kept]).toEqual([{ start: index, end: index + 2 }]);
   });
 });

@@ -4,16 +4,17 @@
 // the server, and BookOrbit's own URL cannot be given to a media element at all
 // (`Cross-Origin-Resource-Policy: same-origin`). Where the loopback media proxy
 // is available the tracks stream through it and seek normally, which starting a
-// chapter part-way into a track needs; elsewhere the bytes come through the
-// client's native fetch and play from a blob, one track at a time.
+// chapter part-way into a track needs; on iOS the native player streams the
+// server URL itself. Elsewhere the bytes come through the client's native fetch
+// and play from a blob, one track at a time.
 import type { NarrationTrack } from '@/services/tts/mediaOverlay/MultiTrackNarrationClock';
 import type { PairedAudiobookBookOrbitSource } from '@/types/book';
 import { createBookOrbitClient } from './createClient';
 import { openBookOrbitMediaProxy } from './mediaProxy';
 
 /**
- * The pairing's tracks on the narration timeline. Each `url` is a streamable
- * loopback URL where the proxy is available, and otherwise the asset's
+ * The pairing's tracks on the narration timeline. Each `url` is streamable
+ * where openBookOrbitMediaProxy can stream it, and otherwise the asset's
  * server-relative path, which {@link loadBookOrbitTrack} is handed back.
  */
 export const bookOrbitNarrationTracks = async (

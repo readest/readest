@@ -6,6 +6,7 @@ import { parseSSMLMarks } from '@/utils/ssml';
 import { stubTranslation as _ } from '@/utils/misc';
 import { TTSCapabilities, TTSClient, TTSMessageEvent } from './TTSClient';
 import { TTSGranularity, TTSMark, TTSVoice, TTSVoicesGroup } from './types';
+import { getSpokenText } from './spokenText';
 import { TTSUtils } from './TTSUtils';
 import { TTSController } from './TTSController';
 
@@ -139,7 +140,7 @@ export class NativeTTSClient implements TTSClient {
     this.#pendingSpeakEvents.add(pendingEvents);
     try {
       const result = await invoke<{ utteranceId: string }>('plugin:native-tts|speak', {
-        payload: { text: mark.text, preload },
+        payload: { text: getSpokenText(mark.text, voiceLang)?.text ?? mark.text, preload },
       });
 
       const utteranceId = result.utteranceId;
@@ -305,11 +306,13 @@ export class NativeTTSClient implements TTSClient {
       const result = await invoke<{ voices: TTSVoice[] }>('plugin:native-tts|get_all_voices');
       // Match Web Speech's Apple voice-family exclusions. iOS also exposes
       // novelty and legacy Eloquence voices through the native API.
-      this.#voices = result.voices.filter(
-        (voice) =>
-          !voice.id.startsWith('com.apple.eloquence.') &&
-          !voice.id.startsWith('com.apple.speech.synthesis.voice.'),
-      );
+      this.#voices = result.voices
+        .filter(
+          (voice) =>
+            !voice.id.startsWith('com.apple.eloquence.') &&
+            !voice.id.startsWith('com.apple.speech.synthesis.voice.'),
+        )
+        .map((voice) => ({ ...voice, lang: TTSUtils.normalizeVoiceLang(voice.lang) }));
       return this.#voices;
     } catch (error) {
       console.error('Failed to get all voices:', error);

@@ -1,5 +1,11 @@
 import type { BookNote } from '@/types/book';
-import type { ChapterResolver, IdentityResolver, PositionResolver } from './annotationExchange';
+import {
+  type ChangedHere,
+  type ChapterResolver,
+  type IdentityResolver,
+  keepLocalChanges,
+  type PositionResolver,
+} from './annotationExchange';
 import { bookOrbitKey, bookOrbitNoteId, formatKoDatetime, normalizeKoChapter } from './noteMapping';
 import type {
   BookmarkAckApplied,
@@ -81,6 +87,7 @@ export const applyBookmarkResult = async (
   keyToNote: Map<string, BookNote>,
   resolvePosition: PositionResolver,
   now: number,
+  changedHere: ChangedHere = () => false,
 ): Promise<BookmarkApplyPlan> => {
   const upserts: BookNote[] = [];
   const deleteNoteIds: string[] = [];
@@ -105,6 +112,8 @@ export const applyBookmarkResult = async (
       page: resolved.page ?? add.pageno ?? undefined,
       createdAt: now,
       updatedAt: now,
+      // Lands on the tombstone of a bookmark deleted here at the same position.
+      deletedAt: null,
     });
     applied.push({
       serverId: add.serverId,
@@ -123,8 +132,7 @@ export const applyBookmarkResult = async (
   });
 
   return {
-    upserts,
-    deleteNoteIds,
+    ...keepLocalChanges(upserts, deleteNoteIds, changedHere),
     ack: { hash: result.hash, applied, deleted },
     identities,
   };

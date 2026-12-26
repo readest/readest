@@ -5,6 +5,7 @@ import type { TOCItem } from '@/libs/document';
 import {
   buildSequentialAudiobookMappings,
   collectAudiobookTextChapters,
+  realignAudiobookMappings,
 } from '@/services/audiobook/mapping';
 
 describe('collectAudiobookTextChapters', () => {
@@ -73,5 +74,47 @@ describe('buildSequentialAudiobookMappings', () => {
         audioChapterId: 'track-1',
       }),
     ).toEqual([]);
+  });
+});
+
+describe('realignAudiobookMappings', () => {
+  const ebookChapterIds = ['vol-1', 'ch-1', 'ch-2', 'vol-2', 'ch-3', 'ch-4'];
+  const audioChapterIds = ['t1', 't2', 't3', 't4', 't5'];
+  // Sequential pairing that gave the second volume heading a track of its own.
+  const shifted = {
+    'ch-1': 't1',
+    'ch-2': 't2',
+    'vol-2': 't3',
+    'ch-3': 't4',
+    'ch-4': 't5',
+  };
+
+  it('skips a row: it loses its track and each later row takes the one before it', () => {
+    expect(
+      realignAudiobookMappings(shifted, ebookChapterIds, audioChapterIds, 'vol-2', ''),
+    ).toEqual({ 'ch-1': 't1', 'ch-2': 't2', 'ch-3': 't3', 'ch-4': 't4' });
+  });
+
+  it('realigns later rows from the chosen track, in either direction, keeping earlier rows', () => {
+    const skipped = { 'ch-1': 't1', 'ch-2': 't2', 'ch-3': 't3', 'ch-4': 't4' };
+    expect(
+      realignAudiobookMappings(skipped, ebookChapterIds, audioChapterIds, 'ch-3', 't4'),
+    ).toEqual({ 'ch-1': 't1', 'ch-2': 't2', 'ch-3': 't4', 'ch-4': 't5' });
+    expect(
+      realignAudiobookMappings(shifted, ebookChapterIds, audioChapterIds, 'vol-2', 't2'),
+    ).toEqual({ 'ch-1': 't1', 'ch-2': 't2', 'vol-2': 't2', 'ch-3': 't3', 'ch-4': 't4' });
+  });
+
+  it('runs to the end: rows past the last track lose their audio', () => {
+    expect(
+      realignAudiobookMappings(shifted, ebookChapterIds, audioChapterIds, 'ch-2', 't4'),
+    ).toEqual({ 'ch-1': 't1', 'ch-2': 't4', 'vol-2': 't5' });
+  });
+
+  it('changes only the row when a row without audio is set to no audio', () => {
+    const mappings = { 'ch-1': 't1', 'ch-2': 't2' };
+    expect(
+      realignAudiobookMappings(mappings, ebookChapterIds, audioChapterIds, 'vol-1', ''),
+    ).toEqual(mappings);
   });
 });

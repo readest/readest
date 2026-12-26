@@ -23,9 +23,11 @@ import { getLibraryFilename, getLibraryBackupFilename } from '@/utils/book';
 import { getDirPath, getFilename } from '@/utils/path';
 
 import { getOSPlatform } from '@/utils/misc';
+import { broadcastGlobalSettings } from '@/utils/settingsSync';
 import { buildAbsEbookUrl, isAbsEbook, parseAbsFilePath } from '@/utils/audiobook';
 import { isStoragePermissionError, requestStoragePermission } from '@/utils/permission';
 import { ProgressHandler } from '@/utils/transfer';
+import { clearRsvpPosition } from '@/services/rsvp/persistence';
 import { CustomTextureInfo } from '@/styles/textures';
 import { CustomFont, CustomFontInfo } from '@/styles/fonts';
 import type { ImportedDictionary } from './dictionaries/types';
@@ -33,6 +35,7 @@ import type { SelectedFile } from '@/hooks/useFileSelector';
 
 import * as BookSvc from './bookService';
 import * as CloudSvc from './cloudService';
+import { recordPurge } from './deletedDownload';
 import * as DictSvc from './dictionaries/dictionaryService';
 import * as FontSvc from './fontService';
 import * as ImageSvc from './imageService';
@@ -43,6 +46,8 @@ import {
   saveFeeds as saveFeedsToDisk,
 } from '@/services/rss/feedPersistence';
 import type { RssFeed } from '@/types/rss';
+
+export type SaveFileOptions = Parameters<AppService['saveFile']>[2];
 
 export abstract class BaseAppService implements AppService {
   osPlatform: OsPlatform = getOSPlatform();
@@ -76,12 +81,15 @@ export abstract class BaseAppService implements AppService {
   canCustomizeRootDir = false;
   canReadExternalDir = false;
   supportsCoverThumbnailOptimization = false;
+  coverThumbnailsOnly = false;
   supportsCanvasContext2DFilter = true;
   supportsViewTransitionsAPI = false;
   supportsViewTransitionGroup = false;
   distChannel = 'readest' as DistChannel;
   storefrontRegionCode: string | null = null;
   isOnlineCatalogsAccessible = true;
+  isBrowserSupported = true;
+  hasKeyboard = true;
 
   protected CURRENT_MIGRATION_VERSION = 20260706;
 
@@ -95,12 +103,7 @@ export abstract class BaseAppService implements AppService {
   abstract saveFile(
     filename: string,
     content: string | ArrayBuffer | null,
-    options?: {
-      filePath?: string;
-      mimeType?: string;
-      share?: boolean;
-      sharePosition?: { x: number; y: number; preferredEdge?: 'top' | 'bottom' | 'left' | 'right' };
-    },
+    options?: SaveFileOptions,
   ): Promise<boolean>;
   abstract saveImageToGallery(
     filename: string,
@@ -120,7 +123,7 @@ export abstract class BaseAppService implements AppService {
 
   // Databases live at the resolved fs path on native and node; the web app
   // overrides both because its databases live in OPFS under flattened names,
-  // invisible to the IndexedDB-backed fs layer.
+  // invisible to the fs layer.
   async databaseExists(path: string, base: BaseDir): Promise<boolean> {
     return this.fs.exists(path, base);
   }
@@ -300,6 +303,9 @@ export abstract class BaseAppService implements AppService {
 
   async saveSettings(settings: SystemSettings): Promise<void> {
     await Settings.saveSettings(this.fs, settings);
+    // Other windows re-read settings.json, so one that loaded earlier doesn't
+    // write its stale copy back over this save (#4580, #8532).
+    void broadcastGlobalSettings(settings);
   }
 
   getCoverImageUrl = (book: Book): string => BookSvc.getCoverImageUrl(this.coverCtx, book);
@@ -422,44 +428,79 @@ export abstract class BaseAppService implements AppService {
   }
 
   async deleteBook(book: Book, deleteAction: DeleteAction): Promise<void> {
-    const loadTTSCleanup = async () => {
-      const [downloads, cache, sessions] = await Promise.all([
+    // Purge removes the cache directory itself. Other local actions keep
+    // their queued audio if deleting the book file fails.
+    if (deleteAction !== 'purge') {
+      await CloudSvc.deleteBook(this.fs, book, deleteAction);
+      if (deleteAction === 'cloud') return;
+    }
+    const [{ ttsDownloadManager }, { clearBookTTSDownloads }, { ttsSessionManager }] =
+      await Promise.all([
         import('@/services/tts/ttsDownloadManager'),
         import('@/services/tts/providers/bookCacheStore'),
         import('@/services/tts/TTSSessionManager'),
       ]);
-      return {
-        downloadManager: downloads.ttsDownloadManager,
-        clearDownloads: cache.clearBookTTSDownloads,
-        sessionManager: sessions.ttsSessionManager,
-      };
+    const clearAudio = async () => {
+      // Cache housekeeping must not turn a successful delete into a failure.
+      try {
+        await clearBookTTSDownloads(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to clear downloaded TTS audio for deleted book', err);
+      }
     };
-    let ttsCleanup: Awaited<ReturnType<typeof loadTTSCleanup>> | undefined;
-
-    // Purge recursively removes the cache directory, so its open TTS database
-    // must be quiesced before the filesystem delete. Other local actions keep
-    // failure semantics unchanged and clean up only after their delete lands.
     if (deleteAction === 'purge') {
-      ttsCleanup = await loadTTSCleanup();
-      await ttsCleanup.downloadManager.removeBook(book.hash);
-      await ttsCleanup.sessionManager.stopBook(book.hash, 'deleted');
+      recordPurge(book.hash);
+      await ttsDownloadManager.purgeBook(book.hash, async () => {
+        await ttsSessionManager.stopBook(book.hash, 'deleted');
+        await CloudSvc.deleteBook(this.fs, book, deleteAction);
+        if (this.hasWindow) {
+          const { broadcastBookPurge } = await import('@/store/bookDataStore');
+          void broadcastBookPurge(book.hash).catch((err) =>
+            console.warn('Failed to send a book purge to other windows', err),
+          );
+        }
+        await clearAudio();
+      });
+    } else {
+      await ttsDownloadManager.removeBook(book.hash);
+      await ttsSessionManager.stopBook(book.hash, 'deleted');
+      await clearAudio();
     }
-    await CloudSvc.deleteBook(this.fs, book, deleteAction);
-    if (deleteAction === 'cloud') return;
-    ttsCleanup ??= await loadTTSCleanup();
-
-    // Keep cleanup at the shared local-deletion boundary so library actions,
-    // sync-driven removal, and account purge all follow the same contract.
-    // The book deletion has already succeeded; cache housekeeping is
-    // best-effort and must not turn that success into a failed delete.
-    if (deleteAction !== 'purge') {
-      await ttsCleanup.downloadManager.removeBook(book.hash);
-      await ttsCleanup.sessionManager.stopBook(book.hash, 'deleted');
-    }
-    try {
-      await ttsCleanup.clearDownloads(this, book.hash);
-    } catch (err) {
-      console.warn('Failed to clear downloaded TTS audio for deleted book', err);
+    // Only purge drops the X-Ray: it costs tokens to make again, so the other
+    // deletes keep it, as they keep the book's progress and notes.
+    if (deleteAction === 'purge') {
+      try {
+        // Kept in localStorage, outside the book's folder.
+        clearRsvpPosition(book.hash);
+      } catch (err) {
+        console.warn('Failed to clear the Speed Reading position of a purged book', err);
+      }
+      try {
+        // A book closed while its X-Ray updates keeps updating, here or in
+        // its own reader window.
+        const { purgeBookXRay } = await import('@/services/xray/xrayService');
+        await purgeBookXRay(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to delete the X-Ray of a purged book', err);
+      }
+      try {
+        const { purgeBookIndexes } = await import('@/services/ai/bookIndexJobs');
+        await purgeBookIndexes(this, book.hash);
+      } catch (err) {
+        console.warn('Failed to delete legacy AI index data for a purged book', err);
+      }
+      try {
+        const { aiStore } = await import('@/services/ai/storage/aiStore');
+        await aiStore.clearBookConversations(book.hash);
+      } catch (err) {
+        console.warn('Failed to delete legacy AI conversations for a purged book', err);
+      }
+      try {
+        const { useAIChatStore } = await import('@/store/aiChatStore');
+        useAIChatStore.getState().clearBook(book.hash);
+      } catch (err) {
+        console.warn('Failed to clear in-memory AI chat state for a purged book', err);
+      }
     }
   }
 
@@ -577,17 +618,15 @@ export abstract class BaseAppService implements AppService {
   }
 
   async exportBook(book: Book): Promise<boolean> {
-    return BookSvc.exportBook(
-      this.fs,
-      book,
-      this.resolveFilePath.bind(this),
-      this.copyFile.bind(this),
-      this.saveFile.bind(this),
-    );
+    return BookSvc.exportBook(this.fs, book, this);
   }
 
   async refreshBookMetadata(book: Book): Promise<boolean> {
     return BookSvc.refreshBookMetadata(this.fs, book);
+  }
+
+  async extractBookCover(book: Book): Promise<Blob | null> {
+    return BookSvc.extractBookCover(this.fs, book);
   }
 
   async isBookAvailable(book: Book): Promise<boolean> {
@@ -639,6 +678,18 @@ export abstract class BaseAppService implements AppService {
     return BookSvc.saveBookNav(this.fs, book, nav);
   }
 
+  async getBookFileStamp(book: Book) {
+    return BookSvc.getBookFileStamp(this.fs, book);
+  }
+
+  async loadBookCache(book: Book, name: string, fileStamp: string) {
+    return BookSvc.loadBookCache(this.fs, book, name, fileStamp);
+  }
+
+  async saveBookCache(book: Book, name: string, data: string, fileStamp: string) {
+    return BookSvc.saveBookCache(this.fs, book, name, data, fileStamp);
+  }
+
   async loadFeeds(): Promise<RssFeed[]> {
     return loadFeedsFromDisk(this.fs);
   }
@@ -648,7 +699,11 @@ export abstract class BaseAppService implements AppService {
   }
 
   async loadLibraryBooks(): Promise<Book[]> {
-    return LibrarySvc.loadLibraryBooks(this.fs, this.generateCoverImageUrl.bind(this));
+    // Native cover URLs are paths. Web covers require a file read, so views load them on demand.
+    return LibrarySvc.loadLibraryBooks(
+      this.fs,
+      this.appPlatform === 'web' ? undefined : this.getCoverImageUrl,
+    );
   }
 
   requestCoverThumbnail(_book: Book): void {

@@ -1,5 +1,6 @@
 'use client';
 
+import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { MdCheckCircle } from 'react-icons/md';
@@ -71,87 +72,107 @@ export default function LinkDevice() {
     }
   };
 
+  const linked = !!user && status === 'linked';
+
   return (
     <div
-      className='bg-base-100 full-height overflow-y-auto'
+      className='bg-base-100 full-height flex flex-col'
       style={inApp ? { paddingTop: `${safeAreaInsets?.top || 0}px` } : undefined}
     >
-      {inApp && <ProfileHeader onGoBack={goBack} />}
-      <div className='mx-auto flex max-w-[480px] flex-col gap-6 px-4 py-16'>
-        <header>
-          <h1 className='text-xl font-semibold tracking-tight'>{_('Link a Reader')}</h1>
-          <p className='text-base-content/70 mt-1 text-sm'>
-            {_(
-              'The reader gets your Readest library, reading statistics and reading progress. Only enter a code shown on your own reader.',
-            )}
-          </p>
-        </header>
+      {inApp && <ProfileHeader title={_('Link a Reader')} onGoBack={goBack} />}
+      <div className='flex min-h-0 flex-1 flex-col overflow-y-auto'>
+        <div
+          className={clsx(
+            'mx-auto flex w-full max-w-[480px] flex-col gap-6 px-4 text-center',
+            inApp ? 'pb-16 pt-4' : 'py-16',
+            linked && 'my-auto',
+          )}
+        >
+          {!inApp && !linked && (
+            <h1 className='text-xl font-semibold tracking-tight'>{_('Link a Reader')}</h1>
+          )}
+          {!linked && (
+            <p className='text-base-content/70 text-balance text-sm leading-relaxed'>
+              {_(
+                'The reader gets your Readest library, reading statistics and reading progress. Only enter a code shown on your own reader.',
+              )}
+            </p>
+          )}
 
-        {!user ? (
-          <div className='flex flex-col gap-3'>
-            {/* A phone browser is rarely signed in to Readest, and on iOS a social
+          {!user ? (
+            <div className='flex flex-col gap-3'>
+              {/* A phone browser is rarely signed in to Readest, and on iOS a social
               sign-in started here finishes in the app (/auth/* is a Universal
               Link), so offer the app, which usually is signed in. */}
-            {!inApp && (
-              <a
-                href={`readest://link?code=${encodeURIComponent(code)}`}
-                className='btn btn-contrast'
-              >
-                <IoOpenOutline className='h-5 w-5' aria-hidden='true' />
-                {_('Open in app')}
-              </a>
-            )}
-            <button
-              type='button'
-              className={inApp ? 'btn btn-contrast' : 'btn btn-ghost'}
-              onClick={() => navigateToLogin(router)}
-            >
-              {_('Sign in to continue')}
-            </button>
-          </div>
-        ) : status === 'linked' ? (
-          <p className='flex items-center gap-2 text-sm'>
-            <MdCheckCircle className='text-success h-5 w-5 shrink-0' />
-            {_('Your reader is linked. It finishes signing in on its own.')}
-          </p>
-        ) : (
-          <form
-            className='flex flex-col gap-3'
-            onSubmit={(e) => {
-              e.preventDefault();
-              void link();
-            }}
-          >
-            <input
-              className='input eink-bordered w-full text-center font-mono text-lg uppercase tracking-widest'
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder='XXXX-XXXX'
-              aria-label={_('Code')}
-              autoComplete='off'
-              spellCheck={false}
-            />
-            <p className='text-base-content/60 text-xs'>
-              {_('Linking to {{account}}', { account: user.email ?? '' })}
-            </p>
-            {status === 'failed' && (
-              <p className='text-error text-sm'>
-                {_('Could not link the reader. Check the code, or sign in again on the reader.')}
-              </p>
-            )}
-            <button
-              type='submit'
-              className='btn btn-contrast'
-              disabled={!code.trim() || status === 'linking'}
-            >
-              {status === 'linking' ? (
-                <span className='loading loading-spinner loading-sm' />
-              ) : (
-                _('Link Reader')
+              {!inApp && (
+                <a
+                  href={`readest://link?code=${encodeURIComponent(code)}`}
+                  className='btn btn-contrast'
+                >
+                  <IoOpenOutline className='h-5 w-5' aria-hidden='true' />
+                  {_('Open in app')}
+                </a>
               )}
-            </button>
-          </form>
-        )}
+              <button
+                type='button'
+                className={inApp ? 'btn btn-contrast' : 'btn btn-ghost'}
+                onClick={() => navigateToLogin(router)}
+              >
+                {_('Sign in to continue')}
+              </button>
+            </div>
+          ) : linked ? (
+            <>
+              <MdCheckCircle className='text-success mx-auto h-14 w-14' aria-hidden='true' />
+              <p className='text-balance text-sm leading-relaxed'>
+                {_('Your reader is linked. It finishes signing in on its own.')}
+              </p>
+              {/* A browser tab opened from a reader's link has nowhere to go back to. */}
+              {inApp && (
+                <button type='button' className='btn btn-contrast' onClick={goBack}>
+                  {_('Done')}
+                </button>
+              )}
+            </>
+          ) : (
+            <form
+              className='flex flex-col gap-3'
+              onSubmit={(e) => {
+                e.preventDefault();
+                void link();
+              }}
+            >
+              <input
+                className='input eink-bordered w-full text-center font-mono text-lg uppercase tracking-widest'
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder='XXXX-XXXX'
+                aria-label={_('Code')}
+                autoComplete='off'
+                spellCheck={false}
+              />
+              <p className='text-base-content/60 text-xs'>
+                {_('Linking to {{account}}', { account: user.email ?? '' })}
+              </p>
+              {status === 'failed' && (
+                <p className='text-error text-sm'>
+                  {_('Could not link the reader. Check the code, or sign in again on the reader.')}
+                </p>
+              )}
+              <button
+                type='submit'
+                className='btn btn-contrast'
+                disabled={!code.trim() || status === 'linking'}
+              >
+                {status === 'linking' ? (
+                  <span className='loading loading-spinner loading-sm' />
+                ) : (
+                  _('Link Reader')
+                )}
+              </button>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );

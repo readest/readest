@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import type { AppService } from '@/types/system';
+import type { Book } from '@/types/book';
 import type { EnvConfigType } from '@/services/environment';
+import type { DBSendInboxItem } from '@/types/sendRecords';
+import { pageNavigateHeaders } from '@/services/send/conversion/httpHeaders';
 
 const appService = {} as AppService;
 const envConfig = {} as EnvConfigType;
@@ -23,6 +26,7 @@ vi.mock('@/services/send/conversion/conversionWorker', () => ({
   convertToEpubWithWorker: vi.fn(),
   convertFileIfNeeded: vi.fn(),
 }));
+vi.mock('@/services/webBrowser/browserFetch', () => ({ browserFetch: vi.fn() }));
 vi.mock('@/services/send/devicePrefs', () => ({ isInboxDrainEnabled: () => true }));
 vi.mock('@/services/send/inboxDrainer', () => ({
   DEFAULT_MAX_ITEMS_PER_PASS: 5,
@@ -30,7 +34,11 @@ vi.mock('@/services/send/inboxDrainer', () => ({
 }));
 
 import { drainInbox } from '@/services/send/inboxDrainer';
+import { browserFetch } from '@/services/webBrowser/browserFetch';
+import { convertToEpubWithWorker } from '@/services/send/conversion/conversionWorker';
 import { useInboxDrainer } from '@/hooks/useInboxDrainer';
+import { ingestFile } from '@/services/ingestService';
+import { useLibraryStore } from '@/store/libraryStore';
 
 const { readFlowState } = await import('@/services/sync/dataFlow/log');
 const mockedDrain = vi.mocked(drainInbox);
@@ -59,6 +67,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -149,5 +158,51 @@ describe('useInboxDrainer', () => {
     renderHook(() => useInboxDrainer());
     await advance(0);
     expect(mockedDrain).toHaveBeenCalledTimes(2);
+  });
+
+  test('saves the deletion of the copy a newer file replaced', async () => {
+    const updateBooks = vi.fn();
+    useLibraryStore.setState({ library: [], updateBooks });
+    const book = { hash: 'new', title: 'Dune' } as Book;
+    const replaced = { ...book, hash: 'old', deletedAt: 1 };
+    vi.mocked(ingestFile).mockImplementationOnce(async ({ retired }) => {
+      retired?.push(replaced);
+      return book;
+    });
+    renderHook(() => useInboxDrainer());
+    await advance(0);
+    const { importItem } = mockedDrain.mock.calls[0]![0];
+
+    await importItem(new File(['epub'], 'Dune.epub'), { id: 'i1' } as DBSendInboxItem);
+    expect(updateBooks).toHaveBeenCalledWith(envConfig, [replaced, book]);
+  });
+
+  test('fetches an emailed link natively on Tauri, where the webview fetch fails CORS', async () => {
+    const page = '<html><body><article>Article text</article></body></html>';
+    vi.mocked(browserFetch).mockResolvedValueOnce(new Response(page, { status: 200 }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch (example.substack.com)');
+      }),
+    );
+    const book = new File(['epub'], 'Post.epub');
+    vi.mocked(convertToEpubWithWorker).mockResolvedValueOnce({
+      file: book,
+      title: 'Post',
+      author: '',
+    });
+    renderHook(() => useInboxDrainer());
+    await advance(0);
+    const { resolvePayload } = mockedDrain.mock.calls[0]![0];
+    const item = { id: 'i1', kind: 'url', url: 'https://example.substack.com/p/post' };
+
+    await expect(resolvePayload(item as DBSendInboxItem)).resolves.toBe(book);
+    expect(browserFetch).toHaveBeenCalledWith(item.url, { headers: pageNavigateHeaders() });
+    expect(convertToEpubWithWorker).toHaveBeenCalledWith({
+      kind: 'article',
+      html: page,
+      url: item.url,
+    });
   });
 });

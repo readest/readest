@@ -6,6 +6,9 @@ export interface FooterBarProps {
   bookFormat: BookFormat;
   isHoveredAnim: boolean;
   gridInsets: Insets;
+  // For Speed Reading, which covers the toolbars and hides the navigation
+  // buttons: the reading page's insets. The toolbars' where left out.
+  overlayInsets?: Insets;
 }
 
 export interface NavigationHandlers {

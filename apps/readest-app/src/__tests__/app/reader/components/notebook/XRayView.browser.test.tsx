@@ -91,12 +91,12 @@ const isTappable = (element: Element) => {
 
 // A phone in landscape leaves the X-Ray tab less height than its filters take
 // (#8270): on Android they wrapped onto five lines in a 244px Notebook; here
-// four lines in a 330px one overflow by as much.
+// four lines in a 290px one overflow by as much.
 it('scrolls the filters away with the entries in a short Notebook', async () => {
-  await page.viewport(800, 330);
+  await page.viewport(800, 290);
   h.xray = xrayOfEverySection(12);
   const { container } = render(
-    <div className='flex flex-col' style={{ width: 240, height: 330 }}>
+    <div className='flex flex-col' style={{ width: 240, height: 290 }}>
       <header className='h-11 shrink-0'>X-Ray</header>
       <XRayView bookKey='hash-1' />
       <nav className='h-[52px] shrink-0'>Tabs</nav>
@@ -116,23 +116,20 @@ it('scrolls the filters away with the entries in a short Notebook', async () => 
   scrollArea.scrollTop = scrollArea.scrollHeight;
   await act(nextFrame);
   expect(isTappable(await screen.findByText('artifact 12')), 'the last entry').toBe(true);
-  // The update stays below the list, clear of the tab bar.
-  const update = screen.getByRole('button', { name: 'Update X-Ray' });
-  expect(isTappable(update), 'Update X-Ray').toBe(true);
 });
 
 it('scrolls the filters from their first frame in a short Notebook', async () => {
-  await page.viewport(800, 330);
+  await page.viewport(800, 290);
   h.xray = xrayOfEverySection(12);
   const { container } = render(
-    <div className='flex flex-col' style={{ width: 240, height: 330 }}>
+    <div className='flex flex-col' style={{ width: 240, height: 290 }}>
       <header className='h-11 shrink-0'>X-Ray</header>
       <XRayView bookKey='hash-1' />
       <nav className='h-[52px] shrink-0'>Tabs</nav>
     </div>,
   );
   // Checked as the filters appear, before the browser paints that frame,
-  // which would otherwise draw them over the Update row.
+  // which would otherwise draw them over the end of the tab.
   const scrollable = await new Promise<boolean>((resolve) => {
     const observer = new MutationObserver(() => {
       const filters = screen.queryByRole('group', { name: 'X-Ray' });
@@ -198,4 +195,41 @@ it('shows every X-Ray section in a narrow Notebook', async () => {
     expect(rect.left, section.textContent!).toBeGreaterThanOrEqual(left);
     expect(rect.right, section.textContent!).toBeLessThanOrEqual(right);
   }
+});
+
+// An entry's description and facts are what a reader opens it for. They read
+// at the Notebook's size, as its name does: 14px, where 12px was hard to read
+// in Chinese, and 16px on a phone, where the Notebook's text is larger.
+it.each([
+  [1024, 14],
+  [390, 16],
+])("reads an entry's description and facts at the Notebook's size, %ipx wide", async (width, px) => {
+  await page.viewport(width, 768);
+  const xray = new XRay();
+  xray.add({
+    entities: [
+      {
+        name: '四阿哥',
+        type: 'character',
+        aliases: [],
+        description: '清朝皇子，住在阿哥所。',
+        facts: [{ key: '身份', value: '皇子' }],
+        quotes: [],
+      },
+    ],
+    relationships: [],
+    events: [],
+  });
+  h.xray = xray;
+  // The Notebook's own text size.
+  render(
+    <div className='flex flex-col text-base sm:text-sm' style={{ width: 280, height: 600 }}>
+      <XRayView bookKey='hash-1' />
+    </div>,
+  );
+  const name = await screen.findByText('四阿哥');
+  await act(async () => name.click());
+  const size = (text: string) => parseFloat(getComputedStyle(screen.getByText(text)).fontSize);
+  expect(size('清朝皇子，住在阿哥所。'), 'the description').toBe(px);
+  expect(size('身份: 皇子'), 'a fact').toBe(px);
 });

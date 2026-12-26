@@ -102,22 +102,21 @@ describe('one-time bookshelf settings migration', () => {
     }
   }
 
-  it('uses the previous defaults when an older config has no library flags', async () => {
-    for (const key of [
-      'libraryRecentShelfEnabled',
-      'libraryHideCovers',
-      'libraryCoverFit',
-      'librarySkeuomorphicCovers',
-    ] as const)
-      delete disk.settings![key];
+  it('saves missing device IDs and the previous shelf defaults together once', async () => {
+    disk.settings = {};
     const settings = await loadSettings(ctx);
-    expect(settings.bookshelves?.legacySettingsMigrated).toBe(true);
+    expect(disk.settings.kosync?.deviceId).toBeTruthy();
+    expect(disk.settings.bookorbit?.deviceId).toBeTruthy();
+    expect(disk.settings.replicaDeviceId).toBeTruthy();
+    expect(disk.settings.bookshelves?.legacySettingsMigrated).toBe(true);
     expect(readBookshelves(settings).find((s) => s.id === 'recent')).toMatchObject({
       enabled: false,
       hideCovers: false,
       coverFit: 'crop',
       skeuomorphicCovers: false,
     });
+    await loadSettings(ctx);
+    expect(disk.save).toHaveBeenCalledOnce();
   });
 
   it('does not reapply legacy preferences after a restart', async () => {

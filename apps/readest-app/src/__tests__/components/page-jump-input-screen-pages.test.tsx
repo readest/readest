@@ -29,11 +29,15 @@ vi.mock('@/store/readerStore', () => {
     goTo,
   };
   const state = {
+    viewStates: {},
     hoveredBookKey: 'book1',
     getView: () => view,
     getViewSettings: () => viewSettings,
   };
-  return { useReaderStore: () => state };
+  // Called with a selector, or without one for the whole state.
+  return {
+    useReaderStore: (select?: (s: typeof state) => unknown) => (select ? select(state) : state),
+  };
 });
 // Three chapters of 3000, 3000 and 6000 bytes.
 const bookDoc = vi.hoisted(() => ({ sections: [{ size: 3000 }, { size: 3000 }, { size: 6000 }] }));

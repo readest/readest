@@ -75,6 +75,14 @@ class QuotaExceededError(ReadestAPIError):
     """The server rejected an upload for insufficient storage quota."""
 
 
+class RateLimitedError(ReadestAPIError):
+    """Readest Cloud is throttling this account (429); retry_after is in seconds."""
+
+    def __init__(self, message, status=None, retry_after=None):
+        super().__init__(message, status)
+        self.retry_after = retry_after
+
+
 # ---------------------------------------------------------------------------
 # Content hashes
 # ---------------------------------------------------------------------------
@@ -313,6 +321,21 @@ class ReadestClient:
             if 'quota' in message.lower():
                 raise QuotaExceededError(message, status)
             raise AuthRequiredError(message, status)
+        if status == 429:
+            retry_after = parsed.get('retryAfter') if isinstance(parsed, dict) else None
+            if isinstance(retry_after, (int, float)) and retry_after > 0:
+                when = time.strftime('%H:%M', time.localtime(time.time() + retry_after))
+                message = _(
+                    'Readest Cloud is limiting sync requests from this account. '
+                    'Try again after %s.'
+                ) % when
+            else:
+                retry_after = None
+                message = _(
+                    'Readest Cloud is limiting sync requests from this account. '
+                    'Try again later.'
+                )
+            raise RateLimitedError(message, status, retry_after)
         if status != 200:
             raise ReadestAPIError(
                 self._error_message(parsed, payload, _('Request failed (%s)') % status), status

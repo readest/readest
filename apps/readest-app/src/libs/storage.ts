@@ -2,6 +2,7 @@ import { getAPIBaseUrl, isWebAppPlatform } from '@/services/environment';
 import { AppService } from '@/types/system';
 import { getUserID } from '@/utils/access';
 import { fetchWithAuth } from '@/utils/fetch';
+import { getPathFilename } from '@/utils/path';
 import {
   tauriUpload,
   tauriDownload,
@@ -160,6 +161,8 @@ type DownloadFileParams = {
   singleThreaded?: boolean;
   skipSslVerification?: boolean;
   onProgress?: ProgressHandler;
+  /** Cancels it. Only the apps can. */
+  signal?: AbortSignal;
 };
 
 export const downloadFile = async ({
@@ -171,6 +174,7 @@ export const downloadFile = async ({
   singleThreaded,
   skipSslVerification,
   onProgress,
+  signal,
 }: DownloadFileParams) => {
   try {
     let downloadUrl = url;
@@ -196,12 +200,17 @@ export const downloadFile = async ({
     }
 
     if (isWebAppPlatform()) {
-      const { headers: responseHeaders, blob } = await webDownload(
-        downloadUrl,
-        onProgress,
-        headers,
-      );
-      await appService.writeFile(dst, 'None', await blob.arrayBuffer());
+      const {
+        headers: responseHeaders,
+        blob,
+        dispose,
+      } = await webDownload(downloadUrl, onProgress, headers);
+      try {
+        // A File wrapper copies nothing: OPFS storage streams it from the download.
+        await appService.writeFile(dst, 'None', new File([blob], getPathFilename(dst)));
+      } finally {
+        await dispose();
+      }
       return responseHeaders;
     } else {
       return await tauriDownload(
@@ -212,6 +221,7 @@ export const downloadFile = async ({
         undefined,
         singleThreaded,
         skipSslVerification,
+        signal,
       );
     }
   } catch (error) {
@@ -232,10 +242,10 @@ export const deleteFile = async (filePath: string) => {
       method: 'DELETE',
     });
   } catch (error) {
-    // Best-effort cloud cleanup: removing the remote copy is non-critical and
-    // callers dispatch this without awaiting, so throwing here surfaces as an
-    // unhandled promise rejection (Sentry READEST-5). Log and swallow instead.
+    // Already gone, which is what the caller asked for.
+    if (error instanceof Error && error.message === 'File not found') return;
     console.warn('File deletion failed:', error);
+    throw error;
   }
 };
 
@@ -273,6 +283,8 @@ export interface FileRecord {
   replica_id: string | null;
   created_at: string;
   updated_at: string | null;
+  // The title of the user's book with this hash; absent from older servers.
+  book_title?: string | null;
 }
 
 export interface ListFilesParams {

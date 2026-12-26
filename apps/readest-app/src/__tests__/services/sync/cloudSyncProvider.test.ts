@@ -298,6 +298,34 @@ describe('icloud backend kind', () => {
   });
 });
 
+describe('dropbox backend kind', () => {
+  test('getEnabledFileSyncBackends appends dropbox after icloud', () => {
+    expect(
+      getEnabledFileSyncBackends(
+        s({
+          webdav: { enabled: true },
+          icloud: { enabled: true },
+          dropbox: { enabled: true },
+        } as never),
+      ),
+    ).toEqual(['webdav', 'icloud', 'dropbox']);
+  });
+
+  test('settingsKeyForBackend maps dropbox to its own slice', () => {
+    expect(settingsKeyForBackend('dropbox')).toBe('dropbox');
+  });
+
+  test('cloudProviderDisplayName names Dropbox', () => {
+    expect(cloudProviderDisplayName('dropbox')).toBe('Dropbox');
+  });
+
+  test('applySyncBooksAutoEnable flips syncBooks on for an enabled dropbox', () => {
+    const settings = s({ dropbox: { enabled: true, syncBooks: false } } as never);
+    expect(applySyncBooksAutoEnable(settings)).toBe(true);
+    expect(settings.dropbox?.syncBooks).toBe(true);
+  });
+});
+
 // The cache is read synchronously by non-React gates, so a signed-out session
 // must not keep the previous account's entitlement. `useQuotaStats` clears it
 // on logout; this pins the wiring that clear depends on.

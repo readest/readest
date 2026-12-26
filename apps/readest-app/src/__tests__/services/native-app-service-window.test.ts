@@ -151,6 +151,35 @@ describe('NativeAppService view transition capabilities', () => {
   });
 });
 
+describe('NativeAppService on a single-window runtime', () => {
+  // Readest Lite draws one window and cannot open another: books open in it and closing
+  // the last one returns to the library, as on mobile, while its window bar stays.
+  test('opens no windows when the runtime says it has only one', async () => {
+    expect((await loadServiceWithOS('linux')).hasWindow).toBe(true);
+    window.__READEST_SINGLE_WINDOW = true;
+    try {
+      const service = await loadServiceWithOS('linux');
+      expect(service.hasWindow).toBe(false);
+      expect(service.hasWindowBar).toBe(true);
+    } finally {
+      delete window.__READEST_SINGLE_WINDOW;
+    }
+  });
+});
+
+describe('NativeAppService on a runtime without a browser', () => {
+  // Readest Lite on a Kindle has no browser to open a link or a provider's sign-in page in.
+  test('says no browser when the runtime has none', async () => {
+    expect((await loadServiceWithOS('linux')).isBrowserSupported).toBe(true);
+    window.__READEST_NO_BROWSER = true;
+    try {
+      expect((await loadServiceWithOS('linux')).isBrowserSupported).toBe(false);
+    } finally {
+      delete window.__READEST_NO_BROWSER;
+    }
+  });
+});
+
 describe('NativeAppService cover optimization', () => {
   test('keeps original covers and only queues a visible cover on demand', async () => {
     let finishOptimization = () => {};
@@ -221,7 +250,7 @@ describe('NativeAppService cover optimization', () => {
 
   test("names each cover's cached thumbnail without listing the cache (#8223)", async () => {
     const hash = '0123456789abcdef0123456789abcdef';
-    const thumbnailDir = '/tmp/app-cache/cover-thumbnails/v1';
+    const thumbnailDir = '/tmp/app-cache/cover-thumbnails/v3';
     invokeMock.mockClear();
     const service = await loadServiceWithOS('windows');
     service.localBooksDir = '/tmp/books';
@@ -405,5 +434,18 @@ describe('NativeAppService folder import', () => {
 
     expect(await service.selectDirectory()).toBe('');
     expect(invokeMock).not.toHaveBeenCalledWith('allow_paths_in_scopes', expect.anything());
+  });
+});
+
+describe('NativeAppService on a device without a keyboard', () => {
+  // Readest Lite's Kindle build: Readest shows its own on-screen keyboard there.
+  test('says no keyboard when the runtime has none', async () => {
+    expect((await loadServiceWithOS('linux')).hasKeyboard).toBe(true);
+    window.__READEST_NO_KEYBOARD = true;
+    try {
+      expect((await loadServiceWithOS('linux')).hasKeyboard).toBe(false);
+    } finally {
+      delete window.__READEST_NO_KEYBOARD;
+    }
   });
 });

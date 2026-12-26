@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import * as CFI from 'foliate-js/epubcfi.js';
 import { XCFI } from '@/utils/xcfi';
 
 describe('CFIToXPointerConverter', () => {
@@ -643,5 +644,36 @@ describe('CFIToXPointerConverter', () => {
       const cfi = base.xPointerToCFI(tableElement);
       expect(wrapped.cfiToXPointer(cfi).xpointer).toBe(base.cfiToXPointer(cfi).xpointer);
     });
+
+    it('numbers same-tag siblings before, inside and after the wrapper in document order', () => {
+      const doc = new DOMParser().parseFromString(
+        `<html><body><p>one</p><div cfi-skip=""><p>two</p><p>three</p></div><p>four</p></body></html>`,
+        'text/html',
+      );
+      const converter = new XCFI(doc, 0);
+      for (const [i, p] of Array.from(doc.querySelectorAll('p')).entries()) {
+        const xp = `/body/DocFragment[1]/body/p[${i + 1}]/text().0`;
+        const range = doc.createRange();
+        range.setStart(p.firstChild!, 0);
+        const cfi = CFI.joinIndir('/6/2', CFI.fromRange(range));
+        expect(converter.xPointerToCFI(xp), xp).toBe(cfi);
+        expect(converter.cfiToXPointer(cfi).xpointer).toBe(xp);
+      }
+      expect(() => converter.xPointerToCFI('/body/DocFragment[1]/body/p[5]')).toThrow();
+    });
+  });
+
+  it('reads the tags of no siblings after the one a KOReader XPointer names', () => {
+    const doc = new DOMParser().parseFromString(
+      `<html><body>${'<p>Text</p>'.repeat(100)}</body></html>`,
+      'text/html',
+    );
+    const paragraphs = Array.from(doc.querySelectorAll('p'));
+    const tagName = vi.spyOn(Element.prototype, 'tagName', 'get');
+    const converter = new XCFI(doc, 0);
+    converter.xPointerToCFI('/body/DocFragment[1]/body/p[3]/text().0');
+    const read = new Set(tagName.mock.contexts);
+    tagName.mockRestore();
+    expect(paragraphs.filter((p) => read.has(p))).toHaveLength(3);
   });
 });

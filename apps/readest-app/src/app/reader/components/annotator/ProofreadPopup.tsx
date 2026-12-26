@@ -12,6 +12,7 @@ import { Position, TextSelection } from '@/utils/sel';
 import { isPunctuationOnly, isWholeWord } from '@/utils/word';
 import Select from '@/components/Select';
 import Popup from '@/components/Popup';
+import { Insets } from '@/types/misc';
 import { Toggle } from '@/components/primitives/toggle';
 import { useThemeStore } from '@/store/themeStore';
 
@@ -35,6 +36,7 @@ interface ProofreadPopupProps {
   trianglePosition: Position;
   popupWidth: number;
   popupHeight: number;
+  safeAreaInsets?: Insets;
   onConfirm?: (options: CreateProofreadRuleOptions) => void;
   onDismiss: () => void;
   onManage?: () => void;
@@ -47,6 +49,7 @@ const ProofreadPopup: React.FC<ProofreadPopupProps> = ({
   trianglePosition,
   popupWidth,
   popupHeight,
+  safeAreaInsets,
   onConfirm,
   onDismiss,
   onManage,
@@ -170,6 +173,7 @@ const ProofreadPopup: React.FC<ProofreadPopupProps> = ({
         trianglePosition={trianglePosition}
         width={popupWidth}
         minHeight={popupHeight}
+        safeAreaInsets={safeAreaInsets}
         position={position}
         // `Popup` caps the height at the room above the selection, which can be
         // shorter than this form. Clip here and let the body scroll so nothing

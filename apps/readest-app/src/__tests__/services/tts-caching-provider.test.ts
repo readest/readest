@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { CachingProvider, computeTTSCacheKey, TTSCacheStore } from '@/services/tts/providers/cache';
+import { EdgeSpeechProvider } from '@/services/tts/providers/edge';
 import {
   SpeechProvider,
   SpeechSynthesisPermanentError,
@@ -45,6 +46,23 @@ describe('CachingProvider', () => {
     inner = makeInner();
     store = new MemoryStore();
     provider = new CachingProvider(inner, store);
+  });
+
+  test('does not replay Edge audio made before the text was spelled out', async () => {
+    const edge = new EdgeSpeechProvider();
+    const synthesize = vi
+      .spyOn(edge, 'synthesize')
+      .mockResolvedValue({ audio: new ArrayBuffer(8), boundaries: BOUNDARIES });
+    const cached = new CachingProvider(edge, store);
+    const old = { audio: new ArrayBuffer(8), boundaries: BOUNDARIES };
+    const abbreviated = { ...req('dl. Pop'), lang: 'ro' };
+    const plain = { ...req('Bună ziua'), lang: 'ro' };
+    store.map.set(computeTTSCacheKey('edge-tts', abbreviated), old);
+    store.map.set(computeTTSCacheKey('edge-tts', plain), old);
+    await cached.synthesize(plain, signal());
+    expect(synthesize).not.toHaveBeenCalled();
+    await cached.synthesize(abbreviated, signal());
+    expect(synthesize).toHaveBeenCalledTimes(1);
   });
 
   test('clearing downloads forgets the audio kept in memory too', async () => {
@@ -111,12 +129,33 @@ describe('CachingProvider', () => {
     });
     await provider.synthesize(req('b'), signal());
     const cached = await provider.cachedSentences(7, [
-      { ordinal: 0, req: req('a') },
-      { ordinal: 1, req: req('b') },
+      { ordinal: 0, reqs: [req('a')] },
+      { ordinal: 1, reqs: [req('b')] },
     ]);
     expect(cached).toEqual(new Set([1]));
     expect(batched.recordMarkKeys).toHaveBeenCalledWith(7, [
-      { ordinal: 1, key: computeTTSCacheKey('fake', req('b')) },
+      { ordinal: 1, key: computeTTSCacheKey('fake', req('b')), leadKeys: [] },
+    ]);
+  });
+
+  test('a sentence split into parts is cached once every part is, with every part', async () => {
+    const batched = Object.assign(store, {
+      cachedKeys: vi.fn(async (keys: string[]) => new Set(keys.filter((k) => store.map.has(k)))),
+      recordMarkKeys: vi.fn(async () => {}),
+    });
+    await provider.synthesize(req('Yes'), signal());
+    await provider.synthesize(req(', she said.'), signal());
+    const cached = await provider.cachedSentences(7, [
+      { ordinal: 0, reqs: [req('Yes'), req(', she said.')] },
+      { ordinal: 1, reqs: [req('Yes'), req('not yet')] },
+    ]);
+    expect(cached).toEqual(new Set([0]));
+    expect(batched.recordMarkKeys).toHaveBeenCalledWith(7, [
+      {
+        ordinal: 0,
+        key: computeTTSCacheKey('fake', req(', she said.')),
+        leadKeys: [computeTTSCacheKey('fake', req('Yes'))],
+      },
     ]);
   });
 

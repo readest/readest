@@ -1,12 +1,13 @@
 import clsx from 'clsx';
 import dynamic from 'next/dynamic';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookDataStore, useBookData, useBookConfig } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { NotebookTab, useNotebookStore } from '@/store/notebookStore';
+import { dismissXRayError } from '@/services/xray/xrayService';
 import { useAIChatStore } from '@/store/aiChatStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useThemeStore } from '@/store/themeStore';
@@ -26,13 +27,14 @@ import {
   flushNotebookDocument,
   useNotebookDocumentCoordinator,
 } from '../../hooks/useNotebookDocumentCoordinator';
-import AIAssistant from './AIAssistant';
 import DictionaryView from './DictionaryView';
 import NotebookHeader from './Header';
 import NotebookEditor from './NotebookEditor';
 import NotebookTabNavigation from './NotebookTabNavigation';
 
 const XRayView = dynamic(() => import('./XRayView'), { ssr: false });
+// Loaded on the AI tab: it brings the AI SDKs and assistant-ui with it.
+const AIAssistant = dynamic(() => import('./AIAssistant'), { ssr: false });
 
 const MIN_NOTEBOOK_WIDTH = 0.15;
 const MAX_NOTEBOOK_WIDTH = 0.45;
@@ -61,6 +63,8 @@ const Notebook: React.FC = () => {
   const setConfig = useBookDataStore((s) => s.setConfig);
   const updateBooknotes = useBookDataStore((s) => s.updateBooknotes);
   const saveConfig = useBookDataStore((s) => s.saveConfig);
+  const bookData = useBookData(sideBarBookKey);
+  const hasBookDoc = Boolean(bookData?.bookDoc);
   const { getViewSettings } = useReaderStore();
   const { activeConversationId } = useAIChatStore();
 
@@ -123,6 +127,26 @@ const Notebook: React.FC = () => {
     // The settings store only hydrates the Notebook store when this panel mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // By book hash, as errors are kept: a reopened book, or the same book in
+  // another pane, has a new key but the same X-Ray.
+  const viewedXRayBookRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const isXRayVisible = isNotebookVisible && notebookActiveTab === 'xray' && hasBookDoc;
+    const book = isXRayVisible && sideBarBookKey ? sideBarBookKey.split('-')[0]! : null;
+    const prevBook = viewedXRayBookRef.current;
+    if (prevBook && prevBook !== book) dismissXRayError(prevBook);
+    viewedXRayBookRef.current = book;
+  }, [hasBookDoc, isNotebookVisible, notebookActiveTab, sideBarBookKey]);
+
+  // Leaving the reader leaves the X-Ray tab too.
+  useEffect(
+    () => () => {
+      if (viewedXRayBookRef.current) dismissXRayError(viewedXRayBookRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const onNavigate = () => {
@@ -195,7 +219,6 @@ const Notebook: React.FC = () => {
       onResize: handleNotebookResize,
     });
 
-  const bookData = useBookData(sideBarBookKey);
   const bookConfig = useBookConfig(sideBarBookKey);
   if (!sideBarBookKey) return null;
   const excerptNotes = (bookConfig?.booknotes ?? [])
@@ -204,6 +227,7 @@ const Notebook: React.FC = () => {
   const viewSettings = getViewSettings(sideBarBookKey);
   if (!bookData?.bookDoc) return null;
   const languageDir = getBookDirFromLanguage(bookData.bookDoc.metadata.language);
+  const panelDir = viewSettings?.rtl && languageDir === 'rtl' ? 'rtl' : 'ltr';
   // The panel takes the book's `dir`, but its screen edge follows the UI: the
   // right, or the left in an RTL UI.
   const uiRtl = getDirFromUILanguage() === 'rtl';
@@ -233,7 +257,7 @@ const Notebook: React.FC = () => {
         )}
         role='group'
         aria-label={_('Notebook')}
-        dir={viewSettings?.rtl && languageDir === 'rtl' ? 'rtl' : 'ltr'}
+        dir={panelDir}
         style={{
           width: isMobile ? '100%' : notebookWidth,
           maxWidth: isMobile ? '100%' : `${MAX_NOTEBOOK_WIDTH * 100}%`,
@@ -307,7 +331,7 @@ const Notebook: React.FC = () => {
             <AIAssistant key={activeConversationId ?? 'new'} bookKey={sideBarBookKey} />
           </div>
         ) : notebookActiveTab === 'dictionary' ? (
-          <DictionaryView />
+          <DictionaryView dir={panelDir} />
         ) : notebookActiveTab === 'xray' ? (
           <XRayView key={sideBarBookKey} bookKey={sideBarBookKey} />
         ) : (

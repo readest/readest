@@ -293,6 +293,25 @@ describe('restoreFromBackupZip on Tauri', () => {
     ];
   });
 
+  it('restores the other files when the native extractor stops at a damaged one', async () => {
+    mocks.invoke.mockRejectedValue(new Error(`${LIVE_HASH}/book.epub: Invalid checksum`));
+    mocks.entries[1]!.getData = async () => {
+      throw new Error('Invalid signature');
+    };
+
+    const result = await restoreFromBackupZip(
+      { ...appService, getBookFileSize: async () => 1 } as AppService,
+      new Blob(),
+      undefined,
+      'content://picked/zip',
+    );
+
+    expect(result.filesSkipped).toBe(1);
+    expect(calls).not.toContain(`write:${LIVE_HASH}/book.epub`);
+    expect(calls).toContain(`write:${NEW_HASH}/book.epub`);
+    expect(calls).toContain(`write:${LIVE_HASH}/config.json`);
+  });
+
   it('extracts the bulk entries natively, merges config.json in JS, then imports orphans', async () => {
     const progress: [number, number, string][] = [];
     mocks.invoke.mockImplementation(
@@ -375,6 +394,22 @@ describe('restoreFromBackupZip on Tauri', () => {
       expect.anything(),
       { overwrite: true },
     );
+  });
+
+  // A paired recording sits under the book's own folder, and an M4B is a book
+  // format of its own now (#9153).
+  it('imports an orphan ebook, not the M4B paired with it', async () => {
+    mocks.entries = [
+      entry('library.json', '[]'),
+      entry(`${ORPHAN_HASH}/audiobook/1-x-book.m4b`),
+      entry(`${ORPHAN_HASH}/book.epub`),
+    ];
+
+    await restoreFromBackupZip(appService, new Blob(), undefined, 'content://picked/zip');
+
+    expect(importBook.mock.calls.map(([path]) => path)).toEqual([
+      `/data/Books/${ORPHAN_HASH}/book.epub`,
+    ]);
   });
 
   it('imports an orphan whose library row is soft-deleted', async () => {

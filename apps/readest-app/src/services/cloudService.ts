@@ -22,6 +22,8 @@ import { CLOUD_BOOKS_SUBDIR, CLOUD_REPLICAS_SUBDIR } from './constants';
 import { isBookFileContentSource, resolveBookContentSource } from './bookContent';
 import { getAbsOfflineDir } from '@/utils/audiobook';
 import { isBookDataFileKey } from '@/utils/bookDataKey';
+import { getBookTranslationsDir } from '@/services/translators/bookSync';
+import { isFeedBook } from './rss/feedBookUrl';
 
 // A book's synced data (downloaded TTS packs) sits under its cloud folder by
 // content name, so it is found by listing, not by name. Best-effort.
@@ -47,18 +49,11 @@ export async function deleteBook(
   deleteAction: DeleteAction,
 ): Promise<void> {
   if (deleteAction === 'local' || deleteAction === 'both' || deleteAction === 'purge') {
-    const source = await resolveBookContentSource(fs, book);
-    // Only remove files Readest itself created. A 'managed' source lives under
-    // our Books/<hash>/ dir (a copy we made on import), so it is ours to delete.
-    // An 'external' source is the user's own file at a user-controlled location
-    // (book.filePath, base 'None') — e.g. a "Read books in place" import or a
-    // transiently-opened file. Deleting a book from Readest must NEVER remove
-    // that source file; doing so silently destroyed users' originals.
-    if (source.kind === 'managed' && deleteAction !== 'purge') {
-      // Purge wipes the whole directory below, so skip the per-file removal.
-      if (await fs.exists(source.path, source.base)) {
-        await fs.removeFile(source.path, source.base);
-      }
+    // Purge removes the whole folder below. For other deletions, remove only
+    // Readest's copy, never the user's original file opened in place.
+    const source = deleteAction === 'purge' ? null : await resolveBookContentSource(fs, book);
+    if (source?.kind === 'managed' && (await fs.exists(source.path, source.base))) {
+      await fs.removeFile(source.path, source.base);
     }
 
     // Purge erases the entire app-generated Books/<hash>/ directory — the
@@ -75,10 +70,21 @@ export async function deleteBook(
       // so backups and sync never pick it up); purge erases every trace of
       // the book, so drop it too. Non-purge deletes leave it: like
       // config.json, a re-downloaded book resumes with a warm audio cache.
-      const ttsCacheDir = `tts-cache/${book.hash}`;
-      if (await fs.exists(ttsCacheDir, 'Cache')) {
-        await fs.removeDir(ttsCacheDir, 'Cache', true);
+      // The same goes for its synced translation batches.
+      for (const cacheDir of [`tts-cache/${book.hash}`, getBookTranslationsDir(book.hash)]) {
+        if (await fs.exists(cacheDir, 'Cache')) {
+          await fs.removeDir(cacheDir, 'Cache', true);
+        }
       }
+      // What an open kept for the next one (the parsed EPUB, its prepared
+      // sections) goes too. exists() can't tell if there is any: on the web
+      // a folder that was never created, only written into, has no entry.
+      await fs.removeDir(`book-cache/${book.hash}`, 'Cache', true).catch(() => {});
+    }
+
+    // The web shelf's scaled cover goes with the cover.
+    if (deleteAction === 'both' || deleteAction === 'purge') {
+      await fs.removeDir(`cover-thumbnails/${book.hash}`, 'Cache', true).catch(() => {});
     }
 
     // An offline Audiobookshelf download keeps its tracks beside the book
@@ -106,17 +112,21 @@ export async function deleteBook(
     }
   }
   if ((deleteAction === 'cloud' || deleteAction === 'both') && book.uploadedAt) {
-    const fps = [getRemoteBookFilename(book), getCoverFilename(book)];
+    // The book file goes last: uploadedAt stays if a delete fails, and stands for it.
+    const fps = [getCoverFilename(book), getRemoteBookFilename(book)];
     for (const fp of fps) {
-      const cfp = `${CLOUD_BOOKS_SUBDIR}/${fp}`;
-      try {
-        deleteCloudFile(cfp);
-      } catch (error) {
-        console.log('Failed to delete uploaded file:', error);
-      }
+      await deleteCloudFile(`${CLOUD_BOOKS_SUBDIR}/${fp}`);
     }
     void purgeCloudBookData(book.hash);
     book.uploadedAt = null;
+    // The cloud row keeps `uploaded_at` until a newer row replaces it: stamp
+    // the removal the way uploadBook stamps an upload, or it is never pushed
+    // and the next pull marks the book uploaded again (#8352).
+    book.updatedAt = Math.max(Date.now(), book.updatedAt + 1);
+  }
+  // A feed never sets uploadedAt, but its custom cover can be in storage (#9096).
+  if ((deleteAction === 'cloud' || deleteAction === 'both') && isFeedBook(book) && book.coverHash) {
+    await deleteCloudFile(`${CLOUD_BOOKS_SUBDIR}/${getCoverFilename(book)}`);
   }
 }
 
@@ -198,12 +208,7 @@ export async function deleteReplicaBundleFromCloud(
   filenames: string[],
 ): Promise<void> {
   for (const filename of filenames) {
-    const cfp = replicaCloudKey(kind, replicaId, filename);
-    try {
-      await deleteCloudFile(cfp);
-    } catch (error) {
-      console.log(`Failed to delete replica file ${cfp}:`, error);
-    }
+    await deleteCloudFile(replicaCloudKey(kind, replicaId, filename));
   }
 }
 
@@ -318,21 +323,25 @@ export async function downloadBookCovers(
   );
   await Promise.all(
     downloadUrls.map(async (file) => {
-      try {
-        const dst = `${localBooksDir}/${file.lfp}`;
-        if (!file.downloadUrl) return;
-        await downloadFile({ appService, dst, cfp: file.cfp, url: file.downloadUrl });
-        const book = booksLfps.get(file.lfp);
-        if (book && !book.coverDownloadedAt) {
-          book.coverDownloadedAt = Date.now();
+      const book = booksLfps.get(file.lfp);
+      if (file.downloadUrl) {
+        try {
+          const dst = `${localBooksDir}/${file.lfp}`;
+          await downloadFile({ appService, dst, cfp: file.cfp, url: file.downloadUrl });
+          if (book && isFeedBook(book)) {
+            // A second edit can replace the file after the subscription row was pulled.
+            const hash = await appService.computeCoverHash(book);
+            if (!hash) throw new Error('Downloaded feed cover is missing');
+            book.coverHash = hash;
+          }
+          if (book && !book.coverDownloadedAt) book.coverDownloadedAt = Date.now();
+          return;
+        } catch (error) {
+          console.log(`Failed to download cover file for book: '${file.lfp}'`, error);
         }
-      } catch (error) {
-        console.log(`Failed to download cover file for book: '${file.lfp}'`, error);
-        // The sync still adopts the new cover hash, so mark the cover as not
-        // downloaded or it is never fetched again (#6816).
-        const book = booksLfps.get(file.lfp);
-        if (book) book.coverDownloadedAt = null;
       }
+      // A missing URL or failed transfer must stay retryable after the merge (#6816).
+      if (book) book.coverDownloadedAt = null;
     }),
   );
 }

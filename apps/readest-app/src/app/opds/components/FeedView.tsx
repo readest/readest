@@ -21,7 +21,7 @@ import {
   OPDSNavigationItem,
   OPDSPublication,
 } from '@/types/opds';
-import { PublicationCard } from './PublicationCard';
+import { countDetailLines, PublicationCard } from './PublicationCard';
 import {
   BatchDownloadDialog,
   getBatchDownloadLinks,
@@ -216,16 +216,24 @@ export function FeedView({
   const [selection, setSelection] = useState<{ feed: OPDSFeed; books: Set<OPDSPublication> }>();
   const [showBatchFor, setShowBatchFor] = useState<OPDSFeed>();
   const selected = selection?.feed === feed ? selection.books : undefined;
-  const downloadable = useMemo(() => {
-    if (!onDownloadBatch) return new Set<OPDSPublication>();
-    const publications = [
+  const publications = useMemo(
+    () => [
       ...(feed.publications ?? []),
       ...(feed.groups ?? []).flatMap((group) => group.publications ?? []),
-    ];
+    ],
+    [feed],
+  );
+  const downloadable = useMemo(() => {
+    if (!onDownloadBatch) return new Set<OPDSPublication>();
     return new Set(
       publications.filter((publication) => getBatchDownloadLinks(publication).length > 0),
     );
-  }, [feed, !!onDownloadBatch]);
+  }, [publications, !!onDownloadBatch]);
+  // The grid and the carousels size every card by the first one they render.
+  const detailLines = useMemo(
+    () => publications.reduce((lines, pub) => Math.max(lines, countDetailLines(pub)), 0),
+    [publications],
+  );
 
   const hasFacets = feed.facets && feed.facets.length > 0;
 
@@ -262,6 +270,7 @@ export function FeedView({
           key={itemIndex}
           publication={publication}
           list={list}
+          detailLines={list ? 0 : detailLines}
           baseURL={baseURL}
           onClick={() =>
             selected ? updateSelection(true) : onPublicationSelect(groupIndex, itemIndex)
@@ -276,6 +285,7 @@ export function FeedView({
     },
     [
       baseURL,
+      detailLines,
       downloadable,
       feed,
       onGenerateCachedImageUrl,
@@ -434,9 +444,11 @@ export function FeedView({
                               }`}
                             >
                               <div className='flex items-center justify-between'>
-                                <span className='truncate'>{link.title || 'Untitled'}</span>
+                                <span className='truncate' dir='auto'>
+                                  {link.title || 'Untitled'}
+                                </span>
                                 {link.properties?.numberOfItems && (
-                                  <span className='ml-2 text-xs opacity-70'>
+                                  <span className='ms-2 text-xs opacity-70'>
                                     {link.properties.numberOfItems}
                                   </span>
                                 )}
@@ -505,7 +517,7 @@ export function FeedView({
                       count={group.navigation.length}
                       defaultRowHeight={80}
                       itemContent={(itemIndex) => (
-                        <div data-carousel-item className='w-64 pr-4'>
+                        <div data-carousel-item className='w-64 pe-4'>
                           <NavigationCard
                             item={group.navigation![itemIndex]!}
                             baseURL={baseURL}
@@ -536,7 +548,7 @@ export function FeedView({
                       defaultRowHeight={250}
                       coverCentered
                       itemContent={(itemIndex) => (
-                        <div data-carousel-item className='w-32 pr-4'>
+                        <div data-carousel-item className='w-32 pe-4'>
                           {renderPublication(
                             group.publications![itemIndex]!,
                             groupIndex,
@@ -564,8 +576,8 @@ export function FeedView({
                 className='btn btn-sm'
                 title={_('First')}
               >
-                <IoChevronBack className='h-4 w-4' />
-                <IoChevronBack className='-ml-3 h-4 w-4' />
+                <IoChevronBack className='h-4 w-4 rtl:-scale-x-100' />
+                <IoChevronBack className='-ms-3 h-4 w-4 rtl:-scale-x-100' />
               </button>
               <button
                 onClick={() => handlePaginationClick(pagination[1])}
@@ -573,7 +585,7 @@ export function FeedView({
                 className='btn btn-sm'
                 title={_('Previous')}
               >
-                <IoChevronBack className='h-4 w-4' />
+                <IoChevronBack className='h-4 w-4 rtl:-scale-x-100' />
                 {_('Previous')}
               </button>
               <button
@@ -583,7 +595,7 @@ export function FeedView({
                 title={_('Next')}
               >
                 {_('Next')}
-                <IoChevronForward className='h-4 w-4' />
+                <IoChevronForward className='h-4 w-4 rtl:-scale-x-100' />
               </button>
               <button
                 onClick={() => handlePaginationClick(pagination[3])}
@@ -591,8 +603,8 @@ export function FeedView({
                 className='btn btn-sm'
                 title={_('Last')}
               >
-                <IoChevronForward className='h-4 w-4' />
-                <IoChevronForward className='-ml-3 h-4 w-4' />
+                <IoChevronForward className='h-4 w-4 rtl:-scale-x-100' />
+                <IoChevronForward className='-ms-3 h-4 w-4 rtl:-scale-x-100' />
               </button>
             </nav>
           )}

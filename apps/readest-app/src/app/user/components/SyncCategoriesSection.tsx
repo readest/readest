@@ -58,7 +58,7 @@ const useCategoryCopy = (): Record<SyncCategory, CategoryCopy> => {
     },
     book_data: {
       title: _('Book Data'),
-      description: _('Downloaded read-aloud audio and translations'),
+      description: _('Downloaded read-aloud audio, translations and X-Ray'),
     },
     dictionary: {
       title: _('Dictionaries'),
@@ -82,7 +82,7 @@ const useCategoryCopy = (): Record<SyncCategory, CategoryCopy> => {
     },
     custom_translator: {
       title: _('Translators'),
-      description: _('Custom translation providers, prompts, and (encrypted) API keys'),
+      description: _('AI services, custom translators, prompts, and (encrypted) API keys'),
     },
     custom_tts: {
       title: _('TTS Services'),
@@ -134,6 +134,9 @@ export function SyncCategoriesSection({
   } = resolveCloudSyncGate(settings, userPlan, customizationPurchased);
   const activeBackends = paused ? [] : backends;
   const cloudProviderName = cloudProvidersDisplayName(backends);
+  // With Readest Cloud the only provider syncing, the section subtitle
+  // already names it, so per-row badges would only repeat it.
+  const showProviderBadges = activeBackends.length > 0;
 
   // A refreshed /user renders before the store is hydrated, where every
   // category reads its default. Showing that would misreport the user's real
@@ -234,6 +237,7 @@ export function SyncCategoriesSection({
           <div className='flex flex-wrap items-center gap-1.5'>
             <span className='text-base-content text-sm font-medium'>{c.title}</span>
             {isLibraryMedia &&
+              showProviderBadges &&
               destinations.map((dest) => (
                 <span
                   key={dest}

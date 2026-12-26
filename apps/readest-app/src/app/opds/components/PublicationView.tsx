@@ -274,7 +274,7 @@ export function PublicationView({
         disabled={downloading}
         className={clsx(
           solid ? SOLID_ACTION : FLAT_ACTION,
-          'min-w-20 rounded-l-3xl rounded-r-none px-4',
+          'min-w-20 rounded-s-3xl rounded-e-none px-4',
         )}
       >
         {label}
@@ -284,7 +284,7 @@ export function PublicationView({
         className='dropdown-bottom dropdown-end'
         buttonClassName={clsx(
           solid ? SOLID_ACTION : FLAT_ACTION,
-          'w-10 rounded-l-none rounded-r-3xl px-0',
+          'w-10 rounded-s-none rounded-e-3xl px-0',
         )}
         disabled={downloading}
         toggleButton={<MdArrowDropDown size={20} />}
@@ -576,7 +576,9 @@ export function PublicationView({
                 <tr>
                   <th>{_('Identifier')}</th>
                   <td>
-                    <code className='text-xs'>{publication.metadata.identifier}</code>
+                    <code className='text-xs' dir='ltr'>
+                      {publication.metadata.identifier}
+                    </code>
                   </td>
                 </tr>
               )}
@@ -600,7 +602,7 @@ export function PublicationView({
                 const inner = (
                   <>
                     <IoPricetag className='h-3 min-h-3 w-3 min-w-3' />
-                    <div className='truncate' title={tag}>
+                    <div className='truncate' dir='auto' title={tag}>
                       {tag}
                     </div>
                   </>

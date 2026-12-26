@@ -230,7 +230,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
     const view = getView(bookKey);
     if (!view) return;
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-    flashTimerRef.current = await showTransientHighlight(view, href);
+    flashTimerRef.current = await showTransientHighlight(view, href, getViewSettings(bookKey));
   };
 
   const [popupBounds, setPopupBounds] = useState<PopupBounds | null>(null);
@@ -593,6 +593,10 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
             getPopupCfi,
             ...(ruby ? { wordLens: true } : { xray: true }),
           });
+        });
+        // A click in the note leaves focus in its frame, out of the popup's reach.
+        doc.addEventListener('keydown', (ev: KeyboardEvent) => {
+          if (ev.key === 'Escape') handleDismissPopup();
         });
         if (appService?.isMobile) {
           // Same as the main view: the selection handles suffice on mobile.
@@ -1201,7 +1205,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
                 title={_('Back')}
                 className={clsx(chromeButtonClassName, 'pointer-events-auto')}
               >
-                <MdArrowBack size={size18} className='rtl:rotate-180' />
+                <MdArrowBack size={size18} className='rtl:-scale-x-100' />
               </button>
             </div>
           )}

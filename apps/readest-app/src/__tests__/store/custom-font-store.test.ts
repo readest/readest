@@ -1,4 +1,8 @@
 // @vitest-environment happy-dom
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
+import { unzipSync } from 'fflate';
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('@/services/sync/replicaPublish', () => ({
@@ -10,13 +14,6 @@ vi.mock('@/services/sync/replicaBinaryUpload', async () => {
     '@/services/sync/replicaBinaryUpload',
   );
   return { ...actual, queueReplicaBinaryDelete: vi.fn() };
-});
-vi.mock('@/utils/md5', async () => {
-  const actual = await vi.importActual<typeof import('@/utils/md5')>('@/utils/md5');
-  return {
-    ...actual,
-    partialMD5: vi.fn(async () => 'partial-md5-stub'),
-  };
 });
 vi.mock('@/utils/misc', async () => {
   const actual = await vi.importActual<typeof import('@/utils/misc')>('@/utils/misc');
@@ -33,6 +30,8 @@ import { SystemSettings } from '@/types/settings';
 import { EnvConfigType } from '@/services/environment';
 import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
 import { queueReplicaBinaryDelete } from '@/services/sync/replicaBinaryUpload';
+import { computeFontContentId } from '@/services/fontService';
+import { partialMD5 } from '@/utils/md5';
 
 const mockPublishReplicaUpsert = vi.mocked(publishReplicaUpsert);
 
@@ -185,6 +184,74 @@ describe('customFontStore', () => {
         contentId: 'cid-new',
       });
       expect(fresh.reincarnation).toBeUndefined();
+    });
+
+    // ── importing a font listed from another device (issue #9441) ──
+    // A pulled font waits for its file under a random id, while an import is
+    // keyed by the font's name, so only the contentId says they are the same.
+
+    const cloudFont = (overrides: Partial<CustomFont> = {}) =>
+      makeFont({
+        id: 'bundle-1',
+        name: 'Charis',
+        path: 'bundle-1/Charis-Regular.ttf',
+        bundleDir: 'bundle-1',
+        contentId: 'cid-charis',
+        unavailable: true,
+        ...overrides,
+      });
+    const importCharis = () =>
+      useCustomFontStore.getState().addFont('bundle-2/Charis-Regular.ttf', {
+        name: 'Charis',
+        bundleDir: 'bundle-2',
+        contentId: 'cid-charis',
+      });
+
+    test('importing the file of a cloud-only font puts it on this device', () => {
+      useCustomFontStore.getState().setFonts([cloudFont()]);
+
+      const imported = importCharis();
+
+      const { fonts } = useCustomFontStore.getState();
+      expect(fonts).toHaveLength(1);
+      expect(fonts[0]).toBe(imported);
+      expect(imported.unavailable).toBeUndefined();
+      expect(imported.path).toBe('bundle-2/Charis-Regular.ttf');
+      expect(imported.bundleDir).toBe('bundle-2');
+    });
+
+    // Names are parsed in the UI language, so the same file can be named
+    // differently on the device that shared it.
+    test('importing the file of a listed font keeps it with the rest of its family', () => {
+      const names = { name: '霞鹜文楷 常规', family: '霞鹜文楷' };
+      useCustomFontStore.getState().setFonts([cloudFont(names)]);
+
+      expect(importCharis()).toMatchObject({ id: 'bundle-1', ...names });
+    });
+
+    test('importing a font whose listed entry was deleted names it anew', () => {
+      useCustomFontStore.getState().setFonts([cloudFont({ name: '霞鹜文楷', deletedAt: 1 })]);
+
+      expect(importCharis().name).toBe('Charis');
+    });
+
+    test('importing over a cloud-only font that kept its local id clears the flag', () => {
+      const { id } = importCharis();
+      useCustomFontStore.getState().setFonts([cloudFont({ id })]);
+
+      expect(importCharis().unavailable).toBeUndefined();
+    });
+
+    test('importing a font whose cloud-only entry was deleted mints a reincarnation token', () => {
+      useCustomFontStore.getState().setFonts([cloudFont()]);
+      useCustomFontStore.getState().removeFont('bundle-1');
+      mockPublishReplicaUpsert.mockClear();
+
+      const imported = importCharis();
+
+      expect(imported.deletedAt).toBeUndefined();
+      expect(imported.reincarnation).toBeTruthy();
+      expect(mockPublishReplicaUpsert.mock.calls[0]![3]).toBe(imported.reincarnation);
     });
   });
 
@@ -537,32 +604,31 @@ describe('customFontStore', () => {
       });
     });
 
-    test('rehashes a legacy flat-path font into the per-bundle layout', async () => {
+    test('matches the original font content ID and closes the source before copying it', async () => {
+      const epub = await readFile(resolve(__dirname, '../fixtures/data/sample-table-layout.epub'));
+      const path = 'OEBPS/Fonts/pronunciation.ttf';
+      const bytes = unzipSync(epub, { filter: ({ name }) => name === path })[path]!;
+      const closed = vi.fn();
+      const font = Object.assign(new File([bytes], 'pronunciation.ttf'), {
+        close: () => setImmediate().then(closed),
+      });
+      const expected = computeFontContentId(await partialMD5(font), font.size, font.name);
       useCustomFontStore.setState({
-        fonts: [
-          {
-            id: 'legacy-1',
-            name: 'Roboto',
-            path: 'Roboto.ttf',
-          },
-        ],
+        fonts: [{ id: 'legacy-1', name: 'Source Han Sans', path: font.name }],
         loading: false,
       });
       const svc = fakeService();
+      svc.openFile.mockResolvedValueOnce(font);
       await migrateLegacyFonts(buildEnv(svc));
 
       const after = useCustomFontStore.getState().fonts.find((f) => f.id === 'legacy-1')!;
-      expect(after.contentId).toBeDefined();
+      expect(after.contentId).toBe(expected);
       expect(after.bundleDir).toBe('fresh-bundle-1');
-      expect(after.path).toBe('fresh-bundle-1/Roboto.ttf');
-      expect(after.byteSize).toBe(1024);
-      expect(svc.copyFile).toHaveBeenCalledWith(
-        'Roboto.ttf',
-        'Fonts',
-        'fresh-bundle-1/Roboto.ttf',
-        'Fonts',
-      );
-      expect(svc.deleteFile).toHaveBeenCalledWith('Roboto.ttf', 'Fonts');
+      expect(after.path).toBe(`fresh-bundle-1/${font.name}`);
+      expect(after.byteSize).toBe(font.size);
+      expect(closed).toHaveBeenCalledBefore(svc.copyFile);
+      expect(svc.copyFile).toHaveBeenCalledWith(font.name, 'Fonts', after.path, 'Fonts');
+      expect(svc.deleteFile).toHaveBeenCalledWith(font.name, 'Fonts');
     });
 
     test('publishes each migrated font (replica upsert)', async () => {

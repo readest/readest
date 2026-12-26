@@ -85,10 +85,14 @@ export const saveBookshelfDraft = async (
   const userId = user.id || '';
   const { settings } = useSettingsStore.getState();
   const deviceId = settings.replicaDeviceId || 'local';
-  const hlcStore = new LocalStorageHlcStore();
-  const hlc =
-    getReplicaSync()?.hlc ||
-    HlcGenerator.restore(hlcStore.load() || { physicalMs: 0, counter: 0 }, deviceId);
+  // A copy of the sync clock. A shelf edited while the device clock ran ahead
+  // still carries that stamp, and a new edit must be stamped later to win. The
+  // sync clock itself must not follow, or the server would refuse every change.
+  const hlc = HlcGenerator.restore(
+    getReplicaSync()?.hlc.serialize() ||
+      new LocalStorageHlcStore().load() || { physicalMs: 0, counter: 0 },
+    deviceId,
+  );
   for (const row of Object.values(settings.bookshelves?.rows || {})) hlc.observe(row.updated_at_ts);
   const applied = applyBookshelfDraft(
     settings.bookshelves || { rows: {} },
@@ -175,7 +179,6 @@ export const saveBookshelfDraft = async (
   // Cross-file group moves journal the planned definition/mode stamps before
   // any row or settings write can make that revision durable.
   onPrepared?.(state);
-  hlcStore.save(hlc.serialize());
   const journaled = orderOperations.length
     ? journalBookshelfBatch(prepared)
     : prepared.map(journalBookshelfOperation);

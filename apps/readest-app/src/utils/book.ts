@@ -15,16 +15,35 @@ import { getDirFromLanguage } from './rtl';
 import { code6392to6391, isValidLang, normalizedLangCode } from './lang';
 import { md5 } from './md5';
 
+// foliate's SectionProgress location: 1500 bytes of linear section text a page.
+const LOCATION_SIZE = 1500;
+
+const getLinearSize = (bookDoc: BookDoc) =>
+  (bookDoc.sections ?? []).reduce(
+    (sum, s) => sum + (s.linear !== 'no' && s.size > 0 ? s.size : 0),
+    0,
+  );
+
 // Mirrors the totals the reader stores in book.progress[1]: one page per
-// section for fixed layout, otherwise foliate's SectionProgress location count
-// (1500 bytes of linear section text a page).
+// section for fixed layout, otherwise foliate's SectionProgress location count.
 export const getBookDocPageCount = (bookDoc: BookDoc, format: BookFormat): number | undefined => {
   const sections = bookDoc.sections ?? [];
   if (bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(format)) {
     return sections.length || undefined;
   }
-  const size = sections.reduce((sum, s) => sum + (s.linear !== 'no' && s.size > 0 ? s.size : 0), 0);
-  return Math.ceil(size / 1500) || undefined;
+  return Math.ceil(getLinearSize(bookDoc) / LOCATION_SIZE) || undefined;
+};
+
+/**
+ * The book fraction at the middle of location `index` (0-based) of a
+ * reflowable book. The last location can be short: its middle stays inside it,
+ * where 1 would be the last spine item, linear or not.
+ */
+export const getLocationMiddleFraction = (bookDoc: BookDoc, index: number): number | undefined => {
+  const size = getLinearSize(bookDoc);
+  if (size <= 0) return undefined;
+  const start = index * LOCATION_SIZE;
+  return (start + Math.min(start + LOCATION_SIZE, size)) / 2 / size;
 };
 
 export { getBookPageCount } from '@/services/bookshelves/fields';
@@ -61,7 +80,7 @@ export const getRemoteBookFilename = (book: Book) => {
 export const getLocalBookFilename = (book: Book) => {
   return `${book.hash}/${makeSafeFilename(book.sourceTitle || book.title)}.${EXTS[book.format]}`;
 };
-export const getCoverFilename = (book: Book) => {
+export const getCoverFilename = (book: Pick<Book, 'hash'>) => {
   return `${book.hash}/cover.png`;
 };
 export const getConfigFilename = (book: Book) => {
@@ -96,6 +115,7 @@ export interface Collection {
   name: string;
   position?: string;
   total?: string;
+  volume?: string;
 }
 
 const formatLanguageMap = (x: string | LanguageMap, defaultLang = false): string => {
@@ -243,10 +263,43 @@ export const parseSeriesPosition = (position?: string | number): number | undefi
   return Number.isFinite(index) ? index : undefined;
 };
 
-export const formatSeries = (series?: string, seriesIndex?: number) => {
+export const comicSeries = (book: Book) => {
+  if (book.format !== 'CBZ') return;
+  const series = book.metadata?.belongsTo?.series;
+  return Array.isArray(series) ? series[0] : series;
+};
+
+/** The number printed on a comic, such as `12a`, until its series index is edited. */
+export const printedNumber = (book: Book) => {
+  const position = comicSeries(book)?.position;
+  const edited = parseSeriesPosition(position) !== parseSeriesPosition(book.metadata?.seriesIndex);
+  return (!edited && typeof position === 'string' && position.trim()) || undefined;
+};
+
+export const seriesLabel = (book: Book) =>
+  printedNumber(book) ?? getSeriesIndex(book.metadata?.seriesIndex);
+
+const chapterOrder = new Intl.Collator(undefined, { numeric: true });
+
+export const compareComicChapters = (a: Book, b: Book, missingIndex = Infinity) => {
+  const left = comicSeries(a);
+  const right = comicSeries(b);
+  // Chapters not collected in a volume yet follow the volumes.
+  const volume =
+    Number(!left?.volume) - Number(!right?.volume) ||
+    chapterOrder.compare(left?.volume ?? '', right?.volume ?? '');
+  if (volume) return volume;
+  const first = parseSeriesPosition(a.metadata?.seriesIndex) ?? missingIndex;
+  const second = parseSeriesPosition(b.metadata?.seriesIndex) ?? missingIndex;
+  return first === second
+    ? chapterOrder.compare(left?.position ?? '', right?.position ?? '')
+    : first - second;
+};
+
+export const formatSeries = (series?: string, seriesIndex?: number, position?: string) => {
   const name = series?.trim();
   if (!name) return '';
-  const index = getSeriesIndex(seriesIndex);
+  const index = position ?? getSeriesIndex(seriesIndex);
   return index !== undefined ? `${name} #${index}` : name;
 };
 
@@ -294,6 +347,21 @@ export const getPrimaryLanguage = (lang: string | string[] | undefined) => {
     return code6392to6391(normalizedLang) || normalizedLang;
   }
   return 'en';
+};
+
+/**
+ * True when the book has a language its file doesn't declare: one the reader
+ * entered in Book Details, or one from a catalog.
+ */
+export const isBookLanguageSet = (
+  book: Pick<Book, 'metadata'>,
+  fileLanguage: string | string[] | undefined,
+): boolean => {
+  const language = book.metadata?.language;
+  return (
+    isValidLang(Array.isArray(language) ? language[0] : language) &&
+    String(language) !== String(fileLanguage)
+  );
 };
 
 /** The languages a book declares, when it declares more than one. */
@@ -385,7 +453,7 @@ export const setBookGroup = (
 
 /**
  * Stamp a delete so every device hides the book, erasing its reading progress
- * when the caller asks for a purge.
+ * and status when the caller asks for a purge.
  *
  * `updatedAt` is bumped on purpose here, unlike the group/metadata/cover clocks
  * (#6414): the cloud merge is whole-row last-write-wins, and a delete used to
@@ -408,7 +476,13 @@ export const markBookDeleted = (book: Book, deletedAt: number, purge: boolean) =
   // lowering it would hand the merge back to the cloud row (ties go to it).
   book.updatedAt = Math.max(deletedAt, (book.updatedAt ?? 0) + 1);
   // null (not undefined, which JSON drops) clears it in the cloud too (#6532).
-  if (purge) book.progress = null;
+  if (purge) {
+    book.progress = null;
+    // The status merges on its own clock (#4634): without a newer stamp, a peer
+    // or the cloud row hands it back.
+    book.readingStatus = undefined;
+    book.readingStatusUpdatedAt = Math.max(deletedAt, (book.readingStatusUpdatedAt ?? 0) + 1);
+  }
 };
 
 /**

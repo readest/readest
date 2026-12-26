@@ -14,12 +14,19 @@
 import { eventDispatcher } from '@/utils/event';
 import { MEDIA_HIGHLIGHT_KEY } from '@/utils/shortcutKeys';
 import { buildTTSMediaMetadata } from '@/utils/ttsMetadata';
+import { readWebCover } from '@/services/webBookCovers';
 import { fetchImageAsBase64 } from '@/utils/image';
-import { getMediaSession, TauriMediaSession } from '@/libs/mediaSession';
+import { getMediaSession, TauriMediaSession, type PlaybackState } from '@/libs/mediaSession';
 import { isTauriAppPlatform } from '@/services/environment';
 import { notifyCarPlayState } from './carPlaySession';
 import { SILENCE_DATA } from './TTSData';
-import { resumePlayback, type PlaybackSource } from '@/services/playback/playbackSource';
+import { setKeepAliveNativePlayout } from './WebAudioPlayer';
+import {
+  resumePlayback,
+  SKIP_BACKWARD_SEC,
+  SKIP_FORWARD_SEC,
+  type PlaybackSource,
+} from '@/services/playback/playbackSource';
 import type { TTSMark, TTSMediaMetadataMode } from './types';
 
 export interface TTSMediaBridgeMeta {
@@ -28,6 +35,10 @@ export interface TTSMediaBridgeMeta {
   author: string;
   coverImageUrl: string | null;
   metadataMode: TTSMediaMetadataMode;
+  // In chapter mode, put "Book · Author" on the artist line: Android's media
+  // controls show only the title and artist, never the album. Read Aloud sets
+  // it; audiobooks keep the author alone there.
+  nameBookWithAuthor?: boolean;
   // False when this session's audio plays through a WebView media element, so
   // the native media session leaves audio focus alone — see
   // MediaSessionState.ownsAudioFocus. Defaults to true: TTS (WebAudio or the
@@ -120,14 +131,15 @@ export class TTSMediaBridge {
   // Push artwork on the first native metadata write after a bind. Later mark
   // updates omit it: Swift merges into the existing nowPlayingInfo, so the
   // cover survives, and re-decoding a multi-MB base64 image per sentence does
-  // not. Sending artwork: '' instead is what used to wipe the cover — empty
-  // string is truthy for the WebKit mirror and non-nil for Swift's optional.
+  // not. Sending artwork: '' instead is what used to wipe the cover: an
+  // empty string is non-nil for Swift's optional.
   #pushArtwork = true;
   #bindingId = 0;
   #lastSectionLabel: string | undefined;
   #previousSectionLabel: string | undefined;
   #onSpeakMark: ((e: Event) => void) | null = null;
   #onStateChange: ((e: Event) => void) | null = null;
+  #onRateChange: ((e: Event) => void) | null = null;
   // A nexttrack/previoustrack from the car (or lock screen) makes the
   // controller stop() then advance a paragraph — a ~1s round trip. While it
   // is in flight the controller churns (stop -> transient paused, timeline
@@ -136,6 +148,7 @@ export class TTSMediaBridge {
   // holds an optimistic playing state and swallows that churn until the next
   // segment's mark lands (or a safety timeout fires).
   #skipping = false;
+  #pendingPositionRefresh = false;
   #skipTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(resolveMediaSession: () => BridgeMediaSession | null = getMediaSession) {
@@ -240,8 +253,18 @@ export class TTSMediaBridge {
         void this.#updatePositionState();
       }
     };
+    this.#onRateChange = () => {
+      const ctrl = this.#controller;
+      if (!ctrl || (ctrl.state === 'stopped' && !ctrl.terminated)) return;
+      if (this.#skipping) {
+        this.#pendingPositionRefresh = true;
+        return;
+      }
+      void this.#updatePositionState();
+    };
     controller.addEventListener('tts-speak-mark', this.#onSpeakMark);
     controller.addEventListener('tts-state-change', this.#onStateChange);
+    controller.addEventListener('tts-rate-change', this.#onRateChange);
 
     void this.#loadArtwork(mediaSession, meta, bindingId);
     // Activation and listener registration both await native work. An
@@ -262,6 +285,9 @@ export class TTSMediaBridge {
       }
       if (this.#onStateChange) {
         this.#controller.removeEventListener('tts-state-change', this.#onStateChange);
+      }
+      if (this.#onRateChange) {
+        this.#controller.removeEventListener('tts-rate-change', this.#onRateChange);
       }
       void notifyCarPlayState({ active: false });
     }
@@ -287,6 +313,8 @@ export class TTSMediaBridge {
       if (mediaSession instanceof TauriMediaSession) {
         mediaSession.setActionHandler('highlightpassage', null);
         void mediaSession.setActive({ active: false, sessionId: this.#meta?.bookKey });
+        // Deactivation clears the media service's nativePlayout.
+        setKeepAliveNativePlayout(false);
       }
     }
     this.#endSkip();
@@ -295,6 +323,7 @@ export class TTSMediaBridge {
     this.#mediaSession = null;
     this.#onSpeakMark = null;
     this.#onStateChange = null;
+    this.#onRateChange = null;
     this.#lastSectionLabel = undefined;
     this.#previousSectionLabel = undefined;
     this.#pushArtwork = true;
@@ -311,7 +340,9 @@ export class TTSMediaBridge {
   ): Promise<void> {
     let artwork = '';
     try {
-      artwork = await fetchImageAsBase64(meta.coverImageUrl || '/icon.png');
+      const cover =
+        meta.coverImageUrl || (await readWebCover({ hash: meta.bookKey.split('-')[0]! }));
+      artwork = await fetchImageAsBase64(cover || '/icon.png');
     } catch {
       try {
         artwork = await fetchImageAsBase64('/icon.png');
@@ -427,6 +458,7 @@ export class TTSMediaBridge {
       author: meta.author,
       ttsMediaMetadata: meta.metadataMode,
       previousSectionLabel: this.#previousSectionLabel,
+      nameBookWithAuthor: meta.nameBookWithAuthor,
     });
     if (meta.metadataMode === 'chapter') {
       this.#previousSectionLabel = this.#lastSectionLabel;
@@ -487,21 +519,25 @@ export class TTSMediaBridge {
     const info = ctrl.getPlaybackInfo();
     if (!info || !Number.isFinite(info.duration) || info.duration <= 0) return;
     const position = Math.min(Math.max(info.position, 0), info.duration);
+    const rate = this.#mediaPlaybackRate(ctrl);
     if (mediaSession instanceof TauriMediaSession) {
-      await mediaSession.updatePlaybackState({
+      await this.#sendPlaybackState(mediaSession, {
         playing: ctrl.state === 'playing',
         position: Math.round(position * 1000),
         duration: Math.round(info.duration * 1000),
+        playbackRate: rate,
+        ...this.#skipIntervals(ctrl),
         canHighlightPassage: this.#canHighlightPassage(ctrl),
+        nativePlayout: this.#nativePlayout(ctrl),
       });
     } else if ('setPositionState' in mediaSession) {
       try {
         // playbackRate 0 while paused freezes the lock-screen / CarPlay scrubber
-        // and flips the transport glyph to "play"; 1 lets it advance in sync.
+        // and flips the transport glyph to "play"; positive rate advances in sync.
         mediaSession.setPositionState({
           duration: info.duration,
           position,
-          playbackRate: ctrl.state === 'playing' ? 1 : 0,
+          playbackRate: ctrl.state === 'playing' ? rate : 0,
         });
       } catch {
         // Transiently inconsistent states reject on some engines; the next
@@ -516,14 +552,22 @@ export class TTSMediaBridge {
     const mediaSession = this.#mediaSession;
     this.#skipping = true;
     if (mediaSession instanceof TauriMediaSession) {
-      void mediaSession.updatePlaybackState({ playing: true });
+      // The hold swallows the pushes that say where the skip landed, and the
+      // native player still holds the sentence skipped from (#8141).
+      void this.#sendPlaybackState(mediaSession, { playing: true, nativePlayout: false });
     } else if (mediaSession) {
       mediaSession.playbackState = 'playing';
     }
     if (this.#skipTimer) clearTimeout(this.#skipTimer);
     // Safety net: if no mark arrives (e.g. the skip failed) stop holding so a
-    // later pause/stop can surface.
-    this.#skipTimer = setTimeout(() => this.#endSkip(), 4000);
+    // later pause/stop can surface, and replay any rate refresh held back.
+    this.#skipTimer = setTimeout(() => {
+      const replay = this.#pendingPositionRefresh;
+      this.#endSkip();
+      if (replay && this.#controller) {
+        void this.#updatePositionState();
+      }
+    }, 4000);
   }
 
   #endSkip(): void {
@@ -532,10 +576,46 @@ export class TTSMediaBridge {
       this.#skipTimer = null;
     }
     this.#skipping = false;
+    this.#pendingPositionRefresh = false;
+  }
+
+  // Standalone audiobooks report unscaled recording seconds in getPlaybackInfo,
+  // so Now Playing must advance at the audio's actual speed. Read Aloud
+  // timelines already divide duration and position by ttsRate (wall-clock), so
+  // their Now Playing rate stays 1.
+  #mediaPlaybackRate(ctrl: PlaybackSource): number {
+    if (ctrl.kind === 'audiobook' && ctrl.rate && ctrl.rate > 0) {
+      return ctrl.rate;
+    }
+    return 1;
+  }
+
+  // iOS draws the lock-screen side buttons only for time skips, so Read Aloud
+  // keeps its 10-second ones, which step a sentence.
+  #skipIntervals(ctrl: PlaybackSource): { skipBackwardSec: number; skipForwardSec: number } {
+    return ctrl.kind === 'audiobook' || ctrl.usesAudioTransport?.()
+      ? { skipBackwardSec: SKIP_BACKWARD_SEC, skipForwardSec: SKIP_FORWARD_SEC }
+      : { skipBackwardSec: 10, skipForwardSec: 10 };
   }
 
   #canHighlightPassage(ctrl: PlaybackSource): boolean {
     return ctrl.isViewAttached && ctrl.supportsPassageHighlight === true && !ctrl.terminated;
+  }
+
+  // Android's media service pauses and resumes the native player itself, so
+  // a WebView frozen in the background still answers a headset (#8141). Only
+  // while playing, or paused in place: the other paused states restart the
+  // sentence, which only the page can do.
+  #nativePlayout(ctrl: PlaybackSource): boolean | undefined {
+    return ctrl.nativePlayout && (ctrl.state === 'playing' || ctrl.state === 'paused');
+  }
+
+  // The keep-alive tone mirrors what the media service was told: a page it
+  // resumes natively can freeze, and a quiet pause keeps headphones from
+  // whining (#8708).
+  #sendPlaybackState(mediaSession: TauriMediaSession, state: PlaybackState): Promise<void> {
+    if (state.nativePlayout !== undefined) setKeepAliveNativePlayout(state.nativePlayout);
+    return mediaSession.updatePlaybackState(state);
   }
 
   async #updatePlaybackState(): Promise<void> {
@@ -550,9 +630,11 @@ export class TTSMediaBridge {
     if (this.#skipping && !ctrl.terminated) return;
     if (ctrl.terminated) this.#endSkip();
     if (mediaSession instanceof TauriMediaSession) {
-      await mediaSession.updatePlaybackState({
+      await this.#sendPlaybackState(mediaSession, {
         playing: ctrl.state === 'playing',
+        ...this.#skipIntervals(ctrl),
         canHighlightPassage: this.#canHighlightPassage(ctrl),
+        nativePlayout: this.#nativePlayout(ctrl),
       });
     } else {
       const playing = ctrl.state === 'playing';

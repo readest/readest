@@ -19,6 +19,21 @@ export const suppressSystemSelectionMenu = (value: boolean) => {
   setSelectionSuppressed({ target: 'menu', suppressed: value }).catch(() => {});
 };
 
+// Android (#5427): the book page, Paragraph Mode and Speed Reading each keep
+// the floating menu (Copy / Share / Select all) off their own selection, and
+// more than one can have a selection at once: Speed Reading opens over a book
+// selection (#8885). The flag stays on until the last of them lets go.
+const menuHolders = new Set<object>();
+
+/** Android only: whether `holder` keeps the system menu off its selection. */
+export const holdSystemSelectionMenuOff = (holder: object, held: boolean) => {
+  const wasHeld = menuHolders.size > 0;
+  if (held) menuHolders.add(holder);
+  else menuHolders.delete(holder);
+  if (wasHeld === menuHolders.size > 0) return;
+  setSelectionSuppressed({ target: 'menu', suppressed: !wasHeld }).catch(() => {});
+};
+
 // Surfaces in the app document that show Readest's own selection toolbar.
 const OWN_TOOLBAR_SELECTOR = '.footnote-popup, .paragraph-content';
 

@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { pullBookData, pushBookData, type BookDataKind } from '@/services/sync/bookData/engine';
 import { createFileSyncDestination } from '@/services/sync/bookData/fileSyncDestination';
 import { createTTSBookDataKind } from '@/services/sync/bookData/ttsKind';
-import type { BookDataDestination } from '@/services/sync/bookData/types';
+import type { BookDataBody, BookDataDestination } from '@/services/sync/bookData/types';
 import type {
   SqliteTTSCacheStore,
   TTSPackSidecar,
@@ -13,7 +13,9 @@ import { FakeFileSyncProvider } from './fakeFileSyncProvider';
 
 const HASH = 'bookhash1';
 const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
-const dec = (b: ArrayBuffer | null) => (b ? new TextDecoder().decode(b) : null);
+// Decodes bytes; a path (how the app hands over a pack) decodes as null.
+const dec = (b: BookDataBody | null) =>
+  b && !('localPath' in b) ? new TextDecoder().decode(b) : null;
 
 // A two-file kind like TTS packs: unit 'a.mp3' is ['a.mp3', 'a.json'], the
 // '.json' marking it complete.
@@ -68,7 +70,7 @@ const makeDest = (id: string, remote: string[] = []) => {
     async write(_h, _k, name, body) {
       if (dest.failWrites) throw new Error('Insufficient storage quota');
       writes.push(name);
-      files.set(name, body);
+      files.set(name, body as ArrayBuffer);
     },
   };
   return dest;
@@ -248,6 +250,7 @@ describe('TTS book-data kind', () => {
         packs.includes(name) ? sidecarOf(name) : null,
       ),
       hasPack: vi.fn(async (name: string) => have.includes(name)),
+      hasPackFile: vi.fn(async (name: string) => have.includes(name)),
       importPack: vi.fn(async () => true),
     };
     return store;
@@ -265,6 +268,21 @@ describe('TTS book-data kind', () => {
     expect(kind.contentTypeOf('3-f.mp3')).toBe('audio/mpeg');
     expect(kind.contentTypeOf('3-f.json')).toBe('application/json');
     expect(dec(await kind.readLocal('3-f.mp3', '3-f.mp3'))).toBe('mp3');
+    expect(JSON.parse(dec(await kind.readLocal('3-f.mp3', '3-f.json'))!)).toEqual(
+      sidecarOf('3-f.mp3'),
+    );
+  });
+
+  test('on the app, a pack goes up from its file and is never read (#8979)', async () => {
+    // On Android the bytes would cross to native code as one JSON number per
+    // byte: a long chapter's pack took the app past its memory.
+    const store = makeStore(['3-f.mp3'], ['3-f.mp3']);
+    const kind = createTTSBookDataKind(asStore(store), '/cache/tts-cache/h/packs');
+    expect(await kind.readLocal('3-f.mp3', '3-f.mp3')).toEqual({
+      localPath: '/cache/tts-cache/h/packs/3-f.mp3',
+    });
+    expect(await kind.readLocal('4-g.mp3', '4-g.mp3')).toBeNull();
+    expect(store.readPackBytes).not.toHaveBeenCalled();
     expect(JSON.parse(dec(await kind.readLocal('3-f.mp3', '3-f.json'))!)).toEqual(
       sidecarOf('3-f.mp3'),
     );

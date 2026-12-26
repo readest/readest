@@ -6,10 +6,18 @@ const unwrapCfi = (cfi: string): string => {
   return match ? match[1]! : cfi;
 };
 
+const CFI_STEP_DELIMITERS = new Set(['/', '!', ':', '[', ',', '@', '~']);
+
+const isCfiPrefix = (cfiInner: string, locationInner: string): boolean => {
+  if (!locationInner || !cfiInner.startsWith(locationInner)) return false;
+  if (cfiInner.length === locationInner.length) return true;
+  return CFI_STEP_DELIMITERS.has(cfiInner[locationInner.length]!);
+};
+
 export function isCfiInLocation(cfi: string, location: string | null | undefined): boolean {
   if (!cfi || !location) return false;
   if (cfi === location) return true;
-  if (cfi && unwrapCfi(cfi).startsWith(unwrapCfi(location))) return true;
+  if (isCfiPrefix(unwrapCfi(cfi), unwrapCfi(location))) return true;
 
   const start = CFI.collapse(location);
   const end = CFI.collapse(location, true);
@@ -73,7 +81,7 @@ export function createCfiLocationMatcher(
   return (cfi: string): boolean => {
     if (!cfi) return false;
     if (cfi === location) return true;
-    if (unwrapCfi(cfi).startsWith(unwrappedLocation)) return true;
+    if (isCfiPrefix(unwrapCfi(cfi), unwrappedLocation)) return true;
     if (start === null || end === null) return false;
     try {
       return CFI.compare(cfi, start) >= 0 && CFI.compare(cfi, end) <= 0;

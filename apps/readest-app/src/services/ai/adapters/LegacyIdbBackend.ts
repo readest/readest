@@ -30,6 +30,7 @@ export class LegacyIdbBackend implements RetrievalBackend {
       bookHash,
       this.settings,
       options?.onProgress,
+      options?.signal,
     );
   }
 

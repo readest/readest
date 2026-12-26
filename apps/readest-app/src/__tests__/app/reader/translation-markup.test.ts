@@ -69,6 +69,38 @@ describe('extractSourcePayload', () => {
     expect(payload.html).not.toContain('かんじ');
     expect(payload.text).toBe('強い漢字。');
   });
+
+  // #8462: a plain-text translation came back as "…(90 г. н. э.).5".
+  it('leaves declared note markers out of the plain text but keeps them in the markup', () => {
+    const noteRef = '<a href="#n5" epub:type="noteref"><sup>5</sup></a>';
+    const payload = extractSourcePayload(el(`Council of Jamnia (A. D. 90).${noteRef} Next.`));
+    expect(payload.text).toBe('Council of Jamnia (A. D. 90). Next.');
+    // The markup path keeps the marker: the translator places it as a link.
+    expect(payload.html).toContain(noteRef);
+
+    const aria = el('A day.<a href="#n2" role="doc-noteref">2</a>');
+    expect(extractSourcePayload(aria).text).toBe('A day.');
+  });
+
+  it('leaves note markers out of an XHTML section, where epub:type is namespaced', () => {
+    const doc = new DOMParser().parseFromString(
+      `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>
+        <p>(A. D. 90).<a href="#n5" epub:type="noteref"><sup>5</sup></a></p>
+      </body></html>`,
+      'application/xhtml+xml',
+    );
+    expect(extractSourcePayload(doc.querySelector('p') as HTMLElement).text).toBe('(A. D. 90).');
+  });
+
+  it('keeps numbers and words that are not declared note markers', () => {
+    expect(extractSourcePayload(el('I read <a href="#b">1984</a> twice.')).text).toBe(
+      'I read 1984 twice.',
+    );
+    expect(extractSourcePayload(el('An area of 10 m<sup>2</sup>.')).text).toBe('An area of 10 m2.');
+    // A note reference on the words themselves is prose, not a marker.
+    const term = el('At the <a href="#n1" epub:type="noteref">Council of Jamnia</a> in 90.');
+    expect(extractSourcePayload(term).text).toBe('At the Council of Jamnia in 90.');
+  });
 });
 
 describe('sanitizeTranslatedMarkup', () => {

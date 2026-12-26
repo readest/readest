@@ -10,6 +10,7 @@
   "permissions": [
     "allow-start-server",
     "allow-download-file",
+    "allow-cancel-download",
     "allow-upload-file",
     "allow-get-environment-variable",
     "allow-get-executable-dir",
@@ -19,6 +20,7 @@
     "allow-allow-paths-in-scopes",
     "allow-optimize-cover-thumbnails",
     "allow-read-dir",
+    "allow-write-file-atomic",
     "allow-write-backup-zip",
     "allow-extract-backup-zip",
     "allow-parse-epub-metadata",

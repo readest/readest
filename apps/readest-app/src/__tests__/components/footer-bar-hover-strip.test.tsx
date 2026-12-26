@@ -1,9 +1,18 @@
 // @vitest-environment happy-dom
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FooterBar from '@/app/reader/components/footerbar/FooterBar';
+import { createHoverView } from '@/__tests__/helpers/hover-view';
+
+// A store hook called with a selector, or without one for the whole state.
+const { storeHook } = vi.hoisted(() => ({
+  storeHook:
+    <T extends object>(state: () => T) =>
+    (select?: (s: T) => unknown) =>
+      select ? select(state()) : state(),
+}));
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
@@ -12,17 +21,19 @@ vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ appService: { isMobile: false } }),
 }));
 const setHoveredBookKey = vi.hoisted(() => vi.fn());
+let view: ReturnType<typeof createHoverView> | null = null;
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({
+  useReaderStore: storeHook(() => ({
+    viewStates: {},
     hoveredBookKey: 'book-1',
     setHoveredBookKey,
     bottomBarTab: '',
     setBottomBarTab: vi.fn(),
-    getView: () => null,
+    getView: () => view,
     getViewState: () => null,
     getProgress: () => null,
     getViewSettings: () => null,
-  }),
+  })),
 }));
 vi.mock('@/store/bookDataStore', () => ({
   ...bookDataStoreHooks(() => ({
@@ -32,17 +43,17 @@ vi.mock('@/store/bookDataStore', () => ({
   })),
 }));
 vi.mock('@/store/sidebarStore', () => ({
-  useSidebarStore: () => ({
+  useSidebarStore: storeHook(() => ({
     isSideBarVisible: false,
     isSideBarPinned: false,
     setSideBarVisible: vi.fn(),
-  }),
+  })),
 }));
 vi.mock('@/store/deviceStore', () => ({
-  useDeviceControlStore: () => ({
+  useDeviceControlStore: storeHook(() => ({
     acquireBackKeyInterception: vi.fn(),
     releaseBackKeyInterception: vi.fn(),
-  }),
+  })),
 }));
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: (select: (s: { isIPhoneDuo: boolean }) => unknown) =>
@@ -70,6 +81,7 @@ describe('FooterBar hover strip (#6999)', () => {
   afterEach(() => {
     cleanup();
     setHoveredBookKey.mockReset();
+    view = null;
   });
 
   const renderWithFooterAt = () => {
@@ -95,5 +107,17 @@ describe('FooterBar hover strip (#6999)', () => {
     const strip = renderWithFooterAt();
     fireEvent.mouseLeave(strip, { clientX: 700, clientY: 870 });
     expect(setHoveredBookKey).not.toHaveBeenCalledWith('');
+  });
+
+  // The strip lets the pointer through to a highlight under it, and takes it
+  // back once the pointer has left the highlight (#8596).
+  it('takes the pointer again after it leaves a highlight', () => {
+    view = createHoverView(true);
+    const strip = renderWithFooterAt();
+    expect(strip.className).toContain('pointer-events-none');
+    act(() => view!.hover(false));
+    expect(strip.className).not.toContain('pointer-events-none');
+    act(() => view!.hover(true));
+    expect(strip.className).toContain('pointer-events-none');
   });
 });

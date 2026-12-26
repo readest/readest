@@ -92,37 +92,21 @@ const KeyboardShortcutsSettings: React.FC<KeyboardShortcutsSettingsProps> = ({ o
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // ModalPortal keeps Tab inside and gives focus back as it closes (#8564).
   useEffect(() => {
     if (!pendingReplacement) return;
     const dialog = replacementDialogRef.current;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const buttons = dialog?.querySelectorAll<HTMLButtonElement>('button:not([disabled])');
-    buttons?.[0]?.focus();
+    dialog?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        setPendingReplacement(null);
-        return;
-      }
-      if (event.key !== 'Tab' || !buttons?.length) return;
-      const first = buttons[0]!;
-      const last = buttons[buttons.length - 1]!;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setPendingReplacement(null);
     };
 
     dialog?.addEventListener('keydown', handleKeyDown);
-    return () => {
-      dialog?.removeEventListener('keydown', handleKeyDown);
-      previousFocus?.focus();
-    };
+    return () => dialog?.removeEventListener('keydown', handleKeyDown);
   }, [pendingReplacement]);
 
   const persist = (next: ShortcutConfig) => {

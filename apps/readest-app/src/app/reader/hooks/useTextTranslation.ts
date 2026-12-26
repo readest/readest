@@ -9,15 +9,18 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 import { walkTextNodes } from '@/utils/walk';
 import { debounce } from '@/utils/debounce';
+import { isSameLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { getDirFromLanguage } from '@/utils/rtl';
 import { getTranslators } from '@/services/translators';
 import {
+  decodeTranslatedText,
   extractSourcePayload,
   sanitizeTranslatedMarkup,
   splitMarkupIntoChunks,
 } from '@/app/reader/utils/translationMarkup';
-import { resolveTargetLang, splitTextIntoChunks } from '@/services/translators/utils';
+import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
+import { resolveTargetLang, splitTextIntoSentenceChunks } from '@/services/translators/utils';
 
 /**
  * Markup inflates the payload and the provider's length cap counts the tags,
@@ -211,10 +214,15 @@ export function useTextTranslation(
   // readerProgressStore only.
   const progress = useBookProgress(bookKey);
 
-  const enabled = useRef(viewSettings?.translationEnabled);
   const provider = viewSettings?.translationProvider;
   const book = useBookDataStore((s) => s.getBookData(bookKey)?.book);
   const targetLang = resolveTargetLang(viewSettings?.translateTargetLang, book);
+  // A book is not translated into its own language: Translate To can be changed
+  // to it while translation is on, and back.
+  const translationEnabled =
+    !!viewSettings?.translationEnabled &&
+    !isSameLang(book?.primaryLanguage, targetLang || getLocale());
+  const enabled = useRef(translationEnabled);
   const promptId = viewSettings?.translationPromptId;
   const showTranslateSourceRef = useRef(viewSettings?.showTranslateSource);
 
@@ -224,19 +232,21 @@ export function useTextTranslation(
     promptId,
     bookTitle: book?.title,
     bookAuthor: book?.author,
+    bookHash: book?.hash,
   } as UseTranslatorOptions);
 
   // `translationProvider` is a loose string in settings, so match by name
   // rather than narrowing to TranslatorName.
-  const translatorPreservesMarkup = !!getTranslators().find(
-    (translator) => translator.name === provider,
-  )?.preservesMarkup;
+  const providerInfo = getTranslators().find((translator) => translator.name === provider);
+  const translatorPreservesMarkup = !!providerInfo?.preservesMarkup;
+  const translatorAnswersInHtml = !!providerInfo?.answersInHtml;
   const translationRef = useRef({
     translate,
     provider,
     targetLang,
     promptId,
     translatorPreservesMarkup,
+    translatorAnswersInHtml,
   });
   const observerRefs = useRef<IntersectionObserver[]>([]);
   const translatedElements = useRef<HTMLElement[]>([]);
@@ -250,7 +260,7 @@ export function useTextTranslation(
   // earlier renders. Batching providers ask for more in-flight paragraphs.
   const maxConcurrentRef = useRef(5);
   maxConcurrentRef.current = translator?.concurrency ?? 5;
-  const pendingDOMUpdates = useRef<Array<() => void>>([]);
+  const pendingDOMUpdates = useRef<Array<[Document, () => void]>>([]);
   const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A translation can resolve after the hook is gone. Scheduling its DOM work
@@ -277,17 +287,33 @@ export function useTextTranslation(
     };
   }, []);
 
+  // A translation drawn, hidden or removed moves the text after it: run each
+  // section's changes keeping the text in view in place.
+  const changeInPlace = (changes: Array<[Document, () => void]>) => {
+    for (const doc of new Set(changes.map(([doc]) => doc))) {
+      const change = () => changes.forEach(([d, fn]) => d === doc && fn());
+      if (view && 'renderer' in view) keepScrolledPosition(view.renderer, doc, change);
+      else change();
+    }
+  };
+
   const toggleTranslationVisibility = (visible: boolean) => {
-    translatedElements.current.forEach((element) => {
-      const translationTargets = element.querySelectorAll('.translation-target');
-      translationTargets.forEach((target) => {
-        if (visible) {
-          target.classList.remove('hidden');
-        } else {
-          target.classList.add('hidden');
-        }
-      });
-    });
+    changeInPlace(
+      translatedElements.current.map((element) => [
+        element.ownerDocument,
+        () => {
+          const translationTargets = element.querySelectorAll('.translation-target');
+          translationTargets.forEach((target) => {
+            if (visible) {
+              target.classList.remove('hidden');
+            } else {
+              target.classList.add('hidden');
+            }
+          });
+          setSourceVisibility(element, visible ? !!showTranslateSourceRef.current : true);
+        },
+      ]),
+    );
   };
 
   const hintInitialTranslating = () => {
@@ -328,14 +354,19 @@ export function useTextTranslation(
       batchTimerRef.current = null;
     }
     pendingDOMUpdates.current = [];
-    translatedElements.current.forEach((element) => {
-      const translationTargets = element.querySelectorAll('.translation-target');
-      translationTargets.forEach((target) => target.remove());
-      // The hidden source wrapper is `display: none`, so a paragraph left with
-      // neither a target nor a visible original renders blank for as long as the
-      // re-translation is in flight, and stays blank if that translation fails.
-      setSourceVisibility(element, true);
-    });
+    changeInPlace(
+      translatedElements.current.map((element) => [
+        element.ownerDocument,
+        () => {
+          const translationTargets = element.querySelectorAll('.translation-target');
+          translationTargets.forEach((target) => target.remove());
+          // The hidden source wrapper is `display: none`, so a paragraph left with
+          // neither a target nor a visible original renders blank for as long as the
+          // re-translation is in flight, and stays blank if that translation fails.
+          setSourceVisibility(element, true);
+        },
+      ]),
+    );
 
     translatedElements.current = [];
   };
@@ -395,14 +426,13 @@ export function useTextTranslation(
     }
   };
 
-  const batchDOMUpdate = (update: () => void) => {
+  const batchDOMUpdate = (doc: Document, update: () => void) => {
     if (!mountedRef.current) return;
-    pendingDOMUpdates.current.push(update);
+    pendingDOMUpdates.current.push([doc, update]);
     if (!batchTimerRef.current) {
       batchTimerRef.current = setTimeout(() => {
         batchTimerRef.current = null;
-        const updates = pendingDOMUpdates.current.splice(0);
-        updates.forEach((fn) => fn());
+        changeInPlace(pendingDOMUpdates.current.splice(0));
       }, 50);
     }
   };
@@ -420,23 +450,31 @@ export function useTextTranslation(
     let pendingDOMUpdate = false;
     try {
       if (!enabled.current) return;
-      const { translate, targetLang, translatorPreservesMarkup } = translationRef.current;
+      const { translate, targetLang, translatorPreservesMarkup, translatorAnswersInHtml } =
+        translationRef.current;
       const payload = extractSourcePayload(el);
       const text = payload.text.replaceAll('\n', '').trim();
       if (!text || el.classList.contains('translation-target')) return;
       // Round-trip the paragraph's inline markup when the provider repositions
       // tags for us; otherwise send bare text. Markup is split at run
       // boundaries so a long formatted paragraph still keeps its formatting
-      // instead of falling back — each chunk is well-formed on its own.
+      // instead of falling back — each chunk is well-formed on its own. A run
+      // too long for one chunk is cut between sentences, never at `A. D.` (#8462).
       const markupChunks =
         translatorPreservesMarkup && payload.hasMarkup
-          ? splitMarkupIntoChunks(payload.html, MAX_MARKUP_PAYLOAD_CHARS, splitTextIntoChunks)
+          ? splitMarkupIntoChunks(payload.html, MAX_MARKUP_PAYLOAD_CHARS, (text, max) =>
+              splitTextIntoSentenceChunks(text, max, max),
+            )
           : [];
       const useMarkup = markupChunks.length > 0;
 
       const translated = await translate(useMarkup ? markupChunks : [text]);
       if (!mountedRef.current || generation !== translationGeneration.current) return;
-      const translatedText = translated.join('');
+      const joined = translated.join('');
+      // A plain-text reply is drawn as text; one that came back HTML-encoded
+      // (`c&#39;est`) is decoded first.
+      const translatedText =
+        !useMarkup && translatorAnswersInHtml ? decodeTranslatedText(joined) : joined;
       if (!translatedText || text === translatedText) return;
 
       let content: DocumentFragment | undefined;
@@ -466,7 +504,7 @@ export function useTextTranslation(
         return;
       }
       pendingDOMUpdate = true;
-      batchDOMUpdate(() => {
+      batchDOMUpdate(el.ownerDocument, () => {
         scheduled.delete(el);
         if (!enabled.current || el.querySelector('.translation-target')) return;
         el.classList.add('translation-source');
@@ -560,10 +598,11 @@ export function useTextTranslation(
       targetLang,
       promptId,
       translatorPreservesMarkup,
+      translatorAnswersInHtml,
     };
     if (!viewSettings) return;
 
-    const enabledChanged = enabled.current !== viewSettings.translationEnabled;
+    const enabledChanged = enabled.current !== translationEnabled;
     const providerChanged = previous.provider !== provider;
     const targetLangChanged = previous.targetLang !== targetLang;
     const promptChanged = previous.promptId !== promptId;
@@ -571,7 +610,7 @@ export function useTextTranslation(
       showTranslateSourceRef.current !== viewSettings.showTranslateSource;
 
     if (enabledChanged) {
-      enabled.current = viewSettings.translationEnabled;
+      enabled.current = translationEnabled;
     }
 
     if (showTranslateSourceChanged) {
@@ -583,13 +622,22 @@ export function useTextTranslation(
     if (translationChanged) updateTranslation();
 
     if (enabledChanged) {
-      toggleTranslationVisibility(viewSettings.translationEnabled);
+      toggleTranslationVisibility(translationEnabled);
       if (enabled.current) observeTextNodes();
     } else if (translationChanged && enabled.current && view) {
       recreateTranslationObserver();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookKey, viewSettings, provider, targetLang, promptId, translate, translatorPreservesMarkup]);
+  }, [
+    bookKey,
+    viewSettings,
+    translationEnabled,
+    provider,
+    targetLang,
+    promptId,
+    translate,
+    translatorPreservesMarkup,
+  ]);
 
   const onSectionLoad = useEffectEvent(() => {
     if (!enabled.current) return;

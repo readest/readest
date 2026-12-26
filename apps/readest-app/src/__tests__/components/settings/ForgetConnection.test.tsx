@@ -110,9 +110,12 @@ describe.each(forms)('$kind connect form: Forget (#7799)', ({
     });
     expect(ask).toHaveBeenCalledTimes(1);
     expect(useSettingsStore.getState().settings[kind]).toMatchObject({ deviceId: 'dev-1' });
-    for (const [id, value] of Object.entries(inputs)) {
-      expect((document.getElementById(id) as HTMLInputElement).value).toBe(value);
-    }
+    // The form empties in an effect, after the store has changed.
+    await waitFor(() => {
+      for (const [id, value] of Object.entries(inputs)) {
+        expect((document.getElementById(id) as HTMLInputElement).value).toBe(value);
+      }
+    });
     expect(screen.queryByRole('button', { name: 'Forget' })).toBeNull();
   });
 

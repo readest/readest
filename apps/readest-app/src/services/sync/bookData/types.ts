@@ -1,3 +1,9 @@
+// A file to upload: its bytes, or the absolute path of the file on this
+// device. A file already on disk goes up from there: on Android, bytes handed
+// to native code cross as one JSON number per byte, and a long chapter's
+// audio took the app past its memory (#8979).
+export type BookDataBody = ArrayBuffer | { localPath: string };
+
 // A place a book's data files sync to: one per enabled file-sync backend,
 // plus Readest Cloud for books uploaded there. Every destination holds the
 // same layout, `<book dir>/<kind>/<name>`, and files are content-named and
@@ -18,7 +24,7 @@ export interface BookDataDestination {
     bookHash: string,
     kind: string,
     name: string,
-    body: ArrayBuffer,
+    body: BookDataBody,
     contentType: string,
   ): Promise<void>;
 }

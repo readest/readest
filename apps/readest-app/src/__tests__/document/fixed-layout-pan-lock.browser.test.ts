@@ -84,19 +84,25 @@ describe('fixed-layout horizontal pan lock inside page frames', () => {
 
   it('locks the frame document when the attribute is set', async () => {
     const iframe = await mountFrame({ flow: 'scrolled', 'scroll-direction': 'vertical' });
-    expect(iframe.contentDocument!.documentElement.style.touchAction).toBe('');
 
     host!.toggleAttribute('lock-pan-x', true);
     expect(iframe.contentDocument!.documentElement.style.touchAction).toBe('pan-y');
 
     host!.toggleAttribute('lock-pan-x', false);
-    expect(iframe.contentDocument!.documentElement.style.touchAction).toBe('');
+    expect(iframe.contentDocument!.documentElement.style.touchAction).toBe('pan-x pan-y');
   });
 
   it('leaves the frame document alone in horizontal scroll flow', async () => {
     const iframe = await mountFrame({ flow: 'scrolled', 'scroll-direction': 'horizontal' });
     host!.toggleAttribute('lock-pan-x', true);
-    expect(iframe.contentDocument!.documentElement.style.touchAction).toBe('');
+    expect(iframe.contentDocument!.documentElement.style.touchAction).toBe('pan-x pan-y');
+  });
+
+  it('locks the frame document again once horizontal scroll flow ends', async () => {
+    const iframe = await mountFrame({ flow: 'scrolled', 'scroll-direction': 'horizontal' });
+    host!.toggleAttribute('lock-pan-x', true);
+    host!.setAttribute('flow', 'paginated');
+    expect(iframe.contentDocument!.documentElement.style.touchAction).toBe('pan-y');
   });
 });
 

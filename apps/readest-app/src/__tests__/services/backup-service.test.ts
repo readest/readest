@@ -200,6 +200,7 @@ describe('reviveRestoredBooks', () => {
     return {
       book: makeBook({ deletedAt: null, downloadedAt: null, ...bookOverrides }),
       backup: makeBook(backupOverrides),
+      deletedAt: 1,
     };
   }
 

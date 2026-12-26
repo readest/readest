@@ -41,11 +41,14 @@ msgstr "%2-இல் %1 பதிவிறக்கப்பட்டது (%3 
 msgid "Downloaded %1 of %2."
 msgstr "%2-இல் %1 பதிவிறக்கப்பட்டது."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "பதிவிறக்கங்களை இயக்க கோப்பு மேலாளரில் முதலில் வீட்டு கோப்புறையை அமைக்கவும்."
-
 msgid "No books to download."
 msgstr "பதிவிறக்க புத்தகங்கள் எதுவும் இல்லை."
+
+msgid "Pick a folder for downloaded books"
+msgstr "பதிவிறக்கிய புத்தகங்களுக்கு கோப்புறை தேர்ந்தெடுக்கவும்"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "பதிவிறக்கங்களை இயக்க கோப்பு மேலாளரில் முதலில் வீட்டு கோப்புறையை அமைக்கவும்."
 
 msgid "Library view"
 msgstr "நூலக காட்சி"
@@ -95,6 +98,15 @@ msgstr "இறங்குநிலை"
 msgid "Ascending"
 msgstr "ஏறுநிலை"
 
+msgid "Download to"
+msgstr "பதிவிறக்க இடம்"
+
+msgid "Download folder"
+msgstr "பதிவிறக்க கோப்புறை"
+
+msgid "Ask each time"
+msgstr "ஒவ்வொரு முறையும் கேள்"
+
 msgid "Actions"
 msgstr "செயல்கள்"
 
@@ -112,9 +124,6 @@ msgstr "நூலகத்தை மீண்டும் ஸ்கேன் ச
 
 msgid "Download folder…"
 msgstr "பதிவிறக்க கோப்புறை…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "பதிவிறக்கிய புத்தகங்களுக்கு கோப்புறை தேர்ந்தெடுக்கவும்"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "நூலகத்தைத் திறக்க Readest-இல் உள்நுழையவும்"

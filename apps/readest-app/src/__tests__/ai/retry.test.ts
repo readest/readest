@@ -11,6 +11,23 @@ describe('withRetry', () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
+  test('gives up at once when its signal aborts during a backoff', async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const fn = vi.fn().mockRejectedValue(new Error('provider down'));
+      const settled = vi.fn();
+      withRetry(fn, { maxRetries: 3, baseDelayMs: 2000, signal: controller.signal }).catch(settled);
+      await vi.advanceTimersByTimeAsync(500);
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toHaveBeenCalled();
+      expect(fn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('should retry on failure and succeed', async () => {
     const fn = vi
       .fn()

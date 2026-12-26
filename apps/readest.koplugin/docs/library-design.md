@@ -633,6 +633,7 @@ On tap:
 | **Cover**            | Crop / Fit                                                           | Crop                                               | `library_cover_fit`                          |
 | **Group by**         | None / Books / Authors / Series / Groups                             | None                                               | `library_group_by`                           |
 | **Sort by**          | Title / Author / Date Read / Date Added / Series / Format + Asc/Desc | Date Read, Desc                                    | `library_sort_by` + `library_sort_ascending` |
+| **Download to**      | Download folder / Ask each time                                      | Download folder                                    | `library_ask_download_folder`                |
 | **Sync now**         | (action; pulls then pushes even with Auto sync off) | — | refreshes the library and reports success/failure |
 | **Download progress** | (action; visible while downloads are running) | — | reopens the shared queue dialog |
 | **Rescan library**   | (action)                                                             | —                                                  | triggers full sidecar walk                   |
@@ -692,6 +693,13 @@ in FileManager). On filename collision (different book, same safe-derived
 filename), append `(1)`, `(2)`, etc. User can change the folder later from
 the view-menu's "Download folder…" action. Existing downloads stay in
 their original location.
+
+With **Download to → Ask each time** (`library_ask_download_folder`, off by
+default), a download that starts a new queue first opens a `PathChooser`
+at the folder chosen last (`library_last_download_dir`), else the download
+folder. The whole queue goes to the chosen folder; books added while it runs
+join it without asking. Dismissing the picker downloads nothing. The saved
+download folder (also LocalSend's receive folder) is left unchanged.
 
 ### Scan frequency
 

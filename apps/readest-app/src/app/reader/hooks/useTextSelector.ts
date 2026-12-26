@@ -7,8 +7,10 @@ import { useBookData } from '@/store/bookDataStore';
 import { getOSPlatform } from '@/utils/misc';
 import { eventDispatcher } from '@/utils/event';
 import { LONG_HOLD_THRESHOLD } from '@/services/constants';
-import { setSelectionSuppressed } from '@/utils/bridge';
-import { suppressSystemSelectionMenu } from '@/hooks/useSystemSelectionMenu';
+import {
+  holdSystemSelectionMenuOff,
+  suppressSystemSelectionMenu,
+} from '@/hooks/useSystemSelectionMenu';
 import { initJieba } from '@/utils/jieba';
 import { LINK_TOUCH_HOLD_CLASS, TEXT_SELECTED_CLASS } from '@/utils/style';
 import {
@@ -26,18 +28,20 @@ import {
   trimRangeWhitespaceAroundPoint,
   widenToChineseWord,
 } from '@/utils/sel';
+import { paintPdfSelection } from '@/utils/pdfSelection';
+import { getPdfCaretPosition, getPdfCfiRange } from '@/utils/pdfText';
 import { Corner, useAutoPageTurn } from './useAutoPageTurn';
 import { useInstantAnnotation } from './useInstantAnnotation';
 import {
   applyCrossDocSegments,
   buildCrossDocSegments,
   CrossDocSegment,
+  DocPosition,
   findContentAtPoint,
   getCaretPosition,
   getCaretPositionInText,
   isTextAtPoint,
   rangeBetweenPositions,
-  rangeFromPositions,
   SectionAnchor,
   SelectionBounds,
   setNativeDragFrozen,
@@ -221,6 +225,13 @@ export const useTextSelector = (
   // page and published as a single TextSelection with `segments`.
   // The DOM-anchored start of a mouse selection drag, captured at pointer-down.
   const dragAnchorRef = useRef<SectionAnchor | null>(null);
+  // The mouse drag selecting on a PDF page: where it started and where it is.
+  const pdfDragRef = useRef<{
+    doc: Document;
+    anchor: DocPosition;
+    caret: DocPosition;
+    hasMoved?: boolean;
+  } | null>(null);
   // Live state while the pointer/finger is over a page other than the anchor's.
   // `frozen`: the anchor page's native drag has been frozen (mouse path).
   const crossDocRef = useRef<{
@@ -229,22 +240,14 @@ export const useTextSelector = (
     frozen: boolean;
   } | null>(null);
 
-  // #5427: whether the native layer is currently refusing the system
-  // selection toolbar (MainActivity hands out a no-op ActionMode while set).
-  const selectionMenuSuppressedRef = useRef(false);
-
-  // Chromium can (re)show the floating selection ActionMode through paths
-  // that never fire a cancelable contextmenu event (handle-drag release,
+  // #5427: Chromium can (re)show the floating selection ActionMode through
+  // paths that never fire a cancelable contextmenu event (handle-drag release,
   // window focus regain, TextClassifier callbacks), so handleContextmenu's
-  // preventDefault alone cannot keep it off Readest's own toolbar. Keep the
-  // native gate set exactly while reader text is selected — with no reader
-  // selection the flag is off, so system Cut/Copy/Paste menus in editable
-  // fields keep working.
-  const syncSelectionMenuSuppression = (suppressed: boolean) => {
-    if (selectionMenuSuppressedRef.current === suppressed) return;
-    selectionMenuSuppressedRef.current = suppressed;
-    setSelectionSuppressed({ target: 'menu', suppressed }).catch(() => {});
-  };
+  // preventDefault alone cannot keep it off Readest's own toolbar. The page
+  // holds the native gate exactly while its text is selected — with no
+  // selection anywhere the flag is off, so system Cut/Copy/Paste menus in
+  // editable fields keep working.
+  const selectionMenuHolder = useRef({}).current;
 
   const guardProgrammaticSelection = () => {
     if (programmaticClearTimer.current) clearTimeout(programmaticClearTimer.current);
@@ -311,7 +314,7 @@ export const useTextSelector = (
     const publication = ++selectionPublicationId.current;
     const parts: { range: Range; index: number; text: string }[] = [];
     for (const segment of segments) {
-      const range = rangeFromPositions(segment.doc, segment.start, segment.end);
+      const range = rangeBetweenPositions(segment.doc, segment.start, segment.end);
       if (!range) continue;
       const text = await getAnnotationText(range);
       if (!text.trim()) continue;
@@ -324,7 +327,7 @@ export const useTextSelector = (
     setSelection({
       key: bookKey,
       text: parts.map((part) => part.text).join(' '),
-      cfi: view?.getCFI(first.index, first.range),
+      cfi: view?.getCFI(first.index, getPdfCfiRange(first.range)),
       page: bookData?.isFixedLayout ? first.index + 1 : progress?.page || 0,
       range: first.range,
       index: first.index,
@@ -387,6 +390,7 @@ export const useTextSelector = (
             anchor.pos.offset,
             localPoint.x,
             localPoint.y,
+            anchor.pos,
           )
         : null;
       if (!range) return commit ? commitLive() : null;
@@ -398,7 +402,7 @@ export const useTextSelector = (
     if (target.doc === anchor.doc) {
       clearCrossDoc();
       const local = toDocPoint(anchor.doc, point);
-      const caret = local && getCaretPositionInText(anchor.doc, local.x, local.y);
+      const caret = local && getCaretPositionInText(anchor.doc, local.x, local.y, anchor.pos);
       const range = caret && rangeBetweenPositions(anchor.doc, anchor.pos, caret);
       if (!range) return commit ? commitLive() : null;
       await applyProgrammaticSelection(range, anchor.index, commit);
@@ -636,7 +640,7 @@ export const useTextSelector = (
     setSelection({
       key: bookKey,
       text,
-      cfi: view?.getCFI(index, range),
+      cfi: view?.getCFI(index, getPdfCfiRange(range)),
       page: bookData?.isFixedLayout ? index + 1 : progress?.page || 0,
       range,
       index,
@@ -862,6 +866,7 @@ export const useTextSelector = (
     isPointerDown.current = true;
     clearCrossDoc();
     dragAnchorRef.current = null;
+    pdfDragRef.current = null;
 
     if (isInstantAnnotationEnabled()) {
       const eligible = handleInstantAnnotationPointerDown(doc, index, ev);
@@ -880,17 +885,22 @@ export const useTextSelector = (
       }
     }
 
-    // Cross-page drag (#5809): remember where a mouse selection drag starts so
-    // it can continue onto an adjacent page iframe.
+    // Remember where a mouse selection drag starts, for extendPdfDrag and so it
+    // can continue onto an adjacent page iframe (#5809).
     if (
       !isInstantAnnotating.current &&
       ev.pointerType === 'mouse' &&
       ev.button === 0 &&
-      crossPageEnabled() &&
+      bookData?.isFixedLayout &&
       isTextAtPoint(doc, ev.clientX, ev.clientY)
     ) {
-      const pos = getCaretPosition(doc, ev.clientX, ev.clientY);
-      if (pos) dragAnchorRef.current = { doc, index, pos };
+      const pdfCaret = getPdfCaretPosition(doc, ev.clientX, ev.clientY);
+      const pos = pdfCaret ?? getCaretPosition(doc, ev.clientX, ev.clientY);
+      if (pos && crossPageEnabled()) dragAnchorRef.current = { doc, index, pos };
+      // A press on selected text drags that text.
+      const sel = doc.getSelection()!;
+      if (pdfCaret && !(isValidSelection(sel) && isPointerInsideSelection(sel, ev, 0)))
+        pdfDragRef.current = { doc, anchor: pdfCaret, caret: pdfCaret };
     }
   };
 
@@ -903,9 +913,51 @@ export const useTextSelector = (
       doubleClickEnabled && ev.button === 0 && ev.detail === 2
         ? { x: ev.clientX, y: ev.clientY, moved: false }
         : null;
+    // The browser extends these by the word or from the old selection.
+    if (ev.detail > 1 || ev.shiftKey) pdfDragRef.current = null;
+  };
+
+  // The browser extends a mouse drag on a PDF page only while the pointer is
+  // over letters: it stalls in every gap, and past the page's edge it runs back
+  // to the page start. Select up to the caret level with the pointer instead.
+  // The browser can't be kept from extending the selection (Chromium does so
+  // even when the move is cancelled) and scrolls the view as it does, so correct
+  // what it selected in every frame, before it is painted.
+  const extendPdfDrag = () => {
+    const drag = pdfDragRef.current;
+    if (!drag || !pointerPos.current || crossDocRef.current) return;
+    const { doc, anchor } = drag;
+    const point = toDocPoint(doc, pointerPos.current);
+    const sel = doc.getSelection();
+    if (!point || !sel) return;
+    // Also with the pointer held still, as the page can be zoomed under it
+    const caret = getPdfCaretPosition(doc, point.x, point.y, anchor) ?? drag.caret;
+    drag.caret = caret;
+    if (
+      sel.anchorNode !== anchor.node ||
+      sel.anchorOffset !== anchor.offset ||
+      sel.focusNode !== caret.node ||
+      sel.focusOffset !== caret.offset
+    )
+      sel.setBaseAndExtent(anchor.node, anchor.offset, caret.node, caret.offset);
+    paintPdfSelection(doc);
+  };
+
+  const runPdfDrag = () => {
+    const drag = pdfDragRef.current;
+    if (!drag || drag.hasMoved) return;
+    const tick = () => {
+      if (pdfDragRef.current !== drag) return;
+      extendPdfDrag();
+      requestAnimationFrame(tick);
+    };
+    drag.hasMoved = true;
+    requestAnimationFrame(tick);
   };
 
   const handlePointerMove = (doc: Document, index: number, ev: PointerEvent) => {
+    // foliate-js pans the page with this drag
+    if (ev.defaultPrevented) pdfDragRef.current = null;
     const doubleClick = mouseDoubleClickRef.current;
     if (
       doubleClick &&
@@ -969,6 +1021,9 @@ export const useTextSelector = (
         }
       }
     }
+    if (ev.buttons & 1) runPdfDrag();
+    // Released where the page didn't see it, as in a menu
+    else pdfDragRef.current = null;
 
     // Pointer-driven auto page-turn (#1354) for web/desktop/iOS, where the
     // pointer is the reliable, stable signal at the corner. Android uses the
@@ -1025,6 +1080,7 @@ export const useTextSelector = (
     mouseDoubleClickRef.current = null;
     clearCrossDoc();
     dragAnchorRef.current = null;
+    pdfDragRef.current = null;
     // A pending still-hold that never engaged: drop it so a swipe-takeover
     // (Android fires pointercancel when the browser starts scrolling) keeps its
     // native page-turn instead of being swallowed.
@@ -1152,6 +1208,8 @@ export const useTextSelector = (
     const mouseDoubleClick = mouseDoubleClickRef.current;
     mouseDoubleClickRef.current = null;
     dragAnchorRef.current = null;
+    if (pdfDragRef.current?.hasMoved) extendPdfDrag();
+    pdfDragRef.current = null;
 
     // Cross-page drag (#5809): the release ends the drag; commit the per-page
     // parts as one selection (re-applied, so a native drag that fought the
@@ -1450,7 +1508,7 @@ export const useTextSelector = (
     // page edge would flip pages.
     if (isValidSelection(sel) && pointerDragActive.current) selectionDragging.current = true;
 
-    if (isAndroid) syncSelectionMenuSuppression(isValidSelection(sel));
+    if (isAndroid) holdSystemSelectionMenuOff(selectionMenuHolder, isValidSelection(sel));
     // iOS (#8045): app text selected before may have let the system menu
     // through; book text shows Readest's toolbar instead. Echoes of our own
     // writes returned above: they never bring the menu up, so leave it be.
@@ -1597,6 +1655,8 @@ export const useTextSelector = (
         getView(bookKey)?.renderer?.containerPosition ?? selectionPosition.current;
     });
     return () => {
+      // Closing the reader over a selection fires no selectionchange.
+      holdSystemSelectionMenuOff(selectionMenuHolder, false);
       clearLookupPreview();
       eventDispatcher.offSync('iframe-single-click', handleSingleClick);
       window.removeEventListener('pointerdown', clearTapDismiss, true);
@@ -1605,6 +1665,7 @@ export const useTextSelector = (
       if (instantHoldTimer.current) clearTimeout(instantHoldTimer.current);
       cancelImageHold();
       setImageHoldClick(bookKey, null);
+      pdfDragRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -26,9 +26,18 @@ const h = vi.hoisted(() => ({
   pause: vi.fn(),
   goTo: vi.fn(),
   togglePlayPause: vi.fn(),
+  stop: vi.fn(),
   startFromCurrentPosition: vi.fn(),
+  startFromSelection: vi.fn(),
+  start: vi.fn(),
+  viewGoTo: vi.fn(),
+  choice: {} as Record<string, unknown>,
+  dialog: null as { onSelect: (option: string) => void } | null,
   contents: [] as { index: number; doc: Document }[],
+  sectionFractions: [] as number[],
   state: { active: false, playing: false, words: [] as unknown[], currentIndex: 0 },
+  emit: (_type: string) => {},
+  fire: (_type: string, _detail: unknown) => {},
 }));
 
 vi.mock('@/app/reader/components/rsvp/RSVPOverlay', () => ({
@@ -43,7 +52,12 @@ vi.mock('@/app/reader/components/rsvp/RSVPInPage', () => ({
     return null;
   },
 }));
-vi.mock('@/app/reader/components/rsvp/RSVPStartDialog', () => ({ default: () => null }));
+vi.mock('@/app/reader/components/rsvp/RSVPStartDialog', () => ({
+  default: (props: { onSelect: (option: string) => void }) => {
+    h.dialog = props;
+    return null;
+  },
+}));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
 vi.mock('@/store/settingsStore', () => ({ useSettingsStore: () => ({ settings: {} }) }));
@@ -73,9 +87,11 @@ const view = {
     goTo: h.goTo,
     getContents: () => h.contents,
   },
+  goTo: h.viewGoTo,
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
-  getCFI: vi.fn(() => null),
+  getCFI: vi.fn((): string | null => null),
+  getSectionFractions: () => h.sectionFractions,
   addAnnotation: vi.fn(),
   resolveCFI: vi.fn(),
 };
@@ -112,25 +128,28 @@ vi.mock('@/services/rsvp', () => ({
   // eslint-disable-next-line prefer-arrow-callback
   RSVPController: vi.fn(function RSVPControllerMock() {
     const listeners = new Map<string, EventListener[]>();
+    h.fire = (type, detail) =>
+      (listeners.get(type) ?? []).forEach((l) => l(new CustomEvent(type, { detail })));
+    h.emit = (type) => h.fire(type, h.state);
     return {
       seedPosition: vi.fn(),
       setPrimaryLanguage: vi.fn(),
       setCurrentCfi: vi.fn(),
-      requestStart: vi.fn(() => {
-        const event = new CustomEvent('rsvp-start-choice', {
-          detail: { hasSavedPosition: false, hasSelection: false },
-        });
-        (listeners.get('rsvp-start-choice') ?? []).forEach((l) => l(event));
-      }),
+      requestStart: vi.fn(() => h.fire('rsvp-start-choice', h.choice)),
       startFromCurrentPosition: h.startFromCurrentPosition,
+      startFromSelection: h.startFromSelection,
+      start: h.start,
       togglePlayPause: h.togglePlayPause,
-      stop: vi.fn(),
+      stop: h.stop,
       pause: h.pause,
       setExternallyDriven: vi.fn(),
       stopEstimator: vi.fn(),
       getStoredPosition: vi.fn(() => null),
       get currentState() {
         return h.state;
+      },
+      get currentChunkIndices() {
+        return [h.state.currentIndex];
       },
       addEventListener: vi.fn((type: string, l: EventListener) => {
         listeners.set(type, [...(listeners.get(type) ?? []), l]);
@@ -165,7 +184,11 @@ beforeEach(() => {
   h.primaryIndex = 0;
   h.atEnd = false;
   h.contents = [];
+  h.sectionFractions = [];
   h.state = { active: false, playing: false, words: [], currentIndex: 0 };
+  h.choice = { hasSavedPosition: false, hasSelection: false };
+  h.dialog = null;
+  h.startFromSelection.mockReset();
 });
 
 const restart = async () => {
@@ -219,6 +242,37 @@ describe('RSVPControl in the page (#8182)', () => {
     expect(h.overlay).not.toBeNull();
     act(() => h.overlay!.onShowInPage!());
     expect(h.inPage!.onShowOverlay).toBeTypeOf('function');
+  });
+
+  test.each([
+    ['a plain line', 'It ended. The river ran fast. Then'],
+    [
+      'a PDF line with a wrapper per word',
+      ['It ', 'ended. ', 'The ', 'river ', 'ran ', 'fast. ', 'Then']
+        .map((word) => `<foliate-word cfi-skip>${word}</foliate-word>`)
+        .join(''),
+    ],
+  ])('leaving underlines the sentence of the last word in %s', async (_name, line) => {
+    const page = document.body.appendChild(document.createElement('div'));
+    page.innerHTML = `<span>${line}</span>`;
+    h.contents = [{ index: 3, doc: document }];
+    const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+    let text = walker.nextNode() as Text;
+    while (!text.data.includes('river')) text = walker.nextNode() as Text;
+    const range = document.createRange();
+    range.setStart(text, text.data.indexOf('river'));
+    range.setEnd(text, text.data.indexOf('river') + 'river'.length);
+    view.getCFI.mockReturnValueOnce('epubcfi(/6/8!/4/2)');
+    h.stop.mockImplementationOnce(() =>
+      h.fire('rsvp-stop', { cfi: 'epubcfi(/6/8!/4/2)', docIndex: 3, text: 'river', range }),
+    );
+
+    await start();
+    act(() => h.overlay!.onClose!());
+    page.remove();
+    expect(view.addAnnotation).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'The river ran fast.' }),
+    );
   });
 
   test('a PDF without text says so instead of starting', async () => {
@@ -307,5 +361,59 @@ describe('RSVPControl in the page (#8182)', () => {
       await h.inPage!.onRequestNextPage();
     });
     expect(h.goTo).toHaveBeenCalledWith({ index: 6 });
+  });
+});
+
+describe('RSVPControl and reading statistics (#8337)', () => {
+  test('reports where in the book each word shown is, then that RSVP closed', async () => {
+    // Section 2 spans 20%-50% of the book.
+    h.sectionFractions = [0, 0.1, 0.2, 0.5, 1];
+    const words = ['Down', 'the', 'Rabbit', 'Hole'].map((text) => ({ text, docIndex: 2 }));
+    h.state = { active: true, playing: true, words, currentIndex: 0 };
+    const reports: unknown[] = [];
+    const onReport = (event: CustomEvent) => {
+      reports.push(event.detail);
+    };
+    eventDispatcher.on('rsvp-position', onReport);
+    await start();
+    h.state = { ...h.state, currentIndex: 2 };
+    act(() => h.emit('rsvp-state-change'));
+    act(() => h.overlay!.onClose!());
+    eventDispatcher.off('rsvp-position', onReport);
+
+    expect(reports).toEqual([
+      { bookKey: 'book-1', fraction: 0.2, word: '2:0', text: 'Down' },
+      { bookKey: 'book-1', fraction: expect.closeTo(0.35), word: '2:2', text: 'Rabbit' },
+      { bookKey: 'book-1' },
+    ]);
+  });
+});
+
+describe('RSVPControl start from a selection (#9196)', () => {
+  const chooseSelection = async () => {
+    h.choice = { hasSavedPosition: false, hasSelection: true, selectionText: 'cat' };
+    h.choice['selectionRange'] = document.createRange();
+    await start();
+    await act(async () => h.dialog!.onSelect('selection'));
+  };
+
+  test('shows Speed Reading for a selection in this chapter, even if its start is deferred', async () => {
+    // start() retries while a remounting section has no body, so it isn't active yet.
+    await chooseSelection();
+    expect(h.startFromSelection).toHaveBeenCalledWith(h.choice['selectionRange']);
+    expect(h.overlay).not.toBeNull();
+  });
+
+  test('goes to the chapter of a selection elsewhere before showing Speed Reading', async () => {
+    h.startFromSelection.mockImplementation(() =>
+      h.fire('rsvp-navigate-to-resume', { cfi: 'epubcfi(/6/10!/4/2,/1:16,/1:19)' }),
+    );
+    await chooseSelection();
+    expect(h.viewGoTo).toHaveBeenCalledWith('epubcfi(/6/10!/4/2,/1:16,/1:19)');
+    expect(h.overlay).toBeNull();
+
+    await act(async () => new Promise((r) => setTimeout(r, 600)));
+    expect(h.start).toHaveBeenCalled();
+    expect(h.overlay).not.toBeNull();
   });
 });

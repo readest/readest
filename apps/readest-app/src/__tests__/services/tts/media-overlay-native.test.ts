@@ -146,8 +146,8 @@ describe('NativeNarrationPlayer source selection', () => {
     }
   });
 
-  // An .mp4 or .m4a does not say which codec it holds, and the Linux decoder
-  // has no Opus (#7560): the file is declined for the web view, which has.
+  // An .mp4 or .m4a does not say which codec it holds (#7560): one the Linux
+  // decoder lacks is declined for the web view, which may have it.
   test.each([
     ['a book entry', { getMediaSource: async () => WINDOW }],
     ['a paired audiobook', { resolvePath: async () => '/books/hash/audio.m4b' }],
@@ -232,8 +232,8 @@ describe('MediaOverlayClient on Linux Tauri', () => {
     expect(writeFile).not.toHaveBeenCalled();
   });
 
-  // The native load rejects as the Linux decoder does for Opus, once `gate`
-  // opens; the media proxy and each fallback element are recorded.
+  // The native load rejects as the Linux decoder does for a codec it lacks, once
+  // `gate` opens; the media proxy and each fallback element are recorded.
   const declineNativeLoad = (gate: Promise<void> = Promise.resolve()) => {
     const elements: Array<{ src: string }> = [];
     const proxyArgs: unknown[] = [];
@@ -553,6 +553,25 @@ describe('MediaOverlayClient on iOS Tauri', () => {
     expect(controlCalls.find((call) => call['action'] === 'load')?.['path']).toBe(
       '/books/hash/audiobook/book.m4b',
     );
+  });
+
+  // A BookOrbit pairing resolves its server URLs on iOS, which AVPlayer
+  // streams with the headers it was handed: the blob loader would read a
+  // several-hundred-MB track into memory first (#8870).
+  test('streams a BookOrbit pairing through the native player, not from blobs', async () => {
+    await setup();
+    const loadTrack = vi.fn(async () => new Blob([new Uint8Array(8)]));
+    const url = 'https://home.example/api/v1/audiobooks/8/assets/a1/content';
+    client.attachSource({
+      loadBlob: vi.fn(async () => new Blob([new Uint8Array(8)])),
+      loadTrack,
+      resolveTracks: vi.fn(async () => [{ url, startOffset: 0, duration: 10 }]),
+    });
+    const iter = client.speak(section.ssmlForBlock(0)!, new AbortController().signal);
+    await iter.next();
+
+    expect(loadTrack).not.toHaveBeenCalled();
+    expect(controlCalls.find((call) => call['action'] === 'load')?.['path']).toBe(url);
   });
 
   test('invalidatePlayback makes the next block open a fresh native session', async () => {

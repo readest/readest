@@ -6,7 +6,10 @@ vi.mock('@/services/sync/replicaPublish', () => ({
   publishReplicaUpsert: vi.fn(),
 }));
 
+vi.mock('@/services/sync/replicaBinaryUpload', () => ({ queueReplicaBinaryDelete: vi.fn() }));
+
 import { useCustomDictionaryStore, findDictionaryByContentId } from '@/store/customDictionaryStore';
+import { queueReplicaBinaryDelete } from '@/services/sync/replicaBinaryUpload';
 import { enableReplicaAutoPersist } from '@/services/sync/replicaPersist';
 import { BUILTIN_WEB_SEARCH_IDS } from '@/services/dictionaries/types';
 import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
@@ -413,6 +416,32 @@ describe('customDictionaryStore — web search CRUD', () => {
     });
   });
 
+  it('deletes the cloud copy of a removed or replaced dictionary', () => {
+    const dict = (id: string): ImportedDictionary => ({
+      id,
+      contentId: `hash-${id}`,
+      kind: 'mdict',
+      name: id,
+      bundleDir: id,
+      files: { mdx: `${id}.mdx` },
+      addedAt: 1,
+    });
+    const deleted = () =>
+      vi.mocked(queueReplicaBinaryDelete).mock.calls.map(([kind, d]) => [kind, d.contentId]);
+    const store = useCustomDictionaryStore.getState();
+    store.addDictionary(dict('old'));
+    store.addDictionary(dict('other'));
+
+    store.replaceDictionaries(['old'], dict('new'));
+    expect(deleted()).toEqual([['dictionary', 'hash-old']]);
+
+    store.replaceDictionaries(['new'], { ...dict('again'), contentId: 'hash-new' });
+    expect(deleted()).toHaveLength(1); // the same files, still in use
+
+    store.removeDictionary('other');
+    expect(deleted()[1]).toEqual(['dictionary', 'hash-other']);
+  });
+
   it('updateDictionary preserves reincarnation when publishing a renamed dictionary', () => {
     const { addDictionary, updateDictionary } = useCustomDictionaryStore.getState();
     addDictionary({
@@ -769,6 +798,62 @@ describe('customDictionaryStore — loadCustomDictionaries reconciliation', () =
     expect(after.providerOrder.includes('imp-tombstoned')).toBe(false);
     expect('imp-tombstoned' in after.providerEnabled).toBe(false);
   });
+
+  // An import adds to the store and to the saved list in one task. A load
+  // still checking files must not put back the list from before the import.
+  it('keeps a dictionary imported while it was checking files', async () => {
+    type SettingsState = ReturnType<typeof useSettingsStore.getState>;
+    const dict = (id: string) =>
+      ({
+        id,
+        contentId: id,
+        kind: 'mdict',
+        name: id,
+        bundleDir: id,
+        files: { mdx: 'x.mdx' },
+        addedAt: 1,
+      }) as ImportedDictionary;
+    useCustomDictionaryStore.setState({ dictionaries: [dict('existing')] });
+    useSettingsStore.setState({
+      settings: {
+        customDictionaries: [dict('existing')],
+        dictionarySettings: {
+          providerOrder: ['existing'],
+          providerEnabled: { existing: true },
+          webSearches: [],
+        },
+      } as unknown as SettingsState['settings'],
+    } as unknown as SettingsState);
+    let release!: (exists: boolean) => void;
+    let checking!: () => void;
+    const started = new Promise<void>((resolve) => {
+      checking = resolve;
+    });
+    const exists = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        checking();
+        return new Promise<boolean>((resolve) => {
+          release = resolve;
+        });
+      })
+      .mockResolvedValue(true);
+    const fakeEnv = {
+      getAppService: () => Promise.resolve({ exists, saveSettings: vi.fn() }),
+    } as unknown as EnvConfigType;
+
+    const loading = useCustomDictionaryStore.getState().loadCustomDictionaries(fakeEnv);
+    await started;
+    useCustomDictionaryStore.getState().addDictionary(dict('imported'));
+    void useCustomDictionaryStore.getState().saveCustomDictionaries(fakeEnv);
+    release(true);
+    await loading;
+
+    expect(useCustomDictionaryStore.getState().dictionaries.map((d) => d.id)).toEqual([
+      'existing',
+      'imported',
+    ]);
+  });
 });
 
 describe('customDictionaryStore — fontScale (dictionary popup font size, #4443)', () => {
@@ -1093,8 +1178,10 @@ describe('customDictionaryStore — context dictionary (#5544)', () => {
       providerOrder: ['builtin:context'],
       providerEnabled: { 'builtin:context': true },
       contextTranslatorId: 'llm-1',
+      xrayTranslatorId: 'llm-3',
     });
     await useCustomDictionaryStore.getState().loadCustomDictionaries(fakeEnv);
+    expect(useCustomDictionaryStore.getState().settings.xrayTranslatorId).toBe('llm-3');
     expect(useCustomDictionaryStore.getState().settings.contextTranslatorId).toBe('llm-1');
 
     useCustomDictionaryStore.getState().setContextTranslatorId('llm-2');

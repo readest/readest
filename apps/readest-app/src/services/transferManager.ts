@@ -1,6 +1,11 @@
 import { Book } from '@/types/book';
 import { AppService, BaseDir } from '@/types/system';
-import { useTransferStore, TransferItem, ReplicaTransferFile } from '@/store/transferStore';
+import {
+  useTransferStore,
+  TransferItem,
+  TransferType,
+  ReplicaTransferFile,
+} from '@/store/transferStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import {
   getActiveFileSyncBackends,
@@ -12,6 +17,9 @@ import { TranslationFunc } from '@/hooks/useTranslation';
 import { createProgressThrottle, ProgressHandler, ProgressPayload } from '@/utils/transfer';
 import { eventDispatcher } from '@/utils/event';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
+import { isMetered } from '@/utils/network';
+import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { discardDeletedDownload, getPurgeCount } from '@/services/deletedDownload';
 import { getTransferMessages } from './transferMessages';
 
 const TRANSFER_QUEUE_KEY = 'readest_transfer_queue';
@@ -39,6 +47,7 @@ class TransferManager {
   private appService: AppService | null = null;
   private isProcessing = false;
   private abortControllers: Map<string, AbortController> = new Map();
+  private waitingRetries = new Map<string, ReturnType<typeof setTimeout>>();
   private isInitialized = false;
   private isInitializing = false;
   private getLibrary: (() => Book[]) | null = null;
@@ -82,6 +91,14 @@ class TransferManager {
 
   private isDeferredBookUpload(t: TransferItem): boolean {
     return t.kind === 'book' && t.type === 'upload' && !this.isSettingsLoaded();
+  }
+
+  private isDeferred(t: TransferItem): boolean {
+    return (
+      this.isDeferredBookUpload(t) ||
+      (!!t.isAutomatic && isMetered()) ||
+      this.waitingRetries.has(t.id)
+    );
   }
 
   /**
@@ -178,6 +195,16 @@ class TransferManager {
     return this.readyPromise;
   }
 
+  /** For an upload or a share: retried later, a failed delete would remove the files. */
+  dropBookDelete(bookHash: string): void {
+    const { transfers, removeTransfer } = useTransferStore.getState();
+    for (const t of Object.values(transfers)) {
+      if (t.kind !== 'book' || t.bookHash !== bookHash || t.type !== 'delete') continue;
+      if (t.status !== 'completed') removeTransfer(t.id);
+    }
+    this.persistQueue();
+  }
+
   queueUpload(book: Book, priority: number = 10): string | null {
     if (!this.isReady()) {
       console.warn('TransferManager not initialized');
@@ -185,7 +212,8 @@ class TransferManager {
     }
 
     // ABS books stream from the server; there is no local file to upload.
-    if (isAudiobook(book)) return null;
+    // A BookOrbit book stays out of cloud storage: the server holds the file.
+    if (isAudiobook(book) || isBookOrbitSyncedBook(book)) return null;
 
     // Readest Cloud storage is not written to while a third-party
     // provider is selected. Before settings hydrate the entry is queued
@@ -202,13 +230,20 @@ class TransferManager {
       return existing.id;
     }
 
+    this.dropBookDelete(book.hash);
+
     const transferId = store.addTransfer(book.hash, book.title, 'upload', priority);
     this.persistQueue();
     this.processQueue();
     return transferId;
   }
 
-  queueDownload(book: Book, priority: number = 10, isBackground: boolean = false): string | null {
+  queueDownload(
+    book: Book,
+    priority: number = 10,
+    isBackground: boolean = false,
+    isAutomatic?: boolean,
+  ): string | null {
     if (!this.isReady()) {
       console.warn('TransferManager not initialized');
       return null;
@@ -220,14 +255,38 @@ class TransferManager {
     const store = useTransferStore.getState();
 
     const existing = store.getTransferByBookHash(book.hash, 'download');
-    if (existing) {
+    if (existing?.isAutomatic && existing.status === 'pending' && !isAutomatic) {
+      store.removeTransfer(existing.id);
+    } else if (existing) {
+      if (existing.isAutomatic && !isAutomatic) {
+        store.clearAutomatic(existing.id);
+        this.persistQueue();
+      }
+      // One held back on mobile data may start now.
+      if (existing.status === 'pending') this.processQueue();
       return existing.id;
     }
 
-    const transferId = store.addTransfer(book.hash, book.title, 'download', priority, isBackground);
+    const transferId = store.addTransfer(
+      book.hash,
+      book.title,
+      'download',
+      priority,
+      isBackground,
+      isAutomatic,
+    );
     this.persistQueue();
     this.processQueue();
     return transferId;
+  }
+
+  /** Take the automatic downloads that still wait off the queue, except for these books. */
+  dropAutomaticDownloads(wanted: string[]): void {
+    const { getPendingTransfers, removeTransfer } = useTransferStore.getState();
+    for (const { id, isAutomatic, bookHash } of getPendingTransfers()) {
+      if (isAutomatic && !wanted.includes(bookHash)) removeTransfer(id);
+    }
+    this.persistQueue();
   }
 
   /**
@@ -263,6 +322,10 @@ class TransferManager {
 
     const store = useTransferStore.getState();
 
+    // A deleted book's upload would only fail or report a book that's gone (#9229).
+    const upload = store.getTransferByBookHash(book.hash, 'upload');
+    if (upload) this.cancelTransfer(upload.id);
+
     const existing = store.getTransferByBookHash(book.hash, 'delete');
     if (existing) {
       return existing.id;
@@ -280,6 +343,21 @@ class TransferManager {
       .filter((id): id is string => id !== null);
   }
 
+  /**
+   * Of an upload and a delete of the same files, only the one asked for last
+   * counts. The other leaves the queue whatever its state, or a retry or a
+   * reload could run it again. If it is running, it still ends before the next
+   * transfer starts.
+   */
+  private dropReplicaTransfer(kind: string, replicaId: string, type: TransferType): void {
+    const { transfers, removeTransfer } = useTransferStore.getState();
+    for (const t of Object.values(transfers)) {
+      if (t.replicaKind !== kind || t.replicaId !== replicaId || t.type !== type) continue;
+      if (t.status !== 'completed') removeTransfer(t.id);
+    }
+    this.persistQueue();
+  }
+
   queueReplicaUpload(
     replicaKind: string,
     replicaId: string,
@@ -292,6 +370,7 @@ class TransferManager {
       console.warn('TransferManager not initialized');
       return null;
     }
+    this.dropReplicaTransfer(replicaKind, replicaId, 'delete');
     const store = useTransferStore.getState();
     const existing = store.getReplicaTransfer(replicaKind, replicaId, 'upload');
     if (existing) return existing.id;
@@ -353,6 +432,7 @@ class TransferManager {
       console.warn('TransferManager not initialized');
       return null;
     }
+    this.dropReplicaTransfer(replicaKind, replicaId, 'upload');
     const store = useTransferStore.getState();
     const existing = store.getReplicaTransfer(replicaKind, replicaId, 'delete');
     if (existing) return existing.id;
@@ -375,6 +455,8 @@ class TransferManager {
       controller.abort();
       this.abortControllers.delete(transferId);
     }
+    clearTimeout(this.waitingRetries.get(transferId));
+    this.waitingRetries.delete(transferId);
 
     useTransferStore.getState().setTransferStatus(transferId, 'cancelled', undefined, 'user');
     this.persistQueue();
@@ -447,7 +529,7 @@ class TransferManager {
 
     if (store.isQueuePaused) return;
 
-    const pending = store.getPendingTransfers().filter((t) => !this.isDeferredBookUpload(t));
+    const pending = store.getPendingTransfers().filter((t) => !this.isDeferred(t));
     const activeCount = store.getActiveTransfers().length;
     const maxConcurrent = store.maxConcurrent;
 
@@ -468,7 +550,7 @@ class TransferManager {
     // not yet hydrated) don't count — re-looping on them every 100ms
     // would busy-wait; the settings subscription wakes them instead.
     const newStore = useTransferStore.getState();
-    const processable = newStore.getPendingTransfers().filter((t) => !this.isDeferredBookUpload(t));
+    const processable = newStore.getPendingTransfers().filter((t) => !this.isDeferred(t));
     if (processable.length > 0 && !newStore.isQueuePaused) {
       setTimeout(() => this.processQueue(), 100);
     }
@@ -557,9 +639,14 @@ class TransferManager {
           `Retry ${currentTransfer.retryCount + 1}/${currentTransfer.maxRetries}`,
         );
 
-        setTimeout(() => {
-          this.processQueue();
-        }, delay);
+        // The queue passes over it until then: it runs again after every transfer.
+        this.waitingRetries.set(
+          transfer.id,
+          setTimeout(() => {
+            this.waitingRetries.delete(transfer.id);
+            this.processQueue();
+          }, delay),
+        );
       } else {
         // Background work fails quietly. The success path has always honoured
         // `isBackground`; the failure path did not, so a broken replica sync
@@ -672,45 +759,105 @@ class TransferManager {
     if (!book) {
       throw new Error(_('Book not found in library'));
     }
+    const before = { ...book };
 
-    if (book.format === 'ABS' && transfer.type === 'download') {
-      const { downloadAbsForOffline } = await import('@/services/audiobookshelf/offline');
-      await downloadAbsForOffline(this.appService!, book, progressHandler, abortController.signal);
-      if (abortController.signal.aborted) return;
-      book.absDownloadedAt = Date.now();
-      await this.updateBook!(book);
+    if (transfer.type === 'download') {
+      if (book.deletedAt) {
+        this.cancelTransfer(transfer.id);
+        return;
+      }
+      // As for an upload below, a copy keeps the download's stamps off a delete
+      // made on the library entry meanwhile.
+      const downloaded = { ...book };
+      const purgesBefore = getPurgeCount(book.hash);
+      let failure: unknown;
+      try {
+        await this.downloadBookFile(transfer, downloaded, progressHandler, abortController.signal);
+      } catch (error) {
+        failure = error;
+      }
+      const current = this.getLibrary!().find((b) => b.hash === book.hash);
+      if (await discardDeletedDownload(this.appService!, before, current, purgesBefore)) {
+        this.cancelTransfer(transfer.id);
+        return;
+      }
+      if (failure) throw failure;
+      await this.saveTransferFields(before, downloaded, [
+        'downloadedAt',
+        'coverDownloadedAt',
+        'absDownloadedAt',
+      ]);
       return;
     }
 
     if (transfer.type === 'upload') {
-      await this.appService!.uploadBook(book, progressHandler);
-      book.uploadedAt = Date.now();
-      await this.updateBook!(book);
-    } else if (transfer.type === 'download') {
-      const settings = useSettingsStore.getState().settings;
-      let downloaded = false;
-      if (getActiveFileSyncBackends(settings).length > 0) {
-        const { runFileBookDownload } = await import('@/services/sync/file/runLibrarySync');
-        downloaded = await runFileBookDownload(
-          { getAppService: async () => this.appService! },
-          book,
-          progressHandler,
-          transfer.id,
-        );
-      }
-      if (!downloaded) {
-        if (!isReadestCloudStorageActive(settings)) {
-          throw new Error(_('Failed to download book: {{title}}', { title: book.title }));
-        }
-        useTransferStore.getState().setTransferProvider(transfer.id, 'readest');
-        await this.appService!.downloadBook(book, false, false, progressHandler);
-      }
-      book.downloadedAt = Date.now();
-      await this.updateBook!(book);
+      // uploadBook clears the tombstone on the book it is given: a copy keeps it
+      // from undoing a delete made on the library entry meanwhile.
+      const uploaded = { ...book };
+      await this.appService!.uploadBook(uploaded, progressHandler);
+      uploaded.uploadedAt = Date.now();
+      await this.saveTransferFields(before, uploaded, [
+        'deletedAt',
+        'fileSyncDeletionRequestedAt',
+        'uploadedAt',
+        'downloadedAt',
+        'coverDownloadedAt',
+      ]);
     } else if (transfer.type === 'delete') {
       await this.appService!.deleteBook(book, 'cloud');
-      await this.updateBook!(book);
+      await this.saveTransferFields(before, book, ['uploadedAt']);
     }
+  }
+
+  private async downloadBookFile(
+    transfer: TransferItem,
+    book: Book,
+    progressHandler: (p: ProgressPayload) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (book.format === 'ABS') {
+      const { downloadAbsForOffline } = await import('@/services/audiobookshelf/offline');
+      await downloadAbsForOffline(this.appService!, book, progressHandler, signal);
+      if (signal.aborted) throw new Error('Download cancelled');
+      book.absDownloadedAt = Date.now();
+      return;
+    }
+
+    const settings = useSettingsStore.getState().settings;
+    let downloaded = false;
+    if (getActiveFileSyncBackends(settings).length > 0) {
+      const { runFileBookDownload } = await import('@/services/sync/file/runLibrarySync');
+      downloaded = await runFileBookDownload(
+        { getAppService: async () => this.appService! },
+        book,
+        progressHandler,
+        transfer.id,
+      );
+    }
+    if (!downloaded) {
+      if (!isReadestCloudStorageActive(settings)) {
+        throw new Error(this._!('Failed to download book: {{title}}', { title: book.title }));
+      }
+      useTransferStore.getState().setTransferProvider(transfer.id, 'readest');
+      await this.appService!.downloadBook(book, false, false, progressHandler);
+    }
+    book.downloadedAt = Date.now();
+  }
+
+  // The library entry may have changed while the transfer ran, e.g. by a page
+  // turn or a delete: save only what the transfer set, on top of the current
+  // entry, and leave a field alone if something else changed it (#9146, #9229).
+  private async saveTransferFields(
+    before: Book,
+    after: Book,
+    fields: (keyof Book)[],
+  ): Promise<void> {
+    const current = this.getLibrary!().find((b) => b.hash === after.hash) ?? after;
+    const changes = Object.fromEntries(
+      fields.filter((f) => current[f] === before[f]).map((f) => [f, after[f]]),
+    );
+    const updatedAt = Math.max(current.updatedAt, after.updatedAt);
+    await this.updateBook!({ ...current, ...changes, updatedAt });
   }
 
   private async executeReplicaTransfer(

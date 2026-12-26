@@ -56,9 +56,12 @@ const viewSettings = {
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: select({
     bookKeys: ['book-1'],
+    viewStates: {},
     hoveredBookKey: 'book-1',
     getView: () => ({
       renderer: { page: 1, pages: 4, getContents: () => [] },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       getSectionFractions: () => [],
     }),
     getViewSettings: () => viewSettings,

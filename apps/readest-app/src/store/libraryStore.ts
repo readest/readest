@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { Book, BookGroupType, ReadingStatus } from '@/types/book';
 import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
 import { BOOK_UNGROUPED_NAME } from '@/services/constants';
+import { getCoverThumbnailHash } from '@/services/coverThumbnailService';
 import { md5Fingerprint } from '@/utils/md5';
 import { isMainAppWindow } from '@/utils/window';
 
@@ -106,18 +107,26 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setCheckLastOpenBooks: (check) => set({ checkLastOpenBooks: check }),
   setCheckPendingLaunchLink: (check) => set({ checkPendingLaunchLink: check }),
   setLibrary: (books) => {
+    const visibleLibrary = books.filter((book) => !book.deletedAt);
+    const hashIndex = buildHashIndex(books);
     const coverThumbnails = new Map(get().coverThumbnails);
-    const liveCoverHashes = new Map(
-      books.filter((book) => !book.deletedAt).map((book) => [book.hash, book.coverHash ?? null]),
-    );
-    for (const [hash, thumbnail] of coverThumbnails) {
-      if (liveCoverHashes.get(hash) !== thumbnail.coverHash) coverThumbnails.delete(hash);
+    if (coverThumbnails.size) {
+      // A deleted copy can follow a live book with the same hash.
+      const source = hashIndex.size === books.length ? books : visibleLibrary;
+      const index = source === books ? hashIndex : buildHashIndex(source);
+      for (const [hash, thumbnail] of coverThumbnails) {
+        const idx = index.get(hash);
+        const book = idx === undefined ? undefined : source[idx];
+        if (!book || book.deletedAt || getCoverThumbnailHash(book) !== thumbnail.coverHash) {
+          coverThumbnails.delete(hash);
+        }
+      }
     }
     set({
       library: books,
       libraryLoaded: true,
-      hashIndex: buildHashIndex(books),
-      visibleLibrary: books.filter((b) => !b.deletedAt),
+      hashIndex,
+      visibleLibrary,
       coverThumbnails,
     });
     get().refreshGroups();
@@ -126,7 +135,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   setBookCoverThumbnail: (hash, coverHash, url) => {
     const { library, hashIndex, coverThumbnails } = get();
     const idx = hashIndex.get(hash);
-    if (idx === undefined || (library[idx]?.coverHash ?? null) !== coverHash) return;
+    const book = idx === undefined ? undefined : library[idx];
+    if (!book || getCoverThumbnailHash(book) !== coverHash) return;
 
     const current = coverThumbnails.get(hash);
     if (current?.coverHash === coverHash && current.url === url) return;
@@ -244,6 +254,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
     library.forEach((book) => {
       if (book.groupName && book.groupName !== BOOK_UNGROUPED_NAME && !book.deletedAt) {
+        // The first book in this folder already registered its parents.
+        if (book.groupId && groups[book.groupId] === book.groupName) return;
         groups[md5Fingerprint(book.groupName)] = book.groupName;
         let nextSlashIndex = book.groupName.indexOf('/', 0);
         while (nextSlashIndex > 0) {

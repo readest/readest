@@ -59,6 +59,7 @@ vi.mock('@/services/statistics/ttsStatsRecorder', () => ({
 import { TTSSessionManager, getBookHashFromKey } from '@/services/tts/TTSSessionManager';
 import type { TTSController } from '@/services/tts/TTSController';
 import { eventDispatcher } from '@/utils/event';
+import i18n from '@/i18n/i18n';
 
 class FakeController extends EventTarget {
   // Stands in for a TTSController: the manager gates the stats recorder on
@@ -81,8 +82,8 @@ class FakeController extends EventTarget {
     this.terminated = true;
     this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason } }));
   }
-  emitMark(cfi: string) {
-    this.dispatchEvent(new CustomEvent('tts-highlight-mark', { detail: { cfi } }));
+  emitMark(cfi: string, range?: Range) {
+    this.dispatchEvent(new CustomEvent('tts-highlight-mark', { detail: { cfi, range } }));
   }
 }
 
@@ -316,11 +317,12 @@ describe('TTSSessionManager', () => {
     expect(recorder.session.bookKey).toBe('hashA-r1');
 
     controller.emitState('playing');
-    controller.emitMark('epubcfi(/6/8!/4/4)');
+    const sentence = {} as Range;
+    controller.emitMark('epubcfi(/6/8!/4/4)', sentence);
     controller.emitState('paused');
 
     expect(recorder.onPlaybackState.mock.calls.flat()).toEqual(['playing', 'paused']);
-    expect(recorder.onMark).toHaveBeenCalledWith('epubcfi(/6/8!/4/4)');
+    expect(recorder.onMark).toHaveBeenCalledWith('epubcfi(/6/8!/4/4)', sentence);
   });
 
   test('exposes the relayed playback state for listeners that mount mid-session', () => {
@@ -440,5 +442,34 @@ describe('TTSSessionManager', () => {
     claim();
     expect(statsMocks.instances).toHaveLength(2);
     expect(statsMocks.instances[0]!.stop).toHaveBeenCalled();
+  });
+
+  test("tells the listener in their language, not in the code's English", async () => {
+    const t = vi.spyOn(i18n, 't').mockImplementation(((key: string) => `de: ${key}`) as never);
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    try {
+      claim();
+      manager.detach('hashA');
+      const other = new FakeController();
+      claim('hashB-r1', other);
+      await flush();
+      manager.detach('hashB');
+      other.emitEnded('error');
+      await flush();
+      const messages = dispatch.mock.calls
+        .filter(([event]) => event === 'toast')
+        .map(([, detail]) => (detail as { message: string }).message.split(': ').slice(0, 2));
+      expect(messages).toEqual([
+        ['de', 'Reading aloud continues in the background'],
+        ['de', 'Stopped reading aloud'],
+        ['de', 'Reading aloud continues in the background'],
+        ['de', 'Read aloud stopped'],
+      ]);
+    } finally {
+      dispatch.mockRestore();
+      vi.unstubAllGlobals();
+      t.mockRestore();
+    }
   });
 });

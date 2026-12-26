@@ -16,6 +16,7 @@ import { render, cleanup, screen, fireEvent } from '@testing-library/react';
 
 import LangPanel from '@/components/settings/LangPanel';
 import { saveViewSettings } from '@/helpers/settings';
+import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import type { Book, BookFormat, ViewSettings } from '@/types/book';
 
 const state = vi.hoisted(() => ({
@@ -200,7 +201,7 @@ describe('LangPanel — Custom Translators premium gate', () => {
 
     fireEvent.click(getCustomTranslatorsRow());
     expect(state.push).toHaveBeenCalledWith(expect.stringMatching(/^\/user\?redirect=/));
-    expect(screen.queryByText('Add Translator')).toBeNull();
+    expect(screen.queryByText('Add DeepL Translator')).toBeNull();
   });
 
   it('opens the sub-page for a subscriber', () => {
@@ -212,7 +213,41 @@ describe('LangPanel — Custom Translators premium gate', () => {
     expect(getCustomTranslatorsRow().textContent).not.toContain('Premium');
     fireEvent.click(getCustomTranslatorsRow());
     expect(state.push).not.toHaveBeenCalled();
-    expect(screen.getByText('Add Translator')).toBeTruthy();
+    expect(screen.getByText('Add DeepL Translator')).toBeTruthy();
+  });
+});
+
+describe('LangPanel — translators set up before AI Services', () => {
+  afterEach(() => {
+    cleanup();
+    useCustomTranslatorStore.setState({ translators: [], loaded: false });
+  });
+
+  it('keeps them selectable for translation, and one tap away in Custom Translators', () => {
+    state.token = sessionToken({ plan: 'plus' });
+    state.user = { id: 'u' };
+    const saved = { addedAt: 1, updatedAt: 1 };
+    useCustomTranslatorStore.setState({
+      translators: [
+        { ...saved, id: 'l', type: 'openai-compatible', name: 'My LLM', model: 'gpt-test' },
+        { ...saved, id: 'd', type: 'deepl', name: 'My DeepL', apiKey: 'k' },
+      ],
+      loaded: true,
+    });
+    render(<LangPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+    const services = screen.getByRole('combobox', { name: 'Translation Service' });
+    expect(
+      Array.from((services as HTMLSelectElement).options).find((o) => o.value === 'custom:l'),
+    ).toMatchObject({ disabled: false });
+
+    fireEvent.click(getCustomTranslatorsRow());
+    expect(screen.getByRole('button', { name: /^My DeepL/ })).toBeTruthy();
+    const row = screen.getByRole('button', { name: /^AI Services/ });
+    expect(row.textContent).toContain('My LLM');
+    fireEvent.click(row);
+    expect(screen.queryByText('My DeepL')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^My LLM/ }));
+    expect((screen.getByLabelText('Model') as HTMLInputElement).value).toBe('gpt-test');
   });
 });
 
@@ -238,6 +273,25 @@ describe('LangPanel — Translated Text style', () => {
     expect(saved).toContainEqual(['translationFont', 'serif']);
     expect(saved).toContainEqual(['translationFontStyle', 'italic']);
     expect(saved).toContainEqual(['translationFontSize', 1.15]);
+  });
+
+  // #8535: opacity dims every translation; the switch hides the ones a
+  // bilingual EPUB carries.
+  it('saves the opacity and the embedded translation switch', () => {
+    render(<LangPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+    expect(vi.mocked(saveViewSettings)).not.toHaveBeenCalled();
+
+    const opacity = screen.getByLabelText('Opacity') as HTMLInputElement;
+    expect(opacity.value).toBe('1');
+    expect(opacity.min).toBe('0.1');
+    fireEvent.change(opacity, { target: { value: '0.6' } });
+    const hide = screen.getByText('Hide Embedded Translation').closest('label')!;
+    fireEvent.click(hide.querySelector('input[type="checkbox"]')!);
+
+    const saved = vi.mocked(saveViewSettings).mock.calls.map(([, , key, value]) => [key, value]);
+    expect(saved).toContainEqual(['translationOpacity', 0.6]);
+    expect(saved).toContainEqual(['hideEmbeddedTranslation', true]);
+    expect(screen.getByText('60%')).toBeTruthy();
   });
 });
 

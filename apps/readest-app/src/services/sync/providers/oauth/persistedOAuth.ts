@@ -8,7 +8,12 @@
  * provider name (for error messages) are injected.
  */
 import { FileSyncError } from '@/services/sync/file/provider';
-import { refreshAccessToken, type FetchFn, type TokenSet } from './tokenEndpoint';
+import {
+  refreshAccessToken,
+  TokenEndpointError,
+  type FetchFn,
+  type TokenSet,
+} from './tokenEndpoint';
 import type { TokenPersistence } from './keychainTokenStore';
 
 export interface PersistedOAuthDeps {
@@ -73,7 +78,19 @@ export class PersistedOAuth {
         const refreshed = await refreshAccessToken(
           { refreshToken, clientId: this.deps.clientId, tokenEndpoint: this.deps.tokenEndpoint },
           this.deps.fetchFn,
-        );
+        ).catch(async (e: unknown) => {
+          // Revoked or past its lifetime, the refresh token can never work again:
+          // forget it, so the session reads as expired and asks for a reconnect.
+          // A reconnect may have stored a new one meanwhile; that one stays.
+          if (e instanceof TokenEndpointError && e.code === 'invalid_grant') {
+            this.tokens = null;
+            const stored = await this.deps.persistence.load();
+            if (stored?.refreshToken === refreshToken) {
+              await this.deps.persistence.clear().catch(() => {});
+            }
+          }
+          throw e;
+        });
         const merged: TokenSet = {
           ...refreshed,
           refreshToken: refreshed.refreshToken ?? refreshToken,

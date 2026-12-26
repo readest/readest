@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import React, { useEffect, useRef } from 'react';
 import { FaSearch, FaTimes } from 'react-icons/fa';
-import { MdFilterList } from 'react-icons/md';
+import { MdChecklist, MdFilterList } from 'react-icons/md';
 
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -188,6 +188,7 @@ interface AnnotationsToolbarProps {
   onToggleColor: (color: HighlightColor) => void;
   onToggleStyle: (style: HighlightStyle) => void;
   onResetFilters: () => void;
+  onSelect?: () => void;
 }
 
 const AnnotationsToolbar: React.FC<AnnotationsToolbarProps> = ({
@@ -207,6 +208,7 @@ const AnnotationsToolbar: React.FC<AnnotationsToolbarProps> = ({
   onToggleColor,
   onToggleStyle,
   onResetFilters,
+  onSelect,
 }) => {
   const _ = useTranslation();
   const iconSize14 = useResponsiveSize(14);
@@ -269,6 +271,17 @@ const AnnotationsToolbar: React.FC<AnnotationsToolbarProps> = ({
             <FaTimes size={iconSize12} className='text-base-content/50' />
           </button>
         </div>
+      )}
+      {onSelect && (
+        <button
+          type='button'
+          className='btn btn-ghost btn-circle h-6 min-h-6 w-6 p-0'
+          aria-label={_('Select Annotations')}
+          title={_('Select Annotations')}
+          onClick={onSelect}
+        >
+          <MdChecklist className='fill-base-content' />
+        </button>
       )}
       <Dropdown
         label={_('Filter Annotations')}

@@ -9,6 +9,7 @@ import {
   MdKeyboardArrowRight,
   MdKeyboardDoubleArrowLeft,
   MdKeyboardDoubleArrowRight,
+  MdMenuBook,
   MdOutlinePause,
   MdPlayArrow,
   MdOutlineFileDownload,
@@ -19,9 +20,10 @@ import {
   MdTextDecrease,
   MdTextIncrease,
 } from 'react-icons/md';
-import { PiHighlighterFill } from 'react-icons/pi';
+import { PiPencilSimpleLine } from 'react-icons/pi';
 import { RiForward30Line, RiReplay15Line, RiVoiceAiFill } from 'react-icons/ri';
 import { TbArrowBarToRight } from 'react-icons/tb';
+import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
@@ -50,6 +52,7 @@ import {
   SettingsRow,
   SettingsSelect,
 } from '@/components/settings/primitives';
+import SubPageHeader from '@/components/settings/SubPageHeader';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import { getBookLanguages } from '@/utils/book';
@@ -106,6 +109,8 @@ type TTSPlayerSheetProps = {
   // recording and moves by audiobook chapter instead of by sentence and
   // paragraph.
   audioTransport: boolean;
+  // A PDF: the large step moves by page.
+  stepsByPage?: boolean;
   timeoutOption: number;
   timeoutTimestamp: number;
   chapterRemainingSec: number | null;
@@ -164,6 +169,7 @@ const TTSPlayerSheet = ({
   isPlaying,
   hasTimeline,
   audioTransport,
+  stepsByPage,
   timeoutOption,
   timeoutTimestamp,
   chapterRemainingSec,
@@ -217,11 +223,6 @@ const TTSPlayerSheet = ({
   const premiumBadge =
     !user || (userProfilePlan !== undefined && !isDownloadPremium) ? _('Premium') : undefined;
 
-  // A book can carry a coverImageUrl that no longer resolves (cover never
-  // extracted, file pruned). A broken <img> still occupies its h-32 box, so
-  // drop it from the layout entirely rather than leaving a blank band above
-  // the title.
-  const [coverFailed, setCoverFailed] = useState(false);
   const [view, setView] = useState<SheetView>('main');
   const [voiceGroups, setVoiceGroups] = useState<TTSVoicesGroup[]>([]);
   // The voice view's engine ('' for all of them) and filter text.
@@ -273,7 +274,6 @@ const TTSPlayerSheet = ({
   }, [_, activeSectionIndex, downloads.chapters, progress?.sectionLabel]);
   const isEink = viewSettings?.isEink ?? false;
   const pauseAfterSentence = viewSettings?.ttsPauseAfterSentence ?? false;
-  const coverImage = book?.coverImageUrl && !coverFailed ? book.coverImageUrl : null;
   const resize = usePlayerResize();
   // Storage is best-effort (it throws when the browser blocks it): the size
   // still works for this session, it just isn't remembered.
@@ -489,19 +489,23 @@ const TTSPlayerSheet = ({
   // Desktop hides the drag handle and has no swipe-to-dismiss, so the main
   // view floats the standard dialog close pill over its top-right corner.
   // Transport labels by step size: sentence and paragraph for speech, time
-  // skip and audiobook chapter for a paired recording.
+  // skip and audiobook chapter for a paired recording, page for a PDF.
   const prevLargeLabel = skipInterval
     ? _('Back {{count}} Seconds', { count: skipInterval })
     : audioTransport
       ? _('Previous Chapter')
-      : _('Previous Paragraph');
+      : stepsByPage
+        ? _('Previous Page')
+        : _('Previous Paragraph');
   const prevSmallLabel = audioTransport ? _('Back 15 Seconds') : _('Previous Sentence');
   const nextSmallLabel = audioTransport ? _('Forward 30 Seconds') : _('Next Sentence');
   const nextLargeLabel = skipInterval
     ? _('Forward {{count}} Seconds', { count: skipInterval })
     : audioTransport
       ? _('Next Chapter')
-      : _('Next Paragraph');
+      : stepsByPage
+        ? _('Next Page')
+        : _('Next Paragraph');
   const loopLabel =
     loopState === 'off'
       ? _('Set Repeat Start (A)')
@@ -514,6 +518,16 @@ const TTSPlayerSheet = ({
       'flex h-9 min-w-9 items-center justify-center rounded-full px-1.5',
       active ? 'bg-base-300 eink-bordered' : 'text-base-content/60',
     );
+
+  const handleBack = () => setView('main');
+  const viewTitle =
+    view === 'speed'
+      ? _('Speed')
+      : view === 'voice'
+        ? _('Select Voice')
+        : view === 'chapters'
+          ? _('Offline Audio')
+          : _('Set Timeout');
 
   const header =
     view === 'main' ? (
@@ -531,27 +545,30 @@ const TTSPlayerSheet = ({
         </svg>
       </button>
     ) : (
-      <div className='relative flex h-11 w-full items-center px-1'>
-        <button
-          type='button'
-          aria-label={_('Go Back')}
-          onClick={() => setView('main')}
-          className='btn btn-ghost btn-circle z-10 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
-        >
-          <MdArrowBackIosNew size={iconSize24 * 0.8} className='rtl:rotate-180' />
-        </button>
-        <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-          <span className='line-clamp-1 text-center font-bold'>
-            {view === 'speed'
-              ? _('Speed')
-              : view === 'voice'
-                ? _('Select Voice')
-                : view === 'chapters'
-                  ? _('Offline Audio')
-                  : _('Set Timeout')}
-          </span>
+      <>
+        {/* Like every sheet, only full height shows the back chevron (#8643);
+            resting short, the parent's name goes back, as in Settings. */}
+        <div className='w-full group-data-[full-height=true]/sheet:hidden sm:hidden'>
+          <SubPageHeader
+            parentLabel={_('Read Aloud')}
+            currentLabel={viewTitle}
+            onBack={handleBack}
+          />
         </div>
-      </div>
+        <div className='relative hidden h-11 w-full items-center px-1 group-data-[full-height=true]/sheet:flex sm:flex'>
+          <button
+            type='button'
+            aria-label={_('Go Back')}
+            onClick={handleBack}
+            className='btn btn-ghost btn-circle z-10 flex h-8 min-h-8 w-8 hover:bg-transparent focus:outline-hidden'
+          >
+            <MdArrowBackIosNew size={iconSize24 * 0.8} className='rtl:-scale-x-100' />
+          </button>
+          <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
+            <span className='line-clamp-1 text-center font-bold'>{viewTitle}</span>
+          </div>
+        </div>
+      </>
     );
 
   return (
@@ -575,6 +592,8 @@ const TTSPlayerSheet = ({
       )}
       contentClassName='px-4! sm:px-4! mt-[-4px]'
       onClose={onClose}
+      // Back steps out of an inner view before it closes the sheet.
+      onBack={view === 'main' ? undefined : handleBack}
     >
       {view === 'main' && (
         // sm:pt-4 keeps the cover clear of the box's rounded top edge on
@@ -598,18 +617,23 @@ const TTSPlayerSheet = ({
               showLyrics ? 'flex-row items-center gap-3' : 'flex-col items-center gap-4',
             )}
           >
-            {coverImage && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={coverImage}
-                alt=''
+            <BookCoverImage
+              book={book}
+              className={clsx(
+                'not-eink:shadow-lg eink-bordered w-auto shrink-0 rounded-xl object-cover',
+                showLyrics ? 'h-12' : 'h-32',
+              )}
+            >
+              {/* A book with no cover (an imported TXT) keeps the cover's place. */}
+              <div
                 className={clsx(
-                  'not-eink:shadow-lg eink-bordered w-auto shrink-0 rounded-xl object-cover',
+                  'eink-bordered bg-base-200 text-base-content/40 flex aspect-[2/3] shrink-0 items-center justify-center rounded-xl',
                   showLyrics ? 'h-12' : 'h-32',
                 )}
-                onError={() => setCoverFailed(true)}
-              />
-            )}
+              >
+                <MdMenuBook size={showLyrics ? iconSize18 : iconSize32} />
+              </div>
+            </BookCoverImage>
             <div
               className={clsx(
                 'flex min-w-0 flex-col gap-0.5',
@@ -859,7 +883,7 @@ const TTSPlayerSheet = ({
                 onClick={onHighlight}
                 className='not-eink:bg-base-200 eink-bordered flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl'
               >
-                <PiHighlighterFill size={iconSize18} />
+                <PiPencilSimpleLine size={iconSize18} />
                 <span className='text-base-content/60 max-w-full truncate px-1 text-xs'>
                   {_('Highlight')}
                 </span>
@@ -889,7 +913,7 @@ const TTSPlayerSheet = ({
               {premiumBadge && (
                 <span className='badge badge-sm badge-ghost shrink-0'>{premiumBadge}</span>
               )}
-              <MdChevronRight size={iconSize24} className='shrink-0 rtl:rotate-180' />
+              <MdChevronRight size={iconSize24} className='shrink-0 rtl:-scale-x-100' />
             </button>
           )}
         </div>

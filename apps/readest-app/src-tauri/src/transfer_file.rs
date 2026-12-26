@@ -13,6 +13,7 @@ use tauri_plugin_fs::FsExt;
 use tokio::{
     fs::File,
     io::{AsyncWriteExt, BufWriter},
+    sync::Notify,
 };
 use tokio_util::codec::{BytesCodec, FramedRead};
 
@@ -20,7 +21,11 @@ use read_progress_stream::ReadProgressStream;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    future::Future,
+    sync::{Arc, LazyLock, Mutex},
+};
 
 type Result<T> = std::result::Result<T, Error>;
 
@@ -86,6 +91,8 @@ pub enum Error {
     HttpErrorCode(u16, String),
     #[error("permission denied: path not in filesystem scope: {0}")]
     Forbidden(String),
+    #[error("the download was cancelled")]
+    Cancelled,
 }
 
 /// Reject paths the webview must not be allowed to target: relative paths and
@@ -210,29 +217,63 @@ fn request(
     request
 }
 
-/// Sends a request through `client`. With `verified` (the request accepts
-/// invalid certificates and `client` follows no redirects), redirects are
-/// followed here hop by hop: hops within the origin stay on `client`, and the
-/// first hop to another origin continues on the verified client without
-/// credentials, as reqwest does for any cross-host redirect.
+/// The headers a request keeps when it is redirected. Another server gets only
+/// what it needs: anything else can be a secret, such as a custom header the
+/// user set for the first one. The same server's https address, which can be on
+/// another port, gets all but the credentials, as with reqwest.
+fn redirected_headers(
+    headers: &HashMap<String, String>,
+    from: &reqwest::Url,
+    to: &reqwest::Url,
+) -> HashMap<String, String> {
+    const CREDENTIALS: [&str; 3] = ["authorization", "cookie", "proxy-authorization"];
+    const SHARED: [&str; 6] = [
+        "accept",
+        "content-type",
+        "if-range",
+        "origin",
+        "range",
+        "user-agent",
+    ];
+    if from.origin() == to.origin() {
+        return headers.clone();
+    }
+    let https_upgrade =
+        from.scheme() == "http" && to.scheme() == "https" && from.host_str() == to.host_str();
+    headers
+        .iter()
+        .filter(|(key, _)| {
+            let key = key.to_ascii_lowercase();
+            if https_upgrade {
+                !CREDENTIALS.contains(&key.as_str())
+            } else {
+                SHARED.contains(&key.as_str())
+            }
+        })
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
+/// Sends a request through `client`. Redirects are followed here hop by hop,
+/// since reqwest would send custom headers to any host, so neither client may
+/// follow them itself. From the first hop to another origin on, the request
+/// goes through `verified`, which checks certificates.
 async fn send(
     client: &reqwest::Client,
-    verified: Option<&reqwest::Client>,
+    verified: &reqwest::Client,
     url: &str,
     body: Option<&String>,
     headers: &HashMap<String, String>,
 ) -> Result<reqwest::Response> {
     use reqwest::StatusCode;
 
-    let Some(verified) = verified else {
-        return Ok(request(client, url, body, headers).send().await?);
-    };
-    let start = reqwest::Url::parse(url).map_err(|e| Error::ContentLength(e.to_string()))?;
-    let mut url = start.clone();
+    let mut client = client;
+    let mut headers = headers.clone();
+    let mut url = reqwest::Url::parse(url).map_err(|e| Error::ContentLength(e.to_string()))?;
     // A request is a POST exactly when it carries a body (see `request`).
     let mut body = body;
     for _ in 0..=10 {
-        let response = request(client, url.as_str(), body, headers).send().await?;
+        let response = request(client, url.as_str(), body, &headers).send().await?;
         let status = response.status();
         if !matches!(
             status,
@@ -258,29 +299,46 @@ async fn send(
         ) {
             body = None;
         }
-        url = next;
-        if url.origin() != start.origin() {
-            let headers: HashMap<String, String> = headers
-                .iter()
-                .filter(|(key, _)| {
-                    !["authorization", "cookie", "proxy-authorization"]
-                        .iter()
-                        .any(|name| key.eq_ignore_ascii_case(name))
-                })
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect();
-            return Ok(request(verified, url.as_str(), body, &headers)
-                .send()
-                .await?);
+        if next.origin() != url.origin() {
+            client = verified;
+            headers = redirected_headers(&headers, &url, &next);
         }
+        url = next;
     }
     Err(Error::ContentLength("too many redirects".into()))
+}
+
+/// The downloads under way, by the id the webview gave them.
+static DOWNLOADS: LazyLock<Mutex<HashMap<u32, Arc<Notify>>>> = LazyLock::new(Default::default);
+
+/// Runs a download until it ends or `cancel_download` is called with its id.
+/// Dropping it closes the connection and removes what it has written.
+async fn cancellable<T>(id: u32, download: impl Future<Output = Result<T>>) -> Result<T> {
+    let cancelled = DOWNLOADS.lock().unwrap().entry(id).or_default().clone();
+    let result = tokio::select! {
+        result = download => result,
+        _ = cancelled.notified() => Err(Error::Cancelled),
+    };
+    DOWNLOADS.lock().unwrap().remove(&id);
+    result
+}
+
+#[command]
+pub fn cancel_download(id: u32) {
+    // It can overtake the download's own start, which then finds this waiting.
+    DOWNLOADS
+        .lock()
+        .unwrap()
+        .entry(id)
+        .or_default()
+        .notify_one();
 }
 
 #[command]
 #[allow(clippy::too_many_arguments)] // Tauri command surface mirrors the JS caller's options.
 pub async fn download_file<R: tauri::Runtime>(
     app: AppHandle<R>,
+    id: u32,
     url: &str,
     file_path: &str,
     headers: HashMap<String, String>,
@@ -290,7 +348,7 @@ pub async fn download_file<R: tauri::Runtime>(
     on_progress: Channel<ProgressPayload>,
 ) -> Result<HashMap<String, String>> {
     let allowed_path = ensure_path_allowed(&app, file_path)?;
-    download_to_path(
+    let download = download_to_path(
         url,
         &allowed_path,
         headers,
@@ -298,8 +356,8 @@ pub async fn download_file<R: tauri::Runtime>(
         single_threaded,
         skip_ssl_verification,
         on_progress,
-    )
-    .await
+    );
+    cancellable(id, download).await
 }
 
 // Never expose a partial download at the destination. The guard removes the
@@ -411,21 +469,19 @@ async fn download_into_file(
 
     const PART_SIZE: u64 = 1024 * 1024;
 
+    // `send` follows redirects itself.
+    let builder = || download_client().redirect(reqwest::redirect::Policy::none());
     let relaxed = skip_ssl_verification.unwrap_or(false);
-    let mut builder = download_client()
+    let verified = builder().build()?;
+    let client = builder()
         .danger_accept_invalid_certs(relaxed)
-        .danger_accept_invalid_hostnames(relaxed);
-    let mut verified = None;
-    if relaxed {
-        builder = builder.redirect(reqwest::redirect::Policy::none());
-        verified = Some(download_client().build()?);
-    }
-    let client = builder.build()?;
+        .danger_accept_invalid_hostnames(relaxed)
+        .build()?;
     let force_single = single_threaded.unwrap_or(false);
 
     async fn single_threaded_download(
         client: &reqwest::Client,
-        verified: Option<&reqwest::Client>,
+        verified: &reqwest::Client,
         url: &str,
         file: File,
         headers: &HashMap<String, String>,
@@ -475,7 +531,7 @@ async fn download_into_file(
     if force_single {
         return single_threaded_download(
             &client,
-            verified.as_ref(),
+            &verified,
             url,
             file,
             &headers,
@@ -488,7 +544,7 @@ async fn download_into_file(
     // Check if server supports range requests
     let mut range_headers = headers.clone();
     range_headers.insert("Range".into(), "bytes=0-0".into());
-    let range_resp = send(&client, verified.as_ref(), url, None, &range_headers).await?;
+    let range_resp = send(&client, &verified, url, None, &range_headers).await?;
     let accept_ranges = range_resp
         .headers()
         .get("accept-ranges")
@@ -516,7 +572,7 @@ async fn download_into_file(
     {
         return single_threaded_download(
             &client,
-            verified.as_ref(),
+            &verified,
             url,
             file,
             &headers,
@@ -551,7 +607,7 @@ async fn download_into_file(
                 let mut headers = headers;
                 headers.insert("Range".into(), range_header);
 
-                let resp = send(&client, verified.as_ref(), &url, None, &headers).await?;
+                let resp = send(&client, &verified, &url, None, &headers).await?;
                 if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
                     return Err(Error::HttpErrorCode(
                         resp.status().as_u16(),
@@ -601,19 +657,48 @@ async fn download_into_file(
 }
 
 #[command]
+#[allow(clippy::too_many_arguments)]
 pub async fn upload_file<R: tauri::Runtime>(
     app: AppHandle<R>,
     url: &str,
     file_path: &str,
     method: &str,
     headers: HashMap<String, String>,
+    offset: Option<u64>,
+    length: Option<u64>,
     on_progress: Channel<ProgressPayload>,
 ) -> Result<String> {
     let allowed_path = ensure_path_allowed(&app, file_path)?;
-    let file_path = allowed_path.as_path();
+    upload_from_path(
+        url,
+        &allowed_path,
+        method,
+        headers,
+        offset,
+        length,
+        on_progress,
+    )
+    .await
+}
 
-    let file = File::open(file_path).await?;
-    let file_len = file.metadata().await.unwrap().len();
+/// Send the file, or only `length` bytes from `offset` (clamped to the file):
+/// Dropbox caps one request at 150 MiB, so a larger book goes up in parts.
+async fn upload_from_path(
+    url: &str,
+    file_path: &Path,
+    method: &str,
+    headers: HashMap<String, String>,
+    offset: Option<u64>,
+    length: Option<u64>,
+    on_progress: Channel<ProgressPayload>,
+) -> Result<String> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+
+    let mut file = File::open(file_path).await?;
+    let file_len = file.metadata().await?.len();
+    let start = offset.unwrap_or(0).min(file_len);
+    let body_len = length.map_or(file_len - start, |l| l.min(file_len - start));
+    file.seek(std::io::SeekFrom::Start(start)).await?;
 
     let client = reqwest::Client::new();
     let mut request = match method.to_uppercase().as_str() {
@@ -623,8 +708,12 @@ pub async fn upload_file<R: tauri::Runtime>(
     };
 
     request = request
-        .header(reqwest::header::CONTENT_LENGTH, file_len)
-        .body(file_to_body(on_progress.clone(), file, file_len));
+        .header(reqwest::header::CONTENT_LENGTH, body_len)
+        .body(file_to_body(
+            on_progress.clone(),
+            file.take(body_len),
+            body_len,
+        ));
 
     for (key, value) in headers {
         request = request.header(&key, value);
@@ -641,7 +730,11 @@ pub async fn upload_file<R: tauri::Runtime>(
     }
 }
 
-fn file_to_body(channel: Channel<ProgressPayload>, file: File, file_len: u64) -> reqwest::Body {
+fn file_to_body(
+    channel: Channel<ProgressPayload>,
+    file: impl tokio::io::AsyncRead + Send + Sync + 'static,
+    file_len: u64,
+) -> reqwest::Body {
     let stream = FramedRead::new(file, BytesCodec::new()).map_ok(|r| r.freeze());
 
     let mut stats = TransferStats::default();
@@ -662,7 +755,7 @@ fn file_to_body(channel: Channel<ProgressPayload>, file: File, file_len: u64) ->
 mod tests {
     use super::{
         download_to_path, has_disallowed_components, is_within_app_storage, is_within_data_dir,
-        resolve_path, resolve_request, send,
+        redirected_headers, resolve_path, resolve_request, send, upload_from_path,
     };
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
@@ -1200,6 +1293,50 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_cancel_that_comes_before_its_download_still_counts() {
+        super::cancel_download(9);
+        let download = super::cancellable(9, std::future::pending::<super::Result<()>>());
+        let result = tokio::time::timeout(std::time::Duration::from_secs(1), download).await;
+        assert!(
+            matches!(result, Ok(Err(super::Error::Cancelled))),
+            "{result:?}"
+        );
+        assert!(!super::DOWNLOADS.lock().unwrap().contains_key(&9));
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_download_closes_its_connection_and_leaves_nothing_behind() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (started, has_started) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            read_request(&mut stream).await;
+            let head = b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc";
+            stream.write_all(head).await.unwrap();
+            started.send(()).unwrap();
+            // Ends when the client hangs up.
+            stream.read(&mut [0; 1]).await.unwrap_or(0)
+        });
+        let dir = TestDir::new();
+        let path = dir.join("track.m4b");
+        let url = format!("http://127.0.0.1:{port}/track");
+        let channel = tauri::ipc::Channel::new(|_| Ok(()));
+        let download =
+            download_to_path(&url, &path, HashMap::new(), None, Some(true), None, channel);
+        let cancel = async {
+            has_started.await.unwrap();
+            super::cancel_download(8); // another one
+            super::cancel_download(7);
+        };
+        let (result, _) = tokio::join!(super::cancellable(7, download), cancel);
+        assert!(matches!(result, Err(super::Error::Cancelled)), "{result:?}");
+        assert_eq!(finish_fixture(server).await, 0);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        assert!(!super::DOWNLOADS.lock().unwrap().contains_key(&7));
+    }
+
+    #[tokio::test]
     async fn complete_download_replaces_the_book_without_temporary_files() {
         for single in [false, true] {
             let dir = TestDir::new();
@@ -1301,15 +1438,12 @@ mod tests {
                 .resolve("books.example.org", ([127, 0, 0, 1], port).into())
                 .resolve("cdn.example.org", ([127, 0, 0, 1], port).into())
                 .no_proxy()
-                .user_agent(agent)
-        };
-        (
-            client("relaxed")
                 .redirect(reqwest::redirect::Policy::none())
+                .user_agent(agent)
                 .build()
-                .unwrap(),
-            client("verified").build().unwrap(),
-        )
+                .unwrap()
+        };
+        (client("relaxed"), client("verified"))
     }
 
     #[tokio::test]
@@ -1327,9 +1461,10 @@ mod tests {
         let headers = HashMap::from([
             ("Authorization".to_string(), "Basic dTpw".to_string()),
             ("X-Device".to_string(), "reader".to_string()),
+            ("Range".to_string(), "bytes=0-0".to_string()),
         ]);
 
-        let response = send(&relaxed, Some(&verified), &url, None, &headers)
+        let response = send(&relaxed, &verified, &url, None, &headers)
             .await
             .unwrap();
 
@@ -1348,7 +1483,87 @@ mod tests {
             requests[2]
         );
         assert!(!requests[2].contains("authorization:"));
-        assert!(requests[2].contains("x-device: reader"));
+        // A server's custom header can be a secret, so another host doesn't get it.
+        assert!(!requests[2].contains("x-device"), "{}", requests[2]);
+        assert!(requests[2].contains("range: bytes=0-0"));
+    }
+
+    #[tokio::test]
+    async fn verified_download_keeps_custom_headers_from_another_origin() {
+        let (port, server) = serve(|port| {
+            vec![
+                redirect("302 Found", "/moved"),
+                redirect("302 Found", &format!("http://cdn.example.org:{port}/book")),
+                BOOK.to_string(),
+            ]
+        })
+        .await;
+        let url = format!("http://books.example.org:{port}/get");
+        let (client, _) = clients(port);
+        let headers = HashMap::from([("X-Api-Key".to_string(), "secret".to_string())]);
+
+        let response = send(&client, &client, &url, None, &headers).await.unwrap();
+
+        assert_eq!(response.text().await.unwrap(), "book");
+        let requests = finish_fixture(server).await;
+        assert!(requests[0].contains("x-api-key: secret"));
+        assert!(requests[1].contains("x-api-key: secret"));
+        assert!(!requests[2].contains("x-api-key"), "{}", requests[2]);
+    }
+
+    #[tokio::test]
+    async fn download_keeps_custom_headers_from_another_origin() {
+        let (cdn_port, cdn) = serve(|_| vec![BOOK.to_string()]).await;
+        let (port, server) = serve(move |_| {
+            let book = format!("http://127.0.0.1:{cdn_port}/book");
+            vec![redirect("302 Found", &book)]
+        })
+        .await;
+        let dir = TestDir::new();
+        let path = dir.join("book.epub");
+
+        download_to_path(
+            &format!("http://127.0.0.1:{port}/get"),
+            &path,
+            HashMap::from([("X-Api-Key".to_string(), "secret".to_string())]),
+            None,
+            Some(true),
+            None,
+            tauri::ipc::Channel::new(|_| Ok(())),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(std::fs::read(&path).unwrap(), b"book");
+        assert!(finish_fixture(server).await[0].contains("x-api-key: secret"));
+        let requests = finish_fixture(cdn).await;
+        assert!(!requests[0].contains("x-api-key"), "{}", requests[0]);
+    }
+
+    #[test]
+    fn a_redirect_keeps_custom_headers_only_on_the_same_server() {
+        let kept = |from: &str, to: &str| {
+            let headers = HashMap::from(
+                ["Authorization", "X-Api-Key", "Accept"].map(|k| (k.to_string(), "v".to_string())),
+            );
+            let url = |s: &str| reqwest::Url::parse(s).unwrap();
+            let mut names: Vec<String> = redirected_headers(&headers, &url(from), &url(to))
+                .into_keys()
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(
+            kept("https://a.org/x", "https://a.org/y"),
+            ["Accept", "Authorization", "X-Api-Key"]
+        );
+        assert_eq!(
+            kept("http://a.org:5000/x", "https://a.org:5001/x"),
+            ["Accept", "X-Api-Key"]
+        );
+        for to in ["https://b.org/x", "https://a.org:8443/x", "http://a.org/x"] {
+            assert_eq!(kept("https://a.org/x", to), ["Accept"], "{to}");
+        }
     }
 
     #[tokio::test]
@@ -1368,15 +1583,9 @@ mod tests {
         let (relaxed, verified) = clients(port);
         let body = "{\"token\":\"secret\"}".to_string();
 
-        let response = send(
-            &relaxed,
-            Some(&verified),
-            &url,
-            Some(&body),
-            &HashMap::new(),
-        )
-        .await
-        .unwrap();
+        let response = send(&relaxed, &verified, &url, Some(&body), &HashMap::new())
+            .await
+            .unwrap();
 
         assert_eq!(response.text().await.unwrap(), "book");
         let requests = finish_fixture(server).await;
@@ -1384,5 +1593,77 @@ mod tests {
         assert!(requests[1].starts_with("get /done "));
         assert!(requests[2].starts_with("get /book "), "{}", requests[2]);
         assert!(!requests[2].contains("secret"));
+    }
+
+    /// Accepts one upload on 127.0.0.1, answers 200 and returns the body.
+    async fn receive_upload() -> (u16, tokio::task::JoinHandle<Vec<u8>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut bytes = Vec::new();
+            let mut chunk = [0; 1024];
+            let (body_start, body_len) = loop {
+                let count = stream.read(&mut chunk).await.unwrap();
+                assert!(count > 0, "request ended before its headers");
+                bytes.extend_from_slice(&chunk[..count]);
+                if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&bytes[..end]).to_lowercase();
+                    let len = head
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length: "))
+                        .expect("an upload names its length")
+                        .trim()
+                        .parse::<usize>()
+                        .unwrap();
+                    break (end + 4, len);
+                }
+            };
+            while bytes.len() < body_start + body_len {
+                let count = stream.read(&mut chunk).await.unwrap();
+                assert!(count > 0, "request ended before its body");
+                bytes.extend_from_slice(&chunk[..count]);
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                .await
+                .unwrap();
+            bytes.split_off(body_start)
+        });
+        (port, server)
+    }
+
+    #[tokio::test]
+    async fn uploads_the_whole_file_or_only_the_requested_range() {
+        let dir = TestDir::new();
+        let path = dir.join("book.pdf");
+        std::fs::write(&path, b"0123456789").unwrap();
+        let cases: [(Option<u64>, Option<u64>, &[u8]); 3] = [
+            (None, None, b"0123456789"),
+            (Some(3), Some(4), b"3456"),
+            // The last part of a session is whatever is left.
+            (Some(8), Some(4), b"89"),
+        ];
+        for (offset, length, expected) in cases {
+            let (port, server) = receive_upload().await;
+            let url = format!("http://127.0.0.1:{port}/upload");
+            let reply = upload_from_path(
+                &url,
+                &path,
+                "POST",
+                HashMap::new(),
+                offset,
+                length,
+                tauri::ipc::Channel::new(|_| Ok(())),
+            )
+            .await
+            .unwrap();
+            assert_eq!(reply, "{}");
+            assert_eq!(
+                finish_fixture(server).await,
+                expected,
+                "{offset:?} {length:?}"
+            );
+        }
     }
 }

@@ -86,4 +86,17 @@ describe('pdf page panning does not select text (#6959)', () => {
     press(doc, container, 10, 10);
     expect(selectStartCancelled(doc)).toBe(false);
   });
+
+  // The reader leaves a drag whose moves are cancelled to the pan.
+  it('cancels the moves of a drag only where it pans', async () => {
+    for (const scrolls of [true, false]) {
+      const { doc, container } = await mountPage(scrolls);
+      press(doc, container, 10, 10);
+      const Pointer = (doc.defaultView as Window & typeof globalThis).PointerEvent;
+      const move = new Pointer('pointermove', { pointerId: 1, cancelable: true, screenY: 5 });
+      container.dispatchEvent(move);
+      expect(move.defaultPrevented).toBe(scrolls);
+      scroller!.remove();
+    }
+  });
 });

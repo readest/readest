@@ -13,11 +13,15 @@ vi.mock('@/hooks/useResponsiveSize', () => ({
   useResponsiveSize: (size: number) => size,
 }));
 
+// The batch-actions menu listens for Back on Android.
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: null }) }));
+
 vi.mock('@/utils/book', () => ({
   formatBytes: (n: number) => `${n} B`,
 }));
 
 import TTSChaptersView from '@/app/reader/components/tts/TTSChaptersView';
+import { DropdownProvider } from '@/context/DropdownContext';
 import type { UseTTSDownloadsResult } from '@/app/reader/hooks/useTTSDownloads';
 import type { DownloadChapter } from '@/services/tts/downloadChapters';
 import type { TTSDownloadItem } from '@/store/ttsDownloadStore';
@@ -69,6 +73,11 @@ const withItems = (items: TTSDownloadItem[]) => ({
   items,
   itemFor: (chapter: DownloadChapter) => items.find((i) => i.chapterKey === chapter.key),
 });
+
+// The batch actions sit in the summary's menu.
+const openMenu = () => fireEvent.click(screen.getByLabelText('More actions'));
+const menuButton = (label: string) =>
+  screen.getByText(label).closest('button') as HTMLButtonElement;
 
 describe('TTSChaptersView', () => {
   afterEach(() => {
@@ -142,9 +151,11 @@ describe('TTSChaptersView', () => {
 
   test('download all skips when every chapter is complete', () => {
     const downloads = makeDownloads({ statusOf: vi.fn().mockReturnValue('complete') });
-    render(<TTSChaptersView downloads={downloads} activeSectionIndex={null} isEink={false} />);
-    const button = screen.getByText('Download all') as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    render(<TTSChaptersView downloads={downloads} activeSectionIndex={null} isEink={false} />, {
+      wrapper: DropdownProvider,
+    });
+    openMenu();
+    expect(menuButton('Download all').disabled).toBe(true);
   });
 
   test('clear downloads removes all explicitly downloaded chapters at once', () => {
@@ -158,18 +169,24 @@ describe('TTSChaptersView', () => {
           chapter.key === 'a' ? 'complete' : 'none',
         ),
     });
-    render(<TTSChaptersView downloads={downloads} activeSectionIndex={null} isEink={false} />);
+    render(<TTSChaptersView downloads={downloads} activeSectionIndex={null} isEink={false} />, {
+      wrapper: DropdownProvider,
+    });
 
-    fireEvent.click(screen.getByText('Clear all'));
+    openMenu();
+    fireEvent.click(menuButton('Clear all'));
     expect(downloads.clearDownloads).toHaveBeenCalledTimes(1);
   });
 
   test('Cancel all replaces Download all while anything is queued', () => {
     const downloads = makeDownloads(withItems([makeItem('b', 'pending'), makeItem('c', 'failed')]));
-    render(<TTSChaptersView downloads={downloads} activeSectionIndex={null} isEink={false} />);
-    fireEvent.click(screen.getByText('Cancel all (2)'));
-    expect(downloads.cancelAll).toHaveBeenCalled();
+    render(<TTSChaptersView downloads={downloads} activeSectionIndex={null} isEink={false} />, {
+      wrapper: DropdownProvider,
+    });
+    openMenu();
     expect(screen.queryByText('Download all')).toBeNull();
+    fireEvent.click(menuButton('Cancel all (2)'));
+    expect(downloads.cancelAll).toHaveBeenCalled();
   });
 
   test('chapter and batch actions keep a touch-sized hit target', () => {
@@ -180,7 +197,7 @@ describe('TTSChaptersView', () => {
       'touch-target',
     );
     expect(screen.getAllByLabelText(/^Download chapter:/)[0]!.className).toContain('touch-target');
-    expect(screen.getByText('Cancel all (1)').className).toContain('touch-target');
+    expect(screen.getByLabelText('More actions').className).toContain('touch-target');
   });
 
   test('disables download actions while Clear all is settling', () => {
@@ -195,10 +212,13 @@ describe('TTSChaptersView', () => {
           chapter.key === 'a' ? 'complete' : 'none',
         ),
     });
-    render(<TTSChaptersView downloads={downloads} activeSectionIndex={null} isEink={false} />);
+    render(<TTSChaptersView downloads={downloads} activeSectionIndex={null} isEink={false} />, {
+      wrapper: DropdownProvider,
+    });
 
-    expect((screen.getByText('Clear all') as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByText('Download all') as HTMLButtonElement).disabled).toBe(true);
+    openMenu();
+    expect(menuButton('Clear all').disabled).toBe(true);
+    expect(menuButton('Download all').disabled).toBe(true);
     expect(
       (screen.getByLabelText('Download chapter: Chapter Two') as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -210,7 +230,10 @@ describe('TTSChaptersView', () => {
         [0, { total: 0, recorded: 0, packed: false, pinned: false, active: true }],
       ]),
     });
-    render(<TTSChaptersView downloads={downloads} activeSectionIndex={null} isEink={false} />);
+    render(<TTSChaptersView downloads={downloads} activeSectionIndex={null} isEink={false} />, {
+      wrapper: DropdownProvider,
+    });
+    openMenu();
     expect(screen.getByText('Clear all')).toBeTruthy();
   });
 

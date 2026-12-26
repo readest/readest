@@ -7,7 +7,8 @@ import { BookNote } from '@/types/book';
 export const nextBooknoteStamp = (note: BookNote, now = Date.now()): number =>
   Math.max(now, note.updatedAt + 1, (note.deletedAt ?? 0) + 1);
 
-const latestChangeAt = (note: BookNote) => Math.max(note.updatedAt ?? 0, note.deletedAt ?? 0);
+export const latestChangeAt = (note: BookNote) =>
+  Math.max(note.updatedAt ?? 0, note.deletedAt ?? 0);
 
 // Latest change wins, the same rule the server's dedupeLatest applies across
 // duplicate rows, so a note edited or restored after a remote deletion

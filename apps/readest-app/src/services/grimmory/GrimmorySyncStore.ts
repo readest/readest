@@ -1,5 +1,5 @@
 import type { AppService } from '@/types/system';
-import type { GrimmoryNoteKind, GrimmoryNoteLink } from './notesSync';
+import type { GrimmoryLinkKind, GrimmoryNoteLink } from './notesSync';
 import type { GrimmoryBookType } from './types';
 
 /** The Grimmory book and file a local book was verified to be. */
@@ -148,7 +148,7 @@ export class GrimmorySyncStore {
       );
       return rows.map((row) => ({
         noteId: row.note_id,
-        kind: row.kind as GrimmoryNoteKind,
+        kind: row.kind as GrimmoryLinkKind,
         serverId: Number(row.server_id),
         localUpdatedAt: Number(row.local_updated_at),
       }));
@@ -162,7 +162,7 @@ export class GrimmorySyncStore {
   setLinks(
     account: string,
     bookHash: string,
-    kind: GrimmoryNoteKind,
+    kind: GrimmoryLinkKind,
     links: GrimmoryNoteLink[],
   ): Promise<void> {
     return this.withDb((db) =>

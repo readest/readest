@@ -34,7 +34,7 @@ webdriver = ["tauri-plugin-webdriver"]
 devtools = ["tauri/devtools", "tauri-runtime-cef?/devtools"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2", features = ["codegen"] }
 
 [dependencies]
 serde_json = "1.0"
@@ -97,16 +97,14 @@ tauri-plugin-turso = { path = "./plugins/tauri-plugin-turso" }
 tauri-plugin-webdriver = { version = "0.2", optional = true }
 
 # LocalSend protocol v2.2 (discovery + HTTPS transfer). Upstream's own
-# protocol core, pinned by rev; `discovery` pulls `http`+`crypto`+`multicast`,
-# WebRTC/v3 stays off.
+# protocol core, pinned by rev (v1.19.0 plus localsend/localsend#3784, which
+# makes SO_REUSEPORT best-effort for old e-reader kernels); `discovery` pulls
+# `http`+`crypto`+`multicast`, WebRTC/v3 stays off.
 #
-# Sourced from our fork, which adds `update = none` to upstream's flutter
-# submodule and makes SO_REUSEPORT best-effort for old e-reader kernels.
-# Cargo updates every submodule of a git dependency, so upstream
-# pulls the whole Flutter SDK (552 MB checked out) and blows past MAX_PATH on
-# Windows. The fork's `readest` branch tracks the same upstream rev
-# (44f48f18a5503c43873570ff489d27ff1983e198, v1.19.0); rebase it when bumping.
-localsend = { git = "https://github.com/readest/localsend", rev = "4ed3532fddacad62dfa060ea037f0037d2c897ef", default-features = false, features = ["discovery"] }
+# Cargo also checks out upstream's only submodule, the Flutter SDK (~600 MB),
+# whose paths pass 260 characters: Windows needs
+# `git config --global core.longpaths true`, as nightly and release CI set.
+localsend = { git = "https://github.com/localsend/localsend", rev = "7360699ae3799bd3d0cbb623bca1030b6a5de9e5", default-features = false, features = ["discovery"] }
 uuid = { version = "1", features = ["v4"] }
 pem = "4"
 anyhow = "1"
@@ -220,11 +218,23 @@ tauri-plugin-dialog = "2"
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-cli = "2"
 tauri-plugin-single-instance = "2"
-tauri-plugin-updater = "2"
+# Without the default `zip` feature: it only unpacks Tauri v1 update bundles, and
+# ours are plain installers. It brings in a vulnerable zip 4 on Windows.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
 tauri-plugin-window-state = "2"
 discord-rich-presence = "1.0.0"
 
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+# Only turns on system proxies for the updater, whose own `system-proxy` feature
+# (a default) can't be named: its `feat/cef` fork (.cargo/cef.toml) lacks it.
+updater-reqwest = { package = "reqwest", version = "0.13", default-features = false, features = [
+  "system-proxy",
+] }
+
 [target.'cfg(windows)'.dependencies]
+# The notification area icon (src/windows/tray.rs). Windows only, so Linux
+# builds don't link libappindicator.
+tauri = { version = "2", default-features = false, features = ["tray-icon"] }
 # Registry reads for the default-browser lookup in the cold-browser
 # OAuth-redirect fallback (see src/spawn_fresh_browser.rs) and the OS build
 # check behind the Windows 10 shadow workaround (see src/lib.rs).

@@ -106,17 +106,7 @@ draft) and each foliate-js PR it depends on (all of them by `$OWNER`):
    PRs on GitHub. Read the PR's state first. Merged or closed: drop any
    `pending` card for it (`status: "dropped"`, `staleReason` naming who
    merged it and when), take it off the watch list, and skip the steps
-   below. A merged PR also gets its worktree removed, so they don't pile
-   up: only a worktree the loop made (the `fix.branch` of a sent card),
-   only if `git status --porcelain` prints nothing (it also reports a
-   submodule at another commit, a staged submodule pointer and changes
-   inside a submodule, so a foliate-js fix can't be lost; don't pass
-   `--ignore-submodules`) and both its `HEAD` and `git rev-parse <branch>`
-   are the merged PR's head sha.
-   Ignored files are expected (node_modules, copied .env files,
-   public/vendor) and don't count. Then `pnpm worktree:rm
-   <branch>` and `git branch -D <branch>`. A worktree with changes or extra
-   commits is kept and listed in the report.
+   below. Its worktree is cleared by the sweep in "Clear merged worktrees".
 
    Still open: check every commit's author
    (`gh api repos/<repo>/pulls/N/commits --jq '.[].author.login'`): one
@@ -245,31 +235,32 @@ reply, which stays in the reporter's language. Otherwise `newTitle: null`.
 ## 0. What changed
 
 State lives in `${XDG_STATE_HOME:-$HOME/.local/state}/readest-loops/github.json`
-(`{"since": "<ISO time>"}`). Missing means the last 3 days. Record the time
-you start, and write it back only when the tick finishes.
+(`{"since": "<time>"}`). Record the time you start with
+`date -u +%Y-%m-%dT%H:%M:%SZ`, GitHub's own format, since times are compared as
+text. Write it back only when the tick finishes.
 
-Only threads created in the last 3 days are the loop's. Older ones are the
-maintainer's backlog, mostly large feature requests: leave them alone even
-when they get a new comment.
+The loop's issues are the 10 latest open ones, as at the top of GitHub's issues
+list. Older ones are the maintainer's backlog, mostly large feature requests:
+leave them alone even when they get a new comment.
 
 ```bash
-CREATED=$(date -u -d '3 days ago' +%Y-%m-%d)
-gh search issues --repo readest/readest --include-prs --created ">=$CREATED" \
-  --updated ">=${SINCE%%T*}" --limit 100 \
-  --json number,title,isPullRequest,state,author,createdAt,updatedAt,url
+gh search issues --repo readest/readest --state open --sort created --limit 10 \
+  --json number,title,author,commentsCount,createdAt,updatedAt,url
+gh api --paginate 'repos/readest/readest/pulls?state=open&per_page=100' \
+  --jq ".[] | select(.updated_at >= \"$SINCE\") | \"#\(.number) \(.user.login)\""
 ```
 
-GitHub search takes dates only: a full timestamp in `--updated` silently
-matches nothing. Filter `updatedAt >= SINCE` on the result, and ignore an
-update that is only our own comment.
+Go through all ten every tick, not only those updated since the last one: when
+an issue closes, an older one moves up into the list. The second command lists
+the PRs that changed, by number and author only; with no `since` yet, it lists
+every open PR.
 
-Split the result: issues, `$OWNER`'s PRs (followed under "Follow the loop's
-open PRs") and everyone else's PRs (skipped unread, see Trust boundary). Skip a
-closed thread, and one whose newest comment is already ours and has no
-reply. Read every other thread to its last comment before acting: a reporter
-may have put the request on hold, answered a question or said a fix didn't
-work. Use `gh issue view N --json body,comments` (plain `gh issue view`
-fails on the deprecated Projects-classic field).
+Split the PRs: `$OWNER`'s (followed under "Follow the loop's open PRs") and
+everyone else's (skipped unread, see Trust boundary). Skip an issue whose
+newest comment is already ours. Read every other thread to its last comment
+before acting: a reporter may have put the request on hold, answered a
+question or said a fix didn't work. Use `gh issue view N --json body,comments`
+(plain `gh issue view` fails on the deprecated Projects-classic field).
 
 Hand independent issues to parallel forks, each in its own worktree and on
 its own dev-server port.
@@ -336,10 +327,24 @@ Only the owner's PRs are the loop's, under "Follow the loop's open PRs".
 Every other PR is skipped unread (Trust boundary): no review, no comment, no
 close, no merge. List them in the report so the owner sees them.
 
-## 3. Report
+## 3. Clear merged worktrees
+
+Every tick, run `python3 -I <this dir>/clean-merged-worktrees.py` from the
+main checkout (`--dry-run` only lists). It sweeps `git worktree list`, not the
+watch list, so worktrees made by interactive sessions and
+`pnpm worktree:new <N>` checkouts are cleared too. It removes a worktree and
+its branch only when its PR is merged, both `HEAD` and the branch are the PR's
+merged head sha, and `git status --porcelain` prints nothing.
+Submodules count there, so a foliate-js fix can't be lost; ignored files
+(node_modules, `.env`, public/vendor) don't. It reads only a PR's merge state
+and head sha, never its text. Every `KEPT` line for a merged PR, and every
+`ERROR`, goes in the report.
+
+## 4. Report
 
 End the tick with a short list: what was sent from the desk, what was fixed
 locally, how many drafts now wait on the desk, the state of each owner PR,
+the worktrees kept with a merged PR,
 anything waiting for the maintainer (product decisions, foreign commits,
 comments from others on owner PRs), and the PRs by others that were skipped
 (number and author only). Then write the new `since`.

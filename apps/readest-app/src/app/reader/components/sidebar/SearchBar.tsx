@@ -71,6 +71,8 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
 
   const { searchTerm, searchError } = searchNavState;
   const queuedSearchTerm = useRef('');
+  // Keep one timer when a book update replaces the search callbacks.
+  const pendingSearch = useMemo(() => debounce((run: () => void) => run(), 500), []);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputFocusedRef = useRef(false);
 
@@ -144,6 +146,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
 
   useEffect(() => {
     handleSearchTermChange(searchTerm);
+    return pendingSearch.cancel;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKey, searchTerm]);
 
@@ -216,12 +219,6 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
       eventDispatcher.off('search-term', onSelectRequest);
     };
   }, [appService]);
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setSearchTerm(bookKey, value);
-    handleSearchTermChange(value);
-  };
 
   const handleSearchConfigChange = (searchConfig: BookSearchConfig) => {
     setConfig(bookKey, { searchConfig: { ...searchConfig } });
@@ -458,18 +455,15 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
     view?.clearSearch();
   }, [bookKey, view, setSearchResults]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const handleSearchTermChange = useCallback(
-    debounce((term: string) => {
+  const handleSearchTermChange = (term: string) =>
+    pendingSearch(() => {
       queuedSearchTerm.current = term;
       if (exceedMinSearchTermLength(term)) {
         handleSearch(term);
       } else {
         resetSearch();
       }
-    }, 500),
-    [handleSearch, resetSearch],
-  );
+    });
 
   return (
     <div
@@ -486,7 +480,13 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
           type='text'
           value={searchTerm}
           spellCheck={false}
-          onChange={handleInputChange}
+          onChange={(e) => setSearchTerm(bookKey, e.target.value)}
+          onKeyDown={(e) => {
+            // WebKit ends the composition before the Enter that confirms it.
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+              pendingSearch.flush();
+            }
+          }}
           placeholder={
             searchMode === 'regex'
               ? _('Search with regex')

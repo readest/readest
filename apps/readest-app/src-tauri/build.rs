@@ -21,6 +21,14 @@ fn main() {
     propagate_sentry_dsn();
     propagate_app_version();
 
+    // Gradle invokes Cargo again after the CLI builds the first ABI. Generate
+    // the embedded assets before rustc starts so they aren't newer than the
+    // library when Cargo checks it a second time.
+    let mut attributes = tauri_build::Attributes::new();
+    if target_os == "android" && !tauri_build::is_dev() {
+        attributes = attributes.codegen(tauri_build::CodegenContext::new());
+    }
+
     // Declare the app's own (non-plugin) commands in the ACL app manifest.
     // Since tauri 2.11, IPC from remote origins is always subject to ACL
     // resolution (upstream #15266); without a manifest the app commands have
@@ -31,10 +39,11 @@ fn main() {
     // With a manifest defined, LOCAL windows also resolve app commands
     // through the ACL, so capabilities/default.json must grant them too.
     // Keep this list in sync with the generate_handler! list in lib.rs.
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&[
+    tauri_build::try_build(
+        attributes.app_manifest(tauri_build::AppManifest::new().commands(&[
             "start_server",
             "download_file",
+            "cancel_download",
             "upload_file",
             "get_environment_variable",
             "get_executable_dir",
@@ -46,8 +55,14 @@ fn main() {
             "optimize_cover_thumbnails",
             "get_explorer_thumbnails_enabled",
             "set_explorer_thumbnails_enabled",
+            "get_tray_settings",
+            "set_tray_settings",
+            "set_tray_labels",
+            "closes_to_tray",
             "read_dir",
+            "write_file_atomic",
             "write_backup_zip",
+            "tts_write_pack",
             "extract_backup_zip",
             "parse_epub_metadata",
             "extract_epub_cover_full",
@@ -85,8 +100,8 @@ fn main() {
             "localsend_cancel_receive",
             "localsend_send_files",
             "localsend_cancel_send",
-        ]),
-    ))
+        ])),
+    )
     .expect("failed to run tauri-build");
 }
 
@@ -152,12 +167,18 @@ fn propagate_sentry_dsn() {
     let app_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("..");
     let env_local = app_dir.join(".env.local");
     let env_file = app_dir.join(".env");
-    println!("cargo:rerun-if-changed={}", env_local.display());
-    println!("cargo:rerun-if-changed={}", env_file.display());
 
     if env::var("PROFILE").as_deref() != Ok("release") {
         println!("cargo:rustc-env=SENTRY_DSN=");
         return;
+    }
+    // Only a release build reads the dotenv files. Cargo counts a watched file
+    // that does not exist as changed, so watching the usually absent
+    // `.env.local` recompiled the crate on every build.
+    for file in [&env_local, &env_file] {
+        if file.exists() {
+            println!("cargo:rerun-if-changed={}", file.display());
+        }
     }
 
     let dsn = env::var("SENTRY_DSN")
@@ -201,14 +222,20 @@ fn build_windows_thumbnail() {
         .join("extensions")
         .join("windows-thumbnail");
     let dll_crate_manifest = dll_crate_dir.join("Cargo.toml");
+    let dll_target_dir = dll_crate_dir.join("target");
     let profile = env::var("PROFILE").unwrap_or_else(|_| "debug".into());
 
     let mut cmd = Command::new(env::var("CARGO").unwrap_or("cargo".into()));
+    // --target-dir overrides a custom CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR or
+    // build.target-dir. Sharing that dir with the outer build would wait forever on its
+    // lock, and the DLL is looked up below under the crate's own target dir.
     cmd.arg("build")
         .arg("--package")
         .arg("windows_thumbnail")
         .arg("--manifest-path")
-        .arg(&dll_crate_manifest);
+        .arg(&dll_crate_manifest)
+        .arg("--target-dir")
+        .arg(&dll_target_dir);
 
     if profile == "release" {
         cmd.arg("--release");

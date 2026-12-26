@@ -464,5 +464,10 @@ export const fetchWithAuth = async (
     }
   }
 
+  // Links are resolved against the response's address, and the proxy's names
+  // only the one it was asked for.
+  const finalURL = proxied && res.headers.get('X-Final-URL');
+  if (finalURL) Object.defineProperty(res, 'url', { value: finalURL });
+
   return res;
 };

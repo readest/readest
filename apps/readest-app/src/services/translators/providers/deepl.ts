@@ -38,6 +38,9 @@ export const deeplProvider: TranslationProvider = {
   // DeepL proper supports `tag_handling=html`, but that would have to be set
   // by the /deepl/translate service, which lives outside this repo; passing the
   // field from here is ignored.
+  // Measured against the live service: the plain text it returns is
+  // HTML-encoded, `c&#39;est` for `c'est` (#8721).
+  answersInHtml: true,
   quotaExceeded: false,
   translate: async (
     text: string[],

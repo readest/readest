@@ -45,6 +45,7 @@ local DEFAULTS = {
     library_group_by       = "groups",
     library_sort_by        = "last_read_at",
     library_sort_ascending = false,
+    library_ask_download_folder = false,
 }
 
 -- ---------------------------------------------------------------------------
@@ -110,6 +111,14 @@ function M.show(opts)
             row(opts, "library_sort_ascending", {
                 { label = _("Descending"), value = false },
                 { label = _("Ascending"),  value = true },
+            }),
+
+            -- Download to: the download folder, or a folder picked when
+            -- a new download starts (see downloadqueue.start).
+            { { text = _("Download to"), enabled = false } },
+            row(opts, "library_ask_download_folder", {
+                { label = _("Download folder"), value = false },
+                { label = _("Ask each time"),   value = true },
             }),
 
             -- Actions

@@ -232,6 +232,9 @@ export const useFileSync = (bookKey: string) => {
           case 'icloud':
             next = { ...next, icloud: { ...next.icloud, lastSyncedAt: ts } };
             break;
+          case 'dropbox':
+            next = { ...next, dropbox: { ...next.dropbox, lastSyncedAt: ts } };
+            break;
         }
       }
       setSettings(next);
@@ -253,8 +256,16 @@ export const useFileSync = (bookKey: string) => {
       `gdrive:${settings.googleDrive?.enabled}`,
       `s3:${c?.endpoint}:${c?.region}:${c?.bucket}:${c?.accessKeyId}:${c?.secretAccessKey}`,
       `onedrive:${settings.onedrive?.enabled}`,
+      `dropbox:${settings.dropbox?.enabled}`,
     ].join('|');
-  }, [activeKindsKey, settings.webdav, settings.googleDrive, settings.s3, settings.onedrive]);
+  }, [
+    activeKindsKey,
+    settings.webdav,
+    settings.googleDrive,
+    settings.s3,
+    settings.onedrive,
+    settings.dropbox,
+  ]);
 
   const [engines, setEngines] = useState<
     Array<{ kind: FileSyncBackendKind; engine: FileSyncEngine }>

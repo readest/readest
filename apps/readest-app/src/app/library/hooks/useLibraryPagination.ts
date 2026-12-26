@@ -2,8 +2,19 @@ import { useCallback, useEffect } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useDeviceControlStore } from '@/store/deviceStore';
+import { GAMEPAD_INPUT_EVENT } from '@/hooks/useGamepad';
 import { eventDispatcher } from '@/utils/event';
 import { isPencilNativeKey, normalizeDomKeyEvent, resolvePageTurn } from '@/utils/keybinding';
+import { turnRowPage } from '@/utils/rowPaging';
+
+// Android's library gets the D-pad as arrow keys, while the reader reads it
+// through the Gamepad API: a binding recorded there names the D-pad button.
+const ANDROID_DPAD: Record<string, string> = {
+  ArrowUp: 'Button12',
+  ArrowDown: 'Button13',
+  ArrowLeft: 'Button14',
+  ArrowRight: 'Button15',
+};
 
 export function useLibraryPagination(scroller: HTMLElement | null, enabled: boolean) {
   const { appService } = useEnv();
@@ -12,35 +23,7 @@ export function useLibraryPagination(scroller: HTMLElement | null, enabled: bool
 
   const turnPage = useCallback(
     (direction: number) => {
-      if (!scroller) return;
-      const viewport = scroller.getBoundingClientRect();
-      const top = scroller.scrollTop;
-      const height = scroller.clientHeight;
-      const anchors: { top: number; bottom: number }[] = [];
-      let headingTop: number | undefined;
-      for (const row of scroller.querySelectorAll<HTMLElement>('[data-page-row]')) {
-        const bounds = row.getBoundingClientRect();
-        const rowTop = bounds.top - viewport.top + top;
-        if (row.dataset['pageRow'] === 'heading' || row.dataset['pageRow'] === 'divider') {
-          headingTop ??= rowTop;
-        } else {
-          anchors.push({ top: headingTop ?? rowTop, bottom: bounds.bottom - viewport.top + top });
-          headingTop = undefined;
-        }
-      }
-      // Repeat a partly visible row on the next page. Group headings/dividers
-      // with their first row rather than leaving a heading alone at the bottom.
-      const target =
-        direction > 0
-          ? anchors.find((row) => row.bottom > top + height + 1)
-          : anchors.find((row) => row.top >= top - height - 1 && row.top < top - 1);
-      // A single oversized row (for example a large-cover carousel) still needs
-      // to be traversable. Never skip its middle or get stuck on its heading.
-      const next =
-        target && (direction > 0 ? target.top > top + 1 : target.top < top - 1)
-          ? target.top
-          : top + direction * height;
-      scroller.scrollTo({ top: Math.max(0, next), behavior: 'instant' });
+      if (scroller) turnRowPage(scroller, direction);
     },
     [scroller],
   );
@@ -63,7 +46,11 @@ export function useLibraryPagination(scroller: HTMLElement | null, enabled: bool
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || blocked(event.target)) return;
-      const action = hardware && resolvePageTurn(hardware, normalizeDomKeyEvent(event));
+      const dpad = appService?.isAndroidApp && ANDROID_DPAD[event.key];
+      const action =
+        hardware &&
+        (resolvePageTurn(hardware, normalizeDomKeyEvent(event)) ||
+          (dpad ? resolvePageTurn(hardware, { source: 'gamepad', id: dpad }) : null));
       let direction = action === 'pagePrev' ? -1 : action === 'pageNext' ? 1 : 0;
       if (!action && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey)
         direction = event.key === 'PageUp' ? -1 : event.key === 'PageDown' ? 1 : 0;
@@ -90,6 +77,14 @@ export function useLibraryPagination(scroller: HTMLElement | null, enabled: bool
       const action = resolvePageTurn(hardware, { source: 'native', id: keyName });
       if (action === 'pagePrev' || action === 'pageNext') turnPage(action === 'pagePrev' ? -1 : 1);
     };
+    const onGamepadInput = (event: CustomEvent): boolean => {
+      const id = event.detail?.id;
+      if (!hardware || typeof id !== 'string' || blocked(document.activeElement)) return false;
+      const action = resolvePageTurn(hardware, { source: 'gamepad', id });
+      if (action !== 'pagePrev' && action !== 'pageNext') return false;
+      turnPage(action === 'pagePrev' ? -1 : 1);
+      return true;
+    };
     const nativeBindings = hardware?.enabled
       ? [hardware.bindings.pagePrev, hardware.bindings.pageNext].filter(
           (b) => b?.source === 'native',
@@ -104,7 +99,9 @@ export function useLibraryPagination(scroller: HTMLElement | null, enabled: bool
     if (interceptVolume) device.acquireVolumeKeyInterception();
     window.addEventListener('keydown', onKey, true);
     eventDispatcher.on('native-key-down', onNativeKey);
+    eventDispatcher.onSync(GAMEPAD_INPUT_EVENT, onGamepadInput);
     return () => {
+      eventDispatcher.offSync(GAMEPAD_INPUT_EVENT, onGamepadInput);
       window.removeEventListener('keydown', onKey, true);
       eventDispatcher.off('native-key-down', onNativeKey);
       if (intercept) device.releasePageTurnerKeyInterception();

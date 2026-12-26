@@ -53,14 +53,14 @@ vi.mock('react-virtuoso', async () => {
   return {
     Virtuoso: ReactMod.forwardRef(
       (
-        props: { totalCount: number; itemContent: (index: number) => ReactNode },
+        props: { data: unknown[]; itemContent: (index: number, row: unknown) => ReactNode },
         ref: React.Ref<unknown>,
       ) => {
         ReactMod.useImperativeHandle(ref, () => ({ scrollToIndex: () => {} }));
         return (
           <div>
-            {Array.from({ length: props.totalCount }, (_, i) => (
-              <div key={i}>{props.itemContent(i)}</div>
+            {props.data.map((row, i) => (
+              <div key={i}>{props.itemContent(i, row)}</div>
             ))}
           </div>
         );

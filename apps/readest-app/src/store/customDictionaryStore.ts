@@ -8,6 +8,7 @@ import type {
 import { BUILTIN_PROVIDER_IDS, BUILTIN_WEB_SEARCH_IDS } from '@/services/dictionaries/types';
 import { useSettingsStore } from './settingsStore';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
+import { queueReplicaBinaryDelete } from '@/services/sync/replicaBinaryUpload';
 import { DICTIONARY_KIND } from '@/services/sync/adapters/dictionary';
 import { markExplicitProviderOrderPublish } from '@/services/sync/replicaSettingsSync';
 import type { DictionaryPluginControlStore } from '@/services/dictionaries/plugins/controlStore';
@@ -17,8 +18,10 @@ const publishDictUpsert = (dict: ImportedDictionary): void => {
   void publishReplicaUpsert(DICTIONARY_KIND, dict, dict.contentId, dict.reincarnation);
 };
 
-const publishDictDelete = (contentId: string): void => {
-  void publishReplicaDelete(DICTIONARY_KIND, contentId);
+const publishDictDelete = (dict: ImportedDictionary): void => {
+  if (!dict.contentId) return;
+  void publishReplicaDelete(DICTIONARY_KIND, dict.contentId);
+  void queueReplicaBinaryDelete(DICTIONARY_KIND, dict);
 };
 
 /**
@@ -139,7 +142,9 @@ interface DictionaryStoreState {
       | 'contextPromptId'
       | 'contextSystemPrompt'
       | 'contextMaxOutputTokens'
+      | 'xrayTranslatorId'
       | 'xrayAutoUpdate'
+      | 'xrayFallback'
       | 'xrayMaxOutputTokens'
       | 'xrayInline'
     >,
@@ -348,13 +353,10 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
       return;
     }
     const oldIdSet = new Set(oldIds);
-    // Capture contentIds of replaced dicts so we can tombstone them on the
-    // server. Only contentId-bearing entries actually existed cross-device;
-    // legacy bundleDir-only ids never published, so nothing to tombstone.
-    const oldContentIds = get()
-      .dictionaries.filter((d) => oldIdSet.has(d.id))
-      .map((d) => d.contentId)
-      .filter((id): id is string => Boolean(id));
+    // Capture the replaced dicts so we can tombstone them on the server. Only
+    // contentId-bearing entries actually existed cross-device; legacy
+    // bundleDir-only ids never published, so nothing to tombstone.
+    const oldDicts = get().dictionaries.filter((d) => oldIdSet.has(d.id));
     set((state) => {
       // Drop all old entries (hard-remove since the disk bundles are gone)
       // and append the new one. Soft-delete isn't needed: the previously
@@ -403,9 +405,9 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
     // tombstoning if the contentId is preserved across the swap (same
     // content → same row → no need to delete then immediately recreate).
     const isContentSurvivingSwap =
-      Boolean(newDict.contentId) && oldContentIds.includes(newDict.contentId!);
+      Boolean(newDict.contentId) && oldDicts.some((d) => d.contentId === newDict.contentId);
     if (!isContentSurvivingSwap) {
-      for (const contentId of oldContentIds) publishDictDelete(contentId);
+      oldDicts.forEach(publishDictDelete);
     }
     publishDictUpsert(newDict);
   },
@@ -425,7 +427,7 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
         ),
       },
     }));
-    if (dict.contentId) publishDictDelete(dict.contentId);
+    publishDictDelete(dict);
     return true;
   },
 
@@ -573,8 +575,8 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
 
   loadCustomDictionaries: async (envConfig) => {
     try {
-      const { settings } = useSettingsStore.getState();
-      const persisted = settings?.customDictionaries ?? [];
+      const saved = useSettingsStore.getState().settings?.customDictionaries;
+      const persisted = saved ?? [];
       const appService = await envConfig.getAppService();
       const pluginDictionaries = persisted.filter(
         (dict) => !dict.deletedAt && dict.kind === 'plugin',
@@ -617,6 +619,14 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
           }
         }),
       );
+
+      // An import adds to the store and the saved list while the file checks
+      // run: check the list it saved instead of putting back the old one. A
+      // preference save rewrites the list with the same entries; that's no change.
+      const latest = useSettingsStore.getState().settings?.customDictionaries;
+      if (latest !== saved && JSON.stringify(latest) !== JSON.stringify(saved)) {
+        return await get().loadCustomDictionaries(envConfig);
+      }
 
       // Self-healing reconciliation: drop providerOrder / providerEnabled
       // entries whose customDictionaries row is tombstoned. Without this,
@@ -696,10 +706,12 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
         ankiEntryProviderId: persistedSettings.ankiEntryProviderId,
         systemDictionaryFullscreen: persistedSettings.systemDictionaryFullscreen ?? false,
         contextTranslatorId: persistedSettings.contextTranslatorId,
+        xrayTranslatorId: persistedSettings.xrayTranslatorId,
         contextPromptId: persistedSettings.contextPromptId,
         contextSystemPrompt: persistedSettings.contextSystemPrompt,
         contextMaxOutputTokens: persistedSettings.contextMaxOutputTokens,
         xrayAutoUpdate: persistedSettings.xrayAutoUpdate,
+        xrayFallback: persistedSettings.xrayFallback,
         xrayMaxOutputTokens: persistedSettings.xrayMaxOutputTokens,
         xrayInline: persistedSettings.xrayInline,
       };

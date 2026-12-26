@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import type { BookNote } from '@/types/book';
 import { useTranslation } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
 import { useEnv } from '@/context/EnvContext';
@@ -42,13 +43,18 @@ export function useSaveBooknoteNoteText(bookKey: string) {
         } catch (error) {
           const latest = getConfig(bookKey)?.booknotes;
           // Restore only our optimistic edit, preserving concurrent sync/edit changes.
-          if (latest?.includes(result.updatedBooknote)) {
-            const previous = previousBooknotes.find(
+          // By its stamp: the note may have been given its page number since.
+          const isOurs = ({ id, updatedAt }: BookNote) =>
+            id === booknoteId && updatedAt === result.updatedBooknote.updatedAt;
+          if (latest?.some(isOurs)) {
+            const { note, updatedAt } = previousBooknotes.find(
               (note) => note.id === booknoteId && !note.deletedAt,
             )!;
             updateBooknotes(
               bookKey,
-              latest.map((note) => (note === result.updatedBooknote ? previous : note)),
+              latest.map((latestNote) =>
+                isOurs(latestNote) ? { ...latestNote, note, updatedAt } : latestNote,
+              ),
             );
           }
           throw error;

@@ -41,11 +41,14 @@ msgstr "%2 件中 %1 件をダウンロードしました（%3 件スキップ�
 msgid "Downloaded %1 of %2."
 msgstr "%2 件中 %1 件をダウンロードしました。"
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "ダウンロードを有効にするには、まずファイルマネージャーでホームフォルダを設定してください。"
-
 msgid "No books to download."
 msgstr "ダウンロードする書籍がありません。"
+
+msgid "Pick a folder for downloaded books"
+msgstr "ダウンロードした書籍を保存するフォルダを選択"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "ダウンロードを有効にするには、まずファイルマネージャーでホームフォルダを設定してください。"
 
 msgid "Library view"
 msgstr "ライブラリ表示"
@@ -95,6 +98,15 @@ msgstr "降順"
 msgid "Ascending"
 msgstr "昇順"
 
+msgid "Download to"
+msgstr "ダウンロード先"
+
+msgid "Download folder"
+msgstr "ダウンロードフォルダ"
+
+msgid "Ask each time"
+msgstr "毎回確認する"
+
 msgid "Actions"
 msgstr "操作"
 
@@ -112,9 +124,6 @@ msgstr "ライブラリを再スキャン"
 
 msgid "Download folder…"
 msgstr "ダウンロードフォルダ…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "ダウンロードした書籍を保存するフォルダを選択"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "ライブラリを開くにはReadestにサインインしてください"

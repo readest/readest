@@ -19,6 +19,8 @@ const LEVEL_CLASSES = [
 
 interface ReadingHeatmapProps {
   daily: Map<string, number>;
+  /** The year shown first: this year unless given. */
+  initialYear?: number;
 }
 
 const getHalfYear = (year: number, startMonth: number) => {
@@ -31,10 +33,10 @@ const getHalfYear = (year: number, startMonth: number) => {
   return days;
 };
 
-const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily }) => {
+const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily, initialYear }) => {
   const _ = useTranslation();
   const currentYear = new Date().getFullYear();
-  const [year, setYear] = useState(currentYear);
+  const [year, setYear] = useState(initialYear ?? currentYear);
   const [selected, setSelected] = useState<string | null>(null);
   const pointerFocus = useRef(false);
 
@@ -112,7 +114,7 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily }) => {
             onClick={() => changeYear(-1)}
             className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
           >
-            <MdChevronLeft className='h-5 w-5 rtl:rotate-180' />
+            <MdChevronLeft className='h-5 w-5 rtl:-scale-x-100' />
           </button>
           <button
             type='button'
@@ -121,7 +123,7 @@ const ReadingHeatmap: React.FC<ReadingHeatmapProps> = ({ daily }) => {
             onClick={() => changeYear(1)}
             className='btn btn-ghost btn-circle h-8 min-h-8 w-8 p-0 disabled:bg-transparent'
           >
-            <MdChevronRight className='h-5 w-5 rtl:rotate-180' />
+            <MdChevronRight className='h-5 w-5 rtl:-scale-x-100' />
           </button>
         </div>
       </div>

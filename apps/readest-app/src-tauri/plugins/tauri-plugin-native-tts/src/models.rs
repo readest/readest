@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -96,7 +97,15 @@ pub struct UpdateMediaSessionStateRequest {
     pub session_id: Option<String>,
     pub position: Option<f64>,
     pub duration: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback_rate: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_backward_sec: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_forward_sec: Option<f64>,
     pub can_highlight_passage: Option<bool>,
+    // Android: Play and Pause may act on the native playout player directly.
+    pub native_playout: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -167,6 +176,19 @@ pub struct PlayoutControlRequest {
     // Android "set-loop": the A-B span to repeat, in ms of `path`.
     pub loop_start_ms: Option<f64>,
     pub loop_end_ms: Option<f64>,
+    // iOS "set-stream-auth": headers to send with every request for a
+    // streamed track whose URL starts with `path`, whether that server may
+    // present a self-signed certificate, and the sign-in (a JSON POST
+    // answering `accessToken`) that renews an expired bearer.
+    pub headers: Option<HashMap<String, String>>,
+    pub allow_self_signed_cert: Option<bool>,
+    pub login_url: Option<String>,
+    pub login_body: Option<String>,
+    // iOS "set-next": the files to play in turn once `path`, the one playing,
+    // ends (audiobook tracks, #8686); on Android always empty, to take back the
+    // file queued. iOS "set-self-signed-streams": the URL prefixes whose streams
+    // may present a self-signed certificate (#8998).
+    pub paths: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -174,6 +196,7 @@ pub struct PlayoutControlRequest {
 pub struct PlayoutControlResponse {
     pub session: Option<i32>,
     // Android "set-loop": whether the span was set on the file now playing.
+    // "set-next": whether `path` was still playing, so the files were set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armed: Option<bool>,
 }
@@ -185,9 +208,18 @@ pub struct PlayoutPositionResponse {
     pub index: i32,
     pub position_ms: f64,
     pub playing: bool,
-    // Android: the item the playlist ended on, once nothing is current.
+    // Android and iOS: the item the playlist ended on, once nothing is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_index: Option<i32>,
+    // iOS: the item that failed, once nothing is current.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_index: Option<i32>,
+    // iOS: it failed because it can't be decoded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undecodable: Option<bool>,
+    // iOS: the bytes that have come in for the item, while it waits for data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub received_bytes: Option<i64>,
 }
 
 #[cfg(test)]
@@ -212,5 +244,105 @@ mod tests {
         let response: PlayoutControlResponse =
             serde_json::from_value(serde_json::json!({ "session": 3, "armed": true })).unwrap();
         assert_eq!(serde_json::to_value(&response).unwrap()["armed"], true);
+    }
+
+    #[test]
+    fn playout_control_keeps_the_set_next_paths() {
+        let request: PlayoutControlRequest = serde_json::from_value(serde_json::json!({
+            "action": "set-next",
+            "path": "https://abs.example/api/items/1/file/1?token=t",
+            "paths": [
+                "https://abs.example/api/items/1/file/2?token=t",
+                "https://abs.example/api/items/1/file/3?token=t",
+            ],
+        }))
+        .unwrap();
+        let forwarded = serde_json::to_value(&request).unwrap();
+        assert_eq!(
+            forwarded["paths"],
+            serde_json::json!([
+                "https://abs.example/api/items/1/file/2?token=t",
+                "https://abs.example/api/items/1/file/3?token=t",
+            ])
+        );
+    }
+
+    #[test]
+    fn playout_position_keeps_the_failed_index() {
+        let position: PlayoutPositionResponse = serde_json::from_value(serde_json::json!({
+            "session": 5,
+            "index": -1,
+            "positionMs": 4000.0,
+            "playing": false,
+            "failedIndex": 2,
+            "undecodable": true,
+        }))
+        .unwrap();
+        let forwarded = serde_json::to_value(&position).unwrap();
+        assert_eq!(forwarded["failedIndex"], 2);
+        assert_eq!(forwarded["undecodable"], true);
+    }
+
+    #[test]
+    fn playout_position_keeps_the_received_bytes() {
+        let position: PlayoutPositionResponse = serde_json::from_value(serde_json::json!({
+            "session": 5,
+            "index": 0,
+            "positionMs": 42000.0,
+            "playing": false,
+            "receivedBytes": 680000,
+        }))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&position).unwrap()["receivedBytes"],
+            680000
+        );
+    }
+
+    #[test]
+    fn playout_control_keeps_the_stream_auth_fields() {
+        let request: PlayoutControlRequest = serde_json::from_value(serde_json::json!({
+            "action": "set-stream-auth",
+            "path": "https://home.example/bookorbit/",
+            "headers": { "Authorization": "Bearer t1" },
+            "allowSelfSignedCert": true,
+            "loginUrl": "https://home.example/bookorbit/api/v1/auth/login",
+            "loginBody": "{}",
+        }))
+        .unwrap();
+        let forwarded = serde_json::to_value(&request).unwrap();
+        assert_eq!(forwarded["headers"]["Authorization"], "Bearer t1");
+        assert_eq!(forwarded["allowSelfSignedCert"], true);
+        assert_eq!(
+            forwarded["loginUrl"],
+            "https://home.example/bookorbit/api/v1/auth/login"
+        );
+        assert_eq!(forwarded["loginBody"], "{}");
+    }
+
+    #[test]
+    fn media_session_state_keeps_playback_rate_and_skip_intervals() {
+        let request: UpdateMediaSessionStateRequest = serde_json::from_value(serde_json::json!({
+            "playing": true,
+            "position": 12000.0,
+            "duration": 60000.0,
+            "playbackRate": 1.5,
+            "skipBackwardSec": 15.0,
+            "skipForwardSec": 30.0,
+        }))
+        .unwrap();
+        let forwarded = serde_json::to_value(&request).unwrap();
+        assert_eq!(forwarded["playbackRate"], 1.5);
+        assert_eq!(forwarded["skipBackwardSec"], 15.0);
+        assert_eq!(forwarded["skipForwardSec"], 30.0);
+
+        let minimal: UpdateMediaSessionStateRequest = serde_json::from_value(serde_json::json!({
+            "playing": false,
+        }))
+        .unwrap();
+        let minimal_json = serde_json::to_value(&minimal).unwrap();
+        assert!(minimal_json.get("playbackRate").is_none());
+        assert!(minimal_json.get("skipBackwardSec").is_none());
+        assert!(minimal_json.get("skipForwardSec").is_none());
     }
 }

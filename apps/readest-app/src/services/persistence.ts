@@ -53,9 +53,9 @@ export async function safeLoadJSON<T>(
 }
 
 /**
- * Safely saves a JSON file with atomic write using backup strategy.
- * Strategy: write to backup first, then to main file.
- * This ensures at least one valid copy exists at all times.
+ * Safely saves a JSON file and its backup, each replaced atomically. Writing
+ * them in place was not enough: a power cut just after a save could leave both
+ * truncated and their new bytes unwritten, and the library opened empty (#8714).
  */
 export async function safeSaveJSON(
   fs: FileSystem,
@@ -67,8 +67,8 @@ export async function safeSaveJSON(
   const jsonData = JSON.stringify(data);
 
   try {
-    await fs.writeFile(backupFilename, base, jsonData);
-    await fs.writeFile(filename, base, jsonData);
+    await fs.writeFile(backupFilename, base, jsonData, { atomic: true });
+    await fs.writeFile(filename, base, jsonData, { atomic: true });
   } catch (error) {
     console.error(`Failed to save ${filename}:`, error);
     throw new Error(`Failed to save ${filename}: ${error}`);

@@ -175,10 +175,17 @@ vi.mock('@/app/reader/hooks/useHardcoverSync', () => ({
   useHardcoverSync: (key: string) => {
     h.followers++;
     useBookProgress(key);
+    return {};
   },
 }));
 vi.mock('@/app/reader/hooks/usePageboundSync', () => ({
   usePageboundSync: (key: string) => {
+    h.followers++;
+    useBookProgress(key);
+  },
+}));
+vi.mock('@/app/reader/hooks/useNeoDBSync', () => ({
+  useNeoDBSync: (key: string) => {
     h.followers++;
     useBookProgress(key);
   },

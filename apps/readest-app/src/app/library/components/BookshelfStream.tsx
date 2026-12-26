@@ -22,7 +22,9 @@ import type { Book, BooksGroup } from '@/types/book';
 import type { BookshelfDefinition } from '@/types/bookshelf';
 import { bookshelfName } from '@/services/bookshelves/definitions';
 import { useTranslation } from '@/hooks/useTranslation';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { useLibraryPagination } from '../hooks/useLibraryPagination';
+import BookshelfMasonry from './BookshelfMasonry';
 
 export interface ShelfSection {
   definition: BookshelfDefinition;
@@ -63,7 +65,7 @@ let lastStreamWidth = 0;
 type StreamRow = {
   key: string;
   section: ShelfSection;
-  type: 'divider' | 'heading' | 'empty' | 'carousel' | 'items';
+  type: 'divider' | 'heading' | 'empty' | 'carousel' | 'masonry' | 'items';
   items?: (Book | BooksGroup)[];
   hasImport?: boolean;
 };
@@ -77,7 +79,9 @@ export const bookshelfColumns = (width: number, auto: boolean, fixed: number) =>
           ? 6
           : width >= 640
             ? 4
-            : 3
+            : width >= 360
+              ? 3
+              : 2
     : Math.max(1, Math.min(24, Math.floor(fixed || 3)));
 export const buildBookshelfRows = (
   sections: ShelfSection[],
@@ -98,6 +102,12 @@ export const buildBookshelfRows = (
     }
     if (section.definition.layout === 'carousel')
       return [...rows, { key: `${section.definition.id}:carousel`, section, type: 'carousel' }];
+    // Masonry tiles don't line up in rows; the shelf places and windows them itself.
+    if (section.definition.layout === 'masonry')
+      return [
+        ...rows,
+        { key: `${section.definition.id}:masonry`, section, type: 'masonry', hasImport },
+      ];
     const count = section.definition.layout === 'grid' ? columns : 1;
     for (let i = 0; i < section.items.length + Number(hasImport); i += count)
       rows.push({
@@ -140,6 +150,8 @@ export const BookshelfCarousel = ({
   hidePageButtons?: boolean;
 }) => {
   const _ = useTranslation();
+  // The start arrow sits on the right in an RTL UI; name each by its side.
+  const isRtl = getDirFromUILanguage() === 'rtl';
   const scroller = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
@@ -203,7 +215,8 @@ export const BookshelfCarousel = ({
                 : next,
             );
           }}
-          className='no-scrollbar overflow-x-auto overflow-y-hidden overscroll-x-contain'
+          className='no-scrollbar -mb-2 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-2'
+          data-shelf-viewport=''
           tabIndex={0}
           aria-label={_('Scroll books')}
         >
@@ -231,14 +244,14 @@ export const BookshelfCarousel = ({
             <button
               key={direction}
               type='button'
-              aria-label={direction < 0 ? _('Scroll left') : _('Scroll right')}
+              aria-label={direction < 0 !== isRtl ? _('Scroll left') : _('Scroll right')}
               onClick={() => scrollPage(direction, true)}
               style={{ top: coverCenter ?? '50%' }}
               className={`eink:hidden bg-base-100 border-base-content/10 hover:border-base-content/30 pointer-events-none absolute -translate-y-1/2 rounded-full border p-1 opacity-0 shadow-xs transition-[opacity,border-color] duration-200 group-hover/carousel:pointer-events-auto group-hover/carousel:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 ${direction < 0 ? 'start-2' : 'end-2'}`}
             >
               <Icon
                 size={20}
-                className='text-base-content/60 hover:text-base-content/80 rtl:rotate-180'
+                className='text-base-content/60 hover:text-base-content/80 rtl:-scale-x-100'
               />
             </button>
           );
@@ -273,7 +286,8 @@ const StreamItem = ({
   item,
   ...props
 }: ItemProps<StreamRow> & { context?: StreamContext }) => (
-  <div {...props} data-page-row={item.type}>
+  // A masonry shelf pages by its tiles, which carry their own page rows.
+  <div {...props} data-page-row={item.type === 'masonry' ? undefined : item.type}>
     {context && context.scale !== 1 ? (
       // Scale row content only: Virtuoso's viewport and spacers stay in screen pixels.
       <div style={{ zoom: context.scale }}>{children}</div>
@@ -297,8 +311,8 @@ interface VirtuosoShelfProps {
   rows: StreamRow[];
   rowKeys: string;
   scale: number;
+  overscan: number;
   pageNavigation: boolean;
-  height: number;
   footerHeight: number;
   importAction?: ReactNode;
   handleScrollerRef: (element: HTMLElement | Window | null) => void;
@@ -311,8 +325,8 @@ const VirtuosoShelf = ({
   rows,
   rowKeys,
   scale,
+  overscan,
   pageNavigation,
-  height,
   footerHeight,
   importAction,
   handleScrollerRef,
@@ -363,7 +377,9 @@ const VirtuosoShelf = ({
         initialScrollTop={restore.scrollTop}
         style={scale !== 1 ? { overflowX: 'hidden' } : undefined}
         data={rows}
-        overscan={pageNavigation ? Math.max(400, height) : 400}
+        // `overscan` only adds rows once the ones ahead run out; paging needs them on both sides.
+        overscan={pageNavigation ? 0 : overscan}
+        increaseViewportBy={pageNavigation ? overscan : 0}
         defaultItemHeight={200}
         context={context}
         components={COMPONENTS}
@@ -427,6 +443,8 @@ export default function BookshelfStream({
     return () => observer.disconnect();
   }, []);
   const columns = bookshelfColumns(width / scale, autoColumns, fixedColumns);
+  // E-ink paging needs the rows of the next and the previous page mounted before it turns.
+  const overscan = pageNavigation ? Math.max(400, height) : 400;
   const includeImport = !!importTile;
   const rows = useMemo(
     () => buildBookshelfRows(sections, columns, includeImport),
@@ -472,6 +490,24 @@ export default function BookshelfStream({
           />
         </div>
       );
+    if (row.type === 'masonry')
+      return (
+        <ShelfCovers definition={definition}>
+          <div data-shelf-layout='masonry' className='transform-wrapper px-4 sm:px-2'>
+            <BookshelfMasonry
+              items={row.section.items}
+              columns={columns}
+              width={width / scale}
+              scale={scale}
+              scroller={scroller}
+              overscan={overscan}
+              cacheKey={`${definition.id}:${!!definition.coverOnly}:${!!definition.hideCovers}`}
+              renderItem={(item) => renderItem(item, 'grid', definition)}
+              importTile={row.hasImport ? importTile : undefined}
+            />
+          </div>
+        </ShelfCovers>
+      );
     return (
       <ShelfCovers definition={definition}>
         <div
@@ -508,8 +544,8 @@ export default function BookshelfStream({
           rows={rows}
           rowKeys={rowKeys}
           scale={scale}
+          overscan={overscan}
           pageNavigation={pageNavigation}
-          height={height}
           footerHeight={footerHeight}
           importAction={importAction}
           handleScrollerRef={handleScrollerRef}

@@ -26,8 +26,8 @@ export class PointerHandwritingBackend {
   private activePointerType: string | null = null;
   private erasing = false;
 
-  // Once a stylus is seen, fingers navigate instead of leaving palm marks.
-  private penSeen = false;
+  /** Once a stylus is seen, fingers navigate instead of leaving palm marks. */
+  penSeen = false;
   private gestureListener: ((gesture: InkGesture) => void) | null = null;
   private touches = new Map<number, { x: number; y: number }>();
   private touchStart = { x: 0, y: 0, at: 0 };
@@ -37,6 +37,11 @@ export class PointerHandwritingBackend {
 
   onGesture(listener: (gesture: InkGesture) => void) {
     this.gestureListener = listener;
+  }
+
+  /** Whether a pen, not a finger or a mouse, is drawing. */
+  get penDown() {
+    return this.activePointerType === 'pen';
   }
 
   attach(el: HTMLElement, toPage: (x: number, y: number) => InkPoint) {
@@ -87,7 +92,9 @@ export class PointerHandwritingBackend {
   };
 
   private isEraserEvent(e: PointerEvent) {
-    // Eraser tip (32), or barrel button (2), including the S Pen.
+    // Eraser tip (32), or barrel button (2). Android's WebView drops the barrel
+    // button from contacts, so MainActivity hands a contact that starts with
+    // it held over as an eraser (StylusBarrelEraser).
     return e.pointerType === 'pen' && (e.button === 5 || e.button === 2 || (e.buttons & 34) !== 0);
   }
 

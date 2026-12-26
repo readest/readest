@@ -101,3 +101,33 @@ it('restamps a stale journaled edit at push time and settles its journal entry',
   expect(sent.fields_jsonb['definition']!.t).toBe(stale);
   expect(readPendingBookshelves()).toEqual([]);
 });
+
+// The server checks only the row stamp, so sending future field stamps under a
+// current one would store them and push every other device's clock ahead.
+it('never sends a future shelf edit under an earlier row stamp', async () => {
+  const future = hlcPack(Date.now() + 24 * 60 * 60_000, 0, 'device') as Hlc;
+  const push = vi.fn(async (rows: ReplicaRow[]) => rows);
+  const ctx = initReplicaSync({
+    deviceId: 'device',
+    cursorStore: { get: () => null, set: vi.fn() },
+    hlcStore: new InMemoryHlcStore(),
+    client: { push, pull: vi.fn(), pullBatch: vi.fn() } as never,
+  });
+  ctx.manager.markDirty({
+    user_id: 'account',
+    kind: 'bookshelf',
+    replica_id: 'default',
+    fields_jsonb: {
+      definition: { v: createBookshelf('Default', 'default'), t: future, s: 'device' },
+    },
+    updated_at_ts: future,
+    deleted_at_ts: null,
+    manifest_jsonb: null,
+    reincarnation: null,
+    schema_version: 1,
+  });
+
+  await ctx.manager.flush();
+
+  expect(push.mock.calls[0]![0]![0]!.updated_at_ts).toBe(future);
+});

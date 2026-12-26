@@ -48,6 +48,7 @@ const show = (locked = false) => {
       fieldErrors={{}}
       searchLoading={false}
       onFieldChange={onFieldChange}
+      onFieldReset={vi.fn()}
       onToggleFieldLock={vi.fn()}
       onAutoRetrieve={vi.fn()}
       onLockAll={vi.fn()}
@@ -84,5 +85,43 @@ describe('cover image search in metadata editor', () => {
     expect(
       (screen.getByRole('button', { name: 'Search Book Covers' }) as HTMLButtonElement).disabled,
     ).toBe(true);
+  });
+});
+
+describe('locks and errors in the metadata editor', () => {
+  const showWith = (lockedFields: Record<string, boolean>, fieldErrors = {}) =>
+    render(
+      <BookDetailEdit
+        book={{ title: 'Book', author: 'Author' } as Book}
+        metadata={{ title: 'Book', author: '', language: 'en' }}
+        tags={[]}
+        fieldSources={{}}
+        lockedFields={lockedFields}
+        fieldErrors={fieldErrors}
+        searchLoading={false}
+        onFieldChange={vi.fn()}
+        onFieldReset={vi.fn()}
+        onToggleFieldLock={vi.fn()}
+        onAutoRetrieve={vi.fn()}
+        onLockAll={vi.fn()}
+        onUnlockAll={vi.fn()}
+        onCancel={vi.fn()}
+        onReset={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+  it('names a lock by what a click does, with no pressed state saying the opposite', () => {
+    showWith({ title: true, coverImageUrl: true });
+    for (const name of ['Unlock cover', 'Unlock field']) {
+      expect(screen.getAllByRole('button', { name })[0]!.getAttribute('aria-pressed')).toBeNull();
+    }
+  });
+
+  it('describes a field with its error', () => {
+    showWith({}, { author: 'This field is required' });
+    const author = screen.getByLabelText('Author *');
+    const description = document.getElementById(author.getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent).toBe('This field is required');
   });
 });

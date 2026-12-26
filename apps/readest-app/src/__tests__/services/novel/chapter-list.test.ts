@@ -479,3 +479,8 @@ describe('parseWorkMetadata', () => {
     expect(parseWorkMetadata(page, 'https://archive.example.org/x').author).toBeNull();
   });
 });
+
+it('does not take an author note as the author name', () => {
+  const html = `<html><body><div class="author-note-portlet"><div class="author-note">Thanks all!</div></div></body></html>`;
+  expect(parseWorkMetadata(html).author).toBeNull();
+});

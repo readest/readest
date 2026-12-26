@@ -14,12 +14,14 @@ import {
 } from 'react-icons/md';
 import { TbRewindBackward15, TbRewindForward30 } from 'react-icons/tb';
 
+import { BookCoverImage } from '@/components/BookCoverImage';
 import type { Book } from '@/types/book';
 import type { ABSChapter, ABSEpisode, ABSMediaProgress } from '@/types/audiobookshelf';
 import type { AudiobookController } from '@/services/audiobook/AudiobookController';
 import { loadAbsEpisodes } from '@/services/audiobook/openAudiobook';
 import { ttsSessionManager, TTS_STOP_AT_CHAPTER_END } from '@/services/tts/TTSSessionManager';
 import { useEnv } from '@/context/EnvContext';
+import { useAudiobookDownload } from '@/hooks/useAudiobookDownload';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -31,6 +33,7 @@ import { getTTSTimeoutOptions } from '@/app/reader/components/tts/TTSPlayerSheet
 import { useCountdownLabel } from '@/app/reader/components/tts/useCountdownLabel';
 import Dialog from '@/components/Dialog';
 import Spinner from '@/components/Spinner';
+import { showToastAfterNavigation } from '@/components/Toast';
 import EpisodesView from './EpisodesView';
 import PlayerHeader from './PlayerHeader';
 
@@ -76,7 +79,6 @@ const PlayerView = ({
     episodes: ABSEpisode[];
     progressByEpisodeId: Map<string, ABSMediaProgress>;
   } | null>(null);
-  const [coverFailed, setCoverFailed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(controller.state === 'playing');
   const [currentChapter, setCurrentChapter] = useState<ABSChapter | null>(
     controller.getCurrentChapter(),
@@ -100,6 +102,7 @@ const PlayerView = ({
     () => ttsSessionManager.getSleepTimer()?.firesAt ?? 0,
   );
   const timerLabel = useCountdownLabel(timeoutTimestamp);
+  const downloadLabel = useAudiobookDownload(controller);
 
   // Playback state: the controller is the single source of truth, and
   // 'tts-state-change' is the same event the lock screen / NowPlayingBar
@@ -150,6 +153,25 @@ const PlayerView = ({
     ttsSessionManager.addEventListener('session-changed', onSessionChanged);
     return () => ttsSessionManager.removeEventListener('session-changed', onSessionChanged);
   }, [book.hash, controller, onGoBack]);
+
+  // The first track could not be loaded. The session's end leaves this page
+  // (above), and the controller's toast would go with it (#9474).
+  useEffect(() => {
+    const onSessionEnded = (e: Event) => {
+      const { reason, undecodable } = (
+        e as CustomEvent<{ reason: 'ended' | 'error'; undecodable?: boolean }>
+      ).detail;
+      if (reason !== 'error' || controller.getEpisodeId()) return;
+      showToastAfterNavigation({
+        type: 'error',
+        message: undecodable
+          ? _("This audio file can't be played")
+          : _('Failed to load the audiobook.'),
+      });
+    };
+    controller.addEventListener('tts-session-ended', onSessionEnded);
+    return () => controller.removeEventListener('tts-session-ended', onSessionEnded);
+  }, [controller, _]);
 
   // The embedded Episodes subview loads (and reloads, for fresh progress)
   // each time it's opened, mirroring how the main scrubber always reflects
@@ -258,25 +280,29 @@ const PlayerView = ({
     <div className='bg-base-100 flex h-full w-full flex-col overflow-hidden'>
       <PlayerHeader title={headingTitle} subtitle={headingSubtitle} onGoBack={onGoBack} />
       <div className='flex w-full flex-1 flex-col items-center gap-4 overflow-y-auto px-4 pb-6 pt-2'>
-        {book.coverImageUrl && !coverFailed ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={book.coverImageUrl}
-            alt=''
-            className='not-eink:shadow-lg eink-bordered mt-4 h-56 w-56 rounded-2xl object-cover'
-            onError={() => setCoverFailed(true)}
-          />
-        ) : (
+        <BookCoverImage
+          book={book}
+          className='not-eink:shadow-lg eink-bordered mt-4 h-56 w-56 rounded-2xl object-cover'
+        >
           <div className='eink-bordered bg-base-200 text-base-content/40 mt-4 flex h-56 w-56 items-center justify-center rounded-2xl'>
             <MdMenuBook size={iconSize32 * 1.5} />
           </div>
-        )}
+        </BookCoverImage>
         <div className='flex w-full flex-col items-center gap-0.5 text-center'>
           <span className='line-clamp-2 text-lg font-semibold'>{headingTitle}</span>
           <span className='text-base-content/70 line-clamp-1 text-sm'>{headingSubtitle}</span>
           {currentChapter && (
             <span className='text-base-content/60 line-clamp-1 text-sm'>
               {currentChapter.title}
+            </span>
+          )}
+          {/* Said once, not at every percent. */}
+          <span role='status' className='sr-only'>
+            {downloadLabel && _('Downloading…')}
+          </span>
+          {downloadLabel && (
+            <span aria-hidden='true' className='text-base-content/60 text-sm'>
+              {downloadLabel}
             </span>
           )}
         </div>
@@ -364,7 +390,7 @@ const PlayerView = ({
               onClick={() => setView('chapters')}
               className='not-eink:bg-base-200 eink-bordered flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl'
             >
-              <MdChevronRight size={iconSize18} />
+              <MdChevronRight size={iconSize18} className='rtl:-scale-x-100' />
               <span className='text-base-content/60 max-w-full truncate px-1 text-xs'>
                 {_('Chapters')}
               </span>

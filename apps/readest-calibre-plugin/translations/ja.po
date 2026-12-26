@@ -282,6 +282,14 @@ msgstr "セッションの有効期限が切れました。再度ログインし
 msgid "Not authenticated"
 msgstr "認証されていません"
 
+#: api.py:328
+msgid "Readest Cloud is limiting sync requests from this account. Try again after %s."
+msgstr "Readest Cloud はこのアカウントの同期リクエストを制限しています。%s 以降にもう一度お試しください。"
+
+#: api.py:334
+msgid "Readest Cloud is limiting sync requests from this account. Try again later."
+msgstr "Readest Cloud はこのアカウントの同期リクエストを制限しています。しばらくしてからもう一度お試しください。"
+
 #: api.py:318
 msgid "Request failed (%s)"
 msgstr "リクエスト失敗 (%s)"

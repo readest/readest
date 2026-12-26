@@ -46,14 +46,14 @@ export class LibraryPage extends BasePage {
   }
 
   /**
-   * Import a book file via the empty-state "Import Books" button, which opens
-   * the same import menu as the library header "+" button.
+   * Import a book file, or several, via the empty-state "Import Books" button,
+   * which opens the same import menu as the library header "+" button.
    *
    * The file `<input>` is created off-DOM (see `useFileSelector.selectFileWeb`),
    * so a `filechooser` event must be awaited rather than locating an
    * `<input type="file">`.
    */
-  async importBook(filePath: string): Promise<void> {
+  async importBook(filePath: string | string[]): Promise<void> {
     await this.emptyStateImportButton.click();
     await this.localFileImportItem.waitFor({ state: 'visible' });
 
@@ -61,6 +61,24 @@ export class LibraryPage extends BasePage {
     await this.localFileImportItem.click();
     const chooser = await chooserPromise;
     await chooser.setFiles(filePath);
+  }
+
+  /**
+   * The books in the saved library. An imported book's card shows before the
+   * library is saved, so wait for the book here before loading another page.
+   * The Books folder lives in the origin private file system (#8367).
+   */
+  savedBooks(): Promise<{ hash: string; groupName?: string }[]> {
+    return this.page.evaluate(async () => {
+      try {
+        const root = await navigator.storage.getDirectory();
+        const books = await (await root.getDirectoryHandle('Readest')).getDirectoryHandle('Books');
+        const file = await (await books.getFileHandle('library.json')).getFile();
+        return JSON.parse(await file.text());
+      } catch {
+        return []; // not saved yet, or only in part
+      }
+    });
   }
 
   async openFirstBook(): Promise<void> {

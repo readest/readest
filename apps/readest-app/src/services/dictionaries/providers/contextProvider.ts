@@ -2,12 +2,18 @@
  * Built-in AI context dictionary (#5544).
  *
  * Explains the selection as it is used in its passage, through one of the
- * user's OpenAI-compatible custom translators. Custom translators are a
- * premium feature, so the provider is unsupported (its card hidden) without
- * premium or without such a translator.
+ * user's OpenAI-compatible custom translators where their plan allows it,
+ * otherwise through Readest Cloud's AI for a signed-in reader. With neither,
+ * the provider is unsupported (its card hidden).
  */
 import i18n from '@/i18n/i18n';
-import { getSignedInToken, isCustomTranslatorAllowed } from '@/utils/access';
+import { getAPIBaseUrl } from '@/services/environment';
+import {
+  getAccessToken,
+  getSignedInToken,
+  isCustomTranslatorAllowed,
+  isSelfHosted,
+} from '@/utils/access';
 import { getTargetLang } from '@/utils/misc';
 import { findTranslationPrompt, getLLMTranslators } from '@/store/customTranslatorStore';
 import { parseNoteMarkdown } from '@/app/reader/utils/noteMarkdown';
@@ -20,12 +26,80 @@ import { IncompleteEntryError, lookupInContext, type ContextEntry } from '../con
 const _ = (key: string, options?: Record<string, string>) =>
   i18n.t(key, { defaultValue: key, ...options });
 
-/** The translator the context dictionary asks, or undefined when none is usable. */
-export const getContextTranslator = (): CustomTranslator | undefined => {
-  const translators = getLLMTranslators();
-  const id = useCustomDictionaryStore.getState().settings.contextTranslatorId;
-  return translators.find((t) => t.id === id) ?? translators[0];
+export const READEST_CLOUD_AI = 'readest-cloud';
+
+/**
+ * The AI services X-Ray and the Context Dictionary can ask, for an account:
+ * Readest Cloud's when signed in, then the reader's own where their plan
+ * allows them.
+ */
+export const getAIServices = (token = getSignedInToken()): { id: string; name: string }[] => [
+  ...(token && !isSelfHosted() ? [{ id: READEST_CLOUD_AI, name: _('Readest Cloud AI') }] : []),
+  ...(isCustomTranslatorAllowed(token) ? getLLMTranslators() : []),
+];
+
+/**
+ * The service a feature asks: the reader's choice, or else their own first
+ * one, or else Readest Cloud's. Settings from before X-Ray had a choice hold
+ * only the Context Dictionary's, which X-Ray asked too.
+ */
+export const getAIService = (feature: 'xray' | 'dictionary', token = getSignedInToken()) => {
+  const services = getAIServices(token);
+  const { contextTranslatorId, xrayTranslatorId } = useCustomDictionaryStore.getState().settings;
+  return (
+    (feature === 'xray' && services.find((s) => s.id === xrayTranslatorId)) ||
+    services.find((s) => s.id === contextTranslatorId) ||
+    services.find((s) => s.id !== READEST_CLOUD_AI) ||
+    services[0]
+  );
 };
+
+/**
+ * Chooses the Context Dictionary's service and leaves X-Ray on the one it asks.
+ * X-Ray's is saved here, not by a migration on load: sync would send that over
+ * a choice made on another device.
+ */
+export const chooseContextService = (id: string) => {
+  const xrayTranslatorId = getAIService('xray')?.id;
+  const { setContextTranslatorId, setContextOptions } = useCustomDictionaryStore.getState();
+  setContextTranslatorId(id);
+  setContextOptions({ xrayTranslatorId });
+};
+
+/** Readest Cloud's AI: the session is its key, the feature its model, and each request charged credits from the reader's week. */
+const readestCloudAI = (token: string, feature: 'xray' | 'dictionary'): CustomTranslator => ({
+  id: READEST_CLOUD_AI,
+  type: 'openai-compatible',
+  name: 'Readest Cloud',
+  // A full address: the AI SDK can't fetch the bare `/api` of a dev server.
+  baseUrl: new URL(`${getAPIBaseUrl()}/ai`, window.location.href).href,
+  apiKey: token,
+  model: feature,
+  addedAt: 0,
+  updatedAt: 0,
+});
+
+/** The AI that X-Ray and the Context Dictionary ask, ready for a request. */
+export const getAITranslator = async (
+  feature: 'xray' | 'dictionary',
+): Promise<CustomTranslator | undefined> => {
+  // The plan of the account shown as signed in, which outlasts a session
+  // that can't refresh (#7827): a reader's own AI may well be on their device.
+  const id = getAIService(feature)?.id;
+  const own = getLLMTranslators().find((t) => t.id === id);
+  if (own || isSelfHosted()) return own;
+  const token = await getAccessToken();
+  return token ? readestCloudAI(token, feature) : undefined;
+};
+
+/** Whether X-Ray and the Context Dictionary have an AI to ask. */
+export const isAIAvailable = (token = getSignedInToken()): boolean =>
+  getAIServices(token).length > 0;
+
+/** Readest Cloud's answer when the week's credits and the packs are used up. Another AI's 402 is its own. */
+export const isAICallsUsedUp = (translator: CustomTranslator | undefined, err: unknown) =>
+  translator?.id === READEST_CLOUD_AI &&
+  (err as { statusCode?: number } | null)?.statusCode === 402;
 
 const append = (parent: HTMLElement, tag: string, className: string, text: string) => {
   const el = document.createElement(tag);
@@ -83,10 +157,7 @@ export const contextProvider: DictionaryProvider = {
   kind: 'builtin',
   label: 'Context Dictionary',
   async lookup(word, ctx) {
-    if (!isCustomTranslatorAllowed(getSignedInToken())) {
-      return { ok: false, reason: 'unsupported' };
-    }
-    const translator = getContextTranslator();
+    const translator = await getAITranslator('dictionary');
     if (!translator) return { ok: false, reason: 'unsupported' };
     const { selection } = ctx;
     const settings = useCustomDictionaryStore.getState().settings;
@@ -150,7 +221,9 @@ export const contextProvider: DictionaryProvider = {
         ctx.container,
         'p',
         'text-sm text-error',
-        _('Context Dictionary failed: {{message}}', { message }),
+        isAICallsUsedUp(translator, err)
+          ? _("You have used this week's AI credits.")
+          : _('Context Dictionary failed: {{message}}', { message }),
       );
       return { ok: true, headword: word, sourceLabel: translator.name };
     }

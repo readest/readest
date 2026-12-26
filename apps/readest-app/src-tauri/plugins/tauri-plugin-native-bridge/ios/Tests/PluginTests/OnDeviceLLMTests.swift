@@ -26,7 +26,7 @@ final class StubScript: @unchecked Sendable {
 struct StubModel: LanguageModel {
   typealias Executor = StubExecutor
   let id: String
-  var capabilities: LanguageModelCapabilities { LanguageModelCapabilities([]) }
+  var capabilities: LanguageModelCapabilities { LanguageModelCapabilities([.guidedGeneration]) }
   var executorConfiguration: StubExecutor.Configuration { .init(id: id) }
 }
 
@@ -160,6 +160,26 @@ final class OnDeviceLLMTests: XCTestCase {
         args: .init(requestId: id, instructions: "", prompt: "p", temperature: nil, maxTokens: nil))
       XCTAssertEqual(result, .failure(OnDeviceLLMFailure(message: tooLong)), id)
     }
+  }
+
+  func testXRayReplyIsAskedAgainAsTextWhenGuidedGenerationFails() throws {
+    guard #available(iOS 27.0, *) else { throw XCTSkip("custom models need iOS 27") }
+    // The guided request fails, as on a passage the default guardrails block;
+    // the text request after it answers.
+    struct Blocked: Error {}
+    nonisolated(unsafe) var attempts = 0
+    StubScript.shared.set("xray") {
+      attempts += 1
+      if attempts == 1 { throw Blocked() }
+      return "Anna met Boris."
+    }
+    let result = try run(
+      id: "xray",
+      args: .init(
+        requestId: "r-xray", instructions: "", prompt: "p", temperature: nil, maxTokens: nil,
+        format: "xray"))
+    XCTAssertEqual(attempts, 2, "the failed guided request is asked again as text")
+    XCTAssertEqual(result, .success("Anna met Boris."))
   }
 
   func testStatusReportsWindowAndLanguagesOnlyWhenAvailable() throws {

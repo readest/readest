@@ -71,6 +71,7 @@ export const runIosOAuth = (config: OAuthClientConfig, fetchFn: FetchFn): Promis
           code,
           verifier,
           clientId: config.clientId,
+          clientSecret: config.clientSecret,
           redirectUri: uri,
           tokenEndpoint: config.tokenEndpoint,
         },

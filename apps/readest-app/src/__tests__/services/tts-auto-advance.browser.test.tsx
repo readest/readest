@@ -113,9 +113,13 @@ vi.mock('@/services/tts/NativeTTSClient', () => ({
 
 // useEnv/useAuth throw outside their providers; stub them (test-side module
 // mocks, not a production seam). A null appService exercises the web/desktop
-// code paths in useTTSControl (no mobile/iOS branches).
+// code paths in useTTSControl (no mobile/iOS branches). The translator opens
+// the book's synced translations through envConfig: none are stored.
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: null }),
+  useEnv: () => ({
+    envConfig: { getAppService: async () => ({ readDirectory: async () => [] }) },
+    appService: null,
+  }),
   EnvProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@/context/AuthContext', () => ({
@@ -955,20 +959,22 @@ describe('TTS auto-advance across a chapter boundary (browser e2e)', () => {
       // mode follows. The mock client never stops yielding 'end', so the walk
       // would run on forever — we STOP TTS the moment the iterator's current
       // paragraph belongs to Ch5's document, then assert on captured evidence.
+      // Each poll is its own act: inside one long act, the hooks' state updates
+      // wait for it to end, and the walk would run on past Ch5 unseen.
       let ch4CurrentSeenDuringWalk = false;
+      const deadline = Date.now() + 40000;
+      while (Date.now() < deadline) {
+        if (paragraphApi().ttsSyncStatus === 'following') syncStatusEverFollowing = true;
+        recordCurrent();
+        if (currentSection() === CH4_SECTION_INDEX) ch4CurrentSeenDuringWalk = true;
+        // Stop as soon as the iterator's current paragraph belongs to Ch5's
+        // document: this is the exact moment the re-target across the boundary
+        // succeeded.
+        if (currentSection() === CH5_SECTION_INDEX) break;
+        await act(() => sleep(50));
+      }
+      // Halt the (otherwise endless) walk so the view doesn't run past Ch5.
       await act(async () => {
-        const deadline = Date.now() + 40000;
-        while (Date.now() < deadline) {
-          if (paragraphApi().ttsSyncStatus === 'following') syncStatusEverFollowing = true;
-          recordCurrent();
-          if (currentSection() === CH4_SECTION_INDEX) ch4CurrentSeenDuringWalk = true;
-          // Stop as soon as the iterator's current paragraph belongs to Ch5's
-          // document: this is the exact moment the re-target across the boundary
-          // succeeded.
-          if (currentSection() === CH5_SECTION_INDEX) break;
-          await sleep(50);
-        }
-        // Halt the (otherwise endless) walk so the view doesn't run past Ch5.
         await eventDispatcher.dispatch('tts-stop', { bookKey: BOOK_KEY });
       });
 

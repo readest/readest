@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 
 import type { AutoScrollState } from '@/app/reader/hooks/useAutoScroll';
 
@@ -83,5 +83,51 @@ describe('useAutoScrollSpeedGesture on a page wipe', () => {
     touch(copy, 'touchmove', x, 380, { x, y: 380 });
     expect(owner).toHaveBeenCalled();
     expect(other).not.toHaveBeenCalled();
+  });
+});
+
+// #9042: a scrolled PDF takes a pinch on the renderer, where the swipe listens
+// too.
+describe('useAutoScrollSpeedGesture with two fingers', () => {
+  const fire = (target: Element, type: string, ys: number[]) => {
+    const x = window.innerWidth - 5;
+    const touches = ys.map((y) => ({ clientX: x, clientY: y, screenX: x, screenY: y }));
+    const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches });
+    act(() => void target.dispatchEvent(event));
+    return event.defaultPrevented;
+  };
+  const listen = () => {
+    const setSpeed = vi.fn();
+    const { host } = createCopy();
+    const strip = document.body.appendChild(document.createElement('div'));
+    const { result } = renderHook(() => useAutoScrollSpeedGesture(session(setSpeed, host)));
+    result.current.registerSpeedListeners(strip);
+    return { setSpeed, strip, result };
+  };
+
+  test('leaves a pinch that starts at the right edge alone', () => {
+    const { setSpeed, strip } = listen();
+    fire(strip, 'touchstart', [300]);
+    fire(strip, 'touchstart', [300, 500]);
+    expect(fire(strip, 'touchmove', [220, 580])).toBe(false);
+    // One finger lifts; the other is still the pinch's.
+    fire(strip, 'touchend', [220]);
+    expect(fire(strip, 'touchmove', [140])).toBe(false);
+    expect(setSpeed).not.toHaveBeenCalled();
+  });
+
+  // The Faster and Slower buttons step from the saved speed.
+  test('saves the speed set so far, and no more, when a second finger lands', () => {
+    const { setSpeed, strip, result } = listen();
+    fire(strip, 'touchstart', [300]);
+    fire(strip, 'touchmove', [220]);
+    expect(result.current.overlayVisible).toBe(true);
+    const [applied] = setSpeed.mock.lastCall!;
+    setSpeed.mockClear();
+    fire(strip, 'touchstart', [220, 500]);
+    fire(strip, 'touchmove', [140, 580]);
+    fire(strip, 'touchend', []);
+    expect(setSpeed.mock.calls).toEqual([[applied, true]]);
+    expect(result.current.overlayVisible).toBe(false);
   });
 });

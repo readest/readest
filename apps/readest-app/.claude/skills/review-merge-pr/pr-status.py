@@ -8,6 +8,9 @@ being computed), 1 ACTION (the reasons are listed), 2 a failed read, which is
 never a pass. --wait polls every minute while WAITING (default up to 90
 minutes) and prints only the first result that isn't.
 
+Only readest/readest has a CI gate and CodeRabbit. On another repo, such as
+readest/foliate-js, READY doesn't wait for them: the checks run locally decide.
+
 It reads metadata only (state, checks, statuses, thread authors), never a
 PR's text, so it is safe to run on anyone's PR.
 """
@@ -19,6 +22,7 @@ import time
 
 RED = {"failure", "cancelled", "timed_out", "startup_failure", "stale"}
 TRUSTED_ASSOC = {"OWNER", "MEMBER"}
+GATED_REPO = "readest/readest"
 THREADS = """
 query($o: String!, $r: String!, $n: Int!) {
   repository(owner: $o, name: $r) {
@@ -56,6 +60,26 @@ def gh(*args):
 def trusted(author, assoc):
     login, kind = (author or {}).get("login"), (author or {}).get("__typename")
     return (login == "coderabbitai" and kind == "Bot") or assoc in TRUSTED_ASSOC
+
+
+def current_checks(repo, head):
+    """The workflow runs and check runs on `head`, without those a newer run of
+    the same workflow replaced: editing a PR starts another PR gate run and
+    cancels the one before it."""
+    # The checks first: a run that starts in between then still shows as running.
+    checks = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]
+    runs = gh(f"repos/{repo}/actions/runs?head_sha={head}&per_page=100")["workflow_runs"]
+    runs.sort(key=lambda w: w["run_number"])
+    # Another PR can have the same head. `pull_requests` is empty for a fork's.
+    newest = {
+        (w["workflow_id"], w["event"], (w["head_repository"] or {}).get("id"), w["head_branch"]): w["id"]
+        for w in runs
+    }
+    replaced = {w["check_suite_id"] for w in runs if w["id"] not in newest.values()}
+    return (
+        [w for w in runs if w["id"] in newest.values()],
+        [c for c in checks if c["check_suite"]["id"] not in replaced],
+    )
 
 
 def status(repo, n, me):
@@ -99,7 +123,7 @@ def status(repo, n, me):
     elif mergeable in (None, "unknown"):
         waiting.append("mergeability being computed")
 
-    runs = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]
+    workflows, runs = current_checks(repo, head)
     rabbit = [r for r in runs if r["name"] == "CodeRabbit"]
     others = [r for r in runs if r["name"] != "CodeRabbit"]
     pending = sorted({r["name"] for r in others if r["status"] != "completed"})
@@ -116,14 +140,16 @@ def status(repo, n, me):
             green.add(st["context"])
     # A workflow run stays in progress until its last job ends, and a run that
     # waits for approval has no check runs at all, so read the runs too.
-    for w in gh(f"repos/{repo}/actions/runs?head_sha={head}&per_page=100")["workflow_runs"]:
+    for w in workflows:
         if "action_required" in (w["status"], w["conclusion"]):
             approval.append(f"{w['name']} (run {w['id']})")
         elif w["status"] != "completed":
             pending.append(f"workflow {w['name']}")
-    if not others and not approval:
+    if repo != GATED_REPO:
+        notes.append("no CI gate or CodeRabbit on this repo: READY says nothing about the code, run the checks locally")
+    elif not others and not approval:
         waiting.append("no check runs on the head yet")
-    elif repo == "readest/readest" and "CI gate" not in {r["name"] for r in others} and not approval:
+    elif "CI gate" not in {r["name"] for r in others} and not approval:
         waiting.append("the PR checks workflow hasn't started (no CI gate run)")
     if pending:
         waiting.append(f"running: {', '.join(sorted(set(pending)))}")
@@ -136,7 +162,8 @@ def status(repo, n, me):
     lines.append(f"checks: {len(green)} green, {len(pending)} running, {len(red)} red")
 
     if not rabbit:
-        waiting.append("no CodeRabbit check on the head yet")
+        if repo == GATED_REPO:
+            waiting.append("no CodeRabbit check on the head yet")
     else:
         r = rabbit[0]
         title = (r.get("output") or {}).get("title") or ""
@@ -182,7 +209,7 @@ def main():
         print(__doc__, file=sys.stderr)
         sys.exit(2)
     n = int(args[0])
-    repo = args[args.index("--repo") + 1] if "--repo" in args else "readest/readest"
+    repo = args[args.index("--repo") + 1] if "--repo" in args else GATED_REPO
     wait = "--wait" in args
     minutes = 90
     if wait and args.index("--wait") + 1 < len(args) and args[args.index("--wait") + 1].isdigit():

@@ -3,14 +3,7 @@
 import clsx from 'clsx';
 import dayjs from 'dayjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  IoAdd,
-  IoBook,
-  IoEllipsisVertical,
-  IoEyeOff,
-  IoEye,
-  IoCloudDownloadOutline,
-} from 'react-icons/io5';
+import { IoAdd, IoBook, IoEllipsisVertical, IoEyeOff, IoEye } from 'react-icons/io5';
 import { MdChevronRight, MdDragIndicator } from 'react-icons/md';
 import {
   DndContext,
@@ -42,14 +35,20 @@ import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { ensurePassphraseUnlocked } from '@/services/sync/passphraseGate';
 import { isCredentialsSyncEnabled } from '@/services/sync/syncCategories';
 import { isSyncError } from '@/libs/errors';
+import { CatalogSearch } from './CatalogSearch';
 import { OPDSCatalog } from '@/types/opds';
 import { isLanAddress } from '@/utils/network';
 import { isSelfHosted } from '@/utils/access';
 import { allowsSelfSignedCert } from '@/utils/tls';
 import { eventDispatcher } from '@/utils/event';
 import { stubTranslation as _ } from '@/utils/misc';
-import { SectionTitle } from '@/components/settings/primitives';
-import { deleteSubscriptionState, loadSubscriptionState } from '@/services/opds';
+import { SectionTitle, SettingsSelect } from '@/components/settings/primitives';
+import {
+  deleteSubscriptionState,
+  forgetSeenEntries,
+  loadSubscriptionState,
+  markEntriesSeen,
+} from '@/services/opds';
 import type { OPDSSubscriptionState } from '@/services/opds/types';
 import { getUnaddedPopularCatalogs, validateOPDSURL } from '../utils/opdsUtils';
 import { FailedDownloadsDialog } from './FailedDownloadsDialog';
@@ -117,9 +116,9 @@ async function validateOPDSCatalog(
 }
 
 /**
- * Debounce window for the auto-download enable trigger. Toggling the switch
- * on schedules the `check-opds-subscriptions` dispatch via setTimeout;
- * toggling off within this window cancels the pending dispatch. Gives users
+ * Debounce window for the auto-download enable trigger. Choosing Download
+ * schedules the `check-opds-subscriptions` dispatch via setTimeout;
+ * leaving it within this window cancels the pending dispatch. Gives users
  * a chance to undo an accidental enable before any actual download starts.
  */
 const AUTO_DOWNLOAD_DEBOUNCE_MS = 5000;
@@ -133,8 +132,48 @@ const EMPTY_NEW_CATALOG = {
   customHeadersInput: '',
   proxyConsent: false,
   autoDownload: false,
+  showNew: false,
+  redownloadUpdated: false,
   allowSelfSignedCert: true,
 };
+
+type NewBooks = 'off' | 'show' | 'download';
+
+const getNewBooks = (catalog: Pick<OPDSCatalog, 'autoDownload' | 'showNew'>): NewBooks =>
+  catalog.autoDownload ? 'download' : catalog.showNew ? 'show' : 'off';
+
+// Explicit false: a field left out of the synced row keeps its old value on
+// the server, which the next pull would bring back.
+const toNewBooksFields = (value: NewBooks) => ({
+  autoDownload: value === 'download',
+  showNew: value === 'show',
+});
+
+/** What a catalog does with its new books. */
+function NewBooksSelect({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: NewBooks;
+  onChange: (value: NewBooks) => void;
+  disabled: boolean;
+}) {
+  const _ = useTranslation();
+  return (
+    <SettingsSelect
+      value={value}
+      onChange={(e) => onChange(e.target.value as NewBooks)}
+      ariaLabel={_('New books')}
+      disabled={disabled}
+      options={[
+        { value: 'off', label: _('Off') },
+        { value: 'show', label: _('Show') },
+        { value: 'download', label: _('Download') },
+      ]}
+    />
+  );
+}
 
 interface CatalogCardProps {
   catalog: OPDSCatalog;
@@ -144,8 +183,7 @@ interface CatalogCardProps {
   onOpen: (catalog: OPDSCatalog) => void;
   onEdit: (catalog: OPDSCatalog) => void;
   onRemove: (id: string) => void;
-  /** Opens the confirmation alert rather than flipping the switch (#5746). */
-  onRequestToggleAutoDownload: (id: string) => void;
+  onSelectNewBooks: (catalog: OPDSCatalog, value: NewBooks) => void;
   onShowFailed: (id: string) => void;
 }
 
@@ -160,7 +198,7 @@ function CatalogCard({
   onOpen,
   onEdit,
   onRemove,
-  onRequestToggleAutoDownload,
+  onSelectNewBooks,
   onShowFailed,
 }: CatalogCardProps) {
   const _ = useTranslation();
@@ -169,15 +207,17 @@ function CatalogCard({
     disabled: !reorderable,
   });
 
+  const newBooks = getNewBooks(catalog);
   const lastCheckedAt = subState?.lastCheckedAt ?? 0;
-  const failedCount = subState?.failedEntries.length ?? 0;
+  const failedCount = newBooks === 'download' ? (subState?.failedEntries.length ?? 0) : 0;
+  const newCount = newBooks === 'show' ? (subState?.newEntryIds?.length ?? 0) : 0;
   const showSubscriptionStatus =
-    catalog.autoDownload && subState && (lastCheckedAt > 0 || failedCount > 0);
+    newBooks !== 'off' && subState && (lastCheckedAt > 0 || failedCount > 0);
 
   return (
     // Whole card is the browse trigger. Uses role='button' (not
     // a real <button>) because it nests other interactive
-    // elements: the drag handle, 3-dot menu, auto-download toggle,
+    // elements: the drag handle, 3-dot menu, new-books select,
     // and failed-downloads link. Inner controls call
     // e.stopPropagation() so their clicks don't bubble.
     <div
@@ -238,7 +278,14 @@ function CatalogCard({
           )}
           <h4 className='flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold'>
             {catalog.icon && <span className='shrink-0'>{catalog.icon}</span>}
-            <span className='truncate'>{catalog.name}</span>
+            <span className='truncate' dir='auto'>
+              {catalog.name}
+            </span>
+            {newCount > 0 && (
+              <span className='badge badge-sm bg-base-content text-base-100 shrink-0 border-0'>
+                {_('{{count}} new', { count: newCount })}
+              </span>
+            )}
           </h4>
           {/* stopPropagation on the trigger wrapper so opening
               the menu doesn't also browse the catalog.
@@ -280,39 +327,39 @@ function CatalogCard({
         )}
 
         {/* URL — quieter, mono-ish */}
-        <p className='text-base-content/55 truncate text-[11px]' title={catalog.url}>
+        <p
+          className='text-base-content/55 truncate text-[11px] rtl:text-right'
+          title={catalog.url}
+          dir='ltr'
+        >
           {catalog.url}
         </p>
 
-        {/* Auto-download row — label and toggle live in a SAME
+        {/* New books row — label and select live in a SAME
             flex line (items-center → vertically centered with
             each other). Subline sits beneath as a sibling.
             The subline always renders (with &nbsp; placeholder
             when no status data) so the row's total height stays
-            constant — toggling AD on/off or sync-status data
+            constant — changing the choice or sync-status data
             arriving via opds-sync-complete never shifts the
             card. Browse is the whole-card click; stopPropagation
-            on the label so toggling doesn't also browse. */}
+            on the row so choosing doesn't also browse. */}
         <div className='mt-auto flex flex-col gap-0.5'>
-          <label
+          <div
             onClick={(e) => e.stopPropagation()}
             className={clsx(
-              'flex items-center justify-between gap-2',
-              catalog.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+              // The options keep the size they have in Settings, big enough to tap.
+              'flex items-center justify-between gap-2 [&_option]:text-base sm:[&_option]:text-sm [&_select]:text-xs',
+              catalog.disabled && 'cursor-not-allowed opacity-50',
             )}
           >
-            <span className='text-base-content/80 inline-flex items-center gap-1.5 text-xs'>
-              <IoCloudDownloadOutline className='h-3.5 w-3.5' />
-              {_('Auto-download')}
-            </span>
-            <input
-              type='checkbox'
-              className='toggle toggle-sm toggle-primary shrink-0'
-              checked={!!catalog.autoDownload}
+            <span className='text-base-content/80 text-xs'>{_('New books')}</span>
+            <NewBooksSelect
+              value={newBooks}
+              onChange={(value) => onSelectNewBooks(catalog, value)}
               disabled={!!catalog.disabled}
-              onChange={() => onRequestToggleAutoDownload(catalog.id)}
             />
-          </label>
+          </div>
           <span className='text-base-content/55 truncate text-[11px] leading-tight'>
             {showSubscriptionStatus ? (
               <>
@@ -402,13 +449,15 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
     Record<string, OPDSSubscriptionState>
   >({});
   const [failedDialogCatalogId, setFailedDialogCatalogId] = useState<string | null>(null);
-  // Auto-download is a one-tap trigger for a potentially huge download, and
-  // the toggle sits on a scrollable list — easy to hit by accident, worst of
-  // all on slow-refreshing e-ink screens (#5746). Flipping it from the list
-  // now only opens this confirmation; the switch itself never mutates.
-  const [confirmAutoDownloadId, setConfirmAutoDownloadId] = useState<string | null>(null);
-  const confirmAutoDownloadCatalog = confirmAutoDownloadId
-    ? catalogs.find((c) => c.id === confirmAutoDownloadId)
+  // Download is a trigger for a potentially huge download, and the choice sits
+  // on a scrollable list — easy to hit by accident, worst of all on
+  // slow-refreshing e-ink screens (#5746). Starting or stopping it from the
+  // list only opens this confirmation; Off and Show switch at once.
+  const [confirmNewBooks, setConfirmNewBooks] = useState<{ id: string; value: NewBooks } | null>(
+    null,
+  );
+  const confirmAutoDownloadCatalog = confirmNewBooks
+    ? catalogs.find((c) => c.id === confirmNewBooks.id)
     : undefined;
 
   const sensors = useSensors(
@@ -419,7 +468,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
 
   const reloadSubscriptionStates = useCallback(async () => {
     if (!appService) return;
-    const eligible = catalogs.filter((c) => c.autoDownload);
+    const eligible = catalogs.filter((c) => c.autoDownload || c.showNew);
     const entries = await Promise.all(
       eligible.map(async (c) => [c.id, await loadSubscriptionState(appService, c.id)] as const),
     );
@@ -547,6 +596,13 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
       }
     }
 
+    // A new address starts over too: the reader has seen none of its entries.
+    const edited = catalogs.find((c) => c.id === editingCatalogId);
+    const startsShowing =
+      newCatalog.showNew &&
+      (!edited || getNewBooks(edited) !== 'show' || edited.url !== newCatalog.url);
+    if (startsShowing && edited && appService) await forgetSeenEntries(appService, edited.id);
+
     if (editingCatalogId) {
       useCustomOPDSStore.getState().updateCatalog(editingCatalogId, {
         name: newCatalog.name,
@@ -555,7 +611,11 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         username: newCatalog.username || undefined,
         password: newCatalog.password || undefined,
         customHeaders,
-        autoDownload: newCatalog.autoDownload || undefined,
+        // Explicit false: a field left out of the synced row keeps its old
+        // value on the server, which the next pull would bring back.
+        autoDownload: newCatalog.autoDownload,
+        showNew: newCatalog.showNew,
+        redownloadUpdated: newCatalog.redownloadUpdated,
         allowSelfSignedCert: newCatalog.allowSelfSignedCert,
       });
     } else {
@@ -568,10 +628,13 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         password: newCatalog.password || undefined,
         customHeaders,
         autoDownload: newCatalog.autoDownload || undefined,
+        showNew: newCatalog.showNew || undefined,
+        redownloadUpdated: newCatalog.redownloadUpdated || undefined,
         allowSelfSignedCert: newCatalog.allowSelfSignedCert,
       });
     }
     persistMutation();
+    if (startsShowing) eventDispatcher.dispatch('check-opds-subscriptions');
 
     setNewCatalog(EMPTY_NEW_CATALOG);
     setUrlError('');
@@ -591,7 +654,8 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
       password: catalog.password || '',
       customHeadersInput: formatCustomHeadersInput(catalog.customHeaders),
       proxyConsent: false,
-      autoDownload: catalog.autoDownload || false,
+      ...toNewBooksFields(getNewBooks(catalog)),
+      redownloadUpdated: catalog.redownloadUpdated || false,
       allowSelfSignedCert: allowsSelfSignedCert(catalog),
     });
     setEditingCatalogId(catalog.id);
@@ -631,11 +695,9 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
     };
   }, []);
 
-  const handleToggleAutoDownload = (id: string) => {
-    const target = catalogs.find((c) => c.id === id);
-    if (!target) return;
-    const wasEnabled = !!target.autoDownload;
-    useCustomOPDSStore.getState().updateCatalog(id, { autoDownload: !wasEnabled });
+  const setNewBooks = async (id: string, value: NewBooks) => {
+    if (value === 'show' && appService) await forgetSeenEntries(appService, id);
+    useCustomOPDSStore.getState().updateCatalog(id, toNewBooksFields(value));
     persistMutation();
 
     // Cancel any pending sync trigger for this catalog — covers both:
@@ -647,16 +709,24 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
       pendingAutoDownloadTimeouts.current.delete(id);
     }
 
+    // Show starts from what the feed holds now, so it checks at once.
+    if (value === 'show') eventDispatcher.dispatch('check-opds-subscriptions');
+
     // When enabling, schedule the sync after the debounce window. If the user
     // toggles off again within the window, the cancel above intercepts the
     // dispatch so no download starts.
-    if (!wasEnabled) {
+    if (value === 'download') {
       const timeoutId = setTimeout(() => {
         pendingAutoDownloadTimeouts.current.delete(id);
         eventDispatcher.dispatch('check-opds-subscriptions');
       }, AUTO_DOWNLOAD_DEBOUNCE_MS);
       pendingAutoDownloadTimeouts.current.set(id, timeoutId);
     }
+  };
+
+  const handleSelectNewBooks = (catalog: OPDSCatalog, value: NewBooks) => {
+    if (catalog.autoDownload || value === 'download') setConfirmNewBooks({ id: catalog.id, value });
+    else void setNewBooks(catalog.id, value);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -680,6 +750,11 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
       params.set('from', 'settings-integrations');
     }
     router.push(`/opds?${params.toString()}`);
+  };
+
+  const handleOpenMyCatalog = (catalog: OPDSCatalog) => {
+    if (appService) void markEntriesSeen(appService, catalog.id);
+    handleOpenCatalog(catalog);
   };
 
   const handleCloseDialog = () => {
@@ -716,6 +791,9 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
           </button>
         </div>
 
+        {!inSubPage && catalogs.length > 0 && (
+          <CatalogSearch catalogs={catalogs} onOpen={handleOpenCatalog} />
+        )}
         {catalogs.length === 0 ? (
           <div className='eink-bordered border-base-300 rounded-lg border-2 border-dashed p-12 text-center'>
             <IoBook className='text-base-content/40 mx-auto mb-4 h-12 w-12' />
@@ -743,10 +821,10 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                     catalog={catalog}
                     subState={subscriptionStates[catalog.id]}
                     reorderable={catalogs.length > 1}
-                    onOpen={handleOpenCatalog}
+                    onOpen={handleOpenMyCatalog}
                     onEdit={handleEditCatalog}
                     onRemove={handleRemoveCatalog}
-                    onRequestToggleAutoDownload={setConfirmAutoDownloadId}
+                    onSelectNewBooks={handleSelectNewBooks}
                     onShowFailed={setFailedDialogCatalogId}
                   />
                 ))}
@@ -773,7 +851,9 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                     className='flex w-full min-w-0 items-center gap-1.5 rounded-xs text-start text-sm font-semibold transition-colors duration-150 hover:underline focus-visible:underline focus-visible:outline-hidden'
                   >
                     {catalog.icon && <span className='shrink-0'>{catalog.icon}</span>}
-                    <span className='truncate'>{catalog.name}</span>
+                    <span className='truncate' dir='auto'>
+                      {catalog.name}
+                    </span>
                   </button>
                 </h4>
                 {catalog.description && (
@@ -794,7 +874,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                     className='hover:bg-base-200 focus-visible:ring-base-content/15 inline-flex items-center gap-0.5 rounded-md px-2 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2'
                   >
                     {_('Browse')}
-                    <MdChevronRight className='h-4 w-4' />
+                    <MdChevronRight className='h-4 w-4 rtl:-scale-x-100' />
                   </button>
                 </div>
               </div>
@@ -847,7 +927,8 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                       setUrlError('');
                     }}
                     placeholder='https://example.com/opds'
-                    className='input eink-bordered placeholder:text-sm'
+                    dir='ltr'
+                    className='input eink-bordered placeholder:text-sm rtl:text-right'
                     disabled={isValidating}
                     required
                   />
@@ -913,14 +994,14 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                         setProxyConsentError('');
                       }}
                       placeholder={_('Password')}
-                      className='input eink-bordered w-full pr-10 placeholder:text-sm'
+                      className='input eink-bordered w-full pe-10 placeholder:text-sm'
                       disabled={isValidating}
                       autoComplete='current-password'
                     />
                     <button
                       type='button'
                       onClick={() => setShowPassword(!showPassword)}
-                      className='btn btn-ghost btn-sm btn-square absolute right-1 top-1/2 -translate-y-1/2'
+                      className='btn btn-ghost btn-sm btn-square absolute end-1 top-1/2 -translate-y-1/2'
                       tabIndex={-1}
                     >
                       {showPassword ? (
@@ -947,6 +1028,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                       'CF-Access-Client-Id': 'your-client-id',
                       'CF-Access-Client-Secret': 'your-client-secret',
                     })}
+                    dir='ltr'
                     className='textarea eink-bordered font-mono text-sm placeholder:text-xs'
                     rows={4}
                     disabled={isValidating}
@@ -1006,24 +1088,44 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
                 </div>
 
                 <div className='flex flex-col'>
-                  <label className='flex cursor-pointer select-none items-center justify-start gap-3 p-0'>
-                    <input
-                      type='checkbox'
-                      className='toggle toggle-sm toggle-primary'
-                      checked={newCatalog.autoDownload}
-                      onChange={(e) =>
-                        setNewCatalog({ ...newCatalog, autoDownload: e.target.checked })
+                  <div className='flex select-none items-center justify-between px-1'>
+                    <span className='text-sm'>{_('New books')}</span>
+                    <NewBooksSelect
+                      value={getNewBooks(newCatalog)}
+                      onChange={(value) =>
+                        setNewCatalog({ ...newCatalog, ...toNewBooksFields(value) })
                       }
                       disabled={isValidating}
                     />
-                    <div>
-                      <span className='text-sm'>{_('Auto-download new items')}</span>
-                      <p className='text-base-content/60 text-xs'>
-                        {_('Automatically download new publications when the app syncs')}
-                      </p>
-                    </div>
-                  </label>
+                  </div>
+                  {newCatalog.autoDownload && (
+                    <p className='text-base-content/60 px-1 text-xs'>
+                      {_('Automatically download new publications when the app syncs')}
+                    </p>
+                  )}
                 </div>
+
+                {newCatalog.autoDownload && (
+                  <div className='flex flex-col'>
+                    <label className='flex cursor-pointer select-none items-center justify-start gap-3 p-0'>
+                      <input
+                        type='checkbox'
+                        className='toggle toggle-sm toggle-primary'
+                        checked={newCatalog.redownloadUpdated}
+                        onChange={(e) =>
+                          setNewCatalog({ ...newCatalog, redownloadUpdated: e.target.checked })
+                        }
+                        disabled={isValidating}
+                      />
+                      <div>
+                        <span className='text-sm'>{_('Download updated items again')}</span>
+                        <p className='text-base-content/60 text-xs'>
+                          {_('Download a publication again when the catalog marks it as updated')}
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+                )}
 
                 <div className='modal-action gap-3'>
                   <button
@@ -1070,7 +1172,7 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
         </ModalPortal>
       )}
 
-      {confirmAutoDownloadCatalog && (
+      {confirmNewBooks && confirmAutoDownloadCatalog && (
         <ModalPortal>
           <Alert
             title={
@@ -1093,10 +1195,10 @@ export function CatalogManager({ inSubPage = false }: CatalogManagerProps = {}) 
             confirmButtonClassName={
               confirmAutoDownloadCatalog.autoDownload ? 'btn-contrast' : 'btn-warning'
             }
-            onCancel={() => setConfirmAutoDownloadId(null)}
+            onCancel={() => setConfirmNewBooks(null)}
             onConfirm={() => {
-              handleToggleAutoDownload(confirmAutoDownloadCatalog.id);
-              setConfirmAutoDownloadId(null);
+              void setNewBooks(confirmNewBooks.id, confirmNewBooks.value);
+              setConfirmNewBooks(null);
             }}
           />
         </ModalPortal>

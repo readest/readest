@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   view: null as unknown,
   visibleRange: null as Range | null,
   isEink: false,
+  vertical: false,
   autoScroll: false,
 }));
 
@@ -34,6 +35,7 @@ vi.mock('@/store/readerStore', () => {
       scrollingOverlap: 0,
       isEink: h.isEink,
       isColorEink: false,
+      vertical: h.vertical,
     }),
   };
   return {
@@ -138,6 +140,7 @@ beforeEach(() => {
   };
   h.view = paginatedView();
   h.isEink = false;
+  h.vertical = false;
   h.autoScroll = false;
   // happy-dom lays nothing out: give every range a box on the page.
   vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([
@@ -262,6 +265,38 @@ describe('RSVPInPage', () => {
     ]);
   });
 
+  test('holds a scrolled book still while the word is on screen', () => {
+    controller.words = makeWords(['One', 'two']);
+    const renderer = {
+      scrolled: true,
+      sideProp: 'height',
+      start: 0,
+      end: 500,
+      containerPosition: 1000,
+      hasAttribute: () => false,
+      getContents: () => [{ doc: document, index: 3, overlayer }],
+    };
+    h.view = { book: { rendition: { layout: 'reflowable' } }, renderer };
+    // The word is on the last line on screen, the one after it below.
+    const { getClientRects, getBoundingClientRect } = Range.prototype;
+    const rectOf = (range: Range) =>
+      ({ x: 40, y: `${range}` === 'One' ? 470 : 500, width: 50, height: 20 }) as DOMRect;
+    Range.prototype.getClientRects = function () {
+      return [rectOf(this)] as unknown as DOMRectList;
+    };
+    Range.prototype.getBoundingClientRect = function () {
+      return rectOf(this);
+    };
+    try {
+      mount();
+      expect(renderer.containerPosition).toBe(1000);
+      act(() => controller.moveTo([1]));
+      expect(renderer.containerPosition).toBeGreaterThan(1000);
+    } finally {
+      Object.assign(Range.prototype, { getClientRects, getBoundingClientRect });
+    }
+  });
+
   test('clears the highlight when it closes', () => {
     controller.words = makeWords(['One']);
     showFirstWords(controller.words, 1);
@@ -346,5 +381,28 @@ describe('RSVPInPage', () => {
       />,
     );
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('passes vertical: true to Overlayer.highlight in vertical-rl documents', () => {
+    controller.words = makeWords(['One', 'two']);
+    showFirstWords(controller.words, 2);
+    const spy = vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      writingMode: 'vertical-rl',
+    } as CSSStyleDeclaration);
+    try {
+      mount();
+      expect(overlayer.add.mock.calls[0]![3]).toEqual({ color: '#808080', vertical: true });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('falls back to viewSettings.vertical when computed writingMode is empty', () => {
+    h.vertical = true;
+    controller.words = makeWords(['One', 'two']);
+    showFirstWords(controller.words, 2);
+    mount();
+
+    expect(overlayer.add.mock.calls[0]![3]).toEqual({ color: '#808080', vertical: true });
   });
 });

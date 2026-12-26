@@ -30,7 +30,7 @@ end
 local function makeRealPlugin()
     local plugin = setmetatable({
         settings = { auto_sync = true, access_token = "tok", localsend_enabled = false },
-        ui = { document = {} },
+        ui = { document = {}, bookmark = {} },
         ensure_client_calls = 0,
     }, { __index = ReadestSync })
     plugin.getBookIdentifiers = function() return "book-hash", "meta-hash" end

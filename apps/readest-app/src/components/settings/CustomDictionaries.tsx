@@ -30,13 +30,17 @@ import { useFileSelector } from '@/hooks/useFileSelector';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import {
   ensureCustomTranslatorsLoaded,
-  getLLMTranslators,
   useCustomTranslatorStore,
 } from '@/store/customTranslatorStore';
-import { isCustomTranslatorAllowed } from '@/utils/access';
+import { isSelfHosted } from '@/utils/access';
 import { eventDispatcher } from '@/utils/event';
 import { evictProvider, isSystemDictionaryEnabled } from '@/services/dictionaries/registry';
-import { getContextTranslator } from '@/services/dictionaries/providers/contextProvider';
+import {
+  chooseContextService,
+  getAIService,
+  getAIServices,
+  READEST_CLOUD_AI,
+} from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import {
   getLookupApps,
@@ -51,6 +55,8 @@ import {
   getBuiltinWebSearch,
   isValidUrlTemplate,
 } from '@/services/dictionaries/webSearchTemplates';
+import AIServices from './AIServices';
+import AIServicesRow from './AIServicesRow';
 import SubPageHeader from './SubPageHeader';
 import {
   BoxedList,
@@ -284,7 +290,6 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
     setFontScale,
     setAutoPlayPronunciation,
     setSystemDictionaryFullscreen,
-    setContextTranslatorId,
     setContextOptions,
     addWebSearch,
     updateWebSearch,
@@ -303,14 +308,20 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The context dictionary asks one of the user's OpenAI-compatible custom
-  // translators (#5544), which are a premium feature. Subscribing to the
-  // translators re-renders the row when one is added or removed.
+  // The Context Dictionary and X-Ray each ask an AI service: Readest Cloud's
+  // or, where the plan allows them, one of the user's own (#5544).
+  // Subscribing to the services re-renders the rows when one is added or
+  // removed.
   const { token } = useAuth();
   useCustomTranslatorStore((s) => s.translators);
-  const hasPremium = isCustomTranslatorAllowed(token);
-  const llmTranslators = getLLMTranslators();
-  const contextTranslator = hasPremium ? getContextTranslator() : undefined;
+  const [showAIServices, setShowAIServices] = useState(false);
+  const aiServices = getAIServices(token);
+  const ownServices = aiServices.filter((s) => s.id !== READEST_CLOUD_AI);
+  const contextService = getAIService('dictionary', token);
+  const xrayService = getAIService('xray', token);
+  const aiAvailable = aiServices.length > 0;
+  // Only the reader's own services take over from one another.
+  const canRetryXRay = xrayService?.id !== READEST_CLOUD_AI && ownServices.length > 1;
   const prompts = useCustomTranslatorStore((s) => s.prompts).filter((p) => !p.deletedAt);
   const contextPromptId =
     settings.contextPromptId === 'custom' || prompts.some((p) => p.id === settings.contextPromptId)
@@ -341,7 +352,7 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
   };
 
   const handleContextTranslatorChange = async (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setContextTranslatorId(event.target.value);
+    chooseContextService(event.target.value);
     await saveCustomDictionaries(envConfig);
   };
 
@@ -481,12 +492,12 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
           id,
           label: builtinLabel(id, _),
           kind: 'builtin',
-          badge: hasPremium ? undefined : _('Premium'),
-          disabled: !contextTranslator,
-          reason:
-            hasPremium && !contextTranslator
-              ? _('Add an OpenAI-compatible translator in Custom Translators to use it.')
-              : undefined,
+          disabled: !aiAvailable,
+          reason: aiAvailable
+            ? undefined
+            : isSelfHosted()
+              ? _('Add an OpenAI-compatible service in AI Services to use it.')
+              : _('Sign in to use it.'),
         });
         continue;
       }
@@ -789,6 +800,10 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
     rows.length > 0 &&
     (rows[0]?.id === dragOverId || rows[rows.length - 1]?.id === dragOverId);
 
+  if (showAIServices) {
+    return <AIServices parentLabel={_('Dictionaries')} onBack={() => setShowAIServices(false)} />;
+  }
+
   return (
     <div className='w-full'>
       <SubPageHeader
@@ -911,24 +926,36 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
         </BoxedList>
       )}
 
-      {contextTranslator && (
+      <BoxedList className='mt-4' title={_('AI')}>
+        <AIServicesRow onOpen={() => setShowAIServices(true)} />
+      </BoxedList>
+
+      {aiAvailable && (
         <BoxedList
           className='mt-4'
           title={_('Context Dictionary')}
-          description={`${_(
-            'Explains the selected text as it is used in the passage, in your translation target language.',
-          )} ${_(
+          description={`${
+            contextService?.id !== READEST_CLOUD_AI
+              ? _(
+                  'Explains the selected text as it is used in the passage, in your translation target language.',
+                )
+              : _(
+                  'Explains the selected text as it is used in the passage, in your translation target language, using Readest Cloud AI.',
+                )
+          } ${_(
             'Turn it on above to ask with every lookup, or add the Context Dictionary tool to the selection toolbar to ask only when you tap it.',
           )}`}
         >
-          <SettingsRow label={_('AI Translator')}>
-            <SettingsSelect
-              value={contextTranslator.id}
-              onChange={handleContextTranslatorChange}
-              options={llmTranslators.map((t) => ({ value: t.id, label: t.name }))}
-              ariaLabel={_('AI Translator')}
-            />
-          </SettingsRow>
+          {contextService && ownServices.length > 0 && (
+            <SettingsRow label={_('AI Service')}>
+              <SettingsSelect
+                value={contextService.id}
+                onChange={handleContextTranslatorChange}
+                options={aiServices.map((t) => ({ value: t.id, label: t.name }))}
+                ariaLabel={_('AI Service')}
+              />
+            </SettingsRow>
+          )}
           <SettingsRow label={_('Prompt')}>
             <SettingsSelect
               value={contextPromptId}
@@ -993,16 +1020,49 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
         </BoxedList>
       )}
 
-      {contextTranslator && (
+      {aiAvailable && (
         <BoxedList
           className='mt-4'
           title={_('X-Ray')}
-          description={`${_(
-            'Collects the characters, places and events you have read about, without spoilers, using the AI Translator above.',
-          )} ${_(
+          description={`${
+            xrayService?.id !== READEST_CLOUD_AI
+              ? _(
+                  'Collects the characters, places and events you have read about, without spoilers, using your AI service.',
+                )
+              : _(
+                  'Collects the characters, places and events you have read about, without spoilers, using Readest Cloud AI.',
+                )
+          } ${_(
             'Turn it on above to show it with every lookup, or add the X-Ray tool to the selection toolbar to show it only when you tap it.',
-          )}`}
+          )}${
+            canRetryXRay
+              ? ` ${_('Retrying sends book text to your other AI services, which may charge for it.')}`
+              : ''
+          }`}
         >
+          {xrayService && ownServices.length > 0 && (
+            <SettingsRow label={_('AI Service')}>
+              <SettingsSelect
+                value={xrayService.id}
+                onChange={(event) => {
+                  setContextOptions({ xrayTranslatorId: event.target.value });
+                  void saveCustomDictionaries(envConfig);
+                }}
+                options={aiServices.map((t) => ({ value: t.id, label: t.name }))}
+                ariaLabel={`${_('X-Ray')}: ${_('AI Service')}`}
+              />
+            </SettingsRow>
+          )}
+          {canRetryXRay && (
+            <SettingsSwitchRow
+              label={_('Retry with Other AI Services')}
+              checked={settings.xrayFallback ?? false}
+              onChange={() => {
+                setContextOptions({ xrayFallback: !settings.xrayFallback });
+                void saveCustomDictionaries(envConfig);
+              }}
+            />
+          )}
           <SettingsSwitchRow
             label={_('Update While Reading')}
             checked={settings.xrayAutoUpdate ?? false}
@@ -1190,7 +1250,8 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
                 <span className='text-sm text-sm'>{_('URL Template')}</span>
                 <input
                   type='url'
-                  className='input input-sm w-full'
+                  dir='ltr'
+                  className='input input-sm w-full rtl:text-right'
                   value={webModal.urlTemplate}
                   placeholder='https://www.google.com/search?q=%WORD%'
                   onChange={(e) =>

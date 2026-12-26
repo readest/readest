@@ -13,6 +13,7 @@ export const useSafeAreaInsets = () => {
   const {
     updateSafeAreaInsets,
     updateScreenCornerRadius,
+    setNavigationBarInsets,
     setIsIPhoneDuo,
     setDuoFold,
     recordStatusBarHiddenInsets,
@@ -66,6 +67,17 @@ export const useSafeAreaInsets = () => {
           }
           updateInsets(insets);
           updateScreenCornerRadius(Math.round(response.bottomCornerRadius ?? 0));
+          const buttons = response.navigationBar;
+          setNavigationBarInsets(
+            buttons
+              ? {
+                  top: 0,
+                  right: Math.round(buttons.right),
+                  bottom: Math.round(buttons.bottom),
+                  left: Math.round(buttons.left),
+                }
+              : null,
+          );
           setIsIPhoneDuo(!!response.isIPhoneDuo);
           setDuoFold(response.isIPhoneDuo ? (response.fold ?? null) : null);
         }
@@ -140,6 +152,14 @@ export const useSafeAreaInsets = () => {
       ? addPluginListener('native-bridge', 'duo-fold-changed', handleFoldChange).catch(() => null)
       : undefined;
 
+    // Android moves its navigation buttons to another edge after the orientation
+    // event, and can swap them for gestures while the app is open (#9231).
+    const navigationBarListener = appService?.isAndroidApp
+      ? addPluginListener('native-bridge', 'navigation-bar-changed', onUpdateInsets).catch(
+          () => null,
+        )
+      : undefined;
+
     return () => {
       if (window.screen?.orientation) {
         window.screen.orientation.removeEventListener('change', onUpdateInsets);
@@ -150,6 +170,7 @@ export const useSafeAreaInsets = () => {
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('resize', handleResize);
       foldListener?.then((listener) => listener?.unregister());
+      navigationBarListener?.then((listener) => listener?.unregister());
       clearTimeout(foldRefetch);
       void unlistenFocus?.then((unlisten) => unlisten());
     };

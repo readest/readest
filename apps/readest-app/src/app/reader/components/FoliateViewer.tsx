@@ -7,8 +7,8 @@ import {
   getDirection,
   getPageProgressionRTL,
 } from '@/libs/document';
-import { BOOK_IDS_SEPARATOR } from '@/services/constants';
-import { BookConfig, PageInfo, ViewSettings } from '@/types/book';
+import { BOOK_IDS_SEPARATOR, MAX_ZOOM_LEVEL, MIN_ZOOM_LEVEL } from '@/services/constants';
+import { BookConfig, FIXED_LAYOUT_FORMATS, PageInfo, ViewSettings } from '@/types/book';
 import { FoliateView, wrappedFoliateView } from '@/types/view';
 import { Insets } from '@/types/misc';
 import { useEnv } from '@/context/EnvContext';
@@ -23,10 +23,12 @@ import { useMouseEvent, useTouchEvent, useOpenMediaEvent } from '../hooks/useIfr
 import { useCapturedTurn, applyPageTurnAttributes } from '../hooks/useCapturedTurn';
 import { useBrightnessGesture } from '../hooks/useBrightnessGesture';
 import { registerBookmarkPullDoc } from '../utils/bookmarkPullGesture';
+import { claimScrolledBook } from '../utils/scrolledSwipe';
 import { captureImageRenderStyle, type ImageRenderStyle } from '../utils/imageRenderStyle';
 import BrightnessOverlay from './BrightnessOverlay';
 import { usePagination, viewPagination } from '../hooks/usePagination';
 import { useFoliateEvents } from '../hooks/useFoliateEvents';
+import { useFormFields } from '../hooks/useFormFields';
 import { useProgressSync } from '../hooks/useProgressSync';
 import { useABSProgressSync } from '../hooks/useABSProgressSync';
 import { useProgressAutoSave } from '../hooks/useProgressAutoSave';
@@ -60,20 +62,28 @@ import {
   applyThemeModeClass,
   applyTranslationStyle,
   getOverlayerBlendMode,
+  getOverlayerOpacity,
   getPDFPageColors,
   getStyles,
   getThemeCode,
+  ignoreTableCellPercentInsets,
   keepTextAlignment,
   transformStylesheet,
 } from '@/utils/style';
+import { attachPdfSelection } from '@/utils/pdfSelection';
 import { applyScrollableStyle, applyTableTouchScroll } from '@/utils/scrollable';
+import { type ClaimSwipe, watchSwipes } from '@/utils/swipePaging';
 import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
 import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
+import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
+import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
+import { getPDFPage, withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
 import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
+import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { vocabularyLang } from '@/services/vocabulary/entry';
 import { initVocabularySync } from '@/services/vocabulary/vocabularySync';
@@ -90,6 +100,7 @@ import {
   handleClick,
   handleClickCapture,
   handleWheel,
+  preventBrowserZoom,
   handleTouchStart,
   handleTouchMove,
   handleTouchEnd,
@@ -103,7 +114,10 @@ import { getLockedPanX } from '../utils/lockedPan';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { isTauriAppPlatform } from '@/services/environment';
 import { TransformContext } from '@/services/transformers/types';
-import { transformContent } from '@/services/transformService';
+import { applyVerticalQuotationMarks } from '@/services/transformers/punctuation';
+import { readerTransformers, transformContent } from '@/services/transformService';
+import { createPageCache } from '@/services/pageCache';
+import { createResourceCache } from '@/services/resourceCache';
 import {
   getSectionDocumentType,
   normalizeMediaType,
@@ -113,12 +127,12 @@ import { lockScreenOrientation, setSelectionSuppressed } from '@/utils/bridge';
 import { useTextTranslation } from '../hooks/useTextTranslation';
 import { useBookCoverAutoSave } from '../hooks/useAutoSaveBookCover';
 import { useDiscordPresence } from '@/hooks/useDiscordPresence';
-import { manageSyntaxHighlighting } from '@/utils/highlightjs';
 import { isDialogueHighlightActive, manageDialogueHighlight } from '@/utils/dialogueHighlight';
 import { getViewInsets } from '@/utils/insets';
 import { collectDocumentImages, DocumentImage } from '../utils/documentImages';
 import { footerReservesBand } from '../utils/footerBand';
 import { showTransientHighlight } from '../utils/transientHighlight';
+import { keepPageBg } from '@/utils/aheadMask';
 import { handleA11yNavigation } from '@/utils/a11y';
 import { isCJKLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
@@ -142,7 +156,6 @@ import ImageContextMenu from './ImageContextMenu';
 import TableViewer from './TableViewer';
 import ExternalLinkConfirm from './ExternalLinkConfirm';
 import { getTTSMiniPlayerClearance } from '../utils/ttsMiniPlayerPosition';
-import { getDrawingDockClearance } from '../utils/drawingDock';
 
 declare global {
   interface Window {
@@ -238,7 +251,6 @@ const FoliateViewer: React.FC<{
 
   const viewRef = useRef<FoliateView | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const isViewCreated = useRef(false);
   const doubleClickDisabled = useRef(!!viewSettings?.disableDoubleClick);
   const [toastMessage, setToastMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -258,25 +270,6 @@ const FoliateViewer: React.FC<{
     bookKey,
     autoScroll.wipeCopyRef,
   );
-
-  // The book document outlives this view: bookDataStore keeps it for the next
-  // open, so listeners left on its transformTarget would keep the closed view,
-  // its iframes and their listeners alive, one more set per open (#6710).
-  const removeTransformListenersRef = useRef<(() => void) | null>(null);
-  const unmountedRef = useRef(false);
-
-  // A pending anti-flash timer must not fire setNavigating on an unmounted component.
-  useEffect(() => {
-    unmountedRef.current = false;
-    return () => {
-      unmountedRef.current = true;
-      removeTransformListenersRef.current?.();
-      if (navSpinnerTimerRef.current) clearTimeout(navSpinnerTimerRef.current);
-      if (librarySearchHighlightTimerRef.current) {
-        clearTimeout(librarySearchHighlightTimerRef.current);
-      }
-    };
-  }, []);
 
   useAutoFocus<HTMLDivElement>({ ref: containerRef });
 
@@ -403,7 +396,8 @@ const FoliateViewer: React.FC<{
     pendingRelocateRef.current = null;
     if (!event) return;
     const detail = event.detail;
-    const pageInfo = pageInfoAt(detail.location, viewRef.current?.renderer.atEnd || false);
+    const atEnd = viewRef.current?.renderer.atEnd || false;
+    const pageInfo = pageInfoAt(detail.location, atEnd);
     setProgress(
       bookKey,
       detail.cfi,
@@ -414,6 +408,7 @@ const FoliateViewer: React.FC<{
       detail.time,
       detail.range,
       detail.fraction,
+      atEnd,
     );
     // Only the primary view keeps its pan, as only it keeps its location.
     const panX = getViewState(bookKey)?.isPrimary
@@ -572,7 +567,10 @@ const FoliateViewer: React.FC<{
           invalidateChapterScreens();
           if (entry && !getBookData(bookKey)?.isFixedLayout) {
             const { width, height } = entry.contentRect;
-            for (const { doc } of el.renderer.getContents()) applyViewportUnits(doc, width, height);
+            for (const { doc } of el.renderer.getContents()) {
+              const vertical = !!doc.body && getDirection(doc).vertical;
+              applyViewportUnits(doc, width, height, vertical);
+            }
           }
           if (isLandscapeBox(el) === landscape) return;
           landscape = !landscape;
@@ -625,19 +623,7 @@ const FoliateViewer: React.FC<{
               content: data,
               sectionHref: detail.name,
               sectionCfi: section?.cfi,
-              transformers: [
-                'epubSwitch',
-                'style',
-                'punctuation',
-                'footnote',
-                'whitespace',
-                'language',
-                'sanitizer',
-                'simplecc',
-                'nbsp',
-                'proofread',
-                'warichu',
-              ],
+              transformers: readerTransformers,
             };
             return Promise.resolve(transformContent(ctx));
           }
@@ -664,6 +650,8 @@ const FoliateViewer: React.FC<{
     viewPagination(view, viewSettings, 'down', 'section');
   }, [bookKey]);
 
+  const claimSwipe: ClaimSwipe = (target, dx, dy) =>
+    claimScrolledBook(viewRef.current, getViewSettings(bookKey), target, dx, dy);
   const docLoadHandler = (event: Event) => {
     docLoaded.current = true;
     if (bookDoc.rendition?.layout === 'pre-paginated') {
@@ -704,14 +692,23 @@ const FoliateViewer: React.FC<{
         .find((content) => content.index === renderer?.primaryIndex)?.doc;
       const speaksForBook = !primaryDoc || primaryDoc === detail.doc;
       if (speaksForBook && (viewSettings.vertical !== newVertical || viewSettings.rtl !== newRtl)) {
+        const turned = viewSettings.vertical !== newVertical;
         viewSettings.vertical = newVertical;
         viewSettings.rtl = newRtl;
         setViewSettings(bookKey, { ...viewSettings });
+        // The renderer styled this section for the other direction (#9436).
+        if (turned) renderer?.setStyles?.(getStyles(viewSettings, undefined, getLoadedFonts()));
       }
 
       if (!bookData?.isFixedLayout) {
+        if (newVertical && viewSettings.replaceQuotationMarks) {
+          applyVerticalQuotationMarks(detail.doc, {
+            primaryLanguage: bookData.book?.primaryLanguage,
+            userLocale: getLocale(),
+          });
+        }
         const view = viewRef.current;
-        if (view) applyViewportUnits(detail.doc, view.clientWidth, view.clientHeight);
+        if (view) applyViewportUnits(detail.doc, view.clientWidth, view.clientHeight, newVertical);
         mountAdditionalFonts(detail.doc, isCJKLang(bookData.book?.primaryLanguage));
       }
 
@@ -720,6 +717,18 @@ const FoliateViewer: React.FC<{
       });
 
       if (bookDoc.rendition?.layout === 'pre-paginated') {
+        const format = bookData.book?.format;
+        if (renderer && (format === 'CBZ' || format === 'PDF')) {
+          const crop =
+            format === 'PDF'
+              ? getPDFPage(detail.doc)?.crop
+              : viewSettings.trimComicMargins
+                ? trimComicMargins(detail.doc, bookDoc, renderer, detail.index)
+                : undefined;
+          if (viewSettings.splitWidePages) {
+            splitWidePage(detail.doc, bookDoc, renderer, detail.index, crop);
+          }
+        }
         const pageSettings = getPageViewSettings(viewSettings);
         applyFixedlayoutStyles(detail.doc, pageSettings, undefined, bookData.book?.format);
         if (bookData.book?.format === 'PDF' && renderer) {
@@ -727,6 +736,7 @@ const FoliateViewer: React.FC<{
           // when re-rendering; pass `{}` rather than `undefined` to clear (#8137).
           renderer.pageColors = getPDFPageColors(pageSettings, getThemeCode()) ?? {};
         }
+        if (bookData.book?.format === 'PDF') attachPdfSelection(detail.doc);
       }
 
       mountWhiteTransparencyFilter(detail.doc);
@@ -740,6 +750,7 @@ const FoliateViewer: React.FC<{
       applyScrollModeClass(detail.doc, viewSettings.scrolled || false);
       applyEinkModeAttribute(detail.doc, viewSettings.isEink || false);
       if (viewRef.current) applyOrientationMedia(detail.doc, isLandscapeBox(viewRef.current));
+      if (!bookData?.isFixedLayout) ignoreTableCellPercentInsets(detail.doc);
       applyScrollbarStyle(document, viewSettings.hideScrollbar || false);
       keepTextAlignment(detail.doc);
       handleA11yNavigation(viewRef.current, detail.doc, {
@@ -760,10 +771,15 @@ const FoliateViewer: React.FC<{
       if (viewSettings.allowScript && isTauriAppPlatform()) {
         evalInlineScripts(detail.doc);
       }
+      // After what those scripts do in a promise, before the paginator takes the color.
+      queueMicrotask(() => keepPageBg(detail.doc));
 
       // only call on load if we have highlighting turned on.
       if (viewSettings.codeHighlighting) {
-        manageSyntaxHighlighting(detail.doc, viewSettings);
+        // highlight.js loads with the first section that highlights code
+        void import('@/utils/highlightjs').then(({ manageSyntaxHighlighting }) =>
+          manageSyntaxHighlighting(detail.doc, viewSettings),
+        );
       }
 
       if (isDialogueHighlightActive(viewSettings)) {
@@ -817,6 +833,9 @@ const FoliateViewer: React.FC<{
           ),
         );
         detail.doc.addEventListener('wheel', handleWheel.bind(null, bookKey));
+        if (bookData?.isFixedLayout) {
+          detail.doc.addEventListener('wheel', preventBrowserZoom, { passive: false });
+        }
         detail.doc.addEventListener('touchstart', handleTouchStart.bind(null, bookKey));
         detail.doc.addEventListener('touchmove', handleTouchMove.bind(null, bookKey), {
           passive: false,
@@ -825,6 +844,7 @@ const FoliateViewer: React.FC<{
           passive: false,
         });
         detail.doc.addEventListener('touchcancel', handleTouchCancel.bind(null, bookKey));
+        if (detail.doc.defaultView) watchSwipes(detail.doc.defaultView, claimSwipe);
         registerBrightnessListeners(detail.doc);
         registerSpeedListeners(detail.doc);
         registerBookmarkPullDoc(bookKey, detail.doc);
@@ -987,6 +1007,13 @@ const FoliateViewer: React.FC<{
   const touchHandlers = useTouchEvent(bookKey);
   const autoscrollAnchor = useMiddleClickAutoscroll(bookKey, viewRef, containerRef);
 
+  // Fit Page in vertical scrolling stops at every page (#9247), but not while
+  // something else than the reader's hand moves the strip.
+  const freeScroll = autoScroll.active || !!autoscrollAnchor || !!viewState?.ttsEnabled;
+  useEffect(() => {
+    viewRef.current?.renderer.toggleAttribute('free-scroll', freeScroll);
+  }, [freeScroll]);
+
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   // How the page drew that image (its filter and the plate behind its
   // transparent area), so the viewer can match the page instead of showing the
@@ -1097,6 +1124,8 @@ const FoliateViewer: React.FC<{
 
   useCapturedTurn(bookKey, viewRef);
 
+  useFormFields(bookKey, viewRef.current);
+
   useFoliateEvents(viewRef.current, {
     onLoad: docLoadHandler,
     onStabilized: stabilizedHandler,
@@ -1107,15 +1136,23 @@ const FoliateViewer: React.FC<{
     onNavigateEnd: navigateEndHandler,
   });
 
-  useEffect(() => {
-    if (isViewCreated.current) return;
-    isViewCreated.current = true;
+  const canTrim = bookData?.book && FIXED_LAYOUT_FORMATS.has(bookData.book.format);
+  // Read it before the previous fixed layout viewer clears lastLocation.
+  const currentCfi =
+    canTrim && viewState?.view
+      ? (viewState.view.lastLocation?.cfi ?? getProgress(bookKey)?.location)
+      : undefined;
 
-    setTimeout(() => setLoading(true), 200);
+  useEffect(() => {
+    let cancelled = false;
+    let removeTransformListeners: (() => void) | undefined;
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    const loadingTimer = setTimeout(() => setLoading(true), 200);
 
     const openBook = async () => {
       console.log('Opening book', bookKey);
       await import('foliate-js/view.js');
+      if (cancelled) return;
       const view = wrappedFoliateView(document.createElement('foliate-view') as FoliateView);
       view.id = `foliate-view-${bookKey}`;
       containerRef.current?.appendChild(view);
@@ -1138,9 +1175,18 @@ const FoliateViewer: React.FC<{
         setCoverSpread(bookDoc, viewSettings.keepCoverSpread);
       }
 
-      await view.open(bookDoc);
+      const trimPDF = bookData?.book?.format === 'PDF' && viewSettings.trimPDFMargins;
+      await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view) : bookDoc);
       // make sure we can listen renderer events after opening book
+      if (cancelled) {
+        view.close();
+        return;
+      }
       viewRef.current = view;
+      const { format, hash } = bookData?.book ?? {};
+      if (hash && (format === 'CBZ' || format === 'PDF') && viewSettings.splitWidePages) {
+        bindSplitPages(view, hash);
+      }
       setFoliateView(bookKey, view);
 
       const { book } = view;
@@ -1181,12 +1227,34 @@ const FoliateViewer: React.FC<{
       const handleTransformData = getDocTransformHandler({ width, height });
       book.transformTarget?.addEventListener('load', handleTransformLoad);
       book.transformTarget?.addEventListener('data', handleTransformData);
-      removeTransformListenersRef.current = () => {
+      // Keep what handleTransformData prepares for the next open of the book (not for an
+      // Audiobookshelf ebook, format ABS: the server can replace its file).
+      const { book: bookRecord, fileStamp } = getBookData(bookKey) ?? {};
+      if (appService && bookRecord?.format === 'EPUB' && fileStamp) {
+        // everything handleTransformData's transforms read
+        const getTransformInputs = () => {
+          const bookData = getBookData(bookKey);
+          return [
+            getViewSettings(bookKey),
+            useSettingsStore.getState().settings?.globalViewSettings?.proofreadRules,
+            width,
+            height,
+            bookData?.isFixedLayout,
+            bookData?.book?.primaryLanguage,
+            getLocale(),
+          ];
+        };
+        book.setResourceCache?.(
+          createResourceCache(appService, bookRecord, fileStamp, getTransformInputs),
+        );
+        view.renderer.setPageCache?.(createPageCache(appService, bookRecord, fileStamp));
+      }
+      // The book document outlives this view (#6710).
+      removeTransformListeners = () => {
         book.transformTarget?.removeEventListener('load', handleTransformLoad);
         book.transformTarget?.removeEventListener('data', handleTransformData);
+        book.setResourceCache?.(null);
       };
-      // The reader can close while view.open() is pending; its cleanup has run.
-      if (unmountedRef.current) removeTransformListenersRef.current();
       view.renderer.setStyles?.(getStyles(viewSettings, undefined, getLoadedFonts()));
       applyTranslationStyle(viewSettings);
 
@@ -1197,6 +1265,7 @@ const FoliateViewer: React.FC<{
       const screenOrientation = viewSettings.screenOrientation!;
       if (appService?.isMobileApp) {
         await lockScreenOrientation({ orientation: screenOrientation });
+        if (cancelled) return;
       }
       view.renderer.toggleAttribute('animated', animated && !eink);
       // Arms the foliate CursorAutohider — goes on the view element itself,
@@ -1227,8 +1296,54 @@ const FoliateViewer: React.FC<{
       const { maxColumnCount, maxInlineSize } = rendererLayout;
       if (bookDoc?.rendition?.layout === 'pre-paginated') {
         bookDoc.rendition.spread = rendererLayout.spreadMode;
+        // A manual zoom keeps its glyph size when the view changes size, so
+        // the zoom level, relative to the fit, changes instead (#8379). Save
+        // it with the view box it applies to once the view settles: a window
+        // drag resizes it every frame. Listening before the zoom is restored:
+        // a live layout holds it from the saved box at once.
+        view.renderer.addEventListener('zoom-box', () => {
+          if (cancelled) return;
+          clearTimeout(settling);
+          settling = setTimeout(() => {
+            const { zoomBox, scaleFactor } = view.renderer;
+            if (!zoomBox || scaleFactor === undefined) return;
+            // Only the primary view keeps its box, as with panX.
+            if (getViewState(bookKey)?.isPrimary) setConfig(bookKey, { zoomBox });
+            // Zoom In, Zoom Out and pinches stop at the zoom limits, so a
+            // zoom held past one comes back to it.
+            const zoomLevel = Math.min(Math.max(scaleFactor, MIN_ZOOM_LEVEL), MAX_ZOOM_LEVEL);
+            if (zoomLevel !== scaleFactor) view.renderer.setAttribute('scale-factor', zoomLevel);
+            const settings = getViewSettings(bookKey);
+            // The renderer keeps a fraction: 110% reads back as 110.00000000000001.
+            if (!settings || Math.abs(settings.zoomLevel - zoomLevel) < 1e-6) return;
+            settings.zoomLevel = zoomLevel;
+            setViewSettings(bookKey, settings);
+          }, 200);
+        });
+        // Zoom beside the pages too, and over scrolled pages that take no input
+        // while they move.
+        view.addEventListener(
+          'wheel',
+          (event) => {
+            preventBrowserZoom(event);
+            if (event.ctrlKey) handleWheel(bookKey, event);
+          },
+          { passive: false },
+        );
+        // The edge swipes work over those pages too (#9042).
+        registerBrightnessListeners(view.renderer);
+        registerSpeedListeners(view.renderer);
         view.renderer.setAttribute('zoom', viewSettings.zoomMode);
+        view.renderer.setAttribute('scroll-zoom', viewSettings.scrolledZoomMode);
+        // Read Aloud goes on in a view that replaces the last one.
+        view.renderer.toggleAttribute('free-scroll', !!getViewState(bookKey)?.ttsEnabled);
         view.renderer.setAttribute('spread', rendererLayout.spreadMode);
+        // The saved zoom holds its glyph size from the box it was saved in.
+        // Handed over after the zoom mode and spread and right before the
+        // zoom level: a scrolled layout can already be live here (a margin
+        // update during the orientation lock turns it on), and each attribute
+        // re-lays it out.
+        if (config.zoomBox) view.renderer.zoomBox = config.zoomBox;
         view.renderer.setAttribute('scale-factor', viewSettings.zoomLevel);
         view.renderer.setAttribute('scroll-gap', getScrollGapAttr(viewSettings.webtoonMode));
         view.renderer.toggleAttribute('lock-pan-x', !!viewSettings.lockHorizontalPan);
@@ -1251,14 +1366,15 @@ const FoliateViewer: React.FC<{
         searchParams?.get('ids') ?? window.location.pathname.split('/reader/')[1] ?? '';
       const primaryId = idsParam.split(BOOK_IDS_SEPARATOR).filter(Boolean)[0];
       const thisId = bookKey.split('-')[0];
-      const overrideLocation = cfiParam && primaryId === thisId ? cfiParam : null;
+      const overrideLocation = !currentCfi && cfiParam && primaryId === thisId ? cfiParam : null;
 
-      const lastLocation = overrideLocation ?? config.location;
+      const lastLocation = currentCfi ?? overrideLocation ?? config.location;
       if (lastLocation) {
         await view.init({ lastLocation });
       } else {
         await view.goToFraction(0);
       }
+      if (cancelled) return;
       // The reader is showing a deep-link target, not the user's actual reading
       // position. Mark the view as a preview so progress writers (auto-save,
       // cloud sync, kosync) skip until the user takes a reading action. The
@@ -1270,14 +1386,37 @@ const FoliateViewer: React.FC<{
       }
       setViewInited(bookKey, true);
       if (overrideLocation && searchParams?.get('highlight') === 'search') {
-        librarySearchHighlightTimerRef.current = await showTransientHighlight(
+        const timer = await showTransientHighlight(
           view,
           overrideLocation,
+          getViewSettings(bookKey),
         );
+        if (cancelled && timer) clearTimeout(timer);
+        else librarySearchHighlightTimerRef.current = timer;
       }
     };
 
     openBook();
+    return () => {
+      cancelled = true;
+      clearTimeout(loadingTimer);
+      clearTimeout(settling);
+      if (navSpinnerTimerRef.current) clearTimeout(navSpinnerTimerRef.current);
+      if (librarySearchHighlightTimerRef.current)
+        clearTimeout(librarySearchHighlightTimerRef.current);
+      removeTransformListeners?.();
+      // ReaderContent closes and removes the view on exit. A trim toggle
+      // replaces just the renderer, leaving its book open. Until the new view
+      // opens, the store holds none, as on a first open.
+      const view = viewRef.current;
+      if (canTrim && view?.parentElement) {
+        if (getViewState(bookKey)?.view === view) {
+          setFoliateView(bookKey, null);
+          setViewInited(bookKey, false);
+        }
+        view.close?.();
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1324,9 +1463,6 @@ const FoliateViewer: React.FC<{
       : showLeftFooter
         ? Math.max(0, 16 - baseLeftInset)
         : 0;
-    // The drawing dock stays up for the whole drawing session, so the text
-    // makes room for it instead of running underneath.
-    const drawingDock = viewState?.drawingEnabled ? getDrawingDockClearance(gridInsets) : null;
     // Vertical mode cannot scroll lines vertically out from under top/bottom
     // safe-area insets (Dynamic Island/notch, home indicator/rounded corners).
     // Preserve gridInsets.top and gridInsets.bottom while dividing out
@@ -1341,14 +1477,12 @@ const FoliateViewer: React.FC<{
     // of it (a quarter in two-column mode) on the outer edge, which left text
     // under the side status strip (#6307). Elsewhere they stay in the margins.
     const rightMargin = baseRightInset + moreRightInset;
-    const bottomMargin = Math.max(
+    const bottomMargin =
       (viewSettings.vertical
         ? gridInsets.bottom / 1.5 + viewInsets.bottom
         : showBottomFooter
           ? insets.bottom
-          : viewInsets.bottom) + moreBottomInset,
-      drawingDock?.bottom ?? 0,
-    );
+          : viewInsets.bottom) + moreBottomInset;
     const leftMargin = baseLeftInset + moreLeftInset;
     viewRef.current?.renderer.setAttribute('margin-top', `${topMargin}px`);
     viewRef.current?.renderer.setAttribute('margin-right', `${rightMargin}px`);
@@ -1356,8 +1490,8 @@ const FoliateViewer: React.FC<{
     viewRef.current?.renderer.setAttribute('margin-left', `${leftMargin}px`);
     // These attributes re-render every loaded view, so a change invalidates
     // the measured screen counts. Margin changes can come from state outside
-    // viewSettings (the TTS mini player's and drawing dock's bottom clearance
-    // live in viewState), so neither the settings fingerprint nor the
+    // viewSettings (the TTS mini player's bottom clearance lives in
+    // viewState), so neither the settings fingerprint nor the
     // ResizeObserver sees them - margins don't resize the observed element.
     // Keyed on the applied signature so re-applying the same values (this
     // runs on many triggers) keeps the current snapshot intact.
@@ -1377,10 +1511,9 @@ const FoliateViewer: React.FC<{
       // floor, so a negative top margin keeps the scroll viewport glued to the
       // lifted header band instead of running under it (#5303).
       const scrollTop = headerVisible ? topMargin : 0;
-      const scrollBottom = Math.max(
-        footerVisible ? Math.max(footerBarHeight, miniPlayerClearance) : miniPlayerClearance,
-        drawingDock?.bottom ?? 0,
-      );
+      const scrollBottom = footerVisible
+        ? Math.max(footerBarHeight, miniPlayerClearance)
+        : miniPlayerClearance;
       setScrollMargins({ top: bookData?.isFixedLayout ? 0 : scrollTop, bottom: scrollBottom });
     } else {
       setScrollMargins({ top: 0, bottom: 0 });
@@ -1449,26 +1582,20 @@ const FoliateViewer: React.FC<{
     footnotePopupShown,
   ]);
 
-  // Android (#5427): useTextSelector keeps the system selection toolbar
-  // natively suppressed while reader text is selected. If the reader closes
-  // with a live selection, no selectionchange fires to lift the flag — reset
-  // it here so selection menus elsewhere in the app are not muted.
-  useEffect(() => {
-    if (!appService?.isAndroidApp) return;
-    return () => {
-      setSelectionSuppressed({ target: 'menu', suppressed: false }).catch(() => {});
-    };
-  }, [appService?.isAndroidApp]);
-
   useEffect(() => {
     if (viewRef.current && viewRef.current.renderer) {
       const renderer = viewRef.current.renderer;
       const viewSettings = getViewSettings(bookKey)!;
       const pageSettings = getPageViewSettings(viewSettings);
       viewRef.current.renderer.setStyles?.(getStyles(viewSettings, undefined, getLoadedFonts()));
-      const docs = viewRef.current.renderer.getContents();
-      docs.forEach(({ doc }) => {
-        if (bookDoc.rendition?.layout === 'pre-paginated') {
+      const isFixedLayout = bookDoc.rendition?.layout === 'pre-paginated';
+      const docs = isFixedLayout
+        ? getFixedLayoutDocs(renderer)
+        : renderer.getContents().map(({ doc }) => doc);
+      // A section still loading has no body yet; its load handler stamps it.
+      docs.forEach((doc) => {
+        if (!doc.body) return;
+        if (isFixedLayout) {
           applyFixedlayoutStyles(doc, pageSettings, undefined, bookData?.book?.format);
         }
         applyThemeModeClass(doc, isDarkMode);
@@ -1497,18 +1624,32 @@ const FoliateViewer: React.FC<{
     viewSettings?.isEink,
   ]);
 
+  // A finger on the margins around the pages scrolls the book too.
+  useEffect(() => {
+    if (!containerRef.current || !viewSettings?.isEink) return;
+    return watchSwipes(containerRef.current, claimSwipe);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookKey, viewSettings?.isEink]);
+
   // The annotation overlay lives outside the content iframe, so its blend mode
   // has to follow the page the highlight sits on rather than the app theme: a
   // PDF keeps its own white bitmap in a dark theme unless the reader asked us
   // to darken it (#5790, #5930, #5943). Scoped to this view so the library and
-  // reflowable books keep the global default from useTheme.
+  // reflowable books keep the global default from useTheme. E-ink can be on for
+  // this book only, so its opacity is set with it.
+  const highlightOpacity = settings.globalViewSettings?.highlightOpacity ?? 0.4;
   useEffect(() => {
     if (!containerRef.current || !viewSettings) return;
+    const isBwEink = !!viewSettings.isEink && !viewSettings.isColorEink;
+    containerRef.current.style.setProperty(
+      '--overlayer-highlight-opacity',
+      String(getOverlayerOpacity({ isBwEink, highlightOpacity })),
+    );
     containerRef.current.style.setProperty(
       '--overlayer-highlight-blend-mode',
       getOverlayerBlendMode({
         isDarkMode,
-        isBwEink: !!viewSettings.isEink && !viewSettings.isColorEink,
+        isBwEink,
         isFixedLayout: bookDoc.rendition?.layout === 'pre-paginated',
         invertImgColorInDark: !!viewSettings.invertImgColorInDark,
         applyThemeToPDF: !!getPageViewSettings(viewSettings).applyThemeToPDF,
@@ -1518,6 +1659,7 @@ const FoliateViewer: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isDarkMode,
+    highlightOpacity,
     viewSettings?.isEink,
     viewSettings?.isColorEink,
     viewSettings?.invertImgColorInDark,
@@ -1688,7 +1830,6 @@ const FoliateViewer: React.FC<{
     viewSettings?.scrolled,
     viewSettings?.noContinuousScroll,
     viewState?.ttsEnabled,
-    viewState?.drawingEnabled,
     // Switching Player Style changes whether a band is reserved at all.
     viewSettings?.ttsPlayerStyle,
     // footerReservesBand inputs: the band must collapse/return live when the

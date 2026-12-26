@@ -10,6 +10,7 @@ import {
   markBookDeleted,
   parseSeriesPosition,
 } from '@/utils/book';
+import { pickFresherReadingStatus } from '@/app/library/utils/libraryUtils';
 import type { Book } from '@/types/book';
 import type { BookDoc } from '@/libs/document';
 
@@ -249,11 +250,22 @@ describe('markBookDeleted', () => {
     expect(book.updatedAt).toBeGreaterThan(500);
   });
 
-  it('keeps the reading progress on a plain delete', () => {
-    const book = makeBook();
+  it('clears the reading status on a purge, ahead of any stamp a peer left', () => {
+    // Re-importing the book brings this row back, "Finished" badge included.
+    const book = makeBook({ readingStatus: 'finished', readingStatusUpdatedAt: 500 });
+    const peer = { ...book };
+    markBookDeleted(book, 200, true);
+    expect(book.readingStatus).toBeUndefined();
+    expect(pickFresherReadingStatus(peer, book).readingStatus).toBeUndefined();
+  });
+
+  it('keeps the reading progress and status on a plain delete', () => {
+    const book = makeBook({ readingStatus: 'finished', readingStatusUpdatedAt: 100 });
     markBookDeleted(book, 200, false);
     expect(book.deletedAt).toBe(200);
     expect(book.progress).toEqual([3, 10]);
+    expect(book.readingStatus).toBe('finished');
+    expect(book.readingStatusUpdatedAt).toBe(100);
   });
 });
 

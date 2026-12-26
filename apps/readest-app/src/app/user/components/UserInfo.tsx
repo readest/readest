@@ -33,7 +33,7 @@ const UserInfo: React.FC<UserInfoProps> = ({ avatarUrl, userFullName, userEmail,
         )}
       </div>
 
-      <div className='grow text-center md:text-left'>
+      <div className='grow text-center md:text-start'>
         <h2 className='text-base-content text-xl font-bold md:text-2xl'>{userFullName}</h2>
         <p className='text-base-content/60'>{userEmail}</p>
         <div className='mt-3'>

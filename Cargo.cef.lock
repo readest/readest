@@ -43,6 +43,7 @@ dependencies = [
  "rand 0.8.7",
  "read-progress-stream",
  "reqwest 0.12.28",
+ "reqwest 0.13.4",
  "semver",
  "sentry",
  "serde",
@@ -86,7 +87,7 @@ dependencies = [
  "windows 0.61.3",
  "winreg 0.52.0",
  "zbus 5.17.0",
- "zip 9.0.5",
+ "zip",
 ]
 
 [[package]]
@@ -374,15 +375,6 @@ dependencies = [
  "keyring-core",
  "log",
  "security-framework",
-]
-
-[[package]]
-name = "arbitrary"
-version = "1.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3d036a3c4ab069c7b410a2ce876bd74808d2d0888a82667669f8e783a898bf1"
-dependencies = [
- "derive_arbitrary",
 ]
 
 [[package]]
@@ -1655,9 +1647,9 @@ checksum = "6245d59a3e82a7fc217c5828a6692dbc6dfb63a0c8c90495621f7b9d79704a0e"
 
 [[package]]
 name = "cookie"
-version = "0.18.1"
+version = "0.18.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ddef33a339a91ea89fb53151bd0a4689cfce27055c291dfa69945475d22c747"
+checksum = "6d1051564d50bd034562c2205b1757823903e6bdf5f9cc4b0bb1d3d757889010"
 dependencies = [
  "percent-encoding",
  "time",
@@ -2283,17 +2275,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 1.0.109",
-]
-
-[[package]]
-name = "derive_arbitrary"
-version = "1.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e567bd82dcff979e4b03460c307b3cdc9e96fde3d73bed1496d2bc75d9dd62a"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.118",
 ]
 
 [[package]]
@@ -4795,7 +4776,7 @@ dependencies = [
 [[package]]
 name = "localsend"
 version = "0.1.0"
-source = "git+https://github.com/readest/localsend?rev=4ed3532fddacad62dfa060ea037f0037d2c897ef#4ed3532fddacad62dfa060ea037f0037d2c897ef"
+source = "git+https://github.com/localsend/localsend?rev=7360699ae3799bd3d0cbb623bca1030b6a5de9e5#7360699ae3799bd3d0cbb623bca1030b6a5de9e5"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -5970,6 +5951,16 @@ name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
+
+[[package]]
+name = "opusic-sys"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c7b752cb64088a92cecccb3de3a6f23db8c237faa3ed2191f3ba4479af91532"
+dependencies = [
+ "cmake",
+ "pkg-config",
+]
 
 [[package]]
 name = "orbclient"
@@ -8560,6 +8551,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "symphonia-adapter-libopus"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6febe6f88f9a9483db7e5b72a2dad916d8f8eb588d18905a39c861319fc7fa1"
+dependencies = [
+ "log",
+ "opusic-sys",
+ "symphonia-core",
+]
+
+[[package]]
 name = "symphonia-bundle-flac"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9034,7 +9036,7 @@ checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
 [[package]]
 name = "tauri"
 version = "2.11.5"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "anyhow",
  "bytes",
@@ -9082,7 +9084,7 @@ dependencies = [
 [[package]]
 name = "tauri-build"
 version = "2.6.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "anyhow",
  "cargo_toml",
@@ -9090,10 +9092,12 @@ dependencies = [
  "glob",
  "heck 0.5.0",
  "json-patch",
+ "quote",
  "schemars 1.2.1",
  "semver",
  "serde",
  "serde_json",
+ "tauri-codegen",
  "tauri-utils",
  "tauri-winres",
  "walkdir",
@@ -9102,7 +9106,7 @@ dependencies = [
 [[package]]
 name = "tauri-codegen"
 version = "2.6.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "base64 0.22.1",
  "brotli",
@@ -9128,7 +9132,7 @@ dependencies = [
 [[package]]
 name = "tauri-macros"
 version = "2.6.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "heck 0.5.0",
  "proc-macro2",
@@ -9141,7 +9145,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin"
 version = "2.6.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "anyhow",
  "glob",
@@ -9373,10 +9377,11 @@ dependencies = [
  "soundtouch",
  "souvlaki",
  "symphonia",
+ "symphonia-adapter-libopus",
  "tauri",
  "tauri-plugin",
  "thiserror 2.0.20",
- "zip 9.0.5",
+ "zip",
 ]
 
 [[package]]
@@ -9582,7 +9587,6 @@ dependencies = [
  "tokio",
  "url",
  "windows-sys 0.60.2",
- "zip 4.6.1",
 ]
 
 [[package]]
@@ -9662,7 +9666,7 @@ dependencies = [
 [[package]]
 name = "tauri-runtime"
 version = "2.11.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "cookie",
  "dpi",
@@ -9683,7 +9687,7 @@ dependencies = [
 [[package]]
 name = "tauri-runtime-cef"
 version = "0.1.0"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "base64 0.22.1",
  "cef",
@@ -9720,7 +9724,7 @@ dependencies = [
 [[package]]
 name = "tauri-utils"
 version = "2.9.3"
-source = "git+https://github.com/readest/tauri?branch=feat/cef#c970d1f4b9b050aedccf49d7b68054825753585b"
+source = "git+https://github.com/readest/tauri?branch=feat/cef#7b947bf90ebada3e6254425ed3bac45d5f859734"
 dependencies = [
  "anyhow",
  "brotli",
@@ -12702,18 +12706,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.3",
-]
-
-[[package]]
-name = "zip"
-version = "4.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "caa8cd6af31c3b31c6631b8f483848b91589021b28fffe50adada48d4f4d2ed1"
-dependencies = [
- "arbitrary",
- "crc32fast",
- "indexmap 2.14.0",
- "memchr",
 ]
 
 [[package]]

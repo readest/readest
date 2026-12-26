@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Book } from '@/types/book';
 import { AppService } from '@/types/system';
 
@@ -197,6 +197,60 @@ export function libraryTests(getService: () => AppService) {
       const tomb = loaded.find((b) => b.hash === 'gone');
       expect(loaded).toHaveLength(2);
       expect(tomb?.deletedAt).toBe(1234);
+    });
+
+    // A desktop reader window keeps the library it loaded when it opened. Its
+    // next save carried the row of a book deleted since then in the library
+    // window, and the book came back (#8531).
+    it('should keep a tombstone when the incoming row was last changed before the delete', async () => {
+      const service = getService();
+      const before = makeBook({ hash: 'a', updatedAt: 2000, progress: [10, 100] });
+      await service.saveLibraryBooks([before]);
+      await service.saveLibraryBooks([
+        makeBook({ hash: 'a', updatedAt: 5000, deletedAt: 5000, progress: null }),
+      ]);
+
+      await service.saveLibraryBooks([before]);
+
+      const loaded = await service.loadLibraryBooks();
+      expect(loaded).toHaveLength(1);
+      expect(loaded[0]!.deletedAt).toBe(5000);
+      expect(loaded[0]!.progress).toBeNull();
+    });
+
+    // Every page turn stamps the row of the book being read, so a delete made
+    // in another window meanwhile looks older than it.
+    it('should keep a tombstone over the row of a book only read since', async () => {
+      const service = getService();
+      await service.saveLibraryBooks([makeBook({ hash: 'a', updatedAt: 5000, deletedAt: 5000 })]);
+      const onDeleted = vi.fn();
+
+      await service.saveLibraryBooks(
+        [
+          makeBook({ hash: 'a', updatedAt: 6000, progress: [10, 100] }),
+          makeBook({ hash: 'b', updatedAt: 6000, progress: [20, 100] }),
+        ],
+        { reading: { hashes: new Set(['a', 'b']), onDeleted } },
+      );
+
+      const loaded = await service.loadLibraryBooks();
+      expect(loaded.find((b) => b.hash === 'a')!.deletedAt).toBe(5000);
+      expect(loaded.find((b) => b.hash === 'b')!.progress).toEqual([20, 100]);
+      expect(onDeleted.mock.calls).toEqual([
+        [expect.objectContaining({ hash: 'a', deletedAt: 5000 })],
+      ]);
+    });
+
+    it('should un-delete when the incoming row was changed after the delete', async () => {
+      const service = getService();
+      await service.saveLibraryBooks([makeBook({ hash: 'a', updatedAt: 5000, deletedAt: 5000 })]);
+
+      // A re-import stamps updatedAt after the delete.
+      await service.saveLibraryBooks([makeBook({ hash: 'a', updatedAt: 6000, deletedAt: null })]);
+
+      const loaded = await service.loadLibraryBooks();
+      expect(loaded[0]!.deletedAt).toBeNull();
+      expect(loaded[0]!.updatedAt).toBe(6000);
     });
 
     it('should let the incoming row win on a hash conflict (modify in place)', async () => {

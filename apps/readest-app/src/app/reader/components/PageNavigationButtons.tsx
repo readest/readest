@@ -43,7 +43,7 @@ const PageNavigationButtons: React.FC<PageNavigationButtonsProps> = ({
       : 'h-20 w-20';
 
   const handleGoLeftPage = useCallback(() => {
-    viewPagination(view, viewSettings, 'left', 'page');
+    viewPagination(view, viewSettings, 'left', 'page', undefined, true);
   }, [view, viewSettings]);
 
   const handleGoLeftSection = useCallback(() => {
@@ -51,7 +51,7 @@ const PageNavigationButtons: React.FC<PageNavigationButtonsProps> = ({
   }, [view, viewSettings]);
 
   const handleGoRightPage = useCallback(() => {
-    viewPagination(view, viewSettings, 'right', 'page');
+    viewPagination(view, viewSettings, 'right', 'page', undefined, true);
   }, [view, viewSettings]);
 
   const handleGoRightSection = useCallback(() => {
@@ -97,6 +97,7 @@ const PageNavigationButtons: React.FC<PageNavigationButtonsProps> = ({
           isPageNavigationButtonsVisible ? 'top-1/2 opacity-100' : 'bottom-2 opacity-0',
           !isPageNavigationButtonsVisible ? 'pointer-events-none' : '',
         )}
+        style={{ marginLeft: 'var(--cell-navigation-bar-left, 0px)' }}
       >
         <button
           onClick={handleGoLeftSection}
@@ -149,6 +150,7 @@ const PageNavigationButtons: React.FC<PageNavigationButtonsProps> = ({
           isPageNavigationButtonsVisible ? 'top-1/2 opacity-100' : 'bottom-2 opacity-0',
           !isPageNavigationButtonsVisible ? 'pointer-events-none' : '',
         )}
+        style={{ marginRight: 'var(--cell-navigation-bar-right, 0px)' }}
       >
         <button
           onClick={handleGoRightPage}

@@ -80,7 +80,7 @@ export default function JumpReturn({
     <div
       role='group'
       aria-label={_('Navigation History')}
-      className='pointer-events-none absolute z-20 flex justify-center px-4'
+      className='clear-navigation-buttons pointer-events-none absolute z-20 in-data-under-toolbar:z-0 flex justify-center px-4'
       style={{
         left: gridInsets.left,
         right: gridInsets.right,
@@ -88,8 +88,16 @@ export default function JumpReturn({
       }}
     >
       <div className='bg-base-200 eink-bordered pointer-events-auto flex min-w-0 items-center rounded-xl shadow-lg'>
-        <button type='button' onClick={move} className='btn btn-ghost min-w-0 shrink px-3'>
-          <span className='truncate'>{chapter ? `${label} · ${chapter}` : label}</span>
+        <button type='button' onClick={move} className='btn btn-ghost min-w-0 shrink gap-0 px-3'>
+          <span className='max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre'>
+            {chapter ? `${label} · ` : label}
+          </span>
+          {/* Cut at its own end, whichever direction the UI has. */}
+          {chapter && (
+            <span dir='auto' className='truncate'>
+              {chapter}
+            </span>
+          )}
         </button>
         <button
           type='button'

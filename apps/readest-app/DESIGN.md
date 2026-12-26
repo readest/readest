@@ -160,13 +160,35 @@ be flipped to the logical equivalent.
   phone footer's tabs and panels follow the UI like any other chrome.
 - **Left-to-right strings.** A number with an en-US unit or an identifier
   reads backwards in RTL text. `formatBytes` wraps its result in an LTR
-  isolate; a block of such text takes `dir='ltr'`.
+  isolate; a block of such text takes `dir='ltr'`, and so does a field for an
+  address or a path (`src/__tests__/components/url-inputs-ltr.test.ts` enforces
+  it): its last slash moved to the front. Add `rtl:text-right` to the field.
+- **Names on one cut-off line.** A title or name the user or a catalog
+  supplies, shown with `truncate` or `whitespace-nowrap`, takes `dir='auto'`,
+  so an English name in an Arabic UI is cut at its end, not its start. If
+  its box can be wider than the text (a block line, not a flex item sized to
+  its text), also add `[text-align:-webkit-match-parent] [text-align:match-parent]`
+  so a short name still lines up with the UI. Blink and WebKit take the
+  prefixed keyword, Gecko the plain one. Clamped (`line-clamp`) text takes both
+  as well, or its ellipsis covers the first letters of the last line, and
+  `-me-5 pe-5`: Blink draws the ellipsis past the end of an aligned line, where
+  `overflow: hidden` clips it.
 - **Physical edges and gestures.** A control tied to a screen edge or a swipe
   axis (the brightness and auto-scroll overlays) keeps `dir='ltr'` with a
   comment saying why.
-- **Icons.** Directional glyphs (arrows, chevrons, back) mirror with
-  `rtl:rotate-180`, or `rtl:-scale-x-100` when rotating would turn the glyph
-  upside down. Other icons (search, play, settings) don't mirror.
+- **Icons.** Directional glyphs (back/forward arrows, chevrons) mirror with
+  `rtl:-scale-x-100` on the icon itself: one class everywhere, and a mirror
+  never turns a glyph upside down the way `rtl:rotate-180` can. Don't swap
+  icons on an `isRtl` flag. Controls that follow the book's page direction
+  (page turn, image viewer) or a physical edge don't mirror, and neither do
+  other icons (search, play, settings). The reader's sidebar and notebook
+  take `dir` from the book, and `rtl:` matches under any `dir="rtl"`
+  ancestor: a panel's for an RTL book, or `<html>`'s around an LTR panel.
+  So icons in them don't take the class: they mirror on a direction set in
+  code. The panel headers follow the UI language, and docked UI follows the
+  panel it docks into (the notebook passes its `dir` to the docked
+  dictionary). `src/__tests__/components/rtl-mirror-icons.test.ts`
+  enforces this.
 
 **Set `dir` only on `<html>`.** `Providers.tsx` sets it from the UI language,
 and every component inherits it. Don't add `dir={getDirFromUILanguage()}` to
@@ -642,7 +664,7 @@ with the card's own border and double-stack with adjacent rows.
 
 ```tsx
 <div className='hover:bg-base-200/60 focus-within:bg-base-200/60 flex max-w-[60%] items-center rounded-md'>
-  <select className='select h-9 min-w-0 cursor-pointer truncate border-0! bg-transparent! bg-none! pe-6! ps-2! text-end text-sm focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0! open:outline-hidden!'>
+  <select className='select settings-content h-9 min-w-0 cursor-pointer truncate border-0! bg-transparent! bg-none! pe-6! ps-2! text-end focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0! open:outline-hidden!'>
     {/* options */}
   </select>
   <MdArrowDropDown
@@ -661,7 +683,8 @@ chevron drawn *beside* the select looked like a button and did nothing).
 Escape in the open picker must close only the picker. `Dialog` listens for
 Escape on its `<dialog>` element natively, which runs before any React
 `onKeyDown` on the select, so `SettingsSelect` stops the key with a native
-listener while the picker is `:open`.
+listener while the picker is `:open`. `Dialog` also leaves that Escape to any
+other `<select>` inside it, such as a full-width list of titles.
 
 > **Why so many `!` overrides?** daisyui's `.select` and `.input` apply
 > `border-width: 1px` + `border-color` (base-content/20 at rest, `var(--color-base-content)` on
@@ -679,7 +702,7 @@ hover/focus bg directly on it. Suppress daisyui's own focus chrome the
 same way:
 
 ```tsx
-<input className='input hover:bg-base-200/60! focus:bg-base-200/60! h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-0! ps-2! text-end text-sm focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0!' />
+<input className='input settings-content hover:bg-base-200/60! focus:bg-base-200/60! h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-0! ps-2! text-end focus:border-0! focus:shadow-none! focus:outline-hidden! focus:ring-0!' />
 ```
 
 > **Why no ring here when §2.7 says "focus needs a visible ring"?** §2.7 is
@@ -707,6 +730,13 @@ The dialog/page header. Adwaita's AdwHeaderBar.
 `SettingsDialog.tsx`'s mobile header is the canonical example. The desktop header is
 slightly different — tabs sit in the same row as window controls, no center title — but
 it's the same archetype adapted for screen real estate.
+
+#### Rows above the bookshelf
+
+Every row between the search bar and the covers (a group's title row, filters,
+actions) starts at the edge the search bar and the first cover start at, and
+ends where the last cover ends: `px-4 sm:px-6`. Measure to the drawn icon, not
+to the button around it, so pull an icon button outwards by its own padding.
 
 #### Dialog (modal)
 
@@ -746,6 +776,29 @@ the closest analog.
 - Top corners rounded; bottom corners flat (it's anchored to the bottom).
 - Drag handle at top (the small horizontal pill) is mandatory if the sheet supports
   swipe-to-dismiss.
+- **Closing (#8643).** A full-height sheet shows the back chevron at the start
+  of its header. A sheet resting short of the screen (snapped, or sized by its
+  content) shows no close button: the handle, the backdrop and Android Back close
+  it. Settings follows this too. Its chevron appears only once the sheet is
+  dragged to full height, through the `data-full-height` attribute `Dialog` sets
+  on the box (`group-data-[full-height=true]/sheet:flex`). The chevron always
+  goes up one level: inside a sub-view it returns to that view's parent, and at
+  the top it closes the sheet. While the sheet rests short, a sub-view goes back
+  by its parent's name in a `SubPageHeader`, and `onBack` gives Android Back and
+  Escape the same step. Desktop dialogs close with the X at the end.
+
+#### Toast
+
+One surface for every type: `bg-base-100`, a `border-base-300` border, `rounded-lg`, soft
+shadow. Only the leading icon carries the type, by shape and by color, so it still reads in e-ink.
+
+- **Error is a circled `!`**, never a cross: the only cross on a toast is its close button.
+- **Icon colors** come from `TOAST_ICONS` in `Toast.tsx`, not `text-warning` and friends, which
+  fall below 3:1 on light themes.
+- **Place**: info in the middle, the others under the top bar (at the end from `sm` up), one
+  with an action at the bottom.
+- **A toast fades, it never travels.** Transition the opacity only: the next toast reuses the
+  element, so a transition on its position flies it across the screen.
 
 #### Stacking order (z-index scale)
 
@@ -757,14 +810,16 @@ rounded-window page frame (`.window-border`, `z-99` in `globals.css`), then laye
 | ------- | ----- | ----- |
 | `99` | Desktop window-border page frame | `globals.css` |
 | `100` | RSVP immersive reading overlay | `RSVPOverlay` |
+| `100` | Book cover while a book opens from its file | `OpeningCover` |
 | `101` | RSVP immersive controls (start dialog, lookup chip) | `RSVPStartDialog`, `RSVPOverlay` |
 | `110` | Settings app dialog (above RSVP for in-overlay dictionary mgmt) | `SettingsDialog` |
 | `120` | Modal / command palette | `ModalPortal`, `CommandPalette` |
 | `130` | Toast / alert | `Alert` |
 | `200` | Security lock screen | `AppLockScreen` |
+| `205` | On-screen keyboard, where the device has none (types the lock screen's PIN too) | `OnScreenKeyboard` |
 | `210` | Windows 10 client-area window frame | `.window-outline`, `globals.css` |
 
-`210` is the one layer above the overlays rather than between them: it stands in for the
+`210` sits above every other layer rather than between them: it stands in for the
 OS's non-client window edge, which no page content ever covered, so it has to survive the
 lock screen covering the window.
 
@@ -774,6 +829,12 @@ This bites only on mobile — desktop traps `SettingsDialog` inside the `z-99`
 `.window-border` stacking context, so the body-portaled modal already wins there.
 The ordering is locked by `src/__tests__/styles/zIndexScale.test.ts`; update both
 together.
+
+Inside the reader, a phone or upright tablet's toolbar spans the screen (`z-10`), so with
+several books open it also lies over the bottom of the others. Whatever takes that edge of a
+book (page number, drawing bar, Read Aloud player, floating controls) adds
+`in-data-under-toolbar:z-0`, or it takes the taps meant for the toolbar (#9300). `BooksGrid`
+sets the attribute on each book the toolbar covers.
 
 ---
 
@@ -836,7 +897,9 @@ prefixes.
 
 - Tab order matches visual order. If you use `flex-row-reverse` for visual layout,
   consider `tabIndex` to fix order.
-- Modal focus trap: `<Dialog>` handles this.
+- Modal focus trap: `<Dialog>` and `<ModalPortal>` (a layer with its scrim) handle
+  this: focus moves in as it opens, Tab stays inside, and focus goes back as it
+  closes. A portal layer needs no Tab handling of its own.
 - Esc to dismiss: `<Dialog>` and `<Popup>` handle this.
 - Arrow keys for grouped controls (radio-like tab strips, sortable lists). dnd-kit's
   `KeyboardSensor` is wired for sortable lists.
@@ -853,11 +916,18 @@ override layer in `src/styles/globals.css:484-622` that:
   single foreground color.
 - Inverts `btn-primary` and `btn-outline` to base-content bg + base-100 text
   (`btn-contrast` already renders this way in every mode).
+- Draws the other daisyUI button colors (`btn-warning`, `btn-error`, `btn-success`,
+  `btn-secondary`, …) as paper with a 1px base-content border and label, unless disabled.
 - Adds 1px contrast borders to `.eink-bordered`, `.modal-box`, `.menu-container`,
   `.popup-container`, `.alert`, `.opds-navigation .card`, `.booknote-item`,
   `.bookitem-main`.
 - Draws daisyUI switches in ink: filled knob when on, hollow knob when off, and a dashed
   track (knob kept on its side) when disabled.
+
+In e-ink mode a swipe also turns a page of the scroller under it instead of scrolling
+(`src/utils/swipePaging.ts`; a book in Scrolled Mode turns as its page keys do). New scrollers need
+nothing for it. An element that uses a vertical drag itself sets `touch-none` or cancels its
+`touchmove`.
 
 What this means for new components:
 
@@ -871,6 +941,8 @@ What this means for new components:
 | Modal / Popup                        | (auto)                  | `modal-box` and `.popup-container` are handled in globals.css |
 | Active tab / selected segment        | `eink-bordered`         | Outline the active item instead of a grey fill                |
 | Grey plate behind an icon button     | `eink:bg-transparent`   | The icon (filled vs outline pin, ×) carries the state         |
+| Colored button (`btn-warning`, `btn-error`, …) | (auto); `eink-contrast` when it is the surface's one action | Paper with an ink rule by default, so it stays a step below a solid ink action beside it |
+| Tint on an `eink-bordered` element   | `not-eink:bg-base-content/10` | E-ink paints an unprefixed `bg-base-content*` solid ink over `eink-bordered`'s paper |
 
 Verification checklist before shipping a new UI:
 

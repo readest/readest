@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 
 interface SliderProps {
   label: string;
@@ -17,6 +17,8 @@ interface SliderProps {
   minClassName?: string;
   maxClassName?: string;
   bubbleClassName?: string;
+  // A tap on either end moves the value one step, instead of jumping there.
+  stepEnds?: boolean;
   onChange?: (value: number) => void;
   valueToPosition?: (value: number, min: number, max: number) => number;
   positionToValue?: (position: number, min: number, max: number) => number;
@@ -39,6 +41,7 @@ const Slider: React.FC<SliderProps> = ({
   minClassName = '',
   maxClassName = '',
   bubbleClassName = '',
+  stepEnds = false,
   onChange,
   valueToPosition,
   positionToValue,
@@ -57,18 +60,26 @@ const Slider: React.FC<SliderProps> = ({
   const valueToPos = valueToPosition || defaultValueToPosition;
   const posToValue = positionToValue || defaultPositionToValue;
 
-  const handleChange = (e: React.ChangeEvent) => {
-    const position = parseInt((e.target as HTMLInputElement).value, 10);
-    const newValue = Math.round(posToValue(position, min, max) / step) * step;
+  const changeValue = (target: number) => {
+    const newValue = Math.round(target / step) * step;
     setValue(newValue);
     if (onChange) {
       onChange(newValue);
     }
   };
 
-  useEffect(() => {
+  const handleChange = (e: React.ChangeEvent) => {
+    const position = parseInt((e.target as HTMLInputElement).value, 10);
+    changeValue(posToValue(position, min, max));
+  };
+
+  // Follows initialValue during render rather than in an effect, so a new
+  // value lands in the commit that brings it instead of one commit later.
+  const [shownInitialValue, setShownInitialValue] = useState(initialValue);
+  if (initialValue !== shownInitialValue) {
+    setShownInitialValue(initialValue);
     setValue(initialValue);
-  }, [initialValue]);
+  }
 
   const percentage = Math.max(0, Math.min(100, valueToPos(value, min, max)));
   const thumbRadius = heightPx / 2;
@@ -146,6 +157,25 @@ const Slider: React.FC<SliderProps> = ({
           aria-valuetext={`${value}`}
           aria-orientation='horizontal'
         />
+        {/* Over the input, and never over the thumb, which stays free to drag.
+            Not buttons: the arrow keys of the reader's bars stop at those, and
+            keyboards and screen readers step the input itself. */}
+        {stepEnds &&
+          [-1, 1].map((direction) => (
+            <div
+              key={direction}
+              aria-hidden='true'
+              className={`absolute inset-y-0 touch-manipulation ${direction < 0 ? 'start-0' : 'end-0'}`}
+              style={{
+                width: `min(${heightPx * 1.5}px, calc((100% - ${heightPx}px) * ${(direction < 0 ? percentage : 100 - percentage) / 100}))`,
+              }}
+              onClick={() =>
+                changeValue(
+                  direction < 0 ? Math.max(min, value - step) : Math.min(max, value + step),
+                )
+              }
+            />
+          ))}
       </div>
     </div>
   );

@@ -111,7 +111,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: setup node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
           cache: pnpm
@@ -146,7 +146,16 @@ jobs:
         with:
           targets: ${{ matrix.config.rust_target }}
 
-      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+      # Cargo checks out git dependencies whole (the turso crates in the root
+      # Cargo.toml's [patch.crates-io], and localsend with its Flutter
+      # submodule), and a turso test fixture and Flutter's deeper files run
+      # past 260 characters under ~/.cargo/git/checkouts. Cargo's libgit2
+      # refuses such paths unless core.longpaths is set (#8305).
+      - name: allow long paths in cargo git checkouts (Windows only)
+        if: matrix.config.os == 'windows-latest'
+        run: git config --global core.longpaths true
+
+      - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           key: nightly-${{ matrix.config.os }}-${{ matrix.config.release }}-${{ matrix.config.arch }}-cargo
 
@@ -303,7 +312,9 @@ jobs:
         # the job-level timeout: job timeouts report `cancelled`, which the
         # assemble-manifest guard treats as run cancellation and skips promoting
         # latest.json for ALL platforms (#4906).
-        timeout-minutes: 45
+        # The universal macOS build compiles the app twice, which takes about
+        # 45 minutes on a slow runner with no Rust cache.
+        timeout-minutes: ${{ matrix.config.release == 'macos' && 75 || 45 }}
         env:
           TAURI_CEF_CARGO: '1'
           # See release.yml.
@@ -587,6 +598,57 @@ jobs:
           mv "Readest-${version}-1.koplugin.zip" koplugin-out/
           rclone copy koplugin-out "r2:readest-releases/nightly/${version}/"
           echo "uploaded https://download.readest.com/nightly/${version}/Readest-${version}-1.koplugin.zip"
+
+  # Readest Lite for e-readers (beta), next to the other nightly artifacts on R2. NOT part of
+  # latest.json either: Lite has no updater, and a failure here doesn't hold the manifest back.
+  build-lite:
+    needs: compute-version
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-lite.yml
+    with:
+      version: ${{ needs.compute-version.outputs.nightly_version }}
+    secrets: inherit
+
+  upload-lite:
+    needs: [compute-version, build-lite]
+    # One device's build is published even if the other's failed.
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      # For actions/attest-build-provenance, as in the build job.
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: readest-lite-*
+          path: lite-out
+          merge-multiple: true
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: lite-out/Readest_*
+
+      - name: install rclone
+        run: sudo apt-get update && sudo apt-get install -y rclone
+
+      - name: configure rclone
+        run: |
+          mkdir -p ~/.config/rclone
+          cat > ~/.config/rclone/rclone.conf <<EOF
+          [r2]
+          type = s3
+          provider = Cloudflare
+          access_key_id = ${{ secrets.RELEASE_R2_ACCESS_KEY_ID }}
+          secret_access_key = ${{ secrets.RELEASE_R2_SECRET_ACCESS_KEY }}
+          endpoint = https://${{ secrets.RELEASE_R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          EOF
+
+      - name: upload to R2
+        run: rclone copy lite-out "r2:readest-releases/nightly/${{ needs.compute-version.outputs.nightly_version }}/"
 
   assemble-manifest:
     needs: [compute-version, build]

@@ -125,6 +125,19 @@ describe('checkFeedForNewItems directory crawl (#4272)', () => {
     expect(ramonaItem.baseURL).toBe(RAMONA_URL);
   });
 
+  // Only a search across catalogs gives up on a long chain of pages (#9251).
+  it('follows web pages to the feed however many there are', async () => {
+    const page = (n: number) => `https://files.example.com/page/${n}`;
+    const html = (href: string) =>
+      `<html><head><link type="application/atom+xml;profile=opds-catalog" href="${href}"/></head></html>`;
+    feeds[BASE] = html(page(1));
+    for (const n of [1, 2, 3]) feeds[page(n)] = html(page(n + 1));
+    feeds[page(4)] = feedXML('Kids', bookEntry('urn:uuid:rosie', 'Rosie.epub', '/rosie.epub'));
+
+    const items = await checkFeedForNewItems(makeCatalog(), emptyState());
+    expect(items.map((i) => i.entryId)).toEqual(['urn:uuid:rosie']);
+  });
+
   // The catalog's certificate choice covers its own origin only: a sub-feed
   // it links to on another host is fetched with certificate checks.
   it("applies the catalog's certificate choice to its own origin only", async () => {
@@ -320,6 +333,68 @@ describe('checkFeedForNewItems directory crawl (#4272)', () => {
 
     const items = await checkFeedForNewItems(makeCatalog(), emptyState());
     expect(items.map((i) => i.entryId).sort()).toEqual(['urn:uuid:p1', 'urn:uuid:p2']);
+  });
+});
+
+// bookEntry's <updated> is 2025-11-02T17:50:21Z.
+describe('checkFeedForNewItems updated entries (#8864)', () => {
+  const catalog = (): OPDSCatalog => ({ ...makeCatalog(), redownloadUpdated: true });
+  const knownRosie = (entryUpdated?: string, lastCheckedAt = 0): OPDSSubscriptionState => ({
+    ...emptyState(),
+    lastCheckedAt,
+    knownEntryIds: ['urn:uuid:rosie'],
+    entryUpdated: entryUpdated ? { 'urn:uuid:rosie': entryUpdated } : undefined,
+  });
+
+  beforeEach(() => {
+    feeds[BASE] = feedXML('Kids', bookEntry('urn:uuid:rosie', 'Rosie.epub', '/dl/rosie.epub'));
+  });
+
+  it('collects a known entry whose <updated> moved past the downloaded copy', async () => {
+    const items = await checkFeedForNewItems(catalog(), knownRosie('2025-10-01T00:00:00Z'));
+    expect(items.map((i) => i.entryId)).toEqual(['urn:uuid:rosie']);
+    expect(items[0]!.updated).toBe('2025-11-02T17:50:21Z');
+  });
+
+  it('skips a known entry whose <updated> has not moved', async () => {
+    const items = await checkFeedForNewItems(catalog(), knownRosie('2025-11-02T17:50:21Z'));
+    expect(items).toEqual([]);
+  });
+
+  it('skips updated entries when the catalog does not download them again', async () => {
+    const items = await checkFeedForNewItems(makeCatalog(), knownRosie('2025-10-01T00:00:00Z'));
+    expect(items).toEqual([]);
+  });
+
+  // Entries downloaded before dates were recorded have none: their current
+  // date becomes the baseline, and only a later change counts. A baseline
+  // from the last check instead lost every change made while the app was
+  // offline, since a failed check moves lastCheckedAt too.
+  it('records the date of an entry with no recorded date as its baseline', async () => {
+    const state = knownRosie(undefined, Date.parse('2025-11-01T00:00:00Z'));
+    expect(await checkFeedForNewItems(catalog(), state)).toEqual([]);
+    expect(state.entryUpdated).toEqual({ 'urn:uuid:rosie': '2025-11-02T17:50:21Z' });
+  });
+
+  it('replaces a recorded date that does not parse with the feed date', async () => {
+    const state = knownRosie('unknown');
+    expect(await checkFeedForNewItems(catalog(), state)).toEqual([]);
+    expect(state.entryUpdated).toEqual({ 'urn:uuid:rosie': '2025-11-02T17:50:21Z' });
+  });
+
+  it('collects an updated entry only once when listed in two feeds', async () => {
+    feeds[BASE] = feedXML(
+      'Kids',
+      dirEntry('Ramona', '/books/Kids/Ramona/?opds') +
+        bookEntry('urn:uuid:rosie', 'Rosie.epub', '/dl/rosie.epub'),
+    );
+    feeds[RAMONA_URL] = feedXML(
+      'Ramona',
+      bookEntry('urn:uuid:rosie', 'Rosie.epub', '/dl/rosie.epub'),
+    );
+
+    const items = await checkFeedForNewItems(catalog(), knownRosie('2025-10-01T00:00:00Z'));
+    expect(items.map((i) => i.entryId)).toEqual(['urn:uuid:rosie']);
   });
 });
 

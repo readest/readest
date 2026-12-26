@@ -1,7 +1,13 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { unzipSync } from 'fflate';
 import * as fsp from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { NodeAppService } from '@/services/nodeAppService';
+import { NodeAppService, nodeFileSystem } from '@/services/nodeAppService';
+import { computeFontContentId } from '@/services/fontService';
+import { computeTextureContentId } from '@/services/imageService';
+import { getCoverFilename } from '@/utils/book';
+import { partialMD5 } from '@/utils/md5';
 import { getMigrations } from '@/services/database/migrations';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
@@ -14,28 +20,61 @@ async function getBookFile(name: string): Promise<File> {
   return new File([buf], name);
 }
 
-const SANDBOX_DIR = path.join(process.cwd(), '.test-sandbox-node');
-
 describe('NodeAppService', () => {
   let tmpDir: string;
   let service: NodeAppService;
 
-  beforeAll(async () => {
-    await fsp.mkdir(SANDBOX_DIR, { recursive: true });
-  });
-
-  afterAll(async () => {
-    await fsp.rm(SANDBOX_DIR, { recursive: true, force: true });
-  });
-
   beforeEach(async () => {
-    tmpDir = await fsp.mkdtemp(path.join(SANDBOX_DIR, 'node-'));
+    tmpDir = await fsp.mkdtemp(path.join(tmpdir(), 'readest-node-'));
     service = new NodeAppService(tmpDir);
     await service.init();
   });
 
   afterEach(async () => {
     await fsp.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('hashes new imports without reopening them and keeps a custom cover on reimport', async ({
+    onTestFinished,
+  }) => {
+    const epub = await fsp.readFile(path.join(FIXTURES_DIR, 'sample-table-layout.epub'));
+    const assets = unzipSync(epub, {
+      filter: ({ name }) =>
+        name === 'OEBPS/Fonts/pronunciation.ttf' || name === 'OEBPS/Images/cover1.jpg',
+    });
+    const font = Object.assign(
+      new File([assets['OEBPS/Fonts/pronunciation.ttf']!], 'pronunciation.ttf'),
+      { close: vi.fn() },
+    );
+    const image = Object.assign(new File([assets['OEBPS/Images/cover1.jpg']!], 'cover1.jpg'), {
+      close: vi.fn(),
+    });
+    const file = await getBookFile('sample-alice.epub');
+    const open = vi.spyOn(nodeFileSystem, 'openFile');
+    onTestFinished(() => open.mockRestore());
+
+    const book = (await service.importBook(file, []))!;
+    const face = await service.importFont(font);
+    const texture = await service.importImage(image);
+    expect(open).not.toHaveBeenCalled();
+    expect(book.coverHash).toBe(await service.computeCoverHash(book));
+    const customHash = await partialMD5(image);
+    expect(face?.contentId).toBe(
+      computeFontContentId(await partialMD5(font), font.size, font.name),
+    );
+    expect(texture?.contentId).toBe(computeTextureContentId(customHash, image.size, image.name));
+    expect(font.close).not.toHaveBeenCalled();
+    expect(image.close).not.toHaveBeenCalled();
+
+    open.mockResolvedValueOnce(font).mockResolvedValueOnce(image);
+    expect((await service.importFont(font.name))?.contentId).toBe(face?.contentId);
+    expect((await service.importImage(image.name))?.contentId).toBe(texture?.contentId);
+    expect(font.close).toHaveBeenCalledOnce();
+    expect(image.close).toHaveBeenCalledOnce();
+
+    await service.writeFile(getCoverFilename(book), 'Books', await image.arrayBuffer());
+    await service.importBook(file, [book]);
+    expect(book.coverHash).toBe(customHash);
   });
 
   it('should copy files from absolute path', async () => {
@@ -69,7 +108,7 @@ describe('NodeAppService', () => {
   });
 
   it('should switch to new root via setCustomRootDir', async () => {
-    const newRoot = await fsp.mkdtemp(path.join(SANDBOX_DIR, 'custom-'));
+    const newRoot = await fsp.mkdtemp(path.join(tmpdir(), 'readest-custom-'));
     try {
       await service.setCustomRootDir(newRoot);
       expect(service.localBooksDir).toBe(path.join(newRoot, 'Readest', 'Books'));

@@ -6,7 +6,8 @@ Name "Readest Explorer registration tests"
 OutFile "explorer-thumbnails-test.exe"
 RequestExecutionLevel user
 SilentInstall silent
-!include "../installer-hooks.nsh"
+!define MAINBINARYNAME "readest"
+!include "..\installer-hooks.nsh"
 
 !macro ASSERT_VALUE ROOT KEY NAME EXPECTED MESSAGE
     ReadRegStr $9 ${ROOT} "${KEY}" "${NAME}"

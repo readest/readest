@@ -33,19 +33,36 @@ test('an outside PR without a linked issue fails', () => {
   assert.equal(findProblems(outside, [commit('a'.repeat(40), attributed)], 0).missingIssue, true);
 });
 
-test('lists every unattributed commit and skips merge commits', () => {
+test('only the last commit needs the line', () => {
+  const problems = findProblems(
+    outside,
+    [commit('1111111aaaa', 'feat: no line'), commit('2222222bbbb', attributed)],
+    1,
+  );
+  assert.deepEqual(problems.unattributed, []);
+});
+
+test('names the last commit when it has no line, skipping merge commits', () => {
   const problems = findProblems(
     outside,
     [
-      commit('1111111aaaa', 'feat: no line'),
-      commit('2222222bbbb', "Merge branch 'main'", 2),
-      commit('3333333cccc', attributed),
-      commit('4444444dddd', 'fix: no line either'),
+      commit('1111111aaaa', attributed),
+      commit('2222222bbbb', 'fix: no line'),
+      commit('3333333cccc', "Merge branch 'main'", 2),
     ],
     1,
   );
   assert.equal(problems.truncated, false);
-  assert.deepEqual(problems.unattributed, ['1111111', '4444444']);
+  assert.deepEqual(problems.unattributed, ['2222222']);
+});
+
+test('a merge commit on top of an attributed commit passes', () => {
+  const problems = findProblems(
+    outside,
+    [commit('1111111aaaa', attributed), commit('2222222bbbb', "Merge branch 'main'", 2)],
+    1,
+  );
+  assert.deepEqual(problems.unattributed, []);
 });
 
 test('fails when the API returned fewer commits than the PR has (250 cap)', () => {

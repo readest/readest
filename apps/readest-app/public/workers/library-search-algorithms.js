@@ -218,7 +218,7 @@ const getSensitivity = ({ matchCase, matchDiacritics }) =>
         ? 'case'
         : 'base';
 
-const createSegmenter = (locale) => {
+export const createSegmenter = (locale) => {
   try {
     return new Intl.Segmenter(locale, { granularity: 'word' });
   } catch {

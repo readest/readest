@@ -43,6 +43,7 @@ import android.os.IBinder
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -103,6 +104,7 @@ class UpdateMediaSessionStateArgs {
   var position: Int? = null // in milliseconds
   var duration: Int? = null // in milliseconds
   var canHighlightPassage: Boolean? = null
+  var nativePlayout: Boolean? = null
 }
 
 @InvokeArg
@@ -152,6 +154,9 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         private const val IDLE_TIMEOUT_MS = 30L * 60 * 1000 // 30 minutes
         // Longest sleep between A-B repeat checks.
         private const val LOOP_CHECK_MAX_MS = 200L
+        // How an error in the file itself starts, for the player UI
+        // (NativeAudiobookClock.ts): playing it again won't help.
+        private const val UNDECODABLE = "Undecodable audio: "
         var NOTIFICATION_TITLE = "Read Aloud"
         var NOTIFICATION_TEXT = "Ready to read aloud"
         var FOREGROUND_SERVICE_TITLE = "Read Aloud"
@@ -221,6 +226,21 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            // ExoPlayer raises no error for a file without an audio track it can
+            // play: it ends at once, or counts the time in silence, and the book
+            // was marked as finished (#9511). The tracks are known by then.
+            val player = playoutPlayer
+            if ((playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) &&
+                playoutCurrentIndex >= 0 && player != null &&
+                !player.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) {
+                Log.e(TAG, "Native narration has no audio track to play")
+                playoutLoadedKeys.clear()
+                playoutCurrentIndex = -1
+                // Or a resume still on its way would count on in silence
+                player.stop()
+                emitPlayoutEvent("error", 0, message = "${UNDECODABLE}no audio track")
+                return
+            }
             // The loop end was the file's very end and the file got there
             // between checks: back to A instead of ending.
             if (playbackState == Player.STATE_ENDED && playoutCurrentIndex >= 0 &&
@@ -260,7 +280,15 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             if (playoutCurrentIndex < 0) return
             Log.e(TAG, "Native narration playback failed", error)
             playoutCurrentIndex = -1
-            emitPlayoutEvent("error", 0)
+            val undecodable = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> UNDECODABLE
+                else -> ""
+            }
+            emitPlayoutEvent("error", 0, message = undecodable + error.errorCodeName)
         }
     }
 
@@ -635,13 +663,14 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(UpdateMediaSessionMetadataArgs::class.java)
         val title = args.title ?: ""
         val artist = args.artist ?: ""
+        val album = args.album ?: ""
 
         coroutineScope.launch {
             try {
                 val artworkBitmap = args.artwork?.let { loadArtworkFromUrl(it) }
                 // In-process update on the running service; never startService()
                 // — that throws "app is in background" once backgrounded.
-                MediaPlaybackService.pushMetadata(args.sessionId, title, artist, artworkBitmap)
+                MediaPlaybackService.pushMetadata(args.sessionId, title, artist, album, artworkBitmap)
                 invoke.resolve()
             } catch (e: Exception) {
                 invoke.reject("Failed to update metadata: ${e.message}")
@@ -665,6 +694,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 args.position?.toLong(),
                 args.duration?.toLong(),
                 args.canHighlightPassage,
+                args.nativePlayout,
             )
             invoke.resolve()
         } catch (e: Exception) {
@@ -701,6 +731,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 cancelIdleTimer()
                 MediaPlaybackService.currentTitle = FOREGROUND_SERVICE_TITLE
                 MediaPlaybackService.currentArtist = FOREGROUND_SERVICE_TEXT
+                MediaPlaybackService.currentAlbum = args.bookTitle ?: ""
                 // Set before the service starts: activateSession reads it to
                 // decide whether to take audio focus for this session.
                 MediaPlaybackService.ownsAudioFocus = args.ownsAudioFocus ?: true
@@ -722,7 +753,11 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 // Not stopService: Android Auto may keep the service bound for
                 // browsing, in which case stopService would leave the foreground
                 // notification and the keep-alive player running.
-                MediaPlaybackService.requestDeactivation(args.sessionId)
+                // The page deactivates only when Read Aloud stops, never on a
+                // pause, so a media key must not start this book again.
+                if (MediaPlaybackService.requestDeactivation(args.sessionId)) {
+                    MediaPlaybackService.markLastBookStopped(activity)
+                }
             }
             invoke.resolve()
         } catch (e: Exception) {
@@ -786,6 +821,15 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                             invoke.resolve(JSObject().apply { put("session", playoutSession) })
                         }
                     }
+                    // JS sends no files to follow here, only "queue" does: this
+                    // takes back the one queued.
+                    "set-next" -> {
+                        val armed = dropQueuedFiles(args.path?.let { playoutKey(it, args.start, args.end) })
+                        invoke.resolve(JSObject().apply {
+                            put("session", JSONObject.NULL)
+                            put("armed", armed)
+                        })
+                    }
                     "seek" -> {
                         val player = playoutPlayer
                         player?.seekTo((args.positionMs ?: 0.0).coerceAtLeast(0.0).toLong())
@@ -838,6 +882,25 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             player.addListener(playoutListener)
             player.setPlaybackSpeed(playoutRate)
             playoutPlayer = player
+            // The same as the "resume" and "pause" actions, for the media
+            // service to call while the WebView is frozen (#8141). Each is
+            // reported ahead of the Play or Pause the service relays next, a
+            // pause with where the audio stopped, so the page's clock neither
+            // counts the frozen time as played nor misses what played on.
+            MediaPlaybackService.playoutControl = { play ->
+                val current = playoutPlayer
+                if (play) {
+                    current?.play()
+                    if (current != null && playoutCurrentIndex >= 0) {
+                        emitPlayoutEvent("resumed", playoutCurrentIndex)
+                    }
+                } else if (current != null) {
+                    current.pause()
+                    if (playoutCurrentIndex >= 0) {
+                        emitPlayoutEvent("paused", playoutCurrentIndex, current.currentPosition)
+                    }
+                }
+            }
         }
     }
 
@@ -929,6 +992,19 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         playoutLoadedKeys.add(next.key)
     }
 
+    // Drop the files queued after `fileKey`, if it is the one now playing:
+    // playback may have rolled into the next file since JS last knew. Returns
+    // whether it was.
+    private fun dropQueuedFiles(fileKey: String?): Boolean {
+        val player = playoutPlayer ?: return false
+        val index = player.currentMediaItemIndex
+        val key = playoutLoadedKeys.getOrNull(index)
+        if (key == null || key != fileKey) return false
+        player.removeMediaItems(index + 1, player.mediaItemCount)
+        playoutLoadedKeys.subList(index + 1, playoutLoadedKeys.size).clear()
+        return true
+    }
+
     // Loop [startMs, endMs) of the file `fileKey`, if it is the one now
     // playing: JS takes the span from the file it last knew of, and playback
     // may have rolled into the next file since. Returns whether it is set.
@@ -1002,11 +1078,18 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         playoutLoadedKeys.clear()
     }
 
-    private fun emitPlayoutEvent(type: String, index: Int? = null) {
+    private fun emitPlayoutEvent(
+        type: String,
+        index: Int? = null,
+        positionMs: Long? = null,
+        message: String? = null,
+    ) {
         trigger("playout_events", JSObject().apply {
             put("type", type)
             put("session", playoutSession)
             index?.let { put("index", it) }
+            positionMs?.let { put("positionMs", it) }
+            message?.let { put("message", it) }
         })
     }
     
@@ -1056,6 +1139,7 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
             eventChannels.clear()
             speakingJobs.values.forEach { it.cancel() }
             speakingJobs.clear()
+            MediaPlaybackService.playoutControl = null
             playoutPlayer?.release()
             playoutPlayer = null
 

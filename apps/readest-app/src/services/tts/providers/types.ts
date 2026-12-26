@@ -7,7 +7,7 @@
 //
 // Invariants every provider must uphold:
 // - The playback RATE is never sent to the provider. Rate is a playout
-//   concern (WSOLA on the web path, AVPlayer timeDomain on iOS), which keeps
+//   concern (Sonic time-stretch on the web path, AVPlayer timeDomain on iOS), which keeps
 //   synthesized audio rate-independent and therefore cacheable.
 // - `boundaries` use the Edge wire shape (100ns ticks from stream start,
 //   verbatim text spans); providers convert at their edge. Absent boundaries

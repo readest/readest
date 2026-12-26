@@ -21,15 +21,17 @@ import ImageViewer from '@/app/reader/components/ImageViewer';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { getEnabledProviders } from '@/services/dictionaries/registry';
 import {
+  chooseContextService,
   contextProvider,
-  getContextTranslator,
+  getAIService,
+  getAIServices,
 } from '@/services/dictionaries/providers/contextProvider';
 import { xrayProvider } from '@/services/dictionaries/providers/xrayProvider';
 import { useXRayStore } from '@/services/xray/xrayService';
-import { getLLMTranslators } from '@/store/customTranslatorStore';
 import Select from '@/components/Select';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import { isTauriAppPlatform } from '@/services/environment';
+import { getDirFromUILanguage } from '@/utils/rtl';
 import { cancelWordPronounce, pronounceWord, warmWordAudio } from '@/services/tts/wordPronouncer';
 import {
   getBuiltinWebSearch,
@@ -64,6 +66,40 @@ const fullResolutionSrc = (image: HTMLImageElement | null) => {
   const twins = wrapper ? [...wrapper.querySelectorAll('img')] : [];
   const largest = twins.reduce((a, b) => (b.naturalWidth > a.naturalWidth ? b : a), image);
   return largest.getAttribute('src');
+};
+
+/**
+ * Whether a tap on `target` opened a popup of the dictionary's own: something
+ * its stylesheet shows only while a word is hovered or focused, as in
+ * `.word:hover .popup { display: block }` or `.word:hover::after { content: … }`.
+ */
+const opensPopup = (target: Element) => {
+  const root = target.getRootNode();
+  if (!(root instanceof ShadowRoot)) return false;
+  const isOpenedBy = (rule: CSSRule): boolean => {
+    if (rule instanceof CSSMediaRule && !matchMedia(rule.media.mediaText).matches) return false;
+    if (!(rule instanceof CSSStyleRule))
+      return rule instanceof CSSGroupingRule && Array.from(rule.cssRules).some(isOpenedBy);
+    const { display, visibility, opacity, content } = rule.style;
+    if (!display && !visibility && !opacity && !content) return false;
+    const shown = rule.selectorText;
+    const atRest = shown.replace(
+      /:(?:hover|focus|focus-within)(?![\w-])(?=[^\s>+~,]*(?:\s*[\s>+~]|::))/g,
+      ':not(*)',
+    );
+    if (atRest === shown) return false;
+    // ::before and ::after can't be queried, so look for the element they are in.
+    const toElement = (selector: string) => selector.replace(/::(?:before|after)/g, ':is(*)');
+    try {
+      return Array.from(root.querySelectorAll(toElement(shown))).some(
+        (el) => !el.matches(toElement(atRest)) && el.getClientRects().length > 0,
+      );
+    } catch {
+      // Some selectors work only in a stylesheet, such as one with a namespace.
+      return false;
+    }
+  };
+  return Array.from(root.styleSheets).some((sheet) => Array.from(sheet.cssRules).some(isOpenedBy));
 };
 
 interface CardState {
@@ -167,8 +203,7 @@ export function useDictionaryResults({
   xrayOnly,
 }: UseDictionaryResultsArgs): DictionaryResultsState {
   const { appService, envConfig } = useEnv();
-  const { dictionaries, settings, setContextTranslatorId, saveCustomDictionaries } =
-    useCustomDictionaryStore();
+  const { dictionaries, settings, saveCustomDictionaries } = useCustomDictionaryStore();
   const isDarkMode = useThemeStore((s) => s.isDarkMode);
   const themeCode = useThemeStore((s) => s.themeCode);
   // Speak the entry as soon as it renders, for dictionaries that carry their
@@ -517,7 +552,7 @@ export function useDictionaryResults({
   // Switching the AI translator re-asks the context dictionary card only.
   const setContextTranslator = useCallback(
     (id: string) => {
-      setContextTranslatorId(id);
+      chooseContextService(id);
       void saveCustomDictionaries(envConfig);
       const provider = definitionProviders.find((p) => p.id === BUILTIN_PROVIDER_IDS.context);
       if (!provider) return;
@@ -615,6 +650,8 @@ interface DictionaryResultsHeaderProps {
   manualVocabularyOccurrence?: VocabularyOccurrence;
   /** Pointer handlers that make the title row a handle for moving the popup (#7713). */
   dragHandleProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** Direction of where it sits: the Notebook panel's when docked, else the UI's. */
+  dir?: 'ltr' | 'rtl';
 }
 
 export const VocabularyChips: React.FC<{
@@ -730,8 +767,11 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
   vocabularyLang,
   manualVocabularyOccurrence,
   dragHandleProps,
+  dir,
 }) => {
   const _ = useTranslation();
+  // `rtl:` would also match under `<html dir=rtl>` or an RTL book's panel.
+  const mirror = (dir ?? getDirFromUILanguage()) === 'rtl';
   const slotClassName = 'flex h-8 w-8 items-center justify-center';
   const iconButtonClassName =
     'btn btn-ghost btn-square btn-xs text-base-content/60 hover:text-base-content not-eink:hover:bg-base-200/60';
@@ -754,7 +794,7 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
                 onClick={goBack}
                 className='btn btn-ghost btn-circle h-8 min-h-8 w-8'
               >
-                <MdArrowBack size={20} />
+                <MdArrowBack size={20} className={mirror ? '-scale-x-100' : undefined} />
               </button>
             ) : null}
           </div>
@@ -828,6 +868,8 @@ interface DictionaryResultsBodyProps extends DictionaryResultsState {
   /** In the Notebook a tap only unfolds a card: one that clears a selection
    * must not fold it and lose the place (#7788). */
   keepOpenOnTap?: boolean;
+  /** Direction of where it sits: the Notebook panel's when docked, else the UI's. */
+  dir?: 'ltr' | 'rtl';
 }
 
 export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
@@ -848,10 +890,12 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   zoomedImageSrc,
   closeZoomedImage,
   keepOpenOnTap = false,
+  dir,
 }) => {
   const _ = useTranslation();
+  const mirror = (dir ?? getDirFromUILanguage()) === 'rtl';
   const safeAreaInsets = useThemeStore((s) => s.safeAreaInsets);
-  const contextTranslators = getLLMTranslators();
+  const aiServices = getAIServices();
 
   // `first:pt-2` keeps the leading section's tighter top padding whichever of
   // the two comes first.
@@ -889,8 +933,19 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                       const tag = node.tagName;
                       if (tag === 'A' || tag === 'BUTTON' || tag === 'IMG' || tag === 'SELECT')
                         return;
+                      // Folding the card would hide what this tap just opened.
+                      if (expanded && (tag === 'SUMMARY' || tag === 'INPUT')) return;
+                      // A tap on a label is followed by one on its input.
+                      if (
+                        node instanceof HTMLLabelElement &&
+                        node.control &&
+                        node.control !== path[0] &&
+                        !node.control.matches(':disabled')
+                      )
+                        return;
                     }
                   }
+                  if (expanded && path[0] instanceof Element && opensPopup(path[0])) return;
                   toggleExpanded(p.id);
                 }}
                 onKeyDown={(e) => {
@@ -926,12 +981,12 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                 />
                 {!isLoading && (
                   <div className='border-base-content/10 -me-4 mt-2 border-b pb-2'>
-                    {p.id === BUILTIN_PROVIDER_IDS.context && contextTranslators.length > 1 ? (
+                    {p.id === BUILTIN_PROVIDER_IDS.context && aiServices.length > 1 ? (
                       <Select
-                        ariaLabel={_('AI Translator')}
-                        value={getContextTranslator()?.id ?? ''}
+                        ariaLabel={_('AI Service')}
+                        value={getAIService('dictionary')?.id ?? ''}
                         onChange={(e) => setContextTranslator(e.target.value)}
-                        options={contextTranslators.map((t) => ({ value: t.id, label: t.name }))}
+                        options={aiServices.map((t) => ({ value: t.id, label: t.name }))}
                         className='not-eink:opacity-60 focus-visible:ring-base-content/15 -ms-3 h-6 min-h-6 text-xs focus-visible:ring-2'
                       />
                     ) : (
@@ -965,7 +1020,10 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                 className='hover:bg-base-200/40 flex w-full items-center justify-between rounded-md px-2 py-3 text-start text-sm no-underline'
               >
                 <span>{_(p.label)}</span>
-                <MdChevronRight className='not-eink:opacity-60' size={18} />
+                <MdChevronRight
+                  className={clsx('not-eink:opacity-60', mirror && '-scale-x-100')}
+                  size={18}
+                />
               </a>
             </li>
           );

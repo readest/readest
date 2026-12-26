@@ -8,6 +8,7 @@ import { useDeviceControlStore } from '@/store/deviceStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { eventDispatcher } from '@/utils/event';
+import { GAMEPAD_INPUT_EVENT, gamepadDefaultKey, RECORDED_KEYS } from '@/hooks/useGamepad';
 import {
   resolvePageTurn,
   normalizeDomKeyEvent,
@@ -17,6 +18,7 @@ import {
 import { getCachedEinkRefreshSupported, refreshEinkScreen } from '@/utils/bridge';
 import { getReadingRulerMoveDirection } from '../utils/readingRuler';
 import { isPageOverflowing } from '../utils/pageOverflow';
+import { isTurnTaken } from '../utils/readerTurn';
 import { isDragPastPanEdge } from '../utils/turnGestureArena';
 import { hasReaderControlsOverlay, subscribeReaderOverlays } from '../utils/readerOverlay';
 import { useTouchInterceptor } from './useTouchInterceptor';
@@ -89,68 +91,92 @@ export const hasVerticalPanning = (
 };
 
 // In scrolled mode, snap the page-scroll distance to whole lines so the new view
-// tiles cleanly: forward, the new view's top aligns to the first line that wasn't
-// fully visible (so no already-shown line repeats and lines aren't cut at the top);
-// backward, the new view's bottom aligns to the last such line. `distance` is a
+// tiles cleanly: forward, the new view starts with the first line that wasn't
+// fully visible (so no already-shown line repeats and lines aren't cut at its start);
+// backward, the new view ends with the last such line. `distance` is a
 // positive scroll amount. Falls back to `distance` if the geometry is unavailable.
 const snapScrolledDistanceToLines = (
   view: FoliateView,
   distance: number,
   forward: boolean,
+  vertical: boolean,
 ): number => {
   try {
-    const visible = view.renderer.getContents().find((c) => {
-      const f = c.doc?.defaultView?.frameElement?.getBoundingClientRect();
-      return !!f && f.bottom > 1 && f.top < window.innerHeight;
-    });
-    const frameEl = visible?.doc?.defaultView?.frameElement as HTMLElement | undefined;
-    if (!visible || !frameEl) return distance;
-    let container: Element | null = frameEl;
+    const contents = view.renderer.getContents();
+    let container = contents[0]?.doc?.defaultView?.frameElement ?? null;
     while (container && container.id !== 'container') container = container.parentElement;
-    if (!(container instanceof HTMLElement)) return distance;
+    if (!container) return distance;
+    const page = container.getBoundingClientRect();
+    const size = vertical ? page.width : page.height;
 
-    const cRect = container.getBoundingClientRect();
-    const frameRect = frameEl.getBoundingClientRect();
-    const size = cRect.height;
-    const scrollTop = container.scrollTop;
-
-    const range = visible.doc.createRange();
-    range.selectNodeContents(visible.doc.body);
-    const rects = Array.from(range.getClientRects()).filter((r) => r.width > 2 && r.height > 2);
+    // Line boxes of every section on screen, from where the view starts, in
+    // reading order. Vertical text scrolls to the left.
+    const rects = contents.flatMap(({ doc }) => {
+      const frame = doc?.defaultView?.frameElement?.getBoundingClientRect();
+      if (!frame) return [];
+      // `from` and `to` are the sides across the way the text scrolls.
+      const place = (r: DOMRect, { left, top } = { left: 0, top: 0 }) =>
+        vertical
+          ? {
+              start: page.right - left - r.right,
+              end: page.right - left - r.left,
+              from: top + r.top,
+              to: top + r.bottom,
+            }
+          : {
+              start: top + r.top - page.top,
+              end: top + r.bottom - page.top,
+              from: left + r.left,
+              to: left + r.right,
+            };
+      const section = place(frame);
+      if (section.end < 0 || section.start > size) return [];
+      const range = doc.createRange();
+      range.selectNodeContents(doc.body);
+      // A range gives the text and the outermost boxes only, not a picture in a wrapper.
+      const pictures = Array.from(doc.querySelectorAll('img, svg'), (el) =>
+        el.getBoundingClientRect(),
+      );
+      return [...Array.from(range.getClientRects()), ...pictures]
+        .filter((r) => r.width > 2 && r.height > 2)
+        .map((r) => place(r, frame));
+    });
     if (rects.length < 2) return distance;
-    const heights = rects.map((r) => r.height).sort((a, b) => a - b);
-    const maxLineHeight = (heights[Math.floor(heights.length / 2)] ?? 0) * 1.8;
-
-    // Line boxes in content (scroll) coordinates, sorted top-to-bottom (skip
-    // block/container boxes that are much taller than a line).
-    const toContent = (localY: number) => localY + frameRect.top - cRect.top + scrollTop;
-    const lines = rects
-      .filter((r) => r.height <= maxLineHeight)
-      .map((r) => ({ top: toContent(r.top), bottom: toContent(r.bottom) }))
-      .sort((a, b) => a.top - b.top);
+    const thickness = (r: { start: number; end: number }) => r.end - r.start;
+    const thicknesses = rects.map(thickness).sort((a, b) => a - b);
+    // Where most boxes are pictures, the median is one too: a row is never over half a page.
+    const maxLine = Math.min(thicknesses[Math.floor(thicknesses.length / 2)]! * 1.8, size / 2);
+    const lines = rects.filter((r) => thickness(r) <= maxLine);
+    // A thicker box is a row too where it holds no lines (a heading, a picture with or without text
+    // beside it). Only those at the edge matter.
+    const edge = forward ? size : 0;
+    const blocks = rects.filter(
+      (r) =>
+        thickness(r) > maxLine &&
+        thickness(r) < size / 2 &&
+        r.start < edge &&
+        r.end > edge &&
+        !lines.some(
+          (l) =>
+            l.start > r.start - 1 && l.end < r.end + 1 && l.from > r.from - 1 && l.to < r.to + 1,
+        ),
+    );
+    const rows = [...lines, ...blocks].sort((a, b) => a.start - b.start);
 
     let snapped: number;
     if (forward) {
-      // First line not fully visible at the bottom -> it becomes the new view's top.
-      const bottomEdge = scrollTop + size;
-      const next = lines.find((l) => l.bottom > bottomEdge + 1);
+      // First row not fully visible at the end -> it becomes the new view's start.
+      const next = rows.find((r) => r.end > size + 1);
       if (!next) return distance;
-      snapped = next.top - scrollTop;
+      snapped = next.start;
     } else {
-      // Last line not fully visible at the top -> it becomes the new view's bottom.
-      const topEdge = scrollTop;
-      let prev: { top: number; bottom: number } | undefined;
-      for (let i = lines.length - 1; i >= 0; i--) {
-        if (lines[i]!.top < topEdge - 1) {
-          prev = lines[i]!;
-          break;
-        }
-      }
-      if (!prev) return distance;
-      snapped = scrollTop + size - prev.bottom;
+      // The furthest end of the rows not fully visible at the start -> the new view's end.
+      const cut = rows.filter((r) => r.start < -1 && r.end > 0);
+      if (!cut.length) return distance;
+      snapped = size - Math.max(...cut.map((r) => r.end));
     }
-    // Guard against degenerate snaps; keep within roughly one page.
-    return snapped > size * 0.4 && snapped < size * 1.6 ? snapped : distance;
+    // Past one page would skip what lies between, such as the rest of a tall picture.
+    return Math.min(snapped, distance);
   } catch {
     return distance;
   }
@@ -161,6 +187,9 @@ const snapScrolledDistanceToLines = (
 // Drives the automatic e-ink refresh that fires every `einkAutoRefreshInterval`
 // pages — the only ghosting-cleanup path usable on readers without spare buttons.
 const einkPageTurnsSinceRefresh = new WeakMap<FoliateView, number>();
+// The auto refresh waiting to fire, per view: the turns it waits for, then its timer.
+type PendingEinkRefresh = { settled: Promise<unknown>; timer?: ReturnType<typeof setTimeout> };
+const pendingEinkRefreshes = new WeakMap<FoliateView, PendingEinkRefresh>();
 
 const resetEinkRefreshCounter = (view: FoliateView | null) => {
   if (view) einkPageTurnsSinceRefresh.set(view, 0);
@@ -184,9 +213,9 @@ const noteEinkPageTurn = (
   // Counts page turns routed through viewPagination: tap/click zones, wheel,
   // volume keys, hardware page-turner keys, and the on-screen nav buttons. Not
   // counted (they call view.next/prev or renderer.next/prev directly, bypassing
-  // this path): PageUp/PageDown and Shift+Arrow selection-extension shortcuts,
-  // the footer prev/next buttons, section jumps, the native swipe the paginator
-  // commits on its own, and the hands-free turners — auto page turn (corner
+  // this path): PageUp/PageDown and Shift+Arrow selection-extension shortcuts
+  // outside Scrolled Mode, the footer prev/next buttons, section jumps, the
+  // native swipe the paginator commits on its own, and the hands-free turners — auto page turn (corner
   // dwell), TTS page-follow, and auto-scroll's section hop. So auto full
   // refresh tracks manual turns only; a hands-free session won't trigger it.
   // Intentionally no start/end boundary skip either: renderer.atEnd / atStart
@@ -195,14 +224,22 @@ const noteEinkPageTurn = (
   // no-op turn that cannot move just refreshes on schedule with nothing
   // changed — the lesser cost versus never refreshing.
   const turns = (einkPageTurnsSinceRefresh.get(view) ?? 0) + 1;
-  if (turns >= interval) {
-    resetEinkRefreshCounter(view);
+  const due = turns >= interval;
+  if (due) resetEinkRefreshCounter(view);
+  else einkPageTurnsSinceRefresh.set(view, turns);
+  const pending = pendingEinkRefreshes.get(view);
+  if (due || pending) {
     // Fire only after the turn settles: the native hook deep-refreshes whatever
     // is on the panel right now, so refreshing before view.next/prev commits
     // would flash the outgoing page while the incoming one lands as an ordinary
-    // update and keeps its ghosting. Both fulfill and reject re-surface the
-    // current frame — a turn that cannot move (atStart/atEnd) should still clear
-    // on schedule rather than silently skip a cycle.
+    // update and keeps its ghosting. The turn resolves as soon as the page has
+    // moved, so wait 100 ms more for the panel to show it: the paginator used
+    // to hold the turn that long (#8934), the timing this was checked with on a
+    // device. A turn made while the refresh waits puts it off until that turn
+    // has settled too, then 100 ms.
+    // Both fulfill and reject re-surface the current frame — a turn that
+    // cannot move (atStart/atEnd) should still clear on schedule rather than
+    // silently skip a cycle.
     // No platform gate here (unlike the manual binding): the interval is set
     // only on Android but a synced per-book config can carry it elsewhere, and
     // off-Android the bridge rejects — swallowed here as an intentional no-op.
@@ -215,10 +252,31 @@ const noteEinkPageTurn = (
           if (!result.success) console.debug('auto e-ink full refresh no-op:', result.error);
         })
         .catch(() => {});
-    navigation.then(refresh, refresh);
-  } else {
-    einkPageTurnsSinceRefresh.set(view, turns);
+    clearTimeout(pending?.timer);
+    const next: PendingEinkRefresh = {
+      settled: Promise.allSettled([pending?.settled, navigation]),
+    };
+    pendingEinkRefreshes.set(view, next);
+    next.settled.then(() => {
+      if (pendingEinkRefreshes.get(view) !== next) return;
+      next.timer = setTimeout(() => {
+        pendingEinkRefreshes.delete(view);
+        refresh();
+      }, 100);
+    });
   }
+};
+
+// How much of the last screen a turn of a scrolled fixed-layout book shows again.
+// On e-ink a swipe turns too, so nobody can drag a line cut at the edge into
+// view: with no overlap set, a line of the page is repeated. The page doesn't
+// say how tall its lines are; 1/30 of its width holds one of common body text.
+const getScrollingOverlap = ({ renderer }: FoliateView, viewSettings: ViewSettings) => {
+  const { scrollingOverlap, isEink } = viewSettings;
+  if (scrollingOverlap || !isEink || renderer.sideProp !== 'height') return scrollingOverlap;
+  const page = renderer.getContents().find(({ index }) => index === renderer.primaryIndex);
+  const frame = page?.doc.defaultView?.frameElement;
+  return Math.round((frame?.getBoundingClientRect().width ?? 0) / 30);
 };
 
 export const viewPagination = (
@@ -227,12 +285,22 @@ export const viewPagination = (
   side: PaginationSide,
   mode: PaginationMode = 'page',
   panDistance: number = 50,
+  // A tap or key: it may turn again once the last turn's page is on screen.
+  discrete = false,
 ) => {
   if (!view || !viewSettings) return;
   const renderer = view.renderer;
   if (viewSettings.rtl) {
     side = swapLeftRight(side);
   }
+  // A zoomed page moves under the key instead of turning.
+  const pansPage =
+    mode === 'pan' &&
+    !renderer.scrolled &&
+    (side === 'left' || side === 'right'
+      ? hasHorizontalPanning(view, viewSettings)
+      : hasVerticalPanning(view, viewSettings));
+  if (!pansPage && isTurnTaken(view, side === 'right' || side === 'down')) return;
   if (renderer.scrolled) {
     // `renderer.size` is already the visible content height: in scrolled mode the
     // scroll container is inset by the header/footer (parent padding), so `size`
@@ -242,7 +310,7 @@ export const viewPagination = (
     const isFixedLayout = view.book.rendition?.layout === 'pre-paginated';
     // Overlap is a fixed-layout (PDF) setting: reflowable turns snap to whole
     // lines below, which already keeps the cut line on the next view.
-    const scrollingOverlap = isFixedLayout ? viewSettings.scrollingOverlap : 0;
+    const scrollingOverlap = isFixedLayout ? getScrollingOverlap(view, viewSettings) : 0;
     const distance = size - scrollingOverlap;
     switch (mode) {
       case 'section':
@@ -255,18 +323,18 @@ export const viewPagination = (
       case 'page':
       default: {
         const forward = !(side === 'left' || side === 'up');
-        // Snap so the view's bottom edge lands between lines (not for vertical flow).
-        const snapped =
-          viewSettings.vertical ||
-          (viewSettings.scrolledDirection === 'horizontal' && isFixedLayout)
-            ? distance
-            : snapScrolledDistanceToLines(view, distance, forward);
+        // Snap so the view's edge lands between lines.
+        const snapped = isFixedLayout
+          ? distance
+          : snapScrolledDistanceToLines(view, distance, forward, viewSettings.vertical);
         // In scrolled mode 'pan' and 'page' both advance a full viewport (the
         // caller's panDistance is ignored here; short pans only exist on the
         // non-scrolled panning path below, which deliberately does not count).
         // So every scrolled turn reaching here is one page — counting all of
         // them keeps "Every N pages" at N viewports.
-        const navigation = forward ? view.next(snapped) : view.prev(snapped);
+        const navigation = forward
+          ? view.next(snapped, { discrete })
+          : view.prev(snapped, { discrete });
         noteEinkPageTurn(view, viewSettings, navigation);
         return navigation;
       }
@@ -277,7 +345,10 @@ export const viewPagination = (
     } else if (hasVerticalPanning(view, viewSettings) && (side === 'up' || side === 'down')) {
       return view.pan(0, side === 'up' ? -panDistance : panDistance);
     } else {
-      const navigation = side === 'left' || side === 'up' ? view.prev() : view.next();
+      const navigation =
+        side === 'left' || side === 'up'
+          ? view.prev(undefined, { discrete })
+          : view.next(undefined, { discrete });
       noteEinkPageTurn(view, viewSettings, navigation);
       return navigation;
     }
@@ -292,7 +363,10 @@ export const viewPagination = (
       case 'pan':
       case 'page':
       default: {
-        const navigation = side === 'left' || side === 'up' ? view.prev() : view.next();
+        const navigation =
+          side === 'left' || side === 'up'
+            ? view.prev(undefined, { discrete })
+            : view.next(undefined, { discrete });
         noteEinkPageTurn(view, viewSettings, navigation);
         return navigation;
       }
@@ -383,6 +457,7 @@ export const usePagination = (
             });
             if (!consumed) {
               if (viewSettings.disableClick || isCenterZone(clientX, zoneStartX, zoneWidth)) {
+                if (viewRef.current && isTurnTaken(viewRef.current, false)) return;
                 // A page-filling image/table leaves nowhere else to tap for
                 // its viewer, so the center opens it (#6424). Only media
                 // from the reader's own handlers, which post from this window.
@@ -417,7 +492,7 @@ export const usePagination = (
                 return;
               }
 
-              viewPagination(viewRef.current, viewSettings, side);
+              viewPagination(viewRef.current, viewSettings, side, 'page', undefined, true);
             }
           }
         } else if (msg.data.type === 'iframe-wheel' && !viewSettings.scrolled) {
@@ -426,7 +501,14 @@ export const usePagination = (
           // vertical wheel only gets here once it sits at its top or bottom
           // edge (see useMouseEvent), and then turns the page the way it
           // scrolls, so reverse paging doesn't apply and sideways only pans.
-          const panning = isPanningView(viewRef.current, viewSettings);
+          // A page fitted to the height scrolls one way or not at all.
+          const fitHeight = viewSettings.zoomMode === 'fit-height';
+          const view = viewRef.current;
+          const panning = (fitHeight ? hasVerticalPanning : isPanningView)(view, viewSettings);
+          const pansSideways = (fitHeight ? hasHorizontalPanning : isPanningView)(
+            view,
+            viewSettings,
+          );
           const { deltaX } = msg.data;
           const reverse = !panning && useSettingsStore.getState().settings.reverseWheelPaging;
           const deltaY = reverse ? -msg.data.deltaY : msg.data.deltaY;
@@ -434,7 +516,7 @@ export const usePagination = (
             viewPagination(viewRef.current, viewSettings, 'down');
           } else if (deltaY < 0) {
             viewPagination(viewRef.current, viewSettings, 'up');
-          } else if (panning) {
+          } else if (pansSideways) {
             return;
           } else if (deltaX < 0) {
             viewPagination(viewRef.current, viewSettings, 'left');
@@ -474,7 +556,7 @@ export const usePagination = (
         }
         const runVolumeTurn = (side: 'up' | 'down') => {
           if (volumeTurnInFlightRef.current) return;
-          const nav = viewPagination(viewRef.current, viewSettings, side);
+          const nav = viewPagination(viewRef.current, viewSettings, side, 'page', undefined, true);
           if (nav && typeof (nav as Promise<unknown>).finally === 'function') {
             volumeTurnInFlightRef.current = true;
             void Promise.resolve(nav)
@@ -518,6 +600,7 @@ export const usePagination = (
       if (!viewSettings || !viewRect) return;
       const { zoneStartX, zoneCenterX, zoneWidth } = getClickZone(clientX, viewRect, 1);
       if (viewSettings.disableClick || isCenterZone(clientX, zoneStartX, zoneWidth)) {
+        if (viewRef.current && isTurnTaken(viewRef.current, false)) return;
         setHoveredBookKey(hoveredBookKey ? null : bookKey);
         return;
       }
@@ -529,7 +612,7 @@ export const usePagination = (
       if (viewSettings.readingRulerEnabled && dispatchReadingRulerMove(side)) {
         return;
       }
-      viewPagination(viewRef.current, viewSettings, side);
+      viewPagination(viewRef.current, viewSettings, side, 'page', undefined, true);
     }
   };
 
@@ -590,7 +673,7 @@ export const usePagination = (
     ) {
       return true;
     }
-    viewPagination(viewRef.current, viewSettings, side, mode);
+    viewPagination(viewRef.current, viewSettings, side, mode, undefined, true);
     return true;
   };
 
@@ -598,6 +681,22 @@ export const usePagination = (
     const keyName = msg.detail?.keyName;
     if (typeof keyName !== 'string') return;
     handleHardwarePageTurn({ source: 'native', id: keyName });
+  };
+
+  const handleHardwareGamepadInput = (event: CustomEvent): boolean => {
+    const id = event.detail?.id;
+    if (typeof id !== 'string') return false;
+    // A viewer, menu or dialog over the book owns the controller: a bound press
+    // sends its default key there (B's Escape closes it), except an arrow, which
+    // would turn the page beneath it through the reader's shortcuts. That one is
+    // claimed without turning.
+    const overlay = hasReaderControlsOverlay();
+    if (overlay && !gamepadDefaultKey(id)?.startsWith('Arrow')) return false;
+    const recorded = RECORDED_KEYS[id];
+    return (
+      handleHardwarePageTurn({ source: 'gamepad', id }, !overlay) ||
+      (!!recorded && handleHardwarePageTurn({ source: 'dom', id: recorded }, !overlay))
+    );
   };
 
   const handleHardwareIframeKey = (msg: CustomEvent): boolean => {
@@ -718,6 +817,7 @@ export const usePagination = (
       eventDispatcher.on('native-key-down', handleHardwareNativeKey);
     }
     eventDispatcher.onSync('iframe-page-turn-keydown', handleHardwareIframeKey);
+    eventDispatcher.onSync(GAMEPAD_INPUT_EVENT, handleHardwareGamepadInput);
     window.addEventListener('keydown', handleHardwareDomKey, true);
     window.addEventListener('message', handleHardwareDomKey);
 
@@ -729,6 +829,7 @@ export const usePagination = (
         eventDispatcher.off('native-key-down', handleHardwareNativeKey);
       }
       eventDispatcher.offSync('iframe-page-turn-keydown', handleHardwareIframeKey);
+      eventDispatcher.offSync(GAMEPAD_INPUT_EVENT, handleHardwareGamepadInput);
       window.removeEventListener('keydown', handleHardwareDomKey, true);
       window.removeEventListener('message', handleHardwareDomKey);
     };

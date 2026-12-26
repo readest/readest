@@ -40,7 +40,13 @@ export const createFileSyncDestination = (
         await provider.ensureDir([...ancestorsOf(dir), dir]);
         prepared.add(dir);
       }
-      await provider.writeBinary(`${dir}/${name}`, body, contentType);
+      const path = `${dir}/${name}`;
+      if (!('localPath' in body)) {
+        await provider.writeBinary(path, body, contentType);
+      } else if (!(await provider.uploadStream?.(path, body.localPath))) {
+        // Every backend streams on the app, the only place a file comes as a path.
+        throw new FileSyncError('Streaming upload failed', 'NETWORK');
+      }
     },
   };
 };

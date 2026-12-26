@@ -144,6 +144,17 @@ const migrations: Record<SchemaType, MigrationEntry[]> = {
         );
       `,
     },
+    {
+      // Increased by Clear, so that synced batches from before it are left
+      // behind on every device (#8139).
+      name: '2026120601_xray_generations',
+      sql: `
+        CREATE TABLE IF NOT EXISTS xray_generations (
+          book_hash TEXT PRIMARY KEY,
+          generation INTEGER NOT NULL
+        );
+      `,
+    },
   ],
   statistics: [
     {

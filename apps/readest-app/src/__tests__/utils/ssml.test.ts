@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { parseSSMLMarks, parseSSMLLang, truncateSSMLAfterMark } from '@/utils/ssml';
+import {
+  genSSML,
+  genSSMLRaw,
+  parseSSMLMarks,
+  parseSSMLLang,
+  truncateSSMLAfterMark,
+} from '@/utils/ssml';
 
 // SSML with xml:lang on speak element (typical output from TTS with lang)
 const ssmlWithLang = (lang: string, body: string) =>
@@ -297,6 +303,54 @@ describe('parseSSMLMarks', () => {
       expect(plainText).toContain('Important');
       expect(plainText).toContain('text');
     });
+  });
+
+  // XMLSerializer writes &, < and > in text as &amp;, &lt; and &gt;. A voice
+  // reads the text the book shows, not `amp`, `lt` and `gt`.
+  describe('escaped symbols', () => {
+    it('should give the voices the text as the book shows it', () => {
+      const ssml = ssmlWithLang(
+        'en',
+        '<mark name="0"/>Tom &amp; Jerry ran to the &lt;old&gt; camp. <mark name="1"/>Two.',
+      );
+      const { plainText, marks } = parseSSMLMarks(ssml);
+
+      expect(marks.map((m) => m.text)).toEqual(['Tom & Jerry ran to the <old> camp. ', 'Two.']);
+      expect(plainText).toBe('Tom & Jerry ran to the <old> camp. Two.');
+      expect(marks[1]!.offset).toBe(35);
+    });
+
+    it('should unescape once, keeping an entity the book itself shows', () => {
+      // The book shows `&lt;p&gt;`, which XMLSerializer writes `&amp;lt;p&amp;gt;`.
+      const ssml = ssmlWithLang('en', '<mark name="0"/>Write &amp;lt;p&amp;gt; here.');
+      expect(parseSSMLMarks(ssml).marks[0]!.text).toBe('Write &lt;p&gt; here.');
+    });
+
+    it('should not read a symbol alone as a sentence', () => {
+      const ssml = ssmlWithLang(
+        'en',
+        '<mark name="0"/>One. <mark name="1"/>&amp; <mark name="2"/>Two.',
+      );
+      expect(parseSSMLMarks(ssml).marks.map((m) => m.name)).toEqual(['0', '2']);
+    });
+  });
+});
+
+describe('genSSML and genSSMLRaw', () => {
+  const text = 'Tom & Jerry ran to the <old> "camp" and wrote &lt;p&gt;';
+
+  it('should escape the text sent to Edge', () => {
+    // An SSML guide can show a tag at the start of a sentence: it is text too.
+    for (const shown of [text, '<break time="1s"/> pauses here.']) {
+      const ssml = genSSML('en-US', shown, 'en-US-AriaNeural', 1);
+      const doc = new DOMParser().parseFromString(ssml, 'application/xml');
+      expect(doc.getElementsByTagName('parsererror')).toHaveLength(0);
+      expect(doc.documentElement.textContent!.trim()).toBe(shown);
+    }
+  });
+
+  it('should read a selection back as it was selected', () => {
+    expect(parseSSMLMarks(genSSMLRaw(text)).marks[0]!.text.trim()).toBe(text);
   });
 });
 

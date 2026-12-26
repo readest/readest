@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   login: vi.fn(),
   opds: vi.fn(async (_verbose?: boolean) => {}),
   abs: vi.fn(async () => {}),
+  bookorbit: vi.fn(async () => {}),
   pull: vi.fn(async (_full?: boolean, _verbose?: boolean) => {}),
   stages: [] as (() => Promise<void>)[],
 }));
@@ -20,8 +21,11 @@ vi.mock('@/hooks/useOPDSSubscriptions', () => ({
   useOPDSSubscriptions: () => ({ checkOPDSSubscriptions: h.opds }),
 }));
 vi.mock('@/hooks/useABSSync', () => ({ useABSSync: () => ({ checkABSServers: h.abs }) }));
+vi.mock('@/hooks/useBookOrbitLibrarySync', () => ({
+  useBookOrbitLibrarySync: () => ({ checkBookOrbitLibrary: h.bookorbit }),
+}));
 vi.mock('@/hooks/usePullToRefresh', () => ({
-  usePullToRefresh: (_ref: unknown, ...stages: (() => Promise<void>)[]) => {
+  usePullToRefresh: (_scroller: unknown, ...stages: (() => Promise<void>)[]) => {
     h.stages = stages;
   },
 }));
@@ -55,7 +59,7 @@ afterEach(() => {
 for (const [stage, fullRefresh] of [false, true].entries()) {
   describe(`library refresh stage ${stage + 1}`, () => {
     const refresh = async () => {
-      renderHook(() => useLibraryRefresh({ current: null }, h.pull));
+      renderHook(() => useLibraryRefresh(null, h.pull));
       await act(() => h.stages[stage]!());
     };
 
@@ -66,6 +70,7 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
       await refresh();
       expect(h.login).not.toHaveBeenCalled();
       expect(h.opds).toHaveBeenCalledWith(true);
+      expect(h.bookorbit).toHaveBeenCalledTimes(1);
       expect(h.pull).toHaveBeenCalledWith(fullRefresh, true);
     });
 
@@ -154,7 +159,7 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
             finishOPDS = resolve;
           }),
       );
-      renderHook(() => useLibraryRefresh({ current: null }, h.pull));
+      renderHook(() => useLibraryRefresh(null, h.pull));
       let completed = false;
       const pending = h.stages[stage]!().then(() => {
         completed = true;

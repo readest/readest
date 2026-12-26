@@ -149,10 +149,10 @@ export const clearWebOneDriveToken = (): void => {
   getStorage()?.removeItem(WEB_TOKEN_KEY);
 };
 
-/** Whether a usable (non-expired) access token is stored. */
+/** A stored refresh token, or an access token that hasn't expired yet. */
 export const hasValidWebOneDriveToken = (now: number = Date.now()): boolean => {
   const tokens = loadWebOneDriveToken();
-  return !!tokens && now < tokens.expiresAt;
+  return !!tokens && (!!tokens.refreshToken || now < tokens.expiresAt);
 };
 
 /**

@@ -15,6 +15,7 @@ import {
   TEXT_SELECTED_CLASS,
   ThemeCode,
 } from '@/utils/style';
+import { getOSPlatform } from '@/utils/misc';
 import { CustomFont } from '@/styles/fonts';
 import { ViewSettings } from '@/types/book';
 import {
@@ -129,6 +130,27 @@ describe('getFontStyles branches (via getStyles)', () => {
     const css = getStyles(vs, theme);
     expect(css).toContain(':where(html)');
     expect(css).toMatch(/:where\(html\)\s*\{\s*font-family: var\(--serif\)/);
+  });
+
+  // Linux fonts such as DejaVu Sans carry black-and-white glyphs for emoji like
+  // 😭, and Chromium drew them in place of the color emoji font while 💀, which
+  // DejaVu lacks, came out in color (#8690). Only Linux gets the rule.
+  it('renders default-emoji characters with Unicode presentation on Linux only (#8690)', () => {
+    const vs = makeViewSettings({ overrideFont: false, defaultFont: 'Serif' });
+    try {
+      vi.mocked(getOSPlatform).mockReturnValue('linux');
+      const css = getStyles(vs, theme);
+      expect(
+        css.split('@layer emoji-presentation { * { font-variant-emoji: unicode !important; } }'),
+      ).toHaveLength(2);
+      expect(css.match(/font-variant-emoji/g)).toHaveLength(1);
+      for (const platform of ['macos', 'windows', 'ios', 'android'] as const) {
+        vi.mocked(getOSPlatform).mockReturnValue(platform);
+        expect(getStyles(vs, theme)).not.toContain('font-variant-emoji');
+      }
+    } finally {
+      vi.mocked(getOSPlatform).mockReturnValue('macos');
+    }
   });
 
   // The monospace injection is zero-specificity too, so a book's own code font
@@ -639,12 +661,28 @@ describe('getColorStyles branches (via getStyles)', () => {
       expect(imgBlock).not.toContain('mix-blend-mode: multiply');
     });
 
-    it('keeps the grayscale + multiply treatment when invert is off in dark mode', () => {
+    // They turned gray and all but black on the dark page (#9520).
+    it('leaves pictures as they are when invert is off in dark mode', () => {
       const vs = makeViewSettings({ invertImgColorInDark: false, overrideColor: true });
       const theme = makeThemeCode({ isDarkMode: true, bg: '#1a1a1a', fg: '#e0e0e0' });
       const imgBlock = getImgBlock(getStyles(vs, theme));
-      expect(imgBlock).toContain('filter: grayscale(100%) contrast(1.2) brightness(1.2);');
-      expect(imgBlock).toContain('mix-blend-mode: multiply;');
+      expect(imgBlock).not.toContain('filter:');
+      expect(imgBlock).not.toContain('mix-blend-mode');
+    });
+
+    // The rule for these outranks the plain `img` one.
+    it('leaves the only picture of a sized paragraph as it is there too, and only there', () => {
+      const multiplies = (isDarkMode: boolean, overrideColor: boolean) =>
+        [
+          ...getStyles(
+            makeViewSettings({ invertImgColorInDark: false, overrideColor }),
+            makeThemeCode({ isDarkMode }),
+          ).matchAll(/p\[width\]\[height\] > img:only-child\s*\{([^}]*)\}/g),
+        ].some((m) => m[1]!.includes('mix-blend-mode: multiply;'));
+      expect(multiplies(true, true)).toBe(false);
+      expect(multiplies(true, false)).toBe(true);
+      expect(multiplies(false, true)).toBe(true);
+      expect(multiplies(false, false)).toBe(true);
     });
 
     it('keeps multiply in light mode when overrideColor is on regardless of invert', () => {
@@ -785,6 +823,28 @@ describe('getColorStyles branches (via getStyles)', () => {
     });
     const css = getStyles(vs, theme);
     expect(css).toContain('color: #ff6600 !important');
+  });
+
+  it('sets --override-text-color only with overrideColor in dark mode (#8697)', () => {
+    const dark = makeThemeCode({
+      isDarkMode: true,
+      bg: '#1a1a1a',
+      fg: '#e0e0e0',
+      primary: '#ff6600',
+    });
+    const css = getStyles(makeViewSettings({ overrideColor: true }), dark);
+    expect(css).toMatch(/html \{[^}]*--override-text-color: #e0e0e0;/);
+    expect(css).toMatch(/a:any-link \{[^}]*--override-text-color: #ff6600;/);
+    for (const [overrideColor, isDarkMode] of [
+      [false, true],
+      [true, false],
+      [false, false],
+    ]) {
+      const theme = makeThemeCode({ ...dark, isDarkMode });
+      expect(getStyles(makeViewSettings({ overrideColor }), theme)).not.toContain(
+        '--override-text-color',
+      );
+    }
   });
 
   it('does not apply lightblue link color in light mode', () => {

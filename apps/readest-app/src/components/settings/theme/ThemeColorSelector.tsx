@@ -13,6 +13,7 @@ interface ThemeColorSelectorProps {
   onThemeColorChange: (name: string) => void;
   onEditTheme: (name: string) => void;
   onCreateTheme: () => void;
+  'data-setting-id'?: string;
 }
 
 const ThemeColorSelector: React.FC<ThemeColorSelectorProps> = ({
@@ -22,13 +23,14 @@ const ThemeColorSelector: React.FC<ThemeColorSelectorProps> = ({
   onThemeColorChange,
   onEditTheme,
   onCreateTheme,
+  'data-setting-id': dataSettingId,
 }) => {
   const _ = useTranslation();
   const iconSize16 = useResponsiveSize(16);
   const iconSize24 = useResponsiveSize(24);
 
   return (
-    <div>
+    <div data-setting-id={dataSettingId}>
       <SectionTitle className='mb-2'>{_('Theme Color')}</SectionTitle>
       <div className='grid grid-cols-3 gap-4'>
         {themes.map(({ name, label, colors, isCustomizable }) => (

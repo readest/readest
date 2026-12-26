@@ -135,142 +135,137 @@ const CJK_VOLUME_HEADING = new RegExp(
   `第[ 　]*[${CJK_NUMBER_CHARS}][ 　${CJK_NUMBER_CHARS}]*(卷|本|册|冊|部)`,
 );
 
+// English headings without a number of their own, in English rules and Korean or
+// Japanese books alike.
+const PREFACE_KEYWORDS = [
+  'Prologue',
+  'Epilogue',
+  'Introduction',
+  'Foreword',
+  'Preface',
+  'Afterword',
+];
+
+// Korean and Japanese headings that carry no number of their own.
+const KO_KEYWORD_HEADINGS = String.raw`프롤로그|에필로그|(?:외전|번외)편?|작가[ \t　]*후기`;
+const JA_KEYWORD_HEADINGS =
+  'プロローグ|エピローグ|序章|終章|幕間|間章|断章|閑話|番外編?|外伝|まえがき|はしがき|あとがき';
+const KEYWORD_HEADING: Record<string, RegExp> = {
+  ko: new RegExp(`^(?:${KO_KEYWORD_HEADINGS}|${PREFACE_KEYWORDS.join('|')})`, 'i'),
+  ja: new RegExp(`^(?:${JA_KEYWORD_HEADINGS}|${PREFACE_KEYWORDS.join('|')})`, 'i'),
+};
+const KANJI_DIGITS: Record<string, number> = {
+  〇: 0,
+  零: 0,
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+};
+const KANJI_UNITS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 };
+
+// "12", "１２", "十二" or "一二" as 12.
+const parseHeadingNumber = (text: string): number => {
+  if (/^[0-9０-９]+$/.test(text)) {
+    return Number(text.replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10)));
+  }
+  // Without 十, 百 or 千, each kanji digit is one place: 一〇 is 10.
+  if (![...text].some((char) => KANJI_UNITS[char])) {
+    return Number([...text].map((char) => KANJI_DIGITS[char]).join(''));
+  }
+  let total = 0;
+  let digit = 0;
+  for (const char of text) {
+    const unit = KANJI_UNITS[char];
+    if (unit) {
+      total += (digit || 1) * unit;
+      digit = 0;
+    } else {
+      digit = KANJI_DIGITS[char] ?? 0;
+    }
+  }
+  return total + digit;
+};
+
+// The number a Korean or Japanese heading counts by, and its series: the
+// characters right around the number, so "第…回" and "第…編" count apart, as
+// do "…화" and "…." headings. A unit counts past spaces ("제 2 장"), a title
+// word doesn't, even one that starts like a unit ("001 재회", "003 화해").
+const headingSeries = (heading: string, language: string) => {
+  if (KEYWORD_HEADING[language]?.test(heading)) return undefined;
+  const match = /[0-9０-９]+|[〇零一二三四五六七八九十百千]+/.exec(heading);
+  if (!match) return undefined;
+  const before = heading.slice(0, match.index).trimEnd().slice(-1);
+  const after = /^(?:(\p{L})|[ \t　]+([화장회편章話回節部巻幕編篇夜])차?(?!\p{L}))/u.exec(
+    heading.slice(match.index + match[0].length),
+  );
+  return { key: before + (after?.[1] ?? after?.[2] ?? ''), number: parseHeadingNumber(match[0]) };
+};
+
+// A byte order mark names the encoding outright, so it is read before any
+// guessing. UTF-16 text that is mostly ASCII is also valid UTF-8 once the BOM
+// is skipped (every other byte is NUL), so the UTF-8 checks would claim it.
+const encodingFromBom = (bytes: Uint8Array): string | undefined => {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return 'utf-16le';
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return 'utf-16be';
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return 'utf-8';
+  return undefined;
+};
+
 export class TxtToEpubConverter {
   public async convert(options: Txt2EpubOptions): Promise<ConversionResult> {
-    if (options.file.size <= LARGE_TXT_THRESHOLD_BYTES) {
-      return await this.convertSmallFile(options);
-    }
-    return await this.convertLargeFile(options);
-  }
-
-  private async convertSmallFile(options: Txt2EpubOptions): Promise<ConversionResult> {
-    const { file: txtFile, author: providedAuthor, language: providedLanguage } = options;
-
-    let fileContent: ArrayBuffer | null = await txtFile.arrayBuffer();
-    const detectedEncoding = this.detectEncoding(fileContent) || 'utf-8';
-    const runtimeEncoding = this.resolveSupportedEncoding(detectedEncoding);
-    // console.log(`Detected encoding: ${detectedEncoding}, runtime encoding: ${runtimeEncoding}`);
-    const decoder = new TextDecoder(runtimeEncoding);
-    let txtContent: string | null = decoder.decode(fileContent).trim();
-    fileContent = null;
-
-    const filenameMeta = extractTxtFilenameMetadata(txtFile.name);
-    const bookTitle = filenameMeta.title;
-    const fileName = `${bookTitle}.epub`;
-
-    const fileHeader = txtContent.slice(0, 1024);
-    const authorMatch =
-      fileHeader.match(/[【\[]?作者[】\]]?[:：\s]\s*(.+)\r?\n/) ||
-      fileHeader.match(/[【\[]?\s*(.+)\s+著\s*[】\]]?\r?\n/);
-    let matchedAuthor = authorMatch ? authorMatch[1]!.trim() : '';
-    try {
-      matchedAuthor = matchedAuthor.replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '');
-    } catch {}
-    const headerAuthor = isPlausibleAuthorName(matchedAuthor) ? matchedAuthor : '';
-    const author = headerAuthor || filenameMeta.author || providedAuthor || '';
-    const language = providedLanguage || detectLanguage(txtContent);
-    // console.log(`Detected language: ${language}`);
-    const identifier = await partialMD5(txtFile);
-    const metadata = { bookTitle, author, language, identifier };
-
-    const fallbackParagraphsPerChapter = 100;
-    let chapters = this.extractChapters(txtContent, metadata, {
-      linesBetweenSegments: 8,
-      fallbackParagraphsPerChapter,
-    });
-
-    if (chapters.length === 0) {
-      throw new Error('No chapters detected.');
-    }
-
-    if (chapters.length <= 1) {
-      const probeChapterCount = this.probeChapterCount(txtContent, metadata, {
-        linesBetweenSegments: 7,
-        fallbackParagraphsPerChapter,
-      });
-      chapters = this.extractChapters(txtContent, metadata, {
-        linesBetweenSegments: probeChapterCount > 1 ? 7 : 6,
-        fallbackParagraphsPerChapter,
-      });
-    }
-    // Chapter HTML is the remaining corpus; drop the decoded TXT before zip.
-    txtContent = null;
-
+    // Let the decoded text go before the ZIP writer starts buffering chapters.
+    const { chapters, metadata } = await this.readChapters(options);
     const blob = await this.createEpub(chapters, metadata);
     return {
-      file: new File([blob], fileName),
-      bookTitle,
+      file: new File([blob], `${metadata.bookTitle}.epub`),
+      bookTitle: metadata.bookTitle,
       chapterCount: chapters.length,
-      language,
+      language: metadata.language,
     };
   }
 
-  private async convertLargeFile(options: Txt2EpubOptions): Promise<ConversionResult> {
-    const { file: txtFile, author: providedAuthor, language: providedLanguage } = options;
-    const detectedEncoding = (await this.detectEncodingFromFile(txtFile)) || 'utf-8';
-    const runtimeEncoding = this.resolveSupportedEncoding(detectedEncoding);
-    // console.log(`Detected encoding: ${detectedEncoding}, runtime encoding: ${runtimeEncoding}`);
-
-    const filenameMeta = extractTxtFilenameMetadata(txtFile.name);
-    const bookTitle = filenameMeta.title;
-    const fileName = `${bookTitle}.epub`;
-    // The language is read from a longer sample than the author (#7435).
-    // LANGUAGE_SAMPLE_MAX_CHARS fits in HEADER_TEXT_MAX_BYTES even at 4 bytes a
-    // character, so both paths see the same sample.
-    const fileHeader = await this.readHeaderTextFromFile(
-      txtFile,
-      runtimeEncoding,
-      LANGUAGE_SAMPLE_MAX_CHARS,
-      HEADER_TEXT_MAX_BYTES,
-    );
-
-    const { author, language } = this.extractAuthorAndLanguage(
-      fileHeader,
-      filenameMeta.author ?? providedAuthor,
-      providedLanguage,
-    );
-    // console.log(`Detected language: ${language}`);
-    const identifier = await partialMD5(txtFile);
-    const metadata = { bookTitle, author, language, identifier };
-
-    const fallbackParagraphsPerChapter = 100;
-    let chapters = await this.extractChaptersFromFileBySegments(
-      txtFile,
-      runtimeEncoding,
-      metadata,
-      {
-        linesBetweenSegments: 8,
-        fallbackParagraphsPerChapter,
-      },
-    );
-
-    if (chapters.length === 0) {
-      throw new Error('No chapters detected.');
+  private async readChapters({ file, author, language }: Txt2EpubOptions) {
+    let text: string | undefined;
+    let encoding: string;
+    if (file.size <= LARGE_TXT_THRESHOLD_BYTES) {
+      const buffer = await file.arrayBuffer();
+      encoding = this.resolveSupportedEncoding(this.detectEncoding(buffer));
+      text = new TextDecoder(encoding).decode(buffer).trim();
+    } else {
+      encoding = this.resolveSupportedEncoding(await this.detectEncodingFromFile(file));
     }
 
-    if (chapters.length <= 1) {
-      const probeChapterCount = await this.probeChapterCountFromFileBySegments(
-        txtFile,
-        runtimeEncoding,
-        metadata,
-        {
-          linesBetweenSegments: 7,
-          fallbackParagraphsPerChapter,
-        },
-      );
-      chapters = await this.extractChaptersFromFileBySegments(txtFile, runtimeEncoding, metadata, {
-        linesBetweenSegments: probeChapterCount > 1 ? 7 : 6,
-        fallbackParagraphsPerChapter,
-      });
-    }
-
-    const blob = await this.createEpub(chapters, metadata);
-    return {
-      file: new File([blob], fileName),
-      bookTitle,
-      chapterCount: chapters.length,
-      language,
+    const filename = extractTxtFilenameMetadata(file.name);
+    const header = text ?? (await this.readHeaderTextFromFile(file, encoding));
+    const metadata = {
+      bookTitle: filename.title,
+      ...this.extractAuthorAndLanguage(header, filename.author || author, language),
+      identifier: await partialMD5(file),
     };
+    const extract = (linesBetweenSegments: number) => {
+      const option = { linesBetweenSegments, fallbackParagraphsPerChapter: 100 };
+      return text === undefined
+        ? this.extractChaptersFromFileBySegments(file, encoding, metadata, option)
+        : this.extractChapters(text, metadata, option);
+    };
+
+    let chapters = await extract(8);
+    if (!chapters.length) throw new Error('No chapters detected.');
+    if (chapters.length === 1) {
+      const option = { linesBetweenSegments: 7, fallbackParagraphsPerChapter: 100 };
+      const count =
+        text === undefined
+          ? await this.probeChapterCountFromFileBySegments(file, encoding, metadata, option)
+          : this.probeChapterCount(text, metadata, option);
+      chapters = await extract(count > 1 ? 7 : 6);
+    }
+    return { chapters, metadata };
   }
 
   private extractChapters(
@@ -376,104 +371,85 @@ export class TxtToEpubConverter {
     return chapterCount;
   }
 
-  private async detectEncodingFromFile(file: File): Promise<string | undefined> {
-    const headSampleSize = Math.min(file.size, ENCODING_HEAD_SAMPLE_BYTES);
-    const headBuffer = await file.slice(0, headSampleSize).arrayBuffer();
-    const headSample = new Uint8Array(headBuffer);
+  private detectEncoding(buffer: ArrayBuffer): string {
+    const head = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, ENCODING_HEAD_SAMPLE_BYTES));
+    const bom = encodingFromBom(head);
+    if (bom) return bom;
 
     try {
-      this.assertStrictUtf8Sample(headSample);
-      if (file.size > headSampleSize * 2) {
-        const midSampleSize = Math.min(ENCODING_MID_SAMPLE_BYTES, file.size - headSampleSize);
-        const midSampleStart = Math.floor((file.size - midSampleSize) / 2);
-        const midBuffer = await file
-          .slice(midSampleStart, midSampleStart + midSampleSize)
-          .arrayBuffer();
-        this.assertStrictUtf8Sample(new Uint8Array(midBuffer));
+      this.assertStrictUtf8Sample(head);
+      if (buffer.byteLength > head.length * 2) {
+        const start = Math.floor((buffer.byteLength - ENCODING_MID_SAMPLE_BYTES) / 2);
+        this.assertStrictUtf8Sample(new Uint8Array(buffer, start, ENCODING_MID_SAMPLE_BYTES));
       }
       return 'utf-8';
     } catch {
-      let validBytes = 0;
-      let checkedBytes = 0;
-      const sampleSize = Math.min(headSample.length, 10000);
-
-      for (let i = 0; i < sampleSize; i++) {
-        try {
-          new TextDecoder('utf-8', { fatal: true }).decode(headSample.slice(i, i + 100));
-          validBytes += 100;
-          checkedBytes += 100;
-          i += 99;
-        } catch {
-          checkedBytes++;
-        }
-      }
-
-      const validPercentage = checkedBytes > 0 ? (validBytes / checkedBytes) * 100 : 0;
-      console.log(`UTF-8 validity: ${validPercentage.toFixed(2)}%`);
-      if (validPercentage > 80) {
-        console.log('Treating as UTF-8 despite some invalid sequences');
-        return 'utf-8';
-      }
+      return this.guessEncoding(head);
     }
-
-    if (headSample[0] === 0xff && headSample[1] === 0xfe) {
-      return 'utf-16le';
-    }
-
-    if (headSample[0] === 0xfe && headSample[1] === 0xff) {
-      return 'utf-16be';
-    }
-
-    if (headSample[0] === 0xef && headSample[1] === 0xbb && headSample[2] === 0xbf) {
-      return 'utf-8';
-    }
-
-    const sample = headSample.slice(0, Math.min(1024, headSample.length));
-    let highByteCount = 0;
-    for (let i = 0; i < sample.length; i++) {
-      if (sample[i]! >= 0x80) {
-        highByteCount++;
-      }
-    }
-
-    const highByteRatio = sample.length > 0 ? highByteCount / sample.length : 0;
-    if (highByteRatio > 0.3) {
-      return 'gbk';
-    }
-
-    if (highByteRatio > 0.1) {
-      let sjisPattern = false;
-      for (let i = 0; i < sample.length - 1; i++) {
-        const b1 = sample[i]!;
-        const b2 = sample[i + 1]!;
-        if (
-          ((b1 >= 0x81 && b1 <= 0x9f) || (b1 >= 0xe0 && b1 <= 0xfc)) &&
-          ((b2 >= 0x40 && b2 <= 0x7e) || (b2 >= 0x80 && b2 <= 0xfc))
-        ) {
-          sjisPattern = true;
-          break;
-        }
-      }
-
-      if (sjisPattern) {
-        return 'shift-jis';
-      }
-
-      return 'gb18030';
-    }
-
-    return 'utf-8';
   }
 
-  private async readHeaderTextFromFile(
-    file: File,
-    encoding: string,
-    maxChars: number,
-    maxBytes: number,
-  ): Promise<string> {
-    const decoder = new TextDecoder(encoding);
-    const headerBytes = await file.slice(0, Math.min(file.size, maxBytes)).arrayBuffer();
-    return decoder.decode(headerBytes).slice(0, maxChars).trim();
+  private async detectEncodingFromFile(file: File): Promise<string> {
+    const headSize = Math.min(file.size, ENCODING_HEAD_SAMPLE_BYTES);
+    const head = new Uint8Array(await file.slice(0, headSize).arrayBuffer());
+    const bom = encodingFromBom(head);
+    if (bom) return bom;
+
+    try {
+      this.assertStrictUtf8Sample(head);
+      if (file.size > headSize * 2) {
+        const start = Math.floor((file.size - ENCODING_MID_SAMPLE_BYTES) / 2);
+        const mid = await file.slice(start, start + ENCODING_MID_SAMPLE_BYTES).arrayBuffer();
+        this.assertStrictUtf8Sample(new Uint8Array(mid));
+      }
+      return 'utf-8';
+    } catch {
+      return this.guessEncoding(head);
+    }
+  }
+
+  private guessEncoding(head: Uint8Array): string {
+    // Count valid 100 byte windows, stepping one byte past an error. Even the
+    // final window can extend at most 99 bytes past the sample, so stop once
+    // reaching more than 80% valid bytes is impossible.
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const sampleSize = Math.min(head.length, 10000);
+    let checked = 0;
+    let invalid = 0;
+    while (checked < sampleSize && invalid * 5 < sampleSize + 99) {
+      try {
+        decoder.decode(head.subarray(checked, checked + 100));
+        checked += 100;
+      } catch {
+        invalid++;
+        checked++;
+      }
+    }
+    if (invalid * 5 < checked) return 'utf-8';
+
+    const sample = head.subarray(0, 1024);
+    let highBytes = 0;
+    for (const byte of sample) {
+      if (byte >= 0x80) highBytes++;
+    }
+    if (highBytes > sample.length * 0.3) return 'gbk';
+    if (highBytes <= sample.length * 0.1) return 'utf-8';
+
+    for (let i = 1; i < sample.length; i++) {
+      const lead = sample[i - 1]!;
+      const trail = sample[i]!;
+      if (
+        ((lead >= 0x81 && lead <= 0x9f) || (lead >= 0xe0 && lead <= 0xfc)) &&
+        ((trail >= 0x40 && trail <= 0x7e) || (trail >= 0x80 && trail <= 0xfc))
+      ) {
+        return 'shift-jis';
+      }
+    }
+    return 'gb18030';
+  }
+
+  private async readHeaderTextFromFile(file: File, encoding: string): Promise<string> {
+    const header = await file.slice(0, Math.min(file.size, HEADER_TEXT_MAX_BYTES)).arrayBuffer();
+    return new TextDecoder(encoding).decode(header).slice(0, LANGUAGE_SAMPLE_MAX_CHARS).trim();
   }
 
   private async *iterateSegmentsFromFile(
@@ -484,33 +460,31 @@ export class TxtToEpubConverter {
     const reader = file.stream().getReader();
     const decoder = new TextDecoder(encoding);
     const segmentRegex = this.createSegmentRegex(linesBetweenSegments);
+    // The shortest divider that crosses a chunk boundary fits in `overlap`
+    // characters on each side, so check the chunk and that window without
+    // copying the chunk. Split the full text on a hit so even a longer
+    // divider is removed in full.
+    const overlap = Math.max(2 * linesBetweenSegments, 10) - 1;
+    let tail = '';
     let pending = '';
     let completed = false;
 
     try {
-      while (true) {
+      while (!completed) {
         const { value, done } = await reader.read();
-        if (done) {
-          completed = true;
-          break;
+        completed = done;
+        const chunk = decoder.decode(value, { stream: !done });
+        pending += chunk;
+        if (!segmentRegex.test(chunk) && !segmentRegex.test(tail + chunk.slice(0, overlap))) {
+          tail = (tail + chunk).slice(-overlap);
+          continue;
         }
-        if (!value) continue;
-        pending += decoder.decode(value, { stream: true });
-        const consumed = this.consumeCompleteSegments(pending, segmentRegex);
-        pending = consumed.pending;
-        for (const segment of consumed.segments) {
-          yield segment;
-        }
+        const segments = pending.split(segmentRegex);
+        pending = segments.pop()!;
+        tail = pending.slice(-overlap);
+        for (const segment of segments) yield segment;
       }
-
-      pending += decoder.decode();
-      const consumed = this.consumeCompleteSegments(pending, segmentRegex);
-      for (const segment of consumed.segments) {
-        yield segment;
-      }
-      if (consumed.pending) {
-        yield consumed.pending;
-      }
+      if (pending) yield pending;
     } finally {
       if (!completed) {
         try {
@@ -519,42 +493,6 @@ export class TxtToEpubConverter {
       }
       reader.releaseLock();
     }
-  }
-
-  *iterateSegmentsFromTextChunks(
-    chunks: Iterable<string>,
-    linesBetweenSegments: number,
-  ): Generator<string> {
-    const segmentRegex = this.createSegmentRegex(linesBetweenSegments);
-    let pending = '';
-
-    for (const chunk of chunks) {
-      pending += chunk;
-      const consumed = this.consumeCompleteSegments(pending, segmentRegex);
-      pending = consumed.pending;
-      for (const segment of consumed.segments) {
-        yield segment;
-      }
-    }
-
-    if (pending) {
-      yield pending;
-    }
-  }
-
-  private consumeCompleteSegments(
-    pending: string,
-    segmentRegex: RegExp,
-  ): { segments: string[]; pending: string } {
-    const segments: string[] = [];
-    let match = segmentRegex.exec(pending);
-    while (match) {
-      segments.push(pending.slice(0, match.index));
-      pending = pending.slice(match.index + match[0].length);
-      segmentRegex.lastIndex = 0;
-      match = segmentRegex.exec(pending);
-    }
-    return { segments, pending };
   }
 
   private extractAuthorAndLanguage(
@@ -576,6 +514,104 @@ export class TxtToEpubConverter {
     return { author, language };
   }
 
+  private matchHeadings(segment: string, language: string) {
+    let sanitizedSegment = segment;
+    let previousSegment: string;
+    do {
+      previousSegment = sanitizedSegment;
+      sanitizedSegment = sanitizedSegment.replace(/<!--.*?-->/gs, '');
+    } while (sanitizedSegment !== previousSegment);
+    const trimmedSegment = sanitizedSegment.trim();
+    if (!trimmedSegment) return { trimmedSegment, matches: [] };
+
+    const chapterRegexps = this.createChapterRegexps(language);
+    const numberedInSequence = language === 'ko' || language === 'ja';
+    let unsequenced: string[] | undefined;
+    for (const chapterRegex of chapterRegexps) {
+      const tryMatches = trimmedSegment.split(chapterRegex);
+      if (!this.isGoodMatches(tryMatches)) continue;
+      const matches = this.joinAroundUndefined(tryMatches);
+      if (!numberedInSequence) return { trimmedSegment, matches };
+      // A later tier whose numbers run in sequence wins over an earlier one
+      // whose numbers don't ("남은 기회 3회" lines in a book headed "001").
+      const sequenced = this.keepHeadingsInSequence(matches, language);
+      if (sequenced && this.isGoodMatches(sequenced)) return { trimmedSegment, matches: sequenced };
+      if (unsequenced) continue;
+      unsequenced = matches;
+      // A segment that opens on a numbered heading is a chapter set apart on
+      // its own, so a numbered list in it doesn't count as a sequence.
+      if (!matches[0]?.trim() && headingSeries(matches[1]!.trim(), language)) break;
+    }
+    return { trimmedSegment, matches: unsequenced ?? [] };
+  }
+
+  /**
+   * Korean and Japanese chapters count up one by one, so a numbered heading
+   * with no heading of its series one apart near it is prose that looks like
+   * one ("3장 남았다!", "HP 100"): put it back into the text. Returns undefined
+   * when no two headings of a series run in sequence, which leaves nothing to
+   * judge by (issue #9222).
+   */
+  private keepHeadingsInSequence(matches: string[], language: string): string[] | undefined {
+    const headings = new Map<number, { key: string; number: number; title: string }>();
+    const series = new Map<string, { index: number; number: number }[]>();
+    for (let i = 1; i < matches.length; i += 2) {
+      const title = matches[i]!.trim();
+      const heading = headingSeries(title, language);
+      if (!heading) continue;
+      headings.set(i, { ...heading, title });
+      const list = series.get(heading.key) ?? [];
+      list.push({ index: i, number: heading.number });
+      series.set(heading.key, list);
+    }
+    const kept = new Set<number>();
+    // Parts of one chapter follow each other with their own titles ("5화
+    // (1)", "5화 (2)") and hold on their own. A status line repeated word for
+    // word ("남은 기회 3회") doesn't.
+    for (const [i, heading] of headings) {
+      const next = headings.get(i + 2);
+      if (
+        next?.key === heading.key &&
+        next.number === heading.number &&
+        next.title !== heading.title
+      ) {
+        kept.add(i).add(i + 2);
+      }
+    }
+    let inSequence = false;
+    for (const list of series.values()) {
+      // Parts share a number, so a run of one number counts as one step. A
+      // run is in sequence when one of the three runs before it is one less
+      // or one of the three after it is one more, so two stray lines between
+      // headings can't hide one.
+      const runs: { number: number; indices: number[] }[] = [];
+      for (const heading of list) {
+        const last = runs.at(-1);
+        if (last?.number === heading.number) last.indices.push(heading.index);
+        else runs.push({ number: heading.number, indices: [heading.index] });
+      }
+      runs.forEach((run, r) => {
+        const before = runs.slice(Math.max(0, r - 3), r);
+        const after = runs.slice(r + 1, r + 4);
+        if (
+          before.some((other) => other.number === run.number - 1) ||
+          after.some((other) => other.number === run.number + 1)
+        ) {
+          inSequence = true;
+          for (const index of run.indices) kept.add(index);
+        }
+      });
+    }
+    if (!inSequence) return undefined;
+    const result = [matches[0] ?? ''];
+    for (let i = 1; i < matches.length; i += 2) {
+      const content = matches[i + 1] ?? '';
+      if (kept.has(i) || !headings.has(i)) result.push(matches[i]!, content);
+      else result[result.length - 1] += `\n${matches[i]}\n${content}`;
+    }
+    return result;
+  }
+
   private extractChaptersFromSegment(
     segment: string,
     metadata: Metadata,
@@ -584,24 +620,8 @@ export class TxtToEpubConverter {
   ): Chapter[] {
     const { language } = metadata;
     const { fallbackParagraphsPerChapter } = option;
-    let sanitizedSegment = segment;
-    let previousSegment: string;
-    do {
-      previousSegment = sanitizedSegment;
-      sanitizedSegment = sanitizedSegment.replace(/<!--.*?-->/gs, '');
-    } while (sanitizedSegment !== previousSegment);
-    const trimmedSegment = sanitizedSegment.trim();
+    const { trimmedSegment, matches } = this.matchHeadings(segment, language);
     if (!trimmedSegment) return [];
-
-    const chapterRegexps = this.createChapterRegexps(language);
-    let matches: string[] = [];
-    for (const chapterRegex of chapterRegexps) {
-      const tryMatches = trimmedSegment.split(chapterRegex);
-      if (this.isGoodMatches(tryMatches)) {
-        matches = this.joinAroundUndefined(tryMatches);
-        break;
-      }
-    }
 
     if (matches.length === 0 && fallbackParagraphsPerChapter > 0) {
       const chapters: Chapter[] = [];
@@ -611,7 +631,10 @@ export class TxtToEpubConverter {
         const chunks = paragraphs.slice(i, i + fallbackParagraphsPerChapter);
         const formattedSegment = this.formatSegment(chunks.join('\n'));
         const title = `${chapterOffset + chapters.length + 1}`;
-        const content = `<h2>${title}</h2><p>${formattedSegment}</p>`;
+        // `title` is only a TOC placeholder: a TXT without any chapter heading
+        // has no real titles, and writing the index into the body put a stray
+        // "1" at the top of the book that read-aloud then spoke.
+        const content = `<p>${formattedSegment}</p>`;
         chapters.push({ title, content, isVolume: false, detected: false });
       }
       return chapters;
@@ -641,9 +664,9 @@ export class TxtToEpubConverter {
 
     if (matches[0] && matches[0].trim()) {
       const initialContent = matches[0].trim();
-      const firstLine = initialContent.split('\n')[0]!.trim();
+      const firstLine = initialContent.split('\n', 1)[0]!.trim();
       const segmentTitle =
-        (firstLine.length > 16 ? initialContent.split(/[\n\s\p{P}]/u)[0]!.trim() : firstLine) ||
+        (firstLine.length > 16 ? initialContent.split(/[\n\s\p{P}]/u, 1)[0]!.trim() : firstLine) ||
         initialContent.slice(0, 16);
       const formattedSegment = this.formatSegment(initialContent);
       segmentChapters.unshift({
@@ -664,24 +687,8 @@ export class TxtToEpubConverter {
   ): number {
     const { language } = metadata;
     const { fallbackParagraphsPerChapter } = option;
-    let sanitizedSegment = segment;
-    let previousSegment: string;
-    do {
-      previousSegment = sanitizedSegment;
-      sanitizedSegment = sanitizedSegment.replace(/<!--.*?-->/gs, '');
-    } while (sanitizedSegment !== previousSegment);
-    const trimmedSegment = sanitizedSegment.trim();
+    const { trimmedSegment, matches } = this.matchHeadings(segment, language);
     if (!trimmedSegment) return 0;
-
-    const chapterRegexps = this.createChapterRegexps(language);
-    let matches: string[] = [];
-    for (const chapterRegex of chapterRegexps) {
-      const tryMatches = trimmedSegment.split(chapterRegex);
-      if (this.isGoodMatches(tryMatches)) {
-        matches = this.joinAroundUndefined(tryMatches);
-        break;
-      }
-    }
 
     if (matches.length === 0 && fallbackParagraphsPerChapter > 0) {
       const paragraphs = trimmedSegment.split(/\n+/);
@@ -749,15 +756,15 @@ export class TxtToEpubConverter {
       const cjkNumber = `第[ 　${CJK_NUMBER_DIGITS}][ 　${CJK_NUMBER_CHARS}]*`;
       // Tier 1 — chapter units. Real headings; a title may attach directly
       // (第一章天地初开) or after a separator.
-      const chapterUnit = String.raw`[章节節回讲講篇话話](?:[：:、 　\(\)0-9]*[^\n-]{0,36})`;
+      const chapterUnit = String.raw`[章节節回讲講篇话話](?:[：:、 　\(\)0-9]*[^\n]{0,36})`;
       // Tier 2 — volume/measure-word units. These double as 量词 in prose
       // (第一封信 "the first letter", 第四本书 "the fourth book"), so a title only
       // counts when introduced by a separator (：:、, space, parens) or the line
       // ends — never a bare noun directly after the unit. See issue #4658.
-      const volumeUnit = String.raw`[卷本册冊部封](?:[：:、 　\(\)][：:、 　\(\)0-9]*[^\n-]{0,36})?`;
+      const volumeUnit = String.raw`[卷本册冊部封](?:[：:、 　\(\)][：:、 　\(\)0-9]*[^\n]{0,36})?`;
       const numberedHeading = String.raw`${cjkNumber}(?:${chapterUnit}|${volumeUnit})(?!\S)`;
-      const prefaceHeading = String.raw`(?:楔子|前言|简介|引言|序言|序章|总论|概论|后记|番外篇|番外|外传)(?:[：: 　][^\n-]{0,36})?(?!\S)`;
-      const englishHeading = String.raw`chapter[\s.]*[0-9]+(?:[：:. 　]+[^\n-]{0,50})?(?!\S)`;
+      const prefaceHeading = String.raw`(?:楔子|前言|简介|引言|序言|序章|总论|概论|后记|番外篇|番外|外传)(?:[：: 　][^\n]{0,36})?(?!\S)`;
+      const englishHeading = String.raw`chapter[\s.]*[0-9]+(?:[：:. 　]+[^\n]{0,50})?(?!\S)`;
       chapterRegexps.push(
         new RegExp(
           String.raw`(?:^|\n)\s*(` +
@@ -771,7 +778,7 @@ export class TxtToEpubConverter {
           String.raw`(?:^|\n)\s*` +
             '(' +
             [
-              String.raw`[一二三四五六七八九十][零〇一二三四五六七八九十百千万]?[：:、 　][^\n-]{0,36}(?=\n|$)`,
+              String.raw`[一二三四五六七八九十][零〇一二三四五六七八九十百千万]?[：:、 　][^\n]{0,36}(?=\n|$)`,
               String.raw`[0-9]+[^\n]{0,16}(?=\n|$)`,
             ].join('|') +
             ')',
@@ -782,14 +789,6 @@ export class TxtToEpubConverter {
     }
 
     const chapterKeywords = ['Chapter', 'Part', 'Section', 'Book', 'Volume', 'Act'];
-    const prefaceKeywords = [
-      'Prologue',
-      'Epilogue',
-      'Introduction',
-      'Foreword',
-      'Preface',
-      'Afterword',
-    ];
 
     const numberPattern = String.raw`(?:\d+|(?:[IVXLCDM]{2,}|V|X|L|C|D|M)\b)`;
     const dotNumberPattern = String.raw`\.\d{1,4}`;
@@ -802,12 +801,88 @@ export class TxtToEpubConverter {
       )
       .join('|');
 
-    const prefacePattern = prefaceKeywords
-      .map((k) => String.raw`${k}(?:[:.\-–—]?\s*${titlePattern})?`)
-      .join('|');
+    const prefacePattern = PREFACE_KEYWORDS.map(
+      (k) => String.raw`${k}(?:[:.\-–—]?\s*${titlePattern})?`,
+    ).join('|');
 
     const combinedPattern = String.raw`(?:^|\n)(${normalChapterPattern}|${prefacePattern})(?=\s|$)`;
-    chapterRegexps.push(new RegExp(combinedPattern, 'gi'));
+    // A Korean or Japanese heading is a whole line of at most 60 characters
+    // that doesn't end like a sentence (a single "." or "。"), so prose such as
+    // "12화 만에 돌아온 그가 웃었다." or "3장 남았다." stays in the body. Tier 1
+    // holds the headings with a unit or keyword, plus the English headings.
+    // Tier 2 holds bare numbers, which also number lists in prose. It is
+    // tried when tier 1 doesn't split the text, or when tier 1's numbers run
+    // in no sequence and tier 2's do (see matchHeadings).
+    const line = (headings: string[]) =>
+      String.raw`(?=[^\r\n]{1,60}\r?(?:\n|$))(?![^\n]*(?:[^.\n]\.|。)[ \t　]*\r?(?:\n|$))(?:${headings.join('|')})(?=\r?\n|$)`;
+    // Tier 2 keeps English keyword headings ("Epilogue: End") too, on one line.
+    const englishKeywordLine = String.raw`(?:${PREFACE_KEYWORDS.join('|')})(?:[ \t　:.\-–—][^\n\r]*)?`;
+    const cjkHeadingRegexps = (tier1: string[], tier2: string[]) => [
+      new RegExp(
+        String.raw`(?:^|\n)[ \t　]*(${line(tier1)}|(?:${normalChapterPattern}|${prefacePattern})(?=\s|$))`,
+        'gi',
+      ),
+      new RegExp(String.raw`(?:^|\n)[ \t　]*(${line([...tier2, englishKeywordLine])})`, 'gi'),
+    ];
+    const episodeHeading = String.raw`episode[ \t　]*\d{1,4}`;
+    if (language === 'ko') {
+      // Korean web novels head episodes "12화 재회", "제1장", "001. 재회" or
+      // "프롤로그" (issue #9222).
+      // An optional title after a separator: "12화. 재회", "1회차 (1)".
+      const title = String.raw`(?:[ \t　.:\-–—)\]][^\n\r]*)?`;
+      // Before the number, a book title, season or volume ("작품명 12화",
+      // "1권 : 제1장"). Quotes, colons and brackets mark dialogue and game
+      // status windows ("남은 횟수: 3회", "레벨: 1") instead, so a colon
+      // follows only a volume.
+      const prefixText = String.raw`[^\n\r"'“”‘’「」『』:：\[\]【】]`;
+      const prefix = String.raw`${prefixText}{1,30}?[ \t　]+`;
+      const volume = String.raw`${prefixText}{0,30}?\d{1,4}[ \t　]*(?:권|부)[ \t　]*[:：][ \t　]*`;
+      const special = `(?:${KO_KEYWORD_HEADINGS})${title}`;
+      chapterRegexps.push(
+        ...cjkHeadingRegexps(
+          [
+            String.raw`(?:${prefix}|${volume})?#?(?:제[ \t　]*)?\d{1,4}[ \t　]*(?:회차|화|장|회|편)${title}`,
+            `${episodeHeading}${title}`,
+            special,
+          ],
+          // A bare number's title can't start with a digit, so "2024. 3. 1"
+          // stays a date.
+          [
+            String.raw`#?\d{1,4}(?:[ \t　.:)\]]+(?![ \t　.:)\]\d])[^\n\r]*)?`,
+            String.raw`-[ \t　]*\d{1,4}[ \t　]*-${title}`,
+            String.raw`(?![\d#-])${prefix}\d{1,4}`,
+            special,
+          ],
+        ),
+      );
+    } else if (language === 'ja') {
+      // Japanese novels head chapters "第一章", "第1話　異世界へ", "１話",
+      // "プロローグ" or "閑話　休日", and older ones number sections with a
+      // bare "一", "二" or "一、午后の授業".
+      const numeral = '[0-9０-９〇零一二三四五六七八九十百千]';
+      const title = String.raw`(?:[ \t　.．:：・、,，「『（(【\-－―—~〜][^\n\r]*)?`;
+      const special = `(?:${JA_KEYWORD_HEADINGS})(?:${numeral}{1,6})?${title}`;
+      chapterRegexps.push(
+        ...cjkHeadingRegexps(
+          [
+            String.raw`(?:第[ \t　]*${numeral}{1,6}|[0-9０-９]{1,4})[ \t　]*(?:章|話|回|節|部|巻|幕|編|篇|夜)${title}`,
+            // "第一の手記": a short noun after の, so "第一の矢が放たれた" is prose.
+            String.raw`第${numeral}{1,6}の[^\n\r]{1,4}`,
+            `${episodeHeading}${title}`,
+            special,
+          ],
+          // A bare number's title can't start with a numeral, so "一、二、三と
+          // 数えた" stays prose.
+          [
+            String.raw`${numeral}{1,6}(?:[ \t　.．:：、,，)）]+(?![ \t　.．:：、,，)）]|${numeral})[^\n\r]*)?`,
+            `[（(【［]${numeral}{1,6}[）)】］]${title}`,
+            special,
+          ],
+        ),
+      );
+    } else {
+      chapterRegexps.push(new RegExp(combinedPattern, 'gi'));
+    }
 
     // Second-tier: bare numbered headings like "1.1The Elements" or "1Building Data"
     // Dotted numbers (1.1, 1.2.3) allow an optional space before the title.
@@ -821,7 +896,7 @@ export class TxtToEpubConverter {
 
   private async createEpub(chapters: Chapter[], metadata: Metadata): Promise<Blob> {
     await configureZip();
-    const { BlobWriter, TextReader, ZipWriter } = await import('@zip.js/zip.js');
+    const { BlobWriter, TextReader, Uint8ArrayReader, ZipWriter } = await import('@zip.js/zip.js');
     const { bookTitle, author, language, identifier } = metadata;
 
     const zipWriter = new ZipWriter(new BlobWriter('application/epub+zip'), {
@@ -914,6 +989,8 @@ export class TxtToEpubConverter {
     // Add chapter files. Drop each chapter body from the chapters array before
     // zip.js buffers the entry so the full HTML corpus is not retained beside
     // BlobWriter's growing archive (folder TXT import converts many books).
+    const encoder = new TextEncoder();
+    let lastYield = performance.now();
     for (let i = 0; i < chapters.length; i++) {
       const chapter = chapters[i]!;
       const lang = language;
@@ -929,9 +1006,16 @@ export class TxtToEpubConverter {
           <body>${body}</body>
         </html>`.trim();
 
+      // Avoid a Blob round trip for every short chapter. Keep the asynchronous
+      // reader for long chapters and yield regularly during main thread imports.
+      const now = performance.now();
+      const useBlob = chapterContent.length > 64 * 1024 || now - lastYield >= 8;
+      if (useBlob) lastYield = now;
       await zipWriter.add(
         `OEBPS/chapter${i + 1}.xhtml`,
-        new TextReader(chapterContent),
+        useBlob
+          ? new TextReader(chapterContent)
+          : new Uint8ArrayReader(encoder.encode(chapterContent)),
         zipWriteOptions,
       );
     }
@@ -961,102 +1045,6 @@ export class TxtToEpubConverter {
     await zipWriter.add('content.opf', new TextReader(contentOpf), zipWriteOptions);
 
     return await zipWriter.close();
-  }
-
-  private detectEncoding(buffer: ArrayBuffer): string | undefined {
-    const utf8HeadSampleSize = Math.min(buffer.byteLength, 64 * 1024);
-    const utf8HeadSample = buffer.slice(0, utf8HeadSampleSize);
-
-    try {
-      this.assertStrictUtf8Sample(new Uint8Array(utf8HeadSample));
-      if (buffer.byteLength > utf8HeadSampleSize * 2) {
-        const midSampleSize = Math.min(8192, buffer.byteLength - utf8HeadSampleSize);
-        const midSampleStart = Math.floor((buffer.byteLength - midSampleSize) / 2);
-        const midSample = buffer.slice(midSampleStart, midSampleStart + midSampleSize);
-        this.assertStrictUtf8Sample(new Uint8Array(midSample));
-      }
-      return 'utf-8';
-    } catch {
-      const uint8Array = new Uint8Array(buffer);
-      // Try tolerant UTF-8 detection - check if most of it is valid UTF-8
-      let validBytes = 0;
-      let checkedBytes = 0;
-      const sampleSize = Math.min(uint8Array.length, 10000);
-
-      for (let i = 0; i < sampleSize; i++) {
-        try {
-          new TextDecoder('utf-8', { fatal: true }).decode(uint8Array.slice(i, i + 100));
-          validBytes += 100;
-          checkedBytes += 100;
-          i += 99;
-        } catch {
-          checkedBytes++;
-        }
-      }
-
-      const validPercentage = checkedBytes > 0 ? (validBytes / checkedBytes) * 100 : 0;
-      console.log(`UTF-8 validity: ${validPercentage.toFixed(2)}%`);
-
-      // If more than 80% is valid UTF-8, consider it UTF-8 with some corruption
-      if (validPercentage > 80) {
-        console.log('Treating as UTF-8 despite some invalid sequences');
-        return 'utf-8';
-      }
-      // If UTF-8 decoding fails, try to detect other encodings
-    }
-
-    const headerBytes = new Uint8Array(buffer.slice(0, 4));
-
-    if (headerBytes[0] === 0xff && headerBytes[1] === 0xfe) {
-      return 'utf-16le';
-    }
-
-    if (headerBytes[0] === 0xfe && headerBytes[1] === 0xff) {
-      return 'utf-16be';
-    }
-
-    if (headerBytes[0] === 0xef && headerBytes[1] === 0xbb && headerBytes[2] === 0xbf) {
-      return 'utf-8';
-    }
-
-    // Analyze a sample of the content to guess between common East Asian encodings
-    // If the content has a high ratio of bytes in the 0x80-0xFF range, it's likely GBK/GB18030
-    const sample = new Uint8Array(buffer.slice(0, Math.min(1024, buffer.byteLength)));
-    let highByteCount = 0;
-
-    for (let i = 0; i < sample.length; i++) {
-      if (sample[i]! >= 0x80) {
-        highByteCount++;
-      }
-    }
-
-    const highByteRatio = highByteCount / sample.length;
-    if (highByteRatio > 0.3) {
-      return 'gbk';
-    }
-
-    if (highByteRatio > 0.1) {
-      let sjisPattern = false;
-      for (let i = 0; i < sample.length - 1; i++) {
-        const b1 = sample[i]!;
-        const b2 = sample[i + 1]!;
-        if (
-          ((b1 >= 0x81 && b1 <= 0x9f) || (b1 >= 0xe0 && b1 <= 0xfc)) &&
-          ((b2 >= 0x40 && b2 <= 0x7e) || (b2 >= 0x80 && b2 <= 0xfc))
-        ) {
-          sjisPattern = true;
-          break;
-        }
-      }
-
-      if (sjisPattern) {
-        return 'shift-jis';
-      }
-
-      return 'gb18030';
-    }
-
-    return 'utf-8';
   }
 
   private assertStrictUtf8Sample(sample: Uint8Array): void {

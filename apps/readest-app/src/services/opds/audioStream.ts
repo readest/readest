@@ -18,6 +18,9 @@
 //                      client is not bound by CORS, so the file is fetched with
 //                      the auth header and played from a blob. Correct, though
 //                      the whole file lands before playback.
+//   M4B and M4A on Linux -> the WebView has no AAC decoder, and the native
+//                      player that has one plays files only. The track is
+//                      downloaded, with the headers if there are any (#9474).
 //   credentials, web -> not possible. A cross-origin fetch needs CORS the
 //                      catalog almost never sends, and the element cannot
 //                      authenticate. Callers surface this rather than falling
@@ -30,10 +33,15 @@ import {
   withOriginSuppressed,
 } from '@/app/opds/utils/opdsReq';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
+import { downloadTrack, needsNativePlayer } from '@/services/audiobook/trackDownload';
 import { isTauriAppPlatform } from '@/services/environment';
 import { useSettingsStore } from '@/store/settingsStore';
-import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { getOPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
+import { readContainerDuration } from '@/utils/containerDuration';
+import type { FilePart } from '@/utils/containerDuration';
 import { id3TagSize, parseMp3Duration } from '@/utils/mp3Duration';
+import { tauriDownload } from '@/utils/transfer';
+import { getAudioFormat } from '@/services/opds/formats';
 import { allowsSelfSignedCert, tlsFetch } from '@/utils/tls';
 import type { CustomHeaders } from '@/utils/customHeaders';
 
@@ -97,9 +105,8 @@ export const resolveOpdsAudioAuth = async (
 ): Promise<OpdsAudioAuth> => {
   const settings = useSettingsStore.getState().settings;
   const catalog = settings.opdsCatalogs?.find((c) => c.id === catalogId);
-  const username = catalog?.username || '';
-  const password = catalog?.password || '';
-  const customHeaders = normalizeCustomHeaders(catalog?.customHeaders);
+  // Tracks on another origin get none of it (`trackHeaders`).
+  const { username, password, customHeaders } = getOPDSCatalogAuth(catalog, catalog?.url ?? '');
 
   // Whether the catalog was saved WITH credentials is what decides the playback
   // path -- never whether the probe happened to succeed. `probeAuth` returns
@@ -169,23 +176,52 @@ export const fetchOpdsAudioBlob = async (
   href: string,
   auth: OpdsAudioAuth,
   mimeType: string,
+  signal: AbortSignal,
 ): Promise<Blob> => {
   const headers = withOriginSuppressed(trackHeaders(href, auth));
   const doFetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
   const res = await tlsFetch(
     doFetch,
     href,
-    { headers, cache: 'no-store' },
+    { headers, cache: 'no-store', signal },
     trackAllowsSelfSignedCert(href, auth),
   );
   if (!res.ok) throw new Error(`Failed to fetch audio: ${res.status} ${res.statusText}`);
   return new Blob([await res.arrayBuffer()], { type: mimeType });
 };
 
+/** Download a track for the native player, with the catalog's credentials (see downloadTrack). */
+export const downloadOpdsAudioFile = ({
+  href,
+  auth,
+  ...track
+}: Omit<Parameters<typeof downloadTrack>[0], 'url' | 'download'> & {
+  href: string;
+  auth: OpdsAudioAuth;
+}): Promise<string> =>
+  downloadTrack({
+    ...track,
+    url: href,
+    download: (path, onProgress, signal) =>
+      tauriDownload(
+        href,
+        path,
+        onProgress,
+        trackHeaders(href, auth),
+        undefined,
+        true,
+        trackAllowsSelfSignedCert(href, auth),
+        signal,
+      ),
+  });
+
 /** How long to wait for one file's metadata before giving up on it. */
 const PROBE_TIMEOUT_MS = 20000;
 
-/** Enough of an MP3 to carry the ID3 tag, first frame header and Xing tag. */
+/**
+ * Enough of an MP3 to carry the ID3 tag, first frame header and Xing tag, and
+ * of the other formats to carry the header that gives their length.
+ */
 const HEAD_PROBE_BYTES = 16384;
 
 /**
@@ -199,7 +235,7 @@ const readRange = async (
   auth: OpdsAudioAuth,
   start: number,
   length: number,
-): Promise<{ bytes: Uint8Array; total: number } | null> => {
+): Promise<FilePart | null> => {
   const controller = new AbortController();
   // The abort below only fires once bytes arrive. A server that accepts the
   // request and then stalls would otherwise hold the whole session open, since
@@ -218,13 +254,21 @@ const readRange = async (
       trackAllowsSelfSignedCert(url, auth),
     );
     if (!res.ok) return null;
+    const ranged = res.status === 206;
+    // A server that ignored the range sends the file from its first byte, not
+    // from `start`.
+    if (!ranged && start > 0) {
+      controller.abort();
+      return null;
+    }
 
     // `Content-Range: bytes 0-16383/31255480` carries the real total; a server
-    // that ignored the range reports it in Content-Length instead.
-    const contentRange = res.headers.get('Content-Range');
-    const total = contentRange
-      ? Number(contentRange.split('/')[1])
-      : Number(res.headers.get('Content-Length'));
+    // that ignored the range reports it in Content-Length instead. In a ranged
+    // answer that is only the size of the part, so a Content-Range the web app
+    // isn't allowed to see leaves the total unknown.
+    const total = ranged
+      ? Number(res.headers.get('Content-Range')?.split('/')[1])
+      : Number(res.headers.get('Content-Length') ?? NaN);
 
     const body = res.body as ReadableStream<Uint8Array> | null;
     if (body?.getReader) {
@@ -248,7 +292,7 @@ const readRange = async (
       }
       return { bytes, total };
     }
-    if (res.status === 206) {
+    if (ranged) {
       return { bytes: new Uint8Array(await res.arrayBuffer()), total };
     }
     // No stream to stop and no range honoured: reading the body here would
@@ -260,6 +304,26 @@ const readRange = async (
   } finally {
     clearTimeout(timer);
   }
+};
+
+const AAC = 'audio/mp4; codecs="mp4a.40.2"';
+
+/** What to ask the media element about each format. MP3 and WAV play everywhere. */
+const PLAYED_AS: Record<string, string> = {
+  m4b: AAC,
+  m4a: AAC,
+  flac: 'audio/flac',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg; codecs="opus"',
+};
+
+const canDecode = (format: string): boolean =>
+  !PLAYED_AS[format] || new Audio().canPlayType(PLAYED_AS[format]) !== '';
+
+/** needsNativePlayer for a link, whose format can be in its address alone. */
+export const needsNativeOpdsPlayer = (track: { href: string; mimeType?: string }): boolean => {
+  const format = getAudioFormat({ href: track.href, type: track.mimeType });
+  return (format === 'm4b' || format === 'm4a') && needsNativePlayer({ mimeType: 'audio/mp4' });
 };
 
 /**
@@ -277,9 +341,26 @@ const readRange = async (
 export const probeAudioDurationFromHead = async (
   url: string,
   auth: OpdsAudioAuth,
+  mimeType?: string,
+  native = false,
 ): Promise<number> => {
+  // A length opens the player, so a format nothing here can decode (OGG on
+  // older Apple systems) must not get one: the whole file would be fetched,
+  // only to fail.
+  const format = getAudioFormat({ href: url, type: mimeType });
+  if (!native && !canDecode(format)) return NaN;
+
   const first = await readRange(url, auth, 0, HEAD_PROBE_BYTES);
   if (!first) return NaN;
+
+  const contained = await readContainerDuration(first, (start, length) =>
+    readRange(url, auth, start, length),
+  );
+  if (Number.isFinite(contained)) return contained;
+
+  // Any bytes can look like an MP3 frame header, so only a track that may be
+  // MP3 is read as one (#9299).
+  if (format !== '' && format !== 'mp3') return NaN;
 
   const direct = parseMp3Duration(first.bytes, first.total);
   if (Number.isFinite(direct) && direct > 0) return direct;
@@ -333,13 +414,15 @@ export const probeAudioDuration = (url: string): Promise<number> =>
  */
 export const probeAudioDurations = async (
   urls: string[],
-  sources?: { href: string; auth: OpdsAudioAuth }[],
+  sources?: { href: string; auth: OpdsAudioAuth; mimeType?: string; native?: boolean }[],
 ): Promise<number[]> => {
   const durations: number[] = [];
   for (let i = 0; i < urls.length; i++) {
     // Cheap path first: a few KB off the catalog rather than the whole track.
     const source = sources?.[i];
-    const fromHead = source ? await probeAudioDurationFromHead(source.href, source.auth) : NaN;
+    const fromHead = source
+      ? await probeAudioDurationFromHead(source.href, source.auth, source.mimeType, source.native)
+      : NaN;
     if (Number.isFinite(fromHead) && fromHead > 0) {
       durations.push(fromHead);
       continue;

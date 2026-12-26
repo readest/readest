@@ -153,6 +153,23 @@ describe('usePagination click zones outside the page iframes', () => {
     expect(h.setHoveredBookKey).not.toHaveBeenCalled();
   });
 
+  test('the middle band leaves the bars alone when it puts a card away (#9242)', async () => {
+    const take = vi.fn((_event: CustomEvent) => true);
+    eventDispatcher.onSync('reader-turn', take);
+    try {
+      const { view, click, tap } = setup();
+      await click(500);
+      await tap(500, 500);
+      expect(take.mock.calls.map(([event]) => event.detail)).toEqual([
+        { view, forward: false },
+        { view, forward: false },
+      ]);
+      expect(h.setHoveredBookKey).not.toHaveBeenCalled();
+    } finally {
+      eventDispatcher.offSync('reader-turn', take);
+    }
+  });
+
   test('with click-to-paginate off, any click outside the page toggles', async () => {
     h.viewSettings = { scrolled: true, disableClick: true };
     const { view, click } = setup();

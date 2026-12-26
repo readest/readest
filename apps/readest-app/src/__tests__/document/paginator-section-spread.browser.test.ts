@@ -379,6 +379,45 @@ describe('paginator starts sections and page breaks on a new spread (browser)', 
     expect(pageOf(el, 't')).toBe(0);
   });
 
+  it('pads every break of a section from one layout', async () => {
+    const el = await open({ sections: [makeSection(pages('a', 200))] });
+    const { doc } = el.getContents()[0]!;
+    const { Element, Range } = doc.defaultView as unknown as typeof window;
+    // a read after a spacer goes in or out lays the section out again
+    let dirty = false;
+    let layouts = 0;
+    for (const name of ['before', 'remove'] as const) {
+      const write = Element.prototype[name] as (...args: unknown[]) => void;
+      Element.prototype[name] = function (this: Element, ...args: unknown[]) {
+        dirty = true;
+        write.apply(this, args);
+      };
+    }
+    for (const proto of [Element.prototype, Range.prototype]) {
+      const read = proto.getClientRects;
+      proto.getClientRects = function (this: Element & Range) {
+        if (dirty) layouts++;
+        dirty = false;
+        return read.call(this);
+      };
+    }
+    el.setAttribute('max-inline-size', '700px');
+    await frames(6);
+    expect(el.columnCount).toBe(2);
+    expect(pageOf(el, 'a-199')).toBe(398);
+    expect(layouts).toBeLessThan(5);
+  });
+
+  it('drops a break a flex box keeps from moving, and pads the next one', async () => {
+    const flex = `<div style="display: flex"><span>s</span><div ${BREAK}>f</div></div>`;
+    const el = await open({
+      sections: [makeSection(`${fill('x', 1)}${flex}<div id="t" ${BREAK}>t</div>`)],
+    });
+    const { doc } = el.getContents()[0]!;
+    expect(doc.querySelectorAll('[data-foliate-spread-spacer]')).toHaveLength(0);
+    expect(pageOf(el, 't')).toBe(2);
+  });
+
   it('drops the blank pages when the book scrolls', async () => {
     const body = `<div id="x">x</div><div id="t" ${BREAK}>t</div>`;
     const el = await open({ sections: [makeSection(body)] });

@@ -63,6 +63,7 @@ vi.mock('@/app/reader/utils/footnoteHeuristics', () => ({
   linksToDeclaredNote: () => false,
   isLinkTargetVisible: () => true,
 }));
+vi.mock('@/app/reader/utils/transientHighlight', () => ({ showTransientHighlight: () => {} }));
 vi.mock('@/app/reader/utils/annotatorUtil', () => ({ drawAnnotationOverlay: () => {} }));
 vi.mock('@/utils/style', () => ({
   applyLinkHitArea: () => {},
@@ -98,6 +99,8 @@ vi.mock('@/utils/event', () => ({
       if (name === 'footnote-popup') h.dispatchFootnote = (detail) => cb({ detail } as CustomEvent);
     },
     off: () => {},
+    onSync: () => {},
+    offSync: () => {},
     dispatch: () => {},
   },
 }));
@@ -423,7 +426,7 @@ describe('jump-to-location button placement (#5998)', () => {
 
     const back = popupContainer().querySelector<HTMLButtonElement>('[aria-label="Back"]')!;
     expect(cornerOfPopup(back)).toEqual({ vertical: 'top', horizontal: 'right' });
-    expect(getComputedStyle(back.querySelector('svg')!).rotate).toBe('180deg');
+    expect(getComputedStyle(back.querySelector('svg')!).scale).toBe('-1 1');
     expect(cornerOfPopup()).toEqual({ vertical: 'bottom', horizontal: 'right' });
   });
 

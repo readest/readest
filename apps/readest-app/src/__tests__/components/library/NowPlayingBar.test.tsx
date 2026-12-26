@@ -72,13 +72,14 @@ import NowPlayingBar from '@/app/library/components/NowPlayingBar';
 const makeSession = (state = 'playing', kind: 'tts' | 'audiobook' = 'tts') => ({
   bookHash: 'hashA',
   bookKey: 'hashA-r1',
-  controller: {
+  controller: Object.assign(new EventTarget(), {
     kind,
     state,
+    downloadPercent: null as number | null,
     pause: vi.fn().mockResolvedValue(true),
     start: vi.fn().mockResolvedValue(undefined),
     resume: vi.fn().mockResolvedValue(undefined),
-  },
+  }),
 });
 
 describe('NowPlayingBar', () => {
@@ -106,6 +107,25 @@ describe('NowPlayingBar', () => {
     render(<NowPlayingBar isSelectMode={false} />);
     expect(screen.getByText('Alice in Wonderland')).toBeTruthy();
     expect(screen.getByRole('status')).toBeTruthy();
+  });
+
+  // #9474: the listener left the player while its track downloads.
+  test('says so while an audiobook track downloads', () => {
+    const session = makeSession('stopped', 'audiobook');
+    session.controller.downloadPercent = 45;
+    mockManager.session = session;
+    render(<NowPlayingBar isSelectMode={false} />);
+    // E-ink can't draw faded text.
+    const label = screen.getByText('Downloading… {{percent}}%');
+    expect([...label.classList].filter((c) => c.includes('opacity'))).toEqual([
+      'not-eink:opacity-70',
+    ]);
+
+    act(() => {
+      session.controller.downloadPercent = null;
+      session.controller.dispatchEvent(new CustomEvent('tts-download-progress'));
+    });
+    expect(screen.queryByText(/Downloading/)).toBeNull();
   });
 
   test('hides in select mode even with an active session', () => {

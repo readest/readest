@@ -19,6 +19,7 @@ vi.mock('@/services/audiobookshelf/offline', () => ({
 import { transferManager } from '@/services/transferManager';
 import { readFlowState } from '@/services/sync/dataFlow/log';
 import type { Book } from '@/types/book';
+import { markBookDeleted } from '@/utils/book';
 
 function makeBook(overrides: Partial<Book> = {}): Book {
   return {
@@ -136,7 +137,7 @@ describe('offline Audiobookshelf downloads (#6256)', () => {
 
     expect(downloadAbsForOfflineMock).toHaveBeenCalledWith(
       appService,
-      book,
+      expect.objectContaining({ hash: 'hash1' }),
       expect.any(Function),
       expect.any(AbortSignal),
     );
@@ -147,6 +148,48 @@ describe('offline Audiobookshelf downloads (#6256)', () => {
     // `downloadedAt` drives cloud upload/share affordances; an ABS copy is not that.
     expect(book.downloadedAt).toBeUndefined();
     expect(useTransferStore.getState().transfers[id!]!.status).toBe('completed');
+  });
+
+  test('keeps progress saved while the offline download ran (#9146)', async () => {
+    let library = [absBook({ progress: [1, 100] })];
+    const updateBook = vi.fn().mockResolvedValue(undefined);
+    downloadAbsForOfflineMock.mockImplementationOnce(async () => {
+      library = [{ ...library[0]!, progress: [50, 100] }];
+    });
+    await transferManager.initialize(
+      makeAppService() as never,
+      () => library,
+      updateBook,
+      translationFn,
+    );
+
+    transferManager.queueAbsOfflineDownload(library[0]!);
+    await flushAsync();
+
+    expect(updateBook).toHaveBeenCalledWith(
+      expect.objectContaining({ progress: [50, 100], absDownloadedAt: expect.any(Number) }),
+    );
+  });
+
+  test('a book deleted during its offline download stays without one (#9232)', async () => {
+    const book = absBook({ absDownloadedAt: null });
+    const updateBook = vi.fn().mockResolvedValue(undefined);
+    downloadAbsForOfflineMock.mockImplementationOnce(async () => {
+      markBookDeleted(book, Date.now(), false);
+    });
+    const appService = makeAppService();
+    await transferManager.initialize(appService as never, () => [book], updateBook, translationFn);
+
+    const id = transferManager.queueAbsOfflineDownload(book)!;
+    await flushAsync();
+
+    expect(book.absDownloadedAt).toBeNull();
+    expect(updateBook).not.toHaveBeenCalled();
+    expect(appService['deleteBook']).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: 'hash1' }),
+      'local',
+    );
+    expect(useTransferStore.getState().transfers[id]!.status).toBe('cancelled');
   });
 
   test('counts the offline download under Audiobookshelf', async () => {

@@ -242,6 +242,15 @@ describe('deviceStore', () => {
 
       expect(eventDispatcher.dispatch).toHaveBeenCalledWith('native-touch', touchEvent);
     });
+
+    test("returns the reader's answer to a pinch", async () => {
+      const { eventDispatcher } = await import('@/utils/event');
+      vi.mocked(eventDispatcher.dispatchSync).mockReturnValueOnce(true);
+      useDeviceControlStore.getState().listenToNativeTouchEvents();
+
+      expect(window.onNativePinch?.()).toBe(true);
+      expect(eventDispatcher.dispatchSync).toHaveBeenCalledWith('native-pinch');
+    });
   });
 
   // ── Initial state ──────────────────────────────────────────────

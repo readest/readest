@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 
 import { TxtToEpubConverter, extractTxtFilenameMetadata } from '@/utils/txt';
 
@@ -35,10 +36,11 @@ type TxtConverterFlowPrivateAPI = TxtConverterPrivateAPI & {
     metadata: TestMetadata,
     option: { linesBetweenSegments: number; fallbackParagraphsPerChapter: number },
   ): number;
-  iterateSegmentsFromTextChunks(
-    chunks: Iterable<string>,
+  iterateSegmentsFromFile(
+    file: File,
+    encoding: string,
     linesBetweenSegments: number,
-  ): Generator<string>;
+  ): AsyncGenerator<string>;
   detectEncodingFromFile(file: File): Promise<string | undefined>;
   extractChaptersFromFileBySegments(
     file: File,
@@ -183,13 +185,63 @@ describe('TxtToEpubConverter', () => {
     }
   });
 
-  it('iterateSegmentsFromTextChunks should split by 8 newlines across chunk boundaries', () => {
+  it('writes short chapters without a Blob round trip', async () => {
+    const chapterBlobs: string[] = [];
+    vi.stubGlobal(
+      'Blob',
+      class extends Blob {
+        constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+          super(parts, options);
+          if (typeof parts?.[0] === 'string' && parts[0].includes('<body>')) {
+            chapterBlobs.push(parts[0]);
+          }
+        }
+      },
+    );
+    // Hold the clock so no chapter is written through a Blob to yield.
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    try {
+      const book = readFileSync(
+        new URL('../fixtures/data/sample-alice.txt', import.meta.url),
+        'utf8',
+      );
+      const converter = new TxtToEpubConverter();
+      const result = await converter.convert({ file: new File([book], 'alice.txt') });
+      expect(result.chapterCount).toBeGreaterThan(10);
+      expect(chapterBlobs).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it.each([
+    ['eight line feeds', '\n'.repeat(8)],
+    ['eight CRLFs', '\r\n'.repeat(8)],
+    ['a long dash divider', '-'.repeat(40) + '\r\n'],
+  ] as const)('splits %s across chunks without leaving a partial divider', async (_, divider) => {
     const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI;
-    const chunks = ['Segment A\n\n\n\n', '\n\n\n\nSegment B'];
-
-    const segments = Array.from(converter.iterateSegmentsFromTextChunks(chunks, 8));
-
-    expect(segments).toEqual(['Segment A', 'Segment B']);
+    const book = readFileSync(
+      new URL('../fixtures/data/sample-alice.txt', import.meta.url),
+      'utf8',
+    );
+    const chapter = book.indexOf('Chapter 1');
+    const front = book.slice(0, chapter).trimEnd();
+    const body = book.slice(chapter);
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(front + divider.slice(0, -1)));
+        controller.enqueue(encoder.encode(divider.slice(-1) + body));
+        controller.close();
+      },
+    });
+    const file = { stream: () => stream } as File;
+    const segments = [];
+    for await (const segment of converter.iterateSegmentsFromFile(file, 'utf-8', 8)) {
+      segments.push(segment);
+    }
+    expect(segments).toEqual([front, body]);
   });
 
   // #7435: a header of links can run past the first 8192 characters.
@@ -361,14 +413,44 @@ describe('TxtToEpubConverter', () => {
     await expect(converter.convert({ file: brokenFile })).rejects.toThrow('No chapters detected');
   });
 
+  it('reads each chunk once instead of searching the earlier text again', async () => {
+    const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI;
+    const book = readFileSync(
+      new URL('../fixtures/data/sample-alice.txt', import.meta.url),
+      'utf8',
+    );
+    const body = book.slice(book.indexOf('Chapter 1'));
+    const bytes = new TextEncoder().encode(body);
+    const stream = new ReadableStream({
+      start(controller) {
+        for (let i = 0; i < bytes.length; i += 4096)
+          controller.enqueue(bytes.subarray(i, i + 4096));
+        controller.close();
+      },
+    });
+    const file = { stream: () => stream } as File;
+    // Count the characters searched for a divider. split() runs a sticky copy
+    // of the expression over its own text, so only count the other searches.
+    let searched = 0;
+    const exec = RegExp.prototype.exec;
+    vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (this: RegExp, text: string) {
+      if (!this.sticky) searched += text.length;
+      return exec.call(this, text);
+    });
+    const segments = [];
+    try {
+      for await (const segment of converter.iterateSegmentsFromFile(file, 'utf-8', 8)) {
+        segments.push(segment);
+      }
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(segments).toEqual([body]);
+    expect(searched).toBeLessThan(2 * body.length);
+  });
+
   it('iterateSegmentsFromFile should cancel stream on early return', async () => {
-    const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI & {
-      iterateSegmentsFromFile(
-        file: File,
-        encoding: string,
-        linesBetweenSegments: number,
-      ): AsyncGenerator<string>;
-    };
+    const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI;
     const encoder = new TextEncoder();
     let cancelled = false;
 
@@ -391,6 +473,55 @@ describe('TxtToEpubConverter', () => {
     await iterator.return(undefined);
     expect(cancelled).toBe(true);
   });
+});
+
+describe('UTF-16 text with a byte order mark', () => {
+  // Windows Notepad's "Unicode" encodings: a BOM, then two bytes per character.
+  const encodeUtf16 = (text: string, bigEndian: boolean) => {
+    const bytes = new Uint8Array(2 + text.length * 2);
+    const view = new DataView(bytes.buffer);
+    view.setUint16(0, 0xfeff, !bigEndian);
+    for (let i = 0; i < text.length; i++) {
+      view.setUint16(2 + i * 2, text.charCodeAt(i), !bigEndian);
+    }
+    return bytes;
+  };
+  // Plain English text: once the BOM is skipped, every byte is valid UTF-8.
+  const text = Array.from(
+    { length: 20 },
+    (_, i) => `Chapter ${i + 1}\n\nIt was a bright cold day in April.\n\n`,
+  ).join('');
+
+  for (const [encoding, bigEndian] of [
+    ['utf-16le', false],
+    ['utf-16be', true],
+  ] as const) {
+    it(`detects ${encoding} from its BOM`, async () => {
+      const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI;
+      const bytes = encodeUtf16(text, bigEndian);
+
+      expect(converter.detectEncoding(bytes.buffer)).toBe(encoding);
+      expect(await converter.detectEncodingFromFile(new File([bytes], 'book.txt'))).toBe(encoding);
+    });
+
+    it(`converts ${encoding} text into the same chapters as UTF-8`, async () => {
+      const convert = async (bytes: BlobPart) => {
+        const converter = new TxtToEpubConverter() as unknown as TxtConverterFlowPrivateAPI;
+        const chapters: TestChapter[] = [];
+        converter.createEpub = async (extracted) => {
+          chapters.push(...extracted);
+          return new Blob();
+        };
+        await converter.convert({ file: new File([bytes], 'book.txt'), language: 'en' });
+        return chapters;
+      };
+
+      const chapters = await convert(encodeUtf16(text, bigEndian));
+
+      expect(chapters).toHaveLength(20);
+      expect(chapters).toEqual(await convert(new TextEncoder().encode(text)));
+    });
+  }
 });
 
 describe('scene-break dividers do not pollute the TOC (issue #4063)', () => {
@@ -447,6 +578,11 @@ describe('scene-break dividers do not pollute the TOC (issue #4063)', () => {
     const chapters = converter.extractChapters(paragraphs, zhMetadata, option);
 
     expect(chapters.length).toBe(3);
+    // The chunk index is a TOC placeholder, not a heading: it used to be
+    // written into the body, so a heading-less book began with a stray "1"
+    // that read-aloud spoke.
+    expect(chapters.every((chapter) => !/<h2>\d+<\/h2>/.test(chapter.content))).toBe(true);
+    expect(chapters[0]!.content.startsWith('<p>')).toBe(true);
   });
 
   it('merges divider-split scene breaks in the chunked file path', async () => {

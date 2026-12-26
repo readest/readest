@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen } from '@testing-library/react';
 import ReadingHeatmap from '@/components/stats/ReadingHeatmap';
+import ReadingStatsDialog, {
+  setReadingStatsDialogVisible,
+} from '@/components/stats/ReadingStatsDialog';
 import ReadingTimeChart from '@/components/stats/ReadingTimeChart';
+// The dialog imports this only for speed with no language. Loaded here, the
+// first such test doesn't spend ~0.9 s of its wait on it.
+import '@/services/statistics/readingSpeed';
+import { useLibraryStore } from '@/store/libraryStore';
 import type { Book } from '@/types/book';
 
 const env = vi.hoisted(() => ({
@@ -11,6 +18,7 @@ const env = vi.hoisted(() => ({
 const db = vi.hoisted(() => ({
   open: vi.fn(),
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => env }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string, p?: Record<string, unknown>) =>
@@ -26,6 +34,12 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: sync.user }) }
 vi.mock('@/services/sync/syncCategories', () => ({ isSyncCategoryEnabled: () => true }));
 vi.mock('@/services/statistics/statsSync', () => ({ pullStats: sync.pullStats }));
 vi.mock('@/libs/sync', () => ({ SyncClient: class {} }));
+
+// A test that opens the Reading Statistics dialog takes up to a second alone
+// (its first role query ~0.3 s) and several times that on a busy machine, so
+// give the tests and their waits room.
+vi.setConfig({ testTimeout: 15_000 });
+configure({ asyncUtilTimeout: 5_000 });
 
 afterEach(() => {
   cleanup();
@@ -225,9 +239,6 @@ describe('ReadingStatsDialog', () => {
       .map((el) => el.closest('[class*="min-h-14"]'))
       .find(Boolean)!.textContent;
   const openDialog = async () => {
-    const { default: ReadingStatsDialog, setReadingStatsDialogVisible } = await import(
-      '@/components/stats/ReadingStatsDialog'
-    );
     render(<ReadingStatsDialog />);
     await act(async () => setReadingStatsDialogVisible(true));
   };
@@ -235,7 +246,6 @@ describe('ReadingStatsDialog', () => {
   // Speed with no language (saved before languages were recorded, v0.12.26):
   // its books' library languages as `books` lists them.
   const unnamedSpeed = async (books: Book[], fromDisk = false) => {
-    const { useLibraryStore } = await import('@/store/libraryStore');
     useLibraryStore.setState({ library: fromDisk ? [] : books });
     const loadLibraryBooks = vi.fn(async () => books);
     const quarter = Math.floor(Date.now() / 900_000);
@@ -493,9 +503,6 @@ describe('Reading speed by language', () => {
         book('b2', 'Hongloumeng', 'zh', 'characters', 4000),
       ],
     });
-    const { default: ReadingStatsDialog, setReadingStatsDialogVisible } = await import(
-      '@/components/stats/ReadingStatsDialog'
-    );
     render(<ReadingStatsDialog />);
     await act(async () => setReadingStatsDialogVisible(true));
   };

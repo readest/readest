@@ -65,10 +65,13 @@ vi.mock('@/components/settings/PageTurnerSettings', () => ({ default: () => null
 vi.mock('@/utils/style', () => ({ getStyles: () => '' }));
 vi.mock('@/app/reader/hooks/useCapturedTurn', () => ({ applyPageTurnAttributes: vi.fn() }));
 
+// Label queries: a file's first role query takes about 0.7 s (jsdom's first
+// getComputedStyle, then compiling the implicit-role selectors), enough for
+// the first test to time out on a busy machine. Later ones take ~25 ms.
 const autoCheckSwitch = () =>
-  screen.getByRole<HTMLInputElement>('checkbox', { name: /^Check Updates on Start/ });
+  screen.getByLabelText<HTMLInputElement>(/^Check Updates on Start/, { selector: 'input' });
 const nightlySwitch = () =>
-  screen.getByRole<HTMLInputElement>('checkbox', { name: /^Nightly Builds/ });
+  screen.getByLabelText<HTMLInputElement>(/^Nightly Builds/, { selector: 'input' });
 const savedSettings = (): SystemSettings => JSON.parse(localStorage.getItem(storageKey)!);
 
 beforeEach(() => {
@@ -144,7 +147,7 @@ describe('Behavior update settings reset', () => {
     appService.hasUpdater = false;
     const registerReset = vi.fn<(reset: () => void) => void>();
     render(<ControlPanel bookKey='' onRegisterReset={registerReset} />);
-    expect(screen.queryByRole('checkbox', { name: /^Nightly Builds/ })).toBeNull();
+    expect(screen.queryByLabelText(/^Nightly Builds/, { selector: 'input' })).toBeNull();
 
     await act(async () => registerReset.mock.calls[0]![0]());
 
@@ -166,7 +169,7 @@ describe('Behavior animation reset', () => {
     const registerReset = vi.fn<(reset: () => void) => void>();
     render(<ControlPanel bookKey='' onRegisterReset={registerReset} />);
     const styleSelect = () =>
-      screen.getByRole<HTMLSelectElement>('combobox', { name: 'Animation Style' });
+      screen.getByLabelText<HTMLSelectElement>('Animation Style', { selector: 'select' });
     expect(styleSelect().value).toBe(style);
 
     await act(async () => registerReset.mock.calls[0]![0]());
@@ -188,7 +191,7 @@ describe('Animation style options', () => {
       },
     });
   const styleSelect = () =>
-    screen.getByRole<HTMLSelectElement>('combobox', { name: 'Animation Style' });
+    screen.getByLabelText<HTMLSelectElement>('Animation Style', { selector: 'select' });
   const styleValues = () => Array.from(styleSelect().options, (option) => option.value);
 
   it('offers Page Flip in the apps', () => {

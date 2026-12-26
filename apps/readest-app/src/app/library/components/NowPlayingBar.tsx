@@ -1,11 +1,13 @@
 import clsx from 'clsx';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { MdClose, MdPauseCircleFilled, MdPlayCircleFilled } from 'react-icons/md';
+import { MdClose, MdMenuBook, MdPauseCircleFilled, MdPlayCircleFilled } from 'react-icons/md';
+import { BookCoverImage } from '@/components/BookCoverImage';
 import { ttsSessionManager, TTSSession } from '@/services/tts';
 import { asAudiobookController } from '@/services/audiobook/AudiobookController';
 import { resumePlayback } from '@/services/playback/playbackSource';
 import { useEnv } from '@/context/EnvContext';
+import { useAudiobookDownload } from '@/hooks/useAudiobookDownload';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -46,6 +48,7 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
   const [stopping, setStopping] = useState(false);
   const [entered, setEntered] = useState(false);
   const [timerLabel, setTimerLabel] = useState('');
+  const downloadLabel = useAudiobookDownload(asAudiobookController(session?.controller));
   const size20 = useResponsiveSize(20);
   const size30 = useResponsiveSize(30);
 
@@ -138,7 +141,6 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
     getBookData(session.bookKey)?.book ??
     useLibraryStore.getState().getBookByHash(session.bookHash);
   const title = book?.title ?? '';
-  const coverImageUrl = book?.coverImageUrl;
   const isAudiobookSession = !!asAudiobookController(session.controller);
 
   const handleToggle = () => {
@@ -190,15 +192,21 @@ const NowPlayingBar = ({ isSelectMode }: NowPlayingBarProps) => {
           'focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-hidden',
         )}
       >
-        {coverImageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={coverImageUrl}
-            alt=''
-            className='h-10 w-10 shrink-0 rounded-full object-cover'
-          />
-        ) : null}
+        <BookCoverImage book={book} className='h-10 w-10 shrink-0 rounded-full object-cover'>
+          <div className='eink-bordered bg-base-200 text-base-content/40 flex h-10 w-10 shrink-0 items-center justify-center rounded-full'>
+            <MdMenuBook size={size20} />
+          </div>
+        </BookCoverImage>
         <span className='min-w-0 flex-1 truncate text-sm'>{title}</span>
+        {downloadLabel && (
+          <>
+            {/* Said once, not at every percent. */}
+            <span className='sr-only'>{_('Downloading…')}</span>
+            <span aria-hidden='true' className='not-eink:opacity-70 shrink-0 text-xs tabular-nums'>
+              {downloadLabel}
+            </span>
+          </>
+        )}
         {timerLabel && (
           <span className='shrink-0 text-xs tabular-nums opacity-70'>{timerLabel}</span>
         )}

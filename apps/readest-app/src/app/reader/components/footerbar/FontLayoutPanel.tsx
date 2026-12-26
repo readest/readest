@@ -5,10 +5,12 @@ import { RxLineHeight } from 'react-icons/rx';
 import { PiGear } from 'react-icons/pi';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
+import { useBookViewState } from '@/app/reader/hooks/useBookViewState';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { saveViewSettings } from '@/helpers/settings';
 import Slider from '@/components/Slider';
+import { ANDROID_BOTTOM_INSET } from './utils';
 
 const FONT_SIZE_LIMITS = {
   MIN: 8,
@@ -49,7 +51,10 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
 }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
-  const { getView, getViewSettings, setHoveredBookKey } = useReaderStore();
+  const getView = useReaderStore((s) => s.getView);
+  const getViewSettings = useReaderStore((s) => s.getViewSettings);
+  const setHoveredBookKey = useReaderStore((s) => s.setHoveredBookKey);
+  useBookViewState(bookKey);
   const { setSettingsDialogBookKey, setSettingsDialogOpen, setRequestedPanel } = useSettingsStore();
   const viewSettings = getViewSettings(bookKey);
   const view = getView(bookKey);
@@ -128,13 +133,12 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
     <div
       className={classes}
       style={{
-        bottom: appService?.isAndroidApp
-          ? `calc(env(safe-area-inset-bottom) + 64px)`
-          : bottomOffset,
+        bottom: appService?.isAndroidApp ? `calc(${ANDROID_BOTTOM_INSET} + 64px)` : bottomOffset,
         ...insetStyle,
       }}
     >
       <Slider
+        stepEnds
         label={_('Font Size')}
         initialValue={viewSettings?.defaultFontSize ?? FONT_SIZE_LIMITS.DEFAULT}
         bubbleLabel={`${viewSettings?.defaultFontSize ?? FONT_SIZE_LIMITS.DEFAULT}`}
@@ -148,6 +152,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
       />
       <div className='flex w-full items-center justify-between gap-x-6'>
         <Slider
+          stepEnds
           label={_('Page Margin')}
           initialValue={getMarginProgressValue(
             viewSettings?.marginTopPx ?? 44,
@@ -160,6 +165,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
           onChange={handleMarginChange}
         />
         <Slider
+          stepEnds
           label={_('Line Spacing')}
           initialValue={(viewSettings?.lineHeight ?? 1.6) * LINE_HEIGHT_LIMITS.MULTIPLIER}
           bubbleElement={<RxLineHeight size={marginIconSize} />}

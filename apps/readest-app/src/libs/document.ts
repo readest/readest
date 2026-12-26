@@ -1,3 +1,4 @@
+import { imageBlob } from '@/utils/image';
 import { BookFormat } from '@/types/book';
 import { Collection, Contributor, Identifier, LanguageMap } from '@/utils/book';
 import { configureZip } from '@/utils/zip';
@@ -6,6 +7,7 @@ import { installPDFImageShrink } from '@/libs/pdfImageShrink';
 import { stripDuplicateMarker } from '@/utils/path';
 import type { WidePagesOptions } from '@/utils/spread';
 import * as epubcfi from 'foliate-js/epubcfi.js';
+import type { ResourceCache } from '@/services/resourceCache';
 
 export const CFI = epubcfi;
 
@@ -77,6 +79,7 @@ export type BookMetadata = {
   author: string | Contributor;
   language: string | string[];
   editor?: string;
+  translator?: string;
   publisher?: string;
   published?: string;
   description?: string;
@@ -118,6 +121,33 @@ export type BookMetadata = {
   // Sync Info to match the other reader's file. Overrides the File Name
   // Format, and syncs here so every Readest device sends the same name (#7864).
   kosyncFilename?: string;
+  // BookOrbit bookshelf sync identity (`bookorbit:ebook:<bookId>:<fileId>`).
+  bookOrbitSource?: string;
+  bookOrbitFileHash?: string;
+  bookOrbitHasAudiobook?: boolean;
+  // What the OPDS catalog said about the book when it was downloaded. Its
+  // values are merged into the fields above; Refresh Metadata reads the file
+  // again and merges these over it.
+  opds?: OPDSBookMetadata;
+  // The file's own getStableMetadataHash, saved by Refresh Metadata and when a
+  // catalog's values are merged in: the fields above may not give it after that.
+  stableHash?: string;
+  // The fields edited in Book Details, each with the value the edit replaced
+  // (null for none). Refresh Metadata keeps the edits and updates these
+  // values; putting one back resets its field.
+  original?: Record<string, unknown>;
+};
+
+/**
+ * BookMetadata subset an OPDS entry can provide. Mirrors MarkdownMetadata's
+ * widening of `author`: a feed with several <author> entries stays a list of
+ * names (formatAuthors handles both shapes).
+ */
+export type OPDSBookMetadata = Omit<
+  Partial<BookMetadata>,
+  'author' | 'opds' | 'stableHash' | 'original'
+> & {
+  author?: string | string[];
 };
 
 export type BookMediaSource =
@@ -137,6 +167,8 @@ export interface BookDoc {
   pageList?: Array<TOCItem>;
   sections: Array<SectionItem>;
   transformTarget?: EventTarget;
+  // Present on EPUB: keeps prepared sections and stylesheets for the next open.
+  setResourceCache?(cache: ResourceCache | null): void;
   splitTOCHref(href: string): Array<string | number>;
   isExternal?(href: string): boolean;
   getCover(): Promise<Blob | null>;
@@ -155,6 +187,8 @@ export interface BookDoc {
   // manifest items.
   loadText?(href: string): Promise<string | null>;
   loadBlob?(href: string): Promise<Blob>;
+  // Bytes of a file in the container, 0 when it has none by that name.
+  getSize?(href: string): number;
   // Play media in place: a lazy slice, its byte window [start, end) on disk,
   // or a compressed ZIP entry's raw name for Linux native playout. Null when
   // the platform cannot play the entry directly.
@@ -174,6 +208,9 @@ export const EXTS: Record<BookFormat, string> = {
   FBZ: 'fbz',
   TXT: 'txt',
   MD: 'md',
+  // Kept as a .zip, a TextPack included: the loader tells it from a comic or an
+  // EPUB by what the zip holds, not by its name.
+  TEXTBUNDLE: 'zip',
   HTML: 'html',
   // ABS books stream from the server and never have a real on-disk file, so
   // this extension is never used to write or look up a file. It exists only
@@ -182,6 +219,7 @@ export const EXTS: Record<BookFormat, string> = {
   // Same for OPDS audio: the tracks are fetched from the catalog, never stored.
   OPDSAUDIO: 'opdsaudio',
   BOOKORBIT: 'bookorbit',
+  M4B: 'm4b',
 };
 
 export const MIMETYPES: Record<BookFormat, string[]> = {
@@ -195,6 +233,8 @@ export const MIMETYPES: Record<BookFormat, string[]> = {
   FBZ: ['application/x-zip-compressed-fb2', 'application/zip'],
   TXT: ['text/plain'],
   MD: ['text/markdown', 'text/x-markdown'],
+  // Listed after CBZ, so an application/zip download still saves as a comic.
+  TEXTBUNDLE: ['application/zip'],
   HTML: ['text/html'],
   // Never matched against a real download; see the EXTS.ABS comment above.
   ABS: ['application/vnd.audiobookshelf'],
@@ -202,6 +242,8 @@ export const MIMETYPES: Record<BookFormat, string[]> = {
   // never by looking a BookFormat up here.
   OPDSAUDIO: [],
   BOOKORBIT: [],
+  // Imported by its extension only: an OPDS audio/mp4 link streams instead.
+  M4B: [],
 };
 
 export interface DocumentLoaderOptions {
@@ -221,6 +263,13 @@ export interface DocumentLoaderOptions {
    * each again as it loads, which `onFound` hears of. Only the reader asks.
    */
   widePages?: WidePagesOptions;
+  /**
+   * An EPUB's parsed container, package and navigation documents, as an
+   * earlier open handed them back (`epubSnapshot` of `open()`): restored
+   * instead of read and parsed again. Without one, `open()` hands back a
+   * snapshot of what it parsed for the caller to keep.
+   */
+  epubSnapshot?: string | null;
 }
 
 type PDFJSGlobal = {
@@ -285,6 +334,7 @@ export { WorkerMessageHandler };`,
 // so the read can be started BEFORE the (slower) Rust prefetch RPC and the
 // two overlap instead of serializing in front of EPUB.init().
 type Entry = import('@zip.js/zip.js').Entry;
+type FileEntry = import('@zip.js/zip.js').FileEntry;
 
 async function openZipEntries(file: File): Promise<Entry[]> {
   await configureZip();
@@ -317,15 +367,73 @@ const isImageArchive = (entries: { filename: string; directory?: boolean }[]) =>
   );
 };
 
+// The Markdown text of a zip that holds one document with its images: the
+// `text.md` of a TextPack (a zipped TextBundle, textbundle.org), or the only
+// Markdown file of any other zip (issue #8341). An EPUB never qualifies.
+const findBundleText = (entries: Entry[]): Entry | null => {
+  if (entries.some((e) => e.filename.toLowerCase() === 'meta-inf/container.xml')) return null;
+  const markdown = entries.filter(
+    (e) =>
+      !e.directory && !e.filename.startsWith('__MACOSX/') && /\.(?:md|markdown)$/i.test(e.filename),
+  );
+  if (markdown.length === 1) return markdown[0]!;
+  const text = markdown.filter((e) => /(?:^|\/)text\.(?:md|markdown)$/i.test(e.filename));
+  return text.length === 1 ? text[0]! : null;
+};
+
+// The zip entry an image path in the text points to, relative to the text
+// file. Markdown percent-encodes the path; a URL with a scheme is not ours.
+const resolveBundlePath = (textPath: string, src: string): string | null => {
+  if (!src || /^(?:[a-z][a-z\d+.-]*:|#)/i.test(src)) return null;
+  try {
+    const base = textPath.split('/').map(encodeURIComponent).join('/');
+    return decodeURIComponent(new URL(src, `https://bundle.invalid/${base}`).pathname.slice(1));
+  } catch {
+    return null;
+  }
+};
+
+// zip.js reads a name without the UTF-8 flag as CP437, but such a name is in
+// the writer's code page (GBK from Chinese Windows, CP866 from Russian) or in
+// UTF-8 (macOS), and the text links it in UTF-8. Finds the entry an image link
+// points to when both the text's name and the image's are read in one of the
+// encodings a browser can decode.
+const LEGACY_NAME_ENCODINGS = ['utf-8', 'gbk', 'big5', 'shift_jis', 'euc-kr', 'ibm866'];
+const makeLegacyNameFinder = (entries: Entry[], text: Entry) => {
+  const readings = LEGACY_NAME_ENCODINGS.map((encoding) => {
+    const decoder = new TextDecoder(encoding, { fatal: true });
+    const read = (entry: Entry) => {
+      if (entry.filenameUTF8) return entry.filename;
+      try {
+        return decoder.decode(entry.rawFilename);
+      } catch {
+        return entry.filename;
+      }
+    };
+    return { read, names: undefined as Map<string, string> | undefined };
+  });
+  return (src: string): string | null => {
+    for (const reading of readings) {
+      const path = resolveBundlePath(reading.read(text), src);
+      reading.names ??= new Map(entries.map((entry) => [reading.read(entry), entry.filename]));
+      const name = path && reading.names.get(path);
+      if (name) return name;
+    }
+    return null;
+  };
+};
+
 export class DocumentLoader {
   private file: File;
   private nativeFilePath?: string;
   private widePages?: WidePagesOptions;
+  private epubSnapshot?: string | null;
 
   constructor(file: File, options: DocumentLoaderOptions = {}) {
     this.file = file;
     this.nativeFilePath = options.nativeFilePath;
     this.widePages = options.widePages;
+    this.epubSnapshot = options.epubSnapshot;
   }
 
   private async isZip(): Promise<boolean> {
@@ -435,14 +543,11 @@ export class DocumentLoader {
     const zipLoadText = load((entry: Entry) =>
       !entry.directory ? entry.getData(new TextWriter()) : null,
     );
-    const loadBlob = load((entry: Entry, type?: string) =>
-      !entry.directory ? entry.getData(new BlobWriter(type!)) : null,
-    );
-
     // A stored entry's data follows its local header, whose name and extra
     // field lengths can differ from the central directory's copy.
     const getMediaSource = async (name: string, type: string): Promise<BookMediaSource | null> => {
-      const entry = getEntry(name);
+      // a resolved href keeps `#` encoded (foliate's decodeURIPath), a ZIP name has it raw
+      const entry = getEntry(name) ?? getEntry(name.replaceAll('%23', '#'));
       if (!entry || entry.directory || entry.encrypted) return null;
       if (entry.compressionMethod !== 0) {
         // Linux playout reads a deflated entry directly from the EPUB. Keep its
@@ -468,6 +573,34 @@ export class DocumentLoader {
       if (!('open' in this.file)) return { blob: this.file.slice(start, end, type) };
       return this.nativeFilePath ? { path: this.nativeFilePath, start, end } : null;
     };
+
+    // A comic page stored without compression is read in one range after its
+    // local header, instead of zip.js's chunks (#8853).
+    const comic = this.isCBZ() || (!this.isFBZ() && isImageArchive(entries));
+    const readBlob = async (entry: FileEntry, type = '') => {
+      // A browser cannot decode an SVG comic page from an untyped blob.
+      if (comic && !type && /\.svg$/i.test(entry.filename)) type = 'image/svg+xml';
+      // Native slices allocate the whole range. Keep large or remote pages on the chunked reader.
+      const direct =
+        !('open' in this.file) ||
+        (this.nativeFilePath && entry.uncompressedSize <= 8 * 1024 * 1024);
+      if (comic && direct && entry.compressionMethod === 0) {
+        const source = await getMediaSource(entry.filename, type);
+        // Snapshot the page before a replacement can invalidate its backing file.
+        if (source && 'blob' in source) {
+          const init = type ? { headers: { 'Content-Type': type } } : undefined;
+          return new Response(source.blob.stream(), init).blob();
+        }
+        if (source && 'start' in source) {
+          const bytes = await this.file.slice(source.start, source.end).arrayBuffer();
+          if (bytes.byteLength === entry.uncompressedSize) return new Blob([bytes], { type });
+        }
+      }
+      return entry.getData(new BlobWriter(type));
+    };
+    const loadBlob = load((entry: Entry, type?: string) =>
+      !entry.directory ? readBlob(entry, type) : null,
+    );
 
     // Prefetch fast-path: foliate-js's EPUB.init() reads container.xml,
     // the OPF, the EPUB3 nav and (if present) the NCX via this very
@@ -533,6 +666,7 @@ export class DocumentLoader {
       getMediaSource,
       getSize,
       getComment,
+      comic,
       sha1: undefined,
     };
   }
@@ -599,9 +733,10 @@ export class DocumentLoader {
     );
   }
 
-  public async open(): Promise<{ book: BookDoc; format: BookFormat }> {
+  public async open(): Promise<{ book: BookDoc; format: BookFormat; epubSnapshot?: string }> {
     let book = null;
     let format: BookFormat = 'EPUB';
+    let epubSnapshot: string | undefined;
     if (!this.file.size) {
       throw new Error('File is empty');
     }
@@ -646,7 +781,8 @@ export class DocumentLoader {
         // and the catch in open().
         entriesPromise?.catch(() => undefined);
         let prefetch: { textCache: Map<string, string>; sizes: Map<string, number> } | undefined;
-        if (isEPUBLike && this.nativeFilePath) {
+        // A snapshot holds what the prefetch reads.
+        if (isEPUBLike && this.nativeFilePath && !this.epubSnapshot) {
           const { tryNativePrefetchEpub } = await import('@/utils/tauriEpubBridge');
           const native = await tryNativePrefetchEpub(this.nativeFilePath);
           if (native) {
@@ -655,8 +791,9 @@ export class DocumentLoader {
         }
         const loader = await this.makeZipLoader(entriesPromise, prefetch);
         const { entries } = loader;
+        const bundleText = findBundleText(entries);
 
-        if (this.isCBZ() || (!this.isFBZ() && isImageArchive(entries))) {
+        if (loader.comic) {
           const { makeComicBook } = await import('foliate-js/comic-book.js');
           if (this.widePages) {
             const { measureWidePages, trackWidePages } = await import('@/utils/spread');
@@ -670,6 +807,15 @@ export class DocumentLoader {
           } else {
             book = await makeComicBook(loader, this.file);
           }
+          // Don't make extra range requests for streamed books.
+          if (this.nativeFilePath || !('url' in this.file)) {
+            const { comicThumbnail } = await import('@/app/reader/utils/pageThumbnails');
+            const { sections } = book;
+            Object.assign(book, {
+              getPageThumbnail: (index: number, size: number) =>
+                comicThumbnail(loader.loadBlob, sections[index]?.id, size),
+            });
+          }
           format = 'CBZ';
         } else if (this.isFBZ()) {
           const entry = entries.find((entry) => entry.filename.endsWith(`.${EXTS.FB2}`));
@@ -677,11 +823,32 @@ export class DocumentLoader {
           const { makeFB2 } = await import('foliate-js/fb2.js');
           book = await makeFB2(blob);
           format = 'FBZ';
+        } else if (bundleText) {
+          // Rendered like a .md, each section's images read from the zip as it
+          // loads. A TextPack's text is always text.md, so the zip names the book.
+          const text = (await loader.loadText(bundleText.filename)) ?? '';
+          const name = this.filename.replace(/\.(?:zip|textpack)$/i, '');
+          const { makeMarkdownBook } = await import('@/utils/md');
+          const findLegacyName = makeLegacyNameFinder(entries, bundleText);
+          const load = async (path: string | null) => {
+            const type = path?.toLowerCase().endsWith('.svg') ? 'image/svg+xml' : undefined;
+            return path ? ((await loader.loadBlob(path, type)) as Blob | null) : null;
+          };
+          book = await makeMarkdownBook(
+            new File([text], `${name}.md`),
+            async (src) =>
+              (await load(resolveBundlePath(bundleText.filename, src))) ??
+              (await load(findLegacyName(src))),
+          );
+          format = 'TEXTBUNDLE';
         } else {
           const { EPUB } = await import('foliate-js/epub.js');
-          book = Object.assign(await new EPUB(loader).init(), {
-            getMediaSource: loader.getMediaSource,
+          const epub = await new EPUB(loader).init({
+            snapshot: this.epubSnapshot,
+            takeSnapshot: !this.epubSnapshot,
           });
+          epubSnapshot = epub.snapshot;
+          book = Object.assign(epub, { getMediaSource: loader.getMediaSource });
           format = 'EPUB';
         }
       } else if (await this.isPDF()) {
@@ -716,7 +883,11 @@ export class DocumentLoader {
       }
       throw e;
     }
-    return { book, format } as { book: BookDoc; format: BookFormat };
+    return { book, format, epubSnapshot } as {
+      book: BookDoc;
+      format: BookFormat;
+      epubSnapshot?: string;
+    };
   }
 }
 
@@ -795,23 +966,12 @@ export const getMimeTypeFromFileExt = (ext: string): string => {
   return 'application/octet-stream';
 };
 
-export const convertBlobUrlToDataUrl = async (blobUrl: string): Promise<string> => {
-  try {
-    const response = await fetch(blobUrl);
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch blob from "${blobUrl}": ${response.status} ${response.statusText}`,
-      );
-    }
-    const blob = await response.blob();
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  } catch (error) {
-    console.error('Failed to convert blob to data URL:', error);
-    throw error;
-  }
+export const convertBlobUrlToDataUrl = async (source: string | Blob): Promise<string> => {
+  const blob = await imageBlob(source);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 };

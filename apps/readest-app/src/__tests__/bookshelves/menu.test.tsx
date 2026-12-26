@@ -10,6 +10,9 @@ import { readBookshelves } from '@/services/bookshelves/state';
 import { saveBookshelfDraft } from '@/services/bookshelves/persistence';
 import { readPendingBookshelves } from '@/services/bookshelves/journal';
 import { getGlobalBookshelfSort } from '@/services/bookshelves/sorting';
+import { useLibraryStore } from '@/store/libraryStore';
+import { navigateToLibrary } from '@/utils/nav';
+import type { Book } from '@/types/book';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -34,7 +37,10 @@ beforeEach(() => {
     saveSettings: vi.fn().mockResolvedValue(undefined),
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useLibraryStore.setState({ library: [] });
+});
 const env = {} as EnvConfigType;
 describe('bookshelf layouts from the View menu', () => {
   it('shows custom order and exits it through a normal sort choice without discarding saved positions', async () => {
@@ -123,6 +129,42 @@ describe('bookshelf layouts from the View menu', () => {
     expect(screen.queryByText('Then by...')).toBeNull();
     expect(screen.getAllByText('Date Published')).toHaveLength(1);
     expect(screen.getAllByText('Progress Read')).toHaveLength(1);
+  });
+  it("offers the library's Calibre columns as groupings (#8706)", async () => {
+    useLibraryStore.setState({
+      library: [
+        {
+          hash: 'h',
+          format: 'EPUB',
+          title: 'T',
+          author: 'A',
+          createdAt: 0,
+          updatedAt: 0,
+          metadata: {
+            calibreColumns: [
+              { label: 'shelf', name: 'Shelves', datatype: 'text', value: ['Fantasy'] },
+              { label: 'notes', name: 'Notes', datatype: 'comments', value: '<p>x</p>' },
+            ],
+          },
+        } as Book,
+      ],
+    });
+    render(<ViewMenu />);
+    // Columns can share a built-in grouping's name, so they sit under Calibre.
+    expect(screen.getByText('Calibre')).toBeTruthy();
+    expect(screen.queryByText('Notes')).toBeNull();
+    fireEvent.click(screen.getByText('Shelves'));
+    await waitFor(() =>
+      expect(useSettingsStore.getState().settings.libraryGroupBy).toBe('calibre:shelf'),
+    );
+    expect(vi.mocked(navigateToLibrary)).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'groupBy=calibre%3Ashelf',
+    );
+  });
+  it('shows no Calibre section for a library without columns', () => {
+    render(<ViewMenu />);
+    expect(screen.queryByText('Calibre')).toBeNull();
   });
   // Group by Author with no Then by picks Series automatically (#4307); the
   // list marks it "(Auto)" at rank 2, as the old Then by menu did.

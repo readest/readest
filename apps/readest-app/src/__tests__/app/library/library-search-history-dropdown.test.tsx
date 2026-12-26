@@ -21,7 +21,10 @@ vi.mock('@/hooks/useTranslation', () => ({
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({ safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 } }),
 }));
-vi.mock('@/store/libraryStore', () => ({ useLibraryStore: () => ({ currentBookshelf: [] }) }));
+vi.mock('@/store/libraryStore', () => ({
+  useLibraryStore: (select: (s: { currentBookshelf: [] }) => unknown) =>
+    select({ currentBookshelf: [] }),
+}));
 vi.mock('@/hooks/useTrafficLight', () => ({
   useTrafficLight: () => ({ isTrafficLightVisible: false }),
 }));

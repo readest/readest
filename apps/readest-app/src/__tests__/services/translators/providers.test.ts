@@ -113,6 +113,46 @@ describe('googleProvider', () => {
     );
   });
 
+  it('asks as the Chrome dictionary client, which Google still serves (#9057)', async () => {
+    // Google now refuses `client=gtx` after a few requests (429, no CORS
+    // headers) in Chrome, the Android and iOS apps, and to curl, while the same
+    // endpoint answers `client=dict-chrome-ex` with the same JSON.
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [[['Hallo', 'Hello']]],
+    });
+
+    const { googleProvider } = await import('@/services/translators/providers/google');
+    await googleProvider.translate(['Hello'], 'en', 'de');
+
+    const url = new URL(String(mockFetch.mock.calls[0]![0]));
+    expect(url.origin + url.pathname).toBe('https://translate.googleapis.com/translate_a/single');
+    expect(url.searchParams.get('client')).toBe('dict-chrome-ex');
+  });
+
+  it('retries a server error once', async () => {
+    // Google answers an occasional request for this client with a 500 "Server
+    // Error" page; the next request for the same text succeeds.
+    mockFetch
+      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => [[['Hallo', 'Hello']]] });
+
+    const { googleProvider } = await import('@/services/translators/providers/google');
+    await expect(googleProvider.translate(['Hello'], 'en', 'de')).resolves.toEqual(['Hallo']);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a refusal', async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 429 });
+
+    const { googleProvider } = await import('@/services/translators/providers/google');
+    await expect(googleProvider.translate(['Hello'], 'en', 'de')).rejects.toThrow(
+      'Translation failed with status 429',
+    );
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
   it('falls back to original text when response format is unexpected', async () => {
     mockFetch.mockResolvedValue({
       ok: true,
@@ -151,7 +191,7 @@ describe('googleProvider', () => {
     expect(mockFetch).toHaveBeenCalledTimes(24);
   });
 
-  it('goes through the webview stack even on Tauri, never the Rust HTTP plugin', async () => {
+  it('goes through the webview stack even on Tauri when it answers', async () => {
     // Google refuses the Tauri HTTP plugin's requests: measured on an Android
     // device, window.fetch answered 200 five times in a row while tauriFetch
     // answered 429 for the same URL in the same run, and the block on the Rust
@@ -169,6 +209,49 @@ describe('googleProvider', () => {
 
     expect(result).toEqual(['你好']);
     expect(mockFetch).toHaveBeenCalledOnce();
+    expect(vi.mocked(tauriFetch)).not.toHaveBeenCalled();
+  });
+
+  it('on Tauri, retries through the Rust HTTP plugin when the webview fetch fails (#9057)', async () => {
+    // Google's 429 page carries no CORS headers, so the webview can't read it
+    // and rejects with "Failed to fetch", as it does for a network error.
+    vi.mocked(isTauriAppPlatform).mockReturnValue(true);
+    mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.mocked(tauriFetch).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [[['Некоторые люди думали', 'Some people thought']]],
+    } as unknown as Response);
+
+    const { googleProvider } = await import('@/services/translators/providers/google');
+    await expect(googleProvider.translate(['Some people thought'], 'auto', 'ru')).resolves.toEqual([
+      'Некоторые люди думали',
+    ]);
+    expect(mockFetch).toHaveBeenCalledOnce();
+    expect(vi.mocked(tauriFetch)).toHaveBeenCalledOnce();
+    expect(String(vi.mocked(tauriFetch).mock.calls[0]![0])).toBe(
+      String(mockFetch.mock.calls[0]![0]),
+    );
+  });
+
+  it('on Tauri, reports the status the Rust HTTP plugin got instead of "Failed to fetch"', async () => {
+    vi.mocked(isTauriAppPlatform).mockReturnValue(true);
+    mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.mocked(tauriFetch).mockResolvedValue({ ok: false, status: 429 } as unknown as Response);
+
+    const { googleProvider } = await import('@/services/translators/providers/google');
+    await expect(googleProvider.translate(['Hello'], 'en', 'ru')).rejects.toThrow(
+      'Translation failed with status 429',
+    );
+  });
+
+  it('on the web, has no second route: the webview error stands', async () => {
+    mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const { googleProvider } = await import('@/services/translators/providers/google');
+    await expect(googleProvider.translate(['Hello'], 'en', 'ru')).rejects.toThrow(
+      'Failed to fetch',
+    );
     expect(vi.mocked(tauriFetch)).not.toHaveBeenCalled();
   });
 
@@ -1076,6 +1159,36 @@ describe('azureProvider', () => {
     expect(result).toBe(sentTexts.map((text) => `<${text}>`).join(''));
   });
 
+  it('cuts a long text between sentences, not at the A. of A. D. (#8462)', async () => {
+    const sentTexts: string[] = [];
+    mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+      if (String(url).includes('endpoint=auth')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ig: 'IG1',
+            iid: 'translator.5025',
+            key: '1',
+            token: 't',
+            expiresAt: Date.now() + 3_600_000,
+          }),
+        };
+      }
+      sentTexts.push(new URLSearchParams(init.body as string).get('text')!);
+      return { ok: true, status: 200, json: async () => [{ translations: [{ text: 'x' }] }] };
+    });
+
+    // The last ". " within the first 1000 characters is the one after "century A".
+    const filler = 'The quick brown fox jumps over the lazy dog. '.repeat(17);
+    const sentence =
+      'There has been greater agreement as to the probability that the third portion of the Hebrew Bible, the Writings, did not attain to full canonicity prior to the end of the first century A. D., though it is not clear whether this occurred at the rabbinic Council of Jamnia (A. D. 90).';
+    const { azureProvider } = await import('@/services/translators/providers/azure');
+    await azureProvider.translate([filler + sentence], 'en', 'fr', 'user-token');
+
+    expect(sentTexts).toEqual([filler, sentence]);
+  });
+
   it('never exceeds the concurrency the proxy allows', async () => {
     // Bing translates one text per request, so an unbounded fan-out over a
     // page of paragraphs gets the surplus rejected with 429 by the proxy.
@@ -1176,6 +1289,25 @@ describe('azureProvider', () => {
     expect(urls[1]).toContain('IG=01CE353230DE4BFD8A44466FDD91401A');
     expect(urls[1]).toContain('IID=translator.5025');
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('is not refused by bing as an Edge browser without client hints', async () => {
+    // Bing answers 403 to a translate call whose User-Agent says Edge when no
+    // sec-ch-ua header comes with it (#9057).
+    vi.mocked(isTauriAppPlatform).mockReturnValue(true);
+    vi.mocked(tauriFetch).mockImplementation(async (input, init) => {
+      if (!String(input).includes('ttranslatev3')) {
+        return { ok: true, status: 200, text: async () => BING_PAGE } as Response;
+      }
+      const headers = new Headers(init?.headers);
+      const refused = headers.get('User-Agent')?.includes('Edg/') && !headers.has('sec-ch-ua');
+      return refused
+        ? ({ ok: false, status: 403 } as Response)
+        : (translationBody('Bonjour') as unknown as Response);
+    });
+
+    const { azureProvider } = await import('@/services/translators/providers/azure');
+    await expect(azureProvider.translate(['Hello'], 'en', 'fr')).resolves.toEqual(['Bonjour']);
   });
 
   it('posts translations to the bing host that served the translator page', async () => {

@@ -1,6 +1,119 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
+import { setImmediate } from 'node:timers/promises';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { RemoteFile } from '@/utils/file';
+import { NativeFile, RemoteFile } from '@/utils/file';
+import { partialMD5 } from '@/utils/md5';
+
+const openMock = vi.hoisted(() => vi.fn());
+vi.mock('@tauri-apps/plugin-fs', () => ({ open: openMock, SeekMode: { Start: 0 } }));
+
+it('releases the native metadata handle before sharing independent range reads', async () => {
+  const bytes = new Uint8Array(
+    await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url)),
+  );
+  const closed = vi.fn();
+  openMock.mockImplementation(async () => {
+    let position = 0;
+    return {
+      stat: async () => ({ size: bytes.length, mtime: null }),
+      seek: async (offset: number) => (position = offset),
+      // A read can return fewer bytes than asked for, as on a pipe.
+      read: async (buffer: Uint8Array) => {
+        const read = Math.min(buffer.length, 64 * 1024, bytes.length - position);
+        buffer.set(bytes.subarray(position, position + read));
+        position += read;
+        return read || null;
+      },
+      close: async () => {
+        await setImmediate();
+        closed();
+      },
+    };
+  });
+  const file = await new NativeFile('/books/alice.epub').open();
+  expect(closed).toHaveBeenCalledOnce();
+  openMock.mockClear();
+  const header = () => file.slice(0, 5).arrayBuffer();
+  const [first, second, hash] = await Promise.all([header(), header(), partialMD5(file)]);
+  structuredClone(first, { transfer: [first] });
+
+  expect(second.byteLength).toBe(5);
+  expect(new Uint8Array(second)).toEqual(bytes.subarray(0, 5));
+  expect(hash).toBe(await partialMD5(new File([bytes], 'alice.epub')));
+  expect(openMock).toHaveBeenCalledTimes(1);
+  await file.close();
+  expect(closed).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  [Infinity, 2],
+  [64 * 1024, 3],
+])('shares EPUB reads with a %s byte limit and keeps transferred slices independent', async (limit, requests) => {
+  const bytes = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
+  const book = new File([new Uint8Array(bytes)], 'alice.epub');
+  const { file, fetcher } = await openRemoteBook(book, limit);
+  const header = () => file.slice(0, 5).arrayBuffer();
+  const [first, second, hash] = await Promise.all([header(), header(), partialMD5(file)]);
+  structuredClone(first, { transfer: [first] });
+
+  expect(new Uint8Array(second)).toEqual(new Uint8Array(bytes.subarray(0, 5)));
+  expect(hash).toBe(await partialMD5(book));
+  expect(fetcher).toHaveBeenCalledTimes(requests);
+});
+
+async function openRemoteBook(book: File, limit: number) {
+  const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const range = new Headers(init?.headers).get('Range');
+    if (!range) return new Response(null, { headers: { 'Content-Length': String(book.size) } });
+    const [from, to] = range.slice(6).split('-').map(Number) as [number, number];
+    const end = Math.min(to + 1, from + limit);
+    return new Response(book.slice(from, end), {
+      status: 206,
+      headers: { 'Content-Range': 'bytes ' + from + '-' + (end - 1) + '/' + book.size },
+    });
+  });
+  const file = await new RemoteFile(
+    `https://example.test/${book.name}`,
+    book.name,
+    '',
+    0,
+    fetcher,
+  ).open();
+  fetcher.mockClear();
+  return { file, fetcher };
+}
+
+it.each([
+  [Infinity, 3],
+  [64 * 1024, 42],
+])('streams the entire MOBI with a response limit of %s bytes', async (limit, requests) => {
+  const bytes = await readFile(new URL('../fixtures/data/sample-war-peace.mobi', import.meta.url));
+  const book = new File([new Uint8Array(bytes)], 'war-peace.mobi');
+  const { file, fetcher } = await openRemoteBook(book, limit);
+  const data = await new Response(file.stream()).arrayBuffer();
+  expect(Buffer.from(data).equals(bytes)).toBe(true);
+  expect(fetcher).toHaveBeenCalledTimes(requests);
+
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 206 }));
+  await expect(file.stream().getReader().read()).rejects.toThrow('Unexpected end of file');
+});
+
+it('accepts a full response only at the start of a book stream', async () => {
+  const bytes = await readFile(new URL('../fixtures/data/sample-war-peace.mobi', import.meta.url));
+  const book = new File([new Uint8Array(bytes)], 'war-peace.mobi');
+  const { file, fetcher } = await openRemoteBook(book, Infinity);
+  const read = async () => {
+    const data = await new Response(file.stream()).arrayBuffer();
+    return Buffer.from(data).equals(bytes);
+  };
+  fetcher.mockResolvedValueOnce(new Response(book));
+  expect(await read()).toBe(true);
+
+  fetcher.mockResolvedValueOnce(new Response(book.slice(0, 1024), { status: 206 }));
+  fetcher.mockResolvedValueOnce(new Response(book));
+  await expect(read()).rejects.toThrow('Range response too long');
+});
 
 // RemoteFile.fromNativePath serves a local file through the `rangefile` custom
 // URI scheme, carrying the byte range in the URL query (?start=&end=) rather
@@ -231,4 +344,47 @@ describe('RemoteFile multi-chunk fetchRange', () => {
     expect(bytes.every((b, i) => b === ((start + i) & 0xff))).toBe(true);
     expect(maxInFlight).toBe(RemoteFile.MAX_PARALLEL_RANGE_FETCHES);
   });
+});
+
+it('closes failed and cancelled native streams and reads the whole book on retry', async () => {
+  const bytes = await readFile(new URL('../fixtures/data/sample-alice.txt', import.meta.url));
+  openMock.mockResolvedValueOnce({ stat: async () => ({ size: bytes.length }), close: vi.fn() });
+  const file = await new NativeFile('alice.txt').open();
+  const error = new Error('read failed');
+  const close = vi.fn();
+  let offset = 0;
+  const read = vi
+    .fn(async (buffer: Uint8Array) => {
+      const chunk = bytes.subarray(offset, offset + 64 * 1024);
+      buffer.set(chunk);
+      offset += chunk.length;
+      return chunk.length;
+    })
+    .mockRejectedValueOnce(error);
+  const handle = { read, close, seek: vi.fn() };
+
+  openMock.mockResolvedValueOnce(handle);
+  await expect(file.stream().getReader().read()).rejects.toBe(error);
+  expect(close).toHaveBeenCalledOnce();
+
+  const started = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<typeof handle>();
+  openMock.mockImplementationOnce(() => {
+    started.resolve();
+    return pending.promise;
+  });
+  const reader = file.stream().getReader();
+  await started.promise;
+  const cancelled = reader.cancel();
+  pending.resolve(handle);
+  await cancelled;
+  expect(read).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledTimes(2);
+
+  openMock.mockResolvedValueOnce(handle);
+  const retry = await new Response(file.stream()).arrayBuffer();
+  expect(Buffer.from(retry).equals(bytes)).toBe(true);
+  expect(handle.seek).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledTimes(3);
+  await file.close();
 });

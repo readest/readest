@@ -41,11 +41,14 @@ msgstr "%2 könyvből %1 letöltve (%3 kihagyva)."
 msgid "Downloaded %1 of %2."
 msgstr "%2 könyvből %1 letöltve."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Először állítsd be a Kezdőkönyvtárat a Fájlkezelőben a letöltések engedélyezéséhez."
-
 msgid "No books to download."
 msgstr "Nincs letölthető könyv."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Válassz mappát a letöltött könyveknek"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Először állítsd be a Kezdőkönyvtárat a Fájlkezelőben a letöltések engedélyezéséhez."
 
 msgid "Library view"
 msgstr "Könyvtár nézet"
@@ -95,6 +98,15 @@ msgstr "Csökkenő"
 msgid "Ascending"
 msgstr "Növekvő"
 
+msgid "Download to"
+msgstr "Letöltés helye"
+
+msgid "Download folder"
+msgstr "Letöltési mappa"
+
+msgid "Ask each time"
+msgstr "Rákérdezés minden alkalommal"
+
 msgid "Actions"
 msgstr "Műveletek"
 
@@ -112,9 +124,6 @@ msgstr "Könyvtár újraolvasása"
 
 msgid "Download folder…"
 msgstr "Letöltési mappa…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Válassz mappát a letöltött könyveknek"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Jelentkezz be a Readestbe a könyvtár megnyitásához"

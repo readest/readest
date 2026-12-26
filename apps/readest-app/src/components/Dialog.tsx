@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import React, { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-react';
 import 'overlayscrollbars/overlayscrollbars.css';
-import { MdArrowBackIosNew, MdArrowForwardIos } from 'react-icons/md';
+import { MdArrowBackIosNew } from 'react-icons/md';
 import { useEnv } from '@/context/EnvContext';
 import { useDrag } from '@/hooks/useDrag';
 import { useThemeStore } from '@/store/themeStore';
@@ -10,9 +10,10 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useDeviceControlStore } from '@/store/deviceStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { impactFeedback } from '@tauri-apps/plugin-haptics';
-import { getDirFromUILanguage } from '@/utils/rtl';
 import { eventDispatcher } from '@/utils/event';
 import { getHorizontalInsetStyle } from '@/utils/insets';
+import { isPickerOpen } from '@/utils/picker';
+import { focusEnd, hasTabStopAhead } from '@/utils/tabFocus';
 import { Overlay } from './Overlay';
 
 const VELOCITY_THRESHOLD = 0.5;
@@ -23,29 +24,6 @@ const SNAP_THRESHOLD = 0.2;
 const SWIPE_DISMISS_THRESHOLD = 8;
 // How long the modal takes to fade and scale away once `isOpen` goes false.
 const CLOSE_TRANSITION_MS = 300;
-
-// Elements that can take Tab focus; `tabIndex`, layout and visibility filter
-// the rest (`visibility: hidden` keeps a layout box but can't take focus).
-const TABBABLE =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), ' +
-  'textarea:not(:disabled), iframe, summary, [contenteditable], [tabindex]';
-
-const getTabbables = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter(
-    (el) =>
-      el.tabIndex >= 0 &&
-      el.getClientRects().length > 0 &&
-      getComputedStyle(el).visibility !== 'hidden',
-  );
-
-const isSameRadioGroup = (a: Element, b: Element) =>
-  a instanceof HTMLInputElement &&
-  b instanceof HTMLInputElement &&
-  a.type === 'radio' &&
-  b.type === 'radio' &&
-  !!a.name &&
-  a.name === b.name &&
-  a.form === b.form;
 
 interface DialogProps {
   id?: string;
@@ -120,13 +98,13 @@ const Dialog: React.FC<DialogProps> = ({
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const { systemUIVisible, statusBarHeight, safeAreaInsets, isIPhoneDuo } = useThemeStore();
+  const { systemUIVisible, statusBarHeight, safeAreaInsets, isIPhoneDuo, navigationBarInsets } =
+    useThemeStore();
   const { acquireBackKeyInterception, releaseBackKeyInterception } = useDeviceControlStore();
   const [isFullHeightInMobile, setIsFullHeightInMobile] = useState(!snapHeight);
   // A mobile sheet sized by its content (a confirmation) rests at the bottom,
   // short of the screen's top, like a snapped one.
   const [isContentHeightSheet, setIsContentHeightSheet] = useState(false);
-  const [isRtl] = useState(() => getDirFromUILanguage() === 'rtl');
   const dialogRef = useRef<HTMLDialogElement>(null);
   // Where the finger sits relative to the sheet's top edge, so the sheet slides
   // with it instead of snapping its top edge under it — the drag handle sits at
@@ -136,9 +114,11 @@ const Dialog: React.FC<DialogProps> = ({
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
   // Set while a Tab that started inside the dialog moves focus.
   const tabFromInsideRef = useRef<'forward' | 'back' | null>(null);
-  // The key listeners below are bound once per open, so they read the latest onBack here.
-  const onBackRef = useRef(onBack);
-  onBackRef.current = onBack;
+  // The key listeners below are bound once per open, so they read the latest handler here.
+  const onKeyBackRef = useRef(onBack ?? onClose);
+  useLayoutEffect(() => {
+    onKeyBackRef.current = onBack ?? onClose;
+  });
   const iconSize22 = useResponsiveSize(22);
   const isMobile = window.innerWidth < 640 || window.innerHeight < 640;
   const [keyboardInset, setKeyboardInset] = useState(0);
@@ -155,7 +135,10 @@ const Dialog: React.FC<DialogProps> = ({
     // after it left the caret under the keyboard long enough for Android to
     // pan the whole window, and pan it back once the sheet caught up.
     const update = () => {
-      const inset = document.documentElement.clientHeight - vv.height;
+      const root = document.documentElement;
+      // While Android's navigation buttons show, the dialog already ends above them.
+      const buttons = root.dataset['navigationBar'] ? (navigationBarInsets?.bottom ?? 0) : 0;
+      const inset = root.clientHeight - vv.height - buttons;
       setKeyboardInset(inset > 1 ? inset : 0);
       // Should the webview itself have panned the page up to reveal the
       // caret, resting on the keyboard reveals it anyway; take the pan back.
@@ -169,7 +152,7 @@ const Dialog: React.FC<DialogProps> = ({
       vv.removeEventListener('scroll', update);
       setKeyboardInset(0);
     };
-  }, [isOpen, aboveKeyboard]);
+  }, [isOpen, aboveKeyboard, navigationBarInsets]);
 
   // Callers gate the body on the same flag they pass as `isOpen`
   // (`<Dialog isOpen={open}>{open && <Body />}</Dialog>`), so the body would
@@ -182,6 +165,11 @@ const Dialog: React.FC<DialogProps> = ({
   const lastBodyRef = useRef<ReactNode>(null);
   const [isBodyHoldOver, setIsBodyHoldOver] = useState(false);
   if (isOpen) lastBodyRef.current = children;
+  // On e-ink (no open animation to keep) a dialog that has never opened is its element alone:
+  // callers find it by id to open it, and the library's dozen closed ones took ~0.5 s of a Kindle's
+  // launch with their chrome.
+  const hasOpenedRef = useRef(isOpen || !window.__READEST_IS_EINK);
+  if (isOpen) hasOpenedRef.current = true;
   const body = isOpen ? children : isBodyHoldOver ? null : lastBodyRef.current;
 
   useEffect(() => {
@@ -208,11 +196,6 @@ const Dialog: React.FC<DialogProps> = ({
   // button; a shorter one is dismissed by its handle, backdrop or own actions.
   const isFullHeightSheet = !isContentHeightSheet && (fullScreen || isFullHeightInMobile);
 
-  const focusEnd = (dialog: HTMLElement, last: boolean) => {
-    const tabbables = getTabbables(dialog);
-    (tabbables[last ? tabbables.length - 1 : 0] ?? dialog).focus();
-  };
-
   // `<dialog open>` without showModal() leaves the page behind it focusable, so
   // Tab would walk out to it (#8007). When nothing focusable lies ahead inside
   // the dialog, wrap to its other end. Only a Tab that starts inside acts: a
@@ -235,17 +218,7 @@ const Dialog: React.FC<DialogProps> = ({
       focusEnd(cover, event.shiftKey);
       return;
     }
-    const ahead = event.shiftKey
-      ? Node.DOCUMENT_POSITION_PRECEDING
-      : Node.DOCUMENT_POSITION_FOLLOWING;
-    // The rest of a radio group isn't a Tab stop: Tab leaves the group.
-    const hasNext = getTabbables(dialog).some(
-      (el) =>
-        el !== active &&
-        !isSameRadioGroup(el, active) &&
-        active.compareDocumentPosition(el) & ahead,
-    );
-    if (!hasNext) {
+    if (!hasTabStopAhead(dialog, active, event.shiftKey)) {
       event.preventDefault();
       focusEnd(dialog, event.shiftKey);
       return;
@@ -269,12 +242,14 @@ const Dialog: React.FC<DialogProps> = ({
     if (dialogRef.current?.querySelector('dialog[open]')) return false;
     if (event instanceof CustomEvent) {
       if (event.detail.keyName === 'Back') {
-        (onBackRef.current ?? onClose)();
+        onKeyBackRef.current();
         return true;
       }
     } else {
       if (event.key === 'Escape') {
-        (onBackRef.current ?? onClose)();
+        // Escape in an open <select> closes its list, not the dialog around it.
+        const select = event.target instanceof Element && event.target.closest('select');
+        if (!select || !isPickerOpen(select)) onKeyBackRef.current();
       } else if (event.key === 'Tab') {
         keepTabInside(event);
       }
@@ -300,10 +275,9 @@ const Dialog: React.FC<DialogProps> = ({
     if (dialogRef.current) {
       dialogRef.current.addEventListener('keydown', handleKeyDown);
     }
-    if (appService?.isAndroidApp) {
-      acquireBackKeyInterception();
-      eventDispatcher.onSync('native-key-down', handleKeyDown);
-    }
+    // Back comes from Android's Back key and, everywhere, a controller's B.
+    if (appService?.isAndroidApp) acquireBackKeyInterception();
+    eventDispatcher.onSync('native-key-down', handleKeyDown);
 
     const timer = setTimeout(() => {
       if (
@@ -318,10 +292,8 @@ const Dialog: React.FC<DialogProps> = ({
       clearTimeout(timer);
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('focusin', handleFocusIn);
-      if (appService?.isAndroidApp) {
-        releaseBackKeyInterception();
-        eventDispatcher.offSync('native-key-down', handleKeyDown);
-      }
+      if (appService?.isAndroidApp) releaseBackKeyInterception();
+      eventDispatcher.offSync('native-key-down', handleKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
@@ -389,6 +361,8 @@ const Dialog: React.FC<DialogProps> = ({
       // Preserve the visible top while restoring the snapped height. Keeping
       // the drag's percentage transform during that resize would jump the sheet
       // down before the return animation even starts.
+      // A drag cancelled near the top had marked the sheet full height; it rests short again.
+      setIsFullHeightInMobile(false);
       const currentTop = modal.getBoundingClientRect().top;
       modal.style.transition = 'none';
       modal.style.height = `${snapHeight * 100}%`;
@@ -469,19 +443,22 @@ const Dialog: React.FC<DialogProps> = ({
     pendingSwipeRef.current = null;
   };
 
+  const dialogProps = {
+    ref: dialogRef,
+    id: id ?? 'dialog',
+    tabIndex: -1,
+    open: isOpen,
+    'aria-label': title,
+    'aria-hidden': !isOpen,
+    className: clsx(
+      'modal sm:min-w-90 z-50 h-full w-full items-start! bg-transparent! sm:w-full sm:items-center!',
+      className,
+    ),
+  };
+  if (!hasOpenedRef.current) return <dialog {...dialogProps} />;
+
   return (
-    <dialog
-      ref={dialogRef}
-      id={id ?? 'dialog'}
-      tabIndex={-1}
-      open={isOpen}
-      aria-label={title}
-      aria-hidden={!isOpen}
-      className={clsx(
-        'modal sm:min-w-90 z-50 h-full w-full items-start! bg-transparent! sm:w-full sm:items-center!',
-        className,
-      )}
-    >
+    <dialog {...dialogProps}>
       <Overlay
         captureBlocking={isOpen}
         className={clsx(
@@ -496,8 +473,10 @@ const Dialog: React.FC<DialogProps> = ({
         onTouchStart={handleSheetTouchStart}
         onTouchMove={handleSheetTouchMove}
         onTouchCancel={handleSheetTouchCancel}
+        // A custom header reads this to show its back chevron only on a full-height sheet.
+        data-full-height={isFullHeightSheet}
         className={clsx(
-          'modal-box settings-content absolute z-20 flex flex-col rounded-none rounded-tl-2xl rounded-tr-2xl p-0 sm:rounded-2xl',
+          'modal-box settings-content group/sheet absolute z-20 flex flex-col rounded-none rounded-tl-2xl rounded-tr-2xl p-0 sm:rounded-2xl',
           'h-full max-h-full w-full max-w-full',
           fullScreen
             ? 'rounded-none!'
@@ -556,11 +535,7 @@ const Dialog: React.FC<DialogProps> = ({
                   isFullHeightSheet ? 'flex' : 'hidden',
                 )}
               >
-                {isRtl ? (
-                  <MdArrowForwardIos size={iconSize22} />
-                ) : (
-                  <MdArrowBackIosNew size={iconSize22} />
-                )}
+                <MdArrowBackIosNew size={iconSize22} className='rtl:-scale-x-100' />
               </button>
               <div className='z-15 pointer-events-none absolute inset-0 flex h-11 items-center justify-center'>
                 <span className='line-clamp-1 text-center font-bold'>{title ?? ''}</span>

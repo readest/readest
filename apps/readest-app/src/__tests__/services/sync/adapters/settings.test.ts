@@ -97,6 +97,18 @@ describe('settingsAdapter', () => {
     }
   });
 
+  test("round-trips X-Ray's AI service", () => {
+    const xrayTranslatorId = 'llm-1';
+    const fields = settingsAdapter.pack({
+      name: 'singleton',
+      patch: { dictionarySettings: { providerOrder: [], providerEnabled: {}, xrayTranslatorId } },
+    });
+    expect(fields['dictionarySettings.xrayTranslatorId']).toBe(xrayTranslatorId);
+    expect(settingsAdapter.unpack(fields).patch.dictionarySettings).toMatchObject({
+      xrayTranslatorId,
+    });
+  });
+
   test('declares no `binary` capability — bundled metadata only', () => {
     expect(settingsAdapter.binary).toBeUndefined();
   });

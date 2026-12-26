@@ -119,7 +119,9 @@ vi.mock('@/app/reader/hooks/useNotebookDocumentCoordinator', () => ({
 vi.mock('@/components/Overlay', () => ({ Overlay: () => null }));
 vi.mock('@/app/reader/components/sidebar/Header', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/sidebar/Content', () => ({ default: () => null }));
-vi.mock('@/app/reader/components/sidebar/BookCard', () => ({ default: () => null }));
+vi.mock('@/app/reader/components/sidebar/BookCard', () => ({
+  default: () => <div data-testid='book-card' />,
+}));
 vi.mock('@/app/reader/components/sidebar/SearchBar', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/sidebar/SearchResults', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/notebook/NotebookEditor', () => ({ default: () => null }));
@@ -174,6 +176,21 @@ describe.each([
     expect(edges('.sidebar-container')).toEqual({ left: '0px', right: '1px' });
     expect(edges('.notebook-container')).toEqual({ left: '1px', right: '0px' });
   });
+});
+
+// The rule under the book card was grey on e-ink while the panel's other rules
+// were ink (#8115).
+it('rules the book card off from the TOC in ink', async () => {
+  await page.viewport(1280, 800);
+  renderPanels();
+  const { container } = render(<div className='bg-base-content' />);
+  const ink = getComputedStyle(container.firstElementChild!).backgroundColor;
+  const rule = getComputedStyle(
+    document.querySelector('[data-testid="book-card"]')!.parentElement!,
+  );
+
+  expect(rule.borderBottomWidth).toBe('1px');
+  expect(rule.borderBottomColor).toBe(ink);
 });
 
 // What Providers sets for an Arabic UI: the panels swap screen edges.

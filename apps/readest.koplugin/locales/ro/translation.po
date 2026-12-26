@@ -41,11 +41,14 @@ msgstr "Descărcate %1 din %2 (omise %3)."
 msgid "Downloaded %1 of %2."
 msgstr "Descărcate %1 din %2."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Setează mai întâi folderul Acasă în Manager de fișiere pentru a permite descărcările."
-
 msgid "No books to download."
 msgstr "Nicio carte de descărcat."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Alege un folder pentru cărțile descărcate"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Setează mai întâi folderul Acasă în Manager de fișiere pentru a permite descărcările."
 
 msgid "Library view"
 msgstr "Vizualizare bibliotecă"
@@ -95,6 +98,15 @@ msgstr "Descrescător"
 msgid "Ascending"
 msgstr "Crescător"
 
+msgid "Download to"
+msgstr "Descarcă în"
+
+msgid "Download folder"
+msgstr "Folder descărcare"
+
+msgid "Ask each time"
+msgstr "Întreabă de fiecare dată"
+
 msgid "Actions"
 msgstr "Acțiuni"
 
@@ -112,9 +124,6 @@ msgstr "Rescanează biblioteca"
 
 msgid "Download folder…"
 msgstr "Folder descărcare…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Alege un folder pentru cărțile descărcate"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Conectează-te la Readest pentru a deschide biblioteca"

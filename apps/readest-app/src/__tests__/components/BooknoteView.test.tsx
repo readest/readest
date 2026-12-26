@@ -1,5 +1,5 @@
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { render, act, cleanup } from '@testing-library/react';
+import { render, act, cleanup, screen, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import type { BookNote } from '@/types/book';
@@ -21,16 +21,34 @@ let mockBooknotes: BookNote[];
 // The scroller element the Virtuoso stub hands BooknoteView, so tests can place
 // rendered rows (data-index) inside it and control what is visible.
 let mockScroller: HTMLElement;
+let renderRowItems = false;
+const saveConfig = vi.fn();
+const updateBooknotes = vi.fn((_key: string, notes: BookNote[]) => ({ booknotes: notes }));
+const writeTextToClipboard = vi.fn(async (_text: string) => true);
+
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
+vi.mock('@/store/settingsStore', () => ({
+  useSettingsStore: () => ({
+    settings: { globalReadSettings: { customHighlightColors: {}, userHighlightColors: [] } },
+  }),
+}));
+vi.mock('@/utils/clipboard', () => ({
+  writeTextToClipboard: (text: string) => writeTextToClipboard(text),
+}));
+let mockViews: ({ addAnnotation: Mock } | null)[] = [];
+vi.mock('@/store/readerStore', () => ({
+  useReaderStore: { getState: () => ({ getViewsById: () => mockViews }) },
+}));
 
 // ---------- Mocks ----------
 // Production code uses per-field selectors; mock must apply them.
 vi.mock('@/store/bookDataStore', () => {
-  const state = { getConfig: () => ({ booknotes: mockBooknotes }) };
-  return {
-    ...bookDataStoreHooks(<R,>(selector?: (s: typeof state) => R) =>
-      selector ? selector(state) : state,
-    ),
+  const state = {
+    getConfig: () => ({ booknotes: mockBooknotes }),
+    updateBooknotes: (key: string, notes: BookNote[]) => updateBooknotes(key, notes),
+    saveConfig: (...args: unknown[]) => saveConfig(...args),
   };
+  return bookDataStoreHooks(Object.assign(() => state, { getState: () => state }));
 });
 
 vi.mock('@/store/readerProgressStore', () => ({
@@ -65,7 +83,23 @@ vi.mock('@/utils/event', () => ({
 }));
 
 vi.mock('@/app/reader/components/sidebar/BooknoteItem', () => ({
-  default: () => null,
+  default: ({
+    item,
+    selected,
+    onToggleSelection,
+  }: {
+    item: BookNote;
+    selected?: boolean;
+    onToggleSelection?: (id: string) => void;
+  }) =>
+    onToggleSelection ? (
+      <input
+        type='checkbox'
+        aria-label={item.id}
+        checked={selected}
+        onChange={() => onToggleSelection(item.id)}
+      />
+    ) : null,
 }));
 
 vi.mock('@/app/reader/components/EmptyState', () => ({
@@ -79,7 +113,11 @@ vi.mock('react-virtuoso', async () => {
   return {
     Virtuoso: ReactMod.forwardRef(
       (
-        props: { scrollerRef?: (el: HTMLElement | Window | null) => void },
+        props: {
+          scrollerRef?: (el: HTMLElement | Window | null) => void;
+          itemContent: (index: number) => React.ReactNode;
+          totalCount: number;
+        },
         ref: React.Ref<unknown>,
       ) => {
         capturedVirtuosoProps = props as Record<string, unknown>;
@@ -89,7 +127,11 @@ vi.mock('react-virtuoso', async () => {
         ReactMod.useEffect(() => {
           props.scrollerRef?.(mockScroller);
         }, []);
-        return null;
+        return renderRowItems
+          ? Array.from({ length: props.totalCount }, (_, index) => (
+              <ReactMod.Fragment key={index}>{props.itemContent(index)}</ReactMod.Fragment>
+            ))
+          : null;
       },
     ),
   };
@@ -120,6 +162,13 @@ const makeNote = (cfi: string): BookNote =>
     updatedAt: 0,
   }) as BookNote;
 
+const pickColor = (label: string) =>
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'Change Highlight Color' })).getByRole('button', {
+      name: label,
+    }),
+  );
+
 const fireOverlayScrollbarsInitialized = () => {
   act(() => {
     capturedInitialized?.({ elements: () => ({ viewport: document.createElement('div') }) });
@@ -127,6 +176,9 @@ const fireOverlayScrollbarsInitialized = () => {
 };
 
 beforeEach(() => {
+  renderRowItems = false;
+  mockViews = [];
+  vi.clearAllMocks();
   scrollToIndexSpy = vi.fn<(arg: unknown) => void>();
   capturedInitialized = undefined;
   capturedVirtuosoProps = undefined;
@@ -152,6 +204,92 @@ afterEach(() => {
 });
 
 describe('BooknoteView — OverlayScrollbars init does not rewind the list to the top', () => {
+  it('opens and closes selection mode from the annotation list', () => {
+    render(<BooknoteView type='annotation' bookKey='book1' toc={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Select Annotations' }));
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+  });
+
+  it('copies and recolors selected notes without navigating, and confirms bulk deletion', async () => {
+    renderRowItems = true;
+    mockBooknotes[0] = { ...mockBooknotes[0]!, color: 'yellow', style: 'highlight' };
+    mockBooknotes[1] = { ...mockBooknotes[1]!, color: 'yellow', style: 'underline' };
+    const [a, b] = mockBooknotes;
+    render(<BooknoteView type='annotation' bookKey='book1' toc={[]} />);
+    const selectFirstTwo = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Select Annotations' }));
+      for (const note of [a!, b!]) fireEvent.click(screen.getByRole('checkbox', { name: note.id }));
+    };
+
+    selectFirstTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeTextToClipboard).toHaveBeenCalledWith(`${a?.text}\n\n---\n\n${b?.text}`);
+    pickColor('blue');
+    const recolored = updateBooknotes.mock.calls[0]?.[1];
+    expect(recolored?.slice(0, 2)).toMatchObject([
+      { id: a?.id, color: 'blue', style: 'highlight' },
+      { id: b?.id, color: 'blue', style: 'underline' },
+    ]);
+    expect(recolored?.[2]).toBe(mockBooknotes[2]);
+    expect(saveConfig).toHaveBeenCalledTimes(1);
+
+    selectFirstTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(updateBooknotes).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
+    const deleted = updateBooknotes.mock.calls[1]?.[1];
+    expect(deleted?.slice(0, 2).every((note) => !!note.deletedAt)).toBe(true);
+    expect(deleted?.[2]).toBe(mockBooknotes[2]);
+  });
+
+  it('recolors in every loaded view when another view of the book is still loading', () => {
+    renderRowItems = true;
+    mockBooknotes[0] = { ...mockBooknotes[0]!, color: 'yellow', style: 'highlight' };
+    const view = { addAnnotation: vi.fn() };
+    mockViews = [null, view];
+    render(<BooknoteView type='annotation' bookKey='book1' toc={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Select Annotations' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: mockBooknotes[0]!.id }));
+    pickColor('blue');
+    expect(updateBooknotes.mock.calls[0]?.[1][0]).toMatchObject({ color: 'blue' });
+    expect(view.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ color: 'blue' }));
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+  });
+
+  it('offers no checkbox on an ink drawing, which stays a link to its page', () => {
+    renderRowItems = true;
+    mockBooknotes.push({ ...makeNote('epubcfi(/6/28!/4/2:0)'), id: 'ink1', type: 'ink' });
+    render(<BooknoteView type='annotation' bookKey='book1' toc={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Select Annotations' }));
+    expect(screen.getByRole('checkbox', { name: mockBooknotes[0]!.id })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'ink1' })).toBeNull();
+  });
+
+  it('leaves selection mode when the sidebar switches to another book', () => {
+    const { rerender } = render(<BooknoteView type='annotation' bookKey='book1' toc={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Select Annotations' }));
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+    rerender(<BooknoteView type='annotation' bookKey='book2' toc={[]} />);
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+  });
+
+  it('keeps the list where it is when selection mode ends', () => {
+    mockProgress = null;
+    const { rerender } = render(<BooknoteView type='annotation' bookKey='book1' toc={[]} />);
+    mockProgress = { location: 'epubcfi(/6/26!/4/10:0)' };
+    act(() => {
+      rerender(<BooknoteView type='annotation' bookKey='book1' toc={[]} />);
+    });
+    expect(scrollToIndexSpy).toHaveBeenCalled();
+    scrollToIndexSpy.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select Annotations' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(scrollToIndexSpy).not.toHaveBeenCalled();
+  });
+
   it('re-applies the auto-scroll to the nearest note when OverlayScrollbars initializes after the reading position arrives', () => {
     // Fresh open: BooknoteView mounts before the first relocate, so `progress`
     // (and thus the nearest cfi) has no reading position yet.

@@ -104,6 +104,277 @@ describe('webDownload', () => {
   });
 });
 
+// A body that delivers `bytes`, then loses the connection.
+const droppedBody = (bytes: Uint8Array) => {
+  let sent = false;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent) {
+        controller.error(new TypeError('network error'));
+      } else {
+        sent = true;
+        controller.enqueue(bytes);
+      }
+    },
+  });
+};
+
+const FILE = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+
+// The connection drops after the first half of FILE. `resume` answers the
+// request that follows.
+const mockDroppedDownload = (
+  firstHeaders: Record<string, string>,
+  resume: (init: RequestInit) => Response,
+) => {
+  const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+    if (fetchMock.mock.calls.length === 1) {
+      return new Response(droppedBody(FILE.slice(0, 4)), {
+        status: 200,
+        headers: { 'Content-Length': '8', ...firstHeaders },
+      });
+    }
+    return resume(init);
+  });
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+  return fetchMock;
+};
+
+const download = async (onProgress?: (p: ProgressPayload) => void) => {
+  vi.useFakeTimers();
+  const pending = webDownload('https://example.test/file', onProgress);
+  pending.catch(() => {});
+  await vi.runAllTimersAsync();
+  return pending;
+};
+
+describe('webDownload resume after a lost connection (#8128)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('continues from the last received byte when the ETag still matches', async () => {
+    const fetchMock = mockDroppedDownload(
+      { ETag: '"v1"' },
+      () =>
+        new Response(FILE.slice(4), {
+          status: 206,
+          headers: { 'Content-Range': 'bytes 4-7/8', ETag: '"v1"' },
+        }),
+    );
+    const events: ProgressPayload[] = [];
+
+    const result = await download((p) => events.push(p));
+
+    expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(FILE);
+    const retry = new Headers((fetchMock.mock.calls[1] as [string, RequestInit])[1].headers);
+    expect(retry.get('Range')).toBe('bytes=4-');
+    expect(retry.get('If-Range')).toBe('"v1"');
+    expect(events.at(-1)).toMatchObject({ progress: 8, total: 8 });
+  });
+
+  test('uses Last-Modified when there is no ETag', async () => {
+    const lastModified = 'Wed, 02 Dec 2026 10:00:00 GMT';
+    const fetchMock = mockDroppedDownload(
+      { 'Last-Modified': lastModified },
+      () =>
+        new Response(FILE.slice(4), {
+          status: 206,
+          headers: { 'Content-Range': 'bytes 4-7/8' },
+        }),
+    );
+
+    const result = await download();
+
+    expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(FILE);
+    const retry = new Headers((fetchMock.mock.calls[1] as [string, RequestInit])[1].headers);
+    expect(retry.get('If-Range')).toBe(lastModified);
+  });
+
+  test.each([
+    ['no validator', {}],
+    ['a weak ETag', { ETag: 'W/"v1"' }],
+  ])('does not resume with %s', async (_label, headers) => {
+    const fetchMock = mockDroppedDownload(headers, () => new Response(FILE));
+
+    await expect(download()).rejects.toThrow('network error');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('starts over when the server answers the resume with the whole file', async () => {
+    const changed = new Uint8Array([9, 9, 9, 9, 9, 9, 9, 9, 9]);
+    mockDroppedDownload(
+      { ETag: '"v1"' },
+      () => new Response(changed, { status: 200, headers: { ETag: '"v2"' } }),
+    );
+
+    const result = await download();
+
+    expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(changed);
+  });
+
+  test.each([
+    ['starts at another byte', { 'Content-Range': 'bytes 0-7/8', ETag: '"v1"' }],
+    ['belongs to a resource of another size', { 'Content-Range': 'bytes 4-9/10', ETag: '"v1"' }],
+    ['stops before the end', { 'Content-Range': 'bytes 4-5/8', ETag: '"v1"' }],
+    ['carries another ETag', { 'Content-Range': 'bytes 4-7/8', ETag: '"v2"' }],
+  ])('rejects a resumed range that %s', async (_label, headers) => {
+    mockDroppedDownload(
+      { ETag: '"v1"' },
+      () => new Response(FILE.slice(4), { status: 206, headers }),
+    );
+
+    await expect(download()).rejects.toThrow('File download failed');
+  });
+
+  test('gives up after three failed resumes', async () => {
+    const fetchMock = mockDroppedDownload({ ETag: '"v1"' }, () => {
+      throw new TypeError('Failed to fetch');
+    });
+
+    await expect(download()).rejects.toThrow('Failed to fetch');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  // WebKit ends a body cut off by a dropped connection as if it were whole.
+  test('resumes a body that ends before its declared length', async () => {
+    const fetchMock = vi.fn(async () =>
+      fetchMock.mock.calls.length === 1
+        ? new Response(FILE.slice(0, 4), {
+            headers: { 'X-Content-Length': '8', ETag: '"v1"' },
+          })
+        : new Response(FILE.slice(4), {
+            status: 206,
+            headers: { 'Content-Range': 'bytes 4-7/8', ETag: '"v1"' },
+          }),
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const result = await download();
+
+    expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(FILE);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+type FakeEntry = { chunks: BlobPart[]; lastModified: number; writers: number };
+
+// A fake origin private file system: one `downloads` directory whose
+// writables commit on close(), as browsers do. A writable holds its file until
+// it closes, or until a moment after its abort resolves, as in Chromium (#8480).
+const mockOPFS = ({ leftovers = {} as Record<string, number>, writable = true } = {}) => {
+  const files = new Map<string, FakeEntry>(
+    Object.entries(leftovers).map(([name, lastModified]) => [
+      name,
+      { chunks: [], lastModified, writers: 0 },
+    ]),
+  );
+  const fileHandle = (name: string) => {
+    const entry = files.get(name)!;
+    return {
+      kind: 'file',
+      getFile: async () => new File(entry.chunks, name, { lastModified: entry.lastModified }),
+      ...(writable && {
+        createWritable: async () => {
+          let pending: BlobPart[] = [];
+          entry.writers++;
+          return {
+            write: async (chunk: Uint8Array) => void pending.push(chunk.slice()),
+            truncate: async () => void (pending = []),
+            close: async () => {
+              entry.chunks = pending;
+              entry.lastModified = Date.now();
+              entry.writers--;
+            },
+            abort: async () => void setTimeout(() => entry.writers--, 10),
+          };
+        },
+      }),
+    };
+  };
+  const dir = {
+    getFileHandle: async (name: string) => {
+      if (!files.has(name)) files.set(name, { chunks: [], lastModified: Date.now(), writers: 0 });
+      return fileHandle(name);
+    },
+    removeEntry: async (name: string) => {
+      if (files.get(name)?.writers) {
+        throw new DOMException('The file is in use.', 'NoModificationAllowedError');
+      }
+      files.delete(name);
+    },
+    entries: async function* () {
+      for (const name of [...files.keys()]) yield [name, fileHandle(name)] as const;
+    },
+  };
+  vi.stubGlobal('navigator', {
+    storage: { getDirectory: async () => ({ getDirectoryHandle: async () => dir }) },
+  });
+  return files;
+};
+
+describe('webDownload into temporary browser storage (#8128)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  test('writes the body to a temporary file and removes it on dispose', async () => {
+    const files = mockOPFS();
+    globalThis.fetch = vi.fn(async () => buildResponse(FILE, '8')) as unknown as typeof fetch;
+
+    const result = await webDownload('https://example.test/file');
+
+    expect(files.size).toBe(1);
+    const [entry] = [...files.values()];
+    expect(new Uint8Array(await new Blob(entry!.chunks).arrayBuffer())).toEqual(FILE);
+    expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(FILE);
+    await result.dispose();
+    expect(files.size).toBe(0);
+  });
+
+  test('restarts the temporary file when the resume returns the whole file', async () => {
+    const files = mockOPFS();
+    mockDroppedDownload({ ETag: '"v1"' }, () => new Response(FILE, { status: 200 }));
+
+    const result = await download();
+
+    const [entry] = [...files.values()];
+    expect(new Uint8Array(await new Blob(entry!.chunks).arrayBuffer())).toEqual(FILE);
+    await result.dispose();
+  });
+
+  test('removes the temporary file when the download fails', async () => {
+    const files = mockOPFS();
+    mockDroppedDownload({}, () => new Response(FILE));
+
+    await expect(download()).rejects.toThrow('network error');
+    expect(files.size).toBe(0);
+  });
+
+  test('clears temporary files an earlier session left behind', async () => {
+    const dayAgo = Date.now() - 25 * 60 * 60 * 1000;
+    const files = mockOPFS({ leftovers: { stale: dayAgo, recent: Date.now() } });
+    globalThis.fetch = vi.fn(async () => buildResponse(FILE, '8')) as unknown as typeof fetch;
+
+    const result = await webDownload('https://example.test/file');
+
+    expect(files.has('stale')).toBe(false);
+    expect(files.has('recent')).toBe(true);
+    await result.dispose();
+  });
+
+  test('keeps the body in memory when the browser cannot write the file', async () => {
+    const files = mockOPFS({ writable: false });
+    globalThis.fetch = vi.fn(async () => buildResponse(FILE, '8')) as unknown as typeof fetch;
+
+    const result = await webDownload('https://example.test/file');
+
+    expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(FILE);
+    expect(files.size).toBe(0);
+  });
+});
+
 describe('createProgressThrottle', () => {
   const p = (progress: number, transferSpeed = progress): ProgressPayload => ({
     progress,

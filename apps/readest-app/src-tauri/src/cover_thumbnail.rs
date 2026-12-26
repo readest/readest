@@ -1,4 +1,6 @@
-use crate::parser_common::{COVER_JPEG_QUALITY, COVER_MAX_LONG_EDGE, COVER_RESIZE_FILTER};
+use crate::parser_common::{
+    decode_cover, COVER_JPEG_QUALITY, COVER_MAX_LONG_EDGE, COVER_RESIZE_FILTER,
+};
 use crate::transfer_file::ensure_path_allowed;
 use image::{codecs::jpeg::JpegEncoder, GenericImageView};
 use serde::{Deserialize, Serialize};
@@ -11,7 +13,7 @@ use tauri::{AppHandle, Emitter};
 
 const COVER_THUMBNAIL_READY_EVENT: &str = "cover-thumbnail-ready";
 const COVER_THUMBNAIL_CACHE_DIR: &str = "cover-thumbnails";
-const COVER_THUMBNAIL_VERSION: &str = "v1";
+const COVER_THUMBNAIL_VERSION: &str = "v3";
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -231,6 +233,12 @@ fn create_or_reuse_thumbnail(job: &CoverJob) -> Result<PathBuf, String> {
         .destination
         .parent()
         .ok_or_else(|| "thumbnail destination has no parent".to_string())?;
+    if !parent.exists() {
+        // v1 scaled strips and spreads too small, v2 left photos sideways.
+        for older in ["v1", "v2"] {
+            let _ = fs::remove_dir_all(parent.with_file_name(older));
+        }
+    }
     fs::create_dir_all(parent).map_err(|error| format!("create cache dir failed: {error}"))?;
 
     let temporary = job.destination.with_extension("jpg.tmp");
@@ -249,15 +257,18 @@ fn create_or_reuse_thumbnail(job: &CoverJob) -> Result<PathBuf, String> {
 }
 
 fn encode_thumbnail(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let image =
-        image::load_from_memory(bytes).map_err(|error| format!("decode failed: {error}"))?;
+    let image = decode_cover(bytes).map_err(|error| format!("decode failed: {error}"))?;
     let (width, height) = image.dimensions();
-    let image = if width.max(height) > COVER_MAX_LONG_EDGE {
-        image.resize(
-            COVER_MAX_LONG_EDGE,
-            COVER_MAX_LONG_EDGE,
-            COVER_RESIZE_FILTER,
-        )
+    // Fill a 2:3 box, not fit in it: a strip or a spread cropped to a tile is
+    // then as sharp as a 2:3 cover. A shelf of long strips must still fit in
+    // memory, so the long edge has a limit too.
+    let long_edge = f64::from(COVER_MAX_LONG_EDGE);
+    let scale = (long_edge * 2.0 / 3.0 / f64::from(width))
+        .max(long_edge / f64::from(height))
+        .min(long_edge * 4.0 / f64::from(width.max(height)));
+    let scaled = |side: u32| (f64::from(side) * scale).round().max(1.0) as u32;
+    let image = if scale < 1.0 {
+        image.resize_exact(scaled(width), scaled(height), COVER_RESIZE_FILTER)
     } else {
         image
     };
@@ -293,6 +304,7 @@ fn encode_thumbnail(bytes: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parser_common::sideways_photo;
 
     fn job(name: &str) -> CoverJob {
         CoverJob {
@@ -375,7 +387,7 @@ mod tests {
         assert_eq!(
             jobs[0].destination,
             PathBuf::from(format!(
-                "/cache/cover-thumbnails/v1/{book_hash}-{cover_hash}.jpg"
+                "/cache/cover-thumbnails/v3/{book_hash}-{cover_hash}.jpg"
             ))
         );
     }
@@ -403,7 +415,7 @@ mod tests {
         assert_eq!(
             jobs[0].destination,
             PathBuf::from(format!(
-                "/cache/cover-thumbnails/v1/{valid_book_hash}-legacy.jpg"
+                "/cache/cover-thumbnails/v3/{valid_book_hash}-legacy.jpg"
             ))
         );
     }
@@ -419,8 +431,39 @@ mod tests {
         let thumbnail = encode_thumbnail(&png).unwrap();
         assert_eq!(&thumbnail[..2], &[0xff, 0xd8]);
         let decoded = image::load_from_memory(&thumbnail).unwrap();
-        let (width, height) = decoded.dimensions();
-        assert_eq!(width.max(height), COVER_MAX_LONG_EDGE);
+        assert_eq!(decoded.dimensions(), (768, 512));
+    }
+
+    #[test]
+    fn thumbnails_cover_the_tile_whatever_the_shape() {
+        for (cover, expected) in [
+            ((1400, 2100), (341, 512)),
+            // A strip fills the width of a cropped tile, up to 2048 pixels long.
+            ((1000, 8000), (256, 2048)),
+            ((1000, 3000), (341, 1024)),
+            // A double-page spread fills its height.
+            ((3000, 2000), (768, 512)),
+        ] {
+            let source = image::DynamicImage::ImageRgb8(image::RgbImage::new(cover.0, cover.1));
+            let mut png = Vec::new();
+            source
+                .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+                .unwrap();
+            let thumbnail = image::load_from_memory(&encode_thumbnail(&png).unwrap()).unwrap();
+            assert_eq!(thumbnail.dimensions(), expected, "{cover:?}");
+        }
+    }
+
+    #[test]
+    fn a_photo_cover_gets_an_upright_thumbnail() {
+        let thumbnail = encode_thumbnail(&sideways_photo()).unwrap();
+        let thumbnail = image::load_from_memory(&thumbnail).unwrap().into_rgb8();
+        assert_eq!(thumbnail.dimensions(), (341, 512));
+        assert!(thumbnail.get_pixel(170, 50)[0] > 150, "red is on top");
+        assert!(
+            thumbnail.get_pixel(170, 460)[2] > 150,
+            "blue is at the bottom"
+        );
     }
 
     #[test]
@@ -487,6 +530,35 @@ mod tests {
             .starts_with("decode failed:"));
         assert!(!destination.exists());
         assert!(!destination.with_extension("jpg.tmp").exists());
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn first_thumbnail_removes_the_older_versions() {
+        let root = std::env::temp_dir().join(format!(
+            "readest-older-cover-thumbnails-{}",
+            std::process::id()
+        ));
+        let book_hash = "a".repeat(32);
+        let books = root.join("books");
+        let older = ["v1", "v2"].map(|v| root.join("cache/cover-thumbnails").join(v));
+        fs::create_dir_all(books.join(&book_hash)).unwrap();
+        for older in &older {
+            fs::create_dir_all(older).unwrap();
+            fs::write(older.join("cover.jpg"), b"old rules").unwrap();
+        }
+        image::RgbImage::new(8, 12)
+            .save(books.join(&book_hash).join("cover.png"))
+            .unwrap();
+        let cover = CoverThumbnailRequest {
+            book_hash,
+            cover_hash: None,
+        };
+
+        let jobs = build_jobs(&books, &root.join("cache"), vec![cover]);
+        assert!(create_or_reuse_thumbnail(&jobs[0]).unwrap().is_file());
+        assert!(older.iter().all(|older| !older.exists()));
 
         fs::remove_dir_all(root).unwrap();
     }

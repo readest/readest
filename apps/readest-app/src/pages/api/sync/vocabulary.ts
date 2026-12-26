@@ -2,13 +2,13 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseClient } from '@/utils/supabase';
 import { validateUserAndToken } from '@/utils/access';
+import { throttleSync } from '@/libs/syncThrottle';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
-import { mergeEntries } from '@/services/vocabulary/entry';
+import { saveVocabularyRows } from '@/libs/vocabulary';
 import {
   MAX_PULL_ROWS,
   MAX_PUSH_ROWS,
-  entryToRow,
-  rowToEntry,
+  stripNul,
   validateRow,
   type VocabularyRow,
 } from '@/services/vocabulary/wire';
@@ -29,6 +29,8 @@ const quote = (v: string) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"
 export async function GET(req: NextRequest) {
   const { user, token } = await validateUserAndToken(req.headers.get('authorization'));
   if (!user || !token) return errorResponse(401, 'Not authenticated');
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
 
   const params = new URL(req.url).searchParams;
@@ -57,6 +59,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const { user, token } = await validateUserAndToken(req.headers.get('authorization'));
   if (!user || !token) return errorResponse(401, 'Not authenticated');
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
 
   let rows: unknown;
   try {
@@ -72,42 +76,16 @@ export async function POST(req: NextRequest) {
   const rejected: string[] = [];
   for (const r of rows) {
     if (validateRow(r)) rejected.push(String((r as { id?: unknown })?.id ?? ''));
-    else incoming.push(r as VocabularyRow);
+    else incoming.push(stripNul(r as VocabularyRow));
   }
   if (!incoming.length) return NextResponse.json({ rows: [], rejected }, { status: 200 });
 
-  const supabase = createSupabaseClient(token);
-  const { data: existing, error: readError } = await supabase
-    .from('vocabulary')
-    .select('*')
-    .eq('user_id', user.id)
-    .in(
-      'id',
-      incoming.map((r) => r.id),
-    );
-  if (readError) {
-    console.error('read vocabulary failed', readError);
-    return errorResponse(500, 'Failed to read vocabulary');
-  }
-
-  const stored = new Map((existing as VocabularyRow[] | null)?.map((r) => [r.id, r]) ?? []);
-  const updatedAt = new Date().toISOString();
-  const merged = new Map<string, VocabularyRow & { user_id: string; updated_at: string }>();
-  for (const r of incoming) {
-    const prior = merged.get(r.id) ?? stored.get(r.id);
-    const entry = prior ? mergeEntries(rowToEntry(prior), rowToEntry(r)) : rowToEntry(r);
-    merged.set(r.id, { ...entryToRow(entry), user_id: user.id, updated_at: updatedAt });
-  }
-
-  const { data, error } = await supabase
-    .from('vocabulary')
-    .upsert([...merged.values()], { onConflict: 'user_id,id' })
-    .select('*');
-  if (error) {
-    console.error('upsert vocabulary failed', error);
-    return errorResponse(500, 'Failed to save vocabulary');
-  }
-  return NextResponse.json({ rows: data ?? [], rejected }, { status: 200 });
+  const saved = await saveVocabularyRows(createSupabaseClient(token), user.id, incoming);
+  if (saved.error) return errorResponse(500, saved.error);
+  return NextResponse.json(
+    { rows: saved.rows, rejected: [...rejected, ...saved.rejected] },
+    { status: 200 },
+  );
 }
 
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {

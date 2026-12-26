@@ -5,6 +5,7 @@ import { parseSSMLMarks } from '@/utils/ssml';
 import { TTSGranularity, TTSMark, TTSVoice, TTSVoicesGroup } from './types';
 import { WEB_SPEECH_BLACKLISTED_VOICES } from './TTSData';
 import { TTSController } from './TTSController';
+import { getSpokenText } from './spokenText';
 import { TTSUtils } from './TTSUtils';
 
 interface TTSBoundaryEvent {
@@ -33,7 +34,7 @@ async function* speakWithMarks(
   for (const mark of marks) {
     const { language: voiceLang } = mark;
     dispatchSpeakMark(mark);
-    utterance.text = mark.text;
+    utterance.text = getSpokenText(mark.text, voiceLang)?.text ?? mark.text;
     utterance.rate = getRate();
     utterance.pitch = getPitch();
     const voice = await getVoice(voiceLang);
@@ -81,9 +82,7 @@ type WebSpeechVoice = SpeechSynthesisVoice & {
 // a platform with no voices at all never fires the event.
 const WEB_SPEECH_VOICES_TIMEOUT_MS = 2000;
 
-// Chrome on Android reports voice locales with an underscore (en_US) instead
-// of the BCP 47 form (en-US) the rest of the app compares against.
-const voiceLang = (voice: SpeechSynthesisVoice) => voice.lang.replace(/_/g, '-');
+const voiceLang = (voice: SpeechSynthesisVoice) => TTSUtils.normalizeVoiceLang(voice.lang);
 
 export class WebSpeechClient implements TTSClient {
   name = 'web-speech';

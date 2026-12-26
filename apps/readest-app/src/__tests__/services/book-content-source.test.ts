@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   exportBook,
@@ -7,6 +8,7 @@ import {
   loadBookContent,
 } from '@/services/bookService';
 import { resolveBookContentSource } from '@/services/bookContent';
+import { deleteBook } from '@/services/cloudService';
 import { useABSServerStore } from '@/store/absServerStore';
 import { getLocalBookFilename } from '@/utils/book';
 import type { Book } from '@/types/book';
@@ -69,12 +71,37 @@ describe('book content source resolution', () => {
     expect(fs.openFile).toHaveBeenCalledWith('/Users/me/Library/sample.epub', 'None');
   });
 
-  test('exportBook uses the external source path instead of a missing managed path', async () => {
+  test('exports a renamed book through the native save dialog without a temporary copy', async () => {
+    const bytes = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
+    const book = makeBook({ sourceTitle: 'Alice', title: 'My Alice' });
+    const path = getLocalBookFilename(book);
+    const file = new File([new Uint8Array(bytes)], 'Alice.epub', { type: 'application/epub+zip' });
+    const fs = makeFs({ existing: [[path, 'Books']], files: { [`Books:${path}`]: file } });
+    const copyFile = vi.fn();
+    const saveFile = vi.fn().mockResolvedValue(true);
+
+    await exportBook(fs, book, {
+      appPlatform: 'tauri',
+      isIOSApp: false,
+      resolveFilePath: async () => path,
+      copyFile,
+      saveFile,
+    });
+
+    expect(copyFile).not.toHaveBeenCalled();
+    expect(saveFile).toHaveBeenCalledWith('My Alice.epub', expect.any(ArrayBuffer), {
+      mimeType: file.type,
+    });
+    expect(Buffer.from(saveFile.mock.calls[0]![1]).equals(bytes)).toBe(true);
+  });
+
+  test('exports the external file on iOS when the managed copy is missing', async () => {
+    const bytes = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
     const book = makeBook({ filePath: '/Users/me/Library/sample.epub' });
     const fs = makeFs({
       existing: [[book.filePath!, 'None']],
       files: {
-        'None:/Users/me/Library/sample.epub': new File(['external content'], 'sample.epub', {
+        'None:/Users/me/Library/sample.epub': new File([new Uint8Array(bytes)], 'sample.epub', {
           type: 'application/epub+zip',
         }),
       },
@@ -83,7 +110,13 @@ describe('book content source resolution', () => {
     const copyFile = vi.fn();
     const saveFile = vi.fn().mockResolvedValue(true);
 
-    await exportBook(fs, book, resolveFilePath, copyFile, saveFile);
+    await exportBook(fs, book, {
+      appPlatform: 'tauri',
+      isIOSApp: true,
+      resolveFilePath,
+      copyFile,
+      saveFile,
+    });
 
     expect(resolveFilePath).toHaveBeenCalledWith('/Users/me/Library/sample.epub', 'None');
     expect(resolveFilePath).not.toHaveBeenCalledWith(getLocalBookFilename(book), 'Books');
@@ -162,5 +195,47 @@ describe('ABS ebook content source', () => {
     await loadBookContent(fs, absEbook());
 
     expect(fs.openFile).toHaveBeenCalledWith(path, 'None', undefined, expect.any(Function));
+  });
+
+  // The download is named after sourceTitle, which the reader then sets to the
+  // EPUB's own title and the library sync sets back to the server's (#8765).
+  const downloadedUnderServerTitle = () => {
+    const book = { ...absEbook(), sourceTitle: 'EPUB Title', absDownloadedAt: 1 };
+    const fs = makeFs({ existing: [['bookhash/Server Title.abs', 'Books']] });
+    vi.mocked(fs.readDir).mockResolvedValue([
+      { path: 'cover.png', size: 1 },
+      { path: 'config.json', size: 1 },
+      { path: 'Server Title.abs', size: 1 },
+    ]);
+    return { book, fs };
+  };
+
+  test('opens a download saved under another title instead of streaming (#8765)', async () => {
+    const { book, fs } = downloadedUnderServerTitle();
+
+    const source = await resolveBookContentSource(fs, book);
+
+    expect(source).toMatchObject({
+      kind: 'managed',
+      path: 'bookhash/Server Title.abs',
+      base: 'Books',
+    });
+  });
+
+  test('Remove Offline Download deletes a download saved under another title (#8765)', async () => {
+    const { book, fs } = downloadedUnderServerTitle();
+
+    await deleteBook(fs, book, 'local');
+
+    expect(fs.removeFile).toHaveBeenCalledWith('bookhash/Server Title.abs', 'Books');
+    expect(book.absDownloadedAt).toBeNull();
+  });
+
+  test('streams a book with no offline download, whatever its folder holds', async () => {
+    const { book, fs } = downloadedUnderServerTitle();
+
+    const source = await resolveBookContentSource(fs, { ...book, absDownloadedAt: null });
+
+    expect(source).toMatchObject({ kind: 'url', path });
   });
 });

@@ -8,6 +8,7 @@ declare global {
     onNativeKeyDown?: (keyName: string, keyCode?: number) => void;
     onNativeTouch?: (event: NativeTouchEventType) => void;
     onNativeSelectionHandleDrag?: (dragging: boolean) => void;
+    onNativePinch?: () => boolean;
   }
 }
 
@@ -40,6 +41,7 @@ type DeviceControlState = {
   pageTurnerKeysInterceptionCount: number;
   acquirePageTurnerKeyInterception: () => void;
   releasePageTurnerKeyInterception: () => void;
+  keyLearnMode: boolean;
   setKeyLearnMode: (enabled: boolean) => void;
   ensureKeyForwarding: () => void;
   listenToNativeTouchEvents: () => void;
@@ -53,6 +55,7 @@ export const useDeviceControlStore = create<DeviceControlState>((set, get) => ({
   backKeyInterceptionCount: 0,
   pageTurnerKeysIntercepted: false,
   pageTurnerKeysInterceptionCount: 0,
+  keyLearnMode: false,
 
   acquireVolumeKeyInterception: () => {
     const { volumeKeysInterceptionCount } = get();
@@ -119,6 +122,7 @@ export const useDeviceControlStore = create<DeviceControlState>((set, get) => ({
   setKeyLearnMode: (enabled: boolean) => {
     window.onNativeKeyDown = handleNativeKeyDown;
     interceptKeys({ learnMode: enabled });
+    set({ keyLearnMode: enabled });
   },
 
   // Apple Pencil gestures are forwarded by the iOS bridge without any
@@ -136,6 +140,8 @@ export const useDeviceControlStore = create<DeviceControlState>((set, get) => ({
     window.onNativeSelectionHandleDrag = (dragging: boolean) => {
       return eventDispatcher.dispatch('native-selection-handle-drag', { dragging });
     };
+    // Android: whether to start the touch over for a pinch, see PinchRestart.kt.
+    window.onNativePinch = () => eventDispatcher.dispatchSync('native-pinch');
   },
 
   getScreenBrightness: async () => {

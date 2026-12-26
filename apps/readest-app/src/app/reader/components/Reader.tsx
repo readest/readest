@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import * as React from 'react';
-import { useEffect, Suspense } from 'react';
+import { useEffect, useLayoutEffect, useRef, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useEnv } from '@/context/EnvContext';
@@ -16,7 +16,8 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useDeviceControlStore } from '@/store/deviceStore';
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import { useScreenBrightness } from '@/app/reader/hooks/useScreenBrightness';
-import { useTransferQueue } from '@/hooks/useTransferQueue';
+import { useTransferManager } from '@/hooks/useTransferQueue';
+import { useKeepOffline } from '@/hooks/useKeepOffline';
 import { useReplicaPull } from '@/hooks/useReplicaPull';
 import { eventDispatcher } from '@/utils/event';
 import { interceptWindowOpen } from '@/utils/open';
@@ -58,26 +59,25 @@ Z-Index Layering Guide:
 const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   const router = useRouter();
   const { appService } = useEnv();
-  const { settings } = useSettingsStore();
+  // Only what the page renders or reacts to: it renders the whole reader, so a change to a book's
+  // view state or to the sidebar must not re-render it (an opening book changes them many times).
+  const settings = useSettingsStore((s) => s.settings);
   const { libraryLoaded } = useLibrary();
-  const { sideBarBookKey } = useSidebarStore();
-  const { hoveredBookKey } = useReaderStore();
-  const { showSystemUI, dismissSystemUI } = useThemeStore();
-  const { acquireBackKeyInterception, releaseBackKeyInterception } = useDeviceControlStore();
-  const { isSideBarVisible, isSideBarPinned } = useSidebarStore();
-  const { getIsSideBarVisible, setSideBarVisible } = useSidebarStore();
-  const { isNotebookVisible, isNotebookPinned } = useNotebookStore();
-  const { getIsNotebookVisible, setNotebookVisible } = useNotebookStore();
-  const { isDarkMode, systemUIAlwaysHidden, isRoundedWindow } = useThemeStore();
+  const hoveredBookKey = useReaderStore((s) => s.hoveredBookKey);
+  const isRoundedWindow = useThemeStore((s) => s.isRoundedWindow);
+  const hasNavigationButtons = useThemeStore((s) => !!s.navigationBarInsets);
 
   const { onUpdateInsets } = useTheme({
     systemUIVisible: settings.alwaysShowStatusBar,
+    navigationBarVisible: !!hoveredBookKey,
     appThemeColor: 'base-100',
     themeScope: 'reader',
   });
   useScreenWakeLock(settings.screenWakeLock, appService?.hasWindow, appService?.isIOSApp);
   useScreenBrightness();
-  useTransferQueue(libraryLoaded, 5000);
+  useTransferManager(libraryLoaded, 5000);
+  // Next to a reader window the library stays open, and does this.
+  useKeepOffline(libraryLoaded && !(appService?.hasWindow && settings.openBookInNewWindow));
   // Reader needs dictionaries for word-lookup, fonts for rendering, and
   // textures for the page background. Mounted here (not in the app-
   // router page wrapper) so the web pages-router entry at
@@ -94,57 +94,62 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
     initDayjs(getLocale());
   }, []);
 
-  const handleKeyDown = (event: CustomEvent) => {
-    if (event.detail.keyName === 'Back') {
-      const { hoveredBookKey, setHoveredBookKey } = useReaderStore.getState();
-      if (hoveredBookKey) {
-        setHoveredBookKey('');
-        (document.activeElement as HTMLElement)?.blur();
-      } else if (getIsSideBarVisible() && !isSideBarPinned) {
-        setSideBarVisible(false);
-      } else if (getIsNotebookVisible() && !isNotebookPinned) {
-        setNotebookVisible(false);
-      } else {
-        void eventDispatcher.dispatch('close-reader', { onClose: () => router.back() });
-      }
-      return true;
-    }
-    return false;
-  };
-
   useEffect(() => {
     if (!appService?.isAndroidApp) return;
+    const { acquireBackKeyInterception, releaseBackKeyInterception } =
+      useDeviceControlStore.getState();
     acquireBackKeyInterception();
     return () => {
       releaseBackKeyInterception();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appService?.isAndroidApp]);
 
-  useEffect(() => {
-    if (appService?.isAndroidApp) {
-      eventDispatcher.onSync('native-key-down', handleKeyDown);
+  // Reads the panels as they are when Back is pressed.
+  const handleKeyDown = (event: CustomEvent) => {
+    if (event.detail.keyName !== 'Back') return false;
+    const { hoveredBookKey, setHoveredBookKey } = useReaderStore.getState();
+    const { isSideBarVisible, isSideBarPinned, setSideBarVisible } = useSidebarStore.getState();
+    const { isNotebookVisible, isNotebookPinned, setNotebookVisible } = useNotebookStore.getState();
+    if (hoveredBookKey) {
+      setHoveredBookKey('');
+      (document.activeElement as HTMLElement)?.blur();
+    } else if (isSideBarVisible && !isSideBarPinned) {
+      setSideBarVisible(false);
+    } else if (isNotebookVisible && !isNotebookPinned) {
+      setNotebookVisible(false);
+    } else if (appService?.isAndroidApp) {
+      void eventDispatcher.dispatch('close-reader', { onClose: () => router.back() });
+    } else {
+      // A controller's B elsewhere: leave the way the toolbar's Go to Library
+      // does, which also closes a reader window of its own.
+      void eventDispatcher.dispatch('go-to-library');
     }
-    return () => {
-      if (appService?.isAndroidApp) {
-        eventDispatcher.offSync('native-key-down', handleKeyDown);
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    appService?.isAndroidApp,
-    sideBarBookKey,
-    isSideBarPinned,
-    isSideBarVisible,
-    isNotebookPinned,
-    isNotebookVisible,
-  ]);
+    return true;
+  };
+
+  // Back comes from Android's Back key and, everywhere, a controller's B. The
+  // newest listener runs first, so the reader's must stay the oldest. Register
+  // once, not again as a panel opens, and in a layout effect, ahead of a dialog
+  // that mounts with the reader (Settings left open across a remount).
+  const handleKeyDownRef = useRef(handleKeyDown);
+  handleKeyDownRef.current = handleKeyDown;
+  useLayoutEffect(() => {
+    const onBack = (event: CustomEvent) => handleKeyDownRef.current(event);
+    eventDispatcher.onSync('native-key-down', onBack);
+    return () => eventDispatcher.offSync('native-key-down', onBack);
+  }, []);
 
   useEffect(() => {
     if (!appService?.isMobileApp) return;
+    const { isDarkMode, systemUIAlwaysHidden, showSystemUI, dismissSystemUI } =
+      useThemeStore.getState();
     const systemUIVisible = !!hoveredBookKey || settings.alwaysShowStatusBar;
     const visible = !!(systemUIVisible && !systemUIAlwaysHidden);
-    setSystemUIVisibility({ visible, darkMode: isDarkMode }).then(() => {
+    setSystemUIVisibility({
+      visible,
+      navigationBarVisible: !!hoveredBookKey,
+      darkMode: isDarkMode,
+    }).then(() => {
       // iPhone Duo's status bar carries a side inset of its own (its strip):
       // re-read it so the toolbar chrome clears the strip. Other devices never
       // re-read here.
@@ -156,7 +161,7 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
       dismissSystemUI();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hoveredBookKey]);
+  }, [hoveredBookKey, hasNavigationButtons]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
 

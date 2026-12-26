@@ -41,11 +41,14 @@ msgstr "%1 van %2 gedownload (%3 overgeslagen)."
 msgid "Downloaded %1 of %2."
 msgstr "%1 van %2 gedownload."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Stel eerst de Home-map in de bestandsbeheerder in om downloads in te schakelen."
-
 msgid "No books to download."
 msgstr "Geen boeken om te downloaden."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Kies een map voor gedownloade boeken"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Stel eerst de Home-map in de bestandsbeheerder in om downloads in te schakelen."
 
 msgid "Library view"
 msgstr "Bibliotheekweergave"
@@ -95,6 +98,15 @@ msgstr "Aflopend"
 msgid "Ascending"
 msgstr "Oplopend"
 
+msgid "Download to"
+msgstr "Downloaden naar"
+
+msgid "Download folder"
+msgstr "Downloadmap"
+
+msgid "Ask each time"
+msgstr "Elke keer vragen"
+
 msgid "Actions"
 msgstr "Acties"
 
@@ -112,9 +124,6 @@ msgstr "Bibliotheek opnieuw scannen"
 
 msgid "Download folder…"
 msgstr "Downloadmap …"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Kies een map voor gedownloade boeken"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Meld je aan bij Readest om de bibliotheek te openen"

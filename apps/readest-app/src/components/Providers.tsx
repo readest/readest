@@ -2,6 +2,7 @@
 
 import '@/utils/polyfill';
 import i18n from '@/i18n/i18n';
+import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { IconContext } from 'react-icons';
 import { AuthProvider } from '@/context/AuthContext';
@@ -16,10 +17,11 @@ import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useSafeAreaInsets } from '@/hooks/useSafeAreaInsets';
 import { useSettingsSync } from '@/hooks/useSettingsSync';
 import { useSystemSelectionMenu } from '@/hooks/useSystemSelectionMenu';
+import { useTrayMenuLabels } from '@/hooks/useTrayMenuLabels';
 import { useDefaultIconSize } from '@/hooks/useResponsiveSize';
 import { useBackgroundTexture } from '@/hooks/useBackgroundTexture';
 import { useEinkMode } from '@/hooks/useEinkMode';
-import { getLocale } from '@/utils/misc';
+import { getLocale, getOSPlatform } from '@/utils/misc';
 import { getDirFromLanguage } from '@/utils/rtl';
 import { getAndroidPatchedViewportContent } from '@/utils/viewport';
 import {
@@ -46,6 +48,8 @@ import { upgradeToKeychainIfAvailable } from '@/libs/crypto/passphrase';
 import { cryptoSession } from '@/libs/crypto/session';
 import { useAppLockStore } from '@/store/appLockStore';
 import { initSettingsSync } from '@/services/sync/replicaSettingsSync';
+
+const OnScreenKeyboard = dynamic(() => import('@/components/OnScreenKeyboard'), { ssr: false });
 
 // One-time, on first launch after this feature ships, decide how to handle
 // PostHog telemetry for the current install:
@@ -127,6 +131,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
   useSafeAreaInsets(); // Initialize safe area insets
   useSettingsSync(); // Adopt global settings broadcast by other windows (#4580)
   useSystemSelectionMenu(); // Let iOS copy selected app text (#8045)
+  useTrayMenuLabels(); // Translate the Windows tray menu (#8727)
 
   useEffect(() => {
     const handlerLanguageChanged = (lng: string) => {
@@ -195,9 +200,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
         // (which inherits the reader/global texture until decoupled). The
         // reader re-applies its own texture when a book opens (issue #4743).
         applyBackgroundTexture(envConfig, getLibraryViewSettings(settings));
-        if (globalViewSettings.isEink) {
-          applyEinkMode(true);
-        }
+        applyEinkMode(!!globalViewSettings.isEink);
         // Initialize the app-lock gate from on-disk settings. Until
         // this runs, the gate renders nothing — guarantees the
         // library can't flash on screen before the lock screen does.
@@ -247,6 +250,15 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
     if (updated) meta.content = updated;
   }, []);
 
+  // Draw 😭 and other default-emoji characters with the color emoji font on
+  // Linux, not with DejaVu Sans' black-and-white glyphs (#8690); see
+  // getFontStyles in utils/style for why it's Linux only.
+  useEffect(() => {
+    if (getOSPlatform() === 'linux') {
+      document.documentElement.style.setProperty('font-variant-emoji', 'unicode');
+    }
+  }, []);
+
   // Make sure appService is available in all children components
   if (!appService) return;
 
@@ -282,6 +294,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
                 />
                 {showAppLockScreen && <AppLockScreen />}
                 <WindowOutline />
+                {!appService.hasKeyboard && <OnScreenKeyboard />}
               </CommandPaletteProvider>
             </DropdownProvider>
           </SyncProvider>

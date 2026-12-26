@@ -83,6 +83,11 @@ export const parseWebViewVersion = (appService: AppService | null): number => {
   return versionMatch ? parseFloat(versionMatch[1]!) : 0;
 };
 
+// WebKit itself: Safari, every iOS browser, and the iOS and macOS apps, whose UA
+// has no "Safari" in it. Chromium's UA says AppleWebKit/537.36.
+export const isWebKitEngine = (): boolean =>
+  typeof navigator !== 'undefined' && navigator.userAgent.includes('AppleWebKit/605');
+
 export const isSafariBrowser = (): boolean => {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent;

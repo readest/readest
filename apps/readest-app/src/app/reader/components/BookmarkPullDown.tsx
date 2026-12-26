@@ -211,6 +211,7 @@ const BookmarkPullDown: React.FC<BookmarkPullDownProps> = ({ bookKey, ribbonHidd
     const handlers: BookmarkPullHandlers = {
       onTouchStart: (doc, e) => {
         if (e.touches.length !== 1) {
+          if (activeRef.current) springBack();
           resetGesture();
           return;
         }
@@ -235,6 +236,10 @@ const BookmarkPullDown: React.FC<BookmarkPullDownProps> = ({ bookKey, ribbonHidd
           startXRef.current = t.screenX;
           startYRef.current = t.screenY;
           baseOffsetRef.current = offsetRef.current;
+          // A pull that a second finger cancelled springs back from past the
+          // threshold too, so where the page is now decides.
+          pastRef.current = isPastPullThreshold(offsetRef.current);
+          setPastThreshold(pastRef.current);
           armedRef.current = true;
           activeRef.current = true;
           setRemoveMode(!!useReaderStore.getState().viewStates[bookKey]?.ribbonVisible);

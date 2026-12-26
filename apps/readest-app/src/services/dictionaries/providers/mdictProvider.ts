@@ -18,10 +18,12 @@
  */
 import { eventDispatcher } from '@/utils/event';
 import { SILENCE_DATA } from '@/services/tts/TTSData';
-import { stubTranslation as _ } from '@/utils/misc';
+import i18n from '@/i18n/i18n';
 import { getDictStyles, liftDarkTextColors } from '@/utils/style';
 import type { DictionaryProvider, ImportedDictionary } from '../types';
 import type { DictionaryFileOpener } from './starDictProvider';
+
+const _ = (key: string) => i18n.t(key, { defaultValue: key });
 
 interface MDXLookupResult {
   keyText: string;

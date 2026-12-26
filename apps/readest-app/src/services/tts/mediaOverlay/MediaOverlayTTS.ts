@@ -11,7 +11,7 @@
 // navigation highlights without producing audio, and an exhausted list returns
 // undefined so the controller moves to the next section.
 
-import type { MediaOverlaySection, NarrationPar } from './MediaOverlaySection';
+import type { MediaOverlaySection, NarrationPar, NarrationSentence } from './MediaOverlaySection';
 
 const textFractionAt = (outer: Range, target: Range): number => {
   try {
@@ -163,6 +163,11 @@ export class MediaOverlayTTS {
   getLastRange(): Range | undefined {
     if (!this.#lastMark) return undefined;
     return this.#section.parByMark(this.#lastMark)?.range.cloneRange();
+  }
+
+  // The sentence the last mark is part of; its clip can be a single word.
+  getLastSentence(): NarrationSentence | undefined {
+    return this.#lastMark ? this.#section.sentenceByMark(this.#lastMark) : undefined;
   }
 
   // The one-character text location corresponding to the active recording

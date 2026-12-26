@@ -92,3 +92,36 @@ describe('Dropdown keyboard activation', () => {
     }
   });
 });
+
+describe('Dropdown Escape', () => {
+  // The library's sort menu reorders by keyboard drag (dnd-kit), which cancels
+  // the drag from a keydown listener on the document.
+  it('leaves Escape to a keyboard drag in its menu, then closes on the next one', () => {
+    render(
+      <DropdownProvider>
+        <Dropdown label='Sort' toggleButton={<span>Toggle</span>} showTooltip={false}>
+          <div>
+            <div id='dnd-list' data-dnd-dragging='true'>
+              <button type='button'>Drag</button>
+            </div>
+          </div>
+        </Dropdown>
+      </DropdownProvider>,
+    );
+    const toggle = screen.getByRole('button', { name: 'Sort' });
+    fireEvent.click(toggle);
+    const onDocumentKeyDown = vi.fn();
+    document.addEventListener('keydown', onDocumentKeyDown);
+    try {
+      fireEvent.keyDown(screen.getByText('Drag'), { key: 'Escape' });
+      expect(onDocumentKeyDown).toHaveBeenCalledOnce();
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+      document.getElementById('dnd-list')!.removeAttribute('data-dnd-dragging');
+      fireEvent.keyDown(screen.getByText('Drag'), { key: 'Escape' });
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      document.removeEventListener('keydown', onDocumentKeyDown);
+    }
+  });
+});

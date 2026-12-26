@@ -11,16 +11,18 @@
 // produces). CacheWarmer is the client. This module owns only the ordering,
 // progress, and cancellation, so it is fully unit-testable with fakes.
 
+import type { SectionMark } from './providers/cache';
+
 export interface DownloadableSentence {
   // Position in the section, 1:1 with the live timeline enumeration.
   ordinal: number;
-  // `${blockIndex}:${markName}` — the manifest identity, must match the label
-  // ensureTimeline registers during live playback so the fingerprints agree.
-  label: string;
-  lang: string;
-  // The preprocessed sentence text: exactly what live playback synthesizes,
-  // so the computed cache key is identical.
-  text: string;
+  // The manifest mark, which must match the one ensureTimeline registers
+  // during live playback so the fingerprints agree.
+  mark: SectionMark;
+  // What live playback synthesizes for the sentence, in order, with its
+  // preprocessed text, so the computed cache keys are identical: usually one
+  // utterance, more when a tag splits the sentence. Each part's key is recorded.
+  parts: { lang: string; text: string }[];
 }
 
 export interface SectionEnumerator {
@@ -30,15 +32,15 @@ export interface SectionEnumerator {
 }
 
 export interface CacheWarmer {
-  registerSectionManifest(section: number, labels: string[]): void | Promise<void>;
-  // Synthesize this sentence into the cache (a hit is a no-op) and record its
-  // key against the section manifest at the ordinal. Returns whether audio is
-  // now cached for it (false = offline miss / permanent failure).
+  registerSectionManifest(section: number, marks: SectionMark[]): void | Promise<void>;
+  // Synthesize this sentence's parts into the cache (a hit is a no-op) and,
+  // once all are cached, record their keys against the section manifest at
+  // the ordinal. Returns whether audio is now cached for it (false = offline
+  // miss / permanent failure).
   warmSentence(
     section: number,
     ordinal: number,
-    lang: string,
-    text: string,
+    parts: DownloadableSentence['parts'],
     signal?: AbortSignal,
   ): Promise<boolean>;
   // Force any newly-completed sections to compact into packs now (and push,
@@ -52,8 +54,9 @@ export interface CacheWarmer {
     sentences: { lang: string; text: string }[],
     signal?: AbortSignal,
   ): Promise<boolean>;
-  // The ordinals of this section's sentences already in the cache, with
-  // their marks recorded (in a few queries for the whole section).
+  // The ordinals of this section's sentences already in the cache, every
+  // part of them, with their marks recorded (in a few queries for the whole
+  // section).
   cachedSentences?(section: number, sentences: DownloadableSentence[]): Promise<Set<number>>;
 }
 
@@ -104,7 +107,7 @@ export class TTSDownloader {
 
       await this.#warmer.registerSectionManifest(
         sectionIndex,
-        sentences.map((s) => s.label),
+        sentences.map((s) => s.mark),
       );
 
       // Progress counts sentences in the cache. Those already there (an
@@ -118,7 +121,7 @@ export class TTSDownloader {
         onProgress?.({ sectionIndex, total: sentences.length, done, synthesized });
       if (done > 0) report();
       const warm = async (s: DownloadableSentence) => {
-        const ok = await this.#warmer.warmSentence(sectionIndex, s.ordinal, s.lang, s.text, signal);
+        const ok = await this.#warmer.warmSentence(sectionIndex, s.ordinal, s.parts, signal);
         if (ok) {
           done++;
           synthesized++;
@@ -128,7 +131,7 @@ export class TTSDownloader {
       };
 
       const windowed = await this.#warmer.prefetchSentences?.(
-        missing.map(({ lang, text }) => ({ lang, text })),
+        missing.flatMap((s) => s.parts),
         signal,
       );
 

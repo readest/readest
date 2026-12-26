@@ -32,6 +32,10 @@ describe('getTTSMiniPlayerBottomOffset', () => {
     ).toBe(60);
   });
 
+  it('rides above the Paragraph Mode bar while it shows, with an 8px gap', () => {
+    expect(getTTSMiniPlayerBottomOffset(settings({}), { paragraphBarOffset: 80 })).toBe(88);
+  });
+
   it('rides above an expanded action panel with an 8px gap', () => {
     expect(
       getTTSMiniPlayerBottomOffset(settings({}), {
@@ -68,6 +72,17 @@ describe('getTTSMiniPlayerBottomOffset', () => {
     expect(getTTSMiniPlayerBottomOffset(settings({ scrolled: true }), { barVisible: false })).toBe(
       DEFAULT_BOOK_LAYOUT.marginBottomPx,
     );
+  });
+
+  it('keeps no room for the footer a scrolled PDF hides', () => {
+    const offset = (overrides: Partial<ViewSettings>) =>
+      getTTSMiniPlayerBottomOffset(settings(overrides), { isFixedLayout: true });
+    expect(offset({ scrolled: true })).toBe(16);
+    // Shown: in a band of its own, or where the page fits the screen.
+    expect(offset({ scrolled: true, solidScrolledFooter: true })).toBe(44);
+    expect(offset({ scrolled: true, ttsPlayerStyle: 'minimal' })).toBe(44);
+    expect(offset({ scrolled: true, scrolledDirection: 'horizontal' })).toBe(44);
+    expect(offset({ scrolled: false })).toBe(44);
   });
 
   it('falls back to 16px when Show Footer is off', () => {

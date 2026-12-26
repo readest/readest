@@ -5,6 +5,7 @@ import { Book } from '@/types/book';
 import { LibraryCoverFitType } from '@/types/settings';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLongPress } from '@/hooks/useLongPress';
+import { useBookFocus, useBookTap } from '../hooks/useBookTap';
 import BookItem from './BookItem';
 
 /**
@@ -21,7 +22,7 @@ interface RecentShelfProps {
   fixedColumns: number;
   isSelectMode: boolean;
   selectedBooks: ReadonlySet<string>;
-  onOpenBook: (book: Book) => void;
+  onOpenBook: (book: Book) => Promise<boolean>;
   toggleSelection: (hash: string) => void;
   handleSetSelectMode: (selectMode: boolean) => void;
   handleBookUpload: (book: Book) => void;
@@ -81,23 +82,29 @@ const RecentSlide: React.FC<RecentSlideProps> = ({
     toggleSelection(book.hash);
   };
 
-  const handleActivate = () => {
+  const { tapBook, opening } = useBookTap(onOpenBook, showBookDetailsModal);
+  const focusBook = useBookFocus(showBookDetailsModal);
+  const handleActivate = (byKey?: boolean) => {
     if (isSelectMode) {
       handleSelect();
     } else {
-      onOpenBook(book);
+      tapBook(book, byKey);
     }
   };
 
   // Pointer-based tap, exactly like the grid (`BookItem` stops click
   // propagation). A swipe-to-scroll moves past useLongPress's moveThreshold and
   // cancels the tap, so horizontal scrolling never opens a book.
-  const { pressing, handlers } = useLongPress({ onTap: handleActivate, onLongPress: handleSelect });
+  const { pressing, handlers } = useLongPress({
+    onTap: () => handleActivate(),
+    onLongPress: handleSelect,
+  });
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
+    // A key on a button inside the card (cloud, details) presses that button.
+    if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
       e.preventDefault();
-      handleActivate();
+      handleActivate(true);
     }
   };
 
@@ -116,6 +123,9 @@ const RecentSlide: React.FC<RecentSlideProps> = ({
         aria-label={book.title}
         style={{ transition: 'transform 0.2s' }}
         onKeyDown={handleKeyDown}
+        onFocus={(e) => {
+          if (!isSelectMode) focusBook(e, book);
+        }}
         {...handlers}
       >
         <div className='flex h-full flex-col justify-end'>
@@ -125,6 +135,7 @@ const RecentSlide: React.FC<RecentSlideProps> = ({
             coverFit={coverFit}
             isSelectMode={isSelectMode}
             bookSelected={bookSelected}
+            opening={opening}
             transferProgress={transferProgress}
             handleBookUpload={handleBookUpload}
             handleBookDownload={handleBookDownload}
@@ -162,11 +173,11 @@ const RecentShelf: React.FC<RecentShelfProps> = ({
 }) => {
   const _ = useTranslation();
   // `--rs-cols` mirrors the grid's column count: the responsive ladder
-  // (BOOKSHELF_GRID_CLASSES) when auto, or the fixed setting otherwise.
+  // (bookshelfColumns) when auto, or the fixed setting otherwise.
   // `--rs-gap` mirrors the grid's `gap-x-4 sm:gap-x-0` so the width formula
   // subtracts the right gap at each breakpoint.
   const colsClass = autoColumns
-    ? '[--rs-cols:3] sm:[--rs-cols:4] md:[--rs-cols:6] xl:[--rs-cols:8] 2xl:[--rs-cols:12]'
+    ? '[--rs-cols:2] min-[22.5rem]:[--rs-cols:3] sm:[--rs-cols:4] md:[--rs-cols:6] xl:[--rs-cols:8] 2xl:[--rs-cols:12]'
     : '';
   const colsStyle = autoColumns
     ? undefined
@@ -228,7 +239,7 @@ const RecentShelf: React.FC<RecentShelfProps> = ({
         <div
           ref={scrollerRef}
           onScroll={updateArrows}
-          className='no-scrollbar overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 sm:px-2'
+          className='no-scrollbar -mb-2 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pb-2 sm:px-2'
         >
           <div
             className={clsx('flex gap-x-4 sm:gap-x-0 [--rs-gap:1rem] sm:[--rs-gap:0px]', colsClass)}
@@ -263,7 +274,7 @@ const RecentShelf: React.FC<RecentShelfProps> = ({
           >
             <MdChevronLeft
               size={20}
-              className='text-base-content/60 hover:text-base-content/80 rtl:rotate-180'
+              className='text-base-content/60 hover:text-base-content/80 rtl:-scale-x-100'
             />
           </button>
         )}
@@ -277,7 +288,7 @@ const RecentShelf: React.FC<RecentShelfProps> = ({
           >
             <MdChevronRight
               size={20}
-              className='text-base-content/60 hover:text-base-content/80 rtl:rotate-180'
+              className='text-base-content/60 hover:text-base-content/80 rtl:-scale-x-100'
             />
           </button>
         )}

@@ -28,6 +28,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { onOpenUrl } from '@tauri-apps/plugin-deep-link';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { createPkcePair } from './pkce';
+import { stubTranslation as _ } from '@/utils/misc';
+import { isRedirectTarget } from './parseRedirect';
 import { runOAuthFlow, type OAuthClientConfig } from './oauthFlow';
 import { exchangeCode, type FetchFn, type TokenSet } from './tokenEndpoint';
 
@@ -57,9 +59,6 @@ const SPAWN_FRESH_BROWSER_COMMAND = 'spawn_fresh_browser';
  * scheme in argv than was registered; the trailing `:` is required so a scheme
  * that is a prefix of a longer one cannot false-match).
  */
-const schemeMatches = (url: string, scheme: string): boolean =>
-  url.toLowerCase().startsWith(`${scheme.toLowerCase()}:`);
-
 /** Payload of the desktop `single-instance` event (mirrors `useAppUrlIngress`). */
 interface SingleInstancePayload {
   args: string[];
@@ -130,16 +129,27 @@ export const defaultDesktopDeepLinkDeps: DesktopDeepLinkDeps = {
 };
 
 /**
- * Await the reverse-DNS redirect, arming the cold-browser fallback and a hard
- * deadline. Resolves with the first incoming URL whose scheme matches `scheme`;
- * ignores every other URL; rejects if nothing arrives before the deadline.
+ * Await the redirect, arming the cold-browser fallback and a hard deadline.
+ * Resolves with the first incoming URL that goes to `redirectUri` (and carries
+ * `state`, when given); ignores every other URL, including other links on a
+ * shared scheme such as `readest://`; rejects if nothing arrives before the
+ * deadline, or as soon as `signal` aborts.
  * Listeners and timers are torn down on any outcome so a later attempt cannot
  * cross-wire this one.
  */
+/** A redirect carrying another sign-in's state answers that one, not this. */
+const answersState = (url: string, state?: string | null): boolean => {
+  if (!state) return true;
+  const { searchParams, hash } = new URL(url);
+  const got = new URLSearchParams(hash.slice(1)).get('state') ?? searchParams.get('state');
+  return got === null || got === state;
+};
+
 const awaitRedirectWithFallback = (
-  scheme: string,
+  redirectUri: string,
   authUrlReady: Promise<string>,
   deps: DesktopDeepLinkDeps,
+  { state, signal }: { state?: string | null; signal?: AbortSignal } = {},
 ): Promise<string> =>
   new Promise<string>((resolve, reject) => {
     let unlisten: (() => void) | undefined;
@@ -165,7 +175,7 @@ const awaitRedirectWithFallback = (
 
     deps
       .subscribeRedirects((url) => {
-        if (schemeMatches(url, scheme)) finish(url);
+        if (isRedirectTarget(url, redirectUri) && answersState(url, state)) finish(url);
       })
       .then((dispose) => {
         unlisten = dispose;
@@ -174,6 +184,7 @@ const awaitRedirectWithFallback = (
         if (settled) dispose();
       })
       .catch(fail);
+    signal?.addEventListener('abort', () => fail(signal.reason), { once: true });
 
     // Fallback: the user's default browser may have started before the app
     // registered the scheme, so it can't route the redirect. After a grace
@@ -192,11 +203,42 @@ const awaitRedirectWithFallback = (
     // Hard deadline so an abandoned sign-in rejects and clears the UI spinner.
     timers.push(
       setTimeout(
-        () => fail(new Error('Google sign-in did not complete in time')),
+        () => fail(new Error(_('Sign-in did not complete in time'))),
         deps.connectDeadlineMs,
       ),
     );
   });
+
+/**
+ * Open `authUrl` in the default browser and resolve with the redirect the OS
+ * routes back to `redirectUri`, for a sign-in that ends there rather than in a
+ * code exchange (the OPDS implicit grant, #8711). Same fallback and deadline;
+ * `signal` abandons the sign-in.
+ */
+export const openDesktopAuthSession = async (
+  authUrl: string,
+  redirectUri: string,
+  deps: DesktopDeepLinkDeps = defaultDesktopDeepLinkDeps,
+  signal?: AbortSignal,
+): Promise<string> => {
+  const launch = new AbortController();
+  signal?.addEventListener('abort', () => launch.abort(signal.reason), { once: true });
+  const redirect = awaitRedirectWithFallback(redirectUri, Promise.resolve(authUrl), deps, {
+    // An earlier sign-in's browser tab can still answer; only this one ends it.
+    state: new URL(authUrl).searchParams.get('state'),
+    signal: launch.signal,
+  });
+  // An abort can end the wait before the browser has opened: observe it now.
+  redirect.catch(() => {});
+  try {
+    await Promise.race([deps.openDefaultBrowser(authUrl), redirect]);
+  } catch (error) {
+    // Nothing will come back: stop listening, and don't open the fallback browser.
+    launch.abort(error);
+    throw error;
+  }
+  return redirect;
+};
 
 /**
  * Run the desktop reverse-DNS deep-link OAuth flow and return the resulting
@@ -214,7 +256,6 @@ export const runDesktopDeepLinkOAuth = (
   deps: DesktopDeepLinkDeps = defaultDesktopDeepLinkDeps,
 ): Promise<TokenSet> => {
   const redirectUri = config.redirectUri;
-  const scheme = config.redirectScheme;
 
   // The cold-browser fallback needs the consent URL, which `runOAuthFlow` only
   // hands to `openUrl`. Bridge the two with a deferred: `openUrl` supplies the
@@ -232,7 +273,7 @@ export const runDesktopDeepLinkOAuth = (
       provideAuthUrl(url);
       await deps.openDefaultBrowser(url);
     },
-    awaitRedirect: () => awaitRedirectWithFallback(scheme, authUrlReady, deps),
+    awaitRedirect: () => awaitRedirectWithFallback(redirectUri, authUrlReady, deps),
     redirectUri,
     authEndpoint: config.authEndpoint,
     authParams: config.authParams,
@@ -242,6 +283,7 @@ export const runDesktopDeepLinkOAuth = (
           code,
           verifier,
           clientId: config.clientId,
+          clientSecret: config.clientSecret,
           redirectUri: uri,
           tokenEndpoint: config.tokenEndpoint,
         },

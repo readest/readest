@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import PostalMime from 'postal-mime';
+import { captureFromBody } from './body';
 
 interface Env {
   SEND_EMAIL_DOMAIN: string;
@@ -133,24 +134,14 @@ export default {
 
     const subjectTag = parseSubjectTag(parsed.subject);
 
-    // 7. Pick the first accepted attachment.
-    const attachment = (parsed.attachments ?? []).find((a) =>
-      ACCEPTED_EXTS.has(extensionOf(a.filename ?? '')),
-    );
-
-    if (attachment) {
+    const queuePayload = async (kind: 'file' | 'html', filename: string, body: Uint8Array) => {
       const inboxId = crypto.randomUUID();
-      const filename = attachment.filename ?? 'document';
       const payloadKey = `inbox/${userId}/${inboxId}/${filename}`;
-      const body =
-        typeof attachment.content === 'string'
-          ? new TextEncoder().encode(attachment.content)
-          : new Uint8Array(attachment.content);
       await env.INBOX_BUCKET.put(payloadKey, body);
       const { error: insertError } = await supabase.from('send_inbox').insert({
         id: inboxId,
         user_id: userId,
-        kind: 'file',
+        kind,
         source: 'email',
         payload_key: payloadKey,
         filename,
@@ -163,17 +154,35 @@ export default {
         await env.INBOX_BUCKET.delete(payloadKey).catch(() => {});
         message.setReject('Could not queue the message — please retry');
       }
+    };
+
+    // 7. Pick the first accepted attachment.
+    const attachment = (parsed.attachments ?? []).find((a) =>
+      ACCEPTED_EXTS.has(extensionOf(a.filename ?? '')),
+    );
+
+    if (attachment) {
+      const body =
+        typeof attachment.content === 'string'
+          ? new TextEncoder().encode(attachment.content)
+          : new Uint8Array(attachment.content);
+      await queuePayload('file', attachment.filename ?? 'document', body);
       return;
     }
 
-    // 8. No attachment: treat a URL in the body as a read-later capture.
-    const urlMatch = (parsed.text ?? '').match(/https?:\/\/\S+/);
-    if (urlMatch) {
+    // 8. No attachment: a link shared in the body is a read-later capture; a
+    // forwarded newsletter is converted from its own HTML.
+    const capture = captureFromBody(parsed);
+    if (capture?.kind === 'html') {
+      await queuePayload('html', capture.filename, new TextEncoder().encode(capture.html));
+      return;
+    }
+    if (capture) {
       const { error: insertError } = await supabase.from('send_inbox').insert({
         user_id: userId,
         kind: 'url',
         source: 'email',
-        url: urlMatch[0],
+        url: capture.url,
         subject_tag: subjectTag,
       });
       if (insertError) {

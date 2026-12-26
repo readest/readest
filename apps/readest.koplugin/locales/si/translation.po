@@ -41,11 +41,14 @@ msgstr "%2 න් %1 බාගත විය (%3 මඟ හැරියා)."
 msgid "Downloaded %1 of %2."
 msgstr "%2 න් %1 බාගත විය."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "බාගත කිරීම සක්‍රීය කිරීමට පළමුව ගොනු කළමනාකරුවේ මුල් ෆෝල්ඩරය සකසන්න."
-
 msgid "No books to download."
 msgstr "බාගත කිරීමට පොත් නැත."
+
+msgid "Pick a folder for downloaded books"
+msgstr "බාගත කළ පොත් සඳහා ෆෝල්ඩරයක් තෝරන්න"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "බාගත කිරීම සක්‍රීය කිරීමට පළමුව ගොනු කළමනාකරුවේ මුල් ෆෝල්ඩරය සකසන්න."
 
 msgid "Library view"
 msgstr "පුස්තකාල දසුන"
@@ -95,6 +98,15 @@ msgstr "බැස යන"
 msgid "Ascending"
 msgstr "ආරෝහණ"
 
+msgid "Download to"
+msgstr "බාගත කරන ස්ථානය"
+
+msgid "Download folder"
+msgstr "බාගත කිරීමේ ෆෝල්ඩරය"
+
+msgid "Ask each time"
+msgstr "සෑම විටම විමසන්න"
+
 msgid "Actions"
 msgstr "ක්‍රියා"
 
@@ -112,9 +124,6 @@ msgstr "පුස්තකාලය නැවත පරිලෝකනය කර
 
 msgid "Download folder…"
 msgstr "බාගත කිරීමේ ෆෝල්ඩරය…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "බාගත කළ පොත් සඳහා ෆෝල්ඩරයක් තෝරන්න"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "පුස්තකාලය විවෘත කිරීමට Readest හි පුරන්න"

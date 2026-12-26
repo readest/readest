@@ -489,7 +489,7 @@ export const ProofreadRulesManager: React.FC = () => {
 
   const deleteRule = async (rule: ProofreadRule) => {
     if (!sideBarBookKey) return;
-    await removeRule(envConfig, sideBarBookKey, rule.id, rule.scope);
+    await removeRule(envConfig, sideBarBookKey, rule.id);
     if (!rule.onlyForTTS) {
       recreateViewer(envConfig, sideBarBookKey);
     }

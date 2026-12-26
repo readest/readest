@@ -12,24 +12,8 @@ for (const partiallyRecovered of [false, true]) {
     await library.importBook(SAMPLE_TXT);
     await expect(library.bookCards()).toHaveCount(1);
 
-    const readBooks = () =>
-      page.evaluate(
-        () =>
-          new Promise<{ hash: string; groupName?: string }[]>((resolve, reject) => {
-            const open = indexedDB.open('AppFileSystem');
-            open.onerror = () => reject(open.error);
-            open.onsuccess = () => {
-              const db = open.result;
-              const transaction = db.transaction('files');
-              const read = transaction.objectStore('files').get('Readest/Books/library.json');
-              read.onsuccess = () => resolve(JSON.parse(read.result?.content || '[]'));
-              read.onerror = () => reject(read.error);
-              transaction.oncomplete = () => db.close();
-            };
-          }),
-      );
-    await expect.poll(async () => (await readBooks()).length).toBe(1);
-    const book = (await readBooks())[0]!;
+    await expect.poll(async () => (await library.savedBooks()).length).toBe(1);
+    const book = (await library.savedBooks())[0]!;
     const key = 'readest.bookshelf.group-change.v1:readonly-e2e';
     const groupName = 'Recovered';
     const groupId = createHash('md5').update(groupName).digest('hex').slice(0, 7);
@@ -78,17 +62,16 @@ for (const partiallyRecovered of [false, true]) {
     );
     await page.addInitScript(
       ({ permittedWrites }) => {
-        const put = IDBObjectStore.prototype.put;
+        const createWritable = FileSystemFileHandle.prototype.createWritable;
         let writes = 0;
-        IDBObjectStore.prototype.put = function (value, ...args) {
+        FileSystemFileHandle.prototype.createWritable = function (...args) {
           if (
             localStorage.getItem('readest.e2e.deny-library-write') === 'true' &&
-            (value?.path === 'Readest/Books/library.json' ||
-              value?.path === 'Readest/Books/library.json.bak') &&
+            (this.name === 'library.json' || this.name === 'library.json.bak') &&
             writes++ >= permittedWrites
           )
-            throw new Error('EACCES: library is readable but not writable');
-          return put.call(this, value, ...args);
+            return Promise.reject(new Error('EACCES: library is readable but not writable'));
+          return createWritable.apply(this, args);
         };
       },
       { permittedWrites: partiallyRecovered ? 2 : 0 },
@@ -98,15 +81,17 @@ for (const partiallyRecovered of [false, true]) {
     await expect(library.bookCards()).toHaveCount(1);
     await expect(library.emptyState).toHaveCount(0);
     expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBeTruthy();
+    const saved = await library.savedBooks();
+    expect(saved.map((b) => b.hash)).toEqual([book.hash]);
     if (partiallyRecovered) {
-      expect((await readBooks())[0]?.groupName).toBe('Earlier');
+      expect(saved[0]?.groupName).toBe('Earlier');
       await expect(library.bookshelf.locator('[data-group-name="Earlier"]')).toBeVisible();
       expect(await page.evaluate((key) => localStorage.getItem(key + ':earlier'), key)).toBeNull();
-    } else expect((await readBooks())[0]?.groupName).toBeUndefined();
+    } else expect(saved[0]?.groupName).toBeUndefined();
 
     await page.evaluate(() => localStorage.removeItem('readest.e2e.deny-library-write'));
     await page.reload();
-    await expect.poll(async () => (await readBooks())[0]?.groupName).toBe(groupName);
+    await expect.poll(async () => (await library.savedBooks())[0]?.groupName).toBe(groupName);
     await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), key)).toBeNull();
     await expect(library.container).toBeVisible();
   });

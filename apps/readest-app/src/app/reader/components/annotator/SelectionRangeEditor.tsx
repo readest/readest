@@ -30,6 +30,12 @@ interface SelectionRangeEditorProps {
   onAutoTurn: (cb: () => void) => () => void;
 }
 
+// The end that stays put while the other one is dragged from where it is now.
+const getDragAnchor = (fixed: SectionAnchor, moving: SectionAnchor): SectionAnchor => ({
+  ...fixed,
+  pos: { ...fixed.pos, last: moving.pos.node },
+});
+
 // The outer ends of a (possibly cross-page, #5809) selection as DOM-anchored
 // section positions, so a handle drag keeps the far end in place.
 const boundsOfSelection = (selection: TextSelection): SelectionBounds | null => {
@@ -167,7 +173,8 @@ const SelectionRangeEditor: React.FC<SelectionRangeEditorProps> = ({
   }, [onAutoTurn, updateFromDraggedPoint]);
 
   const handleStartDragStart = useCallback(() => {
-    fixedAnchorRef.current = (boundsRef.current ?? boundsOfSelection(selection))?.end ?? null;
+    const bounds = boundsRef.current ?? boundsOfSelection(selection);
+    fixedAnchorRef.current = bounds && getDragAnchor(bounds.end, bounds.start);
     draggingRef.current = 'start';
     setDraggingHandle('start');
     setLoupePoint({ ...startRef.current });
@@ -176,7 +183,8 @@ const SelectionRangeEditor: React.FC<SelectionRangeEditorProps> = ({
   }, [selection, onStartDrag, subscribeAutoTurnReemit]);
 
   const handleEndDragStart = useCallback(() => {
-    fixedAnchorRef.current = (boundsRef.current ?? boundsOfSelection(selection))?.start ?? null;
+    const bounds = boundsRef.current ?? boundsOfSelection(selection);
+    fixedAnchorRef.current = bounds && getDragAnchor(bounds.start, bounds.end);
     draggingRef.current = 'end';
     setDraggingHandle('end');
     setLoupePoint({ ...endRef.current });

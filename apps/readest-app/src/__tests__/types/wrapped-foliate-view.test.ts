@@ -68,7 +68,7 @@ describe('wrappedFoliateView goTo events', () => {
       index: 0,
       anchor: href,
     })) as unknown as FoliateView['resolveNavigation'];
-    view.renderer = {
+    view.renderer = Object.assign(new EventTarget(), {
       goTo: async ({ anchor }: { anchor?: unknown }) => {
         const label = String(anchor).split('-')[0]!;
         view.lastLocation = {
@@ -76,7 +76,7 @@ describe('wrappedFoliateView goTo events', () => {
           tocItem: { label, href: label, id: 0, index: 0 },
         };
       },
-    } as unknown as FoliateView['renderer'];
+    }) as unknown as FoliateView['renderer'];
     view.lastLocation = { cfi: 'A', tocItem: { label: 'A', href: 'A', id: 0, index: 0 } };
     const showReturn = vi.fn();
     view.addEventListener('reader-jump', showReturn);
@@ -122,6 +122,84 @@ describe('wrappedFoliateView goTo events', () => {
     expect(showReturn.mock.lastCall?.[0].detail).toEqual({ from: 'H', to: 'I' });
   });
 
+  it('goes on with a run of steps when the layout moves under the last one', async () => {
+    const entries: unknown[] = ['A'];
+    let index = 0;
+    const view = makeFakeView(async (href) => {
+      await view.renderer.goTo(view.resolveNavigation(href));
+      entries.length = ++index;
+      entries[index] = href;
+    });
+    view.history = Object.assign(new EventTarget(), {
+      canGoBack: true,
+      canGoForward: false,
+      back: vi.fn(),
+      forward: vi.fn(),
+      clear: vi.fn(),
+      replaceState: (x: unknown) => {
+        entries[index] = x;
+      },
+    });
+    view.resolveNavigation = ((href: string | number) => ({
+      index: 0,
+      anchor: href,
+    })) as unknown as FoliateView['resolveNavigation'];
+    // The text of each page is laid out 1000px after the last; `scroll` is the page on screen.
+    let scroll = 0;
+    const pageRange = (page: number) =>
+      ({
+        startContainer: {
+          ownerDocument: {
+            defaultView: {
+              frameElement: {
+                getBoundingClientRect: () => new DOMRect(-scroll * 1000, 0, 9000, 800),
+              },
+            },
+          },
+        },
+        getClientRects: () => [new DOMRect(page * 1000 + 50, 50, 900, 20)],
+      }) as unknown as Range;
+    // Mirrors foliate: the view takes the new location before the app hears of the relocate.
+    const relocate = (reason: string, cfi: string, page = scroll) => {
+      scroll = page;
+      view.lastLocation = {
+        cfi,
+        range: pageRange(page),
+        tocItem: { label: cfi, href: cfi, id: 0, index: 0 },
+      };
+      if (reason === 'page') view.history.replaceState(cfi);
+      view.renderer.dispatchEvent(new CustomEvent('relocate', { detail: { reason } }));
+    };
+    view.renderer = Object.assign(new EventTarget(), {
+      goTo: async ({ anchor }: { anchor?: unknown }) => relocate('navigation', String(anchor)),
+      getBoundingClientRect: () => new DOMRect(0, 0, 1000, 800),
+    }) as unknown as FoliateView['renderer'];
+    view.lastLocation = { cfi: 'A', tocItem: { label: 'A', href: 'A', id: 0, index: 0 } };
+    const wrapped = wrappedFoliateView(view);
+
+    // A font that arrives or a resize lays the page out again, with other edges.
+    await wrapped.goTo('B', { focus: true, step: 'search' });
+    relocate('anchor', 'B, laid out again');
+    await wrapped.goTo('C', { focus: true, step: 'search' });
+    expect(entries).toEqual(['A', 'C']);
+
+    // In a spread the second look at the page names the section in its first column.
+    relocate('container-scroll', 'the end of the section before C');
+    await wrapped.goTo('D', { focus: true, step: 'search' });
+    expect(entries).toEqual(['A', 'D']);
+
+    // A page turn ends the run, also when the page it turned to is laid out again.
+    relocate('page', 'D, next page');
+    relocate('anchor', 'D, next page laid out again');
+    await wrapped.goTo('E', { focus: true, step: 'search' });
+    expect(entries).toEqual(['A', 'D, next page', 'E']);
+
+    // So does focus moved to another page (Tab), which foliate also reports as an anchor.
+    relocate('anchor', 'E, the page of a link', scroll + 1);
+    await wrapped.goTo('F', { focus: true, step: 'search' });
+    expect(entries).toEqual(['A', 'D, next page', 'E', 'F']);
+  });
+
   for (const cutShortEndsFirst of [true, false]) {
     it(`keeps one entry for a step made before the last one landed (${cutShortEndsFirst ? 'cut-short step ends first' : 'later step lands first'})`, async () => {
       // Mirrors foliate: goTo moves the page and pushes the target, and the
@@ -150,7 +228,7 @@ describe('wrappedFoliateView goTo events', () => {
       })) as unknown as FoliateView['resolveNavigation'];
       let jumps = 0;
       const loads: (() => void)[] = [];
-      view.renderer = {
+      view.renderer = Object.assign(new EventTarget(), {
         goTo: async ({ anchor }: { anchor?: unknown }) => {
           const jump = ++jumps;
           await new Promise<void>((resolve) => loads.push(resolve));
@@ -161,7 +239,7 @@ describe('wrappedFoliateView goTo events', () => {
             tocItem: { label, href: label, id: 0, index: 0 },
           };
         },
-      } as unknown as FoliateView['renderer'];
+      }) as unknown as FoliateView['renderer'];
       view.lastLocation = { cfi: 'A', tocItem: { label: 'A', href: 'A', id: 0, index: 0 } };
       const showReturn = vi.fn();
       view.addEventListener('reader-jump', showReturn);

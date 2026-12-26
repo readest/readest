@@ -73,6 +73,7 @@ export const runAndroidOAuth = (config: OAuthClientConfig, fetchFn: FetchFn): Pr
           code,
           verifier,
           clientId: config.clientId,
+          clientSecret: config.clientSecret,
           redirectUri: uri,
           tokenEndpoint: config.tokenEndpoint,
         },

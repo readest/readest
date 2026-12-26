@@ -17,6 +17,13 @@ export interface TranslationProvider {
    */
   preservesMarkup?: boolean;
   /**
+   * Plain-text replies come back HTML-encoded (`c&#39;est` for `c'est`), so the
+   * reader decodes them before drawing. Readest's DeepL service answers this
+   * way (#8721). Leave it unset for a provider that returns plain text: decoding
+   * that would turn a literal `&not…` into `¬…`.
+   */
+  answersInHtml?: boolean;
+  /**
    * Marks a provider as temporarily unavailable. Disabled providers are
    * filtered out of `getTranslators()` / `getTranslator()`, so the UI never
    * lists them and the fallback logic in `useTranslator` skips over them.
@@ -60,6 +67,8 @@ export interface TranslationCache {
 }
 
 export interface UseTranslatorOptions extends TranslationContext {
+  /** The book being translated: its translations sync with Book Data. */
+  bookHash?: string;
   provider?: TranslatorName;
   sourceLang?: string;
   targetLang?: string;

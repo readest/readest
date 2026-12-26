@@ -17,7 +17,7 @@ import {
   getReferencePageInfo,
 } from '@/utils/progress';
 import {
-  type BottomCornerRadii,
+  type CornerRadii,
   footerInfoVisible,
   footerReservesBand,
   getCornerClearance,
@@ -29,6 +29,7 @@ import {
   getChromeTextColor,
   isChromeStyled,
 } from '../utils/headerFooterStyle';
+import { getTTSMiniPlayerClearance } from '../utils/ttsMiniPlayerPosition';
 import StatusInfo from './StatusInfo.tsx';
 import StickyProgressBar from './StickyProgressBar.tsx';
 import { convertPagesToTimeRemainingMinutes } from '@/app/library/utils/libraryUtils.ts';
@@ -74,8 +75,9 @@ interface ProgressBarProps {
   // The spread's Column Gap (px) in effect, 0 when none (getSpreadColumnGap).
   columnGap?: number;
   // Rounded screen corners this footer's ends run into.
-  cornerRadii?: BottomCornerRadii;
-  // A fixed-layout page that runs past the viewport (usePageOverflow).
+  cornerRadii?: CornerRadii;
+  // A fixed-layout page that runs past the viewport (usePageOverflow): the
+  // footer hides unless it has a band of its own below the page.
   hidden?: boolean;
 }
 
@@ -102,6 +104,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   const getBookData = useBookDataStore((s) => s.getBookData);
   const getViewSettings = useReaderStore((s) => s.getViewSettings);
   const getView = useReaderStore((s) => s.getView);
+  const ttsEnabled = useReaderStore((s) => !!s.viewStates?.[bookKey]?.ttsEnabled);
   const view = getView(bookKey);
   const bookData = getBookData(bookKey);
   const viewSettings = getViewSettings(bookKey)!;
@@ -175,9 +178,10 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   // The info sits on a reserved bottom band (paginated, sticky bar, or Solid
   // Footer in scrolled mode, #6793) rather than over the text.
   const bandReserved = footerReservesBand(viewSettings) && !isVertical;
+  const comic = (bookData?.docFormat ?? bookData?.book?.format) === 'CBZ';
   const tickFractions = useMemo(
-    () => (stickyBarActive ? getChapterTickFractions(view, bookData?.bookDoc?.toc) : []),
-    [stickyBarActive, view, bookData?.bookDoc?.toc],
+    () => (stickyBarActive ? getChapterTickFractions(view, bookData?.bookDoc?.toc, comic) : []),
+    [stickyBarActive, view, bookData?.bookDoc?.toc, comic],
   );
   // Same size-domain as the chapter ticks; falls back to the page fraction
   // before the first relocate has populated progress.fraction.
@@ -274,7 +278,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
     marked.split(TIME_MARK).join(durationLeft).split(PAGES_MARK).join(numberLeft);
   const timeLeftStr = fillMarks(timeLeftMarked);
   const timeAndPagesLeftStr = fillMarks(timeAndPagesLeftMarked);
-  const pagesLeftStr = showPagesLeft
+  const pagesLeftMarked = showPagesLeft
     ? localize
       ? remainingInBook
         ? _('{{number}} pages left in book', {
@@ -291,6 +295,9 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
             count: pagesLeft,
           })
     : '';
+  // These translations carry <0> and <1> for the <Trans> below; the label is
+  // plain text.
+  const pagesLeftStr = pagesLeftMarked.replace(/<\/?[01]>/g, '');
 
   const hasRemainingInfo = viewSettings.showRemainingTime || viewSettings.showRemainingPages;
   const hasTimeInfo = viewSettings.showCurrentTime;
@@ -336,6 +343,14 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   const pillStyle = chip?.kind === 'custom' ? { backgroundColor: chip.color } : undefined;
   const textColor = getChromeTextColor(viewSettings, isEink);
   const fontSize = getChromeFontSize(viewSettings, isEink);
+  // In scrolled mode the pages stop above that band, and above the one the
+  // minimal Read Aloud player keeps clear, so the info is below them if its
+  // strip has room for the text. Paginated fixed-layout pages fill the screen
+  // either way.
+  const belowPages =
+    viewSettings.scrolled &&
+    (bandReserved || (ttsEnabled && getTTSMiniPlayerClearance(viewSettings, 0) > 0)) &&
+    viewSettings.marginBottomPx >= fontSize;
   const showStatusInfo = hasTimeInfo || hasBatteryInfo;
 
   const sideBand = getVerticalChromeBand(gridInsets.left, contentInsets.left - gridInsets.left);
@@ -347,10 +362,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   const textBottom = bottomPadding + viewSettings.marginBottomPx / 2 - fontSize / 2;
   const cornerClearance = (radius: number) =>
     isVertical ? 0 : getCornerClearance(radius, textBottom);
-  const inlinePadding = (inset: number, clearance: number, hostOffset = 0) => {
-    const padding = getMarginalInlinePadding(horizontalGap, inset, columnGap, hostOffset);
-    return clearance > 0 ? `max(${padding}, ${clearance.toFixed(1)}px)` : padding;
-  };
+  const inlinePadding = (inset: number, clearance: number, hostOffset = 0) =>
+    getMarginalInlinePadding(horizontalGap, inset, columnGap, hostOffset, clearance);
 
   return (
     <div
@@ -359,7 +372,10 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
       // UI, inheriting <html dir> drew "3 / 5" as "5 / 3".
       dir='ltr'
       className={clsx(
-        'progressinfo pointer-events-none absolute bottom-0 z-10 flex items-center justify-between font-sans',
+        'progressinfo pointer-events-none absolute bottom-0 z-10 in-data-under-toolbar:z-0 flex items-center justify-between font-sans',
+        // Stays below the divider between two books, which goes below the toolbars
+        // while they show (#9306).
+        'in-data-divider-under-bars:z-[9]',
         isEink ? 'font-normal' : 'font-extralight',
         // The blend keeps the info legible over an unthemed fixed-layout page,
         // but it composites the whole container as a group -- with the pills on
@@ -372,7 +388,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
           ? 'text-white/75 mix-blend-difference'
           : 'text-base-content',
         isVertical ? 'writing-vertical-rl leading-tight' : 'w-full',
-        hidden && 'invisible',
+        hidden && !belowPages && 'invisible',
       )}
       aria-label={[
         progress

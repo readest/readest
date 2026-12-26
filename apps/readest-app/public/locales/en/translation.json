@@ -10,6 +10,8 @@
   "Are you sure to delete {{count}} selected book(s)?_other": "Are you sure to delete {{count}} selected books?",
   "Search in {{count}} Book(s)..._one": "Search in {{count}} book...",
   "Search in {{count}} Book(s)..._other": "Search in {{count}} books...",
+  "{{count}} book(s)_one": "{{count}} book",
+  "{{count}} book(s)_other": "{{count}} books",
   "Search contents in {{count}} Book(s)..._one": "Search contents in {{count}} book...",
   "Search contents in {{count}} Book(s)..._other": "Search contents in {{count}} books...",
   "{{count}} pages left in chapter_one": "<0>{{count}}</0><1> page left in chapter</1>",
@@ -34,6 +36,8 @@
   "Successfully imported {{count}} book(s)_other": "Successfully imported {{count}} books",
   "Set status for {{count}} book(s)_one": "Set status for {{count}} book",
   "Set status for {{count}} book(s)_other": "Set status for {{count}} books",
+  "{{count}} books marked as finished_one": "{{count}} book marked as finished",
+  "{{count}} books marked as finished_other": "{{count}} books marked as finished",
   "{{count}} book(s) synced_one": "{{count}} book synced",
   "{{count}} book(s) synced_other": "{{count}} books synced",
   "{{count}} active_one": "{{count}} active",
@@ -155,5 +159,7 @@
   "Back {{count}} Seconds_one": "Back {{count}} Second",
   "Back {{count}} Seconds_other": "Back {{count}} Seconds",
   "Forward {{count}} Seconds_one": "Forward {{count}} Second",
-  "Forward {{count}} Seconds_other": "Forward {{count}} Seconds"
+  "Forward {{count}} Seconds_other": "Forward {{count}} Seconds",
+  "{{count}} new_one": "{{count}} new",
+  "{{count}} new_other": "{{count}} new"
 }

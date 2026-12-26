@@ -12,6 +12,12 @@ export type ParsedPageKey = { kind: 'page' | 'section'; index: number };
 export const fixedPageKey = (index: number) => `page:${index}`;
 export const sectionPageKey = (index: number) => `sec:${index}`;
 
+/**
+ * The drawing that ink on a fixed-layout page goes in. The same on every
+ * device, so what two of them draw on a page while offline is one drawing.
+ */
+export const pageDrawingId = (index: number) => `ink-p${index}`;
+
 export const parsePageKey = (key: string): ParsedPageKey | null => {
   const match = /^(page|sec):(\d+)$/.exec(key);
   if (!match) return null;

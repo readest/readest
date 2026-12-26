@@ -39,7 +39,7 @@ test.describe('Library page', () => {
     const library = new LibraryPage(page);
     await library.goto();
     await library.importBook(SAMPLE_PDF);
-    await expect(library.bookCards()).toHaveCount(1);
+    await expect.poll(async () => (await library.savedBooks()).length).toBe(1);
     await page.goto('/library?view=list');
 
     await page.getByRole('button', { name: 'View Menu' }).click();

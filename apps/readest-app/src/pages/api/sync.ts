@@ -5,7 +5,8 @@ import { PostgrestError } from '@supabase/supabase-js';
 import { createSupabaseClient } from '@/utils/supabase';
 import { BookConfig, BookDataRecord } from '@/types/book';
 import { transformBookConfigToDB } from '@/utils/transform';
-import { transformBookNoteToDB } from '@/utils/transform';
+import { transformBookNoteFromDB, transformBookNoteToDB } from '@/utils/transform';
+import { mergeInkNotes, sameData } from '@/services/handwriting/inkMerge';
 import { sanitizeString, transformBookToDB } from '@/utils/transform';
 import { runMiddleware, corsAllMethods } from '@/utils/cors';
 import {
@@ -17,6 +18,7 @@ import {
   StatPageRecord,
 } from '@/libs/sync';
 import { validateUserAndToken } from '@/utils/access';
+import { chargeSyncPull, throttleSync } from '@/libs/syncThrottle';
 import { DBBook, DBBookConfig, DBBookNote } from '@/types/records';
 import {
   getStatsArchiveEnv,
@@ -89,7 +91,8 @@ export function buildStatusPropagationRow(
 /**
  * Field-level last-writer-wins for a books row's cover: return the
  * {cover_hash, cover_updated_at} with the newer cover_updated_at (ties →
- * client). NULL timestamp = epoch 0. A cover edit shares the row with
+ * client). An omitted cover is not a removal, even if the server cover has
+ * no timestamp either. NULL timestamp = epoch 0. A cover edit shares the row with
  * page-turn progress, so this lets the cover survive even when the whole row
  * is decided the other way by updated_at — the same #4634 hazard the
  * reading_status merge addresses (issue #4544).
@@ -98,7 +101,8 @@ export function resolveCoverMerge(
   client: Pick<DBBook, 'cover_hash' | 'cover_updated_at'>,
   server: Pick<DBBook, 'cover_hash' | 'cover_updated_at'>,
 ): Pick<DBBook, 'cover_hash' | 'cover_updated_at'> {
-  return ms(client.cover_updated_at) >= ms(server.cover_updated_at)
+  return (client.cover_hash || client.cover_updated_at) &&
+    ms(client.cover_updated_at) >= ms(server.cover_updated_at)
     ? { cover_hash: client.cover_hash, cover_updated_at: client.cover_updated_at }
     : { cover_hash: server.cover_hash, cover_updated_at: server.cover_updated_at };
 }
@@ -123,14 +127,20 @@ export function resolvePageCountMerge(
  * after clients shipped: older apps and the KOReader plugin never send them,
  * and a bulk upsert writes every column any row in the batch names, as NULL
  * for a row without it. An explicit null still clears one. New text means the
- * range moved, so the anchor of the old range goes with it.
+ * range moved, so the anchor of the old range goes with it. KOReader sends a
+ * PDF note with neither cfi nor xpointer, only its page and text; with an
+ * xpointer, the apps find the cfi again from that.
  */
 export function keepOmittedNoteColumns(client: DBBookNote, server: DBBookNote): DBBookNote {
-  const keptAnchor = client.text === server.text ? server.crosspoint : null;
+  const sameText = client.text === server.text;
+  const keptAnchor = sameText ? server.crosspoint : null;
+  const keptCfi = sameText && !client.xpointer0 ? server.cfi : undefined;
   return {
     ...client,
+    cfi: client.cfi === undefined ? keptCfi : client.cfi,
     global: client.global === undefined ? server.global : client.global,
     ink: client.ink === undefined ? server.ink : client.ink,
+    ink_meta: client.ink_meta === undefined ? server.ink_meta : client.ink_meta,
     crosspoint: client.crosspoint === undefined ? keptAnchor : client.crosspoint,
   };
 }
@@ -147,6 +157,22 @@ export function keepOmittedConfigColumns(client: DBBookConfig, server: DBBookCon
     search_config: client.search_config === undefined ? server.search_config : client.search_config,
     view_settings: client.view_settings === undefined ? server.view_settings : client.view_settings,
   };
+}
+
+/**
+ * A pushed drawing merged into the stored one stroke by stroke, whichever is
+ * newer; null when the stored one already has all of it. Notes are pulled by
+ * updated_at, so what the merge adds is stamped with the time it is stored: a
+ * device that pulled since it was drawn would never get it. Two drawings from
+ * apps that save them whole stay last-writer-wins, as undefined says.
+ */
+export function mergeInkRows(client: DBBookNote, server: DBBookNote) {
+  if (client.type !== 'ink' || !(client.ink_meta || server.ink_meta)) return undefined;
+  const stored = transformBookNoteFromDB(server);
+  const merged = mergeInkNotes(stored, transformBookNoteFromDB(client));
+  if (sameData({ ...stored, ...merged }, stored)) return null;
+  merged.updatedAt = Math.max(Date.now(), merged.updatedAt, latestChangeMs(server) + 1);
+  return keepOmittedNoteColumns(transformBookNoteToDB(merged, server.user_id), server);
 }
 
 /**
@@ -374,6 +400,8 @@ export async function GET(req: NextRequest) {
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
+  const throttled = await throttleSync(user.id, 'pull');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
 
   const { searchParams } = new URL(req.url);
@@ -730,23 +758,41 @@ export async function GET(req: NextRequest) {
         ((sb.data ?? []) as unknown as StatBookRecord[]).map((b) => [b.book_hash, b]),
       );
       if (pageRows.length > 0) {
+        // Only two kinds of deletion matter here: those of the books on this
+        // page (to flag their events), and those changed after the cursor (to
+        // return). The book list is split so each request line stays well
+        // under the 8 KB a proxy accepts (Kong in the self-hosted stack): a
+        // quoted 32-character hash is about 41 bytes once URL-encoded. Only the
+        // first request also asks for the changed ones.
+        const quote = (h: string) => `"${h.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+        const pageHashes = [...new Set(pageRows.map((r) => r.book_hash))];
+        const HASH_CHUNK = 100;
+        const filters: string[] = [];
+        for (let i = 0; i < pageHashes.length; i += HASH_CHUNK) {
+          const chunk = pageHashes.slice(i, i + HASH_CHUNK).map(quote);
+          filters.push(`book_hash.in.(${chunk.join(',')})`);
+        }
+        filters[0] = `${filters[0]},updated_at.gt.${sinceIso}`;
         const deletions: StatBookRecord[] = [];
-        for (let offset = 0; ; offset += PAGE) {
-          const { data, error: delErr } = await supabase
-            .from('stat_books')
-            .select('*')
-            .eq('user_id', user.id)
-            .not('deleted_at', 'is', null)
-            .order('book_hash', { ascending: true })
-            .range(offset, offset + PAGE - 1);
-          if (delErr)
-            return NextResponse.json(
-              { error: `stat_books: ${delErr.message || 'Unknown error'}` },
-              { status: 500 },
-            );
-          const rows = (data ?? []) as StatBookRecord[];
-          deletions.push(...rows);
-          if (rows.length < PAGE) break;
+        for (const filter of filters) {
+          for (let offset = 0; ; offset += PAGE) {
+            const { data, error: delErr } = await supabase
+              .from('stat_books')
+              .select('*')
+              .eq('user_id', user.id)
+              .not('deleted_at', 'is', null)
+              .or(filter)
+              .order('book_hash', { ascending: true })
+              .range(offset, offset + PAGE - 1);
+            if (delErr)
+              return NextResponse.json(
+                { error: `stat_books: ${delErr.message || 'Unknown error'}` },
+                { status: 500 },
+              );
+            const rows = (data ?? []) as StatBookRecord[];
+            deletions.push(...rows);
+            if (rows.length < PAGE) break;
+          }
         }
         const deletedAt = new Map<string, number>();
         for (const d of deletions) {
@@ -783,7 +829,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: errorMsg }, { status: 500 });
     }
 
-    const response = NextResponse.json(results, { status: 200 });
+    // Encoded once: the budget counts the bytes sent, not UTF-16 code units.
+    const body = new TextEncoder().encode(JSON.stringify(results));
+    await chargeSyncPull(user.id, body.byteLength);
+    const response = new NextResponse(body, {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
     response.headers.set('Cache-Control', 'no-store');
     response.headers.set('Pragma', 'no-cache');
     response.headers.delete('ETag');
@@ -800,6 +852,8 @@ export async function POST(req: NextRequest) {
   if (!user || !token) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 403 });
   }
+  const throttled = await throttleSync(user.id, 'other');
+  if (throttled) return throttled;
   const supabase = createSupabaseClient(token);
   const body = await req.json();
   const { books = [], configs = [], notes = [], statBooks = [], statPages = [] } = body as SyncData;
@@ -906,7 +960,13 @@ export async function POST(req: NextRequest) {
             (dbRec as DBBookConfig).tts_packs;
           // A pack-only seed must not outrank the reader's saved position.
           // Keep it just above epoch so the initial since=0 pull includes it.
-          dbRec.updated_at = new Date(packOnly ? 1 : Date.now()).toISOString();
+          // A book row keeps the device's stamp (never later than now): the
+          // device merges this reply over its copy by updated_at, and a
+          // server stamp outranked an upload that finished during the push.
+          // Book pulls key on synced_at, so peers still get the row.
+          const now = Date.now();
+          const stamp = table === 'books' ? Math.min(ms(dbRec.updated_at) || now, now) : now;
+          dbRec.updated_at = new Date(packOnly ? 1 : stamp).toISOString();
           toInsert.push(dbRec);
         } else {
           const clientUpdatedAt = dbRec.updated_at ? new Date(dbRec.updated_at).getTime() : 0;
@@ -1032,7 +1092,13 @@ export async function POST(req: NextRequest) {
               dbRec as DBBookConfig,
               serverData as Pick<DBBookConfig, 'tts_packs'>,
             );
-            if (clientIsNewer) {
+            // An open reader sends the rows it knows: the last one it saw and
+            // its own pushes since. Any other row came from another device, so
+            // it stays even when this page turn is newer; the reader follows it
+            // or pushes again (#8129).
+            const known = (original as unknown as { baseUpdatedAts?: number[] }).baseUpdatedAts;
+            const staleBase = Array.isArray(known) && !known.includes(serverUpdatedAt);
+            if (clientIsNewer && !staleBase) {
               if (ttsPacks.value) (dbRec as DBBookConfig).tts_packs = ttsPacks.value;
               toUpdate.push(
                 keepOmittedConfigColumns(
@@ -1056,7 +1122,12 @@ export async function POST(req: NextRequest) {
           } else if (table === 'book_notes') {
             const clientNote = dbRec as DBBookNote;
             const serverNote = serverData as unknown as DBBookNote;
-            if (clientIsNewer) {
+            const drawing = mergeInkRows(clientNote, serverNote);
+            if (drawing) {
+              toUpdate.push(drawing);
+            } else if (drawing === null) {
+              batchAuthoritativeRecords.push(serverData);
+            } else if (clientIsNewer) {
               toUpdate.push(keepOmittedNoteColumns(clientNote, serverNote));
             } else if (takesNoteAnchor(clientNote, serverNote)) {
               toUpdate.push({ ...serverNote, crosspoint: clientNote.crosspoint });
@@ -1200,8 +1271,9 @@ export async function POST(req: NextRequest) {
 
     if (statPages.length > 0) {
       // The "longer-duration-wins" merge (new keys insert, existing keys update
-      // only when the incoming duration is strictly longer) runs inside the
-      // upsert_stat_pages RPC (migration 019) as one INSERT ... ON CONFLICT.
+      // only when the incoming duration is strictly longer, or brings an ext
+      // they lack) runs inside the upsert_stat_pages RPC (migrations 019 and
+      // 039) as one INSERT ... ON CONFLICT.
       // The RPC stamps user_id (auth.uid()) and updated_at (now()) itself.
       // Batches only bound the statement size; clients already chunk at 500.
       const BATCH = 500;

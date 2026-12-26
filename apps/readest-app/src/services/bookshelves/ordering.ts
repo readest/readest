@@ -5,6 +5,10 @@ import { md5Fingerprint } from '@/utils/md5';
 export const bookshelfItemId = (item: Book | BooksGroup) =>
   'hash' in item ? `b:${item.hash}` : `g:${item.id}`;
 
+/** One item on one shelf: the same book can sit on several shelves. */
+export const bookshelfCellId = (shelf: { id: string }, item: Book | BooksGroup) =>
+  JSON.stringify([shelf.id, bookshelfItemId(item)]);
+
 export const bookshelfOrderScope = (groupBy: string, parent = '') => `${groupBy}:${parent}`;
 
 const renameOrderScope = (scope: string, oldName: string, newName: string) =>

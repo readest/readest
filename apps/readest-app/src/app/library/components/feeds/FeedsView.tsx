@@ -125,7 +125,7 @@ export function FeedsView({ onClose }: FeedsViewProps) {
                 onClick={() => setSelectedFeed(null)}
                 aria-label={_('Back to feed list')}
               >
-                <MdArrowBack className='h-4 w-4' />
+                <MdArrowBack className='h-4 w-4 rtl:-scale-x-100' />
                 {_('Feeds')}
               </button>
               {sortedItems.length === 0 ? (

@@ -12,6 +12,39 @@ type Call = { table: string; method: string; args: unknown[] };
 const calls: Call[] = [];
 const tableData: Record<string, Record<string, unknown>[]> = {};
 const upserts: { table: string; rows: Record<string, unknown>[] }[] = [];
+// Rows the deletion lookup (stat_books with deleted_at set) read from Postgres.
+let deletionRowsRead = 0;
+
+// Splits a PostgREST `or` filter on its top-level commas.
+const splitTerms = (filter: string) => {
+  const terms: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < filter.length; i++) {
+    if (filter[i] === '(') depth++;
+    if (filter[i] === ')') depth--;
+    if (filter[i] === ',' && depth === 0) {
+      terms.push(filter.slice(start, i));
+      start = i + 1;
+    }
+  }
+  terms.push(filter.slice(start));
+  return terms;
+};
+// The `col.in.("a","b")` and `col.gt.value` terms the stats pull sends.
+const matchesOr = (row: Record<string, unknown>, filter: string) =>
+  splitTerms(filter).some((term) => {
+    const [col, op, ...rest] = term.split('.');
+    const value = rest.join('.');
+    if (op === 'in') {
+      const list = value.slice(1, -1).match(/"(?:[^"\\]|\\.)*"|[^,]+/g) ?? [];
+      return list
+        .map((v) => (v.startsWith('"') ? v.slice(1, -1).replace(/\\(.)/g, '$1') : v))
+        .includes(String(row[col!]));
+    }
+    if (op === 'gt') return String(row[col!]) > value;
+    throw new Error(`unsupported or term: ${term}`);
+  });
 
 const makeBuilder = (table: string) => {
   const chain: { method: string; args: unknown[] }[] = [];
@@ -38,11 +71,16 @@ const makeBuilder = (table: string) => {
       if (c.method === 'eq') rows = rows.filter((r) => !(col in r) || r[col] === val);
       if (c.method === 'gt') rows = rows.filter((r) => !(col in r) || String(r[col]) > String(val));
       if (c.method === 'not' && val === 'is' && val2 === null) rows = rows.filter((r) => r[col]);
+      if (c.method === 'or') rows = rows.filter((r) => matchesOr(r, col));
     }
     const range = chain.find((c) => c.method === 'range')?.args as [number, number] | undefined;
     if (range) rows = rows.slice(range[0], range[1] + 1);
     // PostgREST caps every response at 1000 rows (Supabase's db-max-rows)
-    return resolve({ data: rows.slice(0, 1000), error: null });
+    rows = rows.slice(0, 1000);
+    if (table === 'stat_books' && chain.some((c) => c.method === 'not')) {
+      deletionRowsRead += rows.length;
+    }
+    return resolve({ data: rows, error: null });
   };
   return builder;
 };
@@ -125,6 +163,7 @@ const deletedKeys = (pages: WirePage[]) =>
 beforeEach(() => {
   calls.length = 0;
   upserts.length = 0;
+  deletionRowsRead = 0;
   fromMock.mockClear();
   fromMock.mockImplementation((table: string) => makeBuilder(table));
   rpcMock.mockClear();
@@ -225,6 +264,63 @@ describe('GET /api/sync?type=stats with a deleted book', () => {
     expect(res.statBooks).toEqual([
       expect.objectContaining({ book_hash: 'h1', deleted_at_ms: DELETED_MS }),
     ]);
+  });
+
+  it('reads only the deletions of the page’s books, not every deleted book', async () => {
+    // 1500 books had their statistics deleted long before the cursor; this
+    // page holds events of one other book only.
+    tableData['stat_books'] = Array.from({ length: 1500 }, (_, i) =>
+      statBook(`d${String(i).padStart(4, '0')}`, iso(DELETED_MS)),
+    );
+    tableData['stat_pages'] = [hot('h2', 1000, DELETED_MS + 10)];
+    const res = await pull(`type=stats&since=${DELETED_MS + 5}&limit=1000`);
+    expect(deletionRowsRead).toBe(0);
+    expect(res.statPages.map((p) => p.book_hash)).toEqual(['h2']);
+    expect(res.statBooks).toEqual([]);
+  });
+
+  it('still returns a deletion after the cursor of a book this page doesn’t hold', async () => {
+    tableData['stat_pages'] = [hot('h2', 1000, DELETED_MS + 10)];
+    let reads = 0;
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'stat_books' && ++reads === 2) {
+        tableData['stat_books'] = [statBook('h1', iso(DELETED_MS))];
+      }
+      return makeBuilder(table);
+    });
+    const res = await pull('type=stats&since=1000&limit=1000');
+    expect(deletedKeys(res.statPages)).toEqual([]);
+    expect(res.statBooks).toEqual([
+      expect.objectContaining({ book_hash: 'h1', deleted_at_ms: DELETED_MS }),
+    ]);
+  });
+
+  it('flags a page spanning hundreds of deleted books, in requests a proxy accepts', async () => {
+    // Real book hashes are 32 hex characters. Kong, in front of PostgREST in
+    // the self-hosted stack, rejects a request line over 8 KB.
+    const hashes = Array.from({ length: 450 }, (_, i) => String(i).padStart(32, 'f'));
+    tableData['stat_books'] = hashes.map((h) => statBook(h, iso(DELETED_MS)));
+    tableData['stat_pages'] = hashes.map((h, i) => hot(h, 1000, DELETED_MS + 10 + i));
+    const res = await pull(`type=stats&since=${DELETED_MS + 5}&limit=1000`);
+    expect(deletedKeys(res.statPages)).toEqual(hashes.map((h) => `${h}@1000`));
+    expect(deletionRowsRead).toBe(450);
+    const filters = calls
+      .filter((c) => c.table === 'stat_books' && c.method === 'or')
+      .map((c) => String(c.args[0]));
+    expect(filters.length).toBeGreaterThan(1);
+    for (const filter of filters) {
+      const query = new URLSearchParams({
+        select: '*',
+        user_id: 'eq.00000000-0000-0000-0000-000000000000',
+        deleted_at: 'not.is.null',
+        or: `(${filter})`,
+        order: 'book_hash.asc',
+        offset: '1000',
+        limit: '1000',
+      });
+      const requestLine = `GET /rest/v1/stat_books?${query} HTTP/1.1`;
+      expect(requestLine.length).toBeLessThan(8192);
+    }
   });
 
   it('does not look for deletions when there are no events to return', async () => {

@@ -15,7 +15,8 @@ vi.mock('@/libs/storage', () => ({
   batchGetDownloadUrls: vi.fn(),
 }));
 
-import { deleteBook } from '@/services/cloudService';
+import { deleteBook, deleteReplicaBundleFromCloud } from '@/services/cloudService';
+import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 import type { Book } from '@/types/book';
 import type { FileSystem } from '@/types/system';
 
@@ -79,6 +80,31 @@ describe('deleteBook from Readest Cloud', () => {
     await vi.waitFor(() => expect(listFilesMock).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     expect(purgeFilesMock).not.toHaveBeenCalled();
+  });
+
+  // A feed has no book file, so uploadedAt stays null even with a cover in storage.
+  test.each([
+    ['custom', ['Readest/Books/h/cover.png']],
+    [undefined, []],
+  ])('removes a feed cover it uploaded (coverHash %s, #9096)', async (coverHash, deleted) => {
+    const url = buildFeedBookUrl('https://librivox.org/rss/latest_releases');
+    const feed = { ...makeBook(), url, uploadedAt: null, coverHash };
+    await deleteBook(fs, feed, 'cloud');
+    expect(deleteCloudFileMock.mock.calls.map(([key]) => key)).toEqual(deleted);
+  });
+
+  test('fails when a feed cover cannot be deleted', async () => {
+    deleteCloudFileMock.mockRejectedValue(new Error('network error'));
+    const url = buildFeedBookUrl('https://librivox.org/rss/latest_releases');
+    const feed = { ...makeBook(), url, uploadedAt: null, coverHash: 'custom' };
+    await expect(deleteBook(fs, feed, 'cloud')).rejects.toThrow('network error');
+  });
+
+  test('fails when a font, image or dictionary file cannot be deleted', async () => {
+    deleteCloudFileMock.mockRejectedValue(new Error('network error'));
+    await expect(deleteReplicaBundleFromCloud('font', 'r1', ['a.ttf'])).rejects.toThrow(
+      'network error',
+    );
   });
 
   test('a failed listing still clears uploadedAt', async () => {

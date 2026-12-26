@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as sortable from '@dnd-kit/sortable';
 
 import { CatalogManager } from '@/app/opds/components/CatalogManager';
+import { DropdownProvider } from '@/context/DropdownContext';
 import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
 import { isSelfHosted } from '@/utils/access';
 import { isWebAppPlatform } from '@/services/environment';
+import { forgetSeenEntries, loadSubscriptionState, markEntriesSeen } from '@/services/opds';
 import { validateOPDSURL } from '@/app/opds/utils/opdsUtils';
 import type { OPDSCatalog } from '@/types/opds';
 import type { SystemSettings } from '@/types/settings';
@@ -30,8 +32,9 @@ vi.mock('@/services/environment', async (importOriginal) => ({
   isWebAppPlatform: vi.fn(() => false),
 }));
 
+const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn() }),
 }));
 
 vi.mock('@/context/EnvContext', () => ({
@@ -41,6 +44,8 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/services/opds', () => ({
   loadSubscriptionState: vi.fn(async () => ({ lastCheckedAt: 0, failedEntries: [] })),
   deleteSubscriptionState: vi.fn(),
+  markEntriesSeen: vi.fn(async () => {}),
+  forgetSeenEntries: vi.fn(async () => {}),
 }));
 
 vi.mock('@/app/opds/utils/opdsUtils', () => ({
@@ -75,7 +80,9 @@ const seed = (catalogs: OPDSCatalog[]) => {
   useCustomOPDSStore.setState({ catalogs, loading: false });
 };
 
-const autoDownloadToggle = () => screen.getByRole('checkbox', { name: 'Auto-download' });
+const newBooksSelect = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'New books' });
+const chooseNewBooks = (value: 'off' | 'show' | 'download') =>
+  fireEvent.change(newBooksSelect(), { target: { value } });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -129,11 +136,11 @@ describe('CatalogManager self-hosted LAN catalogs (#7105)', () => {
 });
 
 describe('CatalogManager auto-download confirmation (#5746)', () => {
-  test('flipping the list toggle on asks for confirmation instead of enabling', async () => {
+  test('choosing Download in the list asks for confirmation instead of enabling', async () => {
     seed([makeCatalog({})]);
     render(<CatalogManager />);
 
-    fireEvent.click(autoDownloadToggle());
+    chooseNewBooks('download');
 
     expect(await screen.findByText('Auto-download from “My Library”?')).toBeTruthy();
     expect(useCustomOPDSStore.getState().getCatalog('c1')!.autoDownload).toBeFalsy();
@@ -144,7 +151,7 @@ describe('CatalogManager auto-download confirmation (#5746)', () => {
     seed([makeCatalog({})]);
     render(<CatalogManager />);
 
-    fireEvent.click(autoDownloadToggle());
+    chooseNewBooks('download');
     fireEvent.click(await screen.findByRole('button', { name: 'Enable' }));
 
     await waitFor(() =>
@@ -162,12 +169,12 @@ describe('CatalogManager auto-download confirmation (#5746)', () => {
     seed([makeCatalog({})]);
     render(<CatalogManager />);
 
-    fireEvent.click(autoDownloadToggle());
+    chooseNewBooks('download');
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByText('Auto-download from “My Library”?')).toBeNull());
     expect(useCustomOPDSStore.getState().getCatalog('c1')!.autoDownload).toBeFalsy();
-    expect(autoDownloadToggle()).toHaveProperty('checked', false);
+    expect(newBooksSelect().value).toBe('off');
 
     vi.advanceTimersByTime(5000);
     expect(dispatch).not.toHaveBeenCalledWith('check-opds-subscriptions');
@@ -176,8 +183,9 @@ describe('CatalogManager auto-download confirmation (#5746)', () => {
   test('turning an enabled catalog off also confirms, with its own copy', async () => {
     seed([makeCatalog({ autoDownload: true })]);
     render(<CatalogManager />);
+    expect(newBooksSelect().value).toBe('download');
 
-    fireEvent.click(autoDownloadToggle());
+    chooseNewBooks('off');
 
     expect(await screen.findByText('Stop auto-downloading from “My Library”?')).toBeTruthy();
     expect(useCustomOPDSStore.getState().getCatalog('c1')!.autoDownload).toBe(true);
@@ -186,6 +194,161 @@ describe('CatalogManager auto-download confirmation (#5746)', () => {
     await waitFor(() =>
       expect(useCustomOPDSStore.getState().getCatalog('c1')!.autoDownload).toBe(false),
     );
+  });
+});
+
+/** Opens the edit dialog of the only catalog. */
+const openEditDialog = async () => {
+  render(
+    <DropdownProvider>
+      <CatalogManager />
+    </DropdownProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Catalog actions' }));
+  // The menu and the edit dialog are inside elements the role query reads
+  // as hidden (`<details>`, a `<dialog>` with no `open` attribute).
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit', hidden: true }));
+  return screen.getByPlaceholderText('https://example.com/opds').closest('form')!;
+};
+const newBooksField = (form: HTMLElement) =>
+  within(form).getByRole<HTMLSelectElement>('combobox', { name: 'New books', hidden: true });
+
+describe('CatalogManager edit dialog switches (#8864)', () => {
+  // A field left out of the synced row keeps its old value on the server,
+  // so the next pull would turn the switch back on.
+  test('clearing Download updated items again saves an explicit false', async () => {
+    vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+    seed([makeCatalog({ autoDownload: true, redownloadUpdated: true })]);
+    const form = await openEditDialog();
+    const option = within(form).getByRole('checkbox', {
+      name: /^Download updated items again/,
+      hidden: true,
+    });
+    expect(option).toHaveProperty('checked', true);
+    fireEvent.click(option);
+    fireEvent.submit(form);
+
+    await waitFor(() =>
+      expect(useCustomOPDSStore.getState().getCatalog('c1')!.redownloadUpdated).toBe(false),
+    );
+  });
+
+  test.each([
+    ['Download', { autoDownload: true }],
+    ['Show', { showNew: true }],
+  ])('turning %s off saves an explicit false', async (_label, fields) => {
+    vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+    seed([makeCatalog(fields)]);
+    const form = await openEditDialog();
+    expect(newBooksField(form).value).not.toBe('off');
+    fireEvent.change(newBooksField(form), { target: { value: 'off' } });
+    fireEvent.submit(form);
+
+    await waitFor(() =>
+      expect(useCustomOPDSStore.getState().getCatalog('c1')).toMatchObject({
+        autoDownload: false,
+        showNew: false,
+      }),
+    );
+  });
+
+  // The entries of the new address were never seen, so all would count as new.
+  test.each([
+    [{ showNew: false }, 'https://example.com/opds', true],
+    [{ showNew: true }, 'https://other.example.com/opds', true],
+    [{ showNew: true }, 'https://example.com/opds', false],
+  ])('Show saved over %o at %s starts over: %s', async (fields, url, startsOver) => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+    seed([makeCatalog(fields)]);
+    const form = await openEditDialog();
+    fireEvent.change(newBooksField(form), { target: { value: 'show' } });
+    fireEvent.change(screen.getByPlaceholderText('https://example.com/opds'), {
+      target: { value: url },
+    });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(form.isConnected).toBe(false));
+    expect(useCustomOPDSStore.getState().getCatalog('c1')).toMatchObject({ showNew: true, url });
+    expect(vi.mocked(forgetSeenEntries).mock.calls.length > 0).toBe(startsOver);
+    expect(dispatch.mock.calls.some(([e]) => e === 'check-opds-subscriptions')).toBe(startsOver);
+  });
+});
+
+describe('CatalogManager new books on the card (#9252)', () => {
+  test('choosing Show starts over and checks now, without a confirmation', async () => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    seed([makeCatalog({})]);
+    render(<CatalogManager />);
+    expect(newBooksSelect().value).toBe('off');
+
+    chooseNewBooks('show');
+
+    await waitFor(() => expect(newBooksSelect().value).toBe('show'));
+    expect(useCustomOPDSStore.getState().getCatalog('c1')).toMatchObject({
+      autoDownload: false,
+      showNew: true,
+    });
+    expect(forgetSeenEntries).toHaveBeenCalledWith(expect.anything(), 'c1');
+    expect(dispatch).toHaveBeenCalledWith('check-opds-subscriptions');
+  });
+
+  test('switching from Show to Download downloads only after the confirmation', async () => {
+    seed([makeCatalog({ showNew: true })]);
+    render(<CatalogManager />);
+
+    chooseNewBooks('download');
+    const enable = await screen.findByRole('button', { name: 'Enable' });
+    expect(useCustomOPDSStore.getState().getCatalog('c1')!.autoDownload).toBeFalsy();
+    expect(newBooksSelect().value).toBe('show');
+    fireEvent.click(enable);
+
+    await waitFor(() =>
+      expect(useCustomOPDSStore.getState().getCatalog('c1')).toMatchObject({
+        autoDownload: true,
+        showNew: false,
+      }),
+    );
+  });
+
+  test('shows how many entries are new until the catalog is opened', async () => {
+    vi.mocked(loadSubscriptionState).mockResolvedValue({
+      catalogId: 'c1',
+      lastCheckedAt: 1,
+      knownEntryIds: [],
+      failedEntries: [],
+      newEntryIds: ['a', 'b'],
+    });
+    seed([makeCatalog({ showNew: true })]);
+    render(<CatalogManager />);
+
+    fireEvent.click(await screen.findByText('2 new'));
+
+    expect(markEntriesSeen).toHaveBeenCalledWith(expect.anything(), 'c1');
+    expect(push).toHaveBeenCalled();
+  });
+});
+
+// A removed catalog added again under the same URL reuses its server row,
+// which still holds the old switches unless the new row overwrites them.
+test('adding a catalog saves both switches as explicit false', async () => {
+  vi.mocked(validateOPDSURL).mockResolvedValue({ isValid: true });
+  seed([]);
+  render(<CatalogManager />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add Catalog' }));
+  fireEvent.change(screen.getByPlaceholderText('My Calibre Library'), {
+    target: { value: 'Web Novels' },
+  });
+  fireEvent.change(screen.getByPlaceholderText('https://example.com/opds'), {
+    target: { value: 'https://shelf.example.com/opds' },
+  });
+  fireEvent.submit(screen.getByPlaceholderText('https://example.com/opds').closest('form')!);
+
+  await waitFor(() => expect(useCustomOPDSStore.getState().catalogs).toHaveLength(1));
+  expect(useCustomOPDSStore.getState().catalogs[0]).toMatchObject({
+    autoDownload: false,
+    showNew: false,
+    redownloadUpdated: false,
   });
 });
 

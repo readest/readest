@@ -567,6 +567,16 @@ describe('TTSPlayerSheet', () => {
     expect(props.onForward).toHaveBeenCalledWith(false);
   });
 
+  test('a PDF moves by page with its large step', () => {
+    const props = makeProps({ stepsByPage: true });
+    render(<TTSPlayerSheet {...props} />);
+    expect(screen.queryByLabelText('Next Paragraph')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Previous Page'));
+    expect(props.onBackward).toHaveBeenCalledWith(false);
+    fireEvent.click(screen.getByLabelText('Next Page'));
+    expect(props.onForward).toHaveBeenCalledWith(false);
+  });
+
   test('main view offers a close button since desktop has no drag handle', () => {
     const props = makeProps();
     render(<TTSPlayerSheet {...props} />);

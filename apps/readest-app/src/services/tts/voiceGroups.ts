@@ -1,5 +1,5 @@
 import { getUserLocale } from '@/utils/misc';
-import { isSameLang } from '@/utils/lang';
+import { speechLangCode } from '@/utils/lang';
 import type { SpeechProvider } from './providers/types';
 import { MULTILINGUAL_LANG, type TTSVoice, type TTSVoicesGroup } from './types';
 import { TTSUtils } from './TTSUtils';
@@ -13,9 +13,11 @@ export const groupProviderVoices = (
   lang: string,
   unavailable: boolean,
 ): TTSVoicesGroup[] => {
+  const code = speechLangCode(lang);
+  const matches = (v: TTSVoice) => !!code && speechLangCode(v.lang) === code;
   if (provider.groupVoices) {
     // Each group offers the book language's voices and the multilingual ones.
-    const spoken = voices.filter((v) => v.lang === MULTILINGUAL_LANG || isSameLang(v.lang, lang));
+    const spoken = voices.filter((v) => v.lang === MULTILINGUAL_LANG || matches(v));
     return provider
       .groupVoices(spoken)
       .map((group) => ({ ...group, engine, disabled: unavailable }));
@@ -24,7 +26,7 @@ export const groupProviderVoices = (
   // whose sections mix region variants (e.g. en-US front matter and en-GB
   // body text); the requested locale's voices sort first. See #4033.
   const locale = lang === 'en' ? getUserLocale(lang) || lang : lang;
-  const filteredVoices = voices.filter((v) => isSameLang(v.lang, lang));
+  const filteredVoices = voices.filter(matches);
   return [
     {
       id: engine,

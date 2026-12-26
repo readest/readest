@@ -52,6 +52,29 @@ describe('fixed-layout scroll mode anchor preservation', () => {
     expect(restored).not.toBe(908);
   });
 
+  // A jump puts a page's start at the top, and Android WebView rounds the
+  // offset to device pixels, a fraction of a pixel short of the start. Taken
+  // for the page at mid-screen, that position moved the reader a page on
+  // every page load after a jump, through blank pages (readest#8358). The
+  // gap before a page is the same case.
+  it('keeps a position just before a page start, in the gap or a rounding short', () => {
+    const pages = [
+      { index: 0, start: 4, size: 1000 },
+      { index: 1, start: 1012, size: 1000 },
+      { index: 2, start: 2020, size: 1000 },
+    ];
+    // Page 0 shrinking moves the pages after it, and the position with them.
+    const moved = pages.map((page) =>
+      page.index ? { ...page, start: page.start - 100 } : { ...page, size: 900 },
+    );
+    for (const scrollPos of [1011.87, 1006]) {
+      const anchor = captureScrollModeAnchor(pages, scrollPos, 2);
+      expect(anchor?.index).toBe(1);
+      expect(restoreScrollModeAnchor(pages, anchor, 5000)).toBeCloseTo(scrollPos);
+      expect(restoreScrollModeAnchor(moved, anchor, 5000)).toBeCloseTo(scrollPos - 100);
+    }
+  });
+
   it('falls back to the previous scroll position when the anchor page disappears', () => {
     const restored = restoreScrollModeAnchor(
       [{ index: 0, start: 0, size: 900 }],

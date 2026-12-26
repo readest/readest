@@ -155,8 +155,23 @@ describe('SyncCategoriesSection', () => {
     expect(screen.getByText('Synced to Readest Cloud')).toBeTruthy();
     expect(screen.getByText('Account & Preferences')).toBeTruthy();
     expect(screen.getByText(accountSubtitle)).toBeTruthy();
-    expect(row('Books').closest('li')!.textContent).toContain('Readest Cloud');
     expect(row('Dictionaries').closest('li')!.textContent).not.toContain('Readest Cloud');
+  });
+
+  test('leaves the Readest Cloud badges out when it is the only provider syncing', () => {
+    // The subtitle already says "Synced to Readest Cloud"; a badge on every
+    // row repeats it.
+    useSettingsStore.setState({
+      settings: { ...base, readestCloud: { enabled: true }, syncCategories: { book: false } },
+    } as never);
+    renderSection();
+
+    expect(screen.getByText('Synced to Readest Cloud')).toBeTruthy();
+    for (const label of ['Books', 'Reading progress', 'Annotations', 'Book Data', 'Fonts']) {
+      expect(row(label).closest('li')!.textContent).not.toContain('Readest Cloud');
+    }
+    // Book Data rides the Books channel, so with Books off it stays here.
+    expect(row('Book Data').closest('li')!.textContent).toContain('Local only');
   });
 
   test('says Account & Preferences still sync via Readest Cloud with its library switch off', () => {
@@ -271,8 +286,9 @@ describe('SyncCategoriesSection', () => {
     expect(
       screen.getByText('Synced to Readest Cloud; paused on Google Drive — upgrade to resume'),
     ).toBeTruthy();
+    // Only Readest Cloud is syncing, which the subtitle already says.
     const booksLi = row('Books').closest('li')!.textContent;
-    expect(booksLi).toContain('Readest Cloud');
+    expect(booksLi).not.toContain('Readest Cloud');
     expect(booksLi).not.toContain('Google Drive');
   });
 });

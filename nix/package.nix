@@ -8,6 +8,7 @@
 , cargo-tauri
 , nodejs
 , pkg-config
+, cmake
 , webkitgtk_4_1
 , wrapGAppsHook3
 , gtk3
@@ -22,6 +23,7 @@
 , gst_all_1
 , fetchurl
 , runCommand
+, libglvnd
 ,
 }:
 let
@@ -104,7 +106,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     # Regenerate whenever pnpm-lock.yaml changes: the nix-deps-check workflow
     # fails on pull requests that change the lockfile and prints the expected
     # hash in its log.
-    hash = "sha256-plqgkJahxjumy7wKhEhUjfbGMKNsvfCxL94dj9iZkN8=";
+    hash = "sha256-J8MEP1O6yABKXad9xgH2BVHJ38IDQ4O5ekWCF4/Tktw=";
     pnpmInstallFlags = [
       # Increase number of fetch attempts to work around timeout issues on slow
       # networks: "TimeoutError: The operation was aborted due to timeout".
@@ -117,7 +119,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   };
 
   cargoRoot = "../..";
-  cargoHash = "sha256-PAY4WF5zXYfaljXxz6+1sNkwlYIuGX3iwigmDusi+Lk=";
+  cargoHash = "sha256-hpZg3o8ZtV/vuXxI/gR0mbaNixr83k4XGzMYhZXrRic=";
 
   buildAndTestSubdir = "src-tauri";
 
@@ -131,6 +133,16 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # The shared X11 list includes dlopen dependencies that autoPatchelf cannot
   # discover; put them on the RUNPATH so they are available at run time.
   runtimeDependencies = linuxDependencies.x11;
+
+  # runtimeDependencies only reaches the RUNPATH of the readest binary itself.
+  # ANGLE dlopens libGL.so.1 from CEF's own libraries, whose RUNPATH does not
+  # include it, so without a search path the GPU process has no OpenGL and
+  # Chromium falls back to software compositing.
+  preFixup = ''
+    gappsWrapperArgs+=(
+      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ libglvnd ]}"
+    )
+  '';
 
   postPatch = ''
     substituteInPlace src-tauri/tauri.conf.json \
@@ -159,6 +171,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
     pnpmConfigHook
     pnpm_11
     pkg-config
+    # Builds the bundled libopus (opusic-sys).
+    cmake
     rustPlatform.bindgenHook
     wrapGAppsHook3
     autoPatchelfHook

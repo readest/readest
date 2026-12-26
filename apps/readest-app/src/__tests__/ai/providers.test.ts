@@ -38,8 +38,10 @@ import { OllamaProvider } from '@/services/ai/providers/OllamaProvider';
 import { AIGatewayProvider } from '@/services/ai/providers/AIGatewayProvider';
 import { OpenRouterProvider } from '@/services/ai/providers/OpenRouterProvider';
 import { getAIProvider } from '@/services/ai/providers';
+import { embed } from 'ai';
 import type { AISettings } from '@/services/ai/types';
 import { DEFAULT_AI_SETTINGS } from '@/services/ai/constants';
+import { AI_TIMEOUTS } from '@/services/ai/utils/retry';
 
 describe('OllamaProvider', () => {
   beforeEach(() => {
@@ -91,6 +93,42 @@ describe('OllamaProvider', () => {
     expect(result).toBe(true);
   });
 
+  test('healthCheck times out while reading the model list after headers arrive', async () => {
+    vi.useFakeTimers();
+    try {
+      mockFetch.mockImplementationOnce(async (_url: unknown, init?: RequestInit) => ({
+        ok: true,
+        json: () =>
+          new Promise((_, reject) =>
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+          ),
+      }));
+      const settled = vi.fn();
+      new OllamaProvider(DEFAULT_AI_SETTINGS).healthCheck().then(settled);
+      await vi.advanceTimersByTimeAsync(AI_TIMEOUTS.HEALTH_CHECK - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledWith(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test.each([
+    'isAvailable',
+    'healthCheck',
+  ] as const)('%s clears its timer on fetch failure', async (method) => {
+    vi.useFakeTimers();
+    try {
+      mockFetch.mockRejectedValueOnce(new Error('Connection refused'));
+      expect(await new OllamaProvider(DEFAULT_AI_SETTINGS)[method]()).toBe(false);
+      await vi.runAllTimersAsync();
+      expect((mockFetch.mock.calls[0]?.[1] as RequestInit).signal?.aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('healthCheck should return false if model not found', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -111,6 +149,65 @@ describe('OllamaProvider', () => {
 });
 
 describe('AIGatewayProvider', () => {
+  const withKey: AISettings = {
+    ...DEFAULT_AI_SETTINGS,
+    enabled: true,
+    provider: 'ai-gateway',
+    aiGatewayApiKey: 'reader-key',
+  };
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+  });
+
+  // The reader's own key goes from their device to Vercel, not through a
+  // Readest server route.
+  test('checks the key with the gateway itself, spending no tokens', async () => {
+    mockFetch.mockResolvedValueOnce(Response.json({ balance: '5.00', total_used: '1.00' }));
+    expect(await new AIGatewayProvider(withKey).healthCheck()).toBe(true);
+    expect(String(mockFetch.mock.calls[0]?.[0])).toBe('https://ai-gateway.vercel.sh/v1/credits');
+  });
+
+  test('healthCheck fails for a key the gateway refuses', async () => {
+    mockFetch.mockResolvedValueOnce(
+      Response.json(
+        { error: { message: 'Authentication failed', type: 'authentication_error' } },
+        { status: 401 },
+      ),
+    );
+    expect(await new AIGatewayProvider(withKey).healthCheck()).toBe(false);
+  });
+
+  test('healthCheck stops its request when it times out', async () => {
+    vi.useFakeTimers();
+    try {
+      mockFetch.mockImplementationOnce(
+        (_url: unknown, init?: RequestInit) =>
+          new Promise((_resolve, reject) =>
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+          ),
+      );
+      const check = new AIGatewayProvider(withKey).healthCheck();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await check).toBe(false);
+      expect((mockFetch.mock.calls[0]?.[1] as RequestInit | undefined)?.signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('embeds with the gateway itself', async () => {
+    mockFetch.mockRejectedValueOnce(new TypeError('offline'));
+    await expect(
+      embed({
+        model: new AIGatewayProvider(withKey).getEmbeddingModel(),
+        value: 'Alice',
+        maxRetries: 0,
+      }),
+    ).rejects.toThrow();
+    expect(String(mockFetch.mock.calls[0]?.[0])).toMatch(/^https:\/\/ai-gateway\.vercel\.sh\//);
+  });
+
   test('should throw if no API key', () => {
     const settings: AISettings = { ...DEFAULT_AI_SETTINGS, enabled: true, provider: 'ai-gateway' };
 

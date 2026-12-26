@@ -1,0 +1,104 @@
+// @vitest-environment happy-dom
+import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import type { GrimmoryPassDeps } from '@/services/grimmory/notesPass';
+
+// An excerpt is never drawn, and overlays are keyed by CFI: removing one for
+// a deleted excerpt would erase the highlight made on the same selection.
+const h = vi.hoisted(() => {
+  const makeStore = <T,>(state: T) => {
+    const fn = <R,>(selector?: (s: T) => R) => (selector ? selector(state) : state) as R | T;
+    (fn as unknown as { getState: () => T }).getState = () => state;
+    return fn as {
+      (): T;
+      <R>(selector: (s: T) => R): R;
+      getState: () => T;
+    };
+  };
+  const cfi = 'epubcfi(/6/8!/4/2/12,/1:0,/1:9)';
+  const note = { cfi, text: 'Curiouser', note: '', createdAt: 1, updatedAt: 1 };
+  return {
+    makeStore,
+    state: {
+      config: {
+        location: 'epubcfi(/6/8!/4/2/1:0)',
+        booknotes: [
+          { ...note, id: 'h1', type: 'annotation', style: 'highlight', color: 'yellow' },
+          { ...note, id: 'e1', type: 'excerpt' },
+        ],
+      },
+      deleteIds: [] as string[],
+    },
+    view: { renderer: { primaryIndex: 0 }, addAnnotation: vi.fn() },
+  };
+});
+
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
+vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
+vi.mock('@/store/settingsStore', () => ({
+  useSettingsStore: h.makeStore({
+    settings: {
+      grimmory: {
+        enabled: true,
+        serverUrl: 'http://grimmory',
+        username: 'u',
+        password: 'p',
+        syncNotes: true,
+        syncBookStates: false,
+        syncStats: false,
+      },
+      globalReadSettings: { customHighlightColors: {} },
+    },
+  }),
+}));
+vi.mock('@/store/bookDataStore', () => ({
+  ...bookDataStoreHooks(
+    h.makeStore({
+      getConfig: () => h.state.config,
+      setConfig: (_key: string, update: { booknotes: unknown[] }) => {
+        h.state.config = { ...h.state.config, ...update } as typeof h.state.config;
+      },
+      getBookData: () => ({
+        book: { hash: 'b', title: 'Alice', format: 'EPUB' },
+        bookDoc: { toc: [] },
+      }),
+    }),
+  ),
+}));
+vi.mock('@/store/readerStore', () => ({
+  useReaderStore: h.makeStore({ getView: () => h.view }),
+}));
+vi.mock('@/services/grimmory/GrimmoryClient', () => ({
+  GrimmoryClient: class {},
+  grimmoryAccountKey: () => 'account',
+}));
+vi.mock('@/services/grimmory/GrimmorySyncStore', () => ({ GrimmorySyncStore: class {} }));
+vi.mock('@/services/sync/dataFlow/log', () => ({ recordExchange: vi.fn() }));
+vi.mock('@/services/grimmory/notesPass', () => ({
+  runGrimmoryPass: async (deps: GrimmoryPassDeps) => deps.mergeNotes([], h.state.deleteIds),
+}));
+
+import { useGrimmoryNotesSync } from '@/app/reader/hooks/useGrimmoryNotesSync';
+
+const tombstoned = (id: string) =>
+  h.state.config.booknotes.find((n) => n.id === id) as { deletedAt?: number };
+
+describe('useGrimmoryNotesSync merging deletions', () => {
+  afterEach(cleanup);
+
+  test('a deleted excerpt leaves the highlight on its passage drawn', async () => {
+    h.state.deleteIds = ['e1'];
+    renderHook(() => useGrimmoryNotesSync('b-1'));
+    await waitFor(() => expect(tombstoned('e1').deletedAt).toBeTruthy());
+    expect(h.view.addAnnotation).not.toHaveBeenCalled();
+  });
+
+  test('a deleted highlight still has its overlay removed', async () => {
+    h.view.addAnnotation.mockClear();
+    h.state.deleteIds = ['h1'];
+    renderHook(() => useGrimmoryNotesSync('b-1'));
+    await waitFor(() => expect(tombstoned('h1').deletedAt).toBeTruthy());
+    expect(h.view.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: 'h1' }), true);
+  });
+});

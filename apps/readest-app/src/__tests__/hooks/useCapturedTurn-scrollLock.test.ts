@@ -36,6 +36,7 @@ const h = vi.hoisted(() => ({
     onBeforeCapture?: (style: 'curl' | 'slide') => Promise<void> | void;
     onCovered?: (style: 'curl' | 'slide', surfaceAlreadyPainted?: boolean) => Promise<void> | void;
     onCancelled?: (style: 'curl' | 'slide') => Promise<void> | void;
+    isCaptureAllowed?: () => boolean;
     preparePixelCapture?: () =>
       | void
       | (() => void | Promise<void>)
@@ -1149,6 +1150,88 @@ describe('useCapturedTurn scroll-lock gate', () => {
     expect(h.controller.turn).not.toHaveBeenCalled();
   });
 
+  // The selection toolbar sits inside the reader cell, under the turn's
+  // overlay. A key or wheel turn with text selected keeps the chosen Page
+  // Flip instead of dropping to the paginator's slide (#8921).
+  test('runs the captured turn for a programmatic turn under the selection toolbar', async () => {
+    const cell = document.createElement('div');
+    cell.id = 'gridcell-book-1';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'popup-container';
+    toolbar.setAttribute('data-capture-blocking-overlay', 'true');
+    cell.appendChild(toolbar);
+    document.body.appendChild(cell);
+    h.selection = { rangeCount: 1, isCollapsed: false };
+    const view = makeView();
+    const originalNext = view.next as ReturnType<typeof vi.fn>;
+    renderHook(() => useCapturedTurn('book-1', { current: view }));
+    let allowedDuringTurn: boolean | undefined;
+    h.controller.turn.mockImplementationOnce(async () => {
+      allowedDuringTurn = h.controllerHost?.isCaptureAllowed?.();
+    });
+
+    await view.next();
+
+    expect(originalNext).not.toHaveBeenCalled();
+    expect(h.controller.turn).toHaveBeenCalledWith(true, false, 'curl');
+    expect(allowedDuringTurn).toBe(true);
+    // Outside a programmatic turn the toolbar still blocks capture work.
+    expect(h.controllerHost?.isCaptureAllowed?.()).toBe(false);
+  });
+
+  // Native paper keeps captured pages as textures, which would show the
+  // toolbar again after it closes.
+  test.each([
+    'Android',
+    'iOS',
+  ] as const)('keeps a programmatic turn under the selection toolbar on the paginator on %s', async (platform) => {
+    vi.resetModules();
+    const { useCapturedTurn: useFreshCapturedTurn } = await import(
+      '@/app/reader/hooks/useCapturedTurn'
+    );
+    h.android = platform === 'Android';
+    h.ios = platform === 'iOS';
+    h.renderer.getPageTurnKey = () => '1';
+    h.renderer.previewPage = async () => null;
+    const cell = document.createElement('div');
+    cell.id = 'gridcell-book-1';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'popup-container';
+    toolbar.setAttribute('data-capture-blocking-overlay', 'true');
+    cell.appendChild(toolbar);
+    document.body.appendChild(cell);
+    h.selection = { rangeCount: 1, isCollapsed: false };
+    const view = makeView();
+    const originalNext = vi.mocked(view.next);
+    const { unmount } = renderHook(() => useFreshCapturedTurn('book-1', { current: view }));
+    try {
+      await act(async () => {
+        await view.next();
+      });
+      expect(h.controller.turn).not.toHaveBeenCalled();
+      expect(originalNext).toHaveBeenCalledOnce();
+    } finally {
+      unmount();
+    }
+  });
+
+  test('turns without an animation while a zoom is previewed', async () => {
+    const view = makeView();
+    const originalNext = view.next as ReturnType<typeof vi.fn>;
+    renderHook(() => useCapturedTurn('book-1', { current: view }));
+
+    const pinching = vi
+      .spyOn(h.renderer, 'hasAttribute')
+      .mockImplementation((name) => name === 'pinching');
+    await view.next();
+    expect(originalNext).toHaveBeenCalledOnce();
+    expect(h.controller.turn).not.toHaveBeenCalled();
+
+    pinching.mockRestore();
+    await view.next();
+    expect(h.controller.turn).toHaveBeenCalledOnce();
+  });
+
   test.each(['end', 'cancel'] as const)('releases an unclaimed touch lease on %s', (phase) => {
     renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
 
@@ -1247,6 +1330,36 @@ describe('useCapturedTurn scroll-lock gate', () => {
     expect(h.controller.beginDrag).not.toHaveBeenCalled();
     expect(h.controller.releasePreparedCapture).toHaveBeenCalledTimes(2);
     expect(dispatchTouchInterceptors('book-1', detail('end', -1, 0, 100, 285))).toBe(true);
+  });
+
+  test('hands a drag past the last page to what takes the turn, once (#9242)', () => {
+    h.renderer.atEnd = true;
+    const cell = document.createElement('div');
+    cell.id = 'gridcell-book-1';
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 500));
+    document.body.appendChild(cell);
+    const view = makeView();
+    renderHook(() => useCapturedTurn('book-1', { current: view }));
+    const take = vi.fn((_event: CustomEvent) => true);
+    eventDispatcher.onSync('reader-turn', take);
+    try {
+      dispatchTouchInterceptors('book-1', detail('start', 0, 0, 0, 150));
+      for (const deltaX of [-3, -6, -40]) {
+        dispatchTouchInterceptors('book-1', detail('move', deltaX, 0, 16, 150));
+      }
+      dispatchTouchInterceptors('book-1', detail('end', -40, 0, 100, 150));
+      expect(take.mock.calls.map(([event]) => event.detail)).toEqual([{ view, forward: true }]);
+
+      // Back from there closes the card, though the page before could be turned to.
+      dispatchTouchInterceptors('book-1', detail('start', 0, 0, 0, 150));
+      for (const deltaX of [3, 6, 40]) {
+        dispatchTouchInterceptors('book-1', detail('move', deltaX, 0, 16, 150));
+      }
+      expect(take.mock.lastCall![0].detail).toEqual({ view, forward: false });
+      expect(h.controller.beginDrag).not.toHaveBeenCalled();
+    } finally {
+      eventDispatcher.offSync('reader-turn', take);
+    }
   });
 
   test('claims a central drag after two coherent samples at 6px', () => {

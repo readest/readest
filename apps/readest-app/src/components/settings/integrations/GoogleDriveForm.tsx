@@ -97,7 +97,13 @@ const GoogleDriveForm: React.FC = () => {
   };
 
   const handleDisconnect = async () => {
-    await runGoogleDriveDisconnect();
+    try {
+      await runGoogleDriveDisconnect();
+    } catch (e) {
+      console.warn('[gdrive] disconnect failed', e);
+      eventDispatcher.dispatch('toast', { type: 'error', message: _('Failed to disconnect') });
+      return;
+    }
     // Switch Drive off and clear its account label (a full teardown). Other
     // providers keep syncing.
     await persistCloudProviderEnabled(envConfig, 'gdrive', false, (s) => ({

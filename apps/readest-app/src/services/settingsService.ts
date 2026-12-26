@@ -137,12 +137,21 @@ export async function loadSettings(ctx: Context): Promise<SystemSettings> {
     globalViewSettings: getDefaultViewSettings(ctx),
   } as SystemSettings;
 
-  let settings = await safeLoadJSON<SystemSettings>(
-    ctx.fs,
-    SETTINGS_FILENAME,
-    'Settings',
-    defaultSettings,
-  );
+  // Read back this window's own saves, including any started during the read:
+  // a window re-reads settings.json when another window saves (#8532), and
+  // must not drop its own change from memory.
+  let settings: SystemSettings;
+  let saves: number;
+  do {
+    saves = saveCount;
+    await settingsWrites.catch(() => {});
+    settings = await safeLoadJSON<SystemSettings>(
+      ctx.fs,
+      SETTINGS_FILENAME,
+      'Settings',
+      defaultSettings,
+    );
+  } while (saves !== saveCount);
 
   const version = settings.version ?? 0;
   if (ctx.isAppDataSandbox || version < SYSTEM_SETTINGS_VERSION) {
@@ -168,7 +177,8 @@ export async function loadSettings(ctx: Context): Promise<SystemSettings> {
     ...settings.aiSettings,
   };
 
-  settings.localBooksDir = await ctx.fs.getPrefix('Books');
+  // No await from the re-read to the return, so no save can start unseen.
+  settings.localBooksDir = defaultSettings.localBooksDir;
 
   // Coerce stale `'wikipedia'` quick-action to `'dictionary'`. The Wikipedia
   // annotation tool was removed; Wikipedia is now reachable as a tab inside
@@ -191,29 +201,24 @@ export async function loadSettings(ctx: Context): Promise<SystemSettings> {
 
   if (settings.bookshelves) settings.bookshelves = mergeBookshelfStates(settings.bookshelves);
 
-  if (!settings.kosync.deviceId) {
-    settings.kosync.deviceId = uuidv4();
-    await saveSettings(ctx.fs, settings);
+  let needsSave =
+    !settings.kosync.deviceId || !settings.bookorbit.deviceId || !settings.replicaDeviceId;
+  if (needsSave) {
+    // A fresh install still shares the nested defaults.
+    settings.kosync = { ...settings.kosync, deviceId: settings.kosync.deviceId || uuidv4() };
+    settings.bookorbit = {
+      ...settings.bookorbit,
+      deviceId: settings.bookorbit.deviceId || uuidv4(),
+    };
+    settings.replicaDeviceId ||= uuidv4();
   }
 
-  if (!settings.bookorbit.deviceId) {
-    settings.bookorbit.deviceId = uuidv4();
-    await saveSettings(ctx.fs, settings);
+  // Persist fresh IDs before the iOS keychain check can yield to another load.
+  if (ctx.isIOSApp) {
+    if (needsSave) await saveSettings(ctx.fs, settings);
+    needsSave = await ensureDeviceIdentity(settings);
   }
-
-  if (!settings.replicaDeviceId) {
-    settings.replicaDeviceId = uuidv4();
-    await saveSettings(ctx.fs, settings);
-  }
-
-  // iOS device-to-device migration copies settings.json, sync IDs included (#7558).
-  if (ctx.isIOSApp && (await ensureDeviceIdentity(settings))) {
-    await saveSettings(ctx.fs, settings);
-  }
-
-  if (migrateBookshelfSettings(settings)) {
-    await saveSettings(ctx.fs, settings);
-  }
+  if (migrateBookshelfSettings(settings) || needsSave) await saveSettings(ctx.fs, settings);
 
   return settings;
 }

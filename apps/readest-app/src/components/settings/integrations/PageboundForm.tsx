@@ -8,8 +8,7 @@ import { loginPagebound } from '@/services/pagebound';
 import { DEFAULT_PAGEBOUND_SETTINGS } from '@/services/constants';
 import type { PageboundSettings } from '@/types/settings';
 import SubPageHeader from '../SubPageHeader';
-import { SectionTitle, SettingLabel } from '../primitives';
-import { Toggle } from '@/components/primitives/toggle';
+import { BoxedList, SectionTitle, SettingsSwitchRow } from '../primitives';
 
 interface PageboundFormProps {
   onBack: () => void;
@@ -77,24 +76,18 @@ const PageboundForm: React.FC<PageboundFormProps> = ({ onBack }) => {
 
       {isConfigured ? (
         <div className='space-y-5'>
-          <div className='card eink-bordered border-base-200 bg-base-100 overflow-hidden border'>
-            <div className='divide-base-200 divide-y'>
-              <label className='flex min-h-14 items-center justify-between px-4'>
-                <SettingLabel>{_('Sync Enabled')}</SettingLabel>
-                <Toggle
-                  checked={pagebound.enabled}
-                  onChange={() => save({ ...pagebound, enabled: !pagebound.enabled })}
-                />
-              </label>
-              <label className='flex min-h-14 items-center justify-between px-4'>
-                <SettingLabel>{_('Auto Sync')}</SettingLabel>
-                <Toggle
-                  checked={pagebound.autoSync === true}
-                  onChange={() => save({ ...pagebound, autoSync: pagebound.autoSync !== true })}
-                />
-              </label>
-            </div>
-          </div>
+          <BoxedList>
+            <SettingsSwitchRow
+              label={_('Sync Enabled')}
+              checked={pagebound.enabled}
+              onChange={() => save({ ...pagebound, enabled: !pagebound.enabled })}
+            />
+            <SettingsSwitchRow
+              label={_('Auto Sync')}
+              checked={pagebound.autoSync === true}
+              onChange={() => save({ ...pagebound, autoSync: pagebound.autoSync !== true })}
+            />
+          </BoxedList>
 
           <div className='flex justify-end'>
             <button
@@ -128,7 +121,7 @@ const PageboundForm: React.FC<PageboundFormProps> = ({ onBack }) => {
               id='pagebound-email'
               type='email'
               autoComplete='username'
-              className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+              className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
               spellCheck='false'
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -142,7 +135,7 @@ const PageboundForm: React.FC<PageboundFormProps> = ({ onBack }) => {
               id='pagebound-password'
               type='password'
               autoComplete='current-password'
-              className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+              className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />

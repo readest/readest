@@ -95,6 +95,44 @@ export interface GrimmoryBookmarkUpdate {
   notes?: string;
 }
 
+/** A free-form note on a book (v1), shown in the book's Notes tab. */
+export interface GrimmoryBookNote {
+  id: number;
+  bookId: number;
+  title?: string | null;
+  content?: string | null;
+}
+
+/** Creates a note, or with an id replaces that note's title and content. */
+export interface GrimmoryBookNoteSave {
+  id?: number;
+  bookId: number;
+  title: string;
+  /** Required and not blank; at most 65,535 bytes. */
+  content: string;
+}
+
+/** A note on a text selection (v2), one per CFI. */
+export interface GrimmoryBookNoteV2 {
+  id: number;
+  bookId: number;
+  cfi: string;
+  selectedText?: string | null;
+  noteContent?: string | null;
+  color?: string | null;
+  chapterTitle?: string | null;
+  createdAt?: string | null;
+}
+
+export interface GrimmoryBookNoteV2Create {
+  bookId: number;
+  cfi: string;
+  selectedText: string;
+  /** Required and not empty. */
+  noteContent: string;
+  chapterTitle?: string;
+}
+
 export interface GrimmoryProgressUpdate {
   bookId: number;
   epubProgress?: { cfi: string; href?: string; percentage: number };
@@ -131,7 +169,7 @@ export interface GrimmorySessionPage {
 /** Body of POST /api/grimmory, the web build's proxy for public servers. */
 export interface GrimmoryProxyPayload {
   serverUrl: string;
-  /** Path below the server origin, starting with /api/v1/. */
+  /** Path below the server origin, starting with /api/v1/ or /api/v2/. */
   path: string;
   method: string;
   headers?: Record<string, string>;

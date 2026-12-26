@@ -379,6 +379,20 @@ describe('KOSyncClient.lastError', () => {
     expect(await kosync.updateProgress(makeBook(), 'pos', 0.5)).toBe(true);
     expect(kosync.lastError).toBeNull();
   });
+
+  it('pushes through a server that redirects the write (#8888)', async () => {
+    // KOSync routes PUT /syncs/progress only: a GET there is a 404.
+    setFetch(async (url, init) =>
+      url === 'http://192.168.1.50/syncs/progress'
+        ? new Response(null, { status: 301, headers: { Location: '/kosync/syncs/progress' } })
+        : jsonResponse((init as RequestInit).method === 'PUT' ? 200 : 404, {}),
+    );
+    const kosync = client();
+
+    const sent = await kosync.updateProgress(makeBook(), 'pos', 0.5);
+    expect(kosync.lastError).toBeNull();
+    expect(sent).toBe(true);
+  });
 });
 
 describe('KOSyncClient – custom headers', () => {

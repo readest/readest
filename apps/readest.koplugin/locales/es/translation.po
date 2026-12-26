@@ -41,11 +41,14 @@ msgstr "%1 de %2 descargados (%3 omitidos)."
 msgid "Downloaded %1 of %2."
 msgstr "%1 de %2 descargados."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Configura primero la carpeta de inicio en el gestor de archivos para habilitar las descargas."
-
 msgid "No books to download."
 msgstr "No hay libros para descargar."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Elige una carpeta para los libros descargados"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Configura primero la carpeta de inicio en el gestor de archivos para habilitar las descargas."
 
 msgid "Library view"
 msgstr "Vista de biblioteca"
@@ -95,6 +98,15 @@ msgstr "Descendente"
 msgid "Ascending"
 msgstr "Ascendente"
 
+msgid "Download to"
+msgstr "Descargar en"
+
+msgid "Download folder"
+msgstr "Carpeta de descargas"
+
+msgid "Ask each time"
+msgstr "Preguntar cada vez"
+
 msgid "Actions"
 msgstr "Acciones"
 
@@ -112,9 +124,6 @@ msgstr "Reescanear biblioteca"
 
 msgid "Download folder…"
 msgstr "Carpeta de descargas…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Elige una carpeta para los libros descargados"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Inicia sesión en Readest para abrir la biblioteca"

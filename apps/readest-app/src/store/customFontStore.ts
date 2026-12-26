@@ -7,6 +7,7 @@ import {
   getMimeType,
   mountCustomFont,
 } from '@/styles/fonts';
+import { readAndClose } from '@/utils/file';
 import { useSettingsStore } from './settingsStore';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
@@ -91,7 +92,11 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
   setFonts: (fonts) => set({ fonts }),
   addFont: (path, options) => {
     const font = createCustomFont(path, options);
-    const existingFont = get().fonts.find((f) => f.id === font.id);
+    // A font pulled from another device sits under a random id: match it by its
+    // contentId, so importing the file fills the placeholder in (#9441).
+    const sameId = get().fonts.find((f) => f.id === font.id);
+    const sameFile = !sameId && font.contentId ? get().findByContentId(font.contentId) : undefined;
+    const existingFont = sameId ?? sameFile;
     if (existingFont) {
       // Re-import of an existing font. Under CRDT remove-wins, a plain
       // upsert can't revive a server-side tombstone — the next pull would
@@ -112,11 +117,16 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
         (shouldMintReincarnation
           ? Math.random().toString(36).slice(2)
           : existingFont.reincarnation);
-      get().updateFont(font.id, {
+      get().updateFont(existingFont.id, {
         ...font,
+        id: existingFont.id,
+        // Names are parsed in the UI language: a listed font keeps the ones its
+        // other weights are listed under.
+        ...(sameFile && !sameFile.deletedAt && { name: sameFile.name, family: sameFile.family }),
         path: font.path,
         downloadedAt: Date.now(),
         deletedAt: undefined,
+        unavailable: undefined,
         reincarnation,
         loaded: false,
         blobUrl: undefined,
@@ -125,7 +135,7 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
       set((state) => ({
         fonts: [...state.fonts],
       }));
-      const refreshed = get().getFont(font.id) ?? existingFont;
+      const refreshed = get().getFont(existingFont.id) ?? existingFont;
       publishFontUpsert(refreshed);
       return refreshed;
     }
@@ -283,7 +293,7 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
 
       const format = getFontFormat(font.path);
       const mimeType = getMimeType(format);
-      const blob = new Blob([await fontFile.arrayBuffer()], { type: mimeType });
+      const blob = new Blob([await readAndClose(fontFile)], { type: mimeType });
       const blobUrl = URL.createObjectURL(blob);
 
       get().updateFont(fontId, {

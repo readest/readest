@@ -41,11 +41,14 @@ msgstr "Pobrano %1 z %2 (pominięto %3)."
 msgid "Downloaded %1 of %2."
 msgstr "Pobrano %1 z %2."
 
-msgid "Set Home folder in File Manager first to enable downloads."
-msgstr "Najpierw ustaw folder domowy w menedżerze plików, aby włączyć pobieranie."
-
 msgid "No books to download."
 msgstr "Brak książek do pobrania."
+
+msgid "Pick a folder for downloaded books"
+msgstr "Wybierz folder na pobrane książki"
+
+msgid "Set Home folder in File Manager first to enable downloads."
+msgstr "Najpierw ustaw folder domowy w menedżerze plików, aby włączyć pobieranie."
 
 msgid "Library view"
 msgstr "Widok biblioteki"
@@ -95,6 +98,15 @@ msgstr "Malejąco"
 msgid "Ascending"
 msgstr "Rosnąco"
 
+msgid "Download to"
+msgstr "Pobieraj do"
+
+msgid "Download folder"
+msgstr "Folder pobierania"
+
+msgid "Ask each time"
+msgstr "Pytaj za każdym razem"
+
 msgid "Actions"
 msgstr "Akcje"
 
@@ -112,9 +124,6 @@ msgstr "Skanuj bibliotekę ponownie"
 
 msgid "Download folder…"
 msgstr "Folder pobierania…"
-
-msgid "Pick a folder for downloaded books"
-msgstr "Wybierz folder na pobrane książki"
 
 msgid "Sign in to Readest to open the Library"
 msgstr "Zaloguj się do Readest, aby otworzyć bibliotekę"

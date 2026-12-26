@@ -8,7 +8,7 @@ import type { FoliateView } from '@/types/view';
 const FOOTNOTE_MARKER_RE =
   /^[（(［\[【〔〈〖]?\s*(?:[＊*※†‡]\s*[0-9０-９]*|(?:[a-zA-Z]{1,2}|(?:訳|原|編)?[注註](?:釈)?|Notes?)\s*[0-9０-９]+(?:[〜～~-][0-9０-９]+)?|[①-⑳㉑-㊿]|[0-9０-９]+(?:[〜～~-][0-9０-９]+)?)\s*[）)］\]】〕〉〗]?$/i;
 
-const isFootnoteMarkerText = (text: string | null | undefined) =>
+export const isFootnoteMarkerText = (text: string | null | undefined) =>
   text != null && FOOTNOTE_MARKER_RE.test(text.trim());
 
 const isNumericMarkerText = isFootnoteMarkerText;

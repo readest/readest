@@ -2,6 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from 'react';
 import clsx from 'clsx';
+import tinycolor from 'tinycolor2';
 import { Insets } from '@/types/misc';
 import { RsvpState, RSVPController } from '@/services/rsvp';
 import { containsCJK, isRTLText, splitAtFocus } from '@/services/rsvp/utils';
@@ -26,6 +27,8 @@ import {
   IoLockClosed,
 } from 'react-icons/io5';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useEnv } from '@/context/EnvContext';
+import { holdSystemSelectionMenuOff } from '@/hooks/useSystemSelectionMenu';
 import { getPopupPosition, Position } from '@/utils/sel';
 import { Overlay } from '@/components/Overlay';
 import DictionarySheet from '@/app/reader/components/annotator/DictionarySheet';
@@ -240,6 +243,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   onShowInPage,
 }) => {
   const _ = useTranslation();
+  const { appService } = useEnv();
   const { themeCode, isDarkMode: _isDarkMode } = useThemeStore();
   const isSettingsDialogOpen = useSettingsStore((s) => s.isSettingsDialogOpen);
   const [state, setState] = useState<RsvpState>(controller.currentState);
@@ -494,12 +498,25 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
     }
   }, [state]);
 
-  // Auto-scroll: keep highlighted word in view. Suppressed while the user is
-  // selecting text or has the dictionary open, so the panel does not yank the
-  // selection out from under them (#4475).
+  // Auto-scroll the context a window at a time: the highlighted word reads down
+  // from the second line, and once it reaches the second-to-last line (or
+  // leaves the view) its line becomes the second line again; in a panel under
+  // two lines tall (a short window) it goes to the top line instead. Suppressed
+  // while the user is selecting text or has the dictionary open, so the panel
+  // does not yank the selection out from under them (#4475).
   useEffect(() => {
     if (contextCollapsed || lookup || dict) return;
-    contextWordRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const word = contextWordRef.current;
+    const scroller = contextPanelRef.current?.parentElement;
+    if (!word || !scroller) return;
+    const lineHeight = parseFloat(getComputedStyle(contextPanelRef.current!).lineHeight);
+    const rect = word.getBoundingClientRect();
+    const lineTop =
+      rect.top + rect.height / 2 - lineHeight / 2 - scroller.getBoundingClientRect().top;
+    const line = Math.round(lineTop / lineHeight);
+    const lines = Math.round(scroller.clientHeight / lineHeight);
+    const target = scroller.clientHeight < 2 * lineHeight ? 0 : lineHeight;
+    if (line < 1 || line >= lines - 2) scroller.scrollTop += lineTop - target;
   }, [state.currentIndex, contextCollapsed, lookup, dict]);
 
   useEffect(() => {
@@ -592,10 +609,11 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
     if (event.changedTouches.length !== 1) return;
 
     // Touches starting on the header or footer controls (progress bar, buttons,
-    // dropdowns) own their own gestures — never let a horizontal drag here be
-    // hijacked as a speed-change swipe, or a tap as a region tap.
+    // dropdowns), on any other button, or in the dictionary lookup own their own
+    // gestures — never let a horizontal drag here be hijacked as a speed-change
+    // swipe, or a tap as a region tap (#8879: closing the sheet started playback).
     const target = event.target as HTMLElement;
-    if (target.closest('.rsvp-controls') || target.closest('.rsvp-header')) {
+    if (target.closest('.rsvp-controls, .rsvp-header, .rsvp-lookup, button')) {
       return;
     }
 
@@ -673,6 +691,37 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
     const left = Math.min(window.innerWidth - 8, Math.max(8, rect.left + rect.width / 2));
     setLookup({ text, range, left, top: rect.top });
   }, []);
+
+  // Android sends no touchend once a long press has selected a word (the page
+  // gets touchcancel), so the pill follows the selection itself, and goes when
+  // the selection leaves the panel (pressing the pill keeps it, see below).
+  // Android's floating menu is kept off the selection, as on the book page and
+  // in Paragraph Mode, so it doesn't cover the pill. Hiding the context removes
+  // the selected text without a selectionchange, so both go with it.
+  const isAndroidApp = !!appService?.isAndroidApp;
+  useEffect(() => {
+    if (contextCollapsed) return;
+    const menuHolder = {};
+    const syncMenu = (suppressed: boolean) => {
+      if (isAndroidApp) holdSystemSelectionMenuOff(menuHolder, suppressed);
+    };
+    const handleSelectionChange = () => {
+      const selection = window.getSelection();
+      const inPanel =
+        !!selection &&
+        !selection.isCollapsed &&
+        !!contextPanelRef.current?.contains(selection.anchorNode);
+      syncMenu(inPanel);
+      if (inPanel) handleContextSelection();
+      else setLookup(null);
+    };
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => {
+      document.removeEventListener('selectionchange', handleSelectionChange);
+      syncMenu(false);
+      setLookup(null);
+    };
+  }, [isAndroidApp, handleContextSelection, contextCollapsed]);
 
   const openLookup = useCallback(() => {
     if (!lookup) return;
@@ -795,8 +844,16 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   // Use theme colors directly from themeCode (bg, fg, primary are already resolved from palette)
   const bgColor = themeCode.bg;
   const fgColor = themeCode.fg;
-  const accentColor = themeCode.primary;
-  const effectiveOrpColor = ORP_COLOR_OPTIONS[orpColorIndex] || accentColor;
+  const themeColor = themeCode.primary;
+  // Every accent follows the Focus color the reader picked (#8709).
+  const focusColor = ORP_COLOR_OPTIONS[orpColorIndex];
+  const accentColor = focusColor || themeColor;
+  // Text on an accent fill: the theme background on the theme accent; on a
+  // Focus color, whichever of the theme's colors reads better (white on green
+  // is 2.3:1).
+  const onAccentColor = focusColor
+    ? tinycolor.mostReadable(focusColor, [bgColor, fgColor]).toHexString()
+    : bgColor;
   const currentFontSize =
     FONT_SIZE_OPTIONS[fontSizeIndex] ?? FONT_SIZE_OPTIONS[DEFAULT_FONT_SIZE_INDEX]!;
 
@@ -1065,7 +1122,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                     wordIndex={wordIndex}
                     isCurrent={isCurrent}
                     currentRef={wordIndex === state.currentIndex ? contextWordRef : undefined}
-                    orpColor={isCurrent ? effectiveOrpColor : undefined}
+                    orpColor={isCurrent ? accentColor : undefined}
                   />
                 );
               })}
@@ -1123,7 +1180,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                           <span
                             key={i}
                             className='rsvp-chunk-word font-bold'
-                            style={{ color: effectiveOrpColor }}
+                            style={{ color: accentColor }}
                           >
                             {word.text}
                           </span>
@@ -1133,7 +1190,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                       return (
                         <span key={i} className='rsvp-chunk-word'>
                           <span className='opacity-60'>{parts.before}</span>
-                          <span className='font-bold' style={{ color: effectiveOrpColor }}>
+                          <span className='font-bold' style={{ color: accentColor }}>
                             {parts.focus}
                           </span>
                           <span className='opacity-60'>{parts.after}</span>
@@ -1150,7 +1207,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                     // restores correct letter order and connection for RTL.
                     <span
                       className='rsvp-word-whole relative z-10 font-bold'
-                      style={{ color: effectiveOrpColor }}
+                      style={{ color: accentColor }}
                       dir={isRTLWord ? 'rtl' : undefined}
                     >
                       {currentWord.text}
@@ -1166,7 +1223,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                       <span
                         ref={orpRef}
                         className='rsvp-word-orp relative z-10 font-bold'
-                        style={{ color: effectiveOrpColor }}
+                        style={{ color: accentColor }}
                       >
                         {orpChar}
                       </span>
@@ -1370,8 +1427,10 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
         {showSettings && (
           <div className='mt-3 flex flex-wrap items-center justify-evenly gap-x-8 gap-y-4 text-xs md:justify-center'>
             {/* Punctuation pause */}
-            <label className='flex cursor-pointer items-center gap-1.5 font-medium opacity-80'>
-              <span className='me-0.5 font-medium opacity-50'>{_('Punctuation Delay')}</span>
+            <label className='flex cursor-pointer items-center gap-1.5 font-medium not-eink:opacity-80'>
+              <span className='me-0.5 font-medium not-eink:opacity-50'>
+                {_('Punctuation Delay')}
+              </span>
               <select
                 className='eink-bordered cursor-pointer rounded-sm border border-gray-500/30 bg-gray-500/20 px-1.5 py-1 text-xs font-medium transition-colors hover:border-gray-500/40 hover:bg-gray-500/30'
                 style={{ color: 'inherit' }}
@@ -1387,8 +1446,8 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             </label>
 
             {/* Pre-start countdown delay */}
-            <label className='flex cursor-pointer items-center gap-1.5 font-medium opacity-80'>
-              <span className='me-0.5 font-medium opacity-50'>{_('Start Delay')}</span>
+            <label className='flex cursor-pointer items-center gap-1.5 font-medium not-eink:opacity-80'>
+              <span className='me-0.5 font-medium not-eink:opacity-50'>{_('Start Delay')}</span>
               <select
                 data-testid='rsvp-start-delay-select'
                 className='eink-bordered cursor-pointer rounded-sm border border-gray-500/30 bg-gray-500/20 px-1.5 py-1 text-xs font-medium transition-colors hover:border-gray-500/40 hover:bg-gray-500/30'
@@ -1404,10 +1463,30 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
               </select>
             </label>
 
+            {/* Countdown when unpausing; follows Start Delay until set */}
+            <label className='flex cursor-pointer items-center gap-1.5 font-medium not-eink:opacity-80'>
+              <span className='me-0.5 font-medium not-eink:opacity-50'>{_('Resume Delay')}</span>
+              <select
+                data-testid='rsvp-resume-delay-select'
+                className='eink-bordered cursor-pointer rounded-sm border border-gray-500/30 bg-gray-500/20 px-1.5 py-1 text-xs font-medium transition-colors hover:border-gray-500/40 hover:bg-gray-500/30'
+                style={{ color: 'inherit' }}
+                value={state.resumeDelaySeconds ?? state.startDelaySeconds}
+                onChange={(e) => controller.setResumeDelay(parseInt(e.target.value, 10))}
+              >
+                {controller.getStartDelayOptions().map((option) => (
+                  <option key={option} value={option}>
+                    {option === 0 ? _('Off') : `${option}s`}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             {/* Words per flash — CJK text is always shown one word at a time */}
             {!state.hasCJK && (
-              <label className='flex cursor-pointer items-center gap-1.5 font-medium opacity-80'>
-                <span className='me-0.5 font-medium opacity-50'>{_('Words per Flash')}</span>
+              <label className='flex cursor-pointer items-center gap-1.5 font-medium not-eink:opacity-80'>
+                <span className='me-0.5 font-medium not-eink:opacity-50'>
+                  {_('Words per Flash')}
+                </span>
                 <select
                   data-testid='rsvp-chunk-size-select'
                   className='eink-bordered cursor-pointer rounded-sm border border-gray-500/30 bg-gray-500/20 px-1.5 py-1 text-xs font-medium transition-colors hover:border-gray-500/40 hover:bg-gray-500/30'
@@ -1427,7 +1506,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
 
             {/* Font size */}
             <div className='flex items-center gap-0.5'>
-              <span className='me-0.5 font-medium opacity-50'>{_('Font')}</span>
+              <span className='me-0.5 font-medium not-eink:opacity-50'>{_('Font')}</span>
               <button
                 aria-label={_('Decrease font size')}
                 className='flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-none bg-transparent transition-colors hover:bg-gray-500/20 active:scale-95'
@@ -1451,7 +1530,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
 
             {/* Split hyphenated words */}
             <div className='config-item gap-2'>
-              <span className='opacity-50'>{_('Split Hyphens')}</span>
+              <span className='not-eink:opacity-50'>{_('Split Hyphens')}</span>
               <Toggle
                 checked={state.splitHyphens}
                 onChange={(e) => controller.setSplitHyphens(e.target.checked)}
@@ -1460,7 +1539,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
 
             {/* Warm-up — start slower and reach the set speed over a few seconds */}
             <div className='config-item gap-2'>
-              <span className='opacity-50'>{_('Warm-up')}</span>
+              <span className='not-eink:opacity-50'>{_('Warm-up')}</span>
               <Toggle
                 data-testid='rsvp-warmup-toggle'
                 checked={state.warmup}
@@ -1470,7 +1549,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
 
             {/* Extra time on long words and numbers */}
             <div className='config-item gap-2'>
-              <span className='opacity-50'>{_('Long Word Delay')}</span>
+              <span className='not-eink:opacity-50'>{_('Long Word Delay')}</span>
               <Toggle
                 data-testid='rsvp-long-word-delay-toggle'
                 checked={state.longWordDelay}
@@ -1481,7 +1560,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             {/* In-page — highlight the words in the book's own text instead */}
             {onShowInPage && (
               <div className='config-item gap-2'>
-                <span className='opacity-50'>{_('In-Page')}</span>
+                <span className='not-eink:opacity-50'>{_('In-Page')}</span>
                 <Toggle data-testid='rsvp-in-page-toggle' checked={false} onChange={onShowInPage} />
               </div>
             )}
@@ -1489,7 +1568,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             {/* CJK character mode — split CJK text per-character */}
             {state.hasCJK && (
               <div className='config-item gap-2'>
-                <span className='opacity-50'>{_('Character Mode')}</span>
+                <span className='not-eink:opacity-50'>{_('Character Mode')}</span>
                 <Toggle
                   data-testid='rsvp-char-mode-toggle'
                   checked={state.cjkCharMode}
@@ -1501,7 +1580,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             {/* CJK whole-word highlight — color and center the full word */}
             {state.hasCJK && (
               <div className='config-item gap-2'>
-                <span className='opacity-50'>{_('Highlight Word')}</span>
+                <span className='not-eink:opacity-50'>{_('Highlight Word')}</span>
                 <Toggle
                   data-testid='rsvp-highlight-word-toggle'
                   checked={highlightWholeWord}
@@ -1512,7 +1591,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
 
             {/* ORP color */}
             <div className='flex items-center gap-1.5'>
-              <span className='me-0.5 font-medium opacity-50'>{_('Focus')}</span>
+              <span className='me-0.5 font-medium not-eink:opacity-50'>{_('Focus')}</span>
               {ORP_COLOR_OPTIONS.map((color, idx) => (
                 <button
                   key={idx}
@@ -1523,7 +1602,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                       ? 'scale-110 border-current'
                       : 'border-transparent hover:scale-105',
                   )}
-                  style={{ backgroundColor: color || accentColor }}
+                  style={{ backgroundColor: color || themeColor }}
                   aria-label={idx === 0 ? _('Theme color') : `Color ${idx}`}
                   title={idx === 0 ? _('Theme color') : undefined}
                 />
@@ -1542,49 +1621,56 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
             left: `${lookup.left}px`,
             top: `${lookup.top}px`,
             backgroundColor: accentColor,
-            color: bgColor,
+            color: onAccentColor,
           }}
+          // Pressing the pill would collapse the selection and take the pill
+          // away before the click.
+          onMouseDown={(e) => e.preventDefault()}
           onClick={openLookup}
         >
           <IoSearch className='h-4 w-4' />
           {_('Look up')}
         </button>
       )}
-      {dict &&
+      {dict && (
+        // `rsvp-lookup` keeps the lookup's touches out of the tap zones above.
         // Below `sm` (or short landscape) present a bottom sheet; otherwise an
         // anchored popup — mirroring the reader's selection dictionary.
-        (window.innerWidth < 640 || window.innerHeight < 640 ? (
-          <DictionarySheet
-            word={dict.word}
-            lang={lang}
-            capture={dict.capture}
-            onDismiss={closeLookup}
-            onManage={onManageDictionary}
-          />
-        ) : (
-          // Transparent full-screen catcher so a click outside the popup
-          // dismisses it (the popup container sits above it at z-50).
-          <>
-            <Overlay onDismiss={closeLookup} />
-            <DictionaryPopup
+        <div className='rsvp-lookup contents'>
+          {window.innerWidth < 640 || window.innerHeight < 640 ? (
+            <DictionarySheet
               word={dict.word}
               lang={lang}
               capture={dict.capture}
-              position={dict.position}
-              trianglePosition={dict.trianglePosition}
-              popupWidth={Math.min(
-                DICT_POPUP_MAX_WIDTH,
-                window.innerWidth - 2 * DICT_POPUP_PADDING,
-              )}
-              popupHeight={Math.min(
-                DICT_POPUP_MAX_HEIGHT,
-                window.innerHeight - 2 * DICT_POPUP_PADDING,
-              )}
               onDismiss={closeLookup}
               onManage={onManageDictionary}
             />
-          </>
-        ))}
+          ) : (
+            // Transparent full-screen catcher so a click outside the popup
+            // dismisses it (the popup container sits above it at z-50).
+            <>
+              <Overlay onDismiss={closeLookup} />
+              <DictionaryPopup
+                word={dict.word}
+                lang={lang}
+                capture={dict.capture}
+                position={dict.position}
+                trianglePosition={dict.trianglePosition}
+                popupWidth={Math.min(
+                  DICT_POPUP_MAX_WIDTH,
+                  window.innerWidth - 2 * DICT_POPUP_PADDING,
+                )}
+                popupHeight={Math.min(
+                  DICT_POPUP_MAX_HEIGHT,
+                  window.innerHeight - 2 * DICT_POPUP_PADDING,
+                )}
+                onDismiss={closeLookup}
+                onManage={onManageDictionary}
+              />
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };

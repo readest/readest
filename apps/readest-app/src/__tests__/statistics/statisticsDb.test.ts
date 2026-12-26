@@ -388,6 +388,26 @@ describe('StatisticsDb', () => {
     expect(book!.total_read_time).toBe(8);
   });
 
+  it('writes a pulled page in statements of up to 999 parameters', async () => {
+    const db = await freshStatsDb();
+    const execute = vi.spyOn(db, 'execute');
+    const speed = { lang: 'en', unit: 'words' as const, count: 9, durationMs: 5000 };
+    const events = Array.from({ length: 400 }, (_, i) => ({
+      ...{ bookMd5: 'm', page: i + 1, startTime: i, duration: 5, totalPages: 400 },
+      speed: [{ ...speed, startTimeMs: i + 1 }],
+    }));
+    await StatisticsDb.from(db).applyRemoteEvents([], events);
+    // Rows per statement: the parameters over the column count.
+    const rows = (table: string) =>
+      execute.mock.calls
+        .filter(([sql]) => sql.startsWith(`INSERT INTO ${table} `))
+        .map(([sql, params]) => params!.length / sql.split('(')[1]!.split(',').length);
+    expect(rows('page_stat_data')).toEqual([199, 199, 2]);
+    expect(rows('readest_page_ext')).toEqual([249, 151]);
+    expect(rows('readest_reading_speed')).toEqual([166, 166, 68]);
+    expect((await StatisticsDb.from(db).getBookByMd5('m'))!.total_read_time).toBe(2000);
+  });
+
   it('serializes concurrent applyRemoteEvents without nesting transactions (READEST-N)', async () => {
     // Two pulls racing on the shared connection (split-view trackers) must not
     // open a BEGIN inside a BEGIN ("cannot start a transaction within a transaction").

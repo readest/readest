@@ -22,7 +22,11 @@ import { RSVPController, RsvpState } from '@/services/rsvp';
 import { ViewSettings } from '@/types/book';
 import { Insets } from '@/types/misc';
 import { FoliateView } from '@/types/view';
-import { getAnnotationOverlayColor } from '../../utils/annotatorUtil';
+import {
+  getAnnotationOverlayColor,
+  getRangeWritingMode,
+  isVerticalWritingMode,
+} from '../../utils/annotatorUtil';
 import { followInScrolledView, isRendered } from '../../utils/followRange';
 
 export const RSVP_IN_PAGE_HIGHLIGHT_KEY = 'rsvp-in-page';
@@ -36,7 +40,7 @@ interface PageOverlayer {
     key: string,
     range: Range,
     draw: typeof Overlayer.highlight,
-    options: { color: string },
+    options: { color: string; vertical?: boolean },
   ) => void;
   remove: (key: string) => void;
 }
@@ -153,9 +157,20 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
       const viewSettings = getViewSettings(bookKey);
       if (!content || !viewSettings) return;
       const isBwEink = viewSettings.isEink && !viewSettings.isColorEink;
-      overlayerOf(content)?.add(RSVP_IN_PAGE_HIGHLIGHT_KEY, chunk.range, Overlayer.highlight, {
-        color: getAnnotationOverlayColor('highlight', HIGHLIGHT_COLOR, { isBwEink, isDarkMode }),
+      const color = getAnnotationOverlayColor('highlight', HIGHLIGHT_COLOR, {
+        isBwEink,
+        isDarkMode,
       });
+      const writingMode = getRangeWritingMode(content.doc, chunk.range);
+      const vertical = writingMode
+        ? isVerticalWritingMode(writingMode)
+        : Boolean(viewSettings.vertical);
+      overlayerOf(content)?.add(
+        RSVP_IN_PAGE_HIGHLIGHT_KEY,
+        chunk.range,
+        Overlayer.highlight,
+        vertical ? { color, vertical: true } : { color },
+      );
       followRange(view, chunk.range, viewSettings, getProgress(bookKey)?.range as Range);
     };
     const handleStateChange = (e: Event) => {
@@ -280,7 +295,7 @@ const RSVPInPage: React.FC<RSVPInPageProps> = ({
   return (
     <div
       className={clsx(
-        'absolute bottom-6 left-1/2 z-50 -translate-x-1/2',
+        'absolute bottom-6 left-1/2 z-50 in-data-under-toolbar:z-0 -translate-x-1/2',
         'transition-[opacity,filter,transform] duration-200 ease-out',
         isVisible
           ? 'pointer-events-auto translate-y-0 scale-100 opacity-100 blur-0'

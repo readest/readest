@@ -1,0 +1,7 @@
+{
+  "name": "Readest",
+  "application": "run.sh",
+  "qtfb": true,
+  "disablesWindowedMode": true,
+  "aspectRatio": "auto"
+}

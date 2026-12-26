@@ -5,7 +5,10 @@ import { RiArrowLeftSLine, RiArrowRightSLine } from 'react-icons/ri';
 import { RiArrowGoBackLine, RiArrowGoForwardLine } from 'react-icons/ri';
 import { RiArrowLeftDoubleLine, RiArrowRightDoubleLine } from 'react-icons/ri';
 import { useReaderStore } from '@/store/readerStore';
+import { useThemeStore } from '@/store/themeStore';
+import { useBookViewState } from '@/app/reader/hooks/useBookViewState';
 import { useTranslation } from '@/hooks/useTranslation';
+import { getHorizontalInsetStyle } from '@/utils/insets';
 import type { FooterBarChildProps } from './types';
 import { getNavigationIcon } from './utils';
 import Button from '@/components/Button';
@@ -21,7 +24,13 @@ const DesktopFooterBar: React.FC<FooterBarChildProps> = ({
   onSpeakText,
 }) => {
   const _ = useTranslation();
-  const { hoveredBookKey, getView, getViewState, getProgress, getViewSettings } = useReaderStore();
+  const hoveredBookKey = useReaderStore((s) => s.hoveredBookKey);
+  const getView = useReaderStore((s) => s.getView);
+  const getViewState = useReaderStore((s) => s.getViewState);
+  const getProgress = useReaderStore((s) => s.getProgress);
+  const getViewSettings = useReaderStore((s) => s.getViewSettings);
+  const hasNavigationButtons = useThemeStore((s) => !!s.navigationBarInsets);
+  useBookViewState(bookKey);
   const view = getView(bookKey);
   const progress = getProgress(bookKey);
   const viewState = getViewState(bookKey);
@@ -80,6 +89,7 @@ const DesktopFooterBar: React.FC<FooterBarChildProps> = ({
       )}
       style={{
         bottom: isMobile ? `${gridInsets.bottom * 0.33}px` : '0px',
+        ...getHorizontalInsetStyle(gridInsets, hasNavigationButtons, 16),
         scrollbarWidth: 'none',
         msOverflowStyle: 'none',
       }}

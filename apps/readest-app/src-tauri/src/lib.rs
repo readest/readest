@@ -32,6 +32,7 @@ use tauri_plugin_sign_in_with_apple as _;
 
 #[cfg(desktop)]
 use tauri::{Listener, Url};
+mod atomic_write;
 mod backup_zip;
 #[cfg(target_os = "macos")]
 mod browser_cookies_macos;
@@ -66,6 +67,7 @@ mod sentry_config;
 #[cfg(desktop)]
 mod spawn_fresh_browser;
 mod transfer_file;
+mod tts_pack;
 mod web_browser;
 #[cfg(desktop)]
 mod window_state;
@@ -79,7 +81,7 @@ use tauri_plugin_native_bridge::{NativeBridgeExt, OpenExternalUrlRequest};
 use tauri_plugin_oauth::start;
 #[cfg(not(target_os = "android"))]
 use tauri_plugin_opener::OpenerExt;
-use transfer_file::{download_file, upload_file};
+use transfer_file::{cancel_download, download_file, upload_file};
 
 #[cfg(any(desktop, target_os = "ios"))]
 fn allow_file_in_scopes<R: tauri::Runtime>(app: &AppHandle<R>, files: Vec<PathBuf>) {
@@ -675,6 +677,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_server,
             download_file,
+            cancel_download,
             upload_file,
             get_environment_variable,
             get_executable_dir,
@@ -690,8 +693,18 @@ pub fn run() {
             windows::get_explorer_thumbnails_enabled,
             #[cfg(target_os = "windows")]
             windows::set_explorer_thumbnails_enabled,
+            #[cfg(target_os = "windows")]
+            windows::tray::get_tray_settings,
+            #[cfg(target_os = "windows")]
+            windows::tray::set_tray_settings,
+            #[cfg(target_os = "windows")]
+            windows::tray::set_tray_labels,
+            #[cfg(target_os = "windows")]
+            windows::tray::closes_to_tray,
             dir_scanner::read_dir,
+            atomic_write::write_file_atomic,
             backup_zip::write_backup_zip,
+            tts_pack::tts_write_pack,
             backup_zip::extract_backup_zip,
             epub_parser::parse_epub_metadata,
             epub_parser::extract_epub_cover_full,
@@ -762,6 +775,10 @@ pub fn run() {
     let builder = builder.plugin(
         tauri_plugin_single_instance::Builder::new()
             .callback(move |app, argv, cwd| {
+                // Closed to the tray or started in it (#8727): a relaunch
+                // brings it back.
+                #[cfg(windows)]
+                windows::tray::show_hidden_main(app);
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_focus();
                 }
@@ -789,12 +806,12 @@ pub fn run() {
     let builder = builder.plugin(window_state::init());
 
     // The in-app browser window gets a new `browser-N` label on every open;
-    // pool them under one state key so it reopens where it was last closed
-    // (see `web_browser::window_state_label`).
+    // pool them under one state key so it reopens where it was last closed.
+    // Reader windows are saved per book (see `window_state::window_state_label`).
     #[cfg(desktop)]
     let window_state = tauri_plugin_window_state::Builder::default();
     #[cfg(desktop)]
-    let window_state = window_state.map_label(web_browser::window_state_label);
+    let window_state = window_state.map_label(window_state::window_state_label);
     // The main window restores its saved geometry manually on Windows (see
     // `restore_main_window_state`): restoring into the freshly created hidden
     // window bakes the stale creation-time client area into the saved size,
@@ -803,6 +820,8 @@ pub fn run() {
     let window_state = window_state.skip_initial_state("main");
     #[cfg(desktop)]
     let builder = builder.plugin(window_state.build());
+    #[cfg(desktop)]
+    let builder = builder.plugin(window_state::last_reader());
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(macos::traffic_light::init());
@@ -830,6 +849,21 @@ pub fn run() {
         None => builder,
     };
 
+    #[cfg(windows)]
+    let builder = builder.on_window_event(windows::tray::on_window_event);
+
+    #[cfg(windows)]
+    let builder = builder.plugin(
+        tauri::plugin::Builder::<_, ()>::new("zoom-guard")
+            .js_init_script_on_all_frames(include_str!("windows/zoom_guard.js"))
+            .build(),
+    );
+
+    #[cfg(all(target_os = "android", not(dev)))]
+    let context = tauri::tauri_build_context!();
+    #[cfg(not(all(target_os = "android", not(dev))))]
+    let context = tauri::generate_context!();
+
     builder
         .setup(|#[allow(unused_variables)] app| {
             // When running with the webdriver feature (E2E/integration tests),
@@ -847,6 +881,9 @@ pub fn run() {
                 app.manage(discord_client);
             }
             app.manage(localsend::LocalSendState::default());
+
+            #[cfg(windows)]
+            let start_in_tray = windows::tray::init(app.handle());
 
             #[cfg(desktop)]
             {
@@ -930,7 +967,14 @@ pub fn run() {
             let init_script = format!(
                 r#"
                     window.__READEST_APP_RUN_ID__ = "{app_run_id}";
-                    if ({is_eink}) window.__READEST_IS_EINK = true;
+                    if ({is_eink}) {{
+                        window.__READEST_IS_EINK = true;
+                        // The settings, which may turn this off, load after the first paint.
+                        // Android also runs this script in the books' frames.
+                        if (window === window.top) {{
+                            document.documentElement.setAttribute('data-eink', 'true');
+                        }}
+                    }}
                     if ({cli_access}) window.__READEST_CLI_ACCESS = true;
                     if ({is_appimage}) window.__READEST_IS_APPIMAGE = true;
                     if ({updater_disabled}) window.__READEST_UPDATER_DISABLED = true;
@@ -965,11 +1009,6 @@ pub fn run() {
             let app_handle = app.handle().clone();
             let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .background_throttling(BackgroundThrottlingPolicy::Disabled)
-                .background_color(if is_eink {
-                    tauri::window::Color(255, 255, 255, 255)
-                } else {
-                    tauri::window::Color(50, 49, 48, 255)
-                })
                 .initialization_script(&init_script)
                 .on_navigation(move |url| {
                     if url.scheme() == "alipays" || url.scheme() == "alipay" {
@@ -995,6 +1034,11 @@ pub fn run() {
                     }
                     true
                 });
+
+            // On Android, MainActivity picks this colour (LaunchTheme.kt).
+            #[cfg(not(target_os = "android"))]
+            let win_builder =
+                win_builder.background_color(tauri::window::Color(50, 49, 48, 255));
 
             #[cfg(desktop)]
             let win_builder = {
@@ -1030,7 +1074,9 @@ pub fn run() {
                 {
                     builder = builder
                         .transparent(false)
-                        .scroll_bar_style(ScrollBarStyle::FluentOverlay);
+                        .scroll_bar_style(ScrollBarStyle::FluentOverlay)
+                        // Touchpad pinches, see windows/zoom_guard.js.
+                        .zoom_hotkeys_enabled(true);
                 }
                 #[cfg(target_os = "linux")]
                 {
@@ -1067,7 +1113,9 @@ pub fn run() {
                 {
                     use std::sync::atomic::{AtomicBool, Ordering};
                     use std::sync::Arc;
-                    let theme_shown = Arc::new(AtomicBool::new(false));
+                    // Starting in the tray counts as shown, so neither the
+                    // event nor the timeout maps the window (#8727).
+                    let theme_shown = Arc::new(AtomicBool::new(start_in_tray));
                     if let Some(theme_window) = app.get_webview_window("main") {
                         {
                             let theme_shown = Arc::clone(&theme_shown);
@@ -1131,7 +1179,7 @@ pub fn run() {
 
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application")
         .run(
             #[allow(unused_variables)]

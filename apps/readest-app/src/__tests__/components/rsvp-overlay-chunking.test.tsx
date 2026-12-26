@@ -9,6 +9,8 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
 }));
 
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: null }) }));
+
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({
     themeCode: { primary: '#3B82F6', bg: '#111827', fg: '#f3f4f6' },

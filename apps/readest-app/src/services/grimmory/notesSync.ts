@@ -1,8 +1,22 @@
+import {
+  NOTEBOOK_ID,
+  getNotebookByteLength,
+  upsertNotebookRecord,
+} from '@/app/reader/utils/notebookDocument';
 import type { BookNote, HighlightColor, HighlightStyle } from '@/types/book';
-import type { GrimmoryAnnotation, GrimmoryAnnotationStyle, GrimmoryBookmark } from './types';
+import { latestChangeAt } from '@/utils/booknoteStamp';
+import type {
+  GrimmoryAnnotation,
+  GrimmoryAnnotationStyle,
+  GrimmoryBookmark,
+  GrimmoryBookNote,
+  GrimmoryBookNoteV2,
+  GrimmoryBookNoteV2Create,
+} from './types';
 
 /**
- * Two-way highlight and bookmark sync with Grimmory, planned without I/O.
+ * Two-way highlight, bookmark and excerpt sync with Grimmory, planned without I/O.
+ * Excerpts are Grimmory's notes on a selection (v2 book notes).
  *
  * Grimmory keeps no tombstones, so a note's link to its server copy is kept
  * locally (GrimmorySyncStore): a linked note whose server copy is gone was
@@ -15,11 +29,13 @@ import type { GrimmoryAnnotation, GrimmoryAnnotationStyle, GrimmoryBookmark } fr
  * edited here since the last pass wins; otherwise the server's copy does.
  */
 
-export type GrimmoryNoteKind = 'annotation' | 'bookmark';
+export type GrimmoryNoteKind = 'annotation' | 'bookmark' | 'excerpt';
+/** The Notebook document is linked too, to a Grimmory book note (v1). */
+export type GrimmoryLinkKind = GrimmoryNoteKind | 'notebook';
 
 export interface GrimmoryNoteLink {
   noteId: string;
-  kind: GrimmoryNoteKind;
+  kind: GrimmoryLinkKind;
   serverId: number;
   /** The local note's updatedAt when the two last matched. */
   localUpdatedAt: number;
@@ -119,11 +135,24 @@ export const bookmarkToRemoteNote = (bookmark: GrimmoryBookmark): RemoteNote | n
       }
     : null;
 
+/** Null without a quote: Readest keeps an excerpt only with its text. */
+export const bookNoteV2ToRemoteNote = (note: GrimmoryBookNoteV2): RemoteNote | null =>
+  note.cfi && note.selectedText
+    ? {
+        id: note.id,
+        cfi: note.cfi,
+        text: note.selectedText,
+        // An excerpt sent from Readest has its quote as the note.
+        note: note.noteContent === note.selectedText ? '' : (note.noteContent ?? ''),
+        createdAt: parseGrimmoryDatetime(note.createdAt),
+      }
+    : null;
+
 /** Notes of this kind that Grimmory can hold. */
 export const isSyncableNote = (note: BookNote, kind: GrimmoryNoteKind): boolean => {
   if (note.type !== kind || !note.cfi) return false;
   if (kind === 'bookmark') return note.cfi.length <= MAX_BOOKMARK_CFI;
-  // Grimmory requires the highlighted text; handwriting has no place there.
+  // Grimmory requires the selected text; handwriting has no place there.
   return !!note.text && !note.ink?.length && note.cfi.length <= MAX_ANNOTATION_CFI;
 };
 
@@ -132,8 +161,9 @@ const editableFields = (
   kind: GrimmoryNoteKind,
   note: Pick<BookNote, 'text' | 'note' | 'color' | 'style'>,
   palette: HighlightPalette,
-): string =>
-  kind === 'bookmark'
+): string => {
+  if (kind === 'excerpt') return JSON.stringify([note.note ?? '']);
+  return kind === 'bookmark'
     ? JSON.stringify([
         (note.text ?? '').slice(0, MAX_BOOKMARK_TITLE),
         (note.note ?? '').slice(0, MAX_BOOKMARK_NOTES),
@@ -143,6 +173,7 @@ const editableFields = (
         colorToGrimmory(note.color, palette) ?? '',
         note.style ?? 'highlight',
       ]);
+};
 
 const fromRemote = (
   kind: GrimmoryNoteKind,
@@ -152,6 +183,7 @@ const fromRemote = (
   now: number,
 ): BookNote => {
   if (base) {
+    if (kind === 'excerpt') return { ...base, note: remote.note, updatedAt: now };
     return kind === 'bookmark'
       ? { ...base, text: remote.text, note: remote.note, updatedAt: now }
       : {
@@ -209,7 +241,8 @@ export const planNotesSync = (params: {
         serverId: remote.id,
         localUpdatedAt: local.updatedAt,
       });
-    } else if (localChanged) {
+    } else if (localChanged && kind !== 'excerpt') {
+      // An excerpt's note is written only in Grimmory, so its copy always wins.
       plan.updateRemote.push({ note: local, serverId: remote.id });
       plan.links.push({
         noteId: local.id,
@@ -311,3 +344,80 @@ export const bookmarkUpdateBody = (note: BookNote) => ({
   title: (note.text ?? '').slice(0, MAX_BOOKMARK_TITLE),
   notes: (note.note ?? '').slice(0, MAX_BOOKMARK_NOTES),
 });
+
+// Grimmory requires note content: an excerpt without a note sends its quote.
+const excerptContent = (note: BookNote) => note.note || (note.text ?? '').slice(0, MAX_TEXT);
+
+export const excerptCreateBody = (
+  bookId: number,
+  note: BookNote,
+  chapter: string | undefined,
+): GrimmoryBookNoteV2Create => ({
+  bookId,
+  cfi: note.cfi,
+  selectedText: (note.text ?? '').slice(0, MAX_TEXT),
+  noteContent: excerptContent(note),
+  ...(chapter ? { chapterTitle: chapter.slice(0, 500) } : {}),
+});
+
+/** How another device finds the Notebook's book note before it has a link. */
+export const GRIMMORY_NOTEBOOK_TITLE = 'Readest Notebook';
+// Grimmory keeps a book note in a TEXT column and answers 500 past it.
+const MAX_NOTEBOOK_BYTES = 65_535;
+
+export interface NotebookPlan {
+  /** Create the book note (no serverId) or replace its content. */
+  save?: { serverId?: number; content: string; localUpdatedAt: number };
+  deleteRemote?: number;
+  upsertLocal?: BookNote;
+  /** The link that holds after this plan; a save makes its own. */
+  link?: GrimmoryNoteLink;
+}
+
+/**
+ * Two-way sync of the Notebook document with one Grimmory book note, found by
+ * its link or, failing that, by its title. As with the
+ * other kinds, an edit here since the last pass wins, and otherwise the
+ * server's copy does. A book note deleted in Grimmory is sent again rather
+ * than clearing the Notebook here.
+ */
+export const planNotebookSync = (params: {
+  notes: BookNote[];
+  remote: GrimmoryBookNote[];
+  link: GrimmoryNoteLink | undefined;
+  /** Where a new Notebook record is anchored. */
+  cfi: string | null;
+  now: number;
+}): NotebookPlan => {
+  const { link } = params;
+  const local = params.notes.find((note) => note.id === NOTEBOOK_ID && note.type === 'notebook');
+  const content = local && !local.deletedAt ? local.note : '';
+  if (getNotebookByteLength(content) > MAX_NOTEBOOK_BYTES) return { link };
+  const hasContent = content.trim() !== '';
+  const changedAt = local ? latestChangeAt(local) : 0;
+  // A linked note deleted in Grimmory may have been sent again by another device.
+  const remote =
+    (link && params.remote.find((note) => note.id === link.serverId)) ??
+    params.remote.find((note) => note.title === GRIMMORY_NOTEBOOK_TITLE);
+  if (!remote) return hasContent ? { save: { content, localUpdatedAt: changedAt } } : {};
+
+  const linkAt = (localUpdatedAt: number): GrimmoryNoteLink => ({
+    noteId: NOTEBOOK_ID,
+    kind: 'notebook',
+    serverId: remote.id,
+    localUpdatedAt,
+  });
+  const remoteContent = remote.content ?? '';
+  if (remoteContent === content) return { link: linkAt(changedAt) };
+  // First pairing: this device's Notebook wins a difference, unless it is empty.
+  const changedHere = link ? changedAt > link.localUpdatedAt : hasContent;
+  if (changedHere) {
+    // Grimmory takes no blank note, so a cleared Notebook deletes it.
+    return hasContent
+      ? { save: { serverId: remote.id, content, localUpdatedAt: changedAt } }
+      : { deleteRemote: remote.id };
+  }
+  const update = upsertNotebookRecord(params.notes, remoteContent, params.cfi, params.now, true);
+  if (!update) return { link };
+  return { upsertLocal: update.notebook, link: linkAt(update.notebook.updatedAt) };
+};

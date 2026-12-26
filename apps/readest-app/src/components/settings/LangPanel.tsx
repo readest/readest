@@ -24,7 +24,12 @@ import { getLocale } from '@/utils/misc';
 import { isCustomTranslatorAllowed } from '@/utils/access';
 import { navigateToLogin, navigateToProfile } from '@/utils/nav';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
-import { TRANSLATED_LANGS, TRANSLATOR_LANGS } from '@/services/constants';
+import {
+  MIN_TRANSLATION_OPACITY,
+  TRANSLATED_LANGS,
+  TRANSLATION_OPACITY_STEP,
+  TRANSLATOR_LANGS,
+} from '@/services/constants';
 import { ConvertChineseVariant, TranslationFont, TranslationFontStyle } from '@/types/book';
 import { SettingsPanelPanelProp } from './SettingsDialog';
 import { getDirFromLanguage } from '@/utils/rtl';
@@ -78,6 +83,12 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     viewSettings.translationFontSize ?? 1,
   );
   const [translationColor, setTranslationColor] = useState(viewSettings.translationColor ?? '');
+  const [translationOpacity, setTranslationOpacity] = useState(
+    viewSettings.translationOpacity ?? 1,
+  );
+  const [hideEmbeddedTranslation, setHideEmbeddedTranslation] = useState(
+    viewSettings.hideEmbeddedTranslation ?? false,
+  );
   // The color being dragged in the picker; saved only when the picker closes.
   const [colorDraft, setColorDraft] = useState<string | null>(null);
   const [replaceQuotationMarks, setReplaceQuotationMarks] = useState(
@@ -127,6 +138,8 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
       translationFontStyle: setTranslationFontStyle,
       translationFontSize: setTranslationFontSize,
       translationColor: setTranslationColor,
+      translationOpacity: setTranslationOpacity,
+      hideEmbeddedTranslation: setHideEmbeddedTranslation,
       replaceQuotationMarks: setReplaceQuotationMarks,
     });
   };
@@ -349,6 +362,18 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     saveViewSettings(envConfig, bookKey, 'translationColor', translationColor);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [translationColor]);
+
+  useEffect(() => {
+    if (translationOpacity === (viewSettings.translationOpacity ?? 1)) return;
+    saveViewSettings(envConfig, bookKey, 'translationOpacity', translationOpacity);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [translationOpacity]);
+
+  useEffect(() => {
+    if (hideEmbeddedTranslation === (viewSettings.hideEmbeddedTranslation ?? false)) return;
+    saveViewSettings(envConfig, bookKey, 'hideEmbeddedTranslation', hideEmbeddedTranslation);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hideEmbeddedTranslation]);
 
   useEffect(() => {
     if (replaceQuotationMarks === viewSettings.replaceQuotationMarks) return;
@@ -580,6 +605,29 @@ const LangPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
             />
           </div>
         </SettingsRow>
+        <SettingsRow label={_('Opacity')}>
+          <div className='flex items-center gap-2'>
+            <input
+              type='range'
+              className='range range-sm eink-bordered w-32'
+              min={MIN_TRANSLATION_OPACITY}
+              max={1}
+              step={TRANSLATION_OPACITY_STEP}
+              value={translationOpacity}
+              aria-label={_('Opacity')}
+              onChange={(e) => setTranslationOpacity(Number(e.target.value))}
+            />
+            <span className='text-base-content/70 w-10 text-end text-sm tabular-nums'>
+              {Math.round(translationOpacity * 100)}%
+            </span>
+          </div>
+        </SettingsRow>
+        <SettingsSwitchRow
+          label={_('Hide Embedded Translation')}
+          description={_('Translations in bilingual EPUBs')}
+          checked={hideEmbeddedTranslation}
+          onChange={() => setHideEmbeddedTranslation(!hideEmbeddedTranslation)}
+        />
       </BoxedList>
 
       {(isCJKEnv() || view?.language.isCJK) && (

@@ -2,7 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Book } from '@/types/book';
 import { transformBookToDB, transformBookFromDB } from '@/utils/transform';
-import { buildAbsBookMetadata, makeAbsFilePath } from '@/utils/audiobook';
+import {
+  buildAbsBookMetadata,
+  makeAbsCompanionEbookPath,
+  makeAbsFilePath,
+} from '@/utils/audiobook';
 
 /**
  * An ABS stub is a fileless row whose whole identity is its synthetic
@@ -50,6 +54,25 @@ describe('ABS book sync round-trip', () => {
     expect(restored.episodeCount).toBeUndefined();
   });
 
+  it('preserves series, seriesIndex, subject, and tags across DB round-trip', () => {
+    const book = makeAbsBook({
+      tags: ['sci-fi', 'audio'],
+      metadata: {
+        title: 'An Audiobook',
+        author: 'An Author',
+        language: '',
+        series: 'Saga',
+        seriesIndex: 2.5,
+        subject: ['Science Fiction'],
+      },
+    });
+    const restored = transformBookFromDB(transformBookToDB(book, 'user-1'));
+    expect(restored.tags).toEqual(['sci-fi', 'audio']);
+    expect(restored.metadata?.series).toBe('Saga');
+    expect(restored.metadata?.seriesIndex).toBe(2.5);
+    expect(restored.metadata?.subject).toEqual(['Science Fiction']);
+  });
+
   it('rebuilds a podcast show stub with its episode count', () => {
     const show = makeAbsBook({
       hash: 'abs-show',
@@ -62,6 +85,19 @@ describe('ABS book sync round-trip', () => {
     expect(restored.absMediaType).toBe('podcast');
     expect(restored.episodeCount).toBe(12);
     expect(restored.duration).toBeUndefined();
+  });
+
+  it('rebuilds the companion ebook of an item with audio (#8483)', () => {
+    const path = makeAbsCompanionEbookPath('srv-1', 'item-1');
+    const ebook = makeAbsBook({
+      hash: 'abs-companion',
+      filePath: path,
+      absMediaType: 'ebook',
+      duration: undefined,
+    });
+    const restored = transformBookFromDB(transformBookToDB(ebook, 'user-1'));
+    expect(restored.filePath).toBe(path);
+    expect(restored.absMediaType).toBe('ebook');
   });
 
   it('leaves a legacy ABS row without the mirror unresolvable', () => {

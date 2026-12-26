@@ -253,6 +253,158 @@ describe('refreshSectionGlosses vocabulary marks (#6613)', () => {
   });
 });
 
+// The reader refreshes every loaded section each time one loads. Redrawing
+// unwraps and rewraps every hint, which stalled the reader for seconds with
+// thousands of hints (#8295).
+describe('refreshSectionGlosses redraws only what changed (#8295)', () => {
+  const enZh = {
+    lookup: (w: string) => (w.toLowerCase() === 'smiled' ? { rank: 99999, gloss: '笑' } : null),
+  } as unknown as GlossIndex;
+  // Each refresh gets fresh marks, as the reader builds them per call.
+  const nemo = () => ({ learning: new Map([['nemo', '尼莫']]), mastered: new Set<string>() });
+  const section = () => {
+    const doc = document.implementation.createHTMLDocument('t');
+    doc.body.innerHTML = '<p>Captain Nemo smiled.</p>';
+    return doc;
+  };
+  const refresh = (doc: Document, vs = viewSettings(), extra: Record<string, unknown> = {}) =>
+    refreshSectionGlosses(doc, vs, ctx({ appLang: 'zh-CN', vocabulary: nemo(), ...extra }));
+  const hintsIn = (doc: Document) =>
+    [...doc.querySelectorAll('ruby.wl-gloss > rt')].map((rt) => rt.textContent);
+
+  it('leaves the hints in place when nothing changed', async () => {
+    mockedLoad.mockResolvedValue(enZh);
+    const doc = section();
+    await refresh(doc);
+    const drawn = [...doc.querySelectorAll('ruby.wl-gloss')];
+    expect(drawn).toHaveLength(2);
+    await refresh(doc);
+    // A redraw would have unwrapped these and drawn new ones.
+    expect(drawn.map((ruby) => ruby.isConnected)).toEqual([true, true]);
+  });
+
+  it('redraws when a setting changes', async () => {
+    mockedLoad.mockResolvedValue(enZh);
+    const doc = section();
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫', '笑']);
+    await refresh(doc, viewSettings({ wordLensHintLang: 'zh-TW' }));
+    expect(hintsIn(doc)).toEqual(['s2twp:尼莫', 's2twp:笑']);
+  });
+
+  it('draws again after Word Lens is turned off and back on', async () => {
+    const doc = section();
+    await refresh(doc);
+    await refresh(doc, viewSettings({ wordLensEnabled: false }));
+    expect(hintsIn(doc)).toEqual([]);
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫']);
+  });
+
+  it('draws with a pack that loads after the section was drawn without it', async () => {
+    // A download that failed and now succeeds, or a pack another window
+    // downloaded: nothing in the settings changes.
+    const doc = section();
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫']);
+    mockedLoad.mockResolvedValue(enZh);
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫', '笑']);
+  });
+
+  it('draws without the pack once it is deleted', async () => {
+    mockedLoad.mockResolvedValue(enZh);
+    const doc = section();
+    await refresh(doc);
+    mockedLoad.mockResolvedValue(null);
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫']);
+  });
+
+  it('draws again a hint something else removed', async () => {
+    const doc = section();
+    await refresh(doc);
+    // Laying warichu out again after a resize rebuilds its text without hints.
+    const ruby = doc.querySelector('ruby.wl-gloss')!;
+    ruby.replaceWith(doc.createTextNode('Nemo'));
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫']);
+  });
+
+  it('draws hints in text added after the draw', async () => {
+    const doc = section();
+    await refresh(doc);
+    // A translation arrives after the hints were drawn.
+    const translation = doc.createElement('p');
+    translation.textContent = 'Le capitaine Nemo sourit.';
+    doc.body.append(translation);
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫', '尼莫']);
+  });
+
+  it('draws hints in text edited in place', async () => {
+    const doc = document.implementation.createHTMLDocument('t');
+    doc.body.innerHTML = '<p>Captain Memo smiled.</p>';
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual([]);
+    // Proofreading replaces a word with one of the same length.
+    const text = doc.querySelector('p')!.firstChild as Text;
+    text.data = text.data.replace('Memo', 'Nemo');
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫']);
+  });
+
+  it('draws hints in text added while the pack loads', async () => {
+    const doc = section();
+    await refresh(doc);
+    // The pack isn't cached, so loading it waits; a translation lands meanwhile.
+    mockedLoad.mockImplementationOnce(async () => {
+      const translation = doc.createElement('p');
+      translation.textContent = 'Le capitaine Nemo sourit.';
+      doc.body.append(translation);
+      return null;
+    });
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫', '尼莫']);
+  });
+
+  it('draws again after warichu is laid out again', async () => {
+    // Laid out for one column width, a warichu note splits "Nemo" between
+    // its two lines, so it can't be hinted; at another width it doesn't.
+    const doc = document.implementation.createHTMLDocument('t');
+    doc.body.innerHTML =
+      '<p>Captain <span class="warichu-head" data-warichu-id="w0">Ne</span>' +
+      '<span data-warichu-id="w0">mo</span> smiled.</p>';
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual([]);
+    const [head, rest] = doc.querySelectorAll('[data-warichu-id]');
+    const relaid = doc.createElement('span');
+    relaid.className = 'warichu-head';
+    relaid.textContent = 'Nemo';
+    head!.replaceWith(relaid);
+    rest!.remove();
+    await refresh(doc);
+    expect(hintsIn(doc)).toEqual(['尼莫']);
+  });
+
+  it('drops a refresh waiting on a selection once a later one finds nothing to change', async () => {
+    const doc = section();
+    await refresh(doc);
+    const fake = { isCollapsed: false, rangeCount: 1 };
+    vi.spyOn(doc, 'getSelection').mockReturnValue(fake as unknown as Selection);
+    // Marking the word Mastered from the dictionary popup waits for the
+    // selection; unmarking it before the selection clears restores the inputs.
+    await refresh(doc, viewSettings(), {
+      vocabulary: { learning: new Map(), mastered: new Set(['nemo']) },
+    });
+    fake.isCollapsed = true;
+    await refresh(doc);
+    doc.dispatchEvent(new Event('selectionchange'));
+    await Promise.resolve();
+    expect(hintsIn(doc)).toEqual(['尼莫']);
+  });
+});
+
 describe('whenSelectionClears', () => {
   // Re-rendering hints unwraps <ruby> around the selected word, which collapses
   // the selection and closes the dictionary popup the reader is using.
@@ -284,6 +436,11 @@ describe('whenSelectionClears', () => {
 // load, with Word Lens on or off. Clearing then joined the text nodes of the
 // whole section every time, which in Readest Lite is a walk over every node
 // of every loaded section.
+const hintsOf = (doc: Document) =>
+  [...doc.querySelectorAll('ruby.wl-gloss')].map(
+    (ruby) => `${ruby.firstChild?.textContent}:${ruby.querySelector('rt')?.textContent}`,
+  );
+
 describe('clearing hints', () => {
   it('leaves a section without hints untouched', async () => {
     const doc = document.implementation.createHTMLDocument('t');
@@ -303,6 +460,22 @@ describe('clearing hints', () => {
     const vocabulary = { learning: new Map([['nemo', '尼莫']]), mastered: new Set<string>() };
     await refreshSectionGlosses(doc, viewSettings(), ctx({ appLang: 'zh-CN', vocabulary }));
     expect(doc.querySelector('ruby.wl-gloss > rt')?.textContent).toBe('尼莫');
+  });
+
+  // The browser updates every live Range on each change to the document, and
+  // a Range lives until it is collected: one per hint made drawing a section
+  // quadratic, ~1 s for 2,000 hints (#8295).
+  it('draws every hint with one Range', () => {
+    const doc = document.implementation.createHTMLDocument('t');
+    doc.body.innerHTML = '<p>The quick fox jumps over the lazy dog</p>';
+    const createRange = vi.spyOn(doc, 'createRange');
+    applyGlosses(doc, buildSectionTextModel(doc), [
+      { start: 4, end: 9, word: 'quick', gloss: '敏捷' },
+      { start: 10, end: 13, word: 'fox', gloss: '狐狸' },
+      { start: 34, end: 37, word: 'dog', gloss: '狗' },
+    ]);
+    expect(hintsOf(doc)).toEqual(['quick:敏捷', 'fox:狐狸', 'dog:狗']);
+    expect(createRange).toHaveBeenCalledTimes(1);
   });
 
   it('joins the text a hint split back into one node', () => {

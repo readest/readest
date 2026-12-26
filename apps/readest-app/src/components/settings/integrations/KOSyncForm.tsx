@@ -16,8 +16,14 @@ import {
   parseCustomHeadersInput,
 } from '@/utils/customHeaders';
 import SubPageHeader from '../SubPageHeader';
-import { SectionTitle, SettingLabel, SettingsSelect, Tips } from '../primitives';
-import { Toggle } from '@/components/primitives/toggle';
+import {
+  BoxedList,
+  SectionTitle,
+  SettingsRow,
+  SettingsSelect,
+  SettingsSwitchRow,
+  Tips,
+} from '../primitives';
 import { allowsSelfSignedCert } from '@/utils/tls';
 import SelfSignedCertSwitch from './SelfSignedCertSwitch';
 
@@ -232,84 +238,69 @@ const KOSyncForm: React.FC<KOSyncFormProps> = ({ onBack }) => {
 
       {isConfigured ? (
         <div className='space-y-5'>
-          <div className='card eink-bordered border-base-200 bg-base-100 overflow-hidden border'>
-            <div className='divide-base-200 divide-y'>
-              {/* Each row uses min-h-14 + items-center so toggle/select/input
-                  rows render at a uniform height regardless of the embedded
-                  control's intrinsic size. Selects and inputs are end-aligned
-                  to match modern preferences-panel convention. */}
-              <label className='flex min-h-14 items-center justify-between px-4'>
-                <SettingLabel>{_('Sync Server Connected')}</SettingLabel>
-                <Toggle checked={settings.kosync.enabled} onChange={handleToggleEnabled} />
-              </label>
-              {/* SettingsSelect handles the chromeless treatment, the
-                  custom MdArrowDropDown icon at the trailing edge (so the
-                  chevron lands at the same X as the toggle's right edge),
-                  and the focus/hover signal — see DESIGN.md §5. */}
-              <div className='flex min-h-14 items-center justify-between gap-3 px-4'>
-                <SettingLabel>{_('Sync Strategy')}</SettingLabel>
+          <BoxedList>
+            <SettingsSwitchRow
+              label={_('Sync Server Connected')}
+              checked={settings.kosync.enabled}
+              onChange={handleToggleEnabled}
+            />
+            <SettingsRow label={_('Sync Strategy')}>
+              <SettingsSelect
+                value={settings.kosync.strategy}
+                onChange={handleStrategyChange}
+                ariaLabel={_('Sync Strategy')}
+                options={[
+                  { value: 'prompt', label: _('Ask on conflict') },
+                  { value: 'silent', label: _('Always use latest') },
+                  { value: 'send', label: _('Send only') },
+                  { value: 'receive', label: _('Receive only') },
+                ]}
+              />
+            </SettingsRow>
+            <SettingsRow label={_('Checksum Method')}>
+              <SettingsSelect
+                value={settings.kosync.checksumMethod}
+                onChange={handleChecksumMethodChange}
+                ariaLabel={_('Checksum Method')}
+                options={[
+                  { value: 'binary', label: _('File Content') },
+                  { value: 'filename', label: _('File Name') },
+                ]}
+              />
+            </SettingsRow>
+            {settings.kosync.checksumMethod === 'filename' && (
+              <SettingsRow label={_('File Name Format')}>
                 <SettingsSelect
-                  value={settings.kosync.strategy}
-                  onChange={handleStrategyChange}
-                  ariaLabel={_('Sync Strategy')}
+                  value={settings.kosync.filenameFormat ?? 'original'}
+                  onChange={handleFilenameFormatChange}
+                  ariaLabel={_('File Name Format')}
                   options={[
-                    { value: 'prompt', label: _('Ask on conflict') },
-                    { value: 'silent', label: _('Always use latest') },
-                    { value: 'send', label: _('Send only') },
-                    { value: 'receive', label: _('Receive only') },
+                    { value: 'original', label: _('Original') },
+                    { value: 'author-title', label: _('Author - Title') },
+                    { value: 'title-author', label: _('Title - Author') },
                   ]}
                 />
-              </div>
-              <div className='flex min-h-14 items-center justify-between gap-3 px-4'>
-                <SettingLabel>{_('Checksum Method')}</SettingLabel>
-                <SettingsSelect
-                  value={settings.kosync.checksumMethod}
-                  onChange={handleChecksumMethodChange}
-                  ariaLabel={_('Checksum Method')}
-                  options={[
-                    { value: 'binary', label: _('File Content') },
-                    { value: 'filename', label: _('File Name') },
-                  ]}
-                />
-              </div>
-              {settings.kosync.checksumMethod === 'filename' && (
-                <div className='flex min-h-14 items-center justify-between gap-3 px-4'>
-                  <SettingLabel>{_('File Name Format')}</SettingLabel>
-                  <SettingsSelect
-                    value={settings.kosync.filenameFormat ?? 'original'}
-                    onChange={handleFilenameFormatChange}
-                    ariaLabel={_('File Name Format')}
-                    options={[
-                      { value: 'original', label: _('Original') },
-                      { value: 'author-title', label: _('Author - Title') },
-                      { value: 'title-author', label: _('Title - Author') },
-                    ]}
-                  />
-                </div>
-              )}
-              {/* Mirrors KOReader's "Send document metadata" setting: include
-                  filename/title/authors in progress uploads so custom sync
-                  servers can tell which book a document hash is. Off by
-                  default, like KOReader. */}
-              <label className='flex min-h-14 items-center justify-between px-4'>
-                <SettingLabel>{_('Send Document Metadata')}</SettingLabel>
-                <Toggle
-                  checked={settings.kosync.sendMetadata ?? false}
-                  onChange={handleToggleSendMetadata}
-                />
-              </label>
-              <div className='-me-2 flex min-h-14 items-center justify-between gap-3 px-4'>
-                <SettingLabel>{_('Device Name')}</SettingLabel>
-                <input
-                  type='text'
-                  placeholder={osName ? `Readest (${osName})` : 'Readest'}
-                  className='input h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-3! ps-2! text-end text-sm hover:bg-transparent! focus:border-0! focus:bg-transparent! focus:shadow-none! focus:outline-hidden! focus:ring-0!'
-                  value={deviceName}
-                  onChange={handleDeviceNameChange}
-                />
-              </div>
-            </div>
-          </div>
+              </SettingsRow>
+            )}
+            {/* Mirrors KOReader's "Send document metadata" setting: include
+                filename/title/authors in progress uploads so custom sync
+                servers can tell which book a document hash is. Off by
+                default, like KOReader. */}
+            <SettingsSwitchRow
+              label={_('Send Document Metadata')}
+              checked={settings.kosync.sendMetadata ?? false}
+              onChange={handleToggleSendMetadata}
+            />
+            <SettingsRow label={_('Device Name')} className='-me-2'>
+              <input
+                type='text'
+                placeholder={osName ? `Readest (${osName})` : 'Readest'}
+                className='input settings-content h-9 max-w-[60%] rounded-md border-0! bg-transparent! pe-3! ps-2! text-end hover:bg-transparent! focus:border-0! focus:bg-transparent! focus:shadow-none! focus:outline-hidden! focus:ring-0!'
+                value={deviceName}
+                onChange={handleDeviceNameChange}
+              />
+            </SettingsRow>
+          </BoxedList>
 
           {settings.kosync.checksumMethod === 'filename' && (
             <Tips>
@@ -388,7 +379,8 @@ const KOSyncForm: React.FC<KOSyncFormProps> = ({ onBack }) => {
                 id='kosync-server-url'
                 type='text'
                 placeholder='https://koreader.sync.server'
-                className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+                dir='ltr'
+                className='input eink-bordered settings-content h-11 w-full focus:outline-hidden rtl:text-right'
                 spellCheck='false'
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
@@ -408,7 +400,7 @@ const KOSyncForm: React.FC<KOSyncFormProps> = ({ onBack }) => {
                 id='kosync-username'
                 type='text'
                 placeholder={_('Your Username')}
-                className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+                className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
                 spellCheck='false'
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -424,7 +416,7 @@ const KOSyncForm: React.FC<KOSyncFormProps> = ({ onBack }) => {
                 id='kosync-password'
                 type='password'
                 placeholder={_('Your Password')}
-                className='input eink-bordered h-11 w-full text-sm focus:outline-hidden'
+                className='input eink-bordered settings-content h-11 w-full focus:outline-hidden'
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete='current-password'

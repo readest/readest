@@ -57,3 +57,38 @@ export const buildSequentialAudiobookMappings = (
     return ebookChapterId ? [{ ebookChapterId, audioChapterId }] : [];
   });
 };
+
+/**
+ * Realigns the rows from one ebook chapter on: it takes the chosen audio
+ * chapter and each later ebook chapter the one after it, to the end of the
+ * audio; later rows past the end lose theirs. Earlier rows are kept. Choosing
+ * no audio skips the row: the next row takes its audio chapter and the rest
+ * follow, which undoes the shift a heading without a recording causes.
+ */
+export const realignAudiobookMappings = (
+  mappings: Record<string, string>,
+  ebookChapterIds: string[],
+  audioChapterIds: string[],
+  ebookChapterId: string,
+  audioChapterId: string,
+): Record<string, string> => {
+  const index = ebookChapterIds.indexOf(ebookChapterId);
+  const next = { ...mappings };
+  if (!audioChapterId) {
+    const moved = mappings[ebookChapterId];
+    delete next[ebookChapterId];
+    const following = ebookChapterIds[index + 1];
+    return moved && following
+      ? realignAudiobookMappings(next, ebookChapterIds, audioChapterIds, following, moved)
+      : next;
+  }
+  const later = ebookChapterIds.slice(index);
+  for (const id of later) delete next[id];
+  for (const mapping of buildSequentialAudiobookMappings(later, audioChapterIds, {
+    ebookChapterId,
+    audioChapterId,
+  })) {
+    next[mapping.ebookChapterId] = mapping.audioChapterId;
+  }
+  return next;
+};

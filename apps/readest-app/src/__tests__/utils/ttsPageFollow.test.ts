@@ -1,6 +1,31 @@
 // @vitest-environment node
 import { describe, expect, test, vi } from 'vitest';
-import { pageBreakFraction } from '@/utils/ttsPageFollow';
+import { pageAxisOffset, pageBreakFraction } from '@/utils/ttsPageFollow';
+
+// Measured in an Arabic EPUB on dev-web (1280×800, paginated, two columns): the
+// renderer's page runs from 0 to 1006 along the reading direction, and the
+// section document's right edge is at x = 4527.
+describe('pageAxisOffset', () => {
+  const end = 1006;
+  const docRect = { right: 4527 };
+  const char = (x: number) => ({ x, y: 40, right: x + 8 });
+
+  test('a right-to-left page is measured from the right edge', () => {
+    // The page being read sits at the right of the section; the last page at its left.
+    expect(pageAxisOffset(char(4503), docRect, 'x', true)).toBeLessThan(end);
+    expect(pageAxisOffset(char(4000), docRect, 'x', true)).toBeLessThan(end);
+    expect(pageAxisOffset(char(3497), docRect, 'x', true)).toBeGreaterThanOrEqual(end);
+    expect(pageAxisOffset(char(479), docRect, 'x', true)).toBeGreaterThanOrEqual(end);
+  });
+
+  test('a left-to-right page is measured from the left edge', () => {
+    expect(pageAxisOffset(char(500), docRect, 'x', false)).toBe(500);
+  });
+
+  test('pages that stack down are measured from the top', () => {
+    expect(pageAxisOffset(char(4503), docRect, 'y', true)).toBe(40);
+  });
+});
 
 // Where a page stops being able to show a sentence is a property of the layout,
 // not of the text: the same sentence breaks at a different word on a phone, at a

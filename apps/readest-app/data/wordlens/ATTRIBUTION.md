@@ -8,7 +8,7 @@
 > stripped) and capped to the first 1–2 short senses.
 
 The **en↔中文** packs use dedicated dictionaries (highest quality there); **all other
-pairs** (es/fr/de/pt/it/ru ↔ en) use the lightweight WikDict + FrequencyWords stack.
+pairs** (es/fr/de/pt/it/ru ↔ en, en → ja/nl/pl/tr) use the lightweight WikDict + FrequencyWords stack.
 **en→vi**, **en→hu** and **en→ar** have no WikDict dictionary and use the kaikki.org raw wiktextract dump instead.
 
 ## Sources
@@ -19,7 +19,7 @@ pairs** (es/fr/de/pt/it/ru ↔ en) use the lightweight WikDict + FrequencyWords 
   https://cc-cedict.org/
 - **HSK vocabulary levels** (中文 difficulty ranking) — open dataset.
   https://github.com/drkameleon/complete-hsk-vocabulary
-- **WikDict** (bilingual glosses for es/fr/de/pt/it/ru ↔ en) — CC-BY-SA 3.0,
+- **WikDict** (bilingual glosses for es/fr/de/pt/it/ru ↔ en and en → ja/nl/pl/tr) — CC-BY-SA 3.0,
   derived from DBnary / Wiktionary. https://www.wikdict.com/
 - **kaikki.org raw wiktextract dump** of the English Wiktionary (English→Vietnamese,
   English→Hungarian and English→Arabic glosses, from the `translations` of each

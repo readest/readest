@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useBookViewState } from '@/app/reader/hooks/useBookViewState';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useBookData } from '@/store/bookDataStore';
 import type { PageInfo } from '@/types/book';
@@ -39,7 +40,10 @@ const PageJumpInput: React.FC<PageJumpInputProps> = ({
   className,
 }) => {
   const _ = useTranslation();
-  const { hoveredBookKey, getView, getViewSettings } = useReaderStore();
+  const hoveredBookKey = useReaderStore((s) => s.hoveredBookKey);
+  const getView = useReaderStore((s) => s.getView);
+  const getViewSettings = useReaderStore((s) => s.getViewSettings);
+  useBookViewState(bookKey);
   const view = getView(bookKey);
   const bookData = useBookData(bookKey);
   const progress = useBookProgress(bookKey);
@@ -209,7 +213,7 @@ const PageJumpInput: React.FC<PageJumpInputProps> = ({
       className={clsx(
         'relative flex items-center rounded-md text-nowrap tabular-nums transition-colors',
         editing
-          ? 'eink-bordered bg-base-content/10'
+          ? 'eink-bordered not-eink:bg-base-content/10'
           : 'hover:bg-base-content/10 cursor-pointer bg-transparent',
         className,
       )}

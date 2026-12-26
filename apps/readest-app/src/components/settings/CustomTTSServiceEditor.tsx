@@ -4,6 +4,8 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useCustomTTSStore } from '@/store/customTTSStore';
 import {
+  isElevenLabsService,
+  isFishService,
   isMiMoService,
   OpenAICompatibleSpeechProvider,
   speechEndpoint,
@@ -157,7 +159,8 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
           <input
             id='tts-base-url'
             type='text'
-            className={inputClass}
+            dir='ltr'
+            className={`${inputClass} rtl:text-right`}
             value={draft.baseUrl}
             onChange={(e) => update({ baseUrl: e.target.value })}
             list='custom-tts-base-urls'
@@ -208,17 +211,19 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
             placeholder='Kore, Puck, Zephyr'
           />
         </Field>
-        <Field id='tts-instructions' label={_('Instructions')}>
-          <textarea
-            id='tts-instructions'
-            className='textarea textarea-sm eink-bordered w-full'
-            rows={3}
-            value={draft.instructions ?? ''}
-            onChange={(e) => update({ instructions: e.target.value })}
-            placeholder={_('Optional, for models that accept a speaking style')}
-          />
-        </Field>
-        {!isMiMoService(draft) && (
+        {!isFishService(draft) && !isElevenLabsService(draft) && (
+          <Field id='tts-instructions' label={_('Instructions')}>
+            <textarea
+              id='tts-instructions'
+              className='textarea textarea-sm eink-bordered w-full'
+              rows={3}
+              value={draft.instructions ?? ''}
+              onChange={(e) => update({ instructions: e.target.value })}
+              placeholder={_('Optional, for models that accept a speaking style')}
+            />
+          </Field>
+        )}
+        {!isMiMoService(draft) && !isFishService(draft) && !isElevenLabsService(draft) && (
           <SettingsRow label={_('Format')}>
             <SettingsSelect
               value={draft.responseFormat ?? 'mp3'}

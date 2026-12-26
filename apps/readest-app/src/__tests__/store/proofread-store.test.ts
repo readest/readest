@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, test, expect, beforeEach, vi } from 'vitest';
-import type { ViewSettings, ProofreadRule } from '@/types/book';
+import type { BookSearchConfig, ViewSettings, ProofreadRule } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 
 // ---------------------------------------------------------------------------
@@ -102,6 +102,7 @@ vi.mock('@/store/libraryStore', async () => {
 // ---------------------------------------------------------------------------
 
 import { useProofreadStore, validateReplacementRulePattern } from '@/store/proofreadStore';
+import { deserializeConfig } from '@/utils/serializer';
 
 const envConfig = {
   getAppService: vi.fn(),
@@ -372,7 +373,7 @@ describe('proofreadStore', () => {
       const rule = makeRule({ id: 'r1' });
       mockViewSettingsMap['book1'] = emptyViewSettings({ proofreadRules: [rule] });
 
-      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'r1', 'book');
+      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'r1');
 
       // The row is retained with a deletedAt tombstone so the deletion can sync
       // across devices (the per-id config merge would otherwise resurrect it).
@@ -387,7 +388,7 @@ describe('proofreadStore', () => {
       const rule = makeRule({ id: 'r1' });
       mockViewSettingsMap['book1'] = emptyViewSettings({ proofreadRules: [rule] });
 
-      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'no-match', 'book');
+      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'no-match');
 
       const rules = mockViewSettingsMap['book1']!.proofreadRules!;
       expect(rules.length).toBe(1);
@@ -476,7 +477,7 @@ describe('proofreadStore', () => {
         proofreadRules: [globalRule],
       });
 
-      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'g1', 'library');
+      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'g1');
 
       expect(mockSaveSettings).toHaveBeenCalledTimes(1);
     });
@@ -645,6 +646,139 @@ describe('proofreadStore', () => {
       await expect(
         useProofreadStore.getState().toggleRule(envConfig, 'book1', 'no-exist'),
       ).rejects.toThrow('Rule not found: no-exist');
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // #8448: rules stuck in the library list
+  // -----------------------------------------------------------------------
+  describe('book and library lists stay apart (#8448)', () => {
+    test('adding a book rule leaves the library list alone', async () => {
+      const libraryRule = makeRule({ id: 'lib', scope: 'library', pattern: 'and' });
+      const global = emptyViewSettings({ proofreadRules: [libraryRule] });
+      mockGlobalViewSettingsHolder.current = global;
+      // The reader builds a book's view settings the way initViewState does:
+      // the global settings under the config that loadBookConfig hydrated.
+      const config = deserializeConfig('{}', global, {} as BookSearchConfig);
+      mockViewSettingsMap['book1'] = { ...global, ...config.viewSettings } as ViewSettings;
+
+      await useProofreadStore.getState().addRule(envConfig, 'book1', {
+        scope: 'book',
+        pattern: 'the',
+        replacement: 'THE',
+      });
+
+      expect(mockGlobalViewSettingsHolder.current.proofreadRules).toEqual([libraryRule]);
+      expect(
+        useProofreadStore
+          .getState()
+          .getBookRules('book1')
+          .map((r) => r.pattern),
+      ).toEqual(['the']);
+    });
+
+    // Rules that earlier versions wrote into the library list by mistake keep
+    // their book or selection scope, but live in the global settings.
+    const strayRule = () => makeRule({ id: 'stray', scope: 'book', pattern: 'the' });
+    const savedGlobalRules = () => {
+      expect(mockSaveSettings).toHaveBeenCalledTimes(1);
+      const saved = mockSaveSettings.mock.calls[0]![1] as SystemSettings;
+      return saved.globalViewSettings.proofreadRules!;
+    };
+
+    test('a book rule stuck in the library list can be deleted', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [strayRule()] });
+      mockViewSettingsMap['book1'] = emptyViewSettings();
+
+      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'stray');
+
+      expect(savedGlobalRules()).toEqual([]);
+    });
+
+    test('a book rule stuck in the library list can be edited', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [strayRule()] });
+      mockViewSettingsMap['book1'] = emptyViewSettings();
+
+      await useProofreadStore
+        .getState()
+        .updateRule(envConfig, 'book1', 'stray', { scope: 'book', replacement: 'THE' });
+
+      expect(savedGlobalRules()[0]!.replacement).toBe('THE');
+    });
+
+    test('a book rule stuck in the library list can be turned off', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [strayRule()] });
+      mockViewSettingsMap['book1'] = emptyViewSettings();
+
+      await useProofreadStore.getState().toggleRule(envConfig, 'book1', 'stray');
+
+      expect(savedGlobalRules()[0]!.enabled).toBe(false);
+    });
+
+    // A book could also save a copy of the library list after it changed, so
+    // the same stray rule can be live in both lists.
+    test('a stray rule in both lists is deleted from both', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [strayRule()] });
+      mockViewSettingsMap['book1'] = emptyViewSettings({ proofreadRules: [strayRule()] });
+
+      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'stray');
+
+      expect(savedGlobalRules()).toEqual([]);
+      expect(useProofreadStore.getState().getBookRules('book1')).toEqual([]);
+    });
+
+    test('a stray rule in both lists turns off in both', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [strayRule()] });
+      mockViewSettingsMap['book1'] = emptyViewSettings({ proofreadRules: [strayRule()] });
+
+      await useProofreadStore.getState().toggleRule(envConfig, 'book1', 'stray');
+
+      expect(savedGlobalRules()[0]!.enabled).toBe(false);
+      expect(mockViewSettingsMap['book1']!.proofreadRules![0]!.enabled).toBe(false);
+    });
+
+    test('a stray rule the book already deleted can still be turned off', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [strayRule()] });
+      mockViewSettingsMap['book1'] = emptyViewSettings({
+        proofreadRules: [{ ...strayRule(), deletedAt: 1 }],
+      });
+
+      await useProofreadStore.getState().toggleRule(envConfig, 'book1', 'stray');
+
+      expect(savedGlobalRules()[0]!.enabled).toBe(false);
+    });
+
+    // A book's view settings are null while its viewer reloads after a rule
+    // change. An edit saved then must fail, so the dialog keeps it.
+    test('a book rule edit while the book reloads is rejected, not dropped', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [] });
+      mockViewSettingsMap['book1'] = null;
+
+      await expect(
+        useProofreadStore
+          .getState()
+          .updateRule(envConfig, 'book1', 'r1', { scope: 'book', replacement: 'x' }),
+      ).rejects.toThrow('No viewSettings found for book: book1');
+    });
+
+    test('a library rule can still be deleted while the book reloads', async () => {
+      const libraryRule = makeRule({ id: 'g1', scope: 'library' });
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [libraryRule] });
+      mockViewSettingsMap['book1'] = null;
+
+      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'g1');
+
+      expect(savedGlobalRules()).toEqual([]);
+    });
+
+    test('removing a rule that is in neither list saves nothing', async () => {
+      mockGlobalViewSettingsHolder.current = emptyViewSettings({ proofreadRules: [] });
+      mockViewSettingsMap['book1'] = emptyViewSettings();
+
+      await useProofreadStore.getState().removeRule(envConfig, 'book1', 'no-match');
+
+      expect(mockSaveSettings).not.toHaveBeenCalled();
+      expect(mockSaveConfig).not.toHaveBeenCalled();
     });
   });
 

@@ -14,6 +14,9 @@ import {
   convertToEpubWithWorker,
   convertFileIfNeeded,
 } from '@/services/send/conversion/conversionWorker';
+import { pageNavigateHeaders } from '@/services/send/conversion/httpHeaders';
+import { browserFetch } from '@/services/webBrowser/browserFetch';
+import type { Book } from '@/types/book';
 import type { DBSendInboxItem } from '@/types/sendRecords';
 
 // Each pass costs an auth check plus the claim RPC on Supabase, even with an
@@ -134,10 +137,12 @@ export function useInboxDrainer(): void {
 
       const importItem = async (file: File, item: DBSendInboxItem): Promise<void> => {
         const { library } = useLibraryStore.getState();
+        const retired: Book[] = [];
         const book = await ingestFile(
           {
             file,
             books: library,
+            retired,
             subjectTag: item.subject_tag ?? undefined,
             forceUpload: true,
           },
@@ -145,7 +150,7 @@ export function useInboxDrainer(): void {
         );
         if (!book) throw new Error('Import produced no book');
         // updateBooks persists the library; useBooksSync then pushes it.
-        await useLibraryStore.getState().updateBooks(envConfig, [book]);
+        await useLibraryStore.getState().updateBooks(envConfig, [...retired, book]);
       };
 
       const { processed, failed } = await drainInbox(
@@ -214,12 +219,12 @@ export function useInboxDrainer(): void {
 
 /**
  * Fetch a page's HTML for article extraction. The browser cannot fetch
- * cross-origin pages, so web goes through the SSRF-guarded proxy; the Tauri
- * apps fetch directly.
+ * cross-origin pages, so web goes through the SSRF-guarded proxy. The Tauri
+ * webview's fetch is held to CORS too, so the apps fetch natively.
  */
 async function fetchUrlHtml(url: string, apiBase: string): Promise<string> {
   if (isTauriAppPlatform()) {
-    const res = await fetch(url);
+    const res = await browserFetch(url, { headers: pageNavigateHeaders() });
     if (!res.ok) throw new Error(`Could not fetch URL (${res.status})`);
     return res.text();
   }

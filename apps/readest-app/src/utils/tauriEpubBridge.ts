@@ -127,7 +127,8 @@ const parseSpineSizes = (
     const href = hrefs.get(itemref.getAttribute('idref'));
     if (href == null) return [];
     const linear = itemref.getAttribute('linear') ?? '';
-    return [{ size: sizes[resolveOpfHref(href, opfPath)] ?? 0, linear }];
+    const path = resolveOpfHref(href, opfPath);
+    return [{ size: sizes[path] ?? sizes[path.replaceAll('%23', '#')] ?? 0, linear }];
   });
 };
 
@@ -197,8 +198,9 @@ export const tryNativeParseEpub = async (
         metadata: BookMetadata;
         rendition?: BookDoc['rendition'];
       };
+      sanitizeXML: (xml: string) => string;
     };
-    const opfXml = bytesArrayToString(rust.opfBytes);
+    const opfXml = epubModule.sanitizeXML(bytesArrayToString(rust.opfBytes));
     const { metadata, rendition } = epubModule.parseEpubMetadataFromXML(opfXml);
     const sections = parseSpineSizes(opfXml, rust.opfPath, rust.sizes ?? {});
 

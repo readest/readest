@@ -48,7 +48,11 @@ export interface InstallPackageResponse {
 
 export interface SetSystemUIVisibilityRequest {
   visible: boolean;
+  /** Android: show the navigation buttons, on a device that navigates with them. */
+  navigationBarVisible: boolean;
   darkMode: boolean;
+  /** Android: the theme the next launch opens in, 'auto' for the system's. */
+  launchTheme?: 'auto' | 'light' | 'dark';
 }
 
 export interface SetSystemUIVisibilityResponse {
@@ -95,6 +99,8 @@ export interface GetSafeAreaInsetsResponse {
   statusBarHidden?: boolean;
   /** iPhone Duo: hinge status and folding region (window points). */
   fold?: DuoFoldState;
+  /** Android: the edges its navigation buttons cover while shown; absent with gestures. */
+  navigationBar?: { right: number; bottom: number; left: number };
   error?: string;
 }
 
@@ -190,6 +196,8 @@ export async function setMulticastLock(acquire: boolean): Promise<void> {
 //    toolbar. Chromium shows it through paths that never fire a cancelable
 //    `contextmenu` event, so DOM-level preventDefault can't stop it;
 //    MainActivity refuses floating action modes while this flag is set.
+//    Several surfaces can hold it at once: set it through
+//    holdSystemSelectionMenuOff (#8885), never directly.
 //    On iOS (#8045) it gates the edit menu (Copy / Look Up / Share), which
 //    starts off; useSystemSelectionMenu lets it through for selected app text.
 export async function setSelectionSuppressed(
@@ -776,6 +784,8 @@ export async function icloudEnsureDownloaded(
 export interface QueryPenCapabilitiesResponse {
   isBoox: boolean;
   rawDrawing: boolean;
+  /** The app can paint the pen's live stroke over the page (Android). */
+  nativeInk: boolean;
 }
 
 export async function queryPenCapabilities(): Promise<QueryPenCapabilitiesResponse> {
@@ -789,6 +799,11 @@ export interface StartRawDrawingRequest {
   height: number;
   strokeWidth: number;
   strokeColor: string;
+  marker: boolean;
+  /** The pen erases: it reports its path but paints nothing. */
+  erasing: boolean;
+  /** Areas over the region that the pen taps instead of drawing on. */
+  excludes: { left: number; top: number; width: number; height: number }[];
 }
 
 export async function startRawDrawing(request: StartRawDrawingRequest): Promise<void> {
@@ -816,12 +831,17 @@ export interface OnDeviceLLMStatusResponse {
   languages?: string[];
 }
 
+/** A reply shape the on-device model generates in, declared in OnDeviceLLM.swift. */
+export type OnDeviceLLMFormat = 'xray';
+
 export interface OnDeviceLLMGenerateRequest {
   requestId: string;
   instructions: string;
   prompt: string;
   temperature?: number;
   maxTokens?: number;
+  /** Generate the reply in this shape (guided generation). */
+  format?: OnDeviceLLMFormat;
 }
 
 export async function getOnDeviceLLMStatus(): Promise<OnDeviceLLMStatusResponse> {

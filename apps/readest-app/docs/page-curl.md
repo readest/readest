@@ -61,13 +61,13 @@ after WebKit's next presentation update, followed by one display refresh.
 ## Android
 
 Android tracks MotionEvents and uses Choreographer to settle a released sheet.
-EGL rendering runs on a dedicated thread. Settlement submits one pose at a time,
-then waits for the hardware layer to acquire that image before advancing. An
-EGL presentation timestamp is checked against the acquired SurfaceTexture
-timestamp from a hardware frame-commit callback. Delayed frames advance the
-animation clock by at most 1/6 of the minimum 100 ms duration, preserving
-intermediate poses under GPU load. The next pose is submitted directly from the
-acknowledgement. Finger-follow updates retain their coalesced draw path.
+EGL rendering runs on a dedicated thread. Settlement draws a pose on every
+display refresh through the same coalesced path as finger-follow updates, and
+holds its clock while an earlier pose has yet to reach the hardware layer. Delayed
+frames advance the animation clock by at most 1/6 of the minimum 100 ms
+duration, preserving intermediate poses under GPU load. Before the turn
+completes, the final pose's EGL presentation timestamp is checked against the
+acquired SurfaceTexture timestamp from a hardware frame-commit callback.
 
 The final sheet stays visible until a WebView visual-state callback and committed
 Activity frame confirm the destination. Idle preview restoration uses the same
@@ -113,6 +113,8 @@ disables a second system force-dark pass.
 and cancellation for the fallback path. `PageTurnBuffer` caches up to three
 page images and invalidates them when layout or visible content changes.
 Platforms with a native cover keep it over the outgoing page during capture.
+Windows and Linux have none, so a turn back there never captures the previous
+page: the outgoing page turns away in the mirror image of a forward turn.
 
 Set `NEXT_PUBLIC_PAGE_CURL_DIAGNOSTICS=1` when building to enable page-turn timing
 diagnostics. Normal builds leave diagnostics disabled.

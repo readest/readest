@@ -32,6 +32,7 @@ function dispatchWheelMessage(
   deltaY = 100,
   nativeScrollY = false,
   ctrlKey = false,
+  { x, y } = { x: 30 - deltaY, y: 40 },
 ) {
   // useMouseEvent listens on `message`, not `window.postMessage` directly,
   // so we dispatch a MessageEvent manually for synchronous delivery.
@@ -44,10 +45,15 @@ function dispatchWheelMessage(
       deltaMode: 0,
       ctrlKey,
       nativeScrollY,
+      windowX: x,
+      windowY: y,
     },
   });
   window.dispatchEvent(event);
 }
+
+const pinchRenderer = () =>
+  Object.assign(document.createElement('div'), { pinchZoom: vi.fn(), pinchEnd: vi.fn() });
 
 describe('useMouseEvent wheel handling', () => {
   afterEach(() => {
@@ -79,12 +85,18 @@ describe('useMouseEvent wheel handling', () => {
     expect(fn2).toHaveBeenCalledTimes(1);
   });
 
-  test('a PDF pinch previews each wheel update and commits only once after the gesture', () => {
+  // WKWebView reports a trackpad pinch as ctrl+wheel with deltaY = -100 times
+  // the gesture's magnification, and Preview (PDFKit) multiplies its scale by
+  // 1 + magnification per event (#8359): twenty 0.01 steps take PDFKit from
+  // any zoom to 1.2202 times it.
+  test.each([
+    100, 150, 240,
+  ])('a PDF pinch from zoom %i scales as Preview does and commits once', (startZoom) => {
     vi.useFakeTimers();
     const pinchZoom = vi.fn();
     const pinchEnd = vi.fn();
-    zoom.getBookData.mockReturnValue({ book: { format: 'PDF' } });
-    zoom.getViewSettings.mockReturnValue({ zoomLevel: 150 });
+    zoom.getBookData.mockReturnValue({ isFixedLayout: true });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: startZoom });
     zoom.getView.mockReturnValue({ renderer: { pinchZoom, pinchEnd } });
 
     function Wrapper() {
@@ -93,12 +105,13 @@ describe('useMouseEvent wheel handling', () => {
     }
 
     render(<Wrapper />);
-    dispatchWheelMessage('pdf', -80, false, true);
-    vi.advanceTimersByTime(60);
-    dispatchWheelMessage('pdf', -40, false, true);
-    vi.advanceTimersByTime(60);
-    expect(pinchZoom).toHaveBeenNthCalledWith(1, 158 / 150);
-    expect(pinchZoom).toHaveBeenNthCalledWith(2, 162 / 150);
+    for (let i = 0; i < 20; i++) {
+      dispatchWheelMessage('pdf', -1, false, true);
+      vi.advanceTimersByTime(16);
+    }
+    expect(pinchZoom).toHaveBeenCalledTimes(20);
+    expect(pinchZoom.mock.lastCall?.[0]).toBeCloseTo(1.2202, 2);
+    expect(pinchZoom.mock.lastCall?.slice(1)).toEqual([{ x: 31, y: 40 }, false]);
     expect(pinchEnd).not.toHaveBeenCalled();
     expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
 
@@ -106,19 +119,107 @@ describe('useMouseEvent wheel handling', () => {
     expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
     expect(eventDispatcher.dispatch).toHaveBeenCalledExactlyOnceWith('pinch-zoom', {
       bookKey: 'pdf',
-      zoomLevel: 162,
+      zoomLevel: Math.round(startZoom * Math.exp(0.2)),
     });
+  });
+
+  // A Ctrl+wheel mouse notch takes the same path, at 40 per line in WKWebView
+  // and about 100-120 in Chromium; it stays one 10% step instead of a jump.
+  test.each([
+    [-40, 111],
+    [-120, 111],
+    [120, 90],
+  ])('a ctrl+wheel notch of %i on a PDF at zoom 100 commits zoom %i', (deltaY, zoomLevel) => {
+    vi.useFakeTimers();
+    zoom.getBookData.mockReturnValue({ isFixedLayout: true });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: 100 });
+    zoom.getView.mockReturnValue({ renderer: pinchRenderer() });
+
+    function Wrapper() {
+      useMouseEvent('pdf', vi.fn());
+      return null;
+    }
+
+    render(<Wrapper />);
+    dispatchWheelMessage('pdf', deltaY, false, true);
+    vi.runAllTimers();
+    expect(eventDispatcher.dispatch).toHaveBeenCalledExactlyOnceWith('pinch-zoom', {
+      bookKey: 'pdf',
+      zoomLevel,
+    });
+  });
+
+  test.each([true, false])('glides through wheel notches and commits once, e-ink: %s', (eink) => {
+    vi.useFakeTimers();
+    const renderer = pinchRenderer();
+    renderer.toggleAttribute('eink', eink);
+    zoom.getBookData.mockReturnValue({ isFixedLayout: true });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: 100 });
+    zoom.getView.mockReturnValue({ renderer });
+
+    function Wrapper() {
+      useMouseEvent('pdf', vi.fn());
+      return null;
+    }
+
+    render(<Wrapper />);
+    for (let i = 0; i < 4; i++) {
+      dispatchWheelMessage('pdf', -120, false, true);
+      vi.advanceTimersByTime(250);
+    }
+    expect(renderer.pinchZoom.mock.calls.map((call) => call[2])).toEqual(Array(4).fill(!eink));
+    expect(renderer.pinchEnd).not.toHaveBeenCalled();
+
+    vi.runAllTimers();
+    expect(renderer.pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  // The preview keeps the spot first under its point at that point, as
+  // fixed-layout-pinch-at-fingers.browser tests, so where a spot goes follows
+  // from the calls.
+  test('keeps the spot under the pointer there when it moves between notches', () => {
+    vi.useFakeTimers();
+    const renderer = pinchRenderer();
+    zoom.getBookData.mockReturnValue({ isFixedLayout: true });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: 100 });
+    zoom.getView.mockReturnValue({ renderer });
+
+    function Wrapper() {
+      useMouseEvent('pdf', vi.fn());
+      return null;
+    }
+
+    render(<Wrapper />);
+    dispatchWheelMessage('pdf', -120, false, true, { x: 100, y: 100 });
+    vi.advanceTimersByTime(100);
+    const pointer = { x: 300, y: 200 };
+    dispatchWheelMessage('pdf', -120, false, true, pointer);
+    const [[ratio1, point1], [ratio2, point2]] = renderer.pinchZoom.mock.calls as [
+      [number, typeof pointer],
+      [number, typeof pointer],
+    ];
+    // Where the spot under the pointer after the first notch is after the second
+    for (const axis of ['x', 'y'] as const) {
+      const spot = point2[axis] + (ratio2 / ratio1) * (pointer[axis] - point1[axis]);
+      expect(spot).toBeCloseTo(pointer[axis]);
+    }
+    vi.runAllTimers();
+    expect(renderer.pinchEnd).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   // No re-render follows a pinch that comes back to the zoom it started from,
   // so the renderer must not keep the preview's position for one.
-  test('a PDF pinch back to the starting zoom ends without a commit', () => {
+  // A resize stores the renderer's unrounded scale, so the start can be a
+  // fraction.
+  test.each([
+    150, 150.4,
+  ])('a PDF pinch back to starting zoom %d ends without a commit', (startZoom) => {
     vi.useFakeTimers();
-    const pinchZoom = vi.fn();
-    const pinchEnd = vi.fn();
-    zoom.getBookData.mockReturnValue({ book: { format: 'PDF' } });
-    zoom.getViewSettings.mockReturnValue({ zoomLevel: 150 });
-    zoom.getView.mockReturnValue({ renderer: { pinchZoom, pinchEnd } });
+    const renderer = pinchRenderer();
+    const { pinchZoom, pinchEnd } = renderer;
+    zoom.getBookData.mockReturnValue({ isFixedLayout: true });
+    zoom.getViewSettings.mockReturnValue({ zoomLevel: startZoom });
+    zoom.getView.mockReturnValue({ renderer });
 
     function Wrapper() {
       useMouseEvent('pdf', vi.fn());
@@ -129,7 +230,7 @@ describe('useMouseEvent wheel handling', () => {
     dispatchWheelMessage('pdf', -100, false, true);
     dispatchWheelMessage('pdf', 100, false, true);
     vi.runAllTimers();
-    expect(pinchZoom).toHaveBeenNthCalledWith(2, 1);
+    expect(pinchZoom.mock.calls[1]?.[0]).toBeCloseTo(1);
     expect(pinchEnd).toHaveBeenCalledExactlyOnceWith(false);
     expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
   });
@@ -137,9 +238,9 @@ describe('useMouseEvent wheel handling', () => {
   // In Parallel Read the sidebar can show the other book (#8213).
   test.each([
     ['EPUB', -100, 'zoom-in'],
-    ['CBZ', 100, 'zoom-out'],
+    ['MOBI', 100, 'zoom-out'],
   ])('ctrl+wheel on a %s zooms the book it was made on', (format, deltaY, event) => {
-    zoom.getBookData.mockReturnValue({ book: { format } });
+    zoom.getBookData.mockReturnValue({ book: { format }, isFixedLayout: false });
 
     function Wrapper() {
       useMouseEvent('book-2', vi.fn());

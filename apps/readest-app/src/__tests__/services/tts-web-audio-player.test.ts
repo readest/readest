@@ -1,8 +1,14 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { WebAudioPlayer, type WebAudioPlayerEvent } from '@/services/tts/WebAudioPlayer';
-import { FakeAudioContext, makeBuffer } from './tts-fake-audio';
+import {
+  WebAudioPlayer,
+  setKeepAliveNativePlayout,
+  startAudioKeepAlive,
+  stopAudioKeepAlive,
+  type WebAudioPlayerEvent,
+} from '@/services/tts/WebAudioPlayer';
+import { FakeAudioContext, FakeToneContext, makeBuffer } from './tts-fake-audio';
 
 const SAFETY = 0.03;
 
@@ -335,6 +341,68 @@ describe('WebAudioPlayer pause/resume and interruption', () => {
     expect(ctx.resumeCalls).toBe(before);
   });
 
+  test('a new session after a pause plays', async () => {
+    const { ctx, player } = setup();
+    await player.ensureContext();
+    player.startSession(() => {});
+    await player.pauseContext();
+    // Speaking again while paused, e.g. from a line of the lyrics view.
+    player.startSession(() => {});
+    await player.ensureContext();
+    expect(player.isUserPaused()).toBe(false);
+    expect(ctx.state).toBe('running');
+  });
+
+  test('a pause while the context resumes keeps it suspended', async () => {
+    const { ctx, player } = setup();
+    await player.ensureContext();
+    player.startSession(() => {});
+    await player.pauseContext();
+    let resumed!: () => void;
+    ctx.resumeGate = new Promise<void>((resolve) => {
+      resumed = resolve;
+    });
+    player.startSession(() => {});
+    const starting = player.ensureContext();
+    // Pause lands before the context is running again.
+    await player.pauseContext();
+    resumed();
+    await starting;
+    expect(ctx.state).toBe('suspended');
+  });
+
+  test('a pause while Play resumes the context keeps it suspended', async () => {
+    const { ctx, player } = setup();
+    await player.ensureContext();
+    player.startSession(() => {});
+    await player.pauseContext();
+    let resumed!: () => void;
+    ctx.resumeGate = new Promise<void>((resolve) => {
+      resumed = resolve;
+    });
+    const playing = player.resumeContext();
+    await player.pauseContext();
+    resumed();
+    await playing;
+    expect(ctx.state).toBe('suspended');
+  });
+
+  test('a pause while the context auto-resumes keeps it suspended', async () => {
+    const { ctx, player, onEvent } = setup();
+    await player.ensureContext();
+    const gen = player.startSession(onEvent);
+    player.scheduleChunk(gen, makeBuffer(2), { trimStartSec: 0, mediaScale: 1, gapSec: 0 });
+    let resumed!: () => void;
+    ctx.resumeGate = new Promise<void>((resolve) => {
+      resumed = resolve;
+    });
+    ctx.setState('interrupted');
+    await player.pauseContext();
+    resumed();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ctx.state).toBe('suspended');
+  });
+
   test('resumeContext throws when the context refuses to run again', async () => {
     const { ctx, player } = setup();
     await player.ensureContext();
@@ -343,6 +411,154 @@ describe('WebAudioPlayer pause/resume and interruption', () => {
       ctx.state = 'interrupted';
     };
     await expect(player.resumeContext()).rejects.toThrow();
+  });
+});
+
+describe('WebAudioPlayer fades', () => {
+  const FADE = 0.01;
+  const timing = { trimStartSec: 0, mediaScale: 1, gapSec: 0.5 };
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  // Two 2s sentences 0.5s apart, one second into the first.
+  const playing = async () => {
+    const { ctx, player, events, onEvent } = setup();
+    await player.ensureContext();
+    const gen = player.startSession(onEvent);
+    player.scheduleChunk(gen, makeBuffer(2), timing);
+    player.scheduleChunk(gen, makeBuffer(2), timing);
+    await ctx.advanceTo(SAFETY + 1);
+    return { ctx, player, events, gen };
+  };
+  // The context runs on until the fade has been heard.
+  const pause = async (ctx: FakeAudioContext, player: WebAudioPlayer) => {
+    const paused = player.pauseContext();
+    ctx.currentTime += 0.5;
+    await vi.advanceTimersByTimeAsync(500);
+    await paused;
+  };
+
+  test('Pause fades the speech out, then suspends the context', async () => {
+    const { ctx, player } = await playing();
+    const now = ctx.currentTime;
+    const paused = player.pauseContext();
+    expect(ctx.gains[0]?.changes).toEqual([
+      [1, now],
+      [0, now + FADE],
+    ]);
+    expect(ctx.sources[0]!.stoppedAt).toBeCloseTo(now + FADE, 5);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(ctx.state).toBe('running');
+    await vi.advanceTimersByTimeAsync(50);
+    await paused;
+    expect(ctx.state).toBe('suspended');
+  });
+
+  test('Play goes on from where Pause came, faded in', async () => {
+    const { ctx, player, events } = await playing();
+    await pause(ctx, player);
+    const start = ctx.currentTime + SAFETY;
+    await player.resumeContext();
+    const [first, second] = ctx.sources.slice(2);
+    expect(first?.startedAt).toBeCloseTo(start, 5);
+    expect(first!.offset).toBeCloseTo(1, 5);
+    expect(ctx.gains[2]?.changes).toEqual([
+      [0, ctx.currentTime],
+      [0, start],
+      [1, start + FADE],
+    ]);
+    // The next sentence keeps its distance, from its start.
+    expect(second!.startedAt! - first!.endTime).toBeCloseTo(0.5, 5);
+    expect(second!.offset).toBe(0);
+    expect(ctx.gains[3]!.changes).toEqual([]);
+    await ctx.advanceTo(first!.endTime);
+    expect(events.at(-1)).toEqual({ type: 'chunk-start', chunkIndex: 1 });
+  });
+
+  test('holds the playback position while paused', async () => {
+    const { ctx, player, gen } = await playing();
+    await pause(ctx, player);
+    expect(player.getPlaybackPosition(gen)?.mediaTimeSec).toBeCloseTo(1, 5);
+    await player.resumeContext();
+    // Nor does it step back on Play, when the latency is known again.
+    ctx.outputLatency = 0.05;
+    expect(player.getPlaybackPosition(gen)?.mediaTimeSec).toBeCloseTo(1, 5);
+    await ctx.advanceTo(ctx.currentTime + SAFETY + 0.5);
+    expect(player.getPlaybackPosition(gen)?.mediaTimeSec).toBeCloseTo(1.45, 5);
+  });
+
+  test('a sentence that arrives while paused waits for Play, and the next follows it', async () => {
+    const { ctx, player, gen } = await playing();
+    const paused = player.pauseContext();
+    player.scheduleChunk(gen, makeBuffer(1), timing);
+    expect(ctx.sources).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(500);
+    await paused;
+    await player.resumeContext();
+    player.scheduleChunk(gen, makeBuffer(1), timing);
+    const [, second, third, fourth] = ctx.sources.slice(2);
+    expect(third!.startedAt! - second!.endTime).toBeCloseTo(0.5, 5);
+    expect(fourth!.startedAt! - third!.endTime).toBeCloseTo(0.5, 5);
+  });
+
+  test('Play or Stop before the context suspends keeps it running', async () => {
+    for (const press of ['play', 'stop']) {
+      const { ctx, player } = await playing();
+      // The browser can take a moment to answer.
+      ctx.resume = () => new Promise((resolve) => setTimeout(resolve, 50));
+      const paused = player.pauseContext();
+      await vi.advanceTimersByTimeAsync(480);
+      if (press === 'play') void player.resumeContext();
+      else player.abortSession();
+      await vi.advanceTimersByTimeAsync(500);
+      await paused;
+      expect(ctx.suspendCalls).toBe(0);
+    }
+  });
+
+  test('a second Pause gets its whole fade', async () => {
+    const { ctx, player } = await playing();
+    void player.pauseContext();
+    ctx.currentTime += 0.1;
+    await vi.advanceTimersByTimeAsync(100);
+    await player.resumeContext();
+    void player.pauseContext();
+    await vi.advanceTimersByTimeAsync(450);
+    expect(ctx.state).toBe('running');
+    await vi.advanceTimersByTimeAsync(50);
+    expect(ctx.state).toBe('suspended');
+  });
+
+  test('a Pause during the fade-in fades out from there', async () => {
+    const { ctx, player } = await playing();
+    await pause(ctx, player);
+    await player.resumeContext();
+    ctx.currentTime += SAFETY + FADE / 2;
+    const now = ctx.currentTime;
+    const { gain } = ctx.gains[2]!;
+    gain.value = 0.5;
+    void player.pauseContext();
+    expect(ctx.gains[2]!.changes.slice(-2)).toEqual([
+      [0.5, now],
+      [0, now + FADE],
+    ]);
+    expect(ctx.gains[2]!.changes).toHaveLength(4);
+  });
+
+  test('a skip fades the speech out, and the next session starts at full volume', async () => {
+    const { ctx, player } = await playing();
+    const now = ctx.currentTime;
+    const next = player.startSession(() => {});
+    player.scheduleChunk(next, makeBuffer(1), timing);
+    expect(ctx.gains[0]?.changes).toEqual([
+      [1, now],
+      [0, now + FADE],
+    ]);
+    expect(ctx.sources[0]!.stoppedAt).toBeCloseTo(now + FADE, 5);
+    expect(ctx.sources[2]!.startedAt).toBeCloseTo(now + SAFETY, 5);
+    // On a gain of its own: the faded one can stay silent.
+    expect(ctx.gains[2]!.changes).toEqual([]);
   });
 });
 
@@ -381,7 +597,7 @@ describe('WebAudioPlayer playback position', () => {
     const gen = player.startSession(onEvent);
     player.scheduleChunk(gen, makeBuffer(2), { trimStartSec: 0, mediaScale: 1, gapSec: 0 });
     // The speakers play what the clock rendered 50 ms ago.
-    Object.assign(ctx, { outputLatency: 0.05 });
+    ctx.outputLatency = 0.05;
     await ctx.advanceTo(SAFETY + 1);
     expect(player.getPlaybackPosition(gen)?.mediaTimeSec).toBeCloseTo(0.95, 5);
   });
@@ -412,5 +628,112 @@ describe('WebAudioPlayer buffers', () => {
     const buffer = await player.decode(new ArrayBuffer(96000));
     expect(buffer.sampleRate).toBe(48000);
     expect(buffer.duration).toBeCloseTo(2, 5);
+  });
+});
+
+// Some Bluetooth headphones whine at any non-zero signal, however quiet, so the
+// tone plays only when a frozen page would miss a headset Play (#8708).
+describe('audio keep-alive tone', () => {
+  const show = (value: 'visible' | 'hidden') => {
+    setVisibility(value);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  beforeEach(() => {
+    FakeToneContext.oscillators = [];
+    vi.stubGlobal('AudioContext', FakeToneContext);
+  });
+
+  afterEach(() => {
+    stopAudioKeepAlive();
+    setKeepAliveNativePlayout(false);
+    vi.unstubAllGlobals();
+  });
+
+  test('plays only while the page is hidden', () => {
+    startAudioKeepAlive();
+    expect(FakeToneContext.sounding).toBe(false);
+    show('hidden');
+    expect(FakeToneContext.sounding).toBe(true);
+    show('visible');
+    expect(FakeToneContext.sounding).toBe(false);
+    show('hidden');
+    expect(FakeToneContext.sounding).toBe(true);
+    stopAudioKeepAlive();
+    expect(FakeToneContext.sounding).toBe(false);
+    show('visible');
+    show('hidden');
+    expect(FakeToneContext.sounding).toBe(false);
+  });
+
+  test('starts at once when asked for while the page is hidden', () => {
+    show('hidden');
+    startAudioKeepAlive();
+    expect(FakeToneContext.sounding).toBe(true);
+  });
+
+  test('stays off while the media service resumes the native player itself', () => {
+    show('hidden');
+    startAudioKeepAlive();
+    setKeepAliveNativePlayout(true);
+    expect(FakeToneContext.sounding).toBe(false);
+    setKeepAliveNativePlayout(false);
+    expect(FakeToneContext.sounding).toBe(true);
+  });
+});
+
+// A default AudioContext asks Android for a low-latency stream. A device with
+// an MMAP output path plays that stream past the mixer, and a BOOX Palma 3
+// (Android 16) never applied the system volume to it: Read Aloud played at
+// full volume with every volume muted.
+describe('AudioContext output stream', () => {
+  const ANDROID_UA =
+    'Mozilla/5.0 (Linux; Android 16; Palma3 Build/BP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/146.0.7680.178 Mobile Safari/537.36';
+  const OTHER_UAS = [
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0',
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36',
+  ];
+  const created: Array<AudioContextOptions | undefined> = [];
+  class SpyContext extends FakeToneContext {
+    constructor(options?: AudioContextOptions) {
+      super();
+      created.push(options);
+    }
+  }
+  const setUserAgent = (ua: string) =>
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => ua });
+
+  // The shared context is a module singleton: each run loads a fresh module.
+  const openReadAloudContexts = async (ua: string) => {
+    setUserAgent(ua);
+    vi.resetModules();
+    const audio = await import('@/services/tts/WebAudioPlayer');
+    await audio.ensureSharedAudioContext();
+    setVisibility('hidden');
+    audio.startAudioKeepAlive();
+    audio.stopAudioKeepAlive();
+    setVisibility('visible');
+  };
+
+  beforeEach(() => {
+    created.length = 0;
+    vi.stubGlobal('AudioContext', SpyContext);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as { userAgent?: string }).userAgent;
+  });
+
+  test('speech and the keep-alive tone ask Android for a playback stream', async () => {
+    await openReadAloudContexts(ANDROID_UA);
+    expect(created).toEqual([{ latencyHint: 'playback' }, { latencyHint: 'playback' }]);
+  });
+
+  test('other platforms keep the default context', async () => {
+    for (const ua of OTHER_UAS) await openReadAloudContexts(ua);
+    expect(created).toEqual(OTHER_UAS.flatMap(() => [undefined, undefined]));
   });
 });

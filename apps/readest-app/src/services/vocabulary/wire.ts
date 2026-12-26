@@ -50,6 +50,19 @@ export const rowToEntry = (r: VocabularyRow): VocabularyEntry => ({
   deletedAt: r.deleted_at == null ? null : Number(r.deleted_at),
 });
 
+/**
+ * The row with U+0000 removed from every string. Postgres can't store it in
+ * text or jsonb, and one in any row fails the whole upsert.
+ */
+export const stripNul = <T>(value: T): T => {
+  if (typeof value === 'string') return value.replace(/\u0000/g, '') as T;
+  if (Array.isArray(value)) return value.map(stripNul) as T;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, stripNul(v)])) as T;
+  }
+  return value;
+};
+
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -62,7 +75,8 @@ export const validateRow = (value: unknown): string | null => {
   }
   if (!r['word_key'] || r['id'] !== entryId(r['lang'], r['word_key'])) return 'id mismatch';
   // postgrest-js quotes `.in()` values but doesn't escape a double quote.
-  if (r['id'].includes('"')) return 'bad id';
+  // Postgres can't store a NUL, and dropping one from the key would change the id.
+  if (r['id'].includes('"') || r['id'].includes('\u0000')) return 'bad id';
   if (!STATES.includes(r['state'] as VocabularyState)) return 'bad state';
   if (r['hint'] != null && !isString(r['hint'])) return 'bad hint';
   if (!isNumber(r['created_at']) || !isNumber(r['modified_at'])) return 'bad timestamps';

@@ -1,14 +1,20 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import HandwritingOverlay from '@/app/reader/components/handwriting/HandwritingOverlay';
+import { eventDispatcher } from '@/utils/event';
 
 const h = vi.hoisted(() => ({
   enabled: false,
   layers: [] as { strokes: unknown[]; rect: unknown }[],
   setHoveredBookKey: vi.fn(),
   setErasing: vi.fn(),
+  setEnabled: vi.fn(),
+  tapInk: vi.fn(() => true),
+  selection: null as object | null,
+  recolorSelected: vi.fn(),
+  deleteSelected: vi.fn(),
 }));
 
 vi.mock('@/app/reader/hooks/useHandwriting', () => ({
@@ -16,8 +22,15 @@ vi.mock('@/app/reader/hooks/useHandwriting', () => ({
     visible: true,
     editable: true,
     enabled: h.enabled,
-    setEnabled: vi.fn(),
-    hitTest: () => false,
+    setEnabled: h.setEnabled,
+    tapInk: h.tapInk,
+    openNote: null,
+    closeNote: vi.fn(),
+    noteWidth: null,
+    setNoteWidth: vi.fn(),
+    turnsBySwipe: false,
+    canUndo: false,
+    canRedo: false,
     layers: h.layers,
     cellRect: { left: 0, top: 0, width: 400, height: 800 },
     containerRef: vi.fn(),
@@ -34,41 +47,77 @@ vi.mock('@/app/reader/hooks/useHandwriting', () => ({
     selectPenWidth: vi.fn(),
     tool: 'pen',
     selectTool: vi.fn(),
-    saveDrawing: vi.fn(),
+    refreshObstructions: vi.fn(),
+    selecting: false,
+    setSelecting: vi.fn(),
+    selectBox: null,
+    selection: h.selection,
+    recolorSelected: h.recolorSelected,
+    deleteSelected: h.deleteSelected,
   }),
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 
-vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({ setHoveredBookKey: h.setHoveredBookKey }),
+vi.mock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: (size: number) => size }));
+
+vi.mock('@/store/settingsStore', () => ({
+  useSettingsStore: () => ({ settings: { globalViewSettings: { isEink: false } } }),
 }));
 
-vi.mock('@/app/reader/components/handwriting/HandwritingBars', () => ({
-  HandwritingDock: () => <div data-testid='handwriting-dock' />,
+vi.mock('@/store/readerStore', () => ({
+  useReaderStore: () => ({ setHoveredBookKey: h.setHoveredBookKey }),
 }));
 
 afterEach(() => {
   cleanup();
   h.layers = [];
+  h.selection = null;
   h.setHoveredBookKey.mockClear();
   h.setErasing.mockClear();
+  h.setEnabled.mockClear();
+  h.tapInk.mockClear();
 });
 
 const insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 describe('HandwritingOverlay', () => {
+  it('recolors and deletes the selected ink from the bar beside it', () => {
+    h.enabled = true;
+    const rect = { left: 100, top: 300, width: 100, height: 60 };
+    h.selection = { ids: ['a'], rect, color: '#1a1a1a', marker: false };
+    render(<HandwritingOverlay bookKey='book-1' gridInsets={insets} />);
+    const bar = screen.getByRole('button', { name: 'Delete' }).closest('[data-ink-exclude]')!;
+    fireEvent.click(bar.querySelectorAll('[aria-label="Ink Color"]')[1]!);
+    expect(h.recolorSelected).toHaveBeenCalledWith('#1f6feb');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(h.deleteSelected).toHaveBeenCalled();
+  });
+
   it('hides the header and footer when drawing starts, so they cannot cover the toolbar', () => {
     h.enabled = true;
     render(<HandwritingOverlay bookKey='book-1' gridInsets={insets} />);
     expect(h.setHoveredBookKey).toHaveBeenCalledWith(null);
   });
 
-  it('shows its dock in place of the reader footer, with no bar over the page top', () => {
+  it('leaves drawing with Done', () => {
     h.enabled = true;
     render(<HandwritingOverlay bookKey='book-1' gridInsets={insets} />);
-    expect(screen.getByTestId('handwriting-dock')).toBeTruthy();
-    expect(screen.queryByTestId('handwriting-top-bar')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(h.setEnabled).toHaveBeenCalledWith(false);
+  });
+
+  it('gives a tap on the page to the ink there, and passes it on when there is none', () => {
+    h.enabled = false;
+    render(<HandwritingOverlay bookKey='book-1' gridInsets={insets} />);
+    const tap = (bookKey: string) =>
+      eventDispatcher.dispatchSync('iframe-single-click', { bookKey, windowX: 40, windowY: 50 });
+    expect(tap('book-1')).toBe(true);
+    expect(h.tapInk).toHaveBeenCalledWith(40, 50);
+    h.tapInk.mockReturnValueOnce(false);
+    expect(tap('book-1')).toBe(false);
+    expect(tap('book-2')).toBe(false);
+    expect(h.tapInk).toHaveBeenCalledTimes(2);
   });
 
   it('starts each drawing session with the pen, not the eraser left on last time', () => {

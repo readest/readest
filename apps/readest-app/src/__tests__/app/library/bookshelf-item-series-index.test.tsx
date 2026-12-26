@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { Book } from '@/types/book';
 
-const bookItem = vi.hoisted(() => vi.fn((_props: { seriesIndex?: number }) => null));
+const bookItem = vi.hoisted(() => vi.fn((_props: { seriesIndex?: number | string }) => null));
 
 vi.mock('@tauri-apps/api/menu', () => ({ Menu: { new: vi.fn() }, MenuItem: { new: vi.fn() } }));
 vi.mock('@tauri-apps/plugin-opener', () => ({ revealItemInDir: vi.fn() }));
@@ -74,6 +74,19 @@ describe('series index on grid cards inside a series group (#6347)', () => {
     renderItem({ item: { ...book, metadata: { ...book.metadata!, seriesIndex: 0 } } });
     expect(lastSeriesIndex()).toBe(0);
     expect(screen.getByRole('button', { name: "Caliban's War #0" })).toBeTruthy();
+  });
+
+  it('badges a comic with its printed number (#9239)', () => {
+    const series = { name: 'The Expanse', position: '12a' };
+    renderItem({
+      item: {
+        ...book,
+        format: 'CBZ',
+        metadata: { ...book.metadata!, seriesIndex: 12, belongsTo: { series } },
+      },
+    });
+    expect(lastSeriesIndex()).toBe('12a');
+    expect(screen.getByRole('button', { name: "Caliban's War #12a" })).toBeTruthy();
   });
 
   it.each([

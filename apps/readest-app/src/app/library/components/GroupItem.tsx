@@ -8,6 +8,7 @@ import { BooksGroup } from '@/types/book';
 import { LibraryViewModeType, LibraryCoverFitType } from '@/types/settings';
 import BookCover from '@/components/BookCover';
 import { useSettingsStore } from '@/store/settingsStore';
+import { getDirFromUILanguage } from '@/utils/rtl';
 
 interface GroupItemProps {
   mode: LibraryViewModeType;
@@ -35,6 +36,8 @@ const GroupItem: React.FC<GroupItemProps> = ({
   const groupLabel = group.localized ? _(group.displayName) : group.displayName;
   const { settings } = useSettingsStore();
   const iconSize15 = useResponsiveSize(15);
+  // The start arrow sits on the right in an RTL UI; name each by its side.
+  const isRtl = getDirFromUILanguage() === 'rtl';
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(false);
@@ -45,8 +48,11 @@ const GroupItem: React.FC<GroupItemProps> = ({
       const hasOverflow = container.scrollWidth > container.clientWidth;
 
       if (hasOverflow) {
-        const isAtStart = container.scrollLeft <= 5;
-        const isAtEnd = container.scrollLeft >= container.scrollWidth - container.clientWidth - 5;
+        // scrollLeft is 0 at the start in both directions and goes negative
+        // toward the end in RTL, so compare its magnitude.
+        const offset = Math.abs(container.scrollLeft);
+        const isAtStart = offset <= 5;
+        const isAtEnd = offset >= container.scrollWidth - container.clientWidth - 5;
         setShowLeftArrow(!isAtStart);
         setShowRightArrow(!isAtEnd);
       } else {
@@ -75,25 +81,16 @@ const GroupItem: React.FC<GroupItemProps> = ({
     checkScrollArrows();
   };
 
-  const scrollLeft = () => {
-    if (scrollContainerRef.current) {
-      const container = scrollContainerRef.current;
-      const scrollAmount = container.clientWidth * 0.5;
-      const currentScroll = container.scrollLeft;
-      const targetScroll = Math.max(0, currentScroll - scrollAmount);
-      container.scrollTo({ left: targetScroll, behavior: 'smooth' });
-    }
-  };
-
-  const scrollRight = () => {
-    if (scrollContainerRef.current) {
-      const container = scrollContainerRef.current;
-      const scrollAmount = container.clientWidth * 0.5;
-      const currentScroll = container.scrollLeft;
-      const maxScroll = container.scrollWidth - container.clientWidth;
-      const targetScroll = Math.min(maxScroll, currentScroll + scrollAmount);
-      container.scrollTo({ left: targetScroll, behavior: 'smooth' });
-    }
+  // direction: -1 toward the start of the row, 1 toward the end. The browser
+  // clamps scrollBy to the row, and RTL rows grow toward negative scrollLeft.
+  const scrollByHalf = (direction: -1 | 1) => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const rtl = getComputedStyle(container).direction === 'rtl';
+    container.scrollBy({
+      left: direction * (rtl ? -1 : 1) * container.clientWidth * 0.5,
+      behavior: 'smooth',
+    });
   };
 
   const stopEvent = (e: React.MouseEvent | React.TouchEvent) => {
@@ -104,13 +101,13 @@ const GroupItem: React.FC<GroupItemProps> = ({
   const handleLeftArrowClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    scrollLeft();
+    scrollByHalf(-1);
   };
 
   const handleRightArrowClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    scrollRight();
+    scrollByHalf(1);
   };
 
   return (
@@ -169,44 +166,44 @@ const GroupItem: React.FC<GroupItemProps> = ({
             ))}
           </div>
           {mode === 'list' && showLeftArrow && (
-            <div className='absolute left-[-0.5px] top-0 h-full w-12'>
-              <div className='from-base-200/85 via-base-200/20 absolute inset-0 bg-linear-to-r to-transparent'></div>
+            <div className='absolute start-[-0.5px] top-0 h-full w-12'>
+              <div className='from-base-200/85 via-base-200/20 absolute inset-0 bg-linear-to-r to-transparent rtl:bg-linear-to-l'></div>
               <button
-                aria-label={_('Scroll left')}
+                aria-label={isRtl ? _('Scroll right') : _('Scroll left')}
                 onClick={handleLeftArrowClick}
                 onPointerDown={(e) => stopEvent(e)}
                 onPointerUp={(e) => stopEvent(e)}
                 onPointerMove={(e) => stopEvent(e)}
                 onPointerCancel={(e) => stopEvent(e)}
                 onPointerLeave={(e) => stopEvent(e)}
-                className='absolute left-2 top-1/2 -translate-y-1/2 transition-all duration-200 hover:scale-110'
+                className='absolute start-2 top-1/2 -translate-y-1/2 transition-all duration-200 hover:scale-110'
               >
                 <div className='bg-base-100 border-base-content/10 hover:border-base-content/30 rounded-full border p-1 shadow-xs transition-colors duration-200'>
                   <MdChevronLeft
                     size={16}
-                    className='text-base-content/50 hover:text-base-content/70'
+                    className='text-base-content/50 hover:text-base-content/70 rtl:-scale-x-100'
                   />
                 </div>
               </button>
             </div>
           )}
           {mode === 'list' && showRightArrow && (
-            <div className='absolute right-[-0.5px] top-0 h-full w-12'>
-              <div className='from-base-200/85 via-base-200/20 absolute inset-0 bg-linear-to-l to-transparent'></div>
+            <div className='absolute end-[-0.5px] top-0 h-full w-12'>
+              <div className='from-base-200/85 via-base-200/20 absolute inset-0 bg-linear-to-l to-transparent rtl:bg-linear-to-r'></div>
               <button
-                aria-label={_('Scroll right')}
+                aria-label={isRtl ? _('Scroll left') : _('Scroll right')}
                 onClick={handleRightArrowClick}
                 onPointerDown={(e) => stopEvent(e)}
                 onPointerUp={(e) => stopEvent(e)}
                 onPointerMove={(e) => stopEvent(e)}
                 onPointerCancel={(e) => stopEvent(e)}
                 onPointerLeave={(e) => stopEvent(e)}
-                className='absolute right-2 top-1/2 -translate-y-1/2 transition-all duration-200 hover:scale-110'
+                className='absolute end-2 top-1/2 -translate-y-1/2 transition-all duration-200 hover:scale-110'
               >
                 <div className='bg-base-100 border-base-content/10 hover:border-base-content/30 rounded-full border p-1 shadow-xs transition-colors duration-200'>
                   <MdChevronRight
                     size={16}
-                    className='text-base-content/50 hover:text-base-content/70'
+                    className='text-base-content/50 hover:text-base-content/70 rtl:-scale-x-100'
                   />
                 </div>
               </button>
@@ -216,7 +213,8 @@ const GroupItem: React.FC<GroupItemProps> = ({
         {mode === 'list' && (
           <div
             title={groupLabel}
-            className='text-base-content/75 w-28 min-w-24 max-w-40 overflow-hidden text-ellipsis text-base font-semibold'
+            dir='auto'
+            className='text-base-content/75 w-28 min-w-24 max-w-40 overflow-hidden text-ellipsis text-base font-semibold [text-align:-webkit-match-parent] [text-align:match-parent]'
           >
             {groupLabel}
           </div>
@@ -225,7 +223,7 @@ const GroupItem: React.FC<GroupItemProps> = ({
           <div className='absolute inset-0 bg-black opacity-30 transition-opacity duration-300'></div>
         )}
         {isSelectMode && (
-          <div className='absolute bottom-1 right-1'>
+          <div className='absolute bottom-1 end-1'>
             {groupSelected ? (
               <MdCheckCircle className='fill-blue-500' />
             ) : (
@@ -237,9 +235,11 @@ const GroupItem: React.FC<GroupItemProps> = ({
       {mode === 'grid' && !coverOnly && (
         <div className={clsx('flex w-full flex-col pt-2')}>
           <div className='min-w-0 flex-1'>
+            {/* Its own direction, as for book titles in BookItem. */}
             <h4
               title={groupLabel}
-              className='block overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold'
+              dir='auto'
+              className='block overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold [text-align:-webkit-match-parent] [text-align:match-parent]'
             >
               {groupLabel}
             </h4>

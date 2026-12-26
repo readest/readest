@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   MdChevronLeft,
   MdChevronRight,
@@ -72,7 +72,7 @@ const ParagraphBar: React.FC<ParagraphBarProps> = ({
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const { hoveredBookKey } = useReaderStore();
+  const { hoveredBookKey, setParagraphBar } = useReaderStore();
   // Mirrors the TTS mini player: 26px transport glyphs, a 20px close.
   const iconSize20 = useResponsiveSize(20);
   const iconSize26 = useResponsiveSize(26);
@@ -203,6 +203,35 @@ const ParagraphBar: React.FC<ParagraphBarProps> = ({
 
   const isHiddenByHover = hoveredBookKey === bookKey;
   const isVisible = isBarVisible && !isHiddenByHover;
+
+  // The TTS mini player centers in the same bottom spot: tell it how far the
+  // bar reaches up while it shows, so it rises above the bar and its settings.
+  const barRef = useRef<HTMLDivElement>(null);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!isVisible || !bar) {
+      setParagraphBar(null);
+      return;
+    }
+    const settings = settingsRef.current;
+    const measure = () => {
+      const top = Math.min(
+        bar.getBoundingClientRect().top,
+        settings?.getBoundingClientRect().top ?? Infinity,
+      );
+      setParagraphBar({ bookKey, height: Math.round(window.innerHeight - top) });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    // Border box: a safe-area change moves the bar through its padding alone.
+    observer.observe(bar, { box: 'border-box' });
+    if (settings) observer.observe(settings);
+    return () => {
+      observer.disconnect();
+      setParagraphBar(null);
+    };
+  }, [isVisible, showSettings, bookKey, setParagraphBar]);
   const fontScale = PARAGRAPH_FONT_SCALE_OPTIONS[fontScaleIndex] ?? 1;
   const progress =
     totalParagraphs > 0 ? Math.round(((currentIndex + 1) / totalParagraphs) * 100) : 0;
@@ -221,6 +250,7 @@ const ParagraphBar: React.FC<ParagraphBarProps> = ({
 
   return (
     <div
+      ref={barRef}
       className={clsx(
         // `fixed` (not `absolute`) so the bar centers on the viewport like the
         // overlay paragraph; `absolute` centered it on the gridcell, which is
@@ -248,6 +278,7 @@ const ParagraphBar: React.FC<ParagraphBarProps> = ({
           the paragraph can be larger than the book text on big screens. */}
       {showSettings && (
         <div
+          ref={settingsRef}
           className={clsx(
             'absolute bottom-full left-1/2 mb-2 -translate-x-1/2',
             'not-eink:bg-base-300 eink-bordered rounded-2xl shadow-lg',

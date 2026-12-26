@@ -104,6 +104,13 @@ export const normalizedLangCode = (lang: string | null | undefined): string => {
   return lang.split('-')[0]!.toLowerCase();
 };
 
+// A book can declare Tagalog (tl) while the browser and Edge voices use
+// Filipino (fil). Match them for speech without changing the book's tag.
+export const speechLangCode = (lang: string): string => {
+  const code = normalizedLangCode(lang);
+  return code === 'fil' ? 'tl' : code;
+};
+
 export const isSameLang = (lang1?: string | null, lang2?: string | null): boolean => {
   if (!lang1 || !lang2) return false;
   const normalizedLang1 = normalizedLangCode(lang1);
@@ -114,8 +121,11 @@ export const isSameLang = (lang1?: string | null, lang2?: string | null): boolea
 export const isValidLang = (lang?: string) => {
   if (!lang) return false;
   if (typeof lang !== 'string') return false;
-  if (['und', 'mul', 'mis', 'zxx'].includes(lang)) return false;
+  // Compare the normalized code: language tags are case-insensitive, and
+  // `und`, `mul`, `mis` and `zxx` are themselves listed in ISO 639-2, so an
+  // `UND` or `und-Latn` that slipped past this check would count as valid.
   const code = normalizedLangCode(lang);
+  if (['und', 'mul', 'mis', 'zxx'].includes(code)) return false;
   return iso6392.some((l) => l.iso6391 === code || l.iso6392B === code || l.iso6392T === code);
 };
 
@@ -212,15 +222,49 @@ export const detectLanguage = (content: string): string => {
   }
 };
 
+// Keep the text of the script that carries the page. detectLanguage samples only
+// the top of its text, and a journal page can open with an abstract in another
+// script. On an English page, the sentences left out still get a voice of their
+// own language from inferLangFromScript. Two CJK characters count as one word. A
+// page with no CJK or Hebrew is returned as it is.
+const keepMainScript = (text: string): string => {
+  const latinWords = countMatches(text, /\p{Script=Latin}+/gu);
+  const otherWords =
+    countMatches(text, /\p{Script=Hebrew}+/gu) +
+    countMatches(
+      text,
+      /[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu,
+    ) /
+      2;
+  if (!otherWords) return text;
+  return text.replace(
+    otherWords < latinWords ? new RegExp(SCRIPT_LANG_CHARS, 'gu') : /\p{Script=Latin}+/gu,
+    ' ',
+  );
+};
+
 // A PDF rarely declares a language, and its text layer is always tagged `en`, so
 // Read Aloud picks the voice from the page being read. Short pages (a cover, a
-// heading) are left alone: too little text to tell English from its neighbours.
-export const getPDFSpeechLang = (primaryLang: string | undefined, pageText: string): string => {
-  if (isValidLang(primaryLang) && !['en', 'eng'].includes(normalizedLangCode(primaryLang))) {
+// heading) go by their script alone: too little text to tell English from its
+// neighbours.
+// English is what an undeclared language falls back to, so it only counts when
+// it was set for the book (`isLanguageSet`, see isBookLanguageSet).
+export const getPDFSpeechLang = (
+  primaryLang: string | undefined,
+  pageText: string,
+  isLanguageSet = false,
+): string => {
+  if (
+    isValidLang(primaryLang) &&
+    (isLanguageSet || !['en', 'eng'].includes(normalizedLangCode(primaryLang)))
+  ) {
     return primaryLang!;
   }
   const text = pageText.replace(/\s+/g, ' ').trim();
-  return text.length >= 100 ? detectLanguage(text) : 'en';
+  const prose = stripLanguageNoise(text);
+  return text.length >= 100
+    ? detectLanguage(keepMainScript(prose))
+    : inferLangFromScript(prose, 'en');
 };
 
 export const getLanguageInfo = (lang: string) => {

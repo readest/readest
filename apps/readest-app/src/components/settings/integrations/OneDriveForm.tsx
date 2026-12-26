@@ -98,7 +98,13 @@ const OneDriveForm: React.FC = () => {
   };
 
   const handleDisconnect = async () => {
-    await runOneDriveDisconnect();
+    try {
+      await runOneDriveDisconnect();
+    } catch (e) {
+      console.warn('[onedrive] disconnect failed', e);
+      eventDispatcher.dispatch('toast', { type: 'error', message: _('Failed to disconnect') });
+      return;
+    }
     // Switch OneDrive off and clear its account label (a full teardown).
     // Other providers keep syncing.
     await persistCloudProviderEnabled(envConfig, 'onedrive', false, (s) => ({

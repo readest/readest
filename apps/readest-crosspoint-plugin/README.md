@@ -13,6 +13,8 @@ for [CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader) e-reade
   position with Readest, with no sync server to set up.
 - **Highlights**: with **Sync Clippings** on, the reader's clippings and your
   Readest highlights sync both ways.
+- **Vocabulary**: with **Save Vocabulary Lookups** on, the words you look up on
+  the reader go to Readest's Vocabulary.
 
 ## Requirements
 
@@ -114,13 +116,39 @@ the same text nearby. The reader shows no colors or notes, so those stay in
 Readest. An X3 or X4 holds 256 clippings a book, so it gets at most a book's
 first 256 highlights.
 
+## Vocabulary
+
+Turn on **Save Vocabulary Lookups** in the reader's **Reader** settings
+(CrossPoint 2.1 or later). The reader then saves each word you look up to
+`/Vocabulary.txt` on the SD card. It sends no event for them, so the
+**Readest** card on the web **Plugins** page sends them instead. Once the
+browser has a key (below), each time the page opens it sends the words looked
+up since the last send, and **Send vocabulary** sends them when you ask.
+Without a key, opening the page only counts them: press **Send vocabulary**
+to approve the browser.
+
+The card can't read the reader's key, so the browser keeps a key of its own.
+The first time a browser sends, it shows a code to approve, as Sign in does,
+with the Readest account the reader is signed in to; a browser you signed in
+with already has one. Signing in again or out revokes
+these keys too; a key Readest couldn't be reached to revoke stays valid until a
+later sign-in or sign-out revokes it.
+
+Each word is added to Readest's Vocabulary as a lookup in Readest is: under the
+language of the Readest book with the same title (when several share it, the
+one by the same first author; otherwise no language, as for a book not in your
+library), without changing whether it's Learning or Mastered. The
+reader saves no sentence, so the word stands in for it, and the definition
+stays on the reader. Vocabulary goes one way: words you mark or delete in
+Readest stay as they are on the reader.
+
 ## Development
 
 Tests live with the app, in
 `apps/readest-app/src/__tests__/crosspoint-plugin/readest-plugin.test.ts`. The
 server side is the device sign-in routes in `apps/readest-app/src/app/api/auth/device/`,
 shared with KOReader and Readest, the routes in `apps/readest-app/src/app/api/crosspoint/`
-(catalog, reading sessions, the KOSync-compatible progress routes and the
+(catalog, reading sessions, vocabulary, the KOSync-compatible progress routes and the
 clippings API under `api/v1/clippings`) and the `/link` page where codes are
 approved. Reader keys and pending sign-ins live in the tables from
 `docker/volumes/db/migrations/024_crosspoint_devices.sql`; a clipping is a

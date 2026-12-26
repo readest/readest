@@ -30,6 +30,33 @@ const makeSine = (seconds: number, freq: number) => {
   return out;
 };
 
+// A vowel-like tone (130 Hz, 20 harmonics) with a 20 ms noise burst at
+// `burstAtSec`, like a "t" or "k" release. burstMs 0 gives the vowel alone.
+const makeVowelWithBurst = (burstAtSec: number, burstMs: number) => {
+  const out = new Float32Array(SR);
+  for (let i = 0; i < out.length; i++) {
+    const phase = (2 * Math.PI * 130 * i) / SR;
+    let v = 0;
+    for (let k = 1; k <= 20; k++) v += Math.sin(k * phase) / k;
+    out[i] = 0.05 * v;
+  }
+  let seed = 7;
+  const start = Math.round(burstAtSec * SR);
+  const length = Math.round((burstMs / 1000) * SR);
+  for (let i = 0; i < length; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const noise = (seed / 2147483647) * 2 - 1;
+    out[start + i]! += 0.6 * noise * Math.sin((Math.PI * i) / length);
+  }
+  return out;
+};
+
+const energy = (samples: Float32Array, from: number, to: number) => {
+  let sum = 0;
+  for (let i = Math.max(0, from); i < Math.min(samples.length, to); i++) sum += samples[i]! ** 2;
+  return sum;
+};
+
 const zeroCrossingsPerSec = (samples: Float32Array) => {
   let crossings = 0;
   for (let i = 1; i < samples.length; i++) {
@@ -60,9 +87,30 @@ describe('timeStretch', () => {
     const output = timeStretch(input, SR, 1.5);
     const inputZps = zeroCrossingsPerSec(input); // ~880
     const outputZps = zeroCrossingsPerSec(output);
-    // A resampler would land near 1320; WSOLA must stay near the input rate.
+    // A resampler would land near 1320; the stretch must stay near the input rate.
     expect(outputZps).toBeGreaterThan(inputZps * 0.97);
     expect(outputZps).toBeLessThan(inputZps * 1.03);
+  });
+
+  test.each([1.5, 2, 3])('keeps a short consonant burst at tempo %s wherever it falls', (tempo) => {
+    // Splicing fixed frames drops whole stretches of input at speed-up, so a
+    // consonant that falls in one vanishes. 20 offsets cover the splice cycle.
+    const vowel = makeVowelWithBurst(0.3, 0);
+    for (let k = 0; k < 20; k++) {
+      const at = 0.3 + k * 0.0074;
+      const input = makeVowelWithBurst(at, 20);
+      const burstEnergy = energy(input, 0, input.length) - energy(vowel, 0, vowel.length);
+      const output = timeStretch(input, SR, tempo);
+      const vowelOutput = timeStretch(vowel, SR, tempo);
+      // The burst lands near at / tempo; the vowel alone fills that window too.
+      const center = Math.round((at * SR) / tempo);
+      const half = Math.round(0.04 * SR);
+      const kept =
+        (energy(output, center - half, center + half) -
+          energy(vowelOutput, center - half, center + half)) /
+        burstEnergy;
+      expect(kept, `burst at ${at.toFixed(4)}s`).toBeGreaterThan(0.1);
+    }
   });
 
   test('tempo 1 returns an equal-length copy, not the same reference', () => {
@@ -89,8 +137,8 @@ describe('timeStretch', () => {
     expect(output.every((s) => Number.isFinite(s))).toBe(true);
   });
 
-  test('very short input is returned as a copy (below two frames)', () => {
-    const input = makeSine(0.05, 440); // 50ms < 2 x 40ms frames
+  test('very short input is returned as a copy (below two of the longest pitch periods)', () => {
+    const input = makeSine(0.02, 440); // 20ms < 2 x (1/65 Hz) ≈ 31ms
     const output = timeStretch(input, SR, 2);
     expect(output.length).toBe(input.length);
   });

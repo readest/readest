@@ -41,6 +41,7 @@ import AnkiAudioPanel from './AnkiAudioPanel';
 import AnkiEntryPanel from './AnkiEntryPanel';
 import AnkiImportPanel from './AnkiImportPanel';
 import AnkiProfilesPanel from './AnkiProfilesPanel';
+import SourceLine from './SourceLine';
 import VocabularyDetail from './VocabularyDetail';
 import { useAnkiLink } from './useAnkiLink';
 
@@ -517,14 +518,11 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
                         </span>
                       )}
                     </span>
-                    <span className='not-eink:opacity-60 w-full truncate text-xs'>
-                      {[
-                        e.occurrences[0]?.bookTitle,
-                        new Date(lastSeen(e)).toLocaleDateString(getLocale()),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
+                    <SourceLine
+                      bookTitle={e.occurrences[0]?.bookTitle}
+                      at={lastSeen(e)}
+                      className='w-full text-xs'
+                    />
                   </button>
                 </li>
               ))}

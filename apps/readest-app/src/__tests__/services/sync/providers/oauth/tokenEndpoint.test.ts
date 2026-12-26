@@ -46,6 +46,26 @@ describe('tokenEndpoint', () => {
     expect(tokens).toEqual({ accessToken: 'AT', refreshToken: 'RT', expiresAt: 3540 * 1000 });
   });
 
+  test('exchangeCode sends the client secret when the provider issued one', async () => {
+    const fetchFn = vi.fn(async (_url: string, _init: RequestInit) =>
+      jsonResponse({ access_token: 'AT', token_type: 'Bearer' }),
+    );
+    await exchangeCode(
+      {
+        code: 'C',
+        verifier: 'V',
+        clientId: 'cid',
+        clientSecret: 'secret',
+        redirectUri: 'readest://neodb-auth',
+        tokenEndpoint: 'https://neodb.social/oauth/token',
+      },
+      fetchFn,
+    );
+    const form = new URLSearchParams(fetchFn.mock.calls[0]?.[1].body as string);
+    expect(form.get('client_secret')).toBe('secret');
+    expect(form.get('client_id')).toBe('cid');
+  });
+
   test('refreshAccessToken posts a refresh grant with no redirect_uri or secret', async () => {
     let captured: { init: RequestInit } | undefined;
     const fetchFn = vi.fn(async (_url: string, init: RequestInit) => {

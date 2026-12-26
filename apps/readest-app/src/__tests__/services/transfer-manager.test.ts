@@ -2,6 +2,7 @@
 import { describe, test, expect, beforeEach, afterEach, vi, type Mock } from 'vitest';
 import { useTransferStore, TransferItem } from '@/store/transferStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useLibraryStore } from '@/store/libraryStore';
 import type { SystemSettings } from '@/types/settings';
 import { setCachedUserPlan } from '@/services/sync/cloudSyncProvider';
 import { runFileBookDownload } from '@/services/sync/file/runLibrarySync';
@@ -25,6 +26,9 @@ import { transferManager } from '@/services/transferManager';
 import { eventDispatcher } from '@/utils/event';
 import { readFlowState } from '@/services/sync/dataFlow/log';
 import type { Book } from '@/types/book';
+import type { EnvConfigType } from '@/services/environment';
+import { recordPurge } from '@/services/deletedDownload';
+import { markBookDeleted } from '@/utils/book';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 function makeBook(overrides: Partial<Book> = {}): Book {
@@ -291,6 +295,28 @@ describe('TransferManager', () => {
       const id1 = transferManager.queueUpload(makeBook());
       const id2 = transferManager.queueUpload(makeBook());
       expect(id1).toBe(id2);
+    });
+
+    test('never uploads a BookOrbit book to Readest Cloud', async () => {
+      const appService = makeAppService();
+      await transferManager.initialize(
+        appService as never,
+        () => [makeBook()],
+        vi.fn(),
+        translationFn,
+      );
+
+      const book = makeBook({
+        downloadedAt: 1,
+        metadata: {
+          title: 'T',
+          author: 'A',
+          language: 'en',
+          bookOrbitSource: 'bookorbit:ebook:1:2',
+        },
+      });
+      expect(transferManager.queueUpload(book)).toBeNull();
+      expect(Object.keys(useTransferStore.getState().transfers)).toEqual([]);
     });
 
     test('respects custom priority', async () => {
@@ -839,13 +865,12 @@ describe('TransferManager', () => {
 
       expect(runFileBookDownload).toHaveBeenCalledWith(
         expect.objectContaining({ getAppService: expect.any(Function) }),
-        book,
+        expect.objectContaining({ hash: book.hash }),
         expect.any(Function),
         id,
       );
       expect(appService['downloadBook']).not.toHaveBeenCalled();
-      expect(updateBook).toHaveBeenCalledWith(book);
-      expect(book.downloadedAt).toBeTruthy();
+      expect(updateBook).toHaveBeenCalledWith({ ...book, downloadedAt: expect.any(Number) });
       expect(useTransferStore.getState().transfers[id]?.status).toBe('completed');
     });
 
@@ -878,7 +903,7 @@ describe('TransferManager', () => {
       expect(runFileBookDownload).toHaveBeenCalled();
       expect(appService['downloadBook']).toHaveBeenCalledTimes(readestEnabled ? 1 : 0);
       expect(updateBook).toHaveBeenCalledTimes(readestEnabled ? 1 : 0);
-      expect(!!book.downloadedAt).toBe(readestEnabled);
+      expect(!!updateBook.mock.lastCall?.[0].downloadedAt).toBe(readestEnabled);
       const transfer = useTransferStore.getState().transfers[id]!;
       if (readestEnabled) {
         expect(transfer.status).toBe('completed');
@@ -928,6 +953,285 @@ describe('TransferManager', () => {
       expect(transfer!.status).toBe('completed');
     });
 
+    describe('reading the book during a transfer (#9146)', () => {
+      const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+      const envConfig = {
+        getAppService: async () => ({ saveLibraryBooks }),
+      } as unknown as EnvConfigType;
+      const turnPage = () =>
+        useLibraryStore.getState().updateBookProgress('h1', [50, 100], 'reading');
+      const savedBook = () => saveLibraryBooks.mock.lastCall![0][0] as Book;
+      // What cloudService.uploadBook sets on the book it is given.
+      const finishUpload = (b: Book, at: number) => {
+        b.deletedAt = null;
+        b.fileSyncDeletionRequestedAt = null;
+        b.updatedAt = b.uploadedAt = b.downloadedAt = b.coverDownloadedAt = at;
+      };
+
+      const setup = async (overrides: Partial<Book> = {}) => {
+        const book = makeBook({ hash: 'h1', progress: [1, 100], ...overrides });
+        useLibraryStore.getState().setLibrary([book]);
+        const appService = makeAppService();
+        await transferManager.initialize(
+          appService as never,
+          () => useLibraryStore.getState().library,
+          (b) => useLibraryStore.getState().updateBook(envConfig, b),
+          translationFn,
+        );
+        return { book, appService };
+      };
+
+      test('an upload keeps the new progress and saves what the upload set', async () => {
+        const { book, appService } = await setup({ deletedAt: 1500 });
+        const finishedAt = Date.now() + 1000;
+        (appService['uploadBook'] as Mock).mockImplementation(async (b: Book) => {
+          turnPage();
+          finishUpload(b, finishedAt);
+        });
+
+        transferManager.queueUpload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook().progress).toEqual([50, 100]);
+        expect(savedBook()).toMatchObject({
+          readingStatus: 'reading',
+          deletedAt: null,
+          fileSyncDeletionRequestedAt: null,
+          updatedAt: finishedAt,
+          uploadedAt: expect.any(Number),
+          downloadedAt: finishedAt,
+          coverDownloadedAt: finishedAt,
+        });
+      });
+
+      test.each([
+        ['after a page turn', true],
+        ['without a page turn', false],
+      ])('a book deleted during its upload stays deleted (%s) (#9229)', async (_name, turned) => {
+        const { book, appService } = await setup();
+        const deletedAt = Date.now();
+        (appService['uploadBook'] as Mock).mockImplementation(async (b: Book) => {
+          if (turned) turnPage();
+          const current = useLibraryStore.getState().library[0]!;
+          markBookDeleted(current, deletedAt, false);
+          await useLibraryStore.getState().updateBook(envConfig, current);
+          finishUpload(b, deletedAt + 1000);
+        });
+
+        transferManager.queueUpload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook()).toMatchObject({
+          deletedAt,
+          fileSyncDeletionRequestedAt: deletedAt,
+          downloadedAt: null,
+          coverDownloadedAt: null,
+          uploadedAt: expect.any(Number),
+        });
+      });
+
+      test('a local copy removed during an upload stays removed (#9229)', async () => {
+        const { book, appService } = await setup({ downloadedAt: 1000 });
+        (appService['uploadBook'] as Mock).mockImplementation(async (b: Book) => {
+          const current = useLibraryStore.getState().library[0]!;
+          current.downloadedAt = null;
+          await useLibraryStore.getState().updateBook(envConfig, current);
+          finishUpload(b, Date.now());
+        });
+
+        transferManager.queueUpload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook()).toMatchObject({
+          downloadedAt: null,
+          uploadedAt: expect.any(Number),
+        });
+      });
+
+      const uploadStatus = () =>
+        Object.values(useTransferStore.getState().transfers).find((t) => t.type === 'upload')!
+          .status;
+
+      test('a book deleted while its upload waits is never uploaded (#9229)', async () => {
+        const { book, appService } = await setup();
+        transferManager.pauseQueue();
+        transferManager.queueUpload(book);
+
+        transferManager.queueDelete(book, 1, true);
+        await vi.advanceTimersByTimeAsync(0);
+        transferManager.resumeQueue();
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(uploadStatus()).toBe('cancelled');
+        expect(appService['uploadBook']).not.toHaveBeenCalled();
+      });
+
+      test('a book deleted during its upload is not reported uploaded (#9229)', async () => {
+        const { book, appService } = await setup();
+        (appService['uploadBook'] as Mock).mockImplementation(async (b: Book) => {
+          const current = useLibraryStore.getState().library[0]!;
+          markBookDeleted(current, Date.now(), false);
+          await useLibraryStore.getState().updateBook(envConfig, current);
+          transferManager.queueDelete(current, 1, true);
+          finishUpload(b, Date.now());
+        });
+
+        transferManager.queueUpload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(uploadStatus()).toBe('cancelled');
+        expect(eventDispatcher.dispatch).not.toHaveBeenCalledWith(
+          'toast',
+          expect.objectContaining({ message: 'Book uploaded: Test Book' }),
+        );
+        // The queued cloud delete still finds the files the upload put there.
+        expect(appService['deleteBook']).toHaveBeenCalledWith(
+          expect.objectContaining({ uploadedAt: expect.any(Number) }),
+          'cloud',
+        );
+      });
+
+      test('a download keeps the new progress and saves what the download set', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['downloadBook'] as Mock).mockImplementation(async (b: Book) => {
+          turnPage();
+          b.downloadedAt = b.coverDownloadedAt = Date.now();
+        });
+
+        transferManager.queueDownload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook().progress).toEqual([50, 100]);
+        expect(savedBook()).toMatchObject({
+          downloadedAt: expect.any(Number),
+          coverDownloadedAt: expect.any(Number),
+        });
+        // The download doesn't stamp updatedAt, so the page turn's must survive.
+        expect(savedBook().updatedAt).toBeGreaterThan(2000);
+      });
+
+      const downloadStatus = () =>
+        Object.values(useTransferStore.getState().transfers).find((t) => t.type === 'download')!
+          .status;
+      const deleteBook = async (purge = false) => {
+        const current = useLibraryStore.getState().library[0]!;
+        markBookDeleted(current, Date.now(), purge);
+        await useLibraryStore.getState().updateBook(envConfig, current);
+      };
+
+      test.each([
+        ['deleted', false],
+        ['purged', true],
+      ])('a book %s during its download loses the file again (#9232)', async (_name, purge) => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['downloadBook'] as Mock).mockImplementation(async (b: Book) => {
+          await deleteBook(purge);
+          b.downloadedAt = b.coverDownloadedAt = Date.now();
+        });
+
+        transferManager.queueDownload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(useLibraryStore.getState().library[0]).toMatchObject({
+          deletedAt: expect.any(Number),
+          downloadedAt: null,
+          coverDownloadedAt: null,
+        });
+        expect(appService['deleteBook']).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ hash: 'h1' }),
+          'local',
+        );
+        expect(downloadStatus()).toBe('cancelled');
+        expect(eventDispatcher.dispatch).not.toHaveBeenCalled();
+      });
+
+      test('a clock set back does not make an old purge count again (#9232)', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['downloadBook'] as Mock).mockImplementation(() => deleteBook());
+        recordPurge('h1');
+        await vi.advanceTimersByTimeAsync(1000);
+        vi.setSystemTime(Date.now() - 3_600_000);
+
+        transferManager.queueDownload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(appService['deleteBook']).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ hash: 'h1' }),
+          'local',
+        );
+      });
+
+      test('Delete All Books during a download leaves no file behind (#9232)', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['downloadBook'] as Mock).mockImplementation(async (b: Book) => {
+          useLibraryStore.getState().setLibrary([]);
+          b.downloadedAt = Date.now();
+        });
+
+        transferManager.queueDownload(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(appService['deleteBook']).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ hash: 'h1' }),
+          'local',
+        );
+        expect(downloadStatus()).toBe('cancelled');
+        expect(useLibraryStore.getState().library).toEqual([]);
+      });
+
+      test('a download that fails after its book was deleted is not retried (#9232)', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['downloadBook'] as Mock).mockImplementation(async () => {
+          await deleteBook();
+          throw new Error('No such file or directory');
+        });
+
+        transferManager.queueDownload(book);
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(downloadStatus()).toBe('cancelled');
+        expect(appService['downloadBook']).toHaveBeenCalledTimes(1);
+      });
+
+      test('a book deleted while its download waits is never downloaded (#9232)', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        transferManager.pauseQueue();
+        transferManager.queueDownload(book);
+        await deleteBook();
+        transferManager.resumeQueue();
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(downloadStatus()).toBe('cancelled');
+        expect(appService['downloadBook']).not.toHaveBeenCalled();
+      });
+
+      test('a cloud delete keeps the new progress and saves what the delete set', async () => {
+        const { book, appService } = await setup({ uploadedAt: 1000 });
+        (appService['deleteBook'] as Mock).mockImplementation(async (b: Book) => {
+          turnPage();
+          b.uploadedAt = null;
+          b.updatedAt = Date.now() + 1000;
+        });
+
+        transferManager.queueDelete(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook().progress).toEqual([50, 100]);
+        expect(savedBook()).toMatchObject({ uploadedAt: null, updatedAt: book.updatedAt });
+      });
+
+      test('a cloud delete that stamps nothing keeps the page turn time', async () => {
+        const { book, appService } = await setup();
+        (appService['deleteBook'] as Mock).mockImplementation(async () => turnPage());
+
+        transferManager.queueDelete(book);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(savedBook().progress).toEqual([50, 100]);
+        expect(savedBook().updatedAt).toBeGreaterThan(2000);
+      });
+    });
+
     test('dispatches toast on success for non-background transfers', async () => {
       const book = makeBook({ hash: 'h1', title: 'Toast Book' });
       const appService = makeAppService();
@@ -970,6 +1274,46 @@ describe('TransferManager', () => {
       expect(infoToasts).toHaveLength(0);
     });
 
+    describe('waiting to retry a failed transfer', () => {
+      const setup = async () => {
+        const book = makeBook({ hash: 'h1' });
+        const appService = makeAppService();
+        const start = Date.now();
+        const tries: number[] = [];
+        (appService['uploadBook'] as Mock).mockImplementation(async () => {
+          tries.push(Math.round((Date.now() - start) / 1000));
+          throw new Error('Network fail');
+        });
+        await transferManager.initialize(
+          appService as never,
+          () => [book],
+          vi.fn().mockResolvedValue(undefined),
+          translationFn,
+        );
+        return { id: transferManager.queueUpload(book)!, tries };
+      };
+
+      test('retries wait 2, 4 and 8 seconds, unless asked for', async () => {
+        const { tries } = await setup();
+        await vi.advanceTimersByTimeAsync(30000);
+        expect(tries).toEqual([0, 2, 6, 14]);
+
+        transferManager.retryAllFailed();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(tries).toEqual([0, 2, 6, 14, 30]);
+      });
+
+      test('a transfer cancelled while it waits can be retried at once', async () => {
+        const { id, tries } = await setup();
+        await vi.advanceTimersByTimeAsync(1000);
+        transferManager.cancelTransfer(id);
+        transferManager.retryTransfer(id);
+        await vi.advanceTimersByTimeAsync(30000);
+        // The wait that was cancelled doesn't cut the next one short either.
+        expect(tries).toEqual([0, 1, 5, 13]);
+      });
+    });
+
     test('failed transfer with retries schedules retry', async () => {
       const book = makeBook({ hash: 'h1', title: 'Retry Book' });
       const appService = makeAppService();
@@ -988,6 +1332,31 @@ describe('TransferManager', () => {
       // After first failure, retryCount should be incremented and status back to pending
       const transfer = useTransferStore.getState().transfers[id];
       expect(transfer!.retryCount).toBeGreaterThanOrEqual(1);
+    });
+
+    test('a failed cloud delete goes once its book is uploaded again', async () => {
+      const book = makeBook({ hash: 'h1' });
+      const appService = makeAppService();
+      (appService['deleteBook'] as Mock).mockRejectedValue(new Error('network error'));
+      const updateBook = vi.fn().mockResolvedValue(undefined);
+      await transferManager.initialize(
+        appService as never,
+        () => [book],
+        updateBook,
+        translationFn,
+      );
+
+      const deleteId = transferManager.queueDelete(book)!;
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(useTransferStore.getState().transfers[deleteId]!.status).toBe('failed');
+      (appService['deleteBook'] as Mock).mockClear();
+
+      transferManager.queueUpload(book);
+      transferManager.retryAllFailed();
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(appService['uploadBook']).toHaveBeenCalledTimes(1);
+      expect(appService['deleteBook']).not.toHaveBeenCalled();
     });
 
     test('paused queue does not process transfers', async () => {
@@ -1022,7 +1391,7 @@ describe('TransferManager', () => {
       );
 
       transferManager.queueUpload(book);
-      await vi.advanceTimersByTimeAsync(10000);
+      await vi.advanceTimersByTimeAsync(20000);
 
       // After all retries exhausted, error toast should be dispatched
       expect(eventDispatcher.dispatch).toHaveBeenCalledWith(
@@ -1220,6 +1589,72 @@ describe('TransferManager', () => {
       const t = useTransferStore.getState().transfers[id!]!;
       expect(t.type).toBe('delete');
       expect(t.replicaFiles?.map((f) => f.logical)).toEqual(['webster.mdx', 'webster.mdd']);
+    });
+
+    // A delete that is still waiting would take the new upload with it.
+    test('an upload and a delete of the same files never wait side by side', async () => {
+      await transferManager.initialize(makeAppService() as never, () => [], vi.fn(), translationFn);
+      useTransferStore.setState({ isQueuePaused: true });
+      const waiting = () =>
+        Object.values(useTransferStore.getState().transfers).map((t) => `${t.replicaId} ${t.type}`);
+      const upload = () =>
+        transferManager.queueReplicaUpload('texture', 'a', 'Paper', dictFiles, 'Images');
+
+      upload();
+      transferManager.queueReplicaDelete('texture', 'b', 'Linen', ['linen.png']);
+      transferManager.queueReplicaDelete('texture', 'a', 'Paper', ['paper.png']);
+      expect(waiting()).toEqual(['b delete', 'a delete']);
+
+      upload();
+      expect(waiting()).toEqual(['b delete', 'a upload']);
+    });
+
+    // Retry All and a reload both bring unfinished transfers back.
+    test('a cancelled or running transfer is dropped once the opposite is asked for', async () => {
+      await transferManager.initialize(makeAppService() as never, () => [], vi.fn(), translationFn);
+      useTransferStore.setState({ isQueuePaused: true });
+      const types = () => Object.values(useTransferStore.getState().transfers).map((t) => t.type);
+      const upload = () =>
+        transferManager.queueReplicaUpload('texture', 'a', 'Paper', dictFiles, 'Images')!;
+      const remove = () =>
+        transferManager.queueReplicaDelete('texture', 'a', 'Paper', ['paper.png'])!;
+
+      transferManager.cancelTransfer(remove());
+      const running = upload();
+      expect(types()).toEqual(['upload']);
+
+      useTransferStore.getState().setTransferStatus(running, 'in_progress');
+      remove();
+      expect(types()).toEqual(['delete']);
+      const saved = JSON.parse(localStorage.getItem('readest_transfer_queue')!);
+      expect(Object.values<TransferItem>(saved.transfers).map((t) => t.type)).toEqual(['delete']);
+    });
+
+    test('an upload waits for a running delete of the same files to end', async () => {
+      const calls: string[] = [];
+      let finish = () => {};
+      const appService = makeAppService();
+      appService['deleteReplicaBundle'] = vi.fn(() => {
+        calls.push('delete');
+        return new Promise<void>((resolve) => (finish = resolve));
+      });
+      appService['uploadReplicaFile'] = vi.fn(async () => {
+        calls.push('upload');
+      });
+      await transferManager.initialize(appService as never, () => [], vi.fn(), translationFn);
+      transferManager.queueReplicaDelete('texture', 'a', 'Paper', ['paper.png']);
+      await vi.advanceTimersByTimeAsync(200);
+
+      transferManager.queueReplicaUpload('texture', 'a', 'Paper', [dictFiles[0]!], 'Images');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(calls).toEqual(['delete']);
+
+      finish();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(calls).toEqual(['delete', 'upload']);
+      expect(
+        Object.values(useTransferStore.getState().transfers).map((t) => `${t.type} ${t.status}`),
+      ).toEqual(['upload completed']);
     });
   });
 

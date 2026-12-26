@@ -12,8 +12,15 @@
 //
 // The bearer lives proxy-side, keyed by origin: it never enters the URL a
 // media element is given, and refreshing it leaves that URL valid.
+//
+// iOS has no proxy: its AVPlayer streams the server's own URL, and the
+// native-tts plugin's RemoteStreamLoader sends the headers registered here
+// with each request it makes (#8870).
+import { invoke } from '@tauri-apps/api/core';
+import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { getMediaProxyBase } from '@/services/audiobook/mediaProxy';
 import { proxiedMediaUrl } from '@/services/audiobook/mediaProxy';
+import { getInitializedAppService } from '@/services/environment';
 import { BookOrbitClient } from './client';
 import { createBookOrbitClient } from './createClient';
 
@@ -36,18 +43,135 @@ const originOf = (serverUrl: string): string | null => {
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
+const IP_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/;
+
+/** A server that completes TLS but never answers would hold the book from opening. */
+const TRUST_CHECK_TIMEOUT_MS = 15_000;
+
+/**
+ * Whether the native player can reach the server at all. App Transport
+ * Security refuses plain http to a named host, and a certificate the system
+ * doesn't trust there however the loader answers the challenge (only an ATS
+ * exception lets trust be relaxed); IP addresses are outside ATS. A server
+ * allowed a self-signed certificate is reached once with verification on.
+ * The whole-track path goes through the HTTP plugin, which ATS doesn't cover.
+ */
+const nativeCanReach = async (url: URL, allowSelfSignedCert: boolean): Promise<boolean> => {
+  if (IP_HOST.test(url.hostname)) return true;
+  if (url.protocol === 'http:') return false;
+  if (!allowSelfSignedCert) return true;
+  // A timer, not an abort signal: one firing after tauriFetch has finished
+  // raises an unhandled "resource id is invalid".
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), TRUST_CHECK_TIMEOUT_MS);
+  });
+  const reached = tauriFetch(url.href, { method: 'HEAD' }).then(
+    async (res) => {
+      await res.arrayBuffer();
+      return true;
+    },
+    () => false,
+  );
+  return Promise.race([reached, timedOut]).finally(() => clearTimeout(timer));
+};
+
+// iOS: the server base the native player holds a grant for, and a count of
+// grant attempts, so one a later attempt overtook changes nothing.
+let nativeBase: string | null = null;
+let nativeAttempts = 0;
+
+/** Drop the native grant: its bearer and sign-in must not outlive the server. */
+const revokeNativeStream = async (): Promise<void> => {
+  nativeBase = null;
+  await invoke('plugin:native-tts|playout_control', {
+    payload: { action: 'clear-stream-auth' },
+  });
+};
+
+/**
+ * iOS: grant the native player the server's credentials, and stream from the
+ * server itself. The grant, the sign-in and the tracks share one base, with
+ * the scheme and host lowercased: a form may save "Https://", which the
+ * native player would read as a file path.
+ */
+const grantNativeStream = async (
+  client: BookOrbitClient,
+): Promise<((contentPath: string) => string) | null> => {
+  const attempt = ++nativeAttempts;
+  const url = new URL(client.serverUrl);
+  const base = `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+  const reachable = await nativeCanReach(url, client.allowSelfSignedCert);
+  if (attempt !== nativeAttempts) return null;
+  if (!reachable) {
+    // A failed check for the server already granted (a blip on a refresh)
+    // keeps its grant; another server's must not outlive the switch.
+    if (nativeBase !== base) await revokeNativeStream();
+    return null;
+  }
+  const { username, password, apiKey } = client.server;
+  // The bearer wins: a custom "authorization" in another case would ride
+  // beside it in whatever order the native dictionary iterates.
+  const headers = Object.fromEntries(
+    Object.entries(client.customHeaders).filter(([name]) => name.toLowerCase() !== 'authorization'),
+  );
+  await invoke('plugin:native-tts|playout_control', {
+    payload: {
+      action: 'set-stream-auth',
+      // BookOrbit's audiobook route only: another service on the same host
+      // never gets these headers.
+      path: `${base}/api/v1/audiobooks/`,
+      headers: { ...headers, Authorization: `Bearer ${client.accessToken}` },
+      allowSelfSignedCert: client.allowSelfSignedCert,
+      // A password login's token lasts 15 minutes, and this WebView, which
+      // renews it, is suspended while the phone is locked: the native loader
+      // signs in again itself when a read is refused. An API key doesn't
+      // expire.
+      ...(apiKey
+        ? {}
+        : {
+            loginUrl: `${base}/api/v1/auth/login`,
+            loginBody: JSON.stringify({ username, password }),
+          }),
+    },
+  });
+  nativeBase = base;
+  return (contentPath) => `${base}${contentPath}`;
+};
+
+/**
+ * Hand the server's current credentials to whatever fetches the audio, and
+ * return how an asset's server-relative path becomes a URL a player can
+ * stream, or null where nothing can (the web build, a proxy that failed to
+ * start, a server iOS can't reach natively).
+ */
+const grantStream = async (
+  client: BookOrbitClient,
+  origin: string,
+): Promise<((contentPath: string) => string) | null> => {
+  if (getInitializedAppService()?.isIOSApp) return grantNativeStream(client);
+  const base = await getMediaProxyBase({
+    origin,
+    authorization: `Bearer ${client.accessToken}`,
+    headers: client.customHeaders,
+    allowSelfSignedCert: client.allowSelfSignedCert,
+  });
+  // The server URL, not its origin: a server under a subpath serves its assets there too.
+  return base ? (contentPath) => proxiedMediaUrl(base, `${client.serverUrl}${contentPath}`) : null;
+};
+
 /** Re-register the origin with a freshly minted token. */
 const refresh = async (): Promise<void> => {
   const client = createBookOrbitClient();
   const origin = client && originOf(client.serverUrl);
-  if (!client || !origin) return;
+  if (!client || !origin) {
+    // Disconnected: the native player keeps no credentials for it.
+    if (nativeBase !== null) await revokeNativeStream().catch(() => {});
+    return;
+  }
   try {
     await client.refreshAccessToken();
-    await getMediaProxyBase({
-      origin,
-      authorization: `Bearer ${client.accessToken}`,
-      allowSelfSignedCert: client.allowSelfSignedCert,
-    });
+    await grantStream(client, origin);
   } catch {
     // A server that is briefly unreachable keeps the token it has; the next
     // tick tries again.
@@ -56,8 +180,9 @@ const refresh = async (): Promise<void> => {
 
 /**
  * A function turning an asset's server-relative path into a streamable URL, or
- * null where the proxy is unavailable (the web build, iOS, a proxy that failed
- * to start) and the caller must fall back to fetching whole tracks.
+ * null where nothing can stream it (see grantStream) and the caller must fall
+ * back to fetching whole tracks. On iOS the URL is the server's own, which only
+ * the native player can open.
  */
 export const openBookOrbitMediaProxy = async (
   client: BookOrbitClient,
@@ -73,16 +198,12 @@ export const openBookOrbitMediaProxy = async (
       return null;
     }
   }
-  const base = await getMediaProxyBase({
-    origin,
-    authorization: `Bearer ${client.accessToken}`,
-    allowSelfSignedCert: client.allowSelfSignedCert,
-  });
-  if (!base) return null;
+  const streamUrl = await grantStream(client, origin).catch(() => null);
+  if (!streamUrl) return null;
 
   // Kept for the life of the process rather than per session: a media element
   // can request bytes long after the track was loaded, and the timer is one
   // login every ten minutes against the user's own server.
   if (!refreshTimer) refreshTimer = setInterval(() => void refresh(), PROXY_REFRESH_MS);
-  return (contentPath: string) => proxiedMediaUrl(base, `${origin}${contentPath}`);
+  return streamUrl;
 };

@@ -1,4 +1,5 @@
 import { TTSGranularity, TTSVoice, TTSVoicesGroup } from './types';
+import type { SectionMark } from './providers/cache';
 
 type TTSMessageCode = 'boundary' | 'error' | 'end';
 
@@ -40,6 +41,10 @@ export interface TTSCapabilities {
   // A preload synthesizes and keeps the audio, so preloading the next
   // chapter's opening pays off; engines that ignore preloads skip that work.
   preloadsAudio?: boolean;
+  // The audio plays in the native-tts plugin's playout player, in the app
+  // process rather than the WebView, so Android's media service can pause and
+  // resume it while the WebView is frozen (#8141).
+  nativePlayout?: boolean;
 }
 
 export interface TTSClient {
@@ -63,9 +68,9 @@ export interface TTSClient {
   getVoices(lang: string): Promise<TTSVoicesGroup[]>;
   getGranularities(): TTSGranularity[];
   getCapabilities(): TTSCapabilities;
-  // Ordered sentence labels for a section (timeline enumeration), consumed
-  // by clients with a persistent cache to drive section-pack compaction.
-  registerSectionManifest?(section: number, marks: string[]): void | Promise<void>;
+  // Ordered sentences of a section (timeline enumeration), consumed by
+  // clients with a persistent cache to drive section-pack compaction.
+  registerSectionManifest?(section: number, marks: SectionMark[]): void | Promise<void>;
   // Cached per-ordinal audio durations (seconds) for a section under the
   // current voice; empty when the client has no persistent cache.
   getSectionDurations?(section: number): Promise<Map<number, number>>;
@@ -75,7 +80,7 @@ export interface TTSClient {
   // seconds at rate 1.0, clamped to [0, sentenceDuration]. Only meaningful
   // when capabilities.mediaClock is true; the section timeline treats absence
   // as sentence-granularity positions.
-  getChunkPosition?(): number | null;
+  getChunkPosition?(markName?: string): number | null;
   // How far through the chunk now sounding, 0..1. Reported as a single value
   // rather than position/duration so it cannot skew between two calls, and so a
   // playback rate change cannot be applied to one but not the other.

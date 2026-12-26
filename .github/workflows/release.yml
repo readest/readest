@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: setup node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
       - name: get version
         run: echo "PACKAGE_VERSION=$(node -p "require('./apps/readest-app/package.json').version")" >> $GITHUB_ENV
       - name: get release
@@ -287,7 +287,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: setup node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
           cache: pnpm
@@ -377,7 +377,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: setup node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 24
           cache: pnpm
@@ -412,7 +412,16 @@ jobs:
         with:
           targets: ${{ matrix.config.rust_target }}
 
-      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+      # Cargo checks out git dependencies whole (the turso crates in the root
+      # Cargo.toml's [patch.crates-io], and localsend with its Flutter
+      # submodule), and a turso test fixture and Flutter's deeper files run
+      # past 260 characters under ~/.cargo/git/checkouts. Cargo's libgit2
+      # refuses such paths unless core.longpaths is set (#8305).
+      - name: allow long paths in cargo git checkouts (Windows only)
+        if: matrix.config.os == 'windows-latest'
+        run: git config --global core.longpaths true
+
+      - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           key: ${{ matrix.config.os }}-${{ matrix.config.release }}-${{ matrix.config.arch }}-cargo
 
@@ -547,7 +556,7 @@ jobs:
         with:
           subject-path: apps/readest-app/Readest_${{ needs.get-release.outputs.release_version }}_${{ matrix.config.arch }}.apk
 
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         id: tauri
         if: matrix.config.release != 'android'
         env:
@@ -720,6 +729,47 @@ jobs:
           echo "Uploading updated latest.json to GitHub release"
           .github/scripts/retry.sh gh release upload ${{ needs.get-release.outputs.release_tag }} latest.json --clobber
 
+  # Readest Lite for e-readers (beta).
+  build-lite:
+    needs: get-release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-lite.yml
+    with:
+      version: ${{ needs.get-release.outputs.release_version }}
+    secrets: inherit
+
+  upload-lite:
+    needs: [get-release, build-lite]
+    # One device's build is published even if the other's failed.
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: write
+      # For actions/attest-build-provenance, as in build-tauri.
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: readest-lite-*
+          path: lite-out
+          merge-multiple: true
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: lite-out/Readest_*
+
+      - name: upload to the GitHub release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: .github/scripts/retry.sh gh release upload "${{ needs.get-release.outputs.release_tag }}" lite-out/Readest_* --clobber
+
   # Runs once after every build leg, so the three Android legs (and the
   # desktop legs that also rewrite latest.json) never race on the asset.
   update-android-latest-json:
@@ -773,7 +823,9 @@ jobs:
           .github/scripts/retry.sh gh release upload "$tag" latest.json --clobber
 
   upload-to-r2:
-    needs: [get-release, build-tauri, update-android-latest-json]
+    # Waits for Lite, so that it is copied too, but goes ahead without it if it failed.
+    needs: [get-release, build-tauri, update-android-latest-json, upload-lite]
+    if: ${{ !cancelled() && needs.build-tauri.result == 'success' && needs.update-android-latest-json.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/upload-to-r2.yml

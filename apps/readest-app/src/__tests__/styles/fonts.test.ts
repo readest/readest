@@ -239,15 +239,29 @@ describe('createFontCSS', () => {
     expect(css).toContain('font-weight: 400');
   });
 
-  it('should omit font-style and font-weight for variable fonts', () => {
+  it('should omit font-style and font-weight for upright variable fonts', () => {
     const font: CustomFont = {
       ...baseFont,
       variable: true,
-      style: 'italic',
+      style: 'normal',
       weight: 700,
     };
     const css = createFontCSS(font);
     expect(css).not.toContain('font-style:');
+    expect(css).not.toContain('font-weight:');
+  });
+
+  it('should omit font-style for variable fonts without a style', () => {
+    const css = createFontCSS({ ...baseFont, variable: true });
+    expect(css).not.toContain('font-style:');
+  });
+
+  // #8851: the italic variable file of a family has to be told apart from the
+  // roman one, while its weight still comes from the font's axis.
+  it.each(['italic', 'oblique'])('should keep font-style: %s for variable fonts', (style) => {
+    const font: CustomFont = { ...baseFont, variable: true, style, weight: 700 };
+    const css = createFontCSS(font);
+    expect(css).toContain(`font-style: ${style};`);
     expect(css).not.toContain('font-weight:');
   });
 

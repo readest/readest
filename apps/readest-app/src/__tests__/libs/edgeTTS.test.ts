@@ -391,6 +391,24 @@ describe('EdgeSpeechTTS.voices', () => {
     expect(byId('zh-CN-YunxiNeural').gender).toBe('male');
     expect(EdgeSpeechTTS.voices.filter((v) => !v.gender).map((v) => v.id)).toEqual([]);
   });
+
+  // Microsoft's voices/list, 2026-12-15: en-GB has only Hollie and Oliver.
+  test('lists the British voices Edge serves today', async () => {
+    const { EdgeSpeechTTS } = await import('@/libs/edgeTTS');
+    const british = EdgeSpeechTTS.voices.filter((v) => v.lang === 'en-GB');
+    expect(british.map(({ id, gender }) => ({ id, gender }))).toEqual([
+      { id: 'en-GB-HollieNeural', gender: 'female' },
+      { id: 'en-GB-OliverNeural', gender: 'male' },
+    ]);
+  });
+
+  test('lists every successor of a retired voice and no retired voice', async () => {
+    const { EdgeSpeechTTS } = await import('@/libs/edgeTTS');
+    const { EDGE_RETIRED_VOICES } = await import('@/libs/edgeTTSRetiredVoices');
+    const listed = new Set(EdgeSpeechTTS.voices.map((v) => v.id));
+    expect(Object.keys(EDGE_RETIRED_VOICES).filter((id) => listed.has(id))).toEqual([]);
+    expect(Object.values(EDGE_RETIRED_VOICES).filter((id) => !listed.has(id))).toEqual([]);
+  });
 });
 
 describe('parseAudioMetadataBody', () => {

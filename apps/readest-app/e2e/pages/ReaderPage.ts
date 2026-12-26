@@ -1,4 +1,4 @@
-import { type FrameLocator, type Locator, type Page, expect } from '@playwright/test';
+import { type Frame, type Locator, type Page, expect } from '@playwright/test';
 import { BasePage } from './BasePage';
 
 /**
@@ -70,24 +70,41 @@ export class ReaderPage extends BasePage {
   /** Reveal the header bar by clicking its top hover strip. */
   async revealHeader(): Promise<void> {
     const box = await this.viewer.boundingBox();
-    if (box) {
-      await this.page.mouse.click(box.x + box.width / 2, box.y + 4);
-    }
+    if (!box) return;
+    // While a jump loads, the reader's loading overlay covers the strip and takes the click,
+    // so click until the bar shows.
+    await expect
+      .poll(
+        async () => {
+          if (!(await this.isHeaderRevealed())) {
+            await this.page.mouse.click(box.x + box.width / 2, box.y + 4);
+          }
+          return this.isHeaderRevealed();
+        },
+        { timeout: 15_000, intervals: [500] },
+      )
+      .toBe(true);
   }
 
   /** Reveal the footer bar by clicking its bottom hover strip. */
   async revealFooter(): Promise<void> {
     const box = await this.viewer.boundingBox();
-    if (box) {
-      await this.page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
-    }
+    if (!box) return;
+    // A phone has no such strip: its bars show together.
+    if (this.page.viewportSize()!.width < 640) await this.revealHeader();
+    else await this.page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
+    await expect.poll(() => this.isRevealed(this.footerBar)).toBe(true);
   }
 
   /** Whether the header bar is currently taking pointer events. */
-  async isHeaderRevealed(): Promise<boolean> {
-    // The bar auto-hides with `opacity-0 pointer-events-none`, which Playwright
-    // still reports as visible (it keeps a bounding box), so read the styles.
-    return this.headerBar.evaluate((bar) => {
+  isHeaderRevealed(): Promise<boolean> {
+    return this.isRevealed(this.headerBar);
+  }
+
+  private isRevealed(bar: Locator): Promise<boolean> {
+    // The bars auto-hide with `opacity-0 pointer-events-none`, which Playwright
+    // still reports as visible (they keep a bounding box), so read the styles.
+    return bar.evaluate((bar) => {
       const style = getComputedStyle(bar);
       return style.pointerEvents !== 'none' && Number(style.opacity) > 0.1;
     });
@@ -110,6 +127,24 @@ export class ReaderPage extends BasePage {
 
   async prevPage(): Promise<void> {
     await this.page.keyboard.press('ArrowLeft');
+  }
+
+  /** Put the keyboard focus in a section's own document, under any open layer. */
+  async focusSection(section: number): Promise<void> {
+    await this.foliateView.evaluate((view, index) => {
+      const { renderer } = view as HTMLElement & {
+        renderer: { getContents: () => { index: number; doc: Document }[] };
+      };
+      const { doc } = renderer.getContents().find((content) => content.index === index)!;
+      doc.defaultView!.focus();
+    }, section);
+  }
+
+  /** Scroll the book with the mouse wheel, over the middle of the page. */
+  async wheel({ x = 0, y = 0 }: { x?: number; y?: number }): Promise<void> {
+    const box = (await this.viewer.boundingBox())!;
+    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await this.page.mouse.wheel(x, y);
   }
 
   /**
@@ -167,7 +202,50 @@ export class ReaderPage extends BasePage {
   /** Open the sidebar and navigate to the TOC chapter at the given index. */
   async openTocChapter(index: number): Promise<void> {
     await this.openSidebarTab('TOC');
+    // The chapters around the new place load after it. A selection made from
+    // script meanwhile can lose its popup, so wait until they are quiet.
+    const jump = await this.foliateView.evaluateHandle((view) => ({
+      settled: new Promise<void>((resolve) => {
+        const listeners = new AbortController();
+        const { signal } = listeners;
+        let quiet: ReturnType<typeof setTimeout>;
+        const wait = () => {
+          clearTimeout(quiet);
+          quiet = setTimeout(() => {
+            listeners.abort();
+            resolve();
+          }, 500);
+        };
+        // Only what follows the click counts: the book may still be opening.
+        const onClick = () => {
+          view.addEventListener('relocate', wait, { signal });
+          view.addEventListener('load', wait, { signal });
+        };
+        document.addEventListener('click', onClick, { capture: true, once: true });
+      }),
+    }));
     await this.tocItems.nth(index).click();
+    await jump.evaluate(({ settled }) => settled);
+  }
+
+  /**
+   * Go to a section, or the last one if the book has fewer, without the
+   * reader's own controls, so no bar or panel is left open. `book` counts the
+   * books open side by side.
+   */
+  async openSection(section: number, book = 0): Promise<void> {
+    await this.page
+      .locator('foliate-view')
+      .nth(book)
+      .evaluate(async (element, index) => {
+        const view = element as HTMLElement & {
+          renderer?: { getContents?: () => unknown[] };
+          book: { sections: unknown[] };
+          goTo: (index: number) => Promise<unknown>;
+        };
+        while (!view.renderer?.getContents?.().length) await new Promise((r) => setTimeout(r, 50));
+        await view.goTo(Math.min(index, view.book.sections.length - 1));
+      }, section);
   }
 
   // --- in-book search ---
@@ -270,6 +348,23 @@ export class ReaderPage extends BasePage {
   }
 
   /**
+   * Settings -> Layout -> Writing Mode, by its button's title (`Vertical
+   * Direction`, …). A vertical or RTL mode reloads the book, which can take
+   * the focus an Escape would need, so the dialog is closed by its button.
+   */
+  async setWritingMode(title: string): Promise<void> {
+    await this.openSettings();
+    await this.page.locator('[data-tab="Layout"]').click();
+    await this.page
+      .locator('[data-setting-id="settings.layout.writingMode"]')
+      .locator(`button[title="${title}"]`)
+      .click();
+    const dialog = this.page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+
+  /**
    * Geometry of the topmost line of book text on the current page, in
    * top-document coordinates, plus whatever element the browser hit-tests at
    * its middle (`'reader'` when the press would reach the book).
@@ -355,15 +450,18 @@ export class ReaderPage extends BasePage {
    * The reader prerenders adjacent sections into separate iframes, so this
    * scans every `.foliate-viewer iframe` and returns the one holding a `<p>`
    * whose bounding box actually falls inside the viewport.
+   *
+   * It holds each iframe by its element, not by its place among them: a
+   * section preloaded before the page goes in front of the others.
    */
-  private async visibleSectionFrame(): Promise<FrameLocator> {
+  private async visibleSectionFrame(): Promise<Frame> {
     const viewport = this.page.viewportSize() ?? { width: 1280, height: 720 };
     for (let attempt = 0; attempt < 30; attempt += 1) {
-      const iframes = this.page.locator('.foliate-viewer iframe');
-      const frameCount = await iframes.count();
-      for (let i = 0; i < frameCount; i += 1) {
-        const paragraphs = iframes.nth(i).contentFrame().locator('p');
+      for (const iframe of await this.page.locator('.foliate-viewer iframe').elementHandles()) {
         // A frame may be detaching mid-navigation; skip it if so.
+        const frame = await iframe.contentFrame().catch(() => null);
+        if (!frame) continue;
+        const paragraphs = frame.locator('p');
         const paragraphCount = await paragraphs.count().catch(() => 0);
         for (let j = 0; j < Math.min(paragraphCount, 30); j += 1) {
           const box = await paragraphs
@@ -381,7 +479,7 @@ export class ReaderPage extends BasePage {
             box.y < viewport.height &&
             box.y + box.height > 0
           ) {
-            return iframes.nth(i).contentFrame();
+            return frame;
           }
         }
       }
@@ -493,6 +591,44 @@ export class ReaderPage extends BasePage {
       selection?.addRange(range);
       return range.toString();
     });
+  }
+
+  /** An element of the book's text, in a book with a single section. */
+  bookElement(selector: string): Locator {
+    return this.page.frameLocator('.foliate-viewer iframe').locator(selector);
+  }
+
+  /**
+   * Select all the text of the book element matching `selector` and raise the
+   * annotation popup, with the same signals as {@link selectText}. For a book
+   * with a single section, whose page already shows that element.
+   */
+  async selectElementText(selector: string): Promise<void> {
+    await this.bookElement(selector).evaluate((target) => {
+      const doc = target.ownerDocument;
+      const walker = doc.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+      const first = walker.nextNode();
+      let last = first;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) last = node;
+      if (!first || !last) throw new Error(`no text in ${target.id}`);
+      const range = doc.createRange();
+      range.setStart(first, 0);
+      range.setEnd(last, last.textContent?.length ?? 0);
+      const selection = doc.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+
+      const rect = range.getBoundingClientRect();
+      doc.dispatchEvent(
+        new PointerEvent('pointerup', {
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + rect.height / 2,
+          bubbles: true,
+          pointerType: 'mouse',
+        }),
+      );
+    });
+    await this.annotationPopup.waitFor({ state: 'visible' });
   }
 
   /** The text currently selected inside the on-screen book section. */

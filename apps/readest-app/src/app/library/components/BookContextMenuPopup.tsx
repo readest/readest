@@ -26,13 +26,15 @@ interface Bounds {
 }
 
 /**
- * Place the menu with its top-left corner at the pointer, flipping to the
- * other side of the pointer when it would run off the right/bottom edge and
- * clamping to `bounds` as a last resort (matches native context menus).
+ * Place the menu with its top-left corner at the pointer (top-right in an RTL
+ * UI), flipping to the other side of the pointer when it would run off an
+ * edge and clamping to `bounds` as a last resort (matches native context menus).
  */
-export const getContextMenuPosition = (point: Point, menu: Size, bounds: Bounds) => {
+export const getContextMenuPosition = (point: Point, menu: Size, bounds: Bounds, rtl = false) => {
   const fitsRight = point.x + menu.width <= bounds.right;
-  const left = Math.max(bounds.left, fitsRight ? point.x : point.x - menu.width);
+  const fitsLeft = point.x - menu.width >= bounds.left;
+  const openLeft = rtl ? fitsLeft || !fitsRight : !fitsRight;
+  const left = Math.max(bounds.left, openLeft ? point.x - menu.width : point.x);
   const fitsBelow = point.y + menu.height <= bounds.bottom;
   const top = Math.max(bounds.top, fitsBelow ? point.y : point.y - menu.height);
   return { left, top };
@@ -62,7 +64,7 @@ const BookContextMenuPopup: React.FC<BookContextMenuPopupProps> = ({
   items,
   onClose,
 }) => {
-  const { safeAreaInsets: insets } = useThemeStore();
+  const { safeAreaInsets: insets, navigationBarInsets: buttons } = useThemeStore();
   const menuRef = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<{ left: number; top: number } | null>(null);
 
@@ -74,15 +76,18 @@ const BookContextMenuPopup: React.FC<BookContextMenuPopupProps> = ({
         position,
         { width, height },
         {
-          left: VIEWPORT_PADDING + (insets?.left ?? 0),
+          left: VIEWPORT_PADDING + (insets?.left ?? 0) + (buttons?.left ?? 0),
           top: VIEWPORT_PADDING + (insets?.top ?? 0),
-          right: window.innerWidth - VIEWPORT_PADDING - (insets?.right ?? 0),
-          bottom: window.innerHeight - VIEWPORT_PADDING - (insets?.bottom ?? 0),
+          right:
+            window.innerWidth - VIEWPORT_PADDING - (insets?.right ?? 0) - (buttons?.right ?? 0),
+          bottom:
+            window.innerHeight - VIEWPORT_PADDING - (insets?.bottom ?? 0) - (buttons?.bottom ?? 0),
         },
+        getComputedStyle(menuRef.current).direction === 'rtl',
       ),
     );
     menuRef.current.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-  }, [position, insets]);
+  }, [position, insets, buttons]);
 
   return (
     <ModalPortal showOverlay={false}>

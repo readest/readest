@@ -4,14 +4,12 @@ import { MdInfoOutline } from 'react-icons/md';
 import { Book } from '@/types/book';
 import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
-import { eventDispatcher } from '@/utils/event';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { formatAuthors, formatTitle } from '@/utils/book';
 import BookCover from '@/components/BookCover';
 import BookCoverViewer, { useBookCoverViewer } from '@/components/BookCoverViewer';
 import { useDefaultBookshelfCovers } from '@/hooks/useDefaultBookshelfCovers';
-import { useBookDataStore } from '@/store/bookDataStore';
-import { useSidebarStore } from '@/store/sidebarStore';
+import { openBookDetails } from '../../utils/bookDetails';
 
 const BookCard = ({ book }: { book: Book }) => {
   const { title, author } = book;
@@ -21,15 +19,6 @@ const BookCard = ({ book }: { book: Book }) => {
   const iconSize18 = useResponsiveSize(18);
   const bookCoverRef = useRef<HTMLButtonElement | null>(null);
   const { coverSrc, openCoverViewer, closeCoverViewer } = useBookCoverViewer(book);
-
-  const showBookDetails = () => {
-    // `book` is the snapshot taken when the reader opened it, so its page count
-    // is the previous session's — and missing altogether on a first read. The
-    // live config carries the count for the layout on screen now (#5516).
-    const { sideBarBookKey } = useSidebarStore.getState();
-    const progress = useBookDataStore.getState().getConfig(sideBarBookKey)?.progress;
-    eventDispatcher.dispatchSync('show-book-details', progress ? { ...book, progress } : book);
-  };
 
   return (
     <div className='flex h-20 w-full items-center'>
@@ -62,7 +51,7 @@ const BookCard = ({ book }: { book: Book }) => {
       <button
         className='btn btn-ghost hover:bg-base-300 h-6 min-h-6 w-6 rounded-full p-0 transition-colors'
         aria-label={_('More Info')}
-        onClick={showBookDetails}
+        onClick={() => openBookDetails(book)}
       >
         <MdInfoOutline size={iconSize18} className='fill-base-content' />
       </button>
