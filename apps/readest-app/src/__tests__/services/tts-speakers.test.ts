@@ -224,13 +224,18 @@ describe('finding who says a quote with the reader’s AI', () => {
     const texts = ['“Yes.”', '“No,” said Tom.', '“Why?”', 'It rained.'];
     const listed = paragraphs(...texts);
     const known = async () => (await loadSpeakers(appService, `book${hash}`))[4];
-    expect(isSearched(listed, await known())).toBe(false);
-    expect(isSearched(paragraphs('“No,” said Tom.', 'It rained.'), undefined)).toBe(true);
+    expect(isSearched(listed, characters, await known())).toBe(false);
+    expect(isSearched(paragraphs('“No,” said Tom.', 'It rained.'), characters, undefined)).toBe(
+      true,
+    );
     generateChatText.mockResolvedValue(answer({ 1: 'Tom' }));
     await find(texts.slice(0, 1));
-    expect(isSearched(listed, await known())).toBe(false);
+    expect(isSearched(listed, characters, await known())).toBe(false);
     await find(texts);
-    expect(isSearched(listed, await known())).toBe(true);
+    expect(isSearched(listed, characters, await known())).toBe(true);
+    // Tom was removed, and added again: the answers name nobody there is now.
+    const again = [{ ...characters[0]!, id: 't2' }, characters[1]!];
+    expect(isSearched(listed, again, await known())).toBe(false);
   });
 
   test('stops when cancelled', async () => {
