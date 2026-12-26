@@ -600,7 +600,9 @@ export const UpdaterContent = ({
                               ? `${Math.floor(contentLength / 1024 / 1024)} MB`
                               : '0 MB',
                           })
-                        : _('Download finished')}
+                        : window.__READEST_PACKAGE
+                          ? _('Installing…')
+                          : _('Download finished')}
                     </p>
                   </div>
                 )}

@@ -308,6 +308,16 @@ describe('UpdaterContent on an e-reader (Readest Lite)', () => {
     expect(Command.create).not.toHaveBeenCalled();
   });
 
+  it('says that it is installing once the package is there', async () => {
+    vi.mocked(invoke).mockReturnValueOnce(new Promise(() => {}));
+
+    render(<UpdaterContent latestVersion='0.11.20' nightlyUpdate={UPDATE} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'DOWNLOAD & INSTALL' }));
+
+    expect(await screen.findByText('Installing…')).toBeTruthy();
+    expect(screen.queryByText('Download finished')).toBeNull();
+  });
+
   it('says so when the app refuses the package', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.mocked(invoke).mockRejectedValueOnce('the signature does not match');
