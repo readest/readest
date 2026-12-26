@@ -68,6 +68,7 @@ class FakeController extends EventTarget {
   state = 'playing';
   terminated = false;
   isViewAttached = true;
+  narrationActive = false;
   stopAtChapterEnd = false;
   shutdown = vi.fn().mockResolvedValue(undefined);
   detachView = vi.fn().mockImplementation(() => {
@@ -457,6 +458,11 @@ describe('TTSSessionManager', () => {
       manager.detach('hashB');
       other.emitEnded('error');
       await flush();
+      const narration = new FakeController();
+      narration.narrationActive = true;
+      claim('hashC-r1', narration);
+      narration.emitEnded('error');
+      await flush();
       const messages = dispatch.mock.calls
         .filter(([event]) => event === 'toast')
         .map(([, detail]) => (detail as { message: string }).message.split(': ').slice(0, 2));
@@ -464,6 +470,7 @@ describe('TTSSessionManager', () => {
         ['de', 'Reading aloud continues in the background'],
         ['de', 'Stopped reading aloud'],
         ['de', 'Reading aloud continues in the background'],
+        ['de', 'Read aloud stopped'],
         ['de', 'Read aloud stopped'],
       ]);
     } finally {
