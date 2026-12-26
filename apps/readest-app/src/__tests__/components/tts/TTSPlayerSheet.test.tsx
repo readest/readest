@@ -1302,6 +1302,21 @@ describe('TTSPlayerSheet', () => {
       expect(screen.getByText('Guy')).toBeTruthy();
     });
 
+    test('each screen goes back by the name of the one before it', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      await open();
+      const backTo = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+      fireEvent.click(screen.getByText('Tom'));
+      fireEvent.click(screen.getByText('Voice'));
+      backTo('Tom');
+      expect(screen.getByLabelText('Name')).toBeTruthy();
+      backTo('Multi-role Narration');
+      expect(screen.getByText('Add Character')).toBeTruthy();
+      backTo('Select Voice');
+      backTo('Read Aloud');
+      expect(screen.getByLabelText('Previous Paragraph')).toBeTruthy();
+    });
+
     test('a name still being typed is kept on going back, and on closing the player', async () => {
       const { close } = await open();
       fireEvent.click(screen.getByText('Add Character'));
